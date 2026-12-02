@@ -1,7 +1,8 @@
-# [aws] sts_proxy holding a password, or naming a scheme kurama does not
-# speak, is refused with its line and without repeating the value; `config
-# check` lists it, `config set` refuses to write a bad one and writes a good
-# one, after which the file checks clean.
+# [aws] sts_proxy holding a credential -- here a token in the user name
+# alone, without a password -- or naming a scheme kurama does not speak, is
+# refused with its line and without repeating the value; `config check`
+# lists it, `config set` refuses to write a bad one and writes a good one,
+# after which the file checks clean.
 id = "config_invalid_sts_proxy_exits_2_with_its_line"
 feature = "config"
 
@@ -19,7 +20,7 @@ then_run = [
 ]
 replace_config = """
 [aws]
-sts_proxy = "socks5h://user:hunter2@proxy.example.com:1080"
+sts_proxy = "socks5h://hunter2@proxy.example.com:1080"
 """
 
 [expect]

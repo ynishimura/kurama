@@ -286,6 +286,7 @@ mod tests {
     #[case("http://user:hunter2@127.0.0.1:8118")]
     #[case("socks5h://user:hunter2@proxy.example.com:1080")]
     #[case("http://hunter2@127.0.0.1:8118")]
+    #[case("socks5h://:hunter2@proxy.example.com:1080")]
     fn a_user_name_or_password_is_refused_without_repeating_it(#[case] value: &str) {
         let error = StsProxy::parse(value).expect_err("accepted");
         assert!(error.contains("user name or password"), "{error}");

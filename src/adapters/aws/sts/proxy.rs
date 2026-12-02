@@ -76,15 +76,11 @@ fn build_tunnel_tls() -> rustls::ClientConfig {
     .with_no_client_auth()
 }
 
-/// The system's trusted roots; one that does not parse is left out, as the
-/// SDK's own client leaves it out.
+/// The system's trusted roots; one that cannot be read or parsed is left
+/// out, as the SDK's own client leaves it out.
 fn read_system_roots() -> rustls::RootCertStore {
     let mut roots = rustls::RootCertStore::empty();
-    let loaded = rustls_native_certs::load_native_certs();
-    if !loaded.errors.is_empty() {
-        tracing::warn!(errors = ?loaded.errors, "some system root certificates could not be read");
-    }
-    roots.add_parsable_certificates(loaded.certs);
+    roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
     roots
 }
 
