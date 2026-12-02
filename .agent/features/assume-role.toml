@@ -1,5 +1,5 @@
 [assume-role]
-summary = "Resolve a profile to temporary credentials through STS AssumeRole, with MFA and readonly policy"
+summary = "Resolve a profile to temporary credentials through STS AssumeRole, with MFA and readonly policy; every STS request goes through the HTTP or SOCKS5 proxy [aws] sts_proxy names (src/adapters/aws/sts/proxy.rs), and nothing else does"
 entry = "src/workflows/assume_role/transitions.rs"
 docs = ["docs/development/flows/cli.md"]
 files = [
@@ -31,7 +31,7 @@ scenarios = [
   "status_reports_a_profile_without_role_as_an_iam_user",
 ]
 depends_on = ["cli-entry", "config", "profile-loading", "session-cache", "onepassword-mfa", "export-output", "errors", "console-federation", "agent-policy", "audit"]
-notes = "Invalid-TOTP retry (wait for the next 30-second window) is covered in-process by src/shell/executor_session_tests.rs; a CLI scenario would have to sleep up to 30 seconds"
+notes = "Invalid-TOTP retry (wait for the next 30-second window) is covered in-process by src/shell/executor_session_tests.rs; a CLI scenario would have to sleep up to 30 seconds. The sts_proxy scenarios use the harness fake proxy at {proxy} (tests/support/proxy.rs: HTTP and SOCKS5 on one port); socks5 local resolution is covered by the unit tests in proxy.rs, because a name the fake STS can be reached by resolves to more than one loopback address"
 
 [assume-role.real]
 cases = "STS AssumeRole for the kurama-real and kurama-sandbox profiles with the TOTP 1Password answers"
