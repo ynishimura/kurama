@@ -11,6 +11,8 @@ format. Internal changes need none.
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-02
+
 ### Added
 
 - `[aws] sts_proxy`: a proxy for the STS requests kurama sends
