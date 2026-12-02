@@ -16,24 +16,29 @@ use super::default_true;
 /// [aws]
 /// sts_proxy = "socks5h://proxy.example.com:1080"  # or "http://127.0.0.1:8118"
 /// ```
+///
+/// `url` is the value reduced to `scheme://host:port`, as messages name the
+/// proxy; `uri` is what the connector dials, read here so a value it could
+/// not use is refused with its line instead of at the first request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StsProxy {
-    /// `http://` or `https://`: an HTTP proxy, which kurama asks to CONNECT
-    /// to an `https://` endpoint.
-    Http { url: String },
-    /// `socks5://` or `socks5h://`: a SOCKS5 proxy at `address` (port 1080
-    /// when the URL names none). `socks5h` (`remote_dns`) hands it the
-    /// endpoint's host name; `socks5` the address kurama resolved.
+    /// `http://` or `https://`: an HTTP proxy at `uri`, which kurama asks to
+    /// CONNECT to an `https://` endpoint.
+    Http { url: String, uri: hyper::Uri },
+    /// `socks5://` or `socks5h://`: a SOCKS5 proxy at `uri` (`http://`, the
+    /// plain TCP connection it is reached by; port 1080 when the URL names
+    /// none). `socks5h` (`remote_dns`) hands it the endpoint's host name;
+    /// `socks5` the address kurama resolved.
     Socks5 {
         url: String,
-        address: String,
+        uri: hyper::Uri,
         remote_dns: bool,
     },
 }
 
 /// Why a value is not a proxy. Neither repeats the value, which could hold
 /// a password.
-const NOT_A_PROXY: &str = "[aws] sts_proxy must be an http://, https://, socks5:// or socks5h:// URL with a host, such as \"socks5h://proxy.example.com:1080\"";
+const NOT_A_PROXY: &str = "[aws] sts_proxy must be an http://, https://, socks5:// or socks5h:// URL of a host and an optional port, such as \"socks5h://proxy.example.com:1080\"";
 const HOLDS_A_SECRET: &str =
     "[aws] sts_proxy must not hold a user name or password; kurama sends no proxy credentials";
 
@@ -42,45 +47,51 @@ const SOCKS_PORT: u16 = 1080;
 
 impl StsProxy {
     /// The proxy `value` names: an `http://`, `https://`, `socks5://` or
-    /// `socks5h://` URL with a host and without a user name or password.
+    /// `socks5h://` URL of a host and an optional port -- no user name or
+    /// password, path, query or fragment -- whose address the connector can
+    /// dial.
     pub fn parse(value: &str) -> Result<Self, &'static str> {
-        let (scheme, rest) = value.split_once("://").ok_or(NOT_A_PROXY)?;
-        let scheme = scheme.to_ascii_lowercase();
-        let remote_dns = match scheme.as_str() {
+        let url = url::Url::parse(value).map_err(|_| NOT_A_PROXY)?;
+        if !url.username().is_empty() || url.password().is_some() {
+            return Err(HOLDS_A_SECRET);
+        }
+        let remote_dns = match url.scheme() {
             "http" | "https" => None,
             "socks5" => Some(false),
             "socks5h" => Some(true),
             _ => return Err(NOT_A_PROXY),
         };
-        // A SOCKS URL is read by the rules of an http one, so its host is a
-        // host name or an address exactly as an http URL's is.
-        let url = match remote_dns {
-            None => url::Url::parse(value),
-            Some(_) => url::Url::parse(&format!("http://{rest}")),
-        }
-        .map_err(|_| NOT_A_PROXY)?;
-        if !url.username().is_empty() || url.password().is_some() {
-            return Err(HOLDS_A_SECRET);
+        // Anything after the port would be printed in every message and
+        // used by nothing.
+        if !matches!(url.path(), "" | "/") || url.query().is_some() || url.fragment().is_some() {
+            return Err(NOT_A_PROXY);
         }
         let host = url.host_str().filter(|host| !host.is_empty());
         let host = host.ok_or(NOT_A_PROXY)?;
+        // A SOCKS scheme has no default port, so a written one is kept.
+        let address = format!(
+            "{host}:{}",
+            url.port_or_known_default().unwrap_or(SOCKS_PORT)
+        );
+        let named = format!("{}://{address}", url.scheme());
+        let dial = |uri: &str| uri.parse::<hyper::Uri>().map_err(|_| NOT_A_PROXY);
         Ok(match remote_dns {
-            None => Self::Http { url: url.into() },
-            Some(remote_dns) => {
-                let address = format!("{host}:{}", url.port().unwrap_or(SOCKS_PORT));
-                Self::Socks5 {
-                    url: format!("{scheme}://{address}"),
-                    address,
-                    remote_dns,
-                }
-            }
+            None => Self::Http {
+                uri: dial(&named)?,
+                url: named,
+            },
+            Some(remote_dns) => Self::Socks5 {
+                uri: dial(&format!("http://{address}"))?,
+                url: named,
+                remote_dns,
+            },
         })
     }
 
     /// The URL, as kurama names the proxy in a message.
     pub fn url(&self) -> &str {
         match self {
-            Self::Http { url } | Self::Socks5 { url, .. } => url,
+            Self::Http { url, .. } | Self::Socks5 { url, .. } => url,
         }
     }
 }
@@ -228,42 +239,78 @@ mod tests {
     use super::*;
     use crate::adapters::config::Config;
 
-    fn socks5(url: &str, address: &str, remote_dns: bool) -> StsProxy {
-        StsProxy::Socks5 {
-            url: url.to_owned(),
-            address: address.to_owned(),
-            remote_dns,
+    /// What `parse` made of a value: the URL kurama names, the URI the
+    /// connector dials, and for SOCKS whether the proxy resolves the name.
+    fn read(value: &str) -> (String, String, Option<bool>) {
+        match StsProxy::parse(value).unwrap() {
+            StsProxy::Http { url, uri } => (url, uri.to_string(), None),
+            StsProxy::Socks5 {
+                url,
+                uri,
+                remote_dns,
+            } => (url, uri.to_string(), Some(remote_dns)),
         }
     }
 
+    /// The URL is reduced to its scheme, host and port, the port written
+    /// out: the default of an http(s) one, 1080 for a SOCKS one without.
+    /// A SOCKS proxy is dialled over plain TCP, which the `http` URI says.
     #[rstest::rstest]
     #[case(
         "http://127.0.0.1:8118",
-        StsProxy::Http { url: "http://127.0.0.1:8118/".to_owned() }
+        "http://127.0.0.1:8118",
+        "http://127.0.0.1:8118/",
+        None
     )]
     #[case(
         "https://proxy.example.com",
-        StsProxy::Http { url: "https://proxy.example.com/".to_owned() }
+        "https://proxy.example.com:443",
+        "https://proxy.example.com:443/",
+        None
+    )]
+    #[case(
+        "HTTP://Proxy.Example.com:8080/",
+        "http://proxy.example.com:8080",
+        "http://proxy.example.com:8080/",
+        None
     )]
     #[case(
         "socks5h://proxy.example.com:1080",
-        socks5("socks5h://proxy.example.com:1080", "proxy.example.com:1080", true)
+        "socks5h://proxy.example.com:1080",
+        "http://proxy.example.com:1080/",
+        Some(true)
+    )]
+    #[case(
+        "socks5h://proxy.example.com:80",
+        "socks5h://proxy.example.com:80",
+        "http://proxy.example.com:80/",
+        Some(true)
     )]
     #[case(
         "socks5://10.0.0.1",
-        socks5("socks5://10.0.0.1:1080", "10.0.0.1:1080", false)
+        "socks5://10.0.0.1:1080",
+        "http://10.0.0.1:1080/",
+        Some(false)
     )]
     #[case(
         "SOCKS5H://[::1]:1081",
-        socks5("socks5h://[::1]:1081", "[::1]:1081", true)
+        "socks5h://[::1]:1081",
+        "http://[::1]:1081/",
+        Some(true)
     )]
     fn an_http_or_socks5_url_with_a_host_is_a_proxy(
         #[case] value: &str,
-        #[case] expected: StsProxy,
+        #[case] url: &str,
+        #[case] uri: &str,
+        #[case] remote_dns: Option<bool>,
     ) {
-        assert_eq!(StsProxy::parse(value), Ok(expected));
+        assert_eq!(read(value), (url.to_owned(), uri.to_owned(), remote_dns));
     }
 
+    /// Among them a host the connector could not dial (a placeholder never
+    /// filled in), and a path, query or fragment, which would be printed in
+    /// every message and used by nothing -- `http://http://user:pass@host`
+    /// is host `http` with the credentials in its path.
     #[rstest::rstest]
     #[case("")]
     #[case("127.0.0.1:8118")]
@@ -272,6 +319,13 @@ mod tests {
     #[case("ftp://proxy.example.com")]
     #[case("http://")]
     #[case("socks5h://:1080")]
+    #[case("socks5h://{host}:1080")]
+    #[case("http://${PROXY}:8080")]
+    #[case("http://proxy.example.com:8080/path")]
+    #[case("http://proxy.example.com:8080/?query")]
+    #[case("http://proxy.example.com:8080/#fragment")]
+    #[case("socks5h://proxy.example.com:1080/path")]
+    #[case("http://http://user:pass@proxy.example.com:8080")]
     fn anything_else_names_the_schemes_kurama_takes(#[case] value: &str) {
         let error = StsProxy::parse(value).expect_err("accepted");
         assert!(
