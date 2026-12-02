@@ -13,6 +13,8 @@
 //!   captured and decoded. A SigV4 signature on an API request is checked
 //!   by recomputing it from the request as
 //!   received, with the role credentials the fake STS handed out.
+//! - A fake proxy (`proxy.rs`) listens at `{proxy}` in the kurama config,
+//!   speaking HTTP and SOCKS5, and records the host each request asks it for.
 //! - An OpenAPI description (`/spec/<fixture>`, from `tests/fixtures/openapi/`)
 //!   is served with an `ETag` and answers 304 to a matching `If-None-Match`,
 //!   or 503 when the scenario says the server is down.
@@ -44,6 +46,7 @@ pub mod data;
 pub mod expect_detail;
 pub mod mcp_http;
 pub mod png;
+pub mod proxy;
 pub mod s3_browse;
 pub mod tui;
 
@@ -866,6 +869,9 @@ pub struct Run {
     pub stdout: String,
     pub stderr: String,
     pub sts_calls: Vec<StsCall>,
+    /// The host each request asked the fake proxy for, in order: the name or
+    /// the address it was handed.
+    pub proxy_targets: Vec<String>,
     /// The Systems Manager operations asked for, by `x-amz-target`.
     pub ssm_calls: Vec<String>,
     /// The secrets read from Secrets Manager and Parameter Store, in order.
@@ -1051,6 +1057,9 @@ pub struct Sandbox {
     runtime: tokio::runtime::Runtime,
     server: MockServer,
     seen_requests: usize,
+    /// What the fake proxy at `{proxy}` was asked for so far.
+    proxy_asked: proxy::Asked,
+    seen_proxy: usize,
     seen_op: usize,
     seen_open: usize,
     seen_obsidian: usize,
@@ -1082,6 +1091,7 @@ impl Sandbox {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let spec_statuses = Arc::new(Mutex::new(Vec::new()));
         let server = runtime.block_on(start_fakes(scenario, Arc::clone(&spec_statuses)));
+        let (proxy_address, proxy_asked) = runtime.block_on(proxy::start());
 
         let session_cache_file = dir.path().join("session-cache.json");
         let token_store_file = dir.path().join("token-store.json");
@@ -1102,6 +1112,7 @@ impl Sandbox {
             .clone()
             .unwrap_or_else(|| kurama_config_toml(scenario))
             .replace("{server}", &server.uri())
+            .replace("{proxy}", &proxy_address)
             .replace("{fixtures}", &fixtures_dir().display().to_string());
         std::fs::write(&kurama_config, config).unwrap();
         let seeded_spec_fetched_at = scenario
@@ -1227,6 +1238,8 @@ impl Sandbox {
             runtime,
             server,
             seen_requests: 0,
+            proxy_asked,
+            seen_proxy: 0,
             seen_op: 0,
             seen_open: 0,
             seen_obsidian: 0,
@@ -1255,13 +1268,19 @@ impl Sandbox {
     }
 
     /// The scenario's own variables; `{home}` in a value is the sandbox
-    /// HOME, as in an argument.
+    /// HOME, as in an argument, and `{server_port}` the fake server's port,
+    /// for an endpoint that names it by another host.
     fn extra_env(&self) -> impl Iterator<Item = (String, OsString)> + '_ {
         let home = self.home.display().to_string();
+        let port = self.server.address().port().to_string();
         self.extra_env.iter().map(move |(name, value)| {
             (
                 name.to_string(),
-                OsString::from(value.replace("{home}", &home)),
+                OsString::from(
+                    value
+                        .replace("{home}", &home)
+                        .replace("{server_port}", &port),
+                ),
             )
         })
     }
@@ -1552,6 +1571,12 @@ impl Sandbox {
             .unwrap_or_default();
         let new_requests = &requests[self.seen_requests..];
         self.seen_requests = requests.len();
+        let proxy_targets = {
+            let asked = self.proxy_asked.lock().unwrap();
+            let new = asked[self.seen_proxy..].to_vec();
+            self.seen_proxy = asked.len();
+            new
+        };
         // STS and Systems Manager both POST to `/`; only the second names its
         // operation in a header.
         let target = |request: &wiremock::Request| {
@@ -1704,6 +1729,7 @@ impl Sandbox {
             stdout,
             stderr,
             sts_calls,
+            proxy_targets,
             ssm_calls,
             secret_calls,
             federation_calls,
@@ -2785,6 +2811,17 @@ impl Verification {
         self.check(
             &format!("run {index}: STS calls are exactly {actions:?}"),
             actual == actions,
+            format!("observed {actual:?}"),
+        )
+    }
+
+    /// The hosts the fake proxy was asked for in the focused run, in order;
+    /// `[]` says nothing went through it.
+    pub fn expect_proxy_targets(&mut self, hosts: &[&str]) -> &mut Self {
+        let actual = self.focused().proxy_targets.clone();
+        self.check(
+            &format!("the proxy was asked for exactly {hosts:?}"),
+            actual == hosts,
             format!("observed {actual:?}"),
         )
     }

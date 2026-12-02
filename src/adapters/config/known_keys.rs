@@ -126,6 +126,7 @@ mod tests {
     #[case("api", "the top level")]
     #[case("log_level", "[core]")]
     #[case("session_cache", "[aws]")]
+    #[case("sts_proxy", "[aws]")]
     #[case("template", "[aws.session_name]")]
     #[case("duration", "[aws.session_cache]")]
     #[case("vault", "[onepassword]")]

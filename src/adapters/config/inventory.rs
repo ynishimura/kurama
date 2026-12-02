@@ -5,8 +5,9 @@
 //! asks the types one more question per key: what happens when the value is
 //! one they cannot take. A string where an enum sits answers with the
 //! variants it accepts, a string where a number sits answers with the number
-//! type, and a `<bogus>://` where a secret reference sits answers that the
-//! scheme is unknown. So a field added to a type, or a variant added to an
+//! type, a `<bogus>://` where a secret reference sits answers that the
+//! scheme is unknown, and a type that refuses a plain word but takes an
+//! `http://` URL reads a URL. So a field added to a type, or a variant added to an
 //! enum, is in the inventory without anyone listing it. An optional table
 //! the sample leaves out has no keys to walk, so the inventory stops and asks
 //! for it in `SAMPLE` rather than list it without them.
@@ -26,14 +27,18 @@ pub const SOURCE: &str = "src/adapters/config/known_keys.rs: SAMPLE parsed into 
 /// The value a probe writes where the type expects something else.
 const PROBE: &str = "kurama-inventory-probe";
 
+/// What a probe writes where the type refused [`PROBE`]: a type that takes
+/// this and not a plain word reads a URL.
+const URL_PROBE: &str = "http://kurama-inventory-probe";
+
 /// One key of one section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ConfigKey {
     /// `[auth.*]`, `[[data.*.sources]]`, `the top level`.
     pub section: String,
     pub key: String,
-    /// `string`, `secret`, `enum`, `integer`, `float`, `boolean`, `array`,
-    /// `table` or `tables`.
+    /// `string`, `secret`, `url`, `enum`, `integer`, `float`, `boolean`,
+    /// `array`, `table` or `tables`.
     pub kind: String,
     /// The values an `enum` key accepts; empty for every other kind.
     pub values: Vec<String>,
@@ -140,6 +145,7 @@ fn probed_kind<T: DeserializeOwned>(sample: &str, path: &[Step]) -> (String, Vec
         Err(message) if message.contains("unknown variant") => {
             ("enum".into(), expected_variants(&message))
         }
+        Err(_) if probe::<T>(sample, path, URL_PROBE).is_ok() => ("url".into(), Vec::new()),
         Err(message) => (kind_named_by(&message).into(), Vec::new()),
     }
 }
@@ -236,6 +242,7 @@ mod tests {
     #[case("[auth.*]", "scopes", "array", &[])]
     #[case("[auth.*]", "redirect_port", "integer", &[])]
     #[case("[openapi]", "revalidate_after", "integer", &[])]
+    #[case("[aws]", "sts_proxy", "url", &[])]
     #[case("[db.*]", "engine", "enum", &["sqlite", "postgresql", "mysql"])]
     #[case("[db.*]", "allow_write", "boolean", &[])]
     #[case("[db.*]", "port", "integer", &[])]

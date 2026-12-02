@@ -1,0 +1,31 @@
+# A socks5h:// proxy is handed the STS endpoint's host name, and kurama
+# resolves nothing: sts.kurama.test resolves nowhere, so the fake STS can
+# only have been reached through the proxy. Both requests of the run go
+# through it.
+id = "assume_role_socks5h_sts_proxy_hands_the_proxy_the_host_name"
+feature = "assume-role"
+
+[combination]
+command = "env"
+source = "aws-profile"
+role = "assume-role"
+mfa = "onepassword"
+sts_proxy = "socks5h"
+
+[input]
+args = ["env", "ops-mfa"]
+config = """
+[aws]
+sts_proxy = "socks5h://{proxy}"
+"""
+env = { AWS_ENDPOINT_URL_STS = "http://sts.kurama.test:{server_port}" }
+
+[fakes]
+op = "enabled"
+session_cache = true
+
+[expect]
+exit_code = 0
+stdout = { kind = "export-script", contains = ["export AWS_ACCESS_KEY_ID=", "{result_access_key}"] }
+sts_actions = ["GetSessionToken", "AssumeRole"]
+proxy_targets = ["sts.kurama.test", "sts.kurama.test"]

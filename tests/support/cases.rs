@@ -20,8 +20,9 @@
 //! `{op_json_totp}`, `{signin_token}`) and `{sha256:<text>}` are replaced in
 //! the whole file before it is read; `{home}` in an argument, stdin or an `env`
 //! value is the
-//! sandbox HOME and `{server}` in an argument the fake server, which the
-//! harness fills in once they exist.
+//! sandbox HOME, `{server}` in an argument the fake server, `{server_port}` in
+//! an `env` value its port and `{proxy}` in the config the fake proxy's
+//! `host:port`, which the harness fills in once they exist.
 //! `[expect]` speaks of the last run; `[[expect.runs]]` with `run = N` says
 //! the same things about run N; a case whose `[expect]`, a `[[runs]]` block or
 //! a layer's `expect` checks nothing is refused when it is read, because the
@@ -371,6 +372,9 @@ struct Expect {
     sts_calls: Option<Vec<StsCallFields>>,
     /// Every STS call of the run is signed for this region.
     sts_signing_region: Option<String>,
+    /// The hosts the fake proxy at `{proxy}` was asked for in the run, in
+    /// order; `[]` is none.
+    proxy_targets: Option<Vec<String>>,
     /// OAuth grant types of the run, in order; `[]` is none.
     token_grants: Option<Vec<String>>,
     /// Paths requested of the authorization server, in order; `[]` is none.
@@ -818,6 +822,7 @@ impl Expect {
             sts_actions,
             sts_calls,
             sts_signing_region,
+            proxy_targets,
             token_grants,
             oauth_paths,
             oauth_params,
@@ -861,6 +866,7 @@ impl Expect {
             || sts_actions.is_some()
             || sts_calls.is_some()
             || sts_signing_region.is_some()
+            || proxy_targets.is_some()
             || token_grants.is_some()
             || oauth_paths.is_some()
             || !oauth_params.is_empty()
@@ -894,6 +900,7 @@ impl Expect {
             ("sts_actions", self.sts_actions.is_some()),
             ("sts_calls", self.sts_calls.is_some()),
             ("sts_signing_region", self.sts_signing_region.is_some()),
+            ("proxy_targets", self.proxy_targets.is_some()),
             ("token_grants", self.token_grants.is_some()),
             ("oauth_paths", self.oauth_paths.is_some()),
             ("oauth_params", !self.oauth_params.is_empty()),
@@ -1395,6 +1402,10 @@ fn apply_block(v: &mut Verification, expect: &Expect, prefix: &str) {
         v.keyed(&key("sts_signing_region"), |v| {
             v.expect_sts_signing_region(region)
         });
+    }
+    if let Some(hosts) = &expect.proxy_targets {
+        let hosts: Vec<&str> = hosts.iter().map(String::as_str).collect();
+        v.keyed(&key("proxy_targets"), |v| v.expect_proxy_targets(&hosts));
     }
     if let Some(grants) = &expect.token_grants {
         let grants: Vec<&str> = grants.iter().map(String::as_str).collect();

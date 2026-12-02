@@ -4,7 +4,9 @@
 //! - Role assumption
 //! - Role chaining
 //! - Caller identity retrieval
+//! - The proxy `[aws] sts_proxy` names
 
+mod proxy;
 pub mod service;
 
 // Re-export commonly used types and functions

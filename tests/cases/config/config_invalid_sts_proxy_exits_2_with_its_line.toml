@@ -1,0 +1,66 @@
+# [aws] sts_proxy holding a credential -- here a token in the user name
+# alone, without a password -- naming a scheme kurama does not speak, or
+# carrying anything after the port -- a doubled scheme puts the credentials
+# in the path of a host called `http`, a token can sit in the query -- is
+# refused with its line and without repeating the value; `config check`
+# lists it, `config set` refuses to write a bad one and writes a good one,
+# after which the file checks clean.
+id = "config_invalid_sts_proxy_exits_2_with_its_line"
+feature = "config"
+
+[combination]
+command = "env"
+config = "rejected"
+
+[input]
+args = ["env", "dev"]
+then_run = [
+  ["config", "check"],
+  ["config", "set", "aws.sts_proxy", "\"socks4://proxy.example.com:1080\""],
+  ["config", "set", "aws.sts_proxy", "\"http://http://user:hunter2@proxy.example.com:8080\""],
+  ["config", "set", "aws.sts_proxy", "\"socks5h://proxy.example.com:1080?token=hunter2\""],
+  ["config", "set", "aws.sts_proxy", "\"socks5h://proxy.example.com:1080\""],
+  ["config", "check"],
+]
+replace_config = """
+[aws]
+sts_proxy = "socks5h://hunter2@proxy.example.com:1080"
+"""
+
+[expect]
+exit_code = 0
+stdout = { contains = ["0 errors"] }
+
+[[expect.runs]]
+run = 0
+error = { code = "CONFIG_INVALID", exit = 2 }
+stderr_contains = ["config.toml line 2: [aws] sts_proxy must not hold a user name or password"]
+stderr_excludes = ["hunter2"]
+sts_actions = []
+
+[[expect.runs]]
+run = 1
+error = { code = "CONFIG_INVALID", exit = 2 }
+stdout = { contains = ["line 2: [aws] sts_proxy must not hold a user name or password"] }
+stdout_excludes = ["hunter2"]
+
+[[expect.runs]]
+run = 2
+error = { code = "CONFIG_INVALID", exit = 2 }
+stderr_contains = ["[aws] sts_proxy must be an http://, https://, socks5:// or socks5h:// URL"]
+
+[[expect.runs]]
+run = 3
+error = { code = "CONFIG_INVALID", exit = 2 }
+stderr_contains = ["[aws] sts_proxy must be an http://, https://, socks5:// or socks5h:// URL of a host and an optional port"]
+stderr_excludes = ["hunter2"]
+
+[[expect.runs]]
+run = 4
+error = { code = "CONFIG_INVALID", exit = 2 }
+stderr_contains = ["[aws] sts_proxy must be an http://, https://, socks5:// or socks5h:// URL of a host and an optional port"]
+stderr_excludes = ["hunter2"]
+
+[[expect.runs]]
+run = 5
+exit_code = 0

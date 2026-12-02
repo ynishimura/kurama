@@ -547,6 +547,10 @@ and sending nothing; `--offline` does everything but the read.
 [core]
 log_level = "info"             # kurama's own log level; RUST_LOG wins
 
+[aws]
+# Optional: the proxy kurama's own STS requests go through (see "STS through a proxy").
+sts_proxy = "socks5h://proxy.example.com:1080"
+
 [aws.session_name]
 # Role session name template. Placeholders: {prefix}, {profile}, {readonly}, {role}, {account}.
 # {readonly} expands to readonly_indicator in readonly mode; otherwise it is
@@ -1438,6 +1442,40 @@ backend that
 selects.
 
 </details>
+
+## STS through a proxy
+
+An IAM policy can deny the source keys every action unless the request
+comes from an allowed IP address (`aws:SourceIp`). Name a proxy that leaves
+from that address, and every STS request kurama itself sends goes through
+it:
+
+```toml
+[aws]
+sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
+```
+
+- Which requests: GetSessionToken, and AssumeRole signed with either the
+  long-term keys or the MFA session. What the role credentials do afterwards
+  is not restricted by such a policy, and kurama sends nothing else through
+  the proxy: S3, Systems Manager, Secrets Manager, console federation, OAuth,
+  `[api.*]`, 1Password and databases connect as before, and the command
+  `kurama exec` starts gets no proxy variable.
+- Schemes: `http://` and `https://` name an HTTP proxy, which kurama asks to
+  CONNECT. `socks5h://` names a SOCKS5 proxy that resolves the STS host name
+  itself; `socks5://` one that is handed the address kurama resolved. A SOCKS
+  URL without a port uses 1080.
+- The value is checked when config.toml is read: a URL of a host and an
+  optional port, with nothing after the port but an optional trailing `/`,
+  and no user name or password, because no secret belongs in the file and
+  kurama sends no proxy credentials. Any other value, including a host name
+  that is not an address such as an unfilled `{host}` placeholder, is
+  `CONFIG_INVALID` (exit 2) naming its line, and `kurama config check`
+  lists it. The value is not dialed until STS is called.
+- A proxy kurama cannot reach fails the run as `STS_SERVICE_ERROR` (exit 1),
+  with a message naming `[aws] sts_proxy` and the proxy.
+- Without the key, STS is called as before. kurama does not fill it in from
+  `HTTPS_PROXY` or `ALL_PROXY`.
 
 ## The Kurama vision
 

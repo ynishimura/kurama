@@ -373,7 +373,7 @@ Enter を押すと、`kurama env` と同じように選択中のプロファイ�
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了 |
 
 ## 設定
-<!-- en: 25c7dcc5f2b0 -->
+<!-- en: 712f26bb9f61 -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -421,6 +421,10 @@ kurama は `~/.config/kurama/config.toml` を読みます。別のファイル�
 ```toml
 [core]
 log_level = "info"             # kurama's own log level; RUST_LOG wins
+
+[aws]
+# Optional: the proxy kurama's own STS requests go through (see "STS through a proxy").
+sts_proxy = "socks5h://proxy.example.com:1080"
 
 [aws.session_name]
 # Role session name template. Placeholders: {prefix}, {profile}, {readonly}, {role}, {account}.
@@ -984,6 +988,22 @@ macOS は、あるバイナリが初めてエントリを読むときにキー�
 ヘッドレス実行では、キャッシュを読む間キーチェーンの対話を無効にします。そのため、キーチェーンがロックされている場合や、承認が必要なエントリの場合は、ダイアログを待たずにエラーを返します。無人で使う前に、キーチェーンのロックを解除し、対話的にバイナリを許可しておいてください。キーチェーンアダプターは、[keyring の v1 インターフェイス](https://docs.rs/keyring/4.2.0/keyring/v1/index.html) が選ぶ macOS バックエンドを使います。
 
 </details>
+
+## プロキシ経由の STS
+<!-- en: a134d27f4642 -->
+
+IAM ポリシーによっては、許可された IP アドレス（`aws:SourceIp`）以外から来たリクエストについて、ソースのキーのあらゆる操作を拒否します。そのアドレスから外に出るプロキシを指定すると、kurama 自身が送る STS リクエストはすべてそのプロキシを通ります。
+
+```toml
+[aws]
+sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
+```
+
+- 対象のリクエスト: GetSessionToken と、長期キーと MFA セッションのどちらで署名した AssumeRole も含みます。その後ロールの認証情報で行う操作は、こうしたポリシーの制限を受けません。kurama はこれ以外のものをプロキシに通しません。S3、Systems Manager、Secrets Manager、コンソールのフェデレーション、OAuth、`[api.*]`、1Password、データベースはこれまでどおり接続し、`kurama exec` が起動するコマンドにもプロキシの環境変数は渡りません。
+- スキーム: `http://` と `https://` は HTTP プロキシを指し、kurama は CONNECT を依頼します。`socks5h://` は STS のホスト名をプロキシ側で名前解決する SOCKS5 プロキシ、`socks5://` は kurama が名前解決したアドレスを渡す SOCKS5 プロキシです。ポートを書かない SOCKS の URL は 1080 番を使います。
+- 値は config.toml を読むときに検証します。ホストと省略可能なポートだけからなる URL で、ポートの後ろには末尾の `/` 以外に何も続かず、ユーザー名やパスワードを含まないことが条件です。秘密情報はこのファイルに置かず、kurama はプロキシの認証情報を送りません。埋め忘れた `{host}` のようにアドレスとして使えないホスト名を含め、それ以外の値はその行を示す `CONFIG_INVALID`（終了コード 2）になり、`kurama config check` にも表示されます。検証の時点ではプロキシに接続しません。
+- kurama がプロキシに接続できない場合は `STS_SERVICE_ERROR`（終了コード 1）で失敗し、メッセージに `[aws] sts_proxy` とプロキシを示します。
+- このキーがなければ、STS はこれまでどおり呼び出されます。kurama が `HTTPS_PROXY` や `ALL_PROXY` から値を補うことはありません。
 
 ## Kurama の目指すもの
 <!-- en: 32bb81a25f7e -->

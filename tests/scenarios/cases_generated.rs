@@ -1027,10 +1027,42 @@ fn assume_role_real_env_exports_the_sandbox_profile() {
 }
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn assume_role_socks5h_sts_proxy_hands_the_proxy_the_host_name() {
+    crate::support::cases::run_case(
+        include_str!("../cases/assume-role/assume_role_socks5h_sts_proxy_hands_the_proxy_the_host_name.toml"),
+        "tests/cases/assume-role/assume_role_socks5h_sts_proxy_hands_the_proxy_the_host_name.toml",
+    );
+}
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn assume_role_sts_proxy_carries_every_sts_request() {
+    crate::support::cases::run_case(
+        include_str!("../cases/assume-role/assume_role_sts_proxy_carries_every_sts_request.toml"),
+        "tests/cases/assume-role/assume_role_sts_proxy_carries_every_sts_request.toml",
+    );
+}
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn assume_role_unreachable_sts_proxy_exits_1_naming_the_key() {
+    crate::support::cases::run_case(
+        include_str!("../cases/assume-role/assume_role_unreachable_sts_proxy_exits_1_naming_the_key.toml"),
+        "tests/cases/assume-role/assume_role_unreachable_sts_proxy_exits_1_naming_the_key.toml",
+    );
+}
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn assume_role_without_onepassword_uses_selected_source_profile() {
     crate::support::cases::run_case(
         include_str!("../cases/assume-role/assume_role_without_onepassword_uses_selected_source_profile.toml"),
         "tests/cases/assume-role/assume_role_without_onepassword_uses_selected_source_profile.toml",
+    );
+}
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn assume_role_without_sts_proxy_sends_nothing_through_a_proxy() {
+    crate::support::cases::run_case(
+        include_str!("../cases/assume-role/assume_role_without_sts_proxy_sends_nothing_through_a_proxy.toml"),
+        "tests/cases/assume-role/assume_role_without_sts_proxy_sends_nothing_through_a_proxy.toml",
     );
 }
 #[test]
@@ -1327,6 +1359,14 @@ fn config_invalid_session_cache_duration_exits_2() {
     crate::support::cases::run_case(
         include_str!("../cases/config/config_invalid_session_cache_duration_exits_2.toml"),
         "tests/cases/config/config_invalid_session_cache_duration_exits_2.toml",
+    );
+}
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn config_invalid_sts_proxy_exits_2_with_its_line() {
+    crate::support::cases::run_case(
+        include_str!("../cases/config/config_invalid_sts_proxy_exits_2_with_its_line.toml"),
+        "tests/cases/config/config_invalid_sts_proxy_exits_2_with_its_line.toml",
     );
 }
 #[test]
