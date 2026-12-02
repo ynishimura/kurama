@@ -1,0 +1,29 @@
+# A proxy nobody listens on fails the first STS request as a tool error
+# (exit 1) whose message names [aws] sts_proxy and the proxy, so the person
+# looks at the proxy and not at AWS. STS receives nothing.
+id = "assume_role_unreachable_sts_proxy_exits_1_naming_the_key"
+feature = "assume-role"
+
+[combination]
+command = "env"
+source = "aws-profile"
+role = "assume-role"
+mfa = "onepassword"
+sts_proxy = "unreachable"
+
+[input]
+args = ["env", "ops-mfa"]
+config = """
+[aws]
+sts_proxy = "socks5h://127.0.0.1:1"
+"""
+
+[fakes]
+op = "enabled"
+session_cache = true
+
+[expect]
+error = { code = "STS_SERVICE_ERROR", exit = 1 }
+stderr_contains = ["through [aws] sts_proxy socks5h://127.0.0.1:1", "check that the proxy is running"]
+sts_actions = []
+proxy_targets = []

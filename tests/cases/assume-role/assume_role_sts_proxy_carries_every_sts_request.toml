@@ -1,0 +1,34 @@
+# With [aws] sts_proxy naming an HTTP proxy, every STS request of the run
+# goes through it: GetSessionToken signed with the long-term key, then
+# AssumeRole signed with that session. The command `exec` starts gets the
+# role credentials and no proxy variable.
+id = "assume_role_sts_proxy_carries_every_sts_request"
+feature = "assume-role"
+
+[combination]
+command = "exec"
+source = "aws-profile"
+role = "assume-role"
+mfa = "onepassword"
+sts_proxy = "http"
+
+[input]
+args = ["exec", "ops-mfa", "--", "/bin/sh", "-c", "printf '%s|%s%s%s%s%s%s\\n' \"$AWS_ACCESS_KEY_ID\" \"$HTTP_PROXY\" \"$HTTPS_PROXY\" \"$ALL_PROXY\" \"$http_proxy\" \"$https_proxy\" \"$all_proxy\""]
+config = """
+[aws]
+sts_proxy = "http://{proxy}"
+"""
+
+[fakes]
+op = "enabled"
+session_cache = true
+
+[expect]
+exit_code = 0
+stdout = { equals = "{result_access_key}|\n" }
+sts_actions = ["GetSessionToken", "AssumeRole"]
+sts_calls = [
+  { action = "GetSessionToken", serial_number = "arn:aws:iam::123456789012:mfa/agent", token_code = "{op_totp}", signing_access_key = "{op_access_key}" },
+  { action = "AssumeRole", token_code = "<none>", signing_access_key = "{session_access_key}" },
+]
+proxy_targets = ["127.0.0.1", "127.0.0.1"]

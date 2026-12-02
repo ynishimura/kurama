@@ -1,0 +1,36 @@
+# Once `config unset` removes [aws] sts_proxy, STS is called directly again
+# and the proxy that was named sees nothing: the run is the one without the
+# key.
+id = "assume_role_without_sts_proxy_sends_nothing_through_a_proxy"
+feature = "assume-role"
+
+[combination]
+command = "env"
+source = "aws-profile"
+role = "assume-role"
+mfa = "onepassword"
+sts_proxy = "unset"
+
+[input]
+args = ["config", "unset", "aws.sts_proxy"]
+then_run = [["env", "ops-mfa"]]
+config = """
+[aws]
+sts_proxy = "http://{proxy}"
+"""
+
+[fakes]
+op = "enabled"
+session_cache = true
+
+[expect]
+exit_code = 0
+stdout = "export-script"
+sts_actions = ["GetSessionToken", "AssumeRole"]
+proxy_targets = []
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+sts_actions = []
+proxy_targets = []
