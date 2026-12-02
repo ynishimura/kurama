@@ -26,4 +26,3 @@ session_cache = true
 error = { code = "STS_SERVICE_ERROR", exit = 1 }
 stderr_contains = ["through [aws] sts_proxy socks5h://127.0.0.1:1", "check that the proxy is running"]
 sts_actions = []
-proxy_targets = []

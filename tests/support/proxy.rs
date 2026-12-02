@@ -7,7 +7,9 @@
 //! host name (`socks5h`) or an address (`socks5`). Every host lives on the
 //! fakes' loopback address: the proxy connects to `127.0.0.1` at the port the
 //! request asked for, so a name nothing resolves still reaches the fake STS,
-//! and only through the proxy.
+//! and only through the proxy. Either way the proxy passes on one request
+//! with `Connection: close`, so a client that keeps its connections opens a
+//! new one for the next request, and that one is recorded too.
 
 use std::sync::{Arc, Mutex};
 
@@ -49,7 +51,8 @@ async fn carry(mut client: TcpStream, log: Asked) {
 }
 
 /// A SOCKS5 greeting without authentication, then one CONNECT: the host it
-/// names is recorded, and the answer is success once the fakes accept.
+/// names is recorded, the answer is success, and the plain HTTP request that
+/// comes through the tunnel goes on to the fakes.
 async fn open_socks5(client: &mut TcpStream, log: &Asked) -> Option<TcpStream> {
     let mut greeting = [0u8; 2];
     client.read_exact(&mut greeting).await.ok()?;
@@ -77,18 +80,34 @@ async fn open_socks5(client: &mut TcpStream, log: &Asked) -> Option<TcpStream> {
     };
     let port = client.read_u16().await.ok()?;
     log.lock().unwrap().push(host);
-    let upstream = TcpStream::connect(("127.0.0.1", port)).await.ok()?;
     client
         .write_all(&[5, 0, 0, 1, 127, 0, 0, 1, 0, 0])
         .await
         .ok()?;
-    Some(upstream)
+    let (head, rest) = read_head(client).await?;
+    let request_line = head.split("\r\n").next()?.to_owned();
+    send_once(port, &request_line, &head, &rest).await
 }
 
-/// One HTTP request in absolute form: its host is recorded, and it is sent
-/// on in origin form with `Connection: close`, so the next request comes on
-/// a new connection and is recorded too.
+/// One HTTP request in absolute form: its host is recorded, and it goes on
+/// to the fakes in origin form.
 async fn open_http(client: &mut TcpStream, log: &Asked) -> Option<TcpStream> {
+    let (head, rest) = read_head(client).await?;
+    let mut request_line = head.split("\r\n").next()?.split(' ');
+    let (method, target, version) = (
+        request_line.next()?,
+        request_line.next()?,
+        request_line.next()?,
+    );
+    let url = url::Url::parse(target).ok()?;
+    log.lock().unwrap().push(url.host_str()?.to_owned());
+    let origin_form = format!("{method} {} {version}", &url[url::Position::BeforePath..]);
+    send_once(url.port_or_known_default()?, &origin_form, &head, &rest).await
+}
+
+/// The head of the request a client sends, through its blank line, and what
+/// it sent after it.
+async fn read_head(client: &mut TcpStream) -> Option<(String, Vec<u8>)> {
     let mut received = Vec::new();
     let head_end = loop {
         let mut chunk = [0u8; 4096];
@@ -101,21 +120,15 @@ async fn open_http(client: &mut TcpStream, log: &Asked) -> Option<TcpStream> {
             break end + 4;
         }
     };
-    let head = String::from_utf8_lossy(&received[..head_end]).into_owned();
-    let mut lines = head.split("\r\n");
-    let mut request_line = lines.next()?.split(' ');
-    let (method, target, version) = (
-        request_line.next()?,
-        request_line.next()?,
-        request_line.next()?,
-    );
-    let url = url::Url::parse(target).ok()?;
-    log.lock().unwrap().push(url.host_str()?.to_owned());
-    let mut forwarded = format!(
-        "{method} {} {version}\r\n",
-        &url[url::Position::BeforePath..]
-    );
-    for line in lines.filter(|line| !line.is_empty()) {
+    let rest = received.split_off(head_end);
+    Some((String::from_utf8_lossy(&received).into_owned(), rest))
+}
+
+/// The request `head` with `request_line` first sent to the fakes at
+/// `port` with `Connection: close`, then `rest`; the connection it went on.
+async fn send_once(port: u16, request_line: &str, head: &str, rest: &[u8]) -> Option<TcpStream> {
+    let mut forwarded = format!("{request_line}\r\n");
+    for line in head.split("\r\n").skip(1).filter(|line| !line.is_empty()) {
         let name = line
             .split(':')
             .next()
@@ -127,10 +140,8 @@ async fn open_http(client: &mut TcpStream, log: &Asked) -> Option<TcpStream> {
         }
     }
     forwarded.push_str("connection: close\r\n\r\n");
-    let mut upstream = TcpStream::connect(("127.0.0.1", url.port_or_known_default()?))
-        .await
-        .ok()?;
+    let mut upstream = TcpStream::connect(("127.0.0.1", port)).await.ok()?;
     upstream.write_all(forwarded.as_bytes()).await.ok()?;
-    upstream.write_all(&received[head_end..]).await.ok()?;
+    upstream.write_all(rest).await.ok()?;
     Some(upstream)
 }
