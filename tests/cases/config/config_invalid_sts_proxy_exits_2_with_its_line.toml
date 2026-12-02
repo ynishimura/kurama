@@ -1,5 +1,7 @@
 # [aws] sts_proxy holding a credential -- here a token in the user name
-# alone, without a password -- or naming a scheme kurama does not speak, is
+# alone, without a password -- naming a scheme kurama does not speak, or
+# carrying anything after the port -- a doubled scheme puts the credentials
+# in the path of a host called `http`, a token can sit in the query -- is
 # refused with its line and without repeating the value; `config check`
 # lists it, `config set` refuses to write a bad one and writes a good one,
 # after which the file checks clean.
@@ -15,6 +17,8 @@ args = ["env", "dev"]
 then_run = [
   ["config", "check"],
   ["config", "set", "aws.sts_proxy", "\"socks4://proxy.example.com:1080\""],
+  ["config", "set", "aws.sts_proxy", "\"http://http://user:hunter2@proxy.example.com:8080\""],
+  ["config", "set", "aws.sts_proxy", "\"socks5h://proxy.example.com:1080?token=hunter2\""],
   ["config", "set", "aws.sts_proxy", "\"socks5h://proxy.example.com:1080\""],
   ["config", "check"],
 ]
@@ -47,4 +51,16 @@ stderr_contains = ["[aws] sts_proxy must be an http://, https://, socks5:// or s
 
 [[expect.runs]]
 run = 3
+error = { code = "CONFIG_INVALID", exit = 2 }
+stderr_contains = ["[aws] sts_proxy must be an http://, https://, socks5:// or socks5h:// URL of a host and an optional port"]
+stderr_excludes = ["hunter2"]
+
+[[expect.runs]]
+run = 4
+error = { code = "CONFIG_INVALID", exit = 2 }
+stderr_contains = ["[aws] sts_proxy must be an http://, https://, socks5:// or socks5h:// URL of a host and an optional port"]
+stderr_excludes = ["hunter2"]
+
+[[expect.runs]]
+run = 5
 exit_code = 0
