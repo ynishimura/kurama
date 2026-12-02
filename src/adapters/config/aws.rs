@@ -1,10 +1,102 @@
-//! `[aws]`: the session name template kurama gives AssumeRole, validated
-//! while the file is read, and the MFA session cache.
+//! `[aws]`: the session name template kurama gives AssumeRole and the proxy
+//! its STS requests go through, both validated while the file is read, and
+//! the MFA session cache.
 
 use crate::domain::functions::{SessionNameConfig, validate_session_name_template};
 use serde::{Deserialize, Serialize};
 
 use super::default_true;
+
+/// `[aws] sts_proxy`: the proxy every STS request kurama sends goes through
+/// (GetSessionToken, and AssumeRole whichever keys sign it), and nothing
+/// else. It holds no user name or password, so no secret sits in
+/// config.toml.
+///
+/// ```toml
+/// [aws]
+/// sts_proxy = "socks5h://proxy.example.com:1080"  # or "http://127.0.0.1:8118"
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StsProxy {
+    /// `http://` or `https://`: an HTTP proxy, which kurama asks to CONNECT
+    /// to an `https://` endpoint.
+    Http { url: String },
+    /// `socks5://` or `socks5h://`: a SOCKS5 proxy at `address` (port 1080
+    /// when the URL names none). `socks5h` (`remote_dns`) hands it the
+    /// endpoint's host name; `socks5` the address kurama resolved.
+    Socks5 {
+        url: String,
+        address: String,
+        remote_dns: bool,
+    },
+}
+
+/// Why a value is not a proxy. Neither repeats the value, which could hold
+/// a password.
+const NOT_A_PROXY: &str = "[aws] sts_proxy must be an http://, https://, socks5:// or socks5h:// URL with a host, such as \"socks5h://proxy.example.com:1080\"";
+const HOLDS_A_SECRET: &str =
+    "[aws] sts_proxy must not hold a user name or password; kurama sends no proxy credentials";
+
+/// The port a SOCKS proxy listens on when its URL names none.
+const SOCKS_PORT: u16 = 1080;
+
+impl StsProxy {
+    /// The proxy `value` names: an `http://`, `https://`, `socks5://` or
+    /// `socks5h://` URL with a host and without a user name or password.
+    pub fn parse(value: &str) -> Result<Self, &'static str> {
+        let (scheme, rest) = value.split_once("://").ok_or(NOT_A_PROXY)?;
+        let scheme = scheme.to_ascii_lowercase();
+        let remote_dns = match scheme.as_str() {
+            "http" | "https" => None,
+            "socks5" => Some(false),
+            "socks5h" => Some(true),
+            _ => return Err(NOT_A_PROXY),
+        };
+        // A SOCKS URL is read by the rules of an http one, so its host is a
+        // host name or an address exactly as an http URL's is.
+        let url = match remote_dns {
+            None => url::Url::parse(value),
+            Some(_) => url::Url::parse(&format!("http://{rest}")),
+        }
+        .map_err(|_| NOT_A_PROXY)?;
+        if !url.username().is_empty() || url.password().is_some() {
+            return Err(HOLDS_A_SECRET);
+        }
+        let host = url.host_str().filter(|host| !host.is_empty());
+        let host = host.ok_or(NOT_A_PROXY)?;
+        Ok(match remote_dns {
+            None => Self::Http { url: url.into() },
+            Some(remote_dns) => {
+                let address = format!("{host}:{}", url.port().unwrap_or(SOCKS_PORT));
+                Self::Socks5 {
+                    url: format!("{scheme}://{address}"),
+                    address,
+                    remote_dns,
+                }
+            }
+        })
+    }
+
+    /// The URL, as kurama names the proxy in a message.
+    pub fn url(&self) -> &str {
+        match self {
+            Self::Http { url } | Self::Socks5 { url, .. } => url,
+        }
+    }
+}
+
+impl Serialize for StsProxy {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.url())
+    }
+}
+
+impl<'de> Deserialize<'de> for StsProxy {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        Self::parse(&value).map_err(serde::de::Error::custom)
+    }
+}
 
 /// AWS settings.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -20,6 +112,10 @@ pub struct AwsConfig {
     pub session_name: SessionNameConfig,
     #[serde(default)]
     pub session_cache: SessionCacheConfig,
+    /// The proxy kurama's STS requests go through; `None` sends them
+    /// directly.
+    #[serde(default)]
+    pub sts_proxy: Option<StsProxy>,
 }
 
 fn deserialize_session_name<'de, D>(
@@ -124,5 +220,97 @@ impl Default for SessionCacheConfig {
             enabled: true,
             duration: default_session_cache_duration(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::adapters::config::Config;
+
+    fn socks5(url: &str, address: &str, remote_dns: bool) -> StsProxy {
+        StsProxy::Socks5 {
+            url: url.to_owned(),
+            address: address.to_owned(),
+            remote_dns,
+        }
+    }
+
+    #[rstest::rstest]
+    #[case(
+        "http://127.0.0.1:8118",
+        StsProxy::Http { url: "http://127.0.0.1:8118/".to_owned() }
+    )]
+    #[case(
+        "https://proxy.example.com",
+        StsProxy::Http { url: "https://proxy.example.com/".to_owned() }
+    )]
+    #[case(
+        "socks5h://proxy.example.com:1080",
+        socks5("socks5h://proxy.example.com:1080", "proxy.example.com:1080", true)
+    )]
+    #[case(
+        "socks5://10.0.0.1",
+        socks5("socks5://10.0.0.1:1080", "10.0.0.1:1080", false)
+    )]
+    #[case(
+        "SOCKS5H://[::1]:1081",
+        socks5("socks5h://[::1]:1081", "[::1]:1081", true)
+    )]
+    fn an_http_or_socks5_url_with_a_host_is_a_proxy(
+        #[case] value: &str,
+        #[case] expected: StsProxy,
+    ) {
+        assert_eq!(StsProxy::parse(value), Ok(expected));
+    }
+
+    #[rstest::rstest]
+    #[case("")]
+    #[case("127.0.0.1:8118")]
+    #[case("proxy.example.com")]
+    #[case("socks4://proxy.example.com:1080")]
+    #[case("ftp://proxy.example.com")]
+    #[case("http://")]
+    #[case("socks5h://:1080")]
+    fn anything_else_names_the_schemes_kurama_takes(#[case] value: &str) {
+        let error = StsProxy::parse(value).expect_err("accepted");
+        assert!(
+            error.contains("http://, https://, socks5:// or socks5h://"),
+            "{error}"
+        );
+    }
+
+    /// A user name or password would be a secret in config.toml, and the
+    /// refusal does not repeat it.
+    #[rstest::rstest]
+    #[case("http://user:hunter2@127.0.0.1:8118")]
+    #[case("socks5h://user:hunter2@proxy.example.com:1080")]
+    #[case("http://hunter2@127.0.0.1:8118")]
+    fn a_user_name_or_password_is_refused_without_repeating_it(#[case] value: &str) {
+        let error = StsProxy::parse(value).expect_err("accepted");
+        assert!(error.contains("user name or password"), "{error}");
+        assert!(!error.contains("hunter2"), "{error}");
+    }
+
+    #[test]
+    fn an_invalid_value_is_a_configuration_error_on_its_line_without_the_value() {
+        let error =
+            Config::parse("[aws]\nsts_proxy = \"socks5h://user:hunter2@proxy.example.com:1080\"\n")
+                .expect_err("accepted");
+        let message = format!("{error:#}");
+        assert!(message.contains("config.toml line 2"), "{message}");
+        assert!(message.contains("[aws] sts_proxy"), "{message}");
+        assert!(!message.contains("hunter2"), "{message}");
+    }
+
+    #[test]
+    fn the_key_is_read_and_absent_by_default() {
+        assert_eq!(Config::parse("").unwrap().aws.sts_proxy, None);
+        let config =
+            Config::parse("[aws]\nsts_proxy = \"socks5h://proxy.example.com:1080\"\n").unwrap();
+        assert_eq!(
+            config.aws.sts_proxy.as_ref().map(StsProxy::url),
+            Some("socks5h://proxy.example.com:1080")
+        );
     }
 }

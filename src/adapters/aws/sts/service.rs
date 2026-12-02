@@ -5,6 +5,7 @@
 
 use crate::adapters::aws::config_builder::AwsConfigBuilder;
 use crate::adapters::config::Config;
+use crate::adapters::config::aws::StsProxy;
 use crate::adapters::error::CoreError;
 use crate::domain::functions::error_mapping::{StsErrorKind, classify_sts_error};
 use crate::domain::types::Profile;
@@ -18,11 +19,14 @@ use aws_sdk_sts::{
 use tracing::{debug, info, warn};
 
 /// Map AWS SDK errors to CoreError with consistent formatting
-/// This is a pure function that handles error classification and message building
+/// This is a pure function that handles error classification and message building.
+/// A request that could not be sent through `[aws] sts_proxy` names it: the
+/// proxy is the first thing to check.
 fn map_sdk_error_to_core_error<E, R>(
     error: &SdkError<E, R>,
     resource: &str,
     operation: &str,
+    proxy: Option<&StsProxy>,
 ) -> CoreError
 where
     E: ProvideErrorMetadata + std::fmt::Display,
@@ -53,10 +57,19 @@ where
         }
         SdkError::DispatchFailure(dispatch_err) => {
             warn!(error = ?dispatch_err, "Network/dispatch failure");
-            CoreError::aws_sdk(format!(
-                "Network error while {} '{}': {}",
-                operation, resource, error
-            ))
+            match proxy {
+                Some(proxy) => CoreError::aws_sdk(format!(
+                    "Network error while {} '{}' through [aws] sts_proxy {}: {}; check that the proxy is running and can reach STS",
+                    operation,
+                    resource,
+                    proxy.url(),
+                    error
+                )),
+                None => CoreError::aws_sdk(format!(
+                    "Network error while {} '{}': {}",
+                    operation, resource, error
+                )),
+            }
         }
         _ => CoreError::aws_sdk(format!("Failed to {} '{}': {}", operation, resource, error)),
     }
@@ -68,6 +81,8 @@ pub struct StsService {
     /// The provider the client signs with, kept to hand its keys out: the
     /// STS client's own configuration does not give it back.
     keys: Option<aws_credential_types::provider::SharedCredentialsProvider>,
+    /// `[aws] sts_proxy`, which every request of `client` goes through.
+    proxy: Option<StsProxy>,
 }
 
 impl StsService {
@@ -101,9 +116,20 @@ impl StsService {
             onepassword = kurama_config.onepassword.enabled,
             "STS client configured"
         );
+        Self::from_sdk_config(&config, kurama_config.aws.sts_proxy.clone())
+    }
+
+    /// The STS client of `config`, sending every request through `proxy`
+    /// when there is one; without one the client is the SDK's own.
+    pub(super) fn from_sdk_config(config: &aws_config::SdkConfig, proxy: Option<StsProxy>) -> Self {
+        let mut sts = aws_sdk_sts::config::Builder::from(config);
+        if let Some(proxy) = &proxy {
+            sts = sts.http_client(super::proxy::build_http_client(proxy));
+        }
         Self {
-            client: StsClient::new(&config),
+            client: StsClient::from_conf(sts.build()),
             keys: config.credentials_provider(),
+            proxy,
         }
     }
 
@@ -163,7 +189,7 @@ impl StsService {
                 error_type = %std::any::type_name_of_val(&e),
                 "AssumeRole request failed"
             );
-            map_sdk_error_to_core_error(&e, role_arn, "assume role")
+            map_sdk_error_to_core_error(&e, role_arn, "assume role", self.proxy.as_ref())
         })?;
 
         let credentials = response.credentials().cloned().ok_or_else(|| {
@@ -205,6 +231,7 @@ impl StsOperations for StsService {
                     &error,
                     "MFA session",
                     "get session token",
+                    self.proxy.as_ref(),
                 ))
             })?;
         response
@@ -232,6 +259,7 @@ impl StsOperations for StsService {
                         .build(),
                 ),
                 keys: None,
+                proxy: self.proxy.clone(),
             }
         });
         let (serial, token) = if session_service.is_some() {

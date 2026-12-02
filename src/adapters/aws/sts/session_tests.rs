@@ -38,6 +38,7 @@ fn service(operation: &str, error: Option<(&str, &str)>) -> (StsService, Capture
         StsService {
             client: StsClient::from_conf(config),
             keys: Some(aws_credential_types::provider::SharedCredentialsProvider::new(keys)),
+            proxy: None,
         },
         receiver,
     )
@@ -168,6 +169,7 @@ async fn no_provider_is_a_service_error_not_a_rejection() {
                 .build(),
         ),
         keys: None,
+        proxy: None,
     };
     let result = service.read_signing_keys().await;
     assert!(
