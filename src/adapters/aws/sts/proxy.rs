@@ -48,7 +48,7 @@ pub(super) fn build_http_client(proxy: &StsProxy) -> SharedHttpClient {
                 .expect("[aws] sts_proxy was read as a host and a port");
             let local_dns = !remote_dns;
             // Loaded once: reading the system's roots is slow on macOS.
-            let tls = Arc::new(socks_tls_config());
+            let tls = Arc::new(build_tunnel_tls());
             http_client_fn(move |settings, _| {
                 let mut tcp = TcpConnector::new();
                 tcp.enforce_http(false);
@@ -65,8 +65,8 @@ pub(super) fn build_http_client(proxy: &StsProxy) -> SharedHttpClient {
 
 /// TLS inside the SOCKS tunnel: the SDK's crypto provider and the system's
 /// trusted roots, as its own HTTPS client has.
-fn socks_tls_config() -> rustls::ClientConfig {
-    let roots = rustls_native_certs_roots();
+fn build_tunnel_tls() -> rustls::ClientConfig {
+    let roots = read_system_roots();
     rustls::ClientConfig::builder_with_provider(Arc::new(
         rustls::crypto::aws_lc_rs::default_provider(),
     ))
@@ -78,7 +78,7 @@ fn socks_tls_config() -> rustls::ClientConfig {
 
 /// The system's trusted roots; one that does not parse is left out, as the
 /// SDK's own client leaves it out.
-fn rustls_native_certs_roots() -> rustls::RootCertStore {
+fn read_system_roots() -> rustls::RootCertStore {
     let mut roots = rustls::RootCertStore::empty();
     let loaded = rustls_native_certs::load_native_certs();
     if !loaded.errors.is_empty() {
