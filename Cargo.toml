@@ -81,8 +81,8 @@ schemars = "1.2.2"
 arrow = { version = "60", default-features = false, features = ["ffi"] }
 flate2 = "1.1.10"
 percent-encoding = "2.3.2"
-sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "postgres", "mysql", "sqlite", "tls-rustls-aws-lc-rs"] }
-libsqlite3-sys = { version = "0.37.0", features = ["bundled"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "mysql", "sqlite", "tls-rustls-aws-lc-rs"] }
+libsqlite3-sys = { version = "0.40.0", features = ["bundled"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 aws-sdk-ssm = { version = "1.124.0", default-features = false, features = ["default-https-client", "rt-tokio"] }
 aws-sdk-secretsmanager = { version = "1.117.0", default-features = false, features = ["default-https-client", "rt-tokio"] }
