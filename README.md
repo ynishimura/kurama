@@ -1466,11 +1466,12 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
   itself; `socks5://` one that is handed the address kurama resolved. A SOCKS
   URL without a port uses 1080.
 - The value is checked when config.toml is read: a URL of a host and an
-  optional port, with nothing after the port, and no user name or password,
-  because no secret belongs in the file and kurama sends no proxy
-  credentials. Any other value, including a host kurama could not connect
-  to, is `CONFIG_INVALID` (exit 2) naming its line, and `kurama config
-  check` lists it.
+  optional port, with nothing after the port but an optional trailing `/`,
+  and no user name or password, because no secret belongs in the file and
+  kurama sends no proxy credentials. Any other value, including a host name
+  that is not an address such as an unfilled `{host}` placeholder, is
+  `CONFIG_INVALID` (exit 2) naming its line, and `kurama config check`
+  lists it. The value is not dialed until STS is called.
 - A proxy kurama cannot reach fails the run as `STS_SERVICE_ERROR` (exit 1),
   with a message naming `[aws] sts_proxy` and the proxy.
 - Without the key, STS is called as before. kurama does not fill it in from
