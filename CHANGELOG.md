@@ -11,6 +11,28 @@ format. Internal changes need none.
 
 ## Unreleased
 
+### Added
+
+- `[aws] sts_proxy`: a proxy for the STS requests kurama sends
+  (GetSessionToken, and AssumeRole signed with the source keys or the MFA
+  session), for an IAM policy that allows the source keys only from fixed
+  source IPs. `http://` and `https://` name an HTTP proxy; `socks5h://` a
+  SOCKS5 proxy that resolves the STS host name, and `socks5://` one that is
+  handed the address kurama resolved. Nothing else goes through it, and the
+  command `kurama exec` starts gets no proxy variable. A value that is not a
+  host and an optional port is `CONFIG_INVALID` (exit 2); a proxy kurama
+  cannot reach fails the run as `STS_SERVICE_ERROR` (exit 1) naming the key.
+  `kurama inventory` reports it with the new kind `url`.
+
+### Changed
+
+- libsqlite3-sys 0.40.0, with sqlx 0.9.1 (RUSTSEC-2026-0459: the bundled C
+  SQLite, CVE-2026-119375).
+- url 2.5.9 (RUSTSEC-2026-0592: stack overflow in `Url::origin()` on nested
+  `blob:` URLs).
+- quinn-udp 0.5.16 (RUSTSEC-2026-0538: the receive loop could spin after a
+  truncated datagram).
+
 ## 0.2.1 - 2026-10-27
 
 ### Changed
