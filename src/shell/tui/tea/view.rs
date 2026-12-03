@@ -217,7 +217,7 @@ fn header(model: &TuiModel) -> Header<'static> {
                 on: model.mode.readonly,
             },
             Badge {
-                label: "console",
+                label: "auto-open",
                 on: model.mode.console_launch,
             },
         ])

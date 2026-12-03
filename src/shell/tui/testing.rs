@@ -142,7 +142,7 @@ pub fn check_contract(model: &TuiModel, buffer: &Buffer) -> Vec<String> {
     if width >= 60 {
         let badges = [
             ("readonly", model.mode.readonly),
-            ("console", model.mode.console_launch),
+            ("auto-open", model.mode.console_launch),
         ];
         for (label, on) in badges {
             let expected = if on {
