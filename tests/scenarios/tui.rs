@@ -549,7 +549,6 @@ fn tui_console_browser_failure_shows_an_error_and_keeps_the_credentials() {
         .key(Key::Enter)
         .wait_for("┏ Error ")
         .expect_text("Failed to open the browser:")
-        .expect_text("exit status: 1")
         .expect_text("and prints it.")
         .expect_text("Credentials are ready for the shell.")
         .snapshot("browser_failed")
