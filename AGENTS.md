@@ -23,8 +23,9 @@ databases, S3 and local data files.
 6. Update `.agent/features/<feature>.toml` for new files, scenarios or a new
    `depends_on` (`cargo xtask deps` names it); `doctor` and
    `tests/architecture/` name what is missing.
-7. Land through a PR to `main` with `Closes #N`; a person merges it (merge
-   commits only).
+7. Land through a PR to `main` with `Closes #N`, then
+   `gh pr merge --auto --merge`: it merges once the required checks pass
+   (merge commits only).
 
 Features: `agent-guide`, `agent-policy`, `api-client`, `api-explorer`, `assume-role`, `audit`, `cli-entry`, `config`, `console-federation`, `database`, `errors`, `exec`, `export-output`, `local-analytics`, `mcp`, `mfa-login`, `oauth`, `onepassword-mfa`, `preset`, `profile-loading`, `s3-explorer`, `secrets`, `session-cache`, `shell-integration`, `status`, `tui`, `verification-harness`, `xtask`
 
