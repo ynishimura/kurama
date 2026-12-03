@@ -536,6 +536,33 @@ fn tui_opening_a_console_shows_the_mfa_session_it_cached() {
     v.finish();
 }
 #[test]
+fn tui_returning_from_success_shows_the_mfa_session_it_cached() {
+    // Enter with an MFA code caches a session; Esc on the success screen
+    // goes back to the list, which reads its rows again to show it.
+    let mut t = tui::launch(
+        Scenario::tui("tui_returning_from_success_shows_the_mfa_session_it_cached")
+            .with_session_cache(),
+        tui::SMALL,
+    );
+    t.wait_for("Profiles (3)")
+        .expect_row_with(&["ops-mfa", "none"])
+        .key(Key::End)
+        .key(Key::Enter)
+        .wait_for("┏ MFA code ")
+        .type_text("123456")
+        .key(Key::Enter)
+        .wait_for("┏ Success ")
+        .key(Key::Esc)
+        .wait_for("valid (")
+        .expect_row_with(&["▸", "aws", "ops-mfa", "valid ("])
+        .snapshot("back_on_the_list");
+
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&["GetSessionToken", "AssumeRole"]);
+    v.finish();
+}
+#[test]
 fn tui_console_toggle_generates_and_opens_federated_session() {
     let mut t = tui::launch(
         Scenario::tui("tui_console_toggle_generates_and_opens_federated_session")

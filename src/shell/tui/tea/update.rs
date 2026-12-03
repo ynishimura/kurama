@@ -235,8 +235,9 @@ pub fn tea_update(model: TuiModel, msg: TuiMessage) -> UpdateResult {
         TuiMessage::AssumeRoleCompleted(result) => update_assume_role_completed(model, result),
         TuiMessage::ConsoleUrlGenerated(result) => update_console_url_generated(model, result),
         TuiMessage::BrowserOpened(result) => update_browser_opened(model, result),
-        TuiMessage::SourcesLoaded(sources) => {
+        TuiMessage::SourcesLoaded(mut sources) => {
             let mut model = model;
+            sources.keep_selection_from(&model.sources);
             model.sources = sources;
             UpdateResult::no_effect(model)
         }
@@ -527,9 +528,11 @@ fn update_success_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> U
             model.should_exit = true;
             UpdateResult::with_effect(model, TuiEffect::Exit)
         }
+        // Back on the list: read the rows again for the MFA session the
+        // assume may have cached.
         KeyCode::Esc => {
             model.screen = Screen::ProfileList;
-            UpdateResult::no_effect(model)
+            UpdateResult::with_effect(model, TuiEffect::LoadProfiles)
         }
         _ => UpdateResult::no_effect(model),
     }

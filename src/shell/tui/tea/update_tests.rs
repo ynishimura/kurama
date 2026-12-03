@@ -456,6 +456,18 @@ fn reloaded_profiles_keep_the_search_and_the_selected_profile() {
 }
 
 #[test]
+fn leaving_the_success_screen_reads_the_rows_again() {
+    use crate::shell::tui::testing::fixtures;
+    // The assume may have cached an MFA session the list should show.
+    let result = press(fixtures::success(), KeyCode::Esc);
+    assert_eq!(result.model.screen, Screen::ProfileList);
+    assert!(matches!(
+        result.effects.as_slice(),
+        [TuiEffect::LoadProfiles]
+    ));
+}
+
+#[test]
 fn cancelling_console_mfa_leaves_enter_as_a_shell_action() {
     use crate::shell::tui::testing::fixtures;
     let selected = press(fixtures::loaded(), KeyCode::End).model;
@@ -629,6 +641,26 @@ mod tabs {
 
     fn press(model: TuiModel, code: KeyCode) -> UpdateResult {
         tea_update(model, TuiMessage::Key(key_event(code)))
+    }
+
+    #[test]
+    fn reloaded_sources_keep_each_tab_selected_row() {
+        let model = fixtures::api_tab();
+        let selected = model.sources.api.rows[model.sources.api.selected]
+            .name
+            .clone();
+        // A reload builds every list with the first row selected, and a row
+        // added to the configuration meanwhile moves the others down.
+        let mut fresh = model.sources.clone();
+        let mut added = fresh.api.rows[0].clone();
+        added.name = "added".into();
+        fresh.api.rows.insert(0, added);
+        fresh.api.selected = 0;
+
+        let model = tea_update(model, TuiMessage::SourcesLoaded(fresh)).model;
+
+        let api = &model.sources.api;
+        assert_eq!(api.rows[api.selected].name, selected);
     }
 
     #[test]
