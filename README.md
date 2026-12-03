@@ -460,7 +460,7 @@ for states.
 | <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | Go to any profile, source, API, operation, database or bucket |
 | <kbd>Enter</kbd> | Assume the selected role |
 | <kbd>r</kbd> | Toggle read-only mode |
-| <kbd>o</kbd> | Open the selected role’s AWS Console and keep browsing profiles. Select another role and press <kbd>o</kbd> again to switch. |
+| <kbd>o</kbd> | Open the selected role’s AWS Console and keep browsing profiles. Select another role and press <kbd>o</kbd> again to open it too. A role in another AWS account opens only when multi-session support is turned on in the AWS Console. |
 | <kbd>c</kbd> | Toggle opening the console when <kbd>Enter</kbd> assumes a role for the shell |
 | <kbd>?</kbd> / <kbd>F1</kbd> | Show help |
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | Quit |
