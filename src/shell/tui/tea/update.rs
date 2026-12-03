@@ -541,11 +541,19 @@ fn update_profiles_loaded(mut model: TuiModel, result: ProfilesLoadedResult) -> 
 
     match result.profiles {
         Ok(profiles) => {
-            model.search_query.clear();
-            model.searching = false;
-            model.profiles.all_profiles = profiles.clone();
-            model.profiles.filtered_profiles = profiles;
-            model.profiles.selected_index = 0;
+            // A reload keeps the search and the selected profile.
+            let selected = model.selected_profile().map(str::to_owned);
+            model.profiles.all_profiles = profiles;
+            apply_search(&mut model);
+            if let Some(index) = selected.and_then(|name| {
+                model
+                    .profiles
+                    .filtered_profiles
+                    .iter()
+                    .position(|row| row.name == name)
+            }) {
+                model.profiles.selected_index = index;
+            }
             let count = model.profiles.all_profiles.len();
             UpdateResult::with_effect(
                 model,
@@ -569,7 +577,10 @@ fn update_assume_role_completed(mut model: TuiModel, result: AssumeRoleResult) -
             let profile_name = result.profile_name;
             let credentials = creds.credentials;
             if matches!(model.screen, Screen::OpeningConsole { .. }) {
-                return UpdateResult::with_effect(model, generate_console_url(&credentials));
+                // The list stays on screen: read the rows again for the MFA
+                // session this assume may have cached.
+                let effects = vec![generate_console_url(&credentials), TuiEffect::LoadProfiles];
+                return UpdateResult::with_effects(model, effects);
             }
             let write_credentials = CredentialsToWrite {
                 access_key_id: credentials.access_key_id().to_string(),

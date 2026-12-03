@@ -504,6 +504,38 @@ fn tui_opens_two_consoles_without_exporting_shell_credentials() {
     v.finish();
 }
 #[test]
+fn tui_opening_a_console_shows_the_mfa_session_it_cached() {
+    // The MFA code entered for `o` caches a session. The list reads its
+    // rows again and keeps the search, so the row shows the session
+    // without a restart.
+    let mut t = tui::launch(
+        Scenario::tui("tui_opening_a_console_shows_the_mfa_session_it_cached")
+            .with_session_cache()
+            .with_fake_browser(),
+        tui::SMALL,
+    );
+    t.wait_for("Profiles (3)")
+        .expect_row_with(&["ops-mfa", "none"])
+        .key(Key::Char('/'))
+        .type_text("ops")
+        .key(Key::Enter)
+        .key(Key::Char('o'))
+        .wait_for("┏ MFA code ")
+        .type_text("123456")
+        .key(Key::Enter)
+        .wait_for("Opened console for ops-mfa")
+        .wait_for("valid (")
+        .expect_row_with(&["▸", "aws", "ops-mfa", "valid ("])
+        .expect_text("Profiles 1/3")
+        .snapshot("cached");
+
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&["GetSessionToken", "AssumeRole"])
+        .expect_open_calls_containing(&[&["Action=login"]]);
+    v.finish();
+}
+#[test]
 fn tui_console_toggle_generates_and_opens_federated_session() {
     let mut t = tui::launch(
         Scenario::tui("tui_console_toggle_generates_and_opens_federated_session")

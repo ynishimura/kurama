@@ -372,6 +372,9 @@ fn open_console_uses_the_selected_role_without_exporting_and_returns_to_the_list
             .iter()
             .any(|e| matches!(e, TuiEffect::WriteCredentials(_)))
     );
+    // The rows are read again after the browser step, for the MFA session
+    // the assume may have cached.
+    assert!(matches!(role.effects.last(), Some(TuiEffect::LoadProfiles)));
 
     let federated = tea_update(
         role.model,
@@ -409,6 +412,47 @@ fn open_console_uses_the_selected_role_without_exporting_and_returns_to_the_list
     );
     assert!(!opened.model.should_exit);
     assert!(!opened.model.mode.console_launch);
+}
+
+fn load_rows(model: TuiModel, rows: Vec<ProfileRow>) -> TuiModel {
+    tea_update(
+        model,
+        TuiMessage::ProfilesLoaded(ProfilesLoadedResult { profiles: Ok(rows) }),
+    )
+    .model
+}
+
+#[test]
+fn reloaded_profiles_keep_the_search_and_the_selected_profile() {
+    let mut model = press(
+        load_rows(
+            TuiModel::new(false, false),
+            rows(&["dev", "ops-mfa", "sandbox-mfa"]),
+        ),
+        KeyCode::Char('/'),
+    )
+    .model;
+    for ch in "mfa".chars() {
+        model = press(model, KeyCode::Char(ch)).model;
+    }
+    let model = press(press(model, KeyCode::Enter).model, KeyCode::Down).model;
+    assert_eq!(model.selected_profile(), Some("sandbox-mfa"));
+
+    let mut fresh = rows(&["dev", "ops-mfa", "sandbox-mfa"]);
+    fresh[2].session = "valid (11h 59m)".into();
+    let model = load_rows(model, fresh);
+
+    assert_eq!(model.search_query.as_str(), "mfa");
+    assert_eq!(
+        names(&model.profiles.filtered_profiles),
+        ["ops-mfa", "sandbox-mfa"]
+    );
+    assert_eq!(
+        model
+            .selected_row()
+            .map(|row| (row.name.as_str(), row.session.as_str())),
+        Some(("sandbox-mfa", "valid (11h 59m)"))
+    );
 }
 
 #[test]
