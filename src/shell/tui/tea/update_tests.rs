@@ -115,6 +115,7 @@ fn test_mfa_input() {
     let mut model = TuiModel::new(false, false);
     model.screen = Screen::MfaInput;
     model.mfa_input = MfaInputModel {
+        console_only: false,
         serial: "arn:aws:iam::123456789012:mfa/user".into(),
         profile: "test-profile".into(),
         value: String::new(),
@@ -139,6 +140,7 @@ fn test_mfa_input() {
 #[test]
 fn mfa_input_debug_redacts_code() {
     let input = MfaInputModel {
+        console_only: false,
         serial: "arn:aws:iam::123456789012:mfa/user".into(),
         profile: "test-profile".into(),
         value: "999999".into(),
@@ -346,6 +348,193 @@ fn console_url_effects(effects: &[TuiEffect]) -> Vec<(String, String, Option<Str
         .collect()
 }
 
+fn press(model: TuiModel, code: KeyCode) -> UpdateResult {
+    tea_update(model, TuiMessage::Key(key_event(code)))
+}
+
+#[test]
+fn open_console_uses_the_selected_role_without_exporting_and_returns_to_the_list() {
+    use crate::shell::tui::tea::messages::{BrowserOpenResult, ConsoleUrlResult};
+    use crate::shell::tui::testing::{buffer_text, fixtures, render_buffer};
+
+    let model = press(fixtures::loaded(), KeyCode::Down).model;
+    let model = press(model, KeyCode::Char('r')).model;
+    let started = press(model, KeyCode::Char('o'));
+    assert!(matches!(
+        started.effects.as_slice(),
+        [TuiEffect::AssumeRole(effect)] if effect.profile_name == "dev" && effect.readonly
+    ));
+    let role = tea_update(started.model, assumed("dev"));
+    assert_eq!(console_url_effects(&role.effects).len(), 1);
+    assert!(
+        !role
+            .effects
+            .iter()
+            .any(|e| matches!(e, TuiEffect::WriteCredentials(_)))
+    );
+    // The rows are read again after the browser step, for the MFA session
+    // the assume may have cached.
+    assert!(matches!(role.effects.last(), Some(TuiEffect::LoadProfiles)));
+
+    let federated = tea_update(
+        role.model,
+        TuiMessage::ConsoleUrlGenerated(ConsoleUrlResult {
+            result: Ok("https://signin.example/login".into()),
+        }),
+    );
+    assert!(matches!(federated.effects.as_slice(),
+        [TuiEffect::OpenBrowser { url }] if url == "https://signin.example/login"));
+    let failed = tea_update(
+        federated.model.clone(),
+        TuiMessage::BrowserOpened(BrowserOpenResult {
+            result: Err("open failed".into()),
+        }),
+    );
+    let text = buffer_text(&render_buffer(&failed.model, 120, 40));
+    assert!(
+        text.contains("open failed") && text.contains("prints it"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("Credentials are ready for the shell"),
+        "{text}"
+    );
+
+    let opened = tea_update(
+        federated.model,
+        TuiMessage::BrowserOpened(BrowserOpenResult { result: Ok(()) }),
+    );
+    assert_eq!(opened.model.screen, Screen::ProfileList);
+    assert_eq!(opened.model.selected_profile(), Some("dev"));
+    assert_eq!(
+        opened.model.notice.as_deref(),
+        Some("Opened console for dev")
+    );
+    assert!(!opened.model.should_exit);
+    assert!(!opened.model.mode.console_launch);
+}
+
+fn load_rows(model: TuiModel, rows: Vec<ProfileRow>) -> TuiModel {
+    tea_update(
+        model,
+        TuiMessage::ProfilesLoaded(ProfilesLoadedResult { profiles: Ok(rows) }),
+    )
+    .model
+}
+
+#[test]
+fn reloaded_profiles_keep_the_search_and_the_selected_profile() {
+    let mut model = press(
+        load_rows(
+            TuiModel::new(false, false),
+            rows(&["dev", "ops-mfa", "sandbox-mfa"]),
+        ),
+        KeyCode::Char('/'),
+    )
+    .model;
+    for ch in "mfa".chars() {
+        model = press(model, KeyCode::Char(ch)).model;
+    }
+    let model = press(press(model, KeyCode::Enter).model, KeyCode::Down).model;
+    assert_eq!(model.selected_profile(), Some("sandbox-mfa"));
+
+    let mut fresh = rows(&["dev", "ops-mfa", "sandbox-mfa"]);
+    fresh[2].session = "valid (11h 59m)".into();
+    let model = load_rows(model, fresh);
+
+    assert_eq!(model.search_query.as_str(), "mfa");
+    assert_eq!(
+        names(&model.profiles.filtered_profiles),
+        ["ops-mfa", "sandbox-mfa"]
+    );
+    assert_eq!(
+        model
+            .selected_row()
+            .map(|row| (row.name.as_str(), row.session.as_str())),
+        Some(("sandbox-mfa", "valid (11h 59m)"))
+    );
+}
+
+#[test]
+fn leaving_the_success_screen_reads_the_rows_again() {
+    use crate::shell::tui::testing::fixtures;
+    // The assume may have cached an MFA session the list should show.
+    let result = press(fixtures::success(), KeyCode::Esc);
+    assert_eq!(result.model.screen, Screen::ProfileList);
+    assert!(matches!(
+        result.effects.as_slice(),
+        [TuiEffect::LoadProfiles]
+    ));
+}
+
+#[test]
+fn cancelling_console_mfa_leaves_enter_as_a_shell_action() {
+    use crate::shell::tui::testing::fixtures;
+    let selected = press(fixtures::loaded(), KeyCode::End).model;
+    let started = press(selected, KeyCode::Char('o'));
+    let mfa = tea_update(
+        started.model,
+        TuiMessage::AssumeRoleCompleted(AssumeRoleResult {
+            profile_name: "sandbox-mfa".into(),
+            result: Err(AssumeRoleError::MfaRequired {
+                serial: "device".into(),
+            }),
+        }),
+    );
+    assert_eq!(mfa.model.screen, Screen::MfaInput);
+
+    let mut typed = mfa.model.clone();
+    for ch in "123456".chars() {
+        typed = press(typed, KeyCode::Char(ch)).model;
+    }
+    let submitted = press(typed, KeyCode::Enter);
+    assert!(
+        matches!(submitted.effects.as_slice(), [TuiEffect::AssumeRole(effect)]
+        if effect.mfa_token.as_deref() == Some("123456") && effect.profile_name == "sandbox-mfa")
+    );
+    let role = tea_update(submitted.model, assumed("sandbox-mfa"));
+    assert_eq!(console_url_effects(&role.effects).len(), 1);
+    assert!(
+        !role
+            .effects
+            .iter()
+            .any(|e| matches!(e, TuiEffect::WriteCredentials(_)))
+    );
+
+    let cancelled = press(mfa.model, KeyCode::Esc);
+    assert_eq!(cancelled.model.screen, Screen::ProfileList);
+    let started = press(cancelled.model, KeyCode::Enter);
+    let role = tea_update(started.model, assumed("sandbox-mfa"));
+    assert!(console_url_effects(&role.effects).is_empty());
+    assert!(
+        role.effects
+            .iter()
+            .any(|e| matches!(e, TuiEffect::WriteCredentials(_)))
+    );
+}
+
+#[test]
+fn open_console_on_an_iam_user_explains_the_role_requirement_without_effects() {
+    let model = tea_update(
+        TuiModel::new(false, false),
+        TuiMessage::ProfilesLoaded(ProfilesLoadedResult {
+            profiles: Ok(rows(&["user"])),
+        }),
+    )
+    .model;
+    let result = press(model, KeyCode::Char('o'));
+    assert_eq!(result.model.screen, Screen::ProfileList);
+    assert!(
+        result
+            .model
+            .notice
+            .as_deref()
+            .unwrap_or_default()
+            .contains("role_arn")
+    );
+    assert!(result.effects.is_empty());
+}
+
 #[test]
 fn console_toggle_makes_a_successful_role_open_the_console() {
     let model = TuiModel::new(false, false);
@@ -386,6 +575,7 @@ fn incomplete_mfa_code_stays_on_the_prompt_until_the_sixth_digit() {
     let mut model = TuiModel::new(false, false);
     model.screen = Screen::MfaInput;
     model.mfa_input = MfaInputModel {
+        console_only: false,
         serial: "arn:aws:iam::123456789012:mfa/user".into(),
         profile: "test-profile".into(),
         value: String::new(),
@@ -424,7 +614,7 @@ fn a_browser_that_fails_to_open_shows_the_url_and_keeps_the_tui() {
         result.model.screen,
         Screen::Error(ErrorModel {
             message: "Failed to open the browser: `open` exited with exit status: 1".into(),
-            console_url_on_quit: true,
+            console_fallback: Some(ConsoleFallback::UrlAndCredentials),
         })
     );
 
@@ -451,6 +641,26 @@ mod tabs {
 
     fn press(model: TuiModel, code: KeyCode) -> UpdateResult {
         tea_update(model, TuiMessage::Key(key_event(code)))
+    }
+
+    #[test]
+    fn reloaded_sources_keep_each_tab_selected_row() {
+        let model = fixtures::api_tab();
+        let selected = model.sources.api.rows[model.sources.api.selected]
+            .name
+            .clone();
+        // A reload builds every list with the first row selected, and a row
+        // added to the configuration meanwhile moves the others down.
+        let mut fresh = model.sources.clone();
+        let mut added = fresh.api.rows[0].clone();
+        added.name = "added".into();
+        fresh.api.rows.insert(0, added);
+        fresh.api.selected = 0;
+
+        let model = tea_update(model, TuiMessage::SourcesLoaded(fresh)).model;
+
+        let api = &model.sources.api;
+        assert_eq!(api.rows[api.selected].name, selected);
     }
 
     #[test]

@@ -1,4 +1,4 @@
- 鞍馬 kurama  AWS credential switcher                                                               readonly   console
+ 鞍馬 kurama  AWS credential switcher                                                             readonly   auto-open
   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ Profiles (0) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ No profiles in ~/.aws/config. Add a [profile <name>] section  ┃┃ No profile selected.                                ┃
@@ -37,4 +37,4 @@
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter assume  q quit  / search  ^K go to  ? help  r readonly  c console  Tab next tab
+ ↑↓ move  Enter assume  o console  q quit  / search  ^K go to  ? help  r readonly  c auto-open  Tab next tab

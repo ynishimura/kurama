@@ -1,4 +1,4 @@
- 鞍馬 kurama  AWS credential switcher         MFA 11h 59m   readonly   console
+ 鞍馬 kurama  AWS credential switcher       MFA 11h 59m   readonly   auto-open
   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ Profiles (4) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND PROFILE     SESSION                                                 ┃
@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter assume  q quit  / search  ^K go to  ? help  r readonly
+ ↑↓ move  Enter assume  o console  q quit  / search  ^K go to  ? help

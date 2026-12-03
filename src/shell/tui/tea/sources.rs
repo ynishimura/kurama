@@ -125,6 +125,20 @@ impl Sources {
             Tab::S3 => Some(&mut self.s3),
         }
     }
+
+    /// A reload builds every list with its first row selected: select again
+    /// the row each tab had selected before, while it is still there.
+    pub(super) fn keep_selection_from(&mut self, before: &Sources) {
+        for &tab in Tab::VARIANTS {
+            let (Some(before), Some(list)) = (before.list(tab), self.list_mut(tab)) else {
+                continue;
+            };
+            let name = before.rows.get(before.selected).map(|row| &row.name);
+            if let Some(index) = list.rows.iter().position(|row| Some(&row.name) == name) {
+                list.selected = index;
+            }
+        }
+    }
 }
 
 fn or_none(value: Option<&str>) -> String {
