@@ -169,7 +169,7 @@ The full text, with the reasons, of what AGENTS.md lists in one line each.
 [ ] A check built only from `v.seeded` values is rewritten to compare against `v.observed`: it tests the harness, not the binary
 [ ] New CLI variants, DuckDB entry points and limit fields update the matching exhaustive checks and boundary tests
 [ ] cargo xtask check passes (fmt, clippy -D warnings, all tests, architecture rules, machete)
-[ ] .agent/features/, AGENTS.md, README.md and README.ja.md updated when structure or behavior changed (ARCH-045 names each English section README.ja.md has not caught up with, and the `<!-- en: ... -->` marker to set once it is translated)
+[ ] .agent/features/, AGENTS.md, README.md and README.ja.md updated when structure or behavior changed (`cargo xtask doctor` warns about each English section README.ja.md has not caught up with and names the `<!-- en: ... -->` marker to set once it is translated; ARCH-045 fails only when the headings, code blocks or images differ)
 [ ] PR description contains target/agent/verification-report.md
 ```
 

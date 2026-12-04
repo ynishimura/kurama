@@ -77,9 +77,10 @@
 //! ARCH-043 A SIGINT listener is registered before the work it stops.
 //! ARCH-044 Only `terminal.rs` asks whether a stream is a terminal, outside
 //!          the adapters.
-//! ARCH-045 `README.ja.md` translates the current `README.md`: the same
-//!          headings, code blocks and images, and a digest of each English
-//!          section it translated.
+//! ARCH-045 `README.ja.md` keeps the structure of `README.md`: the same
+//!          headings, code blocks and images. A digest of each English
+//!          section it translated is checked by `cargo xtask doctor`, as a
+//!          warning.
 //! ARCH-046 A type in `src/domain/types` or `src/ports` named for a
 //!          credential, a token or a secret does not derive `Debug`, unless
 //!          it is listed as holding none.
