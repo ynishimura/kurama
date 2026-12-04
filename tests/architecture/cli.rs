@@ -1,5 +1,6 @@
 //! The CLI and the agent contract: every argument explains itself and says how
-//! it completes, and every documented command parses.
+//! it completes, every documented command parses, and every value the binary
+//! enumerates has a case under `tests/cases/` or a declaration of why not.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -369,5 +370,198 @@ fn the_agent_contract_names_real_error_codes() {
     assert!(
         unknown.is_empty(),
         "the contract page names error codes the binary cannot print: {unknown:?}"
+    );
+}
+
+/// The dimension a case names an enum config key by; a key not listed here
+/// is its section and key joined, `*` left out (`[db.*.tunnel] kind` would be
+/// `db.tunnel.kind`).
+const CONFIG_DIMENSIONS: [(&str, &str, &str); 6] = [
+    ("[auth.*]", "kind", "source"),
+    ("[auth.*]", "grant_type", "grant"),
+    ("[db.*]", "engine", "engine"),
+    ("[db.*]", "tls", "tls"),
+    ("[db.*.tunnel]", "kind", "tunnel"),
+    ("[[data.*.sources]]", "format", "format"),
+];
+
+/// The files that classify a coordinate no case can verify, and the array of
+/// declarations each holds.
+const DECLARATIONS: [(&str, &str); 2] = [
+    ("tests/cases/not-applicable.toml", "not_applicable"),
+    ("tests/cases/needs-human.toml", "needs_human"),
+];
+
+/// A coordinate: a dimension and one of its values, `status.kind=db`.
+type Coordinate = (String, String);
+
+fn strings(value: &serde_json::Value) -> impl Iterator<Item = &str> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str())
+}
+
+/// Every value `kurama inventory` enumerates, as the coordinate a case names
+/// it by, with where it comes from: a command that is not hidden
+/// (`command=config-check`), a value an option enumerates (`status.kind=db`),
+/// a value of an enum config key (`source=oauth`), a secret reference scheme
+/// (`secret=op`) and a JSON client kind (`client=data`).
+fn inventory_coordinates(document: &serde_json::Value) -> BTreeMap<Coordinate, String> {
+    let mut coordinates = BTreeMap::new();
+    for command in document["commands"].as_array().unwrap() {
+        if command["hidden"] == true {
+            continue;
+        }
+        let path = command["path"].as_str().unwrap();
+        coordinates.insert(
+            ("command".to_string(), path.replace(' ', "-")),
+            format!("`kurama {path}`"),
+        );
+        for argument in command["arguments"].as_array().unwrap() {
+            let id = argument["id"].as_str().unwrap();
+            let dimension = format!("{}.{id}", path.replace(' ', "."));
+            for value in strings(&argument["values"]) {
+                coordinates.insert(
+                    (dimension.clone(), value.to_string()),
+                    format!("`kurama {path}` {id}"),
+                );
+            }
+        }
+    }
+    for key in document["config"]["keys"].as_array().unwrap() {
+        if key["kind"] != "enum" {
+            continue;
+        }
+        let (section, name) = (
+            key["section"].as_str().unwrap(),
+            key["key"].as_str().unwrap(),
+        );
+        let dimension = CONFIG_DIMENSIONS
+            .iter()
+            .find(|(s, k, _)| *s == section && *k == name)
+            .map(|(_, _, dimension)| dimension.to_string())
+            .unwrap_or_else(|| {
+                let parts: Vec<&str> = section
+                    .trim_matches(|c| c == '[' || c == ']')
+                    .split('.')
+                    .filter(|part| *part != "*")
+                    .collect();
+                format!("{}.{name}", parts.join("."))
+            });
+        for value in strings(&key["values"]) {
+            coordinates.insert(
+                (dimension.clone(), value.to_string()),
+                format!("`{section} {name}`"),
+            );
+        }
+    }
+    for (path, dimension, from) in [
+        ("secret_schemes", "secret", "secret reference scheme"),
+        ("client_kinds", "client", "JSON client kind"),
+    ] {
+        for value in strings(&document[path]["values"]) {
+            coordinates.insert((dimension.to_string(), value.to_string()), from.to_string());
+        }
+    }
+    coordinates
+}
+
+/// The coordinates the `combination` of `table` names.
+fn combination(table: Option<&toml::Value>) -> Vec<Coordinate> {
+    table
+        .and_then(|table| table.get("combination"))
+        .and_then(toml::Value::as_table)
+        .into_iter()
+        .flatten()
+        .map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_string()))
+        .collect()
+}
+
+/// Every coordinate a case names: its `combination`, and the one each of its
+/// layers adds, the layer being the same case run elsewhere.
+fn case_coordinates() -> BTreeSet<Coordinate> {
+    let mut covered = BTreeSet::new();
+    for feature in std::fs::read_dir(root().join("tests/cases"))
+        .unwrap()
+        .flatten()
+    {
+        if !feature.path().is_dir() {
+            continue;
+        }
+        for file in std::fs::read_dir(feature.path()).unwrap().flatten() {
+            let path = file.path();
+            if path.extension().is_none_or(|ext| ext != "toml") {
+                continue;
+            }
+            let case: toml::Value = toml::from_str(&std::fs::read_to_string(&path).unwrap())
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            covered.extend(combination(Some(&case)));
+            for layer in ["local", "throwaway", "real"] {
+                covered.extend(combination(case.get(layer)));
+            }
+        }
+    }
+    covered
+}
+
+#[test]
+fn every_value_the_inventory_enumerates_has_a_case_or_a_declaration() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_kurama"))
+        .arg("inventory")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "kurama inventory: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let enumerated = inventory_coordinates(&serde_json::from_slice(&output.stdout).unwrap());
+    let dimensions: BTreeSet<&String> = enumerated.keys().map(|(dimension, _)| dimension).collect();
+    let mut covered = case_coordinates();
+    let mut problems = Vec::new();
+    for (file, array) in DECLARATIONS {
+        let declarations: toml::Table =
+            toml::from_str(&std::fs::read_to_string(root().join(file)).unwrap()).unwrap();
+        for declaration in declarations
+            .get(array)
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let named = combination(Some(declaration));
+            if named.len() != 1 {
+                let named: Vec<String> = named.iter().map(|(k, v)| format!("{k}={v}")).collect();
+                problems.push(format!(
+                    "{file}: a declaration names exactly one coordinate, this one `{}`",
+                    named.join(", ")
+                ));
+            }
+            for (dimension, value) in named {
+                if dimensions.contains(&dimension)
+                    && !enumerated.contains_key(&(dimension.clone(), value.clone()))
+                {
+                    problems.push(format!(
+                        "{file}: `{dimension}={value}` is not a value `kurama inventory` enumerates for `{dimension}`"
+                    ));
+                }
+                covered.insert((dimension, value));
+            }
+        }
+    }
+    for ((dimension, value), from) in &enumerated {
+        if !covered.contains(&(dimension.clone(), value.clone())) {
+            problems.push(format!(
+                "{dimension}={value} ({from}): no case names it in `combination` and no declaration explains it"
+            ));
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "every value `kurama inventory` enumerates needs a case whose `combination` \
+         names it, or one declaration in tests/cases/not-applicable.toml or \
+         tests/cases/needs-human.toml saying why no case can verify it:\n{}",
+        problems.join("\n")
     );
 }

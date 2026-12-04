@@ -9,4 +9,3 @@ xtask/src/verify_real_tests.rs:aws-access-token:264
 xtask/src/verify_real_tests.rs:generic-api-key:289
 xtask/src/verify_real_tests.rs:github-oauth:282
 xtask/src/verify_real_tests.rs:github-pat:281
-xtask/tests/matrix.rs:github-pat:595

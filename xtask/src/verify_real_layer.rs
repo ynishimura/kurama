@@ -7,18 +7,20 @@
 //! What a case `requires` -- a profile in `~/.aws/config`, a section of that
 //! configuration, the keychain entry of the 1Password service account -- is
 //! checked before anything runs; a case missing one is written to
-//! `not-run.txt` by name with what to prepare, so `verify-matrix` says so on
-//! its row instead of failing a gate on a machine without the credentials.
+//! `not-run.txt` by name with what to prepare, which `verify-real` records
+//! instead of failing a gate on a machine without the credentials.
 //! The cases run one at a time (a TOTP code is one code per window). The
 //! service account token is read from the keychain into the process
 //! environment of the scenario binary and nowhere else, and every report the
-//! layer wrote is scanned for a credential before the matrix may read it.
+//! layer wrote is scanned for a credential before `verify-real` may read it.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::matrix_inputs::{CaseFile, Commit, read_cases, read_layer_commits};
-use crate::verify_layer::{layer_report_dir, layer_target, not_run, run_cases};
+use crate::cases::{CaseFile, read_cases};
+use crate::verify_layer::{
+    Commit, layer_report_dir, layer_target, not_run, read_layer_commits, run_cases,
+};
 use crate::verify_real::credential_marks;
 use crate::{Gate, conclude_in, root};
 
@@ -36,11 +38,10 @@ pub(crate) fn verify_real_layer(args: &[String]) -> Result<(), String> {
         .collect();
     let dir = layer_report_dir("real");
     // One feature's run replaces its own reports and leaves the other
-    // features' in place: `verify-real <feature>` runs one feature at a time,
-    // and the matrix reads them all together. The report this run writes
-    // dates them all, so they are kept only when the last run was on the
-    // code the tree holds now; otherwise they go, and the other features
-    // read as not run.
+    // features' in place: `verify-real <feature>` runs one feature at a time.
+    // The report this run writes dates them all, so they are kept only when
+    // the last run was on the code the tree holds now; otherwise they go, and
+    // the other features read as not run.
     let same_code = read_layer_commits()?
         .get("real")
         .is_some_and(Commit::holds_the_current_code);
@@ -277,7 +278,7 @@ fn keychain_service_account_token() -> Option<String> {
 
 /// Every report the layer wrote, scanned the way real evidence is, and for
 /// the `secrets` this run handed the cases, each by what it is called: a
-/// report that holds any is removed and named, so the matrix never reads it
+/// report that holds any is removed and named, so `verify-real` never reads it
 /// and the value is not in this output either.
 fn credential_scan(dir: &Path, secrets: &[(&str, &str)]) -> Result<Gate, String> {
     let mut leaked = Vec::new();

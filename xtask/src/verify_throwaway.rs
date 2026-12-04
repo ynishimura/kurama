@@ -1,9 +1,9 @@
 //! `cargo xtask verify --layer throwaway [all|FEATURE] [--profile NAME] [--yes]`: create the disposable AWS stacks the `[throwaway]` cases name, run those cases against them, delete every stack whatever happened, and write the reports under target/agent/scenarios-throwaway/ with a cleanup gate per stack.
 //!
 //! Creating a stack bills the account, so without `--yes` this prints what
-//! it would create with the estimate and stops; `not-run.txt` then tells
-//! `verify-matrix` to show the cases as UNEXECUTED with "approval needed"
-//! and the command a person runs. A gate never passes `--yes`.
+//! it would create with the estimate and stops; `not-run.txt` then says
+//! "approval needed" with the command a person runs. A gate never passes
+//! `--yes`.
 //!
 //! With `--yes`, every AWS call goes through `kurama exec <profile> --`, so
 //! the credentials live in the child's environment and nowhere else; the
@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use crate::matrix_inputs::{CaseFile, read_cases};
+use crate::cases::{CaseFile, read_cases};
 use crate::throwaway_stacks::{
     CloudFormationStack, Stack, absence_verdict, cloudformation_stacks, estimate, needed,
     output_variables, script_variables, stack_name,
@@ -120,8 +120,8 @@ pub(crate) fn verify_throwaway(args: &[String]) -> Result<(), String> {
         options.profile
     );
     if !options.approved {
-        // One line of reason for the matrix and the gate table, the
-        // estimate below it for the person who reads the file.
+        // One line of reason for the gate table, the estimate below it for
+        // the person who reads the file.
         let reason = format!(
             "approval needed: creating these stacks bills the `{}` account; run `{}`",
             options.profile,

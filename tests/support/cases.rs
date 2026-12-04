@@ -66,8 +66,8 @@ use super::{
 struct Case {
     id: String,
     feature: String,
-    /// The coordinates of the combination this case verifies, every value
-    /// an enumerated one; the matrix groups cases by these.
+    /// The coordinates of the combination this case verifies; ARCH-047
+    /// holds every value `kurama inventory` enumerates to be named by one.
     #[serde(default)]
     combination: BTreeMap<String, String>,
     input: Input,
@@ -113,7 +113,8 @@ struct Layer {
     /// (an entry the runner can read), `auth:kurama-real-oauth` / `api:github`
     /// (a section of the base configuration), `env:NAME`. `cargo xtask verify
     /// --layer real` checks each before running the case and leaves the
-    /// reason behind when one is missing, so the matrix says what to prepare.
+    /// reason behind when one is missing, so `verify-real` says what to
+    /// prepare.
     requires: Vec<String>,
     expect: Expect,
     /// `[throwaway]` only: the disposable stacks the case needs, by the

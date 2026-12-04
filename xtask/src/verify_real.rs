@@ -27,9 +27,10 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::architecture_fixtures::{results, test_sections};
-use crate::matrix_inputs::{not_run_reason, read_cases, read_not_run, read_reports};
+use crate::cases::read_cases;
 use crate::real_declaration::all_problems;
 pub(crate) use crate::real_declaration::{Access, Probe, Real};
+use crate::verify_layer::{not_run_reason, read_not_run, read_reports};
 use crate::{Feature, FeatureMap, cargo, claimed_files, feature_entries, git, load_features, root};
 
 const USAGE: &str = "\

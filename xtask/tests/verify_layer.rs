@@ -147,9 +147,9 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
-/// Docker down: nothing starts, the reason lands in `not-run.txt` for the
-/// matrix to show, the report says NOT_RUN, and the command succeeds -- a
-/// laptop without Docker is not a failed verification.
+/// Docker down: nothing starts, the reason lands in `not-run.txt`, the
+/// report says NOT_RUN, and the command succeeds -- a laptop without Docker
+/// is not a failed verification.
 #[test]
 fn verify_layer_records_why_docker_could_not_run_and_starts_nothing() {
     let scratch = scratch(
@@ -204,7 +204,7 @@ fn verify_layer_with_nothing_declared_runs_nothing() {
         scratch
             .read("repo/target/agent/scenarios-local/not-run.txt")
             .is_none(),
-        "there is nothing for the matrix to explain"
+        "there is nothing to explain"
     );
 }
 

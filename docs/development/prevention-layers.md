@@ -9,7 +9,7 @@ fail on one; a layer that has only ever passed is not evidence of anything.
 | Layer | Catches | Where it runs | How it is measured |
 | --- | --- | --- | --- |
 | Runtime scenarios (`tests/scenarios/`) | A changed call sequence, exit code, `error[...]` / `hint:` line, stdout content, a secret on disk | `branch-check` in the PR checks (affected), `check` (all) | `coverage` gate: every scenario the feature map claims wrote a report |
-| Architecture rules (`tests/architecture/`) | A layer importing what it may not, a second implementation of a one-place concern, an untyped error, an unreviewed FFI call, a stale allowlist | `cargo test`, both gates | `cargo xtask architecture-audit`: per rule, its detectors, fixtures and exemptions |
+| Architecture rules (`tests/architecture/`) | A layer importing what it may not, a second implementation of a one-place concern, an untyped error, an unreviewed FFI call, a stale allowlist, a value `kurama inventory` enumerates that no case names and no declaration explains | `cargo test`, both gates | `cargo xtask architecture-audit`: per rule, its detectors, fixtures and exemptions |
 | Rule registry (`tests/architecture/rules.toml`) | A rule, a test or a list entry that exists on one side only; an id used twice | `branch-check`, `check` (`architecture-registry`) | Its own unit tests (ARCH-039) |
 | Fixtures of the rules | A detector that stopped detecting, or started refusing allowed code | `check` (`architecture-fixtures`), `architecture-audit --run-fixtures` | Violation detection rate and allowed-code pass rate |
 | Mutation testing (`cargo xtask mutate`) | A test that passes for the wrong reason on the lines a branch changed | `branch-check` in the PR checks | Surviving mutants |
@@ -45,6 +45,7 @@ trusted. Recorded 2026-09-23.
 | Fixture runner | `syntax::names` made to match no segment sequence | Detection rate 13 / 14, the miss attributed to ARCH-001's fixture |
 | Fixture runner | A fixture source that does not parse | Reported as "failed for another reason", not as a miss |
 | Contract matches (2026-10-11) | A `_ =>` put back after the explicit `DataError` arms of `classify`, and after the last arm of `CliCommand::contract`; a `_ =>` arm in a per-engine match of `server.rs` | ARCH-037 named each line |
+| Inventory coverage (2026-12-04) | `"agent.kind" = "s3"` taken out of the one case that named it; a `needs-human.toml` declaration of two coordinates, and one of `grant = "implicit"` | ARCH-047 named `agent.kind=s3`, then each declaration; declaring `agent.kind=s3` in `not-applicable.toml` made it pass |
 
 Holding the allowlists to their files also found two gaps in rules that had
 passed for months: the spawn check could not see five of the seven allowed

@@ -1,8 +1,7 @@
 //! `cargo xtask verify --layer real` run as the binary over a scratch tree:
 //! what it does when a case requires something the environment does not
 //! hold (nothing runs, `not-run.txt` names the case and what to prepare),
-//! when the base configuration is missing, and that `verify-matrix` then
-//! shows the case with that reason and its `reproduce` naming the layer.
+//! and when the base configuration is missing.
 
 use std::path::PathBuf;
 use std::process::Output;

@@ -71,3 +71,16 @@ runs it without the fakes on the copied daily configuration, and a
 feature whose `real` says `cases` has those cases as its `verify-real`
 probe. What only a person can run is declared in
 `tests/cases/needs-human.toml` with what to prepare.
+
+Every value `kurama inventory` enumerates is a coordinate
+`dimension=value`: a command that is not hidden (`command=config-check`), a
+value an option takes (`status.kind=db`), a value of an enum config key
+(`source=oauth`, `grant=device_code`), a secret scheme (`secret=op`), a
+client kind (`client=data`). Each one is named by some case's `combination`
+(a layer's own `combination` counts), or declared with the reason in
+`tests/cases/not-applicable.toml` or `tests/cases/needs-human.toml`; a
+declaration names one coordinate, and a value the inventory enumerates when
+its dimension is one the inventory has. ARCH-047
+(`tests/architecture/cli.rs`) runs the built binary's `kurama inventory` and
+names every coordinate that is neither, so a new command, option value or
+enum value arrives with its case or with the reason it has none.

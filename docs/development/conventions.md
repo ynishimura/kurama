@@ -176,7 +176,9 @@ The full text, with the reasons, of what AGENTS.md lists in one line each.
 ## Runtime verification boundaries
 
 
-What the scenarios cover is what `cargo xtask verify-matrix` classifies; what
-was run against the real services is the evidence under `.agent/real/`; what
-only a person can run is `tests/cases/needs-human.toml`. Read them before
-claiming a feature is complete.
+What the scenarios cover is what their cases name in `combination`, and
+every value `kurama inventory` enumerates is named there or declared in
+`tests/cases/not-applicable.toml` (ARCH-047); what was run against the real
+services is the evidence under `.agent/real/`; what only a person can run is
+`tests/cases/needs-human.toml`. Read them before claiming a feature is
+complete.

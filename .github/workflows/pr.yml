@@ -1,8 +1,8 @@
 # The light checks every pull request and every push to main runs: formatting,
 # clippy and the unit tests, on Ubuntu. The main ruleset requires both jobs, so
 # a pull request shows them before anyone reads it. A pull request also runs
-# the full `cargo xtask branch-check` (the scenarios, the matrix and the
-# mutants its changes select), which is not required: the pre-push hook ran
+# the full `cargo xtask branch-check` (the scenarios and the mutants its
+# changes select), which is not required: the pre-push hook ran
 # the quick part, and a slow run here delays no merge. `cargo xtask check` on
 # every platform stays in ci.yml, dispatched by a maintainer. Like ci.yml it
 # uses no secrets and a read-only token; a pull request from a fork gets no

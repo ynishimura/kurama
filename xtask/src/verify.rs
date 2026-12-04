@@ -9,8 +9,8 @@ use crate::features::{FeatureMap, load_features};
 use crate::gate::Gate;
 use crate::impact::{compute_impact, default_base};
 use crate::{
-    TEST_FEATURES, agent_dir, cargo, json_files, matrix_inputs, root, run_in_root,
-    scenario_report_dir, short_head, verify_layer,
+    TEST_FEATURES, agent_dir, cargo, json_files, root, run_in_root, scenario_report_dir,
+    short_head, verify_layer,
 };
 
 #[derive(Debug, serde::Deserialize, serde::Serialize)]
@@ -182,7 +182,7 @@ pub(crate) fn write_report_in(
         .unwrap_or_else(|| "verification-report".into());
 
     let head = short_head();
-    let dirty = matrix_inputs::tree_is_dirty();
+    let dirty = verify_layer::tree_is_dirty();
     let all_passed =
         gates.iter().all(|g| g.ok && !g.is_not_run()) && reports.iter().all(|r| r.passed);
     let status = if gates.iter().any(Gate::is_not_run) {

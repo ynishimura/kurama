@@ -90,8 +90,8 @@ says what you ran and links there rather than pasting it.
 
 The pre-push hook runs `cargo xtask branch-check --quick` on a feature
 branch: the static checks and the tests of the features you changed. The pull
-request then runs the whole `branch-check` (the scenarios, the matrix and
-mutation testing of the changed lines), which is not a required check. Two
+request then runs the whole `branch-check` (the scenarios and mutation
+testing of the changed lines), which is not a required check. Two
 things may come up:
 
 - **Real-environment evidence.** A feature that talks to a real service

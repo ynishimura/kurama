@@ -1,10 +1,10 @@
 # Coordinates of `kurama inventory` a case cannot verify without a person:
 # an interactive login, a keychain grant, a biometric prompt, a credential
-# nobody has issued yet. `cargo xtask verify-matrix` reports each as
-# NEEDS_HUMAN with what has to be prepared; the real layer (`cargo xtask
-# verify --layer real`) runs nothing here. A coordinate the inventory does not
-# enumerate (a dimension only cases name) may be declared too: the row then
-# says what the matrix cannot count.
+# nobody has issued yet, each with what has to be prepared. ARCH-047
+# (tests/architecture/cli.rs) reads this file: a coordinate listed here needs
+# no case. The real layer (`cargo xtask verify --layer real`) runs nothing
+# here. A coordinate on a dimension the inventory does not enumerate (one only
+# cases name) may be declared too, as a record of what only a person can run.
 
 [[needs_human]]
 reason = "the first login of an authorization_code grant opens a browser and waits for a person to approve; the fakes play the redirect, no real authorization server can be driven headlessly"

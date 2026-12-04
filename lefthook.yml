@@ -2,8 +2,8 @@ min_version: 2.1.14
 
 # A push from a feature branch runs `cargo xtask branch-check --quick`: fmt,
 # clippy, unused dependencies and the tests of the features that branch
-# changed, all on this machine. The scenarios, the matrix and the mutants of
-# the full `branch-check` run in the PR checks, where they block no push, and
+# changed, all on this machine. The scenarios and the mutants of the full
+# `branch-check` run in the PR checks, where they block no push, and
 # stale real-environment evidence only warns. A push from main (a release tag)
 # runs the full `cargo xtask check`.
 pre-push:
