@@ -1,8 +1,10 @@
 # RustSec advisories against Cargo.lock. Dependabot raises no alert for most
 # of them and updates direct dependencies only, so a vulnerable transitive
 # crate (rustls, webpki-roots) stays until this fails. The weekly run catches
-# an advisory published while nothing changes. Unmaintained crates are
-# reported as warnings and do not fail the job.
+# an advisory published while nothing changes, and when it fails it opens an
+# issue (or comments on the open one) naming the advisories: the weekly run
+# on main failed from 2026-11-16 until #76 and nothing reported it (#83).
+# Unmaintained crates are reported as warnings and do not fail the job.
 name: Audit
 
 on:
@@ -20,6 +22,10 @@ jobs:
   audit:
     name: cargo audit
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      # The issue the weekly run opens when it fails.
+      issues: write
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -33,9 +39,23 @@ jobs:
     - name: Install cargo-audit
       run: cargo install --locked cargo-audit --version 0.22.2
 
-    # fuzz/ is a crate outside the workspace with a lockfile of its own, which
-    # a dependency update at the root does not touch; Scorecard scans it too.
+    # One lockfile: fuzz/ is a member of the workspace.
     - name: Audit Cargo.lock
+      run: cargo audit
+
+    - name: Report a failed weekly run in an issue
+      if: failure() && github.event_name == 'schedule'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
-        cargo audit
-        cargo audit --file fuzz/Cargo.lock
+        title="cargo audit fails on main"
+        body=$(cargo audit --json | jq -r --arg run "$RUN_URL" '
+          "The weekly `cargo audit` on main failed: \($run)\n\n| Advisory | Crate | Version | Title |\n| --- | --- | --- | --- |\n"
+          + ([.vulnerabilities.list[] | "| \(.advisory.id) | \(.package.name) | \(.package.version) | \(.advisory.title) |"] | join("\n"))') || true
+        number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+        if [ -n "$number" ]; then
+          gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+        else
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+        fi

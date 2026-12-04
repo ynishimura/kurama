@@ -103,10 +103,14 @@ Rust version, or coverage, open **Actions > CI > Run workflow**, select the bran
 and choose `ubuntu`, `macos`, or `all`. Ubuntu alone is the default. Enable the
 coverage checkbox only when needed; it runs an additional Ubuntu job.
 
-`.github/workflows/audit.yml` runs `cargo audit` against `Cargo.lock` and
-`fuzz/Cargo.lock` on the same triggers and once a week, so a RustSec advisory
-for a transitive crate fails a check instead of waiting for Dependabot, which
-raises no alert for most of them.
+`.github/workflows/audit.yml` runs `cargo audit` against `Cargo.lock` (one
+lockfile: `fuzz/` is a workspace member outside `default-members`) on the same
+triggers and once a week, so a RustSec advisory for a transitive crate fails a
+check instead of waiting for Dependabot, which raises no alert for most of
+them. A failed weekly run opens an issue, or comments on the open one, with
+the advisories. Dependabot groups patch and minor updates per ecosystem and
+sends each major update, each `libduckdb-sys` update and each security update
+as a pull request of its own.
 
 The same operation is available through the GitHub CLI:
 
