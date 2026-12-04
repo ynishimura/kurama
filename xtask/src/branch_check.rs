@@ -535,6 +535,30 @@ mod tests {
         assert!(parse(&args(&["affected"])).is_err());
     }
 
+    /// A failed gate fails the run, a warning or a step that did not run
+    /// does not: found surviving by the branch gate's mutants on #90.
+    #[test]
+    fn branch_check_fails_only_when_a_gate_failed() {
+        let passed = Gate {
+            name: "tests".into(),
+            ok: true,
+            detail: "conflicts::".into(),
+        };
+        let quiet = [
+            passed.clone(),
+            Gate::warning("real-verification", "database: evidence is stale"),
+            Gate::not_run("mutate", "this branch changed no file under src/"),
+        ];
+        assert_eq!(finish(&quiet), Ok(()));
+
+        let failed = Gate {
+            name: "scenarios".into(),
+            ok: false,
+            detail: "affected".into(),
+        };
+        assert!(finish(&[passed, failed]).is_err());
+    }
+
     /// Stale or missing real-environment evidence is reported, not a failure:
     /// it is taken against real services, which a push may not reach.
     #[test]
