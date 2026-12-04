@@ -82,6 +82,17 @@ fn a_probe_is_verified_only_when_every_contract_that_could_run_passed_and_ran() 
 }
 
 #[test]
+fn a_section_holds_its_own_text_and_nothing_after_it() {
+    let sections = test_sections(OUTPUT);
+    assert_eq!(sections["db_real_passes"], "\n");
+    assert_eq!(
+        sections["db_real_says_not_run"],
+        "\ndb_real_says_not_run: not run; start the databases\n"
+    );
+    assert_eq!(sections.len(), 2);
+}
+
+#[test]
 fn a_contract_whose_variable_is_unset_is_skipped_and_a_missing_result_is_not_run() {
     let mut bastion = contract("db_real_says_not_run", &["db_mock"]);
     bastion.requires = vec!["KURAMA_TEST_BASTION".into()];

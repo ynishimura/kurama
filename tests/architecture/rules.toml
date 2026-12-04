@@ -1,6 +1,6 @@
-# The architecture rules, one table per rule: what `cargo xtask
-# architecture-audit` reports on and holds to the tests and the list in
-# `tests/architecture/main.rs`.
+# The architecture rules, one table per rule, held to the tests and to the
+# list in `tests/architecture/main.rs` by ARCH-039
+# (`tests/architecture/registry.rs`).
 #
 # id                  ARCH-NNN, never reused: a removed rule leaves its number
 #                     unused rather than handing it to a different rule.
@@ -366,15 +366,9 @@ exemptions = []
 
 [[rule]]
 id = "ARCH-039"
-summary = "This registry, the tests under tests/architecture/ and the list in its main.rs name the same rules (cargo xtask architecture-audit)"
-checks = [
-  "xtask/src/architecture_audit_tests.rs::a_test_no_rule_names_is_reported",
-  "xtask/src/architecture_audit_tests.rs::a_check_naming_a_missing_test_is_reported",
-  "xtask/src/architecture_audit_tests.rs::a_rule_only_the_list_names_is_reported",
-  "xtask/src/architecture_audit_tests.rs::a_rule_the_list_does_not_name_is_reported",
-  "xtask/src/architecture_audit_tests.rs::a_duplicate_id_is_reported",
-]
-docs = ["AGENTS.md"]
+summary = "This registry, the tests under tests/architecture/ and the list in its main.rs name the same rules: every check, fixture, exemption and document it names resolves, every test is named by one rule, and every id is used once"
+checks = ["tests/architecture/registry.rs::the_registry_the_rule_list_and_the_tests_name_the_same_rules"]
+docs = ["docs/development/parallel-work.md", "docs/development/prevention-layers.md"]
 exemptions = []
 
 [[rule]]

@@ -5,8 +5,6 @@
 //! verification report. Everything here must stay describable in one line
 //! each in docs/development/commands.md.
 
-mod architecture_audit;
-mod architecture_fixtures;
 mod branch_check;
 mod cases;
 mod check_command;
@@ -38,7 +36,6 @@ mod worktree;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-pub(crate) use check_command::architecture_gate;
 pub(crate) use features::{Feature, FeatureMap, load_features};
 pub(crate) use gate::Gate;
 pub(crate) use impact::{
@@ -106,10 +103,6 @@ cargo xtask <command>
                         a file or stdin reads nothing from GitHub
   deps                  imports that cross into a feature `depends_on` does not name,
                         and what to add [--json]
-  architecture-audit    the architecture rules of tests/architecture/rules.toml against
-                        their tests, fixtures, exemptions and the list in its main.rs;
-                        writes target/agent/architecture-report.{json,md}
-                        [--run-fixtures: also run the fixtures and report the rates]
   verify-real <FEATURE> run the real-environment probe a feature declares under `real`,
                         when the variables it requires are set, and write the evidence
                         to target/agent/real/; --check [FEATURE ...] holds the evidence
@@ -138,7 +131,7 @@ enum Prelude {
 
 /// Every command `main` dispatches, with its prelude. A command without a row
 /// here is an unknown command, so adding one means deciding this.
-const COMMANDS: [(&str, Prelude); 20] = [
+const COMMANDS: [(&str, Prelude); 19] = [
     ("check", Prelude::StaticChecks),
     ("sweep", Prelude::Nothing),
     ("map", Prelude::Nothing),
@@ -156,8 +149,6 @@ const COMMANDS: [(&str, Prelude); 20] = [
     ("worktree", Prelude::Nothing),
     ("issue-check", Prelude::Nothing),
     ("deps", Prelude::Nothing),
-    // The rules are read from files; `--run-fixtures` runs inside `check`.
-    ("architecture-audit", Prelude::Nothing),
     // It observes a real service and records what it saw; the branch gate,
     // which runs the static checks first, is what holds the code to it.
     ("verify-real", Prelude::Nothing),
@@ -246,7 +237,6 @@ fn dispatch(args: &[String]) -> Result<(), String> {
         Some("worktree") => worktree::worktree(&args[1..]),
         Some("issue-check") => issue_check::issue_check(&args[1..]),
         Some("deps") => deps::deps(&args[1..]),
-        Some("architecture-audit") => architecture_audit::architecture_audit(&args[1..]),
         Some("verify-real") => verify_real::verify_real(&args[1..]),
         Some("release") => release::release(&args[1..]),
         Some("--help") | Some("-h") | Some("help") | None => {

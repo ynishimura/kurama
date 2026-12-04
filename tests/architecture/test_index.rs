@@ -55,7 +55,7 @@ pub(crate) fn test_definitions() -> Vec<TestDefinition> {
     definitions
 }
 
-fn relative_path(path: &Path) -> String {
+pub(crate) fn relative_path(path: &Path) -> String {
     path.strip_prefix(root())
         .unwrap()
         .to_string_lossy()
@@ -181,8 +181,6 @@ fn a_claim_naming_two_tests_is_ambiguous_and_lists_both() {
 
 #[test]
 fn a_claim_resolves_sync_async_and_nested_tests() {
-    // One line, so the text scan of `cargo xtask architecture-audit` does not
-    // take these for tests of this file.
     let source = "#[cfg(test)] mod tests { #[test] fn plain() {} #[tokio::test] async fn awaited() {} \
                   #[rstest::rstest] fn parameterized() {} }";
     let definitions = test_definitions_in("src/a.rs", source).unwrap();

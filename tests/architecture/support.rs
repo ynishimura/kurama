@@ -311,8 +311,8 @@ pub(crate) fn allows(list: &[Allowed], path: &str) -> bool {
 }
 
 /// A violating fixture's verdict: the rule's detector refused it. The panic
-/// message is what `cargo xtask architecture-audit --run-fixtures` reads to
-/// tell a miss of this rule from a fixture that failed for another reason.
+/// message names the rule, so a miss of this rule reads apart from a fixture
+/// that failed for another reason.
 pub(crate) fn assert_detected(rule: &str, detected: bool, fixture: &str) {
     assert!(detected, "{rule}: missed a violation: {fixture}");
 }
