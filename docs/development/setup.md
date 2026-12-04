@@ -163,7 +163,8 @@ scenarios as ignored). Every scenario is also checked for role credentials
 written to disk and for error logs in successful runs. Each scenario records
 what it observed under `target/agent/scenarios/`, and `cargo xtask check` or
 `cargo xtask verify` turns those files into
-`target/agent/verification-report.md` for the pull request. A CLI command
+`target/agent/verification-report.md`, which the pull request's `branch gate`
+check writes to its job summary. A CLI command
 that needs a terminal (an OAuth `login`) runs on the pseudo terminal through
 `tests/support/tui.rs` (`launch_command`).
 

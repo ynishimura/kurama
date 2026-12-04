@@ -9,11 +9,13 @@
 ```json
 ```
 
-## Verification report
+## Verification
 
-<!-- Paste target/agent/verification-report.md from `cargo xtask verify affected`
-     (or `verify all`). The table lists every scenario that ran, its result,
-     the STS and 1Password calls it observed and whether any file was written. -->
+<!-- What you ran and what it showed. The `branch gate (scenarios and mutants)`
+     check writes target/agent/verification-report.md to its job summary and
+     uploads it as the `branch-gate-report` artifact: every scenario that ran,
+     its result, the STS and 1Password calls it observed and whether any file
+     was written. Do not paste it here. -->
 
 ## Definition of done
 
