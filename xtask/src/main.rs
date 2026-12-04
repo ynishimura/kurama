@@ -27,6 +27,7 @@ mod matrix_inputs;
 mod matrix_report;
 mod mutate;
 mod real_declaration;
+mod release;
 mod scenarios_check;
 mod static_checks;
 mod sweep;
@@ -135,6 +136,10 @@ cargo xtask <command>
                         on an UNCLASSIFIED value and on a declaration of other than one
                         enumerated value; a layer run on another commit is stale
                         [--json | --md] [--from FILE]
+  release <VERSION>     on a clean main: the version, Cargo.lock, a CHANGELOG heading
+                        and site/commands.json on chore/release-<VERSION>, committed;
+                        refused with nothing under Unreleased or stale real evidence;
+                        prints the push, the pull request and the tag after the merge
 
 check, branch-check, verify, tui-check and mutate run the static checks first
 and stop when one fails: cargo fmt --check, cargo clippy -D warnings (all
@@ -155,7 +160,7 @@ enum Prelude {
 
 /// Every command `main` dispatches, with its prelude. A command without a row
 /// here is an unknown command, so adding one means deciding this.
-const COMMANDS: [(&str, Prelude); 22] = [
+const COMMANDS: [(&str, Prelude); 23] = [
     ("check", Prelude::StaticChecks),
     ("sweep", Prelude::Nothing),
     ("map", Prelude::Nothing),
@@ -184,6 +189,9 @@ const COMMANDS: [(&str, Prelude); 22] = [
     // It reads the reports `verify` wrote and runs nothing itself; `check` and
     // `branch-check`, which run the static checks first, are what gate on it.
     ("verify-matrix", Prelude::Nothing),
+    // It edits four files and commits on a branch of its own; the pull
+    // request's checks are the gate.
+    ("release", Prelude::Nothing),
 ];
 
 /// The prelude of the command `args` names.
@@ -271,6 +279,7 @@ fn dispatch(args: &[String]) -> Result<(), String> {
         Some("verify-real") => verify_real::verify_real(&args[1..]),
         Some("inventory") => inventory::inventory(&args[1..]),
         Some("verify-matrix") => matrix::verify_matrix(&args[1..]),
+        Some("release") => release::release(&args[1..]),
         Some("--help") | Some("-h") | Some("help") | None => {
             print!("{HELP}");
             Ok(())
