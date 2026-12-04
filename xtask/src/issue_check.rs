@@ -11,8 +11,8 @@
 
 use std::io::Read;
 
-use crate::board::issue_body;
 use crate::conflicts::declaration_from;
+use crate::issue::issue_body;
 use crate::load_features;
 use crate::scenarios_check::{SECTION, naming_problem, parse_section};
 
@@ -38,7 +38,7 @@ fn parse(args: &[String]) -> Result<Source, String> {
     match args {
         [arg] if arg == "--help" || arg == "-h" => Err(USAGE.to_string()),
         [arg] if arg == "-" => Ok(Source::Stdin),
-        [arg] => Ok(match crate::board::issue_number(arg, USAGE) {
+        [arg] => Ok(match crate::issue::issue_number(arg, USAGE) {
             Ok(number) => Source::Issue(number),
             Err(_) => Source::File(arg.clone()),
         }),

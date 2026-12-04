@@ -25,7 +25,8 @@ databases, S3 and local data files.
    `tests/architecture/` name what is missing.
 7. Land through a PR to `main` with `Closes #N`, then
    `gh pr merge --auto --merge`: it merges once the required checks pass
-   (merge commits only).
+   (merge commits only). A PR that changes no behaviour (dependencies, docs,
+   CI) needs no issue.
 
 Features: `agent-guide`, `agent-policy`, `api-client`, `api-explorer`, `assume-role`, `audit`, `cli-entry`, `config`, `console-federation`, `database`, `errors`, `exec`, `export-output`, `local-analytics`, `mcp`, `mfa-login`, `oauth`, `onepassword-mfa`, `preset`, `profile-loading`, `s3-explorer`, `secrets`, `session-cache`, `shell-integration`, `status`, `tui`, `verification-harness`, `xtask`
 
@@ -40,7 +41,7 @@ Once per clone: `mise trust && mise run setup` (hooks, tools, xtask build).
 | `cargo xtask verify <affected\|FEATURE>` | run scenarios, write `target/agent/verification-report.md` |
 | `cargo xtask tui-check` | after a TUI change; read `target/agent/tui-report.md` |
 | `cargo xtask branch-check` | the branch gate (pre-push runs `--quick`, the PR checks all of it) |
-| `cargo xtask ready` / `worktree add <ISSUE>` | pick and take an issue |
+| `cargo xtask worktree add <ISSUE>` | a second checkout, for parallel work only; one issue at a time is a branch in this checkout |
 
 Every command, with its options: `cargo xtask --help`, or
 `docs/development/commands.md`.

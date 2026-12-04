@@ -8,8 +8,7 @@ path from a clone to a pull request in
 Most of this page applies to every contributor. Three parts are for the
 maintainer: [Manual GitHub Actions](#manual-github-actions) (dispatching
 needs write access to the repository), [Several worktrees at
-once](#several-worktrees-at-once) (the `worktree` commands move issues on the
-repository's project board) and [A stable signature for the installed
+once](#several-worktrees-at-once) (only for parallel work) and [A stable signature for the installed
 binary](#a-stable-signature-for-the-installed-binary) (only for the binary you
 use every day, never needed to contribute).
 

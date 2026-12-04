@@ -4,13 +4,13 @@
 
 use crate::support::*;
 
-/// The xtask files that may start `gh`. Reading and writing GitHub is one
-/// file's job, so `ready`, `conflicts` and `worktree` judge what `board`
+/// The xtask files that may start `gh`. Reading GitHub is one file's job,
+/// so `conflicts`, `scenarios-check` and `issue-check` judge what `issue`
 /// read, and a fake `gh` (`xtask/tests/github.rs`) has one caller to answer.
 pub(crate) const XTASK_GH_FILES: [Allowed; 1] = [(
-    "xtask/src/board.rs",
-    "the one file that reads and writes the board through gh",
-    "github_worktree_add_claims_a_free_issue_and_writes_in_progress",
+    "xtask/src/issue.rs",
+    "the one file that reads issue bodies through gh",
+    "github_a_posted_body_is_what_the_commands_judge",
 )];
 
 /// Whether an xtask source starts `gh`.
@@ -26,7 +26,7 @@ pub(crate) fn starts_gh(source: &str) -> bool {
 /// file, which keeps the decisions agents act on apart from the requests
 /// that feed them.
 #[test]
-fn xtask_files_say_what_they_are_for_and_only_the_board_reaches_github() {
+fn xtask_files_say_what_they_are_for_and_only_issue_rs_reaches_github() {
     let mut problems = Vec::new();
     for dir in ["xtask/src", "xtask/tests"] {
         for path in rust_files(&root().join(dir)) {
@@ -37,7 +37,7 @@ fn xtask_files_say_what_they_are_for_and_only_the_board_reaches_github() {
             }
             if dir == "xtask/src" && starts_gh(&content) && !allows(&XTASK_GH_FILES, &relative) {
                 problems.push(format!(
-                    "{relative}: starts `gh`; read or write GitHub through xtask/src/board.rs"
+                    "{relative}: starts `gh`; read GitHub through xtask/src/issue.rs"
                 ));
             }
         }

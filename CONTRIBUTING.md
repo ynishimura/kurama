@@ -70,10 +70,8 @@ version:
    request that changes a command, an option or a configuration key without
    one; the label `no-changelog` skips it when no user sees the change.
 
-Some commands in AGENTS.md are for the maintainer and need access to this
-repository's GitHub project board: `cargo xtask ready`, `claim`, `board` and
-`worktree add`. A contributor does not need them; a plain branch is enough.
-Neither do you need `cargo xtask install-signed` or its signing certificate
+A plain branch is enough to contribute; `cargo xtask worktree add` is for
+working on several issues at once. Neither do you need `cargo xtask install-signed` or its signing certificate
 to contribute: that only keeps keychain grants across rebuilds of the binary
 you use every day.
 

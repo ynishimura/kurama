@@ -1,26 +1,23 @@
 # Work on several issues at once
 
-One issue, one worktree, one branch, one agent: how issues are declared, claimed, run side by side and given back.
+One issue at a time, or several side by side: how issues are declared, taken and run in parallel.
 
-One issue (or one batch of small issues of one feature) = one worktree = one
-branch = one agent. Nothing here is a lock:
-every agent acts as the same GitHub account, so two of them writing
-`In progress` write the same value and cannot be told apart. What the board
-buys instead is that the second agent, and a person, can see the first.
+One issue after another is a branch in the main checkout. It shares that
+checkout's `target/`, so nothing is built twice and the disk holds one build;
+two worktrees once held 44 GB each and the disk ran out (#86). A worktree is
+for issues that run side by side: one issue, one worktree, one branch, one
+agent. Nothing here is a lock, and there is no board: every agent acts as the
+same GitHub account, so the pull request is what says who is on an issue.
 
-1. `cargo xtask ready` picks the issue. It answers with what is free, what is
-   running, what a running branch holds back, and what it could not judge.
-   Each offer names the offers it cannot run beside, which is how several
-   agents are started at once.
-2. `cargo xtask worktree add <ISSUE>` takes it. It refuses a tracker, an
-   issue labelled `needs-human`, one with an open blocker, and one someone is
-   already on. Do not set the status by hand. It needs GitHub to see any of
-   that, so it refuses when the board cannot be reached; `git worktree add`
-   makes the branch offline, without the checks.
-   `cargo xtask worktree remove <ISSUE>` deletes the worktree whether or not
-   the board answers -- the worktree is gone either way -- and says so when
-   the issue was left `In progress`.
-3. Work in that worktree only. Never touch another branch's files from it.
+1. Pick the issue from `gh issue list`. A parent labelled `tracker` is done
+   through its sub-issues, one labelled `needs-human` is a person's, and one
+   with an open `blocked_by` waits. `cargo xtask conflicts <ISSUE>...` says
+   which issues can run at the same time.
+2. In the main checkout, `git switch -c feat/<ISSUE>-<slug> origin/main`.
+   For parallel work, `cargo xtask worktree add <ISSUE> [SLUG]` makes a
+   second checkout instead: a branch from `main`, its `target/` cloned from
+   the main checkout's, and the daily configuration copied into it.
+3. Work in that branch or worktree only. Never touch another branch's files from it.
    The base is `main`.
    To run the branch against real services, use the `KURAMA_CONFIG_PATH` and
    the `kurama-<ISSUE>` that `add` printed, never the daily `kurama` and its
@@ -44,15 +41,10 @@ buys instead is that the second agent, and a person, can see the first.
    changes what a user sees, and `blocked_by` links for what has to land
    first. A parent issue is labelled `tracker`, and one only a person can
    close is labelled `needs-human`.
-9. `cargo xtask worktree remove <ISSUE>` gives the issue back; run it after
-   the pull request is merged and `main` pulled, so it sees the merge. An
-   `In progress` that has not moved for a day is what `ready` warns about; a
-   person decides whether that worktree was abandoned.
-10. Small issues of one feature go to one worktree: the `batch` lines of
-    `cargo xtask ready` name them, and `cargo xtask worktree add <ISSUE>...`
-    takes them together, so the build and the gate are paid once.
-    `remove` with the first number gives every one of them back.
-11. Where an issue leaves a choice to a person, the agent picks the
+9. `cargo xtask worktree remove <ISSUE>` deletes a worktree and its
+   `target/`; run it after the pull request is merged and `main` pulled. It
+   refuses while the worktree holds work no remote and no other branch has.
+10. Where an issue leaves a choice to a person, the agent picks the
     recommended option, implements it, and lists it under "Decisions" in its
     final report; the person approves them together. The agent stops to ask
     only before what cannot be undone, what bills an account, or what makes

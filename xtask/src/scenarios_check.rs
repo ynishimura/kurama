@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::board::issue_body;
+use crate::issue::issue_body;
 use crate::scenario_name;
 
 const USAGE: &str = "usage: cargo xtask scenarios-check <issue> [--base REF] [--json]";
@@ -72,7 +72,7 @@ pub fn scenarios_check(args: &[String]) -> Result<(), String> {
             );
             continue;
         }
-        let number = crate::board::issue_number(arg, USAGE)?;
+        let number = crate::issue::issue_number(arg, USAGE)?;
         if issue.replace(number).is_some() {
             return Err(format!("one issue at a time\n\n{USAGE}"));
         }
