@@ -100,7 +100,7 @@ Every command, with its options: `cargo xtask --help`, or
 - [ ] A new failure path has a code, an exit code, a hint and a scenario.
 - [ ] A TUI change passes `cargo xtask tui-check`, its screens read.
 - [ ] `.agent/features/`, `README.md` and `README.ja.md` updated where structure or behavior changed.
-- [ ] The PR description carries `target/agent/verification-report.md`.
+- [ ] The PR's `branch gate` check passed; its job summary holds the verification report.
 
 The full checklist: `docs/development/conventions.md`.
 

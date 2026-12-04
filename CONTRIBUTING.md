@@ -84,8 +84,9 @@ to act, and a scenario.
 
 `cargo xtask check` is the gate: formatting, `clippy -D warnings`, the
 dead-code audit, every test and every runtime scenario. Run it before you open
-a pull request and paste `target/agent/verification-report.md` into the pull
-request description.
+a pull request. The pull request's `branch gate` check writes
+`target/agent/verification-report.md` to its job summary; the description
+says what you ran and links there rather than pasting it.
 
 The pre-push hook runs `cargo xtask branch-check --quick` on a feature
 branch: the static checks and the tests of the features you changed. The pull
@@ -117,8 +118,8 @@ CI runs in two parts. Every pull request, forks included, and every push to
 `main` ruleset requires both of its jobs, so they have to pass before a
 merge. They are a subset of the local gate, not a replacement: the scenarios,
 the TUI checks and the architecture rules run only there and in the full
-gate, and the `verification-report.md` you paste is still what a reviewer
-reads first.
+gate, and the `verification-report.md` in the `branch gate` job summary is
+still what a reviewer reads first.
 
 The full gate (`.github/workflows/ci.yml`) runs **only on manual dispatch**
 (`workflow_dispatch`). After review, a maintainer re-runs it on GitHub before
