@@ -253,32 +253,43 @@ fn readme_translation() {
         .arg(README_MARKERS)
         .current_dir(root())
         .output();
-    match output {
-        Ok(output) if output.status.success() => {
-            println!("ok   README.ja.md: every section translates the current English")
-        }
-        Ok(output) => {
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            let stale = stale_readme_sections(&stdout);
-            if stale.is_empty() {
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                let reason = stderr
-                    .lines()
-                    .find(|line| line.starts_with("error"))
-                    .unwrap_or("it failed without naming a section");
-                println!("warn README.ja.md: {README_MARKERS} did not run: {reason}");
-                return;
-            }
-            println!(
-                "warn README.ja.md: {} section(s) behind README.md",
-                stale.len()
-            );
-            for line in stale {
-                println!("     {line}");
-            }
-        }
-        Err(error) => println!("warn README.ja.md: could not run {README_MARKERS}: {error}"),
+    let lines = match output {
+        Ok(output) => readme_lines(
+            output.status.success(),
+            &String::from_utf8_lossy(&output.stdout),
+            &String::from_utf8_lossy(&output.stderr),
+        ),
+        Err(error) => vec![format!(
+            "warn README.ja.md: could not run {README_MARKERS}: {error}"
+        )],
+    };
+    for line in lines {
+        println!("{line}");
     }
+}
+
+/// What `doctor` prints for the marker test's run: `ok` when it passed, the
+/// stale sections when it named some, else why it did not run.
+fn readme_lines(passed: bool, stdout: &str, stderr: &str) -> Vec<String> {
+    if passed {
+        return vec!["ok   README.ja.md: every section translates the current English".into()];
+    }
+    let stale = stale_readme_sections(stdout);
+    if stale.is_empty() {
+        let reason = stderr
+            .lines()
+            .find(|line| line.starts_with("error"))
+            .unwrap_or("it failed without naming a section");
+        return vec![format!(
+            "warn README.ja.md: {README_MARKERS} did not run: {reason}"
+        )];
+    }
+    let mut lines = vec![format!(
+        "warn README.ja.md: {} section(s) behind README.md",
+        stale.len()
+    )];
+    lines.extend(stale.iter().map(|line| format!("     {line}")));
+    lines
 }
 
 /// The lines the marker test prints, one per stale section.
@@ -306,6 +317,31 @@ fn list_all_tests() -> Result<Vec<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Found surviving by the branch gate's mutants on #91: nothing held what
+    /// a passing marker test prints.
+    #[test]
+    fn doctor_says_ok_only_when_the_marker_test_passed() {
+        assert_eq!(
+            readme_lines(true, "", ""),
+            ["ok   README.ja.md: every section translates the current English"]
+        );
+        let stale = "`## Usage` changed since README.ja.md translated it: set its marker";
+        assert_eq!(
+            readme_lines(false, stale, ""),
+            [
+                "warn README.ja.md: 1 section(s) behind README.md".to_string(),
+                format!("     {stale}"),
+            ]
+        );
+        let missing = readme_lines(false, "", "error: no test target named `architecture`");
+        assert_eq!(missing.len(), 1);
+        assert!(
+            missing[0].starts_with("warn README.ja.md:")
+                && missing[0].ends_with("did not run: error: no test target named `architecture`"),
+            "{missing:?}"
+        );
+    }
 
     #[test]
     fn doctor_lists_each_stale_readme_section_from_the_marker_test() {

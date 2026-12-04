@@ -502,6 +502,17 @@ pub(crate) fn test_names(listing: &str) -> BTreeSet<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Found surviving by the branch gate's mutants on #96: replacing
+    /// `verify_against` with `Ok(())` failed no test.
+    #[test]
+    fn verify_without_a_target_is_a_usage_error() {
+        let refused = verify_against(None, "main").unwrap_err();
+        assert!(
+            refused.starts_with("usage: cargo xtask verify"),
+            "{refused}"
+        );
+    }
     use crate::features::Feature;
 
     fn listing(names: &[&str]) -> BTreeSet<String> {
