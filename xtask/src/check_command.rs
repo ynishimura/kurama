@@ -1,11 +1,11 @@
 //! `cargo xtask check`: the integration-side gate -- the static checks,
-//! every test, the architecture registry and fixtures and the scenario
-//! coverage -- written to target/agent/verification-report.{json,md}.
+//! every test (the architecture rules among them) and the scenario coverage
+//! -- written to target/agent/verification-report.{json,md}.
 
 use crate::features::load_features;
 use crate::gate::Gate;
 use crate::verify::{clear_scenario_reports, coverage_gate, mapped_scenarios, write_report};
-use crate::{TEST_FEATURES, architecture_audit, branch_check, cargo, root, static_checks, sweep};
+use crate::{TEST_FEATURES, branch_check, cargo, root, static_checks, sweep};
 
 pub(crate) fn check() -> Result<(), String> {
     branch_check::refuse_a_foreign_target_dir()?;
@@ -38,21 +38,6 @@ pub(crate) fn check() -> Result<(), String> {
         detail: summarize_test_results(&stdout),
     });
 
-    let registry = architecture_gate();
-    failed |= !registry.ok;
-    gates.push(registry);
-
-    // The fixtures run once the tests built and passed: a detection rate taken
-    // over a binary that does not build would count nothing as detected.
-    if !failed {
-        let fixtures = audit_gate(
-            "architecture-fixtures",
-            architecture_audit::gate_with_fixtures,
-        );
-        failed |= !fixtures.ok;
-        gates.push(fixtures);
-    }
-
     // The tests ran unfiltered, so every scenario the feature map claims should
     // have written a report. One that did not stopped verifying anything.
     if !failed {
@@ -75,27 +60,6 @@ pub(crate) fn check() -> Result<(), String> {
     } else {
         eprintln!("==> all checks passed");
         Ok(())
-    }
-}
-
-/// `cargo xtask architecture-audit` as a gate: the registry has to agree with
-/// the tests and the rule list before a run can say the rules hold.
-pub(crate) fn architecture_gate() -> Gate {
-    audit_gate("architecture-registry", architecture_audit::gate)
-}
-
-/// One run of the architecture audit as the gate `name`; the problems it
-/// found are printed, and the report names the file that lists them.
-fn audit_gate(name: &str, audit: fn() -> Result<String, String>) -> Gate {
-    eprintln!("==> {name}: {}", architecture_audit::REGISTRY);
-    let result = audit();
-    if let Err(problems) = &result {
-        eprintln!("{problems}");
-    }
-    Gate {
-        name: name.into(),
-        ok: result.is_ok(),
-        detail: result.unwrap_or_else(|_| "see target/agent/architecture-report.md".into()),
     }
 }
 

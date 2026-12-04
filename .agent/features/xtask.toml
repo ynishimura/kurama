@@ -7,8 +7,11 @@ files = [
   "tests/fakes/gh",
   ".cargo/mutants.toml",
 ]
+# ARCH-039's test, under tests/architecture/: rules.toml names xtask tests
+# (ARCH-021, ARCH-042), so renaming one fails there.
+tests = ["name_the_same_rules"]
 scenarios = []
-notes = "No runtime scenario runs xtask; xtask/tests/ runs the binary against tests/fakes/gh and a scratch repository. Nothing depends on xtask, so a change here selects its own tests only."
+notes = "No runtime scenario runs xtask; xtask/tests/ runs the binary against tests/fakes/gh and a scratch repository. Nothing depends on xtask, so a change here selects its own tests and ARCH-039's only."
 
 [xtask.real]
 pending = "reads issue bodies through gh; tests/fakes/gh stands in"

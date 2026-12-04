@@ -10,9 +10,10 @@ against a list of *paths*, and one that selects a single test of a file reads
 exactly like one that selects them all. `tests` holds only the filters no
 path can imply -- an integration-test binary under `tests/` names its tests
 at the top level -- and `doctor` fails a declared filter the paths already
-cover. xtask needs none: `xtask/src/<module>.rs` is `<module>::`, `main.rs`
-is `main_tests::`, and every test of `xtask/tests/<name>.rs` starts with
-`<name>_`, which a test enforces. `depends_on` names the features whose code a feature
+cover. xtask's own tests need none: `xtask/src/<module>.rs` is `<module>::`,
+`main.rs` is `main_tests::`, and every test of `xtask/tests/<name>.rs` starts
+with `<name>_`, which a test enforces; it declares only ARCH-039's test, which
+fails when an xtask test `rules.toml` names is renamed. `depends_on` names the features whose code a feature
 runs, and `cargo xtask deps` holds it to the imports. `impact` walks a
 changed `src/` file to every file that imports it, stopping at the
 registration hubs (`cli-entry`, `errors`), then takes one `depends_on`

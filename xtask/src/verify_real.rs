@@ -26,7 +26,6 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::architecture_fixtures::{results, test_sections};
 use crate::cases::read_cases;
 use crate::real_declaration::all_problems;
 pub(crate) use crate::real_declaration::{Access, Probe, Real};
@@ -346,6 +345,43 @@ fn judge(
         .collect();
     let (status, reason) = status_of(&observed, finished, "contract");
     (status, reason, observed)
+}
+
+/// `test <name> ... ok` / `... FAILED` lines: whether each test passed.
+fn results(output: &str) -> BTreeMap<&str, bool> {
+    output
+        .lines()
+        .filter_map(|line| line.strip_prefix("test "))
+        .filter_map(|rest| rest.split_once(" ... "))
+        .filter_map(|(name, result)| match result.trim() {
+            "ok" => Some((name, true)),
+            "FAILED" => Some((name, false)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The `---- <name> stdout ----` section of each test libtest printed one
+/// for: every failed test, and every test under `--show-output`.
+fn test_sections(output: &str) -> BTreeMap<&str, &str> {
+    let mut messages = BTreeMap::new();
+    let mut rest = output;
+    while let Some(start) = rest.find("---- ") {
+        let header = &rest[start + 5..];
+        let Some(end_of_name) = header.find(" stdout ----") else {
+            break;
+        };
+        let name = &header[..end_of_name];
+        let body = &header[end_of_name + " stdout ----".len()..];
+        let end = body
+            .find("\n---- ")
+            .or_else(|| body.find("\nfailures:"))
+            .or_else(|| body.find("\nsuccesses:"))
+            .unwrap_or(body.len());
+        messages.insert(name, &body[..end]);
+        rest = &body[end..];
+    }
+    messages
 }
 
 /// The status that follows from what was observed: verified only when every

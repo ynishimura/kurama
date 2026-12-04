@@ -22,7 +22,7 @@ files = [
 ]
 # `cargo test -- --list` prints test function names without the target name,
 # so integration tests are matched by function name.
-tests = ["adapters_do_not_depend_on_the_shell", "do_no_io", "ports_hold", "feature_map", "belongs_to_a_feature", "claimed_by_a_feature", "pinned_by_a_scenario", "error_code_repeated_causes", "xtask_files_say", "xtask_tests_start_the_binary", "xtask_starts_cargo_only"]
+tests = ["adapters_do_not_depend_on_the_shell", "do_no_io", "ports_hold", "feature_map", "belongs_to_a_feature", "claimed_by_a_feature", "pinned_by_a_scenario", "error_code_repeated_causes", "xtask_files_say", "xtask_tests_start_the_binary", "xtask_starts_cargo_only", "name_the_same_rules"]
 scenarios = [
   "verification_cases_execute_real_binary_and_compare_contract",
   "verification_matrix_records_profile_role_region_and_side_effects",

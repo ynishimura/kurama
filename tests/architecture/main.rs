@@ -1,9 +1,8 @@
 //! Architecture rules that used to live only in documentation.
 //!
 //! Each rule has a stable id; `rules.toml` next to this file names its
-//! checks, documents, exemptions and fixtures, and `cargo xtask
-//! architecture-audit` fails when this list, that registry and the tests
-//! stop naming the same rules.
+//! checks, documents, exemptions and fixtures, and ARCH-039 fails when this
+//! list, that registry and the tests stop naming the same rules.
 //!
 //! ARCH-001 `src/domain` and `src/workflows` are pure: no I/O, no clock, no
 //!          logging, no dependency on adapters or the shell.
@@ -65,8 +64,7 @@
 //!          engine, in `ErrorCode::classify` / `hint_of` and in
 //!          `CliCommand::contract`.
 //! ARCH-038 Every database engine has a real-database test.
-//! ARCH-039 (`cargo xtask architecture-audit`, tested in xtask) This list,
-//!          `rules.toml` and the tests name the same rules.
+//! ARCH-039 This list, `rules.toml` and the tests name the same rules.
 //! ARCH-040 Every allowlist entry exists, once, with a reason, is still
 //!          needed, and a file allowed across a boundary names its test.
 //! ARCH-041 Every rule that reads the Rust syntax states what the reading
@@ -99,6 +97,7 @@ mod errors;
 mod feature_map;
 mod layers;
 mod readme;
+mod registry;
 mod secret_types;
 mod sigint_listener;
 mod support;

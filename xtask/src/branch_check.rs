@@ -28,10 +28,10 @@ usage: cargo xtask branch-check [--quick] [--base REF]
 The gate a feature branch runs, in this order, stopping at the first failure:
 
   1. the static checks every checking command runs first (cargo fmt --check,
-     cargo clippy -D warnings, cargo machete) and cargo xtask
-     architecture-audit; the `cargo xtask verify-real` evidence of every
-     changed feature with a probe is read too, and stale evidence only warns:
-     it is taken against real services, which a push may not reach
+     cargo clippy -D warnings, cargo machete); the `cargo xtask verify-real`
+     evidence of every changed feature with a probe is read too, and stale
+     evidence only warns: it is taken against real services, which a push
+     may not reach
   2. cargo test --locked --workspace --features test-fakes -- <filters>
   3. cargo xtask verify affected
   4. cargo xtask mutate: the lines this branch changed under src/ and xtask/src/
@@ -102,11 +102,6 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
     //    (`main.rs`'s prelude); they are listed first in the summary.
     let mut gates: Vec<Gate> = crate::static_checks::results();
 
-    // The architecture registry against the tests: reading files, no build.
-    let registry = crate::architecture_gate();
-    let checked = registry.ok;
-    gates.push(registry);
-
     // Real-environment evidence for the features this branch changed. It
     // reads files only, so it runs before anything is built, and it only
     // warns: the evidence is taken against real services, which an agent's
@@ -121,22 +116,20 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
     // 2. The unit and integration tests of every affected feature. Their
     //    time and the scenarios' is what bounds a mutant's in step 4.
     let tests_started = std::time::Instant::now();
-    if checked {
-        if impact.test_filters.is_empty() {
-            gates.push(Gate::not_run(
-                "tests",
-                "no feature owns a changed file, so no filter selects a test",
-            ));
-        } else {
-            let args = test_args(&impact.test_filters);
-            eprintln!("==> tests: cargo {}", args.join(" "));
-            let ok = run_cargo(&args)?;
-            gates.push(Gate {
-                name: "tests".into(),
-                ok,
-                detail: impact.test_filters.join(" "),
-            });
-        }
+    if impact.test_filters.is_empty() {
+        gates.push(Gate::not_run(
+            "tests",
+            "no feature owns a changed file, so no filter selects a test",
+        ));
+    } else {
+        let args = test_args(&impact.test_filters);
+        eprintln!("==> tests: cargo {}", args.join(" "));
+        let ok = run_cargo(&args)?;
+        gates.push(Gate {
+            name: "tests".into(),
+            ok,
+            detail: impact.test_filters.join(" "),
+        });
     }
 
     if depth == Depth::Quick {

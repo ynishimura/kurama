@@ -160,7 +160,7 @@ pub(crate) fn all_problems(name: &str, feature: &Feature) -> Vec<String> {
     let mut problems = declaration_problems(name, feature, &|path| root().join(path).exists());
     if let Some(real @ Real::Probe(probe)) = &feature.real {
         let source = std::fs::read_to_string(root().join(&probe.source)).unwrap_or_default();
-        let tests = crate::architecture_audit::test_names(&source);
+        let tests = test_names(&source);
         problems.extend(contract_coverage(name, &tests, real));
     }
     problems
@@ -187,4 +187,50 @@ pub(crate) fn contract_coverage(
             .map(|test| format!("{name}: contract {test} is not a test of {}", probe.source)),
     );
     problems
+}
+
+/// The names of the `#[test]` and `#[tokio::test]` functions in a source file.
+fn test_names(text: &str) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    let mut after_test_attribute = false;
+    for line in text.lines().map(str::trim) {
+        if line == "#[test]" || line.starts_with("#[tokio::test") {
+            after_test_attribute = true;
+        } else if after_test_attribute && !line.starts_with("#[") && !line.starts_with("//") {
+            let signature = line.strip_prefix("async ").unwrap_or(line);
+            if let Some(name) = signature
+                .strip_prefix("fn ")
+                .and_then(|rest| rest.split(['(', '<']).next())
+            {
+                names.insert(name.to_string());
+            }
+            after_test_attribute = false;
+        }
+    }
+    names
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_names_reads_sync_and_async_tests_only() {
+        let text = "\
+#[test]
+fn plain() {}
+#[tokio::test]
+async fn awaited() {}
+fn helper() {}
+#[test]
+// a comment
+fn after_a_comment() {}
+";
+        assert_eq!(
+            test_names(text),
+            ["after_a_comment", "awaited", "plain"]
+                .map(String::from)
+                .into()
+        );
+    }
 }
