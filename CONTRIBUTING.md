@@ -66,7 +66,9 @@ version:
    scenarios or a dependency on another feature; `cargo xtask doctor` and the
    architecture tests name what is missing.
 6. **Record user-visible changes** under `Unreleased` in
-   [CHANGELOG.md](CHANGELOG.md).
+   [CHANGELOG.md](CHANGELOG.md). The `CHANGELOG entry` check fails a pull
+   request that changes a command, an option or a configuration key without
+   one; the label `no-changelog` skips it when no user sees the change.
 
 Some commands in AGENTS.md are for the maintainer and need access to this
 repository's GitHub project board: `cargo xtask ready`, `claim`, `board` and

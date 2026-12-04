@@ -7,7 +7,10 @@ change the command line or the configuration.
 
 Add an entry under `Unreleased` with every change a user can see: a command,
 an option, a configuration key, an error code, an exit code or an output
-format. Internal changes need none.
+format. Internal changes need none. The `CHANGELOG entry` check fails a pull
+request that changes what `kurama inventory` enumerates without one
+(`.github/changelog-check.sh BASE` runs it locally); the label `no-changelog`
+skips it.
 
 ## Unreleased
 

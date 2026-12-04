@@ -1,0 +1,55 @@
+# A pull request that changes what `kurama inventory` enumerates (commands,
+# options, config keys, secret schemes, client kinds) needs an entry under
+# `Unreleased` in CHANGELOG.md (#81). The label `no-changelog` skips the check,
+# and adding or removing it runs it again, which is why it is a workflow of
+# its own rather than a job in pr.yml.
+name: CHANGELOG
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: changelog-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  entry:
+    name: CHANGELOG entry
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'no-changelog') }}
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        # The base commit is built too.
+        fetch-depth: 0
+
+    - name: Install Rust
+      uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # master
+      with:
+        toolchain: stable
+
+    - name: Cache cargo dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index/
+          ~/.cargo/registry/cache/
+          ~/.cargo/registry/src/
+          ~/.cargo/git/db/
+          target/
+        key: changelog-${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+        restore-keys: changelog-${{ runner.os }}-cargo-
+
+    - name: Compare the inventory with the base branch
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: .github/changelog-check.sh "$BASE_SHA"
