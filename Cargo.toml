@@ -1,6 +1,10 @@
 [workspace]
 # `xtask` is the agent interface (`cargo xtask ...`); it is never installed.
-members = ["xtask"]
+# `fuzz` holds the cargo-fuzz targets: a member so there is one Cargo.lock for
+# Dependabot and `cargo audit` (#83), out of `default-members` so a plain
+# `cargo build` or `cargo test` does not build them.
+members = ["xtask", "fuzz"]
+default-members = ["."]
 
 [package]
 name = "kurama"

@@ -1,5 +1,5 @@
-# The cargo-fuzz targets (docs/development/fuzzing.md). A crate of its own,
-# outside the workspace, because it builds only on nightly with a sanitizer;
+# The cargo-fuzz targets (docs/development/fuzzing.md). A member of the root
+# workspace, sharing its Cargo.lock, but not one of its default members:
 # `cargo +nightly fuzz run <target>` from the repository root runs one.
 [package]
 name = "kurama-fuzz"
@@ -14,9 +14,6 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 chrono = "0.4"
 kurama = { path = ".." }
-
-[workspace]
-members = ["."]
 
 [[bin]]
 name = "openapi_spec"

@@ -23,8 +23,9 @@ cargo +nightly fuzz list
 cargo +nightly fuzz run -O openapi_spec -- -max_total_time=60
 ```
 
-`fuzz/` is a crate of its own with its own `Cargo.lock`, outside the
-workspace, so the gate never builds it. Its builds land in the repository's
+`fuzz/` is a member of the workspace, sharing its `Cargo.lock`, but not one of
+its `default-members`: `cargo build` and `cargo test` leave it out, and the
+gate's `cargo clippy --workspace` only checks it on stable. Its builds land in the repository's
 `target/<host triple>/release/`, apart from the gate's, and the first one
 compiles DuckDB again (about 20 minutes). A crash writes the input to `fuzz/artifacts/<target>/`, and
 `cargo +nightly fuzz run <target> <file>` replays it. Fix the parser, then add
