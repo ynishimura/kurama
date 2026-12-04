@@ -15,14 +15,15 @@ Before starting, when another branch is already running:
 4. Implement. `cargo check --all-targets --features test-fakes` lists every
    caller to update.
 5. `cargo test --locked --features test-fakes -- <filters>`, then
-   `cargo xtask verify affected`. On a feature branch the three steps of
-   `cargo xtask branch-check` are the gate; `cargo xtask check` runs on `main`
+   `cargo xtask verify affected`. On a feature branch `cargo xtask branch-check`
+   is the gate: the pre-push hook runs its quick part (`--quick`: static checks
+   and tests), the PR checks the rest; `cargo xtask check` runs on `main`
    when a release tag is pushed from it.
 6. Update `.agent/features/` when you add files, tests, scenarios or a
    dependency on another feature's code (`depends_on`); the architecture test
    and `doctor` name the missing entries.
 7. Land it through a pull request: `main` takes no direct push (a ruleset
-   refuses it). Push the branch (the pre-push hook runs `branch-check`),
+   refuses it). Push the branch (the pre-push hook runs `branch-check --quick`),
    `gh pr create --base main` with `Closes #N` in the body, then
    `gh pr merge --auto --merge`: GitHub merges it once the required checks
    (`rustfmt`, `clippy and unit tests`) pass on a branch up to date with

@@ -24,11 +24,7 @@ fn scratch(name: &str) -> PathBuf {
     }
     std::fs::create_dir_all(dir.join("tests/scenarios")).unwrap();
     // `branch-check` takes its slot in the clone's git directory first.
-    let init = std::process::Command::new("git")
-        .args(["init", "-q"])
-        .current_dir(&dir)
-        .status()
-        .unwrap();
+    let init = support::git(&dir).args(["init", "-q"]).status().unwrap();
     assert!(init.success());
     dir
 }

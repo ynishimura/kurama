@@ -75,11 +75,7 @@ fn scratch(name: &str, fixture: &Fixture) -> Scratch {
         executable(&repo.join("tests/fakes/open"), "#!/bin/sh\nexit 0\n");
     }
     std::fs::create_dir_all(repo.join("tests/scenarios")).unwrap();
-    let init = std::process::Command::new("git")
-        .args(["init", "-q"])
-        .current_dir(&repo)
-        .status()
-        .unwrap();
+    let init = support::git(&repo).args(["init", "-q"]).status().unwrap();
     assert!(init.success());
 
     let bin = dir.join("bin");

@@ -9,7 +9,7 @@
 //! nothing else was.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{Value, json};
@@ -32,17 +32,44 @@ impl Drop for Sandbox {
 }
 
 fn git(repo: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .args(args)
-        .current_dir(repo)
-        .output()
-        .unwrap();
+    let output = support::git(repo).args(args).output().unwrap();
     assert!(
         output.status.success(),
         "git {args:?}: {}",
         String::from_utf8_lossy(&output.stderr)
     );
     String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// A git hook exports the repository it runs for. A test started from the
+/// pre-push hook inherits it, and a scratch `git init` then re-initialised
+/// the real repository as bare (#73).
+#[test]
+fn github_scratch_git_and_xtask_ignore_the_repository_a_hook_names() {
+    for command in [
+        support::git(Path::new("/scratch/repo")),
+        support::xtask(Path::new("/scratch")),
+    ] {
+        let removed: Vec<String> = command
+            .get_envs()
+            .filter(|(_, value)| value.is_none())
+            .map(|(name, _)| name.to_string_lossy().into_owned())
+            .collect();
+        for name in [
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_INDEX_FILE",
+            "GIT_COMMON_DIR",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        ] {
+            assert!(
+                removed.iter().any(|removed| removed == name),
+                "{name} reaches {:?}: {removed:?}",
+                command.get_program()
+            );
+        }
+    }
 }
 
 /// A repository with one commit on `main`, and a board holding `issues`.

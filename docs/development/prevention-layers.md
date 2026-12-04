@@ -8,13 +8,13 @@ fail on one; a layer that has only ever passed is not evidence of anything.
 
 | Layer | Catches | Where it runs | How it is measured |
 | --- | --- | --- | --- |
-| Runtime scenarios (`tests/scenarios/`) | A changed call sequence, exit code, `error[...]` / `hint:` line, stdout content, a secret on disk | `branch-check` (affected), `check` (all) | `coverage` gate: every scenario the feature map claims wrote a report |
+| Runtime scenarios (`tests/scenarios/`) | A changed call sequence, exit code, `error[...]` / `hint:` line, stdout content, a secret on disk | `branch-check` in the PR checks (affected), `check` (all) | `coverage` gate: every scenario the feature map claims wrote a report |
 | Architecture rules (`tests/architecture/`) | A layer importing what it may not, a second implementation of a one-place concern, an untyped error, an unreviewed FFI call, a stale allowlist | `cargo test`, both gates | `cargo xtask architecture-audit`: per rule, its detectors, fixtures and exemptions |
 | Rule registry (`tests/architecture/rules.toml`) | A rule, a test or a list entry that exists on one side only; an id used twice | `branch-check`, `check` (`architecture-registry`) | Its own unit tests (ARCH-039) |
 | Fixtures of the rules | A detector that stopped detecting, or started refusing allowed code | `check` (`architecture-fixtures`), `architecture-audit --run-fixtures` | Violation detection rate and allowed-code pass rate |
-| Mutation testing (`cargo xtask mutate`) | A test that passes for the wrong reason on the lines a branch changed | `branch-check` | Surviving mutants |
+| Mutation testing (`cargo xtask mutate`) | A test that passes for the wrong reason on the lines a branch changed | `branch-check` in the PR checks | Surviving mutants |
 | Feature map and imports (`cargo xtask deps`) | An import across features that `depends_on` does not declare, so `impact` would not select the scenarios it affects | `cargo test` of xtask (ARCH-021) | Undeclared edges |
-| Real-environment evidence (`cargo xtask verify-real`, `.agent/real/`) | A fake whose contract is wrong: every mock test passes and the real service answers otherwise | `branch-check` (`real-verification`) for a changed feature with a probe; CI (`--check`) | `verified` / `unverified` / `failed` per feature, each contract paired with its mock scenarios |
+| Real-environment evidence (`cargo xtask verify-real`, `.agent/real/`) | A fake whose contract is wrong: every mock test passes and the real service answers otherwise | `branch-check` (`real-verification`, a warning) for a changed feature with a probe; CI (`--check`) | `verified` / `unverified` / `failed` per feature, each contract paired with its mock scenarios |
 | Issue declarations (`conflicts`, `scenarios-check`, `issue-check`) | Two branches editing the same files; a declared scenario that does not exist | Before and after a branch | The answer names every pair and every missing scenario |
 
 What no layer here catches is left to review: whether a reason an exemption

@@ -4,7 +4,7 @@
 //! cannot run being recorded as unverified.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 mod support;
 
@@ -82,9 +82,8 @@ mock = ["probed_mock"]
     .unwrap();
     let git = |args: &[&str]| {
         assert!(
-            Command::new("git")
+            support::git(&repo)
                 .args(args)
-                .current_dir(&repo)
                 .output()
                 .unwrap()
                 .status
