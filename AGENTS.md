@@ -20,9 +20,9 @@ databases, S3 and local data files.
 4. `cargo check --all-targets --features test-fakes` lists every caller.
 5. `cargo test --locked --features test-fakes -- <filters from map>`, then
    `cargo xtask verify affected`. The branch gate is `cargo xtask branch-check`.
-6. Update `.agent/features/<feature>.toml` for new files, scenarios or a new
-   `depends_on` (`cargo xtask deps` names it); `doctor` and
-   `tests/architecture/` name what is missing.
+6. Update `.agent/features/<feature>.toml` for new files or scenarios;
+   `tests/architecture/` and `doctor` name what is missing. The features a
+   feature depends on are read off its imports.
 7. Land through a PR to `main` with `Closes #N`, then
    `gh pr merge --auto --merge`: it merges once the required checks pass
    (merge commits only). A PR that changes no behaviour (dependencies, docs,

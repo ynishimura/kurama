@@ -27,7 +27,6 @@ files = [
   "docs/development/database.md",
 ]
 tests = ["db_"]
-depends_on = ["tui", "cli-entry", "config", "errors", "agent-guide", "onepassword-mfa", "secrets", "assume-role", "profile-loading", "api-client", "api-explorer", "shell-integration", "status", "agent-policy", "audit"]
 scenarios = [
   "secrets_one_managed_secret_answers_username_and_password_in_one_call",
   "secrets_a_reference_that_is_not_usable_is_refused_by_the_configuration",

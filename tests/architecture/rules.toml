@@ -43,11 +43,10 @@ exemptions = []
 
 [[rule]]
 id = "ARCH-003"
-summary = ".agent/features/ matches the tree: paths and scenarios exist, every file and scenario is claimed, depends_on names features"
+summary = ".agent/features/ matches the tree: paths and scenarios exist, every file and scenario is claimed"
 checks = [
   "tests/architecture/feature_map.rs::feature_files_declare_the_feature_they_are_named_after",
   "tests/architecture/feature_map.rs::feature_map_paths_and_scenarios_exist",
-  "tests/architecture/feature_map.rs::feature_map_dependencies_name_other_features",
   "tests/architecture/feature_map.rs::every_feature_entry_is_claimed_by_its_files",
   "tests/architecture/feature_map.rs::every_source_and_test_file_belongs_to_a_feature",
   "tests/architecture/feature_map.rs::every_scenario_is_claimed_by_a_feature",
@@ -215,16 +214,6 @@ passing_fixtures = [
   "tests/architecture/test_index.rs::a_case_file_is_a_test_named_after_it",
 ]
 docs = ["AGENTS.md", "docs/development/database.md"]
-exemptions = []
-
-[[rule]]
-id = "ARCH-021"
-summary = "Every import that crosses into another feature's files is declared in depends_on (cargo xtask deps)"
-checks = [
-  "xtask/src/deps.rs::every_crossed_feature_boundary_is_declared",
-  "xtask/src/deps.rs::dropping_a_declared_edge_is_reported_with_the_import",
-]
-docs = ["AGENTS.md"]
 exemptions = []
 
 [[rule]]

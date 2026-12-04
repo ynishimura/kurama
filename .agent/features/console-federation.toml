@@ -15,7 +15,6 @@ scenarios = [
   "tui_console_toggle_generates_and_opens_federated_session",
   "tui_console_browser_failure_shows_an_error_and_keeps_the_credentials",
 ]
-depends_on = ["assume-role", "config"]
 notes = "KURAMA_FEDERATION_ENDPOINT points the sign-in token request at the fake; tests/fakes/open records the login URL instead of opening a browser, and exits with KURAMA_FAKE_OPEN_EXIT (default 0)"
 
 [console-federation.real]

@@ -62,9 +62,9 @@ version:
 4. **Implement,** then run
    `cargo test --locked --features test-fakes -- <filters>` and
    `cargo xtask verify affected`.
-5. **Update the feature map** in `.agent/features/` when you add files,
-   scenarios or a dependency on another feature; `cargo xtask doctor` and the
-   architecture tests name what is missing.
+5. **Update the feature map** in `.agent/features/` when you add files or
+   scenarios; `cargo xtask doctor` and the architecture tests name what is
+   missing.
 6. **Record user-visible changes** under `Unreleased` in
    [CHANGELOG.md](CHANGELOG.md). The `CHANGELOG entry` check fails a pull
    request that changes a command, an option or a configuration key without

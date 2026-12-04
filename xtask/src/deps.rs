@@ -1,115 +1,34 @@
-//! `cargo xtask deps`: the features each feature's code imports, against the
-//! `depends_on` it declares.
+//! The imports of `src/`: which files import a file, the graph `impact`
+//! walks from a changed file, and which features each feature's code
+//! imports, the dependencies `impact` and `map` follow.
 //!
-//! `impact` follows `depends_on` to select every scenario a change to shared
-//! code goes through, and it was once wrong with every gate green:
-//! `local-analytics` read `limits.rs` of `api-explorer` undeclared. This
-//! resolves every `crate::` / `super::` / `self::` path of `src/` production
-//! code -- `use` trees expanded, `pub use` re-exports followed -- to the file
-//! it names, and the file to the features that claim it. An import from a
-//! feature into another feature's file has to be in `depends_on`, except from
-//! the registration hubs. The test at the bottom holds the repository to it;
-//! the command says what to add.
+//! Every `crate::` / `super::` / `self::` path of `src/` code -- `use` trees
+//! expanded, `pub use` re-exports followed -- resolves to the file it names,
+//! and the file to the features that claim it. The dependencies were once
+//! written by hand in `.agent/features/` and held to the imports by a test,
+//! after one was missed with every gate green (`local-analytics` read
+//! `limits.rs` of `api-explorer`); read off the imports, they cannot drift.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use crate::{FeatureMap, feature_owns_file, load_features, root, rust_files};
-
-const USAGE: &str = "usage: cargo xtask deps [--json]";
+use crate::{FeatureMap, feature_owns_file, root, rust_files};
 
 /// The features every other feature registers with: the dispatch table, the
 /// clap definition and the error classification name every command and every
 /// error type, while their own scenarios run none of that code. An import
-/// from one of their files is a registration, and the edge `impact` follows
-/// is the one each feature declares to them.
+/// from one of their files is a registration, not a dependency.
 pub(crate) const REGISTRATION_HUBS: [&str; 2] = ["cli-entry", "errors"];
 
-/// One import that lands in a feature the importing one does not declare.
-#[derive(Debug, Clone, PartialEq, serde::Serialize)]
-pub(crate) struct Undeclared {
-    /// The features that claim the importing file.
-    pub(crate) from: Vec<String>,
-    /// The features that claim the imported file.
-    pub(crate) to: Vec<String>,
-    /// The first place it was seen: `<file> names <path> (<target file>)`.
-    pub(crate) evidence: String,
-}
+/// Each feature, with the features whose files its production code imports.
+pub(crate) type Dependencies = BTreeMap<String, BTreeSet<String>>;
 
-#[derive(Debug, serde::Serialize)]
-struct Report {
-    undeclared: Vec<Undeclared>,
-    /// Declared edges no import of the feature's files crosses. Not wrong: a
-    /// feature can run another's code through the dispatch table, which is a
-    /// hub. Listed so a stale declaration can be noticed.
-    declared_without_import: BTreeMap<String, Vec<String>>,
-}
-
-pub fn deps(args: &[String]) -> Result<(), String> {
-    let json = match args {
-        [] => false,
-        [flag] if flag == "--json" => true,
-        _ => return Err(USAGE.to_string()),
-    };
-    let features = load_features()?;
-    let (undeclared, crossed) = crossings(&features);
-    let declared_without_import = features
-        .iter()
-        .map(|(name, feature)| {
-            let unused: Vec<String> = feature
-                .depends_on
-                .iter()
-                .filter(|dependency| !crossed.contains(&(name.clone(), (*dependency).clone())))
-                .cloned()
-                .collect();
-            (name.clone(), unused)
-        })
-        .filter(|(_, unused)| !unused.is_empty())
-        .collect();
-    let report = Report {
-        undeclared,
-        declared_without_import,
-    };
-    if json {
-        println!("{}", serde_json::to_string_pretty(&report).unwrap());
-    } else {
-        print!("{}", render(&report));
-    }
-    if report.undeclared.is_empty() {
-        Ok(())
-    } else {
-        Err(format!(
-            "{} import(s) cross into a feature `depends_on` does not name",
-            report.undeclared.len()
-        ))
-    }
-}
-
-fn render(report: &Report) -> String {
-    let mut out = format!("undeclared ({})\n", report.undeclared.len());
-    for entry in &report.undeclared {
-        out.push_str(&format!(
-            "  [{}] -> [{}]  {}\n      add \"{}\" to depends_on in .agent/features/{}.toml\n",
-            entry.from.join(", "),
-            entry.to.join(", "),
-            entry.evidence,
-            entry.to[0],
-            entry.from[0]
-        ));
-    }
-    out.push_str(&format!(
-        "\ndeclared without an import ({}; not wrong when the code runs through a hub)\n",
-        report.declared_without_import.len()
-    ));
-    for (name, unused) in &report.declared_without_import {
-        out.push_str(&format!("  [{name}] {}\n", unused.join(", ")));
-    }
-    out
-}
-
-/// The imports that cross into an undeclared feature, one per pair of
-/// feature sets, and every `(feature, feature)` pair some import crosses.
-pub(crate) fn crossings(features: &FeatureMap) -> (Vec<Undeclared>, BTreeSet<(String, String)>) {
+/// The dependencies the imports of `src/` production code give: an import is
+/// an edge from each feature that claims the importing file to every other
+/// feature that claims the imported one. A registration hub's imports give
+/// none: they register every feature, and following them would select every
+/// feature for any change.
+pub(crate) fn dependencies(features: &FeatureMap) -> Dependencies {
     let owners = |file: &str| -> Vec<&String> {
         features
             .iter()
@@ -117,15 +36,17 @@ pub(crate) fn crossings(features: &FeatureMap) -> (Vec<Undeclared>, BTreeSet<(St
             .map(|(name, _)| name)
             .collect()
     };
-    let mut undeclared: BTreeMap<(Vec<String>, Vec<String>), String> = BTreeMap::new();
-    let mut crossed: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut dependencies = Dependencies::new();
     for path in rust_files(&root().join("src")) {
         let Some(code) = production_code(&path) else {
             continue;
         };
         let file = path.strip_prefix(root()).unwrap().display().to_string();
-        let mine = owners(&file);
-        if mine.is_empty() {
+        let importers: Vec<&String> = owners(&file)
+            .into_iter()
+            .filter(|name| !REGISTRATION_HUBS.contains(&name.as_str()))
+            .collect();
+        if importers.is_empty() {
             continue;
         }
         let module = module_of(&file);
@@ -136,39 +57,18 @@ pub(crate) fn crossings(features: &FeatureMap) -> (Vec<Undeclared>, BTreeSet<(St
             if target == file {
                 continue;
             }
-            let theirs = owners(&target);
-            for a in &mine {
-                for b in &theirs {
-                    if a != b {
-                        crossed.insert(((*a).clone(), (*b).clone()));
-                    }
+            let imported = owners(&target);
+            for importer in &importers {
+                for name in imported.iter().filter(|name| *name != importer) {
+                    dependencies
+                        .entry((*importer).clone())
+                        .or_default()
+                        .insert((*name).clone());
                 }
             }
-            let hub = mine
-                .iter()
-                .all(|name| REGISTRATION_HUBS.contains(&name.as_str()));
-            let declared = hub
-                || theirs.is_empty()
-                || mine.iter().any(|a| theirs.contains(a))
-                || mine
-                    .iter()
-                    .any(|a| theirs.iter().any(|b| features[*a].depends_on.contains(b)));
-            if declared {
-                continue;
-            }
-            let names = |list: &[&String]| list.iter().map(|name| name.to_string()).collect();
-            undeclared
-                .entry((names(&mine), names(&theirs)))
-                .or_insert_with(|| format!("{file} names `{named}` ({target})"));
         }
     }
-    (
-        undeclared
-            .into_iter()
-            .map(|((from, to), evidence)| Undeclared { from, to, evidence })
-            .collect(),
-        crossed,
-    )
+    dependencies
 }
 
 /// Every `src/` file, with the `src/` files that import it: the reverse of
@@ -524,47 +424,68 @@ fn reexported_path(file: &str, item: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::load_features;
 
-    /// The rule, held against this repository: an import once
-    /// crossed into `api-explorer` undeclared and every gate stayed green.
+    /// The edge a hand-written list once missed, with every gate green, is
+    /// read off the import: `local-analytics` reads `limits.rs` of
+    /// `api-explorer`. The hubs import every feature to register it and
+    /// depend on none, and no feature depends on itself.
     #[test]
-    fn every_crossed_feature_boundary_is_declared() {
-        let (undeclared, _) = crossings(&load_features().unwrap());
+    fn a_feature_depends_on_the_features_its_code_imports() {
+        let dependencies = dependencies(&load_features().unwrap());
 
         assert!(
-            undeclared.is_empty(),
-            "an import crosses a feature boundary that `depends_on` does not declare, so \
-             `cargo xtask impact` would not select the importing feature when the imported \
-             code changes; `cargo xtask deps` says what to add:\n{:#?}",
-            undeclared
+            dependencies
+                .get("local-analytics")
+                .is_some_and(|names| names.contains("api-explorer")),
+            "{dependencies:#?}"
         );
+        for hub in REGISTRATION_HUBS {
+            assert_eq!(dependencies.get(hub), None, "{dependencies:#?}");
+        }
+        for (name, names) in &dependencies {
+            assert!(!names.contains(name), "{name} depends on itself");
+        }
     }
 
-    /// Dropping the edge that was once missed is caught, through a nested `use`.
+    /// `src/domain/types/database.rs` imports `super::limits`. That import
+    /// is an edge from each owner of the importing file to every other owner
+    /// of the imported one, and none from a hub.
     #[test]
-    fn dropping_a_declared_edge_is_reported_with_the_import() {
-        let mut features = load_features().unwrap();
-        features
-            .get_mut("local-analytics")
+    fn an_import_is_an_edge_from_each_owner_but_a_hub() {
+        let feature = |files: &[&str]| -> crate::Feature {
+            toml::from_str(&format!(
+                "summary = \"\"\nentry = \"{}\"\nfiles = {files:?}\n",
+                files[0]
+            ))
             .unwrap()
-            .depends_on
-            .retain(|name| name != "api-explorer");
+        };
+        let database = "src/domain/types/database.rs";
+        let limits = "src/domain/types/limits.rs";
+        let mut features: FeatureMap = [
+            ("database".to_string(), feature(&[database])),
+            ("cli-entry".to_string(), feature(&[database])),
+            ("limits".to_string(), feature(&[limits])),
+        ]
+        .into();
 
-        let (undeclared, _) = crossings(&features);
+        let derived = dependencies(&features);
+        assert_eq!(
+            derived,
+            Dependencies::from([("database".into(), BTreeSet::from(["limits".into()]))])
+        );
 
-        assert_eq!(undeclared.len(), 1, "{undeclared:#?}");
-        assert_eq!(undeclared[0].from, ["local-analytics"]);
-        assert_eq!(undeclared[0].to, ["api-explorer"]);
-        assert!(undeclared[0].evidence.contains("limits"), "{undeclared:#?}");
-        let text = render(&Report {
-            undeclared,
-            declared_without_import: BTreeMap::new(),
-        });
-        assert!(
-            text.contains(
-                "add \"api-explorer\" to depends_on in .agent/features/local-analytics.toml"
-            ),
-            "{text}"
+        // A feature that claims both files is the importer's neighbour too.
+        features.insert("both".into(), feature(&[database, limits]));
+        assert_eq!(
+            dependencies(&features),
+            Dependencies::from([
+                (
+                    "database".into(),
+                    BTreeSet::from(["both".into(), "limits".into()])
+                ),
+                ("both".into(), BTreeSet::from(["limits".into()])),
+            ])
         );
     }
 

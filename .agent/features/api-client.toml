@@ -33,7 +33,6 @@ scenarios = [
   "api_output_writes_the_body_bytes_to_the_path",
   "api_output_refuses_a_read_only_directory_or_file_untouched",
 ]
-depends_on = ["oauth", "assume-role", "profile-loading", "cli-entry", "config", "errors", "api-explorer", "secrets", "agent-policy", "audit"]
 notes = "TARGET without a value opens the explorer on a terminal and exits 2 (API_TARGET_REQUIRED) when stdin or stdout is not one; operationId / METHOD-path targets, -P, --ops and --describe live in api-explorer (src/shell/cli/commands/api_spec.rs), dispatched from commands/api.rs. Redirects are not followed so the credential never leaves the API's host. SigV4: the harness recomputes every signature from the request the fake API received with the fake AssumeRole credentials (tests/support/mod.rs decode_sigv4), and src/adapters/sigv4.rs carries AWS test-suite vectors; the host inference of Lambda function URLs, OpenSearch and AppSync is unit-tested only (the fake API is 127.0.0.1) and no real AWS API has been called yet"
 
 [api-client.real]

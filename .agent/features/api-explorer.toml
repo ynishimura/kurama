@@ -97,7 +97,6 @@ scenarios = [
   "tui_explorer_shows_a_rejected_call_with_its_status",
   "tui_explorer_prints_the_description_warnings_after_exit",
 ]
-depends_on = ["api-client", "oauth", "config", "errors", "cli-entry", "tui", "assume-role", "shell-integration"]
 notes = "URL loads reuse the cache for [openapi] revalidate_after seconds; 304 restarts the interval, zero always revalidates, --refresh-spec fetches unconditionally, -v names the source and timestamp. adapters/openapi/loader.rs owns offline file reads, home/cache paths and parse/normalization without HTTP or credentials; shell/spec_loader.rs orchestrates fetching and wraps errors. The description comes from tests/fixtures/openapi/ (OpenAPI 3.0 JSON, 3.1 YAML, Swagger 2.0) as a file or from the fake server's /spec/ endpoint, which answers 304 to the cached ETag and 503 when the scenario says the server is down; no real description (GitHub's) has been fetched by a scenario. Explorer: src/shell/tui/explorer/view_snapshot_tests.rs renders every fixture (src/shell/tui/explorer/testing.rs) at the four sizes against tests/tui_snapshots/explorer_*; the tui_explorer_* scenarios drive the real binary on a pseudo terminal with the fake clipboard (tests/fakes/pbcopy) and editor (tests/fakes/editor). The browser link (o) is unit-tested only"
 
 [api-explorer.real]

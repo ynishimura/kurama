@@ -111,8 +111,6 @@ pub(crate) struct Feature {
     pub(crate) files: Vec<String>,
     #[serde(default)]
     pub(crate) scenarios: Vec<String>,
-    #[serde(default)]
-    pub(crate) depends_on: Vec<String>,
 }
 
 /// The feature map: `.agent/features/<feature>.toml`, one table per file.

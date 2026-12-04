@@ -55,7 +55,6 @@ scenarios = [
   "secrets_a_value_that_is_not_the_named_secret_exits_2",
   "secrets_a_store_that_cannot_be_reached_exits_1",
 ]
-depends_on = ["cli-entry"]
 notes = "Exit codes: 0 ok, 1 tool error, 2 usage, 3 human action required (hint follows), 4 the remote side rejected the request (AWS, an authorization server, an HTTP status outside 2xx). `rg -n <CODE> src tests` finds the classification arm and the scenario; tests/architecture/ requires a scenario for every code except INTERNAL"
 
 [errors.real]

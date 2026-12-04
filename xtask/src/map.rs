@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use crate::deps::dependencies;
 use crate::features::{Feature, load_features};
 use crate::impact::test_filters;
 use crate::verify::{list_scenarios, scenario_name};
@@ -51,6 +52,7 @@ fn module_doc(path: &str) -> String {
 
 pub(crate) fn map(feature: Option<&str>) -> Result<(), String> {
     let features = load_features()?;
+    let dependencies = dependencies(&features);
     let scenarios = list_scenarios()?;
     let selected: Vec<(&String, &Feature)> = match feature {
         Some(name) => vec![features.get_key_value(name).ok_or_else(|| {
@@ -75,12 +77,13 @@ pub(crate) fn map(feature: Option<&str>) -> Result<(), String> {
             println!("  file:      {file}{}", module_doc(file));
         }
         println!("  tests:     {}", test_command(&test_filters(feature)));
-        if !feature.depends_on.is_empty() {
-            println!("  depends:   {}", feature.depends_on.join(", "));
+        if let Some(names) = dependencies.get(name) {
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            println!("  depends:   {}", names.join(", "));
         }
-        let used_by: Vec<&str> = features
+        let used_by: Vec<&str> = dependencies
             .iter()
-            .filter(|(_, other)| other.depends_on.contains(name))
+            .filter(|(_, names)| names.contains(name))
             .map(|(other, _)| other.as_str())
             .collect();
         if !used_by.is_empty() {

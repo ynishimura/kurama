@@ -34,7 +34,6 @@ fn feature(real: Option<Real>) -> Feature {
         files: vec![],
         tests: vec![],
         scenarios: vec!["db_mock".into()],
-        depends_on: vec![],
         notes: None,
         real,
     }

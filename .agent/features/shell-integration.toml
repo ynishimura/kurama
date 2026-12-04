@@ -44,7 +44,6 @@ scenarios = [
   "completion_parameter_candidates_cannot_break_candidate_protocol",
   "init_zsh_wrapper_sources_exports_and_preserves_exit",
 ]
-depends_on = ["cli-entry", "config", "profile-loading", "api-explorer", "local-analytics", "oauth"]
 notes = "tests/shell_integration_test.rs evaluates the printed script in a real zsh (macOS only); the completion_zsh scenarios press Tab in an isolated zsh -f -i PTY (macOS only), inspect the edited command and descriptions, and record target/agent/tui screens with shared side-effect checks; init_zsh_wrapper_sources_exports_and_preserves_exit calls the evaluated wrapper in the same kind of PTY against the fake STS"
 
 [shell-integration.real]

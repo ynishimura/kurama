@@ -1,11 +1,15 @@
-//! `cargo xtask doctor`: whether the toolchain, the feature map, its test
-//! filters and scenario names, and the fakes are ready.
+//! `cargo xtask doctor`: whether the toolchain, the test filters of the
+//! feature map and the fakes are ready, and which optional tools are there.
+//!
+//! What another layer already holds is not checked again: the paths of
+//! `.agent/features/` are ARCH-003's, the scenario names the coverage gate
+//! of `verify`'s.
 
 use std::process::Command;
 
 use crate::features::{FeatureMap, load_features};
 use crate::impact::{claimed_files, default_base, derived_filter, test_filters};
-use crate::verify::{list_scenarios, mapped_scenarios, qualify_scenarios, test_names};
+use crate::verify::test_names;
 use crate::{TEST_FEATURES, cargo, cargo_has, git, plugin_installed, root, run_in_root};
 
 pub(crate) fn doctor() -> Result<(), String> {
@@ -99,78 +103,42 @@ pub(crate) fn doctor() -> Result<(), String> {
     }
 }
 
-/// The `.agent/features/` checks: every path exists, every test filter
-/// selects a test, no declared filter is one a path implies, and every
-/// scenario name resolves to a test.
+/// The `.agent/features/` checks: every test filter selects a test, and no
+/// declared filter is one a path implies.
 fn feature_map_checks(report: &mut impl FnMut(bool, &str, String)) {
     match load_features() {
-        Ok(features) => {
-            let missing: Vec<String> = features
-                .values()
-                .flat_map(|f| f.files.iter().chain(std::iter::once(&f.entry)))
-                .filter(|p| !root().join(p.trim_end_matches('/')).exists())
-                .cloned()
-                .collect();
-            report(
-                missing.is_empty(),
-                ".agent/features/ paths",
-                if missing.is_empty() {
-                    format!("{} features", features.len())
-                } else {
-                    format!("missing {missing:?}")
-                },
-            );
-            match list_all_tests() {
-                Ok(tests) => {
-                    let empty: Vec<String> = features
-                        .iter()
-                        .flat_map(|(name, f)| {
-                            test_filters(f).into_iter().map(move |t| (name.clone(), t))
-                        })
-                        .filter(|(_, filter)| !tests.iter().any(|t| t.contains(filter.as_str())))
-                        .map(|(name, filter)| format!("[{name}] {filter}"))
-                        .collect();
-                    report(
-                        empty.is_empty(),
-                        ".agent/features/ test filters",
-                        if empty.is_empty() {
-                            format!("every filter matches at least one of {} tests", tests.len())
-                        } else {
-                            format!("match nothing: {empty:?}")
-                        },
-                    );
-                    let redundant = redundant_filters(&features, &tests);
-                    report(
-                        redundant.is_empty(),
-                        ".agent/features/ declared filters",
-                        if redundant.is_empty() {
-                            "every declared filter selects a test no claimed path implies"
-                                .to_string()
-                        } else {
-                            format!("already derived from `files`, so delete them: {redundant:?}")
-                        },
-                    );
-                }
-                Err(e) => report(false, "test listing", e),
+        Ok(features) => match list_all_tests() {
+            Ok(tests) => {
+                let empty: Vec<String> = features
+                    .iter()
+                    .flat_map(|(name, f)| {
+                        test_filters(f).into_iter().map(move |t| (name.clone(), t))
+                    })
+                    .filter(|(_, filter)| !tests.iter().any(|t| t.contains(filter.as_str())))
+                    .map(|(name, filter)| format!("[{name}] {filter}"))
+                    .collect();
+                report(
+                    empty.is_empty(),
+                    ".agent/features/ test filters",
+                    if empty.is_empty() {
+                        format!("every filter matches at least one of {} tests", tests.len())
+                    } else {
+                        format!("match nothing: {empty:?}")
+                    },
+                );
+                let redundant = redundant_filters(&features, &tests);
+                report(
+                    redundant.is_empty(),
+                    ".agent/features/ declared filters",
+                    if redundant.is_empty() {
+                        "every declared filter selects a test no claimed path implies".to_string()
+                    } else {
+                        format!("already derived from `files`, so delete them: {redundant:?}")
+                    },
+                );
             }
-            // `verify` passes these to `--exact`, which matches the name the
-            // test binary lists. A name that resolves to nothing would make a
-            // run select nothing and still exit 0.
-            match list_scenarios() {
-                Ok(listed) => {
-                    let mapped = mapped_scenarios(&features);
-                    let (ok, detail) = match qualify_scenarios(&mapped, &listed) {
-                        Ok(_) => (
-                            true,
-                            format!("every one of {} names matches a test", mapped.len()),
-                        ),
-                        Err(e) => (false, e),
-                    };
-                    report(ok, ".agent/features/ scenarios", detail);
-                }
-                Err(e) => report(false, "scenario listing", e),
-            }
-        }
+            Err(e) => report(false, "test listing", e),
+        },
         Err(e) => report(false, ".agent/features/", e),
     }
 }

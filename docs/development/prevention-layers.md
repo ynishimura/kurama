@@ -13,7 +13,6 @@ fail on one; a layer that has only ever passed is not evidence of anything.
 | Rule registry (`tests/architecture/rules.toml`) | A rule, a test or a list entry that exists on one side only; a name that resolves to nothing; an id used twice | `cargo test`, both gates (ARCH-039) | ARCH-039 lists every disagreement |
 | Fixtures of the rules | A detector that stopped detecting, or started refusing allowed code | `cargo test`, both gates: each fixture is a `#[test]` | The failure names the rule and says "missed a violation" or "refused allowed code" |
 | Mutation testing (`cargo xtask mutate`) | A test that passes for the wrong reason on the lines a branch changed | `branch-check` in the PR checks | Surviving mutants |
-| Feature map and imports (`cargo xtask deps`) | An import across features that `depends_on` does not declare, so `impact` would not select the scenarios it affects | `cargo test` of xtask (ARCH-021) | Undeclared edges |
 | Real-environment evidence (`cargo xtask verify-real`, `.agent/real/`) | A fake whose contract is wrong: every mock test passes and the real service answers otherwise | `branch-check` (`real-verification`, a warning) for a changed feature with a probe; CI (`--check`) | `verified` / `unverified` / `failed` per feature, each contract paired with its mock scenarios |
 | Issue declarations (`conflicts`, `issue-check`) | Two branches editing the same files; an `Affects:` line that does not resolve | Before a branch | The answer names every pair |
 

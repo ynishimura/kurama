@@ -14,7 +14,6 @@ scenarios = [
   "agent_policy_db_commit_needs_a_persons_confirmation",
   "mcp_lists_the_tools_and_calls_an_api",
 ]
-depends_on = ["config", "api-client", "audit"]
 notes = "An agent run is KURAMA_AGENT set to anything but empty or 0; a person's run, a pipe included, is never held to the policy. An operation TARGET loads the API description (with the credential only under openapi_auth) before the method is known; a plain TARGET is decided before anything is read"
 
 [agent-policy.real]

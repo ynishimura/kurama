@@ -16,7 +16,6 @@ scenarios = [
   "agent_json_is_byte_identical_across_runs",
   "agent_json_kind_data_and_db_keep_their_current_output",
 ]
-depends_on = ["cli-entry", "errors", "status", "config", "oauth", "profile-loading", "secrets", "api-explorer"]
 notes = "The unit test checks that every `kurama <command>` the contract names is a subcommand of the binary; the scenarios run with an invalid config.toml to prove the command reads none. A headless Claude Code session that knew nothing about kurama followed the Setup chapter end to end on 2026-09-18 against a fake OAuth server (a manual trial; AGENTS.md describes it); the scenarios do not repeat it."
 
 [agent-guide.real]

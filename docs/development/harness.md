@@ -13,14 +13,21 @@ at the top level -- and `doctor` fails a declared filter the paths already
 cover. xtask's own tests need none: `xtask/src/<module>.rs` is `<module>::`,
 `main.rs` is `main_tests::`, and every test of `xtask/tests/<name>.rs` starts
 with `<name>_`, which a test enforces; it declares only ARCH-039's test, which
-fails when an xtask test `rules.toml` names is renamed. `depends_on` names the features whose code a feature
-runs, and `cargo xtask deps` holds it to the imports. `impact` walks a
-changed `src/` file to every file that imports it, stopping at the
-registration hubs (`cli-entry`, `errors`), then takes one `depends_on`
-step, because a scenario runs the code its feature declares; a changed
-file outside `src/` follows `depends_on` transitively. So a change to a
-leaf selects its neighbours, and a change to shared code still selects
-every scenario that goes through it.
+fails when an xtask test `rules.toml` names is renamed. The features a feature depends on are not
+written down: `map` and `impact` read them off the imports of its `src/`
+files (`xtask/src/deps.rs`), leaving out those of the registration hubs
+(`cli-entry`, `errors`), which import every feature to register it. `impact`
+walks a changed `src/` file to every file that imports it, stopping at the
+hubs, then takes one dependency step, because a scenario runs the code its
+feature's code imports; a changed file outside `src/` follows the
+dependencies transitively, and a file of `verification-harness` (the
+harness, a scenario file, a case, a fake) selects every feature that has a
+scenario, because every scenario runs on it. So a change to a leaf selects
+its neighbours, and a change to shared code still selects every scenario
+that goes through it. Code a feature reaches only through the dispatch
+table is not seen: `mcp` runs `db` and `data` by starting the binary again,
+and a change to the database code alone does not select `mcp`'s scenarios;
+`check` runs them all.
 
 `tests/scenarios/<feature>.rs` + `tests/support/mod.rs`: runtime
 verification against the real binary, one file per feature with

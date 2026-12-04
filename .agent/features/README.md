@@ -8,10 +8,8 @@ two files declare the same feature.
 
 # This is the only hand-written metadata in the repository. It is validated by
 # tests/architecture/ (every path exists, every scenario exists, every source
-# file belongs to a feature, every depends_on names a feature, every import
-# that crosses into another feature's files is declared in depends_on) and by
-# `cargo xtask doctor` (every test filter matches at least one test), and read
-# by `cargo xtask map|impact|verify`.
+# file belongs to a feature) and by `cargo xtask doctor` (every test filter
+# matches at least one test), and read by `cargo xtask map|impact|verify`.
 #
 #   summary    one line, what the feature does for the user
 #   entry      the file to read first
@@ -19,9 +17,12 @@ two files declare the same feature.
 #   files      files or directory prefixes (ending in "/") that implement it
 #   tests      substring filters: cargo test --locked --features test-fakes -- <filters>
 #   scenarios  test names under tests/scenarios/ (runtime verification)
-#   depends_on features whose code runs when this feature is exercised, held
-#              to the imports by `cargo xtask deps`. For a src/ change `impact`
-#              walks the importers and takes one depends_on step; for any other
-#              file it follows depends_on transitively
 #   notes      what runtime verification does not cover yet
-
+#
+# The features a feature depends on are not written here: `map` and `impact`
+# read them off the imports of its src/ files (xtask/src/deps.rs), leaving out
+# the imports of the registration hubs (cli-entry, errors). For a src/ change
+# `impact` walks the importers and takes one dependency step; for any other
+# file it follows the dependencies transitively, and a file of
+# verification-harness, which every scenario runs on, selects every feature
+# that has a scenario.
