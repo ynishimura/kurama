@@ -109,7 +109,7 @@ The full checklist: `docs/development/conventions.md`.
 | Need | Read |
 | --- | --- |
 | Full procedures (bug, TUI, refactor) | `docs/development/workflows.md` |
-| Several issues at once, `Affects:`, `## Scenarios` | `docs/development/parallel-work.md` |
+| Several issues at once, `Affects:` | `docs/development/parallel-work.md` |
 | Feature map, scenarios, TOML cases, verification layers | `docs/development/harness.md` |
 | Invariants and conventions with their reasons, Definition of Done | `docs/development/conventions.md` |
 | What runs against real services | `cargo xtask verify-matrix`, `.agent/real/`, `tests/cases/needs-human.toml` |

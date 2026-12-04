@@ -1,6 +1,6 @@
 //! The xtask paths that read GitHub or make a worktree, run as the binary
 //! against `tests/fakes/gh` and a scratch git repository: the commands that
-//! judge an issue body (`issue-check`, `conflicts`, `scenarios-check`), and
+//! judge an issue body (`issue-check`, `conflicts`), and
 //! `worktree add` and `remove`. The fake answers `gh issue view` from the
 //! issues each test writes.
 
@@ -144,7 +144,7 @@ fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
-/// `conflicts`, `scenarios-check` and `issue-check` read an issue body
+/// `conflicts` and `issue-check` read an issue body
 /// through `gh issue view`, and what they judge is that body.
 #[test]
 fn github_a_posted_body_is_what_the_commands_judge() {
@@ -197,74 +197,6 @@ fn viewed_issues(sandbox: &Sandbox) -> Vec<u64> {
         .filter(|args| args[..2] == ["issue", "view"])
         .map(|args| args[2].parse().unwrap())
         .collect()
-}
-
-/// `scenarios-check` judges the checklist of the body `gh` answers against
-/// the scenarios the test binary lists, which a fake `cargo` stands in for.
-#[test]
-fn github_scenarios_check_judges_the_posted_checklist() {
-    let sandbox = sandbox(json!([
-        posted(
-            84,
-            "Affects: oauth\n\n## Scenarios\n\n- [ ] oauth_login_works\n"
-        ),
-        posted(
-            85,
-            "Affects: oauth\n\n## Scenarios\n\n- [ ] oauth_logout_works\n"
-        )
-    ]));
-    sandbox.copy_feature_map();
-    let bin = sandbox.dir.join("bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    let cargo = bin.join("cargo");
-    std::fs::write(
-        &cargo,
-        "#!/bin/sh\nprintf 'oauth::oauth_login_works: test\\n'\n",
-    )
-    .unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&cargo, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let run = |issue: &str| {
-        support::xtask(&sandbox.dir)
-            .args(["scenarios-check", issue])
-            .env("KURAMA_XTASK_ROOT", &sandbox.repo)
-            .env("KURAMA_FAKE_GH_ISSUES", &sandbox.issues)
-            .env("KURAMA_FAKE_GH_LOG", &sandbox.log)
-            .env(
-                "PATH",
-                format!(
-                    "{}:{}:{}",
-                    bin.display(),
-                    support::fakes().display(),
-                    std::env::var("PATH").unwrap_or_default()
-                ),
-            )
-            .output()
-            .unwrap()
-    };
-
-    let present = run("84");
-    let missing = run("85");
-
-    assert!(present.status.success(), "{}", stderr(&present));
-    assert!(
-        String::from_utf8_lossy(&present.stdout).contains("#84  satisfied"),
-        "{}",
-        String::from_utf8_lossy(&present.stdout)
-    );
-    assert!(!missing.status.success());
-    let text = String::from_utf8_lossy(&missing.stdout);
-    assert!(text.contains("#85  incomplete"), "{text}");
-    assert!(
-        text.contains("missing (declared") && text.contains("oauth_logout_works"),
-        "{text}"
-    );
-    assert!(
-        stderr(&missing).contains("issue #85 declares 1 scenario(s) that do not exist"),
-        "{}",
-        stderr(&missing)
-    );
-    assert_eq!(viewed_issues(&sandbox), [84, 85]);
 }
 
 /// `conflicts` judges the `Affects:` lines of the bodies `gh` answers with:

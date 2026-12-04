@@ -86,9 +86,6 @@ as a line that cannot be read, so the note goes on the next line.
 
 `## Scenarios` (older issues: `## シナリオ`) in an issue body: the runtime scenarios that issue is done by,
 one `- [ ] <feature>_<behavior>` checklist item each, so the first test to
-write is read off the issue. `cargo xtask scenarios-check <ISSUE>` answers
-what is still missing, what the branch adds without declaring it, what no
-feature claims and which declaration is not shaped like a scenario name. The
-prose acceptance criteria stay; only what runtime verification shows moves
-into the section. An issue with no section (an xtask command, a document) is
-reported as declaring nothing, never as satisfied.
+write is read off the issue. The prose acceptance criteria stay; only what
+runtime verification shows moves into the section. No command reads it: the
+stocktaking on #86 found no defect the former `scenarios-check` caught.

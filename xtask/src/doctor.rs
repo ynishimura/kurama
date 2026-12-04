@@ -40,7 +40,7 @@ pub(crate) fn doctor() -> Result<(), String> {
         git_ok,
         "git",
         format!(
-            "base for impact: {} (branch-check, mutate and scenarios-check use it too)",
+            "base for impact: {} (branch-check and mutate use it too)",
             default_base()
         ),
     );

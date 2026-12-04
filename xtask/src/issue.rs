@@ -1,5 +1,5 @@
 //! An issue on GitHub: the number a command is given, and the body
-//! `conflicts`, `scenarios-check` and `issue-check` read through `gh`.
+//! `conflicts` and `issue-check` read through `gh`.
 
 use std::process::Command;
 
@@ -11,7 +11,7 @@ pub(crate) fn issue_number(arg: &str, usage: &str) -> Result<u64, String> {
         .map_err(|_| format!("`{arg}` is not an issue number\n\n{usage}"))
 }
 
-/// The body of an issue, read through `gh`. The three commands read the same
+/// The body of an issue, read through `gh`. The two commands read the same
 /// bodies, and one reader is what keeps them failing alike when `gh` is
 /// missing or the issue cannot be read.
 pub(crate) fn issue_body(issue: u64) -> Result<String, String> {

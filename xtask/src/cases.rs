@@ -1,5 +1,5 @@
 //! Where the cases are: `tests/cases/<feature>/<id>.toml`, one level down,
-//! as the feature map, `impact`, `scenarios-check` and the matrix read them.
+//! as the feature map, `impact` and the matrix read them.
 //! `tests/cases.rs` finds the same files when it runs, one test each (#85).
 
 use std::path::Path;

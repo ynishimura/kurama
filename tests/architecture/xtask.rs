@@ -5,7 +5,7 @@
 use crate::support::*;
 
 /// The xtask files that may start `gh`. Reading GitHub is one file's job,
-/// so `conflicts`, `scenarios-check` and `issue-check` judge what `issue`
+/// so `conflicts` and `issue-check` judge what `issue`
 /// read, and a fake `gh` (`xtask/tests/github.rs`) has one caller to answer.
 pub(crate) const XTASK_GH_FILES: [Allowed; 1] = [(
     "xtask/src/issue.rs",

@@ -233,7 +233,6 @@ Measured on 2026-09-23 (M-series Mac), one worktree per issue with its own
 | --- | --- | --- |
 | `worktree add --install` on a new worktree (xtask and a cold `--release` build) | 8 min 34 s | 1.9 GB |
 | First `cargo xtask doctor` there (builds the test targets) | 4 min 40 s | +4.3 GB |
-| `cargo xtask scenarios-check` afterwards | 3.5 s | |
 | `branch-check` of a change to one `src/` file | 10 min 2 s | 6.8 GB in total |
 | of which `mutate` (8 mutants of that file) | 7 min | |
 | `branch-check` of an xtask-only change, xtask mutants included | 4 min 38 s | |
