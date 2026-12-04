@@ -14,6 +14,21 @@ skips it.
 
 ## Unreleased
 
+### Added
+
+- TUI: `o` on the AWS tab opens the selected role's AWS Console without
+  exporting credentials to the shell, and stays on the profile list, so the
+  next role is `↓` then `o`. A role in another AWS account opens only when
+  multi-session support is turned on in the AWS Console. Back on the list
+  (after `o`, or Esc on the success screen), the rows are read again, so a
+  newly cached MFA session shows; the search and every tab's selection are
+  kept.
+
+### Changed
+
+- TUI: the header badge that `c` turns on is called `auto-open` (it was
+  `console`), like its key hint.
+
 ## 0.3.0 - 2026-12-02
 
 ### Added
