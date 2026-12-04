@@ -70,15 +70,21 @@ These happen once, when the repository is public:
 
 ## Cutting a release
 
-1. On `main`: `cargo xtask check` passes, and `cargo xtask verify-real --check`
-   says every feature's evidence is fresh.
-2. Set `version` in `Cargo.toml`, run `cargo check` so `Cargo.lock` follows,
-   and rename `## Unreleased` in `CHANGELOG.md` to `## <version> - <date>`;
-   dist takes the release notes from that section.
-3. Tag `main`: `git tag v<version>` and
-   `git push origin v<version>`.
-4. Check the release page, run the installer on a clean machine, and start a
-   new `## Unreleased` section.
+1. On a clean, current `main`, run `cargo xtask release <version>`. It refuses
+   when `CHANGELOG.md` has nothing under `Unreleased`, when the version is not
+   later than the current one, or when `cargo xtask verify-real --check` finds
+   stale evidence. Otherwise it commits, on a new branch
+   `chore/release-<version>`, the version in `Cargo.toml`, the workspace
+   entries of `Cargo.lock`, `## <version> - <date>` under `## Unreleased` in
+   `CHANGELOG.md` (dist takes the release notes from that section), and
+   `site/commands.json` from the new build, and prints the next commands.
+2. Push the branch and open the pull request it printed; it lands like any
+   other.
+3. After the merge, tag `main`: `git switch main && git pull &&
+   git tag v<version> && git push origin v<version>`. The tag starts
+   `release.yml`. It stays a manual step: a tag pushed with the workflow's
+   own token starts no other workflow.
+4. Check the release page and run the installer on a clean machine.
 
 ## Changing the release configuration
 
