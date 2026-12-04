@@ -1,20 +1,18 @@
 //! `cargo xtask issue-check <FILE|-|ISSUE>`: the declarations of an issue
 //! body, checked before the issue is posted.
 //!
-//! `conflicts` needs two posted issues and `scenarios-check` one, so a body
-//! used to be checked only after it was on GitHub, and a note written on the
-//! `Affects:` line was found after five issues had gone out with it. This
-//! reads a file or stdin as well as a posted issue and asks the same two
-//! questions with the same functions: does the `Affects:` line resolve, and
-//! is every `## シナリオ` item shaped like a scenario name. Labels and
-//! `blocked_by` live on GitHub, not in the body, and are not checked here.
+//! `conflicts` needs two posted issues, so a body used to be checked only
+//! after it was on GitHub, and a note written on the `Affects:` line was
+//! found after five issues had gone out with it. This reads a file or stdin
+//! as well as a posted issue and asks what `conflicts` asks with the same
+//! function: does the `Affects:` line resolve. Labels and `blocked_by` live
+//! on GitHub, not in the body, and are not checked here.
 
 use std::io::Read;
 
 use crate::conflicts::declaration_from;
 use crate::issue::issue_body;
 use crate::load_features;
-use crate::scenarios_check::{SECTION, naming_problem, parse_section};
 
 const USAGE: &str = "\
 usage: cargo xtask issue-check <FILE|-|ISSUE>
@@ -23,8 +21,8 @@ usage: cargo xtask issue-check <FILE|-|ISSUE>
   -       the same, from stdin
   ISSUE   a posted issue, read through gh
 
-Checks the `Affects:` line against .agent/features/ and the shape of every
-`## シナリオ` item. Labels and blocked_by are not in the body and are not checked.
+Checks the `Affects:` line against .agent/features/. Labels and blocked_by
+are not in the body and are not checked.
 ";
 
 #[derive(Debug, PartialEq)]
@@ -77,16 +75,11 @@ struct Findings {
     /// The features and file count the `Affects:` line resolves to, or why
     /// it does not.
     affects: Result<(Vec<String>, usize), String>,
-    /// `None`: no `## シナリオ` section.
-    scenarios: Option<Vec<String>>,
-    ill_named: Vec<(String, &'static str)>,
 }
 
 impl Findings {
     fn failed(&self) -> bool {
         self.affects.is_err()
-            || self.scenarios.as_ref().is_some_and(Vec::is_empty)
-            || !self.ill_named.is_empty()
     }
 }
 
@@ -98,17 +91,7 @@ fn check(number: u64, body: &str, features: &crate::FeatureMap) -> Findings {
             0 => error.replacen("issue #0", "the body", 1),
             _ => error,
         });
-    let scenarios = parse_section(body);
-    let ill_named = scenarios
-        .iter()
-        .flatten()
-        .filter_map(|name| naming_problem(name).map(|reason| (name.clone(), reason)))
-        .collect();
-    Findings {
-        affects,
-        scenarios,
-        ill_named,
-    }
+    Findings { affects }
 }
 
 fn render(findings: &Findings) -> String {
@@ -119,30 +102,6 @@ fn render(findings: &Findings) -> String {
             features.join(", ")
         )),
         Err(error) => out.push_str(&format!("  Affects:      FAIL  {error}\n")),
-    }
-    match &findings.scenarios {
-        None => out.push_str(&format!(
-            "  ## {SECTION}:  no section, so no scenario is declared (right for an xtask \
-             command or a document)\n"
-        )),
-        Some(names) if names.is_empty() => out.push_str(&format!(
-            "  ## {SECTION}:  FAIL  the section lists no item; write one \
-             `- [ ] <feature>_<behavior>` per scenario\n"
-        )),
-        Some(names) if findings.ill_named.is_empty() => out.push_str(&format!(
-            "  ## {SECTION}:  ok  {} scenario(s), each <feature>_<behavior>\n",
-            names.len()
-        )),
-        Some(names) => {
-            out.push_str(&format!(
-                "  ## {SECTION}:  FAIL  {} of {} item(s) are not scenario names\n",
-                findings.ill_named.len(),
-                names.len()
-            ));
-            for (name, reason) in &findings.ill_named {
-                out.push_str(&format!("      {name}: {reason}\n"));
-            }
-        }
     }
     out.push_str("  labels, blocked_by: not checked (they are not in the body)\n");
     out
@@ -169,14 +128,11 @@ mod tests {
     #[test]
     fn a_body_that_declares_what_it_has_to_passes() {
         let features = load_features().unwrap();
-        let body = "Affects: oauth, xtask/xtask/\n\n## シナリオ\n\n\
-                    - [ ] oauth_login_stores_the_token\n";
-
-        let findings = check(0, body, &features);
+        let findings = check(0, "Affects: oauth, xtask/xtask/\n", &features);
 
         assert!(!findings.failed(), "{findings:?}");
         assert_eq!(findings.affects.as_ref().unwrap().0, ["oauth", "xtask"]);
-        assert!(render(&findings).contains("1 scenario(s)"));
+        assert!(render(&findings).contains("Affects:      ok  oauth, xtask"));
     }
 
     /// #55: the note is reported as a line that cannot be read, not as an
@@ -192,35 +148,6 @@ mod tests {
         assert!(error.contains("cannot be read"), "{error}");
         assert!(!error.contains("unknown feature"), "{error}");
         assert!(error.starts_with("the body:"), "{error}");
-    }
-
-    #[test]
-    fn an_ill_named_scenario_is_named() {
-        let features = load_features().unwrap();
-        let body = "Affects: oauth\n\n## シナリオ\n\n- [ ] Login works\n- [ ] oauth_ok_name\n";
-
-        let findings = check(0, body, &features);
-
-        assert!(findings.failed());
-        let text = render(&findings);
-        assert!(
-            text.contains("Login: not a lowercase snake_case name"),
-            "{text}"
-        );
-        assert!(!text.contains("oauth_ok_name:"), "{text}");
-    }
-
-    #[test]
-    fn no_section_is_a_declaration_of_nothing_and_an_empty_one_fails() {
-        let features = load_features().unwrap();
-
-        let none = check(0, "Affects: oauth\n", &features);
-        assert!(!none.failed());
-        assert!(render(&none).contains("no section"));
-
-        let empty = check(0, "Affects: oauth\n\n## シナリオ\n\nあとで\n", &features);
-        assert!(empty.failed());
-        assert!(render(&empty).contains("lists no item"));
     }
 
     #[test]

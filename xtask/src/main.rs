@@ -28,7 +28,6 @@ mod matrix_report;
 mod mutate;
 mod real_declaration;
 mod release;
-mod scenarios_check;
 mod static_checks;
 mod sweep;
 mod throwaway_stacks;
@@ -52,7 +51,7 @@ pub(crate) use impact::{
 };
 pub(crate) use verify::{
     clear_scenario_reports, conclude_in, coverage_gate_in, list_scenarios, qualify_scenarios,
-    scenario_name, verify_against, write_report_in,
+    verify_against, write_report_in,
 };
 
 const HELP: &str = "\
@@ -98,10 +97,6 @@ cargo xtask <command>
                         as ~/.cargo/bin/kurama so keychain grants survive a rebuild
                         [--as NAME (install as ~/.cargo/bin/NAME, same signature)]
                         [--identity NAME (kurama-dev)] [--identifier ID (dev.kurama.cli)]
-  scenarios-check <ISSUE>
-                        whether the scenarios the issue declares under `## シナリオ`
-                        exist, which ones this branch adds undeclared, and which no
-                        feature claims [--base REF] [--json]
   branch-check          the branch-side gate: the tests of the affected features, the affected scenarios, then mutation testing of
                         the changed src/ and xtask/src/ files. `check` is the
                         integration-side one; at most KURAMA_XTASK_GATE_SLOTS
@@ -111,9 +106,8 @@ cargo xtask <command>
                         issue for parallel work, branched from main, its target/
                         cloned from the main checkout's, with the size of every target/
   issue-check <FILE|-|ISSUE>
-                        the Affects: line and the `## シナリオ` items of an issue
-                        body, before it is posted; a file or stdin reads nothing
-                        from GitHub
+                        the Affects: line of an issue body, before it is posted;
+                        a file or stdin reads nothing from GitHub
   deps                  imports that cross into a feature `depends_on` does not name,
                         and what to add [--json]
   architecture-audit    the architecture rules of tests/architecture/rules.toml against
@@ -160,7 +154,7 @@ enum Prelude {
 
 /// Every command `main` dispatches, with its prelude. A command without a row
 /// here is an unknown command, so adding one means deciding this.
-const COMMANDS: [(&str, Prelude); 23] = [
+const COMMANDS: [(&str, Prelude); 22] = [
     ("check", Prelude::StaticChecks),
     ("sweep", Prelude::Nothing),
     ("map", Prelude::Nothing),
@@ -174,7 +168,6 @@ const COMMANDS: [(&str, Prelude); 23] = [
     ("db-down", Prelude::Nothing),
     ("doctor", Prelude::Nothing),
     ("install-signed", Prelude::Nothing),
-    ("scenarios-check", Prelude::Nothing),
     ("branch-check", Prelude::StaticChecks),
     ("worktree", Prelude::Nothing),
     ("issue-check", Prelude::Nothing),
@@ -270,7 +263,6 @@ fn dispatch(args: &[String]) -> Result<(), String> {
         Some("db-down") => databases("down.sh"),
         Some("doctor") => doctor::doctor(),
         Some("install-signed") => install_signed::install_signed(&args[1..]),
-        Some("scenarios-check") => scenarios_check::scenarios_check(&args[1..]),
         Some("branch-check") => branch_check::branch_check(&args[1..]),
         Some("worktree") => worktree::worktree(&args[1..]),
         Some("issue-check") => issue_check::issue_check(&args[1..]),

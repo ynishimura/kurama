@@ -1022,7 +1022,7 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
 | AWS のロール切り替え、MFA セッション、コンソールへのアクセス、OAuth 2.0 / OIDC と API キーのソース、ベアラートークン・ヘッダー・HTTP Basic・クエリパラメーター・SigV4 署名を使う `kurama api`、OpenAPI エクスプローラー、プリセット、`kurama data`、エクスプローラー付きの `kurama db`、macOS と zsh 向けの CLI/TUI | 対応するプロバイダーと API 定義の拡充、データ用の TUI |
 
 ## 開発
-<!-- en: fe1733cc6843 -->
+<!-- en: 5d51d03ea4aa -->
 
 コントリビューションを歓迎します。クローンからプルリクエストまでの流れは [CONTRIBUTING.md](CONTRIBUTING.md) に、脆弱性を非公開で報告する方法は [SECURITY.md](SECURITY.md) にあります。ユーザーから見える変更は [CHANGELOG.md](CHANGELOG.md) にまとめています。ビルドに何が含まれ、どのライセンスのもとにあるかは [docs/development/licenses.md](docs/development/licenses.md) に、リリースのビルド・署名・公開の手順は [docs/development/releasing.md](docs/development/releasing.md) にあります。
 
@@ -1034,7 +1034,6 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
 cargo xtask doctor          # toolchain and fake environment are ready
 cargo xtask map             # where each feature lives and how it is verified
 cargo xtask conflicts 12 34 # whether issues 12 and 34 can be implemented at the same time
-cargo xtask scenarios-check 12 # whether the scenarios issue 12 declares exist yet
 cargo test --locked --features test-fakes # unit, integration, architecture and scenario tests
 cargo xtask verify all      # run the binary against fake STS, OAuth, API and 1Password
 cargo xtask tui-check       # TUI: render snapshots, PTY scenarios, screen artifacts
