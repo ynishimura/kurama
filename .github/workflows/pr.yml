@@ -1,9 +1,12 @@
 # The light checks every pull request and every push to main runs: formatting,
 # clippy and the unit tests, on Ubuntu. The main ruleset requires both jobs, so
-# a pull request shows them before anyone reads it. The full gate (scenarios,
-# TUI, architecture rules, other platforms) stays in ci.yml, dispatched by a
-# maintainer, and in the local pre-push hook. Like ci.yml it uses no secrets
-# and a read-only token; a pull request from a fork gets no more than that.
+# a pull request shows them before anyone reads it. A pull request also runs
+# the full `cargo xtask branch-check` (the scenarios, the matrix and the
+# mutants its changes select), which is not required: the pre-push hook ran
+# the quick part, and a slow run here delays no merge. `cargo xtask check` on
+# every platform stays in ci.yml, dispatched by a maintainer. Like ci.yml it
+# uses no secrets and a read-only token; a pull request from a fork gets no
+# more than that.
 name: PR checks
 
 on:
@@ -81,3 +84,58 @@ jobs:
       run: |
         cargo test --locked --features test-fakes --lib
         cargo test --locked -p xtask --bin xtask
+
+  # The rest of the branch gate. macOS: the zsh scenarios report only there,
+  # and the coverage step counts every scenario `impact` selects.
+  branch-gate:
+    name: branch gate (scenarios and mutants)
+    if: github.event_name == 'pull_request'
+    runs-on: macos-15
+    timeout-minutes: 240
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        # `impact` diffs against origin/main.
+        fetch-depth: 0
+
+    - name: Install Rust
+      uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # master
+      with:
+        toolchain: stable
+        components: rustfmt, clippy
+
+    - name: Cache cargo dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index/
+          ~/.cargo/registry/cache/
+          ~/.cargo/registry/src/
+          ~/.cargo/git/db/
+          ~/.cargo/bin/cargo-machete
+          ~/.cargo/bin/cargo-mutants
+          target/
+        key: branch-gate-${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+        restore-keys: branch-gate-${{ runner.os }}-cargo-
+
+    - name: Install cargo-machete and cargo-mutants
+      # cargo-machete as mise.toml pins it for the local gate.
+      run: |
+        command -v cargo-machete || cargo install --locked cargo-machete --version 0.9.2
+        command -v cargo-mutants || cargo install --locked cargo-mutants --version 27.1.0
+
+    - name: Branch gate
+      run: cargo xtask branch-check --base origin/main
+
+    - name: Upload verification report
+      if: always()
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: branch-gate-report
+        path: |
+          target/agent/verification-report.md
+          target/agent/verification-report.json
+          target/agent/scenarios/
+          target/agent/tui/
+          target/agent/mutants.out/

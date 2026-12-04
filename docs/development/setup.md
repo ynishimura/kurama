@@ -42,7 +42,8 @@ cargo fmt --all
 cargo llvm-cov --locked --all-features    # coverage
 ```
 
-`cargo xtask check` is the gate used by the local pre-push hook and manual CI.
+`cargo xtask check` is the integration gate: the pre-push hook runs it for a push
+from `main`, and manual CI on a chosen platform.
 `cargo xtask` is a small workspace crate in `xtask/`; it is never installed.
 
 ### Local checks before push
@@ -61,11 +62,13 @@ not copied by `git clone`, so each contributor runs setup once. The hook uses
 The gate has two stages. A `git push` from `main` runs
 `cargo xtask check` and then `mise run sweep`: formatting, clippy, all tests
 (including runtime and TUI scenarios), unused dependencies, and the 12GB
-`target/` cap. A push from a feature branch runs `cargo xtask branch-check`
-instead -- the static checks, the tests of the affected features,
-`cargo xtask verify affected`, then `cargo xtask mutate` on the lines it changed
-under `src/` and `xtask/src/` -- so parallel branches do
-not each pay for the full gate. `main` takes changes only through a pull
+`target/` cap. A push from a feature branch runs
+`cargo xtask branch-check --quick` instead -- the static checks and the tests
+of the affected features, nothing outside the machine -- so parallel branches
+do not each pay for the full gate. The rest of `branch-check`
+(`cargo xtask verify affected`, the matrix, then `cargo xtask mutate` on the
+lines it changed under `src/` and `xtask/src/`) runs in the PR checks on
+macOS, where it blocks no push and is not a required check. `main` takes changes only through a pull
 request (a ruleset refuses a direct push, and a merge commit is the only merge
 method; the branch must be up to date with `main` and pass the PR checks, and
 a second ruleset asks for an approval, from which the repository admin role
@@ -266,10 +269,11 @@ What was chosen, and why:
   `target/`, so each run began with a 258 s cold DuckDB build; kurama is now
   mutated `--in-place` over a clean `src/` (0.8 s). nextest was slower (329 s for the suite), and
   more test threads did not help: the scenarios are CPU-bound.
-- **`mutate` stays in `branch-check`.** It is 70% of a `src/` branch's gate,
-  each mutant rebuilding kurama and running its feature's tests, but a
-  branch's diff is a handful of mutants, and the gate is the one
-  place that shows a test passing for the wrong reason before review.
+- **`mutate` runs in the PR checks, not the hook.** It is 70% of a `src/`
+  branch's gate, each mutant rebuilding kurama and running its feature's
+  tests. In the hook it made a push wait tens of minutes and pushed agents to
+  `--no-verify` (#79); in the PR checks it still shows a test passing for the
+  wrong reason before the merge, without holding the push.
 - **The 12 GB cap stays per `target/`.** The sum is what `worktree list`
   shows; one cap for all worktrees would evict another worktree's DuckDB
   build to make room, which costs that worktree five minutes.

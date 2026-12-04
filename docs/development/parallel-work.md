@@ -31,7 +31,8 @@ buys instead is that the second agent, and a person, can see the first.
    table of commands.md. A conflict there is then one obvious hunk.
 5. Do not refactor a hub file while others are running. A refactor goes on its
    own, checked by the report diff of `cargo xtask verify all`.
-6. The gate on a branch is `cargo xtask branch-check`. `cargo xtask check` is
+6. The gate on a branch is `cargo xtask branch-check` (`--quick` in the
+   pre-push hook, all of it in the PR checks). `cargo xtask check` is
    the integration-side one and runs on `main`, before a release tag is
    pushed from it.
 7. Turn a review finding into a rule in `tests/architecture/` (with an id in

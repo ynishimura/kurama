@@ -33,6 +33,16 @@ impl Gate {
         out
     }
 
+    /// A gate that found something to report without failing: it passes,
+    /// and the report says WARN instead of pass.
+    pub(crate) fn warning(name: &str, detail: &str) -> Gate {
+        Gate {
+            name: name.to_string(),
+            ok: true,
+            detail: format!("WARN: {detail}"),
+        }
+    }
+
     pub(crate) fn is_not_run(&self) -> bool {
         self.detail.starts_with("NOT_RUN:")
     }
@@ -40,6 +50,8 @@ impl Gate {
     pub(crate) fn result(&self) -> &'static str {
         if self.is_not_run() {
             "NOT_RUN"
+        } else if self.detail.starts_with("WARN:") {
+            "WARN"
         } else if self.ok {
             "pass"
         } else {

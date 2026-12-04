@@ -3,7 +3,7 @@
 //! scenario reports a `verify` run left, and what the gate says about them.
 
 use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::process::Output;
 
 mod support;
 
@@ -132,11 +132,7 @@ impl Scratch {
     }
 
     fn git(&self, args: &[&str]) -> String {
-        let output = Command::new("git")
-            .args(args)
-            .current_dir(self.repo())
-            .output()
-            .unwrap();
+        let output = support::git(&self.repo()).args(args).output().unwrap();
         assert!(
             output.status.success(),
             "git {args:?}: {}",

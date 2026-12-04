@@ -87,16 +87,21 @@ dead-code audit, every test and every runtime scenario. Run it before you open
 a pull request and paste `target/agent/verification-report.md` into the pull
 request description.
 
-The pre-push hook runs `cargo xtask branch-check` on a feature branch. Two of
-its steps may not apply to you:
+The pre-push hook runs `cargo xtask branch-check --quick` on a feature
+branch: the static checks and the tests of the features you changed. The pull
+request then runs the whole `branch-check` (the scenarios, the matrix and
+mutation testing of the changed lines), which is not a required check. Two
+things may come up:
 
 - **Real-environment evidence.** A feature that talks to a real service
   (AWS, 1Password, a database) keeps evidence of a run against that service
   in `.agent/real/`. If your change touches such a feature, `branch-check`
-  stops at `real-verification`, because only an environment with those
+  warns at `real-verification`, because only an environment with those
   services can refresh the evidence. Say so in the pull request; a maintainer
-  runs `cargo xtask verify-real <feature>` before merging.
-- **Mutation testing** of the changed lines can take hours on a large change.
+  runs `cargo xtask verify-real <feature>` before a release.
+- **Mutation testing** of the changed lines can take hours on a large change;
+  it runs in the pull request's checks and blocks neither the push nor the
+  merge.
 
 In either case run `cargo xtask check` instead and push with
 `LEFTHOOK=0 git push`.

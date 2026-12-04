@@ -9,11 +9,7 @@ use std::time::Duration;
 mod support;
 
 fn git(repo: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .args(args)
-        .current_dir(repo)
-        .output()
-        .unwrap();
+    let output = support::git(repo).args(args).output().unwrap();
     assert!(output.status.success(), "git {args:?}");
     String::from_utf8_lossy(&output.stdout).into_owned()
 }

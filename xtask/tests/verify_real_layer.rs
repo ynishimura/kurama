@@ -53,11 +53,7 @@ impl Scratch {
     }
 
     fn git(&self, args: &[&str]) -> String {
-        let output = std::process::Command::new("git")
-            .args(args)
-            .current_dir(self.repo())
-            .output()
-            .unwrap();
+        let output = support::git(&self.repo()).args(args).output().unwrap();
         assert!(
             output.status.success(),
             "git {args:?}: {}",

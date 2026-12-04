@@ -7,9 +7,10 @@
 //! answer alone is smaller: the tests of the features it changed, the scenarios
 //! `impact` selects, and mutation testing of the `src/` and `xtask/src/`
 //! files it edited. That
-//! is `branch-check`, and `lefthook.yml` runs it for a push from any branch but
-//! `main`. The full gate still runs once, on the push that puts the work on
-//! `main`; `wait_for_gate_lock` is what makes two of those queue instead
+//! is `branch-check`. `lefthook.yml` runs its first two steps
+//! (`--quick`) for a push from any branch but `main`, and the PR checks run
+//! all of it, where the scenarios and mutants block no push. The full gate
+//! still runs once, on a push from `main`; `wait_for_gate_lock` is what makes two of those queue instead
 //! of competing. `wait_for_branch_slot` does the same for `branch-check` with
 //! N slots rather than one: four gates at once pushed a 12-core machine to a
 //! load of 40-50 and PTY scenarios past their deadline.
@@ -22,22 +23,26 @@ use std::time::Duration;
 use crate::{Gate, TEST_FEATURES, compute_impact, default_base, git, mutate, root};
 
 const USAGE: &str = "\
-usage: cargo xtask branch-check [--base REF]
+usage: cargo xtask branch-check [--quick] [--base REF]
 
 The gate a feature branch runs, in this order, stopping at the first failure:
 
   1. the static checks every checking command runs first (cargo fmt --check,
-     cargo clippy -D warnings, cargo machete), cargo xtask architecture-audit,
-     and fresh `cargo xtask verify-real` evidence for every changed feature
-     with a probe
+     cargo clippy -D warnings, cargo machete) and cargo xtask
+     architecture-audit; the `cargo xtask verify-real` evidence of every
+     changed feature with a probe is read too, and stale evidence only warns:
+     it is taken against real services, which a push may not reach
   2. cargo test --locked --workspace --features test-fakes -- <filters>
   3. cargo xtask verify affected, then cargo xtask verify-matrix over its reports
   4. cargo xtask mutate: the lines this branch changed under src/ and xtask/src/
 
+--quick stops after step 2. The pre-push hook (`lefthook.yml`) runs that for a
+push from any branch but `main`; the PR checks run every step.
+
 The filters and the mutated files come from `cargo xtask impact --base REF`, so
 what runs is what this branch changed. `cargo xtask check` -- every test and the
 scenario coverage -- stays on the integration side: `lefthook.yml` runs it for
-a push from `main`, and this for a push from anywhere else.
+a push from `main`.
 
 At most KURAMA_XTASK_GATE_SLOTS (default 2) branch-checks of this clone run at
 once, the static checks included; another one waits for a slot and says which
@@ -61,16 +66,26 @@ const SLOTS_VARIABLE: &str = "KURAMA_XTASK_GATE_SLOTS";
 #[derive(Debug, PartialEq)]
 enum Request {
     Help,
-    Run { base: Option<String> },
+    Run { base: Option<String>, depth: Depth },
+}
+
+/// How far a run goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Depth {
+    /// Steps 1 and 2, for the pre-push hook: nothing outside the machine,
+    /// minutes rather than tens of minutes.
+    Quick,
+    /// Every step, for CI on the pull request.
+    Full,
 }
 
 pub fn branch_check(args: &[String]) -> Result<(), String> {
-    let base = match parse(args)? {
+    let (base, depth) = match parse(args)? {
         Request::Help => {
             print!("{USAGE}");
             return Ok(());
         }
-        Request::Run { base } => base.unwrap_or_else(default_base),
+        Request::Run { base, depth } => (base.unwrap_or_else(default_base), depth),
     };
     refuse_a_foreign_target_dir()?;
     let impact = compute_impact(&base)?;
@@ -93,19 +108,15 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
     gates.push(registry);
 
     // Real-environment evidence for the features this branch changed. It
-    // reads files only, so it runs before anything is built.
+    // reads files only, so it runs before anything is built, and it only
+    // warns: the evidence is taken against real services, which an agent's
+    // push may not reach.
     let real = crate::load_features()
         .and_then(|features| crate::verify_real::gate(&features, &impact.features));
     if let Err(problems) = &real {
         eprintln!("{problems}");
     }
-    let checked = checked && real.is_ok();
-    gates.push(Gate {
-        name: "real-verification".into(),
-        ok: real.is_ok(),
-        detail: real
-            .unwrap_or_else(|problems| problems.lines().next().unwrap_or_default().to_string()),
-    });
+    gates.push(real_evidence_gate(real));
 
     // 2. The unit and integration tests of every affected feature. Their
     //    time and the scenarios' is what bounds a mutant's in step 4.
@@ -126,6 +137,10 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
                 detail: impact.test_filters.join(" "),
             });
         }
+    }
+
+    if depth == Depth::Quick {
+        return finish(&gates);
     }
 
     // 3. The runtime scenarios `impact` selects.
@@ -177,11 +192,31 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
         }
     }
 
-    eprint!("{}", render_summary(&gates));
+    finish(&gates)
+}
+
+fn finish(gates: &[Gate]) -> Result<(), String> {
+    eprint!("{}", render_summary(gates));
     if gates.iter().all(|gate| gate.ok) {
         Ok(())
     } else {
         Err("branch-check failed; see the output above".into())
+    }
+}
+
+/// The evidence gate's line: fresh evidence passes, anything else warns with
+/// its first problem (the run printed them all).
+fn real_evidence_gate(real: Result<String, String>) -> Gate {
+    match real {
+        Ok(summary) => Gate {
+            name: "real-verification".into(),
+            ok: true,
+            detail: summary,
+        },
+        Err(problems) => Gate::warning(
+            "real-verification",
+            problems.lines().next().unwrap_or_default(),
+        ),
     }
 }
 
@@ -214,9 +249,11 @@ fn foreign_target_dir(value: Option<&std::ffi::OsStr>, root: &Path) -> Option<St
 
 fn parse(args: &[String]) -> Result<Request, String> {
     let mut base = None;
+    let mut depth = Depth::Full;
     let mut rest = args.iter().map(String::as_str);
     while let Some(arg) = rest.next() {
         match arg {
+            "--quick" => depth = Depth::Quick,
             "--base" => {
                 base = Some(
                     rest.next()
@@ -228,7 +265,7 @@ fn parse(args: &[String]) -> Result<Request, String> {
             other => return Err(format!("unknown argument `{other}`\n\n{USAGE}")),
         }
     }
-    Ok(Request::Run { base })
+    Ok(Request::Run { base, depth })
 }
 
 /// `--workspace`: some of the filters a feature declares name tests of the
@@ -266,6 +303,7 @@ fn render_summary(gates: &[Gate]) -> String {
         let detail = gate
             .detail
             .strip_prefix("NOT_RUN: ")
+            .or_else(|| gate.detail.strip_prefix("WARN: "))
             .unwrap_or(&gate.detail);
         out.push_str(&format!(
             "    {:<10} {:<8} {detail}\n",
@@ -470,17 +508,48 @@ mod tests {
     }
 
     #[test]
-    fn branch_check_takes_only_an_optional_base() {
-        assert_eq!(parse(&[]).unwrap(), Request::Run { base: None });
+    fn branch_check_takes_an_optional_base_and_quick() {
+        assert_eq!(
+            parse(&[]).unwrap(),
+            Request::Run {
+                base: None,
+                depth: Depth::Full
+            }
+        );
         assert_eq!(
             parse(&args(&["--base", "main"])).unwrap(),
             Request::Run {
-                base: Some("main".into())
+                base: Some("main".into()),
+                depth: Depth::Full
+            }
+        );
+        assert_eq!(
+            parse(&args(&["--quick", "--base", "main"])).unwrap(),
+            Request::Run {
+                base: Some("main".into()),
+                depth: Depth::Quick
             }
         );
         assert_eq!(parse(&args(&["--help"])).unwrap(), Request::Help);
         assert!(parse(&args(&["--base"])).is_err());
         assert!(parse(&args(&["affected"])).is_err());
+    }
+
+    /// Stale or missing real-environment evidence is reported, not a failure:
+    /// it is taken against real services, which a push may not reach.
+    #[test]
+    fn stale_real_evidence_warns_without_failing_the_gate() {
+        let gate = real_evidence_gate(Err("database: evidence is stale\nsecond line".into()));
+
+        assert!(gate.ok);
+        assert_eq!(gate.result(), "WARN");
+        let summary = render_summary(&[gate]);
+        assert!(summary.contains("real-verification WARN"), "{summary}");
+        assert!(summary.contains("database: evidence is stale"), "{summary}");
+        assert!(!summary.contains("WARN: database"), "{summary}");
+
+        let fresh = real_evidence_gate(Ok("database: verified".into()));
+        assert_eq!(fresh.result(), "pass");
     }
 
     /// The filters a feature declares name tests of the xtask package too, and
@@ -701,12 +770,14 @@ mod tests {
 
     /// `dev` is no longer an integration branch: a push from it is a feature
     /// branch's.
+    /// The hook runs the quick gate: the scenarios, the matrix and the
+    /// mutants run in CI on the pull request.
     #[test]
-    fn a_push_from_a_feature_branch_runs_the_branch_gate() {
+    fn a_push_from_a_feature_branch_runs_the_quick_branch_gate() {
         for branch in ["feat/53-two-stage-gate", "dev"] {
             let gate = gate_for_branch(branch);
             assert!(
-                gate.contains("cargo xtask branch-check"),
+                gate.contains("cargo xtask branch-check --quick"),
                 "{branch}: {gate}"
             );
         }
