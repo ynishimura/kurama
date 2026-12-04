@@ -5,6 +5,7 @@ docs = ["docs/development/harness.md"]
 files = [
   "tests/support/",
   "tests/scenarios/",
+  "tests/cases.rs",
   "tests/cases/",
   "tests/architecture/",
   "tests/fakes/",

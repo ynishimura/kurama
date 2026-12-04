@@ -33,10 +33,10 @@ scenario has none) and the `evidence` it ran against (`fake`).
 (`tests/support/cases.rs`): what the user gives (`[input]`), how the fakes
 answer (`[fakes]`), and what is expected (`[expect]`, one key per
 `expect_*` of the harness), plus the `combination` it verifies.
-`cargo xtask generate-cases` writes one `#[test]` per file into the
-committed `tests/scenarios/cases_generated.rs`, which the scenario binary
-includes, so a case
-lists, filters, reports and mutates like a Rust scenario; the directory is
+`tests/cases.rs` (a libtest-mimic harness) finds the files when it runs and
+makes each one a test named after it, so a case
+lists, filters, reports and mutates like a Rust scenario, and adding or
+editing one needs no generated file and no rebuild; the directory is
 its feature, so the feature map never lists it. A check a case fails is
 named by its key (`expect.exit_code: exit code is 4: observed exit code
 Some(2)`). `[expect]` reads the last run and a `[[expect.runs]]` block

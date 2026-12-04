@@ -1,6 +1,6 @@
 //! A verification case declared in TOML (`tests/cases/<feature>/<id>.toml`):
 //! what the user gives, how the fakes answer, and what is expected of the
-//! observed run. `cargo xtask generate-cases` writes one `#[test]` per file that calls
+//! observed run. `tests/cases.rs` runs one test per file through
 //! [`run_case`], which turns the file into a [`Scenario`], runs the real
 //! binary through the same harness as a Rust scenario, and maps every key of
 //! `[expect]` onto the `expect_*` method of the same meaning -- so a case
@@ -959,6 +959,7 @@ fn check_calls(expect: &Expect, path: &str, key: &str) {
 
 /// The layer `KURAMA_CASE_LAYER` names, which `cargo xtask verify --layer`
 /// sets for the whole test run; unset is the fake layer every case has.
+#[allow(dead_code)]
 fn layer_from_env() -> Option<String> {
     std::env::var("KURAMA_CASE_LAYER")
         .ok()
@@ -1653,7 +1654,9 @@ pub fn refusal(text: &str, path: &str) -> Option<String> {
 }
 
 /// Run one case file on the layer `KURAMA_CASE_LAYER` names and write its
-/// report: what every generated test calls.
+/// report: what `tests/cases.rs` runs for every case. The scenario binary
+/// includes this module too and calls neither this nor `layer_from_env`.
+#[allow(dead_code)]
 pub fn run_case(text: &str, path: &str) {
     verification_on(text, path, layer_from_env().as_deref()).finish();
 }

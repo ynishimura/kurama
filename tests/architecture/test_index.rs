@@ -30,17 +30,13 @@ pub(crate) enum TestKind {
 }
 
 /// Every test function under `src/`, `tests/` and xtask, and every case
-/// under `tests/cases/`: `cargo xtask generate-cases` writes one `#[test]`
-/// per case file, named after it, into `tests/scenarios/cases_generated.rs`,
-/// so a claim a case holds resolves to the case's file and not to that one.
+/// under `tests/cases/`: `tests/cases.rs` runs one test per case file, named
+/// after it, so a claim a case holds resolves to the case's file.
 pub(crate) fn test_definitions() -> Vec<TestDefinition> {
     let mut definitions = Vec::new();
     for dir in ["src", "tests", "xtask/src", "xtask/tests"] {
         for path in rust_files(&root().join(dir)) {
             let file = relative_path(&path);
-            if file == "tests/scenarios/cases_generated.rs" {
-                continue;
-            }
             let source = std::fs::read_to_string(&path).unwrap();
             definitions.extend(
                 test_definitions_in(&file, &source).unwrap_or_else(|e| panic!("{file}: {e}")),
@@ -200,7 +196,7 @@ fn a_claim_resolves_sync_async_and_nested_tests() {
     assert!(resolve_claim("parameterized", &definitions).is_err());
 }
 
-/// A case file is a test of its own name: what `cargo xtask generate-cases` writes from it.
+/// A case file is a test of its own name: what `tests/cases.rs` runs it as.
 #[test]
 fn a_case_file_is_a_test_named_after_it() {
     let definitions = test_definitions();

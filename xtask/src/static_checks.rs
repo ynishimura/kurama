@@ -1,5 +1,5 @@
 //! The static checks every xtask command that checks the tree runs first:
-//! the generated case tests, formatting, clippy, dead code and unused dependencies. They answer in a minute or two
+//! formatting, clippy, dead code and unused dependencies. They answer in a minute or two
 //! against a warm `target/`, where the tests, scenarios and mutants after them
 //! take many more, so a lint is never what the last step of a long run finds.
 //!
@@ -49,12 +49,10 @@ pub const DEAD_CODE: [&str; 12] = [
 /// What the prelude found, for the commands that write a gate summary.
 static RESULTS: OnceLock<Vec<Gate>> = OnceLock::new();
 
-/// The generated cases, format, clippy, dead code, then unused dependencies, stopping at the first
+/// Format, clippy, dead code, then unused dependencies, stopping at the first
 /// failure: nothing after a static failure is worth its minutes.
 pub fn run() -> Result<(), String> {
-    eprintln!("==> generated cases: {}", crate::cases::GENERATED);
-    crate::cases::check_generated()?;
-    let mut gates = vec![passed("generated-cases", "matches tests/cases/")];
+    let mut gates = Vec::new();
     for (name, args) in [
         ("format", &FORMAT[..]),
         ("clippy", &CLIPPY[..]),

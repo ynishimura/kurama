@@ -117,32 +117,15 @@ fn scenarios_that_store_a_token_require_the_fake_store() {
 /// A case runs the binary against the fakes `test-fakes` compiles in: the
 /// file-backed session cache and token store, the S3 endpoint override. A
 /// case that needs none of them today can start needing one with an edit
-/// nobody connects to the gate, so every generated case carries it and
-/// `verify`, which always builds with the feature, runs them all. The count
-/// holds the committed `tests/scenarios/cases_generated.rs` to the one level
-/// of `tests/cases/<feature>/` everything else reads.
+/// nobody connects to the gate, so `tests/cases.rs` ignores every case
+/// without the feature, and `verify`, which always builds with it, runs them
+/// all. One line does it for every case, so this holds that line.
 #[test]
-fn every_generated_case_requires_test_fakes() {
-    let generated = include_str!("../scenarios/cases_generated.rs");
-    let lines: Vec<&str> = generated.lines().collect();
-    let tests: Vec<usize> = lines
-        .iter()
-        .enumerate()
-        .filter(|(_, line)| **line == "#[test]")
-        .map(|(index, _)| index)
-        .collect();
-    assert_eq!(tests.len(), case_claims().len(), "one test per case file");
-    let ungated: Vec<&str> = tests
-        .iter()
-        .filter(|index| {
-            !lines[**index + 1].contains("cfg_attr(not(feature = \"test-fakes\"), ignore")
-        })
-        .map(|index| lines[index + 2])
-        .collect();
+fn every_case_requires_test_fakes() {
+    let runner = std::fs::read_to_string(root().join("tests/cases.rs")).unwrap();
     assert!(
-        ungated.is_empty(),
-        "cargo xtask generate-cases wrote a case without the test-fakes gate:\n{}",
-        ungated.join("\n")
+        runner.contains(".with_ignored_flag(!cfg!(feature = \"test-fakes\"))"),
+        "tests/cases.rs no longer ignores a case without test-fakes"
     );
 }
 

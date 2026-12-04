@@ -129,6 +129,15 @@ syn = { version = "3.0.5", features = ["full", "visit"] }
 proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
 rcgen = { version = "0.14.10", default-features = false, features = ["aws_lc_rs", "crypto"] }
 tokio-rustls = { version = "0.26.5", default-features = false, features = ["aws_lc_rs"] }
+# The test harness of `tests/cases.rs`, which finds the case files when it runs.
+libtest-mimic = "0.8.2"
+
+# One test per `tests/cases/<feature>/<id>.toml`, listed when the binary runs:
+# adding, editing or renaming a case needs no generated file and no rebuild.
+[[test]]
+name = "cases"
+path = "tests/cases.rs"
+harness = false
 
 # `cargo xtask check` compiles the library with `--cfg dead_code_audit`, which
 # makes its public modules crate-private (see `src/lib.rs`).

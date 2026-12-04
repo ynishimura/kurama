@@ -92,11 +92,7 @@ fn scratch(name: &str, fixture: &Fixture) -> Scratch {
             workspace = fixture.workspace_tests,
         ),
     );
-    let scratch = Scratch(dir);
-    // The committed file the first check compares with tests/cases/.
-    let generated = run(&scratch, &["generate-cases"]);
-    assert!(generated.status.success(), "{generated:?}");
-    scratch
+    Scratch(dir)
 }
 
 fn run(scratch: &Scratch, args: &[&str]) -> Output {
@@ -128,8 +124,7 @@ fn labels(output: &Output) -> Vec<String> {
     lines(output).into_iter().map(|(label, _)| label).collect()
 }
 
-const CHECKS: [&str; 14] = [
-    "ok generated cases",
+const CHECKS: [&str; 13] = [
     "ok rust toolchain",
     "ok cargo-fmt",
     "ok cargo-clippy",

@@ -1,6 +1,6 @@
 //! `cargo xtask verify --layer local [all|FEATURE]`: start the databases `db-up` starts, run the cases that declare `[local]` against them, stop the databases whatever happened, and write the reports under target/agent/scenarios-local/; `--layer throwaway` is `verify_throwaway.rs` and `--layer real` is `verify_real_layer.rs`, which share the runner here.
 //!
-//! The fake layer is what `verify` runs; this is the same generated tests
+//! The fake layer is what `verify` runs; this is the same case tests
 //! with `KURAMA_CASE_LAYER=local`, so a case is one file on both layers. When
 //! Docker is not running nothing is executed and `not-run.txt` says why, so
 //! `verify-matrix` shows those cases as UNEXECUTED with the reason instead of
@@ -149,7 +149,15 @@ pub(crate) fn run_cases(
 fn scenario_commands(layer: &str, env: &[(String, String)], args: &[String]) -> [Command; 2] {
     let mut build = cargo();
     build
-        .args(["test", "--no-run", "--locked", "--test", "scenarios"])
+        .args([
+            "test",
+            "--no-run",
+            "--locked",
+            "--test",
+            "scenarios",
+            "--test",
+            "cases",
+        ])
         .args(TEST_FEATURES)
         .current_dir(root());
     let mut run = cargo();
@@ -158,7 +166,7 @@ fn scenario_commands(layer: &str, env: &[(String, String)], args: &[String]) -> 
             env.iter()
                 .map(|(name, value)| (name.as_str(), value.as_str())),
         )
-        .args(["test", "--locked", "--test", "scenarios"])
+        .args(["test", "--locked", "--test", "scenarios", "--test", "cases"])
         .args(TEST_FEATURES)
         .arg("--")
         .args(args)

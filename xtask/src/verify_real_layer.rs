@@ -1,6 +1,6 @@
 //! `cargo xtask verify --layer real [all|FEATURE]`: run the cases that declare `[real]` against the real services the person's own environment reaches, each only when what it `requires` is there, and write the reports under target/agent/scenarios-real/.
 //!
-//! The real layer is the same generated tests with `KURAMA_CASE_LAYER=real`
+//! The real layer is the same case tests with `KURAMA_CASE_LAYER=real`
 //! (`verify_layer.rs` holds the runner): the scenario then talks to the
 //! world itself (`Scenario::real_aws`) on the copy of the daily
 //! configuration the worktree holds, handed over as `KURAMA_REAL_BASE_CONFIG`.
