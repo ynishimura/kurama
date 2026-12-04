@@ -1,13 +1,11 @@
 //! `cargo xtask check`: the integration-side gate -- the static checks,
-//! every test, the architecture registry and fixtures, the scenario coverage
-//! and the matrix -- written to target/agent/verification-report.{json,md}.
+//! every test, the architecture registry and fixtures and the scenario
+//! coverage -- written to target/agent/verification-report.{json,md}.
 
 use crate::features::load_features;
 use crate::gate::Gate;
 use crate::verify::{clear_scenario_reports, coverage_gate, mapped_scenarios, write_report};
-use crate::{
-    TEST_FEATURES, architecture_audit, branch_check, cargo, matrix, root, static_checks, sweep,
-};
+use crate::{TEST_FEATURES, architecture_audit, branch_check, cargo, root, static_checks, sweep};
 
 pub(crate) fn check() -> Result<(), String> {
     branch_check::refuse_a_foreign_target_dir()?;
@@ -61,15 +59,6 @@ pub(crate) fn check() -> Result<(), String> {
         let coverage = coverage_gate(&mapped_scenarios(&load_features()?))?;
         failed |= !coverage.ok;
         gates.push(coverage);
-    }
-
-    // Every scenario wrote its report, so the matrix can say which enumerated
-    // value has a case and which case failed.
-    if !failed {
-        eprintln!("==> matrix: cargo xtask verify-matrix");
-        let matrix = matrix::gate();
-        failed |= !matrix.ok;
-        gates.push(matrix);
     }
 
     let sweep = sweep::after_check();

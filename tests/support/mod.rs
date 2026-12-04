@@ -3328,8 +3328,8 @@ pub fn report_dir() -> PathBuf {
 }
 
 /// Where a report with this `evidence` goes: `scenarios/` for `fake`,
-/// `scenarios-<evidence>/` for every other layer, which is what
-/// `cargo xtask verify-matrix` reads back by that name.
+/// `scenarios-<evidence>/` for every other layer, which is where
+/// `cargo xtask verify --layer` and `verify-real` read them back.
 pub fn layer_report_dir(evidence: &str) -> PathBuf {
     if evidence == "fake" {
         agent_dir().join("scenarios")

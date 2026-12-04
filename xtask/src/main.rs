@@ -17,14 +17,10 @@ mod features;
 mod gate;
 mod impact;
 mod install_signed;
-mod inventory;
 mod issue;
 mod issue_check;
 mod keychain_partition;
 mod map;
-mod matrix;
-mod matrix_inputs;
-mod matrix_report;
 mod mutate;
 mod real_declaration;
 mod release;
@@ -118,18 +114,6 @@ cargo xtask <command>
                         when the variables it requires are set, and write the evidence
                         to target/agent/real/; --check [FEATURE ...] holds the evidence
                         to the current files without running anything
-  inventory             what the binary has -- commands, options, config keys with
-                        their kinds and enum values, secret schemes, client kinds --
-                        read from the hidden `kurama inventory`, with the registered
-                        scenarios no report was written for; writes
-                        target/agent/inventory.{json,md} [--json | --md] [--from FILE]
-  verify-matrix         every enumerated value of `kurama inventory` against the cases
-                        (tests/cases/), the declarations (not-applicable.toml,
-                        needs-human.toml) and the reports `verify` wrote; writes
-                        target/agent/verification-matrix.{json,md}; fails on FAIL,
-                        on an UNCLASSIFIED value and on a declaration of other than one
-                        enumerated value; a layer run on another commit is stale
-                        [--json | --md] [--from FILE]
   release <VERSION>     on a clean main: the version, Cargo.lock, a CHANGELOG heading
                         and site/commands.json on chore/release-<VERSION>, committed;
                         refused with nothing under Unreleased or stale real evidence;
@@ -154,7 +138,7 @@ enum Prelude {
 
 /// Every command `main` dispatches, with its prelude. A command without a row
 /// here is an unknown command, so adding one means deciding this.
-const COMMANDS: [(&str, Prelude); 22] = [
+const COMMANDS: [(&str, Prelude); 20] = [
     ("check", Prelude::StaticChecks),
     ("sweep", Prelude::Nothing),
     ("map", Prelude::Nothing),
@@ -177,11 +161,6 @@ const COMMANDS: [(&str, Prelude); 22] = [
     // It observes a real service and records what it saw; the branch gate,
     // which runs the static checks first, is what holds the code to it.
     ("verify-real", Prelude::Nothing),
-    // It runs the built binary and reads files; nothing it prints is a gate.
-    ("inventory", Prelude::Nothing),
-    // It reads the reports `verify` wrote and runs nothing itself; `check` and
-    // `branch-check`, which run the static checks first, are what gate on it.
-    ("verify-matrix", Prelude::Nothing),
     // It edits four files and commits on a branch of its own; the pull
     // request's checks are the gate.
     ("release", Prelude::Nothing),
@@ -269,8 +248,6 @@ fn dispatch(args: &[String]) -> Result<(), String> {
         Some("deps") => deps::deps(&args[1..]),
         Some("architecture-audit") => architecture_audit::architecture_audit(&args[1..]),
         Some("verify-real") => verify_real::verify_real(&args[1..]),
-        Some("inventory") => inventory::inventory(&args[1..]),
-        Some("verify-matrix") => matrix::verify_matrix(&args[1..]),
         Some("release") => release::release(&args[1..]),
         Some("--help") | Some("-h") | Some("help") | None => {
             print!("{HELP}");

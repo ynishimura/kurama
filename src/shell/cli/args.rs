@@ -353,8 +353,8 @@ fn build_agent_command() -> Command {
         )
 }
 
-/// Hidden: `cargo xtask inventory` reads it; a person or an agent has
-/// `--help` and `kurama agent`.
+/// Hidden: the architecture tests (ARCH-047) and `.github/changelog-check.sh`
+/// read it; a person or an agent has `--help` and `kurama agent`.
 fn build_inventory_command() -> Command {
     Command::new("inventory")
         .hide(true)
@@ -364,7 +364,7 @@ fn build_inventory_command() -> Command {
              (from the clap definition), every config.toml key with its kind and the values\n\
              an enum key accepts (from the config types), the secret reference schemes and\n\
              the JSON client kinds. Reads no configuration and no AWS environment. It is what\n\
-             `cargo xtask inventory` compares the feature map and the verification cases against.",
+             the verification cases and the changelog check are held to.",
         )
 }
 

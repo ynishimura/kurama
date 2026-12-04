@@ -112,4 +112,4 @@ The full checklist: `docs/development/conventions.md`.
 | Several issues at once, `Affects:` | `docs/development/parallel-work.md` |
 | Feature map, scenarios, TOML cases, verification layers | `docs/development/harness.md` |
 | Invariants and conventions with their reasons, Definition of Done | `docs/development/conventions.md` |
-| What runs against real services | `cargo xtask verify-matrix`, `.agent/real/`, `tests/cases/needs-human.toml` |
+| What runs against real services | the `[real]` cases under `tests/cases/`, `.agent/real/`, `tests/cases/needs-human.toml` |

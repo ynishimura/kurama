@@ -22,7 +22,8 @@ pub enum CliCommand {
     /// `agent --json`: the catalog of every subcommand, read off the clap
     /// definition
     AgentCatalog,
-    /// `inventory` (hidden): what this binary has, for `cargo xtask inventory`
+    /// `inventory` (hidden): what this binary has, for the coverage test and
+    /// the changelog check
     Inventory,
     /// `status --ready [--json]`: whether each source can be used right now; the
     /// one `agent` mode that reads configuration, as `status` does

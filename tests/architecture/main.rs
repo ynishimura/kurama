@@ -84,6 +84,9 @@
 //! ARCH-046 A type in `src/domain/types` or `src/ports` named for a
 //!          credential, a token or a secret does not derive `Debug`, unless
 //!          it is listed as holding none.
+//! ARCH-047 Every value `kurama inventory` enumerates is named by a case's
+//!          `combination`, or by one declaration in
+//!          `tests/cases/not-applicable.toml` or `needs-human.toml`.
 //!
 //! One file per group of rules; `support` is what they share.
 

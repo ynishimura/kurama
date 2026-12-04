@@ -2,21 +2,27 @@
 //!
 //! The fake layer is what `verify` runs; this is the same case tests
 //! with `KURAMA_CASE_LAYER=local`, so a case is one file on both layers. When
-//! Docker is not running nothing is executed and `not-run.txt` says why, so
-//! `verify-matrix` shows those cases as UNEXECUTED with the reason instead of
-//! failing a gate on a laptop without Docker. Databases a person had up
-//! (their `db-up`) are used and left up; when only some of them are, `up.sh`
-//! removes and recreates all three and they are left up all the same. Ones
-//! this run started from none are removed even when `up.sh` failed
+//! Docker is not running nothing is executed and `not-run.txt` says why,
+//! instead of failing a gate on a laptop without Docker. Databases a person
+//! had up (their `db-up`) are used and left up; when only some of them are,
+//! `up.sh` removes and recreates all three and they are left up all the same.
+//! Ones this run started from none are removed even when `up.sh` failed
 //! part-way, a case failed or the run could not start.
+//!
+//! What a run leaves behind is read back here too: the scenario reports, the
+//! commit each layer's verification report was written on, and `not-run.txt`.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::matrix_inputs::{CaseFile, read_cases};
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::cases::{CaseFile, read_cases};
 use crate::{
-    Gate, TEST_FEATURES, cargo, conclude_in, coverage_gate_in, databases, list_scenarios,
-    qualify_scenarios, root, write_report_in,
+    Gate, TEST_FEATURES, cargo, conclude_in, coverage_gate_in, databases, json_files,
+    list_scenarios, qualify_scenarios, root, write_report_in,
 };
 
 pub(crate) const USAGE: &str = "usage: cargo xtask verify --layer <local|throwaway|real> [all|FEATURE] [throwaway: --profile NAME --yes]";
@@ -210,6 +216,155 @@ fn databases_running() -> usize {
                 .is_ok_and(|output| String::from_utf8_lossy(&output.stdout).trim() == **name)
         })
         .count()
+}
+
+// ---------------------------------------------------------------------------
+// What a run left behind, read back
+
+/// Why a layer wrote no reports: `target/agent/scenarios-<layer>/not-run.txt`,
+/// which a layer writes instead of reports when it could not run (Docker
+/// down, approval needed), by the layer's name. The first line is the reason
+/// a layer stopped on; the real layer writes one line per case it skipped
+/// (`<id>: ...`), and `not_run_reason` reads the right one back.
+pub(crate) fn read_not_run() -> BTreeMap<String, String> {
+    std::fs::read_dir(crate::agent_dir())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let layer = name.strip_prefix("scenarios-")?.to_string();
+            let reason = std::fs::read_to_string(entry.path().join("not-run.txt")).ok()?;
+            Some((layer, reason.trim().to_string()))
+        })
+        .collect()
+}
+
+/// Why `id` has no report on `layer`: its own line of the layer's
+/// `not-run.txt` when there is one, else the whole file (a reason that
+/// stopped the layer before any case), else that the layer was not run.
+pub(crate) fn not_run_reason(not_run: &BTreeMap<String, String>, layer: &str, id: &str) -> String {
+    match not_run.get(layer) {
+        Some(text) => text
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("{id}: ")))
+            .or_else(|| text.lines().next())
+            .unwrap_or_default()
+            .to_string(),
+        None => format!("no `verify --layer {layer}` run"),
+    }
+}
+
+/// The commit a run's reports were written on: `git` of its verification
+/// report.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub(crate) struct Commit {
+    pub(crate) head: String,
+    pub(crate) dirty: bool,
+}
+
+/// What a real run leaves in the tree after its layer report: `verify-real`
+/// writes (and a person commits) its evidence there, which changes no code.
+const EVIDENCE_PATHSPEC: &str = ":(exclude).agent/real";
+
+impl Commit {
+    /// Whether the tree holds the code this run was on: no difference, tracked
+    /// or untracked, between `head` and the working tree outside
+    /// `.agent/real/`. A run on a dirty tree never does: what it held is not
+    /// recoverable from `head`.
+    pub(crate) fn holds_the_current_code(&self) -> bool {
+        !self.dirty
+            && crate::git(&["diff", "--quiet", &self.head, "--", ".", EVIDENCE_PATHSPEC]).is_ok()
+            && crate::git(&[
+                "ls-files",
+                "--others",
+                "--exclude-standard",
+                "--",
+                ".",
+                EVIDENCE_PATHSPEC,
+            ])
+            .is_ok_and(|untracked| untracked.trim().is_empty())
+    }
+}
+
+/// Whether the tree has changes outside `.agent/real/`: what a
+/// verification report records as `dirty`.
+pub(crate) fn tree_is_dirty() -> bool {
+    !crate::git(&["status", "--porcelain", "--", ".", EVIDENCE_PATHSPEC])
+        .unwrap_or_default()
+        .trim()
+        .is_empty()
+}
+
+/// The commit of each layer's last run, by the layer's name:
+/// `git` of `target/agent/verification-report-<layer>.json`.
+pub(crate) fn read_layer_commits() -> Result<BTreeMap<String, Commit>, String> {
+    #[derive(Deserialize)]
+    struct Written {
+        git: Commit,
+    }
+    let mut commits = BTreeMap::new();
+    for entry in std::fs::read_dir(crate::agent_dir())
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(layer) = name
+            .strip_prefix("verification-report-")
+            .and_then(|rest| rest.strip_suffix(".json"))
+        else {
+            continue;
+        };
+        let path = entry.path();
+        let content =
+            std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let written: Written =
+            serde_json::from_str(&content).map_err(|e| format!("{}: {e}", path.display()))?;
+        commits.insert(layer.to_string(), written.git);
+    }
+    Ok(commits)
+}
+
+/// One scenario report, as much of it as `verify-real` reads.
+#[derive(Debug, Clone)]
+pub(crate) struct Report {
+    pub(crate) scenario: String,
+    pub(crate) passed: bool,
+    pub(crate) evidence: String,
+}
+
+/// Every report under `target/agent/scenarios/` and `scenarios-<layer>/`.
+pub(crate) fn read_reports() -> Result<Vec<Report>, String> {
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(crate::agent_dir())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.is_dir()
+                && path.file_name().is_some_and(|name| {
+                    name == "scenarios" || name.to_string_lossy().starts_with("scenarios-")
+                })
+        })
+        .collect();
+    dirs.sort();
+    let mut reports = Vec::new();
+    for dir in dirs {
+        let files = json_files(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        for file in files {
+            let content =
+                std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            let value: Value =
+                serde_json::from_str(&content).map_err(|e| format!("{}: {e}", file.display()))?;
+            reports.push(Report {
+                scenario: value["scenario"].as_str().unwrap_or_default().to_string(),
+                passed: value["passed"] == true,
+                evidence: value["evidence"].as_str().unwrap_or("fake").to_string(),
+            });
+        }
+    }
+    Ok(reports)
 }
 
 #[cfg(test)]

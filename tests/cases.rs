@@ -3,7 +3,7 @@
 //! case needs no generated file and no rebuild. libtest-mimic gives the cases
 //! the filters, `--exact`, `--list` and `--ignored` of any test binary, so
 //! `cargo test --test cases <id>` runs one. A `.toml` directly under
-//! `tests/cases/` is a declaration the matrix reads, not a case.
+//! `tests/cases/` is a declaration ARCH-047 reads, not a case.
 //!
 //! Every case runs the binary against the fake session cache, token store
 //! and endpoints `test-fakes` compiles in, so without the feature each one is

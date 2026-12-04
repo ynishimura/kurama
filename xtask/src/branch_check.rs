@@ -33,7 +33,7 @@ The gate a feature branch runs, in this order, stopping at the first failure:
      changed feature with a probe is read too, and stale evidence only warns:
      it is taken against real services, which a push may not reach
   2. cargo test --locked --workspace --features test-fakes -- <filters>
-  3. cargo xtask verify affected, then cargo xtask verify-matrix over its reports
+  3. cargo xtask verify affected
   4. cargo xtask mutate: the lines this branch changed under src/ and xtask/src/
 
 --quick stops after step 2. The pre-push hook (`lefthook.yml`) runs that for a
@@ -151,14 +151,6 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
             ok: result.is_ok(),
             detail: format!("affected ({scope})"),
         });
-    }
-
-    //    The matrix over what those scenarios wrote: an enumerated value no
-    //    case or declaration classifies fails here whether or not a scenario
-    //    ran; a case with no report is counted as UNEXECUTED, not failed.
-    if gates.iter().all(|gate| gate.ok) {
-        eprintln!("==> matrix: cargo xtask verify-matrix");
-        gates.push(crate::matrix::gate());
     }
 
     // 4. Mutation testing of the production files this branch changed. A test
@@ -794,8 +786,8 @@ mod tests {
 
     /// `dev` is no longer an integration branch: a push from it is a feature
     /// branch's.
-    /// The hook runs the quick gate: the scenarios, the matrix and the
-    /// mutants run in CI on the pull request.
+    /// The hook runs the quick gate: the scenarios and the mutants run in
+    /// CI on the pull request.
     #[test]
     fn a_push_from_a_feature_branch_runs_the_quick_branch_gate() {
         for branch in ["feat/53-two-stage-gate", "dev"] {

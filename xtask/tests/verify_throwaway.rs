@@ -227,7 +227,7 @@ fn log_lines(scratch: &Scratch) -> Vec<String> {
 }
 
 /// Without `--yes` the run prints what it would create with the estimate,
-/// writes the approval it needs for the matrix, starts nothing, and fails.
+/// writes the approval it needs to `not-run.txt`, starts nothing, and fails.
 #[test]
 fn verify_throwaway_without_approval_prints_the_estimate_and_starts_nothing() {
     let scratch = scratch("no-approval", "0");
@@ -243,7 +243,7 @@ fn verify_throwaway_without_approval_prints_the_estimate_and_starts_nothing() {
     assert!(stdout.contains("total    $0.012/hour"), "{stdout}");
     let reason = scratch
         .read("repo/target/agent/scenarios-throwaway/not-run.txt")
-        .expect("not-run.txt is written for the matrix");
+        .expect("not-run.txt is written");
     assert!(
         reason.starts_with("approval needed: creating these stacks bills the `sandbox` account; run `cargo xtask verify --layer throwaway all --profile sandbox --yes`"),
         "{reason}"

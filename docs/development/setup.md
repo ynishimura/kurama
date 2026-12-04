@@ -65,7 +65,7 @@ The gate has two stages. A `git push` from `main` runs
 `cargo xtask branch-check --quick` instead -- the static checks and the tests
 of the affected features, nothing outside the machine -- so parallel branches
 do not each pay for the full gate. The rest of `branch-check`
-(`cargo xtask verify affected`, the matrix, then `cargo xtask mutate` on the
+(`cargo xtask verify affected`, then `cargo xtask mutate` on the
 lines it changed under `src/` and `xtask/src/`) runs in the PR checks on
 macOS, where it blocks no push and is not a required check. `main` takes changes only through a pull
 request (a ruleset refuses a direct push, and a merge commit is the only merge

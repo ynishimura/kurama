@@ -1,6 +1,6 @@
 //! The harness's own scenario: a case declared as data runs the real binary
 //! through the same sandbox and fakes as a Rust scenario, its report carries
-//! the contract the matrix reads (`combination`, `evidence`), and a wrong
+//! the case's `combination` and the `evidence` it ran against, and a wrong
 //! expectation is reported by the key that held it with what was observed.
 
 use std::os::unix::fs::PermissionsExt;
@@ -86,7 +86,8 @@ fn verification_cases_execute_real_binary_and_compare_contract() {
     );
     v.finish();
 
-    // After `finish`, the file itself: the matrix reads this, not the struct.
+    // After `finish`, the file itself: what a reader of the reports gets,
+    // not the struct.
     let report: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(
             report_dir().join("verification_cases_execute_real_binary_and_compare_contract.json"),
@@ -99,7 +100,7 @@ fn verification_cases_execute_real_binary_and_compare_contract() {
 }
 
 /// A case whose coordinates name the profile's role and region: the report
-/// carries them as the `combination` the matrix classifies, and its observed
+/// carries them as its `combination`, and its observed
 /// calls say which role was assumed, where STS was called, and where the
 /// request was signed, next to the files the run wrote and the secrets it
 /// left on disk (none).
