@@ -229,8 +229,8 @@ exemptions = []
 
 [[rule]]
 id = "ARCH-022"
-summary = "xtask: every file starts with a //! line, and only board.rs starts gh"
-checks = ["tests/architecture/xtask.rs::xtask_files_say_what_they_are_for_and_only_the_board_reaches_github"]
+summary = "xtask: every file starts with a //! line, and only issue.rs starts gh"
+checks = ["tests/architecture/xtask.rs::xtask_files_say_what_they_are_for_and_only_issue_rs_reaches_github"]
 docs = ["AGENTS.md"]
 exemptions = ["tests/architecture/xtask.rs::XTASK_GH_FILES"]
 

@@ -42,7 +42,7 @@
 //!          exactly one test function, found by parsing.
 //! ARCH-021 (`cargo xtask deps`, tested in xtask) Every import that crosses
 //!          into another feature's files is declared in `depends_on`.
-//! ARCH-022 xtask: every file starts with a `//!` line, and only `board.rs`
+//! ARCH-022 xtask: every file starts with a `//!` line, and only `issue.rs`
 //!          starts `gh`, so the judgement of the other files never talks to
 //!          GitHub.
 //! ARCH-023 xtask's integration tests start the binary only through

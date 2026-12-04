@@ -65,7 +65,7 @@ pub fn conflicts(args: &[String]) -> Result<(), String> {
             json = true;
             continue;
         }
-        let number = crate::board::issue_number(arg, USAGE)?;
+        let number = crate::issue::issue_number(arg, USAGE)?;
         if !issues.contains(&number) {
             issues.push(number);
         }
@@ -168,7 +168,7 @@ fn parse_affects(body: &str) -> Option<Vec<String>> {
 /// nothing is an error, not an empty file set: "nothing in common" and
 /// "nothing was declared" must not read the same.
 fn affects(issue: u64) -> Result<Vec<String>, String> {
-    affects_in(&crate::board::issue_body(issue)?, issue)
+    affects_in(&crate::issue::issue_body(issue)?, issue)
 }
 
 fn affects_in(body: &str, issue: u64) -> Result<Vec<String>, String> {

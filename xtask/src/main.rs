@@ -7,7 +7,6 @@
 
 mod architecture_audit;
 mod architecture_fixtures;
-mod board;
 mod branch_check;
 mod cases;
 mod check_command;
@@ -19,6 +18,7 @@ mod gate;
 mod impact;
 mod install_signed;
 mod inventory;
+mod issue;
 mod issue_check;
 mod keychain_partition;
 mod map;
@@ -26,7 +26,6 @@ mod matrix;
 mod matrix_inputs;
 mod matrix_report;
 mod mutate;
-mod ready;
 mod real_declaration;
 mod scenarios_check;
 mod static_checks;
@@ -107,22 +106,13 @@ cargo xtask <command>
                         integration-side one; at most KURAMA_XTASK_GATE_SLOTS
                         (default 2) run at once, the others wait for a slot
                         [--base REF]
-  worktree <SUB>        add <ISSUE>... [SLUG] | list | remove <ISSUE>: one worktree per
-                        issue, or per batch of issues, branched from main, its target/
+  worktree <SUB>        add <ISSUE> [SLUG] | list | remove <ISSUE>: one worktree per
+                        issue for parallel work, branched from main, its target/
                         cloned from the main checkout's, with the size of every target/
-  ready                 the issues an agent may start now: open, unblocked, nobody
-                        on them, not a tracker, not a job for a person, and not
-                        editing what a running branch edits [--all] [--json];
-                        --agents N also picks N offers no two of which are serial;
-                        batches: serial offers of one feature, for one worktree
   issue-check <FILE|-|ISSUE>
                         the Affects: line and the `## シナリオ` items of an issue
                         body, before it is posted; a file or stdin reads nothing
                         from GitHub
-  claim <ISSUE>         move an issue to In progress without a worktree, refused
-                        as `worktree add` refuses; --release <ISSUE> gives it back
-  board <SUB>           set-status <STATUS> <ISSUE>...: many issues to one status
-                        in one request, for a stocktaking
   deps                  imports that cross into a feature `depends_on` does not name,
                         and what to add [--json]
   architecture-audit    the architecture rules of tests/architecture/rules.toml against
@@ -165,7 +155,7 @@ enum Prelude {
 
 /// Every command `main` dispatches, with its prelude. A command without a row
 /// here is an unknown command, so adding one means deciding this.
-const COMMANDS: [(&str, Prelude); 25] = [
+const COMMANDS: [(&str, Prelude); 22] = [
     ("check", Prelude::StaticChecks),
     ("sweep", Prelude::Nothing),
     ("map", Prelude::Nothing),
@@ -182,10 +172,7 @@ const COMMANDS: [(&str, Prelude); 25] = [
     ("scenarios-check", Prelude::Nothing),
     ("branch-check", Prelude::StaticChecks),
     ("worktree", Prelude::Nothing),
-    ("ready", Prelude::Nothing),
     ("issue-check", Prelude::Nothing),
-    ("claim", Prelude::Nothing),
-    ("board", Prelude::Nothing),
     ("deps", Prelude::Nothing),
     // The rules are read from files; `--run-fixtures` runs inside `check`.
     ("architecture-audit", Prelude::Nothing),
@@ -277,11 +264,8 @@ fn dispatch(args: &[String]) -> Result<(), String> {
         Some("install-signed") => install_signed::install_signed(&args[1..]),
         Some("scenarios-check") => scenarios_check::scenarios_check(&args[1..]),
         Some("branch-check") => branch_check::branch_check(&args[1..]),
-        Some("ready") => ready::ready(&args[1..]),
         Some("worktree") => worktree::worktree(&args[1..]),
         Some("issue-check") => issue_check::issue_check(&args[1..]),
-        Some("claim") => worktree::claim(&args[1..]),
-        Some("board") => board::board(&args[1..]),
         Some("deps") => deps::deps(&args[1..]),
         Some("architecture-audit") => architecture_audit::architecture_audit(&args[1..]),
         Some("verify-real") => verify_real::verify_real(&args[1..]),

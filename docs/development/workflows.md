@@ -24,7 +24,8 @@ Before starting, when another branch is already running:
    and `doctor` name the missing entries.
 7. Land it through a pull request: `main` takes no direct push (a ruleset
    refuses it). Push the branch (the pre-push hook runs `branch-check --quick`),
-   `gh pr create --base main` with `Closes #N` in the body, then
+   `gh pr create --base main` with `Closes #N` in the body (a PR that
+   changes no behaviour -- dependencies, docs, CI -- needs no issue), then
    `gh pr merge --auto --merge`: GitHub merges it once the required checks
    (`rustfmt`, `clippy and unit tests`) pass on a branch up to date with
    `main` (`gh pr update-branch` when `main` moved). The maintainer is exempt
