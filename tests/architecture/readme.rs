@@ -1,6 +1,9 @@
 //! The Japanese README follows the English one: the same headings, code
-//! blocks and images per section, and each section names the English text it
-//! translates by a digest, so an English edit fails until it is translated.
+//! blocks and images per section, which a test holds. Each section also
+//! names the English text it translates by a digest; a section the English
+//! has moved past is a warning from `cargo xtask doctor`, which runs the
+//! ignored marker test, so a one-line English fix is not blocked on its
+//! translation (#85).
 
 use sha2::{Digest, Sha256};
 
@@ -82,9 +85,9 @@ fn level(heading: &str) -> usize {
     heading.chars().take_while(|c| *c == '#').count()
 }
 
-/// Every way `ja` has fallen behind `en`, one line each, naming the section
-/// and what to do.
-fn translation_problems(en: &str, ja: &str) -> Vec<String> {
+/// Every way `ja` differs from `en` in structure, one line each, naming the
+/// section and what to do.
+fn structure_problems(en: &str, ja: &str) -> Vec<String> {
     let (en, ja) = (sections(en), sections(ja));
     if en.len() != ja.len() {
         return vec![format!(
@@ -117,26 +120,52 @@ fn translation_problems(en: &str, ja: &str) -> Vec<String> {
                 en.images, ja.images
             ));
         }
-        let current = digest(&en.text);
-        if ja.marker.as_deref() != Some(current.as_str()) {
-            problems.push(format!(
-                "{name} changed since README.ja.md translated it: update the translation, then set its marker to `{MARKER_PREFIX}{current} -->`"
-            ));
-        }
     }
     problems
 }
 
+/// The sections of `ja` whose marker names other English than `en` holds now.
+fn stale_sections(en: &str, ja: &str) -> Vec<String> {
+    sections(en)
+        .iter()
+        .zip(&sections(ja))
+        .filter_map(|(en, ja)| {
+            let current = digest(&en.text);
+            (ja.marker.as_deref() != Some(current.as_str())).then(|| {
+                let name = if en.heading.is_empty() {
+                    "the text before the first heading".to_string()
+                } else {
+                    format!("`{}`", en.heading)
+                };
+                format!(
+                    "{name} changed since README.ja.md translated it: update the translation, then set its marker to `{MARKER_PREFIX}{current} -->`"
+                )
+            })
+        })
+        .collect()
+}
+
 #[test]
-fn the_japanese_readme_translates_the_current_english_one() {
+fn the_japanese_readme_keeps_the_structure_of_the_english_one() {
     let en = std::fs::read_to_string(root().join("README.md")).unwrap();
     let ja = std::fs::read_to_string(root().join("README.ja.md")).unwrap();
-    let problems = translation_problems(&en, &ja);
+    let problems = structure_problems(&en, &ja);
     assert!(
         problems.is_empty(),
-        "ARCH-045: README.ja.md is behind README.md:\n{}",
+        "ARCH-045: README.ja.md differs from README.md:\n{}",
         problems.join("\n")
     );
+}
+
+/// A warning, not a gate: `cargo xtask doctor` runs it and prints what it
+/// finds.
+#[test]
+#[ignore = "a stale translation warns from cargo xtask doctor"]
+fn the_japanese_readme_markers_name_the_current_english() {
+    let en = std::fs::read_to_string(root().join("README.md")).unwrap();
+    let ja = std::fs::read_to_string(root().join("README.ja.md")).unwrap();
+    let stale = stale_sections(&en, &ja);
+    assert!(stale.is_empty(), "{}", stale.join("\n"));
 }
 
 const EN: &str =
@@ -160,7 +189,7 @@ fn an_english_edit_left_untranslated_is_found() {
     let edited = EN.replace("Run it.", "Run it once.");
     assert_detected(
         "ARCH-045",
-        translation_problems(&edited, &ja)
+        stale_sections(&edited, &ja)
             .iter()
             .any(|problem| problem.contains("`## Usage` changed")),
         "an English sentence edited after the translation",
@@ -173,7 +202,7 @@ fn a_code_block_or_image_that_differs_is_found() {
         EN,
         "実行する。\n\n```sh\nkurama env stg\n```\n\n<img src=\"b.png\">\n",
     );
-    let problems = translation_problems(EN, &ja);
+    let problems = structure_problems(EN, &ja);
     assert_detected(
         "ARCH-045",
         problems
@@ -195,10 +224,26 @@ fn a_heading_missing_from_the_translation_is_found() {
     let ja = format!("{MARKER_PREFIX}{} -->\nはじめに\n", digest("intro\n\n"));
     assert_detected(
         "ARCH-045",
-        translation_problems(EN, &ja)
+        structure_problems(EN, &ja)
             .iter()
             .any(|problem| problem.contains("2 sections")),
         "a section with no translated heading",
+    );
+}
+
+/// An English edit leaves the Japanese section behind, which `doctor` warns
+/// about; it does not block the English change.
+#[test]
+fn a_stale_marker_alone_keeps_the_structure_whole() {
+    let ja = ja_for(
+        EN,
+        "実行する。\n\n```sh\nkurama env dev\n```\n\n<img src=\"a.png\">\n",
+    );
+    let edited = EN.replace("Run it.", "Run it once.");
+    assert_allowed(
+        "ARCH-045",
+        structure_problems(&edited, &ja).is_empty() && !stale_sections(&edited, &ja).is_empty(),
+        "an English sentence edited after the translation, the code and images unchanged",
     );
 }
 
@@ -210,7 +255,7 @@ fn a_current_translation_passes() {
     );
     assert_allowed(
         "ARCH-045",
-        translation_problems(EN, &ja).is_empty(),
+        structure_problems(EN, &ja).is_empty() && stale_sections(EN, &ja).is_empty(),
         "a translation of the current English with the same code and images",
     );
     let localized = ja_for(
@@ -219,7 +264,7 @@ fn a_current_translation_passes() {
     );
     assert_allowed(
         "ARCH-045",
-        translation_problems(EN, &localized).is_empty(),
+        structure_problems(EN, &localized).is_empty(),
         "the Japanese version of an image, named <name>.ja.<ext>",
     );
 }

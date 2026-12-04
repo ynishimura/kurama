@@ -6,7 +6,7 @@ use std::process::Command;
 use crate::features::{FeatureMap, load_features};
 use crate::impact::{claimed_files, default_base, derived_filter, test_filters};
 use crate::verify::{list_scenarios, mapped_scenarios, qualify_scenarios, test_names};
-use crate::{TEST_FEATURES, cargo_has, cases, git, plugin_installed, root, run_in_root};
+use crate::{TEST_FEATURES, cargo, cargo_has, cases, git, plugin_installed, root, run_in_root};
 
 pub(crate) fn doctor() -> Result<(), String> {
     // Before anything compiles: a stale file fails the build with a missing
@@ -97,6 +97,7 @@ pub(crate) fn doctor() -> Result<(), String> {
         "installed",
         "optional, for coverage",
     );
+    readme_translation();
 
     if failed {
         Err("doctor found problems".into())
@@ -245,6 +246,56 @@ fn version_at_least(installed: &str, required: &str) -> bool {
     parse(installed) >= parse(required)
 }
 
+/// The ARCH-045 test that compares each `README.ja.md` marker with the
+/// English section it translated. It is ignored, so no gate runs it.
+const README_MARKERS: &str = "readme::the_japanese_readme_markers_name_the_current_english";
+
+/// A Japanese README section the English has moved past is a warning, not a
+/// failure: a one-line English fix is not blocked on its translation (#85).
+fn readme_translation() {
+    let output = cargo()
+        .args(["test", "--locked", "--quiet"])
+        .args(TEST_FEATURES)
+        .args(["--test", "architecture", "--", "--ignored", "--exact"])
+        .arg(README_MARKERS)
+        .current_dir(root())
+        .output();
+    match output {
+        Ok(output) if output.status.success() => {
+            println!("ok   README.ja.md: every section translates the current English")
+        }
+        Ok(output) => {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stale = stale_readme_sections(&stdout);
+            if stale.is_empty() {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                let reason = stderr
+                    .lines()
+                    .find(|line| line.starts_with("error"))
+                    .unwrap_or("it failed without naming a section");
+                println!("warn README.ja.md: {README_MARKERS} did not run: {reason}");
+                return;
+            }
+            println!(
+                "warn README.ja.md: {} section(s) behind README.md",
+                stale.len()
+            );
+            for line in stale {
+                println!("     {line}");
+            }
+        }
+        Err(error) => println!("warn README.ja.md: could not run {README_MARKERS}: {error}"),
+    }
+}
+
+/// The lines the marker test prints, one per stale section.
+fn stale_readme_sections(output: &str) -> Vec<&str> {
+    output
+        .lines()
+        .filter(|line| line.contains("changed since README.ja.md translated it"))
+        .collect()
+}
+
 /// Every test name in the workspace (`cargo test --workspace -- --list`).
 fn list_all_tests() -> Result<Vec<String>, String> {
     let output = run_in_root(
@@ -257,4 +308,35 @@ fn list_all_tests() -> Result<Vec<String>, String> {
         .concat(),
     )?;
     Ok(test_names(&output).into_iter().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn doctor_lists_each_stale_readme_section_from_the_marker_test() {
+        let output = "\
+running 1 test
+test readme::the_japanese_readme_markers_name_the_current_english ... FAILED
+
+failures:
+
+---- readme::the_japanese_readme_markers_name_the_current_english stdout ----
+
+thread 'readme::the_japanese_readme_markers_name_the_current_english' panicked at tests/architecture/readme.rs:150:5:
+`## Usage` changed since README.ja.md translated it: update the translation, then set its marker to `<!-- en: 0a1b2c3d4e5f -->`
+`### TUI` changed since README.ja.md translated it: update the translation, then set its marker to `<!-- en: 111111111111 -->`
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+";
+
+        assert_eq!(
+            stale_readme_sections(output),
+            [
+                "`## Usage` changed since README.ja.md translated it: update the translation, then set its marker to `<!-- en: 0a1b2c3d4e5f -->`",
+                "`### TUI` changed since README.ja.md translated it: update the translation, then set its marker to `<!-- en: 111111111111 -->`",
+            ]
+        );
+        assert!(stale_readme_sections("test result: ok. 1 passed").is_empty());
+    }
 }

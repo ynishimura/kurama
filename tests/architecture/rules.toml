@@ -441,14 +441,20 @@ exemptions = []
 
 [[rule]]
 id = "ARCH-045"
-summary = "README.ja.md translates the current README.md: the same headings, code blocks and images per section (`<name>.ja.<ext>` counts as the Japanese version of `<name>.<ext>`), and each section carries the digest of the English it translated"
-checks = ["tests/architecture/readme.rs::the_japanese_readme_translates_the_current_english_one"]
+summary = "README.ja.md keeps the structure of README.md: the same headings, code blocks and images per section (`<name>.ja.<ext>` counts as the Japanese version of `<name>.<ext>`). Each section carries the digest of the English it translated; a stale one is a warning from `cargo xtask doctor`, which runs the ignored marker test"
+checks = [
+  "tests/architecture/readme.rs::the_japanese_readme_keeps_the_structure_of_the_english_one",
+  "tests/architecture/readme.rs::the_japanese_readme_markers_name_the_current_english",
+]
 violating_fixtures = [
   "tests/architecture/readme.rs::an_english_edit_left_untranslated_is_found",
   "tests/architecture/readme.rs::a_code_block_or_image_that_differs_is_found",
   "tests/architecture/readme.rs::a_heading_missing_from_the_translation_is_found",
 ]
-passing_fixtures = ["tests/architecture/readme.rs::a_current_translation_passes"]
+passing_fixtures = [
+  "tests/architecture/readme.rs::a_current_translation_passes",
+  "tests/architecture/readme.rs::a_stale_marker_alone_keeps_the_structure_whole",
+]
 docs = ["AGENTS.md"]
 exemptions = []
 
