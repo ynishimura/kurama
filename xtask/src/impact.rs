@@ -290,9 +290,8 @@ fn path_filter(file: &str) -> Option<String> {
         .strip_prefix("tests/scenarios/")
         .and_then(|f| f.strip_suffix(".rs"))
     {
-        // `main.rs` and the generated cases it includes name their tests at
-        // the top level.
-        return (name != "main" && name != "cases_generated").then(|| format!("{name}::"));
+        // `main.rs` names its tests at the top level.
+        return (name != "main").then(|| format!("{name}::"));
     }
     if let Some(filter) = xtask_filter(file) {
         return Some(filter);
@@ -685,7 +684,6 @@ mod tests {
             derived_filter("tests/scenarios/api_client.rs").as_deref(),
             Some("api_client::")
         );
-        assert_eq!(derived_filter("tests/scenarios/cases_generated.rs"), None);
     }
 
     /// The path half of the filter, for the shapes the repository does not

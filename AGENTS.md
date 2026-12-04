@@ -39,7 +39,6 @@ Once per clone: `mise trust && mise run setup` (hooks, tools, xtask build).
 | `cargo xtask impact [--base REF]` | changed files -> features -> filters -> scenarios |
 | `cargo xtask verify <affected\|FEATURE>` | run scenarios, write `target/agent/verification-report.md` |
 | `cargo xtask tui-check` | after a TUI change; read `target/agent/tui-report.md` |
-| `cargo xtask generate-cases` | after adding, removing or renaming a `tests/cases/` file |
 | `cargo xtask branch-check` | the branch gate (pre-push runs `--quick`, the PR checks all of it) |
 | `cargo xtask ready` / `worktree add <ISSUE>` | pick and take an issue |
 

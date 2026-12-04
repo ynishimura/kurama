@@ -6,16 +6,9 @@ use std::process::Command;
 use crate::features::{FeatureMap, load_features};
 use crate::impact::{claimed_files, default_base, derived_filter, test_filters};
 use crate::verify::{list_scenarios, mapped_scenarios, qualify_scenarios, test_names};
-use crate::{TEST_FEATURES, cargo, cargo_has, cases, git, plugin_installed, root, run_in_root};
+use crate::{TEST_FEATURES, cargo, cargo_has, git, plugin_installed, root, run_in_root};
 
 pub(crate) fn doctor() -> Result<(), String> {
-    // Before anything compiles: a stale file fails the build with a missing
-    // file, or leaves a case out of it silently.
-    cases::check_generated()?;
-    println!(
-        "ok   generated cases: {} matches tests/cases/",
-        cases::GENERATED
-    );
     let mut failed = false;
     let mut report = |ok: bool, name: &str, detail: String| {
         println!("{} {name}: {detail}", if ok { "ok  " } else { "FAIL" });

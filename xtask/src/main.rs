@@ -145,14 +145,10 @@ cargo xtask <command>
                         on an UNCLASSIFIED value and on a declaration of other than one
                         enumerated value; a layer run on another commit is stale
                         [--json | --md] [--from FILE]
-  generate-cases        write tests/scenarios/cases_generated.rs, one test per case
-                        under tests/cases/<feature>/; rerun it when a case is added,
-                        removed or renamed
 
 check, branch-check, verify, tui-check and mutate run the static checks first
-and stop when one fails: tests/scenarios/cases_generated.rs matches the cases,
-cargo fmt --check, cargo clippy -D warnings (all targets, test-fakes) and
-cargo machete when it is installed.
+and stop when one fails: cargo fmt --check, cargo clippy -D warnings (all
+targets, test-fakes) and cargo machete when it is installed.
 ";
 
 /// What a command runs before its own work.
@@ -169,7 +165,7 @@ enum Prelude {
 
 /// Every command `main` dispatches, with its prelude. A command without a row
 /// here is an unknown command, so adding one means deciding this.
-const COMMANDS: [(&str, Prelude); 26] = [
+const COMMANDS: [(&str, Prelude); 25] = [
     ("check", Prelude::StaticChecks),
     ("sweep", Prelude::Nothing),
     ("map", Prelude::Nothing),
@@ -201,8 +197,6 @@ const COMMANDS: [(&str, Prelude); 26] = [
     // It reads the reports `verify` wrote and runs nothing itself; `check` and
     // `branch-check`, which run the static checks first, are what gate on it.
     ("verify-matrix", Prelude::Nothing),
-    // It writes a file from the cases; the static checks hold the file to them.
-    ("generate-cases", Prelude::Nothing),
 ];
 
 /// The prelude of the command `args` names.
@@ -293,7 +287,6 @@ fn dispatch(args: &[String]) -> Result<(), String> {
         Some("verify-real") => verify_real::verify_real(&args[1..]),
         Some("inventory") => inventory::inventory(&args[1..]),
         Some("verify-matrix") => matrix::verify_matrix(&args[1..]),
-        Some("generate-cases") => cases::generate_cases(),
         Some("--help") | Some("-h") | Some("help") | None => {
             print!("{HELP}");
             Ok(())

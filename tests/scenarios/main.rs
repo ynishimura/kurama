@@ -10,9 +10,8 @@
 //! cache need `--features test-fakes` (`cargo xtask verify` passes it).
 
 //! One file per feature; this list and `support` are all they share. The
-//! cases declared under `tests/cases/` are the tests `cargo xtask
-//! generate-cases` writes into `cases_generated.rs`, one per file, included
-//! at the end.
+//! cases declared under `tests/cases/` run from their own binary,
+//! `tests/cases.rs`.
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -31,5 +30,3 @@ mod s3_explorer;
 mod shell_integration;
 mod tui;
 mod verification_harness;
-
-include!("cases_generated.rs");

@@ -1,7 +1,7 @@
 //! Embed the signed, version-matched httpfs extension and compile the
-//! exception boundary. The case tests are not generated here: `cargo xtask
-//! generate-cases` writes them to a committed file, so editing a case does
-//! not rerun this script and rebuild the whole package.
+//! exception boundary. The case tests are not generated here: a build script
+//! that listed them would rerun, and rebuild the whole package, whenever a
+//! case changed. `tests/cases.rs` finds them when it runs instead.
 use sha2::{Digest, Sha256};
 use std::{
     env, fs,

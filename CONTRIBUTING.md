@@ -57,8 +57,8 @@ version:
 3. **Write the failing test first.** A unit test next to the code, and a
    runtime scenario (`tests/cases/<feature>/<id>.toml`, or
    `tests/scenarios/<feature>.rs` for what data cannot say) whenever
-   user-visible behavior changes. Run `cargo xtask generate-cases` after
-   adding a case file.
+   user-visible behavior changes. `cargo test --features test-fakes --test
+   cases <id>` runs a case file as soon as it is saved.
 4. **Implement,** then run
    `cargo test --locked --features test-fakes -- <filters>` and
    `cargo xtask verify affected`.

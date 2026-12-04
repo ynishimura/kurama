@@ -294,7 +294,7 @@ id = "ARCH-030"
 summary = "Scenarios that obtain or store a token require the fake token store"
 checks = [
     "tests/architecture/feature_map.rs::scenarios_that_store_a_token_require_the_fake_store",
-    "tests/architecture/feature_map.rs::every_generated_case_requires_test_fakes",
+    "tests/architecture/feature_map.rs::every_case_requires_test_fakes",
 ]
 docs = []
 exemptions = []

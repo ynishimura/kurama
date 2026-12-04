@@ -78,8 +78,7 @@ is exempt, so the maintainer's pull request lands with
 compiling at the same time. A failure stops the push.
 Every xtask command that builds or runs the tree (`check`, `branch-check`,
 `verify`, `tui-check`, `mutate`) runs the same static checks
-first -- whether `tests/scenarios/cases_generated.rs` matches the cases
-(`cargo xtask generate-cases` rewrites it), `cargo fmt --all -- --check`,
+first -- `cargo fmt --all -- --check`,
 `cargo clippy --locked --workspace
 --all-targets --features test-fakes -- -D warnings`, `cargo machete` when it is
 installed -- and stops at the first failure: they take seconds to a couple of

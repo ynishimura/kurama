@@ -106,7 +106,7 @@ pub(crate) fn verify_against(target: Option<&str>, base: &str) -> Result<(), Str
     clear_scenario_reports()?;
     eprintln!("==> verify {label}");
     let status = cargo()
-        .args(["test", "--locked", "--test", "scenarios"])
+        .args(["test", "--locked", "--test", "scenarios", "--test", "cases"])
         .args(TEST_FEATURES)
         .arg("--")
         .args(&filter_args)
@@ -395,7 +395,7 @@ pub(crate) fn list_scenarios() -> Result<BTreeSet<String>, String> {
         &[
             &["test", "--locked", "--quiet"][..],
             &TEST_FEATURES,
-            &["--test", "scenarios", "--", "--list"],
+            &["--test", "scenarios", "--test", "cases", "--", "--list"],
         ]
         .concat(),
     )?;
