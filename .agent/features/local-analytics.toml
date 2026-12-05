@@ -24,7 +24,6 @@ files = [
   "docs/development/data.md",
 ]
 tests = ["data_"]
-depends_on = ["cli-entry", "config", "errors", "assume-role", "profile-loading", "agent-guide", "api-client", "api-explorer", "tui", "shell-integration", "audit"]
 scenarios = [
   "data_tty_reports_elapsed_seconds_while_the_engine_runs",
   "cli_non_interactive_never_rewrites_a_progress_line",

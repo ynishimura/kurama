@@ -19,7 +19,6 @@ files = [
   "src/shell/tui/s3/",
   "tests/scenarios/s3_explorer.rs",
 ]
-depends_on = ["tui", "cli-entry", "config", "errors", "assume-role", "profile-loading", "local-analytics", "shell-integration", "api-client", "api-explorer", "status"]
 scenarios = [
   "tui_s3_browses_buckets_prefixes_and_objects",
   "tui_s3_preview_shows_the_fetched_range_and_its_limits",

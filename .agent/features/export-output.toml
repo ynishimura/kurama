@@ -20,7 +20,6 @@ scenarios = [
   "oauth_token_kind_sends_the_configured_header",
   "oauth_token_fingerprint_prints_no_value",
 ]
-depends_on = ["assume-role", "cli-entry", "oauth", "config", "profile-loading"]
 
 [export-output.real]
 not_applicable = "writes the export script; the scenarios source it in a real shell"

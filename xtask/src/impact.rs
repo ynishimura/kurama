@@ -1,6 +1,6 @@
 //! `cargo xtask impact`: the features a change reaches through the imports
-//! and `depends_on`, and the `cargo test` filters derived from the files a
-//! feature claims.
+//! and the feature dependencies they give, and the `cargo test` filters
+//! derived from the files a feature claims.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -78,9 +78,13 @@ pub(crate) fn compute_impact(base: &str) -> Result<Impact, String> {
         }
     }
 
-    let selection = select_features(&features, &changed, &deps::importers(), |file| {
-        root().join(file).exists()
-    });
+    let selection = select_features(
+        &features,
+        &deps::dependencies(&features),
+        &changed,
+        &deps::importers(),
+        |file| root().join(file).exists(),
+    );
     Ok(impact_of(base, &features, changed, selection))
 }
 
@@ -135,10 +139,15 @@ fn impact_of(
 
 /// The features whose files name every other feature's commands and errors
 /// (`deps`): reaching one of them is not a reason to run everything.
-use deps::REGISTRATION_HUBS;
+use deps::{Dependencies, REGISTRATION_HUBS};
 
 /// Files every feature is built from: a change to one selects every feature.
 const WHOLE_BUILD_FILES: [&str; 2] = ["Cargo.toml", "Cargo.lock"];
+
+/// The feature every scenario runs on: `tests/support/`, the scenario files,
+/// the cases and the fakes. No import reaches them, so a change to one of its
+/// files selects every feature that has a scenario.
+const SCENARIO_HARNESS: &str = "verification-harness";
 
 #[derive(Debug, Default)]
 struct Selection {
@@ -162,12 +171,14 @@ impl Selection {
 /// what it imports, and a file-level walk does not drag in the whole of a
 /// feature because one helper of it is shared (`oauth` uses one function of
 /// `status`); the walk stops at a registration hub's file, which imports
-/// every feature. The features whose `depends_on` names a reached one are
-/// reached too, one step, because their scenarios run that code. Any other
-/// changed file -- a scenario, a fake, a document -- reaches its owners and,
-/// transitively, the features whose `depends_on` names them.
+/// every feature. The features that depend on a reached one are reached too,
+/// one step, because their scenarios run that code. A file of the scenario
+/// harness reaches every feature with a scenario. Any other changed file --
+/// a fake, a fixture, a document -- reaches its owners and, transitively, the
+/// features that depend on them.
 fn select_features(
     features: &FeatureMap,
+    dependencies: &Dependencies,
     changed_files: &BTreeSet<String>,
     importers: &BTreeMap<String, BTreeSet<String>>,
     exists: impl Fn(&str) -> bool,
@@ -226,30 +237,35 @@ fn select_features(
         code_reached.extend(owners_of(file));
     }
     selection.dependents.extend(code_reached.iter().cloned());
-    // A scenario runs the whole binary, so a feature that declares it runs
-    // code the walk reached is reached too. One step: `depends_on` has
-    // cycles (`oauth` and `status` use each other's helpers), and following
-    // it further selects every feature for a change to any file.
-    for (name, feature) in features {
-        let runs_reached_code = feature.depends_on.iter().any(|dependency| {
+    // A scenario runs the whole binary, so a feature whose code imports a
+    // reached feature is reached too. One step: the dependencies have cycles
+    // (`oauth` and `status` use each other's helpers), and following them
+    // further selects every feature for a change to any file.
+    for (name, names) in dependencies {
+        let runs_reached_code = names.iter().any(|dependency| {
             code_reached.contains(dependency) && !REGISTRATION_HUBS.contains(&dependency.as_str())
         });
-        if runs_reached_code && !REGISTRATION_HUBS.contains(&name.as_str()) {
+        if runs_reached_code {
             selection.dependents.insert(name.clone());
         }
     }
+    if selection.changed.contains(SCENARIO_HARNESS) {
+        selection.dependents.extend(
+            features
+                .iter()
+                .filter(|(_, feature)| !feature.scenarios.is_empty())
+                .map(|(name, _)| name.clone()),
+        );
+    }
 
-    // Any other file: the features that declare they run its owners' code,
-    // transitively, as before there was an import graph to walk.
+    // Any other file: the features that depend on its owners, transitively,
+    // as before there was an import graph to walk.
     loop {
-        let next: Vec<String> = features
+        let next: Vec<String> = dependencies
             .iter()
-            .filter(|(name, feature)| {
+            .filter(|(name, names)| {
                 !declared.contains(*name)
-                    && feature
-                        .depends_on
-                        .iter()
-                        .any(|dependency| declared.contains(dependency))
+                    && names.iter().any(|dependency| declared.contains(dependency))
             })
             .map(|(name, _)| name.clone())
             .collect();
@@ -503,7 +519,7 @@ mod tests {
         assert!(matches_entry("src/lib.rs", "src/lib.rs"));
     }
 
-    fn feature(entry: &str, depends_on: &[&str]) -> Feature {
+    fn feature(entry: &str) -> Feature {
         Feature {
             summary: "test".into(),
             entry: entry.into(),
@@ -511,10 +527,22 @@ mod tests {
             files: vec![entry.into()],
             tests: vec![],
             scenarios: vec![],
-            depends_on: depends_on.iter().map(|name| name.to_string()).collect(),
             notes: None,
             real: None,
         }
+    }
+
+    /// `(feature, [the features it depends on])` as a dependency map.
+    fn depending(edges: &[(&str, &[&str])]) -> Dependencies {
+        edges
+            .iter()
+            .map(|(name, names)| {
+                (
+                    name.to_string(),
+                    names.iter().map(|n| n.to_string()).collect(),
+                )
+            })
+            .collect()
     }
 
     /// A mutant of a file runs the tests of every feature that owns it --
@@ -523,14 +551,14 @@ mod tests {
     #[test]
     fn a_file_brings_the_tests_of_each_feature_that_owns_it() {
         let mut features = FeatureMap::new();
-        let mut http = feature("src/domain/types/http.rs", &[]);
+        let mut http = feature("src/domain/types/http.rs");
         http.scenarios = vec!["api_sends".into()];
         features.insert("api-client".into(), http);
-        let mut shared = feature("src/domain/types/http.rs", &[]);
+        let mut shared = feature("src/domain/types/http.rs");
         shared.tests = vec!["declared::".into()];
         shared.scenarios = vec!["oauth_flows".into()];
         features.insert("oauth".into(), shared);
-        let mut other = feature("src/console.rs", &[]);
+        let mut other = feature("src/console.rs");
         other.scenarios = vec!["console_only".into()];
         features.insert("console".into(), other);
 
@@ -557,10 +585,10 @@ mod tests {
     #[test]
     fn a_case_file_brings_the_tests_of_the_feature_it_sits_under() {
         let mut features = FeatureMap::new();
-        let mut database = feature("src/adapters/database/mod.rs", &[]);
+        let mut database = feature("src/adapters/database/mod.rs");
         database.scenarios = vec!["db_reads".into()];
         features.insert("database".into(), database);
-        let mut api = feature("src/shell/api_runtime.rs", &[]);
+        let mut api = feature("src/shell/api_runtime.rs");
         api.scenarios = vec!["api_calls".into()];
         features.insert("api-client".into(), api);
 
@@ -580,15 +608,15 @@ mod tests {
     #[test]
     fn a_file_also_brings_the_scenarios_of_the_features_it_imports() {
         let mut features = FeatureMap::new();
-        let mut exec = feature("src/shell/cli/executor.rs", &[]);
+        let mut exec = feature("src/shell/cli/executor.rs");
         exec.scenarios = vec!["exec_runs".into()];
         exec.tests = vec!["exec_unit".into()];
         features.insert("exec".into(), exec);
-        let mut console = feature("src/adapters/aws/federation.rs", &[]);
+        let mut console = feature("src/adapters/aws/federation.rs");
         console.scenarios = vec!["console_opens".into()];
         console.tests = vec!["federation_unit".into()];
         features.insert("console-federation".into(), console);
-        let mut other = feature("src/other.rs", &[]);
+        let mut other = feature("src/other.rs");
         other.scenarios = vec!["other_only".into()];
         features.insert("other".into(), other);
         let imports = names(&["src/adapters/aws/federation.rs", "src/unowned.rs"]);
@@ -614,26 +642,24 @@ mod tests {
 
     #[test]
     fn feature_entry_is_an_impact_owner() {
-        assert!(feature_owns_file(
-            &feature("src/entry.rs", &[]),
-            "src/entry.rs"
-        ));
+        assert!(feature_owns_file(&feature("src/entry.rs"), "src/entry.rs"));
     }
 
-    /// A file that is not code reaches its owners and whoever declares that
-    /// it runs their code, transitively.
+    /// A file that is not code reaches its owners and the features that
+    /// depend on them, transitively.
     #[test]
     fn impact_selects_dependents_transitively() {
         let features: FeatureMap = [
-            ("core".to_string(), feature("tests/fakes/core", &[])),
-            ("command".to_string(), feature("src/command.rs", &["core"])),
-            ("screen".to_string(), feature("src/screen.rs", &["command"])),
-            ("other".to_string(), feature("src/other.rs", &[])),
+            ("core".to_string(), feature("tests/fakes/core")),
+            ("command".to_string(), feature("src/command.rs")),
+            ("screen".to_string(), feature("src/screen.rs")),
+            ("other".to_string(), feature("src/other.rs")),
         ]
         .into();
 
         let selection = select_features(
             &features,
+            &depending(&[("command", &["core"]), ("screen", &["command"])]),
             &names(&["tests/fakes/core"]),
             &BTreeMap::new(),
             |_| true,
@@ -649,10 +675,11 @@ mod tests {
     /// outside `src/` and `tests/`, selects nothing.
     #[test]
     fn impact_selects_everything_for_an_unclaimed_source_or_test_only() {
-        let features: FeatureMap = [("core".to_string(), feature("src/core.rs", &[]))].into();
+        let features: FeatureMap = [("core".to_string(), feature("src/core.rs"))].into();
 
         let selection = select_features(
             &features,
+            &Dependencies::new(),
             &names(&["docs/x.md", "src/gone.rs", "src/stray.rs", "tests/stray.rs"]),
             &BTreeMap::new(),
             |file| file != "src/gone.rs",
@@ -707,15 +734,22 @@ mod tests {
     /// no `cargo test`.
     #[test]
     fn impact_runs_everything_only_for_an_unclaimed_change() {
-        let mut core = feature("src/core.rs", &[]);
+        let mut core = feature("src/core.rs");
         core.scenarios = vec!["core_runs".into()];
         let features: FeatureMap = [
             ("core".to_string(), core),
-            ("other".to_string(), feature("docs/other.md", &[])),
+            ("other".to_string(), feature("docs/other.md")),
         ]
         .into();
-        let select =
-            |files: &[&str]| select_features(&features, &names(files), &BTreeMap::new(), |_| true);
+        let select = |files: &[&str]| {
+            select_features(
+                &features,
+                &Dependencies::new(),
+                &names(files),
+                &BTreeMap::new(),
+                |_| true,
+            )
+        };
 
         let everything = impact_of(
             "dev",
@@ -758,10 +792,11 @@ mod tests {
 
     #[test]
     fn impact_selects_every_feature_for_cargo_manifests() {
-        let features: FeatureMap = [("core".to_string(), feature("src/core.rs", &[]))].into();
+        let features: FeatureMap = [("core".to_string(), feature("src/core.rs"))].into();
 
         let selection = select_features(
             &features,
+            &Dependencies::new(),
             &names(&["Cargo.lock", "README.md"]),
             &BTreeMap::new(),
             |_| true,
@@ -778,6 +813,7 @@ mod tests {
 
         let selection = select_features(
             &features,
+            &deps::dependencies(&features),
             &names(&["src/shell/executor.rs"]),
             &deps::importers(),
             |_| true,
@@ -802,13 +838,49 @@ mod tests {
         }
     }
 
+    /// Every scenario runs on the harness, and a scenario's file and a case
+    /// are the harness's: a change to one runs every feature that has a
+    /// scenario, the one the scenario belongs to among them.
+    #[test]
+    fn impact_of_a_harness_file_selects_every_feature_with_a_scenario() {
+        let features = load_features().unwrap();
+        let with_scenarios: BTreeSet<&String> = features
+            .iter()
+            .filter(|(_, feature)| !feature.scenarios.is_empty())
+            .map(|(name, _)| name)
+            .collect();
+
+        for file in [
+            "tests/support/mod.rs",
+            "tests/scenarios/api_client.rs",
+            "tests/cases/api-client/api_401_gets_a_new_token_and_retries_once.toml",
+        ] {
+            let selection = select_features(
+                &features,
+                &deps::dependencies(&features),
+                &names(&[file]),
+                &deps::importers(),
+                |_| true,
+            );
+
+            let selected: BTreeSet<&String> = selection.features().collect();
+            assert_eq!(selected, with_scenarios, "{file}");
+        }
+    }
+
     /// `agent.rs` parses the configuration samples of `README.md` through
     /// `include_str!`: a change to the README alone runs that test.
     #[test]
     fn impact_of_the_readme_runs_the_test_that_parses_its_samples() {
         let features = load_features().unwrap();
         let changed = names(&["README.md"]);
-        let selection = select_features(&features, &changed, &deps::importers(), |_| true);
+        let selection = select_features(
+            &features,
+            &deps::dependencies(&features),
+            &changed,
+            &deps::importers(),
+            |_| true,
+        );
 
         let impact = impact_of("dev", &features, changed, selection);
 
@@ -875,21 +947,21 @@ mod tests {
     }
 
     /// A changed source file reaches the files that import it, through any
-    /// number of them; a feature that declares it runs reached code is
-    /// reached one step further, and no further.
+    /// number of them; a feature that depends on a reached one is reached
+    /// one step further, and no further.
     #[test]
-    fn a_source_change_reaches_its_importers_and_one_declared_step() {
+    fn a_source_change_reaches_its_importers_and_one_dependency_step() {
         let features: FeatureMap = [
-            ("core".to_string(), feature("src/core.rs", &[])),
-            ("command".to_string(), feature("src/command.rs", &[])),
-            ("screen".to_string(), feature("src/screen.rs", &[])),
-            // Imports nothing of core, but its scenarios run it.
-            ("console".to_string(), feature("src/console.rs", &["core"])),
-            // Runs console's code: two steps from the change.
-            ("far".to_string(), feature("src/far.rs", &["console"])),
-            ("cli-entry".to_string(), feature("src/dispatch.rs", &[])),
+            ("core".to_string(), feature("src/core.rs")),
+            ("command".to_string(), feature("src/command.rs")),
+            ("screen".to_string(), feature("src/screen.rs")),
+            // Imports another file of core, not the changed one.
+            ("console".to_string(), feature("src/console.rs")),
+            // Imports console's code: two steps from the change.
+            ("far".to_string(), feature("src/far.rs")),
+            ("cli-entry".to_string(), feature("src/dispatch.rs")),
             // Imported by the dispatch table only.
-            ("beyond".to_string(), feature("src/main.rs", &[])),
+            ("beyond".to_string(), feature("src/main.rs")),
         ]
         .into();
         let importers: BTreeMap<String, BTreeSet<String>> = [
@@ -902,13 +974,19 @@ mod tests {
         ]
         .into();
 
-        let selection = select_features(&features, &names(&["src/core.rs"]), &importers, |_| true);
+        let selection = select_features(
+            &features,
+            &depending(&[("console", &["core"]), ("far", &["console"])]),
+            &names(&["src/core.rs"]),
+            &importers,
+            |_| true,
+        );
 
         assert_eq!(selection.changed, names(&["core"]));
         assert_eq!(
             selection.dependents,
             names(&["cli-entry", "command", "console", "screen"]),
-            "the walk stops at the hub, and `far` is two declared steps away"
+            "the walk stops at the hub, and `far` is two dependency steps away"
         );
     }
 
@@ -920,6 +998,7 @@ mod tests {
 
         let selection = select_features(
             &features,
+            &deps::dependencies(&features),
             &names(&["src/shell/cli/commands/db_render.rs"]),
             &deps::importers(),
             |_| true,

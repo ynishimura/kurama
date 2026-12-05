@@ -13,10 +13,8 @@ mod support;
 struct Fixture {
     rustc: &'static str,
     fmt_installed: bool,
-    feature_files: &'static str,
     declared_tests: &'static str,
     workspace_tests: &'static str,
-    scenarios: &'static str,
     fake_open: bool,
 }
 
@@ -24,10 +22,8 @@ fn good() -> Fixture {
     Fixture {
         rustc: "rustc 1.94.1 (e408947bf 2026-03-25)",
         fmt_installed: true,
-        feature_files: r#"["src/demo.rs"]"#,
         declared_tests: "[]",
         workspace_tests: "demo::tests::it_runs: test\\nother::tests::it_runs: test\\n",
-        scenarios: "demo::demo_works: test\\n",
         fake_open: true,
     }
 }
@@ -66,15 +62,14 @@ fn scratch(name: &str, fixture: &Fixture) -> Scratch {
     write(
         &repo.join(".agent/features/demo.toml"),
         &format!(
-            "[demo]\nsummary = \"demo\"\nentry = \"src/demo.rs\"\nfiles = {}\ntests = {}\nscenarios = [\"demo_works\"]\n",
-            fixture.feature_files, fixture.declared_tests
+            "[demo]\nsummary = \"demo\"\nentry = \"src/demo.rs\"\nfiles = [\"src/demo.rs\", \"src/gone.rs\"]\ntests = {}\nscenarios = [\"demo_works\"]\n",
+            fixture.declared_tests
         ),
     );
     executable(&repo.join("tests/fakes/op"), "#!/bin/sh\nexit 0\n");
     if fixture.fake_open {
         executable(&repo.join("tests/fakes/open"), "#!/bin/sh\nexit 0\n");
     }
-    std::fs::create_dir_all(repo.join("tests/scenarios")).unwrap();
     let init = support::git(&repo).args(["init", "-q"]).status().unwrap();
     assert!(init.success());
 
@@ -86,9 +81,8 @@ fn scratch(name: &str, fixture: &Fixture) -> Scratch {
     executable(
         &bin.join("cargo"),
         &format!(
-            "#!/bin/sh\ncase \"$*\" in\n  'fmt --version') exit {fmt} ;;\n  'clippy --version') exit 0 ;;\n  *'--test scenarios'*) printf '{scenarios}' ;;\n  *--workspace*) printf '{workspace}' ;;\n  *) exit 3 ;;\nesac\n",
+            "#!/bin/sh\ncase \"$*\" in\n  'fmt --version') exit {fmt} ;;\n  'clippy --version') exit 0 ;;\n  *--workspace*) printf '{workspace}' ;;\n  *) exit 3 ;;\nesac\n",
             fmt = if fixture.fmt_installed { 0 } else { 1 },
-            scenarios = fixture.scenarios,
             workspace = fixture.workspace_tests,
         ),
     );
@@ -124,15 +118,17 @@ fn labels(output: &Output) -> Vec<String> {
     lines(output).into_iter().map(|(label, _)| label).collect()
 }
 
-const CHECKS: [&str; 13] = [
+/// The paths of `.agent/features/` and the scenario names are not among
+/// them: the architecture tests (ARCH-003) and the coverage gate of `verify`
+/// hold those, and the fixture's feature claims a file that does not exist
+/// and a scenario no test binary lists without failing the run.
+const CHECKS: [&str; 11] = [
     "ok rust toolchain",
     "ok cargo-fmt",
     "ok cargo-clippy",
     "ok git",
-    "ok .agent/features/ paths",
     "ok .agent/features/ test filters",
     "ok .agent/features/ declared filters",
-    "ok .agent/features/ scenarios",
     "ok fake op",
     "ok fake open",
     "ok zsh",
@@ -166,16 +162,9 @@ fn doctor_reports_toolchain_feature_map_and_fake_checks() {
         )),
         "{details:?}"
     );
-    assert!(
-        details.contains(&(
-            "ok .agent/features/ scenarios".into(),
-            "every one of 1 names matches a test".into()
-        )),
-        "{details:?}"
-    );
     drop(tree);
 
-    let broken: [(&str, Fixture, &str, &str); 7] = [
+    let broken: [(&str, Fixture, &str, &str); 5] = [
         (
             "old-rustc",
             Fixture {
@@ -195,15 +184,6 @@ fn doctor_reports_toolchain_feature_map_and_fake_checks() {
             "missing (rustup component add)",
         ),
         (
-            "missing-path",
-            Fixture {
-                feature_files: r#"["src/demo.rs", "src/gone.rs"]"#,
-                ..good()
-            },
-            ".agent/features/ paths",
-            "missing [\"src/gone.rs\"]",
-        ),
-        (
             "empty-filter",
             Fixture {
                 workspace_tests: "other::tests::it_runs: test\\n",
@@ -220,15 +200,6 @@ fn doctor_reports_toolchain_feature_map_and_fake_checks() {
             },
             ".agent/features/ declared filters",
             "already derived from `files`, so delete them: [\"[demo] demo::tests\"]",
-        ),
-        (
-            "unknown-scenario",
-            Fixture {
-                scenarios: "demo::demo_other: test\\n",
-                ..good()
-            },
-            ".agent/features/ scenarios",
-            "demo_works",
         ),
         (
             "no-fake-open",

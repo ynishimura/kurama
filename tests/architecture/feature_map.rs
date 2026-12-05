@@ -157,23 +157,6 @@ fn feature_map_paths_and_scenarios_exist() {
 }
 
 #[test]
-fn feature_map_dependencies_name_other_features() {
-    let features = feature_map();
-    let mut problems = Vec::new();
-    for (name, feature) in &features {
-        for dependency in &feature.depends_on {
-            if dependency == name || !features.contains_key(dependency) {
-                problems.push(format!(
-                    "[{name}] depends_on is not another feature: {dependency}"
-                ));
-            }
-        }
-    }
-
-    assert!(problems.is_empty(), "{}", problems.join("\n"));
-}
-
-#[test]
 fn every_feature_entry_is_claimed_by_its_files() {
     let features = feature_map();
     let problems: Vec<String> = features
@@ -225,7 +208,6 @@ fn fixture_features() -> BTreeMap<String, Feature> {
             docs: vec![],
             files: vec!["src/a/".into(), "tests/scenarios/a.rs".into()],
             scenarios: vec!["a_works".into()],
-            depends_on: vec![],
         },
     )])
 }

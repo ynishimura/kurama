@@ -590,7 +590,6 @@ mod tests {
                     files: vec![],
                     tests: vec![],
                     scenarios: scenarios.iter().map(|s| s.to_string()).collect(),
-                    depends_on: vec![],
                     notes: None,
                     real: None,
                 },

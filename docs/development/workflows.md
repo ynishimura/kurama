@@ -19,9 +19,9 @@ Before starting, when another branch is already running:
    is the gate: the pre-push hook runs its quick part (`--quick`: static checks
    and tests), the PR checks the rest; `cargo xtask check` runs on `main`
    when a release tag is pushed from it.
-6. Update `.agent/features/` when you add files, tests, scenarios or a
-   dependency on another feature's code (`depends_on`); the architecture test
-   and `doctor` name the missing entries.
+6. Update `.agent/features/` when you add files, tests or scenarios; the
+   architecture test and `doctor` name the missing entries. A dependency on
+   another feature's code needs no entry: `impact` reads it off the imports.
 7. Land it through a pull request: `main` takes no direct push (a ruleset
    refuses it). Push the branch (the pre-push hook runs `branch-check --quick`),
    `gh pr create --base main` with `Closes #N` in the body (a PR that

@@ -30,7 +30,6 @@ scenarios = [
   "agent_policy_exec_on_an_iam_user_needs_confirm",
   "status_reports_a_profile_without_role_as_an_iam_user",
 ]
-depends_on = ["cli-entry", "config", "profile-loading", "session-cache", "onepassword-mfa", "export-output", "errors", "console-federation", "agent-policy", "audit"]
 notes = "Invalid-TOTP retry (wait for the next 30-second window) is covered in-process by src/shell/executor_session_tests.rs; a CLI scenario would have to sleep up to 30 seconds. The sts_proxy scenarios use the harness fake proxy at {proxy} (tests/support/proxy.rs: HTTP and SOCKS5 on one port); socks5 local resolution is covered by the unit tests in proxy.rs, because a name the fake STS can be reached by resolves to more than one loopback address"
 
 [assume-role.real]

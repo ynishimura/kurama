@@ -27,10 +27,6 @@ pub(crate) struct Feature {
     /// Test function names in `tests/scenarios/`.
     #[serde(default)]
     pub(crate) scenarios: Vec<String>,
-    /// Features whose code runs when this feature is exercised; `impact`
-    /// selects this feature when one of them changes.
-    #[serde(default)]
-    pub(crate) depends_on: Vec<String>,
     #[serde(default)]
     pub(crate) notes: Option<String>,
     /// How the feature is verified against the real thing

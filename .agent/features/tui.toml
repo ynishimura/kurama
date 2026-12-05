@@ -37,7 +37,6 @@ scenarios = [
   "cli_non_interactive_on_a_pty_exits_2_instead_of_opening_the_tui",
   "tui_activity_shows_audit_entries_as_they_are_appended",
 ]
-depends_on = ["assume-role", "status", "session-cache", "cli-entry", "config", "console-federation", "errors", "export-output", "profile-loading", "oauth", "api-explorer", "database", "local-analytics", "audit", "agent-policy"]
 notes = "Render regression: src/shell/tui/tea/view_snapshot_tests.rs draws every fixture state at 80x24, 100x30, 120x40 and 160x50 with ratatui's TestBackend, compares with tests/tui_snapshots/ and checks the UI contract, text and styles (src/shell/tui/testing.rs); tests/architecture/ keeps view, update, layout, theme and components free of I/O. Runtime: the tui_* scenarios drive the real binary on a pseudo terminal (tests/support/tui.rs) with keys, resizes, the readonly toggle and inherited AWS_* variables, and write screen.txt / screen.ansi / screen.png under target/agent/tui/ (checked for secrets). The console launch (c) through federation to the browser has its own PTY scenario, and one where the URL opener fails and the TUI stays up. The console shortcut (o) has one that opens two roles without a shell export; two more check that the SESSION column shows a newly cached MFA session, after o and after Esc on the success screen, because returning to the list reads the rows again;1Password TOTP through the TUI is covered by the CLI scenarios of the shared executor only"
 
 [tui.real]

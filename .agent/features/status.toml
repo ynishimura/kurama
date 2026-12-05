@@ -17,7 +17,6 @@ scenarios = [
   "profile_loading_honors_aws_config_file_without_default_aws_directory",
   "tui_home_switches_between_the_source_tabs",
 ]
-depends_on = ["cli-entry", "profile-loading", "session-cache", "assume-role", "oauth", "config", "database", "export-output", "local-analytics", "secrets"]
 notes = "Reads the session cache and the token store but never STS, 1Password, a secret store or a token endpoint; an unreadable keychain entry is reported as `unreadable` instead of failing, and a kind = \"token\" source as `not_checked` because its credential is only ever read when it is used"
 
 [status.real]

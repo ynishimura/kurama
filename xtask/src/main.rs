@@ -55,7 +55,8 @@ cargo xtask <command>
                         then caps target/ at 12GB
   sweep                 that cap on its own: the incremental caches first, so a
                         DuckDB build the next gate needs is not what is evicted
-  map [FEATURE]         feature map (.agent/features/) with files, tests, scenarios
+  map [FEATURE]         feature map (.agent/features/) with files, tests, scenarios and
+                        the features each one's code imports
   search <PATTERN>      public symbols whose name contains PATTERN, with file:line and doc
   impact [--base REF]   changed files -> features and their dependents -> test filters
                         -> scenarios (JSON)
@@ -85,7 +86,8 @@ cargo xtask <command>
                         tests read, with TLS on and the fixture loaded (needs Docker),
                         then: KURAMA_TEST_DB=1 cargo test --features test-fakes --test real_db
   db-down               remove those databases again
-  doctor                toolchain, metadata, test filters and fake-environment checks
+  doctor                toolchain, test filters, fakes and optional tools; the README
+                        translation as a warning
   install-signed        build --release, code sign with a stable identity, install it
                         as ~/.cargo/bin/kurama so keychain grants survive a rebuild
                         [--as NAME (install as ~/.cargo/bin/NAME, same signature)]
@@ -101,8 +103,6 @@ cargo xtask <command>
   issue-check <FILE|-|ISSUE>
                         the Affects: line of an issue body, before it is posted;
                         a file or stdin reads nothing from GitHub
-  deps                  imports that cross into a feature `depends_on` does not name,
-                        and what to add [--json]
   verify-real <FEATURE> run the real-environment probe a feature declares under `real`,
                         when the variables it requires are set, and write the evidence
                         to target/agent/real/; --check [FEATURE ...] holds the evidence
@@ -131,7 +131,7 @@ enum Prelude {
 
 /// Every command `main` dispatches, with its prelude. A command without a row
 /// here is an unknown command, so adding one means deciding this.
-const COMMANDS: [(&str, Prelude); 19] = [
+const COMMANDS: [(&str, Prelude); 18] = [
     ("check", Prelude::StaticChecks),
     ("sweep", Prelude::Nothing),
     ("map", Prelude::Nothing),
@@ -148,7 +148,6 @@ const COMMANDS: [(&str, Prelude); 19] = [
     ("branch-check", Prelude::StaticChecks),
     ("worktree", Prelude::Nothing),
     ("issue-check", Prelude::Nothing),
-    ("deps", Prelude::Nothing),
     // It observes a real service and records what it saw; the branch gate,
     // which runs the static checks first, is what holds the code to it.
     ("verify-real", Prelude::Nothing),
@@ -236,7 +235,6 @@ fn dispatch(args: &[String]) -> Result<(), String> {
         Some("branch-check") => branch_check::branch_check(&args[1..]),
         Some("worktree") => worktree::worktree(&args[1..]),
         Some("issue-check") => issue_check::issue_check(&args[1..]),
-        Some("deps") => deps::deps(&args[1..]),
         Some("verify-real") => verify_real::verify_real(&args[1..]),
         Some("release") => release::release(&args[1..]),
         Some("--help") | Some("-h") | Some("help") | None => {

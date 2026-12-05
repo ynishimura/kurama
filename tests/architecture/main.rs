@@ -10,8 +10,8 @@
 //!          imports.
 //! ARCH-003 `.agent/features/` matches the tree: every listed path exists,
 //!          every scenario exists in `tests/scenarios/`, every source and test
-//!          file belongs to a feature, every scenario is claimed by a feature,
-//!          and every `depends_on` entry names another feature.
+//!          file belongs to a feature, and every scenario is claimed by a
+//!          feature.
 //! ARCH-004 Every error code is expected by a scenario, except the listed
 //!          fallback.
 //! ARCH-005 `#[path]` loads `<name>_tests.rs` files only; a production
@@ -39,8 +39,6 @@
 //! ARCH-019 One file signs with SigV4; every other signature goes through it.
 //! ARCH-020 A claim a development document lists under "Held by" names
 //!          exactly one test function, found by parsing.
-//! ARCH-021 (`cargo xtask deps`, tested in xtask) Every import that crosses
-//!          into another feature's files is declared in `depends_on`.
 //! ARCH-022 xtask: every file starts with a `//!` line, and only `issue.rs`
 //!          starts `gh`, so the judgement of the other files never talks to
 //!          GitHub.
