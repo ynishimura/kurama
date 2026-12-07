@@ -399,6 +399,11 @@ fn data_engine_gzip_and_result_byte_limit() {
 #[test]
 fn data_engine_late_fetch_failure_is_not_end_of_results() {
     let connection = Connection::open(&[("threads", "1".into())], Arc::default()).unwrap();
+    // With the default buffer DuckDB 2.0 reads about 800,000 rows ahead
+    // before it hands out the first chunk, past the failing row.
+    connection
+        .stream("SET streaming_buffer_size = '64KB'", |_| Ok(true))
+        .unwrap();
     let mut rows = 0;
     let result = connection.stream("SELECT CAST(CASE WHEN i = 1000000 THEN 'invalid' ELSE i::VARCHAR END AS BIGINT) FROM range(2000000) r(i)", |batch| { rows += batch.len(); Ok(true) });
     assert!(

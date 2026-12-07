@@ -9,16 +9,14 @@ use std::{
     process::Command,
 };
 
-const HTTPFS_VERSION: &str = "1.5.6";
+const HTTPFS_VERSION: &str = "2.0.1";
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src/adapters/duckdb/arrow_bridge.cpp");
     println!("cargo:rerun-if-env-changed=KURAMA_HTTPFS_ARCHIVE");
     println!("cargo:rustc-env=KURAMA_HTTPFS_VERSION={HTTPFS_VERSION}");
-    let include =
-        PathBuf::from(env::var_os("DEP_DUCKDB_LIB_DIR").expect("bundled DuckDB library directory"))
-            .join("duckdb/src/include");
+    let include = PathBuf::from(env::var_os("DEP_DUCKDB_INCLUDE").expect("bundled DuckDB headers"));
     cc::Build::new()
         .cpp(true)
         .std("c++11")
@@ -28,19 +26,19 @@ fn main() {
     let (platform, hash) = match env::var("TARGET").unwrap().as_str() {
         "aarch64-apple-darwin" => (
             "osx_arm64",
-            "b9f9ca8e64d913a80d6666a370e0e518ee4cc8ecb9990a2b9d2273204d8caad4",
+            "62d27c7ba72598151f89628d90ff93203db594bb9b22e853d2760eacc8c72b43",
         ),
         "x86_64-apple-darwin" => (
             "osx_amd64",
-            "788e9be58359aef4cf9ecc58ea053ba4cdb8d802729f1adbd5101c85ad36247f",
+            "f7f512b71a5bcec58542b27e099a9bb934096570e549f9b8de487c01759374f2",
         ),
         "x86_64-unknown-linux-gnu" => (
             "linux_amd64",
-            "19e6906934a845487c96f9c94beee250c71e32bb9be260eb27ad96939a1df5f0",
+            "c88a9686336b93d2cde3ef574ad7101f1c7be5396a2af8a6eb53c9cad1db2dc2",
         ),
         "aarch64-unknown-linux-gnu" => (
             "linux_arm64",
-            "b18472a0e85cbf15ca4ebbe335173f87b62a074cd0f26072d4c756205c6239d0",
+            "8ec5abca653685519743ebb6bc480b693b14860c49bf1bca9603108ae837aadd",
         ),
         target => panic!("httpfs is not packaged for {target}"),
     };

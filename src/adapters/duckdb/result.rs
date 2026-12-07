@@ -188,6 +188,8 @@ struct JsonCell<'a> {
 impl<'a> JsonCell<'a> {
     fn is_null(&self) -> bool {
         match self.array.data_type() {
+            // No validity buffer, so `is_null` says false for every row.
+            DataType::Null => true,
             DataType::Union(_, _) => self.union_member().is_null(),
             _ => self.array.is_null(self.row),
         }
@@ -458,6 +460,33 @@ mod tests {
         let (values, bytes) = row_values(&batch, 0, expected.len()).unwrap().unwrap();
         assert_eq!(serde_json::to_vec(&values).unwrap(), expected);
         assert_eq!(bytes, expected.len());
+    }
+
+    /// DuckDB 2.0 sends an untyped `NULL` as Arrow's Null type, whose
+    /// `is_null` is always false: it has no validity buffer.
+    #[test]
+    fn data_result_a_null_typed_column_is_null_also_inside_a_list() {
+        let list = ListArray::new(
+            Arc::new(Field::new("item", DataType::Null, true)),
+            arrow::buffer::OffsetBuffer::from_lengths([2]),
+            Arc::new(NullArray::new(2)),
+            None,
+        );
+        let batch = StructArray::from(vec![
+            (
+                Arc::new(Field::new("missing", DataType::Null, true)),
+                Arc::new(NullArray::new(1)) as ArrayRef,
+            ),
+            (
+                Arc::new(Field::new("nulls", list.data_type().clone(), false)),
+                Arc::new(list) as ArrayRef,
+            ),
+        ]);
+        let (values, _) = row_values(&batch, 0, 100).unwrap().unwrap();
+        assert_eq!(
+            values,
+            vec![Value::Null, Value::String("[null,null]".into())]
+        );
     }
 
     #[test]

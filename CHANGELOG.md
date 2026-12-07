@@ -28,6 +28,8 @@ skips it.
 
 - TUI: the header badge that `c` turns on is called `auto-open` (it was
   `console`), like its key hint.
+- `kurama data` embeds DuckDB 2.0.1 (was 1.5.6), with its matching httpfs
+  extension for S3 reads.
 
 ## 0.3.0 - 2026-12-02
 
