@@ -23,7 +23,7 @@ op_calls = 0
 no_files_written = true
 sts_actions = ["AssumeRole"]
 stdout_json = { "/rows" = [["3"]], "/meta/region" = "us-west-2" }
-api_calls = { count = 5, sigv4 = { service = "s3", region = "us-west-2" } }
+api_calls = { count = 7, sigv4 = { service = "s3", region = "us-west-2" } }
 
 [[expect.runs]]
 run = 0

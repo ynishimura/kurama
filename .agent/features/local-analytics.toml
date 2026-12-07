@@ -29,7 +29,7 @@ scenarios = [
   "cli_non_interactive_never_rewrites_a_progress_line",
   "data_sigint_interrupts_worker_and_removes_export",
 ]
-notes = "Native DuckDB tests and a signed local S3/STS fake. httpfs v1.5.3 is embedded at build time with per-platform SHA-256 checks and DuckDB signature verification. No real AWS, data TUI, or multi-platform release verification yet."
+notes = "Native DuckDB tests and a signed local S3/STS fake. The httpfs extension of the bundled engine's version is embedded at build time with per-platform SHA-256 checks and DuckDB signature verification. No real AWS, data TUI, or multi-platform release verification yet."
 
 [local-analytics.real]
 pending = "reads real S3 through DuckDB; the fake S3 endpoint stands in (DuckDB itself runs for real)"

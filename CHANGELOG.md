@@ -29,7 +29,10 @@ skips it.
 - TUI: the header badge that `c` turns on is called `auto-open` (it was
   `console`), like its key hint.
 - `kurama data` embeds DuckDB 2.0.1 (was 1.5.6), with its matching httpfs
-  extension for S3 reads.
+  extension for S3 reads. A column that is only an untyped `NULL`
+  (`SELECT NULL AS x`) reports `data_type` `Null` (it was `Int32`); its
+  values are still `null`. Reading S3, DuckDB checks an object it has
+  already read with a HEAD request instead of reading it again.
 
 ## 0.3.0 - 2026-12-02
 
