@@ -44,6 +44,7 @@ const PALETTE: [[u8; 3]; 16] = [
 
 pub fn write_png(screen: &vt100::Screen, path: &Path) -> std::io::Result<()> {
     let (rows, cols) = screen.size();
+    let (rows, cols) = (rows.get(), cols.get());
     let width = cols as usize * CELL_WIDTH;
     let height = rows as usize * CELL_HEIGHT;
     let mut image = Image {
