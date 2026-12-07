@@ -27,11 +27,12 @@ exit_code = 0
 sts_actions = ["AssumeRole"]
 op_calls = 0
 stdout_json = { "/meta/region" = "us-west-2", "/meta/sources/0/path" = "s3://west-bucket/orders.parquet", "/parquet/rows" = 3 }
-api_calls = { count = 9, calls = [
+api_calls = { count = 10, calls = [
   { method = "HEAD", path = "/west-bucket/orders.parquet", signing_region = "ap-northeast-1" },
   { method = "HEAD", path = "/west-bucket/orders.parquet", signing_region = "us-west-2" },
   { method = "HEAD", path = "/west-bucket/orders.parquet", signing_region = "us-west-2" },
   { method = "GET", path = "/west-bucket/orders.parquet", signing_region = "us-west-2", headers_include = ["range"] },
+  { method = "HEAD", path = "/west-bucket/orders.parquet", signing_region = "us-west-2" },
   { method = "HEAD", path = "/west-bucket/orders.parquet", signing_region = "us-west-2" },
   { method = "HEAD", path = "/west-bucket/orders.parquet", signing_region = "us-west-2" },
   { method = "HEAD", path = "/west-bucket/orders.parquet", signing_region = "us-west-2" },

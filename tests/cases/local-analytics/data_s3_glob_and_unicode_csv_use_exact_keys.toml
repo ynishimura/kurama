@@ -20,14 +20,13 @@ then_run = [["data", "--from", "s3://data-bucket/日本語 +%//orders.csv", "--a
 exit_code = 0
 sts_actions = ["AssumeRole"]
 stdout_json = { "/rows" = [["33.00"]] }
-api_calls = { count = 8, sigv4 = { service = "s3", region = "ap-northeast-1" }, calls = [
+api_calls = { count = 7, sigv4 = { service = "s3", region = "ap-northeast-1" }, calls = [
   { method = "HEAD", path = "/data-bucket/%E6%97%A5%E6%9C%AC%E8%AA%9E%20%2B%25//orders.csv" },
   { method = "HEAD", path = "/data-bucket/%E6%97%A5%E6%9C%AC%E8%AA%9E%20%2B%25//orders.csv" },
   { method = "GET", path = "/data-bucket/%E6%97%A5%E6%9C%AC%E8%AA%9E%20%2B%25//orders.csv" },
   { method = "HEAD", path = "/data-bucket/%E6%97%A5%E6%9C%AC%E8%AA%9E%20%2B%25//orders.csv" },
-  { method = "GET", path = "/data-bucket/%E6%97%A5%E6%9C%AC%E8%AA%9E%20%2B%25//orders.csv" },
-  { method = "GET", path = "/data-bucket/%E6%97%A5%E6%9C%AC%E8%AA%9E%20%2B%25//orders.csv" },
-  { method = "GET", path = "/data-bucket/%E6%97%A5%E6%9C%AC%E8%AA%9E%20%2B%25//orders.csv" },
+  { method = "HEAD", path = "/data-bucket/%E6%97%A5%E6%9C%AC%E8%AA%9E%20%2B%25//orders.csv" },
+  { method = "HEAD", path = "/data-bucket/%E6%97%A5%E6%9C%AC%E8%AA%9E%20%2B%25//orders.csv" },
   { method = "HEAD", path = "/data-bucket/%E6%97%A5%E6%9C%AC%E8%AA%9E%20%2B%25//orders.csv" },
 ] }
 no_files_written = true

@@ -83,7 +83,7 @@ stdout_json = { "/rows" = [["33.00"]] }
 run = 6
 exit_code = 0
 stderr_empty = true
-stdout_json = { "/export/bytes" = 274 }
+stdout_json = { "/export/bytes" = 283 }
 
 [[expect.runs]]
 run = 7

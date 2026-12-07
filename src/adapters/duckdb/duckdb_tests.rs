@@ -253,6 +253,29 @@ fn data_engine_recursive_ctes_and_nested_table_references_work() {
     }
 }
 
+/// httpfs 2.0 reads a CA bundle to verify S3's certificate, and external
+/// access is off: an S3 read admits the bundle, a local read does not.
+#[test]
+fn data_engine_an_s3_read_admits_the_ca_bundle_and_a_local_one_does_not() {
+    let bundle = ca_bundle().expect("a CA bundle on this machine");
+    let reads_bundle = |files: &[InputFile]| {
+        let connection = Connection::open(&[("threads", "1".into())], Arc::default()).unwrap();
+        restrict_paths(&connection, files, None).unwrap();
+        connection
+            .stream(
+                &format!("SELECT * FROM read_text({})", sql_string(bundle)),
+                |_| Ok(true),
+            )
+            .is_ok()
+    };
+    let local = local("SELECT 1").files;
+    let mut s3 = local.clone();
+    s3[0].uri = "s3://data-bucket/orders.csv".into();
+
+    assert!(reads_bundle(&s3));
+    assert!(!reads_bundle(&local));
+}
+
 #[test]
 fn data_engine_allowed_paths_admit_only_selected_inputs() {
     let outside = tempfile::NamedTempFile::new().unwrap();
@@ -399,6 +422,11 @@ fn data_engine_gzip_and_result_byte_limit() {
 #[test]
 fn data_engine_late_fetch_failure_is_not_end_of_results() {
     let connection = Connection::open(&[("threads", "1".into())], Arc::default()).unwrap();
+    // With the default buffer DuckDB 2.0 reads about 800,000 rows ahead
+    // before it hands out the first chunk, past the failing row.
+    connection
+        .stream("SET streaming_buffer_size = '64KB'", |_| Ok(true))
+        .unwrap();
     let mut rows = 0;
     let result = connection.stream("SELECT CAST(CASE WHEN i = 1000000 THEN 'invalid' ELSE i::VARCHAR END AS BIGINT) FROM range(2000000) r(i)", |batch| { rows += batch.len(); Ok(true) });
     assert!(

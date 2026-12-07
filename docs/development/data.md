@@ -1,7 +1,7 @@
 # Embedded file analysis
 
 `kurama data` reads local and S3 CSV, JSONL/NDJSON (including gzip) and
-Parquet through DuckDB 1.5.6, without importing them into a persistent database
+Parquet through DuckDB 2.0.1, without importing them into a persistent database
 or requiring the DuckDB CLI. From `[s3.<name>]` it takes only the credential
 reference and bounded S3 input enumeration; browsing a bucket is `kurama s3`.
 `kurama data` has no screen of its own.
@@ -276,7 +276,7 @@ measurements are null because they are not measured by the production adapter.
 
 ## Building and updating DuckDB/httpfs
 
-`libduckdb-sys = 1.10506.0` bundles DuckDB 1.5.6 with CSV, Parquet and JSON.
+`libduckdb-sys = 1.20001.0` bundles DuckDB 2.0.1 with CSV, Parquet and JSON.
 `build.rs` fetches the official signed httpfs archive for that exact engine ABI
 and target, verifies the pinned SHA-256, and embeds the archive in the binary.
 Supported build targets are macOS arm64/x86_64 and Linux arm64/x86_64 GNU. Building
@@ -293,6 +293,12 @@ The same hash verification applies. To update: use `cargo add` for the engine,
 update the version URL and per-target hashes from official HTTPS artifacts,
 and rerun the native and signed S3 tests from an empty extension environment
 on every supported platform. Do not update the library without its extension.
+
+httpfs reads a CA bundle from the file system to verify S3's certificate, and
+external access is off, so when an input is on S3 kurama adds the first of the
+bundles httpfs looks for that exists (`CA_BUNDLES` in
+`src/adapters/duckdb/mod.rs`) to `allowed_paths`. The S3 fakes speak plain
+HTTP: only a read of real S3 shows a bundle httpfs cannot open.
 
 The code uses DuckDB's C statement/chunk API through `libduckdb-sys`, with
 owned handles and Arrow C interchange, because the higher-level API can execute
