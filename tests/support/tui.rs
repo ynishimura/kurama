@@ -10,6 +10,7 @@
 //! result and the fake services' records into the same report as a CLI run.
 
 use std::io::{Read, Write};
+use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -27,6 +28,16 @@ use super::{
 pub struct Size {
     pub cols: u16,
     pub rows: u16,
+}
+
+impl Size {
+    /// Rows and columns as the emulator takes them.
+    fn rows_cols(self) -> (NonZeroU16, NonZeroU16) {
+        (
+            NonZeroU16::new(self.rows).expect("a terminal has rows"),
+            NonZeroU16::new(self.cols).expect("a terminal has columns"),
+        )
+    }
 }
 
 /// The smallest supported terminal.
@@ -294,7 +305,8 @@ fn launch_program(
     let mut reader = pty.master.try_clone_reader().expect("pty reader");
     let writer = pty.master.take_writer().expect("pty writer");
 
-    let parser = Arc::new(Mutex::new(vt100::Parser::new(size.rows, size.cols, 0)));
+    let (rows, cols) = size.rows_cols();
+    let parser = Arc::new(Mutex::new(vt100::Parser::new(rows, cols, 0)));
     let raw_output = Arc::new(Mutex::new(Vec::new()));
     {
         let parser = Arc::clone(&parser);
@@ -390,7 +402,7 @@ impl Tui {
 
     /// The screen with its styles, for change detection: a key that only
     /// changes a color (a badge toggle) is a visible reaction too.
-    fn screen_state(&self) -> Vec<u8> {
+    fn screen_state(&self) -> String {
         self.parser.lock().unwrap().screen().contents_formatted()
     }
 
@@ -449,11 +461,12 @@ impl Tui {
     /// Scenarios `wait_for` the layout they expect afterwards.
     pub fn resize(&mut self, size: Size) -> &mut Self {
         self.master.resize(pty_size(size)).expect("resize the pty");
+        let (rows, cols) = size.rows_cols();
         self.parser
             .lock()
             .unwrap()
             .screen_mut()
-            .set_size(size.rows, size.cols);
+            .set_size(rows, cols);
         self.size = size;
         self.quiet();
         self
@@ -627,7 +640,7 @@ impl Tui {
     /// Wait for the screen to differ from `before`, then for a quiet period
     /// so the frame is complete. The view has no clock or spinner, so a
     /// screen that stays the same is a frame that is done.
-    fn settle(&self, before: &[u8]) {
+    fn settle(&self, before: &str) {
         let deadline = Instant::now() + SETTLE_TIMEOUT;
         while self.screen_state() == before && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
@@ -758,6 +771,7 @@ impl Tui {
 /// One line per row; a wide character counts once; trailing spaces removed.
 pub fn screen_text(screen: &vt100::Screen) -> String {
     let (rows, cols) = screen.size();
+    let (rows, cols) = (rows.get(), cols.get());
     (0..rows)
         .map(|row| {
             let mut line = String::new();
