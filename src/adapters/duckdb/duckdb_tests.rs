@@ -258,22 +258,28 @@ fn data_engine_recursive_ctes_and_nested_table_references_work() {
 #[test]
 fn data_engine_an_s3_read_admits_the_ca_bundle_and_a_local_one_does_not() {
     let bundle = ca_bundle().expect("a CA bundle on this machine");
-    let reads_bundle = |files: &[InputFile]| {
+    // `read_text` of an allowed path that is no file is zero rows, not an
+    // error: count the rows, so the bundle has to be a file that exists.
+    let bundle_rows = |files: &[InputFile]| {
         let connection = Connection::open(&[("threads", "1".into())], Arc::default()).unwrap();
         restrict_paths(&connection, files, None).unwrap();
+        let mut rows = 0;
         connection
             .stream(
                 &format!("SELECT * FROM read_text({})", sql_string(bundle)),
-                |_| Ok(true),
+                |batch| {
+                    rows += batch.len();
+                    Ok(true)
+                },
             )
-            .is_ok()
+            .map(|_| rows)
     };
     let local = local("SELECT 1").files;
     let mut s3 = local.clone();
     s3[0].uri = "s3://data-bucket/orders.csv".into();
 
-    assert!(reads_bundle(&s3));
-    assert!(!reads_bundle(&local));
+    assert_eq!(bundle_rows(&s3).ok(), Some(1));
+    assert!(bundle_rows(&local).is_err());
 }
 
 #[test]
