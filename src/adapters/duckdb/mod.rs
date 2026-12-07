@@ -238,6 +238,23 @@ fn engine_settings(limits: &DataLimits, directory: &Path) -> Vec<(&'static str, 
     ]
 }
 
+/// The CA bundles httpfs looks for, in its order. It reads one to verify
+/// S3's certificate, which external access being off forbids unless the
+/// bundle is an allowed path.
+const CA_BUNDLES: [&str; 5] = [
+    "/etc/ssl/certs/ca-certificates.crt",
+    "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+    "/etc/pki/tls/certs/ca-bundle.crt",
+    "/etc/ssl/ca-bundle.pem",
+    "/etc/ssl/cert.pem",
+];
+
+fn ca_bundle() -> Option<&'static str> {
+    CA_BUNDLES
+        .into_iter()
+        .find(|bundle| Path::new(bundle).is_file())
+}
+
 fn restrict_paths(
     connection: &Connection,
     files: &[InputFile],
@@ -249,6 +266,11 @@ fn restrict_paths(
         .collect::<Vec<_>>();
     if let Some(file) = output {
         paths.push(sql_string(&file.path().canonicalize()?.to_string_lossy()));
+    }
+    if files.iter().any(|file| file.uri.starts_with("s3://"))
+        && let Some(bundle) = ca_bundle()
+    {
+        paths.push(sql_string(bundle));
     }
     connection.execute(
         &format!("SET allowed_paths = [{}]", paths.join(",")),

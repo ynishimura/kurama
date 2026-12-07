@@ -294,6 +294,12 @@ update the version URL and per-target hashes from official HTTPS artifacts,
 and rerun the native and signed S3 tests from an empty extension environment
 on every supported platform. Do not update the library without its extension.
 
+httpfs reads a CA bundle from the file system to verify S3's certificate, and
+external access is off, so when an input is on S3 kurama adds the first of the
+bundles httpfs looks for that exists (`CA_BUNDLES` in
+`src/adapters/duckdb/mod.rs`) to `allowed_paths`. The S3 fakes speak plain
+HTTP: only a read of real S3 shows a bundle httpfs cannot open.
+
 The code uses DuckDB's C statement/chunk API through `libduckdb-sys`, with
 owned handles and Arrow C interchange, because the higher-level API can execute
 preceding statements when preparing a multi-statement string and does not expose
