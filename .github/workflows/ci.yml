@@ -47,7 +47,7 @@ jobs:
         persist-credentials: false
 
     - name: Install Rust
-      uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # master
+      uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
       with:
         # The toolchain developers run locally, so clippy -D warnings reads
         # the same lints here; the msrv job holds the minimum.
@@ -110,7 +110,7 @@ jobs:
         persist-credentials: false
 
     - name: Install Rust
-      uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # master
+      uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
       with:
         toolchain: "1.95.0"
 
@@ -127,7 +127,7 @@ jobs:
         persist-credentials: false
 
     - name: Install Rust
-      uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # master
+      uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
       with:
         toolchain: stable
         components: llvm-tools-preview
