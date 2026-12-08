@@ -2,8 +2,9 @@
 //!
 //! The real layer is the same case tests with `KURAMA_CASE_LAYER=real`
 //! (`verify_layer.rs` holds the runner): the scenario then talks to the
-//! world itself (`Scenario::real_aws`) on the copy of the daily
-//! configuration the worktree holds, handed over as `KURAMA_REAL_BASE_CONFIG`.
+//! world itself (`Scenario::real_aws`) on the daily configuration
+//! (`worktree::checkout_config`: a worktree's copy, else the daily file),
+//! handed over as `KURAMA_REAL_BASE_CONFIG`.
 //! What a case `requires` -- a profile in `~/.aws/config`, a section of that
 //! configuration, the keychain entry of the 1Password service account -- is
 //! checked before anything runs; a case missing one is written to
@@ -59,15 +60,12 @@ pub(crate) fn verify_real_layer(args: &[String]) -> Result<(), String> {
     if cases.is_empty() {
         return not_run(&dir, &label, "no case declares [real]");
     }
-    let base_config = real_base_config(&root);
-    if !base_config.exists() {
-        let reason = format!(
-            "the base configuration {} does not exist; copy the daily configuration there (`cargo xtask worktree add` does) or set KURAMA_CONFIG_PATH",
-            base_config.display()
-        );
-        write_not_run(&dir, &reason)?;
-        return not_run(&dir, &label, &reason);
-    }
+    let Some(base_config) = crate::worktree::checkout_config(&root).filter(|path| path.exists())
+    else {
+        let reason = "no base configuration: neither KURAMA_CONFIG_PATH, a worktree's .kurama/config.toml nor ~/.config/kurama/config.toml names a file";
+        write_not_run(&dir, reason)?;
+        return not_run(&dir, &label, reason);
+    };
     let environment = RealEnvironment::read(&base_config);
     let mut skipped = Vec::new();
     let mut requested = Vec::new();
@@ -134,14 +132,6 @@ pub(crate) fn verify_real_layer(args: &[String]) -> Result<(), String> {
         });
     }
     conclude_in(&dir, &label, gates)
-}
-
-/// The configuration the real layer builds on: `KURAMA_CONFIG_PATH` when
-/// set, else the copy `cargo xtask worktree add` made under `.kurama/`.
-fn real_base_config(root: &Path) -> PathBuf {
-    std::env::var_os("KURAMA_CONFIG_PATH")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| root.join(".kurama/config.toml"))
 }
 
 fn write_not_run(dir: &Path, reason: &str) -> Result<(), String> {

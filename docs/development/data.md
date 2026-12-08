@@ -311,9 +311,12 @@ cancellation, scoped SQL, result precision and bounded row conversion.
 The result byte limit bounds serialized row conversion before values are
 materialized in Rust; it does not cap Arrow chunks already owned by DuckDB.
 
-Validation here uses the native engine on macOS arm64 and signed S3/STS fakes.
-It does not establish real AWS/SSE-KMS behavior, release compatibility on the
-other targets, a 10-million-row performance budget, or real spill performance.
+Validation here uses the native engine on macOS arm64 and signed S3/STS fakes,
+and the two `data_throwaway_s3_*` cases read buckets in real S3, in the
+profile's region and in another one (`cargo xtask verify --layer throwaway
+local-analytics`). It does not establish SSE-KMS behavior, release
+compatibility on the other targets, a 10-million-row performance budget, or
+real spill performance.
 Those and the TUI remain follow-up acceptance items for the complete issue.
 
 Primary references: [DuckDB Rust client](https://duckdb.org/docs/current/clients/rust/overview),

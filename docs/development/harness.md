@@ -71,11 +71,12 @@ templates under `tests/api/` and `tests/db/`), its `config` reads their
 outputs through `{iam_api_url}`-style placeholders and the profile through
 `{throwaway_profile}`; `cargo xtask verify --layer throwaway` runs it with
 `KURAMA_CASE_LAYER=throwaway` against AWS itself (the person's `~/.aws`
-files and `[onepassword]` section, no fake endpoint, the sandbox HOME),
-and only after `--yes`.
+files and the `[onepassword]` and `[aws]` tables of their configuration,
+so `sts_proxy` carries the STS requests; no fake endpoint, the sandbox
+HOME), and only after `--yes`.
 `[real]` is the same case against the real service, with `requires` naming
 what the person's environment has to hold; `cargo xtask verify --layer real`
-runs it without the fakes on the copied daily configuration, and a
+runs it without the fakes on the daily configuration, and a
 feature whose `real` says `cases` has those cases as its `verify-real`
 probe. What only a person can run is declared in
 `tests/cases/needs-human.toml` with what to prepare.

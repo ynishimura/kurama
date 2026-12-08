@@ -3389,13 +3389,13 @@ fn kurama_config_toml(scenario: &Scenario) -> String {
 }
 
 /// The configuration of a run against AWS itself. The real layer
-/// (`cargo xtask verify --layer real`) names the copy of the person's daily
+/// (`cargo xtask verify --layer real`) names the person's daily
 /// configuration in `KURAMA_REAL_BASE_CONFIG`, and that whole file is the
 /// base: its `[onepassword]` answers the MFA prompt without a person and its
 /// `[auth.*]` sections are what a case's `requires` may name. Otherwise (the
-/// throwaway layer) only the `[onepassword]` section of the person's own
+/// throwaway layer) only the `THROWAWAY_TABLES` of the person's own
 /// configuration (`KURAMA_REAL_CONFIG`, else `~/.config/kurama/config.toml`)
-/// is taken, with the session cache on: an `[api.*]` or `[db.*]` of the
+/// are taken, with the session cache on: an `[api.*]` or `[db.*]` of the
 /// person's is not what such a case verifies. The sections the case adds
 /// follow either way.
 fn real_aws_config_toml(scenario: &Scenario) -> String {
@@ -3413,11 +3413,11 @@ fn real_aws_config_toml(scenario: &Scenario) -> String {
                     std::env::var_os("HOME")
                         .map(|home| PathBuf::from(home).join(".config/kurama/config.toml"))
                 });
-            let onepassword = real
+            let taken = real
                 .and_then(|path| std::fs::read_to_string(path).ok())
-                .map(|text| onepassword_section(&text))
+                .map(|text| keep_tables(&text, THROWAWAY_TABLES))
                 .unwrap_or_default();
-            format!("[aws.session_cache]\nenabled = true\n\n{onepassword}")
+            format!("{taken}\n[aws.session_cache]\nenabled = true\n")
         }
     };
     for extra in &scenario.extra_config {
@@ -3428,15 +3428,22 @@ fn real_aws_config_toml(scenario: &Scenario) -> String {
     config
 }
 
-/// The `[onepassword]` table of a configuration, up to its next table, or
-/// nothing when the file has none (MFA then asks a terminal, and a run
-/// without one fails the way the invariant says).
-pub(crate) fn onepassword_section(config: &str) -> String {
+/// What a throwaway run takes from the person's configuration: `[onepassword]`
+/// answers the MFA prompt without a person (without it MFA asks a terminal,
+/// and a run without one fails the way the invariant says), and `[aws]`
+/// holds `sts_proxy`, without which an account that allows the source keys
+/// only from fixed IPs denies the AssumeRole.
+pub(crate) const THROWAWAY_TABLES: &[&str] = &["onepassword", "aws"];
+
+/// The tables of a configuration named `names` (each up to the next table
+/// header, so `[aws.session_cache]` is not part of `[aws]`), in file order;
+/// nothing for a name the file lacks.
+pub(crate) fn keep_tables(config: &str, names: &[&str]) -> String {
     let mut out = String::new();
     let mut keep = false;
     for line in config.lines() {
         if line.trim_start().starts_with('[') {
-            keep = line.trim() == "[onepassword]";
+            keep = names.iter().any(|name| line.trim() == format!("[{name}]"));
         }
         if keep {
             out.push_str(line);

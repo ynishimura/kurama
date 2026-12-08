@@ -227,6 +227,33 @@ fn daily_config() -> Option<PathBuf> {
     }
 }
 
+/// The configuration a real run in the checkout at `root` builds on: the
+/// file `KURAMA_CONFIG_PATH` names, else the copy `add` made when `root` is a
+/// worktree, else the daily file. The main checkout keeps no copy, so it
+/// reads what the daily binary reads instead of a copy that goes stale.
+pub(crate) fn checkout_config(root: &Path) -> Option<PathBuf> {
+    config_for(
+        root,
+        std::env::var_os("KURAMA_CONFIG_PATH"),
+        std::env::var_os("HOME"),
+    )
+}
+
+fn config_for(
+    root: &Path,
+    named: Option<std::ffi::OsString>,
+    home: Option<std::ffi::OsString>,
+) -> Option<PathBuf> {
+    if let Some(named) = named.filter(|named| !named.is_empty()) {
+        return Some(named.into());
+    }
+    let copy = worktree_config(root);
+    if copy.is_file() {
+        return Some(copy);
+    }
+    home.map(|home| PathBuf::from(home).join(".config/kurama/config.toml"))
+}
+
 /// Where a worktree keeps its own configuration. `.kurama/` is ignored by git,
 /// so the copy is never committed and does not stop `remove`.
 fn worktree_config(worktree: &Path) -> PathBuf {
@@ -767,5 +794,30 @@ mod tests {
         let bare = real_environment_hint(Path::new("/w/kurama-86"), 86, false, false);
         assert!(bare.contains("no daily configuration"), "{bare}");
         assert!(bare.contains("install-signed --as kurama-86"), "{bare}");
+    }
+
+    #[test]
+    fn a_real_run_reads_the_named_file_then_a_worktree_copy_then_the_daily_file() {
+        let root = std::env::temp_dir().join(format!("kurama-checkout-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let home = Some("/home/me".into());
+        let daily = PathBuf::from("/home/me/.config/kurama/config.toml");
+
+        assert_eq!(config_for(&root, None, home.clone()), Some(daily.clone()));
+        assert_eq!(
+            config_for(&root, Some("".into()), home.clone()),
+            Some(daily)
+        );
+        std::fs::create_dir_all(root.join(".kurama")).unwrap();
+        std::fs::write(worktree_config(&root), "").unwrap();
+        assert_eq!(
+            config_for(&root, None, home.clone()),
+            Some(worktree_config(&root))
+        );
+        assert_eq!(
+            config_for(&root, Some("/named.toml".into()), home),
+            Some("/named.toml".into())
+        );
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }
