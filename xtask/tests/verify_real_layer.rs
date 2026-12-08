@@ -203,8 +203,8 @@ fn verify_real_layer_names_only_the_missing_requirements() {
     );
 }
 
-/// Without the base configuration nothing can run: the reason says where it
-/// is expected and how it gets there.
+/// Without a base configuration nothing can run: the reason names every
+/// place one is looked for.
 #[test]
 fn verify_real_layer_without_the_base_configuration_says_where_it_goes() {
     let scratch = scratch("no-config", None);
@@ -214,10 +214,34 @@ fn verify_real_layer_without_the_base_configuration_says_where_it_goes() {
         .read("repo/target/agent/scenarios-real/not-run.txt")
         .expect("not-run.txt is written");
     assert!(
-        reason.contains(".kurama/config.toml does not exist")
-            && reason.contains("cargo xtask worktree add"),
+        reason.contains("KURAMA_CONFIG_PATH")
+            && reason.contains("a worktree's .kurama/config.toml")
+            && reason.contains("~/.config/kurama/config.toml"),
         "{reason}"
     );
+}
+
+/// The main checkout holds no copy: the daily file is the base, so a
+/// section only it has is not reported missing.
+#[test]
+fn verify_real_layer_without_a_copy_builds_on_the_daily_configuration() {
+    let scratch = scratch("daily", None);
+    // `support::xtask` makes `scratch/home` the HOME the runner reads.
+    let home = scratch.0.join("home");
+    std::fs::create_dir_all(home.join(".config/kurama")).unwrap();
+    std::fs::write(
+        home.join(".config/kurama/config.toml"),
+        "[core]\n\n[auth.svc]\nkind = \"token\"\n",
+    )
+    .unwrap();
+    let output = scratch.verify_real_layer("probed");
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    let reason = scratch
+        .read("repo/target/agent/scenarios-real/not-run.txt")
+        .expect("not-run.txt is written");
+    assert!(!reason.contains("no base configuration"), "{reason}");
+    assert!(!reason.contains("auth:svc"), "{reason}");
+    assert!(reason.contains("profile:sandbox"), "{reason}");
 }
 
 /// A layer nobody knows is refused by name, and both known ones are named.

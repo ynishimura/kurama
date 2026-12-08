@@ -2285,14 +2285,17 @@ exit_code = 0
     }
 
     #[test]
-    fn the_onepassword_section_is_what_a_real_run_takes_from_the_configuration() {
-        let config = "[aws.session_cache]\nenabled = true\n\n[onepassword]\nenabled = true\nitem_name = \"aws-agent\"\n\n[api.x]\nbase_url = \"https://x\"\n";
+    fn the_onepassword_and_aws_tables_are_what_a_throwaway_run_takes_from_the_configuration() {
+        let config = "[aws.session_cache]\nenabled = false\n\n[onepassword]\nenabled = true\nitem_name = \"aws-agent\"\n\n[api.x]\nbase_url = \"https://x\"\n\n[aws]\nsts_proxy = \"socks5h://127.0.0.1:1080\"\n";
         assert_eq!(
-            crate::support::onepassword_section(config),
-            "[onepassword]\nenabled = true\nitem_name = \"aws-agent\"\n\n"
+            crate::support::keep_tables(config, crate::support::THROWAWAY_TABLES),
+            "[onepassword]\nenabled = true\nitem_name = \"aws-agent\"\n\n[aws]\nsts_proxy = \"socks5h://127.0.0.1:1080\"\n"
         );
         assert_eq!(
-            crate::support::onepassword_section("[api.x]\nbase_url = \"y\"\n"),
+            crate::support::keep_tables(
+                "[api.x]\nbase_url = \"y\"\n",
+                crate::support::THROWAWAY_TABLES
+            ),
             ""
         );
     }

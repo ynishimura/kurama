@@ -195,13 +195,7 @@ impl<'a> Run<'a> {
             .map_or(0, |elapsed| elapsed.as_secs());
         let run = format!("{seconds}-{}", std::process::id());
         let mut variables = script_variables(stacks, &run);
-        let config = std::env::var_os("KURAMA_CONFIG_PATH")
-            .map(PathBuf::from)
-            .or_else(|| {
-                let copied = root.join(".kurama/config.toml");
-                copied.exists().then_some(copied)
-            });
-        if let Some(config) = config {
+        if let Some(config) = crate::worktree::checkout_config(root) {
             variables.push(("KURAMA_CONFIG_PATH".into(), config.display().to_string()));
         }
         // One name for every run, emptied here: a killed run's session is
