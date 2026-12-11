@@ -3,6 +3,13 @@
 
 use super::*;
 
+// The macOS status codes by their numbers, not by the adapter's constants: a
+// wrong number there must fail here.
+const ERR_SEC_AUTH_FAILED: i32 = -25293;
+const ERR_SEC_DUPLICATE_ITEM: i32 = -25299;
+const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
+const ERR_SEC_INTERACTION_NOT_ALLOWED: i32 = -25308;
+
 #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Stored {
     secret: String,
@@ -19,9 +26,10 @@ fn keyring_password_decodes_the_json_value() {
 
 #[test]
 fn keyring_missing_entry_is_a_miss() {
-    // errSecItemNotFound, by its number: the constant under test is not
-    // what says which status means "no entry".
-    assert_eq!(read_text(Err(platform_failure(-25300))), Ok(None));
+    assert_eq!(
+        read_text(Err(platform_failure(ERR_SEC_ITEM_NOT_FOUND))),
+        Ok(None)
+    );
 }
 
 #[test]
@@ -62,7 +70,7 @@ fn platform_failure(code: i32) -> security_framework::base::Error {
 /// there is no hint to carry it.
 #[test]
 fn keyring_access_denied_says_a_rebuild_needs_one_approval() {
-    for code in ACCESS_DENIED_CODES {
+    for code in [ERR_SEC_AUTH_FAILED, ERR_SEC_INTERACTION_NOT_ALLOWED] {
         let error = backend_error(platform_failure(code));
         assert_eq!(error, KeychainError::Denied(KeychainDenied { code }));
         let KeychainError::Denied(denied) = error else {
@@ -83,8 +91,10 @@ fn keyring_access_denied_says_a_rebuild_needs_one_approval() {
 /// rebuild: the read was denied and the write answered "already exists".
 #[test]
 fn keyring_an_entry_out_of_reach_is_replaced_instead_of_kept() {
-    assert!(replaces_the_entry(&platform_failure(DUPLICATE_ITEM)));
-    for code in ACCESS_DENIED_CODES {
+    assert!(replaces_the_entry(&platform_failure(
+        ERR_SEC_DUPLICATE_ITEM
+    )));
+    for code in [ERR_SEC_AUTH_FAILED, ERR_SEC_INTERACTION_NOT_ALLOWED] {
         assert!(replaces_the_entry(&platform_failure(code)), "{code}");
     }
 }
@@ -95,7 +105,7 @@ fn keyring_an_entry_out_of_reach_is_replaced_instead_of_kept() {
 #[test]
 fn keyring_other_write_failures_are_not_answered_by_deleting() {
     // errSecNoSuchAttr, errSecInteractionRequired and errSecItemNotFound.
-    for code in [-25303, -25315, -25300] {
+    for code in [-25303, -25315, ERR_SEC_ITEM_NOT_FOUND] {
         assert!(!replaces_the_entry(&platform_failure(code)), "{code}");
     }
 }
@@ -133,9 +143,9 @@ fn write_scripted(
 #[test]
 fn keychain_store_replaces_an_inaccessible_entry_then_retries() {
     for code in [
-        DUPLICATE_ITEM,
-        ACCESS_DENIED_CODES[0],
-        ACCESS_DENIED_CODES[1],
+        ERR_SEC_DUPLICATE_ITEM,
+        ERR_SEC_AUTH_FAILED,
+        ERR_SEC_INTERACTION_NOT_ALLOWED,
     ] {
         let (result, calls) = write_scripted(vec![Err(platform_failure(code)), Ok(())], Ok(()));
         assert_eq!(result, Ok(()), "{code}");
@@ -160,13 +170,13 @@ fn keychain_store_replaces_an_inaccessible_entry_then_retries() {
 #[test]
 fn keychain_store_reports_a_failed_delete_without_retrying() {
     let (result, calls) = write_scripted(
-        vec![Err(platform_failure(DUPLICATE_ITEM))],
-        Err(platform_failure(ACCESS_DENIED_CODES[0])),
+        vec![Err(platform_failure(ERR_SEC_DUPLICATE_ITEM))],
+        Err(platform_failure(ERR_SEC_AUTH_FAILED)),
     );
     assert_eq!(
         result,
         Err(KeychainError::Denied(KeychainDenied {
-            code: ACCESS_DENIED_CODES[0]
+            code: ERR_SEC_AUTH_FAILED
         }))
     );
     assert_eq!(calls, [Call::Set, Call::Delete]);
@@ -210,7 +220,7 @@ fn keychain_load_decodes_the_entry_found_and_misses_an_absent_one() {
         Ok(Some(Stored { secret: "s".into() }))
     );
     assert_eq!(
-        decode_found::<Stored>(Err(platform_failure(-25300))),
+        decode_found::<Stored>(Err(platform_failure(ERR_SEC_ITEM_NOT_FOUND))),
         Ok(None)
     );
     assert_eq!(
@@ -218,9 +228,9 @@ fn keychain_load_decodes_the_entry_found_and_misses_an_absent_one() {
         Err(KeychainError::InvalidData)
     );
     assert_eq!(
-        decode_found::<Stored>(Err(platform_failure(ACCESS_DENIED_CODES[0]))),
+        decode_found::<Stored>(Err(platform_failure(ERR_SEC_AUTH_FAILED))),
         Err(KeychainError::Denied(KeychainDenied {
-            code: ACCESS_DENIED_CODES[0]
+            code: ERR_SEC_AUTH_FAILED
         }))
     );
 }
@@ -229,11 +239,14 @@ fn keychain_load_decodes_the_entry_found_and_misses_an_absent_one() {
 #[test]
 fn keychain_remove_accepts_a_missing_entry_and_reports_other_failures() {
     assert_eq!(accept_missing(Ok(())), Ok(()));
-    assert_eq!(accept_missing(Err(platform_failure(-25300))), Ok(()));
     assert_eq!(
-        accept_missing(Err(platform_failure(ACCESS_DENIED_CODES[1]))),
+        accept_missing(Err(platform_failure(ERR_SEC_ITEM_NOT_FOUND))),
+        Ok(())
+    );
+    assert_eq!(
+        accept_missing(Err(platform_failure(ERR_SEC_INTERACTION_NOT_ALLOWED))),
         Err(KeychainError::Denied(KeychainDenied {
-            code: ACCESS_DENIED_CODES[1]
+            code: ERR_SEC_INTERACTION_NOT_ALLOWED
         }))
     );
     // errSecNoSuchKeychain
