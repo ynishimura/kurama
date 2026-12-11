@@ -496,7 +496,14 @@ pub fn with_bearer(mut request: HttpRequest, token: &OAuthToken) -> HttpRequest 
 
 /// 32 random bytes, URL-safe base64: a PKCE verifier or a `state`.
 fn random_value() -> String {
-    base64url(&rand::random::<[u8; 32]>())
+    let mut bytes = [0u8; 32];
+    // The TLS stack's own generator, so kurama names no random number crate
+    // of its own for one call.
+    rustls::crypto::aws_lc_rs::default_provider()
+        .secure_random
+        .fill(&mut bytes)
+        .expect("the system random source answers");
+    base64url(&bytes)
 }
 
 #[cfg(test)]
