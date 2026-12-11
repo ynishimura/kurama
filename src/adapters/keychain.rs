@@ -62,6 +62,15 @@ pub fn load_secret(
     }
 }
 
+/// A password as it is given, for the test that plants a value `store_json`
+/// would never write.
+#[cfg(all(test, target_os = "macos"))]
+pub fn store_text(service: &str, key: &str, text: &str) -> Result<(), KeychainError> {
+    with_entry(service, key, |entry| {
+        entry.set_password(text).map_err(backend_error)
+    })
+}
+
 /// An entry this build may not write is replaced rather than kept: both
 /// stores here are caches, and one that can be neither read nor overwritten
 /// would stay poisoned for every later run. macOS answers such a write with
