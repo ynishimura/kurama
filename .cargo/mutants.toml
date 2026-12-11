@@ -47,9 +47,12 @@ exclude_re = [
   # gate does not start a server.
   "src/adapters/database/server.rs:.*replace (Wire::close|ServerSession::close|ServerSession::run) ",
   "src/adapters/database/server_catalog.rs:.*replace ServerSession::fetch_scalars ",
-  # Writing a keychain entry needs the real macOS keychain, which only the
-  # ignored `keyring_round_trip_missing_and_corrupt_entry` touches; what the
-  # write decides (delete, retry once, whose failure) is `write_replacing`,
-  # mutated and tested with a scripted entry.
-  "src/adapters/keychain.rs:.*replace store_json ",
+  # Reading, writing and deleting a keychain entry need the real macOS
+  # keychain, which only the ignored
+  # `keyring_round_trip_missing_and_corrupt_entry` touches. What they decide
+  # is mutated and tested with scripted answers: `write_replacing` (delete,
+  # retry once, whose failure), `decode_found` and `read_text` (a miss,
+  # corrupt data, a denial) and `accept_missing`. `store_text` exists for
+  # that ignored test alone, to plant an entry that is not JSON.
+  "src/adapters/keychain.rs:.*replace (store_json|store_text|load_json|remove|Entry<'_>::(password|set_password|delete)) ",
 ]

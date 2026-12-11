@@ -33,7 +33,7 @@ copied here: run `cargo xtask map` for the file list of each feature, or
 Dependencies point inward: `shell` -> `adapters` -> `ports` -> `domain`, and
 `workflows` sits beside `domain` (pure). `domain` and `workflows` must not
 import `adapters`, `shell`, `tokio`, `std::fs`, `std::env`,
-`std::process`, `reqwest`, the AWS SDK, `keyring`, `tracing` or the clock
+`std::process`, `reqwest`, the AWS SDK, `security_framework`, `tracing` or the clock
 (`Utc::now`). `ports` must not import `adapters` or `shell`, and `adapters`
 must not import `crate::shell`. All three dependency rules are tested.
 The offline OpenAPI loader in `adapters/openapi` owns local-file reads,
