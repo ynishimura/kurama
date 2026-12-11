@@ -1,0 +1,34 @@
+# `KURAMA_LOG_FORMAT=json` turns each log line into one JSON object that names
+# the module and the source line it was written at, so a line points at its
+# code without a search.
+id = "cli_log_json_format_prints_one_object_per_line"
+feature = "cli-entry"
+
+[combination]
+command = "status"
+"status.only" = "data"
+log_format = "json"
+
+[input]
+args = ["status", "--only", "data"]
+env = { RUST_LOG = "kurama=debug", KURAMA_LOG_FORMAT = "json" }
+config = """
+[data.lake]
+root_dir = "{repo}/tests/fixtures/data"
+[[data.lake.sources]]
+name = "ids"
+path = "ids.csv"
+"""
+
+[expect]
+exit_code = 0
+stderr_contains = [
+  "\"level\":\"DEBUG\",\"fields\":{\"message\":\"Starting kurama v",
+  "\"target\":\"kurama::shell::cli::bootstrap\",\"filename\":\"src/shell/cli/bootstrap.rs\",\"line_number\":",
+]
+stderr_excludes = ["DEBUG Starting kurama"]
+stdout = { line_containing = [["data", "lake", "not_checked"]] }
+sts_actions = []
+op_calls = 0
+api_calls = { count = 0 }
+no_files_written = true

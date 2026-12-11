@@ -6,8 +6,8 @@
 
 use anyhow::Result;
 use tracing::debug;
-use tracing_subscriber::{EnvFilter, fmt, prelude::*};
 
+use super::log_subscriber::{LogFilter, LogFormat, LogSubscriber};
 use crate::adapters::config::Config;
 
 pub async fn bootstrap() -> Result<Config> {
@@ -35,47 +35,40 @@ fn log_filter(config: &Config, rust_log: Option<&str>, tty: bool) -> String {
 
 fn init_tracing(config: &Config) {
     let rust_log = std::env::var("RUST_LOG").ok();
-    let filter = EnvFilter::new(log_filter(
+    let (filter, ignored) = LogFilter::parse(&log_filter(
         config,
         rust_log.as_deref(),
         crate::shell::tui::terminal::stdout_is_interactive(),
     ));
+    for directive in ignored {
+        crate::console::progress!(
+            "# ignoring the log directive `{directive}`: write it as target=level, the level one \
+             of off, error, warn, info, debug, trace"
+        );
+    }
 
     // Logs go to stderr (held while the TUI owns the terminal, see
     // `crate::console`) so stdout stays reserved for the export script / JSON.
     // `KURAMA_LOG_FORMAT=json` prints one JSON object per line with the
     // module path in `target`, so a log line points at the source module
     // without further searching.
-    let json_format = std::env::var("KURAMA_LOG_FORMAT").as_deref() == Ok("json");
-    let registry = tracing_subscriber::registry().with(filter);
-    if json_format {
-        registry
-            .with(
-                fmt::layer()
-                    .json()
-                    .with_writer(crate::console::LogWriter::new())
-                    .with_target(true)
-                    .with_file(true)
-                    .with_line_number(true),
-            )
-            .init();
+    let format = if std::env::var("KURAMA_LOG_FORMAT").as_deref() == Ok("json") {
+        LogFormat::Json
     } else {
         // Piped stderr, dumb terminals and a run declared non-interactive
         // must not receive ANSI sequences, including logs emitted before the
         // TUI's terminal check.
-        registry
-            .with(
-                fmt::layer()
-                    .with_writer(crate::console::LogWriter::new())
-                    .with_ansi(crate::shell::tui::terminal::rewrites_stderr_lines())
-                    .with_target(false)
-                    .with_thread_ids(false)
-                    .with_thread_names(false)
-                    .with_file(false)
-                    .with_line_number(false),
-            )
-            .init();
-    }
+        LogFormat::Plain {
+            ansi: crate::shell::tui::terminal::rewrites_stderr_lines(),
+        }
+    };
+    let writer = crate::console::LogWriter::new();
+    tracing::subscriber::set_global_default(LogSubscriber::new(
+        filter,
+        format,
+        move |line: &[u8]| writer.write(line),
+    ))
+    .expect("logging starts once per process");
 }
 
 #[cfg(test)]

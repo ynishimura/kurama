@@ -28,6 +28,19 @@ skips it.
 
 - TUI: the header badge that `c` turns on is called `auto-open` (it was
   `console`), like its key hint.
+- Logs: `RUST_LOG` reads comma-separated `target=level` directives
+  (`kurama=debug,hyper=trace`), a bare level for every target, or a bare
+  target for all of it, and nothing else: the span and field filters are
+  gone, a line no longer carries the spans of the dependency it was written
+  under, and what a dependency writes through the `log` crate is not shown. A
+  directive whose level is not one is named on stderr with how to write it
+  (`# ignoring the log directive ...`). The lines themselves, plain and
+  `KURAMA_LOG_FORMAT=json`, are unchanged but for control characters. In a
+  plain line every one but a tab, line breaks included, is spelled out
+  (`\x1b`, `\n`) in the message and in a logged value; only the ones that
+  start a terminal sequence were, and only in the message. In a JSON line DEL
+  and the C1 controls are spelled out as well. Text from a remote side can
+  neither drive the terminal nor start a line of its own.
 - `kurama data` embeds DuckDB 2.0.1 (was 1.5.6), with its matching httpfs
   extension for S3 reads. A column that is only an untyped `NULL`
   (`SELECT NULL AS x`) reports `data_type` `Null` (it was `Int32`); its
