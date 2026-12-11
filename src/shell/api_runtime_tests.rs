@@ -379,6 +379,41 @@ async fn a_second_401_is_returned_as_is() {
 }
 
 #[tokio::test]
+async fn an_unsafe_transport_stops_credentials_before_any_secret_read_or_request() {
+    let config = config_with_client_credentials();
+    let mut profile = api(&config);
+    let mut runtime = ApiRuntime::test(
+        config,
+        MockHttpClient::new(),
+        MockTokenStore::new(),
+        MockSecretResolver::new(),
+        MockAwsProfileCredentials::new(),
+        false,
+    );
+    for insecure in [false, true] {
+        runtime.accept_invalid_certs = insecure;
+        let url = if insecure {
+            "https://api.example.com"
+        } else {
+            "http://api.example.com"
+        };
+        for header in [None, Some("Authorization"), Some("x-api-key")] {
+            let mut request = HttpRequest::new("GET", url);
+            profile.auth = Some("svc".into());
+            if let Some(name) = header {
+                profile.auth = None;
+                request = request.with_header(name, "example");
+            }
+            let error = runtime.call(&profile, request).await.unwrap_err();
+            assert!(matches!(
+                error.downcast_ref(),
+                Some(ApiError::ArgumentInvalid(_))
+            ));
+        }
+    }
+}
+
+#[tokio::test]
 async fn an_api_without_auth_sends_no_authorization_header() {
     let mut http = MockHttpClient::new();
     http.expect_send()

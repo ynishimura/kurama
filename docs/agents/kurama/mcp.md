@@ -64,9 +64,9 @@ connection that has not sent its headers within 10 seconds is closed. A request 
 response, a notification or a response `202`. The token is read once at
 start: changing it takes a restart, and an empty value is
 `SECRET_INVALID`. stderr gets `listening on ADDRESS`, then
-one line per request with the method, the path and the status. A missing
-`listen` or `token`, a `listen` that is not loopback, a literal `token` or an
-unknown name in `tools` is `CONFIG_INVALID`; a port another process holds is
+one line per request with the method, the path and the status. HTTP requires
+`listen`, `token` and a nonempty `tools` list. Missing settings, a non-loopback
+address, a literal token or an unknown tool result in `CONFIG_INVALID`; a port another process holds is
 `MCP_LISTEN_FAILED` (exit 1).
 
 kurama does not tell callers apart: whoever holds the token acts with your

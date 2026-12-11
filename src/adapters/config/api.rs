@@ -39,7 +39,7 @@ use super::AuthToml;
 use crate::domain::functions::api_request::join_base_path;
 use crate::domain::functions::signing_target::SigningHint;
 use crate::domain::types::api_spec::{GraphQlEndpoint, SpecFormat};
-use crate::domain::types::oauth_client::check_http_url;
+use crate::domain::types::oauth_client::{check_credential_url, check_http_url};
 use crate::domain::types::{ApiHeaders, AuthKind};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -233,7 +233,6 @@ impl ApiToml {
         name: &str,
         sources: &BTreeMap<String, AuthToml>,
     ) -> Result<ApiProfile, String> {
-        check_http_url("base_url", &self.base_url)?;
         if let Some(agent) = &self.agent {
             agent.validate()?;
         }
@@ -250,6 +249,13 @@ impl ApiToml {
             (None, Some(_)) => None,
             (None, None) => sources.contains_key(name).then(|| name.to_string()),
         };
+        if auth.is_some() || self.aws_profile.is_some() {
+            check_credential_url("base_url", &self.base_url).map_err(|_| {
+                "base_url must be an https URL (http is allowed only for localhost or a loopback address)".to_string()
+            })?;
+        } else {
+            check_http_url("base_url", &self.base_url)?;
+        }
         // Its values go to the environment of a command; no request carries
         // them, so an API that named it would be sent without a credential.
         if let Some(source) = auth.as_deref().filter(|source| {
@@ -367,6 +373,36 @@ mod tests {
                 .unwrap_err()
                 .contains("base_url")
         );
+    }
+
+    #[test]
+    fn credentialed_apis_require_https_except_on_loopback() {
+        let sources = BTreeMap::from([("github".to_string(), auth(GITHUB))]);
+        for (name, setting) in [
+            ("gh", "auth = 'github'"),
+            ("github", ""),
+            ("gateway", "aws_profile = 'dev'"),
+        ] {
+            let api: ApiToml =
+                toml::from_str(&format!("base_url = 'http://example.com'\n{setting}")).unwrap();
+            assert!(
+                api.typed(name, &sources)
+                    .unwrap_err()
+                    .contains("base_url must be an https URL")
+            );
+            for url in [
+                "http://127.0.0.1:9",
+                "http://[::1]:9",
+                "http://localhost",
+                "https://example.com",
+            ] {
+                let api: ApiToml =
+                    toml::from_str(&format!("base_url = '{url}'\n{setting}")).unwrap();
+                assert!(api.typed(name, &sources).is_ok(), "{name} {url}");
+            }
+        }
+        let public: ApiToml = toml::from_str("base_url = 'http://example.com'").unwrap();
+        assert!(public.typed("public", &sources).is_ok());
     }
 
     #[test]

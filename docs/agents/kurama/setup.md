@@ -35,6 +35,9 @@ below).
    when a command resolves it. An `[api.<name>]` without `auth` uses the
    `[auth.<name>]` of the same name and sends no credential when there is
    none; `aws_profile` signs with SigV4 instead and excludes `auth`.
+   Use verified HTTPS for authenticated external APIs. Copy the discovery
+   `issuer` exactly, including any trailing slash. `exec` removes inherited
+   `OP_SERVICE_ACCOUNT_TOKEN` before applying the source's variables.
 
    ```toml
    [auth.<name>]
@@ -450,7 +453,7 @@ port, such as `127.0.0.1:8807` or `[::1]:8807`; a host name such as
 `localhost` is refused), `token` (an `op://`, `aws-secrets://` or
 `aws-ssm://` reference to 32 or more random bytes; a literal is refused)
 and `max_concurrent_calls` (default 2), and two keys stdio reads too:
-`tools` (the tool names offered; every tool when absent) and
+`tools` (required and nonempty for HTTP, all available tools by default over stdio) and
 `call_timeout` (seconds, default 600, the wait for a slot included; keep it
 below the client's own timeout, 30 seconds for ElevenLabs). Write the section
 into a configuration of its own, named by `KURAMA_CONFIG_PATH`, that holds

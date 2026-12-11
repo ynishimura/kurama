@@ -25,4 +25,10 @@ signs the request with SigV4 when the `[api.*]` names an `aws_profile`
 then the AWS profile's region; the role credentials come from the same
 AssumeRole executor as `env`). Ports: `HttpClient` (reqwest), `TokenStore`
 (keychain service `kurama-token`), `SecretResolver` (every reference form).
+Discovery verifies the exact configured issuer before accepting the
+endpoints and resolving secrets. API profiles with credentials require
+HTTPS outside loopback. `ApiRuntime::call` checks the final URL, TLS policy
+and known credential headers before resolving the credential for each call,
+including authenticated descriptions and subsequent pages.
+
 The files: `cargo xtask map api-client` and `cargo xtask map oauth`.

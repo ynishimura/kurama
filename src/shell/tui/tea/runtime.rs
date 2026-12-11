@@ -421,7 +421,6 @@ fn palette_items(config: &Config) -> Vec<PaletteItem> {
                     entry: Some(HistoryEntry {
                         operation: operation.id.clone(),
                         params: Vec::new(),
-                        body: None,
                         name: None,
                     }),
                 },

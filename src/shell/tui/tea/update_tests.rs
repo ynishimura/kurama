@@ -801,7 +801,6 @@ mod palette {
                 entry: Some(HistoryEntry {
                     operation: id.into(),
                     params: Vec::new(),
-                    body: None,
                     name: None,
                 }),
             },
@@ -862,7 +861,6 @@ mod palette {
                 entry: HistoryEntry {
                     operation: "pets/get".into(),
                     params: Vec::new(),
-                    body: None,
                     name: None,
                 },
             })

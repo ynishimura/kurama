@@ -13,6 +13,7 @@ args = ["mcp", "--listen"]
 config = """
 [mcp]
 listen = "127.0.0.1:0"
+tools = ["ready"]
 token = "op://Agent/kurama-mcp-token/credential"
 """
 

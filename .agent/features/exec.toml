@@ -15,7 +15,7 @@ scenarios = [
   "agent_policy_exec_on_an_iam_user_needs_confirm",
   "assume_role_iam_user_exec_runs_the_command_with_the_mapped_long_term_keys",
 ]
-notes = "Signals reach the command directly because kurama replaces itself; Ctrl-C handling is not scenario-tested (no TTY)"
+notes = "The parent OP_SERVICE_ACCOUNT_TOKEN is removed before applying the requested variables. Signals reach the command directly because kurama replaces itself; Ctrl-C handling is not scenario-tested (no TTY)"
 
 [exec.real]
 not_applicable = "the scenarios start the real child process kurama exec replaces itself with"

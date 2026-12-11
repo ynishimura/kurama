@@ -14,7 +14,7 @@ args = ["token", "svc2"]
 config = """
 [auth.svc2]
 grant_type = "client_credentials"
-issuer = "{server}/"
+issuer = "{server}"
 client_id = "svc2-client"
 """
 

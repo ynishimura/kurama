@@ -42,7 +42,10 @@ pub fn step(state: TokenState, event: TokenEvent) -> (TokenState, Vec<TokenEffec
                     format!("discovery answered HTTP {status}"),
                 );
             }
-            match parse_discovery(&body) {
+            let EndpointSource::Issuer(issuer) = &session.input.client.endpoints else {
+                return failed(TokenFailure::Config, "discovery needs an issuer".into());
+            };
+            match parse_discovery(&body, issuer) {
                 Ok(endpoints) => {
                     session.endpoints = Some(endpoints);
                     need_secret(session, plan)

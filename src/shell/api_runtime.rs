@@ -30,6 +30,8 @@ use crate::adapters::utils::path;
 use crate::console::progress;
 use crate::domain::functions::oauth::base64url;
 use crate::domain::functions::signing_target::{SigningTarget, resolve_signing_target};
+use crate::domain::types::http::is_secret_header;
+use crate::domain::types::oauth_client::check_credential_url;
 use crate::domain::types::{
     Credentials, OAuthClientConfig, OAuthToken, Profile, RequestAuth, Secret, SecretsSourceConfig,
     SourceCredential, TokenSourceConfig,
@@ -72,6 +74,7 @@ pub struct ApiRuntime {
     config: Arc<Config>,
     /// API requests: the only client `kurama api -k` applies to.
     http: Arc<dyn HttpClient>,
+    accept_invalid_certs: bool,
     /// Discovery and token endpoint requests: certificates are always
     /// verified, whatever `-k` says about the API.
     token_http: Arc<dyn HttpClient>,
@@ -107,6 +110,7 @@ impl ApiRuntime {
             aws,
             config,
             http: Arc::new(http),
+            accept_invalid_certs: options.accept_invalid_certs,
             token_http: Arc::new(token_http),
             token_store: create_token_store(),
             secrets: Arc::new(secrets),
@@ -133,6 +137,7 @@ impl ApiRuntime {
             config: Arc::new(config),
             token_http: Arc::clone(&http),
             http,
+            accept_invalid_certs: false,
             token_store: Arc::new(token_store),
             secrets: Arc::new(secrets),
             aws: Arc::new(aws),
@@ -345,6 +350,25 @@ impl ApiRuntime {
     /// process stored meanwhile is sent as is, so parallel calls that were
     /// rejected together refresh once.
     pub async fn call(&self, api: &ApiProfile, request: HttpRequest) -> Result<HttpResponse> {
+        // Check the final URL and user-supplied credential headers too. This
+        // covers the explorer, authenticated descriptions and every page.
+        if api.auth.is_some()
+            || api.aws_profile.is_some()
+            || request
+                .headers
+                .iter()
+                .any(|(name, _)| is_secret_header(name))
+        {
+            if self.accept_invalid_certs {
+                return Err(ApiError::ArgumentInvalid(
+                    "remove --insecure when sending credentials".into(),
+                )
+                .into());
+            }
+            check_credential_url("request URL", &request.url).map_err(|_| {
+                ApiError::ArgumentInvalid("credentials require HTTPS or a loopback URL".into())
+            })?;
+        }
         let client = match self.credential(api, &request).await? {
             ApiCredential::None => return self.send(request).await,
             ApiCredential::SigV4 { profile, target } => {

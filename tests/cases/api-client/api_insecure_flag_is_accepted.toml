@@ -1,36 +1,21 @@
-# -k changes nothing about the token request or the API request.
+# An anonymous API can still opt out of certificate verification.
 id = "api_insecure_flag_is_accepted"
 feature = "api-client"
 
 [combination]
 command = "api"
-source = "oauth"
-grant = "client_credentials"
-token = "none"
+source = "none"
 tls = "insecure"
 
 [input]
-args = ["api", "svc", "/user", "-k", "--jq", ".login"]
+args = ["api", "public", "/user", "-k", "--jq", ".login"]
 config = """
-[auth.svc]
-kind = "oauth"
-grant_type = "client_credentials"
-token_url = "{server}/oauth/token"
-client_id = "svc-client"
-client_secret = "op://Agent/Service/client_secret"
-scopes = ["read"]
-
-[api.svc]
-description = "Service API"
+[api.public]
 base_url = "{server}/api"
 """
 
-[fakes]
-op = "enabled"
-token_store = true
-
 [expect]
 exit_code = 0
-token_grants = ["client_credentials"]
-api_calls = { count = 1, authorization = "Bearer fake-granted-access-token" }
+token_grants = []
+api_calls = { count = 1 }
 stdout = { equals = "octocat\n" }

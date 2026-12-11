@@ -78,8 +78,5 @@ fn row_text(entry: &HistoryEntry) -> String {
     for (name, value) in &entry.params {
         text.push_str(&format!("  {name}={value}"));
     }
-    if entry.body.is_some() {
-        text.push_str("  +body");
-    }
     text
 }

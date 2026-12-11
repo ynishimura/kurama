@@ -16,7 +16,7 @@
 ┃                             ┏ History ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
 ┃                             ┃                                                          ┃                             ┃
 ┃                             ┃    [all pets] pets/list  limit=100                       ┃                             ┃
-┃                             ┃  ▸ pets/create  +body                                    ┃                             ┃
+┃                             ┃  ▸ pets/create                                           ┃                             ┃
 ┃                             ┃    pets/get  petId=p1  X-Trace=t1                        ┃                             ┃
 ┃                             ┃                                                          ┃                             ┃
 ┃                             ┃  Name  new pet▏                                          ┃                             ┃
