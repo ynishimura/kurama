@@ -33,6 +33,11 @@ skips it.
   (`SELECT NULL AS x`) reports `data_type` `Null` (it was `Int32`); its
   values are still `null`. Reading S3, DuckDB checks an object it has
   already read with a HEAD request instead of reading it again.
+- serde_json 1.0.157 (RUSTSEC-2026-0649: a `RawValue` read from a `Map`
+  skipped JSON validation; RUSTSEC-2026-0650: parsing a `Value` from crafted
+  input could overflow the stack; both only in builds with the `raw_value`
+  feature, which kurama does not build with. RUSTSEC-2026-0659: a `bool` map
+  key could produce an error message that is not UTF-8).
 
 ## 0.3.0 - 2026-12-02
 
