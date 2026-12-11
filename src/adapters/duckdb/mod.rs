@@ -392,3 +392,7 @@ fn load_s3(
 #[cfg(test)]
 #[path = "duckdb_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "engine_types_tests.rs"]
+mod engine_types_tests;

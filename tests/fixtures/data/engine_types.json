@@ -1,0 +1,2656 @@
+{
+  "SELECT \"bool\" FROM test_all_types()": {
+    "columns": [
+      [
+        "bool",
+        "Boolean"
+      ]
+    ],
+    "rows": [
+      [
+        false
+      ],
+      [
+        true
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"tinyint\" FROM test_all_types()": {
+    "columns": [
+      [
+        "tinyint",
+        "Int8"
+      ]
+    ],
+    "rows": [
+      [
+        "-128"
+      ],
+      [
+        "127"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"smallint\" FROM test_all_types()": {
+    "columns": [
+      [
+        "smallint",
+        "Int16"
+      ]
+    ],
+    "rows": [
+      [
+        "-32768"
+      ],
+      [
+        "32767"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"int\" FROM test_all_types()": {
+    "columns": [
+      [
+        "int",
+        "Int32"
+      ]
+    ],
+    "rows": [
+      [
+        "-2147483648"
+      ],
+      [
+        "2147483647"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"bigint\" FROM test_all_types()": {
+    "columns": [
+      [
+        "bigint",
+        "Int64"
+      ]
+    ],
+    "rows": [
+      [
+        "-9223372036854775808"
+      ],
+      [
+        "9223372036854775807"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"hugeint\" FROM test_all_types()": {
+    "columns": [
+      [
+        "hugeint",
+        "Decimal128(38, 0)"
+      ]
+    ],
+    "rows": [
+      [
+        "-170141183460469231731687303715884105728"
+      ],
+      [
+        "170141183460469231731687303715884105727"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"uhugeint\" FROM test_all_types()": {
+    "columns": [
+      [
+        "uhugeint",
+        "UHUGEINT"
+      ]
+    ],
+    "rows": [
+      [
+        "0"
+      ],
+      [
+        "340282366920938463463374607431768211455"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"utinyint\" FROM test_all_types()": {
+    "columns": [
+      [
+        "utinyint",
+        "UInt8"
+      ]
+    ],
+    "rows": [
+      [
+        "0"
+      ],
+      [
+        "255"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"usmallint\" FROM test_all_types()": {
+    "columns": [
+      [
+        "usmallint",
+        "UInt16"
+      ]
+    ],
+    "rows": [
+      [
+        "0"
+      ],
+      [
+        "65535"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"uint\" FROM test_all_types()": {
+    "columns": [
+      [
+        "uint",
+        "UInt32"
+      ]
+    ],
+    "rows": [
+      [
+        "0"
+      ],
+      [
+        "4294967295"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"ubigint\" FROM test_all_types()": {
+    "columns": [
+      [
+        "ubigint",
+        "UInt64"
+      ]
+    ],
+    "rows": [
+      [
+        "0"
+      ],
+      [
+        "18446744073709551615"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"bignum\" FROM test_all_types()": {
+    "columns": [
+      [
+        "bignum",
+        "Binary"
+      ]
+    ],
+    "rows": [
+      [
+        "f/9/AAAAAAAAB/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8="
+      ],
+      [
+        "gACA////////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"date\" FROM test_all_types()": {
+    "columns": [
+      [
+        "date",
+        "Date32"
+      ]
+    ],
+    "rows": [
+      [
+        "ERROR: Cast error: Failed to convert -2147483646 to temporal for Date32"
+      ],
+      [
+        "ERROR: Cast error: Failed to convert 2147483646 to temporal for Date32"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"time\" FROM test_all_types()": {
+    "columns": [
+      [
+        "time",
+        "Time64(µs)"
+      ]
+    ],
+    "rows": [
+      [
+        "00:00:00"
+      ],
+      [
+        "ERROR: Cast error: Failed to convert 86400000000 to temporal for Time64(µs)"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"timestamp\" FROM test_all_types()": {
+    "columns": [
+      [
+        "timestamp",
+        "Timestamp(µs)"
+      ]
+    ],
+    "rows": [
+      [
+        "ERROR: Cast error: Failed to convert -9223372022400000000 to datetime for Timestamp(µs)"
+      ],
+      [
+        "ERROR: Cast error: Failed to convert 9223372036854775806 to datetime for Timestamp(µs)"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"timestamp_s\" FROM test_all_types()": {
+    "columns": [
+      [
+        "timestamp_s",
+        "Timestamp(s)"
+      ]
+    ],
+    "rows": [
+      [
+        "ERROR: Cast error: Failed to convert -9223372022400 to datetime for Timestamp(s)"
+      ],
+      [
+        "ERROR: Cast error: Failed to convert 9223372036854 to datetime for Timestamp(s)"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"timestamp_ms\" FROM test_all_types()": {
+    "columns": [
+      [
+        "timestamp_ms",
+        "Timestamp(ms)"
+      ]
+    ],
+    "rows": [
+      [
+        "ERROR: Cast error: Failed to convert -9223372022400000 to datetime for Timestamp(ms)"
+      ],
+      [
+        "ERROR: Cast error: Failed to convert 9223372036854775 to datetime for Timestamp(ms)"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"timestamp_ns\" FROM test_all_types()": {
+    "columns": [
+      [
+        "timestamp_ns",
+        "Timestamp(ns)"
+      ]
+    ],
+    "rows": [
+      [
+        "1677-09-22T00:00:00"
+      ],
+      [
+        "2262-04-11T23:47:16.854775806"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"time_tz\" FROM test_all_types()": {
+    "columns": [
+      [
+        "time_tz",
+        "Time64(µs)"
+      ]
+    ],
+    "rows": [
+      [
+        "00:00:00"
+      ],
+      [
+        "ERROR: Cast error: Failed to convert 86400000000 to temporal for Time64(µs)"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"timestamp_tz\" FROM test_all_types()": {
+    "error": "Engine(\"cell conversion\")"
+  },
+  "SELECT \"timestamp_tz_ns\" FROM test_all_types()": {
+    "error": "Engine(\"cell conversion\")"
+  },
+  "SELECT \"float\" FROM test_all_types()": {
+    "columns": [
+      [
+        "float",
+        "Float32"
+      ]
+    ],
+    "rows": [
+      [
+        "-3.4028235e38"
+      ],
+      [
+        "3.4028235e38"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"double\" FROM test_all_types()": {
+    "columns": [
+      [
+        "double",
+        "Float64"
+      ]
+    ],
+    "rows": [
+      [
+        "-1.7976931348623157e308"
+      ],
+      [
+        "1.7976931348623157e308"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"dec_4_1\" FROM test_all_types()": {
+    "columns": [
+      [
+        "dec_4_1",
+        "Decimal128(4, 1)"
+      ]
+    ],
+    "rows": [
+      [
+        "-999.9"
+      ],
+      [
+        "999.9"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"dec_9_4\" FROM test_all_types()": {
+    "columns": [
+      [
+        "dec_9_4",
+        "Decimal128(9, 4)"
+      ]
+    ],
+    "rows": [
+      [
+        "-99999.9999"
+      ],
+      [
+        "99999.9999"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"dec_18_6\" FROM test_all_types()": {
+    "columns": [
+      [
+        "dec_18_6",
+        "Decimal128(18, 6)"
+      ]
+    ],
+    "rows": [
+      [
+        "-999999999999.999999"
+      ],
+      [
+        "999999999999.999999"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"dec38_10\" FROM test_all_types()": {
+    "columns": [
+      [
+        "dec38_10",
+        "Decimal128(38, 10)"
+      ]
+    ],
+    "rows": [
+      [
+        "-9999999999999999999999999999.9999999999"
+      ],
+      [
+        "9999999999999999999999999999.9999999999"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"uuid\" FROM test_all_types()": {
+    "columns": [
+      [
+        "uuid",
+        "Utf8"
+      ]
+    ],
+    "rows": [
+      [
+        "00000000-0000-0000-0000-000000000000"
+      ],
+      [
+        "ffffffff-ffff-ffff-ffff-ffffffffffff"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"interval\" FROM test_all_types()": {
+    "columns": [
+      [
+        "interval",
+        "Interval(MonthDayNano)"
+      ]
+    ],
+    "rows": [
+      [
+        "0 secs"
+      ],
+      [
+        "999 mons 999 days 16 mins 39.999999000 secs"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"varchar\" FROM test_all_types()": {
+    "columns": [
+      [
+        "varchar",
+        "Utf8"
+      ]
+    ],
+    "rows": [
+      [
+        "🦆🦆🦆🦆🦆🦆"
+      ],
+      [
+        "goo\u0000se"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"blob\" FROM test_all_types()": {
+    "columns": [
+      [
+        "blob",
+        "Binary"
+      ]
+    ],
+    "rows": [
+      [
+        "dGhpc2lzYWxvbmdibG9iAHdpdGhudWxsYnl0ZXM="
+      ],
+      [
+        "AAAAYQ=="
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"bit\" FROM test_all_types()": {
+    "columns": [
+      [
+        "bit",
+        "Binary"
+      ]
+    ],
+    "rows": [
+      [
+        "AZEuKtc="
+      ],
+      [
+        "A/U="
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"small_enum\" FROM test_all_types()": {
+    "columns": [
+      [
+        "small_enum",
+        "Dictionary(UInt8, Utf8)"
+      ]
+    ],
+    "rows": [
+      [
+        "DUCK_DUCK_ENUM"
+      ],
+      [
+        "GOOSE"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"medium_enum\" FROM test_all_types()": {
+    "columns": [
+      [
+        "medium_enum",
+        "Dictionary(UInt16, Utf8)"
+      ]
+    ],
+    "rows": [
+      [
+        "enum_0"
+      ],
+      [
+        "enum_299"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"large_enum\" FROM test_all_types()": {
+    "columns": [
+      [
+        "large_enum",
+        "Dictionary(UInt8, Utf8)"
+      ]
+    ],
+    "rows": [
+      [
+        "enum_0"
+      ],
+      [
+        "enum_69999"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"int_array\" FROM test_all_types()": {
+    "columns": [
+      [
+        "int_array",
+        "List(Int32, field: 'l')"
+      ]
+    ],
+    "rows": [
+      [
+        "[]"
+      ],
+      [
+        "[\"42\",\"999\",null,null,\"-42\"]"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"double_array\" FROM test_all_types()": {
+    "columns": [
+      [
+        "double_array",
+        "List(Float64, field: 'l')"
+      ]
+    ],
+    "rows": [
+      [
+        "[]"
+      ],
+      [
+        "[\"42.0\",\"NaN\",\"inf\",\"-inf\",null,\"-42.0\"]"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"date_array\" FROM test_all_types()": {
+    "columns": [
+      [
+        "date_array",
+        "List(Date32, field: 'l')"
+      ]
+    ],
+    "rows": [
+      [
+        "[]"
+      ],
+      [
+        "[\"1970-01-01\",\"ERROR: Cast error: Failed to convert 2147483647 to temporal for Date32\",\"ERROR: Cast error: Failed to convert -2147483647 to temporal for Date32\",null,\"2022-05-12\"]"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"timestamp_array\" FROM test_all_types()": {
+    "columns": [
+      [
+        "timestamp_array",
+        "List(Timestamp(µs), field: 'l')"
+      ]
+    ],
+    "rows": [
+      [
+        "[]"
+      ],
+      [
+        "[\"1970-01-01T00:00:00\",\"ERROR: Cast error: Failed to convert 9223372036854775807 to datetime for Timestamp(µs)\",\"ERROR: Cast error: Failed to convert -9223372036854775807 to datetime for Timestamp(µs)\",null,\"2022-05-12T16:23:45\"]"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"timestamptz_array\" FROM test_all_types()": {
+    "error": "Engine(\"cell conversion\")"
+  },
+  "SELECT \"varchar_array\" FROM test_all_types()": {
+    "columns": [
+      [
+        "varchar_array",
+        "List(Utf8, field: 'l')"
+      ]
+    ],
+    "rows": [
+      [
+        "[]"
+      ],
+      [
+        "[\"🦆🦆🦆🦆🦆🦆\",\"goose\",null,\"\"]"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"nested_int_array\" FROM test_all_types()": {
+    "columns": [
+      [
+        "nested_int_array",
+        "List(List(Int32, field: 'l'), field: 'l')"
+      ]
+    ],
+    "rows": [
+      [
+        "[]"
+      ],
+      [
+        "[[],[\"42\",\"999\",null,null,\"-42\"],null,[],[\"42\",\"999\",null,null,\"-42\"]]"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"struct\" FROM test_all_types()": {
+    "columns": [
+      [
+        "struct",
+        "Struct(\"a\": Int32, \"b\": Utf8)"
+      ]
+    ],
+    "rows": [
+      [
+        "{\"a\":null,\"b\":null}"
+      ],
+      [
+        "{\"a\":\"42\",\"b\":\"🦆🦆🦆🦆🦆🦆\"}"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"empty_struct\" FROM test_all_types()": {
+    "columns": [
+      [
+        "empty_struct",
+        "Struct()"
+      ]
+    ],
+    "rows": [
+      [
+        "{}"
+      ],
+      [
+        "{}"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"struct_of_arrays\" FROM test_all_types()": {
+    "columns": [
+      [
+        "struct_of_arrays",
+        "Struct(\"a\": List(Int32, field: 'l'), \"b\": List(Utf8, field: 'l'))"
+      ]
+    ],
+    "rows": [
+      [
+        "{\"a\":null,\"b\":null}"
+      ],
+      [
+        "{\"a\":[\"42\",\"999\",null,null,\"-42\"],\"b\":[\"🦆🦆🦆🦆🦆🦆\",\"goose\",null,\"\"]}"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"array_of_structs\" FROM test_all_types()": {
+    "columns": [
+      [
+        "array_of_structs",
+        "List(Struct(\"a\": Int32, \"b\": Utf8), field: 'l')"
+      ]
+    ],
+    "rows": [
+      [
+        "[]"
+      ],
+      [
+        "[{\"a\":null,\"b\":null},{\"a\":\"42\",\"b\":\"🦆🦆🦆🦆🦆🦆\"},null]"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"map\" FROM test_all_types()": {
+    "columns": [
+      [
+        "map",
+        "Map(\"entries\": non-null Struct(\"key\": non-null Utf8, \"value\": Utf8), unsorted)"
+      ]
+    ],
+    "rows": [
+      [
+        "[]"
+      ],
+      [
+        "[{\"key\":\"key1\",\"value\":\"🦆🦆🦆🦆🦆🦆\"},{\"key\":\"key2\",\"value\":\"goose\"}]"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"union\" FROM test_all_types()": {
+    "columns": [
+      [
+        "union",
+        "Union(Sparse, 0: (\"name\": Utf8), 1: (\"age\": Int16))"
+      ]
+    ],
+    "rows": [
+      [
+        "Frank"
+      ],
+      [
+        "5"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"fixed_int_array\" FROM test_all_types()": {
+    "columns": [
+      [
+        "fixed_int_array",
+        "FixedSizeList(3 x Int32, field: '')"
+      ]
+    ],
+    "rows": [
+      [
+        "[null,\"2\",\"3\"]"
+      ],
+      [
+        "[\"4\",\"5\",\"6\"]"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"fixed_varchar_array\" FROM test_all_types()": {
+    "columns": [
+      [
+        "fixed_varchar_array",
+        "FixedSizeList(3 x Utf8, field: '')"
+      ]
+    ],
+    "rows": [
+      [
+        "[\"a\",null,\"c\"]"
+      ],
+      [
+        "[\"d\",\"e\",\"f\"]"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"fixed_nested_int_array\" FROM test_all_types()": {
+    "columns": [
+      [
+        "fixed_nested_int_array",
+        "FixedSizeList(3 x FixedSizeList(3 x Int32, field: ''), field: '')"
+      ]
+    ],
+    "rows": [
+      [
+        "[[null,\"2\",\"3\"],null,[null,\"2\",\"3\"]]"
+      ],
+      [
+        "[[\"4\",\"5\",\"6\"],[null,\"2\",\"3\"],[\"4\",\"5\",\"6\"]]"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"fixed_nested_varchar_array\" FROM test_all_types()": {
+    "columns": [
+      [
+        "fixed_nested_varchar_array",
+        "FixedSizeList(3 x FixedSizeList(3 x Utf8, field: ''), field: '')"
+      ]
+    ],
+    "rows": [
+      [
+        "[[\"a\",null,\"c\"],null,[\"a\",null,\"c\"]]"
+      ],
+      [
+        "[[\"d\",\"e\",\"f\"],[\"a\",null,\"c\"],[\"d\",\"e\",\"f\"]]"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"fixed_struct_array\" FROM test_all_types()": {
+    "columns": [
+      [
+        "fixed_struct_array",
+        "FixedSizeList(3 x Struct(\"a\": Int32, \"b\": Utf8), field: '')"
+      ]
+    ],
+    "rows": [
+      [
+        "[{\"a\":null,\"b\":null},{\"a\":\"42\",\"b\":\"🦆🦆🦆🦆🦆🦆\"},{\"a\":null,\"b\":null}]"
+      ],
+      [
+        "[{\"a\":\"42\",\"b\":\"🦆🦆🦆🦆🦆🦆\"},{\"a\":null,\"b\":null},{\"a\":\"42\",\"b\":\"🦆🦆🦆🦆🦆🦆\"}]"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"struct_of_fixed_array\" FROM test_all_types()": {
+    "columns": [
+      [
+        "struct_of_fixed_array",
+        "Struct(\"a\": FixedSizeList(3 x Int32, field: ''), \"b\": FixedSizeList(3 x Utf8, field: ''))"
+      ]
+    ],
+    "rows": [
+      [
+        "{\"a\":[null,\"2\",\"3\"],\"b\":[\"a\",null,\"c\"]}"
+      ],
+      [
+        "{\"a\":[\"4\",\"5\",\"6\"],\"b\":[\"d\",\"e\",\"f\"]}"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"fixed_array_of_int_list\" FROM test_all_types()": {
+    "columns": [
+      [
+        "fixed_array_of_int_list",
+        "FixedSizeList(3 x List(Int32, field: 'l'), field: '')"
+      ]
+    ],
+    "rows": [
+      [
+        "[[],[\"42\",\"999\",null,null,\"-42\"],[]]"
+      ],
+      [
+        "[[\"42\",\"999\",null,null,\"-42\"],[],[\"42\",\"999\",null,null,\"-42\"]]"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"list_of_fixed_int_array\" FROM test_all_types()": {
+    "columns": [
+      [
+        "list_of_fixed_int_array",
+        "List(FixedSizeList(3 x Int32, field: ''), field: 'l')"
+      ]
+    ],
+    "rows": [
+      [
+        "[[null,\"2\",\"3\"],[\"4\",\"5\",\"6\"],[null,\"2\",\"3\"]]"
+      ],
+      [
+        "[[\"4\",\"5\",\"6\"],[null,\"2\",\"3\"],[\"4\",\"5\",\"6\"]]"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"time_ns\" FROM test_all_types()": {
+    "columns": [
+      [
+        "time_ns",
+        "Time64(ns)"
+      ]
+    ],
+    "rows": [
+      [
+        "00:00:00"
+      ],
+      [
+        "ERROR: Cast error: Failed to convert 86400000000000 to temporal for Time64(ns)"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"geometry\" FROM test_all_types()": {
+    "columns": [
+      [
+        "geometry",
+        "Binary"
+      ]
+    ],
+    "rows": [
+      [
+        "AQEAAAAAAAAAAAD4fwAAAAAAAPh/"
+      ],
+      [
+        "AQcAAAANAAAAAQEAAAAAAAAAAADwPwAAAAAAAABAAQEAAAAAAAAAAAD4fwAAAAAAAPh/AQIAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8BAgAAAAAAAAABAwAAAAEAAAAFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAwAAAAAAAAABBAAAAAIAAAABAQAAAAAAAAAAABRAAAAAAAAAGEABAQAAAAAAAAAAAPh/AAAAAAAA+H8BBQAAAAQAAAABAgAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwECAAAAAAAAAAECAAAAAgAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAIQAAAAAAAAAhAAQIAAAAAAAAAAQUAAAAAAAAAAQYAAAAEAAAAAQMAAAABAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMAAAAAAAAAAQMAAAABAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMAAAAAAAAAAQYAAAAAAAAAAQcAAAABAAAAAQEAAAAAAAAAAAAUQAAAAAAAABhAAQcAAAAAAAAA"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT \"tuple\" FROM test_all_types()": {
+    "columns": [
+      [
+        "tuple",
+        "Struct(\"element1\": Int32, \"element2\": Utf8)"
+      ]
+    ],
+    "rows": [
+      [
+        "{\"element1\":null,\"element2\":null}"
+      ],
+      [
+        "{\"element1\":\"42\",\"element2\":\"🦆🦆🦆🦆🦆🦆\"}"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT unnest([0.0, 1.0, -1.5, 0.1, 1e15, 1e16, 1e17, 1e20, 1e21, 1.5e-5, 1e-5, 1e-7, 123456789.125, 0.30000000000000004, 5e-324, 1.7976931348623157e308, 'nan'::DOUBLE, 'inf'::DOUBLE, '-inf'::DOUBLE, -0.0]) AS d": {
+    "columns": [
+      [
+        "d",
+        "Float64"
+      ]
+    ],
+    "rows": [
+      [
+        "0.0"
+      ],
+      [
+        "1.0"
+      ],
+      [
+        "-1.5"
+      ],
+      [
+        "0.1"
+      ],
+      [
+        "1000000000000000.0"
+      ],
+      [
+        "1e16"
+      ],
+      [
+        "1e17"
+      ],
+      [
+        "1e20"
+      ],
+      [
+        "1e21"
+      ],
+      [
+        "0.000015"
+      ],
+      [
+        "0.00001"
+      ],
+      [
+        "1e-7"
+      ],
+      [
+        "123456789.125"
+      ],
+      [
+        "0.30000000000000004"
+      ],
+      [
+        "5e-324"
+      ],
+      [
+        "1.7976931348623157e308"
+      ],
+      [
+        "NaN"
+      ],
+      [
+        "inf"
+      ],
+      [
+        "-inf"
+      ],
+      [
+        "0.0"
+      ]
+    ]
+  },
+  "SELECT unnest([0.0, 1.0, 0.1, 1e7, 1e8, 16777216.0, 1e13, 1e14, 1e15, 1e16, 1.5e-5, 1e-5, 1e-6, 1e-7, 3.4028235e38, 1e-45, 'nan', 'inf', '-inf']::FLOAT[]) AS f": {
+    "columns": [
+      [
+        "f",
+        "Float32"
+      ]
+    ],
+    "rows": [
+      [
+        "0.0"
+      ],
+      [
+        "1.0"
+      ],
+      [
+        "0.1"
+      ],
+      [
+        "10000000.0"
+      ],
+      [
+        "100000000.0"
+      ],
+      [
+        "16777216.0"
+      ],
+      [
+        "1e13"
+      ],
+      [
+        "1e14"
+      ],
+      [
+        "1e15"
+      ],
+      [
+        "1e16"
+      ],
+      [
+        "0.000015"
+      ],
+      [
+        "0.00001"
+      ],
+      [
+        "0.000001"
+      ],
+      [
+        "1e-7"
+      ],
+      [
+        "3.4028235e38"
+      ],
+      [
+        "1e-45"
+      ],
+      [
+        "NaN"
+      ],
+      [
+        "inf"
+      ],
+      [
+        "-inf"
+      ]
+    ]
+  },
+  "SELECT (-1.5)::DECIMAL(4,1) AS a, 0.05::DECIMAL(9,4) AS b, (-0.000001)::DECIMAL(18,6) AS c, 1234567890123456789012345678.0123456789::DECIMAL(38,10) AS d, 0::DECIMAL(5,0) AS e, (-7)::DECIMAL(3,0) AS f, 0.5::DECIMAL(1,1) AS g, (-0.5)::DECIMAL(1,1) AS h, 0::DECIMAL(4,2) AS i": {
+    "columns": [
+      [
+        "a",
+        "Decimal128(4, 1)"
+      ],
+      [
+        "b",
+        "Decimal128(9, 4)"
+      ],
+      [
+        "c",
+        "Decimal128(18, 6)"
+      ],
+      [
+        "d",
+        "Decimal128(38, 10)"
+      ],
+      [
+        "e",
+        "Decimal128(5, 0)"
+      ],
+      [
+        "f",
+        "Decimal128(3, 0)"
+      ],
+      [
+        "g",
+        "Decimal128(1, 1)"
+      ],
+      [
+        "h",
+        "Decimal128(1, 1)"
+      ],
+      [
+        "i",
+        "Decimal128(4, 2)"
+      ]
+    ],
+    "rows": [
+      [
+        "-1.5",
+        "0.0500",
+        "-0.000001",
+        "1234567890123456789012345678.0123456789",
+        "0",
+        "-7",
+        "0.5",
+        "-0.5",
+        "0.00"
+      ]
+    ]
+  },
+  "SELECT 1::TINYINT AS a, (-2)::SMALLINT AS b, 3::INTEGER AS c, (-4)::BIGINT AS d, 5::UTINYINT AS e, 6::USMALLINT AS f, 7::UINTEGER AS g, 8::UBIGINT AS h, (-9)::HUGEINT AS i, 10::UHUGEINT AS j, true AS k, false AS l": {
+    "columns": [
+      [
+        "a",
+        "Int8"
+      ],
+      [
+        "b",
+        "Int16"
+      ],
+      [
+        "c",
+        "Int32"
+      ],
+      [
+        "d",
+        "Int64"
+      ],
+      [
+        "e",
+        "UInt8"
+      ],
+      [
+        "f",
+        "UInt16"
+      ],
+      [
+        "g",
+        "UInt32"
+      ],
+      [
+        "h",
+        "UInt64"
+      ],
+      [
+        "i",
+        "Decimal128(38, 0)"
+      ],
+      [
+        "j",
+        "UHUGEINT"
+      ],
+      [
+        "k",
+        "Boolean"
+      ],
+      [
+        "l",
+        "Boolean"
+      ]
+    ],
+    "rows": [
+      [
+        "1",
+        "-2",
+        "3",
+        "-4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "-9",
+        "10",
+        true,
+        false
+      ]
+    ]
+  },
+  "SELECT DATE '1969-12-31' AS a, DATE '2024-02-29' AS b, TIMESTAMP '2024-02-29 12:34:56.123456' AS c, TIMESTAMP '1969-12-31 23:59:59.999999' AS d, TIMESTAMP '2024-01-01 00:00:00' AS e, TIMESTAMP '2024-01-01 00:00:00.5' AS f, TIMESTAMP_S '2024-01-01 00:00:01' AS g, TIMESTAMP_MS '2024-01-01 00:00:00.120' AS h, TIMESTAMP_NS '2024-01-01 00:00:00.123456789' AS i, TIME '00:00:00' AS j, TIME '12:34:56.5' AS k, TIME '23:59:59.999999' AS l": {
+    "columns": [
+      [
+        "a",
+        "Date32"
+      ],
+      [
+        "b",
+        "Date32"
+      ],
+      [
+        "c",
+        "Timestamp(µs)"
+      ],
+      [
+        "d",
+        "Timestamp(µs)"
+      ],
+      [
+        "e",
+        "Timestamp(µs)"
+      ],
+      [
+        "f",
+        "Timestamp(µs)"
+      ],
+      [
+        "g",
+        "Timestamp(s)"
+      ],
+      [
+        "h",
+        "Timestamp(ms)"
+      ],
+      [
+        "i",
+        "Timestamp(ns)"
+      ],
+      [
+        "j",
+        "Time64(µs)"
+      ],
+      [
+        "k",
+        "Time64(µs)"
+      ],
+      [
+        "l",
+        "Time64(µs)"
+      ]
+    ],
+    "rows": [
+      [
+        "1969-12-31",
+        "2024-02-29",
+        "2024-02-29T12:34:56.123456",
+        "1969-12-31T23:59:59.999999",
+        "2024-01-01T00:00:00",
+        "2024-01-01T00:00:00.500",
+        "2024-01-01T00:00:01",
+        "2024-01-01T00:00:00.120",
+        "2024-01-01T00:00:00.123456789",
+        "00:00:00",
+        "12:34:56.500",
+        "23:59:59.999999"
+      ]
+    ]
+  },
+  "SELECT TIMESTAMPTZ '2024-02-29 12:34:56.123456+00' AS a": {
+    "error": "Engine(\"cell conversion\")"
+  },
+  "SELECT TIMESTAMPTZ '2024-02-29 12:34:56.123456+00' AS a, [TIMESTAMPTZ '2024-07-01 00:00:00+09'] AS b, {'t': TIMESTAMPTZ '2024-07-01 00:00:00+09'} AS c WHERE false": {
+    "columns": [
+      [
+        "a",
+        "Timestamp(µs, \"UTC\")"
+      ],
+      [
+        "b",
+        "List(Timestamp(µs, \"UTC\"), field: 'l')"
+      ],
+      [
+        "c",
+        "Struct(\"t\": Timestamp(µs, \"UTC\"))"
+      ]
+    ],
+    "rows": []
+  },
+  "SELECT NULL::TIMESTAMPTZ AS a, [NULL::TIMESTAMPTZ] AS b, 1 AS c": {
+    "columns": [
+      [
+        "a",
+        "Timestamp(µs, \"UTC\")"
+      ],
+      [
+        "b",
+        "List(Timestamp(µs, \"UTC\"), field: 'l')"
+      ],
+      [
+        "c",
+        "Int32"
+      ]
+    ],
+    "rows": [
+      [
+        null,
+        "[null]",
+        "1"
+      ]
+    ]
+  },
+  "SELECT [TIMESTAMPTZ '2024-07-01 00:00:00+09'] AS a": {
+    "error": "Engine(\"cell conversion\")"
+  },
+  "SELECT 1 AS a, {'t': TIMESTAMPTZ '2024-07-01 00:00:00+09'} AS b": {
+    "error": "Engine(\"cell conversion\")"
+  },
+  "SELECT TIMETZ '12:34:56+09' AS a, TIMETZ '01:02:03.5-03:30' AS b, [TIMETZ '23:59:59.999999+00'] AS c": {
+    "columns": [
+      [
+        "a",
+        "Time64(µs)"
+      ],
+      [
+        "b",
+        "Time64(µs)"
+      ],
+      [
+        "c",
+        "List(Time64(µs), field: 'l')"
+      ]
+    ],
+    "rows": [
+      [
+        "12:34:56",
+        "01:02:03.500",
+        "[\"23:59:59.999999\"]"
+      ]
+    ]
+  },
+  "SELECT [b] AS a, {'b': b} AS b FROM (SELECT bignum FROM test_all_types()) t(b)": {
+    "columns": [
+      [
+        "a",
+        "List(Binary, field: 'l', metadata: {\"ARROW:extension:metadata\": \"{\\\"type_name\\\":\\\"bignum\\\",\\\"vendor_name\\\":\\\"DuckDB\\\"}\", \"ARROW:extension:name\": \"arrow.opaque\"})"
+      ],
+      [
+        "b",
+        "Struct(\"b\": Binary, metadata: {\"ARROW:extension:metadata\": \"{\\\"type_name\\\":\\\"bignum\\\",\\\"vendor_name\\\":\\\"DuckDB\\\"}\", \"ARROW:extension:name\": \"arrow.opaque\"})"
+      ]
+    ],
+    "rows": [
+      [
+        "[\"f/9/AAAAAAAAB/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8=\"]",
+        "{\"b\":\"f/9/AAAAAAAAB/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8=\"}"
+      ],
+      [
+        "[\"gACA////////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"]",
+        "{\"b\":\"gACA////////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"}"
+      ],
+      [
+        "[null]",
+        "{\"b\":null}"
+      ]
+    ]
+  },
+  "SELECT [g] AS a, {'g': g} AS b FROM (SELECT geometry FROM test_all_types()) t(g)": {
+    "columns": [
+      [
+        "a",
+        "List(Binary, field: 'l', metadata: {\"ARROW:extension:metadata\": \"{}\", \"ARROW:extension:name\": \"geoarrow.wkb\"})"
+      ],
+      [
+        "b",
+        "Struct(\"g\": Binary, metadata: {\"ARROW:extension:metadata\": \"{}\", \"ARROW:extension:name\": \"geoarrow.wkb\"})"
+      ]
+    ],
+    "rows": [
+      [
+        "[\"AQEAAAAAAAAAAAD4fwAAAAAAAPh/\"]",
+        "{\"g\":\"AQEAAAAAAAAAAAD4fwAAAAAAAPh/\"}"
+      ],
+      [
+        "[\"AQcAAAANAAAAAQEAAAAAAAAAAADwPwAAAAAAAABAAQEAAAAAAAAAAAD4fwAAAAAAAPh/AQIAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8BAgAAAAAAAAABAwAAAAEAAAAFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAwAAAAAAAAABBAAAAAIAAAABAQAAAAAAAAAAABRAAAAAAAAAGEABAQAAAAAAAAAAAPh/AAAAAAAA+H8BBQAAAAQAAAABAgAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwECAAAAAAAAAAECAAAAAgAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAIQAAAAAAAAAhAAQIAAAAAAAAAAQUAAAAAAAAAAQYAAAAEAAAAAQMAAAABAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMAAAAAAAAAAQMAAAABAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMAAAAAAAAAAQYAAAAAAAAAAQcAAAABAAAAAQEAAAAAAAAAAAAUQAAAAAAAABhAAQcAAAAAAAAA\"]",
+        "{\"g\":\"AQcAAAANAAAAAQEAAAAAAAAAAADwPwAAAAAAAABAAQEAAAAAAAAAAAD4fwAAAAAAAPh/AQIAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8BAgAAAAAAAAABAwAAAAEAAAAFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAwAAAAAAAAABBAAAAAIAAAABAQAAAAAAAAAAABRAAAAAAAAAGEABAQAAAAAAAAAAAPh/AAAAAAAA+H8BBQAAAAQAAAABAgAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwECAAAAAAAAAAECAAAAAgAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAIQAAAAAAAAAhAAQIAAAAAAAAAAQUAAAAAAAAAAQYAAAAEAAAAAQMAAAABAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMAAAAAAAAAAQMAAAABAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMAAAAAAAAAAQYAAAAAAAAAAQcAAAABAAAAAQEAAAAAAAAAAAAUQAAAAAAAABhAAQcAAAAAAAAA\"}"
+      ],
+      [
+        "[null]",
+        "{\"g\":null}"
+      ]
+    ]
+  },
+  "SELECT [1::UHUGEINT] AS a, MAP {1::UHUGEINT: 2::UHUGEINT} AS b, union_value(u := 3::UHUGEINT) AS c, array_value(4::UHUGEINT, NULL) AS d, {'u': NULL::UHUGEINT} AS e, [[5::UHUGEINT]] AS f": {
+    "columns": [
+      [
+        "a",
+        "List(Decimal128(38, 0), field: 'l', metadata: {\"kurama.duckdb.uhugeint\": \"true\"})"
+      ],
+      [
+        "b",
+        "Map(\"entries\": non-null Struct(\"key\": non-null Decimal128(38, 0), metadata: {\"kurama.duckdb.uhugeint\": \"true\"}, \"value\": Decimal128(38, 0), metadata: {\"kurama.duckdb.uhugeint\": \"true\"}), unsorted)"
+      ],
+      [
+        "c",
+        "Union(Sparse, 0: (\"u\": Decimal128(38, 0), metadata: {\"kurama.duckdb.uhugeint\": \"true\"}))"
+      ],
+      [
+        "d",
+        "FixedSizeList(2 x Decimal128(38, 0), field: '', metadata: {\"kurama.duckdb.uhugeint\": \"true\"})"
+      ],
+      [
+        "e",
+        "Struct(\"u\": Decimal128(38, 0), metadata: {\"kurama.duckdb.uhugeint\": \"true\"})"
+      ],
+      [
+        "f",
+        "List(List(Decimal128(38, 0), field: 'l', metadata: {\"kurama.duckdb.uhugeint\": \"true\"}), field: 'l')"
+      ]
+    ],
+    "rows": [
+      [
+        "[\"1\"]",
+        "[{\"key\":\"1\",\"value\":\"2\"}]",
+        "3",
+        "[\"4\",null]",
+        "{\"u\":null}",
+        "[[\"5\"]]"
+      ]
+    ]
+  },
+  "SELECT MAP {'k': b} AS a, union_value(b := b) AS b, array_value(b) AS c FROM (SELECT 7::BIGNUM AS b)": {
+    "columns": [
+      [
+        "a",
+        "Map(\"entries\": non-null Struct(\"key\": non-null Utf8, \"value\": Binary, metadata: {\"ARROW:extension:metadata\": \"{\\\"type_name\\\":\\\"bignum\\\",\\\"vendor_name\\\":\\\"DuckDB\\\"}\", \"ARROW:extension:name\": \"arrow.opaque\"}), unsorted)"
+      ],
+      [
+        "b",
+        "Union(Sparse, 0: (\"b\": Binary, metadata: {\"ARROW:extension:metadata\": \"{\\\"type_name\\\":\\\"bignum\\\",\\\"vendor_name\\\":\\\"DuckDB\\\"}\", \"ARROW:extension:name\": \"arrow.opaque\"}))"
+      ],
+      [
+        "c",
+        "FixedSizeList(1 x Binary, field: '', metadata: {\"ARROW:extension:metadata\": \"{\\\"type_name\\\":\\\"bignum\\\",\\\"vendor_name\\\":\\\"DuckDB\\\"}\", \"ARROW:extension:name\": \"arrow.opaque\"})"
+      ]
+    ],
+    "rows": [
+      [
+        "[{\"key\":\"k\",\"value\":\"gAABBw==\"}]",
+        "gAABBw==",
+        "[\"gAABBw==\"]"
+      ]
+    ]
+  },
+  "SELECT [e] AS a, MAP {e: e} AS b FROM (SELECT medium_enum AS e FROM test_all_types() WHERE medium_enum IS NOT NULL)": {
+    "columns": [
+      [
+        "a",
+        "List(Dictionary(UInt16, Utf8), field: 'l')"
+      ],
+      [
+        "b",
+        "Map(\"entries\": non-null Struct(\"key\": non-null Dictionary(UInt16, Utf8), \"value\": Dictionary(UInt16, Utf8)), unsorted)"
+      ]
+    ],
+    "rows": [
+      [
+        "[\"enum_0\"]",
+        "[{\"key\":\"enum_0\",\"value\":\"enum_0\"}]"
+      ],
+      [
+        "[\"enum_299\"]",
+        "[{\"key\":\"enum_299\",\"value\":\"enum_299\"}]"
+      ]
+    ]
+  },
+  "SELECT 'v69999'::big AS a, ['v0'::big, NULL] AS b, {'e': 'v65536'::big} AS c": {
+    "columns": [
+      [
+        "a",
+        "Dictionary(UInt32, Utf8)"
+      ],
+      [
+        "b",
+        "List(Dictionary(UInt32, Utf8), field: 'l')"
+      ],
+      [
+        "c",
+        "Struct(\"e\": Dictionary(UInt32, Utf8))"
+      ]
+    ],
+    "rows": [
+      [
+        "v69999",
+        "[\"v0\",null]",
+        "{\"e\":\"v65536\"}"
+      ]
+    ]
+  },
+  "SELECT NULL::TIMESTAMPTZ_NS AS a, [NULL::TIMESTAMPTZ_NS] AS b, {'t': NULL::TIMESTAMPTZ_NS} AS c": {
+    "columns": [
+      [
+        "a",
+        "Timestamp(ns, \"UTC\")"
+      ],
+      [
+        "b",
+        "List(Timestamp(ns, \"UTC\"), field: 'l')"
+      ],
+      [
+        "c",
+        "Struct(\"t\": Timestamp(ns, \"UTC\"))"
+      ]
+    ],
+    "rows": [
+      [
+        null,
+        "[null]",
+        "{\"t\":null}"
+      ]
+    ]
+  },
+  "SELECT '12:34:56.123456789'::TIME_NS AS a, '00:00:00.000000001'::TIME_NS AS b, ['23:59:59.999999999'::TIME_NS] AS c": {
+    "columns": [
+      [
+        "a",
+        "Time64(ns)"
+      ],
+      [
+        "b",
+        "Time64(ns)"
+      ],
+      [
+        "c",
+        "List(Time64(ns), field: 'l')"
+      ]
+    ],
+    "rows": [
+      [
+        "12:34:56.123456789",
+        "00:00:00.000000001",
+        "[\"23:59:59.999999999\"]"
+      ]
+    ]
+  },
+  "SELECT 'infinity'::TIMESTAMP::TIMESTAMP_NS AS a, '-infinity'::TIMESTAMP::TIMESTAMP_NS AS b, '-infinity'::TIMESTAMP::TIMESTAMP_S AS c, 'infinity'::TIMESTAMP::TIMESTAMP_MS AS d": {
+    "columns": [
+      [
+        "a",
+        "Timestamp(ns)"
+      ],
+      [
+        "b",
+        "Timestamp(ns)"
+      ],
+      [
+        "c",
+        "Timestamp(s)"
+      ],
+      [
+        "d",
+        "Timestamp(ms)"
+      ]
+    ],
+    "rows": [
+      [
+        "2262-04-11T23:47:16.854775807",
+        "1677-09-21T00:12:43.145224193",
+        "ERROR: Cast error: Failed to convert -9223372036854775807 to datetime for Timestamp(s)",
+        "ERROR: Cast error: Failed to convert 9223372036854775807 to datetime for Timestamp(ms)"
+      ]
+    ]
+  },
+  "SELECT DATE '2000-02-29' AS a, DATE '2000-03-01' AS b, DATE '1900-02-28' AS c, DATE '1900-03-01' AS d, DATE '2100-03-01' AS e, DATE '1970-03-01' AS f, TIMESTAMP '1900-03-01 00:00:00' AS g": {
+    "columns": [
+      [
+        "a",
+        "Date32"
+      ],
+      [
+        "b",
+        "Date32"
+      ],
+      [
+        "c",
+        "Date32"
+      ],
+      [
+        "d",
+        "Date32"
+      ],
+      [
+        "e",
+        "Date32"
+      ],
+      [
+        "f",
+        "Date32"
+      ],
+      [
+        "g",
+        "Timestamp(µs)"
+      ]
+    ],
+    "rows": [
+      [
+        "2000-02-29",
+        "2000-03-01",
+        "1900-02-28",
+        "1900-03-01",
+        "2100-03-01",
+        "1970-03-01",
+        "1900-03-01T00:00:00"
+      ]
+    ]
+  },
+  "SELECT 1::VARIANT AS a": {
+    "error": "Engine(\"result schema\")"
+  },
+  "SELECT {'a': [1, 2], 'b': 'x'}::VARIANT AS a, [1::VARIANT] AS b, NULL::VARIANT AS c": {
+    "error": "Engine(\"result schema\")"
+  },
+  "SELECT 1::VARIANT AS a WHERE false": {
+    "error": "Engine(\"result schema\")"
+  },
+  "SELECT 'POINT(1 2)'::GEOMETRY AS a, ['LINESTRING(0 0, 1 1)'::GEOMETRY] AS b, NULL::GEOMETRY AS c": {
+    "columns": [
+      [
+        "a",
+        "Binary"
+      ],
+      [
+        "b",
+        "List(Binary, field: 'l', metadata: {\"ARROW:extension:metadata\": \"{}\", \"ARROW:extension:name\": \"geoarrow.wkb\"})"
+      ],
+      [
+        "c",
+        "Binary"
+      ]
+    ],
+    "rows": [
+      [
+        "AQEAAAAAAAAAAADwPwAAAAAAAABA",
+        "[\"AQIAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8=\"]",
+        null
+      ]
+    ]
+  },
+  "SELECT 12345678901234567890123456789012345678901234567890::BIGNUM AS a, (-1)::BIGNUM AS b, 0::BIGNUM AS c": {
+    "columns": [
+      [
+        "a",
+        "Binary"
+      ],
+      [
+        "b",
+        "Binary"
+      ],
+      [
+        "c",
+        "Binary"
+      ]
+    ],
+    "rows": [
+      [
+        "gAAVCHJ/Y2mq+DyhUCZ0evjH8ZbOPwrS",
+        "f//+/g==",
+        "gAABAA=="
+      ]
+    ]
+  },
+  "SELECT [[{'a': [MAP {'k': [1::UTINYINT]}]}]] AS a, [NULL::INTEGER[]] AS b, {'a': {'b': {'c': NULL::VARCHAR}}} AS c": {
+    "columns": [
+      [
+        "a",
+        "List(List(Struct(\"a\": List(Map(\"entries\": non-null Struct(\"key\": non-null Utf8, \"value\": List(UInt8, field: 'l')), unsorted), field: 'l')), field: 'l'), field: 'l')"
+      ],
+      [
+        "b",
+        "List(List(Int32, field: 'l'), field: 'l')"
+      ],
+      [
+        "c",
+        "Struct(\"a\": Struct(\"b\": Struct(\"c\": Utf8)))"
+      ]
+    ],
+    "rows": [
+      [
+        "[[{\"a\":[[{\"key\":\"k\",\"value\":[\"1\"]}]]}]]",
+        "[null]",
+        "{\"a\":{\"b\":{\"c\":null}}}"
+      ]
+    ]
+  },
+  "SELECT DATE 'infinity' AS a, DATE '-infinity' AS b, TIMESTAMP 'infinity' AS c, TIMESTAMP '-infinity' AS d, DATE '0001-01-01' AS e, DATE '9999-12-31' AS f, DATE '0044-03-15 (BC)' AS g, TIMESTAMP '0001-01-01 00:00:00' AS h, TIMESTAMP '9999-12-31 23:59:59.999999' AS i, DATE '-262143-01-01' AS j, DATE '262142-12-31' AS k, DATE '262143-01-01' AS l, DATE '-262144-01-01' AS m": {
+    "columns": [
+      [
+        "a",
+        "Date32"
+      ],
+      [
+        "b",
+        "Date32"
+      ],
+      [
+        "c",
+        "Timestamp(µs)"
+      ],
+      [
+        "d",
+        "Timestamp(µs)"
+      ],
+      [
+        "e",
+        "Date32"
+      ],
+      [
+        "f",
+        "Date32"
+      ],
+      [
+        "g",
+        "Date32"
+      ],
+      [
+        "h",
+        "Timestamp(µs)"
+      ],
+      [
+        "i",
+        "Timestamp(µs)"
+      ],
+      [
+        "j",
+        "Date32"
+      ],
+      [
+        "k",
+        "Date32"
+      ],
+      [
+        "l",
+        "Date32"
+      ],
+      [
+        "m",
+        "Date32"
+      ]
+    ],
+    "rows": [
+      [
+        "ERROR: Cast error: Failed to convert 2147483647 to temporal for Date32",
+        "ERROR: Cast error: Failed to convert -2147483647 to temporal for Date32",
+        "ERROR: Cast error: Failed to convert 9223372036854775807 to datetime for Timestamp(µs)",
+        "ERROR: Cast error: Failed to convert -9223372036854775807 to datetime for Timestamp(µs)",
+        "0001-01-01",
+        "9999-12-31",
+        "-0043-03-15",
+        "0001-01-01T00:00:00",
+        "9999-12-31T23:59:59.999999",
+        "-262143-01-01",
+        "+262142-12-31",
+        "ERROR: Cast error: Failed to convert 95026237 to temporal for Date32",
+        "ERROR: Cast error: Failed to convert -96465658 to temporal for Date32"
+      ]
+    ]
+  },
+  "SELECT INTERVAL 1 YEAR AS a, INTERVAL '1 year 2 months 3 days 04:05:06.789' AS b, INTERVAL (-1) DAY AS c, INTERVAL 90 MINUTE AS d, INTERVAL '0.000001 seconds' AS e, INTERVAL 0 SECOND AS f, INTERVAL '-1 month -1 day -1 second' AS g, INTERVAL '1 month -1 second' AS h, INTERVAL '-0.5 seconds' AS i, INTERVAL '25 hours' AS j, INTERVAL '14 months' AS k": {
+    "columns": [
+      [
+        "a",
+        "Interval(MonthDayNano)"
+      ],
+      [
+        "b",
+        "Interval(MonthDayNano)"
+      ],
+      [
+        "c",
+        "Interval(MonthDayNano)"
+      ],
+      [
+        "d",
+        "Interval(MonthDayNano)"
+      ],
+      [
+        "e",
+        "Interval(MonthDayNano)"
+      ],
+      [
+        "f",
+        "Interval(MonthDayNano)"
+      ],
+      [
+        "g",
+        "Interval(MonthDayNano)"
+      ],
+      [
+        "h",
+        "Interval(MonthDayNano)"
+      ],
+      [
+        "i",
+        "Interval(MonthDayNano)"
+      ],
+      [
+        "j",
+        "Interval(MonthDayNano)"
+      ],
+      [
+        "k",
+        "Interval(MonthDayNano)"
+      ]
+    ],
+    "rows": [
+      [
+        "12 mons",
+        "14 mons 3 days 4 hours 5 mins 6.789000000 secs",
+        "-1 days",
+        "1 hours 30 mins",
+        "0.000001000 secs",
+        "0 secs",
+        "-1 mons -1 days -1.000000000 secs",
+        "1 mons -1.000000000 secs",
+        "-0.500000000 secs",
+        "25 hours",
+        "14 mons"
+      ]
+    ]
+  },
+  "SELECT '' AS a, 'short' AS b, 'exactly12byt' AS c, 'thirteen bytes' AS d, '日本語 and \"quotes\"' || chr(10) AS e, repeat('x', 300) AS f": {
+    "columns": [
+      [
+        "a",
+        "Utf8"
+      ],
+      [
+        "b",
+        "Utf8"
+      ],
+      [
+        "c",
+        "Utf8"
+      ],
+      [
+        "d",
+        "Utf8"
+      ],
+      [
+        "e",
+        "Utf8"
+      ],
+      [
+        "f",
+        "Utf8"
+      ]
+    ],
+    "rows": [
+      [
+        "",
+        "short",
+        "exactly12byt",
+        "thirteen bytes",
+        "日本語 and \"quotes\"\n",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ]
+    ]
+  },
+  "SELECT '\\xAA\\x00\\xFF'::BLOB AS a, ''::BLOB AS b, repeat('b', 40)::BLOB AS c, '0101'::BIT AS d, bitstring('1', 20) AS e, '00000000-0000-0000-0000-000000000001'::UUID AS f, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::UUID AS g": {
+    "columns": [
+      [
+        "a",
+        "Binary"
+      ],
+      [
+        "b",
+        "Binary"
+      ],
+      [
+        "c",
+        "Binary"
+      ],
+      [
+        "d",
+        "Binary"
+      ],
+      [
+        "e",
+        "Binary"
+      ],
+      [
+        "f",
+        "Utf8"
+      ],
+      [
+        "g",
+        "Utf8"
+      ]
+    ],
+    "rows": [
+      [
+        "qgD/",
+        "",
+        "YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==",
+        "BPU=",
+        "BPAAAQ==",
+        "00000000-0000-0000-0000-000000000001",
+        "ffffffff-ffff-ffff-ffff-ffffffffffff"
+      ]
+    ]
+  },
+  "SELECT [1, NULL, 3] AS a, []::INTEGER[] AS b, NULL::INTEGER[] AS c, [[1], [2, 3], NULL, []] AS d, {'a': 1, 'b': 'x', 'c': NULL} AS e, NULL::STRUCT(a INTEGER) AS f, MAP {'k1': 1, 'k2': NULL} AS g, MAP {1: {'x': [1.5]}} AS h, [{'a': 1, 'u': 340282366920938463463374607431768211455::UHUGEINT}] AS i, array_value(1, 2, 3) AS j, array_value([1], [2, 3]) AS k, NULL::MAP(VARCHAR, INTEGER) AS l, MAP {}::MAP(VARCHAR, INTEGER) AS m": {
+    "columns": [
+      [
+        "a",
+        "List(Int32, field: 'l')"
+      ],
+      [
+        "b",
+        "List(Int32, field: 'l')"
+      ],
+      [
+        "c",
+        "List(Int32, field: 'l')"
+      ],
+      [
+        "d",
+        "List(List(Int32, field: 'l'), field: 'l')"
+      ],
+      [
+        "e",
+        "Struct(\"a\": Int32, \"b\": Utf8, \"c\": Null)"
+      ],
+      [
+        "f",
+        "Struct(\"a\": Int32)"
+      ],
+      [
+        "g",
+        "Map(\"entries\": non-null Struct(\"key\": non-null Utf8, \"value\": Int32), unsorted)"
+      ],
+      [
+        "h",
+        "Map(\"entries\": non-null Struct(\"key\": non-null Int32, \"value\": Struct(\"x\": List(Decimal128(2, 1), field: 'l'))), unsorted)"
+      ],
+      [
+        "i",
+        "List(Struct(\"a\": Int32, \"u\": Decimal128(38, 0), metadata: {\"kurama.duckdb.uhugeint\": \"true\"}), field: 'l')"
+      ],
+      [
+        "j",
+        "FixedSizeList(3 x Int32, field: '')"
+      ],
+      [
+        "k",
+        "FixedSizeList(2 x List(Int32, field: 'l'), field: '')"
+      ],
+      [
+        "l",
+        "Map(\"entries\": non-null Struct(\"key\": non-null Utf8, \"value\": Int32), unsorted)"
+      ],
+      [
+        "m",
+        "Map(\"entries\": non-null Struct(\"key\": non-null Utf8, \"value\": Int32), unsorted)"
+      ]
+    ],
+    "rows": [
+      [
+        "[\"1\",null,\"3\"]",
+        "[]",
+        null,
+        "[[\"1\"],[\"2\",\"3\"],null,[]]",
+        "{\"a\":\"1\",\"b\":\"x\",\"c\":null}",
+        null,
+        "[{\"key\":\"k1\",\"value\":\"1\"},{\"key\":\"k2\",\"value\":null}]",
+        "[{\"key\":\"1\",\"value\":{\"x\":[\"1.5\"]}}]",
+        "[{\"a\":\"1\",\"u\":\"340282366920938463463374607431768211455\"}]",
+        "[\"1\",\"2\",\"3\"]",
+        "[[\"1\"],[\"2\",\"3\"]]",
+        null,
+        "[]"
+      ]
+    ]
+  },
+  "SELECT {'d': DATE '2024-01-01', 'dec': 1.50::DECIMAL(5,2), 'f': 1.0::DOUBLE, 'b': true, 'blob': 'ab'::BLOB, 't': TIMESTAMP '2024-01-01 00:00:00', 'i': INTERVAL 1 DAY, 'h': (-1)::HUGEINT, 'r': 1.5::FLOAT} AS s": {
+    "columns": [
+      [
+        "s",
+        "Struct(\"d\": Date32, \"dec\": Decimal128(5, 2), \"f\": Float64, \"b\": Boolean, \"blob\": Binary, \"t\": Timestamp(µs), \"i\": Interval(MonthDayNano), \"h\": Decimal128(38, 0), \"r\": Float32)"
+      ]
+    ],
+    "rows": [
+      [
+        "{\"d\":\"2024-01-01\",\"dec\":\"1.50\",\"f\":\"1.0\",\"b\":true,\"blob\":\"YWI=\",\"t\":\"2024-01-01T00:00:00\",\"i\":\"1 days\",\"h\":\"-1\",\"r\":\"1.5\"}"
+      ]
+    ]
+  },
+  "SELECT ['00000000-0000-0000-0000-000000000001'::UUID] AS a, [1::HUGEINT] AS b, ['0101'::BIT] AS c, [INTERVAL 1 DAY] AS d, [TIME '01:02:03'] AS e, [1.5::DECIMAL(4,1)] AS f, ['a'::BLOB] AS g, [true, NULL] AS h, [1.5::FLOAT] AS i, [DATE '2024-01-01'] AS j, [TIMESTAMP '2024-01-01 00:00:00'] AS k, [1::UBIGINT] AS l, ['x', NULL] AS m, [TIMESTAMP_NS '2024-01-01 00:00:00'] AS n, [TIMESTAMP_S '2024-01-01 00:00:00'] AS o, [TIMESTAMP_MS '2024-01-01 00:00:00.5'] AS p, [(-1.5)::DOUBLE] AS q, [1::TINYINT] AS r, [1::USMALLINT] AS s, [1::UINTEGER] AS t, [1::SMALLINT] AS u, [1::BIGINT] AS v": {
+    "columns": [
+      [
+        "a",
+        "List(Utf8, field: 'l')"
+      ],
+      [
+        "b",
+        "List(Decimal128(38, 0), field: 'l')"
+      ],
+      [
+        "c",
+        "List(Binary, field: 'l')"
+      ],
+      [
+        "d",
+        "List(Interval(MonthDayNano), field: 'l')"
+      ],
+      [
+        "e",
+        "List(Time64(µs), field: 'l')"
+      ],
+      [
+        "f",
+        "List(Decimal128(4, 1), field: 'l')"
+      ],
+      [
+        "g",
+        "List(Binary, field: 'l')"
+      ],
+      [
+        "h",
+        "List(Boolean, field: 'l')"
+      ],
+      [
+        "i",
+        "List(Float32, field: 'l')"
+      ],
+      [
+        "j",
+        "List(Date32, field: 'l')"
+      ],
+      [
+        "k",
+        "List(Timestamp(µs), field: 'l')"
+      ],
+      [
+        "l",
+        "List(UInt64, field: 'l')"
+      ],
+      [
+        "m",
+        "List(Utf8, field: 'l')"
+      ],
+      [
+        "n",
+        "List(Timestamp(ns), field: 'l')"
+      ],
+      [
+        "o",
+        "List(Timestamp(s), field: 'l')"
+      ],
+      [
+        "p",
+        "List(Timestamp(ms), field: 'l')"
+      ],
+      [
+        "q",
+        "List(Float64, field: 'l')"
+      ],
+      [
+        "r",
+        "List(Int8, field: 'l')"
+      ],
+      [
+        "s",
+        "List(UInt16, field: 'l')"
+      ],
+      [
+        "t",
+        "List(UInt32, field: 'l')"
+      ],
+      [
+        "u",
+        "List(Int16, field: 'l')"
+      ],
+      [
+        "v",
+        "List(Int64, field: 'l')"
+      ]
+    ],
+    "rows": [
+      [
+        "[\"00000000-0000-0000-0000-000000000001\"]",
+        "[\"1\"]",
+        "[\"BPU=\"]",
+        "[\"1 days\"]",
+        "[\"01:02:03\"]",
+        "[\"1.5\"]",
+        "[\"YQ==\"]",
+        "[true,null]",
+        "[\"1.5\"]",
+        "[\"2024-01-01\"]",
+        "[\"2024-01-01T00:00:00\"]",
+        "[\"1\"]",
+        "[\"x\",null]",
+        "[\"2024-01-01T00:00:00\"]",
+        "[\"2024-01-01T00:00:00\"]",
+        "[\"2024-01-01T00:00:00.500\"]",
+        "[\"-1.5\"]",
+        "[\"1\"]",
+        "[\"1\"]",
+        "[\"1\"]",
+        "[\"1\"]",
+        "[\"1\"]"
+      ]
+    ]
+  },
+  "SELECT u FROM (VALUES (union_value(a := 1)::UNION(a INTEGER, b VARCHAR)), (union_value(b := 'x')::UNION(a INTEGER, b VARCHAR)), (NULL)) t(u)": {
+    "columns": [
+      [
+        "u",
+        "Union(Sparse, 0: (\"a\": Int32), 1: (\"b\": Utf8))"
+      ]
+    ],
+    "rows": [
+      [
+        "1"
+      ],
+      [
+        "x"
+      ],
+      [
+        null
+      ]
+    ]
+  },
+  "SELECT union_value(n := [1, 2]) AS a, union_value(s := {'x': 1.5}) AS b, [union_value(a := 1)] AS c": {
+    "columns": [
+      [
+        "a",
+        "Union(Sparse, 0: (\"n\": List(Int32, field: 'l')))"
+      ],
+      [
+        "b",
+        "Union(Sparse, 0: (\"s\": Struct(\"x\": Decimal128(2, 1))))"
+      ],
+      [
+        "c",
+        "List(Union(Sparse, 0: (\"a\": Int32)), field: 'l')"
+      ]
+    ],
+    "rows": [
+      [
+        "[\"1\",\"2\"]",
+        "{\"x\":\"1.5\"}",
+        "[\"1\"]"
+      ]
+    ]
+  },
+  "SELECT 'sad'::mood AS a, ['ok'::mood, NULL] AS b, {'m': 'ok'::mood} AS c, NULL::mood AS d": {
+    "columns": [
+      [
+        "a",
+        "Dictionary(UInt8, Utf8)"
+      ],
+      [
+        "b",
+        "List(Dictionary(UInt8, Utf8), field: 'l')"
+      ],
+      [
+        "c",
+        "Struct(\"m\": Dictionary(UInt8, Utf8))"
+      ],
+      [
+        "d",
+        "Dictionary(UInt8, Utf8)"
+      ]
+    ],
+    "rows": [
+      [
+        "sad",
+        "[\"ok\",null]",
+        "{\"m\":\"ok\"}",
+        null
+      ]
+    ]
+  },
+  "SELECT NULL AS a, [NULL, NULL] AS b, {'a': NULL} AS c": {
+    "columns": [
+      [
+        "a",
+        "Null"
+      ],
+      [
+        "b",
+        "List(Null, field: 'l')"
+      ],
+      [
+        "c",
+        "Struct(\"a\": Null)"
+      ]
+    ],
+    "rows": [
+      [
+        null,
+        "[null,null]",
+        "{\"a\":null}"
+      ]
+    ]
+  },
+  "SELECT 1::BIGINT AS a, 'x' AS b, [1] AS c WHERE false": {
+    "columns": [
+      [
+        "a",
+        "Int64"
+      ],
+      [
+        "b",
+        "Utf8"
+      ],
+      [
+        "c",
+        "List(Int32, field: 'l')"
+      ]
+    ],
+    "rows": []
+  },
+  "SELECT '{\"a\": 1}'::JSON AS a, ['1'::JSON] AS b, {'j': '[]'::JSON} AS c": {
+    "columns": [
+      [
+        "a",
+        "Utf8"
+      ],
+      [
+        "b",
+        "List(Utf8, field: 'l')"
+      ],
+      [
+        "c",
+        "Struct(\"j\": Utf8)"
+      ]
+    ],
+    "rows": [
+      [
+        "{\"a\": 1}",
+        "[\"1\"]",
+        "{\"j\":\"[]\"}"
+      ]
+    ]
+  },
+  "SELECT 42 AS a, 'constant' AS b, [1, 2] AS c, NULL::INTEGER AS d FROM range(3)": {
+    "columns": [
+      [
+        "a",
+        "Int32"
+      ],
+      [
+        "b",
+        "Utf8"
+      ],
+      [
+        "c",
+        "List(Int32, field: 'l')"
+      ],
+      [
+        "d",
+        "Int32"
+      ]
+    ],
+    "rows": [
+      [
+        "42",
+        "constant",
+        "[\"1\",\"2\"]",
+        null
+      ],
+      [
+        "42",
+        "constant",
+        "[\"1\",\"2\"]",
+        null
+      ],
+      [
+        "42",
+        "constant",
+        "[\"1\",\"2\"]",
+        null
+      ]
+    ]
+  },
+  "SELECT i, i::VARCHAR || ' is a long enough string' AS s FROM range(20) t(i) WHERE i % 3 = 0": {
+    "columns": [
+      [
+        "i",
+        "Int64"
+      ],
+      [
+        "s",
+        "Utf8"
+      ]
+    ],
+    "rows": [
+      [
+        "0",
+        "0 is a long enough string"
+      ],
+      [
+        "3",
+        "3 is a long enough string"
+      ],
+      [
+        "6",
+        "6 is a long enough string"
+      ],
+      [
+        "9",
+        "9 is a long enough string"
+      ],
+      [
+        "12",
+        "12 is a long enough string"
+      ],
+      [
+        "15",
+        "15 is a long enough string"
+      ],
+      [
+        "18",
+        "18 is a long enough string"
+      ]
+    ]
+  },
+  "SELECT l[2:3] AS a, l[5:] AS b, list_reverse(l) AS c FROM (SELECT [1, 2, 3, 4] AS l)": {
+    "columns": [
+      [
+        "a",
+        "List(Int32, field: 'l')"
+      ],
+      [
+        "b",
+        "List(Int32, field: 'l')"
+      ],
+      [
+        "c",
+        "List(Int32, field: 'l')"
+      ]
+    ],
+    "rows": [
+      [
+        "[\"2\",\"3\"]",
+        "[]",
+        "[\"4\",\"3\",\"2\",\"1\"]"
+      ]
+    ]
+  },
+  "SELECT a.s, b.i FROM (VALUES ('x'), ('y'), (NULL)) a(s), range(2) b(i) ORDER BY ALL": {
+    "columns": [
+      [
+        "s",
+        "Utf8"
+      ],
+      [
+        "i",
+        "Int64"
+      ]
+    ],
+    "rows": [
+      [
+        "x",
+        "0"
+      ],
+      [
+        "x",
+        "1"
+      ],
+      [
+        "y",
+        "0"
+      ],
+      [
+        "y",
+        "1"
+      ],
+      [
+        null,
+        "0"
+      ],
+      [
+        null,
+        "1"
+      ]
+    ]
+  },
+  "SELECT unnest([[1, 2], [3], [], NULL]) AS l, unnest([{'a': 1}, {'a': NULL}, NULL, {'a': 4}]) AS s": {
+    "columns": [
+      [
+        "l",
+        "List(Int32, field: 'l')"
+      ],
+      [
+        "s",
+        "Struct(\"a\": Int32)"
+      ]
+    ],
+    "rows": [
+      [
+        "[\"1\",\"2\"]",
+        "{\"a\":\"1\"}"
+      ],
+      [
+        "[\"3\"]",
+        "{\"a\":null}"
+      ],
+      [
+        "[]",
+        null
+      ],
+      [
+        null,
+        "{\"a\":\"4\"}"
+      ]
+    ]
+  },
+  "SELECT \"a b\", \"A\" FROM (SELECT 1 AS \"a b\", {'q \"x\"': 1, 'Y': [2]} AS \"A\")": {
+    "columns": [
+      [
+        "a b",
+        "Int32"
+      ],
+      [
+        "A",
+        "Struct(\"q \\\"x\\\"\": Int32, \"Y\": List(Int32, field: 'l'))"
+      ]
+    ],
+    "rows": [
+      [
+        "1",
+        "{\"q \\\"x\\\"\":\"1\",\"Y\":[\"2\"]}"
+      ]
+    ]
+  },
+  "SELECT i, CASE WHEN i % 7 = 0 THEN NULL ELSE i::VARCHAR || ' is the row number' END AS s, [i, NULL] AS l, {'i': i} AS t FROM range(4100) r(i)": {
+    "columns": [
+      [
+        "i",
+        "Int64"
+      ],
+      [
+        "s",
+        "Utf8"
+      ],
+      [
+        "l",
+        "List(Int64, field: 'l')"
+      ],
+      [
+        "t",
+        "Struct(\"i\": Int64)"
+      ]
+    ],
+    "row_count": 4100,
+    "rows_2046_to_2049": [
+      [
+        "2046",
+        "2046 is the row number",
+        "[\"2046\",null]",
+        "{\"i\":\"2046\"}"
+      ],
+      [
+        "2047",
+        "2047 is the row number",
+        "[\"2047\",null]",
+        "{\"i\":\"2047\"}"
+      ],
+      [
+        "2048",
+        "2048 is the row number",
+        "[\"2048\",null]",
+        "{\"i\":\"2048\"}"
+      ],
+      [
+        "2049",
+        "2049 is the row number",
+        "[\"2049\",null]",
+        "{\"i\":\"2049\"}"
+      ]
+    ],
+    "rows_4094_to_4099": [
+      [
+        "4094",
+        "4094 is the row number",
+        "[\"4094\",null]",
+        "{\"i\":\"4094\"}"
+      ],
+      [
+        "4095",
+        null,
+        "[\"4095\",null]",
+        "{\"i\":\"4095\"}"
+      ],
+      [
+        "4096",
+        "4096 is the row number",
+        "[\"4096\",null]",
+        "{\"i\":\"4096\"}"
+      ],
+      [
+        "4097",
+        "4097 is the row number",
+        "[\"4097\",null]",
+        "{\"i\":\"4097\"}"
+      ],
+      [
+        "4098",
+        "4098 is the row number",
+        "[\"4098\",null]",
+        "{\"i\":\"4098\"}"
+      ],
+      [
+        "4099",
+        "4099 is the row number",
+        "[\"4099\",null]",
+        "{\"i\":\"4099\"}"
+      ]
+    ]
+  }
+}
