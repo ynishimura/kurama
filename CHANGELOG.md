@@ -51,6 +51,11 @@ skips it.
   input could overflow the stack; both only in builds with the `raw_value`
   feature, which kurama does not build with. RUSTSEC-2026-0659: a `bool` map
   key could produce an error message that is not UTF-8).
+- rustix 1.1.6 (RUSTSEC-2026-0486: the extended-attribute functions could
+  mark unwritten bytes as initialized). The only crate here that calls them
+  is `xattr`, a build dependency of the DuckDB build; kurama's own binary
+  does not. serde 1.0.230 and pin-project-lite 0.2.19 replace releases that
+  were yanked.
 
 ## 0.3.0 - 2026-12-02
 
