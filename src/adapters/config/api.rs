@@ -233,6 +233,7 @@ impl ApiToml {
         name: &str,
         sources: &BTreeMap<String, AuthToml>,
     ) -> Result<ApiProfile, String> {
+        check_http_url("base_url", &self.base_url)?;
         if let Some(agent) = &self.agent {
             agent.validate()?;
         }
@@ -253,8 +254,6 @@ impl ApiToml {
             check_credential_url("base_url", &self.base_url).map_err(|_| {
                 "base_url must be an https URL (http is allowed only for localhost or a loopback address)".to_string()
             })?;
-        } else {
-            check_http_url("base_url", &self.base_url)?;
         }
         // Its values go to the environment of a command; no request carries
         // them, so an API that named it would be sent without a credential.
@@ -401,6 +400,13 @@ mod tests {
                 assert!(api.typed(name, &sources).is_ok(), "{name} {url}");
             }
         }
+        let invalid: ApiToml = toml::from_str("base_url = 'https://bad host'").unwrap();
+        assert!(
+            invalid
+                .typed("github", &sources)
+                .unwrap_err()
+                .contains("base_url is not a URL")
+        );
         let public: ApiToml = toml::from_str("base_url = 'http://example.com'").unwrap();
         assert!(public.typed("public", &sources).is_ok());
     }
