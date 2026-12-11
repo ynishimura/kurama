@@ -19,7 +19,9 @@ fn keyring_password_decodes_the_json_value() {
 
 #[test]
 fn keyring_missing_entry_is_a_miss() {
-    assert_eq!(read_text(Err(platform_failure(ITEM_NOT_FOUND))), Ok(None));
+    // errSecItemNotFound, by its number: the constant under test is not
+    // what says which status means "no entry".
+    assert_eq!(read_text(Err(platform_failure(-25300))), Ok(None));
 }
 
 #[test]
@@ -92,8 +94,8 @@ fn keyring_an_entry_out_of_reach_is_replaced_instead_of_kept() {
 /// nothing.
 #[test]
 fn keyring_other_write_failures_are_not_answered_by_deleting() {
-    // errSecNoSuchAttr, errSecInteractionRequired and a missing entry.
-    for code in [-25303, -25315, ITEM_NOT_FOUND] {
+    // errSecNoSuchAttr, errSecInteractionRequired and errSecItemNotFound.
+    for code in [-25303, -25315, -25300] {
         assert!(!replaces_the_entry(&platform_failure(code)), "{code}");
     }
 }
@@ -208,7 +210,7 @@ fn keychain_load_decodes_the_entry_found_and_misses_an_absent_one() {
         Ok(Some(Stored { secret: "s".into() }))
     );
     assert_eq!(
-        decode_found::<Stored>(Err(platform_failure(ITEM_NOT_FOUND))),
+        decode_found::<Stored>(Err(platform_failure(-25300))),
         Ok(None)
     );
     assert_eq!(
@@ -227,10 +229,7 @@ fn keychain_load_decodes_the_entry_found_and_misses_an_absent_one() {
 #[test]
 fn keychain_remove_accepts_a_missing_entry_and_reports_other_failures() {
     assert_eq!(accept_missing(Ok(())), Ok(()));
-    assert_eq!(
-        accept_missing(Err(platform_failure(ITEM_NOT_FOUND))),
-        Ok(())
-    );
+    assert_eq!(accept_missing(Err(platform_failure(-25300))), Ok(()));
     assert_eq!(
         accept_missing(Err(platform_failure(ACCESS_DENIED_CODES[1]))),
         Err(KeychainError::Denied(KeychainDenied {
@@ -245,10 +244,10 @@ fn keychain_remove_accepts_a_missing_entry_and_reports_other_failures() {
 }
 
 /// Keychain Services reads an empty service or account as "any", so the
-/// first entry of some other device or source would answer. Neither reaches
-/// the keychain.
+/// first entry of some other device or source would answer. Neither gets an
+/// entry to read, write or delete.
 #[test]
-fn keychain_an_empty_service_or_account_is_refused_before_the_keychain() {
+fn keychain_an_empty_service_or_account_is_refused_without_an_entry() {
     for (service, key) in [("", "account"), ("kurama-session", ""), ("", "")] {
         let reached = std::cell::Cell::new(false);
         let result = with_entry(service, key, |_| {
