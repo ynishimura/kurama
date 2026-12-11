@@ -46,9 +46,8 @@ mod tests {
     #[test]
     fn keyring_password_decodes_all_fields() {
         let expected = session();
-        let actual: CachedSession = keychain::decode(Ok(serde_json::to_string(&expected).unwrap()))
-            .unwrap()
-            .unwrap();
+        let actual: CachedSession =
+            keychain::decode(&serde_json::to_string(&expected).unwrap()).unwrap();
         assert_eq!(actual.access_key_id, expected.access_key_id);
         assert_eq!(actual.secret_access_key, expected.secret_access_key);
         assert_eq!(actual.session_token, expected.session_token);
@@ -64,14 +63,13 @@ mod tests {
             chrono::Utc::now().timestamp_nanos_opt().unwrap()
         );
         let cache = KeyringSessionCache;
-        let entry = keyring::Entry::new(SERVICE, &key).unwrap();
-        struct Cleanup(keyring::Entry);
+        struct Cleanup(String);
         impl Drop for Cleanup {
             fn drop(&mut self) {
-                let _ = self.0.delete_credential();
+                let _ = keychain::remove(SERVICE, &self.0);
             }
         }
-        let cleanup = Cleanup(entry);
+        let _cleanup = Cleanup(key.clone());
         assert!(cache.load(&key).await.unwrap().is_none());
         cache.remove(&key).await.unwrap();
         let expected = session();
@@ -81,7 +79,11 @@ mod tests {
             serde_json::to_value(actual).unwrap(),
             serde_json::to_value(&expected).unwrap()
         );
-        cleanup.0.set_password("not-json").unwrap();
+        keychain::with_entry(SERVICE, &key, |entry| {
+            entry.set_password("not-json").unwrap();
+            Ok(())
+        })
+        .unwrap();
         assert!(matches!(
             cache.load(&key).await,
             Err(SessionCacheError::InvalidData)

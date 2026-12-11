@@ -36,11 +36,8 @@ mod tests {
 
     #[test]
     fn keyring_password_decodes_a_token() {
-        let token: OAuthToken = keychain::decode(Ok(
-            r#"{"access_token":"at","refresh_token":"rt"}"#.to_string(),
-        ))
-        .unwrap()
-        .unwrap();
+        let token: OAuthToken =
+            keychain::decode(r#"{"access_token":"at","refresh_token":"rt"}"#).unwrap();
         assert_eq!(token.access_token, "at");
         assert_eq!(token.refresh_token.as_deref(), Some("rt"));
         assert!(matches!(

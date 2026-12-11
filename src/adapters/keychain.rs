@@ -28,7 +28,11 @@ pub fn load_json<T: DeserializeOwned>(
     service: &str,
     key: &str,
 ) -> Result<Option<T>, KeychainError> {
-    with_entry(service, key, |entry| decode(entry.get_password()))
+    with_entry(service, key, |entry| {
+        password_text(entry.password())?
+            .map(|password| decode(&password))
+            .transpose()
+    })
 }
 
 /// The password field as it was stored, for an entry whose value is not JSON
@@ -50,11 +54,7 @@ pub fn load_secret(
     }
     #[cfg(target_os = "macos")]
     {
-        with_entry(service, key, |entry| match entry.get_password() {
-            Ok(value) => Ok(Some(zeroize::Zeroizing::new(value))),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(error) => Err(backend_error(error)),
-        })
+        with_entry(service, key, |entry| password_text(entry.password()))
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -75,13 +75,54 @@ pub fn load_secret(
 #[cfg(target_os = "macos")]
 const DUPLICATE_ITEM: i32 = -25299;
 
+/// `errSecItemNotFound`: there is no such entry.
+#[cfg(target_os = "macos")]
+const ITEM_NOT_FOUND: i32 = -25300;
+
+/// What Keychain Services answers: a value or a macOS status code.
+#[cfg(target_os = "macos")]
+type Status<T> = Result<T, security_framework::base::Error>;
+
+/// One generic password of the login keychain, named by service and account.
+#[cfg(target_os = "macos")]
+pub struct Entry<'a> {
+    keychain: security_framework::os::macos::keychain::SecKeychain,
+    service: &'a str,
+    key: &'a str,
+}
+
+#[cfg(target_os = "macos")]
+impl Entry<'_> {
+    fn password(&self) -> Status<zeroize::Zeroizing<Vec<u8>>> {
+        let (password, _item) = self
+            .keychain
+            .find_generic_password(self.service, self.key)?;
+        Ok(zeroize::Zeroizing::new(password.to_vec()))
+    }
+
+    /// Write the password field, creating the entry when it is absent.
+    pub fn set_password(&self, password: &str) -> Status<()> {
+        self.keychain
+            .set_generic_password(self.service, self.key, password.as_bytes())
+    }
+
+    pub fn delete(&self) -> Status<()> {
+        security_framework::item::ItemSearchOptions::new()
+            .keychains(std::slice::from_ref(&self.keychain))
+            .class(security_framework::item::ItemClass::generic_password())
+            .service(self.service)
+            .account(self.key)
+            .delete()
+    }
+}
+
 #[cfg(target_os = "macos")]
 pub fn store_json<T: Serialize>(service: &str, key: &str, value: &T) -> Result<(), KeychainError> {
     let json = zeroize::Zeroizing::new(
         serde_json::to_string(value).map_err(|_| KeychainError::InvalidData)?,
     );
     with_entry(service, key, |entry| {
-        write_replacing(|| entry.set_password(&json), || entry.delete_credential())
+        write_replacing(|| entry.set_password(&json), || entry.delete())
     })
 }
 
@@ -90,8 +131,8 @@ pub fn store_json<T: Serialize>(service: &str, key: &str, value: &T) -> Result<(
 /// worth reporting, since the first said only "it exists".
 #[cfg(target_os = "macos")]
 fn write_replacing(
-    set: impl Fn() -> keyring::Result<()>,
-    delete: impl FnOnce() -> keyring::Result<()>,
+    set: impl Fn() -> Status<()>,
+    delete: impl FnOnce() -> Status<()>,
 ) -> Result<(), KeychainError> {
     match set() {
         Ok(()) => Ok(()),
@@ -106,27 +147,16 @@ fn write_replacing(
 /// Whether a failed write means the entry is there but out of reach, which
 /// deleting it fixes.
 #[cfg(target_os = "macos")]
-fn replaces_the_entry(error: &keyring::Error) -> bool {
-    platform_code(error)
-        .is_some_and(|code| code == DUPLICATE_ITEM || ACCESS_DENIED_CODES.contains(&code))
-}
-
-/// The macOS status code behind a keyring error, when there is one.
-#[cfg(target_os = "macos")]
-fn platform_code(error: &keyring::Error) -> Option<i32> {
-    let keyring::Error::PlatformFailure(platform) = error else {
-        return None;
-    };
-    platform
-        .downcast_ref::<security_framework::base::Error>()
-        .map(|error| error.code())
+fn replaces_the_entry(error: &security_framework::base::Error) -> bool {
+    error.code() == DUPLICATE_ITEM || ACCESS_DENIED_CODES.contains(&error.code())
 }
 
 /// Removing an absent entry is not an error.
 #[cfg(target_os = "macos")]
 pub fn remove(service: &str, key: &str) -> Result<(), KeychainError> {
-    with_entry(service, key, |entry| match entry.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+    with_entry(service, key, |entry| match entry.delete() {
+        Ok(()) => Ok(()),
+        Err(error) if error.code() == ITEM_NOT_FOUND => Ok(()),
         Err(error) => Err(backend_error(error)),
     })
 }
@@ -143,8 +173,9 @@ pub fn remove(service: &str, key: &str) -> Result<(), KeychainError> {
 const ACCESS_DENIED_CODES: [i32; 2] = [-25293, -25308];
 
 #[cfg(target_os = "macos")]
-fn backend_error(error: keyring::Error) -> KeychainError {
-    if let Some(code) = platform_code(&error).filter(|code| ACCESS_DENIED_CODES.contains(code)) {
+fn backend_error(error: security_framework::base::Error) -> KeychainError {
+    let code = error.code();
+    if ACCESS_DENIED_CODES.contains(&code) {
         return KeychainError::Denied(KeychainDenied { code });
     }
     KeychainError::Backend(error.to_string())
@@ -201,37 +232,49 @@ pub fn log_denied(entry: &str, denied: KeychainDenied) {
 }
 
 #[cfg(target_os = "macos")]
-fn with_entry<T>(
+pub fn with_entry<T>(
     service: &str,
     key: &str,
-    action: impl FnOnce(keyring::Entry) -> Result<T, KeychainError>,
+    action: impl FnOnce(Entry) -> Result<T, KeychainError>,
 ) -> Result<T, KeychainError> {
+    use security_framework::os::macos::keychain::{SecKeychain, SecPreferencesDomain};
     use std::io::IsTerminal;
     let _interaction_lock = if std::io::stdin().is_terminal() {
         None
     } else {
         Some(
-            security_framework::os::macos::keychain::SecKeychain::disable_user_interaction()
+            SecKeychain::disable_user_interaction()
                 .map_err(|error| KeychainError::Backend(error.to_string()))?,
         )
     };
-    let entry = keyring::Entry::new(service, key).map_err(backend_error)?;
-    action(entry)
+    let keychain =
+        SecKeychain::default_for_domain(SecPreferencesDomain::User).map_err(backend_error)?;
+    action(Entry {
+        keychain,
+        service,
+        key,
+    })
 }
 
-/// The JSON in an entry's password field; a missing entry is `None`, and
-/// unreadable JSON is reported without echoing the value.
+/// An entry's password field as text; a missing entry is `None`.
 #[cfg(target_os = "macos")]
-pub fn decode<T: DeserializeOwned>(
-    value: keyring::Result<String>,
-) -> Result<Option<T>, KeychainError> {
-    match value {
-        Ok(value) => serde_json::from_str(&zeroize::Zeroizing::new(value))
-            .map(Some)
-            .map_err(|_| KeychainError::InvalidData),
-        Err(keyring::Error::NoEntry) => Ok(None),
+fn password_text(
+    password: Status<zeroize::Zeroizing<Vec<u8>>>,
+) -> Result<Option<zeroize::Zeroizing<String>>, KeychainError> {
+    match password {
+        Ok(password) => std::str::from_utf8(&password)
+            .map(|text| Some(zeroize::Zeroizing::new(text.to_owned())))
+            .map_err(|_| KeychainError::Backend("the password is not UTF-8 text".into())),
+        Err(error) if error.code() == ITEM_NOT_FOUND => Ok(None),
         Err(error) => Err(backend_error(error)),
     }
+}
+
+/// The JSON in an entry's password field; unreadable JSON is reported
+/// without echoing the value.
+#[cfg(target_os = "macos")]
+pub fn decode<T: DeserializeOwned>(password: &str) -> Result<T, KeychainError> {
+    serde_json::from_str(password).map_err(|_| KeychainError::InvalidData)
 }
 
 #[cfg(all(test, target_os = "macos"))]
@@ -248,38 +291,49 @@ mod tests {
         let expected = Entry {
             secret: "test-secret".into(),
         };
-        let actual: Entry = decode(Ok(serde_json::to_string(&expected).unwrap()))
-            .unwrap()
-            .unwrap();
+        let actual: Entry = decode(&serde_json::to_string(&expected).unwrap()).unwrap();
         assert_eq!(actual, expected);
     }
 
     #[test]
     fn keyring_missing_entry_is_a_miss() {
-        assert!(
-            decode::<Entry>(Err(keyring::Error::NoEntry))
-                .unwrap()
-                .is_none()
+        assert_eq!(
+            password_text(Err(platform_failure(ITEM_NOT_FOUND))),
+            Ok(None)
         );
     }
 
     #[test]
     fn keyring_corrupt_json_reports_error_without_secret_value() {
-        let error = decode::<Entry>(Ok("corrupt-sensitive-value".into())).unwrap_err();
+        let error = decode::<Entry>("corrupt-sensitive-value").unwrap_err();
         assert_eq!(error, KeychainError::InvalidData);
         assert!(!format!("{error:?}").contains("corrupt-sensitive-value"));
     }
 
     #[test]
     fn keyring_backend_errors_remain_errors() {
+        // errSecNoSuchKeychain
         assert!(matches!(
-            decode::<Entry>(Err(keyring::Error::NoDefaultStore)),
+            password_text(Err(platform_failure(-25294))),
             Err(KeychainError::Backend(_))
         ));
     }
 
-    fn platform_failure(code: i32) -> keyring::Error {
-        keyring::Error::PlatformFailure(Box::new(security_framework::base::Error::from_code(code)))
+    /// A password that is not text is a backend error that does not echo
+    /// its bytes.
+    #[test]
+    fn keyring_password_that_is_not_utf8_is_a_backend_error() {
+        let password = zeroize::Zeroizing::new(vec![0xff, 0xfe]);
+        assert_eq!(
+            password_text(Ok(password)),
+            Err(KeychainError::Backend(
+                "the password is not UTF-8 text".into()
+            ))
+        );
+    }
+
+    fn platform_failure(code: i32) -> security_framework::base::Error {
+        security_framework::base::Error::from_code(code)
     }
 
     /// macOS reports a missing access grant as a wrong password. Say what it
@@ -319,18 +373,10 @@ mod tests {
     /// nothing.
     #[test]
     fn keyring_other_write_failures_are_not_answered_by_deleting() {
-        // errSecNoSuchAttr, errSecInteractionRequired, and an error that
-        // carries no macOS status code at all.
-        for code in [-25303, -25315] {
+        // errSecNoSuchAttr, errSecInteractionRequired and a missing entry.
+        for code in [-25303, -25315, ITEM_NOT_FOUND] {
             assert!(!replaces_the_entry(&platform_failure(code)), "{code}");
         }
-        assert!(!replaces_the_entry(&keyring::Error::NoEntry));
-        assert!(!replaces_the_entry(&keyring::Error::NoDefaultStore));
-        assert_eq!(platform_code(&keyring::Error::NoEntry), None);
-        assert_eq!(
-            platform_code(&platform_failure(DUPLICATE_ITEM)),
-            Some(DUPLICATE_ITEM)
-        );
     }
 
     /// What a scripted entry was asked to do, in order.
@@ -343,8 +389,8 @@ mod tests {
     /// `write_replacing` against an entry whose writes answer `writes` in
     /// turn and whose delete answers `delete`; the calls it made.
     fn write_scripted(
-        writes: Vec<keyring::Result<()>>,
-        delete: keyring::Result<()>,
+        writes: Vec<Status<()>>,
+        delete: Status<()>,
     ) -> (Result<(), KeychainError>, Vec<Call>) {
         let calls = std::cell::RefCell::new(Vec::new());
         let writes = std::cell::RefCell::new(writes.into_iter());
@@ -408,7 +454,8 @@ mod tests {
     /// Any other write failure is reported as it is, and the entry is kept.
     #[test]
     fn keychain_store_keeps_the_entry_on_other_write_failures() {
-        for error in [platform_failure(-25303), keyring::Error::NoDefaultStore] {
+        // errSecNoSuchAttr and errSecNoSuchKeychain.
+        for error in [platform_failure(-25303), platform_failure(-25294)] {
             let (result, calls) = write_scripted(vec![Err(error)], Ok(()));
             assert!(
                 matches!(result, Err(KeychainError::Backend(_))),

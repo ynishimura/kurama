@@ -1437,10 +1437,8 @@ one-time certificate steps. `cargo install` replaces that signature.
 Headless runs turn off keychain interaction while reading the cache. A
 locked keychain, or an entry that needs approval, then returns an error
 instead of waiting on a dialog. Before unattended use, unlock the keychain
-and authorize the binary interactively. The keychain adapter uses the macOS
-backend that
-[keyring's v1 interface](https://docs.rs/keyring/4.2.0/keyring/v1/index.html)
-selects.
+and authorize the binary interactively. The keychain adapter reads and writes
+generic passwords in the login keychain through Keychain Services.
 
 </details>
 
