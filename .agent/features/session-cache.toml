@@ -8,6 +8,7 @@ files = [
   "src/ports/session_cache.rs",
   "src/adapters/session_cache/",
   "src/adapters/keychain.rs",
+  "src/adapters/keychain_tests.rs",
   "src/shell/executor_session_tests.rs",
   "src/shell/tui/tea/runtime_session_tests.rs",
   "src/shell/cli/commands/logout.rs",

@@ -79,11 +79,8 @@ mod tests {
             serde_json::to_value(actual).unwrap(),
             serde_json::to_value(&expected).unwrap()
         );
-        keychain::with_entry(SERVICE, &key, |entry| {
-            entry.set_password("not-json").unwrap();
-            Ok(())
-        })
-        .unwrap();
+        // A JSON string where a session object belongs.
+        keychain::store_json(SERVICE, &key, &"not-json").unwrap();
         assert!(matches!(
             cache.load(&key).await,
             Err(SessionCacheError::InvalidData)

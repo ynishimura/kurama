@@ -38,8 +38,8 @@ aws-sdk-sts = { version = "1.114.0", default-features = false, features = ["defa
 aws-credential-types = "1.3.0"
 
 # TUI framework
-# Without the default `macros` and `all-widgets`: no `ratatui!` macros and no
-# calendar widget are used.
+# Without the default `macros` and `all-widgets`: neither the `ratatui-macros`
+# macros (`line!`, `span!`, `constraints!`) nor the calendar widget is used.
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm", "layout-cache", "underline-color", "unstable-rendered-line-info"] }
 crossterm = "0.29.0"
 
