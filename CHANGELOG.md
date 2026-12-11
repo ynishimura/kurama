@@ -57,6 +57,19 @@ skips it.
   does not. serde 1.0.230 and pin-project-lite 0.2.19 replace releases that
   were yanked.
 
+### Fixed
+
+- `kurama data`: a TIMESTAMP WITH TIME ZONE value no longer ends the query in
+  `DATA_FAILED` ("failed during cell conversion"); it is printed as the
+  instant in UTC (`2024-06-30T15:00:00Z`). A TIME WITH TIME ZONE keeps its
+  offset (`12:34:56+09:00`; the offset was dropped). `infinity` and
+  `-infinity`, a year before -262143 or after 262142, and the time `24:00:00`
+  are printed as values: the cell held the text `ERROR: Cast error: ...`, or,
+  for an infinite timestamp in nanoseconds, the date of its largest number.
+  Inside a nested type, an unsigned 128-bit integer is named `UHUGEINT` as it
+  is at the top level (it was `Decimal128(38, 0)` followed by `metadata:
+  {"kurama.duckdb.uhugeint": "true"}`).
+
 ## 0.3.0 - 2026-12-02
 
 ### Added

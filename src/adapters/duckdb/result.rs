@@ -67,7 +67,7 @@ pub fn collect(
     result.columns = columns
         .into_iter()
         .map(|column| DataColumn {
-            data_type: column.ty.column_name(),
+            data_type: column.ty.to_string(),
             name: column.name,
         })
         .collect();

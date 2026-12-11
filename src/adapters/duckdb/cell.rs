@@ -3,7 +3,9 @@
 //! base64, and lists, structs, maps and unions in place.
 use super::engine_type::{DecimalStorage, EngineType, EnumIndex};
 use super::handles::{Chunk, Column};
-use super::value_text::{Decimal, Interval, Uuid, date_text, time_text, timestamp_text};
+use super::value_text::{
+    Decimal, Interval, Uuid, date_text, time_text, timestamp_text, zoned_time_text,
+};
 use base64::{display::Base64Display, engine::general_purpose::STANDARD};
 use libduckdb_sys as ffi;
 use serde::{
@@ -216,24 +218,15 @@ impl Serialize for Cell<'_> {
                     serializer.collect_str(&Base64Display::new(self.bytes(), &STANDARD))
                 }
                 EngineType::Date => serializer.serialize_str(&date_text(self.read::<i32>())),
-                EngineType::Time { unit, zoned } => {
-                    let value = self.read::<i64>();
-                    // TIME WITH TIME ZONE keeps its offset in the low 24 bits;
-                    // the time is printed as written, without it.
-                    let value = if *zoned {
-                        ((value as u64) >> 24) as i64
-                    } else {
-                        value
-                    };
-                    serializer.serialize_str(&time_text(value, *unit))
-                }
-                // Printing one needs a time zone database, and there is none.
-                EngineType::Timestamp {
+                EngineType::Time {
                     unit: _,
                     zoned: true,
-                } => Err(S::Error::custom("no time zone database")),
-                EngineType::Timestamp { unit, zoned: false } => {
-                    serializer.serialize_str(&timestamp_text(self.read::<i64>(), *unit))
+                } => serializer.serialize_str(&zoned_time_text(self.read::<u64>())),
+                EngineType::Time { unit, zoned: false } => {
+                    serializer.serialize_str(&time_text(self.read::<i64>(), *unit))
+                }
+                EngineType::Timestamp { unit, zoned } => {
+                    serializer.serialize_str(&timestamp_text(self.read::<i64>(), *unit, *zoned))
                 }
                 EngineType::Interval => {
                     let interval = self.read::<ffi::duckdb_interval>();

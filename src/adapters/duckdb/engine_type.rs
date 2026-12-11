@@ -214,21 +214,11 @@ impl EngineType {
         })
     }
 
-    /// The name a column of this type has in `columns[].data_type`: Arrow's,
-    /// except that an unsigned 128-bit integer keeps the engine's.
-    pub(super) fn column_name(&self) -> String {
-        match self {
-            Self::UnsignedHugeInt => "UHUGEINT".into(),
-            _ => self.to_string(),
-        }
-    }
-
     /// What follows this type where it is the type of a field: the Arrow
-    /// field metadata the earlier reader attached, which Arrow's notation
-    /// spells out for every field below the top level.
+    /// field metadata the engine attaches to its own types, which Arrow's
+    /// notation spells out for every field below the top level.
     fn field_metadata(&self) -> &'static str {
         match self {
-            Self::UnsignedHugeInt => r#", metadata: {"kurama.duckdb.uhugeint": "true"}"#,
             Self::Bytes(Bytes::Bignum) => {
                 r#", metadata: {"ARROW:extension:metadata": "{\"type_name\":\"bignum\",\"vendor_name\":\"DuckDB\"}", "ARROW:extension:name": "arrow.opaque"}"#
             }
@@ -258,7 +248,10 @@ impl fmt::Display for EngineType {
             Self::UInt16 => f.write_str("UInt16"),
             Self::UInt32 => f.write_str("UInt32"),
             Self::UInt64 => f.write_str("UInt64"),
-            Self::HugeInt | Self::UnsignedHugeInt => f.write_str("Decimal128(38, 0)"),
+            Self::HugeInt => f.write_str("Decimal128(38, 0)"),
+            // Arrow has no unsigned 128-bit integer; the engine's name says
+            // what the digits are, at the top level and below it.
+            Self::UnsignedHugeInt => f.write_str("UHUGEINT"),
             Self::Float32 => f.write_str("Float32"),
             Self::Float64 => f.write_str("Float64"),
             Self::Decimal {
@@ -355,20 +348,20 @@ mod tests {
             ),
         ]);
         assert_eq!(
-            nested.column_name(),
+            nested.to_string(),
             "Struct(\"a b\": List(Int32, field: 'l'), \
              \"q \\\"x\\\"\": Map(\"entries\": non-null Struct(\"key\": non-null Utf8, \
-             \"value\": Decimal128(38, 0), metadata: {\"kurama.duckdb.uhugeint\": \"true\"}), unsorted), \
+             \"value\": UHUGEINT), unsorted), \
              \"t\": FixedSizeList(3 x Timestamp(µs, \"UTC\"), field: ''))"
         );
-        assert_eq!(EngineType::UnsignedHugeInt.column_name(), "UHUGEINT");
-        assert_eq!(EngineType::HugeInt.column_name(), "Decimal128(38, 0)");
+        assert_eq!(EngineType::UnsignedHugeInt.to_string(), "UHUGEINT");
+        assert_eq!(EngineType::HugeInt.to_string(), "Decimal128(38, 0)");
         assert_eq!(
             EngineType::Union(vec![
                 ("n".into(), EngineType::Int16),
                 ("b".into(), EngineType::Bytes(Bytes::Bignum)),
             ])
-            .column_name(),
+            .to_string(),
             "Union(Sparse, 0: (\"n\": Int16), 1: (\"b\": Binary, metadata: \
              {\"ARROW:extension:metadata\": \"{\\\"type_name\\\":\\\"bignum\\\",\\\"vendor_name\\\":\\\"DuckDB\\\"}\", \
              \"ARROW:extension:name\": \"arrow.opaque\"}))"

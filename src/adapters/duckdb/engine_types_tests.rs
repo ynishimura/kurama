@@ -2,7 +2,10 @@
 //! them. `tests/fixtures/data/engine_types.json` was written while results
 //! were read through Arrow, and pins that spelling for the reader that
 //! replaced it: the type names in `columns[].data_type` and the text of every
-//! value.
+//! value. Where the Arrow reader had no answer, the document holds what this
+//! one gives: a zoned timestamp in UTC, a zoned time with its offset, the
+//! engine's `infinity`, a year before -262143 or after 262142, the time
+//! `24:00:00`, and `UHUGEINT` inside a nested type.
 
 use super::{connection::Connection, result};
 use crate::domain::types::dataset::DataLimits;
