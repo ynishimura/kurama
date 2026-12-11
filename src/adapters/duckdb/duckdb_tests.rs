@@ -1,6 +1,5 @@
 use super::*;
 use crate::domain::types::dataset::DataArgs;
-use arrow::array::Array;
 use serde_json::{Value, json};
 
 struct JsonAnalysis {

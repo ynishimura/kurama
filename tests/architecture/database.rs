@@ -25,11 +25,26 @@ pub(crate) const RUST_ENTRY_POINTS: &[&str] = &[
     "duckdb_execute_prepared_streaming",
     "duckdb_fetch_chunk",
     "duckdb_destroy_data_chunk",
-    "duckdb_destroy_arrow_options",
+    "duckdb_data_chunk_get_size",
+    "duckdb_data_chunk_get_vector",
+    "duckdb_vector_get_data",
+    "duckdb_vector_get_validity",
+    "duckdb_list_vector_get_child",
+    "duckdb_list_vector_get_size",
+    "duckdb_array_vector_get_child",
+    "duckdb_struct_vector_get_child",
     "duckdb_destroy_logical_type",
     "duckdb_column_count",
     "duckdb_column_name",
     "duckdb_get_type_id",
+    "duckdb_decimal_width",
+    "duckdb_decimal_scale",
+    "duckdb_decimal_internal_type",
+    "duckdb_enum_internal_type",
+    "duckdb_enum_dictionary_size",
+    "duckdb_array_type_array_size",
+    "duckdb_struct_type_child_count",
+    "duckdb_union_type_member_count",
     "duckdb_result_error",
     "duckdb_result_error_type",
     "duckdb_interrupt",
@@ -44,7 +59,11 @@ pub(crate) const RAW_TYPES_AND_CONSTANTS: &[&str] = &[
     "duckdb_prepared_statement",
     "duckdb_extracted_statements",
     "duckdb_data_chunk",
-    "duckdb_arrow_options",
+    "duckdb_vector",
+    "duckdb_string_t",
+    "duckdb_list_entry",
+    "duckdb_uhugeint",
+    "duckdb_interval",
     "duckdb_logical_type",
     "duckdb_statement_type_DUCKDB_STATEMENT_TYPE_SELECT",
     "duckdb_error_type_DUCKDB_ERROR_PARSER",
@@ -54,7 +73,6 @@ pub(crate) const RAW_TYPES_AND_CONSTANTS: &[&str] = &[
 ];
 
 pub(crate) const BRIDGE_ENTRY_POINTS: &[&str] = &[
-    "duckdb_result_get_arrow_options",
     "duckdb_column_logical_type",
     "duckdb_get_type_id",
     "duckdb_list_type_child_type",
@@ -63,18 +81,15 @@ pub(crate) const BRIDGE_ENTRY_POINTS: &[&str] = &[
     "duckdb_map_type_key_type",
     "duckdb_map_type_value_type",
     "duckdb_union_type_member_type",
-    "duckdb_to_arrow_schema",
-    "duckdb_data_chunk_to_arrow",
-    "duckdb_error_data_has_error",
-    "duckdb_destroy_error_data",
+    "duckdb_struct_type_child_name",
+    "duckdb_union_type_member_name",
+    "duckdb_enum_dictionary_value",
 ];
 
 pub(crate) const BRIDGE_EXPORTS: &[&str] = &[
-    "kurama_arrow_options",
     "kurama_column_type",
     "kurama_child_type",
-    "kurama_arrow_schema",
-    "kurama_arrow_array",
+    "kurama_child_name",
 ];
 
 /// The DuckDB C names a Rust source reaches that no reviewed list holds,
@@ -132,7 +147,7 @@ fn a_reviewed_duckdb_name_a_comment_or_a_test_is_not_found() {
     for source in [
         "fn f() { unsafe { ffi::duckdb_query(c, q, r) }; guard!(ffi::duckdb_destroy_result); }",
         "struct S(ffi::duckdb_result);",
-        "fn f() { kurama_arrow_array(x); }",
+        "fn f() { kurama_child_name(x); }",
         "// ffi::duckdb_unreviewed(x)\nfn f() -> &'static str { \"ffi::duckdb_unreviewed\" }",
         "#[cfg(test)]\nmod tests {\n    fn f() { unsafe { ffi::duckdb_unreviewed(x) }; }\n}",
     ] {
@@ -144,9 +159,11 @@ fn a_reviewed_duckdb_name_a_comment_or_a_test_is_not_found() {
     }
 }
 
-/// DuckDB's C surface is not uniformly exception-safe. The allocating Arrow
-/// calls stay in the noexcept bridge; every other entry point and owned handle
-/// below has an explicit error/null and destruction contract at its call site.
+/// DuckDB's C surface is not uniformly exception-safe. The type calls that
+/// allocate stay in the noexcept bridge. Every other entry point and owned
+/// handle below has an explicit error/null and destruction contract at its
+/// call site, but for the vector accessors: those neither allocate nor fail on
+/// a flat chunk, which is what a fetch hands out (`cell.rs`).
 #[test]
 fn only_reviewed_duckdb_entry_points_are_called() {
     fn identifiers<'a>(source: &'a str, prefix: &str) -> Vec<&'a str> {
@@ -173,13 +190,13 @@ fn only_reviewed_duckdb_entry_points_are_called() {
         );
     }
     let bridge =
-        std::fs::read_to_string(root().join("src/adapters/duckdb/arrow_bridge.cpp")).unwrap();
+        std::fs::read_to_string(root().join("src/adapters/duckdb/type_bridge.cpp")).unwrap();
     for name in identifiers(&bridge, "duckdb_") {
         let called = bridge
             .match_indices(name)
             .any(|(index, _)| bridge[index + name.len()..].trim_start().starts_with('('));
         if called && !BRIDGE_ENTRY_POINTS.contains(&name) {
-            unexpected.push(format!("arrow_bridge.cpp: {name}"));
+            unexpected.push(format!("type_bridge.cpp: {name}"));
         }
     }
     for function in bridge.split("extern \"C\"").skip(1) {
@@ -188,12 +205,12 @@ fn only_reviewed_duckdb_entry_points_are_called() {
             .expect("bridge function has a body");
         assert!(
             signature.contains("noexcept") && body.contains("catch (...)"),
-            "every Arrow bridge entry point catches C++ exceptions: {signature}"
+            "every bridge entry point catches C++ exceptions: {signature}"
         );
         for name in identifiers(signature, "kurama_") {
             assert!(
                 BRIDGE_EXPORTS.contains(&name),
-                "unreviewed Arrow bridge export: {name}"
+                "unreviewed bridge export: {name}"
             );
         }
     }

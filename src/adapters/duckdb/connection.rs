@@ -1,10 +1,6 @@
 //! Owned DuckDB C handles: single statements, true chunk streaming, checked fetch errors and interrupt.
-use super::{handles::*, sql};
+use super::{cell::Rows, handles::*, sql};
 use crate::domain::types::dataset::{DataError, InvalidInput, ScanContext};
-use arrow::{
-    array::StructArray,
-    ffi::{FFI_ArrowArray, FFI_ArrowSchema, from_ffi},
-};
 use libduckdb_sys as ffi;
 use std::{
     ffi::CStr,
@@ -212,8 +208,8 @@ impl Connection {
     pub fn stream(
         &self,
         sql: &str,
-        mut visit: impl FnMut(&StructArray) -> Result<bool, DataError>,
-    ) -> Result<FFI_ArrowSchema, DataError> {
+        mut visit: impl FnMut(&Rows) -> Result<bool, DataError>,
+    ) -> Result<Vec<Column>, DataError> {
         let statement = self.prepare(sql)?;
         let mut result = ResultSet::new();
         if unsafe { ffi::duckdb_execute_prepared_streaming(statement.0, &mut result.0) }
@@ -221,7 +217,7 @@ impl Connection {
         {
             return Err(result_error(&mut result, "query execution"));
         }
-        let (schema, options) = result_schema(&mut result)?;
+        let columns = result_columns(&mut result)?;
         loop {
             self.cancel.check()?;
             let chunk = Chunk(unsafe { ffi::duckdb_fetch_chunk(result.0) });
@@ -231,25 +227,15 @@ impl Connection {
                 }
                 break;
             }
-            let mut array = FFI_ArrowArray::empty();
-            if !unsafe {
-                kurama_arrow_array(
-                    options.0,
-                    chunk.0,
-                    (&mut array as *mut FFI_ArrowArray).cast(),
-                )
-            } {
-                return Err(DataError::Engine("Arrow conversion"));
-            }
-            // SAFETY: DuckDB exports the Arrow C interface with its release callback;
-            // from_ffi takes ownership and preserves the buffers' lifetime.
-            let data = unsafe { from_ffi(array, &schema) }
-                .map_err(|_| DataError::Engine("Arrow conversion"))?;
-            if !visit(&StructArray::from(data))? {
+            let rows = Rows {
+                chunk: &chunk,
+                columns: &columns,
+            };
+            if !visit(&rows)? {
                 break;
             }
         }
-        Ok(schema)
+        Ok(columns)
     }
 }
 

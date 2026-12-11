@@ -1,10 +1,13 @@
 //! One ephemeral DuckDB session: restricted file views, in-memory S3 secrets and atomic local exports.
+mod cell;
 pub mod connection;
+mod engine_type;
 mod handles;
 mod parquet_summary;
 mod result;
 mod sql;
 mod transfer;
+mod value_text;
 
 use crate::domain::types::{
     Credentials,
@@ -392,3 +395,7 @@ fn load_s3(
 #[cfg(test)]
 #[path = "duckdb_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "engine_types_tests.rs"]
+mod engine_types_tests;
