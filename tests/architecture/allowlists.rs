@@ -118,7 +118,7 @@ fn every_reviewed_entry_point_is_listed_once_and_still_used() {
         .iter()
         .filter_map(|path| production_code(path))
         .collect();
-    let bridge = read("src/adapters/duckdb/arrow_bridge.cpp").expect("the Arrow bridge exists");
+    let bridge = read("src/adapters/duckdb/type_bridge.cpp").expect("the type bridge exists");
     let sqlite =
         read("src/adapters/database/sqlite_statements.rs").expect("the SQLite statement file");
     let problems: Vec<String> = [

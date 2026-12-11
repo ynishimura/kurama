@@ -1,10 +1,13 @@
 //! One ephemeral DuckDB session: restricted file views, in-memory S3 secrets and atomic local exports.
+mod cell;
 pub mod connection;
+mod engine_type;
 mod handles;
 mod parquet_summary;
 mod result;
 mod sql;
 mod transfer;
+mod value_text;
 
 use crate::domain::types::{
     Credentials,

@@ -129,6 +129,16 @@ strings to preserve integer and DECIMAL precision; null is JSON null, booleans
 are booleans, binary is base64, and nested values are JSON strings with numeric
 leaves also represented as strings. Column `data_type` uses Arrow's type spelling,
 except that unsigned 128-bit integer columns retain the DuckDB name `UHUGEINT`.
+Results were once read through Arrow; they are now read from DuckDB's own
+vectors, and `src/adapters/duckdb/engine_type.rs` writes the same names, with
+one exception: a GEOMETRY with a CRS, where it is nested in another type, is
+named with the metadata of a GEOMETRY without one (Arrow's name carried the
+CRS in the form the engine converts it to, PROJJSON where it knows one, and
+the C API gives the definition only).
+`tests/fixtures/data/engine_types.json` pins what the Arrow reader answered
+for 106 queries: the name and the values of every column of
+`test_all_types()`, and of the types and shapes that function does not reach.
+A VARIANT column has no name: it fails the query, as it did.
 Non-JSON output escapes terminal control characters.
 
 `--describe` on a Parquet source adds a `parquet` block to the result: the
@@ -301,15 +311,19 @@ bundles httpfs looks for that exists (`CA_BUNDLES` in
 HTTP: only a read of real S3 shows a bundle httpfs cannot open.
 
 The code uses DuckDB's C statement/chunk API through `libduckdb-sys`, with
-owned handles and Arrow C interchange, because the higher-level API can execute
-preceding statements when preparing a multi-statement string and does not expose
-late fetch errors in the required way. Arrow interchange has a small C++
-`noexcept` bridge because the bundled C API has allocations outside its catch
-blocks. Reviewed entry points are enforced by an architecture test; owned
-handles release schemas, options, arrays and errors. Tests cover late errors,
-cancellation, scoped SQL, result precision and bounded row conversion.
-The result byte limit bounds serialized row conversion before values are
-materialized in Rust; it does not cap Arrow chunks already owned by DuckDB.
+owned handles, because the higher-level API can execute preceding statements
+when preparing a multi-statement string and does not expose late fetch errors
+in the required way. Each fetched chunk is read in place: `cell.rs` reads a
+value from the vector layout the column's type declares (a chunk is flat when
+it is fetched), and a list entry that names rows its child vector does not
+have fails the query instead of being read. The type calls that allocate have
+a small C++ `noexcept` bridge (`type_bridge.cpp`) because the bundled C API
+has allocations outside its catch blocks. Reviewed entry points are enforced
+by an architecture test; owned handles release results, chunks and logical
+types. Tests cover late errors, cancellation, scoped SQL, result precision and
+bounded row conversion. The result byte limit bounds serialized row conversion
+before values are materialized in Rust; it does not cap chunks already owned
+by DuckDB.
 
 Validation here uses the native engine on macOS arm64 and signed S3/STS fakes,
 and the two `data_throwaway_s3_*` cases read buckets in real S3, in the

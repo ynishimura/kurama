@@ -24,7 +24,7 @@
 //! ARCH-008 Every production file starts with a `//!` line; `cargo xtask map`
 //!          prints it as the file's purpose.
 //! ARCH-009 DuckDB calls use the reviewed entry points and the
-//!          exception-catching Arrow bridge only.
+//!          exception-catching type bridge only.
 //! ARCH-010 Scenarios that reach S3 require `test-fakes`, so they cannot
 //!          contact a real S3 endpoint.
 //! ARCH-011 Every clap argument explains itself in command help.

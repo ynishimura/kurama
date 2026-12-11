@@ -13,7 +13,7 @@ const HTTPFS_VERSION: &str = "2.0.1";
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed=src/adapters/duckdb/arrow_bridge.cpp");
+    println!("cargo:rerun-if-changed=src/adapters/duckdb/type_bridge.cpp");
     println!("cargo:rerun-if-env-changed=KURAMA_HTTPFS_ARCHIVE");
     println!("cargo:rustc-env=KURAMA_HTTPFS_VERSION={HTTPFS_VERSION}");
     let include = PathBuf::from(env::var_os("DEP_DUCKDB_INCLUDE").expect("bundled DuckDB headers"));
@@ -21,8 +21,8 @@ fn main() {
         .cpp(true)
         .std("c++11")
         .include(include)
-        .file("src/adapters/duckdb/arrow_bridge.cpp")
-        .compile("kurama_arrow_bridge");
+        .file("src/adapters/duckdb/type_bridge.cpp")
+        .compile("kurama_type_bridge");
     let (platform, hash) = match env::var("TARGET").unwrap().as_str() {
         "aarch64-apple-darwin" => (
             "osx_arm64",

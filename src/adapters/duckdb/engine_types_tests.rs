@@ -1,7 +1,8 @@
 //! Every engine type and the values at its edges, as `kurama data` spells
 //! them. `tests/fixtures/data/engine_types.json` was written while results
-//! were still read through Arrow, and pins that spelling: the type names in
-//! `columns[].data_type` and the text of every value.
+//! were read through Arrow, and pins that spelling for the reader that
+//! replaced it: the type names in `columns[].data_type` and the text of every
+//! value.
 
 use super::{connection::Connection, result};
 use crate::domain::types::dataset::DataLimits;

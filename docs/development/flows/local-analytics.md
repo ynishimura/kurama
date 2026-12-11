@@ -6,8 +6,8 @@ Data analysis: `dispatch.rs` -> `commands/data.rs`, with typed plans and
 output in `data_plan.rs` / `data_render.rs`, bounded local/S3 enumeration
 in `adapters/data_inputs.rs` / `adapters/aws/s3_data.rs`, and ephemeral
 execution in `adapters/duckdb/`. SQL validation preserves CTE scope and
-declaration order; Arrow C interchange uses reviewed entry points and a
-small exception-catching bridge. Each bucket is read where it lives: a
+declaration order; results are read from the engine's vectors through
+reviewed entry points and a small exception-catching bridge. Each bucket is read where it lives: a
 region the request names (`--region`, the workspace, `[s3.*]`, a regional
 S3 URL host) is used as it is, and otherwise the AWS profile's region only
 signs the first request, which S3 corrects once through

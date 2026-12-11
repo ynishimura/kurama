@@ -97,7 +97,7 @@ exemptions = []
 
 [[rule]]
 id = "ARCH-009"
-summary = "DuckDB calls use the reviewed entry points and the exception-catching Arrow bridge only"
+summary = "DuckDB calls use the reviewed entry points and the exception-catching type bridge only"
 method = "syntax"
 limits = "names are not resolved: super:: and self:: stay relative, a glob import is the path it names, a macro body is read as tokens, and a path built by a macro from pieces is not seen; the C++ bridge is read as text"
 checks = ["tests/architecture/database.rs::only_reviewed_duckdb_entry_points_are_called"]

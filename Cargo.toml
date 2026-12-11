@@ -82,7 +82,8 @@ aws-sdk-s3 = { version = "1.148.0", default-features = false, features = ["defau
 glob = "0.3.4"
 tempfile = "3.27.0"
 schemars = "1.2.2"
-arrow = { version = "60", default-features = false, features = ["ffi"] }
+# The float text of `kurama data` results (`1.0`, `1e16`), as Arrow printed it.
+ryu = "1.0.23"
 flate2 = "1.1.10"
 percent-encoding = "2.3.2"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "mysql", "sqlite", "tls-rustls-aws-lc-rs"] }
