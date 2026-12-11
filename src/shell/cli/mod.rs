@@ -23,6 +23,7 @@ pub mod dispatch;
 pub mod effects;
 pub mod error_code;
 pub mod executor;
+mod log_subscriber;
 pub mod parser;
 
 pub use args::build_command;

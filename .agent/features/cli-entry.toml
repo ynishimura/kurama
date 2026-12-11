@@ -13,6 +13,7 @@ files = [
   "src/shell/cli/client.rs",
   "src/shell/cli/command.rs",
   "src/shell/cli/dispatch.rs",
+  "src/shell/cli/log_subscriber.rs",
   "src/shell/cli/parser.rs",
   "src/shell/cli/commands/mod.rs",
   "src/shell/cli/commands/inventory.rs",

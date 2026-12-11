@@ -1,0 +1,31 @@
+# A misspelled level in `RUST_LOG` must not read as "nothing was logged": the
+# directive is named on stderr with how to write one, and the run goes on with
+# the directives that are left (here none, so only errors would be logged).
+id = "cli_log_directive_without_a_level_is_named_and_left_out"
+feature = "cli-entry"
+
+[combination]
+command = "status"
+"status.only" = "data"
+log_filter = "invalid"
+
+[input]
+args = ["status", "--only", "data"]
+env = { RUST_LOG = "kurama=degub" }
+config = """
+[data.lake]
+root_dir = "{repo}/tests/fixtures/data"
+[[data.lake.sources]]
+name = "ids"
+path = "ids.csv"
+"""
+
+[expect]
+exit_code = 0
+stderr_contains = ["# ignoring the log directive `kurama=degub`: write it as target=level"]
+stderr_excludes = ["DEBUG", "Starting kurama"]
+stdout = { line_containing = [["data", "lake", "not_checked"]] }
+sts_actions = []
+op_calls = 0
+api_calls = { count = 0 }
+no_files_written = true

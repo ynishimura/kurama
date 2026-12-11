@@ -345,7 +345,9 @@ checkout the installed binary, run `cargo xtask install-signed` (see
 - `KURAMA_CONFIG_PATH=<file>` uses another kurama config instead of
   `~/.config/kurama/config.toml`.
 - `AWS_CONFIG_FILE=<file>` uses another AWS config file.
-- `RUST_LOG=kurama=debug` enables debug logging (stderr).
+- `RUST_LOG=kurama=debug` enables debug logging (stderr). It takes
+  comma-separated `target=level` directives, a bare level for every target,
+  or a bare target for all of it; the longest matching target decides.
 
 ## Keychain prompts
 

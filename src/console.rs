@@ -7,8 +7,6 @@
 use std::io::Write;
 use std::sync::Mutex;
 
-use tracing_subscriber::fmt::MakeWriter;
-
 static HELD: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 static SILENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -100,7 +98,6 @@ impl Drop for Hold {
 
 /// Capture JSON-mode silence when tracing starts. SDK cleanup can log after
 /// the command scope ends, so each writer retains that output policy.
-#[derive(Clone, Copy)]
 pub struct LogWriter {
     silent: bool,
 }
@@ -111,26 +108,11 @@ impl LogWriter {
             silent: SILENT.load(std::sync::atomic::Ordering::SeqCst),
         }
     }
-}
 
-impl<'a> MakeWriter<'a> for LogWriter {
-    type Writer = LogWriter;
-
-    fn make_writer(&'a self) -> Self::Writer {
-        *self
-    }
-}
-
-impl Write for LogWriter {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+    pub fn write(&self, line: &[u8]) {
         if !self.silent {
-            write(buf);
+            write(line);
         }
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
     }
 }
 
@@ -152,11 +134,8 @@ mod tests {
         let _serial = serially();
         let guard = hold();
         progress!("# held {}", 1);
-        LogWriter::new().write_all(b"log line\n").unwrap();
-        LogWriter { silent: true }
-            .make_writer()
-            .write_all(b"silenced cleanup\n")
-            .unwrap();
+        LogWriter::new().write(b"log line\n");
+        LogWriter { silent: true }.write(b"silenced cleanup\n");
         // Tests running in parallel may add lines of their own meanwhile.
         let buffered = String::from_utf8(HELD.lock().unwrap().clone().unwrap()).unwrap();
         assert!(buffered.contains("# held 1\n"), "{buffered}");

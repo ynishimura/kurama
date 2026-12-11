@@ -409,6 +409,10 @@ followed by a `hint:` line.
 
 `exec` returns the launched command's own exit code. Set
 `KURAMA_LOG_FORMAT=json` to get one JSON log object per line on stderr.
+`RUST_LOG` takes comma-separated `target=level` directives
+(`kurama=debug,hyper=trace`), a bare level for every target, or a bare target
+for everything it logs; a directive whose level is not one is named on stderr
+and left out.
 stdout carries only data: the export script, JSON, the status table, or the
 output of the command run by `exec`.
 
