@@ -1,0 +1,26 @@
+# A TIMESTAMP WITH TIME ZONE is an instant printed in UTC, a TIME WITH TIME
+# ZONE keeps its offset, and the engine's `infinity` is spelled as the engine
+# spells it. Each of these used to end the query in an engine error, drop the
+# offset, or put the text of a conversion error in the cell. An unsigned
+# 128-bit integer inside a list is named as it is at the top level.
+id = "data_times_with_a_zone_and_dates_off_the_calendar_are_values"
+feature = "local-analytics"
+
+[combination]
+command = "data"
+client = "data"
+data_op = "query"
+data_source = "local"
+format = "csv"
+value_type = "temporal"
+
+[input]
+args = ["data", "--from", "{repo}/tests/fixtures/data/orders.csv", "--query", "SELECT TIMESTAMPTZ '2024-07-01 00:00:00+09' AS at, TIMETZ '12:34:56+09' AS t, DATE 'infinity' AS d, TIMESTAMP '-infinity' AS ts, [1::UHUGEINT] AS u FROM data LIMIT 1", "--json"]
+
+[expect]
+exit_code = 0
+stdout_json = { "/rows/0/0" = "2024-06-30T15:00:00Z", "/rows/0/1" = "12:34:56+09:00", "/rows/0/2" = "infinity", "/rows/0/3" = "-infinity", "/rows/0/4" = "[\"1\"]", "/columns/0/data_type" = "Timestamp(µs, \"UTC\")", "/columns/4/data_type" = "List(UHUGEINT, field: 'l')", "/truncated" = false }
+stderr_empty = true
+sts_actions = []
+op_calls = 0
+no_files_written = true

@@ -127,18 +127,26 @@ an OS sandbox for hostile SQL or hostile file formats.
 Result columns remain ordered, including duplicate names. Numeric values are
 strings to preserve integer and DECIMAL precision; null is JSON null, booleans
 are booleans, binary is base64, and nested values are JSON strings with numeric
-leaves also represented as strings. Column `data_type` uses Arrow's type spelling,
-except that unsigned 128-bit integer columns retain the DuckDB name `UHUGEINT`.
+leaves also represented as strings. Dates and times are ISO 8601 text
+(`2024-02-29`, `12:34:56.500`, `2024-02-29T12:34:56.123456`): a year outside
+0000-9999 carries a sign, a TIMESTAMP WITH TIME ZONE is the instant in UTC
+with `Z`, a TIME WITH TIME ZONE keeps its offset (`12:34:56+09:00`), and the
+engine's `infinity` and `-infinity` are spelled that way. Column `data_type`
+uses Arrow's type spelling, except that an unsigned 128-bit integer keeps the
+DuckDB name `UHUGEINT`, at the top level and inside a nested type.
 Results were once read through Arrow; they are now read from DuckDB's own
 vectors, and `src/adapters/duckdb/engine_type.rs` writes the same names, with
 one exception: a GEOMETRY with a CRS, where it is nested in another type, is
 named with the metadata of a GEOMETRY without one (Arrow's name carried the
 CRS in the form the engine converts it to, PROJJSON where it knows one, and
 the C API gives the definition only).
-`tests/fixtures/data/engine_types.json` pins what the Arrow reader answered
-for 106 queries: the name and the values of every column of
-`test_all_types()`, and of the types and shapes that function does not reach.
-A VARIANT column has no name: it fails the query, as it did.
+`tests/fixtures/data/engine_types.json` pins 106 queries: the name and the
+values of every column of `test_all_types()`, and of the types and shapes
+that function does not reach. It holds what the Arrow reader answered, but
+for what that reader could not print and this one does: a zoned timestamp, a
+zoned time's offset, `infinity`, a year before -262143 or after 262142, the
+time `24:00:00`, and `UHUGEINT` inside a nested type. A VARIANT column has no
+name: it fails the query, as it did.
 Non-JSON output escapes terminal control characters.
 
 `--describe` on a Parquet source adds a `parquet` block to the result: the
