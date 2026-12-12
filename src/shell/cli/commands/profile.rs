@@ -33,7 +33,7 @@ use crate::domain::functions::export::{
 };
 use crate::domain::types::AuthSource;
 use crate::domain::types::ProfileAuth;
-use crate::shell::agent_policy::{AgentPolicyDenied, exec_is_read_only};
+use crate::shell::agent_policy::{AgentPolicyDenied, ConsoleUrlDenied, exec_is_read_only};
 use crate::shell::api_runtime::ApiRuntimeOptions;
 use crate::shell::cli::effects::{ConsoleHandoff, ProfileEffect};
 use crate::shell::cli::executor::{CliExecutorError, exec_command, execute_profile_effects};
@@ -136,12 +136,9 @@ pub fn apply_agent_policy(
     app_config: &Config,
     agent_run: bool,
     profile: &Profile,
-) -> Result<ProfileCommandConfig, AgentPolicyDenied> {
+) -> Result<ProfileCommandConfig> {
     if agent_run && config.action == ProfileAction::OpenConsole(ConsoleHandoff::Stdout) {
-        return Err(AgentPolicyDenied(format!(
-            "console --no-browser on '{}': the sign-in URL is a person's to open; exec runs a command with the role instead",
-            profile.name()
-        )));
+        return Err(ConsoleUrlDenied(profile.name().to_string()).into());
     }
     if matches!(config.action, ProfileAction::Exec(_))
         && exec_is_read_only(app_config, agent_run, config.confirm)
@@ -150,7 +147,8 @@ pub fn apply_agent_policy(
             return Err(AgentPolicyDenied(format!(
                 "exec on '{}': the profile has no role_arn, so ReadOnlyAccess cannot narrow the IAM user's own permissions",
                 profile.name()
-            )));
+            ))
+            .into());
         }
         config.readonly = true;
     }
@@ -312,8 +310,8 @@ mod tests {
         let user = Profile::new("uploader");
         let defaults = Config::default();
         let error = apply_agent_policy(config(exec(), false), &defaults, true, &user).unwrap_err();
-        assert!(error.0.contains("'uploader'"), "{error}");
-        assert!(error.0.contains("no role_arn"), "{error}");
+        assert!(error.to_string().contains("'uploader'"), "{error}");
+        assert!(error.to_string().contains("no role_arn"), "{error}");
         let confirmed = ProfileCommandConfig {
             confirm: true,
             ..config(exec(), false)

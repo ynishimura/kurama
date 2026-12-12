@@ -594,7 +594,7 @@ fn tui_console_toggle_generates_and_opens_federated_session() {
         .expect_federation_calls(&[("getSigninToken", RESULT_ACCESS_KEY)])
         .expect_open_calls_containing(&[&["Action=login", &format!("SigninToken={SIGNIN_TOKEN}")]])
         .expect_env_script_exports(&["AWS_ACCESS_KEY_ID", "KURAMA_AWS"]);
-    let after = v.observed.last().stdout.clone();
+    let after = v.observed.last().stdout.replace(['\r', '\n'], "");
     v.check(
         "the terminal of a console the browser opened never showed its URL or token",
         !after.contains("signin.aws.amazon.com") && !after.contains(SIGNIN_TOKEN),

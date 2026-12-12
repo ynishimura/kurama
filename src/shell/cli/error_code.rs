@@ -598,7 +598,7 @@ impl ErrorCode {
                 ));
             }
             Self::BrowserFailed => {
-                "run the same `kurama console` command with `--no-browser` added and open the URL it prints in a browser yourself; the URL signs in to the console, so keep it out of anything you share"
+                "in a terminal of your own, run the same `kurama console` command with `--no-browser` added and open the URL it prints in a browser; the URL signs in to the console, so keep it out of anything you share"
             }
             Self::ApiIntrospectionRefused => {
                 let Some(api) = error
@@ -632,6 +632,18 @@ impl ErrorCode {
                 return Hint::derived(refused.hint());
             }
             Self::AgentPolicyDenied => {
+                // `console --no-browser` has no --confirm and no key that
+                // allows it: what it prints is for the person themselves.
+                let console_url = error.chain().any(|cause| {
+                    cause
+                        .downcast_ref::<crate::shell::agent_policy::ConsoleUrlDenied>()
+                        .is_some()
+                });
+                if console_url {
+                    return Hint::derived(
+                        "ask a person to run it themselves in a terminal; `kurama exec` runs a command with the role for an agent".to_owned(),
+                    );
+                }
                 "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml"
             }
             // The message already says what to do: the remote side's answer,
@@ -868,6 +880,9 @@ impl ErrorCode {
             if cause
                 .downcast_ref::<crate::shell::agent_policy::AgentPolicyDenied>()
                 .is_some()
+                || cause
+                    .downcast_ref::<crate::shell::agent_policy::ConsoleUrlDenied>()
+                    .is_some()
             {
                 return Self::AgentPolicyDenied;
             }
