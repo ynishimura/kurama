@@ -1,9 +1,28 @@
 //! Bearer token issued by an OAuth 2.0 authorization server, as kept in the
-//! token store. Secrets are zeroized on drop and redacted in `Debug`.
+//! token store, with the configuration it was issued under. Secrets are
+//! zeroized on drop and redacted in `Debug`.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, ZeroizeOnDrop};
+
+use super::GrantType;
+
+/// The configuration a token was issued under: who issued it, to which
+/// client, through which grant and for which scopes. The store keys an entry
+/// by the source's name alone, and a name outlives what is written under
+/// it, so an entry is used only by the configuration that got it. No part
+/// of it is a secret.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TokenBinding {
+    /// The issuer, or the token endpoint when the URLs are written out.
+    pub authority: String,
+    pub client_id: String,
+    pub grant_type: GrantType,
+    /// Sorted and without repeats: the order scopes are written in is not a
+    /// change of what was asked for.
+    pub scopes: Vec<String>,
+}
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 pub struct OAuthToken {
@@ -21,6 +40,11 @@ pub struct OAuthToken {
     #[serde(default)]
     #[zeroize(skip)]
     pub scope: Option<String>,
+    /// Absent in an entry an earlier kurama stored, which no configuration
+    /// can claim.
+    #[serde(default)]
+    #[zeroize(skip)]
+    pub binding: Option<TokenBinding>,
 }
 
 fn default_token_type() -> String {
@@ -36,7 +60,14 @@ impl OAuthToken {
             refresh_token: None,
             expires_at: None,
             scope: None,
+            binding: None,
         }
+    }
+
+    /// Whether the configuration `binding` describes is the one this token
+    /// was issued under.
+    pub fn is_issued_under(&self, binding: &TokenBinding) -> bool {
+        self.binding.as_ref() == Some(binding)
     }
 
     /// The `Authorization` header value.
@@ -61,6 +92,7 @@ impl std::fmt::Debug for OAuthToken {
             )
             .field("expires_at", &self.expires_at)
             .field("scope", &self.scope)
+            .field("binding", &self.binding)
             .finish()
     }
 }
@@ -86,6 +118,28 @@ mod tests {
         assert!(token.refresh_token.is_none());
         assert!(token.expires_at.is_none());
         assert_eq!(token.authorization_header(), "Bearer abc");
+    }
+
+    #[test]
+    fn an_entry_of_an_earlier_kurama_is_issued_under_no_configuration() {
+        let binding = TokenBinding {
+            authority: "https://as.example.com/token".into(),
+            client_id: "client-1".into(),
+            grant_type: GrantType::ClientCredentials,
+            scopes: vec!["read".into()],
+        };
+        let mut token: OAuthToken = serde_json::from_str(r#"{"access_token":"abc"}"#).unwrap();
+        assert_eq!(token.binding, None);
+        assert!(!token.is_issued_under(&binding));
+        token.binding = Some(binding.clone());
+        let stored = serde_json::to_string(&token).unwrap();
+        let read: OAuthToken = serde_json::from_str(&stored).unwrap();
+        assert!(read.is_issued_under(&binding));
+        let other = TokenBinding {
+            client_id: "client-2".into(),
+            ..binding
+        };
+        assert!(!read.is_issued_under(&other));
     }
 
     #[test]

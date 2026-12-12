@@ -205,6 +205,32 @@ struct StoredToken {
     expires_in: i64,
     #[serde(default)]
     refreshable: bool,
+    /// The configuration the token was issued under, when it is not the one
+    /// the case runs with.
+    #[serde(default)]
+    issued_under: Option<IssuedUnder>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum IssuedUnder {
+    /// `"earlier-kurama"`: the entry names no configuration.
+    Unrecorded(EarlierKurama),
+    /// What `[auth.<source>]` said when the token was issued.
+    Configuration {
+        /// The issuer, or the token endpoint (`{server}` is the fake server).
+        authority: String,
+        client_id: String,
+        grant_type: String,
+        #[serde(default)]
+        scopes: Vec<String>,
+    },
+}
+
+#[derive(Deserialize)]
+enum EarlierKurama {
+    #[serde(rename = "earlier-kurama")]
+    EarlierKurama,
 }
 
 /// How the fakes answer; every field has the harness's default.
@@ -1132,10 +1158,32 @@ fn scenario(case: &Case, layer: Option<&Layer>) -> Scenario {
         );
     }
     for token in &input.stored_tokens {
-        scenario = scenario.with_stored_token(
-            leak(token.source.clone()),
-            &stored_token_json(&token.access_token, token.expires_in, token.refreshable),
-        );
+        let mut json: serde_json::Value = serde_json::from_str(&stored_token_json(
+            &token.access_token,
+            token.expires_in,
+            token.refreshable,
+        ))
+        .unwrap();
+        match &token.issued_under {
+            None => {}
+            Some(IssuedUnder::Unrecorded(EarlierKurama::EarlierKurama)) => {
+                json["binding"] = serde_json::Value::Null;
+            }
+            Some(IssuedUnder::Configuration {
+                authority,
+                client_id,
+                grant_type,
+                scopes,
+            }) => {
+                json["binding"] = serde_json::json!({
+                    "authority": authority,
+                    "client_id": client_id,
+                    "grant_type": grant_type,
+                    "scopes": scopes,
+                });
+            }
+        }
+        scenario = scenario.with_stored_token(leak(token.source.clone()), &json.to_string());
     }
     if let Some(token) = &input.service_account_keychain {
         scenario = scenario.with_service_account_keychain(match token.as_str() {
@@ -1758,6 +1806,38 @@ api_calls = { count = 1, headers = { "x-a" = "1" } }
     }
 
     #[test]
+    fn a_stored_token_names_the_configuration_it_was_issued_under_when_it_is_another() {
+        let stored = |issued_under: &str| {
+            let case = parse(
+                &MINIMAL.replace(
+                    "[input]\n",
+                    &format!(
+                        "[input]\nstored_tokens = [{{ source = \"github\", access_token = \"a\", expires_in = 60, issued_under = {issued_under} }}]\n"
+                    ),
+                ),
+                "tests/cases/api-client/x_runs.toml",
+            );
+            let json = scenario(&case, None).stored_tokens[0].1.clone();
+            serde_json::from_str::<serde_json::Value>(&json).unwrap()
+        };
+        let earlier = stored("\"earlier-kurama\"");
+        assert!(earlier.as_object().unwrap().contains_key("binding"));
+        assert!(earlier["binding"].is_null());
+        let other = stored(
+            "{ authority = \"{server}/oauth/token\", client_id = \"c\", grant_type = \"device_code\" }",
+        );
+        assert_eq!(
+            other["binding"],
+            serde_json::json!({
+                "authority": "{server}/oauth/token",
+                "client_id": "c",
+                "grant_type": "device_code",
+                "scopes": [],
+            })
+        );
+    }
+
+    #[test]
     fn a_stored_token_and_a_json_expectation_are_read() {
         let case = parse(
             &MINIMAL
@@ -1775,6 +1855,8 @@ api_calls = { count = 1, headers = { "x-a" = "1" } }
         assert!(s.token_store);
         assert_eq!(s.stored_tokens[0].0, "github");
         assert!(s.stored_tokens[0].1.contains(STORED_ACCESS_TOKEN));
+        // Left for the harness to fill in with the configuration it runs.
+        assert!(!s.stored_tokens[0].1.contains("binding"));
         let json = &case.expect.stdout_json;
         assert_eq!(json["/a"].expectation(), JsonExpect::AnyString);
         assert_eq!(

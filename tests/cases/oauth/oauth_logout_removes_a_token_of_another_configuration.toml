@@ -1,0 +1,30 @@
+# Signing out is by name: the entry goes whatever configuration it was
+# issued under, so a token no call would use is not left behind either.
+id = "oauth_logout_removes_a_token_of_another_configuration"
+feature = "oauth"
+
+[combination]
+command = "logout"
+source = "oauth"
+grant = "authorization_code"
+token = "other-configuration"
+
+[input]
+args = ["logout", "github"]
+stored_tokens = [{ source = "github", access_token = "{stored_access_token}", expires_in = 3600, refreshable = true, issued_under = { authority = "{server}/oauth/token", client_id = "earlier-client", grant_type = "authorization_code", scopes = [] } }]
+config = """
+[auth.github]
+kind = "oauth"
+grant_type = "authorization_code"
+auth_url = "{server}/oauth/authorize"
+token_url = "{server}/oauth/token"
+client_id = "gh-client"
+"""
+
+[expect]
+exit_code = 0
+sts_actions = []
+oauth_paths = []
+stdout = "empty"
+stderr_contains = ["# Cleared token: github"]
+token_store = []

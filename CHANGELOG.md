@@ -36,6 +36,16 @@ skips it.
   default is unchanged.
 - `kurama exec` drops an inherited `OP_SERVICE_ACCOUNT_TOKEN`. A source can
   still explicitly supply that variable.
+- A stored OAuth token is used only by the configuration it was issued
+  under: the `issuer` (or `token_url`), `client_id`, `grant_type` and
+  `scopes` of its `[auth.*]` section. After one of them changes, the stored
+  token is neither sent nor refreshed, and `kurama status` reports it as
+  `none (other configuration)` (`missing` in the JSON). Tokens stored by an
+  earlier kurama are treated the same way.
+  After upgrading, run `kurama login <source>` once for each source whose
+  grant needs a person; `client_credentials` sources get a new token on
+  their own. Existing keychain entries are not deleted: a new token replaces
+  the entry, or `kurama logout <source>` removes it.
 
 - TUI: the header badge that `c` turns on is called `auto-open` (it was
   `console`), like its key hint.

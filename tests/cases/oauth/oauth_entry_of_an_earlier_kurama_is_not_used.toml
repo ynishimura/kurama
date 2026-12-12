@@ -1,0 +1,59 @@
+# Entries stored before kurama recorded what a token was issued under name
+# no configuration, so none can claim them. The source whose grant needs a
+# person asks for one login; the client_credentials source gets a new token
+# on its own. Neither stored token is sent, and the entry nobody replaced is
+# still there.
+id = "oauth_entry_of_an_earlier_kurama_is_not_used"
+feature = "oauth"
+
+[combination]
+command = "token"
+source = "oauth"
+grant = "authorization_code"
+token = "earlier-kurama"
+tty = "none"
+
+[input]
+args = ["token", "github"]
+then_run = [["api", "svc", "/items", "--jq", ".login"]]
+stored_tokens = [
+  { source = "github", access_token = "{stored_access_token}", expires_in = 3600, refreshable = true, issued_under = "earlier-kurama" },
+  { source = "svc", access_token = "earlier-service-token", expires_in = 3600, refreshable = true, issued_under = "earlier-kurama" },
+]
+config = """
+[auth.github]
+kind = "oauth"
+grant_type = "authorization_code"
+auth_url = "{server}/oauth/authorize"
+token_url = "{server}/oauth/token"
+client_id = "gh-client"
+scopes = ["repo"]
+
+[auth.svc]
+kind = "oauth"
+grant_type = "client_credentials"
+token_url = "{server}/oauth/token"
+client_id = "svc-client"
+
+[api.svc]
+base_url = "{server}/api"
+"""
+
+[expect]
+sts_actions = []
+token_store = ["github", "svc"]
+
+[[expect.runs]]
+run = 0
+error = { code = "OAUTH_LOGIN_REQUIRED", exit = 3 }
+hint = "run `kurama login github` in a terminal"
+oauth_paths = []
+api_calls = { count = 0 }
+stdout = "empty"
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+token_grants = ["client_credentials"]
+api_calls = { count = 1, calls = [{ authorization = "Bearer {granted_access_token}" }] }
+stdout = { equals = "octocat\n" }

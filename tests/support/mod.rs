@@ -556,6 +556,10 @@ impl Scenario {
     }
 
     /// A token in the store before the first run (implies the token store).
+    /// Without a `binding` key it is stored as the `[auth.<name>]` the
+    /// scenario runs with stores it; with one it is written as it is: `null`
+    /// is an entry of an earlier kurama, an object another configuration
+    /// (`{server}` is the fake server).
     pub fn with_stored_token(mut self, name: &'static str, token_json: &str) -> Self {
         self.token_store = true;
         self.stored_tokens.push((name, token_json.to_string()));
@@ -630,6 +634,29 @@ fn stored_sources(path: &Path) -> Option<Vec<String>> {
             .map(|tokens| tokens.into_keys().collect()),
         Err(_) => Some(Vec::new()),
     }
+}
+
+/// What a token `[auth.<source>]` of `config` gets is stored with: who
+/// issues it, to which client, through which grant, for which scopes. Worked
+/// out here from the file a person wrote, not asked of kurama, so a seeded
+/// token is one kurama uses only while both agree on what a configuration is.
+fn token_binding(config: &str, source: &str) -> Option<serde_json::Value> {
+    let config: toml::Value = toml::from_str(config).ok()?;
+    let auth = config.get("auth")?.get(source)?;
+    let text = |key: &str| auth.get(key).and_then(toml::Value::as_str);
+    let mut scopes: Vec<&str> = auth
+        .get("scopes")
+        .and_then(toml::Value::as_array)
+        .map(|scopes| scopes.iter().filter_map(toml::Value::as_str).collect())
+        .unwrap_or_default();
+    scopes.sort_unstable();
+    scopes.dedup();
+    Some(serde_json::json!({
+        "authority": text("issuer").or_else(|| text("token_url"))?,
+        "client_id": text("client_id")?,
+        "grant_type": text("grant_type")?,
+        "scopes": scopes,
+    }))
 }
 
 /// Token JSON for `with_stored_token`: usable when `expires_in_secs` is
@@ -1114,7 +1141,7 @@ impl Sandbox {
             .replace("{server}", &server.uri())
             .replace("{proxy}", &proxy_address)
             .replace("{fixtures}", &fixtures_dir().display().to_string());
-        std::fs::write(&kurama_config, config).unwrap();
+        std::fs::write(&kurama_config, &config).unwrap();
         let seeded_spec_fetched_at = scenario
             .seeded_spec
             .map(|(_, _, age)| (chrono::Utc::now() - chrono::Duration::seconds(age)).to_rfc3339());
@@ -1158,7 +1185,16 @@ impl Sandbox {
             let tokens: serde_json::Map<String, serde_json::Value> = scenario
                 .stored_tokens
                 .iter()
-                .map(|(name, json)| (name.to_string(), serde_json::from_str(json).unwrap()))
+                .map(|(name, json)| {
+                    let json = json.replace("{server}", &server.uri());
+                    let mut token: serde_json::Value = serde_json::from_str(&json).unwrap();
+                    if token.get("binding").is_none()
+                        && let Some(binding) = token_binding(&config, name)
+                    {
+                        token["binding"] = binding;
+                    }
+                    (name.to_string(), token)
+                })
                 .collect();
             secrets.extend(
                 tokens
