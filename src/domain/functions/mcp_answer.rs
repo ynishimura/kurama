@@ -358,9 +358,12 @@ pub fn tool_answer(
     };
     if answers_rows(tool) {
         let cut = hold_rows(&mut document, access);
-        // As the command itself has it: a query that was cut is partial and
-        // a failure, a preview that stopped at its limit is a full window.
-        let partial = cut.filter(|_| success && document["operation"] == "query");
+        // As the command itself has it: rows that were cut are partial and
+        // a failure, but for a preview that stopped at `max_rows`, which is
+        // a full window.
+        let partial = cut.filter(|(limit, _)| {
+            success && !(document["operation"] == "preview" && *limit == "max_rows")
+        });
         if let Some((limit, value)) = partial {
             document["error"] = json!({
                 "message": format!(

@@ -142,11 +142,16 @@ impl Access {
     }
 
     /// The request a query tool runs: the client's, with a row or byte limit
-    /// it asked for lowered to the operator's. A request that names none
-    /// runs under its section's, which may be stricter; `mcp_answer` holds
-    /// what comes back to the operator's either way. A limit that is not a
-    /// number is left for the command to refuse.
+    /// that a `query` or a `preview` asked for lowered to the operator's. A
+    /// request that names none runs under its section's, which may be
+    /// stricter; `mcp_answer` holds what comes back to the operator's
+    /// either way. The other operations answer a catalog, which the limits
+    /// do not count, and a limit that is not a number is left for the
+    /// command to refuse.
     pub fn bound_request(&self, mut request: Value) -> Value {
+        if !matches!(request["operation"].as_str(), Some("query" | "preview")) {
+            return request;
+        }
         let Some(args) = request.get_mut("args").and_then(Value::as_object_mut) else {
             return request;
         };
@@ -356,6 +361,14 @@ mod tests {
             ),
             json!({"operation": "query", "args": {"sql": "SELECT 1", "max_rows": 200, "max_result_bytes": 9}})
         );
+        assert_eq!(
+            bound(json!({"operation": "preview", "args": {"table": "t", "max_rows": 1000}}))["args"]
+                ["max_rows"],
+            200
+        );
+        // A catalog is not what the limits count: its request is the client's.
+        let describe = json!({"operation": "describe", "args": {"table": "t", "max_rows": 1000}});
+        assert_eq!(bound(describe.clone()), describe);
         // A request that names no limit runs under its section's, which may
         // be stricter than the operator's: writing ours in would raise it.
         for unnamed in [

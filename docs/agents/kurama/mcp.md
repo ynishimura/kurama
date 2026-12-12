@@ -60,13 +60,15 @@ local file read as the statement, is not offered over MCP.
 `max_rows` and `max_result_bytes` hold the rows of a `query` or a `preview`
 whatever the request asks: a larger limit in the request is lowered before
 the command runs, and a request that names none runs under its section's
-limits and is cut on the way out. A query that was cut is a tool result
+limits and is cut on the way out. Rows that were cut are a tool result
 with `isError: true`, the rows that fit, `truncated: true`, `stop_reason`
-and an `error` (the command's own, or one that names the `[mcp]` limit); a
-preview that stopped at the limit is a full window, `truncated: true` and
-no error. Catalog answers (`tables`, `schemas`, `describe`, `summary`,
-`explain`) are not counted against either limit: listings page with
-`args.limit` and `meta.next_cursor`. An answer of any other tool over
+and an `error` (the command's own, or one that names the `[mcp]` limit);
+only a preview that stopped at `max_rows` is a full window, `truncated:
+true` and no error. The other operations -- `tables`, `schemas`,
+`describe`, and `summary`, which is one row of statistics per column --
+run under the request's and the section's own limits and are not held to
+`[mcp]`'s: a `query_db` listing pages with `args.limit` and
+`meta.next_cursor`. An answer of any other tool over
 `max_result_bytes` is a refused tool result saying so.
 
 | Tool | What its answer holds |

@@ -459,6 +459,28 @@ fn a_catalog_is_never_cut_and_a_preview_cut_at_its_limit_is_a_full_window() {
     assert_eq!(document["result_bytes"], 18);
     assert_eq!(document["meta"]["returned_rows"], 2);
     assert_eq!(document["meta"]["returned_result_bytes"], 18);
+    // Cut by the byte limit instead, a preview is partial like a query: the
+    // command calls only a stop at `max_rows` a full window.
+    let bytes_only = Access {
+        max_result_bytes: Some(30),
+        ..Access::open()
+    };
+    let answer = ok("query_data", &bytes_only, &preview);
+    let document = &answer["structuredContent"];
+    assert_eq!(answer["isError"], true);
+    assert_eq!(document["stop_reason"], "max_result_bytes");
+    assert!(
+        document["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("cut at [mcp] max_result_bytes (30)")
+    );
+    // Three rows of 9 bytes fit in 30; the fourth, which did not, is not
+    // counted among the bytes that are left.
+    assert_eq!(document["rows"].as_array().unwrap().len(), 3);
+    assert_eq!(document["result_bytes"], 27);
+    assert_eq!(document["meta"]["returned_rows"], 3);
+    assert_eq!(document["meta"]["returned_result_bytes"], 27);
 }
 
 #[test]
