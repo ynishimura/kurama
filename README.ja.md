@@ -242,7 +242,7 @@ brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 
 </details>
 ## 使い方
-<!-- en: 2361f22e16e9 -->
+<!-- en: ac34a192b19a -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
@@ -319,6 +319,8 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 `kurama exec` は同じ変数を 1 つのコマンドにだけ設定し、自身をそのコマンドに置き換えます。終了コードとシグナルはコマンド自身のものになります。
 
 </details>
+
+`kurama console` はサインイン URL をブラウザにだけ渡し、どこにも出力しません。この URL は、15 分のあいだ、開いた人をそのロールでサインインさせるためです。ブラウザが開かないときや、ブラウザが別のマシンにあるときは、`--no-browser` を付けると URL を stdout に出力します。エージェントの実行ではこれを拒否します。以前のバージョンの stderr から `# Console URL:` を読んでいたスクリプトは、`kurama console <PROFILE> --no-browser` の stdout を読むようにしてください。
 
 ### 終了コードとエラー出力
 <!-- en: ceeacf6359a1 -->

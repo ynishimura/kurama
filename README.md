@@ -395,6 +395,13 @@ itself with that command. The exit code and signals are the command's own.
 
 </details>
 
+`kurama console` hands the sign-in URL to the browser and prints it nowhere:
+for 15 minutes, whoever opens that URL is signed in with the role. When the
+browser does not open, or it is on another machine, `--no-browser` prints the
+URL on stdout instead; an agent's run is refused it. A script that read
+`# Console URL:` from stderr of an earlier version reads stdout of
+`kurama console <PROFILE> --no-browser` now.
+
 ### Exit codes and error output
 
 A failure prints one `error[CODE]: message` line on stderr, sometimes

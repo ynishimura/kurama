@@ -450,6 +450,8 @@ fn tui_enter_assumes_the_role_and_hands_credentials_to_the_wrapper() {
     v.finish();
 }
 #[test]
+// The federation endpoint is the fake only in a `test-fakes` build.
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_opens_two_consoles_without_exporting_shell_credentials() {
     let mut t = tui::launch(
         Scenario::tui("tui_opens_two_consoles_without_exporting_shell_credentials")
@@ -504,6 +506,8 @@ fn tui_opens_two_consoles_without_exporting_shell_credentials() {
     v.finish();
 }
 #[test]
+// The federation endpoint is the fake only in a `test-fakes` build.
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_opening_a_console_shows_the_mfa_session_it_cached() {
     // The MFA code entered for `o` caches a session. The list reads its
     // rows again and keeps the search, so the row shows the session
@@ -563,6 +567,8 @@ fn tui_returning_from_success_shows_the_mfa_session_it_cached() {
     v.finish();
 }
 #[test]
+// The federation endpoint is the fake only in a `test-fakes` build.
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_console_toggle_generates_and_opens_federated_session() {
     let mut t = tui::launch(
         Scenario::tui("tui_console_toggle_generates_and_opens_federated_session")
@@ -588,9 +594,17 @@ fn tui_console_toggle_generates_and_opens_federated_session() {
         .expect_federation_calls(&[("getSigninToken", RESULT_ACCESS_KEY)])
         .expect_open_calls_containing(&[&["Action=login", &format!("SigninToken={SIGNIN_TOKEN}")]])
         .expect_env_script_exports(&["AWS_ACCESS_KEY_ID", "KURAMA_AWS"]);
+    let after = v.observed.last().stdout.clone();
+    v.check(
+        "the terminal of a console the browser opened never showed its URL or token",
+        !after.contains("signin.aws.amazon.com") && !after.contains(SIGNIN_TOKEN),
+        after,
+    );
     v.finish();
 }
 #[test]
+// The federation endpoint is the fake only in a `test-fakes` build.
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_console_browser_failure_shows_an_error_and_keeps_the_credentials() {
     let mut t = tui::launch(
         Scenario::tui("tui_console_browser_failure_shows_an_error_and_keeps_the_credentials")

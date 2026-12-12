@@ -132,10 +132,13 @@ pub struct ErrorModel {
     pub console_fallback: Option<ConsoleFallback>,
 }
 
+/// What a console launch whose browser did not open leaves the person.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConsoleFallback {
-    UrlOnly,
-    UrlAndCredentials,
+    /// `o`: the console was all that was asked for.
+    ConsoleOnly,
+    /// Enter with auto-open: the shell still gets the credentials.
+    WithCredentials,
 }
 
 /// Application mode settings
@@ -669,9 +672,9 @@ fn update_browser_opened(
         model.screen = Screen::Error(ErrorModel {
             message: format!("Failed to open the browser: {error}"),
             console_fallback: Some(if matches!(model.screen, Screen::OpeningConsole { .. }) {
-                ConsoleFallback::UrlOnly
+                ConsoleFallback::ConsoleOnly
             } else {
-                ConsoleFallback::UrlAndCredentials
+                ConsoleFallback::WithCredentials
             }),
         });
     } else if let Screen::OpeningConsole { profile } = &model.screen {

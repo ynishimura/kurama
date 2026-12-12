@@ -128,12 +128,21 @@ pub fn plan_profile_command(config: &ProfileCommandConfig) -> Vec<ProfileEffect>
 /// exec_readonly = false` or `--confirm` says a person agreed. A profile
 /// with no `role_arn` has no role session to attach it to, so that `exec` is
 /// refused rather than handing the agent the IAM user's own permissions.
+/// `console --no-browser` prints a URL that signs its holder in to the
+/// console with the role: that is a person's to open, and an agent's run is
+/// refused it before any credential is read.
 pub fn apply_agent_policy(
     mut config: ProfileCommandConfig,
     app_config: &Config,
     agent_run: bool,
     profile: &Profile,
 ) -> Result<ProfileCommandConfig, AgentPolicyDenied> {
+    if agent_run && config.action == ProfileAction::OpenConsole(ConsoleHandoff::Stdout) {
+        return Err(AgentPolicyDenied(format!(
+            "console --no-browser on '{}': the sign-in URL is a person's to open; exec runs a command with the role instead",
+            profile.name()
+        )));
+    }
     if matches!(config.action, ProfileAction::Exec(_))
         && exec_is_read_only(app_config, agent_run, config.confirm)
     {
@@ -276,6 +285,23 @@ mod tests {
         assert!(!applied(env, &defaults, true));
         let off = Config::parse("[agent]\nexec_readonly = false\n").unwrap();
         assert!(!applied(config(exec(), false), &off, true));
+    }
+
+    /// The sign-in URL is a console session for whoever holds it: an agent's
+    /// run does not get it on stdout, while the browser of the person at the
+    /// machine still opens.
+    #[test]
+    fn an_agents_console_no_browser_is_refused_and_a_persons_is_not() {
+        let defaults = Config::parse("").unwrap();
+        let printed = || config(ProfileAction::OpenConsole(ConsoleHandoff::Stdout), false);
+        let error = apply_agent_policy(printed(), &defaults, true, &role()).unwrap_err();
+        assert!(
+            error.to_string().contains("console --no-browser on 'dev'"),
+            "{error}"
+        );
+        assert!(apply_agent_policy(printed(), &defaults, false, &role()).is_ok());
+        let opened = config(ProfileAction::OpenConsole(ConsoleHandoff::Browser), false);
+        assert!(apply_agent_policy(opened, &defaults, true, &role()).is_ok());
     }
 
     /// On an IAM user profile the read-only `exec` an agent would get cannot

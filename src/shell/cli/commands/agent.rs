@@ -68,9 +68,9 @@ mod tests {
             // clap's own; it prints the same help the binary already has.
             "help", // Shell setup for a person's rc file, covered in prose instead.
             "init",
-            // Opens a browser, or with --no-browser prints a URL that signs
-            // a person in: there is nothing for a script to consume. The
-            // Rules section still says it needs `op`.
+            // Opens a browser, or with --no-browser prints a URL for a
+            // person's browser, which an agent's run is refused. The Rules
+            // section still says it needs `op`.
             "console",
         ];
         let mut missing: Vec<&str> = known

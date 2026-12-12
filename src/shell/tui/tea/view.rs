@@ -299,9 +299,14 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
                 body.extend([
                     Line::default(),
                     Line::from("For a URL to open yourself, run in a terminal:"),
-                    Line::from("kurama console <PROFILE> --no-browser"),
+                    // The same permissions as the launch that failed.
+                    Line::from(if model.mode.readonly {
+                        "kurama console <PROFILE> --readonly --no-browser"
+                    } else {
+                        "kurama console <PROFILE> --no-browser"
+                    }),
                 ]);
-                if fallback == ConsoleFallback::UrlAndCredentials {
+                if fallback == ConsoleFallback::WithCredentials {
                     body.push(Line::from("Credentials are ready for the shell."));
                 }
             }

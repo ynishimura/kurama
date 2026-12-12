@@ -442,7 +442,7 @@ pub mod fixtures {
         model.screen = Screen::Error(ErrorModel {
             message: "Failed to open the browser: `open` exited with exit status: 1".into(),
             console_fallback: Some(
-                crate::shell::tui::tea::update::ConsoleFallback::UrlAndCredentials,
+                crate::shell::tui::tea::update::ConsoleFallback::WithCredentials,
             ),
         });
         model

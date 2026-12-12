@@ -1,0 +1,28 @@
+# `console --no-browser` prints a URL that signs whoever opens it in to the
+# console with the role. That is a person's to open: an agent's run is
+# refused it as AGENT_POLICY_DENIED before STS or the federation endpoint is
+# asked, and nothing is printed.
+id = "agent_policy_console_no_browser_is_a_persons"
+feature = "agent-policy"
+
+[combination]
+command = "console"
+source = "aws-profile"
+role = "assume-role"
+agent = "console-no-browser"
+
+[input]
+args = ["console", "dev", "--no-browser"]
+env = { KURAMA_AGENT = "1" }
+
+[fakes]
+browser = true
+
+[expect]
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+sts_actions = []
+federation_calls = []
+open_calls = []
+stdout = "empty"
+stderr_contains = ["console --no-browser on 'dev'"]
+no_files_written = true

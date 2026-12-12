@@ -17,8 +17,9 @@ skips it.
 ### Added
 
 - `kurama console <PROFILE> --no-browser` prints the sign-in URL on stdout
-  and opens nothing, for a browser on another machine. The URL is a
-  credential for the next 15 minutes.
+  and opens nothing, for a browser on another machine. For 15 minutes,
+  whoever opens the URL is signed in with the role. An agent's run
+  (`KURAMA_AGENT`) is refused it with `AGENT_POLICY_DENIED`.
 - TUI: `o` on the AWS tab opens the selected role's AWS Console without
   exporting credentials to the shell, and stays on the profile list, so the
   next role is `↓` then `o`. A role in another AWS account opens only when

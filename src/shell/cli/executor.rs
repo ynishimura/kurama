@@ -306,7 +306,7 @@ async fn open_aws_console(credentials: &Credentials, handoff: ConsoleHandoff) ->
         }
         ConsoleHandoff::Stdout => {
             println!("{console_url}");
-            progress!("# The URL above signs in to the console for the next 15 minutes");
+            progress!("# The sign-in URL is on stdout; it can be opened for the next 15 minutes");
         }
     }
     Ok(())

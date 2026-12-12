@@ -24,6 +24,6 @@ sts_actions = ["AssumeRole"]
 federation_calls = [{ action = "getSigninToken", session_access_key = "{result_access_key}" }]
 open_calls_containing = [["Action=login", "SigninToken={signin_token}"]]
 stdout = "empty"
-stderr_contains = ["exited with exit status: 1", "hint: run `kurama console <PROFILE> --no-browser`"]
+stderr_contains = ["exited with exit status: 1", "hint: run the same `kurama console` command with `--no-browser` added"]
 stderr_excludes = ["AWS console opened in browser", "{signin_token}", "# Console URL:"]
 no_files_written = true
