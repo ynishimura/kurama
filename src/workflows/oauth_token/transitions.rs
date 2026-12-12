@@ -261,6 +261,32 @@ pub fn step(state: TokenState, event: TokenEvent) -> (TokenState, Vec<TokenEffec
 fn after_load(session: Session, token: Option<OAuthToken>) -> (TokenState, Vec<TokenEffect>) {
     let now = session.input.now;
     match token {
+        // The entry is keyed by the source's name, and the name says nothing
+        // of who issued the token, to which client or for what: a token the
+        // configuration as it is now did not get -- the section was edited,
+        // or an earlier kurama stored it -- is not this source's to send, and
+        // its refresh token is not this token endpoint's to see. It stays in
+        // the store until a grant replaces it or `logout` removes it.
+        Some(token) if !token.is_issued_under(&session.input.client.binding()) => {
+            let name = &session.input.client.name;
+            let needs_a_person = format!(
+                "the token stored for profile '{name}' was not issued under its current \
+                 configuration, and getting one needs a person"
+            );
+            let (state, mut effects) = grant_unless_it_needs_a_person(session, needs_a_person);
+            if !matches!(state, TokenState::Failed { .. }) {
+                effects.insert(
+                    0,
+                    TokenEffect::Log {
+                        level: LogLevel::Info,
+                        message: "# The stored token was not issued under this configuration: \
+                                  getting a new one"
+                            .into(),
+                    },
+                );
+            }
+            (state, effects)
+        }
         Some(token) if session.input.mode == TokenMode::Reuse && is_token_usable(&token, now) => (
             TokenState::Completed {
                 output: TokenOutput {
@@ -288,15 +314,21 @@ fn after_load(session: Session, token: Option<OAuthToken>) -> (TokenState, Vec<T
 
 /// Run the grant, unless it needs a person and there is no terminal.
 fn start_grant(session: Session) -> (TokenState, Vec<TokenEffect>) {
-    let client = &session.input.client;
-    if client.grant_type.needs_human() && !session.input.interactive {
-        return failed(
-            TokenFailure::LoginRequired,
-            format!(
-                "profile '{}' has no usable token and getting one needs a person",
-                client.name
-            ),
-        );
+    let needs_a_person = format!(
+        "profile '{}' has no usable token and getting one needs a person",
+        session.input.client.name
+    );
+    grant_unless_it_needs_a_person(session, needs_a_person)
+}
+
+/// Run the grant, or fail with `needs_a_person` when it takes a browser or
+/// a code and there is no terminal.
+fn grant_unless_it_needs_a_person(
+    session: Session,
+    needs_a_person: String,
+) -> (TokenState, Vec<TokenEffect>) {
+    if session.input.client.grant_type.needs_human() && !session.input.interactive {
+        return failed(TokenFailure::LoginRequired, needs_a_person);
     }
     need_endpoints(session, Plan::Grant)
 }
@@ -404,7 +436,8 @@ fn sleep_before_next_poll(
 /// The executor stores before it reads `Completed`, and only logs a store
 /// failure (the keychain is a cache), so the workflow has no state for it;
 /// the executor reports it through `TokenOutput::cache_error` instead.
-fn store(session: Session, token: OAuthToken) -> (TokenState, Vec<TokenEffect>) {
+fn store(session: Session, mut token: OAuthToken) -> (TokenState, Vec<TokenEffect>) {
+    token.binding = Some(session.input.client.binding());
     (
         TokenState::Completed {
             output: TokenOutput {

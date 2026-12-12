@@ -23,6 +23,11 @@ fn config_with_client_credentials() -> Config {
     config
 }
 
+/// A token as `[auth.<source>]` of `config` stored it.
+fn stored(config: &Config, source: &str, access_token: &str) -> OAuthToken {
+    config.auth[source].issue_bearer(access_token)
+}
+
 fn config_with_authorization_code() -> Config {
     let mut config = Config::default();
     config.auth.insert(
@@ -68,10 +73,13 @@ async fn a_stored_token_signs_the_request_without_any_token_request() {
             })
         });
     let mut store = MockTokenStore::new();
-    store
-        .expect_load()
-        .times(1)
-        .returning(|_| Ok(Some(OAuthToken::bearer("stored"))));
+    store.expect_load().times(1).returning(|_| {
+        Ok(Some(stored(
+            &config_with_client_credentials(),
+            "svc",
+            "stored",
+        )))
+    });
     let config = config_with_client_credentials();
     let runtime = ApiRuntime::test(
         config.clone(),
@@ -116,9 +124,13 @@ async fn a_401_replaces_the_token_once_and_retries_once() {
         })
     });
     let mut store = MockTokenStore::new();
-    store
-        .expect_load()
-        .returning(|_| Ok(Some(OAuthToken::bearer("stale"))));
+    store.expect_load().returning(|_| {
+        Ok(Some(stored(
+            &config_with_client_credentials(),
+            "svc",
+            "stale",
+        )))
+    });
     store.expect_store().times(1).returning(|_, _| Ok(()));
     let config = config_with_client_credentials();
     let runtime = ApiRuntime::test(
@@ -276,7 +288,11 @@ async fn a_401_reuses_the_token_another_process_stored_meanwhile() {
         } else {
             "fresh"
         };
-        Ok(Some(OAuthToken::bearer(access_token)))
+        Ok(Some(stored(
+            &config_with_client_credentials(),
+            "svc",
+            access_token,
+        )))
     });
     let config = config_with_client_credentials();
     let runtime = ApiRuntime::test(
@@ -313,9 +329,13 @@ async fn a_401_without_a_terminal_removes_the_dead_token_and_asks_for_a_login() 
             })
         });
     let mut store = MockTokenStore::new();
-    store
-        .expect_load()
-        .returning(|_| Ok(Some(OAuthToken::bearer("dead"))));
+    store.expect_load().returning(|_| {
+        Ok(Some(stored(
+            &config_with_authorization_code(),
+            "gh",
+            "dead",
+        )))
+    });
     store
         .expect_remove()
         .times(1)
@@ -355,9 +375,13 @@ async fn a_second_401_is_returned_as_is() {
         })
     });
     let mut store = MockTokenStore::new();
-    store
-        .expect_load()
-        .returning(|_| Ok(Some(OAuthToken::bearer("stale"))));
+    store.expect_load().returning(|_| {
+        Ok(Some(stored(
+            &config_with_client_credentials(),
+            "svc",
+            "stale",
+        )))
+    });
     store.expect_store().returning(|_, _| Ok(()));
     let config = config_with_client_credentials();
     let runtime = ApiRuntime::test(

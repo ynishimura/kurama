@@ -44,7 +44,7 @@ pub use http::{ApiHeaders, HttpRequest};
 pub use oauth_client::{
     DEFAULT_TOKEN_ENV_VAR, EndpointSource, GrantType, OAuthClientConfig, OAuthEndpoints,
 };
-pub use oauth_token::OAuthToken;
+pub use oauth_token::{OAuthToken, TokenBinding};
 pub use output_format::OutputFormat;
 pub use profile::{Profile, ProfileAuth};
 pub use secret::Secret;

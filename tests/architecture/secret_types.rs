@@ -20,7 +20,7 @@ const DIRS: [&str; 2] = ["src/domain/types", "src/ports"];
 const SECRET_WORDS: [&str; 3] = ["Credential", "Token", "Secret"];
 
 /// Types named for a secret that derive `Debug` because they hold none.
-pub(crate) const DEBUG_DERIVED_ALLOWED: [(&str, &str); 8] = [
+pub(crate) const DEBUG_DERIVED_ALLOWED: [(&str, &str); 9] = [
     (
         "SecretError",
         "a failure kind and a message that names the reference, never the value",
@@ -48,6 +48,10 @@ pub(crate) const DEBUG_DERIVED_ALLOWED: [(&str, &str); 8] = [
     (
         "TokenPlacement",
         "where a token goes: a header name and the format around it",
+    ),
+    (
+        "TokenBinding",
+        "the issuer, client, grant and scopes a token was issued under: what the configuration file says, none of it a secret",
     ),
     (
         "SecretsSourceConfig",

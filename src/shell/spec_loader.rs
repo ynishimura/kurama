@@ -462,6 +462,16 @@ mod tests {
 
     const PETSTORE: &str = include_str!("../../tests/fixtures/openapi/petstore.json");
     const URL: &str = "https://specs.example.com/openapi.json";
+    /// The `[auth.*]` sections these tests configure, and the token each
+    /// one stored.
+    const AUTHORIZATION_CODE: &str = "kind = \"oauth\"\ngrant_type = \"authorization_code\"\nauth_url = \"https://as/auth\"\ntoken_url = \"https://as/token\"\nclient_id = \"id\"\n";
+    const CLIENT_CREDENTIALS: &str = "kind = \"oauth\"\ngrant_type = \"client_credentials\"\ntoken_url = \"https://as/token\"\nclient_id = \"id\"\n";
+
+    fn stored(section: &str) -> OAuthToken {
+        toml::from_str::<crate::adapters::config::AuthToml>(section)
+            .unwrap()
+            .issue_bearer("stored")
+    }
 
     fn api(toml: &str) -> ApiProfile {
         toml::from_str::<ApiToml>(toml)
@@ -927,17 +937,13 @@ auth = "pets"
         store.expect_load().returning(move |_| {
             // The third load finds no token: a person has to log in.
             Ok((load_counter.fetch_add(1, Ordering::SeqCst) < 2)
-                .then(|| OAuthToken::bearer("stored")))
+                .then(|| stored(AUTHORIZATION_CODE)))
         });
         let mut config = Config::default();
         config.openapi.revalidate_after = std::time::Duration::ZERO;
-        config.auth.insert(
-            "pets".into(),
-            toml::from_str(
-                "kind = \"oauth\"\ngrant_type = \"authorization_code\"\nauth_url = \"https://as/auth\"\ntoken_url = \"https://as/token\"\nclient_id = \"id\"\n",
-            )
-            .unwrap(),
-        );
+        config
+            .auth
+            .insert("pets".into(), toml::from_str(AUTHORIZATION_CODE).unwrap());
         config.api.insert(
             "pets".into(),
             toml::from_str(&format!(
@@ -1000,7 +1006,7 @@ auth = "pets"
         let mut store = MockTokenStore::new();
         store
             .expect_load()
-            .returning(|_| Ok(Some(OAuthToken::bearer("stored"))));
+            .returning(|_| Ok(Some(stored(CLIENT_CREDENTIALS))));
         let config = Config::parse(
             r#"
 [auth.linear]
@@ -1061,15 +1067,11 @@ graphql = "/graphql"
         let mut store = MockTokenStore::new();
         store
             .expect_load()
-            .returning(|_| Ok(Some(OAuthToken::bearer("stored"))));
+            .returning(|_| Ok(Some(stored(CLIENT_CREDENTIALS))));
         let mut config = Config::default();
-        config.auth.insert(
-            "pets".into(),
-            toml::from_str(
-                "kind = \"oauth\"\ngrant_type = \"client_credentials\"\ntoken_url = \"https://as/token\"\nclient_id = \"id\"\n",
-            )
-            .unwrap(),
-        );
+        config
+            .auth
+            .insert("pets".into(), toml::from_str(CLIENT_CREDENTIALS).unwrap());
         config.api.insert(
             "pets".into(),
             toml::from_str(&format!(

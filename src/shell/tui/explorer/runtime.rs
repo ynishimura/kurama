@@ -340,8 +340,9 @@ impl TuiApplication for ExplorerRuntime {
 }
 
 /// When the stored token of the API's OAuth source ends. A token that
-/// cannot be read shows no time: the header is not where that is reported,
-/// the call that needs the token is.
+/// cannot be read, or that was issued under another configuration of the
+/// source and so will not be sent, shows no time: the header is not where
+/// that is reported, the call that needs the token is.
 async fn token_expiry(
     runtime: &ApiRuntime,
     api: &ApiProfile,
@@ -354,7 +355,8 @@ async fn token_expiry(
         .load(&client.name)
         .await
         .ok()
-        .flatten()?
+        .flatten()
+        .filter(|token| token.is_issued_under(&client.binding()))?
         .expires_at
 }
 

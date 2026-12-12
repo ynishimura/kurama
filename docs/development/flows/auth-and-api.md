@@ -25,6 +25,14 @@ signs the request with SigV4 when the `[api.*]` names an `aws_profile`
 then the AWS profile's region; the role credentials come from the same
 AssumeRole executor as `env`). Ports: `HttpClient` (reqwest), `TokenStore`
 (keychain service `kurama-token`), `SecretResolver` (every reference form).
+A stored token carries the `TokenBinding` of the configuration that got it
+(`OAuthClientConfig::binding`: the issuer or token endpoint, the client, the
+grant and the sorted scopes). The workflow's `after_load` uses an entry only
+when that binding is the current configuration's: any other entry, one of
+an earlier kurama included, is neither reused nor refreshed, and the grant
+starts over. `status` reads the same binding (`auth_status`), so it reports
+no token where a call would find none. Nothing removes such an entry but a
+new grant's store or `logout`.
 Discovery verifies the exact configured issuer before accepting the
 endpoints and resolving secrets. API profiles with credentials require
 HTTPS outside loopback. `ApiRuntime::call` checks the final URL, TLS policy

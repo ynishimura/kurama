@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 
 use super::oauth::TOKEN_REUSE_MARGIN;
 use super::profile_status::describe_remaining;
-use crate::domain::types::{AuthKind, AuthSource, GrantType};
+use crate::domain::types::{AuthKind, AuthSource, GrantType, TokenBinding};
 
 /// What the token store holds for one credential source, without the secret.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,6 +14,9 @@ pub enum TokenLookup {
     Stored {
         expires_at: Option<DateTime<Utc>>,
         refreshable: bool,
+        /// The configuration the entry names as the one it was issued
+        /// under; none in an entry an earlier kurama stored.
+        binding: Option<TokenBinding>,
     },
     /// The store could not be read (for example a locked keychain).
     Unreadable,
@@ -30,6 +33,10 @@ pub enum TokenState {
         refreshable: bool,
     },
     Missing,
+    /// A token is stored under the source's name, but another configuration
+    /// got it: the section was edited since, or an earlier kurama stored the
+    /// entry. No call uses it.
+    OtherConfiguration,
     Unreadable,
     /// Nothing was looked up: a `kind = "token"` or `kind = "secrets"`
     /// source keeps its values in secret stores, which `status` does not read.
@@ -42,7 +49,9 @@ impl TokenState {
         match self {
             Self::Valid { .. } => "valid",
             Self::Expired { .. } => "expired",
-            Self::Missing => "missing",
+            // To a caller it is the same as no entry: there is no token to
+            // use, and `status --ready` says why.
+            Self::Missing | Self::OtherConfiguration => "missing",
             Self::Unreadable => "unreadable",
             Self::NotChecked => "not_checked",
         }
@@ -119,9 +128,15 @@ pub fn auth_status(
     let token = match lookup {
         None => TokenState::Missing,
         Some(TokenLookup::Unreadable) => TokenState::Unreadable,
+        Some(TokenLookup::Stored { binding, .. })
+            if binding.as_ref() != Some(&client.binding()) =>
+        {
+            TokenState::OtherConfiguration
+        }
         Some(TokenLookup::Stored {
             expires_at,
             refreshable,
+            binding: _,
         }) => match expires_at {
             Some(expires_at) if *expires_at - now <= TOKEN_REUSE_MARGIN => TokenState::Expired {
                 refreshable: *refreshable,
@@ -148,7 +163,8 @@ pub fn auth_status(
 }
 
 /// Short text for a session column: `valid (1h 52m)`, `valid`, `expired
-/// (refreshable)`, `expired`, `none`, `unreadable`, `not_checked`.
+/// (refreshable)`, `expired`, `none`, `none (other configuration)`,
+/// `unreadable`, `not_checked`.
 pub fn describe_token(state: &TokenState, now: DateTime<Utc>) -> String {
     match state {
         TokenState::Valid {
@@ -158,6 +174,7 @@ pub fn describe_token(state: &TokenState, now: DateTime<Utc>) -> String {
         TokenState::Expired { refreshable: true } => "expired (refreshable)".to_string(),
         TokenState::Expired { refreshable: false } => "expired".to_string(),
         TokenState::Missing => "none".to_string(),
+        TokenState::OtherConfiguration => "none (other configuration)".to_string(),
         TokenState::Unreadable => "unreadable".to_string(),
         TokenState::NotChecked => "not_checked".to_string(),
     }
@@ -191,6 +208,34 @@ mod tests {
             env_var: DEFAULT_TOKEN_ENV_VAR.into(),
             redirect_port: None,
         })
+    }
+
+    /// An entry of an earlier kurama: no configuration is named in it.
+    fn stored(expires_at: Option<DateTime<Utc>>, refreshable: bool) -> TokenLookup {
+        TokenLookup::Stored {
+            expires_at,
+            refreshable,
+            binding: None,
+        }
+    }
+
+    /// `lookup` as `source` would have stored it.
+    fn issued_under(lookup: TokenLookup, source: &AuthSource) -> TokenLookup {
+        let AuthSource::OAuth(client) = source else {
+            panic!("an OAuth source");
+        };
+        match lookup {
+            TokenLookup::Stored {
+                expires_at,
+                refreshable,
+                binding: _,
+            } => TokenLookup::Stored {
+                expires_at,
+                refreshable,
+                binding: Some(client.binding()),
+            },
+            TokenLookup::Unreadable => TokenLookup::Unreadable,
+        }
     }
 
     fn issued() -> AuthSource {
@@ -256,10 +301,7 @@ mod tests {
     fn a_token_source_ignores_a_lookup_it_was_handed() {
         let status = auth_status(
             &issued(),
-            Some(&TokenLookup::Stored {
-                expires_at: Some(now() + Duration::hours(2)),
-                refreshable: true,
-            }),
+            Some(&stored(Some(now() + Duration::hours(2)), true)),
             None,
             now(),
         );
@@ -267,14 +309,38 @@ mod tests {
         assert!(!status.active);
     }
 
+    /// A token usable for hours, with a refresh token besides, is no token
+    /// of a source whose section was edited since, or of one an earlier
+    /// kurama stored the entry for: the row says what a call would find.
+    #[test]
+    fn a_token_issued_under_another_configuration_is_not_this_sources() {
+        let fresh = stored(Some(now() + Duration::hours(2)), true);
+        let edited = issued_under(fresh.clone(), &client(GrantType::ClientCredentials));
+        for (lookup, grant, needs_human) in [
+            (edited.clone(), GrantType::AuthorizationCode, true),
+            (fresh.clone(), GrantType::DeviceCode, true),
+            (fresh, GrantType::ClientCredentials, false),
+        ] {
+            let status = auth_status(&client(grant), Some(&lookup), None, now());
+            assert_eq!(status.token, TokenState::OtherConfiguration);
+            assert_eq!(status.needs_human, needs_human);
+        }
+        // The documented values of `token` stay the ones a caller knows.
+        assert_eq!(TokenState::OtherConfiguration.as_str(), "missing");
+        assert_eq!(
+            describe_token(&TokenState::OtherConfiguration, now()),
+            "none (other configuration)"
+        );
+    }
+
     #[test]
     fn valid_token_needs_nobody_and_marks_the_active_source() {
         let status = auth_status(
             &client(GrantType::AuthorizationCode),
-            Some(&TokenLookup::Stored {
-                expires_at: Some(now() + Duration::hours(2)),
-                refreshable: false,
-            }),
+            Some(&issued_under(
+                stored(Some(now() + Duration::hours(2)), false),
+                &client(GrantType::AuthorizationCode),
+            )),
             Some("github"),
             now(),
         );
@@ -305,15 +371,16 @@ mod tests {
         TokenState::Unreadable,
         true
     )]
-    #[case(Some(TokenLookup::Stored { expires_at: Some(now() - Duration::hours(1)), refreshable: true }), GrantType::AuthorizationCode, TokenState::Expired { refreshable: true }, false)]
-    #[case(Some(TokenLookup::Stored { expires_at: Some(now() + Duration::seconds(30)), refreshable: false }), GrantType::AuthorizationCode, TokenState::Expired { refreshable: false }, true)]
-    #[case(Some(TokenLookup::Stored { expires_at: None, refreshable: false }), GrantType::AuthorizationCode, TokenState::Valid { expires_at: None }, false)]
+    #[case(Some(stored(Some(now() - Duration::hours(1)), true)), GrantType::AuthorizationCode, TokenState::Expired { refreshable: true }, false)]
+    #[case(Some(stored(Some(now() + Duration::seconds(30)), false)), GrantType::AuthorizationCode, TokenState::Expired { refreshable: false }, true)]
+    #[case(Some(stored(None, false)), GrantType::AuthorizationCode, TokenState::Valid { expires_at: None }, false)]
     fn token_state_and_human_need(
         #[case] lookup: Option<TokenLookup>,
         #[case] grant: GrantType,
         #[case] expected: TokenState,
         #[case] needs_human: bool,
     ) {
+        let lookup = lookup.map(|lookup| issued_under(lookup, &client(grant)));
         let status = auth_status(&client(grant), lookup.as_ref(), None, now());
         assert_eq!(status.token, expected);
         assert_eq!(status.needs_human, needs_human);
