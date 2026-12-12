@@ -35,6 +35,8 @@
 //! - `api_schema` - the `--schema` contract
 //! - `api_skill` - the `--skill` Agent Skill
 //! - `mcp` - the messages, tools and command lines of `kurama mcp`
+//! - `mcp_access` - the sections `[mcp]` lets a client name, and its query limits
+//! - `mcp_answer` - the fields of a tool's answer that reach the client
 //! - `mcp_http` - what an HTTP request to `kurama mcp --listen` is answered with
 //! - `obsidian` - vault paths held to `[obsidian] allow_paths`, the Obsidian CLI argv and its answer shaped
 
@@ -57,6 +59,8 @@ pub mod graphql;
 pub mod graphql_call;
 pub mod jq_completion;
 pub mod mcp;
+pub mod mcp_access;
+pub mod mcp_answer;
 pub mod mcp_http;
 pub mod oauth;
 pub mod obsidian;

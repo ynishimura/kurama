@@ -794,8 +794,21 @@ same JSON error document, including the `next_actions` for a person to run.
 Nothing prompts, and there is no `--confirm` over MCP. `[mcp] tools` names
 a subset of the tools and `[mcp] call_timeout` (600 seconds by default)
 bounds each call, over stdio and HTTP alike; the configuration is read at
-start, so an invalid one stops `kurama mcp` with `CONFIG_INVALID`. To
-register it with Claude Code:
+start, so an invalid one stops `kurama mcp` with `CONFIG_INVALID`.
+
+`[mcp] apis`, `databases` and `workspaces` name the `[api.*]`, `[db.*]` and
+`[data.*]` sections a client reaches. The tools that list (`ready`,
+`list_apis`) show those sections only, and a call of any other one, of a
+SQLite file by its path or of an ad-hoc `args.from` is refused before
+anything runs. `max_rows` and `max_result_bytes` cap a query whatever the
+request asks for; the second also caps every other answer. A tool's answer
+holds the fields that tool is permitted and no others: the file, host or
+tunnel a query went through, the path a description was read from and
+response headers that carry a credential stay on your machine, and a
+failure is kurama's error document, never the rest of stderr (its message
+can still name a path or a host). A query sends its statement as
+`args.sql`; `args.file` is not offered over MCP. The command line's own
+JSON is unchanged. To register it with Claude Code:
 
 ```bash
 claude mcp add kurama -- kurama mcp
@@ -805,8 +818,13 @@ claude mcp add kurama -- kurama mcp
 
 An agent that runs in the cloud cannot start `kurama mcp` on your Mac.
 `kurama mcp --listen` requires a nonempty `[mcp] tools` list before it
-binds a loopback address or reads the token. Add only the tools this client
-needs. Stdio still offers all available tools when the list is omitted.
+binds a loopback address or reads the token, and the list of sections each
+offered tool reaches: `apis` for the API tools, `databases` for `query_db`,
+`workspaces` for `query_data`. Add only the tools and sections this client
+needs. Stdio still offers all available tools and every section when a list
+is omitted. If you already run `--listen`, add `apis = [...]` (and the
+other lists your tools need) before upgrading, or it stops with
+`CONFIG_INVALID`.
 Use a dedicated configuration and a TLS front end such as Tailscale Funnel.
 Keep the token in a secret store and restart the server after rotating it.
 
@@ -816,9 +834,10 @@ Keep the token in a secret store and restart the server after rotating it.
 listen = "127.0.0.1:8807"
 token = "op://Agent/kurama-mcp-token/credential"
 tools = ["list_operations", "describe_operation", "call_api"]
+apis = ["example"]     # the [api.*] sections those tools reach
 call_timeout = 25
 
-[api.example]          # only the APIs the agent may reach
+[api.example]
 base_url = "https://api.example.com"
 
 [api.example.agent]

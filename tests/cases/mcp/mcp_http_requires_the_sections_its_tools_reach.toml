@@ -1,0 +1,48 @@
+# Whoever holds the token of `kurama mcp --listen` is someone else's
+# service, so it reaches the sections written down for it and no others: a
+# tool that names a section without its list (`apis` for the api tools,
+# `databases` for query_db, `workspaces` for query_data) is CONFIG_INVALID
+# before the port is bound or the token read. The same section starts over
+# stdio, where every configured section is offered.
+id = "mcp_http_requires_the_sections_its_tools_reach"
+feature = "mcp"
+
+[combination]
+command = "mcp"
+transport = "http"
+"mcp.resources" = "missing"
+
+[input]
+args = ["mcp", "--listen"]
+then_run = [["mcp"]]
+stdin = """
+{"jsonrpc":"2.0","id":1,"method":"ping"}
+"""
+config = """
+[mcp]
+listen = "127.0.0.1:0"
+token = "op://Agent/kurama-mcp-token/credential"
+tools = ["ready", "query_db"]
+apis = []
+
+[db.app]
+engine = "sqlite"
+path = "{repo}/tests/fixtures/db/app.sqlite3"
+"""
+
+[fakes]
+op = "enabled"
+
+[expect]
+op_calls = 0
+
+[[expect.runs]]
+run = 0
+error = { code = "CONFIG_INVALID", exit = 2 }
+stderr_contains = ["[mcp] databases is required by --listen: tools offers query_db"]
+stdout = "empty"
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { line_count = 1, line_containing = [["\"id\":1", "\"result\":{}"]] }

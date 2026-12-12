@@ -1,0 +1,409 @@
+use super::*;
+
+fn every() -> Vec<String> {
+    TOOL_NAMES.map(str::to_owned).to_vec()
+}
+
+fn args(run: &ToolRun) -> Vec<&str> {
+    run.args.iter().map(String::as_str).collect()
+}
+
+#[test]
+fn a_notification_is_not_answered_and_a_bad_line_is_a_parse_error() {
+    assert_eq!(
+        read_message(
+            r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+            &every(),
+            &Access::open(),
+        ),
+        Incoming::Nothing
+    );
+    let Incoming::Answer(answer) = read_message("{not json", &every(), &Access::open()) else {
+        panic!("a parse error is answered");
+    };
+    assert_eq!(answer["error"]["code"], -32700);
+    assert_eq!(answer["id"], Value::Null);
+    let Incoming::Answer(answer) = read_message(
+        r#"{"jsonrpc":"2.0","id":7,"method":"x"}"#,
+        &every(),
+        &Access::open(),
+    ) else {
+        panic!("an unknown method is answered");
+    };
+    assert_eq!(answer["error"]["code"], -32601);
+    assert_eq!(answer["id"], 7);
+}
+
+#[test]
+fn initialize_answers_the_version_asked_for_when_it_is_spoken() {
+    let answer = |asked: &str| {
+        let line = format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{"protocolVersion":"{asked}"}}}}"#
+        );
+        match read_message(&line, &every(), &Access::open()) {
+            Incoming::Answer(answer) => answer["result"]["protocolVersion"].clone(),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(answer("2024-11-05"), "2024-11-05");
+    assert_eq!(answer("1999-01-01"), PROTOCOL_VERSIONS[0]);
+}
+
+#[test]
+fn every_listed_tool_has_a_command_line() {
+    let tools = tools(&every());
+    let names: Vec<&str> = tools
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, TOOL_NAMES);
+    let arguments = json!({
+        "api": "a", "operation": "o", "target": "/t", "database": "d",
+        "request": {"operation": "query", "args": {"sql": "SELECT 1"}},
+        "query": "q", "path": "Wiki/a.md"
+    });
+    for name in names {
+        assert!(
+            tool_run(name, &arguments, &Access::open()).is_ok(),
+            "{name}"
+        );
+    }
+    assert_eq!(
+        tool_run("exec", &arguments, &Access::open()),
+        Err("no tool exec".into())
+    );
+    let vault_readers: Vec<&str> = TOOL_NAMES
+        .into_iter()
+        .filter(|tool| reads_obsidian(tool))
+        .collect();
+    assert_eq!(
+        vault_readers,
+        ["obsidian_search", "obsidian_read", "obsidian_files"]
+    );
+}
+
+#[test]
+fn a_message_reads_the_same_whichever_transport_carried_it() {
+    let ping = json!({"jsonrpc": "2.0", "id": "a", "method": "ping"});
+    assert_eq!(
+        read_value(&ping, &every(), &Access::open()),
+        read_message(&ping.to_string(), &every(), &Access::open())
+    );
+    assert_eq!(
+        read_value(
+            &json!({"jsonrpc": "2.0", "id": 1, "result": {}}),
+            &every(),
+            &Access::open()
+        ),
+        Incoming::Nothing
+    );
+}
+
+#[test]
+fn a_tool_left_out_is_neither_listed_nor_run() {
+    let exposed = ["call_api".to_owned(), "list_operations".to_owned()];
+    let listed = tools(&exposed);
+    let names: Vec<&str> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["list_operations", "call_api"]);
+    let line = r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ready","arguments":{}}}"#;
+    let Incoming::Answer(answer) = read_message(line, &exposed, &Access::open()) else {
+        panic!("refused before running");
+    };
+    assert_eq!(answer["result"]["isError"], true);
+    assert_eq!(answer["result"]["content"][0]["text"], "no tool ready");
+    let line = r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"a","target":"/t"}}}"#;
+    assert!(matches!(
+        read_message(line, &exposed, &Access::open()),
+        Incoming::Call { .. }
+    ));
+}
+
+#[test]
+fn every_agent_value_stays_a_value_and_never_becomes_an_option() {
+    let run = tool_run(
+        "call_api",
+        &json!({
+            "api": "--confirm", "target": "-v", "method": "-k",
+            "params": {"id": 42, "q": "--confirm"}, "sample": 2, "shape": true,
+            "body": {"name": "x"}
+        }),
+        &Access::open(),
+    )
+    .unwrap();
+    assert_eq!(
+        args(&run),
+        [
+            "api",
+            "--json",
+            "--method=-k",
+            "--param=id=42",
+            "--param=q=--confirm",
+            "--shape",
+            "--sample=2",
+            "--data=@-",
+            "--",
+            "--confirm",
+            "-v"
+        ]
+    );
+    assert_eq!(run.stdin.as_deref(), Some(r#"{"name":"x"}"#));
+    let run = tool_run(
+        "describe_operation",
+        &json!({"api": "-x", "operation": "-y"}),
+        &Access::open(),
+    )
+    .unwrap();
+    assert_eq!(args(&run), ["api", "--schema=-y", "--", "-x"]);
+    let run = tool_run(
+        "list_operations",
+        &json!({"api": "p", "query": "-z"}),
+        &Access::open(),
+    )
+    .unwrap();
+    assert_eq!(args(&run), ["api", "--ops=-z", "--json", "--", "p"]);
+    let run = tool_run(
+        "query_db",
+        &json!({"database": "-d", "request": {"operation": "tables"}}),
+        &Access::open(),
+    )
+    .unwrap();
+    assert_eq!(args(&run), ["db", "--request", "-", "--json", "--", "-d"]);
+    assert_eq!(run.stdin.as_deref(), Some(r#"{"operation":"tables"}"#));
+}
+
+#[test]
+fn an_obsidian_value_stays_a_value_after_the_separator() {
+    let run = tool_run(
+        "obsidian_search",
+        &json!({"query": "--confirm x eval code=1", "path": "-Wiki", "limit": 3}),
+        &Access::open(),
+    )
+    .unwrap();
+    assert_eq!(
+        args(&run),
+        [
+            "obsidian",
+            "search",
+            "--json",
+            "--path=-Wiki",
+            "--limit=3",
+            "--",
+            "--confirm x eval code=1"
+        ]
+    );
+    let run = tool_run("obsidian_read", &json!({"path": "-v"}), &Access::open()).unwrap();
+    assert_eq!(args(&run), ["obsidian", "read", "--json", "--", "-v"]);
+    let run = tool_run("obsidian_files", &json!({}), &Access::open()).unwrap();
+    assert_eq!(args(&run), ["obsidian", "files", "--json"]);
+    let run = tool_run(
+        "obsidian_files",
+        &json!({"folder": "Wiki"}),
+        &Access::open(),
+    )
+    .unwrap();
+    assert_eq!(args(&run), ["obsidian", "files", "--json", "--", "Wiki"]);
+    assert_eq!(
+        tool_run(
+            "obsidian_search",
+            &json!({"query": "q", "limit": "3"}),
+            &Access::open()
+        ),
+        Err("obsidian_search: `limit` is a non-negative integer".into())
+    );
+    let run = tool_run(
+        "obsidian_search",
+        &json!({"query": "q", "limit": null}),
+        &Access::open(),
+    )
+    .unwrap();
+    assert_eq!(args(&run), ["obsidian", "search", "--json", "--", "q"]);
+}
+
+#[test]
+fn query_is_percent_encoded_onto_the_target() {
+    let run = tool_run(
+        "call_api",
+        &json!({
+            "api": "a", "target": "/functions/?MaxItems=50",
+            "query": {"Marker": "ab+c/d==", "n": 2, "-x": "--confirm"}
+        }),
+        &Access::open(),
+    )
+    .unwrap();
+    assert_eq!(
+        args(&run),
+        [
+            "api",
+            "--json",
+            "--",
+            "a",
+            "/functions/?MaxItems=50&Marker=ab%2Bc%2Fd%3D%3D&n=2&-x=--confirm"
+        ]
+    );
+    let run = tool_run(
+        "call_api",
+        &json!({"api": "a", "target": "GET /tasks", "query": {"cursor": "x y"}}),
+        &Access::open(),
+    )
+    .unwrap();
+    assert_eq!(args(&run)[4], "GET /tasks?cursor=x+y");
+    assert_eq!(
+        tool_run(
+            "call_api",
+            &json!({"api": "a", "target": "/t", "query": {"k": {"nested": 1}}}),
+            &Access::open(),
+        ),
+        Err("call_api: `query` values are strings, numbers or booleans".into())
+    );
+}
+
+#[test]
+fn a_string_body_is_sent_as_it_is_and_no_body_reads_no_stdin() {
+    let run = tool_run(
+        "call_api",
+        &json!({"api": "a", "target": "/t", "body": "plain text"}),
+        &Access::open(),
+    )
+    .unwrap();
+    assert_eq!(run.stdin.as_deref(), Some("plain text"));
+    let run = tool_run(
+        "call_api",
+        &json!({"api": "a", "target": "/t"}),
+        &Access::open(),
+    )
+    .unwrap();
+    assert_eq!(args(&run), ["api", "--json", "--", "a", "/t"]);
+    assert_eq!(run.stdin, None);
+}
+
+#[test]
+fn the_read_tools_refuse_a_write_and_a_missing_argument() {
+    let db = tool_run(
+        "query_db",
+        &json!({"database": "d", "request": {"operation": "execute", "args": {}}}),
+        &Access::open(),
+    );
+    assert_eq!(
+        db,
+        Err("query_db is read only: execute is not offered over MCP".into())
+    );
+    let data = tool_run(
+        "query_data",
+        &json!({"request": {"operation": "query", "args": {"sql": "SELECT 1", "export": "x.csv"}}}),
+        &Access::open(),
+    );
+    assert_eq!(
+        data,
+        Err("query_data is read only: export is not offered over MCP".into())
+    );
+    let data = tool_run(
+        "query_data",
+        &json!({"workspace": "lake", "request": {"operation": "tables"}}),
+        &Access::open(),
+    )
+    .unwrap();
+    assert_eq!(
+        args(&data),
+        ["data", "--request", "-", "--json", "--", "lake"]
+    );
+    assert_eq!(
+        tool_run("call_api", &json!({"api": "a"}), &Access::open()),
+        Err("call_api: `target` is a required string".into())
+    );
+    assert_eq!(
+        tool_run(
+            "query_db",
+            &json!({"database": "d", "request": "SELECT 1"}),
+            &Access::open()
+        ),
+        Err("query_db: `request` is a required object".into())
+    );
+}
+
+#[test]
+fn a_refused_call_is_answered_as_a_tool_error_not_a_protocol_error() {
+    let line = r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"query_db","arguments":{}}}"#;
+    let Incoming::Answer(answer) = read_message(line, &every(), &Access::open()) else {
+        panic!("refused before running");
+    };
+    assert_eq!(answer["id"], 3);
+    assert_eq!(answer["result"]["isError"], true);
+}
+
+#[test]
+fn a_call_names_its_tool_and_runs_only_what_the_access_admits() {
+    use crate::domain::functions::mcp_access::Named;
+    let access = Access {
+        apis: Named::Only(vec!["pets".into()]),
+        databases: Named::Only(vec!["app".into()]),
+        max_rows: Some(50),
+        ..Access::open()
+    };
+    let call = |name: &str, arguments: Value| {
+        let message = json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": name, "arguments": arguments}
+        });
+        read_value(&message, &every(), &access)
+    };
+    let Incoming::Call { tool, run, .. } =
+        call("call_api", json!({"api": "pets", "target": "/pets"}))
+    else {
+        panic!("a listed API is called");
+    };
+    assert_eq!(tool, "call_api");
+    assert_eq!(args(&run), ["api", "--json", "--", "pets", "/pets"]);
+    for (name, arguments) in [
+        ("call_api", json!({"api": "private", "target": "/x"})),
+        ("list_operations", json!({"api": "private"})),
+        (
+            "describe_operation",
+            json!({"api": "private", "operation": "o"}),
+        ),
+        (
+            "query_db",
+            json!({"database": "/Users/me/Library/Messages/chat.db",
+                   "request": {"operation": "tables"}}),
+        ),
+    ] {
+        let Incoming::Answer(answer) = call(name, arguments) else {
+            panic!("{name} runs nothing for a section the lists leave out");
+        };
+        assert_eq!(answer["result"]["isError"], true, "{name}");
+        let text = answer["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("is not one [mcp]"), "{text}");
+    }
+    // The operator's row limit goes into the request the command reads.
+    let Incoming::Call { run, .. } = call(
+        "query_db",
+        json!({"database": "app", "request": {"operation": "query",
+               "args": {"sql": "SELECT 1", "max_rows": 100000}}}),
+    ) else {
+        panic!("a listed database is queried");
+    };
+    let request: Value = serde_json::from_str(run.stdin.as_deref().unwrap()).unwrap();
+    assert_eq!(request["args"]["max_rows"], 50);
+    assert_eq!(request["args"]["sql"], "SELECT 1");
+}
+
+#[test]
+fn a_tool_left_out_answers_as_no_tool_whatever_its_arguments_are() {
+    let exposed = ["call_api".to_owned()];
+    for arguments in [json!({}), json!({"database": "app", "request": {}})] {
+        let message = json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "query_db", "arguments": arguments}
+        });
+        let Incoming::Answer(answer) = read_value(&message, &exposed, &Access::open()) else {
+            panic!("refused before running");
+        };
+        assert_eq!(answer["result"]["content"][0]["text"], "no tool query_db");
+    }
+}

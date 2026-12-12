@@ -298,6 +298,19 @@ impl Config {
                 CoreError::config(format!("[mcp] {error}")),
             ));
         }
+        for (key, name) in self.mcp.unknown_resources(
+            &|name| self.api.contains_key(name),
+            &|name| self.db.contains_key(name),
+            &|name| self.data.contains_key(name),
+        ) {
+            problems.push((
+                // Its own section name, like `mcp.tools` below.
+                format!("mcp.{key}"),
+                CoreError::config(format!(
+                    "[mcp] {key} names {name:?}, and the configuration has no such section"
+                )),
+            ));
+        }
         if let Some(tool) = self
             .mcp
             .obsidian_tool_without_a_vault(self.obsidian.is_some())

@@ -602,18 +602,20 @@ max_bytes = 1048576    # the default: past it the log moves to audit.jsonl.1
 ```
 
 ### MCP サーバー（`kurama mcp`）
-<!-- en: e655dc12b824 -->
+<!-- en: 36e4a6b80159 -->
 
-`kurama mcp` は、stdio 経由で MCP クライアントに kurama を提供します。提供するツールは `ready`、`list_apis`、`list_operations`、`describe_operation`、`call_api`、`query_data`、`query_db`（読み取り専用）です。各ツールは kurama 自身の JSON コマンドの 1 つを `KURAMA_AGENT=1` で実行します。そのため、どの呼び出しにも上記の `[agent]` ポリシーが適用され、監査ログに記録されます。失敗したときは、人が実行すべき `next_actions` を含む同じ JSON エラードキュメントを返します。プロンプトは一切出ず、MCP 経由では `--confirm` もありません。`[mcp] tools` で提供するツールを絞り、`[mcp] call_timeout`（既定 600 秒）で 1 回の呼び出しの上限を決めます。stdio でも HTTP でも同じです。設定は起動時に読むので、不正な設定では `kurama mcp` は `CONFIG_INVALID` で止まります。Claude Code に登録するには次のようにします。
+`kurama mcp` は、stdio 経由で MCP クライアントに kurama を提供します。提供するツールは `ready`、`list_apis`、`list_operations`、`describe_operation`、`call_api`、`query_data`、`query_db`（読み取り専用）です。各ツールは kurama 自身の JSON コマンドの 1 つを `KURAMA_AGENT=1` で実行します。そのため、どの呼び出しにも上記の `[agent]` ポリシーが適用され、監査ログに記録されます。失敗したときは、人が実行すべき `next_actions` を含む同じ JSON エラードキュメントを返します。プロンプトは一切出ず、MCP 経由では `--confirm` もありません。`[mcp] tools` で提供するツールを絞り、`[mcp] call_timeout`（既定 600 秒）で 1 回の呼び出しの上限を決めます。stdio でも HTTP でも同じです。設定は起動時に読むので、不正な設定では `kurama mcp` は `CONFIG_INVALID` で止まります。
+
+`[mcp] apis`、`databases`、`workspaces` には、クライアントが到達できる `[api.*]`、`[db.*]`、`[data.*]` のセクション名を書きます。一覧を返すツール（`ready`、`list_apis`）はそのセクションだけを表示し、それ以外のセクション、パスで指定した SQLite ファイル、その場限りの `args.from` への呼び出しは、何も実行する前に拒否します。`max_rows` と `max_result_bytes` は、リクエストが何を指定しても問い合わせの上限になります。後者はほかのすべてのツールの応答にも適用されます。ツールの応答には、そのツールに許可されたフィールドだけが入ります。問い合わせが通ったファイル・ホスト・トンネル、API 記述を読んだパス、認証情報を運ぶレスポンスヘッダーは手元のマシンに残り、失敗時に返るのは kurama のエラードキュメントだけで、stderr のほかの行は返しません（エラーメッセージ自体がパスやホスト名を含むことはあります）。問い合わせの文は `args.sql` で送ります。`args.file` は MCP 経由では受け付けません。コマンドライン自体の JSON は変わりません。Claude Code に登録するには次のようにします。
 
 ```bash
 claude mcp add kurama -- kurama mcp
 ```
 
 #### リモート MCP クライアント（`kurama mcp --listen`）
-<!-- en: b92f6f5e95c6 -->
+<!-- en: f0e289433489 -->
 
-クラウドで動くエージェントは、Mac 上で `kurama mcp` を起動できません。`kurama mcp --listen` では `[mcp] tools` に 1 個以上のツールを指定する必要があります。未指定または空なら、ループバックアドレスの確保やトークンの取得前に停止します。クライアントが使うツールだけを指定してください。標準入出力では引き続き、省略すると利用可能な全ツールが有効になります。専用の設定ファイルを用意し、Tailscale Funnel などで TLS を終端してください。固定トークンはシークレットストアに保管し、更新したらサーバーを再起動してください。
+クラウドで動くエージェントは、Mac 上で `kurama mcp` を起動できません。`kurama mcp --listen` では `[mcp] tools` に 1 個以上のツールを指定する必要があります。未指定または空なら、ループバックアドレスの確保やトークンの取得前に停止します。加えて、提供する各ツールが到達するセクションの一覧も必要です。API のツールには `apis`、`query_db` には `databases`、`query_data` には `workspaces` を書きます。クライアントが使うツールとセクションだけを指定してください。標準入出力では引き続き、一覧を省略すると利用可能な全ツールと全セクションが有効になります。すでに `--listen` を使っている場合は、アップグレード前に `apis = [...]`（と、ツールに必要なほかの一覧）を追加してください。追加しないと `CONFIG_INVALID` で停止します。専用の設定ファイルを用意し、Tailscale Funnel などで TLS を終端してください。固定トークンはシークレットストアに保管し、更新したらサーバーを再起動してください。
 
 ```toml
 # ~/.config/kurama/remote.toml, named by KURAMA_CONFIG_PATH
@@ -621,9 +623,10 @@ claude mcp add kurama -- kurama mcp
 listen = "127.0.0.1:8807"
 token = "op://Agent/kurama-mcp-token/credential"
 tools = ["list_operations", "describe_operation", "call_api"]
+apis = ["example"]     # the [api.*] sections those tools reach
 call_timeout = 25
 
-[api.example]          # only the APIs the agent may reach
+[api.example]
 base_url = "https://api.example.com"
 
 [api.example.agent]

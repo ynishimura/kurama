@@ -19,10 +19,14 @@ the command `kurama mcp`. stdout carries the protocol only.
 
 Each call is kurama run again with `KURAMA_AGENT=1`, whatever the server's
 own environment says: the `[agent]` policy applies, the audit log records
-the call, and the result is that command's stdout (`structuredContent` when
-it is a JSON object). A failure is a tool result with `isError: true` and
-the command's JSON error document, `next_actions` included; nothing waits
-for a person, because the call has no terminal. MCP offers no `--confirm`:
+the call, and the result is the fields of that command's JSON the tool is
+permitted (below), once as text and once as `structuredContent` when it is
+an object. A failure is a tool result with `isError: true` and the
+command's error document, `next_actions` included, as
+`{"error": {"code", "message", "hint", ...}}`; no other line of stderr is
+passed on. A query cut at `max_rows` or `max_result_bytes` answers the rows
+it had, `truncated: true`, and that `error` beside them. Nothing waits for
+a person, because the call has no terminal. MCP offers no `--confirm`:
 a call the policy refuses is made by a person on the command line.
 `query_data` refuses `args.export` and `query_db` the `execute` operation
 before anything runs. A call ends after `[mcp] call_timeout` seconds (600 by
@@ -32,6 +36,58 @@ absent from `tools/list`, and a call of it is a refused tool result. The
 `kurama obsidian`), and naming one in `tools` without it is `CONFIG_INVALID`. The
 configuration is read at start, so an invalid one stops `kurama mcp` with
 `CONFIG_INVALID` before it answers anything.
+
+`[mcp] apis`, `databases` and `workspaces` name the `[api.*]`, `[db.*]` and
+`[data.*]` sections the tools reach; a name no section has is
+`CONFIG_INVALID`. Once a list is written, `list_apis` and `ready` list its
+sections only, and a call that names another one is a refused tool result
+(`... is not one [mcp] apis names`), the same whether or not that section
+exists. With `databases`, a SQLite file named by its path is refused; with
+`workspaces`, `query_data` needs `workspace` and takes only the `args` that
+say what to read and how much (`table`, `columns`, `sql`, `explain`,
+`max_rows`, `max_result_bytes`, `query_timeout_secs`): another input
+(`from`), an AWS profile, an S3 connection or region, reader options and
+the engine's bounds are the workspace's own. With any list written, `ready`
+leaves out the AWS profiles and `[auth.*]` sources, which no tool names.
+`apis` separates sections, not URLs: `call_api` still takes a URL on the
+API's own origin, with that API's credential, so two sections on one origin
+are told apart by `[api.<name>.agent] allow_paths`.
+
+Whatever the lists say, a query request names its `args` (an object, not a
+list of positions) and sends its statement as `args.sql`: `args.file`, a
+local file read as the statement, is not offered over MCP.
+
+`max_rows` and `max_result_bytes` hold the rows of a `query` or a `preview`
+whatever the request asks: a larger limit in the request is lowered before
+the command runs, and a request that names none runs under its section's
+limits and is cut on the way out. A query that was cut is a tool result
+with `isError: true`, the rows that fit, `truncated: true`, `stop_reason`
+and an `error` (the command's own, or one that names the `[mcp]` limit); a
+preview that stopped at the limit is a full window, `truncated: true` and
+no error. Catalog answers (`tables`, `schemas`, `describe`, `summary`,
+`explain`) are not counted against either limit: listings page with
+`args.limit` and `meta.next_cursor`. An answer of any other tool over
+`max_result_bytes` is a refused tool result saying so.
+
+| Tool | What its answer holds |
+| --- | --- |
+| `ready` | `schema_version`, `kind`, `ready` (of the rows listed), `sources[]`: `name`, `kind`, `state`, `reason`, `expires_at`, `next_actions` |
+| `list_apis` | per API: `name`, `kind`, `base_url`, `description`, `auth`, `auth_status`, `aws_profile` |
+| `list_operations` | the operations, as the description has them |
+| `describe_operation` | `schema_version`, `api` (`name`, `base_url`), `description` (`title`, `version`, `description`, `server`, and of `source`: `kind`, `fetched_at`), `options`, `operations`, `warnings` |
+| `call_api` | `status`, `body`, and `headers` without those that carry a credential (`set-cookie`, `authorization`, `x-api-key`, ...) |
+| `query_db`, `query_data` | `schema_version`, `kind`, `operation`, `target`, `columns`, `rows`, `row_count`, `truncated`, `stop_reason`, `result_bytes`, `elapsed_ms`, `parquet`, `engine`, and of `meta`: `limits`, `engine`, `transaction`, `consistency`, `observed_at`, `returned_rows`, `returned_result_bytes`, `next_cursor`, `next_actions`, `region`, `region_source`, `bytes_transferred`, `request_count`, `input_count`, `input_bytes`, `inputs_omitted`, `sources[]` (`name`, `format`), `inputs[]` (`source`, `size`, `modified`) |
+| `obsidian_*` | the command's answer, already held to `allow_paths` |
+
+What is left out stays on the machine: the file, host, tunnel and AWS
+profile a query went through, the path or URL a description was read from,
+and anything a later
+version adds to a command's JSON until it is listed here. An error's
+`message` and `hint` are kurama's own text, passed on as written: they can
+name a configuration file, an input path or a host the command could not
+reach. A `call_api` that the API answered outside 2xx holds the response
+(`status`, `headers`, `body`) and the `error` beside it. The command line
+prints its own JSON unchanged.
 
 ### Over HTTP: `kurama mcp --listen`
 
@@ -48,8 +104,12 @@ nodeAttr in its policy file; it serves on 443 (or 8443 / 10000).
 listen = "127.0.0.1:8807"                         # loopback only
 token = "op://Agent/kurama-mcp-token/credential"  # a reference, never the value
 tools = ["list_operations", "describe_operation", "call_api"]
+apis = ["example"]                                # the [api.*] those tools reach
 call_timeout = 25                                 # below the client's own timeout
 max_concurrent_calls = 2
+
+[api.example]
+base_url = "https://api.example.com"
 ```
 
 Every request carries the token in `Authorization`, as `Bearer <token>` or
@@ -65,12 +125,16 @@ response, a notification or a response `202`. The token is read once at
 start: changing it takes a restart, and an empty value is
 `SECRET_INVALID`. stderr gets `listening on ADDRESS`, then
 one line per request with the method, the path and the status. HTTP requires
-`listen`, `token` and a nonempty `tools` list. Missing settings, a non-loopback
+`listen`, `token`, a nonempty `tools` list and, for each offered tool that
+names a section, its list (`apis`, `databases`, `workspaces`; an empty list
+offers the tool and reaches nothing); a kind without a list is not listed
+by `ready` either. Missing settings, a non-loopback
 address, a literal token or an unknown tool result in `CONFIG_INVALID`; a port another process holds is
 `MCP_LISTEN_FAILED` (exit 1).
 
 kurama does not tell callers apart: whoever holds the token acts with your
 AWS roles and API credentials, and a tool's input and output stay in the
 logs of the service hosting the client. Expose it to your own agent only,
-name only APIs whose responses may reach that service, and leave `ready`,
-`list_apis`, `query_data` and `query_db` out of `tools`.
+name in `apis`, `databases` and `workspaces` only what may reach that
+service, and set `max_rows` and `max_result_bytes` to what one answer may
+carry there.

@@ -5,6 +5,11 @@
 //! listen = "127.0.0.1:8807"                         # --listen only; loopback only
 //! token = "op://Agent/kurama-mcp-token/credential"  # --listen only; a reference, never the value
 //! tools = ["list_operations", "describe_operation", "call_api"]  # required for --listen
+//! apis = ["petstore"]                               # [api.*] the api tools see; required for --listen with one of them
+//! databases = ["reporting"]                         # [db.*] query_db sees; required for --listen with it
+//! workspaces = ["sales"]                            # [data.*] query_data sees; required for --listen with it
+//! max_rows = 200                                    # rows of one query answer, at most
+//! max_result_bytes = 262144                         # bytes of a query's rows, and of any other answer
 //! call_timeout = 600                                # seconds, the wait for a slot included
 //! max_concurrent_calls = 2                          # --listen only
 //! ```
@@ -15,6 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::adapters::error::CoreError;
 use crate::domain::functions::mcp::{TOOL_NAMES, reads_obsidian};
+use crate::domain::functions::mcp_access::{Access, Named};
 use crate::domain::types::SecretRef;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -30,6 +36,26 @@ pub struct McpConfig {
     /// Tools to offer. Only stdio defaults to every available tool.
     #[serde(default)]
     pub tools: Option<Vec<String>>,
+    /// `[api.*]` profiles the api tools list and reach. Over stdio, every
+    /// one when absent.
+    #[serde(default)]
+    pub apis: Option<Vec<String>>,
+    /// `[db.*]` sections `query_db` reaches; once written, a SQLite file
+    /// named by its path is refused.
+    #[serde(default)]
+    pub databases: Option<Vec<String>>,
+    /// `[data.*]` workspaces `query_data` reaches; once written, an ad-hoc
+    /// `args.from` is refused.
+    #[serde(default)]
+    pub workspaces: Option<Vec<String>>,
+    /// Rows one `query_db` / `query_data` answer holds: a request may ask
+    /// for fewer, never for more.
+    #[serde(default)]
+    pub max_rows: Option<u64>,
+    /// Bytes of rows one query answer holds, and bytes of any other tool's
+    /// answer.
+    #[serde(default)]
+    pub max_result_bytes: Option<u64>,
     /// Seconds one tool call may take, the wait for a slot included.
     #[serde(default = "default_call_timeout")]
     pub call_timeout: u64,
@@ -44,6 +70,11 @@ impl Default for McpConfig {
             listen: None,
             token: None,
             tools: None,
+            apis: None,
+            databases: None,
+            workspaces: None,
+            max_rows: None,
+            max_result_bytes: None,
             call_timeout: default_call_timeout(),
             max_concurrent_calls: default_max_concurrent_calls(),
         }
@@ -58,10 +89,22 @@ fn default_max_concurrent_calls() -> usize {
     2
 }
 
-/// A loopback address and token for an explicitly scoped HTTP server.
+/// A loopback address and token for an explicitly scoped HTTP server, and
+/// the sections its tools may name.
 pub struct McpListen<'a> {
     pub address: SocketAddr,
     pub token: &'a SecretRef,
+    pub access: Access,
+}
+
+/// The key that lists the sections `tool` names, when it names any.
+fn resource_key(tool: &str) -> Option<&'static str> {
+    match tool {
+        "list_apis" | "list_operations" | "describe_operation" | "call_api" => Some("apis"),
+        "query_db" => Some("databases"),
+        "query_data" => Some("workspaces"),
+        _ => None,
+    }
 }
 
 impl McpConfig {
@@ -93,6 +136,13 @@ impl McpConfig {
                 TOOL_NAMES.join(", ")
             ));
         }
+        if self.max_rows == Some(0) {
+            return Err("max_rows must be at least 1".to_owned());
+        }
+        // The smallest value a db or data request accepts.
+        if self.max_result_bytes.is_some_and(|bytes| bytes < 2) {
+            return Err("max_result_bytes must be at least 2".to_owned());
+        }
         if self.call_timeout == 0 {
             return Err("call_timeout must be at least 1 second".to_owned());
         }
@@ -112,6 +162,45 @@ impl McpConfig {
                 .filter(|tool| obsidian || !reads_obsidian(tool))
                 .map(str::to_owned)
                 .collect(),
+        }
+    }
+
+    /// The sections a list names that the configuration does not hold, as
+    /// `(key, name)`: a misspelt one would silently offer nothing.
+    pub fn unknown_resources<'a>(
+        &'a self,
+        apis: &impl Fn(&str) -> bool,
+        databases: &impl Fn(&str) -> bool,
+        workspaces: &impl Fn(&str) -> bool,
+    ) -> Vec<(&'static str, &'a str)> {
+        let unknown = |key, list: &'a Option<Vec<String>>, known: &dyn Fn(&str) -> bool| {
+            list.iter()
+                .flatten()
+                .filter(|name| !known(name))
+                .map(|name| (key, name.as_str()))
+                .collect::<Vec<_>>()
+        };
+        [
+            unknown("apis", &self.apis, apis),
+            unknown("databases", &self.databases, databases),
+            unknown("workspaces", &self.workspaces, workspaces),
+        ]
+        .concat()
+    }
+
+    /// What the tools may name over stdio: every section of a kind no list
+    /// was written for.
+    pub fn access(&self) -> Access {
+        let named = |list: &Option<Vec<String>>| match list {
+            Some(names) => Named::Only(names.clone()),
+            None => Named::Every,
+        };
+        Access {
+            apis: named(&self.apis),
+            databases: named(&self.databases),
+            workspaces: named(&self.workspaces),
+            max_rows: self.max_rows,
+            max_result_bytes: self.max_result_bytes,
         }
     }
 
@@ -135,10 +224,43 @@ impl McpConfig {
         let token = self.token.as_ref().ok_or_else(|| missing("token"))?;
         let address =
             listen_address(listen).map_err(|error| CoreError::config(format!("[mcp] {error}")))?;
-        if self.tools.as_ref().is_none_or(Vec::is_empty) {
+        let tools = self.tools.as_deref().unwrap_or_default();
+        if tools.is_empty() {
             return Err(missing("tools"));
         }
-        Ok(McpListen { address, token })
+        // Whoever holds the token is someone else's service: it reaches the
+        // sections written down for it and no others, so a tool that names a
+        // section needs its list.
+        let lists = [
+            ("apis", &self.apis),
+            ("databases", &self.databases),
+            ("workspaces", &self.workspaces),
+        ];
+        for tool in tools {
+            let unlisted = lists
+                .iter()
+                .find(|(key, list)| resource_key(tool) == Some(*key) && list.is_none());
+            if let Some((key, _)) = unlisted {
+                return Err(CoreError::config(format!(
+                    "[mcp] {key} is required by --listen: tools offers {tool}, which reaches the sections it names"
+                )));
+            }
+        }
+        // A kind no offered tool names is listed as empty: `ready` then
+        // reports none of it.
+        let named = |list: &Option<Vec<String>>| Named::Only(list.clone().unwrap_or_default());
+        let access = Access {
+            apis: named(&self.apis),
+            databases: named(&self.databases),
+            workspaces: named(&self.workspaces),
+            max_rows: self.max_rows,
+            max_result_bytes: self.max_result_bytes,
+        };
+        Ok(McpListen {
+            address,
+            token,
+            access,
+        })
     }
 }
 
@@ -193,7 +315,7 @@ mod tests {
     fn a_complete_section_listens_on_loopback_with_a_reference() {
         let config = Config::parse(
             "[mcp]\nlisten = \"127.0.0.1:0\"\ntoken = \"op://Agent/mcp/credential\"\n\
-             tools = [\"call_api\"]\ncall_timeout = 25\n",
+             tools = [\"call_api\"]\napis = []\ncall_timeout = 25\n",
         )
         .unwrap();
         let listen = config.mcp.listening().unwrap();
@@ -213,6 +335,99 @@ mod tests {
         );
     }
 
+    const SECTIONS: &str = "[api.pets]\nbase_url = 'https://pets.example'\n\
+                            [db.app]\nengine = 'sqlite'\npath = '/tmp/app.sqlite3'\n\
+                            [data.lake]\nroot_dir = '/tmp/lake'\n\
+                            [[data.lake.sources]]\nname = 'ids'\npath = 'ids.csv'\n";
+
+    #[test]
+    fn over_stdio_a_kind_without_a_list_is_open_and_a_list_narrows_its_own_kind() {
+        use crate::domain::functions::mcp_access::{Access, Named};
+        assert_eq!(Config::parse("").unwrap().mcp.access(), Access::open());
+        let config = Config::parse(&format!(
+            "[mcp]\ndatabases = ['app']\nmax_rows = 200\nmax_result_bytes = 4096\n{SECTIONS}"
+        ))
+        .unwrap();
+        assert_eq!(
+            config.mcp.access(),
+            Access {
+                apis: Named::Every,
+                databases: Named::Only(vec!["app".into()]),
+                workspaces: Named::Every,
+                max_rows: Some(200),
+                max_result_bytes: Some(4096),
+            }
+        );
+    }
+
+    #[rstest::rstest]
+    #[case("list_apis", "apis")]
+    #[case("list_operations", "apis")]
+    #[case("describe_operation", "apis")]
+    #[case("call_api", "apis")]
+    #[case("query_db", "databases")]
+    #[case("query_data", "workspaces")]
+    fn http_requires_the_list_of_every_kind_an_offered_tool_names(
+        #[case] tool: &str,
+        #[case] key: &str,
+    ) {
+        let section = |lists: &str| {
+            Config::parse(&format!(
+                "[mcp]\nlisten = '127.0.0.1:0'\ntoken = 'op://a/b/c'\ntools = ['{tool}']\n{lists}{SECTIONS}"
+            ))
+            .unwrap()
+        };
+        let others: String = ["apis", "databases", "workspaces"]
+            .into_iter()
+            .filter(|other| *other != key)
+            .map(|other| format!("{other} = []\n"))
+            .collect();
+        let error = section(&others).mcp.listening().err().unwrap().to_string();
+        assert!(
+            error.contains(&format!(
+                "[mcp] {key} is required by --listen: tools offers {tool}"
+            )),
+            "{error}"
+        );
+        // An empty list is a list: the tool is offered and reaches nothing.
+        assert!(section(&format!("{key} = []\n")).mcp.listening().is_ok());
+    }
+
+    #[test]
+    fn over_http_a_kind_without_a_list_offers_nothing() {
+        use crate::domain::functions::mcp_access::Named;
+        let config = Config::parse(&format!(
+            "[mcp]\nlisten = '127.0.0.1:0'\ntoken = 'op://a/b/c'\ntools = ['ready', 'call_api']\n\
+             apis = ['pets']\nmax_rows = 10\n{SECTIONS}"
+        ))
+        .unwrap();
+        let access = config.mcp.listening().unwrap().access;
+        assert_eq!(access.apis, Named::Only(vec!["pets".into()]));
+        // `ready` names no section, so it needs no list -- and lists none
+        // of a kind nobody wrote down.
+        assert_eq!(access.databases, Named::Only(vec![]));
+        assert_eq!(access.workspaces, Named::Only(vec![]));
+        assert_eq!(access.max_rows, Some(10));
+        assert!(!access.lists("db", "app"));
+        assert!(!access.lists("aws", "dev"));
+    }
+
+    #[rstest::rstest]
+    #[case("apis = ['pets', 'petz']", "[mcp] apis names \"petz\"")]
+    #[case("databases = ['ap']", "[mcp] databases names \"ap\"")]
+    #[case("workspaces = ['lake', 'pond']", "[mcp] workspaces names \"pond\"")]
+    fn a_list_that_names_no_section_is_a_configuration_error(
+        #[case] line: &str,
+        #[case] expected: &str,
+    ) {
+        let message = error(&format!("[mcp]\n{line}\n{SECTIONS}"));
+        assert!(message.contains(expected), "{message}");
+        assert!(
+            message.contains("the configuration has no such section"),
+            "{message}"
+        );
+    }
+
     #[rstest::rstest]
     #[case("listen = \"0.0.0.0:8807\"", "is not a loopback address")]
     #[case("listen = \"192.168.1.2:8807\"", "is not a loopback address")]
@@ -223,6 +438,8 @@ mod tests {
         "tools = [\"obsidian_read\"]",
         "tools names \"obsidian_read\", which reads the vault an [obsidian] section names"
     )]
+    #[case("max_rows = 0", "max_rows must be at least 1")]
+    #[case("max_result_bytes = 1", "max_result_bytes must be at least 2")]
     #[case("call_timeout = 0", "call_timeout must be at least 1 second")]
     #[case("max_concurrent_calls = 0", "max_concurrent_calls must be at least 1")]
     fn a_value_kurama_cannot_use_is_a_configuration_error(
