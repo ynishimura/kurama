@@ -16,6 +16,9 @@ skips it.
 
 ### Added
 
+- `kurama console <PROFILE> --no-browser` prints the sign-in URL on stdout
+  and opens nothing, for a browser on another machine. The URL is a
+  credential for the next 15 minutes.
 - TUI: `o` on the AWS tab opens the selected role's AWS Console without
   exporting credentials to the shell, and stays on the profile list, so the
   next role is `↓` then `o`. A role in another AWS account opens only when
@@ -26,6 +29,15 @@ skips it.
 
 ### Changed
 
+- `kurama console` and the TUI no longer print the console sign-in URL on
+  stderr or after the TUI ends: whoever opens that URL is signed in with the
+  role, and a progress or error line gets pasted around. The URL goes to the
+  browser only; when the browser does not open, `BROWSER_FAILED` and the
+  TUI's error screen name the command that prints it. A script that read
+  `# Console URL:` from stderr uses `--no-browser` and reads stdout.
+- A released build always asks AWS for the console sign-in token:
+  `KURAMA_FEDERATION_ENDPOINT`, which the tests use to reach a fake, is read
+  only by a build with the `test-fakes` feature.
 - Explorer history and favorites omit request bodies. Older entries open
   with a fresh template. Existing JSONL files are left untouched.
 - Authenticated APIs require HTTPS outside loopback. Remove `-k` when

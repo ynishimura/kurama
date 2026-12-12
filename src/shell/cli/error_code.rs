@@ -598,7 +598,7 @@ impl ErrorCode {
                 ));
             }
             Self::BrowserFailed => {
-                "open the URL printed above in a browser yourself; check that the system has a default browser for it"
+                "run `kurama console <PROFILE> --no-browser` and open the URL it prints in a browser yourself; the URL signs in to the console, so keep it out of anything you share"
             }
             Self::ApiIntrospectionRefused => {
                 let Some(api) = error

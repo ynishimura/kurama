@@ -599,16 +599,17 @@ fn tui_console_browser_failure_shows_an_error_and_keeps_the_credentials() {
             .with_env("KURAMA_FAKE_OPEN_EXIT", "1"),
         tui::STANDARD,
     );
-    // The URL opener exits 1 after the role was assumed: the TUI stays up
-    // and says what failed, and quitting hands the credentials to the shell
-    // and prints the URL, whole, to open by hand.
+    // The URL opener exits 1 after the role was assumed: the TUI stays up,
+    // says what failed and which command prints the URL, and quitting hands
+    // the credentials to the shell. The URL signs its holder in, so the
+    // terminal the TUI leaves behind does not hold it.
     t.wait_for("Profiles (3)")
         .key(Key::Down)
         .key(Key::Char('c'))
         .key(Key::Enter)
         .wait_for("┏ Error ")
         .expect_text("Failed to open the browser:")
-        .expect_text("and prints it.")
+        .expect_text("kurama console <PROFILE> --no-browser")
         .expect_text("Credentials are ready for the shell.")
         .snapshot("browser_failed")
         .key(Key::Enter)
@@ -622,9 +623,8 @@ fn tui_console_browser_failure_shows_an_error_and_keeps_the_credentials() {
         .expect_env_script_exports(&["AWS_ACCESS_KEY_ID", "KURAMA_AWS"]);
     let after = v.observed.last().stdout.replace(['\r', '\n'], "");
     v.check(
-        "the terminal after the TUI shows the console URL to open",
-        after.contains("# Console URL: https://signin.aws.amazon.com/federation?Action=login")
-            && after.contains(&format!("SigninToken={SIGNIN_TOKEN}")),
+        "the terminal after the TUI holds neither the console URL nor its token",
+        !after.contains("signin.aws.amazon.com") && !after.contains(SIGNIN_TOKEN),
         after.clone(),
     );
     v.finish();

@@ -83,6 +83,8 @@
 //! ARCH-047 Every value `kurama inventory` enumerates is named by a case's
 //!          `combination`, or by one declaration in
 //!          `tests/cases/not-applicable.toml` or `needs-human.toml`.
+//! ARCH-048 A variable that points kurama at a fake (`KURAMA_TEST_*`,
+//!          `KURAMA_*_ENDPOINT`) is read only by a `test-fakes` build.
 //!
 //! One file per group of rules; `support` is what they share.
 
@@ -100,5 +102,6 @@ mod secret_types;
 mod sigint_listener;
 mod support;
 mod syntax;
+mod test_hooks;
 mod test_index;
 mod xtask;

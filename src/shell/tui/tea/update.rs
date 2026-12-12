@@ -127,7 +127,8 @@ pub struct SuccessModel {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ErrorModel {
     pub message: String,
-    /// The browser did not open the console: its URL is printed on quit.
+    /// The browser did not open the console: the screen names the command
+    /// that prints its URL, which is never printed here.
     pub console_fallback: Option<ConsoleFallback>,
 }
 
@@ -658,8 +659,8 @@ fn update_console_url_generated(
     }
 }
 
-/// A browser that did not open leaves the URL to the user, printed when the
-/// TUI ends. A browser-only launch returns directly to the list on success.
+/// A browser that did not open leaves the person a command to run for the
+/// URL. A browser-only launch returns directly to the list on success.
 fn update_browser_opened(
     mut model: TuiModel,
     result: super::messages::BrowserOpenResult,

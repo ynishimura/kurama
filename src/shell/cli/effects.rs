@@ -18,6 +18,16 @@
 
 use crate::domain::{Credentials, OutputFormat, Profile};
 
+/// Who gets the console sign-in URL. The URL signs its holder in, so it has
+/// exactly one receiver and is never a progress line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConsoleHandoff {
+    /// The browser the URL opener starts.
+    Browser,
+    /// stdout, for a browser on another machine (`--no-browser`).
+    Stdout,
+}
+
 /// Effects of `env`, `exec` and `console`, in execution order:
 /// LoadProfiles -> SelectProfile -> AssumeRole ->
 /// OutputCredentials + PrintSuccess | ExecCommand | OpenAwsConsole.
@@ -44,8 +54,8 @@ pub enum ProfileEffect {
     /// Replace kurama with the command, role credentials in its environment
     ExecCommand { command: Vec<String> },
 
-    /// Open AWS console in browser
-    OpenAwsConsole,
+    /// Sign in to the AWS console and hand the URL to the browser or stdout
+    OpenAwsConsole(ConsoleHandoff),
 
     /// Print success message
     PrintSuccess { profile_name: String },

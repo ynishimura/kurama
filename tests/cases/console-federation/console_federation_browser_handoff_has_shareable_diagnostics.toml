@@ -1,0 +1,30 @@
+# The sign-in URL signs whoever opens it in to the console, so it goes to
+# the browser and nowhere else: with every log line turned on, stderr holds
+# neither the URL's token nor the role credentials the token was traded for,
+# and can be pasted into a report as it is.
+id = "console_federation_browser_handoff_has_shareable_diagnostics"
+feature = "console-federation"
+
+[combination]
+command = "console"
+source = "aws-profile"
+role = "assume-role"
+federation = "ok"
+log = "trace"
+
+[input]
+args = ["console", "dev"]
+env = { RUST_LOG = "trace" }
+
+[fakes]
+browser = true
+
+[expect]
+exit_code = 0
+sts_actions = ["AssumeRole"]
+federation_calls = [{ action = "getSigninToken", session_access_key = "{result_access_key}" }]
+open_calls_containing = [["Action=login", "SigninToken={signin_token}"]]
+stdout = "empty"
+stderr_contains = ["# Opening AWS console...", "# AWS console opened in browser"]
+stderr_excludes = ["{signin_token}", "SigninToken", "Action=login", "{result_secret_key}", "{result_session_token}"]
+no_files_written = true

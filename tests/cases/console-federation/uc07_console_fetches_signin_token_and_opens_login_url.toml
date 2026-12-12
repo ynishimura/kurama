@@ -21,5 +21,6 @@ sts_actions = ["AssumeRole"]
 federation_calls = [{ action = "getSigninToken", session_access_key = "{result_access_key}" }]
 open_calls_containing = [["Action=login", "SigninToken={signin_token}"]]
 stdout = "empty"
-stderr_contains = ["# Console URL:"]
+stderr_contains = ["# AWS console opened in browser"]
+stderr_excludes = ["{signin_token}"]
 no_files_written = true

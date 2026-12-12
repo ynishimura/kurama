@@ -35,7 +35,7 @@ use crate::domain::types::AuthSource;
 use crate::domain::types::ProfileAuth;
 use crate::shell::agent_policy::{AgentPolicyDenied, exec_is_read_only};
 use crate::shell::api_runtime::ApiRuntimeOptions;
-use crate::shell::cli::effects::ProfileEffect;
+use crate::shell::cli::effects::{ConsoleHandoff, ProfileEffect};
 use crate::shell::cli::executor::{CliExecutorError, exec_command, execute_profile_effects};
 use crate::shell::runtime::Runtime;
 use anyhow::Result;
@@ -47,8 +47,8 @@ pub enum ProfileAction {
     Export(OutputFormat),
     /// `exec`: replace kurama with the command, credentials in its environment
     Exec(Vec<String>),
-    /// `console`: open the AWS console in the browser
-    OpenConsole,
+    /// `console`: sign in to the AWS console, the URL to the browser or stdout
+    OpenConsole(ConsoleHandoff),
 }
 
 impl ProfileAction {
@@ -58,7 +58,7 @@ impl ProfileAction {
         match self {
             Self::Export(_) => "env",
             Self::Exec(_) => "exec",
-            Self::OpenConsole => "console",
+            Self::OpenConsole(_) => "console",
         }
     }
 }
@@ -116,7 +116,9 @@ pub fn plan_profile_command(config: &ProfileCommandConfig) -> Vec<ProfileEffect>
         ProfileAction::Exec(command) => effects.push(ProfileEffect::ExecCommand {
             command: command.clone(),
         }),
-        ProfileAction::OpenConsole => effects.push(ProfileEffect::OpenAwsConsole),
+        ProfileAction::OpenConsole(handoff) => {
+            effects.push(ProfileEffect::OpenAwsConsole(*handoff));
+        }
     }
 
     effects
@@ -153,7 +155,7 @@ pub fn check_iam_user_profile(
     config: &ProfileCommandConfig,
     profile: &Profile,
 ) -> Result<(), CliExecutorError> {
-    if !profile.can_assume_role() && config.action == ProfileAction::OpenConsole {
+    if !profile.can_assume_role() && matches!(config.action, ProfileAction::OpenConsole(_)) {
         return Err(CliExecutorError::KindUnsupported {
             name: profile.name().to_string(),
             kind: ProfileAuth::IamUser.as_str(),
@@ -189,7 +191,7 @@ pub async fn handle_auth_profile_command(
         return Err(unsupported("--readonly").into());
     }
     match config.action {
-        ProfileAction::OpenConsole => return Err(unsupported("console").into()),
+        ProfileAction::OpenConsole(_) => return Err(unsupported("console").into()),
         ProfileAction::Export(OutputFormat::Json) => return Err(unsupported("env --json").into()),
         ProfileAction::Export(OutputFormat::Shell) | ProfileAction::Exec(_) => {}
     }
@@ -227,7 +229,7 @@ pub async fn handle_auth_profile_command(
             );
         }
         ProfileAction::Exec(command) => return Err(exec_command(&command, vars)),
-        ProfileAction::Export(OutputFormat::Json) | ProfileAction::OpenConsole => {
+        ProfileAction::Export(OutputFormat::Json) | ProfileAction::OpenConsole(_) => {
             unreachable!("rejected above")
         }
     }
@@ -299,7 +301,7 @@ mod tests {
 
     #[test]
     fn the_console_needs_a_role() {
-        let console = config(ProfileAction::OpenConsole, false);
+        let console = config(ProfileAction::OpenConsole(ConsoleHandoff::Browser), false);
         assert!(matches!(
             check_iam_user_profile(&console, &Profile::new("uploader")),
             Err(CliExecutorError::KindUnsupported {
@@ -362,21 +364,28 @@ mod tests {
         assert!(
             !effects
                 .iter()
-                .any(|e| matches!(e, ProfileEffect::OpenAwsConsole))
+                .any(|e| matches!(e, ProfileEffect::OpenAwsConsole(_)))
         );
     }
 
     #[test]
-    fn console_opens_the_console_without_exporting() {
-        let effects = plan_profile_command(&config(ProfileAction::OpenConsole, false));
+    fn console_hands_the_url_to_the_receiver_asked_for_without_exporting() {
+        for handoff in [ConsoleHandoff::Browser, ConsoleHandoff::Stdout] {
+            let effects = plan_profile_command(&config(ProfileAction::OpenConsole(handoff), false));
 
-        let assume = position(&effects, |e| matches!(e, ProfileEffect::AssumeRole { .. }));
-        let console = position(&effects, |e| matches!(e, ProfileEffect::OpenAwsConsole));
-        assert!(assume < console);
-        assert!(!effects.iter().any(|e| matches!(
-            e,
-            ProfileEffect::OutputCredentials { .. } | ProfileEffect::PrintSuccess { .. }
-        )));
+            let assume = position(&effects, |e| matches!(e, ProfileEffect::AssumeRole { .. }));
+            let console = effects
+                .iter()
+                .position(
+                    |e| matches!(e, ProfileEffect::OpenAwsConsole(planned) if *planned == handoff),
+                )
+                .unwrap();
+            assert!(assume < console);
+            assert!(!effects.iter().any(|e| matches!(
+                e,
+                ProfileEffect::OutputCredentials { .. } | ProfileEffect::PrintSuccess { .. }
+            )));
+        }
     }
 
     #[test]
@@ -398,7 +407,10 @@ mod tests {
 
     #[test]
     fn readonly_is_announced_and_passed_to_assume_role() {
-        let effects = plan_profile_command(&config(ProfileAction::OpenConsole, true));
+        let effects = plan_profile_command(&config(
+            ProfileAction::OpenConsole(ConsoleHandoff::Browser),
+            true,
+        ));
 
         assert!(
             effects
@@ -420,7 +432,11 @@ mod tests {
         .typed("svc")
         .unwrap();
         for (action, readonly, verb) in [
-            (ProfileAction::OpenConsole, false, "console"),
+            (
+                ProfileAction::OpenConsole(ConsoleHandoff::Browser),
+                false,
+                "console",
+            ),
             (
                 ProfileAction::Export(OutputFormat::Json),
                 false,

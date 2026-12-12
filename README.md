@@ -307,6 +307,7 @@ kurama env prod --readonly   # attach the ReadOnlyAccess policy to the session
 kurama env dev --json        # credential_process JSON on stdout, no shell changes
 kurama exec dev -- aws s3 ls  # run one command with the credentials; this shell is unchanged
 kurama console prod          # assume the role and open the AWS console
+kurama console prod --no-browser   # print the sign-in URL on stdout instead, for a browser on another machine
 
 kurama login ops             # get and cache an MFA session now (no-op while one is valid)
 kurama login ops --force     # replace the cached session
