@@ -1,0 +1,64 @@
+# What an MCP client is given of each tool's answer: the fields the tool is
+# permitted, the same in the text and in the structured result. The local
+# file a database, a data source or an API description was read from stays
+# on the machine, a failure is kurama's error and nothing else of stderr,
+# and a query cut at a limit answers the rows it had together with the
+# error. `kurama db --json` on the command line prints what it always did.
+id = "mcp_tool_results_follow_the_output_policy"
+feature = "mcp"
+
+[combination]
+command = "mcp"
+transport = "stdio"
+answer = "output-policy"
+
+[input]
+args = ["mcp"]
+stdin = """
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"query_db","arguments":{"database":"app","request":{"operation":"query","args":{"sql":"SELECT count(*) AS n FROM orders"}}}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"query_data","arguments":{"workspace":"lake","request":{"operation":"describe","args":{"table":"ids"}}}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"describe_operation","arguments":{"api":"store","operation":"pets/list"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"describe_operation","arguments":{"api":"store","operation":"no/such"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"query_db","arguments":{"database":"app","request":{"operation":"query","args":{"sql":"SELECT id FROM orders ORDER BY id","max_rows":2}}}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"nowhere","target":"/x"}}}
+"""
+then_run = [["db", "app", "--query", "SELECT count(*) AS n FROM orders", "--json"]]
+config = """
+[api.store]
+base_url = "{server}/api"
+openapi = "{repo}/tests/fixtures/openapi/petstore.json"
+
+[db.app]
+engine = "sqlite"
+path = "{repo}/tests/fixtures/db/app.sqlite3"
+
+[data.lake]
+root_dir = "{repo}/tests/fixtures/data"
+[[data.lake.sources]]
+name = "ids"
+path = "ids.csv"
+"""
+
+[expect]
+exit_code = 0
+
+[[expect.runs]]
+run = 0
+stderr_empty = true
+api_calls = { count = 0 }
+stdout = { line_count = 6, line_containing = [
+  ["\"id\":1", "\"isError\":false", "\"rows\":[[\"4\"]]", "\"target\":\"app\"", "\"limits\":{"],
+  ["\"id\":2", "\"isError\":false", "\"sources\":[{\"name\":\"ids\",\"format\":\"csv\"}]", "\"column_name\""],
+  ["\"id\":3", "\"isError\":false", "\"title\":\"Petstore\"", "\"operations\":["],
+  ["\"id\":4", "\"isError\":true", "\"structuredContent\":{\"error\":{\"code\":\"API_OPERATION_NOT_FOUND\"", "\"hint\":\"run `kurama api store --ops [QUERY]`"],
+  ["\"id\":5", "\"isError\":true", "\"rows\":[[\"1\"],[\"2\"]]", "\"truncated\":true", "\"error\":{\"code\":\"DB_FAILED\""],
+  ["\"id\":6", "\"isError\":true", "\"code\":\"API_NOT_FOUND\""],
+] }
+# The files behind the database, the workspace and the description.
+stdout_excludes = ["tests/fixtures/db", "tests/fixtures/data", "tests/fixtures/openapi", "\"database\":", "\"uri\":"]
+
+# The command line's own contract is untouched: it still names the file.
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { line_containing = [["\"database\":\"", "tests/fixtures/db/app.sqlite3", "\"rows\":[[\"4\"]]"]] }

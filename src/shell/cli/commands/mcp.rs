@@ -23,9 +23,9 @@ use crate::adapters::config::Config;
 use crate::adapters::mcp_http::{Endpoint, RunTool, bind, serve};
 use crate::adapters::own_command::{ended_late, run_own_command};
 use crate::adapters::secret_resolver::ConfiguredSecrets;
-use crate::domain::functions::mcp::{
-    Incoming, ToolRun, read_message, result, tool_failure, tool_result,
-};
+use crate::domain::functions::mcp::{Incoming, ToolRun, read_message, result};
+use crate::domain::functions::mcp_access::Access;
+use crate::domain::functions::mcp_answer::{failure, tool_answer};
 use crate::domain::functions::mcp_http::McpToken;
 use crate::domain::types::limits::MCP_HTTP;
 use crate::ports::secret::SecretError;
@@ -58,6 +58,10 @@ pub fn command() -> Command {
              needs a person returns that document with its next_actions. stdout carries\n\
              the protocol only. The configuration is read at start: an invalid one stops\n\
              kurama mcp with CONFIG_INVALID.\n\n\
+             [mcp] apis, databases and workspaces name the [api.*], [db.*] and [data.*]\n\
+             sections the tools list and reach; max_rows and max_result_bytes cap an\n\
+             answer. A tool's answer holds the fields that tool is permitted: local\n\
+             paths, database hosts and credential headers stay on this machine.\n\n\
              With --listen, serve MCP Streamable HTTP (JSON responses, no session) on the\n\
              loopback address [mcp] listen names, for a client in the cloud reaching it\n\
              through Tailscale Funnel or another TLS front. Every request carries the\n\
@@ -67,7 +71,7 @@ pub fn command() -> Command {
             Arg::new("listen")
                 .long("listen")
                 .action(ArgAction::SetTrue)
-                .help("Serve over HTTP with an explicit [mcp] listen, token and tools list"),
+                .help("Serve over HTTP with an explicit [mcp] listen, token, tools list and the sections those tools reach"),
         )
 }
 
@@ -78,6 +82,7 @@ pub async fn run(listen: bool, config: &Config) -> Result<()> {
     if listen {
         return run_http(config, program, exposed, deadline).await;
     }
+    let access = config.mcp.access();
     // One request at a time: the next line is read only once this one is
     // answered, so a blocking read holds up nothing.
     for line in std::io::stdin().lock().lines() {
@@ -85,10 +90,13 @@ pub async fn run(listen: bool, config: &Config) -> Result<()> {
         if line.trim().is_empty() {
             continue;
         }
-        let answer = match read_message(&line, &exposed) {
+        let answer = match read_message(&line, &exposed, &access) {
             Incoming::Nothing => continue,
             Incoming::Answer(answer) => answer,
-            Incoming::Call { id, run } => result(id, call_tool(&program, &run, deadline).await),
+            Incoming::Call { id, tool, run } => result(
+                id,
+                call_tool(&program, &tool, &run, &access, deadline).await,
+            ),
         };
         let mut stdout = std::io::stdout().lock();
         writeln!(stdout, "{answer}")?;
@@ -129,8 +137,11 @@ async fn run_http(
     crate::console::write_line(&format!("listening on {address}"));
     let slots = Arc::new(Semaphore::new(config.mcp.max_concurrent_calls));
     let program = Arc::new(program);
-    let run_tool: RunTool = Arc::new(move |run: ToolRun| {
+    let access = Arc::new(listen.access);
+    let answered_within = Arc::clone(&access);
+    let run_tool: RunTool = Arc::new(move |tool: String, run: ToolRun| {
         let (slots, program) = (Arc::clone(&slots), Arc::clone(&program));
+        let access = Arc::clone(&answered_within);
         Box::pin(async move {
             // The wait for a slot counts toward the call's deadline: a
             // client gives up after its own, whatever the server is doing.
@@ -139,11 +150,11 @@ async fn run_http(
                     .acquire_owned()
                     .await
                     .expect("the slots are never closed");
-                call_tool(&program, &run, deadline).await
+                call_tool(&program, &tool, &run, &access, deadline).await
             };
             tokio::time::timeout(deadline, call)
                 .await
-                .unwrap_or_else(|_| tool_failure(&ended_late(deadline)))
+                .unwrap_or_else(|_| failure(&ended_late(deadline)))
         })
     });
     serve(
@@ -151,6 +162,7 @@ async fn run_http(
         Arc::new(Endpoint {
             token,
             exposed,
+            access: Access::clone(&access),
             run_tool,
             limits: MCP_HTTP,
         }),
@@ -159,8 +171,17 @@ async fn run_http(
     Ok(())
 }
 
-/// Run one tool call as kurama's own command, and answer its tool result.
-async fn call_tool(program: &Path, run: &ToolRun, deadline: Duration) -> Value {
+/// Run one tool call as kurama's own command, and answer what the tool's
+/// output policy permits of it. Why the command could not be run is the
+/// system's text, which names this binary's path: the answer says only that
+/// it was not run, or that it did not end in time.
+async fn call_tool(
+    program: &Path,
+    tool: &str,
+    run: &ToolRun,
+    access: &Access,
+    deadline: Duration,
+) -> Value {
     match run_own_command(
         program,
         &run.args,
@@ -170,7 +191,10 @@ async fn call_tool(program: &Path, run: &ToolRun, deadline: Duration) -> Value {
     )
     .await
     {
-        Ok(output) => tool_result(output.success, &output.stdout, &output.stderr),
-        Err(error) => tool_failure(&error.to_string()),
+        Ok(output) => tool_answer(tool, access, output.success, &output.stdout, &output.stderr),
+        Err(error) if error.kind() == std::io::ErrorKind::TimedOut => {
+            failure(&ended_late(deadline))
+        }
+        Err(_) => failure(&format!("{tool}: kurama could not run the command")),
     }
 }

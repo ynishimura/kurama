@@ -22,17 +22,21 @@ use serde_json::Value;
 use tokio::net::TcpListener;
 
 use crate::domain::functions::mcp::{Incoming, ToolRun, result};
+use crate::domain::functions::mcp_access::Access;
 use crate::domain::functions::mcp_http::{McpToken, Refusal, RequestHead, admit, read_body};
 use crate::domain::types::limits::McpHttpLimits;
 
-/// Runs one tool and answers its MCP tool result.
+/// Runs the command of one call of the named tool and answers its MCP tool
+/// result.
 pub type RunTool =
-    Arc<dyn Fn(ToolRun) -> Pin<Box<dyn Future<Output = Value> + Send>> + Send + Sync>;
+    Arc<dyn Fn(String, ToolRun) -> Pin<Box<dyn Future<Output = Value> + Send>> + Send + Sync>;
 
 /// What every request is checked against, and how a tool call runs.
 pub struct Endpoint {
     pub token: McpToken,
     pub exposed: Vec<String>,
+    /// The sections the tools may name.
+    pub access: Access,
     pub run_tool: RunTool,
     /// `limits::MCP_HTTP`; a test passes shorter deadlines.
     pub limits: McpHttpLimits,
@@ -130,12 +134,18 @@ async fn exchange(
     )?
     .to_bytes();
     Ok(
-        match read_body(&body, version.as_deref(), &endpoint.exposed)? {
+        match read_body(
+            &body,
+            version.as_deref(),
+            &endpoint.exposed,
+            &endpoint.access,
+        )? {
             Incoming::Nothing => empty(StatusCode::ACCEPTED),
             Incoming::Answer(answer) => json(StatusCode::OK, &answer),
-            Incoming::Call { id, run } => {
-                json(StatusCode::OK, &result(id, (endpoint.run_tool)(run).await))
-            }
+            Incoming::Call { id, tool, run } => json(
+                StatusCode::OK,
+                &result(id, (endpoint.run_tool)(tool, run).await),
+            ),
         },
     )
 }
@@ -188,10 +198,11 @@ mod tests {
     /// A server with one-second deadlines, answering every tool call `{}`.
     async fn server() -> SocketAddr {
         let (listener, address) = bind("127.0.0.1:0".parse().unwrap()).await.unwrap();
-        let run_tool: RunTool = Arc::new(|_| Box::pin(async { serde_json::json!({}) }));
+        let run_tool: RunTool = Arc::new(|_, _| Box::pin(async { serde_json::json!({}) }));
         let endpoint = Endpoint {
             token: McpToken::new("t0ken".into()).unwrap(),
             exposed: Vec::new(),
+            access: Access::open(),
             run_tool,
             limits: McpHttpLimits {
                 body_bytes: 1024,

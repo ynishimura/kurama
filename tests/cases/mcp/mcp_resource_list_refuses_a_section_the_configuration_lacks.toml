@@ -1,0 +1,29 @@
+# A name in `[mcp] apis`, `databases` or `workspaces` that no section has
+# would offer nothing and say nothing: the configuration is refused with the
+# key and the name, before `kurama mcp` answers anything.
+id = "mcp_resource_list_refuses_a_section_the_configuration_lacks"
+feature = "mcp"
+
+[combination]
+command = "mcp"
+transport = "stdio"
+"mcp.resources" = "unknown"
+
+[input]
+args = ["mcp"]
+stdin = """
+{"jsonrpc":"2.0","id":1,"method":"ping"}
+"""
+config = """
+[mcp]
+apis = ["pets", "petz"]
+
+[api.pets]
+base_url = "{server}/api"
+"""
+
+[expect]
+error = { code = "CONFIG_INVALID", exit = 2 }
+stderr_contains = ["[mcp] apis names \"petz\", and the configuration has no such section"]
+stdout = "empty"
+api_calls = { count = 0 }

@@ -16,6 +16,7 @@ const SERVER_CONFIG: &str = r#"
 listen = "127.0.0.1:0"
 token = "op://Agent/kurama-mcp-token/credential"
 tools = ["list_operations", "describe_operation", "call_api"]
+apis = ["pets"]
 
 [api.pets]
 base_url = "{server}/api"

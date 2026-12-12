@@ -7,6 +7,7 @@
 //! clients use.
 
 use super::mcp::{Incoming, PROTOCOL_VERSIONS, read_value};
+use super::mcp_access::Access;
 use crate::domain::types::Secret;
 use crate::domain::types::limits::MCP_HTTP;
 use serde_json::{Value, json};
@@ -125,6 +126,7 @@ pub fn read_body(
     body: &[u8],
     version: Option<&str>,
     exposed: &[String],
+    access: &Access,
 ) -> Result<Incoming, Refusal> {
     let Ok(message) = serde_json::from_slice::<Value>(body) else {
         return Err(Refusal::BadRequest(Some(error(
@@ -154,7 +156,7 @@ pub fn read_body(
             ),
         ))));
     }
-    Ok(read_value(&message, exposed))
+    Ok(read_value(&message, exposed, access))
 }
 
 /// The JSON-RPC error a `400` carries.
@@ -300,11 +302,14 @@ mod tests {
         let ping = br#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
         for version in PROTOCOL_VERSIONS.map(Some).into_iter().chain([None]) {
             assert!(
-                matches!(read_body(ping, version, &every()), Ok(Incoming::Answer(_))),
+                matches!(
+                    read_body(ping, version, &every(), &Access::open()),
+                    Ok(Incoming::Answer(_))
+                ),
                 "{version:?}"
             );
         }
-        let refused = read_body(ping, Some("1999-01-01"), &every());
+        let refused = read_body(ping, Some("1999-01-01"), &every(), &Access::open());
         assert!(
             matches!(&refused, Err(Refusal::BadRequest(Some(error))) if error["error"]["message"].as_str().unwrap().contains("1999-01-01")),
             "{refused:?}"
@@ -312,7 +317,8 @@ mod tests {
         // A newer client may name its own latest version before the two
         // sides agreed on one; initialize answers with one this server speaks.
         let initialize = br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2099-01-01"}}"#;
-        let Ok(Incoming::Answer(answer)) = read_body(initialize, Some("2099-01-01"), &every())
+        let Ok(Incoming::Answer(answer)) =
+            read_body(initialize, Some("2099-01-01"), &every(), &Access::open())
         else {
             panic!("initialize negotiates");
         };
@@ -347,7 +353,7 @@ mod tests {
             "{}",
             "1",
         ] {
-            let refused = read_body(body.as_bytes(), None, &every());
+            let refused = read_body(body.as_bytes(), None, &every(), &Access::open());
             assert!(
                 matches!(refused, Err(Refusal::BadRequest(Some(_)))),
                 "{body}: {refused:?}"
@@ -357,18 +363,25 @@ mod tests {
             read_body(
                 br#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
                 None,
-                &every()
+                &every(),
+                &Access::open()
             ),
             Ok(Incoming::Nothing)
         );
         assert_eq!(
-            read_body(br#"{"jsonrpc":"2.0","id":3,"result":{}}"#, None, &every()),
+            read_body(
+                br#"{"jsonrpc":"2.0","id":3,"result":{}}"#,
+                None,
+                &every(),
+                &Access::open()
+            ),
             Ok(Incoming::Nothing)
         );
         let Ok(Incoming::Answer(answer)) = read_body(
             br#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#,
             None,
             &every(),
+            &Access::open(),
         ) else {
             panic!("a request is answered");
         };

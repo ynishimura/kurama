@@ -16,6 +16,19 @@ skips it.
 
 ### Added
 
+- `[mcp] apis`, `databases` and `workspaces` name the `[api.*]`, `[db.*]`
+  and `[data.*]` sections MCP tools reach. `ready` and `list_apis` list
+  those sections only, and a call of another section, of a SQLite file by
+  its path or of an ad-hoc `args.from` is refused before anything runs. A
+  name no section has is `CONFIG_INVALID`.
+- `[mcp] max_rows` and `max_result_bytes` hold the rows of a `query` or a
+  `preview` of `query_db` / `query_data` whatever the request asks for: a
+  larger limit is lowered, and rows past the limit are cut on the way out
+  and reported as cut. Catalog answers (`tables`, `describe`, ...) are not
+  counted.
+  `max_result_bytes` also refuses a larger answer of any other tool. With
+  `workspaces`, a `query_data` request sets only what to read and how
+  much; the workspace's inputs, AWS profile and engine bounds stay its own.
 - `kurama console <PROFILE> --no-browser` prints the sign-in URL on stdout
   and opens nothing, for a browser on another machine. For 15 minutes,
   whoever opens the URL is signed in with the role. An agent's run
@@ -30,6 +43,27 @@ skips it.
 
 ### Changed
 
+- `kurama mcp --listen` requires the list of sections each offered tool
+  reaches: `[mcp] apis` for `list_apis`, `list_operations`,
+  `describe_operation` and `call_api`, `databases` for `query_db`,
+  `workspaces` for `query_data`. Add them before upgrading a running
+  server, or it stops with `CONFIG_INVALID`. The stdio default is
+  unchanged: every configured section.
+- An MCP tool's answer holds the fields that tool is permitted, the same in
+  its text and its `structuredContent`: `query_db` and `query_data` leave
+  out the file, host, tunnel and AWS profile a query went through,
+  `describe_operation` where the description was read from, `call_api` the
+  response headers that carry a credential. A failure is kurama's error
+  document as `{"error": {...}}`, also when the command printed an
+  `error[CODE]:` line, and no other line of stderr. A query cut at a limit
+  answers the rows it had together with that error, where it answered the
+  error alone, and a `call_api` the API answered outside 2xx answers the
+  response with the error beside it. The command line's own JSON is
+  unchanged.
+- `query_db` and `query_data` over MCP refuse `args.file` (a local file
+  read as the statement) and a request whose `args` is not an object. A
+  list of positions was read by the command and let a request slip its
+  `export` past the tool's refusal.
 - `kurama console` and the TUI no longer print the console sign-in URL on
   stderr or after the TUI ends: whoever opens that URL is signed in with the
   role, and a progress or error line gets pasted around. The URL goes to the

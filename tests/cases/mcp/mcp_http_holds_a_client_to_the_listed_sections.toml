@@ -1,0 +1,67 @@
+# Over `kurama mcp --listen` the lists are the client's whole reach: `ready`
+# lists the listed API and nothing of a kind without a list, a call of
+# another API is a refused tool result that reaches no API, and an answer
+# over `max_result_bytes` is refused whole: the response that echoes its
+# long path is too big as it is, and fits once `shape` asks for its types.
+id = "mcp_http_holds_a_client_to_the_listed_sections"
+feature = "mcp"
+
+[combination]
+command = "mcp"
+transport = "http"
+"mcp.resources" = "listed"
+
+[input]
+args = ["mcp", "--listen"]
+config = """
+[mcp]
+listen = "127.0.0.1:0"
+token = "op://Agent/kurama-mcp-token/credential"
+tools = ["ready", "call_api"]
+apis = ["pets"]
+max_result_bytes = 240
+
+[api.pets]
+base_url = "{server}/api"
+
+[api.payroll]
+base_url = "{server}/payroll"
+
+[db.app]
+engine = "sqlite"
+path = "{repo}/tests/fixtures/db/app.sqlite3"
+"""
+
+[[input.http]]
+headers = { Authorization = "Bearer {mcp_token}", Content-Type = "application/json" }
+body = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ready","arguments":{}}}'
+
+[[input.http]]
+headers = { Authorization = "Bearer {mcp_token}", Content-Type = "application/json" }
+body = '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"payroll","target":"/salaries"}}}'
+
+[[input.http]]
+headers = { Authorization = "Bearer {mcp_token}", Content-Type = "application/json" }
+body = '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"pets","target":"/pet/a-rather-long-segment-of-the-path/a-rather-long-segment-of-the-path/a-rather-long-segment-of-the-path/a-rather-long-segment-of-the-path/x"}}}'
+
+[[input.http]]
+headers = { Authorization = "Bearer {mcp_token}", Content-Type = "application/json" }
+body = '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"pets","target":"/pet/a-rather-long-segment-of-the-path/a-rather-long-segment-of-the-path/a-rather-long-segment-of-the-path/a-rather-long-segment-of-the-path/x","shape":true}}}'
+
+[fakes]
+op = "enabled"
+
+[expect]
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+
+[[expect.runs]]
+run = 0
+stdout = "empty"
+op_calls = 1
+api_calls = { count = 2, calls = [{ method = "GET", path = "/api/pet/a-rather-long-segment-of-the-path/a-rather-long-segment-of-the-path/a-rather-long-segment-of-the-path/a-rather-long-segment-of-the-path/x" }, { method = "GET", path = "/api/pet/a-rather-long-segment-of-the-path/a-rather-long-segment-of-the-path/a-rather-long-segment-of-the-path/a-rather-long-segment-of-the-path/x" }] }
+http = [
+  { status = 200, body_contains = ["\"id\":1", "\"isError\":false", "\"sources\":[{\"name\":\"pets\",\"kind\":\"api\"", "\"next_actions\":[]}]}"] },
+  { status = 200, body_contains = ["\"id\":2", "\"isError\":true", "is not one [mcp] apis names"] },
+  { status = 200, body_contains = ["\"id\":3", "\"isError\":true", "over [mcp] max_result_bytes (240)"] },
+  { status = 200, body_contains = ["\"id\":4", "\"isError\":false", "\"structuredContent\":{\"status\":200"] },
+]

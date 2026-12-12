@@ -452,8 +452,12 @@ document still on stdout. Without `--json` stdout is the same report as text.
 port, such as `127.0.0.1:8807` or `[::1]:8807`; a host name such as
 `localhost` is refused), `token` (an `op://`, `aws-secrets://` or
 `aws-ssm://` reference to 32 or more random bytes; a literal is refused)
-and `max_concurrent_calls` (default 2), and two keys stdio reads too:
-`tools` (required and nonempty for HTTP, all available tools by default over stdio) and
+and `max_concurrent_calls` (default 2), and the keys stdio reads too:
+`tools` (required and nonempty for HTTP, all available tools by default over stdio),
+`apis`, `databases` and `workspaces` (the `[api.*]`, `[db.*]` and `[data.*]`
+sections the tools reach: each required for HTTP when a tool that names its
+kind is offered, every section by default over stdio), `max_rows` and
+`max_result_bytes` (what one answer holds, whatever the request asks) and
 `call_timeout` (seconds, default 600, the wait for a slot included; keep it
 below the client's own timeout, 30 seconds for ElevenLabs). Write the section
 into a configuration of its own, named by `KURAMA_CONFIG_PATH`, that holds

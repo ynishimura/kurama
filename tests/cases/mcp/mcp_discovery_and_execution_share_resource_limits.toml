@@ -1,0 +1,99 @@
+# `[mcp] apis`, `databases` and `workspaces` name the sections a client
+# reaches, and the tools that list hold to them like the tools that call:
+# `list_apis` and `ready` show the listed sections only (and no AWS profile
+# or auth source, which no tool names), a call of another section, of a
+# SQLite file by its path or of an ad-hoc input is refused before anything
+# runs, and so is a request that hides its arguments in a list or names a
+# local file as its statement. `max_rows` holds a query whatever the request
+# asked for: a larger limit is lowered before the command runs, and a
+# request that names none is cut on the way out, while the columns of a
+# table, which no limit counts, come back whole. Only the four calls that
+# ran reach the API, the database and the audit log.
+id = "mcp_discovery_and_execution_share_resource_limits"
+feature = "mcp"
+
+[combination]
+command = "mcp"
+transport = "stdio"
+"mcp.resources" = "listed"
+
+[input]
+args = ["mcp"]
+stdin = """
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_apis","arguments":{}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ready","arguments":{}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"payroll","target":"/salaries"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_operations","arguments":{"api":"payroll"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"pets","target":"/pet/findByStatus?status=available"}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"query_db","arguments":{"database":"ledger","request":{"operation":"tables"}}}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"query_db","arguments":{"database":"/tmp/any.sqlite3","request":{"operation":"tables"}}}}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"query_db","arguments":{"database":"app","request":{"operation":"query","args":{"sql":"SELECT id FROM orders ORDER BY id","max_rows":100000}}}}}
+{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"query_data","arguments":{"request":{"operation":"preview","args":{"from":"/etc/hosts"}}}}}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"query_db","arguments":{"database":"app","request":{"operation":"query","args":{"sql":"SELECT id FROM orders ORDER BY id"}}}}}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"query_db","arguments":{"database":"app","request":{"operation":"query","args":[null,null,[],"SELECT id FROM orders",null,[],null,null,null,100000]}}}}
+{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"query_db","arguments":{"database":"app","request":{"operation":"query","args":{"file":"/etc/hosts"}}}}}
+{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"query_db","arguments":{"database":"app","request":{"operation":"describe","args":{"table":"orders"}}}}}
+"""
+then_run = [["audit", "--json"]]
+config = """
+[mcp]
+apis = ["pets"]
+databases = ["app"]
+workspaces = []
+max_rows = 2
+
+[auth.corp]
+kind = "token"
+token = "aws-ssm://dev/kurama/api-key"
+header = "xi-api-key"
+format = "{token}"
+env_var = "CORP_TOKEN"
+
+[api.pets]
+base_url = "{server}/api"
+
+[api.payroll]
+base_url = "{server}/payroll"
+description = "salaries of everyone"
+
+[db.app]
+engine = "sqlite"
+path = "{repo}/tests/fixtures/db/app.sqlite3"
+
+[db.ledger]
+engine = "sqlite"
+path = "{repo}/tests/fixtures/db/app.sqlite3"
+"""
+
+[expect]
+exit_code = 0
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+files_unchanged = ["{repo}/tests/fixtures/db/app.sqlite3"]
+
+[[expect.runs]]
+run = 0
+stderr_empty = true
+api_calls = { count = 1, calls = [{ method = "GET", path = "/api/pet/findByStatus?status=available" }] }
+stdout = { line_count = 13, line_containing = [
+  ["\"id\":1", "\"isError\":false", '\"name\":\"pets\"'],
+  ["\"id\":2", "\"isError\":false", "\"sources\":[{\"name\":\"pets\",\"kind\":\"api\"", "{\"name\":\"app\",\"kind\":\"db\""],
+  ["\"id\":3", "\"isError\":true", "is not one [mcp] apis names"],
+  ["\"id\":4", "\"isError\":true", "is not one [mcp] apis names"],
+  ["\"id\":5", "\"isError\":false", "\"status\":200"],
+  ["\"id\":6", "\"isError\":true", "is not one [mcp] databases names"],
+  ["\"id\":7", "\"isError\":true", "is not one [mcp] databases names"],
+  ["\"id\":8", "\"isError\":true", "\"rows\":[[\"1\"],[\"2\"]]", "\"max_rows\":2", "\"truncated\":true"],
+  ["\"id\":9", "\"isError\":true", "`args.from` is not offered"],
+  ["\"id\":10", "\"isError\":true", "\"rows\":[[\"1\"],[\"2\"]]", "\"row_count\":2", "\"stop_reason\":\"max_rows\"", "the rows were cut at [mcp] max_rows (2)"],
+  ["\"id\":11", "\"isError\":true", "`request.args` is an object"],
+  ["\"id\":12", "\"isError\":true", "`args.file` is not offered over MCP"],
+  ["\"id\":13", "\"isError\":false", "\"operation\":\"describe\"", "\"row_count\":5", "\"truncated\":false"],
+] }
+# What the lists leave out is in no listing: the other API (its row or its
+# description), the other database, an AWS profile or an auth source.
+stdout_excludes = ['\"name\":\"payroll\"', "salaries of everyone", "\"name\":\"ledger\"", "\"kind\":\"aws\"", "\"kind\":\"auth\""]
+
+[[expect.runs]]
+run = 1
+api_calls = { count = 0 }
+stdout_json = { "/entries" = { length = 4 }, "/entries/0/command" = "api", "/entries/0/target" = "pets", "/entries/1/command" = "db", "/entries/1/target" = "app", "/entries/2/command" = "db", "/entries/2/target" = "app" }
