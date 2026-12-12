@@ -478,6 +478,10 @@ fn the_body_is_edited_and_copied_from_the_form() {
     assert_eq!(request.method, "POST");
     assert_eq!(request.header("content-type"), Some("application/json"));
     assert_eq!(request.body.as_deref(), Some(&b"{\"name\":\"rex\"}"[..]));
+    let ExplorerEffect::AppendHistory(entry) = &effects[1] else {
+        panic!("{effects:?}");
+    };
+    assert!(serde_json::to_value(entry).unwrap().get("body").is_none());
     let (model, _) = update(
         model,
         ExplorerMessage::ResponseReceived(Err("API_HTTP_ERROR: HTTP 500".into())),
@@ -806,7 +810,6 @@ fn a_sent_request_is_appended_to_the_history_and_reopens_as_the_same_form() {
             ("petId".into(), "p1".into()),
             ("X-Trace".into(), "t1".into()),
         ],
-        body: None,
         name: None,
     };
     assert!(matches!(effects[0], ExplorerEffect::SendRequest(_)));
@@ -839,7 +842,6 @@ fn a_favorite_is_named_appended_and_listed_first() {
         ExplorerMessage::HistoryLoaded(vec![crate::domain::types::request_history::HistoryEntry {
             operation: "pets/list".into(),
             params: vec![("limit".into(), "2".into())],
-            body: None,
             name: None,
         }]),
     );
@@ -949,7 +951,6 @@ fn a_start_entry_opens_its_form_once_the_description_is_loaded() {
     model.start = Some(crate::domain::types::request_history::HistoryEntry {
         operation: "pets/get".into(),
         params: vec![("petId".into(), "p1".into())],
-        body: None,
         name: None,
     });
     let (model, _) = update(model, ExplorerMessage::SpecLoaded(Ok(spec())));
@@ -964,7 +965,6 @@ fn a_start_entry_opens_its_form_once_the_description_is_loaded() {
     gone.start = Some(crate::domain::types::request_history::HistoryEntry {
         operation: "gone/away".into(),
         params: Vec::new(),
-        body: None,
         name: None,
     });
     let (gone, _) = update(gone, ExplorerMessage::SpecLoaded(Ok(spec())));

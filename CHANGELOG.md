@@ -26,6 +26,17 @@ skips it.
 
 ### Changed
 
+- Explorer history and favorites omit request bodies. Older entries open
+  with a fresh template. Existing JSONL files are left untouched.
+- Authenticated APIs require HTTPS outside loopback. Remove `-k` when
+  sending credentials. Anonymous requests can still opt out of TLS checks.
+- OpenID Connect discovery requires an exact `issuer` match, including any
+  trailing slash.
+- `kurama mcp --listen` requires a nonempty `[mcp] tools` list. The stdio
+  default is unchanged.
+- `kurama exec` drops an inherited `OP_SERVICE_ACCOUNT_TOKEN`. A source can
+  still explicitly supply that variable.
+
 - TUI: the header badge that `c` turns on is called `auto-open` (it was
   `console`), like its key hint.
 - Logs: `RUST_LOG` reads comma-separated `target=level` directives

@@ -400,7 +400,7 @@ pub(crate) fn command() -> Command {
             Arg::new("insecure")
                 .short('k')
                 .long("insecure")
-                .help("Skip TLS certificate verification for the API request")
+                .help("Skip TLS certificate verification for anonymous requests only")
                 .action(ArgAction::SetTrue),
         )
         .arg(

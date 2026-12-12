@@ -455,6 +455,14 @@ fn tui_explorer_edits_the_body_in_the_editor_and_copies_the_command() {
         .wait_for("HTTP 200 OK")
         .expect_text("\"method\": \"POST\"")
         .snapshot("result");
+    let history = t.home_file(PETS_HISTORY);
+    t.check(
+        "history records the operation without the edited body",
+        history.contains("pets/create")
+            && !history.contains("\"body\"")
+            && !history.contains("from-editor"),
+        history,
+    );
     let mut v = t.quit();
     v.expect_exit_code(0);
     let run = v.observed.last().clone();

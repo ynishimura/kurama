@@ -492,27 +492,25 @@ pub mod fixtures {
         key(searching(), KeyCode::Left)
     }
 
-    /// A favorite, a request with a body and one with values, the second
-    /// selected.
+    /// A favorite and two recent operations, the second row selected.
     pub fn history() -> ExplorerModel {
         use crate::domain::types::request_history::HistoryEntry;
-        let entry = |operation: &str, params: &[(&str, &str)], body: Option<&str>| HistoryEntry {
+        let entry = |operation: &str, params: &[(&str, &str)]| HistoryEntry {
             operation: operation.into(),
             params: params
                 .iter()
                 .map(|(name, value)| (name.to_string(), value.to_string()))
                 .collect(),
-            body: body.map(str::to_string),
             name: None,
         };
         let model = update(
             loaded(),
             ExplorerMessage::HistoryLoaded(vec![
-                entry("pets/get", &[("petId", "p1"), ("X-Trace", "t1")], None),
-                entry("pets/create", &[], Some("{\"name\":\"rex\"}")),
+                entry("pets/get", &[("petId", "p1"), ("X-Trace", "t1")]),
+                entry("pets/create", &[]),
                 HistoryEntry {
                     name: Some("all pets".into()),
-                    ..entry("pets/list", &[("limit", "100")], None)
+                    ..entry("pets/list", &[("limit", "100")])
                 },
             ]),
         )

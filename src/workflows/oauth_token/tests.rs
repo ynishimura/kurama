@@ -237,7 +237,7 @@ fn a_rejected_refresh_reuses_the_discovered_endpoints_and_the_resolved_secret() 
         state,
         responded(
             200,
-            r#"{"token_endpoint":"https://accounts.example.com/oauth2/token"}"#,
+            r#"{"issuer":"https://accounts.example.com","token_endpoint":"https://accounts.example.com/oauth2/token"}"#,
         ),
     );
     let (state, _) = step(
@@ -598,6 +598,30 @@ fn device_flow_with_a_zero_interval_never_polls() {
 }
 
 #[test]
+fn discovery_requires_the_exact_issuer_before_resolving_a_secret() {
+    let mut client = client(GrantType::ClientCredentials);
+    client.endpoints = EndpointSource::Issuer("https://accounts.example.com/team".into());
+    client.client_secret = Some(SecretRef::parse("op://Agent/Item/secret").unwrap());
+    let (state, _) = start(input(client, TokenMode::ForceGrant, false));
+    for document in [
+        r#"{"token_endpoint":"https://accounts.example.com/token"}"#,
+        r#"{"issuer":42,"token_endpoint":"https://accounts.example.com/token"}"#,
+        r#"{"issuer":"https://accounts.example.com/team/","token_endpoint":"https://accounts.example.com/token"}"#,
+        r#"{"issuer":"https://accounts.example.com/other","token_endpoint":"https://accounts.example.com/token"}"#,
+    ] {
+        let (next, effects) = step(state.clone(), responded(200, document));
+        let (kind, message) = failure(&next);
+        assert_eq!(*kind, TokenFailure::Transport);
+        assert!(message.contains("issuer"), "{message}");
+        assert!(
+            effects
+                .iter()
+                .all(|effect| matches!(effect, TokenEffect::Log { .. }))
+        );
+    }
+}
+
+#[test]
 fn discovered_remote_http_token_endpoint_fails_before_the_secret_is_resolved() {
     let mut client = client(GrantType::ClientCredentials);
     client.endpoints = EndpointSource::Issuer("https://accounts.example.com/".into());
@@ -608,7 +632,7 @@ fn discovered_remote_http_token_endpoint_fails_before_the_secret_is_resolved() {
         state,
         responded(
             200,
-            r#"{"token_endpoint":"http://accounts.example.com/oauth2/token"}"#,
+            r#"{"issuer":"https://accounts.example.com/","token_endpoint":"http://accounts.example.com/oauth2/token"}"#,
         ),
     );
     assert!(
@@ -638,7 +662,7 @@ fn issuer_is_discovered_once_and_the_secret_is_resolved_before_the_request() {
         state,
         responded(
             200,
-            r#"{"token_endpoint":"https://accounts.example.com/oauth2/token"}"#,
+            r#"{"issuer":"https://accounts.example.com/","token_endpoint":"https://accounts.example.com/oauth2/token"}"#,
         ),
     );
     assert!(matches!(
@@ -666,7 +690,10 @@ fn discovery_and_secret_failures_stop_the_workflow() {
     let mut client = client(GrantType::ClientCredentials);
     client.endpoints = EndpointSource::Issuer("https://accounts.example.com".into());
     let (state, _) = start(input(client.clone(), TokenMode::ForceGrant, false));
-    let (missing_endpoint, _) = step(state.clone(), responded(200, r#"{"issuer":"x"}"#));
+    let (missing_endpoint, _) = step(
+        state.clone(),
+        responded(200, r#"{"issuer":"https://accounts.example.com"}"#),
+    );
     assert_eq!(failure(&missing_endpoint).0, &TokenFailure::Transport);
     let (not_found, _) = step(state.clone(), responded(404, "<html>Not Found</html>"));
     let (kind, message) = failure(&not_found);
@@ -687,7 +714,7 @@ fn discovery_and_secret_failures_stop_the_workflow() {
         state,
         responded(
             200,
-            r#"{"token_endpoint":"https://accounts.example.com/token"}"#,
+            r#"{"issuer":"https://accounts.example.com","token_endpoint":"https://accounts.example.com/token"}"#,
         ),
     );
     let (state, _) = step(

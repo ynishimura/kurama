@@ -1,6 +1,6 @@
-//! One line of the explorer's request history: the operation, the parameter
-//! values that are not secret, the body, and a name for a favorite. Never
-//! the response and never a credential.
+//! The explorer saves the operation, filtered parameters and optional favorite
+//! name. No field holds a request body, so older lines still load and serde
+//! ignores their body even when the entry is saved again as a favorite.
 
 use serde::{Deserialize, Serialize};
 
@@ -10,8 +10,6 @@ pub struct HistoryEntry {
     pub operation: String,
     #[serde(default)]
     pub params: Vec<(String, String)>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub body: Option<String>,
     /// Set on a favorite.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,

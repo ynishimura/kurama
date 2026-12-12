@@ -678,7 +678,6 @@ pub mod fixtures {
                     entry: Some(HistoryEntry {
                         operation: id.into(),
                         params: Vec::new(),
-                        body: None,
                         name: None,
                     }),
                 },

@@ -4,7 +4,7 @@
 //! [mcp]
 //! listen = "127.0.0.1:8807"                         # --listen only; loopback only
 //! token = "op://Agent/kurama-mcp-token/credential"  # --listen only; a reference, never the value
-//! tools = ["list_operations", "describe_operation", "call_api"]  # default: every tool
+//! tools = ["list_operations", "describe_operation", "call_api"]  # required for --listen
 //! call_timeout = 600                                # seconds, the wait for a slot included
 //! max_concurrent_calls = 2                          # --listen only
 //! ```
@@ -27,7 +27,7 @@ pub struct McpConfig {
     /// Where the token clients send is read from.
     #[serde(default)]
     pub token: Option<SecretRef>,
-    /// The tools offered; every tool when absent.
+    /// Tools to offer. Only stdio defaults to every available tool.
     #[serde(default)]
     pub tools: Option<Vec<String>>,
     /// Seconds one tool call may take, the wait for a slot included.
@@ -58,7 +58,7 @@ fn default_max_concurrent_calls() -> usize {
     2
 }
 
-/// What `--listen` needs, checked: both keys present.
+/// A loopback address and token for an explicitly scoped HTTP server.
 pub struct McpListen<'a> {
     pub address: SocketAddr,
     pub token: &'a SecretRef,
@@ -135,6 +135,9 @@ impl McpConfig {
         let token = self.token.as_ref().ok_or_else(|| missing("token"))?;
         let address =
             listen_address(listen).map_err(|error| CoreError::config(format!("[mcp] {error}")))?;
+        if self.tools.as_ref().is_none_or(Vec::is_empty) {
+            return Err(missing("tools"));
+        }
         Ok(McpListen { address, token })
     }
 }
@@ -175,6 +178,18 @@ mod tests {
     }
 
     #[test]
+    fn http_requires_an_explicit_list_of_tools_before_listening() {
+        for tools in ["", "tools = []"] {
+            let config = Config::parse(&format!(
+                "[mcp]\nlisten = '127.0.0.1:0'\ntoken = 'op://a/b/c'\n{tools}"
+            ))
+            .unwrap();
+            let error = config.mcp.listening().err().unwrap();
+            assert!(error.to_string().contains("[mcp] tools"), "{error}");
+        }
+    }
+
+    #[test]
     fn a_complete_section_listens_on_loopback_with_a_reference() {
         let config = Config::parse(
             "[mcp]\nlisten = \"127.0.0.1:0\"\ntoken = \"op://Agent/mcp/credential\"\n\
@@ -184,8 +199,10 @@ mod tests {
         let listen = config.mcp.listening().unwrap();
         assert!(listen.address.ip().is_loopback());
         assert_eq!(config.mcp.exposed_tools(false), ["call_api"]);
-        let ipv6 =
-            Config::parse("[mcp]\nlisten = \"[::1]:8807\"\ntoken = \"op://a/b/c\"\n").unwrap();
+        let ipv6 = Config::parse(
+            "[mcp]\nlisten = \"[::1]:8807\"\ntoken = \"op://a/b/c\"\ntools = ['ready']\n",
+        )
+        .unwrap();
         assert!(ipv6.mcp.listening().is_ok());
         let no_token = Config::parse("[mcp]\nlisten = \"127.0.0.1:8807\"\n").unwrap();
         let missing = no_token.mcp.listening().err().unwrap();

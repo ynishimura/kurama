@@ -11,7 +11,7 @@
 ┃                   ┏ History ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                   ┃
 ┃                   ┃                                                          ┃                   ┃
 ┃                   ┃    [all pets] pets/list  limit=100                       ┃                   ┃
-┃                   ┃  ▸ pets/create  +body                                    ┃e form             ┃
+┃                   ┃  ▸ pets/create                                           ┃e form             ┃
 ┃                   ┃    pets/get  petId=p1  X-Trace=t1                        ┃                   ┃
 ┃                   ┃                                                          ┃                   ┃
 ┃                   ┃  2/3  Enter opens the form, s saves as a favorite        ┃                   ┃

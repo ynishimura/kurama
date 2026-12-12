@@ -682,6 +682,10 @@ discovery document names, must use `https://`. `http://` is accepted only for
 the clear. `kind` decides which keys a source takes; a key that belongs to
 the other kind is refused with its line.
 
+For OpenID Connect discovery, copy the provider's exact `issuer`, including
+any path or trailing slash. A missing or different issuer stops discovery
+before kurama reads the client secret or uses the advertised endpoints.
+
 A `kind = "token"` source has no grant and no token store entry.
 `kurama api` reads the reference on every call and sends the credential in
 one of three ways: in `header` (shaped by `format`), over HTTP Basic with
@@ -708,9 +712,12 @@ is read fresh for each run. For such a source:
 - `kurama login` and `kurama logout` have nothing to do;
 - `kurama status` lists its variable names, never a value, as `not_checked`.
 
-The environment of a command is not a boundary: a command an agent runs can
-print what it was given. What kurama keeps out is the transcript, the shell
-history and every file.
+`kurama exec` removes the parent's `OP_SERVICE_ACCOUNT_TOKEN` before
+applying the selected source's variables. An explicit mapping to that name
+still works. Other environment variables can be inherited and a command
+can print any value it receives. Run an autonomous agent under a separate
+OS account with its own limited roles and vault access. Use an independent
+approval step for sensitive actions.
 
 ### Guardrails for agents (`[agent]`)
 
@@ -789,9 +796,11 @@ claude mcp add kurama -- kurama mcp
 #### Remote MCP clients (`kurama mcp --listen`)
 
 An agent that runs in the cloud cannot start `kurama mcp` on your Mac.
-`kurama mcp --listen` serves the same tools over MCP Streamable HTTP on a
-loopback address, and Tailscale Funnel gives it an HTTPS URL. Every request
-carries a fixed token, kept in a secret store:
+`kurama mcp --listen` requires a nonempty `[mcp] tools` list before it
+binds a loopback address or reads the token. Add only the tools this client
+needs. Stdio still offers all available tools when the list is omitted.
+Use a dedicated configuration and a TLS front end such as Tailscale Funnel.
+Keep the token in a secret store and restart the server after rotating it.
 
 ```toml
 # ~/.config/kurama/remote.toml, named by KURAMA_CONFIG_PATH
@@ -973,8 +982,12 @@ server, browser, 1Password, STS). Headers are masked by their known
 credential names.
 
 The remaining options are `--timeout` (default 60 seconds), `-v` and `-k`.
-`-k` skips certificate checks for the API request only; the authorization
-server is always verified. `-v` also prints one line each time a secret is
+Use HTTPS with a trusted certificate for APIs with `auth` (including an
+implicit same-name source), `aws_profile` or a recognized credential header.
+The same rule covers authenticated descriptions and every page. Plain HTTP
+is allowed for these calls only on loopback, including `localhost`.
+`-k` / `--insecure` is for anonymous calls only. Anonymous endpoints may
+still use HTTP. `-v` also prints one line each time a secret is
 read from its store, never the value, for example
 `< secret read: ssm:GetParameter <id> (<region>)`,
 `secretsmanager:GetSecretValue ...` or
@@ -1143,15 +1156,18 @@ The explorer opens on a terminal. In it you can:
 Anything the description could not represent is printed as `# warning:`
 lines after the explorer exits. Every screen works at 80x24 and larger.
 
-Every request sent from a form is appended to
-`~/.local/state/kurama/history/<api>.jsonl` (mode 600). An entry holds the
-operation, the parameter values and the body. It never holds the response,
-or the value of a secret header or parameter (`Authorization`, `X-Api-Key`,
-or a name containing `token`, `secret`, `password` and the like). `h` on
-the operation list shows the favorites and the latest requests. Enter opens
-the form with the saved values, where any secret has to be typed again, and
-`s` saves the selected request as a favorite under a name. Reading the
-history sends nothing.
+The explorer appends the operation and filtered parameter values to
+`~/.local/state/kurama/history/<api>.jsonl` (mode 600 on creation).
+`h` lists recent requests and favorites. `s` saves a named favorite.
+Enter opens the form with the saved parameters and a fresh body template.
+Opening a form sends nothing. History and favorites omit request and
+response bodies. The parameter filter uses names such as `Authorization`,
+`X-Api-Key`, `token` and `password`. Keep sensitive values out of other
+parameters and favorite names.
+
+Older entries still load. Kurama ignores their bodies and leaves the original
+files untouched. To discard old entries, close kurama and remove the affected
+API's JSONL file. This also removes its favorites. Review backups separately.
 
 On a JSON result, `t` switches to a tree view. The arrow keys move, Right
 and Left open and close a node (arrays and objects show their size), `y`

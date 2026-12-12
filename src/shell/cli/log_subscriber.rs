@@ -475,6 +475,22 @@ mod tests {
     }
 
     #[test]
+    fn the_subscriber_reports_the_most_verbose_filter_and_preserves_json_numbers() {
+        let subscriber = LogSubscriber::new(
+            LogFilter::parse("a=info,b=debug").0,
+            LogFormat::Json,
+            |_: &[u8]| {},
+        );
+        assert_eq!(subscriber.max_level_hint(), Some(LevelFilter::DEBUG));
+        let line = logged("info", LogFormat::Json, || {
+            tracing::info!(bytes = u64::MAX, ratio = 1.5_f64);
+        });
+        let event: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(event["fields"]["bytes"].as_u64(), Some(u64::MAX));
+        assert_eq!(event["fields"]["ratio"].as_f64(), Some(1.5));
+    }
+
+    #[test]
     fn log_json_line_names_the_module_and_the_source_line() {
         let mut number = 0;
         let lines = logged("trace", LogFormat::Json, || {

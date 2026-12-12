@@ -72,7 +72,6 @@ mod tests {
         HistoryEntry {
             operation: operation.into(),
             params: vec![("petId".into(), "p1".into())],
-            body: None,
             name: None,
         }
     }

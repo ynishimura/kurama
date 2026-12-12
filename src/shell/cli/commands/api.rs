@@ -54,6 +54,12 @@ const ERROR_EXCERPT_CHARS: usize = 512;
 pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<()> {
     let api = resolve_api(&config, &command.api)?;
     let api = apply_signing_options(api, &command.signing)?;
+    // Stop before even loading an operation description over unverified TLS.
+    if command.connection.insecure && (api.auth.is_some() || api.aws_profile.is_some()) {
+        return Err(
+            ApiError::ArgumentInvalid("remove --insecure when sending credentials".into()).into(),
+        );
+    }
     let params = parse_params(&command.request.params)?;
     let policy = api_policy(&config, &api.name, is_agent_run(), command.request.confirm);
     let runtime = create_runtime(config, &command.connection, command.output.verbose)?;

@@ -67,9 +67,14 @@ pub fn discovery_url(issuer: &str) -> String {
 }
 
 /// The endpoints named by a discovery document; `token_endpoint` is required.
-pub fn parse_discovery(body: &[u8]) -> Result<OAuthEndpoints, String> {
+pub fn parse_discovery(body: &[u8], expected_issuer: &str) -> Result<OAuthEndpoints, String> {
     let document: serde_json::Value = serde_json::from_slice(body)
         .map_err(|error| format!("discovery document is not JSON: {error}"))?;
+    // OpenID Connect Discovery §4.3 uses exact string comparison here.
+    // Trimming a trailing slash is only for constructing the discovery URL.
+    if document["issuer"].as_str() != Some(expected_issuer) {
+        return Err("discovery issuer is missing or differs from the configured issuer".into());
+    }
     // Each endpoint is checked as a configured one is: grant credentials are
     // posted to it.
     let field = |name: &str| -> Result<Option<String>, String> {
@@ -454,6 +459,7 @@ mod tests {
         );
         let endpoints = parse_discovery(
             br#"{"issuer":"https://accounts.example.com","authorization_endpoint":"https://accounts.example.com/auth","token_endpoint":"https://accounts.example.com/token","device_authorization_endpoint":"https://accounts.example.com/device"}"#,
+            "https://accounts.example.com",
         )
         .unwrap();
         assert_eq!(
@@ -466,34 +472,39 @@ mod tests {
             Some("https://accounts.example.com/device")
         );
         assert!(
-            parse_discovery(br#"{"issuer":"x"}"#)
+            parse_discovery(br#"{"issuer":"x"}"#, "x")
                 .unwrap_err()
                 .contains("token_endpoint")
         );
-        assert!(parse_discovery(b"<html>").unwrap_err().contains("not JSON"));
+        assert!(
+            parse_discovery(b"<html>", "https://accounts.example.com")
+                .unwrap_err()
+                .contains("not JSON")
+        );
     }
 
     #[test]
     fn discovered_endpoints_must_be_https_unless_loopback() {
         let loopback = parse_discovery(
-            br#"{"authorization_endpoint":"http://127.0.0.1:9/auth","token_endpoint":"http://localhost:9/token","device_authorization_endpoint":"http://[::1]:9/device"}"#,
+            br#"{"issuer":"http://localhost:9","authorization_endpoint":"http://127.0.0.1:9/auth","token_endpoint":"http://localhost:9/token","device_authorization_endpoint":"http://[::1]:9/device"}"#,
+            "http://localhost:9",
         );
         assert!(loopback.is_ok(), "{loopback:?}");
         for (field, document) in [
             (
                 "token_endpoint",
-                r#"{"token_endpoint":"http://as.example.com/token"}"#,
+                r#"{"issuer":"https://as.example.com","token_endpoint":"http://as.example.com/token"}"#,
             ),
             (
                 "authorization_endpoint",
-                r#"{"authorization_endpoint":"http://as.example.com/auth","token_endpoint":"https://as.example.com/token"}"#,
+                r#"{"issuer":"https://as.example.com","authorization_endpoint":"http://as.example.com/auth","token_endpoint":"https://as.example.com/token"}"#,
             ),
             (
                 "device_authorization_endpoint",
-                r#"{"device_authorization_endpoint":"http://as.example.com/device","token_endpoint":"https://as.example.com/token"}"#,
+                r#"{"issuer":"https://as.example.com","device_authorization_endpoint":"http://as.example.com/device","token_endpoint":"https://as.example.com/token"}"#,
             ),
         ] {
-            let error = parse_discovery(document.as_bytes()).unwrap_err();
+            let error = parse_discovery(document.as_bytes(), "https://as.example.com").unwrap_err();
             assert!(
                 error.contains(field) && error.contains("https"),
                 "{field}: {error}"

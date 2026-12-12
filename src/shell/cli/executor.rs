@@ -248,6 +248,9 @@ pub fn build_child_command(command: &[String], vars: Vec<(String, String)>) -> C
     let mut child = Command::new(&command[0]);
     child
         .args(&command[1..])
+        // The parent may use this to resolve references. Only pass it on
+        // when the selected source explicitly supplies its own value.
+        .env_remove("OP_SERVICE_ACCOUNT_TOKEN")
         .envs(vars)
         .env_remove("KURAMA_ENV_SCRIPT");
     child
@@ -333,6 +336,18 @@ mod tests {
         assert!(envs.contains(&("AWS_ACCESS_KEY_ID".as_ref(), Some("ASIA".as_ref()))));
         assert!(envs.contains(&("KURAMA_AWS".as_ref(), Some("dev".as_ref()))));
         assert!(envs.contains(&("KURAMA_ENV_SCRIPT".as_ref(), None)));
+        assert!(envs.contains(&("OP_SERVICE_ACCOUNT_TOKEN".as_ref(), None)));
+    }
+
+    #[test]
+    fn exec_respects_an_explicitly_provisioned_service_account_token() {
+        let key = "OP_SERVICE_ACCOUNT_TOKEN";
+        let child = build_child_command(&["op".into()], vec![(key.into(), "delegated".into())]);
+        assert!(
+            child
+                .get_envs()
+                .any(|pair| pair == (key.as_ref(), Some("delegated".as_ref())))
+        );
     }
 }
 

@@ -67,7 +67,7 @@ pub fn command() -> Command {
             Arg::new("listen")
                 .long("listen")
                 .action(ArgAction::SetTrue)
-                .help("Serve over HTTP on [mcp] listen instead of stdio, checking [mcp] token"),
+                .help("Serve over HTTP with an explicit [mcp] listen, token and tools list"),
         )
 }
 

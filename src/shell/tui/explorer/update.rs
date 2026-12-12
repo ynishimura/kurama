@@ -352,7 +352,7 @@ fn on_form_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> 
                         "{} {}",
                         request.method, request.url
                     )));
-                    let entry = entry_for(operation, &params, form_body(form));
+                    let entry = entry_for(operation, &params);
                     model.history.push(entry.clone());
                     vec![
                         ExplorerEffect::SendRequest(request),

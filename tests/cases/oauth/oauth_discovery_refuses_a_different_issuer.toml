@@ -1,0 +1,32 @@
+# Discovery trims a trailing slash in the request path. The issuer returned
+# by the server has no trailing slash and must still compare exactly.
+id = "oauth_discovery_refuses_a_different_issuer"
+feature = "oauth"
+
+[combination]
+command = "token"
+source = "oauth"
+grant = "client_credentials"
+endpoints = "issuer-mismatch"
+
+[input]
+args = ["token", "svc2"]
+config = """
+[auth.svc2]
+grant_type = "client_credentials"
+issuer = "{server}/"
+client_id = "svc2-client"
+client_secret = "op://Agent/Service/client_secret"
+"""
+
+[fakes]
+token_store = true
+op = "enabled"
+
+[expect]
+error = { code = "OAUTH_FAILED", exit = 1 }
+stderr_contains = ["issuer"]
+stdout = "empty"
+token_grants = []
+oauth_paths = ["/.well-known/openid-configuration"]
+op_calls = 0

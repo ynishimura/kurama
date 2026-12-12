@@ -1,5 +1,5 @@
 //! The explorer's request history: what one line of it holds, which values
-//! it leaves out (a secret header or parameter, the response), the order the
+//! it leaves out (secret parameters and both bodies), the order the
 //! history modal lists them in, and the modal's keys. No I/O: the runtime
 //! reads and appends the file through `adapters::request_history`.
 
@@ -42,11 +42,7 @@ pub fn is_secret_parameter(parameter: &Parameter) -> bool {
 }
 
 /// The history line of a request: `params` without the secret ones.
-pub fn entry_for(
-    operation: &Operation,
-    params: &[(String, String)],
-    body: Option<&str>,
-) -> HistoryEntry {
+pub fn entry_for(operation: &Operation, params: &[(String, String)]) -> HistoryEntry {
     let secret = |name: &str| {
         operation
             .parameters
@@ -60,7 +56,6 @@ pub fn entry_for(
             .filter(|(name, _)| !secret(name))
             .cloned()
             .collect(),
-        body: body.map(str::to_string),
         name: None,
     }
 }
@@ -109,11 +104,6 @@ pub fn form_from(spec: &ApiSpec, entry: &HistoryEntry) -> Option<FormModel> {
         {
             *value = LineInput::from(saved.as_str());
         }
-    }
-    if form.body.is_some()
-        && let Some(body) = &entry.body
-    {
-        form.body = Some(body.clone());
     }
     Some(form)
 }
@@ -205,7 +195,6 @@ mod tests {
                 .iter()
                 .map(|(name, value)| (name.to_string(), value.to_string()))
                 .collect(),
-            body: None,
             name: name.map(str::to_string),
         }
     }
@@ -260,13 +249,12 @@ mod tests {
             ("petId".to_string(), "p1".to_string()),
             ("X-Api-Key".to_string(), "sekret".to_string()),
         ];
-        let saved = entry_for(&operation, &params, Some("{}"));
+        let saved = entry_for(&operation, &params);
         assert_eq!(
             saved,
             HistoryEntry {
                 operation: "pets/get".into(),
                 params: params[..2].to_vec(),
-                body: Some("{}".into()),
                 name: None,
             }
         );
@@ -311,13 +299,18 @@ mod tests {
         let values: Vec<&str> = form.values.iter().map(LineInput::as_str).collect();
         assert_eq!(values, ["p 1", "t1"]);
 
-        let create = HistoryEntry {
-            body: Some("{\"name\":\"rex\"}".into()),
-            ..entry("pets/create", &[], None)
-        };
+        let legacy: HistoryEntry = serde_json::from_str(
+            r#"{"operation":"pets/create","body":"private text","name":"new pet"}"#,
+        )
+        .unwrap();
+        let form = form_from(&spec, &legacy).unwrap();
         assert_eq!(
-            form_from(&spec, &create).unwrap().body.as_deref(),
-            Some("{\"name\":\"rex\"}")
+            form.body,
+            new_form(form.operation, &spec.operations[form.operation]).body
+        );
+        assert_eq!(
+            serde_json::to_value(legacy).unwrap(),
+            serde_json::json!({"operation":"pets/create", "params":[], "name":"new pet"})
         );
         assert!(form_from(&spec, &entry("gone/away", &[], None)).is_none());
     }
