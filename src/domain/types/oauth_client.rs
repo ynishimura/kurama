@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::SecretRef;
+use super::{SecretRef, TokenBinding};
 
 /// The OAuth 2.0 grant a credential source uses to get its first token.
 /// Read off `grant_type` by serde, so an unknown value is refused with the
@@ -84,6 +84,23 @@ pub struct OAuthClientConfig {
 }
 
 impl OAuthClientConfig {
+    /// What a token this entry gets is issued under: a stored token with
+    /// another binding belongs to what the entry said before it was edited.
+    pub fn binding(&self) -> TokenBinding {
+        let mut scopes = self.scopes.clone();
+        scopes.sort();
+        scopes.dedup();
+        TokenBinding {
+            authority: match &self.endpoints {
+                EndpointSource::Issuer(issuer) => issuer.clone(),
+                EndpointSource::Explicit(endpoints) => endpoints.token_url.clone(),
+            },
+            client_id: self.client_id.clone(),
+            grant_type: self.grant_type,
+            scopes,
+        }
+    }
+
     /// The rules a valid entry follows; the message names the offending key.
     pub fn validate(&self) -> Result<(), String> {
         if self.client_id.is_empty() {

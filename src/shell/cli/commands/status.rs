@@ -270,6 +270,7 @@ pub async fn gather_auth_statuses(
                 Ok(Some(token)) => Some(TokenLookup::Stored {
                     expires_at: token.expires_at,
                     refreshable: token.refresh_token.is_some(),
+                    binding: token.binding.clone(),
                 }),
                 Ok(None) => None,
                 Err(TokenStoreError::Denied(denied)) => {
@@ -904,15 +905,27 @@ mod tests {
         .unwrap()
         .typed("svc")
         .unwrap();
+        let AuthSource::OAuth(configured) = &client else {
+            panic!("an oauth source");
+        };
+        let mut issued = OAuthToken::bearer("at");
+        issued.binding = Some(configured.binding());
         let mut store = MockTokenStore::new();
         store
             .expect_load()
-            .returning(|_| Ok(Some(OAuthToken::bearer("at"))));
+            .returning(move |_| Ok(Some(issued.clone())));
         let statuses = gather_auth_statuses(std::slice::from_ref(&client), &store, now()).await;
         assert_eq!(
             statuses["svc"].token,
             TokenState::Valid { expires_at: None }
         );
+        // An entry that names no configuration is not this source's token.
+        let mut earlier = MockTokenStore::new();
+        earlier
+            .expect_load()
+            .returning(|_| Ok(Some(OAuthToken::bearer("at"))));
+        let statuses = gather_auth_statuses(std::slice::from_ref(&client), &earlier, now()).await;
+        assert_eq!(statuses["svc"].token, TokenState::OtherConfiguration);
         let mut locked = MockTokenStore::new();
         locked
             .expect_load()

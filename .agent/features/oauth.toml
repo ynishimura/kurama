@@ -29,6 +29,10 @@ files = [
 tests = ["oauth", "token_store", "auth_status"]
 scenarios = [
   "oauth_discovery_refuses_a_different_issuer",
+  "oauth_session_matches_the_active_configuration",
+  "oauth_token_of_an_edited_source_needs_a_new_login",
+  "oauth_entry_of_an_earlier_kurama_is_not_used",
+  "oauth_logout_removes_a_token_of_another_configuration",
   "oauth_login_authorization_code_opens_the_browser_and_stores_the_token",
   "oauth_login_no_browser_prints_the_url_and_opens_nothing",
   "console_federation_browser_open_failure_is_reported",

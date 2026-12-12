@@ -248,7 +248,7 @@ async fn http_event(runtime: &ApiRuntime, request: HttpRequest) -> TokenEvent {
 mod tests {
     use super::*;
     use crate::adapters::config::{AuthToml, Config};
-    use crate::domain::types::{OAuthToken, SecretFailure, SecretRef};
+    use crate::domain::types::{SecretFailure, SecretRef};
     use crate::ports::HttpResponse;
     use crate::ports::aws_credentials::MockAwsProfileCredentials;
     use crate::ports::http::MockHttpClient;
@@ -372,9 +372,10 @@ mod tests {
     #[tokio::test]
     async fn a_usable_stored_token_needs_no_request() {
         let mut store = MockTokenStore::new();
-        store
-            .expect_load()
-            .returning(|_| Ok(Some(OAuthToken::bearer("stored"))));
+        store.expect_load().returning(|_| {
+            let section = toml::from_str::<AuthToml>(AUTH_CODE).unwrap();
+            Ok(Some(section.issue_bearer("stored")))
+        });
         let output = execute_token_workflow(
             &runtime(
                 MockHttpClient::new(),

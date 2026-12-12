@@ -688,7 +688,7 @@ aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
 
 `kurama status`、`--dry-run`、シェル補完では何も解決しません。解決した値をファイル、ログ、エラーメッセージに書き込むこともありません。
 ## OAuth ソースと `kurama api`
-<!-- en: c31f01911e13 -->
+<!-- en: fa7ed5a3df5e -->
 
 `kurama login <source>` はソースのグラントを実行し、取得したトークンをログインキーチェーンのサービス `kurama-token` に保存します。グラントごとに動作が違います。
 
@@ -697,6 +697,8 @@ aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
 - `client_credentials`: 人の操作が要らず、端末がなくても動きます。
 
 保存済みのトークンは有効な間は再利用され、リフレッシュトークンがあれば更新されます。そのため、たいていは `login` でやることはありません。端末がない場合、人の操作が必要なグラントは終了コード 3 と `hint: run \`kurama login <source>\` in a terminal` で止まります。
+
+保存済みのトークンは、それを取得した設定のものです。設定とは、その `[auth.*]` セクションの `issuer`（または `token_url`）、`client_id`、`grant_type`、`scopes` を指します。どれかを書き換えると、保存済みのトークンは送信もリフレッシュもされません。`client_credentials` のソースは次の呼び出しで新しいトークンを取得し、それ以外のグラントは `kurama login <source>` を求めます。古いエントリは、新しいトークンで置き換わるか `kurama logout <source>` で削除するまでキーチェーンに残ります。以前のバージョンの kurama が保存したトークンには設定の記録がないため、同じ扱いになります。アップグレード後は、人の操作が必要なグラントのソースごとに一度 `kurama login <source>` を実行してください。
 
 `kurama api <API> <TARGET>` は、ソースのベアラートークンを付けて `base_url` にリクエストを 1 つ送ります。`TARGET` にはパス（`/user`）、`base_url` と同じオリジンの URL、または `METHOD /path` を指定します。トークンが別のホストに送られることはありません。`-X`、`-H`、`-d` は curl と同じように使えます。`-d` には `@file` や、stdin を表す `@-` も渡せます。`Accept` の既定値は `application/json` で、`-d` を指定したときは `Content-Type` も同じ既定値になります。
 

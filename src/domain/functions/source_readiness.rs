@@ -234,6 +234,9 @@ pub fn auth_readiness(
             let why = match token {
                 TokenState::Expired { .. } => "the token expired and there is no refresh token",
                 TokenState::Unreadable => "the stored token cannot be read",
+                TokenState::OtherConfiguration => {
+                    "the stored token was not issued under the current configuration"
+                }
                 _ => "no token is stored",
             };
             let condition = if client.grant_type.needs_human() {
@@ -413,6 +416,20 @@ mod tests {
             assert_eq!(row.next_actions, ["kurama login gh"]);
             assert!(row.reason.contains("authorization_code"), "{}", row.reason);
         }
+        let edited = auth_readiness(
+            &code,
+            &status(TokenState::OtherConfiguration),
+            HEADLESS,
+            &no_aws,
+            now(),
+        );
+        assert_eq!(edited.state, Readiness::NeedsHuman);
+        assert_eq!(edited.next_actions, ["kurama login gh"]);
+        assert_eq!(
+            edited.reason,
+            "the stored token was not issued under the current configuration; \
+             the authorization_code grant needs a person to log in"
+        );
         let refreshable = auth_readiness(
             &code,
             &status(TokenState::Expired { refreshable: true }),

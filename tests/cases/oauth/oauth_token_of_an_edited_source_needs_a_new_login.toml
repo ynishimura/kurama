@@ -1,0 +1,63 @@
+# `[auth.github]` asks for fewer scopes than its stored token was issued
+# for. A grant that needs a person, and no terminal: the token that can do
+# more than the section says is not sent, its refresh token is not
+# exchanged, and nothing removes the entry -- `status` reports no token for
+# this configuration and names the login.
+id = "oauth_token_of_an_edited_source_needs_a_new_login"
+feature = "oauth"
+
+[combination]
+command = "token"
+source = "oauth"
+grant = "authorization_code"
+token = "other-configuration"
+tty = "none"
+
+[input]
+args = ["token", "github"]
+then_run = [["api", "github", "/user"], ["status", "github", "--json"], ["status", "--ready", "--json"]]
+stored_tokens = [{ source = "github", access_token = "{stored_access_token}", expires_in = 3600, refreshable = true, issued_under = { authority = "{server}/oauth/token", client_id = "gh-client", grant_type = "authorization_code", scopes = ["admin", "repo"] } }]
+config = """
+[auth.github]
+kind = "oauth"
+grant_type = "authorization_code"
+auth_url = "{server}/oauth/authorize"
+token_url = "{server}/oauth/token"
+client_id = "gh-client"
+scopes = ["repo"]
+env_var = "GITHUB_TOKEN"
+
+[api.github]
+base_url = "{server}/api"
+"""
+
+[expect]
+sts_actions = []
+token_store = ["github"]
+# Only the source lock is written: the entry is left as it was.
+files_written = ["home/.cache/kurama/locks/github.lock"]
+
+[[expect.runs]]
+run = 0
+error = { code = "OAUTH_LOGIN_REQUIRED", exit = 3 }
+hint = "run `kurama login github` in a terminal"
+oauth_paths = []
+api_calls = { count = 0 }
+open_calls = []
+stdout = "empty"
+stderr_contains = ["the token stored for profile 'github' was not issued under its current configuration"]
+stderr_excludes = ["{stored_access_token}"]
+
+[[expect.runs]]
+run = 1
+error = { code = "OAUTH_LOGIN_REQUIRED", exit = 3 }
+oauth_paths = []
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 2
+stdout_json = { "/0/name" = "github", "/0/token" = "missing", "/0/logged_in" = false, "/0/refreshable" = false, "/0/needs_human" = true }
+
+[[expect.runs]]
+run = 3
+stdout_json = { "/ready" = false, "/sources/3/name" = "github", "/sources/3/kind" = "auth", "/sources/3/state" = "needs_human", "/sources/3/reason" = { contains = "the stored token was not issued under the current configuration" }, "/sources/3/next_actions/0" = "kurama login github" }

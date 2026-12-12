@@ -107,6 +107,20 @@ pub struct AuthToml {
     pub env: Option<BTreeMap<String, SecretRef>>,
 }
 
+#[cfg(test)]
+impl AuthToml {
+    /// A bearer token issued to the OAuth source this section describes, as
+    /// the workflow stores it.
+    pub fn issue_bearer(&self, access_token: &str) -> crate::domain::types::OAuthToken {
+        let Ok(AuthSource::OAuth(client)) = self.typed("source") else {
+            panic!("the section is not an oauth source");
+        };
+        let mut token = crate::domain::types::OAuthToken::bearer(access_token);
+        token.binding = Some(client.binding());
+        token
+    }
+}
+
 impl AuthToml {
     /// The validated source; the message names the offending key.
     pub fn typed(&self, name: &str) -> Result<AuthSource, String> {

@@ -312,6 +312,8 @@ pub fn parse_token_response(
             .map(|seconds| received_at + Duration::seconds(seconds as i64)),
         scope: string_field(&fields, "scope")
             .or_else(|| previous.and_then(|token| token.scope.clone())),
+        // The workflow knows the configuration; it stamps what it stores.
+        binding: None,
     })
 }
 

@@ -6,6 +6,7 @@ use chrono::{DateTime, Duration, Utc};
 
 use crate::workflows::common::LogLevel;
 
+use super::types::Plan;
 use super::*;
 use crate::domain::functions::oauth::{encode_form, pkce_challenge};
 use crate::domain::types::{
@@ -64,6 +65,21 @@ fn expired_refreshable_token() -> OAuthToken {
 
 fn start(input: TokenInput) -> (TokenState, Vec<TokenEffect>) {
     step(TokenState::Initial, TokenEvent::Start { input })
+}
+
+/// The store answers with `token`, as the configuration the workflow runs
+/// with stored it.
+fn load_issued(state: TokenState, mut token: OAuthToken) -> (TokenState, Vec<TokenEffect>) {
+    let TokenState::LoadingToken(session) = &state else {
+        panic!("expected the workflow to be loading the token, got {state:?}");
+    };
+    token.binding = Some(session.input.client.binding());
+    load(state, token)
+}
+
+/// The store answers with `token` as it is.
+fn load(state: TokenState, token: OAuthToken) -> (TokenState, Vec<TokenEffect>) {
+    step(state, TokenEvent::TokenLoaded { token: Some(token) })
 }
 
 fn form_of(effects: &[TokenEffect]) -> (String, String) {
@@ -150,12 +166,7 @@ fn usable_stored_token_is_reused_without_any_request() {
         effects.as_slice(),
         [TokenEffect::LoadToken { key }] if key == "github"
     ));
-    let (state, effects) = step(
-        state,
-        TokenEvent::TokenLoaded {
-            token: Some(valid_token()),
-        },
-    );
+    let (state, effects) = load_issued(state, valid_token());
     assert!(effects.is_empty());
     assert!(matches!(
         state,
@@ -171,12 +182,7 @@ fn expired_token_with_refresh_token_is_refreshed_and_stored() {
         TokenMode::Reuse,
         false,
     ));
-    let (state, effects) = step(
-        state,
-        TokenEvent::TokenLoaded {
-            token: Some(expired_refreshable_token()),
-        },
-    );
+    let (state, effects) = load_issued(state, expired_refreshable_token());
     let (url, form) = form_of(&effects);
     assert_eq!(url, TOKEN_URL);
     assert_eq!(
@@ -197,6 +203,176 @@ fn expired_token_with_refresh_token_is_refreshed_and_stored() {
     assert_eq!(completed_token(&state).access_token, "new-access");
 }
 
+/// What `[auth.github]` said when the stored token was issued, and what it
+/// says now: each pair differs in one thing a token is issued under.
+fn edited_configurations() -> Vec<(&'static str, OAuthClientConfig, OAuthClientConfig)> {
+    let was = || client(GrantType::ClientCredentials);
+    let edit = |change: fn(&mut OAuthClientConfig)| {
+        let mut now = was();
+        change(&mut now);
+        now
+    };
+    vec![
+        ("client", was(), edit(|c| c.client_id = "client-2".into())),
+        (
+            "token endpoint",
+            was(),
+            edit(|c| {
+                c.endpoints = EndpointSource::Explicit(OAuthEndpoints {
+                    auth_url: Some(AUTH_URL.into()),
+                    token_url: "https://other.example.com/token".into(),
+                    device_auth_url: Some(DEVICE_URL.into()),
+                })
+            }),
+        ),
+        (
+            "issuer instead of urls",
+            was(),
+            edit(|c| c.endpoints = EndpointSource::Issuer("https://as.example.com".into())),
+        ),
+        (
+            "grant",
+            client(GrantType::AuthorizationCode),
+            client(GrantType::ClientCredentials),
+        ),
+        (
+            "fewer scopes",
+            edit(|c| c.scopes = vec!["repo".into(), "admin".into()]),
+            was(),
+        ),
+        (
+            "more scopes",
+            was(),
+            edit(|c| c.scopes = vec!["repo".into(), "admin".into()]),
+        ),
+    ]
+}
+
+#[test]
+fn a_token_issued_under_an_edited_configuration_is_neither_reused_nor_refreshed() {
+    for (what, was, now) in edited_configurations() {
+        for mode in [TokenMode::Reuse, TokenMode::ForceRefresh] {
+            for stored in [valid_token(), expired_refreshable_token()] {
+                let mut stored = stored;
+                stored.refresh_token = Some("stored-refresh".into());
+                stored.binding = Some(was.binding());
+                let (state, _) = start(input(now.clone(), mode, false));
+                let (state, effects) = load(state, stored);
+                // The grant starts over: at the token endpoint, or at
+                // discovery when the endpoints come from an issuer.
+                match &state {
+                    TokenState::RequestingClientCredentials(_) => {
+                        let (_, form) = form_of(&effects);
+                        assert_eq!(
+                            form,
+                            format!(
+                                "grant_type=client_credentials&client_id={}&scope={}",
+                                now.client_id,
+                                now.scopes.join("+")
+                            ),
+                            "{what}"
+                        );
+                    }
+                    TokenState::Discovering {
+                        plan: Plan::Grant, ..
+                    } => assert!(
+                        effects
+                            .iter()
+                            .all(|effect| !matches!(effect, TokenEffect::PostForm { .. })),
+                        "{what}"
+                    ),
+                    other => panic!("{what}: {other:?}"),
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn an_entry_of_an_earlier_kurama_is_neither_reused_nor_refreshed() {
+    for stored in [valid_token(), expired_refreshable_token()] {
+        assert_eq!(stored.binding, None);
+        let (state, _) = start(input(
+            client(GrantType::ClientCredentials),
+            TokenMode::Reuse,
+            false,
+        ));
+        let (state, effects) = load(state, stored);
+        assert!(matches!(state, TokenState::RequestingClientCredentials(_)));
+        assert!(!form_of(&effects).1.contains("stored-"));
+    }
+}
+
+#[test]
+fn a_token_of_another_configuration_needs_a_person_and_the_failure_says_why() {
+    let was = client(GrantType::AuthorizationCode);
+    let mut now = was.clone();
+    now.client_id = "client-2".into();
+    let mut edited = expired_refreshable_token();
+    edited.binding = Some(was.binding());
+    for (stored, interactive) in [
+        (edited.clone(), false),
+        (edited, true),
+        (valid_token(), false),
+    ] {
+        let (state, _) = start(input(now.clone(), TokenMode::Reuse, interactive));
+        let (state, effects) = load(state, stored);
+        assert!(!format!("{effects:?}").contains("stored-"));
+        if interactive {
+            assert!(matches!(state, TokenState::ListeningForCallback(_)));
+        } else {
+            let (kind, message) = failure(&state);
+            assert_eq!(*kind, TokenFailure::LoginRequired);
+            assert_eq!(
+                message,
+                "the token stored for profile 'github' was not issued under its current \
+                 configuration, and getting one needs a person"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_order_and_repetition_of_scopes_is_not_another_configuration() {
+    let mut was = client(GrantType::AuthorizationCode);
+    was.scopes = vec!["repo".into(), "admin".into()];
+    let mut now = was.clone();
+    now.scopes = vec!["admin".into(), "repo".into(), "admin".into()];
+    let mut stored = valid_token();
+    stored.binding = Some(was.binding());
+    let (state, _) = start(input(now, TokenMode::Reuse, false));
+    let (state, effects) = load(state, stored);
+    assert!(effects.is_empty());
+    assert!(matches!(
+        state,
+        TokenState::Completed {
+            output: TokenOutput { reused: true, .. }
+        }
+    ));
+}
+
+#[test]
+fn a_stored_token_names_the_configuration_it_was_issued_under() {
+    // A grant.
+    let granted = client(GrantType::ClientCredentials);
+    let (state, _) = start(input(granted.clone(), TokenMode::ForceGrant, false));
+    let (state, effects) = step(state, responded(200, r#"{"access_token":"new-access"}"#));
+    let [TokenEffect::StoreToken { token, .. }] = effects.as_slice() else {
+        panic!("expected the token to be stored, got {effects:?}");
+    };
+    assert_eq!(token.binding, Some(granted.binding()));
+    assert_eq!(completed_token(&state).binding, Some(granted.binding()));
+    // A refresh.
+    let refreshed = client(GrantType::AuthorizationCode);
+    let (state, _) = start(input(refreshed.clone(), TokenMode::Reuse, false));
+    let (state, _) = load_issued(state, expired_refreshable_token());
+    let (_, effects) = step(state, responded(200, r#"{"access_token":"new-access"}"#));
+    let [TokenEffect::StoreToken { token, .. }] = effects.as_slice() else {
+        panic!("expected the token to be stored, got {effects:?}");
+    };
+    assert_eq!(token.binding, Some(refreshed.binding()));
+}
+
 #[test]
 fn a_bare_status_during_refresh_fails_without_a_grant() {
     let (state, _) = start(input(
@@ -204,12 +380,7 @@ fn a_bare_status_during_refresh_fails_without_a_grant() {
         TokenMode::Reuse,
         true,
     ));
-    let (state, _) = step(
-        state,
-        TokenEvent::TokenLoaded {
-            token: Some(expired_refreshable_token()),
-        },
-    );
+    let (state, _) = load_issued(state, expired_refreshable_token());
     let (state, effects) = step(state, responded(503, "<html>Service Unavailable</html>"));
     let (kind, message) = failure(&state);
     assert_eq!(*kind, TokenFailure::Rejected);
@@ -227,12 +398,7 @@ fn a_rejected_refresh_reuses_the_discovered_endpoints_and_the_resolved_secret() 
     client.endpoints = EndpointSource::Issuer("https://accounts.example.com".into());
     client.client_secret = Some(SecretRef::parse("op://Agent/Item/secret").unwrap());
     let (state, _) = start(input(client, TokenMode::Reuse, false));
-    let (state, _) = step(
-        state,
-        TokenEvent::TokenLoaded {
-            token: Some(expired_refreshable_token()),
-        },
-    );
+    let (state, _) = load_issued(state, expired_refreshable_token());
     let (state, _) = step(
         state,
         responded(
@@ -291,12 +457,7 @@ fn rejected_refresh_needs_a_person_without_a_terminal_and_restarts_the_grant_wit
             TokenMode::Reuse,
             interactive,
         ));
-        let (state, _) = step(
-            state,
-            TokenEvent::TokenLoaded {
-                token: Some(expired_refreshable_token()),
-            },
-        );
+        let (state, _) = load_issued(state, expired_refreshable_token());
         let (state, effects) = step(state, responded(400, r#"{"error":"invalid_grant"}"#));
         if interactive {
             assert!(matches!(state, TokenState::ListeningForCallback(_)));
@@ -786,20 +947,10 @@ fn force_refresh_refreshes_a_refreshable_token_and_regrants_otherwise() {
         TokenMode::ForceRefresh,
         false,
     ));
-    let (refreshing, effects) = step(
-        state.clone(),
-        TokenEvent::TokenLoaded {
-            token: Some(expired_refreshable_token()),
-        },
-    );
+    let (refreshing, effects) = load_issued(state.clone(), expired_refreshable_token());
     assert!(matches!(refreshing, TokenState::Refreshing { .. }));
     assert!(form_of(&effects).1.starts_with("grant_type=refresh_token"));
-    let (granting, effects) = step(
-        state,
-        TokenEvent::TokenLoaded {
-            token: Some(valid_token()),
-        },
-    );
+    let (granting, effects) = load_issued(state, valid_token());
     assert!(matches!(
         granting,
         TokenState::RequestingClientCredentials(_)

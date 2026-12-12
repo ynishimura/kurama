@@ -917,6 +917,16 @@ token came with it, so `login` usually has nothing to do. Without a
 terminal, a grant that needs a person stops with exit code 3 and
 `hint: run \`kurama login <source>\` in a terminal`.
 
+A stored token belongs to the configuration that got it: the `issuer` (or
+`token_url`), `client_id`, `grant_type` and `scopes` of its `[auth.*]`
+section. After one of them is edited, the stored token is neither sent nor
+refreshed. A `client_credentials` source gets a new token on the next call;
+the other grants ask for `kurama login <source>`. The old entry stays in the
+keychain until the new token replaces it or `kurama logout <source>` removes
+it. Tokens stored by an earlier kurama name no configuration and are treated
+the same way: after upgrading, run `kurama login <source>` once for each
+source whose grant needs a person.
+
 `kurama api <API> <TARGET>` sends one request to `base_url` with the source's
 bearer token. `TARGET` is a path (`/user`), a URL on the origin of
 `base_url`, or `METHOD /path`. The token never goes to another host. `-X`,

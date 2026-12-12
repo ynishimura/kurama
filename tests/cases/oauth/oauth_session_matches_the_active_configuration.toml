@@ -1,0 +1,55 @@
+# `[auth.svc]` names another client than the one its stored token was issued
+# to: the section was edited, or the name was taken over. The entry is keyed
+# by the name alone, so it is still found -- usable for an hour, with a
+# refresh token -- and neither is sent anywhere: the configuration as it is
+# gets its own token, which the next call reuses.
+id = "oauth_session_matches_the_active_configuration"
+feature = "oauth"
+
+[combination]
+command = "api"
+source = "oauth"
+grant = "client_credentials"
+token = "other-configuration"
+tty = "none"
+
+[input]
+args = ["api", "svc", "/items", "--jq", ".login"]
+then_run = [["api", "svc", "/items", "--jq", ".login"], ["status", "svc", "--json"]]
+stored_tokens = [{ source = "svc", access_token = "{stored_access_token}", expires_in = 3600, refreshable = true, issued_under = { authority = "{server}/oauth/token", client_id = "earlier-client", grant_type = "client_credentials", scopes = ["read"] } }]
+config = """
+[auth.svc]
+kind = "oauth"
+grant_type = "client_credentials"
+token_url = "{server}/oauth/token"
+client_id = "svc-client"
+scopes = ["read"]
+
+[api.svc]
+base_url = "{server}/api"
+"""
+
+[expect]
+exit_code = 0
+sts_actions = []
+token_store = ["svc"]
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+token_grants = ["client_credentials"]
+oauth_params = [{ call = 0, params = { client_id = "svc-client", scope = "read" } }]
+api_calls = { count = 1, calls = [{ authorization = "Bearer {granted_access_token}" }] }
+stdout = { equals = "octocat\n" }
+stderr_excludes = ["{stored_access_token}"]
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+token_grants = []
+api_calls = { count = 1, calls = [{ authorization = "Bearer {granted_access_token}" }] }
+
+[[expect.runs]]
+run = 2
+token_grants = []
+stdout_json = { "/0/name" = "svc", "/0/token" = "valid", "/0/logged_in" = true }
