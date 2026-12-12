@@ -317,7 +317,13 @@ fn a_token_of_another_configuration_needs_a_person_and_the_failure_says_why() {
     ] {
         let (state, _) = start(input(now.clone(), TokenMode::Reuse, interactive));
         let (state, effects) = load(state, stored);
-        assert!(!format!("{effects:?}").contains("stored-"));
+        // Neither a refresh nor any other request leaves with the entry.
+        assert!(
+            !effects
+                .iter()
+                .any(|effect| matches!(effect, TokenEffect::PostForm { .. })),
+            "{effects:?}"
+        );
         if interactive {
             assert!(matches!(state, TokenState::ListeningForCallback(_)));
         } else {

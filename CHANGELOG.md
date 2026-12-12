@@ -40,7 +40,7 @@ skips it.
   under: the `issuer` (or `token_url`), `client_id`, `grant_type` and
   `scopes` of its `[auth.*]` section. After one of them changes, the stored
   token is neither sent nor refreshed, and `kurama status` reports it as
-  `missing`. Tokens stored by an earlier kurama are treated the same way.
+  `none (other configuration)` (`missing` in the JSON). Tokens stored by an earlier kurama are treated the same way.
   After upgrading, run `kurama login <source>` once for each source whose
   grant needs a person; `client_credentials` sources get a new token on
   their own. Existing keychain entries are not deleted: a new token replaces

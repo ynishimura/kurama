@@ -87,16 +87,28 @@ impl OAuthClientConfig {
     /// What a token this entry gets is issued under: a stored token with
     /// another binding belongs to what the entry said before it was edited.
     pub fn binding(&self) -> TokenBinding {
-        let mut scopes = self.scopes.clone();
+        // Every key is named, so a new one is decided here: the ones left
+        // out change neither who the token is for nor what it may do.
+        let Self {
+            name: _,
+            grant_type,
+            endpoints,
+            client_id,
+            client_secret: _,
+            scopes,
+            env_var: _,
+            redirect_port: _,
+        } = self;
+        let mut scopes = scopes.clone();
         scopes.sort();
         scopes.dedup();
         TokenBinding {
-            authority: match &self.endpoints {
+            authority: match endpoints {
                 EndpointSource::Issuer(issuer) => issuer.clone(),
                 EndpointSource::Explicit(endpoints) => endpoints.token_url.clone(),
             },
-            client_id: self.client_id.clone(),
-            grant_type: self.grant_type,
+            client_id: client_id.clone(),
+            grant_type: *grant_type,
             scopes,
         }
     }
