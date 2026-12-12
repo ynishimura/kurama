@@ -152,7 +152,8 @@ decided on; fill a row in when the run is made.
 
 `tests/scenarios/` runs the built binary against one local fake server
 (`wiremock`): STS and the federation endpoint (reached through
-`AWS_ENDPOINT_URL_STS` and `KURAMA_FEDERATION_ENDPOINT`), an OAuth
+`AWS_ENDPOINT_URL_STS` and `KURAMA_FEDERATION_ENDPOINT`, which only a
+`test-fakes` build reads), an OAuth
 authorization server (`/oauth/token`, `/oauth/device`, OpenID Connect
 discovery) and an API (`/api/...`) reached through `{server}` in the kurama
 config; plus a fake 1Password CLI (`tests/fakes/op`, also `op read` and `op item get`) and a

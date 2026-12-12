@@ -392,7 +392,9 @@ fn open_console_uses_the_selected_role_without_exporting_and_returns_to_the_list
     );
     let text = buffer_text(&render_buffer(&failed.model, 120, 40));
     assert!(
-        text.contains("open failed") && text.contains("prints it"),
+        text.contains("open failed")
+            // The launch was read-only, so the command it names is too.
+            && text.contains("kurama console <PROFILE> --readonly --no-browser"),
         "{text}"
     );
     assert!(
@@ -600,7 +602,7 @@ fn incomplete_mfa_code_stays_on_the_prompt_until_the_sixth_digit() {
 }
 
 #[test]
-fn a_browser_that_fails_to_open_shows_the_url_and_keeps_the_tui() {
+fn a_browser_that_fails_to_open_says_so_and_keeps_the_tui() {
     let model = tea_update(TuiModel::new(false, true), assumed("dev")).model;
     let result = tea_update(
         model.clone(),
@@ -614,7 +616,7 @@ fn a_browser_that_fails_to_open_shows_the_url_and_keeps_the_tui() {
         result.model.screen,
         Screen::Error(ErrorModel {
             message: "Failed to open the browser: `open` exited with exit status: 1".into(),
-            console_fallback: Some(ConsoleFallback::UrlAndCredentials),
+            console_fallback: Some(ConsoleFallback::WithCredentials),
         })
     );
 

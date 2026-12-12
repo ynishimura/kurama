@@ -1,5 +1,5 @@
 [agent-policy]
-summary = "`[agent]` / `[api.<name>.agent]`: in a run whose environment sets KURAMA_AGENT, api requests outside the policy, db --commit and exec's full permissions need --confirm"
+summary = "`[agent]` / `[api.<name>.agent]`: in a run whose environment sets KURAMA_AGENT, api requests outside the policy, db --commit and exec's full permissions need --confirm, and console --no-browser is refused"
 entry = "src/shell/agent_policy.rs"
 docs = ["docs/development/flows/agent-runs.md"]
 files = [

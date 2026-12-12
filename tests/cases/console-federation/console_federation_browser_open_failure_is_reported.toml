@@ -1,6 +1,7 @@
 # The sign-in token is fetched, but the URL opener exits non-zero: `console`
 # fails with BROWSER_FAILED and names the opener instead of reporting that
-# the console was opened.
+# the console was opened. What to do next is a command, not the URL: the
+# URL signs in to the console, and an error line gets pasted around.
 id = "console_federation_browser_open_failure_is_reported"
 feature = "console-federation"
 
@@ -23,6 +24,6 @@ sts_actions = ["AssumeRole"]
 federation_calls = [{ action = "getSigninToken", session_access_key = "{result_access_key}" }]
 open_calls_containing = [["Action=login", "SigninToken={signin_token}"]]
 stdout = "empty"
-stderr_contains = ["# Console URL:", "exited with exit status: 1", "hint: open the URL printed above in a browser"]
-stderr_excludes = ["AWS console opened in browser"]
+stderr_contains = ["exited with exit status: 1", "hint: in a terminal of your own, run the same `kurama console` command with `--no-browser` added"]
+stderr_excludes = ["AWS console opened in browser", "{signin_token}", "# Console URL:"]
 no_files_written = true

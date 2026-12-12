@@ -458,3 +458,12 @@ summary = "Every value `kurama inventory` enumerates (a command, a value an opti
 checks = ["tests/architecture/cli.rs::every_value_the_inventory_enumerates_has_a_case_or_a_declaration"]
 docs = ["docs/development/harness.md"]
 exemptions = []
+
+[[rule]]
+id = "ARCH-048"
+summary = "A variable that points kurama at a fake (KURAMA_TEST_*, KURAMA_*_ENDPOINT) is read only by a test-fakes build, so no environment redirects a shipped build's credentials"
+checks = ["tests/architecture/test_hooks.rs::a_test_hook_variable_is_read_only_with_test_fakes"]
+violating_fixtures = ["tests/architecture/test_hooks.rs::a_test_hook_read_without_the_guard_is_found"]
+passing_fixtures = ["tests/architecture/test_hooks.rs::a_guarded_read_a_comment_or_another_variable_is_not_found"]
+docs = ["docs/development/conventions.md"]
+exemptions = []

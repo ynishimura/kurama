@@ -31,6 +31,8 @@ The full text, with the reasons, of what AGENTS.md lists in one line each.
    through `expose()` where it is sent, exported or printed; a type in
    `src/domain/types` or `src/ports` named for a credential, a token or a
    secret does not derive `Debug` unless ARCH-046 lists it as holding none.
+   A URL that signs its holder in (the console sign-in URL) has one receiver,
+   the browser or stdout on `--no-browser`, and is never a progress line.
 5. No unexpected STS, federation, token endpoint, API, 1Password or browser
    calls. Scenarios pin the exact call sequence, the signing key, MFA fields,
    policy ARNs, grant types and bearer tokens.
@@ -67,6 +69,10 @@ The full text, with the reasons, of what AGENTS.md lists in one line each.
   scenarios numbers use cases of the original product spec, which is not in
   this repository. Scenarios that need the file session cache carry
   `#[cfg_attr(not(feature = "test-fakes"), ignore)]`.
+- A variable that points kurama at a fake (`KURAMA_TEST_*`,
+  `KURAMA_*_ENDPOINT`) is read on the line under
+  `#[cfg(feature = "test-fakes")]` (ARCH-048): a shipped build sends
+  credentials to the real endpoint whatever its environment says.
 - A fake answers with what it was given, never a constant. A fake that
   returns the same value for two different inputs cannot tell them apart, so
   every assertion on it passes for the wrong reason: two review rounds on

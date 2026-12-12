@@ -13,8 +13,8 @@
 ┃                   ┃  Failed to open the browser: `open` exited with exit     ┃                   ┃
 ┃                   ┃  status: 1                                               ┃                   ┃
 ┃                   ┃                                                          ┃                   ┃
-┃                   ┃  Open the console URL in a browser yourself: q quits     ┃                   ┃
-┃                   ┃  and prints it.                                          ┃                   ┃
+┃                   ┃  For a URL to open yourself, run in a terminal:          ┃                   ┃
+┃                   ┃  kurama console <PROFILE> --no-browser                   ┃                   ┃
 ┃                   ┃  Credentials are ready for the shell.                    ┃                   ┃
 ┃                   ┃                                                          ┃                   ┃
 ┃                   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃

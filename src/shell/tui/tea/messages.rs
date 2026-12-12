@@ -110,10 +110,20 @@ pub enum AssumeRoleError {
     Failed { message: String },
 }
 
-/// Result of console URL generation
-#[derive(Debug, Clone)]
+/// Result of console URL generation. The URL signs its holder in, so
+/// `Debug` hides it, as `TuiEffect::OpenBrowser` does.
+#[derive(Clone)]
 pub struct ConsoleUrlResult {
     pub result: Result<String, String>,
+}
+
+impl std::fmt::Debug for ConsoleUrlResult {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let result = self.result.as_ref().map(|_| "[REDACTED]");
+        f.debug_struct("ConsoleUrlResult")
+            .field("result", &result)
+            .finish()
+    }
 }
 
 /// Result of handing the console URL to the URL opener
@@ -126,6 +136,20 @@ pub struct BrowserOpenResult {
 mod tests {
     use super::*;
     use crate::domain::functions::profile_status::SessionState;
+
+    #[test]
+    fn debug_of_a_generated_console_url_hides_it() {
+        let generated = ConsoleUrlResult {
+            result: Ok("https://signin.example/login?SigninToken=secret-token".into()),
+        };
+        let debug = format!("{generated:?}");
+        assert!(!debug.contains("secret-token"), "{debug}");
+        assert!(debug.contains("[REDACTED]"), "{debug}");
+        let failed = ConsoleUrlResult {
+            result: Err("Failed to get federation token: status 403".into()),
+        };
+        assert!(format!("{failed:?}").contains("status 403"));
+    }
 
     #[test]
     fn row_shows_the_same_session_text_as_status() {

@@ -1,0 +1,27 @@
+# `console --no-browser` is for a browser on another machine: the sign-in URL
+# is the one line of stdout, nothing is opened, and stderr still does not
+# repeat it.
+id = "console_federation_no_browser_prints_the_url_on_stdout"
+feature = "console-federation"
+
+[combination]
+command = "console"
+source = "aws-profile"
+role = "assume-role"
+federation = "ok"
+"console.browser" = "none"
+
+[input]
+args = ["console", "dev", "--no-browser"]
+
+[fakes]
+browser = true
+
+[expect]
+exit_code = 0
+sts_actions = ["AssumeRole"]
+federation_calls = [{ action = "getSigninToken", session_access_key = "{result_access_key}" }]
+open_calls = []
+stdout = { line_count = 1, line_containing = [["https://signin.aws.amazon.com/federation?Action=login", "SigninToken={signin_token}"]] }
+stderr_excludes = ["{signin_token}", "SigninToken", "AWS console opened in browser"]
+no_files_written = true

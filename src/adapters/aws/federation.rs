@@ -38,17 +38,26 @@ impl std::fmt::Debug for FederationToken {
 
 pub struct FederationService {
     client: reqwest::Client,
-    /// `KURAMA_FEDERATION_ENDPOINT` overrides the AWS endpoint so runtime
-    /// scenarios can point the sign-in token request at a local fake.
     endpoint: String,
+}
+
+/// Where the role credentials are sent for a sign-in token: AWS, in every
+/// build that ships. Only a `test-fakes` build reads
+/// `KURAMA_FEDERATION_ENDPOINT`, so runtime scenarios can point the request
+/// at a local fake and no environment can point a person's at another host.
+fn endpoint() -> String {
+    #[cfg(feature = "test-fakes")]
+    if let Ok(endpoint) = std::env::var("KURAMA_FEDERATION_ENDPOINT") {
+        return endpoint;
+    }
+    FEDERATION_ENDPOINT.to_string()
 }
 
 impl FederationService {
     pub fn new() -> Self {
         Self {
             client: reqwest::Client::new(),
-            endpoint: std::env::var("KURAMA_FEDERATION_ENDPOINT")
-                .unwrap_or_else(|_| FEDERATION_ENDPOINT.to_string()),
+            endpoint: endpoint(),
         }
     }
 

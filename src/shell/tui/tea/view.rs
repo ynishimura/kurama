@@ -298,11 +298,15 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
             if let Some(fallback) = error.console_fallback {
                 body.extend([
                     Line::default(),
-                    Line::from(
-                        "Open the console URL in a browser yourself: q quits and prints it.",
-                    ),
+                    Line::from("For a URL to open yourself, run in a terminal:"),
+                    // The same permissions as the launch that failed.
+                    Line::from(if model.mode.readonly {
+                        "kurama console <PROFILE> --readonly --no-browser"
+                    } else {
+                        "kurama console <PROFILE> --no-browser"
+                    }),
                 ]);
-                if fallback == ConsoleFallback::UrlAndCredentials {
+                if fallback == ConsoleFallback::WithCredentials {
                     body.push(Line::from("Credentials are ready for the shell."));
                 }
             }

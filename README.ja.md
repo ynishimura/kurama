@@ -242,7 +242,7 @@ brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 
 </details>
 ## 使い方
-<!-- en: e8008d7c18f5 -->
+<!-- en: ac34a192b19a -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
@@ -252,6 +252,7 @@ kurama env prod --readonly   # attach the ReadOnlyAccess policy to the session
 kurama env dev --json        # credential_process JSON on stdout, no shell changes
 kurama exec dev -- aws s3 ls  # run one command with the credentials; this shell is unchanged
 kurama console prod          # assume the role and open the AWS console
+kurama console prod --no-browser   # print the sign-in URL on stdout instead, for a browser on another machine
 
 kurama login ops             # get and cache an MFA session now (no-op while one is valid)
 kurama login ops --force     # replace the cached session
@@ -318,6 +319,8 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 `kurama exec` は同じ変数を 1 つのコマンドにだけ設定し、自身をそのコマンドに置き換えます。終了コードとシグナルはコマンド自身のものになります。
 
 </details>
+
+`kurama console` はサインイン URL をブラウザにだけ渡し、どこにも出力しません。この URL は、15 分のあいだ、開いた人をそのロールでサインインさせるためです。ブラウザが開かないときや、ブラウザが別のマシンにあるときは、`--no-browser` を付けると URL を stdout に出力します。エージェントの実行ではこれを拒否します。以前のバージョンの stderr から `# Console URL:` を読んでいたスクリプトは、`kurama console <PROFILE> --no-browser` の stdout を読むようにしてください。
 
 ### 終了コードとエラー出力
 <!-- en: ceeacf6359a1 -->

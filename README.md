@@ -307,6 +307,7 @@ kurama env prod --readonly   # attach the ReadOnlyAccess policy to the session
 kurama env dev --json        # credential_process JSON on stdout, no shell changes
 kurama exec dev -- aws s3 ls  # run one command with the credentials; this shell is unchanged
 kurama console prod          # assume the role and open the AWS console
+kurama console prod --no-browser   # print the sign-in URL on stdout instead, for a browser on another machine
 
 kurama login ops             # get and cache an MFA session now (no-op while one is valid)
 kurama login ops --force     # replace the cached session
@@ -393,6 +394,13 @@ clear them after the configuration renames or removes a variable.
 itself with that command. The exit code and signals are the command's own.
 
 </details>
+
+`kurama console` hands the sign-in URL to the browser and prints it nowhere:
+for 15 minutes, whoever opens that URL is signed in with the role. When the
+browser does not open, or it is on another machine, `--no-browser` prints the
+URL on stdout instead; an agent's run is refused it. A script that read
+`# Console URL:` from stderr of an earlier version reads stdout of
+`kurama console <PROFILE> --no-browser` now.
 
 ### Exit codes and error output
 

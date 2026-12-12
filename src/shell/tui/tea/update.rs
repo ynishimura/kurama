@@ -127,14 +127,18 @@ pub struct SuccessModel {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ErrorModel {
     pub message: String,
-    /// The browser did not open the console: its URL is printed on quit.
+    /// The browser did not open the console: the screen names the command
+    /// that prints its URL, which is never printed here.
     pub console_fallback: Option<ConsoleFallback>,
 }
 
+/// What a console launch whose browser did not open leaves the person.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConsoleFallback {
-    UrlOnly,
-    UrlAndCredentials,
+    /// `o`: the console was all that was asked for.
+    ConsoleOnly,
+    /// Enter with auto-open: the shell still gets the credentials.
+    WithCredentials,
 }
 
 /// Application mode settings
@@ -658,8 +662,8 @@ fn update_console_url_generated(
     }
 }
 
-/// A browser that did not open leaves the URL to the user, printed when the
-/// TUI ends. A browser-only launch returns directly to the list on success.
+/// A browser that did not open leaves the person a command to run for the
+/// URL. A browser-only launch returns directly to the list on success.
 fn update_browser_opened(
     mut model: TuiModel,
     result: super::messages::BrowserOpenResult,
@@ -668,9 +672,9 @@ fn update_browser_opened(
         model.screen = Screen::Error(ErrorModel {
             message: format!("Failed to open the browser: {error}"),
             console_fallback: Some(if matches!(model.screen, Screen::OpeningConsole { .. }) {
-                ConsoleFallback::UrlOnly
+                ConsoleFallback::ConsoleOnly
             } else {
-                ConsoleFallback::UrlAndCredentials
+                ConsoleFallback::WithCredentials
             }),
         });
     } else if let Screen::OpeningConsole { profile } = &model.screen {

@@ -197,11 +197,24 @@ fn build_token_command() -> Command {
 fn build_console_command() -> Command {
     Command::new("console")
         .about("Assume the profile's role and open the AWS console in the browser")
+        .long_about(
+            "Assume the profile's role and open the AWS console in the browser.\n\n\
+             The sign-in URL goes to the browser only: for 15 minutes, whoever opens\n\
+             it is signed in with the role, so stderr never repeats it. For a browser\n\
+             on another machine, --no-browser prints the URL on stdout instead of\n\
+             opening it; an agent's run (KURAMA_AGENT) is refused that.",
+        )
         .arg(profile_arg(
             "AWS profile in ~/.aws/config",
             ProfileScope::Aws,
         ))
         .arg(readonly_arg())
+        .arg(
+            Arg::new("no-browser")
+                .long("no-browser")
+                .help("Print the sign-in URL on stdout instead of opening the browser; the URL is a credential")
+                .action(ArgAction::SetTrue),
+        )
 }
 
 fn build_status_command() -> Command {

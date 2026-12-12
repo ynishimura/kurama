@@ -33,7 +33,7 @@
 //! └─────────────────────────────────────────────────────────────┘
 //! ```
 
-use super::effects::{ProfileEffect, ProfileEffectContext, UnsetEffect};
+use super::effects::{ConsoleHandoff, ProfileEffect, ProfileEffectContext, UnsetEffect};
 use crate::adapters::aws::federation::FederationService;
 use crate::adapters::browser::open_url;
 use crate::adapters::env_script::output_shell_script;
@@ -189,12 +189,12 @@ async fn execute_single_profile_effect(
             return Err(exec_command(&command, vars));
         }
 
-        ProfileEffect::OpenAwsConsole => {
+        ProfileEffect::OpenAwsConsole(handoff) => {
             let credentials = ctx.credentials.as_ref().ok_or_else(|| {
                 CliExecutorError::CredentialsNotAvailable("Console access".into())
             })?;
 
-            open_aws_console(credentials).await?;
+            open_aws_console(credentials, handoff).await?;
         }
 
         ProfileEffect::PrintSuccess { profile_name } => {
@@ -279,9 +279,13 @@ fn output_export_script(
     output_shell_script(&script)
 }
 
-/// Open AWS console in browser
-async fn open_aws_console(credentials: &Credentials) -> Result<()> {
-    progress!("# Opening AWS console...");
+/// Sign in to the AWS console and hand the URL over. The URL signs its
+/// holder in, so it is the browser's or stdout's and never a progress line.
+async fn open_aws_console(credentials: &Credentials, handoff: ConsoleHandoff) -> Result<()> {
+    match handoff {
+        ConsoleHandoff::Browser => progress!("# Opening AWS console..."),
+        ConsoleHandoff::Stdout => progress!("# Signing in to the AWS console..."),
+    }
 
     let session_token = credentials
         .session_token()
@@ -295,11 +299,16 @@ async fn open_aws_console(credentials: &Credentials) -> Result<()> {
         )
         .await
         .context("Failed to get federation token")?;
-    progress!("# Console URL: {}", console_url);
-
-    open_url(&console_url).context("Failed to open browser")?;
-
-    progress!("# AWS console opened in browser");
+    match handoff {
+        ConsoleHandoff::Browser => {
+            open_url(&console_url).context("Failed to open browser")?;
+            progress!("# AWS console opened in browser");
+        }
+        ConsoleHandoff::Stdout => {
+            println!("{console_url}");
+            progress!("# The sign-in URL is on stdout; it can be opened for the next 15 minutes");
+        }
+    }
     Ok(())
 }
 

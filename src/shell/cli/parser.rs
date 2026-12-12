@@ -10,6 +10,7 @@ use super::commands::api_command::ApiCommand;
 use super::commands::logout::LogoutTarget;
 use super::commands::profile::{ProfileAction, ProfileCommandConfig};
 use super::commands::status::StatusRowKind;
+use super::effects::ConsoleHandoff;
 
 /// Map the matches of `args::build_command` to a command.
 pub fn parse_cli_command(matches: &ArgMatches) -> CliCommand {
@@ -64,7 +65,16 @@ pub fn parse_cli_command(matches: &ArgMatches) -> CliCommand {
             ))
         }
         Some(("console", console)) => {
-            CliCommand::Profile(profile_command(console, ProfileAction::OpenConsole, false))
+            let handoff = if console.get_flag("no-browser") {
+                ConsoleHandoff::Stdout
+            } else {
+                ConsoleHandoff::Browser
+            };
+            CliCommand::Profile(profile_command(
+                console,
+                ProfileAction::OpenConsole(handoff),
+                false,
+            ))
         }
         Some(("login", login)) => CliCommand::Login {
             profile: login
@@ -197,7 +207,15 @@ mod tests {
         let config = profile_command_of(&["console", "prod", "--readonly"]);
         assert_eq!(config.profile_name, "prod");
         assert!(config.readonly);
-        assert_eq!(config.action, ProfileAction::OpenConsole);
+        assert_eq!(
+            config.action,
+            ProfileAction::OpenConsole(ConsoleHandoff::Browser)
+        );
+        let printed = profile_command_of(&["console", "prod", "--no-browser"]);
+        assert_eq!(
+            printed.action,
+            ProfileAction::OpenConsole(ConsoleHandoff::Stdout)
+        );
     }
 
     #[test]

@@ -146,12 +146,12 @@ impl TeaRuntime {
             }
 
             TuiEffect::OpenBrowser { url } => {
+                // The URL signs its holder in: it is the browser's, and a
+                // browser that did not open leaves a command on the error
+                // screen, not the URL in the terminal's scrollback.
                 let result = open_url(&url).map_err(|error| error.to_string());
-                match result {
-                    Ok(()) => tracing::info!("AWS console opened in browser"),
-                    // Held while the TUI owns the terminal, printed on stderr
-                    // after it is restored, where the URL can be copied whole.
-                    Err(_) => crate::console::progress!("# Console URL: {url}"),
+                if result.is_ok() {
+                    tracing::info!("AWS console opened in browser");
                 }
                 let msg = TuiMessage::BrowserOpened(super::messages::BrowserOpenResult { result });
                 Box::pin(self.dispatch(msg)).await

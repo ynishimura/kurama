@@ -166,7 +166,7 @@ impl CliCommand {
                     }),
                 },
                 ProfileAction::Export(OutputFormat::Json) => RunContract::of(Output::JsonErrors),
-                ProfileAction::Export(OutputFormat::Shell) | ProfileAction::OpenConsole => text,
+                ProfileAction::Export(OutputFormat::Shell) | ProfileAction::OpenConsole(_) => text,
             },
             Self::Status { json, .. }
             | Self::ClientStatus { json, .. }

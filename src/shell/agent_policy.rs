@@ -23,6 +23,15 @@ pub fn is_agent_run() -> bool {
 #[error("the [agent] policy refuses {0}")]
 pub struct AgentPolicyDenied(pub String);
 
+/// `console --no-browser` in an agent's run. The URL it prints signs its
+/// holder in to the console with the role, so no `--confirm` and no key of
+/// the policy hands it to an agent: a person runs it themselves.
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "the [agent] policy refuses console --no-browser on '{0}': the sign-in URL is a person's to open"
+)]
+pub struct ConsoleUrlDenied(pub String);
+
 /// The rules this run's requests to the `[api.<api>]` are held to; `None`
 /// for a person, or when `--confirm` says a person agreed.
 pub fn api_policy(
