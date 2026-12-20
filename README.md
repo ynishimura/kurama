@@ -1490,7 +1490,8 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
 - Schemes: `http://` and `https://` name an HTTP proxy, which kurama asks to
   CONNECT. `socks5h://` names a SOCKS5 proxy that resolves the STS host name
   itself; `socks5://` one that is handed the address kurama resolved. A SOCKS
-  URL without a port uses 1080.
+  URL without a port uses 1080. Proxy host names accept percent encoding
+  and internationalized names (IDNA) across all four schemes.
 - The value is checked when config.toml is read: a URL of a host and an
   optional port, with nothing after the port but an optional trailing `/`,
   and no user name or password, because no secret belongs in the file and

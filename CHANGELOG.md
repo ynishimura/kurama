@@ -14,6 +14,11 @@ skips it.
 
 ## Unreleased
 
+### Fixed
+
+- `[aws] sts_proxy` accepts internationalized and percent-encoded proxy
+  host names with `socks5://` and `socks5h://` as it does with HTTP.
+
 ## 0.4.0 - 2026-12-20
 
 ### Added

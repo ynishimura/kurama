@@ -66,8 +66,9 @@ impl StsProxy {
         if !matches!(url.path(), "" | "/") || url.query().is_some() || url.fragment().is_some() {
             return Err(NOT_A_PROXY);
         }
-        let host = url.host_str().filter(|host| !host.is_empty());
-        let host = host.ok_or(NOT_A_PROXY)?;
+        // A SOCKS URL leaves the host opaque. Apply the same percent decoding
+        // and IDNA rules as HTTP before naming or dialing the proxy.
+        let host = url::Host::parse(url.host_str().ok_or(NOT_A_PROXY)?).map_err(|_| NOT_A_PROXY)?;
         // A SOCKS scheme has no default port, so a written one is kept.
         let address = format!(
             "{host}:{}",
@@ -281,6 +282,18 @@ mod tests {
         Some(true)
     )]
     #[case(
+        "socks5h://пример.рф:1080",
+        "socks5h://xn--e1afmkfd.xn--p1ai:1080",
+        "http://xn--e1afmkfd.xn--p1ai:1080/",
+        Some(true)
+    )]
+    #[case(
+        "socks5://prox%79.example.com",
+        "socks5://proxy.example.com:1080",
+        "http://proxy.example.com:1080/",
+        Some(false)
+    )]
+    #[case(
         "socks5h://proxy.example.com:80",
         "socks5h://proxy.example.com:80",
         "http://proxy.example.com:80/",
@@ -320,6 +333,8 @@ mod tests {
     #[case("http://")]
     #[case("socks5h://:1080")]
     #[case("socks5h://{host}:1080")]
+    #[case("socks5h://user%40proxy.example.com")]
+    #[case("socks5://proxy.example.com%2Fpath")]
     #[case("http://${PROXY}:8080")]
     #[case("http://proxy.example.com:8080/path")]
     #[case("http://proxy.example.com:8080/?query")]
