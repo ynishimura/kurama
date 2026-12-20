@@ -1,7 +1,9 @@
 # A configured header reaches the server: the fake echoes it, and GitHub
 # answers 400 to an `X-GitHub-Api-Version` it does not know, which is the one
 # observable proof that the header was sent and not just logged. No
-# credential is involved: the endpoint is public.
+# credential is involved: the endpoint is public. GitHub stopped checking the
+# version on `/meta` (it answers 200 to any value), so the real layer asks
+# `/users/octocat`, which still does.
 id = "api_real_github_header_reaches_the_server"
 feature = "api-client"
 
@@ -31,6 +33,7 @@ no_files_written = true
 
 [real]
 requires = []
+args = ["api", "github-public", "/users/octocat"]
 config = """
 [api.github-public]
 base_url = "https://api.github.com"
