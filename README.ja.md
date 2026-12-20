@@ -561,6 +561,7 @@ allow_methods = ["GET", "POST"]
 エージェントの実行では、`allow_write` の値にかかわらず `db --execute --commit` に `--confirm` が必要です。`--rollback` とすべての `--dry-run` には何も要りません。`role_arn` のないプロファイル（IAM ユーザー）への `exec` には ReadOnlyAccess を付けるロールセッションがないため、`exec_readonly` のもとでは拒否され、やはり `--confirm` が必要です。
 
 ### Step Functions の実行失敗を調べる
+<!-- en: 100fcfe02a40 -->
 
 Standard ワークフローを1つ指定します。下記は架空の例です。`uid` には `id -u` の結果を設定し、リージョンを明示したロールプロファイルと、表示してよいステート名を指定してください。対象の実行 ARN に対する `states:DescribeExecution` と `states:GetExecutionHistory` の権限を付与します。`[mcp]` は任意です。この例では stdio で診断ツールだけを公開します。既存のツールを使う場合はリストに追記してください。HTTP では公開できません。
 
@@ -587,7 +588,7 @@ kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:fail
 対象は `arn:aws:states` の通常の実行 ARN で、ステートマシン名と実行名には半角英数字、ハイフン、アンダースコアを使えます。単純な Task、Lambda、Fail の履歴をたどれる場合のみステートを表示します。
 
 ### 監査ログ（`kurama audit`）
-<!-- en: 092ba54170ed -->
+<!-- en: 8358384bfe85 -->
 
 `diagnose` ではローカル CLI でも既定で UID、許可・拒否、リクエスト ID を記録します。実行名、ステート名、履歴の内容は記録しません。
 
@@ -1010,7 +1011,7 @@ macOS は、あるバイナリが初めてエントリを読むときにキー�
 </details>
 
 ## プロキシ経由の STS
-<!-- en: a134d27f4642 -->
+<!-- en: d142ad66e1b2 -->
 
 IAM ポリシーによっては、許可された IP アドレス（`aws:SourceIp`）以外から来たリクエストについて、ソースのキーのあらゆる操作を拒否します。そのアドレスから外に出るプロキシを指定すると、kurama 自身が送る STS リクエストはすべてそのプロキシを通ります。
 
