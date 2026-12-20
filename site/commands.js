@@ -276,7 +276,7 @@
     $("generated").textContent = `Generated from ${catalog.binary.name} ${catalog.binary.version} (kurama agent --json, schema ${catalog.schema_version}). 鞍馬 Kurama, MIT License.`;
 
     $("scenes").innerHTML = SCENES.map((scene) => `
-      <div class="scene reveal">
+      <div class="scene">
         <h3><span class="kanji">${scene.kanji}</span>${escape(scene.title)}</h3>
         <div class="table-wrap"><table class="uc">
           <tbody>${scene.rows.map(([want, cmd, target]) => `
@@ -288,7 +288,7 @@
       </div>`).join("");
 
     $("glance").innerHTML = GROUPS.map((group) => `
-      <div class="glance-group reveal">
+      <div class="glance-group">
         <h3><span class="kanji">${group.kanji}</span>${group.name}</h3>
         ${group.commands.filter((n) => commands[n]).map((n) => `
           <a class="glance-item" href="#cmd-${n}" data-text="${escape(`${n} ${PURPOSE[n] || ""} ${commands[n].about}`.toLowerCase())}">
@@ -338,14 +338,11 @@
       });
     }
 
-    const revealer = new IntersectionObserver((entries) => {
-      for (const entry of entries) if (entry.isIntersecting) { entry.target.classList.add("in"); revealer.unobserve(entry.target); }
-    }, { threshold: 0.1 });
-    document.querySelectorAll(".reveal").forEach((el) => revealer.observe(el));
-
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     // Count the stats up once.
     for (const b of document.querySelectorAll("#stats b")) {
       const to = Number(b.dataset.to);
+      if (reduced) { b.textContent = to; continue; }
       const start = performance.now();
       (function tick(now) {
         const k = Math.min((now - start) / 1100, 1);
@@ -365,7 +362,7 @@
         link.classList.add("on");
         // Keep the link in view inside the sidebar without moving the page.
         const toc = link.closest(".toc");
-        if (toc.scrollWidth > toc.clientWidth) toc.scrollTo({ left: link.offsetLeft - 40, behavior: "smooth" });
+        if (toc.scrollWidth > toc.clientWidth) toc.scrollTo({ left: link.offsetLeft - 40, behavior: reduced ? "instant" : "smooth" });
         else if (link.offsetTop < toc.scrollTop || link.offsetTop > toc.scrollTop + toc.clientHeight - 40) toc.scrollTo({ top: link.offsetTop - 80 });
       }
     }, { rootMargin: "-20% 0px -70% 0px" });

@@ -33,7 +33,7 @@ jobs:
       run: |
         mkdir -p _site/assets
         cp site/*.html site/*.css site/*.js site/*.json _site/
-        cp docs/assets/*.svg docs/assets/*.png docs/assets/*.gif _site/assets/
+        cp docs/assets/*.svg docs/assets/*.png docs/assets/*.gif docs/assets/*.webp _site/assets/
 
     - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
       with:
