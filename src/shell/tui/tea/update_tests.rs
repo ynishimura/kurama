@@ -318,6 +318,33 @@ fn profile_search_filters_and_clears_profiles() {
     assert!(!result.model.searching);
 }
 
+#[test]
+fn esc_clears_a_kept_filter_whether_or_not_it_matched() {
+    for query in ["prod", "zzz"] {
+        let mut model = TuiModel::new(false, false);
+        model.profiles.loading = false;
+        model.profiles.all_profiles = rows(&["dev", "production", "sandbox"]);
+        model.profiles.filtered_profiles = model.profiles.all_profiles.clone();
+        let mut model = tea_update(model, TuiMessage::Key(key_event(KeyCode::Char('/')))).model;
+        for ch in query.chars() {
+            model = tea_update(model, TuiMessage::Key(key_event(KeyCode::Char(ch)))).model;
+        }
+        let model = tea_update(model, TuiMessage::Key(key_event(KeyCode::Enter))).model;
+        assert!(!model.searching, "{query}");
+        assert_eq!(model.search_query.as_str(), query);
+
+        let result = tea_update(model, TuiMessage::Key(key_event(KeyCode::Esc)));
+        assert!(result.model.search_query.is_empty(), "{query}");
+        assert_eq!(
+            names(&result.model.profiles.filtered_profiles),
+            ["dev", "production", "sandbox"],
+            "{query}"
+        );
+        assert!(!result.model.should_exit, "{query}");
+        assert!(result.effects.is_empty(), "{query}: {:?}", result.effects);
+    }
+}
+
 fn assumed(profile: &str) -> TuiMessage {
     TuiMessage::AssumeRoleCompleted(AssumeRoleResult {
         profile_name: profile.into(),

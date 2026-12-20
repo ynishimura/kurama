@@ -357,9 +357,14 @@ fn update_profile_list_key(mut model: TuiModel, key: crossterm::event::KeyEvent)
             UpdateResult::no_effect(model)
         }
 
-        // Search
+        // Search, or edit the search Enter kept
         KeyCode::Char('/') => {
             model.searching = true;
+            UpdateResult::no_effect(model)
+        }
+        KeyCode::Esc if !model.search_query.is_empty() => {
+            model.search_query.clear();
+            apply_search(&mut model);
             UpdateResult::no_effect(model)
         }
 
