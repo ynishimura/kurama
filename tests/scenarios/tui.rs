@@ -404,6 +404,35 @@ fn tui_search_filters_profiles_and_esc_clears() {
         .key(Key::Esc)
         .wait_for("Profiles (3)")
         .expect_row_with(&["▸", "aws", "default"])
+        .expect_row_with(&["aws", "dev"])
+        // Enter keeps the filter; `/` edits it again and Esc clears it.
+        .key(Key::Char('/'))
+        .type_text("ops")
+        .key(Key::Enter)
+        .wait_for("Profiles 1/3  /ops ")
+        .expect_footer_contains("Esc clear")
+        .expect_footer_contains("/ edit")
+        .key(Key::Char('/'))
+        .wait_for("Profiles 1/3  /ops_")
+        .key(Key::Enter)
+        .wait_for("Profiles 1/3  /ops ")
+        .key(Key::Esc)
+        .wait_for("Profiles (3)")
+        .expect_row_with(&["aws", "dev"])
+        // A kept filter that matches nothing clears the same way, and a
+        // compact terminal still shows how.
+        .resize(tui::SMALL)
+        .key(Key::Char('/'))
+        .type_text("zzz")
+        .key(Key::Enter)
+        .wait_for("Profiles 0/3  /zzz ")
+        .expect_text("No profile matches \"zzz\". Esc clears the search.")
+        .expect_footer_contains("Esc clear")
+        .expect_footer_contains("/ edit")
+        .snapshot("kept_empty")
+        .key(Key::Esc)
+        .wait_for("Profiles (3)")
+        .expect_row_with(&["▸", "aws", "default"])
         .expect_row_with(&["aws", "dev"]);
     let mut v = t.quit();
     v.expect_exit_code(0).expect_sts_actions(&[]);
