@@ -1,4 +1,5 @@
 /* The command reference page, on top of style.css. */
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 .ref-hero {
   padding: 8rem 0 3.5rem;
   background:
@@ -86,7 +87,7 @@ pre.syn {
 .ex:hover { border-color: rgba(56, 161, 219, 0.5); }
 .ex pre { grid-area: code; margin: 0; color: var(--moon); font-size: 0.86rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ex .note { grid-area: note; color: #6f89a6; font-size: 0.8rem; }
-.ex .copy { grid-area: copy; opacity: 0.25; transition: opacity 0.2s, background 0.2s; }
+.ex .copy { grid-area: copy; opacity: .85; transition: opacity 0.2s, background 0.2s; }
 .ex:hover .copy, .ex .copy:focus { opacity: 1; }
 
 .opts { font-size: 0.88rem; }
@@ -117,15 +118,13 @@ pre.syn {
 
 @media (max-width: 900px) {
   .ref-layout { grid-template-columns: minmax(0, 1fr); }
-  .toc { position: sticky; top: 3.4rem; z-index: 20; max-height: none; overflow-x: auto; background: rgba(7, 16, 31, 0.92); backdrop-filter: blur(8px); margin: 0 -1.25rem; padding: 0.5rem 1.25rem; border-bottom: 1px solid var(--line); }
+  .toc { position: sticky; top: 4rem; z-index: 20; max-height: none; overflow-x: auto; background: rgba(7, 16, 31, 0.92); backdrop-filter: blur(8px); margin: 0 calc(-1 * var(--gutter)); padding: 0.5rem var(--gutter); border-bottom: 1px solid var(--line); }
   .toc-inner { flex-direction: row; border-left: 0; gap: 0.2rem; }
   .toc-group { display: none; }
   .toc a { white-space: nowrap; }
   .toc a.on::before { display: none; }
 }
 @media (max-width: 640px) {
-  .toc { top: 5.6rem; }
-  .ref-hero { padding-top: 9rem; }
   .cmd { padding: 1.1rem; }
   .uc .want { width: auto; display: block; padding-bottom: 0; border: 0; }
   .uc td { display: block; }
@@ -144,4 +143,25 @@ pre.syn {
   .exit tr { padding: 0.8rem 0; border-bottom: 1px solid var(--line); }
   .exit td { border: 0; padding: 0.15rem 0; }
   .exit .code-n { width: auto; }
+}
+
+/* Reference layout within the shared navigation and palette. */
+.ref nav { display: flex; gap: 1.5rem; }
+.ref .kanji { color: var(--accent); margin-right: .35em; }
+.ref section { padding-block: 5rem; }
+.ref h2 { font-size: clamp(1.8rem, 4vw, 2.8rem); margin-bottom: 1rem; }
+.ref .intro { color: var(--asagi); margin-bottom: 2rem; }
+.ref .brand { flex: none; }
+.ref h1 { color: var(--moon); font-family: var(--serif); font-weight: 400; letter-spacing: -.045em; }
+.ref footer a { color: var(--tsuyukusa); }
+.ref .copy { background: var(--night-2); border-radius: .35rem; padding: .3rem .75rem; font-size: .82rem; }
+.ref .copy.done { color: var(--bamboo); }
+.ref kbd { border: 1px solid var(--line); padding: .1rem .3rem; border-radius: 4px; }
+.ref footer .wrap { justify-content: space-between; }
+@media (max-width: 760px) {
+  .ref .top .wrap { flex-wrap: wrap; height: auto; padding-block: .7rem; gap: .7rem; }
+  .ref nav { width: 100%; justify-content: space-between; gap: .3rem; font-size: .84rem; }
+  .ref nav .kanji { display: none; }
+  .ref .toc { top: 5.8rem; }
+  .ref-hero { padding-top: 9rem; }
 }

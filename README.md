@@ -1,81 +1,90 @@
-<p align="center">
-  <img src="docs/assets/kurama-banner.svg" alt="鞍馬 Kurama: a full moon behind a torii gate on mountain ridges at night, above a band of seigaiha waves" width="100%">
-</p>
-
-<p align="center"><strong>English</strong> · <a href="README.ja.md">日本語</a></p>
-
-<h1 align="center">鞍馬 Kurama</h1>
+<h1 align="center">
+  <a href="https://ynishimura.github.io/kurama/"><img src="docs/assets/kurama-cover.png" alt="Kurama 鞍馬 — AWS, APIs and SQL" width="100%"></a>
+</h1>
 
 <p align="center">
-  <strong>Credentials and APIs for you and your coding agents.</strong><br>
-  Let an agent use your AWS roles, APIs and data without ever handing it a secret.
+  <strong>Switch AWS roles, call APIs, and query data from your terminal or AI agent.</strong><br>
+  Kurama is a Rust CLI and interactive terminal UI for macOS and Linux.
 </p>
 
 <p align="center">
-  <a href="https://github.com/ynishimura/kurama/actions/workflows/pr.yml"><img src="https://img.shields.io/github/actions/workflow/status/ynishimura/kurama/pr.yml?branch=main&amp;label=PR%20checks&amp;style=for-the-badge&amp;logo=githubactions&amp;logoColor=38a1db&amp;labelColor=1e50a2&amp;color=1c1c1c" alt="PR checks on main"></a>
-  <a href="https://scorecard.dev/viewer/?uri=github.com/ynishimura/kurama"><img src="https://img.shields.io/ossf-scorecard/github.com/ynishimura/kurama?label=OpenSSF%20Scorecard&amp;style=for-the-badge&amp;labelColor=1e50a2&amp;color=1c1c1c" alt="OpenSSF Scorecard"></a>
-  <a href="https://www.bestpractices.dev/projects/15111"><img src="https://img.shields.io/cii/level/15111?style=for-the-badge&amp;label=OpenSSF%20Best%20Practices&amp;labelColor=1e50a2&amp;color=1c1c1c" alt="OpenSSF Best Practices: passing"></a>
-  <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.95.0%2B-1c1c1c?style=for-the-badge&amp;logo=rust&amp;logoColor=38a1db&amp;labelColor=1e50a2" alt="Rust 1.95.0 or newer"></a>
-  <a href="#requirements"><img src="https://img.shields.io/badge/macOS-zsh-1c1c1c?style=for-the-badge&amp;logo=apple&amp;logoColor=38a1db&amp;labelColor=1e50a2" alt="Platform: macOS and zsh"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1c1c1c?style=for-the-badge&amp;labelColor=1e50a2" alt="License: MIT"></a>
+  <a href="README.ja.md">日本語</a> ·
+  <a href="https://ynishimura.github.io/kurama/#watch">Interactive demo</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#built-for-coding-agents">For agents</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="https://ynishimura.github.io/kurama/commands.html">Commands</a>
 </p>
 
-<p align="center">
-  <a href="#built-for-coding-agents">機 For agents</a> ·
-  <a href="#quick-start">始 Quick start</a> ·
-  <a href="#features">技 Features</a> ·
-  <a href="#usage">用 Usage</a> ·
-  <a href="#configuration">設 Configuration</a> ·
-  <a href="#the-kurama-vision">志 Vision</a> ·
-  <a href="#development">和 Contributing</a>
-</p>
-
----
-
-**Kurama** is the credential layer between a coding agent (Claude Code,
-Codex, Cursor or your own) and the things it needs to reach: AWS roles behind
-MFA, APIs behind OAuth or API keys, files on S3, and databases behind a
-bastion. The agent runs `kurama exec`, `kurama api`, `kurama data` or
-`kurama db`. kurama does the rest: it fetches the MFA code from 1Password,
-assumes the role, reads the key from its secret store, signs the request, and
-hands back only the result. The secret never enters the prompt, the
-transcript or the disk.
-
-<p align="center">
-  <img src="docs/assets/kurama-concept.png" alt="Concept diagram: a coding agent or you send commands to kurama and get back only results; kurama reaches AWS roles, APIs, files and databases; the secrets stay in 1Password, the macOS keychain and Secrets Manager / SSM and flow only into kurama" width="100%">
-</p>
-
-The same commands work for a person at a terminal. Switch AWS roles in your
-shell, open the AWS console, explore an API's OpenAPI description in a TUI,
-and query files and databases without assembling a connection string.
+**Try it without credentials.** Install with Homebrew and read the built-in
+guide. Neither an AWS account nor an API key is needed for this step.
 
 ```sh
-kurama                            # Explore profiles in the TUI
-kurama env dev                    # Switch your current shell to dev
-kurama exec prod --readonly -- aws s3 ls
-kurama console dev                # Open the AWS console
-kurama login github               # OAuth: authorize in the browser, store the token
-kurama api github /user --jq .login
-kurama api github                 # Explore the API's OpenAPI description in the TUI
-kurama api github issues/create -P owner=o -P repo=r -d '{"title":"x"}'
-kurama preset setup openai --set secret=op://Agent/openai/credential # an API in one command
-kurama data ./events.jsonl --query 'SELECT count(*) FROM data'
-kurama db app --tables
+brew install ynishimura/tap/kurama
+kurama agent
 ```
 
+[Other installation options](#installation) · [Platform requirements](#requirements) · [Latest release](https://github.com/ynishimura/kurama/releases/latest)
+
+<a href="https://ynishimura.github.io/kurama/#watch">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/kurama-still.png">
+    <img src="docs/assets/kurama-tour.gif" width="100%" alt="Three sample commands show the selected GitHub account, the AWS account behind dev and the total for shipped orders in a CSV.">
+  </picture>
+</a>
+
+*The demo uses sample data. Choose a command on the [interactive page](https://ynishimura.github.io/kurama/#watch) to pause, replay, or copy it.*
+
+## Features
+
+| What do you want to do? | Run this | Setup |
+| --- | --- | --- |
+| Find a profile, check its region, and switch roles | `kurama` then `Ctrl-K` | [Interactive TUI](#interactive-tui-mode) |
+| Run the AWS CLI in one account | `kurama exec dev -- aws s3 ls` | [AWS profiles and MFA](#configuration) |
+| Open the AWS console as a role | `kurama console dev` | [Shell and console](#usage) |
+| See your GitHub login without pasting a token | `kurama api github /user --jq .login` | [GitHub preset](#make-your-first-switch) |
+| Explore endpoints and copy a repeatable command | `kurama api github` | [OpenAPI explorer](#openapi-explorer) |
+| Count rows with embedded DuckDB | `kurama data orders.csv --query 'SELECT count(*) FROM data'` | [CSV, JSONL and Parquet](#file-analysis) |
+| Browse a bucket | `kurama s3 assets` | [S3 browsing](#s3-browsing) |
+| List tables in a database | `kurama db app --tables` | [SQLite, PostgreSQL, MySQL, Aurora DSQL](#databases) |
+
+Replace `dev`, `github`, `assets`, and `app` with your configured names.
+Run `kurama status` to see them. For a local query, use the path to your own file.
+
+<details>
+<summary>Watch the terminal UI and OpenAPI explorer in action</summary>
+
 <p align="center">
-  <img src="docs/assets/kurama-cli.gif" alt="A terminal session: kurama status lists AWS profiles, auth sources, APIs and an S3 connection; kurama api calls an API and filters the answer with --jq; kurama data runs SQL over a CSV; kurama db previews a table" width="100%">
+  <img src="docs/assets/kurama-tui.gif" alt="The kurama home screen moving through its AWS, Auth, API, DB and Data tabs, then Ctrl-K opening the app database in the database explorer, previewing a table and running a GROUP BY query" width="100%">
 </p>
+
+<p align="center">
+  <img src="docs/assets/kurama-explorer.gif" alt="The OpenAPI explorer listing the Swagger Petstore operations with their request and response shape, filtering them, then sending users/get with id 1 to JSONPlaceholder and filtering the answer with jq" width="100%">
+</p>
+
+</details>
 
 ## Built for coding agents
 
-An agent should not need to read your AWS keys or API tokens to do its work,
-and it should not have to guess how a CLI works. kurama is built around both:
+Ask your agent **“Which GitHub account am I using?”** With the `github` API
+configured, it can check the request first and then return just the login.
+
+```sh
+kurama api github /user --dry-run --json
+kurama api github /user --jq .login
+```
+
+- **`kurama api` authenticates the request.** The agent can call the API without putting the token in its prompt. A response can still contain sensitive data. Select the fields you need with `--jq` and review the result before sharing it.
+- **`kurama exec` passes credentials to a process.** The command and its children can read them. Use a trusted program and a narrowly scoped role. The parent shell stays unchanged.
+
+For unattended runs, see [agent policy](#guardrails-for-agents-agent),
+[audit logs](#audit-log-kurama-audit), and the [MCP server](#mcp-server-kurama-mcp).
+
+<details>
+<summary>Command discovery, Claude Code skills, and error handling</summary>
 
 | An agent needs | kurama gives it |
 | --- | --- |
-| To call an API without seeing its key | `kurama api <API> <path or operation>` reads the credential from 1Password, Secrets Manager or Parameter Store and adds it to the request. Only the response comes back. |
-| To run a tool with AWS credentials | `kurama exec <profile> -- <command>` puts role credentials in that command's environment only. They never go to a file or to stdout. |
 | To learn the commands before running one | `kurama agent` prints the contract of the installed version: commands, JSON fields, exit codes, and how to add a source. `kurama agent --json` prints the same as one catalog. |
 | To learn an API before calling it | `kurama api <API> --schema` prints one JSON contract covering every operation. `--skill` turns it into an Agent Skill (`SKILL.md`). |
 | To know what a call will do | `--dry-run --json` prints the request, with every credential masked, and each effect the run would have: an API request, a 1Password read, an STS call, a browser launch. |
@@ -98,55 +107,15 @@ kurama api github issues/list-for-authenticated-user -P state=open --jq '.[].tit
 kurama data 's3://my-bucket/orders/2026-08.parquet' --aws-profile ops --query 'SELECT count(*) FROM data' --json
 ```
 
-A person gets the same sources in a TUI: tabs on the home screen, `Ctrl-K`
-to jump to any source, and an explorer for each API, database and bucket.
-
-<p align="center">
-  <img src="docs/assets/kurama-tui.gif" alt="The kurama home screen moving through its AWS, Auth, API, DB and Data tabs, then Ctrl-K opening the app database in the database explorer, previewing a table and running a GROUP BY query" width="100%">
-</p>
-
-<p align="center">
-  <img src="docs/assets/kurama-explorer.gif" alt="The OpenAPI explorer listing the Swagger Petstore operations with their request and response shape, filtering them, then sending users/get with id 1 to JSONPlaceholder and filtering the answer with jq" width="100%">
-</p>
-
-## Features
-
-<table>
-  <tr>
-    <td width="50%"><strong>Browse, search, switch</strong><br>Find a profile in the TUI, see its session state, and press Enter to use it.</td>
-    <td width="50%"><strong>MFA with less repetition</strong><br>Get codes from 1Password and reuse MFA sessions through the macOS Keychain.</td>
-  </tr>
-  <tr>
-    <td><strong>Your shell, ready to work</strong><br>Export temporary credentials into zsh, with profile completion built in.</td>
-    <td><strong>One command, one environment</strong><br>Use <code>exec</code> to give one command credentials and leave your current shell unchanged.</td>
-  </tr>
-  <tr>
-    <td><strong>Read-only sessions and console access</strong><br>Attach the AWS <code>ReadOnlyAccess</code> policy or open a federated console session.</td>
-    <td><strong>Scripts and agents welcome</strong><br>Structured JSON, predictable exit codes, stdout reserved for data, and <code>kurama agent</code>, the contract of the installed version.</td>
-  </tr>
-  <tr>
-    <td><strong>OAuth sources</strong><br>Authorization code with PKCE, device code, or client credentials. Tokens refresh automatically and are stored in the Keychain.</td>
-    <td><strong>An API client that knows your tokens</strong><br><code>kurama api</code> sends the bearer token, retries once after a 401, and filters JSON with <code>--jq</code>.</td>
-  </tr>
-  <tr>
-    <td><strong>An OpenAPI explorer</strong><br>Point <code>openapi</code> at a description, then browse its operations, fill in a form, send the request, filter the result with jq, and copy the command that repeats the call.</td>
-    <td><strong>Operations by name</strong><br><code>--ops</code> lists operations, <code>--describe</code> shows an operation's parameters, body skeleton and response shape, and <code>kurama api &lt;API&gt; &lt;OP&gt; -P name=value</code> puts each parameter where it belongs.</td>
-  </tr>
-  <tr>
-    <td><strong>API keys where the API wants them</strong><br>The key is read from 1Password or AWS on every call and never stored. It is sent as a bearer token, in a named header, over HTTP Basic or in a query parameter.</td>
-    <td><strong>Presets for common APIs</strong><br><code>kurama preset setup</code> writes the config sections for GitHub, Google, Linear, OpenAI, Slack, Jira, Zendesk, Backlog and more. The sections are written out in full, so the file shows where each credential goes.</td>
-  </tr>
-  <tr>
-    <td><strong>Files, locally or on S3</strong><br><code>kurama data</code> runs read-only SQL over CSV, JSONL and Parquet with embedded DuckDB, within row and byte limits.</td>
-    <td><strong>Databases, read-only by default</strong><br><code>kurama db</code> reads SQLite, PostgreSQL, MySQL and Aurora DSQL, through an SSM bastion or with IAM authentication. Writing takes two explicit opt-ins.</td>
-  </tr>
-</table>
+</details>
 
 ## Quick start
 
-Install kurama, enable the shell integration, then pick an existing AWS role
-profile. The examples below use a profile named `dev`. To start with an API
-instead, see [`kurama preset`](#configuration).
+After installation, choose the workflow you need.
+
+- **API** — [Set up the GitHub preset](#make-your-first-switch) with a 1Password reference. Setup includes a test read. Use `--dry-run --json` to preview later requests.
+- **AWS** — Enable the [zsh integration](#installation) for shell switching, or run a single command with `kurama exec dev -- <command>`. The examples use an existing role named `dev`.
+- **Local data** — [Query a file](#file-analysis) directly. No cloud setup is required.
 
 ### Requirements
 
@@ -297,6 +266,7 @@ Then remove the `eval "$(kurama init zsh)"` line from `~/.zshrc`. Your
 configuration stays in `~/.config/kurama/`.
 
 </details>
+
 ## Usage
 
 ```bash
@@ -1539,20 +1509,19 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
   <img src="docs/assets/kurama-logo.png" alt="Kurama logo: a white fox, mountains, a red sun and a torii gate" width="220">
 </p>
 
-The project is named after **Kurama (鞍馬)**, a mountain north of Kyoto,
-Japan. It brings a Japanese identity to a tool built for developers
-everywhere. The logo combines a fox, mountains, a red sun and a torii gate,
-and the terminal and this page are dressed in the blues of a night on the
-mountain. The project name is **Kurama**; the command is `kurama`.
+**Kurama (鞍馬)** takes its name from the mountain north of Kyoto. The command is lowercase, `kurama`.
 
-The goal is a terminal home for developer and cloud workflows, with AWS as
-the first integration.
-
-| Available today | Planned direction |
-| --- | --- |
-| AWS role switching, MFA sessions, console access, OAuth 2.0 / OIDC and API-key sources, `kurama api` with bearer tokens, headers, HTTP Basic, query parameters or SigV4 signatures, the OpenAPI explorer, presets, `kurama data` and `kurama db` with its explorer, and a CLI/TUI for macOS and zsh | More providers and API descriptions, a data TUI |
+Our goal is to let developers check the target account and operation, then give an agent just the evidence it needs to investigate a problem. See [Usage](#usage) for what ships today and the [vision](VISION.md), [principles](PRINCIPLES.md), and [roadmap](ROADMAP.md) for what we want to try next.
 
 ## Development
+
+<p align="center">
+  <a href="https://github.com/ynishimura/kurama/actions/workflows/pr.yml"><img src="https://img.shields.io/github/actions/workflow/status/ynishimura/kurama/pr.yml?branch=main&amp;label=PR%20checks&amp;style=flat-square&amp;logo=githubactions&amp;logoColor=38a1db&amp;labelColor=222d3d&amp;color=384557" alt="PR checks on main"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/ynishimura/kurama"><img src="https://img.shields.io/ossf-scorecard/github.com/ynishimura/kurama?label=OpenSSF%20Scorecard&amp;style=flat-square&amp;labelColor=222d3d&amp;color=384557" alt="OpenSSF Scorecard"></a>
+  <a href="https://www.bestpractices.dev/projects/15111"><img src="https://img.shields.io/cii/level/15111?style=flat-square&amp;label=OpenSSF%20Best%20Practices&amp;labelColor=222d3d&amp;color=384557" alt="OpenSSF Best Practices: passing"></a>
+  <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.95.0%2B-384557?style=flat-square&amp;logo=rust&amp;logoColor=38a1db&amp;labelColor=222d3d" alt="Rust 1.95.0 or newer"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-384557?style=flat-square&amp;labelColor=222d3d" alt="License: MIT"></a>
+</p>
 
 Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) walks you from
 a clone to a pull request, and [SECURITY.md](SECURITY.md) explains how to

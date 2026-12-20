@@ -1,73 +1,89 @@
-<!-- en: 7e2d78a2a7cb -->
-<p align="center">
-  <img src="docs/assets/kurama-banner.svg" alt="鞍馬 Kurama: 夜の山の稜線に立つ鳥居と、その向こうの満月。下には青海波の帯" width="100%">
-</p>
-
-<p align="center"><a href="README.md">English</a> · <strong>日本語</strong></p>
-
-<h1 align="center">鞍馬 Kurama</h1>
+<!-- en: 125f9123cb5a -->
+<h1 align="center">
+  <a href="https://ynishimura.github.io/kurama/?lang=ja"><img src="docs/assets/kurama-cover.png" alt="Kurama 鞍馬 — AWS、API、SQL" width="100%"></a>
+</h1>
 
 <p align="center">
-  <strong>あなたとコーディングエージェントのための、認証情報と API の道具。</strong><br>
-  シークレットを一切渡さずに、AWS のロールや API、データをエージェントに使わせます。
+  <strong>ターミナルからも、AI エージェントからも。AWS ロールの切り替え、API 呼び出し、データ分析をひとつに。</strong><br>
+  Kurama は macOS と Linux で動く Rust 製の CLI です。対話式のターミナル画面も使えます。
 </p>
 
 <p align="center">
-  <a href="https://github.com/ynishimura/kurama/actions/workflows/pr.yml"><img src="https://img.shields.io/github/actions/workflow/status/ynishimura/kurama/pr.yml?branch=main&amp;label=PR%20checks&amp;style=for-the-badge&amp;logo=githubactions&amp;logoColor=38a1db&amp;labelColor=1e50a2&amp;color=1c1c1c" alt="main の PR チェック"></a>
-  <a href="https://scorecard.dev/viewer/?uri=github.com/ynishimura/kurama"><img src="https://img.shields.io/ossf-scorecard/github.com/ynishimura/kurama?label=OpenSSF%20Scorecard&amp;style=for-the-badge&amp;labelColor=1e50a2&amp;color=1c1c1c" alt="OpenSSF Scorecard"></a>
-  <a href="https://www.bestpractices.dev/projects/15111"><img src="https://img.shields.io/cii/level/15111?style=for-the-badge&amp;label=OpenSSF%20Best%20Practices&amp;labelColor=1e50a2&amp;color=1c1c1c" alt="OpenSSF Best Practices: passing"></a>
-  <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.95.0%2B-1c1c1c?style=for-the-badge&amp;logo=rust&amp;logoColor=38a1db&amp;labelColor=1e50a2" alt="Rust 1.95.0 以降"></a>
-  <a href="#動作環境"><img src="https://img.shields.io/badge/macOS-zsh-1c1c1c?style=for-the-badge&amp;logo=apple&amp;logoColor=38a1db&amp;labelColor=1e50a2" alt="対応環境: macOS と zsh"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1c1c1c?style=for-the-badge&amp;labelColor=1e50a2" alt="ライセンス: MIT"></a>
+  <a href="README.md">English</a> ·
+  <a href="https://ynishimura.github.io/kurama/?lang=ja#watch">デモを試す</a> ·
+  <a href="#クイックスタート">クイックスタート</a> ·
+  <a href="#コーディングエージェントのために">エージェント連携</a> ·
+  <a href="#設定">設定</a> ·
+  <a href="https://ynishimura.github.io/kurama/commands.html">コマンド一覧</a>
 </p>
 
-<p align="center">
-  <a href="#コーディングエージェントのために">機 エージェント向け</a> ·
-  <a href="#クイックスタート">始 クイックスタート</a> ·
-  <a href="#機能">技 機能</a> ·
-  <a href="#使い方">用 使い方</a> ·
-  <a href="#設定">設 設定</a> ·
-  <a href="#kurama-の目指すもの">志 目指すもの</a> ·
-  <a href="#開発">和 開発に参加する</a>
-</p>
-
----
-
-**Kurama** は、コーディングエージェント（Claude Code、Codex、Cursor、自作のものなど）と、エージェントが使いたい先との間に入る認証情報のレイヤーです。使いたい先とは、MFA で守られた AWS のロール、OAuth や API キーで守られた API、S3 上のファイル、踏み台の向こうにあるデータベースです。エージェントは `kurama exec`、`kurama api`、`kurama data`、`kurama db` を実行するだけです。残りは kurama が引き受けます。1Password から MFA コードを取り出し、ロールを引き受け、シークレットストアからキーを読み、リクエストに署名して、結果だけを返します。シークレットがプロンプトや会話の記録、ディスクに入ることはありません。
-
-<p align="center">
-  <img src="docs/assets/kurama-concept.ja.png" alt="概念図: コーディングエージェントやあなたが kurama にコマンドを送り、結果だけを受け取る。kurama は AWS ロール、API、ファイル、データベースに接続する。シークレットは 1Password、macOS キーチェーン、Secrets Manager / SSM に置かれ、kurama にだけ渡る" width="100%">
-</p>
-
-同じコマンドは、ターミナルの前にいる人にもそのまま使えます。シェルで AWS のロールを切り替え、AWS コンソールを開き、API の OpenAPI 定義を TUI で眺め、接続文字列を組み立てずにファイルやデータベースへクエリを投げられます。
+**まずは認証情報なしで試せます。** Homebrew でインストールして、組み込みのガイドを表示します。ここまでは AWS アカウントも API キーも不要です。
 
 ```sh
-kurama                            # Explore profiles in the TUI
-kurama env dev                    # Switch your current shell to dev
-kurama exec prod --readonly -- aws s3 ls
-kurama console dev                # Open the AWS console
-kurama login github               # OAuth: authorize in the browser, store the token
-kurama api github /user --jq .login
-kurama api github                 # Explore the API's OpenAPI description in the TUI
-kurama api github issues/create -P owner=o -P repo=r -d '{"title":"x"}'
-kurama preset setup openai --set secret=op://Agent/openai/credential # an API in one command
-kurama data ./events.jsonl --query 'SELECT count(*) FROM data'
-kurama db app --tables
+brew install ynishimura/tap/kurama
+kurama agent
 ```
 
+[ほかのインストール方法](#インストール) · [動作環境](#動作環境) · [最新リリース](https://github.com/ynishimura/kurama/releases/latest)
+
+<a href="https://ynishimura.github.io/kurama/?lang=ja#watch">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/kurama-still.png">
+    <img src="docs/assets/kurama-tour.gif" width="100%" alt="GitHub のユーザー情報、dev ロールの AWS アカウント、CSV の発送済み注文の合計を順に表示するデモ。">
+  </picture>
+</a>
+
+*デモには架空のデータを使っています。[デモページ](https://ynishimura.github.io/kurama/?lang=ja#watch)では例を選んで、一時停止、再生、コマンドのコピーができます。*
+
+## 機能
+<!-- en: d8e8e3ed8ac4 -->
+
+| やりたいこと | コマンド | 設定と使い方 |
+| --- | --- | --- |
+| プロファイルを探し、リージョンを確認してロールを切り替える | `kurama` を開いて `Ctrl-K` | [TUI モード](#tui-モード) |
+| 指定したアカウントで AWS CLI を実行する | `kurama exec dev -- aws s3 ls` | [AWS プロファイルと MFA](#設定) |
+| 選んだロールで AWS コンソールを開く | `kurama console dev` | [シェルとコンソール](#使い方) |
+| トークンを貼らずに GitHub のユーザー名を確認する | `kurama api github /user --jq .login` | [GitHub プリセット](#最初の切り替え) |
+| API を試して再実行用のコマンドをコピーする | `kurama api github` | [OpenAPI エクスプローラー](#openapi-エクスプローラー) |
+| 内蔵の DuckDB で行数を数える | `kurama data orders.csv --query 'SELECT count(*) FROM data'` | [CSV、JSONL、Parquet](#ファイルの分析) |
+| バケットの中身を見る | `kurama s3 assets` | [S3 の閲覧](#s3-の閲覧) |
+| データベースのテーブルを一覧表示する | `kurama db app --tables` | [SQLite、PostgreSQL、MySQL、Aurora DSQL](#データベース) |
+
+`dev`、`github`、`assets`、`app` は設定済みの名前に読み替えてください。`kurama status` で一覧を確認できます。ローカルファイルの集計には、手元のファイルのパスを指定します。
+
+<details>
+<summary>TUI と OpenAPI エクスプローラーの操作を GIF で見る</summary>
+
 <p align="center">
-  <img src="docs/assets/kurama-cli.gif" alt="ターミナルでの操作: kurama status が AWS プロファイル、認証ソース、API、S3 接続を一覧表示し、kurama api が API を呼んで --jq で結果を絞り込み、kurama data が CSV に SQL を実行し、kurama db がテーブルをプレビューする" width="100%">
+  <img src="docs/assets/kurama-tui.gif" alt="kurama のホーム画面で AWS、Auth、API、DB、Data の各タブを移動し、Ctrl-K で app データベースをデータベースエクスプローラーで開いてテーブルをプレビューし、GROUP BY クエリを実行する" width="100%">
 </p>
 
-## コーディングエージェントのために
-<!-- en: 37d1ec3dccae -->
+<p align="center">
+  <img src="docs/assets/kurama-explorer.gif" alt="OpenAPI エクスプローラーが Swagger Petstore のオペレーションをリクエストとレスポンスの形とともに一覧表示して絞り込み、続いて JSONPlaceholder に id 1 で users/get を送り、結果を jq で絞り込む" width="100%">
+</p>
 
-エージェントが仕事をするのに、AWS のキーや API トークンを読む必要はないはずです。CLI の使い方を当て推量で探る必要もないはずです。kurama はこの 2 点を軸に作られています。
+</details>
+
+## コーディングエージェントのために
+<!-- en: 3560636be330 -->
+
+**「いま使っている GitHub アカウントは？」** とエージェントに聞いてみましょう。`github` API を設定しておくと、送信前にリクエストの内容を確認し、ユーザー名だけを取り出せます。
+
+```sh
+kurama api github /user --dry-run --json
+kurama api github /user --jq .login
+```
+
+- **`kurama api` は Kurama が認証を担当します。** プロンプトにトークンを貼らずに API を呼び出せます。ただし、応答自体に機密情報が含まれることがあります。`--jq` で必要な項目を選び、共有前に結果を確認してください。
+- **`kurama exec` は起動したコマンドに認証情報を渡します。** コマンドとその子プロセスは環境変数から認証情報を読めます。信頼できるコマンドと必要最小限のロールを選んでください。元のシェルの環境は変わりません。
+
+無人実行する場合は、[エージェント向けのガードレール](#エージェント向けのガードレールagent)、[監査ログ](#監査ログkurama-audit)、[MCP サーバー](#mcp-サーバーkurama-mcp)も参照してください。
+
+<details>
+<summary>コマンドの調べ方、Claude Code のスキル、エラー処理</summary>
 
 | エージェントに必要なこと | kurama が用意するもの |
 | --- | --- |
-| キーを見ずに API を呼ぶ | `kurama api <API> <path or operation>` が 1Password、Secrets Manager、Parameter Store から認証情報を読み、リクエストに付けます。返ってくるのはレスポンスだけです。 |
-| AWS の認証情報でツールを動かす | `kurama exec <profile> -- <command>` は、ロールの認証情報をそのコマンドの環境にだけ渡します。ファイルにも stdout にも出ません。 |
 | 実行前にコマンドを知る | `kurama agent` が、インストール済みのバージョンの契約を表示します。コマンド、JSON のフィールド、終了コード、ソースの追加方法が載っています。`kurama agent --json` は同じ内容を 1 つのカタログとして出力します。 |
 | 呼ぶ前に API を知る | `kurama api <API> --schema` が、すべてのオペレーションを網羅した JSON の契約を 1 つ出力します。`--skill` を付けると Agent Skill（`SKILL.md`）になります。 |
 | 呼び出しが何をするか知る | `--dry-run --json` は、すべての認証情報を伏せたリクエストと、実行した場合に起きる作用を 1 つずつ表示します。作用とは、API リクエスト、1Password の読み取り、STS の呼び出し、ブラウザの起動です。 |
@@ -89,54 +105,16 @@ kurama api github issues/list-for-authenticated-user -P state=open --jq '.[].tit
 kurama data 's3://my-bucket/orders/2026-08.parquet' --aws-profile ops --query 'SELECT count(*) FROM data' --json
 ```
 
-人は同じソースを TUI で使えます。ホーム画面のタブ、どのソースにも飛べる `Ctrl-K`、API・データベース・バケットごとのエクスプローラーがあります。
-
-<p align="center">
-  <img src="docs/assets/kurama-tui.gif" alt="kurama のホーム画面で AWS、Auth、API、DB、Data の各タブを移動し、Ctrl-K で app データベースをデータベースエクスプローラーで開いてテーブルをプレビューし、GROUP BY クエリを実行する" width="100%">
-</p>
-
-<p align="center">
-  <img src="docs/assets/kurama-explorer.gif" alt="OpenAPI エクスプローラーが Swagger Petstore のオペレーションをリクエストとレスポンスの形とともに一覧表示して絞り込み、続いて JSONPlaceholder に id 1 で users/get を送り、結果を jq で絞り込む" width="100%">
-</p>
-
-## 機能
-<!-- en: c30ef08255e9 -->
-
-<table>
-  <tr>
-    <td width="50%"><strong>探して、選んで、切り替える</strong><br>TUI でプロファイルを見つけ、セッションの状態を確かめ、Enter で使い始めます。</td>
-    <td width="50%"><strong>MFA の繰り返しを減らす</strong><br>1Password からコードを取得し、macOS キーチェーンを通じて MFA セッションを使い回します。</td>
-  </tr>
-  <tr>
-    <td><strong>すぐ作業に入れるシェル</strong><br>一時的な認証情報を zsh にエクスポートします。プロファイルの補完も組み込み済みです。</td>
-    <td><strong>1 コマンドに 1 つの環境</strong><br><code>exec</code> を使えば、1 つのコマンドにだけ認証情報を渡し、今のシェルはそのままにできます。</td>
-  </tr>
-  <tr>
-    <td><strong>読み取り専用セッションとコンソール</strong><br>AWS の <code>ReadOnlyAccess</code> ポリシーを付けたり、フェデレーションでコンソールのセッションを開いたりできます。</td>
-    <td><strong>スクリプトやエージェントからも使いやすい</strong><br>構造化された JSON、予測できる終了コード、データ専用の stdout、そしてインストール済みのバージョンの契約を示す <code>kurama agent</code> を備えています。</td>
-  </tr>
-  <tr>
-    <td><strong>OAuth ソース</strong><br>PKCE 付きの認可コード、デバイスコード、クライアントクレデンシャルに対応します。トークンは自動で更新され、キーチェーンに保存されます。</td>
-    <td><strong>トークンを知っている API クライアント</strong><br><code>kurama api</code> はベアラートークンを送り、401 のあとに一度だけ再試行し、<code>--jq</code> で JSON を絞り込みます。</td>
-  </tr>
-  <tr>
-    <td><strong>OpenAPI エクスプローラー</strong><br><code>openapi</code> に定義を指定すれば、オペレーションを眺め、フォームに入力してリクエストを送り、結果を jq で絞り込み、同じ呼び出しを再現するコマンドをコピーできます。</td>
-    <td><strong>オペレーションを名前で呼ぶ</strong><br><code>--ops</code> でオペレーションを一覧し、<code>--describe</code> でパラメーター、ボディのひな形、レスポンスの形を確認できます。<code>kurama api &lt;API&gt; &lt;OP&gt; -P name=value</code> は、各パラメーターをあるべき場所に入れて送ります。</td>
-  </tr>
-  <tr>
-    <td><strong>API が求める形で API キーを送る</strong><br>キーは呼び出しのたびに 1Password か AWS から読み、保存はしません。送り方は、ベアラートークン、名前付きヘッダー、HTTP Basic、クエリパラメーターから選べます。</td>
-    <td><strong>よく使う API のプリセット</strong><br><code>kurama preset setup</code> が GitHub、Google、Linear、OpenAI、Slack、Jira、Zendesk、Backlog などの設定セクションを書き込みます。セクションは省略せずに書き出すので、各認証情報がどこに入るかはファイルを見ればわかります。</td>
-  </tr>
-  <tr>
-    <td><strong>ローカルと S3 のファイル</strong><br><code>kurama data</code> は、組み込みの DuckDB で CSV、JSONL、Parquet に読み取り専用の SQL を実行します。行数とバイト数には上限があります。</td>
-    <td><strong>データベースは既定で読み取り専用</strong><br><code>kurama db</code> は SQLite、PostgreSQL、MySQL、Aurora DSQL を、SSM の踏み台経由や IAM 認証で読み取ります。書き込むには、明示的な許可が 2 つ必要です。</td>
-  </tr>
-</table>
+</details>
 
 ## クイックスタート
-<!-- en: ab843365046e -->
+<!-- en: 232d43dc5d72 -->
 
-kurama をインストールしてシェル連携を有効にし、既存の AWS ロールのプロファイルを 1 つ選びます。以下の例では `dev` という名前のプロファイルを使います。API から始めたい場合は [`kurama preset`](#設定) を参照してください。
+インストールしたら、やりたいことに合わせて始めましょう。
+
+- **API** — 1Password の参照先を指定して [GitHub プリセットを設定](#最初の切り替え)します。設定時にテストの読み取りが 1 回あります。次のリクエストは `--dry-run --json` で事前に確認できます。
+- **AWS** — シェルごと切り替える場合は [zsh 連携](#インストール)を有効にします。1 コマンドだけなら `kurama exec dev -- <command>` を使います。以下の例では既存のロール名を `dev` としています。
+- **ローカルデータ** — [手元のファイルに SQL を実行](#ファイルの分析)できます。クラウドの設定は不要です。
 
 ### 動作環境
 <!-- en: 4030bd13853c -->
@@ -231,7 +209,7 @@ cd kurama && git pull && cargo xtask install-signed   # a build from source
 この最初の許可はターミナルから行ってください。macOS はキーチェーンへのアクセスをバイナリの署名ごとに許可しますが、ターミナルがないと承認するプロンプトが出ません。その場合は読み取りが `macOS denied this build access to the keychain entry` で失敗し、`kurama status` はセッションを `unreadable` と表示し、`env` / `exec` はキャッシュを使わずに新しい MFA セッションを取得します。ターミナルで一度承認すれば解決します。
 
 ### アンインストール
-<!-- en: f34b5fd64ee6 -->
+<!-- en: 1d057902f4f4 -->
 
 ```bash
 kurama logout --all      # optional: remove cached MFA sessions and OAuth tokens from the keychain
@@ -241,6 +219,7 @@ brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 そのあと `~/.zshrc` から `eval "$(kurama init zsh)"` の行を削除します。設定は `~/.config/kurama/` に残ります。
 
 </details>
+
 ## 使い方
 <!-- en: ac34a192b19a -->
 
@@ -1019,22 +998,26 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
 - このキーがなければ、STS はこれまでどおり呼び出されます。kurama が `HTTPS_PROXY` や `ALL_PROXY` から値を補うことはありません。
 
 ## Kurama の目指すもの
-<!-- en: 32bb81a25f7e -->
+<!-- en: ed9fe92e6325 -->
 
 <p align="center">
   <img src="docs/assets/kurama-logo.png" alt="Kurama のロゴ。白い狐、山、赤い太陽、鳥居" width="220">
 </p>
 
-プロジェクト名は、京都の北にある山 **鞍馬（Kurama）** に由来します。世界中の開発者に向けたツールに、日本らしさを持ち込んでいます。ロゴは狐、山、赤い太陽、鳥居を組み合わせたもので、ターミナルとこのページは鞍馬山の夜の青で彩っています。プロジェクト名は **Kurama**、コマンドは `kurama` です。
+プロジェクト名の **Kurama（鞍馬）** は京都の北にある鞍馬山に由来します。コマンド名は小文字の `kurama` です。
 
-目指すのは、開発やクラウドの作業のための、ターミナル上の拠点です。最初の連携先は AWS です。
-
-| 現在できること | 今後の方向性 |
-| --- | --- |
-| AWS のロール切り替え、MFA セッション、コンソールへのアクセス、OAuth 2.0 / OIDC と API キーのソース、ベアラートークン・ヘッダー・HTTP Basic・クエリパラメーター・SigV4 署名を使う `kurama api`、OpenAPI エクスプローラー、プリセット、`kurama data`、エクスプローラー付きの `kurama db`、macOS と zsh 向けの CLI/TUI | 対応するプロバイダーと API 定義の拡充、データ用の TUI |
+目指しているのは、開発者が対象のアカウントと操作を確認し、調査に必要な情報だけをエージェントに渡せる環境です。現在の機能は[使い方](#使い方)に、今後試したいことは[ビジョン](VISION.md)、[設計原則](PRINCIPLES.md)、[ロードマップ](ROADMAP.md)にまとめています。
 
 ## 開発
-<!-- en: 5d51d03ea4aa -->
+<!-- en: d61dfcd280f7 -->
+
+<p align="center">
+  <a href="https://github.com/ynishimura/kurama/actions/workflows/pr.yml"><img src="https://img.shields.io/github/actions/workflow/status/ynishimura/kurama/pr.yml?branch=main&amp;label=PR%20checks&amp;style=flat-square&amp;logo=githubactions&amp;logoColor=38a1db&amp;labelColor=222d3d&amp;color=384557" alt="main の PR チェック"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/ynishimura/kurama"><img src="https://img.shields.io/ossf-scorecard/github.com/ynishimura/kurama?label=OpenSSF%20Scorecard&amp;style=flat-square&amp;labelColor=222d3d&amp;color=384557" alt="OpenSSF Scorecard"></a>
+  <a href="https://www.bestpractices.dev/projects/15111"><img src="https://img.shields.io/cii/level/15111?style=flat-square&amp;label=OpenSSF%20Best%20Practices&amp;labelColor=222d3d&amp;color=384557" alt="OpenSSF Best Practices: passing"></a>
+  <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.95.0%2B-384557?style=flat-square&amp;logo=rust&amp;logoColor=38a1db&amp;labelColor=222d3d" alt="Rust 1.95.0 以降"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-384557?style=flat-square&amp;labelColor=222d3d" alt="ライセンス: MIT"></a>
+</p>
 
 コントリビューションを歓迎します。クローンからプルリクエストまでの流れは [CONTRIBUTING.md](CONTRIBUTING.md) に、脆弱性を非公開で報告する方法は [SECURITY.md](SECURITY.md) にあります。ユーザーから見える変更は [CHANGELOG.md](CHANGELOG.md) にまとめています。ビルドに何が含まれ、どのライセンスのもとにあるかは [docs/development/licenses.md](docs/development/licenses.md) に、リリースのビルド・署名・公開の手順は [docs/development/releasing.md](docs/development/releasing.md) にあります。
 
