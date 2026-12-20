@@ -4,7 +4,9 @@
 
 use sha2::{Digest, Sha256};
 
-use crate::domain::types::{Credentials, Profile, RequestAuth, SourceCredential, check_env_var};
+use crate::domain::types::{
+    Credentials, Profile, RequestAuth, SourceCredential, Timestamp, check_env_var,
+};
 
 /// Environment variables that hold AWS credentials or select an AWS profile.
 ///
@@ -124,7 +126,7 @@ pub fn generate_credential_json(credentials: &Credentials) -> String {
     if let Some(expiration) = credentials.expiration() {
         map.insert(
             "Expiration".to_string(),
-            serde_json::Value::from(expiration.format("%Y-%m-%dT%H:%M:%SZ").to_string()),
+            serde_json::Value::from(expiration.utc_seconds()),
         );
     }
     serde_json::Value::Object(map).to_string()
@@ -222,7 +224,7 @@ pub fn generate_token_json(credential: &SourceCredential) -> String {
     let (token_type, expires_at, scope) = match credential {
         SourceCredential::OAuth(token) => (
             Some(token.token_type.clone()),
-            token.expires_at.map(format_expiry),
+            token.expires_at.map(Timestamp::utc_seconds),
             token.scope.clone(),
         ),
         SourceCredential::Issued(_) => (None, None, None),
@@ -251,10 +253,6 @@ pub fn generate_fingerprint_json(credential: &SourceCredential) -> String {
     serde_json::json!({ "fingerprint": token_fingerprint(credential) }).to_string()
 }
 
-fn format_expiry(at: chrono::DateTime<chrono::Utc>) -> String {
-    at.format("%Y-%m-%dT%H:%M:%SZ").to_string()
-}
-
 /// Generate export script for a single variable
 pub fn export_var(name: &str, value: &str) -> String {
     format!("export {}='{}'", name, escape_shell_value(value))
@@ -270,7 +268,6 @@ fn escape_shell_value(value: &str) -> String {
 mod tests {
     use super::*;
     use crate::domain::types::OAuthToken;
-    use chrono::{DateTime, Utc};
 
     fn create_test_credentials() -> Credentials {
         Credentials::new(
@@ -496,11 +493,7 @@ mod tests {
     #[test]
     fn token_json_carries_expiration_and_scope() {
         let mut token = OAuthToken::bearer("at");
-        token.expires_at = Some(
-            DateTime::parse_from_rfc3339("2026-09-17T03:00:00Z")
-                .unwrap()
-                .with_timezone(&Utc),
-        );
+        token.expires_at = Some(Timestamp::parse_rfc3339("2026-09-17T03:00:00Z").unwrap());
         token.scope = Some("repo".into());
         let json: serde_json::Value =
             serde_json::from_str(&generate_token_json(&SourceCredential::OAuth(token))).unwrap();
@@ -579,9 +572,7 @@ mod tests {
 
     #[test]
     fn test_generate_credential_json_with_session_token() {
-        let expiration = DateTime::parse_from_rfc3339("2025-12-31T23:59:59Z")
-            .unwrap()
-            .with_timezone(&Utc);
+        let expiration = Timestamp::parse_rfc3339("2025-12-31T23:59:59Z").unwrap();
         let creds = Credentials::new(
             "AKIAIOSFODNN7EXAMPLE".to_string(),
             "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".to_string(),

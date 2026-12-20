@@ -12,6 +12,8 @@ pub mod secret_store;
 pub mod ssm_tunnel;
 pub mod step_functions;
 pub mod sts;
+#[cfg(test)]
+pub(crate) mod test_client;
 
 use std::time::Duration;
 

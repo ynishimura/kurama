@@ -12,7 +12,6 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-chrono = "0.4"
 kurama = { path = ".." }
 
 [[bin]]

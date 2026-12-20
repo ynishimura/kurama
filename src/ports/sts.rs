@@ -2,8 +2,8 @@
 //!
 //! Defines the interface for AWS STS operations.
 
+use crate::domain::types::Timestamp;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 
 /// Error type for STS operations
 #[derive(Debug, Clone, thiserror::Error)]
@@ -129,7 +129,7 @@ pub struct StsCredentials {
     pub access_key_id: String,
     pub secret_access_key: String,
     pub session_token: String,
-    pub expiration: Option<DateTime<Utc>>,
+    pub expiration: Option<Timestamp>,
 }
 
 impl std::fmt::Debug for StsCredentials {

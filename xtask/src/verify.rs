@@ -194,7 +194,7 @@ pub(crate) fn write_report_in(
     };
     let json = serde_json::json!({
         "schema_version": 2,
-        "generated_at": chrono::Utc::now().to_rfc3339(),
+        "generated_at": crate::clock::now().to_rfc3339(),
         "git": { "head": head, "dirty": dirty },
         "target": target,
         "passed": all_passed,

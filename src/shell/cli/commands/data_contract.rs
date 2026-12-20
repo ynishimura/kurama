@@ -76,6 +76,6 @@ pub fn print_status(config: &Config, name: Option<&str>, json: bool) -> anyhow::
         )
         .into());
     }
-    super::status::print_rows(&rows, chrono::Utc::now(), json);
+    super::status::print_rows(&rows, crate::adapters::clock::now(), json);
     Ok(())
 }

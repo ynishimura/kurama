@@ -84,7 +84,7 @@ pub enum CliCommand {
     S3(Box<super::commands::s3_command::S3Command>),
     /// `kurama audit`: the calls the audit log recorded.
     Audit {
-        since: Option<chrono::Duration>,
+        since: Option<crate::domain::types::TimeDelta>,
         json: bool,
         /// `--watch`: the activity monitor instead of the listing.
         watch: bool,

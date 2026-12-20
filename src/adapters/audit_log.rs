@@ -79,7 +79,7 @@ mod tests {
 
     fn entry(target: &str) -> AuditEntry {
         AuditEntry {
-            time: chrono::DateTime::from_timestamp(1_790_000_000, 0).unwrap(),
+            time: crate::domain::types::Timestamp::from_timestamp(1_790_000_000, 0).unwrap(),
             command: "api".into(),
             target: target.into(),
             agent: true,
@@ -95,6 +95,14 @@ mod tests {
             decision: None,
             caller_uid: None,
         }
+    }
+
+    #[test]
+    fn old_audit_lines_preserve_fractional_utc_time() {
+        let line = r#"{"time":"2026-09-27T10:01:00.123400Z","command":"api","target":"pets","agent":true,"exit_code":0,"duration_ms":3}"#;
+        let entry: AuditEntry = serde_json::from_str(line).unwrap();
+        assert_eq!(serde_json::to_string(&entry).unwrap(), line);
+        assert_eq!(entry.time.utc_seconds(), "2026-09-27T10:01:00Z");
     }
 
     #[test]

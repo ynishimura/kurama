@@ -150,8 +150,8 @@ pub mod fixtures {
     /// The source's stored token has less than 15 minutes left.
     pub fn token_soon() -> ExplorerModel {
         let mut model = loaded();
-        model.now = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-        model.token_expires_at = Some(model.now + chrono::Duration::minutes(10));
+        model.now = crate::domain::types::Timestamp::from_timestamp(1_800_000_000, 0).unwrap();
+        model.token_expires_at = Some(model.now + crate::domain::types::TimeDelta::minutes(10));
         model
     }
 

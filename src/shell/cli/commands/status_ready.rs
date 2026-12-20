@@ -6,7 +6,6 @@
 //! its reference, which is never printed.
 
 use anyhow::Result;
-use chrono::Utc;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -57,7 +56,7 @@ pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadines
     profiles.sort_by(|a, b| a.name().cmp(b.name()));
     let sources = config.auth_sources();
     let apis = config.api_profiles();
-    let now = Utc::now();
+    let now = crate::adapters::clock::now();
     let one_password = OnePassword {
         mfa_enabled: config.onepassword.enabled,
         headless: std::env::var(SERVICE_ACCOUNT_VAR).is_ok_and(|v| !v.is_empty())

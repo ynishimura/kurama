@@ -43,7 +43,7 @@ pub fn check_contract(model: &ActivityModel, buffer: &Buffer) -> Vec<String> {
     let list_shown =
         model.focus == Focus::List || Breakpoint::of(buffer.area.width) != Breakpoint::Compact;
     if list_shown && let Some(entry) = model.selected_entry() {
-        let time = entry.time.format("%H:%M:%S").to_string();
+        let time = entry.time.clock_time();
         violations.extend(selection_violations(buffer, &lines, &time));
     }
     violations
@@ -52,8 +52,8 @@ pub fn check_contract(model: &ActivityModel, buffer: &Buffer) -> Vec<String> {
 pub mod fixtures {
     use super::*;
 
-    fn at(second: i64) -> chrono::DateTime<chrono::Utc> {
-        chrono::DateTime::from_timestamp(1_800_000_000 + second, 0).unwrap()
+    fn at(second: i64) -> crate::domain::types::Timestamp {
+        crate::domain::types::Timestamp::from_timestamp(1_800_000_000 + second, 0).unwrap()
     }
 
     fn api(second: i64, method: &str, path: &str, status: Option<u16>) -> AuditEntry {

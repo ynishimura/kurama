@@ -78,7 +78,8 @@ impl TeaRuntime {
 
     /// Start the TEA application by executing its initial profile-load effect.
     pub async fn start(&mut self) -> Result<(), CoreError> {
-        self.dispatch(TuiMessage::Tick(chrono::Utc::now())).await?;
+        self.dispatch(TuiMessage::Tick(crate::adapters::clock::now()))
+            .await?;
         self.execute_effect(TuiEffect::LoadProfiles).await
     }
 
@@ -125,7 +126,8 @@ impl TeaRuntime {
                     .collect();
                 let msg = TuiMessage::ProfilesLoaded(ProfilesLoadedResult { profiles: result });
                 Box::pin(self.dispatch(msg)).await?;
-                let sources = load_sources(&self.config, &sessions, chrono::Utc::now()).await;
+                let sources =
+                    load_sources(&self.config, &sessions, crate::adapters::clock::now()).await;
                 Box::pin(self.dispatch(TuiMessage::SourcesLoaded(sources))).await
             }
 
@@ -196,7 +198,7 @@ impl TeaRuntime {
             .map_err(|e| format!("Failed to load profiles: {}", e))?;
         profiles.sort_by(|a, b| a.name().cmp(b.name()));
 
-        let now = chrono::Utc::now();
+        let now = crate::adapters::clock::now();
         let statuses = gather_profile_statuses(&profiles, &self.config, now).await;
         Ok(statuses
             .iter()
@@ -302,7 +304,7 @@ impl TuiApplication for TeaRuntime {
         let message = match event {
             Event::Key(key) => TuiMessage::Key(key),
             Event::Resize => TuiMessage::Resize,
-            Event::Tick => TuiMessage::Tick(chrono::Utc::now()),
+            Event::Tick => TuiMessage::Tick(crate::adapters::clock::now()),
         };
         let effects = self.update(message);
         // Show the new state before its effects run, so the Processing modal
@@ -434,7 +436,7 @@ fn palette_items(config: &Config) -> Vec<PaletteItem> {
 async fn load_sources(
     config: &Config,
     sessions: &std::collections::HashMap<String, String>,
-    now: chrono::DateTime<chrono::Utc>,
+    now: crate::domain::types::Timestamp,
 ) -> Sources {
     let clients = config.auth_sources();
     let apis = config.api_profiles();

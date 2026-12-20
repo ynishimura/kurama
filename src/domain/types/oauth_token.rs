@@ -2,7 +2,7 @@
 //! token store, with the configuration it was issued under. Secrets are
 //! zeroized on drop and redacted in `Debug`.
 
-use chrono::{DateTime, Utc};
+use crate::domain::types::Timestamp;
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
@@ -36,7 +36,7 @@ pub struct OAuthToken {
     /// the API rejects it.
     #[serde(default)]
     #[zeroize(skip)]
-    pub expires_at: Option<DateTime<Utc>>,
+    pub expires_at: Option<Timestamp>,
     #[serde(default)]
     #[zeroize(skip)]
     pub scope: Option<String>,
@@ -100,6 +100,17 @@ impl std::fmt::Debug for OAuthToken {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oauth_token_reads_the_previous_releases_fractional_expiration() {
+        let old = r#"{"access_token":"example","token_type":"Bearer","refresh_token":null,"expires_at":"2030-01-01T12:00:00.123400Z","scope":null,"binding":null}"#;
+        let token: OAuthToken = serde_json::from_str(old).unwrap();
+        assert_eq!(
+            token.expires_at,
+            Timestamp::from_timestamp(1_893_499_200, 123_400_000)
+        );
+        assert_eq!(serde_json::to_string(&token).unwrap(), old);
+    }
 
     #[test]
     fn debug_redacts_both_tokens() {

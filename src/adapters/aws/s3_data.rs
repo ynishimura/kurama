@@ -454,7 +454,7 @@ fn s3_error<E: ProvideErrorMetadata>(error: SdkError<E>, region: &str) -> DataEr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aws_smithy_http_client::test_util::infallible_client_fn;
+    use crate::adapters::aws::test_client::mock_http_client;
     use aws_smithy_runtime_api::client::{
         http::{
             HttpClient, HttpConnector, HttpConnectorFuture, SharedHttpConnector, http_client_fn,
@@ -481,7 +481,7 @@ mod tests {
 
     #[tokio::test]
     async fn data_s3_globs_match_local_separator_rules() {
-        let mut clients = test_clients(infallible_client_fn(|request| {
+        let mut clients = test_clients(mock_http_client(|request| {
             assert_eq!(request.uri().path(), "/");
             http::Response::builder().status(200).body(
                 "<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>month/direct.parquet</Key><Size>1</Size></Contents><Contents><Key>month/nested/part.parquet</Key><Size>1</Size></Contents><Contents><Key>month/.hidden.parquet</Key><Size>1</Size></Contents><Contents><Key>month/UPPER.PARQUET</Key><Size>1</Size></Contents></ListBucketResult>"
@@ -523,7 +523,7 @@ mod tests {
 
     #[tokio::test]
     async fn data_s3_bodyless_head_rejection_keeps_http_status() {
-        let mut clients = test_clients(infallible_client_fn(|_| {
+        let mut clients = test_clients(mock_http_client(|_| {
             http::Response::builder().status(403).body("").unwrap()
         }));
         let error = head(&mut clients, "orders", "s3://bucket/denied.csv")
@@ -539,7 +539,7 @@ mod tests {
     async fn data_s3_a_redirect_that_names_no_region_names_the_signed_one() {
         for correctable in [true, false] {
             let mut clients = BucketClients::for_tests(
-                infallible_client_fn(|_| http::Response::builder().status(301).body("").unwrap()),
+                mock_http_client(|_| http::Response::builder().status(301).body("").unwrap()),
                 "ap-northeast-1",
                 correctable,
             );
@@ -556,7 +556,7 @@ mod tests {
 
     #[tokio::test]
     async fn data_s3_final_heads_reject_changed_metadata() {
-        let mut clients = test_clients(infallible_client_fn(|_| {
+        let mut clients = test_clients(mock_http_client(|_| {
             http::Response::builder()
                 .status(200)
                 .header("content-length", "2")

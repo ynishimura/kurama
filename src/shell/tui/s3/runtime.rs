@@ -378,7 +378,7 @@ async fn content_search(
     }
     let listed = scan.finish();
     let mut run = ContentSearch::default();
-    let now = || chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    let now = || crate::adapters::clock::now().utc_seconds();
     for object in &listed.objects {
         let before = run.matches.len();
         until_stopped(
@@ -441,7 +441,7 @@ mod tests {
             "ASIA".into(),
             "SECRET".into(),
             None,
-            Some(chrono::Utc::now() + chrono::Duration::seconds(seconds)),
+            Some(crate::adapters::clock::now() + crate::domain::types::TimeDelta::seconds(seconds)),
         )
     }
 

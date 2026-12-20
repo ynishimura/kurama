@@ -45,7 +45,7 @@ pub fn release(args: &[String]) -> Result<(), String> {
     let manifest = read(&manifest_path)?;
     let bumped = set_package_version(&manifest, &version)?;
     let changelog_path = root().join("CHANGELOG.md");
-    let date = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let date = crate::clock::local_date();
     let changelog = cut_changelog(&read(&changelog_path)?, &version, &date)?;
     crate::verify_real::verify_real(&["--check".to_string()])
         .map_err(|error| format!("real-environment evidence: {error}"))?;

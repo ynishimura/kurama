@@ -53,7 +53,7 @@ pub fn begin(call: Call<'_>, config: &Config, agent_run: bool) {
         Err(error) => return warn(&error),
     };
     let entry = AuditEntry {
-        time: chrono::Utc::now(),
+        time: crate::adapters::clock::now(),
         command: call.command.to_owned(),
         target: call.target.to_owned(),
         agent: agent_run,

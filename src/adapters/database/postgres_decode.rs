@@ -6,15 +6,12 @@
 //! crate can represent, stays `NaN`.
 use super::decode::{DecodeError, Decoded};
 use crate::domain::types::database::DbEncoding;
+use crate::domain::types::{TimeDelta, Timestamp};
 use base64::Engine as _;
-use chrono::{Duration, NaiveDate, NaiveDateTime};
 
-/// PostgreSQL counts days and microseconds from this instant, not from 1970.
-fn epoch() -> NaiveDateTime {
-    NaiveDate::from_ymd_opt(2000, 1, 1)
-        .expect("2000-01-01 is a date")
-        .and_hms_opt(0, 0, 0)
-        .expect("midnight is a time")
+/// PostgreSQL counts days and microseconds from 2000-01-01 at midnight.
+fn epoch() -> Timestamp {
+    Timestamp::from_timestamp(946_684_800, 0).unwrap()
 }
 
 pub fn decode(type_name: &str, bytes: &[u8]) -> Result<Decoded, DecodeError> {
@@ -84,14 +81,11 @@ fn date(days: i32) -> Result<String, DecodeError> {
     match days {
         i32::MAX => Ok("infinity".into()),
         i32::MIN => Ok("-infinity".into()),
-        // PostgreSQL dates reach year 5874897 and chrono stops at 262143, so
-        // the addition is checked here exactly as it is in `timestamp`: `+`
-        // panics, and a panic is not one `error[CODE]:` line.
-        days => epoch()
-            .date()
-            .checked_add_signed(Duration::days(days as i64))
+        // Retain the same supported range for finite dates and timestamps.
+        days => (epoch() + TimeDelta::days(i64::from(days)))
+            .in_range()
             .ok_or(DecodeError::Unreadable)
-            .map(|date| date.format("%Y-%m-%d").to_string()),
+            .map(Timestamp::date),
     }
 }
 
@@ -117,12 +111,13 @@ fn timestamp(micros: i64, zone: &str) -> Result<String, DecodeError> {
         i64::MIN => return Ok("-infinity".into()),
         _ => {}
     }
-    let moment = epoch()
-        .checked_add_signed(Duration::microseconds(micros))
+    let moment = (epoch() + TimeDelta::microseconds(micros))
+        .in_range()
         .ok_or(DecodeError::Unreadable)?;
     Ok(format!(
-        "{}{}{zone}",
-        moment.format("%Y-%m-%d %H:%M:%S"),
+        "{} {}{}{zone}",
+        moment.date(),
+        moment.clock_time(),
         fraction(micros.rem_euclid(1_000_000))
     ))
 }

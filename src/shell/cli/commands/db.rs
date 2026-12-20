@@ -151,7 +151,7 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
     };
 
     output.elapsed_ms = Some(start.elapsed().as_millis() as u64);
-    output.meta.observed_at = Some(chrono::Utc::now().to_rfc3339());
+    output.meta.observed_at = Some(crate::adapters::clock::now().to_rfc3339());
     let incomplete = record_run(&mut output, run, &cursor_target, operation);
     publish(&output, &command, incomplete)
 }

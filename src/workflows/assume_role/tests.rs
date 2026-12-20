@@ -1,8 +1,8 @@
 use super::*;
 use crate::domain::functions::{SessionNameConfig, error_mapping::StsErrorKind};
 use crate::domain::types::CachedSession;
+use crate::domain::types::Timestamp;
 use crate::domain::{Credentials, Profile};
-use chrono::DateTime;
 use rstest::rstest;
 
 fn input(mfa: bool, cache: bool) -> AssumeRoleInput {
@@ -29,7 +29,7 @@ fn session() -> CachedSession {
         access_key_id: "ASIASESSION123".into(),
         secret_access_key: "secret-value".into(),
         session_token: "session-token-value".into(),
-        expiration: DateTime::from_timestamp(1800000000, 0).unwrap(),
+        expiration: Timestamp::from_timestamp(1800000000, 0).unwrap(),
     }
 }
 

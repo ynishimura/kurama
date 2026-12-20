@@ -2,7 +2,6 @@
 //! `unset` script and the credential_process JSON are produced by pure
 //! domain functions, so this test pins the exact text that reaches the shell.
 
-use chrono::{TimeZone, Utc};
 use kurama::domain::functions::export::{
     ACTIVE_AWS_PROFILE_VAR, AWS_ENV_VARS, generate_credential_json, generate_export_script,
     generate_unset_script,
@@ -15,7 +14,7 @@ fn credentials() -> Credentials {
         "ASIAEXAMPLE".to_string(),
         "example-secret".to_string(),
         Some("example-token".to_string()),
-        Some(Utc.with_ymd_and_hms(2030, 1, 1, 12, 0, 0).unwrap()),
+        Some(kurama::domain::types::Timestamp::parse_rfc3339("2030-01-01T12:00:00Z").unwrap()),
     )
 }
 
@@ -76,7 +75,7 @@ fn export_script_switches_the_parent_shell_without_stale_values() {
         "ASIADEV".to_string(),
         "dev-secret".to_string(),
         Some("dev-token".to_string()),
-        Some(Utc.with_ymd_and_hms(2030, 1, 1, 12, 0, 0).unwrap()),
+        Some(kurama::domain::types::Timestamp::parse_rfc3339("2030-01-01T12:00:00Z").unwrap()),
     );
     let first_profile = Profile::new("dev").with_region_raw("ap-northeast-1");
     let second = Credentials::new(

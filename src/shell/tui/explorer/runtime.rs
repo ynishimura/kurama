@@ -102,7 +102,7 @@ impl ExplorerRuntime {
             headers: api.headers.clone(),
         });
         // The first frame already counts from now, not from the first tick.
-        model.now = chrono::Utc::now();
+        model.now = crate::adapters::clock::now();
         Self {
             model,
             api,
@@ -333,7 +333,7 @@ impl TuiApplication for ExplorerRuntime {
         let message = match event {
             Event::Key(key) => ExplorerMessage::Key(key),
             Event::Resize => ExplorerMessage::Resize,
-            Event::Tick => ExplorerMessage::Tick(chrono::Utc::now()),
+            Event::Tick => ExplorerMessage::Tick(crate::adapters::clock::now()),
         };
         self.handle(message, terminal, events).await
     }
@@ -346,7 +346,7 @@ impl TuiApplication for ExplorerRuntime {
 async fn token_expiry(
     runtime: &ApiRuntime,
     api: &ApiProfile,
-) -> Option<chrono::DateTime<chrono::Utc>> {
+) -> Option<crate::domain::types::Timestamp> {
     let Ok(Some(RequestAuth::OAuth(client))) = runtime.auth_source(api) else {
         return None;
     };

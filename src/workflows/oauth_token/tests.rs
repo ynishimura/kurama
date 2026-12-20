@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use chrono::{DateTime, Duration, Utc};
+use crate::domain::types::{TimeDelta, Timestamp};
 
 use crate::workflows::common::LogLevel;
 
@@ -18,8 +18,8 @@ const TOKEN_URL: &str = "https://as.example.com/token";
 const AUTH_URL: &str = "https://as.example.com/authorize";
 const DEVICE_URL: &str = "https://as.example.com/device";
 
-fn now() -> DateTime<Utc> {
-    DateTime::from_timestamp(1_800_000_000, 0).unwrap()
+fn now() -> Timestamp {
+    Timestamp::from_timestamp(1_800_000_000, 0).unwrap()
 }
 
 fn client(grant: GrantType) -> OAuthClientConfig {
@@ -52,14 +52,14 @@ fn input(client: OAuthClientConfig, mode: TokenMode, interactive: bool) -> Token
 
 fn valid_token() -> OAuthToken {
     let mut token = OAuthToken::bearer("stored-access");
-    token.expires_at = Some(now() + Duration::hours(1));
+    token.expires_at = Some(now() + TimeDelta::hours(1));
     token
 }
 
 fn expired_refreshable_token() -> OAuthToken {
     let mut token = OAuthToken::bearer("stored-access");
     token.refresh_token = Some("stored-refresh".into());
-    token.expires_at = Some(now() - Duration::minutes(5));
+    token.expires_at = Some(now() - TimeDelta::minutes(5));
     token
 }
 
@@ -96,7 +96,7 @@ fn responded(status: u16, body: &str) -> TokenEvent {
     responded_at(status, body, now())
 }
 
-fn responded_at(status: u16, body: &str, received_at: DateTime<Utc>) -> TokenEvent {
+fn responded_at(status: u16, body: &str, received_at: Timestamp) -> TokenEvent {
     TokenEvent::Responded {
         status,
         body: body.as_bytes().to_vec(),
@@ -113,7 +113,7 @@ fn responded_after(secs: u64, status: u16, body: &str) -> TokenEvent {
     TokenEvent::Responded {
         status,
         body: body.as_bytes().to_vec(),
-        received_at: now() + Duration::seconds(secs as i64),
+        received_at: now() + TimeDelta::seconds(secs as i64),
         received_instant: *START + std::time::Duration::from_secs(secs),
     }
 }
@@ -440,7 +440,7 @@ fn expires_at_counts_from_the_answer_not_from_the_start() {
         TokenMode::ForceGrant,
         false,
     ));
-    let received_at = now() + Duration::minutes(3);
+    let received_at = now() + TimeDelta::minutes(3);
     let (state, _) = step(
         state,
         responded_at(
@@ -451,7 +451,7 @@ fn expires_at_counts_from_the_answer_not_from_the_start() {
     );
     assert_eq!(
         completed_token(&state).expires_at,
-        Some(received_at + Duration::seconds(600))
+        Some(received_at + TimeDelta::seconds(600))
     );
 }
 

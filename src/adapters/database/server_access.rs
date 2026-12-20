@@ -41,7 +41,7 @@ impl ServerAccess {
         match &self.password {
             ServerPassword::Fixed(password) => Ok(password.expose().to_owned()),
             ServerPassword::Iam(signer) => signer
-                .token(chrono::Utc::now())
+                .token(crate::adapters::clock::now())
                 .map_err(|detail| InvalidDb::IamTokenUnsignable(detail.into()).into()),
         }
     }

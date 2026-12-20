@@ -114,7 +114,7 @@ fn browse_error(error: DataError) -> S3Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aws_smithy_http_client::test_util::infallible_client_fn;
+    use crate::adapters::aws::test_client::mock_http_client;
     use std::sync::{Arc, Mutex};
 
     #[tokio::test]
@@ -122,7 +122,7 @@ mod tests {
         let queries = Arc::new(Mutex::new(vec![]));
         let seen = queries.clone();
         let mut clients = BucketClients::for_tests(
-            infallible_client_fn(move |request| {
+            mock_http_client(move |request| {
                 seen.lock().unwrap().push(request.uri().to_string());
                 http::Response::builder().status(200).body(
                     "<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>next+/=</NextContinuationToken>\
@@ -155,7 +155,7 @@ mod tests {
     #[tokio::test]
     async fn s3_a_truncated_page_without_a_token_is_a_failure_not_the_end() {
         let mut clients = BucketClients::for_tests(
-            infallible_client_fn(|_| {
+            mock_http_client(|_| {
                 http::Response::builder()
                     .status(200)
                     .body("<ListBucketResult><IsTruncated>true</IsTruncated></ListBucketResult>")
@@ -175,7 +175,7 @@ mod tests {
         let queries = Arc::new(Mutex::new(vec![]));
         let seen = queries.clone();
         let mut clients = BucketClients::for_tests(
-            infallible_client_fn(move |request| {
+            mock_http_client(move |request| {
                 let query = request.uri().to_string();
                 seen.lock().unwrap().push(query.clone());
                 let body = if query.contains("continuation-token=p2") {
@@ -203,7 +203,7 @@ mod tests {
     #[tokio::test]
     async fn s3_a_rejected_listing_keeps_the_code_s3_answered() {
         let mut clients = BucketClients::for_tests(
-            infallible_client_fn(|_| {
+            mock_http_client(|_| {
                 http::Response::builder()
                     .status(404)
                     .body("<Error><Code>NoSuchBucket</Code></Error>")

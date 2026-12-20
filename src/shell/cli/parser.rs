@@ -128,7 +128,9 @@ pub fn parse_cli_command(matches: &ArgMatches) -> CliCommand {
             CliCommand::S3(Box::new(super::commands::s3_command::S3Command::parse(s3)))
         }
         Some(("audit", audit)) => CliCommand::Audit {
-            since: audit.get_one::<chrono::Duration>("since").copied(),
+            since: audit
+                .get_one::<crate::domain::types::TimeDelta>("since")
+                .copied(),
             json: audit.get_flag("json"),
             watch: audit.get_flag("watch"),
         },

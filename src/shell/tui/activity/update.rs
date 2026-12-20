@@ -170,7 +170,8 @@ mod tests {
 
     fn entry(second: i64, path: &str) -> AuditEntry {
         AuditEntry {
-            time: chrono::DateTime::from_timestamp(1_800_000_000 + second, 0).unwrap(),
+            time: crate::domain::types::Timestamp::from_timestamp(1_800_000_000 + second, 0)
+                .unwrap(),
             command: "api".into(),
             target: "pets".into(),
             agent: true,

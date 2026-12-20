@@ -80,7 +80,7 @@ impl ExecutorError {
 pub(crate) async fn load_usable_session(
     runtime: &Runtime,
     mfa_serial: &str,
-    now: chrono::DateTime<chrono::Utc>,
+    now: crate::domain::types::Timestamp,
 ) -> Option<crate::domain::types::CachedSession> {
     match runtime.session_cache.load(mfa_serial).await {
         Ok(session) => {
@@ -170,7 +170,7 @@ pub async fn execute_assume_role(
                     // Fetch after all effects, including any rollover wait, have run.
                 }
                 AssumeRoleEffect::LoadSession { mfa_serial } => {
-                    let now = chrono::Utc::now();
+                    let now = crate::adapters::clock::now();
                     let session = load_usable_session(runtime, &mfa_serial, now).await;
                     if let Some(session) = &session {
                         progress!(
@@ -307,7 +307,7 @@ pub(crate) async fn request_session_token(
 /// Sleep until the next 30-second TOTP window, announcing it on stderr.
 pub(crate) async fn wait_for_next_totp_window() {
     let seconds = crate::domain::functions::totp_window::secs_until_next_totp_window(
-        chrono::Utc::now().timestamp() as u64,
+        crate::adapters::clock::now().unix_seconds() as u64,
     );
     progress!("# MFA code already used, waiting {seconds}s for the next one");
     tokio::time::sleep(std::time::Duration::from_secs(seconds)).await;

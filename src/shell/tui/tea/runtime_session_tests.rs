@@ -28,7 +28,7 @@ async fn tea_cache_hit_skips_manual_mfa_screen() {
             access_key_id: "session-key".into(),
             secret_access_key: "secret".into(),
             session_token: "token".into(),
-            expiration: chrono::Utc::now() + chrono::Duration::hours(1),
+            expiration: crate::adapters::clock::now() + crate::domain::types::TimeDelta::hours(1),
         }))
     });
     let mut sts = MockStsOperations::new();

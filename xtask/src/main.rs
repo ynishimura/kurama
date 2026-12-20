@@ -5,6 +5,13 @@
 //! verification report. Everything here must stay describable in one line
 //! each in docs/development/commands.md.
 
+// Keep the repository tools independent of the main binary's AWS and database dependencies.
+#[path = "../../src/adapters/clock.rs"]
+mod clock;
+#[path = "../../src/domain/types/timestamp.rs"]
+pub mod timestamp;
+use timestamp::Timestamp;
+
 mod branch_check;
 mod cases;
 mod check_command;

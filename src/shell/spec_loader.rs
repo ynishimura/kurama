@@ -13,8 +13,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::domain::types::Timestamp;
 use anyhow::Result;
-use chrono::{DateTime, Utc};
 
 use crate::adapters::config::{ApiProfile, SpecSource};
 use crate::adapters::openapi::{self, CachedSpec, FileReadError, SpecCache};
@@ -49,17 +49,17 @@ pub enum SpecOrigin {
     /// The cache is still within the configured revalidation interval.
     Cached {
         url: String,
-        fetched_at: DateTime<Utc>,
+        fetched_at: Timestamp,
     },
     /// The server answered 304: the copy cached at `fetched_at` is current.
     Validated {
         url: String,
-        fetched_at: DateTime<Utc>,
+        fetched_at: Timestamp,
     },
     /// The server could not be asked; the copy cached at `fetched_at` is used.
     Stale {
         url: String,
-        fetched_at: DateTime<Utc>,
+        fetched_at: Timestamp,
         reason: String,
     },
     /// The copy cached at `fetched_at`, past its interval and not
@@ -67,7 +67,7 @@ pub enum SpecOrigin {
     /// and a dry run starts no credential source.
     Unchecked {
         url: String,
-        fetched_at: DateTime<Utc>,
+        fetched_at: Timestamp,
     },
 }
 
@@ -203,7 +203,10 @@ async fn load_url(
     let cache = SpecCache::new(runtime.spec_cache_dir().to_path_buf());
     let cached = if refresh { None } else { cache.load(url) };
     if let Some(cached) = &cached
-        && cached.is_fresh(Utc::now(), runtime.spec_revalidation_interval())
+        && cached.is_fresh(
+            crate::adapters::clock::now(),
+            runtime.spec_revalidation_interval(),
+        )
     {
         tracing::debug!(url, fetched_at = %cached.fetched_at, "API description revalidation skipped");
         return cached_copy(
@@ -320,7 +323,7 @@ async fn load_url(
                     },
                 )?;
                 if let Err(message) = cache
-                    .update_fetched_at_async(&cached, Utc::now(), || {
+                    .update_fetched_at_async(&cached, crate::adapters::clock::now(), || {
                         progress!("# Waiting for another kurama process that is updating the API description cache")
                     })
                     .await
@@ -337,7 +340,7 @@ async fn load_url(
             url: url.to_string(),
             etag: response.header("etag").map(str::to_string),
             last_modified: response.header("last-modified").map(str::to_string),
-            fetched_at: Utc::now(),
+            fetched_at: crate::adapters::clock::now(),
             body: response.body,
         };
         let spec = parse_spec(api, url, &entry.body)?;
@@ -630,7 +633,7 @@ auth = "pets"
             url: URL.into(),
             etag: Some("v1".into()),
             last_modified: None,
-            fetched_at: Utc::now(),
+            fetched_at: crate::adapters::clock::now(),
             body: PETSTORE.as_bytes().to_vec(),
         };
         SpecCache::new(runtime.spec_cache_dir().to_path_buf())
@@ -755,7 +758,7 @@ auth = "pets"
             url: URL.into(),
             etag: Some("v1".into()),
             last_modified: None,
-            fetched_at: Utc::now() - chrono::Duration::days(1),
+            fetched_at: crate::adapters::clock::now() - crate::domain::types::TimeDelta::days(1),
             body: PETSTORE.as_bytes().to_vec(),
         };
         cache.store(&old).unwrap();
@@ -763,7 +766,7 @@ auth = "pets"
             url: URL.into(),
             etag: Some("v2".into()),
             last_modified: None,
-            fetched_at: Utc::now(),
+            fetched_at: crate::adapters::clock::now(),
             body: PETSTORE.replace("Petstore", "Newer Petstore").into_bytes(),
         };
         let replacement = newer.clone();
@@ -831,7 +834,7 @@ auth = "pets"
             url: URL.into(),
             etag: None,
             last_modified: None,
-            fetched_at: Utc::now() - chrono::Duration::days(1),
+            fetched_at: crate::adapters::clock::now() - crate::domain::types::TimeDelta::days(1),
             body: PETSTORE.as_bytes().to_vec(),
         };
         SpecCache::new(runtime.spec_cache_dir().to_path_buf())

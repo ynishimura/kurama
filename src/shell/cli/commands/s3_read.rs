@@ -387,7 +387,7 @@ fn name(reason: impl serde::Serialize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aws_smithy_http_client::test_util::infallible_client_fn;
+    use crate::adapters::aws::test_client::mock_http_client;
     use std::sync::{Arc, Mutex};
 
     fn object(key: &str, size: u64) -> S3Object {
@@ -404,7 +404,7 @@ mod tests {
     /// for; a key named `changed` answers 412.
     fn clients(body: &'static [u8], asked: Arc<Mutex<Vec<String>>>) -> BucketClients {
         BucketClients::for_tests(
-            infallible_client_fn(move |request| {
+            mock_http_client(move |request| {
                 let path = request.uri().to_string();
                 asked.lock().unwrap().push(path.clone());
                 if path.contains("changed") {
@@ -505,7 +505,7 @@ mod tests {
     #[tokio::test]
     async fn s3_content_search_fails_instead_of_reporting_no_match() {
         let mut clients = BucketClients::for_tests(
-            infallible_client_fn(|_| {
+            mock_http_client(|_| {
                 http::Response::builder()
                     .status(403)
                     .body("<Error><Code>AccessDenied</Code></Error>")

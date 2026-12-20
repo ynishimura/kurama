@@ -93,7 +93,7 @@ fn read_error(error: DataError) -> S3Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aws_smithy_http_client::test_util::infallible_client_fn;
+    use crate::adapters::aws::test_client::mock_http_client;
     use std::sync::{Arc, Mutex};
 
     type Seen = Arc<Mutex<Vec<(String, Option<String>, Option<String>)>>>;
@@ -102,7 +102,7 @@ mod tests {
     /// If-Match, and answers with `status` and `body`.
     fn clients(status: u16, body: &'static str, seen: Seen) -> BucketClients {
         BucketClients::for_tests(
-            infallible_client_fn(move |request| {
+            mock_http_client(move |request| {
                 let header = |name: &str| {
                     request
                         .headers()

@@ -763,7 +763,7 @@ mod tests {
 
         let unchecked = SpecOrigin::Unchecked {
             url: url.clone(),
-            fetched_at: chrono::Utc::now(),
+            fetched_at: crate::adapters::clock::now(),
         };
         let document = plan(
             &request,

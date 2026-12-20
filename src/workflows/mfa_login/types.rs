@@ -1,6 +1,6 @@
 //! Pure data for the MFA login workflow.
 
-use chrono::{DateTime, Utc};
+use crate::domain::types::Timestamp;
 
 use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::types::CachedSession;
@@ -17,7 +17,7 @@ pub struct LoginInput {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoginOutput {
-    pub expiration: DateTime<Utc>,
+    pub expiration: Timestamp,
     /// A usable cached session was kept; nothing was requested.
     pub reused: bool,
 }

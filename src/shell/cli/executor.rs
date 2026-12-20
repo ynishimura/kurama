@@ -381,7 +381,10 @@ mod session_cache_integration_tests {
                     access_key_id: "session-key".into(),
                     secret_access_key: "secret".into(),
                     session_token: "token".into(),
-                    expiration: Some(chrono::Utc::now() + chrono::Duration::minutes(15)),
+                    expiration: Some(
+                        crate::adapters::clock::now()
+                            + crate::domain::types::TimeDelta::minutes(15),
+                    ),
                 })
             });
         sts.expect_assume_role()

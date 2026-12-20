@@ -118,7 +118,7 @@ fn render_list(frame: &mut Frame, area: Rect, model: &ActivityModel) {
     let request_width = inner.width.saturating_sub(fixed + target_width);
     let rows = model.entries.iter().map(|entry| {
         let cells = [
-            entry.time.format("%H:%M:%S").to_string(),
+            entry.time.clock_time(),
             safe_text(&entry.command),
             fit(&safe_text(&entry.target), target_width as usize),
             fit(&safe_text(&request_text(entry)), request_width as usize),
@@ -167,10 +167,7 @@ fn detail_entries<'a>(model: &ActivityModel, entry: &AuditEntry) -> Vec<(String,
     };
     let rerun = model.rerun(entry);
     vec![
-        (
-            "Time".into(),
-            Span::raw(entry.time.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()),
-        ),
+        ("Time".into(), Span::raw(entry.time.utc_millis())),
         (
             "By".into(),
             Span::raw(if entry.agent { "agent" } else { "person" }),

@@ -4,8 +4,8 @@
 //! Nothing here does I/O; the `oauth_token` workflow decides what to send
 //! and the shell sends it.
 
+use crate::domain::types::{TimeDelta, Timestamp};
 use base64::Engine;
-use chrono::{DateTime, Duration, Utc};
 use sha2::{Digest, Sha256};
 
 use super::api_request::body_excerpt;
@@ -14,7 +14,7 @@ use crate::domain::types::{OAuthEndpoints, OAuthToken};
 
 /// A token that expires within this margin is treated as expired, so a
 /// request signed with it does not fail while in flight.
-pub const TOKEN_REUSE_MARGIN: Duration = Duration::seconds(60);
+pub const TOKEN_REUSE_MARGIN: TimeDelta = TimeDelta::seconds(60);
 
 /// How long a person may take in the browser or at the device code page.
 pub const AUTHORIZATION_TIMEOUT_SECS: u64 = 300;
@@ -38,7 +38,7 @@ pub fn redirect_uri(port: u16) -> String {
 
 /// Whether `token` can still sign a request at `now`; a token without an
 /// expiration is used until the API rejects it.
-pub fn is_token_usable(token: &OAuthToken, now: DateTime<Utc>) -> bool {
+pub fn is_token_usable(token: &OAuthToken, now: Timestamp) -> bool {
     match token.expires_at {
         Some(expires_at) => expires_at - now > TOKEN_REUSE_MARGIN,
         None => true,
@@ -296,7 +296,7 @@ fn rejection(fields: &Fields) -> Option<TokenError> {
 pub fn parse_token_response(
     status: u16,
     body: &[u8],
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
     previous: Option<&OAuthToken>,
 ) -> Result<OAuthToken, TokenError> {
     let fields = answer_fields(status, body)?;
@@ -309,7 +309,7 @@ pub fn parse_token_response(
         refresh_token: string_field(&fields, "refresh_token")
             .or_else(|| previous.and_then(|token| token.refresh_token.clone())),
         expires_at: number_field(&fields, "expires_in")
-            .map(|seconds| received_at + Duration::seconds(seconds as i64)),
+            .map(|seconds| received_at + TimeDelta::seconds(seconds as i64)),
         scope: string_field(&fields, "scope")
             .or_else(|| previous.and_then(|token| token.scope.clone())),
         // The workflow knows the configuration; it stamps what it stores.
@@ -383,7 +383,7 @@ pub enum DevicePoll {
 pub fn classify_device_poll(
     status: u16,
     body: &[u8],
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<DevicePoll, TokenError> {
     match parse_token_response(status, body, received_at, None) {
         Ok(token) => Ok(DevicePoll::Token(token)),
@@ -427,8 +427,8 @@ pub fn parse_callback_query(query: &str, expected_state: &str) -> Result<String,
 mod tests {
     use super::*;
 
-    fn now() -> DateTime<Utc> {
-        DateTime::from_timestamp(1_800_000_000, 0).unwrap()
+    fn now() -> Timestamp {
+        Timestamp::from_timestamp(1_800_000_000, 0).unwrap()
     }
 
     #[test]
@@ -449,7 +449,7 @@ mod tests {
     #[case(Some(-10), false)]
     fn token_usability(#[case] remaining: Option<i64>, #[case] expected: bool) {
         let mut token = OAuthToken::bearer("abc");
-        token.expires_at = remaining.map(|seconds| now() + Duration::seconds(seconds));
+        token.expires_at = remaining.map(|seconds| now() + TimeDelta::seconds(seconds));
         assert_eq!(is_token_usable(&token, now()), expected);
     }
 
@@ -613,7 +613,7 @@ mod tests {
         assert_eq!(token.access_token, "at");
         assert_eq!(token.token_type, "bearer");
         assert_eq!(token.refresh_token.as_deref(), Some("rt"));
-        assert_eq!(token.expires_at, Some(now() + Duration::seconds(3600)));
+        assert_eq!(token.expires_at, Some(now() + TimeDelta::seconds(3600)));
         assert_eq!(token.scope.as_deref(), Some("repo"));
     }
 

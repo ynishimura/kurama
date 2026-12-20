@@ -136,7 +136,7 @@ fn db_postgres_dates_and_times_count_from_2000_not_from_1970() {
     assert_eq!(text("DATE", &(-1i32).to_be_bytes()), "1999-12-31");
     assert_eq!(text("DATE", &i32::MAX.to_be_bytes()), "infinity");
     assert_eq!(text("DATE", &i32::MIN.to_be_bytes()), "-infinity");
-    // PostgreSQL dates reach year 5874897; chrono stops at 262143. Such a date
+    // PostgreSQL dates reach year 5874897, beyond our supported range. Such a date
     // is a value kurama cannot read, and `epoch().date() + Duration` used to
     // panic on it, which is not one `error[CODE]:` line.
     assert_eq!(
