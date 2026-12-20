@@ -14,6 +14,8 @@ skips it.
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-20
+
 ### Added
 
 - `[mcp] apis`, `databases` and `workspaces` name the `[api.*]`, `[db.*]`
