@@ -21,6 +21,11 @@ skips it.
   workflow. `[agent.step_functions]` binds the caller and role to the target.
   A failed read returns `DIAGNOSIS_FAILED` (exit 1).
 
+### Changed
+
+- Updated `aws-smithy-http` to 0.64.3 and `aws-smithy-runtime` to 1.17.1.
+  The AWS SDK dependency tree no longer includes `pin-utils`.
+
 ### Fixed
 
 - `[aws] sts_proxy` accepts internationalized and percent-encoded proxy
