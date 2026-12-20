@@ -91,6 +91,9 @@ mod tests {
             exit_code: Some(0),
             error_code: None,
             duration_ms: 3,
+            request_id: None,
+            decision: None,
+            caller_uid: None,
         }
     }
 

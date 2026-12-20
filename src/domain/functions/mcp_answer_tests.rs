@@ -1,6 +1,24 @@
 use super::*;
 use crate::domain::functions::mcp_access::Named;
 
+#[test]
+fn diagnosis_excludes_new_fields_from_both_representations() {
+    let answer = ok(
+        "diagnose_execution",
+        &Access::open(),
+        &json!({
+            "state":"Charge", "event_ids":[6,5], "cause":"PRIVATE_CAUSE",
+            "unknown":{"credentials":"PRIVATE_CREDENTIALS"}, "status":{"token":"PRIVATE_NESTED"}
+        }),
+    );
+    assert_one_document(&answer);
+    assert_eq!(
+        answer["structuredContent"],
+        json!({"state":"Charge","event_ids":[6,5],"status":null})
+    );
+    assert!(!answer.to_string().contains("PRIVATE_"));
+}
+
 fn only(names: &[&str]) -> Named {
     Named::Only(names.iter().map(|name| (*name).to_owned()).collect())
 }

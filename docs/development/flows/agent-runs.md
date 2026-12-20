@@ -14,4 +14,13 @@ method and path (never the query), the status and the SQL fingerprint, and
 the entry is appended to `~/.local/state/kurama/audit.jsonl` when the run
 ends -- or before `exec` replaces kurama. A write failure is a warning.
 The harness holds every audit line to the fields `AuditEntry` names.
+The `diagnose` command always checks `[agent.step_functions]`. Its only MCP
+entry is an explicitly selected stdio tool. Both paths call the same CLI.
+`domain/functions/step_functions.rs` compares the effective UID and role
+profile with the configured machine and execution ARN. Only an authorized
+request can reach `adapters/aws/step_functions.rs`. It assumes that role,
+checks the description, and reads one reverse-ordered page without execution
+data. Only the typed projection reaches the command. By default each
+decision is audited with a caller UID and request ID. No raw ARN is logged.
+
 Files: `cargo xtask map agent-policy` and `cargo xtask map audit`.

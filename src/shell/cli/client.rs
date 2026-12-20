@@ -73,6 +73,7 @@ pub enum ErrorOnlyKind {
     Config,
     Preset,
     Obsidian,
+    Diagnose,
 }
 
 impl ErrorOnlyKind {
@@ -86,6 +87,7 @@ impl ErrorOnlyKind {
             Self::Config => "config",
             Self::Preset => "preset",
             Self::Obsidian => "obsidian",
+            Self::Diagnose => "diagnose",
         }
     }
 }
@@ -125,7 +127,8 @@ impl JsonErrorKind {
                 | ErrorOnlyKind::Token
                 | ErrorOnlyKind::Config
                 | ErrorOnlyKind::Preset
-                | ErrorOnlyKind::Obsidian,
+                | ErrorOnlyKind::Obsidian
+                | ErrorOnlyKind::Diagnose,
             ) => ErrorCode::ArgumentInvalid,
         }
     }
@@ -149,7 +152,8 @@ impl JsonErrorKind {
                 | ErrorOnlyKind::Env
                 | ErrorOnlyKind::Token
                 | ErrorOnlyKind::Preset
-                | ErrorOnlyKind::Obsidian,
+                | ErrorOnlyKind::Obsidian
+                | ErrorOnlyKind::Diagnose,
             ) => Some(format!(
                 "run `kurama {} --help` to see the arguments it takes",
                 self.as_str()
@@ -401,7 +405,7 @@ mod tests {
                 .map(|kind| kind.as_str())
                 .collect::<Vec<_>>(),
             [
-                "api", "status", "env", "token", "config", "preset", "obsidian"
+                "api", "status", "env", "token", "config", "preset", "obsidian", "diagnose"
             ]
         );
         assert!(JsonErrorKind::Client(ClientKind::Data).reports_text_usage());
@@ -424,6 +428,7 @@ mod tests {
             ErrorOnlyKind::Config,
             ErrorOnlyKind::Preset,
             ErrorOnlyKind::Obsidian,
+            ErrorOnlyKind::Diagnose,
         ] {
             assert_eq!(
                 JsonErrorKind::ErrorOnly(kind).usage_code(),

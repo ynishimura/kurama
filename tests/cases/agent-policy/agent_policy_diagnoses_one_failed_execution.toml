@@ -1,0 +1,41 @@
+# One allowlisted state and a linked terminal failure. Unknown and raw event fields stay private.
+id = "agent_policy_diagnoses_one_failed_execution"
+feature = "agent-policy"
+
+[combination]
+command = "diagnose"
+source = "aws-profile"
+
+[input]
+args = ["diagnose", "arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed", "--json"]
+then_run = [["audit", "--json"]]
+config = """
+[agent.step_functions]
+uid = {uid}
+profile = "dev"
+role_arn = "arn:aws:iam::123456789012:role/Dev"
+state_machine_arn = "arn:aws:states:ap-northeast-1:123456789012:stateMachine:Orders"
+states = ["Charge"]
+"""
+
+[expect]
+exit_code = 0
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stderr_empty = true
+sts_actions = ["AssumeRole"]
+op_calls = 0
+api_calls = { count = 2, sigv4 = { service = "states", region = "ap-northeast-1" }, calls = [
+  { method = "POST", headers = { "x-amz-target" = "AWSStepFunctions.DescribeExecution" }, body = '{"executionArn":"arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed","includedData":"METADATA_ONLY"}' },
+  { method = "POST", headers = { "x-amz-target" = "AWSStepFunctions.GetExecutionHistory" }, body = '{"executionArn":"arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed","includeExecutionData":false,"maxResults":100,"reverseOrder":true}' },
+] }
+stdout_json = { "/request_id" = { contains = ["sfn-"] }, "/account" = "123456789012", "/region" = "ap-northeast-1", "/state" = "Charge", "/event_ids" = [6,5,4,3,2], "/evidence" = "linked", "/confidence" = "state_only", "/status" = "FAILED" }
+stdout_excludes = ["PRIVATE_"]
+
+[[expect.runs]]
+run = 1
+stdout_json = { "/entries" = { length = 1 }, "/entries/0/command" = "diagnose", "/entries/0/decision" = "allow", "/entries/0/request_id" = { contains = ["sfn-"] }, "/entries/0/exit_code" = 0 }
+stdout_excludes = ["PRIVATE_", "execution:Orders:", "Charge"]

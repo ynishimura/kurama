@@ -1,0 +1,56 @@
+# stdio uses the same broker as the command line. Denials make no AWS calls.
+id = "mcp_diagnoses_only_the_allowed_execution"
+feature = "mcp"
+
+[combination]
+command = "mcp"
+transport = "stdio"
+tool = "diagnose_execution"
+
+[input]
+args = ["mcp"]
+stdin = """
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"diagnose_execution","arguments":{"arn":"arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed"}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"diagnose_execution","arguments":{"arn":"arn:aws:states:ap-northeast-1:999999999999:execution:Orders:failed"}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"diagnose_execution","arguments":{"arn":"arn:aws:states:ap-northeast-1:123456789012:execution:Other:failed"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"diagnose_execution","arguments":{"arn":"arn:aws:states:ap-northeast-1:123456789012:execution:Orders:truncated"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"diagnose_execution","arguments":{"arn":"arn:aws:states:ap-northeast-1:123456789012:execution:Orders:missing"}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"diagnose_execution","arguments":{"arn":"arn:aws:states:ap-northeast-1:123456789012:execution:Orders:rejected"}}}
+"""
+then_run = [["audit", "--json"]]
+config = """
+[mcp]
+tools = ["diagnose_execution"]
+[agent.step_functions]
+uid = {uid}
+profile = "dev"
+role_arn = "arn:aws:iam::123456789012:role/Dev"
+state_machine_arn = "arn:aws:states:ap-northeast-1:123456789012:stateMachine:Orders"
+states = ["Charge"]
+"""
+
+[expect]
+exit_code = 0
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stderr_empty = true
+sts_actions = ["AssumeRole", "AssumeRole", "AssumeRole", "AssumeRole"]
+api_calls = { count = 7, sigv4 = { service = "states", region = "ap-northeast-1" } }
+op_calls = 0
+stdout_excludes = ["PRIVATE_", "999999999999", "execution:Orders:"]
+stdout = { line_count = 6, line_containing = [
+  ['"id":1', '"isError":false', '"state":"Charge"', '"event_ids":[6,5,4,3,2]', '"confidence":"state_only"'],
+  ['"id":2', '"isError":true', '"code":"AGENT_POLICY_DENIED"'],
+  ['"id":3', '"isError":true', '"code":"AGENT_POLICY_DENIED"'],
+  ['"id":4', '"isError":false', '"evidence":"incomplete"', '"truncated":true'],
+  ['"id":5', '"isError":false', '"evidence":"missing"', '"confidence":"unknown"'],
+  ['"id":6', '"isError":true', '"code":"DIAGNOSIS_FAILED"'],
+] }
+
+[[expect.runs]]
+run = 1
+stdout_json = { "/entries" = { length = 6 }, "/entries/0/decision" = "allow", "/entries/1/decision" = "deny", "/entries/2/decision" = "deny", "/entries/5/error_code" = "DIAGNOSIS_FAILED" }
+stdout_excludes = ["PRIVATE_", "execution:Orders:", "Charge"]

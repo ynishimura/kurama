@@ -41,7 +41,7 @@ pub enum Incoming {
 
 /// Every tool this server can offer, in the order `tools/list` lists them;
 /// `[mcp] tools` names a subset.
-pub const TOOL_NAMES: [&str; 10] = [
+pub const TOOL_NAMES: [&str; 11] = [
     "ready",
     "list_apis",
     "list_operations",
@@ -52,6 +52,7 @@ pub const TOOL_NAMES: [&str; 10] = [
     "obsidian_search",
     "obsidian_read",
     "obsidian_files",
+    "diagnose_execution",
 ];
 
 /// The tools that read the `[obsidian]` vault: offered only when it is
@@ -251,6 +252,12 @@ fn every_tool() -> Value {
                 "folder": name("an allowed folder, or one inside it; every allowed folder when absent"),
             }), &[]),
         },
+        {
+            "name": "diagnose_execution",
+            "description": "Read one allowed failed Step Functions execution. Return linked state evidence without payloads.",
+            "inputSchema": {"type":"object", "properties":{"arn":name("Standard execution ARN")},
+                "required":["arn"], "additionalProperties":false},
+        },
     ])
 }
 
@@ -333,6 +340,13 @@ pub fn tool_run(name: &str, arguments: &Value, access: &Access) -> Result<ToolRu
             }
             args.extend(["--".into(), text("query")?]);
             run(args)
+        }
+        "diagnose_execution" => {
+            let arn = text("arn")?;
+            if arguments.as_object().is_none_or(|args| args.len() != 1) {
+                return Err("diagnose_execution takes only arn".into());
+            }
+            run(vec!["diagnose".into(), "--json".into(), "--".into(), arn])
         }
         "obsidian_read" => {
             let mut args = owned(&["obsidian", "read", "--json", "--"]);

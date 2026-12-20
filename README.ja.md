@@ -560,8 +560,36 @@ allow_methods = ["GET", "POST"]
 
 エージェントの実行では、`allow_write` の値にかかわらず `db --execute --commit` に `--confirm` が必要です。`--rollback` とすべての `--dry-run` には何も要りません。`role_arn` のないプロファイル（IAM ユーザー）への `exec` には ReadOnlyAccess を付けるロールセッションがないため、`exec_readonly` のもとでは拒否され、やはり `--confirm` が必要です。
 
+### Step Functions の実行失敗を調べる
+
+Standard ワークフローを1つ指定します。下記は架空の例です。`uid` には `id -u` の結果を設定し、リージョンを明示したロールプロファイルと、表示してよいステート名を指定してください。対象の実行 ARN に対する `states:DescribeExecution` と `states:GetExecutionHistory` の権限を付与します。`[mcp]` は任意です。この例では stdio で診断ツールだけを公開します。既存のツールを使う場合はリストに追記してください。HTTP では公開できません。
+
+```toml
+[agent.step_functions]
+uid = 501
+profile = "dev"
+role_arn = "arn:aws:iam::123456789012:role/Dev"
+state_machine_arn = "arn:aws:states:ap-northeast-1:123456789012:stateMachine:Orders"
+states = ["Charge"]
+
+[mcp]
+tools = ["diagnose_execution"]
+```
+
+```sh
+kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed --json
+```
+
+設定がない場合や、実行ユーザー、ロール、アカウント、リージョン、ステートマシンが一致しない場合は、認証情報を取得する前に拒否します。`--confirm` での解除はできません。UID が同じクライアントは権限を共有します。起動方法と設定を信頼できる環境で使ってください。同じユーザーのシェルを操作できる場合、認証情報を子プロセスに渡す `exec` なども実行できます。
+
+たとえば失敗イベントから ID `[6,5,4,3,2]` を順にたどって `Charge` を特定できても、根本原因は未確定です。履歴に証拠がない場合、取得範囲が足りない場合、表示が許可されていない場合はステート名を返しません。取得は直近100イベントの1ページ、各応答は1 MiB、認可後の処理は合計30秒が上限です。入出力や原因の原文、上流のエラー本文は返しません。Lambda やログの追加検索もしません。
+
+対象は `arn:aws:states` の通常の実行 ARN で、ステートマシン名と実行名には半角英数字、ハイフン、アンダースコアを使えます。単純な Task、Lambda、Fail の履歴をたどれる場合のみステートを表示します。
+
 ### 監査ログ（`kurama audit`）
 <!-- en: 092ba54170ed -->
+
+`diagnose` ではローカル CLI でも既定で UID、許可・拒否、リクエスト ID を記録します。実行名、ステート名、履歴の内容は記録しません。
 
 既定では、エージェントの実行による `api`、`exec`、`db`、`data` の各呼び出しが `~/.local/state/kurama/audit.jsonl`（パーミッション 600）に追記されます。下の例のように `[audit] enabled` で変更できます。記録される内容は次のとおりです。
 
@@ -576,7 +604,7 @@ allow_methods = ["GET", "POST"]
 
 ```toml
 [audit]
-enabled = true         # every run; false: none; absent: KURAMA_AGENT runs only
+enabled = true         # every run; false: none; absent: agent runs and diagnoses
 max_bytes = 1048576    # the default: past it the log moves to audit.jsonl.1
 ```
 

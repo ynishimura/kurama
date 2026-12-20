@@ -27,6 +27,8 @@ pub struct AgentConfig {
     pub deny_paths: Vec<String>,
     #[serde(default = "default_true")]
     pub exec_readonly: bool,
+    #[serde(default)]
+    pub step_functions: Option<crate::domain::functions::step_functions::Policy>,
 }
 
 impl Default for AgentConfig {
@@ -36,6 +38,7 @@ impl Default for AgentConfig {
             allow_paths: Vec::new(),
             deny_paths: Vec::new(),
             exec_readonly: true,
+            step_functions: None,
         }
     }
 }

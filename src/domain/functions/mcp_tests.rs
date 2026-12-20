@@ -64,12 +64,23 @@ fn every_listed_tool_has_a_command_line() {
         "request": {"operation": "query", "args": {"sql": "SELECT 1"}},
         "query": "q", "path": "Wiki/a.md"
     });
+    let execution = json!({"arn":"execution"});
     for name in names {
-        assert!(
-            tool_run(name, &arguments, &Access::open()).is_ok(),
-            "{name}"
-        );
+        let input = if name == "diagnose_execution" {
+            &execution
+        } else {
+            &arguments
+        };
+        assert!(tool_run(name, input, &Access::open()).is_ok(), "{name}");
     }
+    assert!(
+        tool_run(
+            "diagnose_execution",
+            &json!({"arn":"execution","uid":501}),
+            &Access::open()
+        )
+        .is_err()
+    );
     assert_eq!(
         tool_run("exec", &arguments, &Access::open()),
         Err("no tool exec".into())

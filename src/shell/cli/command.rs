@@ -12,7 +12,9 @@ use crate::shell::audit::Call;
 pub enum CliCommand {
     /// `init zsh [--completion-only]`: the shell integration script, or
     /// only its completion function
-    Init { completion_only: bool },
+    Init {
+        completion_only: bool,
+    },
     /// `agent`: the contract for agents and scripts
     AgentGuide,
     /// `agent --skill`: the Agent Skill that points at the contract
@@ -27,7 +29,9 @@ pub enum CliCommand {
     Inventory,
     /// `status --ready [--json]`: whether each source can be used right now; the
     /// one `agent` mode that reads configuration, as `status` does
-    StatusReady { json: bool },
+    StatusReady {
+        json: bool,
+    },
     /// `env`, `exec` and `console`: get the source's credentials, then use them
     Profile(ProfileCommandConfig),
     /// `login <PROFILE> [--force] [--no-browser] [-v]`
@@ -88,7 +92,9 @@ pub enum CliCommand {
     /// `kurama mcp [--listen]`: the MCP server on stdio, or over HTTP on the
     /// `[mcp] listen` address; each tool call is kurama run again as an
     /// agent, which reads the configuration itself
-    Mcp { listen: bool },
+    Mcp {
+        listen: bool,
+    },
     /// `agent install [--dir DIR] [--offline] [--dry-run] [--json]`: the
     /// Agent Skills of kurama and of every API, written to a directory; it
     /// reads the configuration for the APIs
@@ -96,6 +102,7 @@ pub enum CliCommand {
     /// `obsidian search|read|files [--json]`: the `[obsidian]` vault through
     /// the Obsidian CLI, inside `allow_paths` only
     Obsidian(super::commands::obsidian::ObsidianCommand),
+    Diagnose(crate::domain::types::Secret),
 }
 
 impl CliCommand {
@@ -128,7 +135,8 @@ impl CliCommand {
             | Self::StatusReady { .. }
             | Self::Mcp { .. }
             | Self::AgentInstall(_)
-            | Self::Obsidian(_) => true,
+            | Self::Obsidian(_)
+            | Self::Diagnose(_) => true,
         }
     }
 
@@ -184,6 +192,14 @@ impl CliCommand {
                 audited: Some(Call {
                     command: "data",
                     target: data.workspace.as_deref().unwrap_or("ad-hoc"),
+                    program: None,
+                }),
+            },
+            Self::Diagnose(_) => RunContract {
+                output: Output::JsonDocument,
+                audited: Some(Call {
+                    command: "diagnose",
+                    target: "states",
                     program: None,
                 }),
             },

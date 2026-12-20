@@ -1,7 +1,7 @@
 //! The audit entry of this process: opened when `api`, `exec`, `db`, `data` or `obsidian` starts, filled in as the call learns its request and status, and appended once when it ends.
 //!
 //! `[audit] enabled` decides whether a run is recorded: absent, only a run
-//! under `KURAMA_AGENT` is. The log is a record, never a requirement: an
+//! under `KURAMA_AGENT` or a diagnosis is. The log is a record, never a requirement: an
 //! entry that cannot be written is one warning on stderr, and the command's
 //! own exit code stands. What an entry may hold is `AuditEntry`: the URL is
 //! cut to its path before it is noted, and nothing else of a request is.
@@ -41,7 +41,11 @@ pub struct Call<'a> {
 
 /// Open the entry of this run when `[audit]` records it.
 pub fn begin(call: Call<'_>, config: &Config, agent_run: bool) {
-    if !config.audit.enabled.unwrap_or(agent_run) {
+    if !config
+        .audit
+        .enabled
+        .unwrap_or(agent_run || call.command == "diagnose")
+    {
         return;
     }
     let file = match audit_file() {
@@ -61,12 +65,24 @@ pub fn begin(call: Call<'_>, config: &Config, agent_run: bool) {
         exit_code: None,
         error_code: None,
         duration_ms: 0,
+        request_id: None,
+        decision: None,
+        caller_uid: None,
     };
     *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Pending {
         entry,
         started: Instant::now(),
         file,
         max_bytes: config.audit.max_bytes,
+    });
+}
+
+/// Record the local identity and decision without the execution name.
+pub fn note_diagnosis(request_id: &str, uid: u32, decision: &str) {
+    with_pending(|entry| {
+        entry.request_id = Some(request_id.into());
+        entry.caller_uid = Some(uid);
+        entry.decision = Some(decision.into());
     });
 }
 

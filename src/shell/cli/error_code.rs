@@ -93,6 +93,7 @@ pub enum ErrorCode {
     ObsidianPathRefused,
     ObsidianUnavailable,
     ObsidianFailed,
+    DiagnosisFailed,
 }
 
 /// A hint and what kind it is. The distinction is the point: text that is the
@@ -197,6 +198,7 @@ impl ErrorCode {
             Self::ObsidianPathRefused => "OBSIDIAN_PATH_REFUSED",
             Self::ObsidianUnavailable => "OBSIDIAN_UNAVAILABLE",
             Self::ObsidianFailed => "OBSIDIAN_FAILED",
+            Self::DiagnosisFailed => "DIAGNOSIS_FAILED",
         }
     }
 
@@ -260,6 +262,7 @@ impl ErrorCode {
             | Self::AgentInstallFailed
             | Self::McpListenFailed
             | Self::ObsidianFailed
+            | Self::DiagnosisFailed
             | Self::BrowserFailed
             | Self::S3Failed => 1,
         }
@@ -631,7 +634,13 @@ impl ErrorCode {
                 };
                 return Hint::derived(refused.hint());
             }
+            Self::DiagnosisFailed => {
+                "check the role session, states read permissions and execution status in the Step Functions console"
+            }
             Self::AgentPolicyDenied => {
+                if error.is::<crate::domain::functions::step_functions::Denied>() {
+                    return Hint::derived("check the local UID, role, region and state machine in [agent.step_functions]".into());
+                }
                 // `console --no-browser` has no --confirm and no key that
                 // allows it: what it prints is for the person themselves.
                 let console_url = error.chain().any(|cause| {
@@ -886,6 +895,12 @@ impl ErrorCode {
             {
                 return Self::AgentPolicyDenied;
             }
+        }
+        if error.is::<crate::domain::functions::step_functions::Denied>() {
+            return Self::AgentPolicyDenied;
+        }
+        if error.is::<crate::domain::functions::step_functions::ReadFailed>() {
+            return Self::DiagnosisFailed;
         }
         Self::Internal
     }

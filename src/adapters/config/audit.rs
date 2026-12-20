@@ -2,7 +2,7 @@
 //!
 //! ```toml
 //! [audit]
-//! # enabled = true    # every run; false: none; absent: only a KURAMA_AGENT run
+//! # enabled = true    # every run; false: none; absent: an agent run or diagnosis
 //! max_bytes = 1048576 # the default: the log moves to audit.jsonl.1 past this
 //! ```
 
@@ -14,7 +14,7 @@ const MIN_MAX_BYTES: u64 = 4096;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuditConfig {
-    /// `None`: a run under `KURAMA_AGENT` only.
+    /// `None`: agent runs and diagnoses.
     #[serde(default)]
     pub enabled: Option<bool>,
     #[serde(default = "default_max_bytes")]
