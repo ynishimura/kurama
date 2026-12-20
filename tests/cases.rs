@@ -20,7 +20,15 @@ mod support;
 
 fn main() {
     let (filters, rest) = split_filters(std::env::args());
-    let args = Arguments::from_iter(rest);
+    let mut args = Arguments::from_iter(rest);
+    // libtest reads RUST_TEST_THREADS and libtest-mimic does not. The real
+    // layer sets it to 1: cases that share an MFA device must not spend the
+    // same one-time code at once.
+    if args.test_threads.is_none() {
+        args.test_threads = std::env::var("RUST_TEST_THREADS")
+            .ok()
+            .and_then(|threads| threads.parse().ok());
+    }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let trials = case_files(root)
         .into_iter()
