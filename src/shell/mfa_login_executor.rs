@@ -31,7 +31,8 @@ pub async fn execute_mfa_login(runtime: &Runtime, input: LoginInput) -> Result<L
                 LoginEffect::Log { level, message } => emit_log(level, &message),
                 LoginEffect::LoadSession { mfa_serial } => {
                     let session =
-                        load_usable_session(runtime, &mfa_serial, chrono::Utc::now()).await;
+                        load_usable_session(runtime, &mfa_serial, crate::adapters::clock::now())
+                            .await;
                     effect_event = Some(LoginEvent::SessionLoaded { session });
                 }
                 LoginEffect::GetMfaToken { mfa_serial } => {
@@ -108,7 +109,9 @@ mod tests {
             access_key_id: "ASIASESSION".into(),
             secret_access_key: "secret".into(),
             session_token: "token".into(),
-            expiration: Some(chrono::Utc::now() + chrono::Duration::hours(12)),
+            expiration: Some(
+                crate::adapters::clock::now() + crate::domain::types::TimeDelta::hours(12),
+            ),
         }
     }
 
@@ -126,7 +129,8 @@ mod tests {
                 access_key_id: "ASIASESSION".into(),
                 secret_access_key: "secret".into(),
                 session_token: "token".into(),
-                expiration: chrono::Utc::now() + chrono::Duration::hours(3),
+                expiration: crate::adapters::clock::now()
+                    + crate::domain::types::TimeDelta::hours(3),
             }))
         });
         let output = execute_mfa_login(

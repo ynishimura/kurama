@@ -299,7 +299,7 @@ impl StsOperations for StsService {
             keys.access_key_id().to_string(),
             keys.secret_access_key().to_string(),
             keys.session_token().map(str::to_string),
-            keys.expiry().map(chrono::DateTime::<chrono::Utc>::from),
+            keys.expiry().map(crate::domain::types::Timestamp::from),
         ))
     }
 }
@@ -310,7 +310,10 @@ fn convert_credentials(credentials: &SdkCredentials) -> StsCredentials {
         access_key_id: credentials.access_key_id().to_string(),
         secret_access_key: credentials.secret_access_key().to_string(),
         session_token: credentials.session_token().to_string(),
-        expiration: chrono::DateTime::from_timestamp(expiration.secs(), expiration.subsec_nanos()),
+        expiration: crate::domain::types::Timestamp::from_timestamp(
+            expiration.secs(),
+            expiration.subsec_nanos(),
+        ),
     }
 }
 

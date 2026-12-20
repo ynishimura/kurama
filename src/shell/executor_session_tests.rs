@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::types::TimeDelta;
 use crate::domain::{Profile, types::CachedSession};
 use crate::ports::{
     mfa::MockMfaProvider,
@@ -6,7 +7,6 @@ use crate::ports::{
     sts::{MockStsOperations, StsCredentials, StsError},
 };
 use crate::workflows::assume_role::SessionCacheSettings;
-use chrono::{Duration, Utc};
 use mockall::Sequence;
 use std::sync::Arc;
 
@@ -29,7 +29,7 @@ fn session(seconds: i64) -> CachedSession {
         access_key_id: "session-key".into(),
         secret_access_key: "session-secret".into(),
         session_token: "session-token".into(),
-        expiration: Utc::now() + Duration::seconds(seconds),
+        expiration: crate::adapters::clock::now() + TimeDelta::seconds(seconds),
     }
 }
 fn sts_credentials(key: &str) -> StsCredentials {
@@ -37,7 +37,7 @@ fn sts_credentials(key: &str) -> StsCredentials {
         access_key_id: key.into(),
         secret_access_key: "secret".into(),
         session_token: "token".into(),
-        expiration: Some(Utc::now() + Duration::hours(12)),
+        expiration: Some(crate::adapters::clock::now() + TimeDelta::hours(12)),
     }
 }
 fn runtime(sts: MockStsOperations, mfa: MockMfaProvider, cache: MockSessionCache) -> Runtime {

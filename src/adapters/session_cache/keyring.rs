@@ -39,7 +39,7 @@ mod tests {
             access_key_id: "test-access-key".into(),
             secret_access_key: "test-secret".into(),
             session_token: "test-token".into(),
-            expiration: chrono::DateTime::from_timestamp(1800000000, 0).unwrap(),
+            expiration: crate::domain::types::Timestamp::from_timestamp(1800000000, 0).unwrap(),
         }
     }
 
@@ -60,7 +60,10 @@ mod tests {
         let key = format!(
             "kurama-test-{}-{}",
             std::process::id(),
-            chrono::Utc::now().timestamp_nanos_opt().unwrap()
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         );
         let cache = KeyringSessionCache;
         struct Cleanup(String);

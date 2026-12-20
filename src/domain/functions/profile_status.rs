@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
+use crate::domain::types::{TimeDelta, Timestamp};
 
 use super::session_cache::SESSION_REUSE_MARGIN;
 use crate::domain::types::{Profile, ProfileAuth};
@@ -13,7 +13,7 @@ use crate::domain::types::{Profile, ProfileAuth};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionLookup {
     /// A session is stored; it may already be expired.
-    Cached { expires_at: DateTime<Utc> },
+    Cached { expires_at: Timestamp },
     /// The cache could not be read (for example a locked keychain).
     Unreadable,
 }
@@ -30,7 +30,7 @@ pub enum SessionState {
     /// No usable session is cached for the profile's MFA device.
     Missing,
     /// A usable session is cached.
-    Valid { expires_at: DateTime<Utc> },
+    Valid { expires_at: Timestamp },
 }
 
 impl SessionState {
@@ -68,7 +68,7 @@ pub struct StatusInputs<'a> {
     pub active_profile: Option<&'a str>,
     pub session_cache_enabled: bool,
     pub mfa_provider_enabled: bool,
-    pub now: DateTime<Utc>,
+    pub now: Timestamp,
 }
 
 impl ProfileStatus {
@@ -114,7 +114,7 @@ pub fn profile_status(profile: &Profile, inputs: &StatusInputs) -> ProfileStatus
 }
 
 /// Short text for a session column: `-`, `none`, `valid (11h 59m)`, ...
-pub fn describe_session(session: &SessionState, now: DateTime<Utc>) -> String {
+pub fn describe_session(session: &SessionState, now: Timestamp) -> String {
     match session {
         SessionState::NotRequired => "-".to_string(),
         SessionState::CacheDisabled => "cache disabled".to_string(),
@@ -127,7 +127,7 @@ pub fn describe_session(session: &SessionState, now: DateTime<Utc>) -> String {
 }
 
 /// Time left until `expires_at`: `11h 59m`, `59m`, `0m` once expired.
-pub fn describe_remaining(expires_at: DateTime<Utc>, now: DateTime<Utc>) -> String {
+pub fn describe_remaining(expires_at: Timestamp, now: Timestamp) -> String {
     let minutes = (expires_at - now).num_minutes().max(0);
     if minutes >= 60 {
         format!("{}h {}m", minutes / 60, minutes % 60)
@@ -147,12 +147,12 @@ pub enum Expiry {
 }
 
 /// Under this much time left a credential is about to expire.
-pub const EXPIRY_WARNING: chrono::TimeDelta = chrono::TimeDelta::minutes(15);
+pub const EXPIRY_WARNING: TimeDelta = TimeDelta::minutes(15);
 
 /// Where `expires_at` stands at `now`.
-fn expiry(expires_at: DateTime<Utc>, now: DateTime<Utc>) -> Expiry {
+fn expiry(expires_at: Timestamp, now: Timestamp) -> Expiry {
     let left = expires_at - now;
-    if left <= chrono::TimeDelta::zero() {
+    if left <= TimeDelta::ZERO {
         Expiry::Expired
     } else if left < EXPIRY_WARNING {
         Expiry::Soon
@@ -162,11 +162,7 @@ fn expiry(expires_at: DateTime<Utc>, now: DateTime<Utc>) -> Expiry {
 }
 
 /// `<label> 1h 30m`, or `<label> expired`, with where it stands.
-pub fn describe_time_left(
-    label: &str,
-    expires_at: DateTime<Utc>,
-    now: DateTime<Utc>,
-) -> (String, Expiry) {
+pub fn describe_time_left(label: &str, expires_at: Timestamp, now: Timestamp) -> (String, Expiry) {
     let state = expiry(expires_at, now);
     let text = match state {
         Expiry::Expired => format!("{label} expired"),
@@ -180,12 +176,11 @@ pub fn describe_time_left(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Duration;
 
     #[test]
     fn time_left_turns_soon_under_15_minutes_and_expired_at_0() {
         let at =
-            |seconds: i64| describe_time_left("MFA", now() + Duration::seconds(seconds), now());
+            |seconds: i64| describe_time_left("MFA", now() + TimeDelta::seconds(seconds), now());
         assert_eq!(at(90 * 60), ("MFA 1h 30m".to_string(), Expiry::Later));
         assert_eq!(at(15 * 60), ("MFA 15m".to_string(), Expiry::Later));
         assert_eq!(at(15 * 60 - 1), ("MFA 14m".to_string(), Expiry::Soon));
@@ -196,8 +191,8 @@ mod tests {
 
     const SERIAL: &str = "arn:aws:iam::123456789012:mfa/user";
 
-    fn now() -> DateTime<Utc> {
-        DateTime::from_timestamp(1_800_000_000, 0).unwrap()
+    fn now() -> Timestamp {
+        Timestamp::from_timestamp(1_800_000_000, 0).unwrap()
     }
 
     fn mfa_profile() -> Profile {
@@ -255,7 +250,7 @@ mod tests {
 
     #[test]
     fn cached_session_outside_the_reuse_margin_is_valid() {
-        let expires_at = now() + Duration::hours(2);
+        let expires_at = now() + TimeDelta::hours(2);
         let status = status_with(
             &mfa_profile(),
             Some(SessionLookup::Cached { expires_at }),
@@ -276,7 +271,7 @@ mod tests {
         let status = status_with(
             &mfa_profile(),
             Some(SessionLookup::Cached {
-                expires_at: now() + Duration::seconds(remaining_secs),
+                expires_at: now() + TimeDelta::seconds(remaining_secs),
             }),
             true,
             true,
@@ -305,8 +300,8 @@ mod tests {
     #[case(SessionState::CacheDisabled, "cache disabled")]
     #[case(SessionState::Unreadable, "unreadable")]
     #[case(SessionState::Missing, "none")]
-    #[case(SessionState::Valid { expires_at: now() + Duration::minutes(719) }, "valid (11h 59m)")]
-    #[case(SessionState::Valid { expires_at: now() + Duration::minutes(59) }, "valid (59m)")]
+    #[case(SessionState::Valid { expires_at: now() + TimeDelta::minutes(719) }, "valid (11h 59m)")]
+    #[case(SessionState::Valid { expires_at: now() + TimeDelta::minutes(59) }, "valid (59m)")]
     fn session_descriptions(#[case] session: SessionState, #[case] expected: &str) {
         assert_eq!(describe_session(&session, now()), expected);
     }
@@ -314,15 +309,15 @@ mod tests {
     #[test]
     fn remaining_time_is_hours_and_minutes_and_never_negative() {
         assert_eq!(
-            describe_remaining(now() + Duration::minutes(719), now()),
+            describe_remaining(now() + TimeDelta::minutes(719), now()),
             "11h 59m"
         );
         assert_eq!(
-            describe_remaining(now() + Duration::minutes(59), now()),
+            describe_remaining(now() + TimeDelta::minutes(59), now()),
             "59m"
         );
         assert_eq!(
-            describe_remaining(now() - Duration::minutes(5), now()),
+            describe_remaining(now() - TimeDelta::minutes(5), now()),
             "0m"
         );
     }

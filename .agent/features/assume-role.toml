@@ -16,6 +16,7 @@ files = [
   "src/adapters/aws/sts/",
   "src/adapters/aws/config_builder.rs",
   "src/adapters/aws/mod.rs",
+  "src/adapters/aws/test_client.rs",
   "src/shell/executor.rs",
   "src/shell/runtime.rs",
   "src/shell/aws_profile_credentials.rs",

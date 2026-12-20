@@ -135,7 +135,7 @@ pub struct CredentialsToWrite {
     pub secret_access_key: String,
     pub session_token: Option<String>,
     pub region: Option<String>,
-    pub expiration: Option<chrono::DateTime<chrono::Utc>>,
+    pub expiration: Option<crate::domain::types::Timestamp>,
 }
 
 impl zeroize::Zeroize for CredentialsToWrite {

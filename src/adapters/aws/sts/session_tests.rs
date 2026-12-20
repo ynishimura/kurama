@@ -1,10 +1,14 @@
 use super::*;
+use crate::adapters::aws::test_client::mock_http_client;
 use crate::ports::sts::{GetSessionTokenRequest, SourceCredentials};
 use aws_credential_types::Credentials;
-use aws_smithy_http_client::test_util::{CaptureRequestReceiver, capture_request};
 use aws_smithy_types::body::SdkBody;
+use std::sync::mpsc::{self, Receiver};
 
-fn service(operation: &str, error: Option<(&str, &str)>) -> (StsService, CaptureRequestReceiver) {
+fn service(
+    operation: &str,
+    error: Option<(&str, &str)>,
+) -> (StsService, Receiver<http::Request<SdkBody>>) {
     let (status, body) = if let Some((code, message)) = error {
         (
             403,
@@ -20,12 +24,14 @@ fn service(operation: &str, error: Option<(&str, &str)>) -> (StsService, Capture
             ),
         )
     };
-    let (client, receiver) = capture_request(Some(
+    let (sender, receiver) = mpsc::channel();
+    let client = mock_http_client(move |request| {
+        let _ = sender.send(request);
         http::Response::builder()
             .status(status)
-            .body(SdkBody::from(body))
-            .unwrap(),
-    ));
+            .body(body.clone())
+            .unwrap()
+    });
     let keys = Credentials::new("AKIADEFAULT", "default-secret", None, None, "test");
     let config = aws_sdk_sts::Config::builder()
         .behavior_version_latest()
@@ -59,16 +65,21 @@ async fn session_signer_omits_mfa_and_preserves_role_options() {
     });
     let response = StsOperations::assume_role(&service, request).await.unwrap();
     assert_eq!(response.access_key_id, "ASIARESULT");
-    let request = captured.expect_request();
+    let request = captured.try_recv().unwrap();
     assert!(
         request
             .headers()
             .get("authorization")
             .unwrap()
+            .to_str()
+            .unwrap()
             .contains("Credential=ASIASIGNER/")
     );
     assert_eq!(
-        request.headers().get("x-amz-security-token"),
+        request
+            .headers()
+            .get("x-amz-security-token")
+            .map(|v| v.to_str().unwrap()),
         Some("signer-token")
     );
     let body = std::str::from_utf8(request.body().bytes().unwrap()).unwrap();
@@ -97,11 +108,13 @@ async fn get_session_token_uses_default_signer_and_requested_duration() {
         response.expiration.unwrap().to_rfc3339(),
         "2030-01-01T12:00:00+00:00"
     );
-    let request = captured.expect_request();
+    let request = captured.try_recv().unwrap();
     assert!(
         request
             .headers()
             .get("authorization")
+            .unwrap()
+            .to_str()
             .unwrap()
             .contains("Credential=AKIADEFAULT/")
     );
@@ -154,7 +167,7 @@ async fn signing_keys_are_the_providers_and_no_request_is_sent() {
     assert_eq!(keys.secret_access_key(), "default-secret");
     assert_eq!(keys.session_token(), None);
     assert_eq!(keys.expiration(), None);
-    captured.expect_no_request();
+    assert!(captured.try_recv().is_err());
 }
 
 /// A client with no credentials provider has no keys to hand out: a tool

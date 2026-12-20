@@ -1,8 +1,8 @@
 //! Whether each configured source can be used right now without a person, from what `status` already read; no I/O.
 use crate::domain::functions::auth_status::{AuthStatus, TokenState};
 use crate::domain::functions::profile_status::{ProfileStatus, SessionState, describe_remaining};
+use crate::domain::types::Timestamp;
 use crate::domain::types::{AuthSource, ProfileAuth, SecretRef};
-use chrono::{DateTime, Utc};
 use serde::Serialize;
 
 /// Whether a call through a source would go through now. Ordered from the
@@ -106,14 +106,10 @@ fn login(name: &str) -> Vec<String> {
     vec![format!("kurama login {name}")]
 }
 
-fn format_time(at: DateTime<Utc>) -> String {
-    at.format("%Y-%m-%dT%H:%M:%SZ").to_string()
-}
-
 pub fn aws_readiness(
     status: &ProfileStatus,
     one_password: OnePassword,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> SourceReadiness {
     let name = &status.name;
     let why = match status.session {
@@ -136,7 +132,7 @@ pub fn aws_readiness(
                 "MFA session valid for {}",
                 describe_remaining(*expires_at, now)
             )),
-            Some(format_time(*expires_at)),
+            Some(expires_at.utc_seconds()),
         ),
         _ if !one_password.mfa_enabled => (
             Condition {
@@ -190,7 +186,7 @@ pub fn auth_readiness(
     status: &AuthStatus,
     one_password: OnePassword,
     aws: &dyn Fn(&str) -> Condition,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> SourceReadiness {
     let name = source.name();
     let client = match source {
@@ -223,7 +219,7 @@ pub fn auth_readiness(
                 Some(at) => format!("token valid for {}", describe_remaining(*at, now)),
                 None => "token valid, with no expiration".into(),
             }),
-            expires_at.map(format_time),
+            expires_at.map(Timestamp::utc_seconds),
         ),
         TokenState::Expired { refreshable: true } => (
             Condition::ready("token expired; the refresh token renews it on the next call")
@@ -293,10 +289,9 @@ pub fn named(rows: &[SourceReadiness], kind: &'static str, name: &str) -> Condit
 mod tests {
     use super::*;
     use crate::domain::types::{GrantType, OAuthClientConfig};
-    use chrono::TimeZone;
 
-    fn now() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2030, 1, 1, 0, 0, 0).unwrap()
+    fn now() -> Timestamp {
+        crate::domain::types::Timestamp::parse_rfc3339("2030-01-01T00:00:00Z").unwrap()
     }
 
     fn profile(session: SessionState) -> ProfileStatus {
@@ -352,7 +347,7 @@ mod tests {
     fn source_readiness_of_a_profile_follows_its_mfa_session() {
         let valid = aws_readiness(
             &profile(SessionState::Valid {
-                expires_at: now() + chrono::TimeDelta::minutes(90),
+                expires_at: now() + crate::domain::types::TimeDelta::minutes(90),
             }),
             NO_PROVIDER,
             now(),

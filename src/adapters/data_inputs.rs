@@ -30,7 +30,7 @@ pub fn local_file(source: &str, path: &Path) -> Result<InputFile, DataError> {
         modified: metadata
             .modified()
             .ok()
-            .map(|time| chrono::DateTime::<chrono::Utc>::from(time).to_rfc3339()),
+            .map(|time| crate::domain::types::Timestamp::from(time).to_rfc3339()),
     })
 }
 

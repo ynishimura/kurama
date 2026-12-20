@@ -311,14 +311,14 @@ pub fn modal_violations(buffer: &Buffer, lines: &[String], title: &str, tone: To
 /// Every home screen state the view is verified in.
 pub mod fixtures {
     use super::*;
+    use crate::domain::types::{TimeDelta, Timestamp};
     use crate::shell::tui::tea::messages::{ProfileRow, TuiMessage};
     use crate::shell::tui::tea::sources::Sources;
     use crate::shell::tui::tea::update::tea_update;
-    use chrono::{DateTime, Duration, Utc};
 
     /// The clock every fixture is drawn at.
-    pub fn now() -> DateTime<Utc> {
-        DateTime::from_timestamp(1_800_000_000, 0).unwrap()
+    pub fn now() -> Timestamp {
+        Timestamp::from_timestamp(1_800_000_000, 0).unwrap()
     }
 
     pub fn row(name: &str, session: &str, active: bool) -> ProfileRow {
@@ -357,7 +357,7 @@ pub mod fixtures {
             row("default", "-", false),
             row("dev", "-", false),
             ProfileRow {
-                session_expires_at: Some(now() + Duration::minutes(719)),
+                session_expires_at: Some(now() + TimeDelta::minutes(719)),
                 ..row("ops-mfa", "valid (11h 59m)", true)
             },
             row("sandbox-mfa", "none", false),
@@ -368,7 +368,7 @@ pub mod fixtures {
     pub fn session_soon() -> TuiModel {
         let mut model = loaded();
         model.profiles.selected_index = 2;
-        model.now = now() + Duration::minutes(719 - 14);
+        model.now = now() + TimeDelta::minutes(719 - 14);
         model
     }
 
@@ -376,7 +376,7 @@ pub mod fixtures {
     pub fn session_expired() -> TuiModel {
         let mut model = loaded();
         model.profiles.selected_index = 2;
-        model.now = now() + Duration::minutes(720);
+        model.now = now() + TimeDelta::minutes(720);
         model
     }
 

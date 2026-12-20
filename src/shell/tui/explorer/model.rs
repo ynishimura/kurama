@@ -4,7 +4,7 @@
 
 use std::borrow::Cow;
 
-use chrono::{DateTime, Utc};
+use crate::domain::types::Timestamp;
 use std::sync::Arc;
 
 use super::history::{HistoryEntry, HistoryModal};
@@ -53,9 +53,9 @@ pub struct ExplorerModel {
     /// screen's palette).
     pub start: Option<HistoryEntry>,
     /// The clock as of the last tick, for the time the token has left.
-    pub now: DateTime<Utc>,
+    pub now: Timestamp,
     /// When the stored token of the API's OAuth source ends.
-    pub token_expires_at: Option<DateTime<Utc>>,
+    pub token_expires_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -128,7 +128,7 @@ impl ExplorerModel {
             jq_history: Vec::new(),
             history: Vec::new(),
             start: None,
-            now: DateTime::UNIX_EPOCH,
+            now: Timestamp::UNIX_EPOCH,
             token_expires_at: None,
         }
     }

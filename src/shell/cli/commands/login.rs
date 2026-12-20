@@ -17,7 +17,6 @@
 //! does.
 
 use anyhow::{Context, Result};
-use chrono::Utc;
 
 use super::source::{CredentialSource, ensure_source_token, resolve_source};
 use crate::adapters::config::Config;
@@ -89,7 +88,7 @@ async fn login_aws(profile: &Profile, force: bool, config: Config) -> Result<()>
     .await
     .context("MFA login failed")?;
 
-    let remaining = describe_remaining(output.expiration, Utc::now());
+    let remaining = describe_remaining(output.expiration, crate::adapters::clock::now());
     if output.reused {
         progress!(
             "# MFA session for {mfa_serial} is still valid ({remaining} left); use --force for a new one"
@@ -129,7 +128,10 @@ async fn login_oauth(
         .into());
     }
     let validity = match output.token.expires_at {
-        Some(expires_at) => format!("valid for {}", describe_remaining(expires_at, Utc::now())),
+        Some(expires_at) => format!(
+            "valid for {}",
+            describe_remaining(expires_at, crate::adapters::clock::now())
+        ),
         None => "valid until the API rejects it".to_string(),
     };
     if output.reused {

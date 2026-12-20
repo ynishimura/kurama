@@ -1,6 +1,6 @@
 //! One line of the audit log: what a call of `api`, `exec`, `db` or `data` was and how it ended, never a secret, a query string, a header or a body.
 
-use chrono::{DateTime, Utc};
+use crate::domain::types::Timestamp;
 use serde::{Deserialize, Serialize};
 
 /// A call, as `kurama audit` lists it. Every field is something kurama
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 /// `db` / `data` keep the SHA-256 of their SQL and not the SQL.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuditEntry {
-    pub time: DateTime<Utc>,
+    pub time: Timestamp,
     /// `api`, `exec`, `db` or `data`.
     pub command: String,
     /// The API, credential source, database or workspace named.

@@ -105,7 +105,7 @@ pub async fn run(command: DataCommand, config: Config) -> anyhow::Result<()> {
             result = auth.assume_role(&profile) => result?,
             _ = interrupt.recv() => return Err(DataError::Interrupted(scanned.context(start)).into()),
         };
-        if credentials.is_expired(chrono::Utc::now()) {
+        if credentials.is_expired(crate::adapters::clock::now()) {
             return Err(DataError::S3Rejected("ExpiredToken".into()).into());
         }
         Some(credentials)
@@ -164,7 +164,7 @@ pub async fn run(command: DataCommand, config: Config) -> anyhow::Result<()> {
     let (listed, omitted) = INPUT_LIST.split(&files);
     output.meta.inputs = Some(listed.to_vec());
     output.meta.inputs_omitted = Some(omitted);
-    output.meta.observed_at = Some(chrono::Utc::now().to_rfc3339());
+    output.meta.observed_at = Some(crate::adapters::clock::now().to_rfc3339());
     let cancel = Arc::new(Cancellation::default());
     let worker_cancel = cancel.clone();
     let analysis = Analysis {

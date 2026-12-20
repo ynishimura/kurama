@@ -2,7 +2,7 @@
 //!
 //! This module defines AWS credentials as a value object with secure handling.
 
-use chrono::{DateTime, Utc};
+use crate::domain::types::{TimeDelta, Timestamp};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
 /// AWS Credentials value object
@@ -39,7 +39,7 @@ pub struct Credentials {
 
     /// Expiration time for temporary credentials
     #[zeroize(skip)]
-    expiration: Option<DateTime<Utc>>,
+    expiration: Option<Timestamp>,
 }
 
 impl std::fmt::Debug for Credentials {
@@ -62,7 +62,7 @@ impl Credentials {
         access_key_id: String,
         secret_access_key: String,
         session_token: Option<String>,
-        expiration: Option<DateTime<Utc>>,
+        expiration: Option<Timestamp>,
     ) -> Self {
         Self {
             access_key_id,
@@ -92,7 +92,7 @@ impl Credentials {
     }
 
     /// Get the expiration time if present
-    pub fn expiration(&self) -> Option<DateTime<Utc>> {
+    pub fn expiration(&self) -> Option<Timestamp> {
         self.expiration
     }
 
@@ -101,12 +101,12 @@ impl Credentials {
     // =========================================================================
 
     /// Check if credentials are expired at `now` (the caller reads the clock)
-    pub fn is_expired(&self, now: DateTime<Utc>) -> bool {
+    pub fn is_expired(&self, now: Timestamp) -> bool {
         self.expiration.map(|exp| exp < now).unwrap_or(false)
     }
 
     /// Check if credentials will expire within `duration` after `now`
-    pub fn expires_within(&self, now: DateTime<Utc>, duration: chrono::Duration) -> bool {
+    pub fn expires_within(&self, now: Timestamp, duration: TimeDelta) -> bool {
         self.expiration
             .map(|exp| exp < now + duration)
             .unwrap_or(false)
@@ -128,7 +128,7 @@ mod tests {
 
     #[test]
     fn test_credentials_new() {
-        let expiration = Utc::now() + chrono::Duration::hours(1);
+        let expiration = Timestamp::UNIX_EPOCH + TimeDelta::hours(1);
         let creds = Credentials::new(
             "ASIAIOSFODNN7EXAMPLE".to_string(),
             "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".to_string(),
@@ -163,10 +163,10 @@ mod tests {
 
     #[test]
     fn test_is_expired() {
-        let now = Utc::now();
+        let now = Timestamp::UNIX_EPOCH;
 
         // Not expired
-        let future_exp = now + chrono::Duration::hours(1);
+        let future_exp = now + TimeDelta::hours(1);
         let creds = Credentials::new(
             "AKIA123".to_string(),
             "secret".to_string(),
@@ -176,7 +176,7 @@ mod tests {
         assert!(!creds.is_expired(now));
 
         // Expired
-        let past_exp = now - chrono::Duration::hours(1);
+        let past_exp = now - TimeDelta::hours(1);
         let creds = Credentials::new(
             "AKIA123".to_string(),
             "secret".to_string(),
@@ -192,12 +192,12 @@ mod tests {
 
     #[test]
     fn test_expires_within() {
-        let now = Utc::now();
-        let exp = now + chrono::Duration::minutes(30);
+        let now = Timestamp::UNIX_EPOCH;
+        let exp = now + TimeDelta::minutes(30);
         let creds = Credentials::new("AKIA123".to_string(), "secret".to_string(), None, Some(exp));
 
-        assert!(creds.expires_within(now, chrono::Duration::hours(1)));
-        assert!(!creds.expires_within(now, chrono::Duration::minutes(15)));
+        assert!(creds.expires_within(now, TimeDelta::hours(1)));
+        assert!(!creds.expires_within(now, TimeDelta::minutes(15)));
     }
 
     #[test]

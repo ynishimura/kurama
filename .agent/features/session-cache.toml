@@ -4,6 +4,8 @@ entry = "src/domain/functions/session_cache.rs"
 docs = ["docs/development/flows/cli.md"]
 files = [
   "src/domain/types/cached_session.rs",
+  "src/domain/types/timestamp.rs",
+  "src/adapters/clock.rs",
   "src/domain/functions/session_cache.rs",
   "src/ports/session_cache.rs",
   "src/adapters/session_cache/",
@@ -13,7 +15,7 @@ files = [
   "src/shell/tui/tea/runtime_session_tests.rs",
   "src/shell/cli/commands/logout.rs",
 ]
-tests = ["session_cache", "session_tests", "logout", "keychain"]
+tests = ["timestamp", "session_cache", "session_tests", "logout", "keychain"]
 scenarios = [
   "tui_header_shows_the_session_time_left",
   "assume_role_iam_user_with_mfa_reuses_the_cached_session",

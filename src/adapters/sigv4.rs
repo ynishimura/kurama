@@ -8,13 +8,13 @@
 //! token is. This is the only file that signs: `tests/architecture/` keeps
 //! `aws_sigv4` out of every other one.
 
+use crate::domain::types::Timestamp;
 use aws_sigv4::http_request::{
     PayloadChecksumKind, PercentEncodingMode, SignableBody, SignableRequest, SignatureLocation,
     SigningSettings, UriPathNormalizationMode, sign,
 };
 use aws_sigv4::sign::v4;
 use aws_smithy_runtime_api::client::identity::Identity;
-use chrono::{DateTime, Utc};
 use std::time::Duration;
 
 use crate::adapters::utils::error_chain::causes;
@@ -31,7 +31,7 @@ pub fn sign_request(
     request: HttpRequest,
     credentials: &Credentials,
     target: &SigningTarget,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<HttpRequest, String> {
     sign_with(
         request,
@@ -58,7 +58,7 @@ fn sign_with(
     mut request: HttpRequest,
     credentials: &Credentials,
     target: &SigningTarget,
-    now: DateTime<Utc>,
+    now: Timestamp,
     settings: SigningSettings,
 ) -> Result<HttpRequest, String> {
     // reqwest parses and re-serializes the URL (percent-encoding, a
@@ -109,7 +109,7 @@ pub fn presign_query(
     url: &url::Url,
     credentials: &Credentials,
     target: &SigningTarget,
-    now: DateTime<Utc>,
+    now: Timestamp,
     expires_in: Duration,
 ) -> Result<Vec<(String, String)>, String> {
     let identity = identity_of(credentials);
@@ -153,7 +153,6 @@ fn identity_of(credentials: &Credentials) -> Identity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
 
     const SECRET: &str = "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY";
 
@@ -168,8 +167,8 @@ mod tests {
         }
     }
 
-    fn when() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2015, 8, 30, 12, 36, 0).unwrap()
+    fn when() -> Timestamp {
+        crate::domain::types::Timestamp::parse_rfc3339("2015-08-30T12:36:00Z").unwrap()
     }
 
     fn authorization(request: &HttpRequest) -> &str {

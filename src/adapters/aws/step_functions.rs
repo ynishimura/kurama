@@ -64,8 +64,8 @@ async fn read<T: DeserializeOwned>(
         .with_header("content-type", "application/x-amz-json-1.0")
         .with_header("x-amz-target", format!("AWSStepFunctions.{operation}"))
         .with_body(body.to_string().into_bytes());
-    let signed =
-        sign_request(request, credentials, target, chrono::Utc::now()).map_err(|_| ReadFailed)?;
+    let signed = sign_request(request, credentials, target, crate::adapters::clock::now())
+        .map_err(|_| ReadFailed)?;
     let mut post = client.post(signed.url).body(signed.body.ok_or(ReadFailed)?);
     for (key, value) in signed.headers {
         post = post.header(key, value);

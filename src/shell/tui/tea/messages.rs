@@ -5,7 +5,7 @@
 
 use crate::domain::Credentials;
 use crate::domain::functions::profile_status::{ProfileStatus, SessionState, describe_session};
-use chrono::{DateTime, Utc};
+use crate::domain::types::Timestamp;
 use crossterm::event::KeyEvent;
 
 /// All possible messages in the TUI application
@@ -18,7 +18,7 @@ pub enum TuiMessage {
     Resize,
 
     /// The clock, read by the runtime at start and on every tick
-    Tick(DateTime<Utc>),
+    Tick(Timestamp),
 
     /// Profile loading completed
     ProfilesLoaded(ProfilesLoadedResult),
@@ -57,7 +57,7 @@ pub struct ProfileRow {
     /// Session column, as in `kurama status`: `-`, `none`, `valid (11h 59m)`, ...
     pub session: String,
     /// When the cached MFA session ends, for a usable one.
-    pub session_expires_at: Option<DateTime<Utc>>,
+    pub session_expires_at: Option<Timestamp>,
     /// The shell holds this profile's credentials (`KURAMA_AWS`).
     pub active: bool,
     pub role_arn: Option<String>,
@@ -68,7 +68,7 @@ pub struct ProfileRow {
 }
 
 impl ProfileRow {
-    pub fn from_status(status: &ProfileStatus, now: DateTime<Utc>) -> Self {
+    pub fn from_status(status: &ProfileStatus, now: Timestamp) -> Self {
         Self {
             name: status.name.clone(),
             kind: "aws",
@@ -153,7 +153,7 @@ mod tests {
 
     #[test]
     fn row_shows_the_same_session_text_as_status() {
-        let now = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let now = Timestamp::from_timestamp(1_800_000_000, 0).unwrap();
         let status = ProfileStatus {
             name: "ops-mfa".into(),
             role_arn: Some("arn:aws:iam::123456789012:role/Ops".into()),
@@ -161,7 +161,7 @@ mod tests {
             mfa_serial: Some("arn:aws:iam::123456789012:mfa/agent".into()),
             active: true,
             session: SessionState::Valid {
-                expires_at: now + chrono::Duration::minutes(90),
+                expires_at: now + crate::domain::types::TimeDelta::minutes(90),
             },
             needs_human: false,
         };
@@ -171,7 +171,7 @@ mod tests {
                 name: "ops-mfa".into(),
                 kind: "aws",
                 session: "valid (1h 30m)".into(),
-                session_expires_at: Some(now + chrono::Duration::minutes(90)),
+                session_expires_at: Some(now + crate::domain::types::TimeDelta::minutes(90)),
                 active: true,
                 role_arn: Some("arn:aws:iam::123456789012:role/Ops".into()),
                 region: Some("ap-northeast-1".into()),

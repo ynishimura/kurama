@@ -657,7 +657,7 @@ fn a_browser_that_fails_to_open_says_so_and_keeps_the_tui() {
 
 #[test]
 fn a_tick_moves_the_clock_the_header_reads() {
-    let now = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let now = crate::domain::types::Timestamp::from_timestamp(1_800_000_000, 0).unwrap();
     let result = tea_update(TuiModel::new(false, false), TuiMessage::Tick(now));
     assert_eq!(result.model.now, now);
     assert!(result.effects.is_empty(), "{:?}", result.effects);

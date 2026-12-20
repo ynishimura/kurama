@@ -1,6 +1,6 @@
 //! The pure parts of the audit log: a URL cut to its path, the SQL fingerprint, `--since`, the listing `kurama audit` prints, and how an entry's request and outcome are worded.
 
-use chrono::{DateTime, Duration, Utc};
+use crate::domain::types::{TimeDelta, Timestamp};
 use sha2::{Digest, Sha256};
 
 use crate::domain::types::audit::AuditEntry;
@@ -25,7 +25,7 @@ pub fn sql_fingerprint(sql: &str) -> String {
 }
 
 /// `--since`: a number followed by `s`, `m`, `h` or `d`.
-pub fn parse_since(text: &str) -> Result<Duration, String> {
+pub fn parse_since(text: &str) -> Result<TimeDelta, String> {
     let error = || format!("--since takes a number and a unit (30m, 12h, 7d), got {text:?}");
     let (number, unit) = text.split_at(text.len().saturating_sub(1));
     let number: i64 = number.parse().map_err(|_| error())?;
@@ -38,13 +38,13 @@ pub fn parse_since(text: &str) -> Result<Duration, String> {
     };
     number
         .checked_mul(seconds)
-        .and_then(Duration::try_seconds)
-        .filter(|duration| *duration > Duration::zero())
+        .filter(|seconds| (1..=i64::MAX / 1000).contains(seconds))
+        .map(TimeDelta::seconds)
         .ok_or_else(error)
 }
 
 /// The entries at or after `cutoff`, in the order they were written.
-pub fn entries_since(entries: Vec<AuditEntry>, cutoff: Option<DateTime<Utc>>) -> Vec<AuditEntry> {
+pub fn entries_since(entries: Vec<AuditEntry>, cutoff: Option<Timestamp>) -> Vec<AuditEntry> {
     entries
         .into_iter()
         .filter(|entry| cutoff.is_none_or(|cutoff| entry.time >= cutoff))
@@ -123,7 +123,7 @@ pub fn render_listing(entries: &[AuditEntry]) -> String {
             let what = request_text(entry);
             let optional = |value: Option<String>| value.unwrap_or_else(|| "-".to_owned());
             [
-                entry.time.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+                entry.time.utc_seconds(),
                 if entry.agent { "agent" } else { "person" }.to_owned(),
                 entry.command.clone(),
                 entry.target.clone(),
@@ -165,9 +165,7 @@ mod tests {
 
     fn entry(minute: u32, method: Option<&str>) -> AuditEntry {
         AuditEntry {
-            time: DateTime::parse_from_rfc3339(&format!("2026-09-27T10:{minute:02}:00Z"))
-                .unwrap()
-                .with_timezone(&Utc),
+            time: Timestamp::parse_rfc3339(&format!("2026-09-27T10:{minute:02}:00Z")).unwrap(),
             command: "api".into(),
             target: "pets".into(),
             agent: true,
@@ -264,7 +262,7 @@ mod tests {
     #[case("2h", 7200)]
     #[case("7d", 604800)]
     fn since_takes_a_number_and_a_unit(#[case] text: &str, #[case] seconds: i64) {
-        assert_eq!(parse_since(text), Ok(Duration::seconds(seconds)));
+        assert_eq!(parse_since(text), Ok(TimeDelta::seconds(seconds)));
     }
 
     #[rstest::rstest]

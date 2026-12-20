@@ -118,7 +118,7 @@ pub async fn run(command: S3Command, config: Config) -> anyhow::Result<()> {
                 &location.bucket,
                 &scanned.objects,
                 text,
-                || chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                || crate::adapters::clock::now().utc_seconds(),
             )
             .await?;
             let complete = scanned.resume.is_none()

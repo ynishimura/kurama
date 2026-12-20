@@ -117,7 +117,7 @@ impl Evidence {
             environment,
             access,
             command,
-            generated_at: chrono::Utc::now().to_rfc3339(),
+            generated_at: crate::clock::now().to_rfc3339(),
             observed: Vec::new(),
             fixtures: BTreeMap::new(),
         }

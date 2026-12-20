@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
+use crate::domain::types::Timestamp;
 use crossterm::event::KeyEvent;
 
 use super::history::HistoryEntry;
@@ -13,9 +13,9 @@ pub enum ExplorerMessage {
     Key(KeyEvent),
     Resize,
     /// The clock, read by the runtime on every tick.
-    Tick(DateTime<Utc>),
+    Tick(Timestamp),
     /// When the stored OAuth token of the API's source ends, if one is stored.
-    TokenRead(Option<DateTime<Utc>>),
+    TokenRead(Option<Timestamp>),
     /// The description, or why it could not be loaded.
     SpecLoaded(Result<Arc<ApiSpec>, String>),
     /// The API's answer, or why the request failed (with its hint).

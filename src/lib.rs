@@ -40,6 +40,9 @@ pub mod workflows;
 #[cfg(dead_code_audit)]
 pub(crate) mod workflows;
 
+// Shared import for the clock module compiled by both kurama and xtask.
+pub(crate) use domain::types::Timestamp;
+
 // The shell is private: only the binary entry points are exported, so rustc's
 // dead-code lint applies to everything else in it.
 mod console;

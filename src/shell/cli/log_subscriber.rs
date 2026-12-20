@@ -6,7 +6,7 @@
 
 use std::fmt::{self, Write as _};
 
-use chrono::{DateTime, Utc};
+use crate::domain::types::Timestamp;
 use serde_json::{Map, Value};
 use tracing::field::{Field, Visit};
 use tracing::level_filters::LevelFilter;
@@ -113,7 +113,7 @@ impl<W: Fn(&[u8]) + Send + Sync + 'static> Subscriber for LogSubscriber<W> {
     }
 
     fn event(&self, event: &Event<'_>) {
-        (self.write)(write_line(self.format, Utc::now(), event).as_bytes());
+        (self.write)(write_line(self.format, crate::adapters::clock::now(), event).as_bytes());
     }
 
     // `enabled` refuses every span, so nothing is kept for one.
@@ -126,7 +126,7 @@ impl<W: Fn(&[u8]) + Send + Sync + 'static> Subscriber for LogSubscriber<W> {
     fn exit(&self, _: &span::Id) {}
 }
 
-fn write_line(format: LogFormat, time: DateTime<Utc>, event: &Event<'_>) -> String {
+fn write_line(format: LogFormat, time: Timestamp, event: &Event<'_>) -> String {
     let time = timestamp(time);
     let metadata = event.metadata();
     match format {
@@ -182,8 +182,8 @@ fn write_line(format: LogFormat, time: DateTime<Utc>, event: &Event<'_>) -> Stri
     }
 }
 
-fn timestamp(time: DateTime<Utc>) -> String {
-    time.format("%Y-%m-%dT%H:%M:%S%.6fZ").to_string()
+fn timestamp(time: Timestamp) -> String {
+    time.utc_micros()
 }
 
 const RESET: &str = "\x1b[0m";
@@ -318,7 +318,7 @@ mod tests {
         while let Some(end) = rest.find('Z') {
             let start = rest[..end].rfind(['"', 'm', '\n']).map_or(0, |at| at + 1);
             let candidate = &rest[start..=end];
-            if DateTime::parse_from_rfc3339(candidate).is_ok() && candidate.len() == 27 {
+            if Timestamp::parse_rfc3339(candidate).is_some() && candidate.len() == 27 {
                 text.push_str(&rest[..start]);
                 text.push_str("<time>");
             } else {
@@ -551,7 +551,7 @@ mod tests {
 
     #[test]
     fn log_timestamp_is_utc_with_microseconds() {
-        let time = DateTime::from_timestamp(1_800_000_000, 4_000).unwrap();
+        let time = Timestamp::from_timestamp(1_800_000_000, 4_000).unwrap();
         assert_eq!(timestamp(time), "2027-01-15T08:00:00.000004Z");
     }
 }

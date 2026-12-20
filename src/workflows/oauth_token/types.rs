@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use chrono::{DateTime, Utc};
+use crate::domain::types::Timestamp;
 
 use crate::domain::types::{
     OAuthClientConfig, OAuthEndpoints, OAuthToken, Secret, SecretFailure, SecretRef,
@@ -27,7 +27,7 @@ pub struct TokenInput {
     pub mode: TokenMode,
     /// A person can use a browser or type a code.
     pub interactive: bool,
-    pub now: DateTime<Utc>,
+    pub now: Timestamp,
     /// PKCE verifier, a random value the shell generated.
     pub pkce_verifier: String,
     /// The `state` of the authorization request, a random value the shell generated.
@@ -186,7 +186,7 @@ pub enum TokenEvent {
     Responded {
         status: u16,
         body: Vec<u8>,
-        received_at: DateTime<Utc>,
+        received_at: Timestamp,
         received_instant: Instant,
     },
     RequestFailed {

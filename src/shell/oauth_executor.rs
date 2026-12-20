@@ -7,7 +7,6 @@
 use std::time::Duration;
 
 use anyhow::Result;
-use chrono::Utc;
 use tracing::warn;
 
 use super::api_runtime::ApiRuntime;
@@ -235,7 +234,7 @@ async fn http_event(runtime: &ApiRuntime, request: HttpRequest) -> TokenEvent {
         Ok(response) => TokenEvent::Responded {
             status: response.status,
             body: response.body,
-            received_at: Utc::now(),
+            received_at: crate::adapters::clock::now(),
             received_instant: tokio::time::Instant::now().into_std(),
         },
         Err(error) => TokenEvent::RequestFailed {
@@ -272,7 +271,7 @@ mod tests {
             client: client(toml),
             mode,
             interactive,
-            now: Utc::now(),
+            now: crate::adapters::clock::now(),
             pkce_verifier: "verifier".into(),
             state: "state".into(),
         }

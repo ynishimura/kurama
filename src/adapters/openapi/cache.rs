@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Utc};
+use crate::domain::types::Timestamp;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -18,16 +18,14 @@ pub struct CachedSpec {
     pub url: String,
     pub etag: Option<String>,
     pub last_modified: Option<String>,
-    pub fetched_at: DateTime<Utc>,
+    pub fetched_at: Timestamp,
     pub body: Vec<u8>,
 }
 
 impl CachedSpec {
     /// A future timestamp is not trusted; a zero interval always revalidates.
-    pub fn is_fresh(&self, now: DateTime<Utc>, interval: std::time::Duration) -> bool {
-        (now - self.fetched_at)
-            .to_std()
-            .is_ok_and(|age| age < interval)
+    pub fn is_fresh(&self, now: Timestamp, interval: std::time::Duration) -> bool {
+        now.is_within(self.fetched_at, interval)
     }
 }
 
@@ -36,7 +34,7 @@ struct Metadata {
     url: String,
     etag: Option<String>,
     last_modified: Option<String>,
-    fetched_at: DateTime<Utc>,
+    fetched_at: Timestamp,
 }
 
 #[derive(Clone)]
@@ -119,7 +117,7 @@ impl SpecCache {
     pub fn update_fetched_at(
         &self,
         expected: &CachedSpec,
-        fetched_at: DateTime<Utc>,
+        fetched_at: Timestamp,
     ) -> Result<(), String> {
         self.update_fetched_at_with_wait(expected, fetched_at, || {})
     }
@@ -128,7 +126,7 @@ impl SpecCache {
     pub async fn update_fetched_at_async<F>(
         &self,
         expected: &CachedSpec,
-        fetched_at: DateTime<Utc>,
+        fetched_at: Timestamp,
         on_wait: F,
     ) -> Result<(), String>
     where
@@ -146,7 +144,7 @@ impl SpecCache {
     fn update_fetched_at_with_wait(
         &self,
         expected: &CachedSpec,
-        fetched_at: DateTime<Utc>,
+        fetched_at: Timestamp,
         on_wait: impl FnOnce(),
     ) -> Result<(), String> {
         let _lock = self.lock_entry(&expected.url, on_wait)?;
@@ -213,7 +211,7 @@ mod tests {
 
     #[test]
     fn freshness_rejects_future_timestamps_and_expires_at_the_interval() {
-        let now = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let now = Timestamp::from_timestamp(1_800_000_000, 0).unwrap();
         for (age, expected) in [
             (-1, false),
             (0, true),
@@ -226,7 +224,7 @@ mod tests {
                 etag: None,
                 last_modified: None,
                 body: Vec::new(),
-                fetched_at: now - chrono::Duration::seconds(age),
+                fetched_at: now - crate::domain::types::TimeDelta::seconds(age),
             };
             assert_eq!(
                 cached.is_fresh(now, std::time::Duration::from_secs(3600)),
@@ -250,7 +248,7 @@ mod tests {
             url: url.into(),
             etag: Some("\"abc\"".into()),
             last_modified: Some("Wed, 17 Sep 2026 00:00:00 GMT".into()),
-            fetched_at: DateTime::from_timestamp(1_800_000_000, 0).unwrap(),
+            fetched_at: Timestamp::from_timestamp(1_800_000_000, 0).unwrap(),
             body: b"{\"openapi\":\"3.0.0\"}".to_vec(),
         };
         cache.store(&entry).unwrap();
@@ -306,13 +304,13 @@ mod tests {
             url: "https://example.com/openapi.json".into(),
             etag: Some("v1".into()),
             last_modified: Some("old date".into()),
-            fetched_at: DateTime::from_timestamp(1, 0).unwrap(),
+            fetched_at: Timestamp::from_timestamp(1, 0).unwrap(),
             body: b"original".to_vec(),
         };
         cache.store(&original).unwrap();
         let (metadata, body) = cache.paths(&original.url);
         let body_time = std::fs::metadata(&body).unwrap().modified().unwrap();
-        let renewed = DateTime::from_timestamp(4, 0).unwrap();
+        let renewed = Timestamp::from_timestamp(4, 0).unwrap();
         cache.update_fetched_at(&original, renewed).unwrap();
         assert_eq!(cache.load(&original.url).unwrap().fetched_at, renewed);
         assert_eq!(std::fs::read(&body).unwrap(), original.body);

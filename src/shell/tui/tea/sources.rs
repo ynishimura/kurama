@@ -4,7 +4,7 @@
 
 use strum::VariantArray;
 
-use chrono::{DateTime, Utc};
+use crate::domain::types::Timestamp;
 use crossterm::event::{KeyCode, KeyEvent};
 
 use super::effects::TuiEffect;
@@ -149,13 +149,13 @@ fn describe_expiry(token: &TokenState) -> String {
     match token {
         TokenState::Valid {
             expires_at: Some(at),
-        } => at.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+        } => at.utc_seconds(),
         _ => "-".to_string(),
     }
 }
 
 impl SourceRow {
-    pub fn from_auth(status: &AuthStatus, now: DateTime<Utc>) -> Self {
+    pub fn from_auth(status: &AuthStatus, now: Timestamp) -> Self {
         let read_each_time =
             |what: &str| format!("{} uses {what}; there is nothing to log in to", status.name);
         let (grant_or_header, enter, next) = match &status.detail {
@@ -209,7 +209,7 @@ impl SourceRow {
         }
     }
 
-    pub fn from_api(profile: &ApiProfile, auth: Option<&AuthStatus>, now: DateTime<Utc>) -> Self {
+    pub fn from_api(profile: &ApiProfile, auth: Option<&AuthStatus>, now: Timestamp) -> Self {
         let openapi = match profile.spec.as_ref().map(|spec| &spec.source) {
             Some(SpecSource::Url(url)) => Some(url.clone()),
             Some(SpecSource::File(path)) => Some(path.clone()),
@@ -373,7 +373,7 @@ mod tests {
 
     #[test]
     fn enter_follows_what_each_source_can_do() {
-        let now = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let now = Timestamp::from_timestamp(1_800_000_000, 0).unwrap();
         let described =
             SourceRow::from_api(&api(Some(SpecSource::File("/a.json".into()))), None, now);
         assert_eq!(

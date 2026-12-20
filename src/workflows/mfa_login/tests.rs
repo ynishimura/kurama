@@ -1,7 +1,7 @@
 use super::*;
 use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::types::CachedSession;
-use chrono::DateTime;
+use crate::domain::types::Timestamp;
 
 const SERIAL: &str = "arn:aws:iam::123456789012:mfa/user";
 
@@ -18,7 +18,7 @@ fn session() -> CachedSession {
         access_key_id: "ASIASESSION123".into(),
         secret_access_key: "secret-value".into(),
         session_token: "session-token-value".into(),
-        expiration: DateTime::from_timestamp(1_800_000_000, 0).unwrap(),
+        expiration: Timestamp::from_timestamp(1_800_000_000, 0).unwrap(),
     }
 }
 

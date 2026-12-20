@@ -17,7 +17,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use chrono::Utc;
 
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::error::CoreError;
@@ -176,7 +175,7 @@ impl ApiRuntime {
             client: client.clone(),
             mode,
             interactive: self.interactive,
-            now: Utc::now(),
+            now: crate::adapters::clock::now(),
             pkce_verifier: random_value(),
             state: random_value(),
         };
@@ -379,8 +378,13 @@ impl ApiRuntime {
                     target.region
                 );
                 let credentials = self.aws.assume_role(&profile).await?;
-                let signed = sign_request(request, &credentials, &target, Utc::now())
-                    .map_err(signing_failed)?;
+                let signed = sign_request(
+                    request,
+                    &credentials,
+                    &target,
+                    crate::adapters::clock::now(),
+                )
+                .map_err(signing_failed)?;
                 return self.send(signed).await;
             }
             // Nothing was cached and nothing can be refreshed: reading the
@@ -426,7 +430,8 @@ impl ApiRuntime {
                     Some("<session-token>".into()),
                     None,
                 );
-                sign_request(request, &placeholder, target, Utc::now()).map_err(signing_failed)?
+                sign_request(request, &placeholder, target, crate::adapters::clock::now())
+                    .map_err(signing_failed)?
             }
             ApiCredential::Token(source) => source.apply(request, "<token>"),
             ApiCredential::OAuth(_) => with_bearer(request, &OAuthToken::bearer("<token>")),

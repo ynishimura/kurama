@@ -10,12 +10,11 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use async_trait::async_trait;
-use chrono::Utc;
 use tokio::sync::Mutex;
 
 use crate::adapters::config::Config;
 use crate::adapters::profile::{find_profile, load_profiles};
-use crate::domain::types::{Credentials, Profile};
+use crate::domain::types::{Credentials, Profile, TimeDelta};
 use crate::ports::AwsProfileCredentials;
 use crate::shell::cli::executor::CliExecutorError;
 use crate::shell::executor::assume_role_for_profile;
@@ -54,8 +53,8 @@ impl AwsProfileCredentials for AssumeRoleCredentials {
 /// bodies and leaves constants alone: written as a `const`, this number is a
 /// decision no mutant can question, and the test that holds it has to be read
 /// to be trusted.
-fn still_usable_for() -> chrono::Duration {
-    chrono::Duration::seconds(60)
+fn still_usable_for() -> TimeDelta {
+    TimeDelta::seconds(60)
 }
 
 /// The roles one call has assumed, so a tunnel, an IAM token and a secret
@@ -94,7 +93,9 @@ impl AwsProfileCredentials for AssumedRoles {
             .lock()
             .await
             .get(profile.name())
-            .filter(|credentials| !credentials.expires_within(Utc::now(), still_usable_for()))
+            .filter(|credentials| {
+                !credentials.expires_within(crate::adapters::clock::now(), still_usable_for())
+            })
             .cloned();
         if let Some(credentials) = usable {
             return Ok(credentials);
@@ -124,7 +125,7 @@ mod tests {
                 format!("AKIA-{}", profile.name()),
                 "secret".into(),
                 None,
-                Some(Utc::now() + chrono::Duration::hours(1)),
+                Some(crate::adapters::clock::now() + TimeDelta::hours(1)),
             ))
         });
         let roles = AssumedRoles::new(Arc::new(inner));
@@ -159,7 +160,10 @@ mod tests {
                 // of `still_usable_for` is what this test holds: 59 seconds
                 // is inside it and 61 is not. Fixtures far from the boundary
                 // pass for any margin between them.
-                Some(Utc::now() + chrono::Duration::seconds(if issued == 1 { 59 } else { 61 })),
+                Some(
+                    crate::adapters::clock::now()
+                        + TimeDelta::seconds(if issued == 1 { 59 } else { 61 }),
+                ),
             ))
         });
         let roles = AssumedRoles::new(Arc::new(inner));

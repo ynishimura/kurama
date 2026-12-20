@@ -4,7 +4,7 @@
 //! `DbConnect` for the cluster endpoint alone. Nothing is sent to AWS: the
 //! database checks the signature when the connection opens.
 
-use chrono::{DateTime, Utc};
+use crate::domain::types::Timestamp;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use std::time::Duration;
 
@@ -63,7 +63,7 @@ impl TokenSigner {
     /// The token signed at `now`: the presigned URL without its scheme, byte
     /// for byte what the SDKs print, which is the form the database expects
     /// as the password.
-    pub fn token(&self, now: DateTime<Utc>) -> Result<String, String> {
+    pub fn token(&self, now: Timestamp) -> Result<String, String> {
         let (service, address, asked) = self.request();
         let mut url = url::Url::parse(&format!("https://{address}/"))
             .map_err(|error| format!("host {:?}: {error}", self.host))?;
@@ -103,7 +103,6 @@ impl TokenSigner {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
 
     const SECRET: &str = "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY";
     const HOST: &str = "app.cluster-abc.ap-northeast-1.rds.amazonaws.com";
@@ -130,7 +129,7 @@ mod tests {
     }
 
     fn token(signer: &TokenSigner) -> String {
-        let now = Utc.with_ymd_and_hms(2015, 8, 30, 12, 36, 0).unwrap();
+        let now = crate::domain::types::Timestamp::parse_rfc3339("2015-08-30T12:36:00Z").unwrap();
         signer.token(now).unwrap()
     }
 
@@ -260,7 +259,7 @@ mod tests {
             host: "not a host".into(),
             ..signer(None)
         };
-        let error = signer.token(Utc::now()).unwrap_err();
+        let error = signer.token(crate::adapters::clock::now()).unwrap_err();
         assert!(error.contains("not a host"), "{error}");
     }
 }

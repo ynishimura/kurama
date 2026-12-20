@@ -662,7 +662,8 @@ fn token_binding(config: &str, source: &str) -> Option<serde_json::Value> {
 /// Token JSON for `with_stored_token`: usable when `expires_in_secs` is
 /// positive, expired otherwise; a refresh token when `refreshable`.
 pub fn stored_token_json(access_token: &str, expires_in_secs: i64, refreshable: bool) -> String {
-    let expires_at = chrono::Utc::now() + chrono::Duration::seconds(expires_in_secs);
+    let expires_at =
+        kurama::adapters::clock::now() + kurama::domain::types::TimeDelta::seconds(expires_in_secs);
     let mut token = serde_json::json!({
         "access_token": access_token,
         "token_type": "Bearer",
@@ -804,12 +805,24 @@ fn decode_sigv4(request: &Request) -> Option<Sigv4Signature> {
             .map(str::to_string)
             .collect();
         let signature = parameter("Signature=").ok_or("missing Signature")?;
-        let time = chrono::NaiveDateTime::parse_from_str(
-            header("x-amz-date").ok_or("missing x-amz-date")?,
-            "%Y%m%dT%H%M%SZ",
-        )
-        .map_err(|_| "invalid x-amz-date")?
-        .and_utc();
+        let amz_date = header("x-amz-date").ok_or("missing x-amz-date")?;
+        if amz_date.len() != 16
+            || !amz_date.is_ascii()
+            || &amz_date[8..9] != "T"
+            || !amz_date.ends_with('Z')
+        {
+            return Err("invalid x-amz-date");
+        }
+        let time = kurama::domain::types::Timestamp::parse_rfc3339(&format!(
+            "{}-{}-{}T{}:{}:{}Z",
+            &amz_date[..4],
+            &amz_date[4..6],
+            &amz_date[6..8],
+            &amz_date[9..11],
+            &amz_date[11..13],
+            &amz_date[13..15]
+        ))
+        .ok_or("invalid x-amz-date")?;
         let identity = aws_credential_types::Credentials::new(
             RESULT_ACCESS_KEY,
             RESULT_SECRET,
@@ -1143,9 +1156,10 @@ impl Sandbox {
             .replace("{uid}", &rustix::process::geteuid().as_raw().to_string())
             .replace("{fixtures}", &fixtures_dir().display().to_string());
         std::fs::write(&kurama_config, &config).unwrap();
-        let seeded_spec_fetched_at = scenario
-            .seeded_spec
-            .map(|(_, _, age)| (chrono::Utc::now() - chrono::Duration::seconds(age)).to_rfc3339());
+        let seeded_spec_fetched_at = scenario.seeded_spec.map(|(_, _, age)| {
+            (kurama::adapters::clock::now() - kurama::domain::types::TimeDelta::seconds(age))
+                .to_rfc3339()
+        });
         if let Some((path, fixture, _)) = scenario.seeded_spec {
             let fetched_at = seeded_spec_fetched_at.as_deref().unwrap();
             // Written the way the binary writes it, so a format change is
@@ -3771,8 +3785,9 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
                     let credentials = match lifetime {
                         Some(seconds) => credentials.replace(
                             "2030-01-01T12:00:00Z",
-                            &(chrono::Utc::now() + chrono::Duration::seconds(seconds))
-                                .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                            &(kurama::adapters::clock::now()
+                                + kurama::domain::types::TimeDelta::seconds(seconds))
+                            .utc_seconds(),
                         ),
                         None => credentials,
                     };

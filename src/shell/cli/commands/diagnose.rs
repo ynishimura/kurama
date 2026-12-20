@@ -35,7 +35,7 @@ pub async fn run(arn: Secret, config: Config) -> anyhow::Result<()> {
     let request_id = format!(
         "sfn-{}-{}",
         std::process::id(),
-        chrono::Utc::now().timestamp_micros()
+        crate::adapters::clock::now().unix_micros()
     );
     audit::note_diagnosis(&request_id, uid, "deny");
     let config = Arc::new(config);

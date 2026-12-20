@@ -22,7 +22,7 @@ const FORBIDDEN_IN_PURE_LAYERS: [&str; 17] = [
     "tracing::",
     "crossterm",
     "ratatui",
-    "Utc::now",
+    "clock::now",
     "SystemTime::now",
     "Instant::now",
 ];
@@ -69,7 +69,7 @@ const FORBIDDEN_IN_TUI_PURE_PATHS: [&str; 14] = [
     "aws_sdk",
     "security_framework",
     "tracing::",
-    "Utc::now",
+    "clock::now",
     "SystemTime::now",
     "Instant::now",
 ];
@@ -192,7 +192,7 @@ fn a_forbidden_import_nested_aliased_or_split_is_found() {
         "std::fs",
         "tokio::",
         "aws_sdk",
-        "Utc::now",
+        "clock::now",
     ];
     for source in [
         "use crate::{domain::x, adapters::aws::sts};",
@@ -200,7 +200,7 @@ fn a_forbidden_import_nested_aliased_or_split_is_found() {
         "use std::{\n    collections::BTreeMap,\n    fs,\n};",
         "fn f() { let _ = tokio::time::sleep; }",
         "use aws_sdk_sts::Client;",
-        "fn f() { chrono::Utc\n    ::now(); }",
+        "fn f() { clock\n    ::now(); }",
         "fn f() { tracing::info!(\"{}\", crate::adapters::x()); }",
     ] {
         assert_detected(

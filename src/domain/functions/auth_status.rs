@@ -2,7 +2,7 @@
 //! token in the store, whether the shell holds it, and whether getting a
 //! token would need a person.
 
-use chrono::{DateTime, Utc};
+use crate::domain::types::Timestamp;
 
 use super::oauth::TOKEN_REUSE_MARGIN;
 use super::profile_status::describe_remaining;
@@ -12,7 +12,7 @@ use crate::domain::types::{AuthKind, AuthSource, GrantType, TokenBinding};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TokenLookup {
     Stored {
-        expires_at: Option<DateTime<Utc>>,
+        expires_at: Option<Timestamp>,
         refreshable: bool,
         /// The configuration the entry names as the one it was issued
         /// under; none in an entry an earlier kurama stored.
@@ -26,7 +26,7 @@ pub enum TokenLookup {
 pub enum TokenState {
     /// A usable token is stored; `None` means it carries no expiration.
     Valid {
-        expires_at: Option<DateTime<Utc>>,
+        expires_at: Option<Timestamp>,
     },
     /// The stored token is expired; `refreshable` when a refresh token exists.
     Expired {
@@ -104,7 +104,7 @@ pub fn auth_status(
     source: &AuthSource,
     lookup: Option<&TokenLookup>,
     active_auth: Option<&str>,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> AuthStatus {
     let active = active_auth == Some(source.name());
     let env_vars = source.env_vars().into_iter().map(str::to_string).collect();
@@ -165,7 +165,7 @@ pub fn auth_status(
 /// Short text for a session column: `valid (1h 52m)`, `valid`, `expired
 /// (refreshable)`, `expired`, `none`, `none (other configuration)`,
 /// `unreadable`, `not_checked`.
-pub fn describe_token(state: &TokenState, now: DateTime<Utc>) -> String {
+pub fn describe_token(state: &TokenState, now: Timestamp) -> String {
     match state {
         TokenState::Valid {
             expires_at: Some(expires_at),
@@ -183,14 +183,14 @@ pub fn describe_token(state: &TokenState, now: DateTime<Utc>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::types::TimeDelta;
     use crate::domain::types::{
         DEFAULT_TOKEN_ENV_VAR, EndpointSource, OAuthClientConfig, OAuthEndpoints, SecretRef,
         TokenSourceConfig,
     };
-    use chrono::Duration;
 
-    fn now() -> DateTime<Utc> {
-        DateTime::from_timestamp(1_800_000_000, 0).unwrap()
+    fn now() -> Timestamp {
+        Timestamp::from_timestamp(1_800_000_000, 0).unwrap()
     }
 
     fn client(grant: GrantType) -> AuthSource {
@@ -211,7 +211,7 @@ mod tests {
     }
 
     /// An entry of an earlier kurama: no configuration is named in it.
-    fn stored(expires_at: Option<DateTime<Utc>>, refreshable: bool) -> TokenLookup {
+    fn stored(expires_at: Option<Timestamp>, refreshable: bool) -> TokenLookup {
         TokenLookup::Stored {
             expires_at,
             refreshable,
@@ -301,7 +301,7 @@ mod tests {
     fn a_token_source_ignores_a_lookup_it_was_handed() {
         let status = auth_status(
             &issued(),
-            Some(&stored(Some(now() + Duration::hours(2)), true)),
+            Some(&stored(Some(now() + TimeDelta::hours(2)), true)),
             None,
             now(),
         );
@@ -314,7 +314,7 @@ mod tests {
     /// kurama stored the entry for: the row says what a call would find.
     #[test]
     fn a_token_issued_under_another_configuration_is_not_this_sources() {
-        let fresh = stored(Some(now() + Duration::hours(2)), true);
+        let fresh = stored(Some(now() + TimeDelta::hours(2)), true);
         let edited = issued_under(fresh.clone(), &client(GrantType::ClientCredentials));
         for (lookup, grant, needs_human) in [
             (edited.clone(), GrantType::AuthorizationCode, true),
@@ -338,7 +338,7 @@ mod tests {
         let status = auth_status(
             &client(GrantType::AuthorizationCode),
             Some(&issued_under(
-                stored(Some(now() + Duration::hours(2)), false),
+                stored(Some(now() + TimeDelta::hours(2)), false),
                 &client(GrantType::AuthorizationCode),
             )),
             Some("github"),
@@ -347,7 +347,7 @@ mod tests {
         assert_eq!(
             status.token,
             TokenState::Valid {
-                expires_at: Some(now() + Duration::hours(2))
+                expires_at: Some(now() + TimeDelta::hours(2))
             }
         );
         assert!(status.active);
@@ -371,8 +371,8 @@ mod tests {
         TokenState::Unreadable,
         true
     )]
-    #[case(Some(stored(Some(now() - Duration::hours(1)), true)), GrantType::AuthorizationCode, TokenState::Expired { refreshable: true }, false)]
-    #[case(Some(stored(Some(now() + Duration::seconds(30)), false)), GrantType::AuthorizationCode, TokenState::Expired { refreshable: false }, true)]
+    #[case(Some(stored(Some(now() - TimeDelta::hours(1)), true)), GrantType::AuthorizationCode, TokenState::Expired { refreshable: true }, false)]
+    #[case(Some(stored(Some(now() + TimeDelta::seconds(30)), false)), GrantType::AuthorizationCode, TokenState::Expired { refreshable: false }, true)]
     #[case(Some(stored(None, false)), GrantType::AuthorizationCode, TokenState::Valid { expires_at: None }, false)]
     fn token_state_and_human_need(
         #[case] lookup: Option<TokenLookup>,
@@ -388,7 +388,7 @@ mod tests {
     }
 
     #[rstest::rstest]
-    #[case(TokenState::Valid { expires_at: Some(now() + Duration::minutes(112)) }, "valid (1h 52m)")]
+    #[case(TokenState::Valid { expires_at: Some(now() + TimeDelta::minutes(112)) }, "valid (1h 52m)")]
     #[case(TokenState::Valid { expires_at: None }, "valid")]
     #[case(TokenState::Expired { refreshable: true }, "expired (refreshable)")]
     #[case(TokenState::Expired { refreshable: false }, "expired")]

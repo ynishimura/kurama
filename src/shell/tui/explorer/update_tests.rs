@@ -762,7 +762,7 @@ fn jq_history_recalls_applied_filters_after_another_response() {
 
 #[test]
 fn the_token_is_read_after_the_description_and_after_every_call_only_with_auth() {
-    use chrono::{DateTime, Duration};
+    use crate::domain::types::{TimeDelta, Timestamp};
     let (model, effects) = update(
         crate::shell::tui::explorer::testing::fixtures::loading(),
         ExplorerMessage::SpecLoaded(Ok(spec())),
@@ -782,15 +782,15 @@ fn the_token_is_read_after_the_description_and_after_every_call_only_with_auth()
     let (_, effects) = update(without_auth, ExplorerMessage::SpecLoaded(Ok(spec())));
     assert_eq!(effects, [ExplorerEffect::LoadHistory]);
 
-    let now = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let now = Timestamp::from_timestamp(1_800_000_000, 0).unwrap();
     let (model, _) = update(model, ExplorerMessage::Tick(now));
     let (model, effects) = update(
         model,
-        ExplorerMessage::TokenRead(Some(now + Duration::minutes(5))),
+        ExplorerMessage::TokenRead(Some(now + TimeDelta::minutes(5))),
     );
     assert!(effects.is_empty(), "{effects:?}");
     assert_eq!(model.now, now);
-    assert_eq!(model.token_expires_at, Some(now + Duration::minutes(5)));
+    assert_eq!(model.token_expires_at, Some(now + TimeDelta::minutes(5)));
 }
 
 #[test]

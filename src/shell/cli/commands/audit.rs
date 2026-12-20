@@ -44,8 +44,8 @@ pub fn command() -> Command {
         )
 }
 
-pub fn run(since: Option<chrono::Duration>, json: bool) -> anyhow::Result<()> {
-    let cutoff = since.map(|duration| chrono::Utc::now() - duration);
+pub fn run(since: Option<crate::domain::types::TimeDelta>, json: bool) -> anyhow::Result<()> {
+    let cutoff = since.map(|duration| crate::adapters::clock::now() - duration);
     let file = audit_file()?;
     let entries = entries_since(read_entries(&file)?, cutoff);
     if json {

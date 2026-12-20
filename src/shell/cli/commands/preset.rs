@@ -287,7 +287,7 @@ pub fn plan_against_file(id: &str, request: &PresetRequest) -> Result<(ConfigFil
         vault: config.onepassword.vault.as_deref(),
         config_path: &path,
     };
-    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let today = crate::adapters::clock::local_date();
     let plan = plan_preset(preset, request, &existing, &today)?;
     Ok((file, plan))
 }

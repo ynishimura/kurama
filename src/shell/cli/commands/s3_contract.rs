@@ -98,7 +98,7 @@ pub fn print_status(config: &Config, name: Option<&str>, json: bool) -> anyhow::
     if let (Some(name), true) = (name, rows.is_empty()) {
         return Err(S3Invalid::UnknownConnection(name.to_owned()).into());
     }
-    super::status::print_rows(&rows, chrono::Utc::now(), json);
+    super::status::print_rows(&rows, crate::adapters::clock::now(), json);
     Ok(())
 }
 

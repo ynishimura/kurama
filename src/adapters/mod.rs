@@ -33,6 +33,7 @@ pub mod auth;
 pub mod aws;
 pub mod browser;
 pub mod clipboard;
+pub mod clock;
 pub mod completion;
 pub mod completion_protocol;
 pub mod config;

@@ -15,10 +15,10 @@ use super::messages::{
 };
 use super::palette::{Palette, PaletteItem, model_items, update_palette_key};
 use super::sources::{Sources, Tab, update_source_key};
+use crate::domain::types::Timestamp;
 use crate::domain::types::request_history::HistoryEntry;
 use crate::shell::tui::components::LineInput;
 use crate::shell::tui::components::list_navigation::moved_selection;
-use chrono::{DateTime, Utc};
 use crossterm::event::{KeyCode, KeyModifiers};
 
 /// Length of a TOTP code.
@@ -42,7 +42,7 @@ pub struct TuiModel {
     /// Whether the app should exit
     pub should_exit: bool,
     /// The clock as of the last tick, for the time a session has left.
-    pub now: DateTime<Utc>,
+    pub now: Timestamp,
     /// The tab on screen.
     pub tab: Tab,
     /// The rows of every tab but AWS.
@@ -165,7 +165,7 @@ impl TuiModel {
             search_query: LineInput::default(),
             searching: false,
             should_exit: false,
-            now: DateTime::UNIX_EPOCH,
+            now: Timestamp::UNIX_EPOCH,
             tab: Tab::Aws,
             sources: Sources::default(),
             notice: None,

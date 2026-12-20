@@ -11,8 +11,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::domain::types::Timestamp;
 use anyhow::Result;
-use chrono::{DateTime, Utc};
 use tracing::warn;
 
 use super::source::check_name_collisions;
@@ -149,7 +149,7 @@ pub async fn handle_status_command(
         clients.clear();
     }
 
-    let now = Utc::now();
+    let now = crate::adapters::clock::now();
     let mut rows: Vec<StatusRow> = gather_profile_statuses(&profiles, config, now)
         .await
         .into_iter()
@@ -194,7 +194,7 @@ pub async fn handle_status_command(
 }
 
 /// The rows as the JSON document or as the table, on stdout.
-pub fn print_rows(rows: &[StatusRow], now: DateTime<Utc>, json: bool) {
+pub fn print_rows(rows: &[StatusRow], now: Timestamp, json: bool) {
     let output = if json {
         render_status_json(rows)
     } else {
@@ -208,7 +208,7 @@ pub fn print_rows(rows: &[StatusRow], now: DateTime<Utc>, json: bool) {
 pub async fn gather_profile_statuses(
     profiles: &[Profile],
     config: &Config,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Vec<ProfileStatus> {
     let session_cache_enabled = config.aws.session_cache.enabled;
     let mut sessions = BTreeMap::new();
@@ -255,7 +255,7 @@ pub async fn gather_profile_statuses(
 pub async fn gather_auth_statuses(
     clients: &[AuthSource],
     store: &dyn TokenStore,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> BTreeMap<String, AuthStatus> {
     let active_auth = std::env::var(ACTIVE_AUTH_VAR).ok();
     let mut statuses = BTreeMap::new();
@@ -295,7 +295,7 @@ pub async fn gather_auth_statuses(
 }
 
 /// Aligned plain-text table; `*` marks what the shell holds.
-pub fn render_status_table(rows: &[StatusRow], now: DateTime<Utc>) -> String {
+pub fn render_status_table(rows: &[StatusRow], now: Timestamp) -> String {
     let header = [
         "KIND".to_string(),
         "PROFILE".to_string(),
@@ -435,15 +435,11 @@ fn describe_auth_source(status: &AuthStatus) -> String {
     }
 }
 
-fn format_time(at: DateTime<Utc>) -> String {
-    at.format("%Y-%m-%dT%H:%M:%SZ").to_string()
-}
-
 fn auth_json_fields(status: &AuthStatus) -> serde_json::Map<String, serde_json::Value> {
     let expires_at = match &status.token {
         TokenState::Valid {
             expires_at: Some(at),
-        } => Some(format_time(*at)),
+        } => Some(at.utc_seconds()),
         _ => None,
     };
     let mut fields = serde_json::Map::new();
@@ -470,7 +466,7 @@ pub fn render_status_json(rows: &[StatusRow]) -> String {
             match row {
             StatusRow::Aws(status) => {
                 let expires_at = match &status.session {
-                    SessionState::Valid { expires_at } => Some(format_time(*expires_at)),
+                    SessionState::Valid { expires_at } => Some(expires_at.utc_seconds()),
                     _ => None,
                 };
                 serde_json::json!({
@@ -564,10 +560,10 @@ pub fn render_status_json(rows: &[StatusRow]) -> String {
 mod tests {
     use super::*;
     use crate::domain::types::GrantType;
-    use chrono::Duration;
+    use crate::domain::types::TimeDelta;
 
-    fn now() -> DateTime<Utc> {
-        DateTime::from_timestamp(1_800_000_000, 0).unwrap()
+    fn now() -> Timestamp {
+        Timestamp::from_timestamp(1_800_000_000, 0).unwrap()
     }
 
     fn rows() -> Vec<StatusRow> {
@@ -588,7 +584,7 @@ mod tests {
                 mfa_serial: Some("arn:aws:iam::123456789012:mfa/agent".into()),
                 active: true,
                 session: SessionState::Valid {
-                    expires_at: now() + Duration::minutes(90),
+                    expires_at: now() + TimeDelta::minutes(90),
                 },
                 needs_human: false,
             }),
@@ -665,7 +661,7 @@ mod tests {
             },
             env_vars: vec!["GITHUB_TOKEN".into()],
             token: TokenState::Valid {
-                expires_at: Some(now() + Duration::minutes(112)),
+                expires_at: Some(now() + TimeDelta::minutes(112)),
             },
             active: true,
             needs_human: false,
