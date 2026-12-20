@@ -40,8 +40,7 @@ fn service(endpoint: &str, proxy: &str) -> StsService {
     StsService::from_sdk_config(&config(endpoint), Some(StsProxy::parse(proxy).unwrap()))
 }
 
-/// The answer to the one STS request a fake proxy takes, built from the
-/// action the request named.
+/// The answer to an STS request, built from the action the request named.
 fn answer(request: &str) -> String {
     let action = if request.contains("Action=AssumeRole") {
         "AssumeRole"
@@ -52,17 +51,20 @@ fn answer(request: &str) -> String {
         "<{action}Response xmlns=\"https://sts.amazonaws.com/doc/2011-06-15/\"><{action}Result><Credentials><AccessKeyId>ASIAVIAPROXY</AccessKeyId><SecretAccessKey>proxied-secret</SecretAccessKey><SessionToken>proxied-token</SessionToken><Expiration>2030-01-01T12:00:00Z</Expiration></Credentials></{action}Result><ResponseMetadata><RequestId>test</RequestId></ResponseMetadata></{action}Response>"
     );
     format!(
-        "HTTP/1.1 200 OK\r\ncontent-type: text/xml\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        "HTTP/1.1 200 OK\r\ncontent-type: text/xml\r\ncontent-length: {}\r\n\r\n{body}",
         body.len()
     )
 }
 
 /// Reads one HTTP request (head and a `content-length` body) and answers it.
-async fn answer_one_request(stream: &mut TcpStream) -> String {
+async fn answer_one_request(stream: &mut TcpStream) -> Option<String> {
     let mut request = Vec::new();
     let mut chunk = [0u8; 4096];
     loop {
         let read = stream.read(&mut chunk).await.unwrap();
+        if read == 0 {
+            return None;
+        }
         request.extend_from_slice(&chunk[..read]);
         let text = String::from_utf8_lossy(&request).to_string();
         if let Some((head, body)) = text.split_once("\r\n\r\n") {
@@ -75,9 +77,9 @@ async fn answer_one_request(stream: &mut TcpStream) -> String {
                 })
                 .and_then(|length| length.trim().parse::<usize>().ok())
                 .unwrap_or(0);
-            if body.len() >= length || read == 0 {
+            if body.len() >= length {
                 stream.write_all(answer(&text).as_bytes()).await.unwrap();
-                return text;
+                return Some(text);
             }
         }
     }
@@ -112,7 +114,7 @@ async fn http_proxy() -> (String, Asked) {
     let log = Arc::clone(&asked);
     tokio::spawn(async move {
         while let Ok((mut stream, _)) = listener.accept().await {
-            let request = answer_one_request(&mut stream).await;
+            let request = answer_one_request(&mut stream).await.unwrap();
             let line = request.lines().next().unwrap_or_default().to_owned();
             log.lock().unwrap().push(line);
         }
@@ -185,7 +187,7 @@ async fn socks5_proxy() -> (String, Asked) {
         while let Ok((mut stream, _)) = listener.accept().await {
             let target = accept_socks5(&mut stream).await;
             log.lock().unwrap().push(target);
-            answer_one_request(&mut stream).await;
+            answer_one_request(&mut stream).await.unwrap();
         }
     });
     (address, asked)
@@ -423,6 +425,36 @@ impl HttpConnector for Unused {
     fn call(&self, _: HttpRequest) -> HttpConnectorFuture {
         unreachable!("the test sends nothing")
     }
+}
+
+/// Count connections through the SDK client, leaving each open so the
+/// second request can reuse it or reveal that a new connector was made.
+#[rstest::rstest]
+#[case("http")]
+#[case("socks5h")]
+#[tokio::test]
+async fn two_sts_requests_share_one_proxy_connection(#[case] scheme: &'static str) {
+    let (listener, address, log) = listen().await;
+    let connections = Arc::clone(&log);
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let target = if scheme == "socks5h" {
+                accept_socks5(&mut stream).await
+            } else {
+                "HTTP".to_owned()
+            };
+            connections.lock().unwrap().push(target);
+            tokio::spawn(async move { while answer_one_request(&mut stream).await.is_some() {} });
+        }
+    });
+    let service = service(ENDPOINT, &format!("{scheme}://{address}"));
+    for _ in 0..2 {
+        service
+            .get_session_token(session_token_request())
+            .await
+            .unwrap();
+    }
+    assert_eq!(asked(&log).len(), 1);
 }
 
 /// One connector for each pair of timeouts, so GetSessionToken and

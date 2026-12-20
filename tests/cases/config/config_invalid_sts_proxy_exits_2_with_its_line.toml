@@ -19,7 +19,7 @@ then_run = [
   ["config", "set", "aws.sts_proxy", "\"socks4://proxy.example.com:1080\""],
   ["config", "set", "aws.sts_proxy", "\"http://http://user:hunter2@proxy.example.com:8080\""],
   ["config", "set", "aws.sts_proxy", "\"socks5h://proxy.example.com:1080?token=hunter2\""],
-  ["config", "set", "aws.sts_proxy", "\"socks5h://proxy.example.com:1080\""],
+  ["config", "set", "aws.sts_proxy", "\"socks5h://prox%79.пример.рф:1080\""],
   ["config", "check"],
 ]
 replace_config = """
