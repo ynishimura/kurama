@@ -421,6 +421,20 @@ pub mod fixtures {
         model
     }
 
+    /// `searching` after Enter: the filter stays, the input is closed.
+    pub fn kept_filter() -> TuiModel {
+        let mut model = searching();
+        model.searching = false;
+        model
+    }
+
+    /// `empty` after Enter: a kept filter no profile matches.
+    pub fn kept_filter_empty() -> TuiModel {
+        let mut model = empty();
+        model.searching = false;
+        model
+    }
+
     pub fn no_profiles() -> TuiModel {
         with_rows(vec![])
     }
@@ -729,6 +743,8 @@ pub mod fixtures {
             ("searching", searching()),
             ("searching_middle", searching_middle()),
             ("empty", empty()),
+            ("kept_filter", kept_filter()),
+            ("kept_filter_empty", kept_filter_empty()),
             ("no_profiles", no_profiles()),
             ("error", error()),
             ("browser_failed", browser_failed()),

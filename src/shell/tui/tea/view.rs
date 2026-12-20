@@ -44,6 +44,21 @@ const HOME_HINTS: [(&str, &str); 10] = [
     ("c", "auto-open"),
     ("Tab", "next tab"),
 ];
+// A search Enter kept: clearing and editing it come before the rest, so a
+// compact terminal still shows them.
+const FILTERED_HINTS: [(&str, &str); 11] = [
+    ("↑↓", "move"),
+    ("Enter", "assume"),
+    ("Esc", "clear"),
+    ("/", "edit"),
+    ("o", "console"),
+    ("q", "quit"),
+    ("^K", "go to"),
+    ("?", "help"),
+    ("r", "readonly"),
+    ("c", "auto-open"),
+    ("Tab", "next tab"),
+];
 const AUTH_HINTS: [(&str, &str); 5] = source_hints("login");
 const API_HINTS: [(&str, &str); 5] = source_hints("explore");
 const DB_HINTS: [(&str, &str); 5] = source_hints("open");
@@ -186,6 +201,9 @@ pub fn hints(model: &TuiModel) -> &'static [(&'static str, &'static str)] {
     }
     match model.screen {
         Screen::ProfileList if model.searching => &SEARCH_HINTS,
+        Screen::ProfileList if model.tab == Tab::Aws && !model.search_query.is_empty() => {
+            &FILTERED_HINTS
+        }
         Screen::ProfileList => match model.tab {
             Tab::Aws => &HOME_HINTS,
             Tab::Auth => &AUTH_HINTS,

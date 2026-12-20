@@ -317,7 +317,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 `exec` は起動したコマンド自身の終了コードを返します。`KURAMA_LOG_FORMAT=json` を設定すると、stderr のログが 1 行 1 つの JSON オブジェクトになります。`RUST_LOG` には `target=level` の指定をカンマ区切りで書きます（`kurama=debug,hyper=trace`）。レベルだけを書くと全ターゲットに適用され、ターゲットだけを書くとそのターゲットのすべてのログが出ます。レベルとして読めない指定は stderr に示したうえで無視します。stdout に出るのはデータだけです。エクスポート用のスクリプト、JSON、ステータスの表、または `exec` で実行したコマンドの出力です。
 
 ### TUI モード
-<!-- en: b649a0d60b8f -->
+<!-- en: 1c7d35612dc5 -->
 
 コマンドを付けずに `kurama` を実行すると、ホーム画面が開きます。表示されるものは次のとおりです。
 
@@ -345,7 +345,7 @@ Enter を押すと、`kurama env` と同じように選択中のプロファイ�
 | キー | 動作 |
 | --- | --- |
 | <kbd>↑</kbd> <kbd>↓</kbd> / <kbd>j</kbd> <kbd>k</kbd> | 移動。<kbd>Home</kbd> <kbd>End</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> でジャンプ |
-| <kbd>/</kbd> | プロファイルを検索。入力で絞り込み、Backspace で編集、Esc でクリア |
+| <kbd>/</kbd> | プロファイルを検索。入力で絞り込み、Backspace で編集、Esc でクリア。<kbd>Enter</kbd> で絞り込みを残したあとも、<kbd>/</kbd> で再編集、<kbd>Esc</kbd> でクリアできます |
 | <kbd>1</kbd>-<kbd>6</kbd> / <kbd>Tab</kbd> | AWS、Auth、API、DB、Data、S3 のタブに切り替え |
 | <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | プロファイル、ソース、API、オペレーション、データベース、バケットのどれにでも移動 |
 | <kbd>Enter</kbd> | 選択中のロールを引き受ける |

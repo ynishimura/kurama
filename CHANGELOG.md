@@ -137,6 +137,10 @@ skips it.
   Inside a nested type, an unsigned 128-bit integer is named `UHUGEINT` as it
   is at the top level (it was `Decimal128(38, 0)` followed by `metadata:
   {"kurama.duckdb.uhugeint": "true"}`).
+- TUI: on the AWS tab, Esc clears a profile search that Enter kept, whether
+  or not a profile matches it; it left the list filtered, or empty. While
+  such a search is kept, the footer shows `Esc clear` and `/ edit`, on an
+  80-column terminal too.
 
 ## 0.3.0 - 2026-12-02
 
