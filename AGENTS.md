@@ -32,6 +32,15 @@ Features: `agent-guide`, `agent-policy`, `api-client`, `api-explorer`, `assume-r
 
 Once per clone: `mise trust && mise run setup` (hooks, tools, xtask build).
 
+## Product direction
+
+For product decisions read [VISION.md](VISION.md), [PRINCIPLES.md](PRINCIPLES.md)
+and [ROADMAP.md](ROADMAP.md). Identify the recurring task, the step removed,
+the credential and response boundaries, and how to verify the improvement.
+Prefer polishing one workflow over adding unrelated scope. Treat experiments
+as proposals, never as shipped features or permission to expand a task.
+Preserve the engineering and verification rules in this file.
+
 ## Daily commands
 
 | Command | Use |
