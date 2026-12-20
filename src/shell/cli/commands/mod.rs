@@ -31,6 +31,7 @@ pub mod db;
 pub mod db_command;
 pub mod db_contract;
 mod db_render;
+pub mod diagnose;
 pub mod init;
 pub mod inventory;
 pub mod login;

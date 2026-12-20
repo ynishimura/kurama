@@ -6,6 +6,7 @@ the command `kurama mcp`. stdout carries the protocol only.
 
 | Tool | Arguments | Runs |
 | --- | --- | --- |
+| `diagnose_execution` | `arn` | `kurama diagnose ARN --json` (explicit opt-in, stdio only) |
 | `ready` | none | `kurama status --ready --json` |
 | `list_apis` | none | `kurama status --only api --json` |
 | `list_operations` | `api`, `query`? | `kurama api API --ops [QUERY] --json` |
@@ -140,3 +141,19 @@ logs of the service hosting the client. Expose it to your own agent only,
 name in `apis`, `databases` and `workspaces` only what may reach that
 service, and set `max_rows` and `max_result_bytes` to what one answer may
 carry there.
+
+### Failed Standard executions
+
+`kurama diagnose ARN --json` and `diagnose_execution` use the local process
+UID and the one role and machine in `[agent.step_functions]`. Only the ARN
+is accepted. The tool must be named in `[mcp] tools` and is unavailable to
+`--listen`. All clients running as the same OS user share that authority.
+A denied request ends with `AGENT_POLICY_DENIED` before credential access.
+There is no confirmation override. If a failed execution cannot be verified,
+`DIAGNOSIS_FAILED` omits upstream error text.
+
+For a synthetic `arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed`,
+a linked `Charge` task can give `event_ids` of `[6,5,4,3,2]` and
+`confidence` of `state_only`. The state does not prove a root cause.
+Follow `next_check`. Never infer a state from missing, incomplete or
+withheld evidence. No automatic log or Lambda lookups follow.

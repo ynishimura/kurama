@@ -1,9 +1,12 @@
 [agent-policy]
-summary = "`[agent]` / `[api.<name>.agent]`: in a run whose environment sets KURAMA_AGENT, api requests outside the policy, db --commit and exec's full permissions need --confirm, and console --no-browser is refused"
+summary = "`[agent.step_functions]` authorizes a limited execution diagnosis on CLI and stdio MCP. `[agent]` / `[api.<name>.agent]`: in a run whose environment sets KURAMA_AGENT, api requests outside the policy, db --commit and exec's full permissions need --confirm, and console --no-browser is refused"
 entry = "src/shell/agent_policy.rs"
 docs = ["docs/development/flows/agent-runs.md"]
 files = [
   "src/shell/agent_policy.rs",
+  "src/shell/cli/commands/diagnose.rs",
+  "src/domain/functions/step_functions.rs",
+  "src/adapters/aws/step_functions.rs",
   "src/domain/functions/agent_policy.rs",
   "src/adapters/config/agent.rs",
 ]
@@ -17,4 +20,4 @@ scenarios = [
 notes = "An agent run is KURAMA_AGENT set to anything but empty or 0; a person's run, a pipe included, is never held to the policy. An operation TARGET loads the API description (with the credential only under openapi_auth) before the method is known; a plain TARGET is decided before anything is read"
 
 [agent-policy.real]
-not_applicable = "decides from the local configuration and the environment before any call; the calls it lets through are the api-client, exec and database ones, verified there"
+not_applicable = "Policy decisions are local. The Step Functions pilot uses synthetic execution histories and signed requests against a fake endpoint. No production execution is a test fixture."

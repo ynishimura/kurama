@@ -1140,6 +1140,7 @@ impl Sandbox {
             .unwrap_or_else(|| kurama_config_toml(scenario))
             .replace("{server}", &server.uri())
             .replace("{proxy}", &proxy_address)
+            .replace("{uid}", &rustix::process::geteuid().as_raw().to_string())
             .replace("{fixtures}", &fixtures_dir().display().to_string());
         std::fs::write(&kurama_config, &config).unwrap();
         let seeded_spec_fetched_at = scenario
@@ -1340,6 +1341,10 @@ impl Sandbox {
             ),
             ("AWS_ENDPOINT_URL_STS".into(), self.server.uri().into()),
             ("KURAMA_TEST_S3_ENDPOINT".into(), self.server.uri().into()),
+            (
+                "KURAMA_TEST_STATES_ENDPOINT".into(),
+                format!("{}/api/states", self.server.uri()).into(),
+            ),
             ("KURAMA_TEST_SSM_ENDPOINT".into(), self.server.uri().into()),
             (
                 "KURAMA_TEST_SECRETSMANAGER_ENDPOINT".into(),
@@ -3549,8 +3554,62 @@ struct ApiEndpoint {
     calls: AtomicUsize,
 }
 
+// Use the execution suffix to select a synthetic response, and echo the
+// requested identity so a wrong target cannot pass the client's check.
+fn states_reply(request: &Request) -> ResponseTemplate {
+    use serde_json::json;
+    let body: serde_json::Value = serde_json::from_slice(&request.body).unwrap();
+    let arn = body["executionArn"].as_str().unwrap();
+    let (path, case) = arn.rsplit_once(':').unwrap();
+    match request
+        .headers
+        .get("x-amz-target")
+        .unwrap()
+        .to_str()
+        .unwrap()
+    {
+        "AWSStepFunctions.DescribeExecution" => {
+            if case == "rejected" {
+                return ResponseTemplate::new(403).set_body_json(json!({"message":"PRIVATE_SDK"}));
+            }
+            ResponseTemplate::new(200).set_body_json(json!({
+                "executionArn": arn,
+                "stateMachineArn": path.replace(":execution:", ":stateMachine:"),
+                "status": if case == "running" {"RUNNING"} else {"FAILED"},
+                "input":"PRIVATE_INPUT", "output":"PRIVATE_OUTPUT", "cause":"PRIVATE_CAUSE",
+                "unknown":{"secret":"PRIVATE_NESTED"}
+            }))
+        }
+        "AWSStepFunctions.GetExecutionHistory" => {
+            let mut page = json!({"events":[
+                {"id":6,"previousEventId":5,"type":"ExecutionFailed","executionFailedEventDetails":{"cause":"PRIVATE_CAUSE"}},
+                {"id":5,"previousEventId":4,"type":"TaskFailed","taskFailedEventDetails":{"error":"PRIVATE_ERROR"}},
+                {"id":4,"previousEventId":3,"type":"TaskStarted"},
+                {"id":3,"previousEventId":2,"type":"TaskScheduled"},
+                {"id":2,"previousEventId":1,"type":"TaskStateEntered","stateEnteredEventDetails":{"name":"Charge","input":"PRIVATE_INPUT"}}
+            ]});
+            match case {
+                "truncated" => {
+                    page["events"].as_array_mut().unwrap().truncate(2);
+                    page["nextToken"] = json!("PRIVATE_PAGE");
+                }
+                "missing" => page["events"] = json!([]),
+                "withheld" => {
+                    page["events"][4]["stateEnteredEventDetails"]["name"] = json!("PRIVATE_STATE")
+                }
+                _ => {}
+            }
+            ResponseTemplate::new(200).set_body_json(page)
+        }
+        _ => ResponseTemplate::new(400),
+    }
+}
+
 impl Respond for ApiEndpoint {
     fn respond(&self, request: &Request) -> ResponseTemplate {
+        if request.url.path() == "/api/states" && request.headers.contains_key("x-amz-target") {
+            return states_reply(request);
+        }
         let call = self.calls.fetch_add(1, Ordering::SeqCst);
         let unauthorized = || {
             ResponseTemplate::new(401)
@@ -4152,7 +4211,10 @@ pub(crate) fn scan_for_secrets<'a>(
 
 /// The fields an audit line may hold: `AuditEntry`'s, and nothing a request
 /// carried beyond its method and its path.
-const AUDIT_FIELDS: [&str; 12] = [
+const AUDIT_FIELDS: [&str; 15] = [
+    "request_id",
+    "decision",
+    "caller_uid",
     "time",
     "command",
     "target",

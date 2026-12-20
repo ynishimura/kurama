@@ -730,7 +730,53 @@ In an agent run, `db --execute --commit` needs `--confirm` whatever
 attach ReadOnlyAccess to, so with `exec_readonly` it is refused and needs
 `--confirm` too.
 
+### Diagnose a failed Step Functions execution
+
+For one Standard workflow, opt in with the effective user ID from `id -u`,
+a role profile with an explicit region and the state names safe to return.
+Grant `states:DescribeExecution` and `states:GetExecutionHistory` only on the
+intended execution ARNs. Replace these synthetic values. The optional
+`[mcp]` example offers just this tool on stdio. Merge it with your existing
+tool list if needed. HTTP refuses this tool.
+
+```toml
+[agent.step_functions]
+uid = 501
+profile = "dev"
+role_arn = "arn:aws:iam::123456789012:role/Dev"
+state_machine_arn = "arn:aws:states:ap-northeast-1:123456789012:stateMachine:Orders"
+states = ["Charge"]
+
+[mcp]
+tools = ["diagnose_execution"]
+```
+
+```sh
+kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed --json
+```
+
+The profile's role, account, region and machine must match before credentials
+are resolved. Missing configuration denies access. `--confirm` cannot override
+this policy. The local UID identifies the OS user. Clients sharing the user
+share access. Use a trusted launcher and configuration. A client with shell
+access as that user can run other commands, including `exec`, which gives
+credentials to its child.
+
+A linked failure can report `state: Charge` and event IDs `[6,5,4,3,2]`.
+This identifies the state only. Check the linked events before inferring a
+cause. Evidence may instead be missing, incomplete, or withheld by the state
+allowlist. The diagnostic reads at most 100 recent events, one page, 1 MiB
+per reply and 30 seconds overall after authorization. It returns no execution
+payload, cause or upstream error text. It does not search Lambda or logs.
+
+The pilot accepts unqualified `arn:aws:states` executions with ASCII letters,
+digits, hyphens and underscores in machine and execution names. It follows
+simple Task, Lambda and Fail chains. Unsupported chains give no state.
+
 ### Audit log (`kurama audit`)
+
+`diagnose` records the UID, decision and request ID by default, including
+local CLI calls. The execution name, state and event data are omitted.
 
 By default, each `api`, `exec`, `db` and `data` call of an agent run is
 appended to `~/.local/state/kurama/audit.jsonl` (mode 600). `[audit] enabled`
@@ -749,7 +795,7 @@ call itself does not fail.
 
 ```toml
 [audit]
-enabled = true         # every run; false: none; absent: KURAMA_AGENT runs only
+enabled = true         # every run; false: none; absent: agent runs and diagnoses
 max_bytes = 1048576    # the default: past it the log moves to audit.jsonl.1
 ```
 

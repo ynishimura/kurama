@@ -18,6 +18,12 @@ pub(super) const ANY_NAME: &str = "*";
 /// only its required keys: the rest come from the types' defaults.
 /// `inventory.rs` reads the same sample to list every key with its kind.
 pub(super) const SAMPLE: &str = r#"
+[agent.step_functions]
+uid = 0
+profile = "example"
+role_arn = "arn:aws:iam::123456789012:role/Example"
+state_machine_arn = "arn:aws:states:us-east-1:123456789012:stateMachine:Example"
+
 [auth."*"]
 
 [auth."*".env]

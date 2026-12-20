@@ -1,0 +1,25 @@
+# An HTTP bearer token cannot speak for the local user.
+id = "mcp_http_refuses_execution_diagnosis"
+feature = "mcp"
+
+[combination]
+command = "mcp"
+transport = "http"
+
+[input]
+args = ["mcp", "--listen"]
+config = """
+[mcp]
+listen = "127.0.0.1:0"
+token = "op://Agent/kurama-mcp-token/credential"
+tools = ["diagnose_execution"]
+"""
+
+[expect]
+error = { code = "CONFIG_INVALID", exit = 2 }
+stderr_contains = ["diagnose_execution is available only on local stdio"]
+stdout = "empty"
+op_calls = 0
+sts_actions = []
+api_calls = { count = 0 }
+no_files_written = true

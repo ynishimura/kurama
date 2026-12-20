@@ -1,0 +1,103 @@
+# Wrong account, wrong machine and wrong region all stop before AssumeRole.
+id = "agent_policy_limits_execution_diagnosis"
+feature = "agent-policy"
+
+[combination]
+command = "diagnose"
+agent = "restricted"
+
+[input]
+args = ["diagnose", "arn:aws:states:ap-northeast-1:999999999999:execution:Orders:PRIVATE_NAME"]
+then_run = [
+  ["diagnose", "arn:aws:states:ap-northeast-1:123456789012:execution:Other:failed"],
+  ["diagnose", "arn:aws:states:us-east-1:123456789012:execution:Orders:failed"],
+  ["diagnose", "arn:aws:states:ap-northeast-1:123456789012:execution:Orders:truncated"],
+  ["diagnose", "arn:aws:states:ap-northeast-1:123456789012:execution:Orders:missing"],
+  ["diagnose", "arn:aws:states:ap-northeast-1:123456789012:execution:Orders:withheld"],
+  ["diagnose", "arn:aws:states:ap-northeast-1:123456789012:execution:Orders:running"],
+  ["diagnose", "arn:aws:states:ap-northeast-1:123456789012:execution:Orders:rejected"],
+  ["audit", "--json"],
+]
+config = """
+[agent.step_functions]
+uid = {uid}
+profile = "dev"
+role_arn = "arn:aws:iam::123456789012:role/Dev"
+state_machine_arn = "arn:aws:states:ap-northeast-1:123456789012:stateMachine:Orders"
+states = ["Charge"]
+"""
+
+[expect]
+exit_code = 0
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+
+[[expect.runs]]
+run = 0
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+hint = "check the local UID, role, region and state machine in [agent.step_functions]"
+stderr_excludes = ["PRIVATE_", "999999999999"]
+stdout = "empty"
+sts_actions = []
+op_calls = 0
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 1
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+sts_actions = []
+op_calls = 0
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 2
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+sts_actions = []
+op_calls = 0
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout_json = { "/evidence" = "incomplete", "/confidence" = "unknown", "/truncated" = true }
+stdout_excludes = ["PRIVATE_"]
+stderr_empty = true
+sts_actions = ["AssumeRole"]
+api_calls = { count = 2, sigv4 = { service = "states", region = "ap-northeast-1" } }
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+stdout_json = { "/evidence" = "missing", "/confidence" = "unknown", "/truncated" = false }
+stderr_empty = true
+sts_actions = ["AssumeRole"]
+api_calls = { count = 2, sigv4 = { service = "states", region = "ap-northeast-1" } }
+
+[[expect.runs]]
+run = 5
+exit_code = 0
+stdout_json = { "/evidence" = "withheld", "/confidence" = "unknown" }
+stdout_excludes = ["PRIVATE_"]
+stderr_empty = true
+sts_actions = ["AssumeRole"]
+api_calls = { count = 2, sigv4 = { service = "states", region = "ap-northeast-1" } }
+
+[[expect.runs]]
+run = 6
+error = { code = "DIAGNOSIS_FAILED", exit = 1 }
+hint = "check the role session, states read permissions and execution status in the Step Functions console"
+stderr_excludes = ["PRIVATE_"]
+sts_actions = ["AssumeRole"]
+api_calls = { count = 1, sigv4 = { service = "states", region = "ap-northeast-1" } }
+
+[[expect.runs]]
+run = 7
+error = { code = "DIAGNOSIS_FAILED", exit = 1 }
+stderr_excludes = ["PRIVATE_"]
+stdout = "empty"
+sts_actions = ["AssumeRole"]
+api_calls = { count = 1, sigv4 = { service = "states", region = "ap-northeast-1" } }
+
+[[expect.runs]]
+run = 8
+stdout_json = { "/entries" = { length = 8 }, "/entries/0/decision" = "deny", "/entries/3/decision" = "allow" }
+stdout_excludes = ["PRIVATE_", "999999999999", "execution:Orders:"]

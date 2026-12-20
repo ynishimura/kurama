@@ -70,6 +70,9 @@ pub mod fixtures {
             exit_code: Some(0),
             error_code: None,
             duration_ms: 142,
+            request_id: None,
+            decision: None,
+            caller_uid: None,
         }
     }
 

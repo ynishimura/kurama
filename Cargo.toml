@@ -101,6 +101,7 @@ aws-smithy-types = { version = "1.8.1", features = ["http-body-1-x"] }
 hyper-rustls = { version = "0.27.9", default-features = false, features = ["http1", "tls12", "aws-lc-rs"] }
 rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 rustls-native-certs = "0.8.4"
+rustix = { version = "1.1.6", features = ["process"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3.7.0"

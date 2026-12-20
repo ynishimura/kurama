@@ -14,6 +14,13 @@ skips it.
 
 ## Unreleased
 
+### Added
+
+- `kurama diagnose ARN --json` and the opt-in local MCP tool
+  `diagnose_execution` report bounded evidence for one allowed Step Functions
+  workflow. `[agent.step_functions]` binds the caller and role to the target.
+  A failed read returns `DIAGNOSIS_FAILED` (exit 1).
+
 ### Fixed
 
 - `[aws] sts_proxy` accepts internationalized and percent-encoded proxy

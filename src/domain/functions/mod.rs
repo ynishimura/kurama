@@ -81,6 +81,7 @@ pub mod signing_target;
 pub mod skill_install;
 pub mod source_readiness;
 pub mod spec_output;
+pub mod step_functions;
 pub mod validation;
 
 // Re-export commonly used functions

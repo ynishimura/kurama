@@ -152,14 +152,13 @@ impl McpConfig {
         Ok(())
     }
 
-    /// The tools offered; without an `[obsidian]` section, every tool but
-    /// those that read it.
+    /// Diagnostics require an explicit opt-in. Vault tools default to the configured vault.
     pub fn exposed_tools(&self, obsidian: bool) -> Vec<String> {
         match &self.tools {
             Some(tools) => tools.clone(),
             None => TOOL_NAMES
                 .into_iter()
-                .filter(|tool| obsidian || !reads_obsidian(tool))
+                .filter(|tool| *tool != "diagnose_execution" && (obsidian || !reads_obsidian(tool)))
                 .map(str::to_owned)
                 .collect(),
         }
@@ -227,6 +226,11 @@ impl McpConfig {
         let tools = self.tools.as_deref().unwrap_or_default();
         if tools.is_empty() {
             return Err(missing("tools"));
+        }
+        if tools.iter().any(|tool| tool == "diagnose_execution") {
+            return Err(CoreError::config(
+                "[mcp] diagnose_execution is available only on local stdio",
+            ));
         }
         // Whoever holds the token is someone else's service: it reaches the
         // sections written down for it and no others, so a tool that names a

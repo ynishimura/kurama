@@ -10,6 +10,7 @@ pub mod s3_data;
 pub mod s3_object;
 pub mod secret_store;
 pub mod ssm_tunnel;
+pub mod step_functions;
 pub mod sts;
 
 use std::time::Duration;

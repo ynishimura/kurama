@@ -135,6 +135,12 @@ pub fn parse_cli_command(matches: &ArgMatches) -> CliCommand {
         Some(("mcp", mcp)) => CliCommand::Mcp {
             listen: mcp.get_flag("listen"),
         },
+        Some(("diagnose", args)) => CliCommand::Diagnose(
+            args.get_one::<String>("execution")
+                .expect("required ARN")
+                .as_str()
+                .into(),
+        ),
         Some(("obsidian", obsidian)) => {
             CliCommand::Obsidian(super::commands::obsidian::ObsidianCommand::parse(obsidian))
         }

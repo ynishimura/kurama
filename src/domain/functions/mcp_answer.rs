@@ -16,6 +16,8 @@ use crate::domain::types::http::is_secret_header;
 enum Permitted {
     /// The value as it is: what the tool was called for.
     Whole,
+    /// A diagnostic leaf cannot carry a nested response.
+    Scalar,
     /// The named members of an object, each held to its own rule; every
     /// other member stays behind.
     Fields(&'static [(&'static str, Permitted)]),
@@ -25,7 +27,7 @@ enum Permitted {
     Headers,
 }
 
-use Permitted::{Each, Fields, Headers, Whole};
+use Permitted::{Each, Fields, Headers, Scalar, Whole};
 
 /// `kurama status --ready --json`: the rows `Access::lists` keeps.
 const READY: Permitted = Fields(&[
@@ -164,6 +166,20 @@ fn permitted(tool: &str) -> &'static Permitted {
         "list_apis" => &APIS,
         "describe_operation" => &CONTRACT,
         "call_api" => &ENVELOPE,
+        "diagnose_execution" => &Fields(&[
+            ("request_id", Scalar),
+            ("account", Scalar),
+            ("region", Scalar),
+            ("machine", Scalar),
+            ("operations", Each(&Scalar)),
+            ("status", Scalar),
+            ("state", Scalar),
+            ("event_ids", Each(&Scalar)),
+            ("evidence", Scalar),
+            ("truncated", Scalar),
+            ("confidence", Scalar),
+            ("next_check", Scalar),
+        ]),
         "query_db" | "query_data" => &QUERY,
         _ => &Whole,
     }
@@ -240,7 +256,8 @@ fn hold_rows(document: &mut Value, access: &Access) -> Option<(&'static str, u64
 
 fn permit(value: Value, rule: &Permitted) -> Value {
     match (rule, value) {
-        (Whole, value) => value,
+        (Scalar, Value::Array(_) | Value::Object(_)) => Value::Null,
+        (Whole | Scalar, value) => value,
         (Fields(fields), Value::Object(members)) => Value::Object(
             members
                 .into_iter()
