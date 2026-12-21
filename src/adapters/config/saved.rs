@@ -162,10 +162,22 @@ impl Saved {
         });
     }
 
-    /// Call `visit` with the dotted path and the item of every secret the
-    /// [`SECRET_SLOTS`] name. A slot table that is not a table is visited
-    /// whole, so a literal written in its place is found too.
+    /// Visit secret slots in named sections and the fixed MCP table.
+    /// Check a literal in place of a table of secrets as one value.
     fn visit_secrets(&mut self, mut visit: impl FnMut(String, &mut Item)) {
+        if let Some(mcp) = self.doc.get_mut("mcp") {
+            if let Some(token) = mcp.get_mut("token") {
+                visit("mcp.token".into(), token);
+            }
+            if let Some(clients) = mcp.get_mut("clients").and_then(Item::as_table_like_mut) {
+                for (name, client) in clients.iter_mut() {
+                    if let Some(token) = client.get_mut("token") {
+                        let name = Key::new(name.get());
+                        visit(format!("mcp.clients.{}.token", name.display_repr()), token);
+                    }
+                }
+            }
+        }
         for (kind, slot) in SECRET_SLOTS {
             let Some(entries) = self.doc.get_mut(kind).and_then(Item::as_table_like_mut) else {
                 continue;
@@ -317,6 +329,28 @@ mod tests {
         assert_eq!(saved().keys("aws"), ["session_cache.duration"]);
         assert_eq!(saved().keys("api.gh"), ["base_url", "headers.Accept"]);
         assert!(saved().keys("api.none").is_empty());
+    }
+
+    #[test]
+    fn mcp_tokens_are_redacted_before_the_configuration_is_validated() {
+        let mut saved = Saved::parse(
+            r#"
+[mcp]
+token = "PRIVATE_SHARED"
+[mcp.clients.reader]
+token = "PRIVATE_READER"
+[mcp.clients.catalog]
+token = "op://Agent/catalog/credential"
+"#,
+        )
+        .unwrap();
+        assert_eq!(
+            saved.literal_secrets(),
+            ["mcp.token", "mcp.clients.reader.token"]
+        );
+        saved.redact();
+        assert!(!saved.text().contains("PRIVATE_"));
+        assert!(saved.text().contains("op://Agent/catalog/credential"));
     }
 
     #[test]

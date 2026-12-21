@@ -16,6 +16,9 @@ skips it.
 
 ### Added
 
+- `kurama config check` warns about legacy literal OAuth client secrets
+  without displaying their values. `config show` masks literal shared and
+  named MCP tokens even when reading a file that needs correction.
 - `kurama mcp --listen` accepts separate tokens and tool and resource
   lists in `[mcp.clients.NAME]`. Remove the shared `[mcp] token` before
   enabling named clients. Restart after removing a client or rotating a token.

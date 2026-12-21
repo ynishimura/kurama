@@ -356,7 +356,7 @@ Enter を押すと、`kurama env` と同じように選択中のプロファイ�
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了 |
 
 ## 設定
-<!-- en: b7ef60ac43f8 -->
+<!-- en: 590facdabe1c -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -369,6 +369,14 @@ kurama は `~/.config/kurama/config.toml` を読みます。別のファイル�
 不明なキーがあると、kurama はそのキーと行番号を示して `error[CONFIG_INVALID]` で止まります。`KURAMA_CONFIG_PATH` が存在しないファイルを指している場合も同じように失敗します。どちらの場合も、hint に使用中のファイルが示されます。
 
 `kurama config check`（エージェントや CI 向けには `--json`）は、1 回の実行ですべての問題を列挙します。問題はセクションごとに 1 件ずつ、行番号と、失敗するコマンドが出すはずのコードを添えて示されます。使用中のファイルとそれが選ばれた理由、各 `openapi` 定義の状態も報告します。読むのはローカルファイルか URL のキャッシュだけで、何も取得しません。エラーに当たる問題が 1 つでもあれば、`CONFIG_INVALID` で終了コード 2 を返します。
+
+古い OAuth 設定に `client_secret` が直接書かれていると、`CONFIG_LITERAL_SECRET` の警告で値を表示せずにセクションを知らせます。警告だけなら終了コードは 0 です。シークレットを保管先に登録したら、参照への置き換えをプレビューします。次は 1Password の例です。
+
+```sh
+kurama config set auth.legacy.client_secret '"op://Agent/Legacy/client_secret"' --dry-run
+```
+
+セクションと参照を手元で確認し、`--dry-run` を外して反映したら、もう一度 `kurama config check` を実行します。チェックだけで設定が書き換わることはありません。
 
 `config` のサブコマンドではファイルの編集もできます。
 
@@ -721,9 +729,9 @@ kurama obsidian files Daily                          # one path per line
 絶対パス、`..` を含むパス、`allow_paths` の外のパスは、CLI を実行する前に `OBSIDIAN_PATH_REFUSED` になります。`--listen` 経由で読んだノートは、ほかのツールの結果と同じくクライアントをホストするサービスのログに残ります。そこに渡ってよいフォルダだけを挙げてください。
 
 ### シークレットの参照
-<!-- en: 5941e1abe37a -->
+<!-- en: 120c6a94261e -->
 
-シークレットを持つキーは `[auth.*] client_secret`、`[auth.*] token`、`[db.*] username`、`[db.*] password` です。どれも値そのものではなく、シークレットの保管場所への参照として書きます。
+`[auth.*] client_secret`、`[auth.*] token`、`[auth.*.env]` の各値、`[db.*] username`、`[db.*] password`、`[mcp]` と `[mcp.clients.*]` のトークンには、シークレットの保管場所への参照を使います。
 
 ```
 op://<vault>/<item>/<field>
@@ -1013,7 +1021,7 @@ IAM で認証するユーザーには、保存しておくパスワードが要�
 書き込みには `--execute` を使います。接続を開く前に 2 つのチェックがあり、どちらかを満たさなければ拒否します。セクションに `allow_write = true` があること、そして呼び出しに `--rollback` か `--commit` が付いていることです。確認のプロンプトは出ません。`--rollback` はすべての文を実行したうえで何も残さないので、変更を加える前にその影響を測れます。`--max-affected-rows` は、想定より多くの行を変更した文を、コミットの後ではなく前の段階でロールバックします。詳しくは [ガード、上限、未検証の事項](docs/development/database.md) を参照してください。
 
 ## MFA セッションキャッシュ
-<!-- en: 14a5a84923c0 -->
+<!-- en: dc8b1ed91572 -->
 
 macOS では、kurama は `GetSessionToken` で得た認証情報をログインキーチェーンのサービス `kurama-session` に、MFA デバイスの ARN をキーにして保存します。同じデバイスを使うプロファイルはどれも、`AssumeRole` を呼ぶときにこのセッションを使い回すので、TOTP を改めて取得することはありません。セッションの有効期間は既定で 12 時間で、残りが 1 分以下になると更新します。JSON 出力やシェルの export スクリプトに出てくるのは、最終的なロールの認証情報だけです。
 
@@ -1027,7 +1035,7 @@ kurama login ops
 kurama logout --all
 ```
 
-`kurama logout --all` は、`[auth.*]` ソース用に保存したすべての OAuth トークンも削除します。
+`kurama logout --all` は、設定にある OAuth ソースのトークンもローカルから削除します。ログアウトしても、シェルに設定済みの環境変数や実行中の子プロセスは変わりません。zsh 連携を使っている場合は、認証情報を展開した各シェルで `kurama unset` を実行してください。1 コマンドだけなら、作業に必要な権限に絞ったロールで `kurama exec` を使います。子プロセスには認証情報が渡るため、信頼できるコマンドだけを実行してください。
 
 <details>
 <summary><strong>キャッシュの動作、有効期間、リトライ</strong></summary>
