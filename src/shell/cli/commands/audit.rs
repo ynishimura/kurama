@@ -13,8 +13,8 @@ pub fn command() -> Command {
              The log is ~/.local/state/kurama/audit.jsonl (and audit.jsonl.1, the generation\n\
              before it). [audit] enabled decides what is recorded: absent, the runs whose\n\
              environment sets KURAMA_AGENT; true, every run; false, none. An entry holds the\n\
-             time, the command, the API, source, database or workspace, the method and path\n\
-             (never the query), the status, the exit code and the error code, the duration,\n\
+             time, the command, the API, source, database or workspace, the method and route\n\
+             (only a schema template), the status, the exit code and the error code, the duration,\n\
              whether an agent ran it, exec's program (never its arguments) and the SHA-256\n\
              of db / data SQL -- never a secret, a header or a body.\n\n\
              --watch opens the activity monitor on a terminal: the calls newest first, each\n\

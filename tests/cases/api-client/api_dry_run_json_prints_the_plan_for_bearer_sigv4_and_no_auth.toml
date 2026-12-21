@@ -54,24 +54,25 @@ run = 0
 exit_code = 0
 stdout_lines = 1
 stderr_empty = true
-stdout_json = { "/schema_version" = 1, "/dry_run" = true, "/api" = "github", "/target" = "POST /items", "/request/method" = "POST", "/request/url" = { contains = "/api/items" }, "/request/body" = { "bytes" = 7, "json" = true }, "/auth/mode" = "bearer", "/auth/source" = "github", "/auth/grant_type" = "authorization_code", "/description" = "<null>", "/effects/0/effect" = "token_store", "/effects/0/performed" = false, "/effects/1/effect" = "authorization_server", "/effects/1/when" = "if_needed", "/effects/1/may_require_human" = true, "/effects/2/effect" = "browser", "/effects/3/effect" = "api_request", "/effects/3/network" = true, "/effects/3/performed" = false, "/effects" = { length = 4 } }
+stdout_json = { "/schema_version" = 1, "/dry_run" = true, "/api" = "github", "/target" = "<redacted>", "/request/method" = "POST", "/request/url" = { contains = "http://" }, "/request/body" = { "bytes" = 7, "json" = true }, "/auth/mode" = "bearer", "/auth/source" = "github", "/auth/grant_type" = "authorization_code", "/description" = "<null>", "/effects/0/effect" = "token_store", "/effects/0/performed" = false, "/effects/1/effect" = "authorization_server", "/effects/1/when" = "if_needed", "/effects/1/may_require_human" = true, "/effects/2/effect" = "browser", "/effects/3/effect" = "api_request", "/effects/3/network" = true, "/effects/3/performed" = false, "/effects" = { length = 4 } }
 
 [[expect.runs]]
 run = 1
 exit_code = 0
 stdout_lines = 1
 stderr_empty = true
-stdout_json = { "/api" = "apigw", "/request/url" = { contains = "/api/items" }, "/auth/mode" = "sigv4", "/auth/aws_profile" = "dev", "/auth/service" = "execute-api", "/auth/region" = "ap-northeast-1", "/effects/0/effect" = "sts", "/effects/0/performed" = false, "/effects/0/detail" = { contains = "AssumeRole" }, "/effects/1/effect" = "api_request", "/effects" = { length = 2 } }
+stdout_json = { "/api" = "apigw", "/request/url" = { contains = "http://" }, "/auth/mode" = "sigv4", "/auth/aws_profile" = "dev", "/auth/service" = "execute-api", "/auth/region" = "ap-northeast-1", "/effects/0/effect" = "sts", "/effects/0/performed" = false, "/effects/0/detail" = { contains = "AssumeRole" }, "/effects/1/effect" = "api_request", "/effects" = { length = 2 } }
 
 [[expect.runs]]
 run = 2
 exit_code = 0
 stdout_lines = 1
 stderr_empty = true
-stdout_json = { "/api" = "public", "/request/url" = { contains = "/api/items" }, "/auth" = { "mode" = "none" }, "/effects/0/effect" = "api_request", "/effects" = { length = 1 } }
+stdout_json = { "/api" = "public", "/request/url" = { contains = "http://" }, "/auth" = { "mode" = "none" }, "/effects/0/effect" = "api_request", "/effects" = { length = 1 } }
 
 [[expect.runs]]
 run = 3
 exit_code = 0
-stdout = { line_count = 1, contains = ["/api/items"] }
+stdout = { line_count = 1, contains = ["http://"] }
+stdout_excludes = ["/api/items"]
 stderr_empty = true

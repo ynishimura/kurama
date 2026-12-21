@@ -54,19 +54,19 @@ files_written = { include = ["*.cache/kurama/openapi/*.body", "*.cache/kurama/op
 run = 0
 exit_code = 0
 spec_calls = { count = 1, status = 200 }
-stdout_json = { "/target" = "pets/get", "/request/method" = "GET", "/request/url" = { contains = "/api/pets/p-1" }, "/description/source/kind" = "fetched", "/description/source/url" = { contains = "/spec/petstore.json" }, "/description/network" = true, "/description/cache_hit" = false, "/effects/0/effect" = "description_fetch", "/effects/0/performed" = true, "/effects/0/network" = true, "/effects/1/effect" = "filesystem", "/effects/1/performed" = true, "/effects/2/effect" = "description_fetch", "/effects/2/performed" = false, "/effects/2/when" = "if_needed", "/effects/3/effect" = "api_request", "/effects/3/performed" = false, "/effects/3/network" = true }
+stdout_json = { "/target" = "<redacted>", "/request/method" = "GET", "/request/url" = { contains = "http://" }, "/description/source/kind" = "fetched", "/description/source/url" = { contains = "http://" }, "/description/network" = true, "/description/cache_hit" = false, "/effects/0/effect" = "description_fetch", "/effects/0/performed" = true, "/effects/0/network" = true, "/effects/1/effect" = "filesystem", "/effects/1/performed" = true, "/effects/2/effect" = "description_fetch", "/effects/2/performed" = false, "/effects/2/when" = "if_needed", "/effects/3/effect" = "api_request", "/effects/3/performed" = false, "/effects/3/network" = true }
 
 [[expect.runs]]
 run = 1
 exit_code = 0
 spec_calls = { count = 0 }
-stdout_json = { "/target" = "GET /pets", "/request/url" = { contains = "/api/pets" }, "/description/source/kind" = "cached", "/description/network" = false, "/description/cache_hit" = true, "/effects/0/effect" = "filesystem", "/effects/0/performed" = true, "/effects/0/network" = false }
+stdout_json = { "/target" = "<redacted>", "/request/url" = { contains = "http://" }, "/description/source/kind" = "cached", "/description/network" = false, "/description/cache_hit" = true, "/effects/0/effect" = "filesystem", "/effects/0/performed" = true, "/effects/0/network" = false }
 
 [[expect.runs]]
 run = 2
 exit_code = 0
 spec_calls = { count = 0 }
-stdout_json = { "/target" = "/pets", "/request/url" = { contains = "/api/pets" }, "/description" = "<null>", "/effects" = { length = 1 }, "/effects/0/effect" = "api_request" }
+stdout_json = { "/target" = "<redacted>", "/request/url" = { contains = "http://" }, "/description" = "<null>", "/effects" = { length = 1 }, "/effects/0/effect" = "api_request" }
 
 [[expect.runs]]
 run = 3

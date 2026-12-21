@@ -33,6 +33,6 @@ api = "unauthorized"
 
 [expect]
 error = { code = "API_HTTP_ERROR", exit = 4 }
-stderr_contains = ["HTTP 401 Unauthorized: {\"message\":\"Bad credentials\"}"]
+stderr_contains = ["HTTP 401 Unauthorized"]
 token_grants = ["client_credentials"]
 api_calls = { count = 2, calls = [{ authorization = "Bearer stale-token" }, { authorization = "Bearer {granted_access_token}" }] }

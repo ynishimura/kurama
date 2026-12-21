@@ -55,29 +55,27 @@ pub(super) async fn fetch_pages(
             &response,
             page == 1,
         );
-        let (stopped, next, detail) = match next {
+        let (stopped, detail) = match next {
             // A server that ignores the cursor (a PARAM it does not know)
             // or echoes it back would answer the same page up to the limit.
             NextPage::Url(url) if requested.contains(&url) => (
                 StopReason::Unsupported,
-                None,
-                Some(format!("the next page is one already fetched: {url}")),
+                Some("the next page is one already fetched".to_owned()),
             ),
             NextPage::Url(url) if fetched < pages.limit => {
                 requested.push(url.clone());
                 request.url = url;
                 continue;
             }
-            NextPage::Url(url) => (StopReason::Limit, Some(url), None),
-            NextPage::Last => (StopReason::Last, None, None),
-            NextPage::Unsupported(reason) => (StopReason::Unsupported, None, Some(reason)),
-            NextPage::Refused(reason) => (StopReason::Refused, None, Some(reason)),
+            NextPage::Url(_) => (StopReason::Limit, None),
+            NextPage::Last => (StopReason::Last, None),
+            NextPage::Unsupported(reason) => (StopReason::Unsupported, Some(reason)),
+            NextPage::Refused(reason) => (StopReason::Refused, Some(reason)),
         };
         let report = StopReport {
             fetched,
             limit: pages.limit,
             stopped,
-            next,
             detail,
         };
         if options.json || options.jq.is_some() {
@@ -116,9 +114,6 @@ struct StopReport {
     fetched: u32,
     limit: u32,
     stopped: StopReason,
-    /// With `limit`: the URL of the page that was not requested, a TARGET to
-    /// go on from.
-    next: Option<String>,
     /// With `unsupported` and `refused`: what the response lacked, or why
     /// the page it named is not requested.
     detail: Option<String>,
@@ -132,7 +127,8 @@ impl StopReport {
                 "fetched": self.fetched,
                 "limit": self.limit,
                 "stopped": self.stopped.as_str(),
-                "next": self.next,
+                // A continuation URL can hold a signed cursor.
+                "next": null,
                 "detail": self.detail,
             },
         })
@@ -140,14 +136,14 @@ impl StopReport {
 
     fn to_text(&self) -> String {
         let count = format!("# pages: {} fetched (--pages {})", self.fetched, self.limit);
-        match (self.stopped, &self.next, &self.detail) {
-            (StopReason::Limit, Some(next), _) => {
-                format!("{count}; stopped: limit, a next page was named: {next}")
+        match (self.stopped, &self.detail) {
+            (StopReason::Limit, _) => {
+                format!("{count}; stopped: limit, a next page was named")
             }
-            (StopReason::Unsupported, _, Some(detail)) => {
+            (StopReason::Unsupported, Some(detail)) => {
                 format!("{count}; stopped: unsupported, more pages cannot be told: {detail}")
             }
-            (StopReason::Refused, _, Some(detail)) => {
+            (StopReason::Refused, Some(detail)) => {
                 format!("{count}; stopped: refused, a next page is not followed: {detail}")
             }
             _ => format!("{count}; stopped: {}", self.stopped.as_str()),
@@ -183,43 +179,42 @@ mod tests {
     use super::*;
     use crate::domain::functions::api_pages::CursorStyle;
 
-    fn report(stopped: StopReason, next: Option<&str>, detail: Option<&str>) -> StopReport {
+    fn report(stopped: StopReason, detail: Option<&str>) -> StopReport {
         StopReport {
             fetched: 2,
             limit: 2,
             stopped,
-            next: next.map(str::to_string),
             detail: detail.map(str::to_string),
         }
     }
 
     #[test]
-    fn the_stop_report_names_the_reason_the_next_page_and_what_was_missing() {
+    fn the_stop_report_explains_the_stop_without_a_continuation_url() {
         assert_eq!(
-            report(StopReason::Limit, Some("https://x/?page=3"), None).to_json(),
+            report(StopReason::Limit, None).to_json(),
             json!({"schema_version": 1, "pages": {
                 "fetched": 2, "limit": 2, "stopped": "limit",
-                "next": "https://x/?page=3", "detail": null,
+                "next": null, "detail": null,
             }})
         );
         assert_eq!(
-            report(StopReason::Limit, Some("https://x/?page=3"), None).to_text(),
-            "# pages: 2 fetched (--pages 2); stopped: limit, a next page was named: https://x/?page=3"
+            report(StopReason::Limit, None).to_text(),
+            "# pages: 2 fetched (--pages 2); stopped: limit, a next page was named"
         );
         assert_eq!(
-            report(StopReason::Last, None, None).to_text(),
+            report(StopReason::Last, None).to_text(),
             "# pages: 2 fetched (--pages 2); stopped: last"
         );
         assert_eq!(
-            report(StopReason::Unsupported, None, Some("no Link header")).to_text(),
+            report(StopReason::Unsupported, Some("no Link header")).to_text(),
             "# pages: 2 fetched (--pages 2); stopped: unsupported, more pages cannot be told: no Link header"
         );
         assert_eq!(
-            report(StopReason::Refused, None, Some("off origin")).to_text(),
+            report(StopReason::Refused, Some("off origin")).to_text(),
             "# pages: 2 fetched (--pages 2); stopped: refused, a next page is not followed: off origin"
         );
         assert_eq!(
-            report(StopReason::Unsupported, None, Some("no Link header")).to_json()["pages"]["detail"],
+            report(StopReason::Unsupported, Some("no Link header")).to_json()["pages"]["detail"],
             "no Link header"
         );
     }

@@ -1,7 +1,7 @@
 # --pages against a listing that pages with Link rel="next": GitHub's
 # contributors of a busy repository, one per page, so page 2 exists and a
 # third remains at the limit. Each page is its envelope on one line, and
-# the stop report on stderr says limit with the URL of page 3.
+# the stop report on stderr says limit without the continuation URL.
 id = "api_real_github_pages_follow_the_link_header"
 feature = "api-client"
 
@@ -25,7 +25,7 @@ api = "pages"
 [expect]
 exit_code = 0
 stdout = { equals = "200\n200\n" }
-stderr_json = { "/pages/fetched" = 2, "/pages/stopped" = "limit", "/pages/next" = { contains = "page=3" } }
+stderr_json = { "/pages/fetched" = 2, "/pages/stopped" = "limit", "/pages/next" = "<null>" }
 api_calls = { count = 2 }
 no_files_written = true
 
@@ -43,4 +43,4 @@ target = "github"
 [real.expect]
 exit_code = 0
 stdout = { equals = "200\n200\n" }
-stderr_json = { "/pages/fetched" = 2, "/pages/stopped" = "limit", "/pages/next" = { contains = "https://api.github.com/" } }
+stderr_json = { "/pages/fetched" = 2, "/pages/stopped" = "limit", "/pages/next" = "<null>" }

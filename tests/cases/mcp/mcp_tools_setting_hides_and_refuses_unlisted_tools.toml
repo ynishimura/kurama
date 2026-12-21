@@ -48,4 +48,4 @@ stdout_excludes = ["\"name\":\"ready\"", "\"name\":\"list_apis\"", "\"name\":\"d
 [[expect.runs]]
 run = 1
 api_calls = { count = 0 }
-stdout_json = { "/entries" = { length = 1 }, "/entries/0/command" = "api", "/entries/0/agent" = true, "/entries/0/path" = "/api/pet/findByStatus" }
+stdout_json = { "/entries" = { length = 1 }, "/entries/0/command" = "api", "/entries/0/agent" = true }

@@ -898,8 +898,8 @@ fn tui_activity_shows_audit_entries_as_they_are_appended() {
     // `kurama audit --watch` shows what the audit log holds, then each call
     // an agent makes while it is open, within a second of the call's end: a
     // write the [agent] policy refused reads `refused`. Neither the query
-    // string nor a header the calls carried reaches the screen, `y` copies
-    // the command that makes the call again under the API's base path, and
+    // string, concrete path nor a header reaches the screen. An unnamed
+    // route cannot be copied, and
     // the monitor never writes the log it reads. The monitor is the
     // person's: KURAMA_AGENT marks only the calls, since an agent's run
     // opens no screen.
@@ -913,7 +913,7 @@ fn tui_activity_shows_audit_entries_as_they_are_appended() {
         &["audit", "--watch"],
     );
     t.wait_for("Calls (1)")
-        .expect_row_with(&["api", "public", "GET /api/user", "200"])
+        .expect_row_with(&["api", "public", "GET", "200"])
         .run_beside(&[
             "api",
             "public",
@@ -931,7 +931,7 @@ fn tui_activity_shows_audit_entries_as_they_are_appended() {
         shown_after < std::time::Duration::from_secs(1),
         format!("shown after {shown_after:?}"),
     )
-    .expect_row_with(&["▸", "api", "public", "POST /api/items", "refused"])
+    .expect_row_with(&["▸", "api", "public", "POST", "refused"])
     .expect_text("AGENT_POLICY_DENIED")
     .expect_no_text("query-secret")
     .expect_no_text("header-secret")
@@ -939,8 +939,9 @@ fn tui_activity_shows_audit_entries_as_they_are_appended() {
     .snapshot("appended");
     let log = t.home_file(".local/state/kurama/audit.jsonl");
     t.key(Key::Char('y'))
-        .wait_for("Copied: kurama api public -X POST /items")
-        .snapshot("copied");
+        .wait_for("This entry does not name a call to make again")
+        .expect_no_text("/api/items")
+        .snapshot("private");
     let after = t.home_file(".local/state/kurama/audit.jsonl");
     t.check(
         "the monitor never writes the audit log it reads",
@@ -951,8 +952,8 @@ fn tui_activity_shows_audit_entries_as_they_are_appended() {
     v.expect_exit_code(0);
     let copied = v.observed.last().clipboard_calls.clone();
     v.check(
-        "y copies the command that makes the refused call again",
-        copied == ["kurama api public -X POST /items"],
+        "a concrete request is never copied from the log",
+        copied.is_empty(),
         format!("{copied:?}"),
     );
     v.finish();

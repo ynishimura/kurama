@@ -68,12 +68,9 @@ impl HttpClient for ReqwestHttpClient {
     }
 }
 
-/// The message names the URL without its query: a `query` source's
-/// credential is part of it.
-fn classify(mut error: reqwest::Error, timeout: Duration) -> HttpError {
-    if let Some(url) = error.url_mut() {
-        url.set_query(None);
-    }
+/// The request URL can contain credentials in any component.
+fn classify(error: reqwest::Error, timeout: Duration) -> HttpError {
+    let error = error.without_url();
     if error.is_timeout() {
         return HttpError::Timeout {
             seconds: timeout.as_secs(),
@@ -136,7 +133,7 @@ mod tests {
     /// reqwest names the URL in its error, and a `query` source's credential
     /// is part of the URL: the message must not carry it.
     #[tokio::test]
-    async fn a_failed_request_names_its_url_without_the_query() {
+    async fn a_failed_request_omits_the_url() {
         let client = ReqwestHttpClient::new(Duration::from_secs(5), false).unwrap();
         // Port 1 on loopback: refused at once, no server involved.
         let error = client
@@ -150,9 +147,8 @@ mod tests {
         let message = error.to_string();
         assert!(matches!(error, HttpError::Connect(_)), "{message}");
         assert!(!message.contains("s3cret-key"), "{message}");
-        // Which endpoint failed is still said.
         assert!(
-            message.contains("http://127.0.0.1:1/api/v2/users/myself"),
+            !message.contains("myself") && !message.contains("127.0.0.1"),
             "{message}"
         );
     }

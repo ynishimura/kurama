@@ -4225,7 +4225,7 @@ pub(crate) fn scan_for_secrets<'a>(
 }
 
 /// The fields an audit line may hold: `AuditEntry`'s, and nothing a request
-/// carried beyond its method and its path.
+/// carried beyond its method and the schema route.
 const AUDIT_FIELDS: [&str; 15] = [
     "request_id",
     "decision",
@@ -4235,7 +4235,7 @@ const AUDIT_FIELDS: [&str; 15] = [
     "target",
     "agent",
     "method",
-    "path",
+    "route",
     "status",
     "program",
     "sql_sha256",
@@ -4264,7 +4264,7 @@ fn audit_log_problems(directory: &Path) -> Vec<String> {
             {
                 problems.push(format!("{name} line {}: field {key:?}", index + 1));
             }
-            if let Some(path) = entry.get("path").and_then(|path| path.as_str())
+            if let Some(path) = entry.get("route").and_then(|path| path.as_str())
                 && path.contains(['?', '#'])
             {
                 problems.push(format!("{name} line {}: path {path:?}", index + 1));

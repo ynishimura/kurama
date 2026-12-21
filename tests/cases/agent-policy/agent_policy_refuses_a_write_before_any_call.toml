@@ -39,7 +39,7 @@ files_written = ["home/.local/state/kurama/audit.jsonl"]
 
 [[expect.runs]]
 run = 0
-error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses POST /api/items: POST is not in allow_methods" }
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses POST is not in allow_methods" }
 hint = "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml"
 op_calls = 0
 api_calls = { count = 0 }

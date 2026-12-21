@@ -23,6 +23,10 @@ skips it.
 
 ### Changed
 
+- API audit records omit concrete paths. OpenAPI operations can record an
+  unexpanded `route`. Old `path` fields are ignored on read. Request previews,
+  pagination summaries and API and OAuth errors no longer echo payloads or
+  continuation URLs. The requested CLI response is unchanged.
 - `kurama mcp --listen` requires one loopback Host and one authorization
   header. Configure the TLS proxy to send the upstream Host before upgrading.
   Request logs use fixed labels.

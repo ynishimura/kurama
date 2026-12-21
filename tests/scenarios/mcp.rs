@@ -305,7 +305,9 @@ fn mcp_http_checks_the_listener_boundary_before_running_a_tool() {
     .keyed_run(0, "server", |v| {
         v.expect_api_call_count(0)
             .expect_op_calls(1)
-            .expect_stderr_excludes("private-marker")
+            .expect_stderr_excludes("private-marker%2Fvalue")
+            .expect_stderr_excludes("private-marker/value")
+            .expect_stderr_excludes(FAKE_CLIENT_SECRET)
             .expect_stderr_excludes("other-client")
     });
     v.finish();

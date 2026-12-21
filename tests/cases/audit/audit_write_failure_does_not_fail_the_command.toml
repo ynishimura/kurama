@@ -10,7 +10,7 @@ command = "api"
 audit = "write-failure"
 
 [input]
-args = ["api", "public", "/user"]
+args = ["api", "public", "/user?X-Amz-Signature=signed%2Fmarker", "-H", "Cookie: api-key-marker", "-v"]
 then_run = [["db", "missing", "--tables", "--json"]]
 config = """
 [audit]
@@ -32,6 +32,7 @@ run = 0
 exit_code = 0
 api_calls = { count = 1 }
 stdout = { contains = ["octocat"] }
+stderr_excludes = ["signed%2Fmarker", "signed/marker", "api-key-marker", "X-Amz-Signature"]
 stderr_lines_containing = { "# warning: the audit log could not be written" = 1 }
 
 [[expect.runs]]

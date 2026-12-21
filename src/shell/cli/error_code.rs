@@ -810,7 +810,7 @@ impl ErrorCode {
                     } => Self::ApiParameterMissing,
                     ApiError::OperationInput { .. } => Self::ApiArgumentInvalid,
                     ApiError::IntrospectionRefused { .. } => Self::ApiIntrospectionRefused,
-                    ApiError::GraphQl(_) => Self::ApiGraphqlError,
+                    ApiError::GraphQl => Self::ApiGraphqlError,
                 };
             }
             if let Some(error) = cause.downcast_ref::<SecretError>() {
@@ -1246,17 +1246,12 @@ mod tests {
                 ApiError::HttpStatus {
                     status: 404,
                     reason: "Not Found".into(),
-                    excerpt: String::new(),
                 }
                 .into(),
                 ErrorCode::ApiHttpError,
                 4,
             ),
-            (
-                ApiError::GraphQl("Entity not found (at issue)".into()).into(),
-                ErrorCode::ApiGraphqlError,
-                4,
-            ),
+            (ApiError::GraphQl.into(), ErrorCode::ApiGraphqlError, 4),
             (
                 crate::shell::cli::commands::agent_install::SkillWriteFailed {
                     path: "/x/kurama/SKILL.md".into(),

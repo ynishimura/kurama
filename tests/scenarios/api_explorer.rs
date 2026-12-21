@@ -141,7 +141,8 @@ fn api_spec_offline_uses_the_cached_copy_with_a_warning() {
     .with_seeded_spec_cache("/spec/petstore.json", "petstore.json", 24 * 60 * 60)
     .then_run(&["api", "pets", "--refresh-spec"]));
     v.expect_error("API_SPEC_UNAVAILABLE", 1)
-        .expect_stderr_contains("HTTP 503: spec server down")
+        .expect_stderr_contains("HTTP 503")
+        .expect_stderr_excludes("spec server down")
         .expect_run_spec_calls(0, 1, true, 503)
         .expect_run_spec_calls(1, 1, false, 503);
     let runs = v.observed.runs.clone();
@@ -150,8 +151,9 @@ fn api_spec_offline_uses_the_cached_copy_with_a_warning() {
         "with the server down the cached copy answers, with a warning that says so",
         runs[0].exit_code == Some(0)
             && runs[0].stdout.contains("owners/list-pets")
+            && !runs[0].stderr.contains("spec server down")
             && runs[0].stderr.contains(&format!(
-                "# warning: using the cached API description of [api.pets] from {fetched_at} (HTTP 503: spec server down)"
+                "# warning: using the cached API description of [api.pets] from {fetched_at} (HTTP 503)"
             )),
         format!("stdout {:?} stderr {:?}", runs[0].stdout, runs[0].stderr),
     );

@@ -15,6 +15,28 @@ appeared is enough.
 Please include the kurama version (`kurama --version`), the command, the
 relevant configuration with secrets replaced, and what you observed.
 
+## Sharing diagnostics
+
+Share only the version, command name, error code, exit status and the
+steps you took. Replace account names, local paths and secret references.
+Use the private reporting channel above if you suspect disclosure.
+
+- API verbose output and dry runs summarize the method, origin, header
+  count and payload size. HTTP errors retain status, OAuth rejections
+  retain known protocol categories, and transport errors omit request URLs.
+  Review operator-supplied names and file paths before sharing.
+- HTTP MCP access logs record a fixed operation label and status. The
+  configured client can retain tool results. A raw response, a CLI JSON
+  envelope, browser authorization instructions and an explicit credential
+  handoff can carry private data. A child launched by `exec` controls its
+  own output. Keep all of these out of support transcripts.
+- Audit logs store names, time, agent mode, method, optional route template,
+  status, outcome and duration. SQL is fingerprinted and exec keeps only
+  the program. Diagnosis adds a request ID, caller UID and decision. Check
+  both log generations locally. Old files may contain concrete paths.
+  A failed write gives a warning and preserves the command exit status.
+  A gap in the log does not establish that no call took place.
+
 ## What is in scope
 
 - A credential, token, client secret or API key written to a file, printed on

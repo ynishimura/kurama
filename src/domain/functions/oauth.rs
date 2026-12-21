@@ -8,7 +8,6 @@ use crate::domain::types::{TimeDelta, Timestamp};
 use base64::Engine;
 use sha2::{Digest, Sha256};
 
-use super::api_request::body_excerpt;
 use crate::domain::types::oauth_client::check_credential_url;
 use crate::domain::types::{OAuthEndpoints, OAuthToken};
 
@@ -18,9 +17,6 @@ pub const TOKEN_REUSE_MARGIN: TimeDelta = TimeDelta::seconds(60);
 
 /// How long a person may take in the browser or at the device code page.
 pub const AUTHORIZATION_TIMEOUT_SECS: u64 = 300;
-
-/// Characters of a token endpoint body an error message carries.
-const ERROR_EXCERPT_CHARS: usize = 200;
 
 /// The JSON object of a token or device authorization answer.
 type Fields = serde_json::Map<String, serde_json::Value>;
@@ -207,13 +203,9 @@ pub fn encode_form(pairs: &[(String, String)]) -> String {
 pub enum TokenError {
     /// The server answered with an OAuth error body (`invalid_grant`, ...):
     /// it judged the grant.
-    Rejected {
-        error: String,
-        description: Option<String>,
-    },
-    /// A status outside 2xx without an OAuth error body (a gateway 502, an
-    /// HTML 401): the server did not judge the grant.
-    Status { status: u16, excerpt: String },
+    Rejected { error: String },
+    /// A status outside 2xx without an OAuth error body.
+    Status { status: u16 },
     /// A 2xx answer that is not a token response.
     Invalid(String),
 }
@@ -221,13 +213,8 @@ pub enum TokenError {
 impl std::fmt::Display for TokenError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Rejected {
-                error,
-                description: Some(description),
-            } => write!(f, "{error}: {description}"),
-            Self::Rejected { error, .. } => f.write_str(error),
-            Self::Status { status, excerpt } if excerpt.is_empty() => write!(f, "HTTP {status}"),
-            Self::Status { status, excerpt } => write!(f, "HTTP {status}: {excerpt}"),
+            Self::Rejected { error } => f.write_str(error),
+            Self::Status { status } => write!(f, "HTTP {status}"),
             Self::Invalid(message) => f.write_str(message),
         }
     }
@@ -251,10 +238,7 @@ fn answer_fields(status: u16, body: &[u8]) -> Result<Fields, TokenError> {
         return Err(error);
     }
     if !(200..300).contains(&status) {
-        return Err(TokenError::Status {
-            status,
-            excerpt: body_excerpt(body, ERROR_EXCERPT_CHARS),
-        });
+        return Err(TokenError::Status { status });
     }
     fields.ok_or_else(|| TokenError::Invalid(format!("HTTP {status} answer is not a JSON object")))
 }
@@ -282,10 +266,30 @@ fn number_field(fields: &Fields, name: &str) -> Option<u64> {
 
 /// An `error` field wins over the status code: GitHub answers the device
 /// flow's `authorization_pending` with 200.
+/// Only protocol categories may cross the diagnostic boundary. An
+/// extension code can contain arbitrary server text, just like a description.
+fn oauth_category(error: &str) -> &str {
+    match error {
+        "invalid_request"
+        | "invalid_client"
+        | "invalid_grant"
+        | "unauthorized_client"
+        | "unsupported_grant_type"
+        | "unsupported_response_type"
+        | "invalid_scope"
+        | "access_denied"
+        | "server_error"
+        | "temporarily_unavailable"
+        | "authorization_pending"
+        | "slow_down"
+        | "expired_token" => error,
+        _ => "OAuth request rejected",
+    }
+}
+
 fn rejection(fields: &Fields) -> Option<TokenError> {
     string_field(fields, "error").map(|error| TokenError::Rejected {
-        description: string_field(fields, "error_description"),
-        error,
+        error: oauth_category(&error).to_owned(),
     })
 }
 
@@ -412,10 +416,7 @@ pub fn parse_callback_query(query: &str, expected_state: &str) -> Result<String,
         return Err("state in the redirect does not match the request".into());
     }
     if let Some(error) = field("error") {
-        return Err(match field("error_description") {
-            Some(description) => format!("{error}: {description}"),
-            None => error.to_string(),
-        });
+        return Err(oauth_category(error).to_owned());
     }
     field("code")
         .filter(|code| !code.is_empty())
@@ -663,7 +664,6 @@ mod tests {
             .unwrap_err(),
             TokenError::Rejected {
                 error: "authorization_pending".into(),
-                description: Some("not yet".into())
             }
         );
         assert_eq!(
@@ -675,7 +675,7 @@ mod tests {
         let gateway =
             parse_token_response(502, b"<html>Bad gateway</html>", now(), None).unwrap_err();
         assert!(matches!(gateway, TokenError::Status { status: 502, .. }));
-        assert_eq!(gateway.to_string(), "HTTP 502: <html>Bad gateway</html>");
+        assert_eq!(gateway.to_string(), "HTTP 502");
         assert_eq!(
             parse_token_response(503, b"", now(), None)
                 .unwrap_err()
@@ -695,6 +695,19 @@ mod tests {
             parse_token_response(200, br#"{"token_type":"bearer"}"#, now(), None).unwrap_err(),
             TokenError::Invalid(message) if message.contains("access_token")
         ));
+    }
+
+    #[test]
+    fn oauth_diagnostics_keep_categories_without_remote_text() {
+        let remote = br#"{"error":"oauth-code%2Fvalue","error_description":"oauth-token"}"#;
+        let error = parse_token_response(400, remote, now(), None).unwrap_err();
+        assert_eq!(error.to_string(), "OAuth request rejected");
+        assert!(!format!("{error:?}").contains("oauth-"));
+        assert_eq!(
+            parse_callback_query("error=access_denied&error_description=secret&state=s", "s")
+                .unwrap_err(),
+            "access_denied"
+        );
     }
 
     #[test]
@@ -782,7 +795,7 @@ mod tests {
                 "s1"
             )
             .unwrap_err(),
-            "access_denied: The user denied"
+            "access_denied"
         );
         assert_eq!(redirect_uri(50000), "http://127.0.0.1:50000/callback");
     }

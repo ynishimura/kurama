@@ -1,7 +1,5 @@
 //! State and keys of the activity monitor (`kurama audit --watch`): the audit log's entries, newest first, the selected one, what a key does, and the command that makes a call again. Pure: the runtime reads the log and runs the copy.
 
-use std::collections::BTreeMap;
-
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::domain::functions::operation_command::shell_quote;
@@ -30,9 +28,6 @@ pub struct ActivityModel {
     pub focus: Focus,
     /// One line in the header until the next key.
     pub notice: Option<String>,
-    /// `[api.<name>] base_url`'s path per API, for the command that makes an
-    /// `api` call again.
-    pub base_paths: BTreeMap<String, String>,
     pub should_exit: bool,
 }
 
@@ -57,31 +52,19 @@ impl ActivityModel {
 
     /// The command a person runs to make the selected call again.
     pub fn rerun(&self, entry: &AuditEntry) -> Option<String> {
-        rerun_command(
-            entry,
-            self.base_paths.get(&entry.target).map(String::as_str),
-        )
+        rerun_command(entry)
     }
 }
 
-/// The command a person runs to make the same call again, or `None` for a
-/// call that cannot be named from its entry (an `api` call that failed
-/// before it had a request, a `data` run). The entry keeps no query, body,
-/// argument or SQL, so the command has none either: `api` names the method
-/// and the path under the API's `base_url` (`base_path` is that URL's path;
-/// the entry's path is the whole URL's), `exec` the program, `db` the
-/// database. It carries no `--confirm`: a person's run is not an agent's.
-pub fn rerun_command(entry: &AuditEntry, base_path: Option<&str>) -> Option<String> {
+/// A template with missing parameters cannot safely be copied for execution.
+pub fn rerun_command(entry: &AuditEntry) -> Option<String> {
     let target = shell_quote(&entry.target);
     match entry.command.as_str() {
         "api" => {
-            let (method, path) = (entry.method.as_deref()?, entry.path.as_deref()?);
-            let base = base_path.unwrap_or_default().trim_end_matches('/');
-            let path = match path.strip_prefix(base) {
-                Some("") => "/",
-                Some(rest) if rest.starts_with('/') => rest,
-                _ => path,
-            };
+            let (method, path) = (entry.method.as_deref()?, entry.route.as_deref()?);
+            if path.contains(['{', '}']) || method == "OTHER" {
+                return None;
+            }
             let method = if method == "GET" {
                 String::new()
             } else {
@@ -176,7 +159,7 @@ mod tests {
             target: "pets".into(),
             agent: true,
             method: Some("GET".into()),
-            path: Some(path.into()),
+            route: Some(path.into()),
             status: Some(200),
             program: None,
             sql_sha256: None,
@@ -202,7 +185,7 @@ mod tests {
         model
             .entries
             .iter()
-            .map(|entry| entry.path.as_deref().unwrap())
+            .map(|entry| entry.route.as_deref().unwrap())
             .collect()
     }
 
@@ -220,7 +203,7 @@ mod tests {
             &mut model,
             ActivityMessage::Read(Ok(vec![entry(1, "/a"), entry(2, "/b"), entry(3, "/c")])),
         );
-        assert_eq!(model.selected_entry().unwrap().path.as_deref(), Some("/c"));
+        assert_eq!(model.selected_entry().unwrap().route.as_deref(), Some("/c"));
     }
 
     #[test]
@@ -231,13 +214,13 @@ mod tests {
             ActivityMessage::Read(Ok(vec![entry(1, "/a"), entry(2, "/b")])),
         );
         update(&mut model, key(KeyCode::Down));
-        assert_eq!(model.selected_entry().unwrap().path.as_deref(), Some("/a"));
+        assert_eq!(model.selected_entry().unwrap().route.as_deref(), Some("/a"));
         update(
             &mut model,
             ActivityMessage::Read(Ok(vec![entry(1, "/a"), entry(2, "/b"), entry(3, "/c")])),
         );
         assert_eq!(model.selected, 2);
-        assert_eq!(model.selected_entry().unwrap().path.as_deref(), Some("/a"));
+        assert_eq!(model.selected_entry().unwrap().route.as_deref(), Some("/a"));
         // A rotation dropped it: the selection stays in the list.
         update(&mut model, ActivityMessage::Read(Ok(vec![entry(3, "/c")])));
         assert_eq!(model.selected, 0);
@@ -256,13 +239,10 @@ mod tests {
 
     #[test]
     fn y_copies_the_command_under_the_apis_base_path() {
-        let mut model = ActivityModel {
-            base_paths: [("pets".to_owned(), "/v1".to_owned())].into(),
-            ..Default::default()
-        };
+        let mut model = ActivityModel::default();
         update(
             &mut model,
-            ActivityMessage::Read(Ok(vec![entry(1, "/v1/pets")])),
+            ActivityMessage::Read(Ok(vec![entry(1, "/pets")])),
         );
         assert_eq!(
             update(&mut model, key(KeyCode::Char('y'))),
@@ -282,7 +262,7 @@ mod tests {
         assert_eq!(model.notice, None, "a key clears the notice");
         let no_request = AuditEntry {
             method: None,
-            path: None,
+            route: None,
             ..entry(2, "/")
         };
         update(&mut model, ActivityMessage::Read(Ok(vec![no_request])));
@@ -306,31 +286,23 @@ mod tests {
     }
 
     #[rstest::rstest]
-    #[case("GET", "/api/pets/1", Some("/api"), "kurama api pets /pets/1")]
-    #[case("GET", "/api/pets/1", Some("/api/"), "kurama api pets /pets/1")]
-    #[case(
-        "DELETE",
-        "/api/pets/1",
-        Some("/api"),
-        "kurama api pets -X DELETE /pets/1"
-    )]
-    #[case("GET", "/v2/pets", None, "kurama api pets /v2/pets")]
-    #[case("GET", "/v2/pets", Some("/"), "kurama api pets /v2/pets")]
-    // A base path that is only a prefix of the first segment is not cut.
-    #[case("GET", "/apis/x", Some("/api"), "kurama api pets /apis/x")]
-    #[case("GET", "/api", Some("/api"), "kurama api pets /")]
-    #[case("GET", "/it's", None, "kurama api pets '/it'\\''s'")]
-    fn an_api_call_is_made_again_under_its_base_url(
+    #[case("GET", "/pets", "kurama api pets /pets")]
+    #[case("DELETE", "/pets", "kurama api pets -X DELETE /pets")]
+    fn a_static_route_is_relative_to_the_api(
         #[case] method: &str,
         #[case] path: &str,
-        #[case] base_path: Option<&str>,
         #[case] command: &str,
     ) {
         let entry = AuditEntry {
-            method: Some(method.to_owned()),
+            method: Some(method.into()),
             ..entry(1, path)
         };
-        assert_eq!(rerun_command(&entry, base_path).as_deref(), Some(command));
+        assert_eq!(rerun_command(&entry).as_deref(), Some(command));
+    }
+
+    #[test]
+    fn an_unfilled_route_cannot_be_copied() {
+        assert_eq!(rerun_command(&entry(1, "/pets/{id}")), None);
     }
 
     #[test]
@@ -339,35 +311,32 @@ mod tests {
             command: "exec".into(),
             target: "dev".into(),
             method: None,
-            path: None,
+            route: None,
             program: Some("aws".into()),
             ..entry(1, "/")
         };
         assert_eq!(
-            rerun_command(&exec, None).as_deref(),
+            rerun_command(&exec).as_deref(),
             Some("kurama exec dev -- aws")
         );
         let db = AuditEntry {
             command: "db".into(),
             target: "my app".into(),
             method: None,
-            path: None,
+            route: None,
             ..entry(1, "/")
         };
-        assert_eq!(
-            rerun_command(&db, None).as_deref(),
-            Some("kurama db 'my app'")
-        );
+        assert_eq!(rerun_command(&db).as_deref(), Some("kurama db 'my app'"));
         let no_request = AuditEntry {
             method: None,
-            path: None,
+            route: None,
             ..entry(1, "/")
         };
-        assert_eq!(rerun_command(&no_request, None), None);
+        assert_eq!(rerun_command(&no_request), None);
         let data = AuditEntry {
             command: "data".into(),
             ..entry(1, "/")
         };
-        assert_eq!(rerun_command(&data, None), None);
+        assert_eq!(rerun_command(&data), None);
     }
 }

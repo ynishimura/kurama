@@ -44,10 +44,10 @@ api_calls = { count = 1, calls = [{ method = "POST", path = "/api/items", no_aut
 
 [[expect.runs]]
 run = 1
-error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses POST /api/items: POST is not in allow_methods" }
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses POST is not in allow_methods" }
 api_calls = { count = 0 }
 
 [[expect.runs]]
 run = 2
-error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses GET /api/admin/users: the path matches deny_paths \"/api/admin*\"" }
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses GET matches deny_paths" }
 api_calls = { count = 0 }

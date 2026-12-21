@@ -1,4 +1,4 @@
- 鞍馬 kurama audit  Copied: kurama api pets -X POST /pets
+ 鞍馬 kurama audit  Copied: kurama api pets -X POST /v1/pets
 ┏ Calls (6) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Call ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃   UTC      CMD  TARGET REQUEST                 STATUS  TOOK   ┃┃ Time      2027-01-15T08:01:01.000Z                  ┃
 ┃   08:05:05 api  pets   DELETE /v1/pets/7       204     142ms  ┃┃ By        agent                                     ┃
@@ -9,7 +9,7 @@
 ┃   08:00:00 api  pets   GET /v1/pets            200     142ms  ┃┃ Exit code 3                                         ┃
 ┃                                                               ┃┃ Error     AGENT_POLICY_DENIED                       ┃
 ┃                                                               ┃┃ Took      3ms                                       ┃
-┃                                                               ┃┃ Run again kurama api pets -X POST /pets             ┃
+┃                                                               ┃┃ Run again kurama api pets -X POST /v1/pets          ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃

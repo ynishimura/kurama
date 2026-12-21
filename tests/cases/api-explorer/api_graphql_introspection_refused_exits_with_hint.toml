@@ -33,7 +33,7 @@ graphql = "/spec/graphql-refused.json"
 
 [expect]
 error = { code = "API_INTROSPECTION_REFUSED", exit = 4 }
-stderr_contains = ["refuses introspection: GraphQL introspection is not allowed, but the query contained __schema or __type"]
+stderr_contains = ["refuses introspection: introspection is not allowed"]
 hint = "save the schema as an introspection result (JSON with __schema) from where introspection is allowed, and set graphql_schema = \"<file>\" under [api.linear]"
 stdout = "empty"
 spec_calls = { count = 1, status = 200, authorization = "Bearer stored-access-token" }

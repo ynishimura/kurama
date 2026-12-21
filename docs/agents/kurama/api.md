@@ -215,8 +215,8 @@ and again after the description changes.
   `{"schema_version": 1, "pages": {"fetched", "limit", "stopped", "next",
   "detail"}}` (without `-v`, the only thing on stderr), otherwise `# pages: 3 fetched
   (--pages 3); stopped: ...`. `stopped` is `limit` (N pages were fetched
-  and the last of them named one more: `next` is its URL, a TARGET to
-  continue from; whether the server has anything there is not known),
+  and the last page named one more). `next` is always null because a
+  continuation URL may carry a credential. The other reasons are
   `last` (a response said there is no next page: a `Link` without `next`
   on any page, `null` or `""` at PATH, or a later page without the marker
   earlier ones carried; a separate flag such as `has_more` is not read, so
@@ -256,8 +256,7 @@ and again after the description changes.
   whose next page is still read from the body the server sent. They exclude
   each other and `--output`, which writes the server's bytes: either beside
   it is a usage error with exit code 2.
-- A status outside 2xx is `error[API_HTTP_ERROR]: HTTP 404 Not Found: <body
-  excerpt>` with exit code 4. With `--json` the envelope is still printed
+- A status outside 2xx is `error[API_HTTP_ERROR]: HTTP 404 Not Found` with exit code 4. With `--json` the envelope is still printed
   on stdout, and stderr is the JSON error document with that code and
   `category: "remote"`. On an `oauth` source a 401 discards the token, gets a new one and
   retries once; on a `token` source nothing was cached and reading the
@@ -277,18 +276,14 @@ and again after the description changes.
   `-v` the human dry run too. The plan:
   `{"schema_version": 1, "dry_run": true, "api", "target", "request":
   {"method", "url", "headers": [{"name", "value", "masked"}], "body": null
-  | {"bytes", "json"}}, "auth", "description", "effects"}`. Headers are
-  masked by name: `Authorization`, `Proxy-Authorization`, `Cookie`,
-  `X-Api-Key`, `X-Amz-Security-Token`, `Private-Token`, `X-Auth-Token`,
-  `X-Access-Token`, `X-Api-Token` and the header a `kind = "token"` source
-  names; a credential passed with `-H` under another name is printed as
-  given. The body is its size and whether it is JSON, never its bytes.
+  | {"bytes", "json"}}, "auth", "description", "effects"}`. The target is
+  redacted, the request URL is the origin, and every header value is masked.
+  The body records only size and whether it is JSON.
   `auth` is `{"mode": "none"}`, `{"mode": "bearer", "kind": "oauth" |
   "token", "source", "header"}` (the credential of an `[auth.*]` source in
   `header`; `grant_type` for `oauth`), `{"mode": "basic", "kind": "token",
   "source", "header"}` (a `username` source), `{"mode": "query", "kind":
-  "token", "source", "query"}` (a `query` source; the URL carries `<token>`
-  in that parameter) or `{"mode": "sigv4", "aws_profile", "service",
+  "token", "source", "query"}` (a `query` source) or `{"mode": "sigv4", "aws_profile", "service",
   "region"}`. `description` is `null` when the target needed
   none, else `{"source": {"kind": "file" | "fetched" | "cached" |
   "validated" | "stale" | "unchecked", ...}, "cache_hit", "network"}`,
@@ -324,10 +319,8 @@ and again after the description changes.
   request when no `-P` is given, so undocumented paths still work.
 - `headers` under `[api.<name>]` go with every request, over the default
   `Accept`; `-H` replaces one of the same name (case does not matter).
-  `--dry-run` and `-v` print them. They are signed like any other header
-  on an `aws_profile` API. A credential header (the names the plan
-  masks, listed under `--dry-run --json`, and the one a `kind = "token"`
-  source names) or a
+  `--dry-run` and `-v` omit their values. They are signed like any other header
+  on an `aws_profile` API. A recognized credential header or a
   value that is not printable ASCII on one line is
   `error[CONFIG_INVALID]` (exit 2) with its line.
 - An API with `aws_profile` is SigV4-signed with that profile's role
@@ -339,8 +332,6 @@ and again after the description changes.
   `<service>.<region>.amazonaws.com`), then the AWS profile's region. When
   they cannot be told (a custom domain), kurama stops before any STS call
   with `error[API_SIGNING_TARGET_REQUIRED]` (exit 2) and a `hint:` naming
-  the `[api.<name>]` keys and the options. `--dry-run` signs with
-  placeholder keys: the printed `Authorization` shows the resolved
-  `Credential=<access-key-id>/<date>/<region>/<service>/aws4_request` scope
-  with `Signature=****`, and `x-amz-security-token: ****`.
+  the `[api.<name>]` keys and the options. `--dry-run` uses placeholder
+  keys. The JSON plan names the signing service and region in `auth`.
 

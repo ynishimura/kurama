@@ -33,13 +33,12 @@ use crate::console::progress;
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_body_fit::fit_body;
 use crate::domain::functions::api_request::{
-    body_as_json, body_excerpt, indent_json, parse_target, reason_phrase, render_dry_run,
-    resolve_url, response_envelope, with_default_headers, with_headers,
+    body_as_json, indent_json, parse_target, reason_phrase, render_dry_run, resolve_url,
+    response_envelope, with_default_headers, with_headers,
 };
 use crate::domain::functions::graphql_call::graphql_error_line;
 use crate::domain::functions::signing_target::SigningHint;
 use crate::domain::types::SecretRef;
-use crate::domain::types::http::{mask_secret_headers, mask_secret_headers_with};
 use crate::domain::types::request_history::HistoryEntry;
 use crate::ports::{HttpRequest, HttpResponse};
 use crate::shell::agent_policy::{api_policy, check_api_request, is_agent_run};
@@ -47,9 +46,6 @@ use crate::shell::api_error::ApiError;
 use crate::shell::api_runtime::{ApiCredential, ApiRuntime, ApiRuntimeOptions};
 use crate::shell::spec_loader::{SpecAccess, SpecOrigin};
 use crate::shell::tui::explorer::handle_explorer_command;
-
-/// Characters of a response body an error line carries.
-const ERROR_EXCERPT_CHARS: usize = 512;
 
 pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<()> {
     let api = resolve_api(&config, &command.api)?;
@@ -185,6 +181,7 @@ async fn execute_target(
     } else {
         SpecAccess::WithCredential
     };
+    let mut route = None;
     let mut graphql = false;
     let (request, description) = match target_kind(api, target) {
         TargetKind::Operation => {
@@ -204,6 +201,7 @@ async fn execute_target(
                 },
             )
             .await?;
+            route = call.route;
             graphql = call.graphql;
             let request = match call.request {
                 Some(request) => apply_options(request, api, request_options)?,
@@ -212,9 +210,10 @@ async fn execute_target(
             (request, Some(call.origin))
         }
         TargetKind::Plain if !params.is_empty() => {
-            return Err(ApiError::ArgumentInvalid(format!(
-                "-P applies to an operation of the API description; TARGET {target:?} is a plain request"
-            ))
+            return Err(ApiError::ArgumentInvalid(
+                "-P applies to an operation of the API description; TARGET is a plain request"
+                    .to_owned(),
+            )
             .into());
         }
         TargetKind::Plain if request_options.select.is_some() => {
@@ -242,7 +241,7 @@ async fn execute_target(
     // Before any credential is read: a refused call reaches nothing. A dry
     // run sends nothing, so it shows what would be refused.
     if !output_options.dry_run {
-        crate::shell::audit::note_request(&request.method, &request.url);
+        crate::shell::audit::note_request(&request.method, route.as_deref());
         check_api_request(policy, &request)?;
     }
     if output_options.plan_requested() {
@@ -256,7 +255,6 @@ async fn execute_target(
             api,
             output_options,
             PlanInput {
-                target,
                 description: description.as_ref(),
                 refresh: spec_options.refresh,
                 body_file,
@@ -272,7 +270,6 @@ async fn execute_target(
 
 /// What the target path knows about a plan besides the request.
 struct PlanInput<'a> {
-    target: &'a str,
     description: Option<&'a SpecOrigin>,
     refresh: bool,
     body_file: Option<&'a str>,
@@ -304,7 +301,6 @@ async fn print_plan(
     }
     let document = DryRunPlan {
         api: &api.name,
-        target: input.target,
         request: &shown,
         credential: &credential,
         reference_profile: reference_profile.as_ref(),
@@ -373,7 +369,7 @@ async fn execute_request(
     let failure = if !response.is_success() {
         Some(http_error(&response))
     } else if graphql {
-        graphql_error_line(&response.body).map(ApiError::GraphQl)
+        graphql_error_line(&response.body).map(|_| ApiError::GraphQl)
     } else {
         None
     };
@@ -395,8 +391,7 @@ async fn execute_request(
     }
 }
 
-/// One request through `ApiRuntime::call`; with `-v`, the request (its
-/// credentials masked) and the response headers on stderr.
+/// Send one request, with a metadata-only summary in verbose mode.
 pub(super) async fn send_request(
     runtime: &ApiRuntime,
     api: &ApiProfile,
@@ -406,20 +401,16 @@ pub(super) async fn send_request(
     if verbose {
         let credential = runtime.credential(api, &request).await?;
         let shown = ApiRuntime::preview(&credential, request.clone())?;
-        progress!("> {} {}", shown.method, shown.url);
-        for (name, value) in
-            mask_secret_headers_with(&shown.headers, &credential.extra_secret_headers())
-        {
-            progress!("> {name}: {value}");
-        }
+        progress!(
+            "{}",
+            render_dry_run(&shown, &credential.extra_secret_headers())
+        );
     }
     let response = runtime.call(api, request).await?;
     crate::shell::audit::note_status(response.status);
     if verbose {
         progress!("< HTTP {}", response.status);
-        for (name, value) in mask_secret_headers(&response.headers) {
-            progress!("< {name}: {value}");
-        }
+        progress!("< {} headers", response.headers.len());
     }
     Ok(response)
 }
@@ -462,9 +453,9 @@ fn apply_options(
         .headers
         .iter()
         .map(|header| {
-            let (name, value) = header.split_once(':').ok_or_else(|| {
-                ApiError::ArgumentInvalid(format!("header {header:?} is not `Name: value`"))
-            })?;
+            let (name, value) = header
+                .split_once(':')
+                .ok_or_else(|| ApiError::ArgumentInvalid("header must be `Name: value`".into()))?;
             Ok((name.trim(), value.trim()))
         })
         .collect::<Result<Vec<_>, ApiError>>()?;
@@ -515,7 +506,6 @@ pub(super) fn http_error(response: &HttpResponse) -> ApiError {
     ApiError::HttpStatus {
         status: response.status,
         reason: reason_phrase(response.status).to_string(),
-        excerpt: body_excerpt(&response.body, ERROR_EXCERPT_CHARS),
     }
 }
 
@@ -862,7 +852,7 @@ mod tests {
         bad_header.request.headers = vec!["NoColon".into()];
         assert!(matches!(
             build_request(&api(), &bad_header.request, "/x", None).unwrap_err(),
-            ApiError::ArgumentInvalid(message) if message.contains("NoColon")
+            ApiError::ArgumentInvalid(message) if message.contains("Name: value") && !message.contains("NoColon")
         ));
     }
 
@@ -964,16 +954,13 @@ mod tests {
     }
 
     #[test]
-    fn http_errors_carry_the_status_reason_and_an_excerpt() {
+    fn http_errors_keep_the_status_without_the_body() {
         let error = http_error(&HttpResponse {
             status: 404,
             headers: vec![],
             body: b"{\n \"message\": \"Not Found\"\n}".to_vec(),
         });
-        assert_eq!(
-            error.to_string(),
-            "HTTP 404 Not Found: { \"message\": \"Not Found\" }"
-        );
+        assert_eq!(error.to_string(), "HTTP 404 Not Found");
         assert_eq!(
             http_error(&HttpResponse {
                 status: 599,

@@ -3,8 +3,8 @@
 //! `[audit] enabled` decides whether a run is recorded: absent, only a run
 //! under `KURAMA_AGENT` or a diagnosis is. The log is a record, never a requirement: an
 //! entry that cannot be written is one warning on stderr, and the command's
-//! own exit code stands. What an entry may hold is `AuditEntry`: the URL is
-//! cut to its path before it is noted, and nothing else of a request is.
+//! own exit code stands. What an entry may hold is `AuditEntry`: the URL and
+//! request values never enter it.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -13,7 +13,8 @@ use std::time::Instant;
 use crate::adapters::audit_log::{append_entry, audit_file};
 use crate::adapters::config::Config;
 use crate::console::progress;
-use crate::domain::functions::audit::{path_of, sql_fingerprint};
+use crate::domain::functions::agent_policy::diagnostic_method;
+use crate::domain::functions::audit::sql_fingerprint;
 use crate::domain::types::audit::AuditEntry;
 
 /// What `begin` knows, completed by the `note_*` calls.
@@ -50,7 +51,7 @@ pub fn begin(call: Call<'_>, config: &Config, agent_run: bool) {
     }
     let file = match audit_file() {
         Ok(file) => file,
-        Err(error) => return warn(&error),
+        Err(_) => return warn(),
     };
     let entry = AuditEntry {
         time: crate::adapters::clock::now(),
@@ -58,7 +59,7 @@ pub fn begin(call: Call<'_>, config: &Config, agent_run: bool) {
         target: call.target.to_owned(),
         agent: agent_run,
         method: None,
-        path: None,
+        route: None,
         status: None,
         program: call.program.map(str::to_owned),
         sql_sha256: None,
@@ -86,12 +87,14 @@ pub fn note_diagnosis(request_id: &str, uid: u32, decision: &str) {
     });
 }
 
-/// The request `api` is about to send (or refuse): its method and its path,
-/// the query cut off here.
-pub fn note_request(method: &str, url: &str) {
+/// Record a method and, when available, the route from the API description.
+/// Plain requests have no template and keep only the method.
+pub fn note_request(method: &str, route: Option<&str>) {
     with_pending(|entry| {
-        entry.method = Some(method.to_owned());
-        entry.path = Some(path_of(url));
+        entry.method = Some(diagnostic_method(method).to_owned());
+        entry.route = route
+            .filter(|route| route.starts_with('/') && !route.contains(['?', '#']))
+            .map(str::to_owned);
     });
 }
 
@@ -115,11 +118,13 @@ pub fn finish(exit_code: Option<u8>, error_code: Option<&str>) {
     pending.entry.exit_code = exit_code;
     pending.entry.error_code = error_code.map(str::to_owned);
     pending.entry.duration_ms = pending.started.elapsed().as_millis() as u64;
-    if let Err(error) = append_entry(&pending.file, &pending.entry, pending.max_bytes) {
-        warn(&error);
+    if append_entry(&pending.file, &pending.entry, pending.max_bytes).is_err() {
+        warn();
     }
 }
 
-fn warn(error: &dyn std::fmt::Display) {
-    progress!("# warning: the audit log could not be written: {error}");
+fn warn() {
+    progress!(
+        "# warning: the audit log could not be written. Check the state directory permissions and free space."
+    );
 }

@@ -9,7 +9,7 @@
 ┃   08:00:00 api  pets   GET /v1/pets                                           200     142ms  ┃┃ Exit code 3                                                  ┃
 ┃                                                                                              ┃┃ Error     AGENT_POLICY_DENIED                                ┃
 ┃                                                                                              ┃┃ Took      3ms                                                ┃
-┃                                                                                              ┃┃ Run again kurama api pets -X POST /pets                      ┃
+┃                                                                                              ┃┃ Run again kurama api pets -X POST /v1/pets                   ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃

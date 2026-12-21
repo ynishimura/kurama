@@ -60,10 +60,10 @@ stdout = { equals = "{\"fingerprint\":\"{sha256:{granted_access_token}}\"}\n" }
 run = 2
 error = { code = "OAUTH_FAILED", exit = 1 }
 # The whole line but the errno, which differs between macOS and Linux.
-stderr_contains = ["error[OAUTH_FAILED]: Failed to get a token for 'closed': token request failed: could not connect: error sending request for url (http://127.0.0.1:1/oauth/token): client error (Connect): tcp connect error: Connection refused (os error "]
+stderr_contains = ["error[OAUTH_FAILED]: Failed to get a token for 'closed': token request failed: could not connect: error sending request: client error (Connect): tcp connect error: Connection refused (os error "]
 
 [[expect.runs]]
 run = 3
 error = { code = "OAUTH_FAILED", exit = 1 }
 # The whole line but the errno, which differs between macOS and Linux.
-stderr_contains = ["error[OAUTH_FAILED]: Failed to get a token for 'closed': token request failed: could not connect: error sending request for url (http://127.0.0.1:1/oauth/token): client error (Connect): tcp connect error: Connection refused (os error "]
+stderr_contains = ["error[OAUTH_FAILED]: Failed to get a token for 'closed': token request failed: could not connect: error sending request: client error (Connect): tcp connect error: Connection refused (os error "]

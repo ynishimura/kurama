@@ -63,7 +63,7 @@ pub mod fixtures {
             target: "pets".into(),
             agent: true,
             method: Some(method.into()),
-            path: Some(path.into()),
+            route: Some(path.into()),
             status,
             program: None,
             sql_sha256: None,
@@ -96,7 +96,7 @@ pub mod fixtures {
                 command: "db".into(),
                 target: "app".into(),
                 method: None,
-                path: None,
+                route: None,
                 status: None,
                 sql_sha256: Some(
                     "sha256:a82418a16c77ffbd4e34a013e06efa56f567f38d6ca800f21af95b60cb34c41e"
@@ -109,7 +109,7 @@ pub mod fixtures {
                 command: "exec".into(),
                 target: "dev".into(),
                 method: None,
-                path: None,
+                route: None,
                 status: None,
                 program: Some("aws".into()),
                 exit_code: None,
@@ -124,10 +124,7 @@ pub mod fixtures {
     }
 
     fn read(entries: Vec<AuditEntry>) -> ActivityModel {
-        let mut model = ActivityModel {
-            base_paths: [("pets".to_owned(), "/v1".to_owned())].into(),
-            ..Default::default()
-        };
+        let mut model = ActivityModel::default();
         update(&mut model, ActivityMessage::Read(Ok(entries)));
         model
     }
@@ -162,7 +159,7 @@ pub mod fixtures {
         let mut model = refused();
         update(
             &mut model,
-            ActivityMessage::Copied(Ok("kurama api pets -X POST /pets".into())),
+            ActivityMessage::Copied(Ok("kurama api pets -X POST /v1/pets".into())),
         );
         model
     }

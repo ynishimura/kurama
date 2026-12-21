@@ -17,8 +17,9 @@ use serde_json::{Value, json};
 use super::api_command::ApiPages;
 use super::api_pages::follow_text;
 use super::api_spec::source_json;
+use crate::domain::functions::agent_policy::diagnostic_method;
 use crate::domain::functions::api_pages::PageStyle;
-use crate::domain::types::http::mask_secret_headers_with;
+use crate::domain::functions::api_request::diagnostic_origin;
 use crate::domain::types::{GrantType, Profile, SecretRef, TokenPlacement};
 use crate::ports::HttpRequest;
 use crate::shell::api_runtime::ApiCredential;
@@ -30,7 +31,6 @@ const SCHEMA_VERSION: u32 = 1;
 /// Everything the plan document is made of.
 pub(crate) struct DryRunPlan<'a> {
     pub api: &'a str,
-    pub target: &'a str,
     /// The request as the preview built it: placeholder credentials only.
     pub request: &'a HttpRequest,
     pub credential: &'a ApiCredential,
@@ -130,7 +130,7 @@ impl DryRunPlan<'_> {
                 "description_fetch",
                 true,
                 when,
-                format!("GET {url}"),
+                format!("GET {}", diagnostic_origin(url)),
             ));
         }
         effects.extend(credential_effects(self.credential, self.reference_profile));
@@ -138,7 +138,11 @@ impl DryRunPlan<'_> {
             "api_request",
             true,
             When::Always,
-            format!("{} {}", self.request.method, self.request.url),
+            format!(
+                "{} {}",
+                diagnostic_method(&self.request.method),
+                diagnostic_origin(&self.request.url)
+            ),
         ));
         if let Some(pages) = self.pages.filter(|pages| pages.limit > 1) {
             effects.push(Effect::on_run(
@@ -164,11 +168,11 @@ impl DryRunPlan<'_> {
             "schema_version": SCHEMA_VERSION,
             "dry_run": true,
             "api": self.api,
-            "target": self.target,
+            "target": "<redacted>",
             "request": self.request_json(),
             "auth": auth_json(self.credential),
             "description": description.map(|(origin, facts)| json!({
-                "source": source_json(origin),
+                "source": description_summary(origin),
                 "cache_hit": facts.cache_hit,
                 "network": facts.network,
             })),
@@ -178,16 +182,11 @@ impl DryRunPlan<'_> {
     }
 
     fn request_json(&self) -> Value {
-        let extra = self.credential.extra_secret_headers();
-        let masked = mask_secret_headers_with(&self.request.headers, &extra);
-        let headers: Vec<Value> = self
+        let headers: Vec<_> = self
             .request
             .headers
             .iter()
-            .zip(masked)
-            .map(|((_, value), (name, shown))| {
-                json!({"name": name, "value": shown, "masked": &shown != value})
-            })
+            .map(|(name, _)| json!({"name": name, "value": "****", "masked": true}))
             .collect();
         // The body is the caller's own and may hold a secret: its size and
         // whether it is JSON, never its bytes.
@@ -198,12 +197,20 @@ impl DryRunPlan<'_> {
             })
         });
         json!({
-            "method": self.request.method,
-            "url": self.request.url,
+            "method": diagnostic_method(&self.request.method),
+            "url": diagnostic_origin(&self.request.url),
             "headers": headers,
             "body": body,
         })
     }
+}
+
+fn description_summary(origin: &SpecOrigin) -> Value {
+    let mut source = source_json(origin);
+    if let Some(url) = origin_url(origin) {
+        source["url"] = diagnostic_origin(url).into();
+    }
+    source
 }
 
 /// `--pages`: the limit and how the next page is found.
@@ -420,7 +427,11 @@ fn origin_facts(origin: &SpecOrigin, refresh: bool) -> OriginFacts {
             false,
             true,
             vec![
-                ("description_fetch", true, format!("GET {url}")),
+                (
+                    "description_fetch",
+                    true,
+                    format!("GET {}", diagnostic_origin(url)),
+                ),
                 (
                     "filesystem",
                     false,
@@ -437,7 +448,7 @@ fn origin_facts(origin: &SpecOrigin, refresh: bool) -> OriginFacts {
                 (
                     "description_fetch",
                     true,
-                    format!("GET {url} (conditional; unchanged)"),
+                    format!("GET {} (conditional; unchanged)", diagnostic_origin(url)),
                 ),
                 (
                     "filesystem",
@@ -455,7 +466,7 @@ fn origin_facts(origin: &SpecOrigin, refresh: bool) -> OriginFacts {
                 (
                     "description_fetch",
                     true,
-                    format!("GET {url} failed: {reason}"),
+                    format!("GET {} failed: {reason}", diagnostic_origin(url)),
                 ),
                 read_cache,
             ],
@@ -497,7 +508,6 @@ mod tests {
     ) -> Value {
         DryRunPlan {
             api: "svc",
-            target: "/items",
             request,
             credential,
             reference_profile: reference,
@@ -515,7 +525,6 @@ mod tests {
         let request = HttpRequest::new("GET", "https://x/items");
         let document = DryRunPlan {
             api: "svc",
-            target: "/items",
             request: &request,
             credential: &ApiCredential::None,
             reference_profile: None,
@@ -530,7 +539,7 @@ mod tests {
             document["effects"],
             json!([
                 {"effect": "api_request", "performed": false, "network": true, "when": "always",
-                 "may_require_human": false, "detail": "GET https://x/items"},
+                 "may_require_human": false, "detail": "GET https://x"},
                 {"effect": "file_write", "performed": false, "network": false, "when": "on_success",
                  "may_require_human": false, "detail": "write the response body to /out/body.json"},
             ])
@@ -544,7 +553,6 @@ mod tests {
         let plan = |pages: &ApiPages| {
             DryRunPlan {
                 api: "svc",
-                target: "/items",
                 request: &request,
                 credential: &ApiCredential::None,
                 reference_profile: None,
@@ -622,18 +630,28 @@ mod tests {
 
     #[test]
     fn headers_are_masked_and_the_body_is_only_its_size() {
-        let request = HttpRequest::new("POST", "https://api.example.com/v1/items")
-            .with_header("Accept", "application/json")
-            .with_header("xi-api-key", "<token>")
-            .with_header("Private-Token", "caller-secret")
-            .with_body(br#"{"password":"hunter2"}"#.to_vec());
+        let request = HttpRequest::new(
+            "POST",
+            "https://api.example.com/v1/key%2Fpath?X-Amz-Signature=signed-marker",
+        )
+        .with_header("Accept", "application/json")
+        .with_header("xi-api-key", "<token>")
+        .with_header("Private-Token", "caller-secret")
+        .with_body(br#"{"password":"hunter2"}"#.to_vec());
         let plan = plan(&request, &token("op://v/i/f"), None, None, false);
         let text = plan.to_string();
-        for secret in ["<token>", "hunter2", "caller-secret", "op://"] {
+        for secret in [
+            "<token>",
+            "hunter2",
+            "caller-secret",
+            "op://",
+            "key%2Fpath",
+            "signed-marker",
+        ] {
             assert!(!text.contains(secret), "{secret}: {text}");
         }
         assert_eq!(plan["schema_version"], 1);
-        assert_eq!(plan["request"]["headers"][0]["masked"], false);
+        assert_eq!(plan["request"]["headers"][0]["masked"], true);
         assert_eq!(plan["request"]["headers"][1]["value"], "****");
         assert_eq!(plan["request"]["headers"][2]["masked"], true);
         assert_eq!(plan["request"]["body"], json!({"bytes": 22, "json": true}));
@@ -740,7 +758,7 @@ mod tests {
         let document = plan(&request, &ApiCredential::None, None, Some(&fetched), false);
         assert_eq!(
             document["description"],
-            json!({"source": {"kind": "fetched", "url": url}, "cache_hit": false, "network": true})
+            json!({"source": {"kind": "fetched", "url": "https://x"}, "cache_hit": false, "network": true})
         );
         assert_eq!(
             effects(&document, true),

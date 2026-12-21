@@ -10,7 +10,7 @@
 ┃                                                    ┃┃ Error     -                                ┃
 ┃                                                    ┃┃ Took      142ms                            ┃
 ┃                                                    ┃┃ Run again kurama api pets -X DELETE        ┃
-┃                                                    ┃┃           /pets/7                          ┃
+┃                                                    ┃┃           /v1/pets/7                       ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃

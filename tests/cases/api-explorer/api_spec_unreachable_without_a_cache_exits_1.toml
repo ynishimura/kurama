@@ -22,7 +22,7 @@ spec = "down"
 
 [expect]
 error = { code = "API_SPEC_UNAVAILABLE", exit = 1 }
-stderr_contains = ["cannot load the API description http://", "HTTP 503: spec server down"]
+stderr_contains = ["cannot load the API description http://", "HTTP 503"]
 hint = "check the openapi URL under [api.pets]; `kurama api pets --refresh-spec` fetches it again"
 spec_calls = { count = 1, status = 503 }
 no_files_written = true

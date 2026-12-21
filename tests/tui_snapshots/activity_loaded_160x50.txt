@@ -9,7 +9,7 @@
 ┃   08:00:00 api  pets   GET /v1/pets                                           200     142ms  ┃┃ Exit code 0                                                  ┃
 ┃                                                                                              ┃┃ Error     -                                                  ┃
 ┃                                                                                              ┃┃ Took      142ms                                              ┃
-┃                                                                                              ┃┃ Run again kurama api pets -X DELETE /pets/7                  ┃
+┃                                                                                              ┃┃ Run again kurama api pets -X DELETE /v1/pets/7               ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃

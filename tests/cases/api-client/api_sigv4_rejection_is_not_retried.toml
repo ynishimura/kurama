@@ -31,7 +31,7 @@ api = "unauthorized"
 
 [expect]
 error = { code = "API_HTTP_ERROR", exit = 4 }
-stderr_contains = ["HTTP 401 Unauthorized: {\"message\":\"Bad credentials\"}"]
+stderr_contains = ["HTTP 401 Unauthorized"]
 sts_actions = ["AssumeRole"]
 api_calls = { count = 1, sigv4 = { service = "execute-api", region = "ap-northeast-1" } }
 token_grants = []
