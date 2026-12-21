@@ -10,7 +10,10 @@ top-level table and each `[auth.*]` / `[api.*]` / `[data.*]` / `[db.*]` /
 same rules `validate` stops at the first of -- over what read. The report
 goes to stdout whatever it found; any `error` fails the run as
 `CONFIG_INVALID` (exit 2) under the JSON error contract. It resolves no
-secret and fetches nothing: a URL `openapi` is read from its cache only.
+secret and fetches nothing. A URL `openapi` is read from its cache only.
+A legacy literal OAuth client secret adds a `CONFIG_LITERAL_SECRET` warning
+after reference checks, unless the section already has an error. Only the
+section and migration instructions are included.
 
 Typed sections: `Config` types its `[auth.*]`, `[api.*]` and `[db.*]`
 sections the first time anything reads them, and `Config::parse` does,

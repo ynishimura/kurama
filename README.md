@@ -470,6 +470,18 @@ of each `openapi` description. It reads a local file or a URL's cached copy,
 and fetches nothing. It exits 2 with `CONFIG_INVALID` when any problem is an
 error.
 
+An older OAuth source can store `client_secret` directly in the file.
+`CONFIG_LITERAL_SECRET` identifies the section without printing the value.
+The warning alone leaves the exit code at 0. Store the secret in a secret
+manager, then preview replacing the old value with its reference. This example uses 1Password.
+
+```sh
+kurama config set auth.legacy.client_secret '"op://Agent/Legacy/client_secret"' --dry-run
+```
+
+Check the section and reference locally, then omit `--dry-run` to apply
+the change. Run `kurama config check` again. A check never edits the file.
+
 The `config` subcommands also edit the file:
 
 - `kurama config add --file FILE|-` appends new sections after the file's own
@@ -972,9 +984,9 @@ does: name only the folders that may go there.
 
 ### Secret references
 
-These keys hold secrets: `[auth.*] client_secret`, `[auth.*] token`,
-`[db.*] username` and `[db.*] password`. Each one is written as a reference
-to where the secret is kept, rather than the value itself:
+Use secret references for `[auth.*] client_secret`, `[auth.*] token`,
+values under `[auth.*.env]`, `[db.*] username`, `[db.*] password` and
+the tokens in `[mcp]` and `[mcp.clients.*]`.
 
 ```
 op://<vault>/<item>/<field>
@@ -1527,8 +1539,12 @@ kurama login ops
 kurama logout --all
 ```
 
-`kurama logout --all` also removes every OAuth token stored for an
-`[auth.*]` source.
+`kurama logout --all` also removes local OAuth tokens for configured
+OAuth sources. With the zsh integration, use `kurama unset` in each shell
+that received credentials. Logging out leaves existing exports and running
+children unchanged. For one command, prefer `kurama exec` with a role
+limited to the task. The child receives the credentials, so use a trusted
+command.
 
 <details>
 <summary><strong>Cache behavior, lifetime, and retries</strong></summary>
