@@ -1,26 +1,34 @@
-//! `kurama diagnose ARN`: one locally authorized Step Functions read, with a fixed JSON result.
+//! Diagnose one authorized Step Functions execution or demonstrate the policy offline.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use crate::adapters::aws::step_functions::read_failure;
 use crate::adapters::config::Config;
-use crate::domain::functions::step_functions::{Denied, ReadFailed};
-use crate::domain::types::Secret;
+use crate::domain::functions::step_functions::{Denied, Policy, ReadFailed};
+use crate::domain::types::{Profile, Secret};
 use crate::ports::AwsProfileCredentials;
 use crate::shell::audit;
 use crate::shell::aws_profile_credentials::AssumeRoleCredentials;
 use clap::{Arg, ArgAction, Command, ValueHint};
+use serde_json::json;
 
 pub fn command() -> Command {
     Command::new("diagnose")
         .about("Diagnose a failed Standard execution allowed by [agent.step_functions] (JSON)")
         .arg(
             Arg::new("execution")
-                .required(true)
+                .required_unless_present("sample")
                 .value_name("ARN")
                 .value_hint(ValueHint::Other)
                 .help("AWS Step Functions execution ARN"),
+        )
+        .arg(
+            Arg::new("sample")
+                .long("sample")
+                .action(ArgAction::SetTrue)
+                .conflicts_with("execution")
+                .help("Try synthetic successes and refusals offline, without configuration or AWS"),
         )
         .arg(
             Arg::new("json")
@@ -53,5 +61,55 @@ pub async fn run(arn: Secret, config: Config) -> anyhow::Result<()> {
     let mut answer = serde_json::to_value(diagnosis)?;
     answer["request_id"] = request_id.into();
     println!("{answer}");
+    Ok(())
+}
+
+/// Exercise the same policy and projection as a live read, with no runtime,
+/// user configuration or credential provider in the sample path.
+pub fn print_sample() -> anyhow::Result<()> {
+    const ARN: &str = "arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed";
+    let policy = Policy {
+        uid: 501,
+        profile: "sample".into(),
+        role_arn: "arn:aws:iam::123456789012:role/Sample".into(),
+        state_machine_arn: "arn:aws:states:ap-northeast-1:123456789012:stateMachine:Orders".into(),
+        states: vec!["Charge".into()],
+    };
+    let mut profile = Profile::new(&policy.profile).with_region_raw("ap-northeast-1");
+    profile.set_role_arn(&policy.role_arn);
+    let decision = |uid, arn: &str| {
+        if policy.authorize(uid, arn, profile.clone()).is_ok() {
+            "allow"
+        } else {
+            "deny"
+        }
+    };
+    let request = policy.authorize(policy.uid, ARN, profile.clone())?;
+    request.check_description(serde_json::from_value(json!({
+        "executionArn": ARN,
+        "stateMachineArn": policy.state_machine_arn,
+        "status": "FAILED"
+    }))?)?;
+    let mut events = vec![
+        json!({"type":"ExecutionFailed", "id":6, "previousEventId":5}),
+        json!({"type":"TaskFailed", "id":5, "previousEventId":4}),
+        json!({"type":"TaskStarted", "id":4, "previousEventId":3}),
+        json!({"type":"TaskScheduled", "id":3, "previousEventId":2}),
+        json!({"type":"TaskStateEntered", "id":2, "stateEnteredEventDetails":{"name":"Charge"}}),
+    ];
+    let linked = request.diagnose(serde_json::from_value(json!({"events": events}))?)?;
+    // The same failure, with the state entry beyond the first page.
+    events.pop();
+    let incomplete = request.diagnose(serde_json::from_value(json!({
+        "events": events, "nextToken": "PRIVATE_CURSOR"
+    }))?)?;
+    let sample = json!({
+        "sample": true,
+        "linked": linked,
+        "wrong_account": decision(policy.uid, &ARN.replace("123456789012", "999999999999")),
+        "unapproved_caller": decision(502, ARN),
+        "insufficient_evidence": incomplete,
+    });
+    println!("{}", serde_json::to_string_pretty(&sample)?);
     Ok(())
 }

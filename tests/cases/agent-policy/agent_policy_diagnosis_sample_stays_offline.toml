@@ -1,0 +1,23 @@
+# No bootstrap, no real request, no audit event. Even broken local settings
+# cannot turn the offline example into a live diagnosis.
+id = "agent_policy_diagnosis_sample_stays_offline"
+feature = "agent-policy"
+
+[combination]
+command = "diagnose"
+mode = "sample"
+
+[input]
+args = ["diagnose", "--sample"]
+config = "invalid TOML ["
+
+[expect]
+exit_code = 0
+stderr_empty = true
+stdout_json = { "/sample" = true, "/linked/account" = "123456789012", "/linked/region" = "ap-northeast-1", "/linked/state" = "Charge", "/linked/evidence" = "linked", "/linked/confidence" = "state_only", "/linked/event_ids" = [6,5,4,3,2], "/wrong_account" = "deny", "/unapproved_caller" = "deny", "/insufficient_evidence/state" = "<null>", "/insufficient_evidence/evidence" = "incomplete", "/insufficient_evidence/confidence" = "unknown" }
+stdout_excludes = ["PRIVATE_", "execution:Orders:", "request_id"]
+api_calls = { count = 0 }
+sts_actions = []
+op_calls = 0
+oauth_paths = []
+no_files_written = true

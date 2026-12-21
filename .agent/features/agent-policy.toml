@@ -4,6 +4,7 @@ entry = "src/shell/agent_policy.rs"
 docs = ["docs/development/flows/agent-runs.md"]
 files = [
   "src/shell/agent_policy.rs",
+  "tests/scenarios/agent_policy.rs",
   "src/shell/cli/commands/diagnose.rs",
   "src/domain/functions/step_functions.rs",
   "src/adapters/aws/step_functions.rs",
@@ -11,6 +12,8 @@ files = [
   "src/adapters/config/agent.rs",
 ]
 scenarios = [
+  "agent_policy_traces_diagnoses_to_their_audit_decisions",
+  "agent_policy_diagnosis_sample_stays_offline",
   "agent_policy_refuses_a_write_before_any_call",
   "agent_policy_allows_what_the_api_section_widens",
   "agent_policy_exec_attaches_read_only_access",

@@ -561,9 +561,17 @@ allow_methods = ["GET", "POST"]
 エージェントの実行では、`allow_write` の値にかかわらず `db --execute --commit` に `--confirm` が必要です。`--rollback` とすべての `--dry-run` には何も要りません。`role_arn` のないプロファイル（IAM ユーザー）への `exec` には ReadOnlyAccess を付けるロールセッションがないため、`exec_readonly` のもとでは拒否され、やはり `--confirm` が必要です。
 
 ### Step Functions の実行失敗を調べる
-<!-- en: 100fcfe02a40 -->
+<!-- en: 77f553db93eb -->
 
-Standard ワークフローを1つ指定します。下記は架空の例です。`uid` には `id -u` の結果を設定し、リージョンを明示したロールプロファイルと、表示してよいステート名を指定してください。対象の実行 ARN に対する `states:DescribeExecution` と `states:GetExecutionHistory` の権限を付与します。`[mcp]` は任意です。この例では stdio で診断ツールだけを公開します。既存のツールを使う場合はリストに追記してください。HTTP では公開できません。
+まずはオフラインで試せます。設定や認証情報を読まず、通信も監査ログへの書き込みも行いません。実行 ARN は指定できません。
+
+```sh
+kurama diagnose --sample
+```
+
+先頭の `"sample": true` がサンプルの目印です。`linked` ではイベントをたどり、失敗したステートを `Charge` と特定できます。`insufficient_evidence` ではステート開始の記録が最初のページに収まらず、ステートは null、確信度は unknown になります。別アカウントの `wrong_account` と別のローカル UID の `unapproved_caller` はどちらも `deny` です。対話式の承認は行いません。
+
+実際に診断するには、Standard ワークフローを1つ指定します。下記は架空の例です。`uid` には `id -u` の結果を設定し、リージョンを明示したロールプロファイルと、表示してよいステート名を指定してください。対象の実行 ARN に対する `states:DescribeExecution` と `states:GetExecutionHistory` の権限を付与します。`[mcp]` は任意です。この例では stdio で診断ツールだけを公開します。既存のツールを使う場合はリストに追記してください。HTTP では公開できません。
 
 ```toml
 [agent.step_functions]
@@ -588,9 +596,9 @@ kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:fail
 対象は `arn:aws:states` の通常の実行 ARN で、ステートマシン名と実行名には半角英数字、ハイフン、アンダースコアを使えます。単純な Task、Lambda、Fail の履歴をたどれる場合のみステートを表示します。
 
 ### 監査ログ（`kurama audit`）
-<!-- en: 89c3bcde6491 -->
+<!-- en: ad59c16b3b03 -->
 
-`diagnose` ではローカル CLI でも既定で UID、許可・拒否、リクエスト ID を記録します。実行名、ステート名、履歴の内容は記録しません。
+実際の `diagnose` ではローカル CLI でも既定で UID、許可・拒否、リクエスト ID を記録します。診断結果の `request_id` と `kurama audit --json` の同じ項目を照合できます。実行名、ステート名、履歴の内容は記録しません。
 
 既定では、エージェントの実行による `api`、`exec`、`db`、`data` の各呼び出しが `~/.local/state/kurama/audit.jsonl`（パーミッション 600）に追記されます。下の例のように `[audit] enabled` で変更できます。記録される内容は次のとおりです。
 

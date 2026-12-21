@@ -103,6 +103,7 @@ pub enum CliCommand {
     /// the Obsidian CLI, inside `allow_paths` only
     Obsidian(super::commands::obsidian::ObsidianCommand),
     Diagnose(crate::domain::types::Secret),
+    DiagnoseSample,
 }
 
 impl CliCommand {
@@ -117,6 +118,7 @@ impl CliCommand {
             | Self::AgentContract(_)
             | Self::AgentCatalog
             | Self::Inventory
+            | Self::DiagnoseSample
             | Self::Config(_)
             | Self::Preset(_)
             | Self::Audit { .. } => false,
@@ -194,6 +196,10 @@ impl CliCommand {
                     target: data.workspace.as_deref().unwrap_or("ad-hoc"),
                     program: None,
                 }),
+            },
+            Self::DiagnoseSample => RunContract {
+                output: Output::JsonDocument,
+                audited: None,
             },
             Self::Diagnose(_) => RunContract {
                 output: Output::JsonDocument,

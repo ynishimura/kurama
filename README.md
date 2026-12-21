@@ -732,6 +732,19 @@ attach ReadOnlyAccess to, so with `exec_readonly` it is refused and needs
 
 ### Diagnose a failed Step Functions execution
 
+Try the offline example first. It skips configuration, credentials, network
+access and the audit log. No execution ARN is needed or accepted.
+
+```sh
+kurama diagnose --sample
+```
+
+Look for `"sample": true`. In `linked`, the event chain identifies the failed
+state as `Charge`. In `insufficient_evidence`, the page ends before the state
+entry, so the state is null and confidence is unknown. Both `wrong_account`
+and `unapproved_caller` return `deny`. The latter checks a different local
+UID. There is no interactive approval step.
+
 For one Standard workflow, opt in with the effective user ID from `id -u`,
 a role profile with an explicit region and the state names safe to return.
 Grant `states:DescribeExecution` and `states:GetExecutionHistory` only on the
@@ -775,8 +788,9 @@ simple Task, Lambda and Fail chains. Unsupported chains give no state.
 
 ### Audit log (`kurama audit`)
 
-`diagnose` records the UID, decision and request ID by default, including
-local CLI calls. The execution name, state and event data are omitted.
+A live `diagnose` records the UID, decision and request ID by default,
+including local CLI calls. Match the result's `request_id` with that field
+in `kurama audit --json`. The execution name, state and event data are omitted.
 
 By default, each `api`, `exec`, `db` and `data` call of an agent run is
 appended to `~/.local/state/kurama/audit.jsonl` (mode 600). `[audit] enabled`
