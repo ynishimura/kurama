@@ -137,6 +137,7 @@ pub fn parse_cli_command(matches: &ArgMatches) -> CliCommand {
         Some(("mcp", mcp)) => CliCommand::Mcp {
             listen: mcp.get_flag("listen"),
         },
+        Some(("diagnose", args)) if args.get_flag("sample") => CliCommand::DiagnoseSample,
         Some(("diagnose", args)) => CliCommand::Diagnose(
             args.get_one::<String>("execution")
                 .expect("required ARN")
@@ -260,6 +261,19 @@ mod tests {
             }
         ));
         assert!(parse(&["login"]).is_err());
+    }
+
+    #[test]
+    fn diagnosis_sample_is_offline_and_cannot_take_an_execution() {
+        let sample = parse(&["diagnose", "--sample"]).unwrap();
+        assert!(!sample.needs_bootstrap());
+        assert!(sample.contract().audited.is_none());
+        assert!(sample.answers_with_json());
+        assert!(parse(&["diagnose"]).is_err());
+        assert!(parse(&["diagnose", "--sample", "arn"]).is_err());
+        let live = parse(&["diagnose", "--json", "--", "--sample"]).unwrap();
+        assert!(live.needs_bootstrap());
+        assert!(live.contract().audited.is_some());
     }
 
     #[test]

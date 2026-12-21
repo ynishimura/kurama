@@ -16,6 +16,8 @@ skips it.
 
 ### Added
 
+- `kurama diagnose --sample` demonstrates linked and incomplete evidence
+  and two policy refusals offline, without credentials or an audit entry.
 - `kurama diagnose ARN --json` and the opt-in local MCP tool
   `diagnose_execution` report bounded evidence for one allowed Step Functions
   workflow. `[agent.step_functions]` binds the caller and role to the target.

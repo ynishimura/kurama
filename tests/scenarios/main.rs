@@ -17,6 +17,7 @@
 mod support;
 
 mod agent_guide;
+mod agent_policy;
 mod api_client;
 mod api_explorer;
 mod cli_entry;

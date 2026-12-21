@@ -14,7 +14,12 @@ method and optional unexpanded OpenAPI route, the status and the SQL fingerprint
 the entry is appended to `~/.local/state/kurama/audit.jsonl` when the run
 ends -- or before `exec` replaces kurama. A write failure is a warning.
 The harness holds every audit line to the fields `AuditEntry` names.
-The `diagnose` command always checks `[agent.step_functions]`. Its only MCP
+
+`diagnose --sample` takes no ARN. It runs the production policy and event
+projection against a synthetic role and history. It skips bootstrap and
+audit, and has no AWS adapter. A wrong account and a different local UID
+are separate refusals. Neither demonstrates an independent approval flow.
+The live `diagnose ARN` command always checks `[agent.step_functions]`. Its only MCP
 entry is an explicitly selected stdio tool. Both paths call the same CLI.
 `domain/functions/step_functions.rs` compares the effective UID and role
 profile with the configured machine and execution ARN. Only an authorized
@@ -22,5 +27,11 @@ request can reach `adapters/aws/step_functions.rs`. It assumes that role,
 checks the description, and reads one reverse-ordered page without execution
 data. Only the typed projection reaches the command. By default each
 decision is audited with a caller UID and request ID. No raw ARN is logged.
+
+To reproduce a trace without AWS, run
+`cargo test --locked --features test-fakes --test scenarios -- agent_policy_traces`.
+The scenario checks the two signed reads after role assumption, then matches
+each result to its own allowed audit entry using the generated request ID.
+It covers both a linked state and an incomplete history.
 
 Files: `cargo xtask map agent-policy` and `cargo xtask map audit`.
