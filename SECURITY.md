@@ -25,7 +25,8 @@ Use the private reporting channel above if you suspect disclosure.
   count and payload size. HTTP errors retain status, OAuth rejections
   retain known protocol categories, and transport errors omit request URLs.
   Review operator-supplied names and file paths before sharing.
-- HTTP MCP access logs record a fixed operation label and status. The
+- HTTP MCP access logs record a fixed operation label, status and the
+  configured client name on an admitted named request. The
   configured client can retain tool results. A raw response, a CLI JSON
   envelope, browser authorization instructions and an explicit credential
   handoff can carry private data. A child launched by `exec` controls its
@@ -50,10 +51,11 @@ Use the private reporting channel above if you suspect disclosure.
   configuration or the command asking for it.
 - `kurama mcp --listen`, the one mode that serves requests from outside the
   machine: a request
-  served without the `[mcp] token`, a listener on an address other than
+  served without a matching token or outside its scope, a listener on an address other than
   loopback, or the token appearing in output, logs or a response. TLS is
-  outside kurama (Tailscale Funnel or another front terminates it), and so is
-  telling callers apart: whoever holds the token acts with your credentials.
+  terminated by the proxy. The bearer identifies the configured client.
+  Anyone who obtains it can use that client's permissions until rotation
+  or removal and a listener restart.
 
 The guarantees kurama is built to keep are listed as invariants in
 [AGENTS.md](AGENTS.md#invariants).

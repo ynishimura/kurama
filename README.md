@@ -863,7 +863,7 @@ other lists your tools need) before upgrading, or it stops with
 Use a dedicated configuration and a TLS reverse proxy. Set the upstream
 `Host` to the loopback listener (for example `127.0.0.1:8807`). Preserve
 `Origin` and `Authorization`. A public Host or any Origin is refused.
-Stdio is unchanged. Use a separate listener and token per trust group.
+Stdio uses the top-level lists and ignores HTTP client identities.
 Keep the token in a secret store and restart the server after rotating it.
 
 ```toml
@@ -886,6 +886,40 @@ allow_paths = ["/v1/items*"]
 KURAMA_CONFIG_PATH=~/.config/kurama/remote.toml kurama mcp --listen
 ```
 
+To separate clients on the same listener, use this configuration in place
+of the previous example. Give each client a different secret and omit the
+shared `[mcp] token`.
+
+```toml
+[mcp]
+listen = "127.0.0.1:8807"
+tools = ["list_apis", "call_api"]
+apis = ["example"]
+call_timeout = 25
+
+[mcp.clients.catalog]
+token = "op://Agent/catalog/credential"
+tools = ["list_apis"]
+apis = ["example"]
+
+[mcp.clients.reader]
+token = "op://Agent/reader/credential"
+tools = ["call_api"]
+apis = ["example"]
+
+[api.example]
+base_url = "https://api.example.com"
+
+[api.example.agent]
+allow_paths = ["/v1/items*"]
+```
+
+Each client's tools and sections must be a subset of the top-level lists.
+An omitted resource list grants no access to that kind. For example, only
+`reader` can call the API, still subject to `[api.example.agent]`.
+Remove a client or rotate its secret and restart to revoke its old token.
+The access log uses the configured name, so keep names free of private data.
+
 Before upgrading, check that your proxy rewrites Host. See the
 [listener review](docs/agents/kurama/mcp.md#listener-review-139) for rotation and access limits.
 
@@ -898,9 +932,8 @@ Before upgrading, check that your proxy rewrites Host. See the
 | claude.ai | conditionally | a custom connector with "No sign-in" and an `Authorization: Bearer <token>` request header (a beta some organizations see) |
 | ChatGPT | no | it offers OAuth or nothing, no fixed header |
 
-kurama does not tell callers apart: keep the agent to yourself (no phone
-number, widget or sharing), and expose only APIs whose responses may reach
-the service hosting it.
+Anyone with a client's token shares its permissions. Keep the agent private
+and expose only APIs whose responses may reach the service hosting it.
 
 #### Obsidian vault (`kurama obsidian`)
 

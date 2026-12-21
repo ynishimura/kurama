@@ -631,9 +631,9 @@ claude mcp add kurama -- kurama mcp
 ```
 
 #### リモート MCP クライアント（`kurama mcp --listen`）
-<!-- en: 597c5a860464 -->
+<!-- en: 63350c1ebbea -->
 
-クラウドで動くエージェントは、Mac 上で `kurama mcp` を起動できません。`kurama mcp --listen` では `[mcp] tools` に 1 個以上のツールを指定する必要があります。未指定または空なら、ループバックアドレスの確保やトークンの取得前に停止します。加えて、提供する各ツールが到達するセクションの一覧も必要です。API のツールには `apis`、`query_db` には `databases`、`query_data` には `workspaces` を書きます。クライアントが使うツールとセクションだけを指定してください。標準入出力では引き続き、一覧を省略すると利用可能な全ツールと全セクションが有効になります。すでに `--listen` を使っている場合は、アップグレード前に `apis = [...]`（と、ツールに必要なほかの一覧）を追加してください。追加しないと `CONFIG_INVALID` で停止します。専用の設定ファイルを用意し、TLS を終端するリバースプロキシで転送先の `Host` を `127.0.0.1:8807` などのループバックに設定してください。`Origin` と `Authorization` はそのまま渡します。公開ホスト名や `Origin` を含むリクエストは拒否されます。標準入出力の動作は変わりません。権限を分ける場合はリスナーとトークンを分けてください。固定トークンはシークレットストアに保管し、更新したらサーバーを再起動してください。
+クラウドで動くエージェントは、Mac 上で `kurama mcp` を起動できません。`kurama mcp --listen` では `[mcp] tools` に 1 個以上のツールを指定する必要があります。未指定または空なら、ループバックアドレスの確保やトークンの取得前に停止します。加えて、提供する各ツールが到達するセクションの一覧も必要です。API のツールには `apis`、`query_db` には `databases`、`query_data` には `workspaces` を書きます。クライアントが使うツールとセクションだけを指定してください。標準入出力では引き続き、一覧を省略すると利用可能な全ツールと全セクションが有効になります。すでに `--listen` を使っている場合は、アップグレード前に `apis = [...]`（と、ツールに必要なほかの一覧）を追加してください。追加しないと `CONFIG_INVALID` で停止します。専用の設定ファイルを用意し、TLS を終端するリバースプロキシで転送先の `Host` を `127.0.0.1:8807` などのループバックに設定してください。`Origin` と `Authorization` はそのまま渡します。公開ホスト名や `Origin` を含むリクエストは拒否されます。標準入出力では従来どおり `[mcp]` 直下の一覧が適用され、HTTP のクライアント設定は使いません。固定トークンはシークレットストアに保管し、更新したらサーバーを再起動してください。
 
 ```toml
 # ~/.config/kurama/remote.toml, named by KURAMA_CONFIG_PATH
@@ -655,6 +655,34 @@ allow_paths = ["/v1/items*"]
 KURAMA_CONFIG_PATH=~/.config/kurama/remote.toml kurama mcp --listen
 ```
 
+同じリスナーでクライアントごとに権限を分ける場合は、上の設定例を次の内容に置き換えます。`[mcp]` 直下の `token` は省略し、クライアントごとに異なるトークンを用意してください。
+
+```toml
+[mcp]
+listen = "127.0.0.1:8807"
+tools = ["list_apis", "call_api"]
+apis = ["example"]
+call_timeout = 25
+
+[mcp.clients.catalog]
+token = "op://Agent/catalog/credential"
+tools = ["list_apis"]
+apis = ["example"]
+
+[mcp.clients.reader]
+token = "op://Agent/reader/credential"
+tools = ["call_api"]
+apis = ["example"]
+
+[api.example]
+base_url = "https://api.example.com"
+
+[api.example.agent]
+allow_paths = ["/v1/items*"]
+```
+
+各クライアントには `[mcp]` 直下で許可したツールと接続先だけを指定できます。接続先の一覧を省略した種類にはアクセスできません。この例で API を呼べるのは `reader` だけで、`[api.example.agent]` の制限も適用されます。失効させるにはクライアントを削除するかトークンを更新し、サーバーを再起動します。設定したクライアント名はアクセスログに出るため、個人情報を含めないでください。
+
 更新前にプロキシが Host を書き換えることを確認してください。トークンの更新と権限の範囲は[リスナーの確認事項](docs/agents/kurama/mcp.md#listener-review-139)を参照してください。
 
 | クライアント | 使えるか | トークンの渡し方 |
@@ -666,7 +694,7 @@ KURAMA_CONFIG_PATH=~/.config/kurama/remote.toml kurama mcp --listen
 | claude.ai | 条件付き | "No sign-in" のカスタムコネクタと `Authorization: Bearer <token>` のリクエストヘッダー（一部の組織にだけ見えるベータ） |
 | ChatGPT | いいえ | OAuth か認証なししかなく、固定ヘッダーを送れない |
 
-kurama は呼び出し元を区別しません。エージェントは自分専用にし（電話番号、ウィジェット、共有を付けない）、応答がそのサービスに届いてよい API だけを公開してください。
+同じトークンを持つ人は全員、そのクライアントの権限を使えます。エージェントは自分専用にし（電話番号、ウィジェット、共有を付けない）、応答がそのサービスに届いてよい API だけを公開してください。
 
 #### Obsidian の vault（`kurama obsidian`）
 <!-- en: 21a302d94673 -->

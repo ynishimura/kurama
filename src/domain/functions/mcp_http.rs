@@ -28,6 +28,14 @@ impl McpToken {
     }
 }
 
+// Compare two operator-supplied credentials only at startup. Client
+// requests go through token_matches, which also handles the bearer scheme.
+impl PartialEq for McpToken {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.expose() == other.0.expose()
+    }
+}
+
 impl std::fmt::Debug for McpToken {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("McpToken([REDACTED])")

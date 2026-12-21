@@ -17,7 +17,11 @@ command's answer: the fields its tool is permitted, one document for the
 text and `structuredContent`, and of a failure the error document alone. `kurama mcp --listen` requires an explicit, nonempty
 `[mcp] tools` list, and the list of each kind of section an offered tool
 names, before binding the loopback `[mcp] listen` or reading the
-token. It serves those tools over Streamable HTTP for a cloud client.
+tokens. With `[mcp.clients.NAME]`, each token has a narrower tool and
+resource list. A request selects one scope before reading its body. The
+same scope controls discovery, execution and filtering the child result.
+It never comes from JSON-RPC arguments. Named clients cannot coexist with
+a shared token. The listener rejects duplicate resolved tokens at startup.
 `domain/functions/mcp_http.rs` decides each response (token first, then
 `Host` and `Origin`, path, method, headers, body) and `adapters/mcp_http.rs` only
 listens with hyper and reads the bounded body. Files: `cargo xtask map mcp`.
