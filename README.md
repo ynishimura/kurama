@@ -87,7 +87,7 @@ For unattended runs, see [agent policy](#guardrails-for-agents-agent),
 | --- | --- |
 | To learn the commands before running one | `kurama agent` prints the contract of the installed version: commands, JSON fields, exit codes, and how to add a source. `kurama agent --json` prints the same as one catalog. |
 | To learn an API before calling it | `kurama api <API> --schema` prints one JSON contract covering every operation. `--skill` turns it into an Agent Skill (`SKILL.md`). |
-| To know what a call will do | `--dry-run --json` prints the request, with every credential masked, and each effect the run would have: an API request, a 1Password read, an STS call, a browser launch. |
+| To know what a call will do | `--dry-run --json` prints a request summary and each effect the run would have: an API request, a 1Password read, an STS call, a browser launch. |
 | To recover from a failure | With `--json` or `--jq`, a failure is one JSON document on stderr with `code`, `category`, `exit_code`, `message`, `hint`, `retry` and `next_actions`. |
 | To know when to stop and ask | Exit code 3 means a person has to act (approve a login, unlock 1Password), and the error names the command to give them. Without a terminal, nothing ever waits on a prompt. |
 | To run unattended | A 1Password service account token, read from the keychain, supplies MFA codes and secrets without a prompt. One cached MFA session serves every role behind it. |
@@ -783,11 +783,16 @@ appended to `~/.local/state/kurama/audit.jsonl` (mode 600). `[audit] enabled`
 changes that, as shown below. An entry records:
 
 - the time, the command, and the API, source, database or workspace;
-- the method and path (never the query);
+- the HTTP method and, for an OpenAPI operation, the unexpanded route template in `route`;
 - the status, the exit code and the duration;
 - whether an agent ran it;
 - `exec`'s program (never its arguments);
 - the SHA-256 of the SQL for `db` and `data`.
+
+Plain requests omit the path. Older `path` fields are ignored when reading
+the log. Existing files are left in place and may still contain those values.
+The activity monitor can copy a static route, but leaves a request with no
+route or missing parameters off the clipboard.
 
 No secret, header or body is written. `kurama audit [--since 12h] [--json]`
 lists the log. If the log cannot be written, kurama prints one warning; the
@@ -1015,8 +1020,7 @@ is printed as one line on stdout as soon as it arrives: its body as JSON,
 its `--json` envelope, or its `--jq` results. The last line on stderr says
 why paging stopped:
 
-- `limit`: N pages were fetched (the line includes the URL the last page
-  pointed to).
+- `limit`: N pages were fetched. Continuation URLs are withheld and `pages.next` is null.
 - `last`: a page named no next page.
 - `unsupported`: the first page had no marker to follow, or the next page
   repeated one already fetched.
@@ -1028,13 +1032,12 @@ costs one extra request. `--pages` takes a GET only and cannot be combined
 with `--output`. A page that fails reports the same error a single request
 would, prefixed with `page N:`; the pages before it are already on stdout.
 
-`--dry-run` prints the request with credentials masked. It sends nothing
-and starts no credential source. `--dry-run --json` prints the plan
-instead: the resolved request with masked headers, the auth mode, where the
-OpenAPI description came from and whether loading it used the network, and
-the effects the run would have (API request, token store, authorization
-server, browser, 1Password, STS). Headers are masked by their known
-credential names.
+`--dry-run` and `-v` show the method, origin, header count and body size.
+Paths, queries, header values and payloads stay out of these diagnostics.
+A dry run calls no credential source and sends no API request. It can still
+load a public API description. `--dry-run --json` reports the auth mode,
+description source and planned effects, with a redacted target and an
+origin-only request URL. See [sharing diagnostics](SECURITY.md#sharing-diagnostics).
 
 The remaining options are `--timeout` (default 60 seconds), `-v` and `-k`.
 Use HTTPS with a trusted certificate for APIs with `auth` (including an
@@ -1083,10 +1086,8 @@ can still come from the AWS profile. If either is still missing, kurama
 stops with `error[API_SIGNING_TARGET_REQUIRED]` (exit code 2) before any STS
 call.
 
-`--dry-run` signs with placeholder keys, so the printed request shows the
-resolved scope
-(`Credential=<access-key-id>/<date>/<region>/<service>/aws4_request`) with
-the signature and the session token masked. `-v` prints the same.
+`--dry-run` uses placeholder keys. To see the resolved service and region,
+read `auth` in `--dry-run --json`. The signature and session token stay private.
 
 ```bash
 kurama api apigw-dev /items --jq '.[].id'

@@ -19,7 +19,7 @@ use anyhow::Result;
 use crate::adapters::config::{ApiProfile, SpecSource};
 use crate::adapters::openapi::{self, CachedSpec, FileReadError, SpecCache};
 use crate::console::progress;
-use crate::domain::functions::api_request::body_excerpt;
+use crate::domain::functions::api_request::diagnostic_origin;
 use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::graphql;
 use crate::domain::types::api_spec::{ApiSpec, SpecFormat};
@@ -28,9 +28,6 @@ use crate::shell::api_error::ApiError;
 use crate::shell::api_runtime::ApiRuntime;
 use crate::shell::executor::ExecutorError;
 use crate::shell::oauth_executor::OAuthError;
-
-/// Characters of an error body the message carries.
-const ERROR_EXCERPT_CHARS: usize = 200;
 
 #[derive(Debug)]
 pub struct LoadedSpec {
@@ -75,14 +72,20 @@ impl std::fmt::Display for SpecOrigin {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::File(path) => write!(f, "{}", path.display()),
-            Self::Fetched { url } => write!(f, "{url} (fetched)"),
+            Self::Fetched { url } => write!(f, "{} (fetched)", diagnostic_origin(url)),
             Self::Cached { url, fetched_at } => write!(
                 f,
-                "{url} (cached copy from {}; revalidation skipped)",
+                "{} (cached copy from {}; revalidation skipped)",
+                diagnostic_origin(url),
                 fetched_at.to_rfc3339()
             ),
             Self::Validated { url, fetched_at } => {
-                write!(f, "{url} (unchanged since {})", fetched_at.to_rfc3339())
+                write!(
+                    f,
+                    "{} (unchanged since {})",
+                    diagnostic_origin(url),
+                    fetched_at.to_rfc3339()
+                )
             }
             Self::Stale {
                 url,
@@ -90,12 +93,14 @@ impl std::fmt::Display for SpecOrigin {
                 reason,
             } => write!(
                 f,
-                "{url} (cached copy from {}; {reason})",
+                "{} (cached copy from {}; {reason})",
+                diagnostic_origin(url),
                 fetched_at.to_rfc3339()
             ),
             Self::Unchecked { url, fetched_at } => write!(
                 f,
-                "{url} (cached copy from {}; not revalidated: a dry run uses no credential)",
+                "{} (cached copy from {}; not revalidated: a dry run uses no credential)",
+                diagnostic_origin(url),
                 fetched_at.to_rfc3339()
             ),
         }
@@ -197,7 +202,7 @@ async fn load_url(
     let unavailable = |message: String| ApiError::SpecUnavailable {
         api: api.name.clone(),
         key: api.spec_key(),
-        location: url.to_string(),
+        location: diagnostic_origin(url),
         message,
     };
     let cache = SpecCache::new(runtime.spec_cache_dir().to_path_buf());
@@ -208,7 +213,7 @@ async fn load_url(
             runtime.spec_revalidation_interval(),
         )
     {
-        tracing::debug!(url, fetched_at = %cached.fetched_at, "API description revalidation skipped");
+        tracing::debug!(fetched_at = %cached.fetched_at, "API description revalidation skipped");
         return cached_copy(
             api,
             cached,
@@ -252,7 +257,7 @@ async fn load_url(
             ),
             None => Err(ApiError::SpecNeedsCredential {
                 api: api.name.clone(),
-                location: url.to_string(),
+                location: diagnostic_origin(url),
             }
             .into()),
         };
@@ -298,22 +303,23 @@ async fn load_url(
         }
     };
     if graphql
-        && let Some(message) = openapi::parse_document(&response.body)
+        && openapi::parse_document(&response.body)
             .ok()
             .as_ref()
             .and_then(graphql::introspection_refusal)
+            .is_some()
     {
         return Err(ApiError::IntrospectionRefused {
             api: api.name.clone(),
-            location: url.to_string(),
-            message,
+            location: diagnostic_origin(url),
+            message: "introspection is not allowed".into(),
         }
         .into());
     }
     if response.status == 304 {
         return match cached {
             Some(cached) => {
-                tracing::debug!(url, "API description unchanged (304)");
+                tracing::debug!("API description unchanged (304)");
                 let loaded = cached_copy(
                     api,
                     &cached,
@@ -353,7 +359,6 @@ async fn load_url(
             progress!("# warning: the API description could not be cached: {message}");
         }
         tracing::debug!(
-            url,
             operations = spec.operations.len(),
             "API description fetched"
         );
@@ -364,22 +369,7 @@ async fn load_url(
             },
         });
     }
-    let status = match response.header("location") {
-        // Redirects are never followed (the credential stays on one host).
-        Some(location) if (300..400).contains(&response.status) => format!(
-            "HTTP {} redirects to {location}; set {} to that URL",
-            response.status,
-            api.spec_key()
-        ),
-        _ => format!(
-            "HTTP {}{}",
-            response.status,
-            match body_excerpt(&response.body, ERROR_EXCERPT_CHARS) {
-                excerpt if excerpt.is_empty() => String::new(),
-                excerpt => format!(": {excerpt}"),
-            }
-        ),
-    };
+    let status = format!("HTTP {}", response.status);
     match cached {
         Some(cached) if response.status >= 500 => stale(api, url, cached, status),
         _ => Err(unavailable(status).into()),
@@ -440,7 +430,11 @@ pub(crate) fn parse_spec(
     let invalid = |message: String| ApiError::SpecInvalid {
         api: api.name.clone(),
         key: api.spec_key(),
-        location: location.to_string(),
+        location: if location.starts_with("http://") || location.starts_with("https://") {
+            diagnostic_origin(location)
+        } else {
+            location.to_owned()
+        },
         message,
     };
     let format = api
@@ -889,19 +883,19 @@ auth = "pets"
         );
         let stale = load_spec(&runtime, &api, false, "--ops").await.unwrap();
         assert!(
-            matches!(&stale.origin, SpecOrigin::Stale { reason, .. } if reason == "HTTP 503: down"),
+            matches!(&stale.origin, SpecOrigin::Stale { reason, .. } if reason == "HTTP 503"),
             "{:?}",
             stale.origin
         );
         let error = load_spec(&runtime, &api, false, "--ops").await.unwrap_err();
         assert!(
-            matches!(error.downcast_ref::<ApiError>(), Some(ApiError::SpecUnavailable { message, .. }) if message == "HTTP 404: {\"message\":\"gone\"}"),
+            matches!(error.downcast_ref::<ApiError>(), Some(ApiError::SpecUnavailable { message, .. }) if message == "HTTP 404"),
             "a 4xx is an error even with a cached copy: {error:#}"
         );
     }
 
     #[tokio::test]
-    async fn a_redirect_names_the_location_to_configure() {
+    async fn a_redirect_omits_the_location() {
         let mut http = MockHttpClient::new();
         http.expect_send().times(1).returning(|_| {
             Ok(HttpResponse {
@@ -917,7 +911,7 @@ auth = "pets"
         let api = api(&format!("base_url = \"https://x\"\nopenapi = \"{URL}\"\n"));
         let error = load_spec(&runtime, &api, false, "--ops").await.unwrap_err();
         assert!(
-            matches!(error.downcast_ref::<ApiError>(), Some(ApiError::SpecUnavailable { message, .. }) if message == "HTTP 301 redirects to https://specs.example.com/v2/openapi.json; set openapi to that URL"),
+            matches!(error.downcast_ref::<ApiError>(), Some(ApiError::SpecUnavailable { message, .. }) if message == "HTTP 301"),
             "{error:#}"
         );
     }

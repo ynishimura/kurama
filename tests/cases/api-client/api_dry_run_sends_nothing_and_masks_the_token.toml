@@ -31,12 +31,10 @@ stdout = "empty"
 stderr_contains = [
   "# dry run: nothing is sent",
   "> POST http://",
-  "/api/user\n",
   "> Authorization: Bearer ****",
-  "> X-Trace: 1",
-  "> Content-Type: application/json",
-  "> body (7 bytes): {\"x\":1}",
+  "> body (7 bytes)",
 ]
+stderr_excludes = ["/api/user", "X-Trace", "application/json", "{\"x\":1}"]
 api_calls = { count = 0 }
 token_grants = []
 no_files_written = true

@@ -41,7 +41,7 @@ api_calls = { count = 0 }
 [[expect.runs]]
 run = 0
 error = { code = "API_SPEC_UNAVAILABLE", exit = 1 }
-stderr_contains = ["cannot load the API description http://", "HTTP 503: spec server down"]
+stderr_contains = ["cannot load the API description http://", "HTTP 503"]
 hint = "check the openapi URL under [api.pets]; `kurama api pets --refresh-spec` fetches it again"
 stdout = "empty"
 spec_calls = { count = 1, status = 503 }

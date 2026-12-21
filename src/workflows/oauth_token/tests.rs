@@ -930,7 +930,10 @@ fn rejected_invalid_and_bare_status_token_responses_are_classified() {
     );
     let (kind, message) = failure(&rejected);
     assert_eq!(*kind, TokenFailure::Rejected);
-    assert!(message.contains("invalid_client: bad secret"), "{message}");
+    assert!(
+        message.contains("invalid_client") && !message.contains("bad secret"),
+        "{message}"
+    );
     let (invalid, _) = step(state.clone(), responded(200, "<html>"));
     assert_eq!(failure(&invalid).0, &TokenFailure::Transport);
     let (unreachable, _) = step(
@@ -943,7 +946,10 @@ fn rejected_invalid_and_bare_status_token_responses_are_classified() {
     let (gateway, _) = step(state, responded(503, "upstream down"));
     let (kind, message) = failure(&gateway);
     assert_eq!(*kind, TokenFailure::Rejected);
-    assert!(message.contains("HTTP 503: upstream down"), "{message}");
+    assert!(
+        message.contains("HTTP 503") && !message.contains("upstream down"),
+        "{message}"
+    );
 }
 
 #[test]

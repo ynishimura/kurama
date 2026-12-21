@@ -23,6 +23,6 @@ api = "pages"
 [expect]
 exit_code = 0
 stdout = { equals = "1\n1\n" }
-stderr_json = { "/pages/fetched" = 2, "/pages/stopped" = "unsupported", "/pages/next" = "<null>", "/pages/detail" = { contains = "the next page is one already fetched: http://" } }
+stderr_json = { "/pages/fetched" = 2, "/pages/stopped" = "unsupported", "/pages/next" = "<null>", "/pages/detail" = { contains = "the next page is one already fetched" } }
 api_calls = { count = 2, calls = [{ path = "/api/items?style=cursor&pages=5" }, { path = "/api/items?style=cursor&pages=5&cursr=c2" }] }
 no_files_written = true

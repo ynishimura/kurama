@@ -37,13 +37,13 @@ token_grants = []
 
 [[expect.runs]]
 run = 0
-stderr_contains = ["> Accept: application/vnd.github+json", "> X-GitHub-Api-Version: 2022-11-28", "> Authorization: Bearer ****"]
-stderr_excludes = ["stored-access-token", "> Accept: application/json"]
+stderr_contains = ["> Authorization: Bearer ****"]
+stderr_excludes = ["stored-access-token", "application/vnd.github+json", "2022-11-28"]
 api_calls = { count = 0 }
 stdout = "empty"
 
 [[expect.runs]]
 run = 1
-stderr_contains = ["> Accept: application/vnd.github+json", "> X-GitHub-Api-Version: 2022-11-28", "> Authorization: Bearer ****"]
-stderr_excludes = ["stored-access-token", "> Accept: application/json"]
+stderr_contains = ["> Authorization: Bearer ****"]
+stderr_excludes = ["stored-access-token", "application/vnd.github+json", "2022-11-28"]
 api_calls = { count = 1, authorization = "Bearer stored-access-token" }

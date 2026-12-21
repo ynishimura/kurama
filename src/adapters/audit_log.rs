@@ -84,7 +84,7 @@ mod tests {
             target: target.into(),
             agent: true,
             method: Some("GET".into()),
-            path: Some("/pets".into()),
+            route: Some("/pets".into()),
             status: Some(200),
             program: None,
             sql_sha256: None,
@@ -138,6 +138,25 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
+    }
+
+    #[test]
+    fn legacy_paths_stay_private_across_rotation_and_readback() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("audit.jsonl");
+        let mut old = serde_json::to_value(entry("pets")).unwrap();
+        old["path"] = "/aws%2Fkey?token=oauth-code".into();
+        let restored: AuditEntry = serde_json::from_value(old).unwrap();
+        append_entry(&path, &restored, 1).unwrap();
+        append_entry(&path, &restored, 1).unwrap();
+        for file in [previous(&path), path.clone()] {
+            let contents = std::fs::read_to_string(file).unwrap();
+            assert!(contents.contains("pets") && contents.contains("200"));
+            assert!(!contents.contains("aws%2Fkey") && !contents.contains("oauth-code"));
+        }
+        let entries = read_entries(&path).unwrap();
+        assert_eq!(entries.len(), 2);
+        assert!(!crate::domain::functions::audit::render_listing(&entries).contains("aws%2Fkey"));
     }
 
     #[test]

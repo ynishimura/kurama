@@ -317,6 +317,7 @@ pub struct OperationCall {
     /// Where the description came from, for the dry-run plan.
     pub origin: SpecOrigin,
     pub request: Option<HttpRequest>,
+    pub route: Option<String>,
     /// Whether the request calls a GraphQL operation, whose answer may
     /// carry `errors` with a 200.
     pub graphql: bool,
@@ -354,6 +355,7 @@ pub async fn operation_request(
             return Ok(OperationCall {
                 origin: loaded.origin,
                 request: None,
+                route: None,
                 graphql: false,
             });
         }
@@ -378,6 +380,7 @@ pub async fn operation_request(
     Ok(OperationCall {
         origin: loaded.origin,
         request: Some(request),
+        route: operation.graphql.is_none().then(|| operation.path.clone()),
         graphql: operation.graphql.is_some(),
     })
 }

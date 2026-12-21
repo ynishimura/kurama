@@ -63,7 +63,7 @@ run = 3
 exit_code = 0
 api_calls = { count = 0 }
 stdout = "empty"
-stderr_contains = ["/api/pets/p-1\n", "> Authorization: Bearer ****"]
+stderr_contains = ["> GET http", "> Authorization: Bearer ****"]
 
 [[expect.runs]]
 run = 4

@@ -58,19 +58,21 @@ impl AgentPolicy {
     }
 }
 
-/// The refusal as the rest of one error line: what was asked and which rule
-/// said no.
-pub fn describe_refusal(refusal: &Refusal, method: &str, path: &str) -> String {
+/// Bound request metadata to known HTTP verbs, even for a custom -X.
+pub fn diagnostic_method(method: &str) -> &'static str {
+    KNOWN_METHODS
+        .into_iter()
+        .find(|known| known.eq_ignore_ascii_case(method))
+        .unwrap_or("OTHER")
+}
+
+/// Name the rule without echoing the request or a configured path pattern.
+pub fn describe_refusal(refusal: &Refusal, method: &str) -> String {
+    let method = diagnostic_method(method);
     match refusal {
-        Refusal::Method => {
-            format!("{method} {path}: {method} is not in allow_methods")
-        }
-        Refusal::DeniedPath(pattern) => {
-            format!("{method} {path}: the path matches deny_paths {pattern:?}")
-        }
-        Refusal::PathNotAllowed => {
-            format!("{method} {path}: the path matches no allow_paths pattern")
-        }
+        Refusal::Method => format!("{method} is not in allow_methods"),
+        Refusal::DeniedPath(_) => format!("{method} matches deny_paths"),
+        Refusal::PathNotAllowed => format!("{method} matches no allow_paths pattern"),
     }
 }
 
@@ -195,14 +197,15 @@ mod tests {
     }
 
     #[test]
-    fn the_refusal_names_the_request_and_the_rule() {
+    fn the_refusal_names_the_rule_without_values() {
         assert_eq!(
-            describe_refusal(&Refusal::Method, "POST", "/pets"),
-            "POST /pets: POST is not in allow_methods"
+            describe_refusal(&Refusal::Method, "POST"),
+            "POST is not in allow_methods"
         );
-        assert!(
-            describe_refusal(&Refusal::DeniedPath("/a*".into()), "GET", "/a/b")
-                .contains("deny_paths \"/a*\"")
+        assert_eq!(
+            describe_refusal(&Refusal::DeniedPath("/private".into()), "GET"),
+            "GET matches deny_paths"
         );
+        assert_eq!(diagnostic_method("custom-marker"), "OTHER");
     }
 }

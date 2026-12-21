@@ -2,7 +2,8 @@
 //! to, the dry-run rendering, the `--json` envelope and the layout of a JSON
 //! body for a terminal.
 
-use crate::domain::types::http::{HttpRequest, HttpResponse, mask_secret_headers_with};
+use super::agent_policy::diagnostic_method;
+use crate::domain::types::http::{HttpRequest, HttpResponse};
 
 /// Where a TARGET points.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,15 +51,16 @@ pub fn resolve_url(base_url: &str, location: &TargetLocation) -> Result<String, 
         TargetLocation::Path(path) => join_base_path(base_url, path),
         TargetLocation::Url(url) => url.clone(),
     };
-    let parsed = url::Url::parse(&url)
-        .map_err(|error| format!("request URL {url:?} is invalid: {error}"))?;
+    let parsed =
+        url::Url::parse(&url).map_err(|error| format!("request URL is invalid: {error}"))?;
     if matches!(location, TargetLocation::Url(_)) {
-        let base = url::Url::parse(base_url)
-            .map_err(|error| format!("base_url {base_url:?} is invalid: {error}"))?;
+        let base =
+            url::Url::parse(base_url).map_err(|error| format!("base_url is invalid: {error}"))?;
         if parsed.origin() != base.origin() {
-            return Err(format!(
-                "URL {url:?} is not on the origin of base_url {base_url:?}; the bearer token is only sent there"
-            ));
+            return Err(
+                "URL is not on the origin of base_url; the bearer token is only sent there"
+                    .to_owned(),
+            );
         }
     }
     Ok(url)
@@ -98,22 +100,42 @@ pub fn with_default_headers(mut request: HttpRequest) -> HttpRequest {
     request
 }
 
-/// The request as `--dry-run` prints it on stderr: method, URL, headers
-/// with credentials masked, and the body. `credential_headers` names the
-/// header a configured source presents its credential in, on top of the
-/// ones that always carry one.
+/// Only the origin is suitable for a request summary. Paths and queries
+/// may contain signed access links, and userinfo must stay private.
+pub fn diagnostic_origin(url: &str) -> String {
+    url::Url::parse(url)
+        .map(|url| url.origin().ascii_serialization())
+        .unwrap_or_else(|_| "<invalid URL>".into())
+}
+
+/// Emit only fixed metadata and the name of the configured credential header.
 pub fn render_dry_run(request: &HttpRequest, credential_headers: &[&str]) -> String {
-    let mut lines = vec![format!("> {} {}", request.method, request.url)];
-    for (name, value) in mask_secret_headers_with(&request.headers, credential_headers) {
-        lines.push(format!("> {name}: {value}"));
+    let mut lines = vec![format!(
+        "> {} {}",
+        diagnostic_method(&request.method),
+        diagnostic_origin(&request.url)
+    )];
+    for (name, value) in &request.headers {
+        if name.eq_ignore_ascii_case("authorization") {
+            let scheme = match value.split_once(' ').map(|(name, _)| name) {
+                Some("Basic") => "Basic ",
+                Some("Bearer") => "Bearer ",
+                Some("AWS4-HMAC-SHA256") => "AWS4-HMAC-SHA256 ",
+                _ => "",
+            };
+            lines.push(format!("> Authorization: {scheme}****"));
+        } else if credential_headers
+            .iter()
+            .any(|header| name.eq_ignore_ascii_case(header))
+        {
+            lines.push(format!("> {name}: ****"));
+        }
     }
-    match &request.body {
-        Some(body) => match std::str::from_utf8(body) {
-            Ok(text) => lines.push(format!("> body ({} bytes): {text}", body.len())),
-            Err(_) => lines.push(format!("> body ({} bytes, binary)", body.len())),
-        },
-        None => lines.push("> (no body)".to_string()),
-    }
+    lines.push(format!("> {} headers", request.headers.len()));
+    lines.push(match &request.body {
+        Some(body) => format!("> body ({} bytes)", body.len()),
+        None => "> (no body)".to_owned(),
+    });
     lines.join("\n")
 }
 
@@ -288,20 +310,6 @@ pub fn reason_phrase(status: u16) -> &'static str {
     }
 }
 
-/// One line of at most `limit` characters from a response body, for error
-/// messages.
-pub fn body_excerpt(body: &[u8], limit: usize) -> String {
-    let text = String::from_utf8_lossy(body)
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    let mut excerpt: String = text.chars().take(limit).collect();
-    if text.chars().count() > limit {
-        excerpt.push('…');
-    }
-    excerpt
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -372,7 +380,44 @@ mod tests {
     }
 
     #[test]
-    fn dry_run_masks_the_bearer_token_and_shows_the_body() {
+    fn diagnostic_origin_omits_userinfo_paths_and_queries() {
+        assert_eq!(
+            diagnostic_origin(
+                "https://user:marker@api.example.com:8443/key%2Fmarker?X-Amz-Signature=hidden"
+            ),
+            "https://api.example.com:8443"
+        );
+        assert_eq!(diagnostic_origin("invalid marker"), "<invalid URL>");
+    }
+
+    #[test]
+    fn dry_run_omits_values_from_all_diagnostic_fields() {
+        let request = HttpRequest::new(
+            "POST",
+            "https://api.example.com/key%2Fpath?X-Amz-Signature=signed%2Fquery",
+        )
+        .with_header("Authorization", "Bearer oauth-token")
+        .with_header("X-Trace", "aws-access-key")
+        .with_header("Cookie", "api-key")
+        .with_body(b"oauth-code".to_vec());
+        let shown = render_dry_run(&request, &[]);
+        assert!(shown.contains("POST") && shown.contains("10 bytes"));
+        for marker in [
+            "key%2Fpath",
+            "key/path",
+            "signed%2Fquery",
+            "signed/query",
+            "oauth-token",
+            "aws-access-key",
+            "api-key",
+            "oauth-code",
+        ] {
+            assert!(!shown.contains(marker));
+        }
+    }
+
+    #[test]
+    fn dry_run_masks_the_bearer_token_and_reports_only_the_body_size() {
         let request = HttpRequest::new("POST", "https://api.example.com/items")
             .with_header("Authorization", "Bearer secret")
             .with_header("Content-Type", "application/json")
@@ -380,10 +425,7 @@ mod tests {
         let rendered = render_dry_run(&request, &[]);
         assert_eq!(
             rendered,
-            "> POST https://api.example.com/items\n\
-             > Authorization: Bearer ****\n\
-             > Content-Type: application/json\n\
-             > body (12 bytes): {\"name\":\"x\"}"
+            "> POST https://api.example.com\n> Authorization: Bearer ****\n> 2 headers\n> body (12 bytes)"
         );
         assert!(
             render_dry_run(&HttpRequest::new("GET", "https://x"), &[]).ends_with("> (no body)")
@@ -491,12 +533,6 @@ mod tests {
         assert_eq!(reason_phrase(200), "OK");
         assert_eq!(reason_phrase(404), "Not Found");
         assert_eq!(reason_phrase(599), "");
-    }
-
-    #[test]
-    fn excerpt_is_one_line_and_bounded() {
-        assert_eq!(body_excerpt(b"{\n  \"a\": 1\n}", 100), "{ \"a\": 1 }");
-        assert_eq!(body_excerpt(b"abcdef", 3), "abc…");
     }
 
     #[test]

@@ -31,7 +31,7 @@ no_files_written = true
 [[expect.runs]]
 run = 0
 stdout = { equals = "{\"page\":1,\"items\":[\"item-1-1\",\"item-1-2\"]}\n{\"page\":2,\"items\":[\"item-2-1\",\"item-2-2\"]}\n" }
-stderr_contains = ["error[API_HTTP_ERROR]: page 3: HTTP 500 Internal Server Error: {\"message\":\"page 3 failed\"}"]
+stderr_contains = ["error[API_HTTP_ERROR]: page 3: HTTP 500 Internal Server Error\n"]
 stderr_excludes = ["# pages:"]
 
 [[expect.runs]]

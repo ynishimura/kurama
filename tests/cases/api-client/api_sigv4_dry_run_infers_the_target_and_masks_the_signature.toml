@@ -24,12 +24,9 @@ exit_code = 0
 stdout = "empty"
 stderr_contains = [
   "# dry run: nothing is sent",
-  "> POST https://abc123.execute-api.ap-northeast-1.amazonaws.com/prod/items\n",
-  "Credential=<access-key-id>/",
-  "/ap-northeast-1/execute-api/aws4_request, SignedHeaders=",
-  "SignedHeaders=accept;content-type;host;x-amz-date;x-amz-security-token;x-trace, Signature=****",
-  "> body (7 bytes): {\"x\":1}",
-  "x-amz-security-token: ****",
+  "> POST https://abc123.execute-api.ap-northeast-1.amazonaws.com",
+  "> Authorization: AWS4-HMAC-SHA256 ****",
+  "> body (7 bytes)",
 ]
 stderr_excludes = ["<session-token>", "<secret-access-key>"]
 op_calls = 0

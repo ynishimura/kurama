@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 
 use crate::domain::types::audit::AuditEntry;
 
-/// The path of `url`, without its query or fragment; a URL that does not
+/// For policy matching only. The path of `url`, without its query or fragment; a URL that does not
 /// parse keeps whatever comes before the first `?` or `#`.
 pub fn path_of(url: &str) -> String {
     match url::Url::parse(url) {
@@ -56,11 +56,12 @@ pub fn entries_since(entries: Vec<AuditEntry>, cutoff: Option<Timestamp>) -> Vec
 pub fn request_text(entry: &AuditEntry) -> String {
     match (
         &entry.method,
-        &entry.path,
+        &entry.route,
         &entry.program,
         &entry.sql_sha256,
     ) {
         (Some(method), Some(path), _, _) => format!("{method} {path}"),
+        (Some(method), None, _, _) => method.clone(),
         (_, _, Some(program), _) => program.clone(),
         (_, _, _, Some(sql)) => sql.clone(),
         _ => "-".to_owned(),
@@ -170,7 +171,7 @@ mod tests {
             target: "pets".into(),
             agent: true,
             method: method.map(str::to_owned),
-            path: method.map(|_| "/pets".to_owned()),
+            route: method.map(|_| "/pets".to_owned()),
             status: Some(200),
             program: None,
             sql_sha256: None,

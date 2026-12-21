@@ -49,7 +49,7 @@ run = 2
 exit_code = 0
 spec_calls = { count = 1, status = 200 }
 stdout = "empty"
-stderr_contains = ["# pets: Petstore 1.2.0 with 5 operations, from http://", "/spec/petstore.json (fetched)"]
+stderr_contains = ["# pets: Petstore 1.2.0 with 5 operations, from http://", " (fetched)"]
 
 [[expect.runs]]
 run = 3

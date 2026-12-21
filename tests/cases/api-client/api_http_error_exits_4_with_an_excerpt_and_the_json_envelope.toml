@@ -1,4 +1,4 @@
-# An HTTP error is exit 4 with an excerpt of the body; with --json the
+# An HTTP error is exit 4 without echoing the body; with --json the
 # envelope is printed before the exit, without it stdout stays empty.
 id = "api_http_error_exits_4_with_an_excerpt_and_the_json_envelope"
 feature = "api-client"
@@ -33,7 +33,7 @@ api = "not-found"
 
 [expect]
 error = { code = "API_HTTP_ERROR", exit = 4 }
-stderr_contains = ["HTTP 404 Not Found: {\"message\":\"Not Found\"}"]
+stderr_contains = ["HTTP 404 Not Found"]
 
 [[expect.runs]]
 run = 0

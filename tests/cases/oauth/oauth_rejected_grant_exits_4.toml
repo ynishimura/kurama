@@ -33,4 +33,5 @@ token_store = true
 [expect]
 error = { code = "OAUTH_REJECTED", exit = 4 }
 token_grants = ["client_credentials"]
-stderr_contains = ["invalid_client: rejected by the fake"]
+stderr_contains = ["invalid_client"]
+stderr_excludes = ["rejected by the fake"]

@@ -59,7 +59,7 @@ pub fn check_api_request(
     let path = path_of(&request.url);
     policy
         .check(&request.method, &path)
-        .map_err(|refusal| AgentPolicyDenied(describe_refusal(&refusal, &request.method, &path)))
+        .map_err(|refusal| AgentPolicyDenied(describe_refusal(&refusal, &request.method)))
 }
 
 /// Whether `db --commit` may run: an agent's run needs `--confirm`, whatever
@@ -113,7 +113,7 @@ mod tests {
         let error = check(&config, "pets", &request, true, false).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "the [agent] policy refuses POST /v1/pets: POST is not in allow_methods"
+            "the [agent] policy refuses POST is not in allow_methods"
         );
     }
 

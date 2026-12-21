@@ -1,4 +1,4 @@
- 鞍馬 kurama audit  Copied: kurama api pets -X POST /pets
+ 鞍馬 kurama audit  Copied: kurama api pets -X POST /v1/pets
 ┏ Calls (6) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃   UTC      CMD  TARGET REQUEST                                STATUS  TOOK   ┃
 ┃   08:05:05 api  pets   DELETE /v1/pets/7                      204     142ms  ┃

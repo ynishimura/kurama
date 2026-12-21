@@ -32,10 +32,6 @@ op = "enabled"
 [expect]
 exit_code = 0
 stdout = "empty"
-stderr_contains = [
-  "/api/graphql",
-  "# dry run: nothing is sent",
-  "> POST http://",
-  "{\"query\":\"mutation($input: IssueCreateInput!) { issueCreate(input: $input) { lastSyncId success } }\",\"variables\":{\"input\":{\"teamId\":\"t\",\"title\":\"x\"}}}",
-]
+stderr_contains = ["# dry run: nothing is sent", "> POST http://", "> body ("]
+stderr_excludes = ["/api/graphql", "mutation(", "variables", "teamId"]
 api_calls = { count = 0 }

@@ -10,7 +10,7 @@ region = "global"
 mode = "dry-run"
 
 [input]
-args = ["api", "iam", "/", "--dry-run"]
+args = ["api", "iam", "/", "--dry-run", "--json"]
 config = """
 [api.iam]
 base_url = "https://iam.amazonaws.com"
@@ -19,7 +19,7 @@ aws_profile = "dev"
 
 [expect]
 exit_code = 0
-stderr_contains = ["/us-east-1/iam/aws4_request"]
+stdout_json = { "/auth/mode" = "sigv4", "/auth/service" = "iam", "/auth/region" = "us-east-1" }
 sts_actions = []
 api_calls = { count = 0 }
 op_calls = 0

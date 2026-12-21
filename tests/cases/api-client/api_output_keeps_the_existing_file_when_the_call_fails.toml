@@ -37,7 +37,7 @@ no_files_written = true
 [[expect.runs]]
 run = 0
 error = { code = "API_HTTP_ERROR", exit = 4 }
-stderr_contains = ["error[API_HTTP_ERROR]: HTTP 404 Not Found: not found\n"]
+stderr_contains = ["error[API_HTTP_ERROR]: HTTP 404 Not Found\n"]
 stdout = "empty"
 api_calls = { count = 1 }
 

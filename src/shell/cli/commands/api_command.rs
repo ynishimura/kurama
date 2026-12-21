@@ -380,7 +380,7 @@ pub(crate) fn command() -> Command {
         .arg(
             Arg::new("dry-run")
                 .long("dry-run")
-                .help("Print the request on stderr (credentials masked) and send nothing; with --json, the plan (request, auth, description source, effects) as JSON on stdout")
+                .help("Summarize the request on stderr without path, header values or body and send nothing; with --json, the plan (request, auth, description source, effects) as JSON on stdout")
                 .action(ArgAction::SetTrue),
         )
         .arg(
@@ -393,7 +393,7 @@ pub(crate) fn command() -> Command {
             Arg::new("verbose")
                 .short('v')
                 .long("verbose")
-                .help("Print request and response headers on stderr (credentials masked)")
+                .help("Print the request summary and HTTP status without header values or payloads")
                 .action(ArgAction::SetTrue),
         )
         .arg(

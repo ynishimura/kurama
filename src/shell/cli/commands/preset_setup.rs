@@ -444,7 +444,7 @@ async fn first_read(
     let policy = api_policy(&config, &api.name, is_agent_run(), false);
     let sent = async {
         check_api_request(policy.as_ref(), &request)?;
-        crate::shell::audit::note_request(&request.method, &request.url);
+        crate::shell::audit::note_request(&request.method, None);
         let runtime = ApiRuntime::from_config(Arc::new(config), ApiRuntimeOptions::default())?;
         let response = runtime.call(api, request).await?;
         crate::shell::audit::note_status(response.status);

@@ -107,4 +107,4 @@ stderr_lines_containing = { "POST /mcp 200" = 4, "POST /mcp 401" = 1 }
 
 [[real.expect.runs]]
 run = 1
-stdout_json = { "/entries" = { length = 2 }, "/entries/0/agent" = true, "/entries/0/path" = "/api/v3/pet/findByStatus", "/entries/0/status" = 200, "/entries/1/method" = "POST", "/entries/1/exit_code" = 3 }
+stdout_json = { "/entries" = { length = 2 }, "/entries/0/agent" = true, "/entries/0/status" = 200, "/entries/1/method" = "POST", "/entries/1/exit_code" = 3 }

@@ -14,12 +14,8 @@ pub enum ApiError {
     #[error("{0}")]
     ArgumentInvalid(String),
     /// The API answered with a status outside 2xx.
-    #[error("HTTP {status}{}", format_reason(.reason, .excerpt))]
-    HttpStatus {
-        status: u16,
-        reason: String,
-        excerpt: String,
-    },
+    #[error("HTTP {status}{}", format_reason(.reason))]
+    HttpStatus { status: u16, reason: String },
     #[error("request failed")]
     RequestFailed(#[source] HttpError),
     #[error("{0}")]
@@ -84,10 +80,9 @@ pub enum ApiError {
         location: String,
         message: String,
     },
-    /// A GraphQL operation was answered with `errors`: the first one, its
-    /// path and how many more there are.
-    #[error("the GraphQL answer carries errors: {0}")]
-    GraphQl(String),
+    /// A GraphQL operation was answered with errors.
+    #[error("the GraphQL answer carries errors")]
+    GraphQl,
 }
 
 impl ApiError {
@@ -109,7 +104,7 @@ impl ApiError {
             | Self::RequestFailed(_)
             | Self::Jq(_)
             | Self::OutputFailed { .. }
-            | Self::GraphQl(_) => None,
+            | Self::GraphQl => None,
         }
     }
 }
@@ -122,41 +117,17 @@ fn format_candidates(candidates: &[String]) -> String {
     }
 }
 
-fn format_reason(reason: &str, excerpt: &str) -> String {
-    let mut text = String::new();
-    if !reason.is_empty() {
-        text.push(' ');
-        text.push_str(reason);
+fn format_reason(reason: &str) -> String {
+    if reason.is_empty() {
+        String::new()
+    } else {
+        format!(" {reason}")
     }
-    if !excerpt.is_empty() {
-        text.push_str(": ");
-        text.push_str(excerpt);
-    }
-    text
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn an_http_status_names_its_reason_and_excerpt_only_when_there_are_any() {
-        let status = |reason: &str, excerpt: &str| {
-            ApiError::HttpStatus {
-                status: 404,
-                reason: reason.into(),
-                excerpt: excerpt.into(),
-            }
-            .to_string()
-        };
-        assert_eq!(
-            status("Not Found", "no such pet"),
-            "HTTP 404 Not Found: no such pet"
-        );
-        assert_eq!(status("Not Found", ""), "HTTP 404 Not Found");
-        assert_eq!(status("", "no such pet"), "HTTP 404: no such pet");
-        assert_eq!(status("", ""), "HTTP 404");
-    }
 
     #[test]
     fn an_unknown_operation_names_the_candidates_only_when_there_are_any() {

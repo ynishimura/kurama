@@ -24,6 +24,6 @@ api = "echo"
 [expect]
 exit_code = 0
 stdout = { equals = "session=s3cret-session-id; Path=/; HttpOnly\nremember=s3cret-remember-me" }
-stderr_contains = ["< HTTP 200", "< set-cookie: ****\n< set-cookie: ****", "< content-type: application/octet-stream"]
+stderr_contains = ["< HTTP 200", " headers"]
 stderr_excludes = ["s3cret"]
 api_calls = { count = 1 }

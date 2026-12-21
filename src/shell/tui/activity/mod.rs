@@ -18,7 +18,6 @@ mod view_snapshot_tests;
 use anyhow::Result;
 
 use crate::adapters::audit_log::audit_file;
-use crate::adapters::config::Config;
 use crate::shell::cli::executor::CliExecutorError;
 use crate::shell::tui::session::TuiSession;
 use runtime::ActivityRuntime;
@@ -30,22 +29,7 @@ pub async fn watch_audit_log() -> Result<()> {
         return Err(CliExecutorError::TerminalRequired.into());
     }
     let file = audit_file()?;
-    let config = Config::load().await.unwrap_or_default();
-    let base_paths = config
-        .api_profiles()
-        .into_iter()
-        .filter_map(|api| {
-            let path = url::Url::parse(&api.base_url).ok()?.path().to_owned();
-            Some((api.name, path))
-        })
-        .collect();
-    let mut app = ActivityRuntime::new(
-        ActivityModel {
-            base_paths,
-            ..Default::default()
-        },
-        file,
-    );
+    let mut app = ActivityRuntime::new(ActivityModel::default(), file);
     TuiSession::new()?.run(&mut app).await?;
     Ok(())
 }

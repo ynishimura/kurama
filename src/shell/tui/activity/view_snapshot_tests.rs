@@ -89,7 +89,7 @@ fn activity_monitor_colors_a_refused_call_apart_from_a_failed_one() {
 fn activity_monitor_shows_the_command_that_makes_the_call_again() {
     let text = buffer_text(&render_buffer(&fixtures::refused(), 160, 50));
     assert!(
-        text.contains("Run again kurama api pets -X POST /pets"),
+        text.contains("Run again kurama api pets -X POST /v1/pets"),
         "{text}"
     );
     assert!(text.contains("Error     AGENT_POLICY_DENIED"), "{text}");

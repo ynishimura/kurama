@@ -34,5 +34,5 @@ api_calls = { count = 3, calls = [{ path = "/api/items?style=cursor&pages=3" }, 
 [[expect.runs]]
 run = 1
 stdout = { equals = "item-1-1\nitem-1-2\nitem-2-1\nitem-2-2\n" }
-stderr_json = { "/pages/fetched" = 2, "/pages/stopped" = "limit", "/pages/next" = { contains = "/api/items?style=cursor&pages=3&cursor=c3" } }
+stderr_json = { "/pages/fetched" = 2, "/pages/stopped" = "limit", "/pages/next" = "<null>" }
 api_calls = { count = 2 }

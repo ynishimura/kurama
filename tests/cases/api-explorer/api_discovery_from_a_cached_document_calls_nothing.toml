@@ -52,7 +52,8 @@ stdout = { contains = ["sheets.spreadsheets.values.get"] }
 run = 1
 exit_code = 0
 spec_calls = { count = 0 }
-stderr_contains = ["revalidation skipped", "discovery-sheets-v4.json"]
+stderr_contains = ["revalidation skipped", "cached copy from"]
+stderr_excludes = ["discovery-sheets-v4.json"]
 
 [[expect.runs]]
 run = 2
@@ -65,4 +66,5 @@ run = 3
 exit_code = 0
 spec_calls = { count = 0 }
 api_calls = { count = 0 }
-stderr_contains = ["/api/v4/spreadsheets/abc"]
+stderr_contains = ["> GET http"]
+stderr_excludes = ["/api/v4/spreadsheets/abc"]

@@ -9,7 +9,7 @@
 ┃ Exit code 3                                                                  ┃
 ┃ Error     AGENT_POLICY_DENIED                                                ┃
 ┃ Took      3ms                                                                ┃
-┃ Run again kurama api pets -X POST /pets                                      ┃
+┃ Run again kurama api pets -X POST /v1/pets                                   ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
