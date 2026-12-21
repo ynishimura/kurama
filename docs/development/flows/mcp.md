@@ -20,7 +20,10 @@ names, before binding the loopback `[mcp] listen` or reading the
 tokens. With `[mcp.clients.NAME]`, each token has a narrower tool and
 resource list. A request selects one scope before reading its body. The
 same scope controls discovery, execution and filtering the child result.
-It never comes from JSON-RPC arguments. Named clients cannot coexist with
+The listener records a named client's dispatch decision before invoking
+the command. An unknown tool name becomes a fixed label. Each decision
+uses its own entry, separate from the pending state of a CLI process.
+The client identity never comes from JSON-RPC arguments. Named clients cannot coexist with
 a shared token. The listener rejects duplicate resolved tokens at startup.
 `domain/functions/mcp_http.rs` decides each response (token first, then
 `Host` and `Origin`, path, method, headers, body) and `adapters/mcp_http.rs` only

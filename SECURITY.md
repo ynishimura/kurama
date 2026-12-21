@@ -33,7 +33,9 @@ Use the private reporting channel above if you suspect disclosure.
   own output. Keep all of these out of support transcripts.
 - Audit logs store names, time, agent mode, method, optional route template,
   status, outcome and duration. SQL is fingerprinted and exec keeps only
-  the program. Diagnosis adds a request ID, caller UID and decision. Check
+  the program. Diagnosis adds a request ID, caller UID and decision.
+  Named MCP clients add a separate pre-dispatch record with a configured
+  label, known tool (or `unknown`) and decision. Check
   both log generations locally. Old files may contain concrete paths.
   A failed write gives a warning and preserves the command exit status.
   A gap in the log does not establish that no call took place.

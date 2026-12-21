@@ -44,7 +44,11 @@ pub struct HttpClient {
     pub access: Arc<Access>,
 }
 
+/// One authenticated dispatch decision, separate from a child command's outcome.
+pub type RecordDecision = Arc<dyn Fn(&str, &str, bool) + Send + Sync>;
+
 pub struct Endpoint {
+    pub record_decision: RecordDecision,
     pub clients: Vec<HttpClient>,
     pub run_tool: RunTool,
     /// `limits::MCP_HTTP`; a test passes shorter deadlines.
@@ -173,17 +177,24 @@ async fn exchange(
         },
     )?
     .to_bytes();
+    let record = |tool: &str, allowed| {
+        if let Some(name) = &client.name {
+            (endpoint.record_decision)(name, tool, allowed);
+        }
+    };
     Ok(
         match read_body(&body, version.as_deref(), &client.exposed, &client.access)? {
             Incoming::Nothing => empty(StatusCode::ACCEPTED),
             Incoming::Answer(answer) => json(StatusCode::OK, &answer),
-            Incoming::Call { id, tool, run } => json(
-                StatusCode::OK,
-                &result(
-                    id,
-                    (endpoint.run_tool)(tool, run, Arc::clone(&client.access)).await,
-                ),
-            ),
+            Incoming::Refused { tool, answer } => {
+                record(tool, false);
+                json(StatusCode::OK, &answer)
+            }
+            Incoming::Call { id, tool, run } => {
+                record(&tool, true);
+                let answer = (endpoint.run_tool)(tool, run, Arc::clone(&client.access)).await;
+                json(StatusCode::OK, &result(id, answer))
+            }
         },
     )
 }
@@ -238,6 +249,7 @@ mod tests {
         let (listener, address) = bind("127.0.0.1:0".parse().unwrap()).await.unwrap();
         let run_tool: RunTool = Arc::new(|_, _, _| Box::pin(async { serde_json::json!({}) }));
         let endpoint = Endpoint {
+            record_decision: Arc::new(|_, _, _| {}),
             clients: vec![HttpClient {
                 name: None,
                 token: McpToken::new("t0ken".into()).unwrap(),

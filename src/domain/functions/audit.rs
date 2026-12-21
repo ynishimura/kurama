@@ -54,6 +54,9 @@ pub fn entries_since(entries: Vec<AuditEntry>, cutoff: Option<Timestamp>) -> Vec
 /// What an entry did: `METHOD /path`, exec's program, the SQL fingerprint,
 /// or `-`.
 pub fn request_text(entry: &AuditEntry) -> String {
+    if let Some(client) = &entry.client {
+        return format!("client={client}");
+    }
     match (
         &entry.method,
         &entry.route,
@@ -86,6 +89,9 @@ pub enum AuditOutcome {
 }
 
 pub fn outcome(entry: &AuditEntry) -> AuditOutcome {
+    if entry.command == "mcp" && entry.decision.as_deref() == Some("deny") {
+        return AuditOutcome::Refused;
+    }
     match (entry.error_code.as_deref(), entry.exit_code) {
         (Some(POLICY_REFUSAL_CODE), _) => AuditOutcome::Refused,
         (_, Some(0)) => AuditOutcome::Succeeded,
@@ -97,6 +103,9 @@ pub fn outcome(entry: &AuditEntry) -> AuditOutcome {
 /// The STATUS column of the monitor: `refused`, the HTTP status, `ok`,
 /// `exit N`, or `exec` for a call handed to its program.
 pub fn outcome_text(entry: &AuditEntry) -> String {
+    if entry.command == "mcp" {
+        return entry.decision.clone().unwrap_or_else(|| "-".into());
+    }
     match (outcome(entry), entry.status, entry.exit_code) {
         (AuditOutcome::Refused, _, _) => "refused".to_owned(),
         (_, Some(status), _) => status.to_string(),
@@ -129,7 +138,11 @@ pub fn render_listing(entries: &[AuditEntry]) -> String {
                 entry.command.clone(),
                 entry.target.clone(),
                 what,
-                optional(entry.status.map(|status| status.to_string())),
+                if entry.command == "mcp" {
+                    outcome_text(entry)
+                } else {
+                    optional(entry.status.map(|status| status.to_string()))
+                },
                 optional(entry.exit_code.map(|code| code.to_string())),
             ]
         })
@@ -181,6 +194,7 @@ mod tests {
             request_id: None,
             decision: None,
             caller_uid: None,
+            client: None,
         }
     }
 
@@ -190,6 +204,21 @@ mod tests {
             error_code: error_code.map(str::to_owned),
             status,
             ..entry(1, Some("GET"))
+        }
+    }
+
+    #[test]
+    fn mcp_decisions_identify_the_client_and_do_not_claim_a_child_result() {
+        let mut record = serde_json::to_value(ended(None, None, None)).unwrap();
+        record["command"] = "mcp".into();
+        record["target"] = "call_api".into();
+        record["client"] = "reader".into();
+        for decision in ["allow", "deny"] {
+            record["decision"] = decision.into();
+            let row: AuditEntry = serde_json::from_value(record.clone()).unwrap();
+            assert_eq!(outcome_text(&row), decision);
+            let text = render_listing(&[row]);
+            assert!(text.contains("reader") && text.contains(decision));
         }
     }
 

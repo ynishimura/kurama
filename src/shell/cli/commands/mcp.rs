@@ -94,7 +94,7 @@ pub async fn run(listen: bool, config: &Config) -> Result<()> {
         }
         let answer = match read_message(&line, &exposed, &access) {
             Incoming::Nothing => continue,
-            Incoming::Answer(answer) => answer,
+            Incoming::Answer(answer) | Incoming::Refused { answer, .. } => answer,
             Incoming::Call { id, tool, run } => result(
                 id,
                 call_tool(&program, &tool, &run, &access, deadline).await,
@@ -155,9 +155,13 @@ async fn run_http(config: &Config, program: PathBuf, deadline: Duration) -> Resu
                 .unwrap_or_else(|_| failure(&ended_late(deadline)))
         })
     });
+    let audit = config.audit.clone();
     serve(
         listener,
         Arc::new(Endpoint {
+            record_decision: Arc::new(move |name, tool, allowed| {
+                crate::shell::audit::record_mcp_decision(&audit, name, tool, allowed);
+            }),
             clients,
             run_tool,
             limits: MCP_HTTP,

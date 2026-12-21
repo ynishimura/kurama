@@ -94,6 +94,7 @@ mod tests {
             request_id: None,
             decision: None,
             caller_uid: None,
+            client: None,
         }
     }
 

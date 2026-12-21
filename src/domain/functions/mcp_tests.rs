@@ -124,7 +124,7 @@ fn a_tool_left_out_is_neither_listed_nor_run() {
         .collect();
     assert_eq!(names, ["list_operations", "call_api"]);
     let line = r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ready","arguments":{}}}"#;
-    let Incoming::Answer(answer) = read_message(line, &exposed, &Access::open()) else {
+    let Incoming::Refused { answer, .. } = read_message(line, &exposed, &Access::open()) else {
         panic!("refused before running");
     };
     assert_eq!(answer["result"]["isError"], true);
@@ -339,9 +339,21 @@ fn the_read_tools_refuse_a_write_and_a_missing_argument() {
 }
 
 #[test]
+fn an_unrecognized_tool_name_never_becomes_an_audit_label() {
+    let msg = json!({"id":1, "method":"tools/call", "params":{"name":"PRIVATE_NAME"}});
+    assert!(matches!(
+        read_value(&msg, &every(), &Access::open()),
+        Incoming::Refused {
+            tool: "unknown",
+            ..
+        }
+    ));
+}
+
+#[test]
 fn a_refused_call_is_answered_as_a_tool_error_not_a_protocol_error() {
     let line = r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"query_db","arguments":{}}}"#;
-    let Incoming::Answer(answer) = read_message(line, &every(), &Access::open()) else {
+    let Incoming::Refused { answer, .. } = read_message(line, &every(), &Access::open()) else {
         panic!("refused before running");
     };
     assert_eq!(answer["id"], 3);
@@ -384,7 +396,7 @@ fn a_call_names_its_tool_and_runs_only_what_the_access_admits() {
                    "request": {"operation": "tables"}}),
         ),
     ] {
-        let Incoming::Answer(answer) = call(name, arguments) else {
+        let Incoming::Refused { answer, .. } = call(name, arguments) else {
             panic!("{name} runs nothing for a section the lists leave out");
         };
         assert_eq!(answer["result"]["isError"], true, "{name}");
@@ -412,7 +424,8 @@ fn a_tool_left_out_answers_as_no_tool_whatever_its_arguments_are() {
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": {"name": "query_db", "arguments": arguments}
         });
-        let Incoming::Answer(answer) = read_value(&message, &exposed, &Access::open()) else {
+        let Incoming::Refused { answer, .. } = read_value(&message, &exposed, &Access::open())
+        else {
             panic!("refused before running");
         };
         assert_eq!(answer["result"]["content"][0]["text"], "no tool query_db");

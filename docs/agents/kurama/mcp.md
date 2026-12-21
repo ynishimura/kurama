@@ -143,7 +143,11 @@ outside the listener's lists and two references resolving to the same token.
 Limits and API method and path rules remain shared. Only the bearer selects
 the client. An admitted HTTP request logs the configured name. Its HTTP
 status alone does not tell you whether a tool was allowed.
-The child command's audit log still records an agent without a client name.
+For named clients, `kurama audit --json` includes `mcp` decisions before
+dispatch unless auditing is off. Match `client` to the configured name and
+`target` to the tool. An `allow` applies only to dispatch. Child commands
+apply their own policy and log separately. Concurrent commands cannot be
+matched reliably by line order.
 Stdio uses the global lists without client authentication.
 
 ### Listener review (#139)
@@ -163,7 +167,7 @@ the reverse proxy.
 
 **Needs follow-up.** A shared bearer identifies one trust group. Use
 independent tokens under `[mcp.clients.NAME]` to separate clients. Single-use
-approvals and client attribution in the durable audit log remain in #58.
+approvals and finer client permissions remain in #58.
 Restrict access
 to the secret store and configuration. Tokens have no automatic expiry.
 Stop the listener to revoke access, rotate the secret and restart. Check

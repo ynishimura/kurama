@@ -71,7 +71,8 @@ base_url = "{server}/api"
         HttpRequest::rpc(reader, CALL_GET),
         HttpRequest::rpc(viewer, r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"list_apis","arguments":{}}}"#),
     ]);
-    let mut v = sandbox.finish(scenario.id, scenario.feature, vec![run], vec![]);
+    let audit = sandbox.run_cli(&["audit", "--json"]);
+    let mut v = sandbox.finish(scenario.id, scenario.feature, vec![run, audit], vec![]);
     v.check(
         "only the authenticated client sees its tools",
         statuses(&responses) == [401, 200, 200, 200, 200, 200, 200]
@@ -98,11 +99,79 @@ base_url = "{server}/api"
             && !responses[6].body.contains("pets"),
         "unexpected tools/call result",
     )
-    .expect_op_calls(2)
-    .expect_api_call_count(1)
-    .expect_stderr_contains("client=reader")
-    .expect_stderr_contains("client=viewer")
-    .expect_stderr_excludes("username-of-kurama-client-");
+    .keyed_run(0, "server", |v| {
+        v.expect_op_calls(2)
+            .expect_api_call_count(1)
+            .expect_stderr_contains("client=reader")
+            .expect_stderr_contains("client=viewer")
+            .expect_stderr_excludes("username-of-kurama-client-")
+    });
+    let audit = &v.observed.runs[1].stdout;
+    let document: serde_json::Value = serde_json::from_str(audit).unwrap();
+    let decisions: Vec<_> = document["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| entry["command"] == "mcp")
+        .map(|entry| {
+            json!([
+                entry["client"],
+                entry["target"],
+                entry["decision"],
+                entry["exit_code"]
+            ])
+        })
+        .collect();
+    let private = audit.contains("username-of-") || audit.contains("findByStatus");
+    v.check(
+        "only authenticated tools/call decisions are recorded, separately from the child",
+        decisions
+            == [
+                json!(["viewer", "call_api", "deny", null]),
+                json!(["reader", "call_api", "deny", null]),
+                json!(["reader", "call_api", "allow", null]),
+                json!(["viewer", "list_apis", "allow", null]),
+            ]
+            && !private,
+        "unexpected decision log",
+    );
+    v.finish();
+}
+
+#[test]
+fn mcp_http_skips_client_decisions_when_audit_is_off() {
+    let config = r#"
+[audit]
+enabled = false
+[mcp]
+listen = "127.0.0.1:0"
+tools = ["call_api"]
+apis = ["pets"]
+[mcp.clients.reader]
+token = "op://Agent/kurama-mcp-token/credential"
+tools = ["call_api"]
+[api.pets]
+base_url = "{server}/api"
+"#;
+    let (mut v, responses) = serve(
+        "mcp_http_skips_client_decisions_when_audit_is_off",
+        config,
+        vec![HttpRequest::rpc(&bearer(), CALL_GET)],
+        Serving {
+            audit: true,
+            ..Serving::default()
+        },
+    );
+    v.check(
+        "omitting the client's APIs permits none, even with auditing off",
+        responses[0].json()["result"]["isError"] == true,
+        "expected a refusal",
+    )
+    .keyed_run(0, "server", |v| v.expect_api_call_count(0))
+    .keyed_run(1, "audit", |v| {
+        v.expect_exit_code(0)
+            .expect_json_at("stdout", "/entries", &JsonExpect::Length(0))
+    });
     v.finish();
 }
 

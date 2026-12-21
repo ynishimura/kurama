@@ -30,6 +30,7 @@ scenarios = [
   "mcp_http_holds_a_client_to_the_listed_sections",
   "mcp_lists_the_tools_and_calls_an_api",
   "mcp_returns_the_error_document_when_a_person_has_to_act",
+  "mcp_http_skips_client_decisions_when_audit_is_off",
   "mcp_http_scopes_discovery_and_calls_to_the_authenticated_client",
   "mcp_http_refuses_duplicate_client_tokens",
   "mcp_http_answers_tools_list_with_the_token",
