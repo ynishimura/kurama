@@ -19,6 +19,8 @@ skips it.
 - `kurama mcp --listen` accepts separate tokens and tool and resource
   lists in `[mcp.clients.NAME]`. Remove the shared `[mcp] token` before
   enabling named clients. Restart after removing a client or rotating a token.
+- Named HTTP clients record a separate `mcp` dispatch decision in the audit
+  log by default. Set `[audit] enabled = false` to disable recording.
 - `kurama diagnose --sample` demonstrates linked and incomplete evidence
   and two policy refusals offline, without credentials or an audit entry.
 - `kurama diagnose ARN --json` and the opt-in local MCP tool

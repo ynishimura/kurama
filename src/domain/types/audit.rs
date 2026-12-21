@@ -10,9 +10,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuditEntry {
     pub time: Timestamp,
-    /// `api`, `exec`, `db` or `data`.
+    /// An audited command or an MCP dispatch decision.
     pub command: String,
-    /// The API, credential source, database or workspace named.
+    /// The named resource, or the known MCP tool (unknown tools use a fixed label).
     pub target: String,
     /// Whether `KURAMA_AGENT` marked the run as an agent's.
     pub agent: bool,
@@ -31,8 +31,7 @@ pub struct AuditEntry {
     /// `db` / `data`: `sha256:<hex>` of the SQL written on the command line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sql_sha256: Option<String>,
-    /// `None` when kurama replaced itself with the `exec` command, whose own
-    /// exit code kurama never sees.
+    /// No exit code for an MCP dispatch decision or a handed-off exec.
     pub exit_code: Option<u8>,
     /// The `error[CODE]` a failed call ended with, such as
     /// `AGENT_POLICY_DENIED`: a name, never the message.
@@ -46,4 +45,7 @@ pub struct AuditEntry {
     pub decision: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_uid: Option<u32>,
+    /// The configured name selected by the HTTP bearer. Never a tool argument.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
 }

@@ -31,6 +31,8 @@ pub enum Incoming {
     Nothing,
     /// The answer is known without running anything.
     Answer(Value),
+    /// A tools/call rejected before dispatch. Only a known tool name can be logged.
+    Refused { tool: &'static str, answer: Value },
     /// Run `tool`, then answer `id` with what `mcp_answer` permits of it.
     Call {
         id: Value,
@@ -103,7 +105,13 @@ pub fn read_value(message: &Value, exposed: &[String], access: &Access) -> Incom
                     tool: name.to_owned(),
                     run,
                 },
-                Err(message) => Incoming::Answer(result(id, failure(&message))),
+                Err(message) => Incoming::Refused {
+                    tool: TOOL_NAMES
+                        .into_iter()
+                        .find(|known| *known == name)
+                        .unwrap_or("unknown"),
+                    answer: result(id, failure(&message)),
+                },
             }
         }
         _ => Incoming::Answer(error(id, -32601, &format!("no method {method}"))),

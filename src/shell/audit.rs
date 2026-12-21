@@ -53,7 +53,17 @@ pub fn begin(call: Call<'_>, config: &Config, agent_run: bool) {
         Ok(file) => file,
         Err(_) => return warn(),
     };
-    let entry = AuditEntry {
+    let entry = new_entry(call, agent_run);
+    *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Pending {
+        entry,
+        started: Instant::now(),
+        file,
+        max_bytes: config.audit.max_bytes,
+    });
+}
+
+fn new_entry(call: Call<'_>, agent_run: bool) -> AuditEntry {
+    AuditEntry {
         time: crate::adapters::clock::now(),
         command: call.command.to_owned(),
         target: call.target.to_owned(),
@@ -69,13 +79,37 @@ pub fn begin(call: Call<'_>, config: &Config, agent_run: bool) {
         request_id: None,
         decision: None,
         caller_uid: None,
+        client: None,
+    }
+}
+
+/// A listener serves concurrent calls, so a decision is a standalone record.
+/// Never put it in the pending slot of a CLI invocation.
+pub fn record_mcp_decision(
+    config: &crate::adapters::config::audit::AuditConfig,
+    client: &str,
+    tool: &str,
+    allowed: bool,
+) {
+    if config.enabled == Some(false) {
+        return;
+    }
+    let Ok(file) = audit_file() else {
+        return warn();
     };
-    *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Pending {
-        entry,
-        started: Instant::now(),
-        file,
-        max_bytes: config.audit.max_bytes,
-    });
+    let mut entry = new_entry(
+        Call {
+            command: "mcp",
+            target: tool,
+            program: None,
+        },
+        true,
+    );
+    entry.client = Some(client.to_owned());
+    entry.decision = Some(if allowed { "allow" } else { "deny" }.to_owned());
+    if append_entry(&file, &entry, config.max_bytes).is_err() {
+        warn();
+    }
 }
 
 /// Record the local identity and decision without the execution name.
