@@ -16,6 +16,9 @@ skips it.
 
 ### Added
 
+- `kurama mcp --listen` accepts separate tokens and tool and resource
+  lists in `[mcp.clients.NAME]`. Remove the shared `[mcp] token` before
+  enabling named clients. Restart after removing a client or rotating a token.
 - `kurama diagnose --sample` demonstrates linked and incomplete evidence
   and two policy refusals offline, without credentials or an audit entry.
 - `kurama diagnose ARN --json` and the opt-in local MCP tool

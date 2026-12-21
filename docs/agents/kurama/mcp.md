@@ -128,19 +128,23 @@ response, a notification or a response `202`. The token is read once at
 start: changing it takes a restart, and an empty value is
 `SECRET_INVALID`. stderr gets `listening on ADDRESS`, then
 one status line labeled `POST /mcp` or `other request`. HTTP requires
-`listen`, `token`, a nonempty `tools` list and, for each offered tool that
+`listen`, either `token` or named clients, a nonempty `tools` list and, for each offered tool that
 names a section, its list (`apis`, `databases`, `workspaces`; an empty list
 offers the tool and reaches nothing); a kind without a list is not listed
 by `ready` either. Missing settings, a non-loopback
 address, a literal token or an unknown tool result in `CONFIG_INVALID`; a port another process holds is
 `MCP_LISTEN_FAILED` (exit 1).
 
-kurama does not tell callers apart: whoever holds the token acts with your
-AWS roles and API credentials, and a tool's input and output stay in the
-logs of the service hosting the client. Expose it to your own agent only,
-name in `apis`, `databases` and `workspaces` only what may reach that
-service, and set `max_rows` and `max_result_bytes` to what one answer may
-carry there.
+For separate client permissions, replace the shared token with
+`[mcp.clients.NAME]` sections. Each needs its own secret reference in `token`
+and a nonempty `tools` list. Give it only the `apis`, `databases` and
+`workspaces` it may use. Omitted lists are empty. The server rejects grants
+outside the listener's lists and two references resolving to the same token.
+Limits and API method and path rules remain shared. Only the bearer selects
+the client. An admitted HTTP request logs the configured name. Its HTTP
+status alone does not tell you whether a tool was allowed.
+The child command's audit log still records an agent without a client name.
+Stdio uses the global lists without client authentication.
 
 ### Listener review (#139)
 
@@ -157,9 +161,10 @@ See `mcp_http_checks_the_listener_boundary_before_running_a_tool`,
 loopback for one flow, checks state and has no MCP tools. Keep it out of
 the reverse proxy.
 
-**Needs follow-up.** A shared bearer identifies one trust group. Use a
-separate listener, configuration, port and independently generated random
-secret per client until #58 provides individual identities. Restrict access
+**Needs follow-up.** A shared bearer identifies one trust group. Use
+independent tokens under `[mcp.clients.NAME]` to separate clients. Single-use
+approvals and client attribution in the durable audit log remain in #58.
+Restrict access
 to the secret store and configuration. Tokens have no automatic expiry.
 Stop the listener to revoke access, rotate the secret and restart. Check
 proxy forwarding and token rotation on upgrades. Remote OAuth is #61.

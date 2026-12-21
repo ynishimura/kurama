@@ -29,6 +29,84 @@ const CALL_GET: &str = r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params"
 const CALL_POST: &str = r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"pets","target":"/pet","body":{"name":"x"}}}}"#;
 
 #[test]
+fn mcp_http_scopes_discovery_and_calls_to_the_authenticated_client() {
+    let scenario = Scenario::new(
+        "mcp_http_scopes_discovery_and_calls_to_the_authenticated_client",
+        "mcp",
+        &[],
+    )
+    .onepassword(OnePassword::Enabled)
+    .with_extra_config(
+        r#"
+[mcp]
+listen = "127.0.0.1:0"
+tools = ["list_apis", "call_api"]
+apis = ["pets", "other"]
+
+[mcp.clients.viewer]
+token = "op://Agent/kurama-client-viewer/username"
+tools = ["list_apis"]
+apis = ["other"]
+
+[mcp.clients.reader]
+token = "op://Agent/kurama-client-reader/username"
+tools = ["call_api"]
+apis = ["pets"]
+
+[api.pets]
+base_url = "{server}/api"
+[api.other]
+base_url = "{server}/api"
+"#,
+    );
+    let mut sandbox = Sandbox::create(&scenario);
+    let viewer = "Bearer username-of-kurama-client-viewer";
+    let reader = "Bearer username-of-kurama-client-reader";
+    let (run, responses) = sandbox.run_cli_serving(&["mcp","--listen"], vec![
+        HttpRequest::rpc("Bearer unknown", CALL_GET),
+        HttpRequest::rpc(viewer, TOOLS_LIST),
+        HttpRequest::rpc(reader, TOOLS_LIST),
+        HttpRequest::rpc(viewer, &CALL_GET.replace("\"api\"", "\"client\":\"reader\",\"api\"")),
+        HttpRequest::rpc(reader, &CALL_GET.replace("pets","other")),
+        HttpRequest::rpc(reader, CALL_GET),
+        HttpRequest::rpc(viewer, r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"list_apis","arguments":{}}}"#),
+    ]);
+    let mut v = sandbox.finish(scenario.id, scenario.feature, vec![run], vec![]);
+    v.check(
+        "only the authenticated client sees its tools",
+        statuses(&responses) == [401, 200, 200, 200, 200, 200, 200]
+            && responses[1].json()["result"]["tools"][0]["name"] == "list_apis"
+            && responses[2].json()["result"]["tools"][0]["name"] == "call_api"
+            && responses[1].json()["result"]["tools"]
+                .as_array()
+                .unwrap()
+                .len()
+                == 1
+            && responses[2].json()["result"]["tools"]
+                .as_array()
+                .unwrap()
+                .len()
+                == 1,
+        "unexpected discovery or authentication result",
+    )
+    .check(
+        "client arguments cannot grant access and omitted sections are denied",
+        responses[3].json()["result"]["isError"] == true
+            && responses[4].json()["result"]["isError"] == true
+            && responses[5].json()["result"]["structuredContent"]["status"] == 200
+            && responses[6].body.contains("other")
+            && !responses[6].body.contains("pets"),
+        "unexpected tools/call result",
+    )
+    .expect_op_calls(2)
+    .expect_api_call_count(1)
+    .expect_stderr_contains("client=reader")
+    .expect_stderr_contains("client=viewer")
+    .expect_stderr_excludes("username-of-kurama-client-");
+    v.finish();
+}
+
+#[test]
 fn mcp_http_answers_tools_list_with_the_token() {
     let (mut v, responses) = serve(
         "mcp_http_answers_tools_list_with_the_token",

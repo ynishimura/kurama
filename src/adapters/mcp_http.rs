@@ -29,15 +29,23 @@ use crate::domain::types::limits::McpHttpLimits;
 
 /// Runs the command of one call of the named tool and answers its MCP tool
 /// result.
-pub type RunTool =
-    Arc<dyn Fn(String, ToolRun) -> Pin<Box<dyn Future<Output = Value> + Send>> + Send + Sync>;
+pub type RunTool = Arc<
+    dyn Fn(String, ToolRun, Arc<Access>) -> Pin<Box<dyn Future<Output = Value> + Send>>
+        + Send
+        + Sync,
+>;
 
-/// What every request is checked against, and how a tool call runs.
-pub struct Endpoint {
+/// Bound at startup. No tool argument or session header selects a scope.
+pub struct HttpClient {
+    pub name: Option<String>,
     pub token: McpToken,
     pub exposed: Vec<String>,
     /// The sections the tools may name.
-    pub access: Access,
+    pub access: Arc<Access>,
+}
+
+pub struct Endpoint {
+    pub clients: Vec<HttpClient>,
     pub run_tool: RunTool,
     /// `limits::MCP_HTTP`; a test passes shorter deadlines.
     pub limits: McpHttpLimits,
@@ -89,18 +97,29 @@ async fn answer(request: Request<Body>, endpoint: &Endpoint) -> Response<Full<By
         ("POST", ENDPOINT) => "POST /mcp",
         _ => "other request",
     };
-    let response = match exchange(request, endpoint).await {
-        Ok(response) => response,
-        Err(refusal) => refused(&refusal),
+    let (response, name) = match admit_client(&request, &endpoint.clients) {
+        Ok(client) => {
+            let response = exchange(request, endpoint, client)
+                .await
+                .unwrap_or_else(|refusal| refused(&refusal));
+            (response, client.name.as_deref())
+        }
+        Err(refusal) => (refused(&refusal), None),
     };
-    crate::console::write_line(&format!("{operation} {}", response.status().as_u16()));
+    let label = name
+        .map(|name| format!(" client={name}"))
+        .unwrap_or_default();
+    crate::console::write_line(&format!(
+        "{operation} {}{label}",
+        response.status().as_u16()
+    ));
     response
 }
 
-async fn exchange(
-    request: Request<Body>,
-    endpoint: &Endpoint,
-) -> std::result::Result<Response<Full<Bytes>>, Refusal> {
+fn admit_client<'a>(
+    request: &Request<Body>,
+    clients: &'a [HttpClient],
+) -> std::result::Result<&'a HttpClient, Refusal> {
     let headers: Vec<(String, String)> = request
         .headers()
         .iter()
@@ -111,20 +130,32 @@ async fn exchange(
             )
         })
         .collect();
-    admit(
-        &RequestHead {
-            method: request.method().as_str(),
-            // This is an origin server. Absolute-form targets may name a
-            // second authority, so they never select the endpoint.
-            path: if request.uri().authority().is_none() {
-                request.uri().path()
-            } else {
-                ""
-            },
-            headers: &headers,
+    let head = RequestHead {
+        method: request.method().as_str(),
+        // This is an origin server. Absolute-form targets may name a
+        // second authority, so they never select the endpoint.
+        path: if request.uri().authority().is_none() {
+            request.uri().path()
+        } else {
+            ""
         },
-        &endpoint.token,
-    )?;
+        headers: &headers,
+    };
+    for client in clients {
+        match admit(&head, &client.token) {
+            Err(Refusal::Unauthorized) => continue,
+            Err(refusal) => return Err(refusal),
+            Ok(()) => return Ok(client),
+        }
+    }
+    Err(Refusal::Unauthorized)
+}
+
+async fn exchange(
+    request: Request<Body>,
+    endpoint: &Endpoint,
+    client: &HttpClient,
+) -> std::result::Result<Response<Full<Bytes>>, Refusal> {
     let version = request
         .headers()
         .get("mcp-protocol-version")
@@ -143,17 +174,15 @@ async fn exchange(
     )?
     .to_bytes();
     Ok(
-        match read_body(
-            &body,
-            version.as_deref(),
-            &endpoint.exposed,
-            &endpoint.access,
-        )? {
+        match read_body(&body, version.as_deref(), &client.exposed, &client.access)? {
             Incoming::Nothing => empty(StatusCode::ACCEPTED),
             Incoming::Answer(answer) => json(StatusCode::OK, &answer),
             Incoming::Call { id, tool, run } => json(
                 StatusCode::OK,
-                &result(id, (endpoint.run_tool)(tool, run).await),
+                &result(
+                    id,
+                    (endpoint.run_tool)(tool, run, Arc::clone(&client.access)).await,
+                ),
             ),
         },
     )
@@ -207,11 +236,14 @@ mod tests {
     /// A server with one-second deadlines, answering every tool call `{}`.
     async fn server() -> SocketAddr {
         let (listener, address) = bind("127.0.0.1:0".parse().unwrap()).await.unwrap();
-        let run_tool: RunTool = Arc::new(|_, _| Box::pin(async { serde_json::json!({}) }));
+        let run_tool: RunTool = Arc::new(|_, _, _| Box::pin(async { serde_json::json!({}) }));
         let endpoint = Endpoint {
-            token: McpToken::new("t0ken".into()).unwrap(),
-            exposed: Vec::new(),
-            access: Access::open(),
+            clients: vec![HttpClient {
+                name: None,
+                token: McpToken::new("t0ken".into()).unwrap(),
+                exposed: Vec::new(),
+                access: Arc::new(Access::open()),
+            }],
             run_tool,
             limits: McpHttpLimits {
                 body_bytes: 1024,

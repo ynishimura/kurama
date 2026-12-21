@@ -20,7 +20,7 @@ use serde_json::Value;
 use tokio::sync::Semaphore;
 
 use crate::adapters::config::Config;
-use crate::adapters::mcp_http::{Endpoint, RunTool, bind, serve};
+use crate::adapters::mcp_http::{Endpoint, HttpClient, RunTool, bind, serve};
 use crate::adapters::own_command::{ended_late, run_own_command};
 use crate::adapters::secret_resolver::ConfiguredSecrets;
 use crate::domain::functions::mcp::{Incoming, ToolRun, read_message, result};
@@ -66,23 +66,24 @@ pub fn command() -> Command {
              With --listen, serve MCP Streamable HTTP (JSON responses, no session) on the\n\
              loopback address [mcp] listen names, for a client in the cloud reaching it\n\
              through a TLS proxy that sets a loopback Host. Every request carries the\n\
-             token [mcp] token refers to in Authorization, with or without `Bearer `.",
+             token in Authorization, with or without `Bearer `. Use [mcp] token or\n\
+             separate tokens and narrower lists under [mcp.clients.NAME].",
         )
         .arg(
             Arg::new("listen")
                 .long("listen")
                 .action(ArgAction::SetTrue)
-                .help("Serve over HTTP with an explicit [mcp] listen, token, tools list and the sections those tools reach"),
+                .help("Serve over HTTP with explicit tools, sections and a shared or per-client token"),
         )
 }
 
 pub async fn run(listen: bool, config: &Config) -> Result<()> {
     let program = std::env::current_exe()?;
-    let exposed = config.mcp.exposed_tools(config.obsidian.is_some());
     let deadline = Duration::from_secs(config.mcp.call_timeout);
     if listen {
-        return run_http(config, program, exposed, deadline).await;
+        return run_http(config, program, deadline).await;
     }
+    let exposed = config.mcp.exposed_tools(config.obsidian.is_some());
     let access = config.mcp.access();
     // One request at a time: the next line is read only once this one is
     // answered, so a blocking read holds up nothing.
@@ -106,12 +107,7 @@ pub async fn run(listen: bool, config: &Config) -> Result<()> {
     Ok(())
 }
 
-async fn run_http(
-    config: &Config,
-    program: PathBuf,
-    exposed: Vec<String>,
-    deadline: Duration,
-) -> Result<()> {
+async fn run_http(config: &Config, program: PathBuf, deadline: Duration) -> Result<()> {
     let listen = config.mcp.listening()?;
     // Bound first: a port another process holds is not worth a 1Password
     // prompt.
@@ -124,25 +120,26 @@ async fn run_http(
     // Read once: a changed token takes a restart.
     let roles: Arc<dyn AwsProfileCredentials> =
         Arc::new(AssumedRoles::of_config(Arc::new(config.clone())));
-    let token = ConfiguredSecrets::new(&config.onepassword, roles)
-        .resolve(listen.token)
-        .await?;
-    // An empty token would admit an empty `Authorization`: refused here,
-    // before anything listens for a client.
-    let token = McpToken::new(token).ok_or_else(|| {
-        SecretError::invalid(format!(
-            "[mcp] token {:?} holds an empty value",
-            listen.token
-        ))
-    })?;
+    let secrets = ConfiguredSecrets::new(&config.onepassword, roles);
+    let mut clients = Vec::<HttpClient>::new();
+    for scope in listen.clients {
+        let token = McpToken::new(secrets.resolve(scope.token).await?)
+            .ok_or_else(|| SecretError::invalid("[mcp] token holds an empty value"))?;
+        if clients.iter().any(|client| client.token == token) {
+            return Err(SecretError::invalid("[mcp] each client needs a distinct token").into());
+        }
+        clients.push(HttpClient {
+            name: scope.name.map(str::to_owned),
+            token,
+            exposed: scope.tools.to_vec(),
+            access: Arc::new(scope.access),
+        });
+    }
     crate::console::write_line(&format!("listening on {address}"));
     let slots = Arc::new(Semaphore::new(config.mcp.max_concurrent_calls));
     let program = Arc::new(program);
-    let access = Arc::new(listen.access);
-    let answered_within = Arc::clone(&access);
-    let run_tool: RunTool = Arc::new(move |tool: String, run: ToolRun| {
+    let run_tool: RunTool = Arc::new(move |tool: String, run: ToolRun, access| {
         let (slots, program) = (Arc::clone(&slots), Arc::clone(&program));
-        let access = Arc::clone(&answered_within);
         Box::pin(async move {
             // The wait for a slot counts toward the call's deadline: a
             // client gives up after its own, whatever the server is doing.
@@ -161,9 +158,7 @@ async fn run_http(
     serve(
         listener,
         Arc::new(Endpoint {
-            token,
-            exposed,
-            access: Access::clone(&access),
+            clients,
             run_tool,
             limits: MCP_HTTP,
         }),

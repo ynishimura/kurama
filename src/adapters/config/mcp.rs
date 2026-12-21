@@ -1,4 +1,4 @@
-//! `[mcp]`: what `kurama mcp` offers and, with `--listen`, where it listens and the token it accepts.
+//! `[mcp]`: what `kurama mcp` offers and, with `--listen`, where it listens and which clients it accepts.
 //!
 //! ```toml
 //! [mcp]
@@ -14,6 +14,7 @@
 //! max_concurrent_calls = 2                          # --listen only
 //! ```
 
+use std::collections::BTreeMap;
 use std::net::SocketAddr;
 
 use serde::{Deserialize, Serialize};
@@ -25,7 +26,23 @@ use crate::domain::types::SecretRef;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct McpClient {
+    token: SecretRef,
+    tools: Vec<String>,
+    #[serde(default)]
+    apis: Vec<String>,
+    #[serde(default)]
+    databases: Vec<String>,
+    #[serde(default)]
+    workspaces: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct McpConfig {
+    /// Named HTTP clients. Each can only narrow the listener's lists.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    clients: BTreeMap<String, McpClient>,
     /// The address `--listen` binds, which has to be a loopback one: the
     /// token travels in plain HTTP up to whatever terminates TLS.
     #[serde(default)]
@@ -67,6 +84,7 @@ pub struct McpConfig {
 impl Default for McpConfig {
     fn default() -> Self {
         Self {
+            clients: BTreeMap::new(),
             listen: None,
             token: None,
             tools: None,
@@ -89,11 +107,16 @@ fn default_max_concurrent_calls() -> usize {
     2
 }
 
-/// A loopback address and token for an explicitly scoped HTTP server, and
-/// the sections its tools may name.
+/// The HTTP scopes are checked before binding or reading any token.
 pub struct McpListen<'a> {
     pub address: SocketAddr,
+    pub clients: Vec<ClientScope<'a>>,
+}
+
+pub struct ClientScope<'a> {
+    pub name: Option<&'a str>,
     pub token: &'a SecretRef,
+    pub tools: &'a [String],
     pub access: Access,
 }
 
@@ -135,6 +158,43 @@ impl McpConfig {
                 "tools names {unknown:?}, which is not one of {}",
                 TOOL_NAMES.join(", ")
             ));
+        }
+        if self.token.is_some() && !self.clients.is_empty() {
+            return Err("choose either token or named clients".into());
+        }
+        for (name, client) in &self.clients {
+            if name.is_empty()
+                || name.len() > 64
+                || !name
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"_-.".contains(&c))
+            {
+                return Err(
+                    "client names take 1 to 64 letters, digits, dots, hyphens or underscores"
+                        .into(),
+                );
+            }
+            if !client.token.is_reference() {
+                return Err(format!(
+                    "clients.{name}.token must name a secret store entry"
+                ));
+            }
+            if client.tools.is_empty() {
+                return Err(format!("clients.{name}.tools must list at least one tool"));
+            }
+            for (key, allowed, requested) in [
+                ("tools", &self.tools, &client.tools),
+                ("apis", &self.apis, &client.apis),
+                ("databases", &self.databases, &client.databases),
+                ("workspaces", &self.workspaces, &client.workspaces),
+            ] {
+                let allowed = allowed.as_deref().unwrap_or_default();
+                if requested.iter().any(|name| !allowed.contains(name)) {
+                    return Err(format!(
+                        "clients.{name}.{key} must be a subset of [mcp] {key}"
+                    ));
+                }
+            }
         }
         if self.max_rows == Some(0) {
             return Err("max_rows must be at least 1".to_owned());
@@ -220,7 +280,9 @@ impl McpConfig {
     pub fn listening(&self) -> Result<McpListen<'_>, CoreError> {
         let missing = |key: &str| CoreError::config(format!("[mcp] {key} is required by --listen"));
         let listen = self.listen.as_deref().ok_or_else(|| missing("listen"))?;
-        let token = self.token.as_ref().ok_or_else(|| missing("token"))?;
+        if self.clients.is_empty() && self.token.is_none() {
+            return Err(missing("token"));
+        }
         let address =
             listen_address(listen).map_err(|error| CoreError::config(format!("[mcp] {error}")))?;
         let tools = self.tools.as_deref().unwrap_or_default();
@@ -252,19 +314,36 @@ impl McpConfig {
         }
         // A kind no offered tool names is listed as empty: `ready` then
         // reports none of it.
-        let named = |list: &Option<Vec<String>>| Named::Only(list.clone().unwrap_or_default());
-        let access = Access {
-            apis: named(&self.apis),
-            databases: named(&self.databases),
-            workspaces: named(&self.workspaces),
+        let access = |apis: &[String], databases: &[String], workspaces: &[String]| Access {
+            apis: Named::Only(apis.to_vec()),
+            databases: Named::Only(databases.to_vec()),
+            workspaces: Named::Only(workspaces.to_vec()),
             max_rows: self.max_rows,
             max_result_bytes: self.max_result_bytes,
         };
-        Ok(McpListen {
-            address,
-            token,
-            access,
-        })
+        let clients = match &self.token {
+            Some(token) => vec![ClientScope {
+                name: None,
+                token,
+                tools,
+                access: access(
+                    self.apis.as_deref().unwrap_or_default(),
+                    self.databases.as_deref().unwrap_or_default(),
+                    self.workspaces.as_deref().unwrap_or_default(),
+                ),
+            }],
+            None => self
+                .clients
+                .iter()
+                .map(|(name, client)| ClientScope {
+                    name: Some(name),
+                    token: &client.token,
+                    tools: &client.tools,
+                    access: access(&client.apis, &client.databases, &client.workspaces),
+                })
+                .collect(),
+        };
+        Ok(McpListen { address, clients })
     }
 }
 
@@ -286,6 +365,29 @@ mod tests {
 
     fn error(content: &str) -> String {
         format!("{:#}", Config::parse(content).unwrap_err())
+    }
+
+    #[test]
+    fn named_clients_can_only_narrow_the_listener() {
+        let base = "[mcp]\nlisten = '127.0.0.1:0'\ntools = ['ready','call_api']\napis = ['pets']\n";
+        let client = "[mcp.clients.reader]\ntoken = 'op://Agent/Reader/key'\ntools = ['ready']\n";
+        let config = Config::parse(&format!("{SECTIONS}{base}{client}")).unwrap();
+        assert!(config.mcp.listening().is_ok());
+        for invalid in [
+            format!("{base}token = 'op://Agent/Main/key'\n{client}"),
+            format!("{base}{client}apis = ['other']"),
+            format!("{base}{client}databases = ['app']"),
+            format!("{base}{client}workspaces = ['lake']"),
+            format!("{base}{}", client.replace("ready", "query_db")),
+            format!(
+                "{base}{}",
+                client.replace("op://Agent/Reader/key", "PRIVATE_TOKEN")
+            ),
+            format!("{base}{}", client.replace("reader", "'bad name'")),
+        ] {
+            let reason = error(&format!("{SECTIONS}{invalid}"));
+            assert!(reason.contains("mcp") && !reason.contains("PRIVATE_TOKEN"));
+        }
     }
 
     #[test]
@@ -405,7 +507,7 @@ mod tests {
              apis = ['pets']\nmax_rows = 10\n{SECTIONS}"
         ))
         .unwrap();
-        let access = config.mcp.listening().unwrap().access;
+        let access = config.mcp.listening().unwrap().clients.remove(0).access;
         assert_eq!(access.apis, Named::Only(vec!["pets".into()]));
         // `ready` names no section, so it needs no list -- and lists none
         // of a kind nobody wrote down.

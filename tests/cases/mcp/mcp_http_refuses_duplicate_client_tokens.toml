@@ -1,0 +1,36 @@
+# Different references resolving to the same bearer must never select
+# a scope by name or configuration order.
+id = "mcp_http_refuses_duplicate_client_tokens"
+feature = "mcp"
+
+[combination]
+command = "mcp"
+transport = "http"
+
+[input]
+args = ["mcp", "--listen"]
+config = """
+[mcp]
+listen = "127.0.0.1:0"
+tools = ["ready"]
+
+[mcp.clients.first]
+token = "op://Agent/First/credential"
+tools = ["ready"]
+
+[mcp.clients.second]
+token = "op://Agent/Second/credential"
+tools = ["ready"]
+"""
+
+[fakes]
+op = "enabled"
+
+[expect]
+error = { code = "SECRET_INVALID", exit = 2 }
+stderr_contains = ["each client needs a distinct token"]
+stderr_excludes = ["fake-client-secret", "listening on", "op://Agent/"]
+op_calls = 2
+api_calls = { count = 0 }
+sts_actions = []
+no_files_written = true
