@@ -621,9 +621,9 @@ claude mcp add kurama -- kurama mcp
 ```
 
 #### リモート MCP クライアント（`kurama mcp --listen`）
-<!-- en: f0e289433489 -->
+<!-- en: 597c5a860464 -->
 
-クラウドで動くエージェントは、Mac 上で `kurama mcp` を起動できません。`kurama mcp --listen` では `[mcp] tools` に 1 個以上のツールを指定する必要があります。未指定または空なら、ループバックアドレスの確保やトークンの取得前に停止します。加えて、提供する各ツールが到達するセクションの一覧も必要です。API のツールには `apis`、`query_db` には `databases`、`query_data` には `workspaces` を書きます。クライアントが使うツールとセクションだけを指定してください。標準入出力では引き続き、一覧を省略すると利用可能な全ツールと全セクションが有効になります。すでに `--listen` を使っている場合は、アップグレード前に `apis = [...]`（と、ツールに必要なほかの一覧）を追加してください。追加しないと `CONFIG_INVALID` で停止します。専用の設定ファイルを用意し、Tailscale Funnel などで TLS を終端してください。固定トークンはシークレットストアに保管し、更新したらサーバーを再起動してください。
+クラウドで動くエージェントは、Mac 上で `kurama mcp` を起動できません。`kurama mcp --listen` では `[mcp] tools` に 1 個以上のツールを指定する必要があります。未指定または空なら、ループバックアドレスの確保やトークンの取得前に停止します。加えて、提供する各ツールが到達するセクションの一覧も必要です。API のツールには `apis`、`query_db` には `databases`、`query_data` には `workspaces` を書きます。クライアントが使うツールとセクションだけを指定してください。標準入出力では引き続き、一覧を省略すると利用可能な全ツールと全セクションが有効になります。すでに `--listen` を使っている場合は、アップグレード前に `apis = [...]`（と、ツールに必要なほかの一覧）を追加してください。追加しないと `CONFIG_INVALID` で停止します。専用の設定ファイルを用意し、TLS を終端するリバースプロキシで転送先の `Host` を `127.0.0.1:8807` などのループバックに設定してください。`Origin` と `Authorization` はそのまま渡します。公開ホスト名や `Origin` を含むリクエストは拒否されます。標準入出力の動作は変わりません。権限を分ける場合はリスナーとトークンを分けてください。固定トークンはシークレットストアに保管し、更新したらサーバーを再起動してください。
 
 ```toml
 # ~/.config/kurama/remote.toml, named by KURAMA_CONFIG_PATH
@@ -643,10 +643,9 @@ allow_paths = ["/v1/items*"]
 
 ```bash
 KURAMA_CONFIG_PATH=~/.config/kurama/remote.toml kurama mcp --listen
-tailscale funnel --bg 8807     # https://<machine>.<tailnet>.ts.net/mcp
 ```
 
-Funnel を使うには、tailnet で HTTPS 証明書を有効にし、ポリシーファイルで `funnel` nodeAttr を付与しておく必要があります。公開ポートは 443（または 8443 / 10000）です。
+更新前にプロキシが Host を書き換えることを確認してください。トークンの更新と権限の範囲は[リスナーの確認事項](docs/agents/kurama/mcp.md#listener-review-139)を参照してください。
 
 | クライアント | 使えるか | トークンの渡し方 |
 | --- | --- | --- |

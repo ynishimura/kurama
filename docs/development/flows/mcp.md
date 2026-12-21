@@ -19,5 +19,5 @@ text and `structuredContent`, and of a failure the error document alone. `kurama
 names, before binding the loopback `[mcp] listen` or reading the
 token. It serves those tools over Streamable HTTP for a cloud client.
 `domain/functions/mcp_http.rs` decides each response (token first, then
-`Origin`, path, method, headers, body) and `adapters/mcp_http.rs` only
+`Host` and `Origin`, path, method, headers, body) and `adapters/mcp_http.rs` only
 listens with hyper and reads the bounded body. Files: `cargo xtask map mcp`.

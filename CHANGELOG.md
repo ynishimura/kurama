@@ -23,6 +23,9 @@ skips it.
 
 ### Changed
 
+- `kurama mcp --listen` requires one loopback Host and one authorization
+  header. Configure the TLS proxy to send the upstream Host before upgrading.
+  Request logs use fixed labels.
 - Updated `aws-smithy-http` to 0.64.3 and `aws-smithy-runtime` to 1.17.1.
   The AWS SDK dependency tree no longer includes `pin-utils`.
 

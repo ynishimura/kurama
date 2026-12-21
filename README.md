@@ -841,7 +841,10 @@ needs. Stdio still offers all available tools and every section when a list
 is omitted. If you already run `--listen`, add `apis = [...]` (and the
 other lists your tools need) before upgrading, or it stops with
 `CONFIG_INVALID`.
-Use a dedicated configuration and a TLS front end such as Tailscale Funnel.
+Use a dedicated configuration and a TLS reverse proxy. Set the upstream
+`Host` to the loopback listener (for example `127.0.0.1:8807`). Preserve
+`Origin` and `Authorization`. A public Host or any Origin is refused.
+Stdio is unchanged. Use a separate listener and token per trust group.
 Keep the token in a secret store and restart the server after rotating it.
 
 ```toml
@@ -862,11 +865,10 @@ allow_paths = ["/v1/items*"]
 
 ```bash
 KURAMA_CONFIG_PATH=~/.config/kurama/remote.toml kurama mcp --listen
-tailscale funnel --bg 8807     # https://<machine>.<tailnet>.ts.net/mcp
 ```
 
-Funnel needs HTTPS certificates enabled for the tailnet and the `funnel`
-nodeAttr in its policy file; it serves on 443 (or 8443 / 10000).
+Before upgrading, check that your proxy rewrites Host. See the
+[listener review](docs/agents/kurama/mcp.md#listener-review-139) for rotation and access limits.
 
 | Client | Works | How the token is passed |
 | --- | --- | --- |

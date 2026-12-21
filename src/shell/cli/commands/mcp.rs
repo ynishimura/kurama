@@ -65,7 +65,7 @@ pub fn command() -> Command {
              paths, database hosts and credential headers stay on this machine.\n\n\
              With --listen, serve MCP Streamable HTTP (JSON responses, no session) on the\n\
              loopback address [mcp] listen names, for a client in the cloud reaching it\n\
-             through Tailscale Funnel or another TLS front. Every request carries the\n\
+             through a TLS proxy that sets a loopback Host. Every request carries the\n\
              token [mcp] token refers to in Authorization, with or without `Bearer `.",
         )
         .arg(

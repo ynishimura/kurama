@@ -1,7 +1,6 @@
 //! `kurama mcp --listen`: the HTTP/1.1 listener (hyper), its deadlines and the bounded body read; what each request is answered with is `domain::functions::mcp_http`.
 //!
-//! One line per request goes to stderr with the method, the path and the
-//! status, never a header or the body: the token travels in a header.
+//! Log the fixed endpoint and status. Other request targets are untrusted.
 
 use std::convert::Infallible;
 use std::future::Future;
@@ -23,7 +22,9 @@ use tokio::net::TcpListener;
 
 use crate::domain::functions::mcp::{Incoming, ToolRun, result};
 use crate::domain::functions::mcp_access::Access;
-use crate::domain::functions::mcp_http::{McpToken, Refusal, RequestHead, admit, read_body};
+use crate::domain::functions::mcp_http::{
+    ENDPOINT, McpToken, Refusal, RequestHead, admit, read_body,
+};
 use crate::domain::types::limits::McpHttpLimits;
 
 /// Runs the command of one call of the named tool and answers its MCP tool
@@ -84,13 +85,15 @@ pub async fn serve(listener: TcpListener, endpoint: Arc<Endpoint>) {
 }
 
 async fn answer(request: Request<Body>, endpoint: &Endpoint) -> Response<Full<Bytes>> {
-    let method = request.method().as_str().to_owned();
-    let path = request.uri().path().to_owned();
+    let operation = match (request.method().as_str(), request.uri().path()) {
+        ("POST", ENDPOINT) => "POST /mcp",
+        _ => "other request",
+    };
     let response = match exchange(request, endpoint).await {
         Ok(response) => response,
         Err(refusal) => refused(&refusal),
     };
-    crate::console::write_line(&format!("{method} {path} {}", response.status().as_u16()));
+    crate::console::write_line(&format!("{operation} {}", response.status().as_u16()));
     response
 }
 
@@ -111,7 +114,13 @@ async fn exchange(
     admit(
         &RequestHead {
             method: request.method().as_str(),
-            path: request.uri().path(),
+            // This is an origin server. Absolute-form targets may name a
+            // second authority, so they never select the endpoint.
+            path: if request.uri().authority().is_none() {
+                request.uri().path()
+            } else {
+                ""
+            },
             headers: &headers,
         },
         &endpoint.token,
@@ -232,7 +241,7 @@ mod tests {
         let address = server().await;
         let (answer, took) = exchange(
             address,
-            b"POST /mcp HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer t0ken\r\n\
+            b"POST /mcp HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer t0ken\r\n\
               Content-Type: application/json\r\nContent-Length: 10\r\n\r\n{\"a\"",
         )
         .await;
@@ -258,7 +267,7 @@ mod tests {
         let address = server().await;
         let (answer, _) = exchange(
             address,
-            b"GET /mcp HTTP/1.1\r\nHost: x\r\nAuthorization: t0ken\r\nConnection: close\r\n\r\n",
+            b"GET /mcp HTTP/1.1\r\nHost: localhost\r\nAuthorization: t0ken\r\nConnection: close\r\n\r\n",
         )
         .await;
         assert!(answer.starts_with("HTTP/1.1 405"), "{answer:?}");
