@@ -97,10 +97,10 @@ prints its own JSON unchanged.
 For a client that runs in the cloud and cannot start a local process
 (ElevenLabs Agents, the xAI, Claude or OpenAI APIs, a claude.ai custom
 connector), `--listen` serves MCP Streamable HTTP on `[mcp] listen`: JSON
-responses only, no session, no SSE stream. TLS is not kurama's: put
-Tailscale Funnel (`tailscale funnel --bg 8807`) or another front before it.
-Funnel needs HTTPS certificates enabled for the tailnet and the `funnel`
-nodeAttr in its policy file; it serves on 443 (or 8443 / 10000).
+responses only, no session, no SSE stream. Use a TLS reverse proxy that
+sets the upstream `Host` to the loopback listener, for example
+`127.0.0.1:8807`. Preserve `Authorization` and `Origin`. Forwarding a
+public Host unchanged will result in 403 after upgrading.
 
 ```toml
 [mcp]
@@ -117,8 +117,8 @@ base_url = "https://api.example.com"
 
 Every request carries the token in `Authorization`, as `Bearer <token>` or
 the token alone. The token is checked first, so a request without it is
-`401` whatever its path or method; then a request with an `Origin` header is
-`403`, a path other than `/mcp` `404`, a method other than POST `405`, a
+`401` whatever its path or method; a request with any `Origin` header or without exactly one
+loopback `Host` receives `403`, a path other than `/mcp` `404`, a method other than POST `405`, a
 `Content-Type` other than `application/json` `415`, an `MCP-Protocol-Version`
 this server does not speak `400` (except on `initialize`, which negotiates
 the version in its body), a body over 1 MiB `413`, and a body not received
@@ -127,7 +127,7 @@ connection that has not sent its headers within 10 seconds is closed. A request 
 response, a notification or a response `202`. The token is read once at
 start: changing it takes a restart, and an empty value is
 `SECRET_INVALID`. stderr gets `listening on ADDRESS`, then
-one line per request with the method, the path and the status. HTTP requires
+one status line labeled `POST /mcp` or `other request`. HTTP requires
 `listen`, `token`, a nonempty `tools` list and, for each offered tool that
 names a section, its list (`apis`, `databases`, `workspaces`; an empty list
 offers the tool and reaches nothing); a kind without a list is not listed
@@ -141,6 +141,33 @@ logs of the service hosting the client. Expose it to your own agent only,
 name in `apis`, `databases` and `workspaces` only what may reach that
 service, and set `max_rows` and `max_result_bytes` to what one answer may
 carry there.
+
+### Listener review (#139)
+
+**Confirmed.** Stdio opens no socket and inherits the local process's
+authority. HTTP requires an explicit loopback listener and one matching
+authorization value. Host accepts IPv4 loopback addresses, `[::1]` and
+`localhost` with an optional port. Browser origins and preflight requests
+receive no CORS grant. Tool and section allowlists apply before execution.
+See `mcp_http_checks_the_listener_boundary_before_running_a_tool`,
+`mcp_http_holds_a_client_to_the_listed_sections` and
+`mcp_tool_results_follow_the_output_policy`.
+
+**Not applicable.** The OAuth login callback binds separately to IPv4
+loopback for one flow, checks state and has no MCP tools. Keep it out of
+the reverse proxy.
+
+**Needs follow-up.** A shared bearer identifies one trust group. Use a
+separate listener, configuration, port and independently generated random
+secret per client until #58 provides individual identities. Restrict access
+to the secret store and configuration. Tokens have no automatic expiry.
+Stop the listener to revoke access, rotate the secret and restart. Check
+proxy forwarding and token rotation on upgrades. Remote OAuth is #61.
+
+Use [short-lived roles with minimum permissions](https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html).
+Review [CloudTrail events](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html)
+for unexpected role use. Configure [AWS cost alerts](https://docs.aws.amazon.com/cost-management/latest/userguide/manage-ad.html)
+and usage alerts at the model provider.
 
 ### Failed Standard executions
 

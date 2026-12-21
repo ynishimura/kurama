@@ -273,9 +273,8 @@ pub fn serve(
         if env.is_empty() {
             v.expect_stderr_lines_start_with(&[
                 "listening on 127.0.0.1:",
-                "POST ",
-                "GET ",
-                "DELETE ",
+                "POST /mcp ",
+                "other request ",
             ]);
         }
         v
@@ -293,9 +292,16 @@ fn send(port: u16, request: &HttpRequest, token: &str) -> HttpResponse {
         .set_read_timeout(Some(Duration::from_secs(60)))
         .unwrap();
     let mut head = format!(
-        "{} {} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n",
+        "{} {} HTTP/1.1\r\nConnection: close\r\n",
         request.method, request.path
     );
+    if !request
+        .headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("host"))
+    {
+        head.push_str(&format!("Host: 127.0.0.1:{port}\r\n"));
+    }
     for (name, value) in &request.headers {
         let value = value.replace("{mcp_token}", token);
         head.push_str(&format!("{name}: {value}\r\n"));

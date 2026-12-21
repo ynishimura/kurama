@@ -2,7 +2,7 @@
 //!
 //! The order of the checks is the point: the token first, whatever the path
 //! or method, so a caller without it learns nothing about what the endpoint
-//! accepts; then `Origin`, the path and method, the headers, and the body.
+//! accepts; then `Host` and `Origin`, the path and method, the headers, and the body.
 //! Only JSON responses and no session: the part of the transport cloud
 //! clients use.
 
@@ -43,6 +43,12 @@ pub struct RequestHead<'a> {
 }
 
 impl RequestHead<'_> {
+    fn single_header(&self, name: &str) -> Option<&str> {
+        let mut matches = self.headers.iter().filter(|(key, _)| key == name);
+        let (_, value) = matches.next()?;
+        matches.next().is_none().then_some(value)
+    }
+
     fn header(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
@@ -56,7 +62,7 @@ impl RequestHead<'_> {
 pub enum Refusal {
     /// `401` with `WWW-Authenticate: Bearer` and no body.
     Unauthorized,
-    /// `403`: a browser sent it.
+    /// `403`: an untrusted destination or a request carrying an Origin.
     Forbidden,
     /// `404`: a path other than [`ENDPOINT`].
     NotFound,
@@ -84,15 +90,32 @@ impl Refusal {
     }
 }
 
+/// Compare the literal destination without resolving a name. A TLS proxy
+/// must forward its upstream loopback address in Host.
+fn loopback_host(value: &str) -> bool {
+    let host = match value.rsplit_once(':') {
+        Some((host, port)) if !value.ends_with(']') => {
+            if !port.bytes().all(|b| b.is_ascii_digit()) || port.parse::<u16>().is_err() {
+                return false;
+            }
+            host
+        }
+        _ => value,
+    };
+    host.eq_ignore_ascii_case("localhost")
+        || host == "[::1]"
+        || matches!(url::Host::parse(host), Ok(url::Host::Ipv4(ip)) if ip.is_loopback() && host == ip.to_string())
+}
+
 /// Whether the request line and headers may go on to the body.
 pub fn admit(head: &RequestHead<'_>, token: &McpToken) -> Result<(), Refusal> {
     if !head
-        .header("authorization")
+        .single_header("authorization")
         .is_some_and(|value| token_matches(value, token))
     {
         return Err(Refusal::Unauthorized);
     }
-    if head.header("origin").is_some() {
+    if !head.single_header("host").is_some_and(loopback_host) || head.header("origin").is_some() {
         return Err(Refusal::Forbidden);
     }
     if head.path != ENDPOINT {
@@ -201,7 +224,8 @@ mod tests {
     }
 
     fn check(method: &str, path: &str, pairs: &[(&str, &str)]) -> Result<(), Refusal> {
-        let headers = headers(pairs);
+        let mut headers = headers(pairs);
+        headers.push(("host".into(), "127.0.0.1:8807".into()));
         admit(
             &RequestHead {
                 method,
@@ -210,6 +234,56 @@ mod tests {
             },
             &token(),
         )
+    }
+
+    #[test]
+    fn only_one_loopback_host_and_one_listener_token_are_accepted() {
+        let check = |pairs: &[(&str, &str)]| {
+            admit(
+                &RequestHead {
+                    method: "POST",
+                    path: ENDPOINT,
+                    headers: &headers(pairs),
+                },
+                &token(),
+            )
+        };
+        for host in [
+            "localhost",
+            "LOCALHOST:8807",
+            "[::1]:8807",
+            "127.0.0.2",
+            "[::1]",
+        ] {
+            assert_eq!(check(&[BEARER, JSON, ("host", host)]), Ok(()), "{host}");
+        }
+        for host in [
+            "local.example",
+            "localhost.example",
+            "127.0.0.1:65536",
+            "user@localhost",
+            "localhost:",
+            "192.0.2.1",
+        ] {
+            assert_eq!(
+                check(&[BEARER, JSON, ("host", host)]),
+                Err(Refusal::Forbidden)
+            );
+        }
+        let local = ("host", "localhost");
+        assert_eq!(check(&[BEARER, JSON]), Err(Refusal::Forbidden));
+        assert_eq!(
+            check(&[BEARER, JSON, local, local]),
+            Err(Refusal::Forbidden)
+        );
+        assert_eq!(
+            check(&[BEARER, JSON, local, BEARER]),
+            Err(Refusal::Unauthorized)
+        );
+        assert_eq!(
+            check(&[("authorization", "other-client"), JSON, local]),
+            Err(Refusal::Unauthorized)
+        );
     }
 
     fn every() -> Vec<String> {

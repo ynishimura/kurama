@@ -271,6 +271,47 @@ fn mcp_http_refuses_a_request_with_an_origin() {
 }
 
 #[test]
+fn mcp_http_checks_the_listener_boundary_before_running_a_tool() {
+    let mut preflight =
+        HttpRequest::rpc(&bearer(), CALL_GET).header("Origin", "https://client.example");
+    preflight.method = "OPTIONS";
+    let mut other = HttpRequest::rpc(&bearer(), CALL_GET);
+    other.path = "/private-marker%2Fvalue";
+    let (mut v, responses) = serve(
+        "mcp_http_checks_the_listener_boundary_before_running_a_tool",
+        SERVER_CONFIG,
+        vec![
+            HttpRequest::rpc(&bearer(), CALL_GET).header("Host", "client.example"),
+            preflight,
+            HttpRequest::rpc("other-client", CALL_GET).header("Host", "localhost"),
+            HttpRequest::rpc(&bearer(), CALL_GET).header("Authorization", "other-client"),
+            other,
+            HttpRequest::rpc(&bearer(), PING).header("Host", "[::1]:8807"),
+        ],
+        Serving::default(),
+    );
+    v.check(
+        "only the authenticated loopback ping succeeds",
+        statuses(&responses) == [403, 403, 401, 401, 404, 200],
+        format!("{:?}", statuses(&responses)),
+    )
+    .check(
+        "no cross-origin permission is advertised",
+        responses
+            .iter()
+            .all(|r| r.header("access-control-allow-origin").is_none()),
+        "unexpected CORS header",
+    )
+    .keyed_run(0, "server", |v| {
+        v.expect_api_call_count(0)
+            .expect_op_calls(1)
+            .expect_stderr_excludes("private-marker")
+            .expect_stderr_excludes("other-client")
+    });
+    v.finish();
+}
+
+#[test]
 fn mcp_http_answers_a_notification_with_202() {
     let (mut v, responses) = serve(
         "mcp_http_answers_a_notification_with_202",

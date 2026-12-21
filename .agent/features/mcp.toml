@@ -36,6 +36,7 @@ scenarios = [
   "mcp_http_refuses_a_missing_or_wrong_token_and_runs_nothing",
   "mcp_http_answers_401_before_revealing_the_path_or_method",
   "mcp_http_refuses_a_request_with_an_origin",
+  "mcp_http_checks_the_listener_boundary_before_running_a_tool",
   "mcp_http_answers_a_notification_with_202",
   "mcp_http_refuses_a_body_that_is_not_one_json_rpc_message",
   "mcp_http_refuses_an_unknown_protocol_version",
