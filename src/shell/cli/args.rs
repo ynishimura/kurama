@@ -44,7 +44,7 @@ pub fn build_command() -> Command {
         .subcommand(build_logout_command())
         .subcommand(build_token_command())
         .subcommand(super::commands::api_command::command())
-        .subcommand(super::commands::data_command::command())
+        .subcommand(super::commands::data_command::command().hide(!cfg!(feature = "analytics")))
         .subcommand(super::commands::db_command::command())
         .subcommand(build_status_command())
         .subcommand(
@@ -385,6 +385,16 @@ fn build_inventory_command() -> Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn data_visibility_tracks_analytics_and_db_is_independent() {
+        let command = build_command();
+        assert_eq!(
+            command.find_subcommand("data").unwrap().is_hide_set(),
+            !cfg!(feature = "analytics")
+        );
+        assert!(!command.find_subcommand("db").unwrap().is_hide_set());
+    }
 
     #[test]
     fn inventory_is_hidden_and_takes_nothing() {

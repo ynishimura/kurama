@@ -52,10 +52,13 @@ mod tests {
     #[test]
     fn guide_names_only_commands_the_binary_has() {
         let command = build_command();
-        // A hidden command is not for an agent either: it is for xtask.
+        // A hidden command is not for an agent either: it is for xtask. The
+        // exception is `data` in a build without analytics: the guide is the
+        // standard build's, and that build answers `kurama data` with a
+        // DATA_INVALID line whose hint names the standard build.
         let known: Vec<&str> = command
             .get_subcommands()
-            .filter(|c| !c.is_hide_set())
+            .filter(|c| !c.is_hide_set() || c.get_name() == "data")
             .map(|c| c.get_name())
             .collect();
         let named = commands_named(AGENT_GUIDE);

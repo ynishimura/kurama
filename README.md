@@ -174,6 +174,11 @@ not bring the dialog back. `docs/development/setup.md` covers the one-time
 certificate setup. `cargo install --locked --path .` also works, but it
 replaces the signature, so the keychain asks again.
 
+For development, `cargo build --locked --no-default-features` skips DuckDB
+and the httpfs download. It keeps AWS, API, database, S3 and terminal
+workflows. To try `kurama data` with a prebuilt library, see
+[development builds](docs/development/setup.md#development-builds).
+
 In Bash, add `eval "$(kurama init bash)"` to `~/.bashrc`. This enables
 `kurama env`, `kurama unset` and offline completion of simple words.
 Use `kurama init bash --completion-only` to print just the completer.

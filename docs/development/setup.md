@@ -196,6 +196,70 @@ defined in `src/shell/cli/error_code.rs`; `rg -n <CODE> src tests` finds the
 classification and the scenario that pins it (`tests/architecture/` fails
 for a code that no scenario expects).
 
+## Development builds
+
+Choose the smallest build that exercises the change. Run commands from the
+repository root. Standard releases and the existing verification gates
+keep the bundled engine.
+
+| Task | Command | DuckDB |
+| --- | --- | --- |
+| AWS, OAuth, API, shell, TUI, database or S3 work | `cargo build --locked --no-default-features` | None |
+| Unit tests without file analysis | `cargo test --locked --no-default-features --lib` | None |
+| Query a fixture | `scripts/dev-analytics.sh run -- data tests/fixtures/data/orders.csv --preview --max-rows 2` | Shared |
+| Test the file engine | `scripts/dev-analytics.sh test --lib data_engine_` | Shared |
+| Standard build or release verification | `cargo build --locked` or `cargo xtask check` | Bundled |
+
+The lightweight executable omits `data` from help and the agent catalog.
+Direct requests return `DATA_INVALID` (exit 2) before reading configuration
+or acquiring credentials. Workspace metadata remains available. MCP omits
+`query_data` even when the configured tools include it. `kurama db` and
+`kurama s3` still work. Use the standard build for the complete scenario
+suite, which includes file analysis.
+
+What each mode costs from an empty `target/`, measured on an Apple M2 Max
+(12 cores) in December 2026 with the dependencies already downloaded:
+
+| Mode | First `cargo build` | `target/` afterwards |
+| --- | --- | --- |
+| Bundled (default) | 154 s | 3.4 GB |
+| `--no-default-features` | 75 s | 1.8 GB |
+| `scripts/dev-analytics.sh build` | 81 s | 2.1 GB, archive included |
+
+After an edit to one file every mode rebuilds in 5 to 8 seconds, so the
+difference is the first build and the disk it leaves. DuckDB's C++ is most
+of the bundled build, and it slows the AWS SDK crates compiling beside it
+(`aws-sdk-ssm` takes 115 s next to it and 56 s without it in a release
+build). The `Development builds on Linux` pull request job prints its build
+times and `target/` sizes, but it builds the prebuilt mode on top of the
+lightweight one in a cached `target/`, so they are increments, not these.
+
+For native development with file analytics, run the script with Bash, curl,
+tar, a SHA-256 utility and a C++ compiler. It verifies the official shared
+library archive, cached under `target/dev-duckdb`, and supplies its headers
+and library to Cargo. The build still verifies and embeds httpfs. Use the
+script's `run` command so the loader can find the matching shared library.
+This build is for development only. Rebuild with default features before
+distributing a binary. A DuckDB upgrade must also update the archive pins
+in the script and the version and httpfs digests in `build.rs`.
+
+For an existing DuckDB installation set `DUCKDB_LIB_DIR` and
+`DUCKDB_INCLUDE_DIR` to the library and header directories and run
+`cargo build --locked --no-default-features --features analytics`. The
+library must match the pinned engine version and include JSON and Parquet.
+The executable does not record where the library is. On macOS and glibc
+Linux libduckdb-sys copies it into the build directory, where `cargo run`
+and `cargo test` find it; a direct run, or any run on musl, needs
+`DYLD_LIBRARY_PATH` (macOS) or `LD_LIBRARY_PATH` (Linux) set to it.
+On musl use dynamic linking as described below.
+
+The `Development builds on Linux` pull request job, which is not a required
+check, builds without DuckDB, runs that executable without configuration or
+credentials, queries a SQLite file, runs clippy with warnings denied and the
+unit tests, then builds against the prebuilt library and runs its file
+engine tests and every `data_` case. The standard build's checks are
+unchanged.
+
 ## Build artifacts and disk space
 
 `libduckdb-sys` compiles DuckDB from source, so one `target/debug` is about

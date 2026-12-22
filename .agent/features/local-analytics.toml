@@ -21,6 +21,7 @@ files = [
   "tests/fixtures/data/",
   "tests/s3/",
   "build.rs",
+  "scripts/dev-analytics.sh",
   "docs/development/data.md",
 ]
 tests = ["data_"]

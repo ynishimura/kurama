@@ -1426,6 +1426,17 @@ impl Sandbox {
         if let Some(script) = &self.env_script {
             env.push(("KURAMA_ENV_SCRIPT".into(), script.clone().into()));
         }
+        // The sandbox clears Cargo's loader path. Restore only the selected
+        // developer library directory, never the caller's full search path.
+        #[cfg(all(feature = "analytics", not(feature = "bundled-duckdb")))]
+        if let Some(directory) = option_env!("DUCKDB_LIB_DIR") {
+            let loader = if cfg!(target_os = "macos") {
+                "DYLD_FALLBACK_LIBRARY_PATH"
+            } else {
+                "LD_LIBRARY_PATH"
+            };
+            env.push((loader.into(), directory.into()));
+        }
         env.extend(self.extra_env());
         env
     }

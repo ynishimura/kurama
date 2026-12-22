@@ -52,10 +52,12 @@ fn write(bytes: &[u8]) {
 /// so a result or an `error[...]` line never lands on top of it. Only a
 /// terminal is rewritten this way: the carriage return says nothing in a file,
 /// which is why the caller checks before it ticks.
+#[cfg_attr(not(feature = "analytics"), allow(dead_code))] // only `data` ticks
 pub struct ProgressLine {
     written: bool,
 }
 
+#[cfg_attr(not(feature = "analytics"), allow(dead_code))] // only `data` ticks
 impl ProgressLine {
     pub fn new() -> Self {
         Self { written: false }

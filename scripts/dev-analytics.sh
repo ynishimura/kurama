@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Native development only. Keep the normal cargo build self-contained.
+set -euo pipefail
+case "${1:-}" in
+    run|test|build|check|clippy) action=$1; shift ;;
+    *) echo 'usage: scripts/dev-analytics.sh {run|test|build|check|clippy} [cargo arguments]' >&2; exit 2 ;;
+esac
+cd "$(dirname "$0")/.."
+version=2.0.1
+host=$(rustc -vV | sed -n 's/^host: //p')
+case "$host" in
+    x86_64-unknown-linux-gnu)
+        platform=linux-amd64
+        digest=e25502612fed533a243b61f23a2a574daad030e7e88906222a5f0ab30d06769e ;;
+    aarch64-unknown-linux-gnu)
+        platform=linux-arm64
+        digest=811e8b4d0226f5e531f583aadc798070ffb33b350e3823be563a2ebeb2c68593 ;;
+    x86_64-unknown-linux-musl)
+        platform=linux-amd64-musl
+        digest=8c6309a332e9839e00eb766ea90e671b1e46b186a94f4aae69d3593ea16709a6 ;;
+    aarch64-unknown-linux-musl)
+        platform=linux-arm64-musl
+        digest=229e78f13ba9ca71c75a537dc950b5908b492b18d0fdc1b894d308b28ea3cc75 ;;
+    x86_64-apple-darwin)
+        platform=osx-amd64
+        digest=e12f174ef01575590ec6e27a5d475308680a9e15292691623d9848c0fc5a9ba8 ;;
+    aarch64-apple-darwin)
+        platform=osx-arm64
+        digest=d71e4800350f1135bc3f80a2e5cbcc01e199ca03759edf5a376db308b514b341 ;;
+    *) echo "No pinned DuckDB library for $host" >&2; exit 1 ;;
+esac
+
+cache="${CARGO_TARGET_DIR:-target}/dev-duckdb/$version"
+mkdir -p "$cache"
+cache=$(cd "$cache" && pwd -P)
+name="duckdb-shared-libs-$platform.tar.gz"
+archive="$cache/$name"
+verify() {
+    if command -v sha256sum >/dev/null; then
+        printf '%s  %s\n' "$digest" "$1" | sha256sum -c - >&2
+    else
+        printf '%s  %s\n' "$digest" "$1" | shasum -a 256 -c - >&2
+    fi
+}
+if [[ ! -f $archive ]]; then
+    part=$(mktemp "$cache/.download.XXXXXXXX")
+    trap 'rm -f -- "$part"' EXIT
+    curl -fsSL --proto '=https' --proto-redir '=https' --max-time 180 \
+        "https://github.com/duckdb/duckdb/releases/download/v$version/$name" -o "$part"
+    verify "$part"
+    mv "$part" "$archive"
+else
+    verify "$archive"
+fi
+export DUCKDB_LIB_DIR="$cache/$platform"
+export DUCKDB_INCLUDE_DIR="$DUCKDB_LIB_DIR"
+unset DUCKDB_STATIC
+mkdir -p "$DUCKDB_LIB_DIR"
+tar -xzf "$archive" -C "$DUCKDB_LIB_DIR"
+case "$host" in
+    # libduckdb-sys stages the library beside the build for macOS and glibc
+    # only, so a musl run finds it through the loader path.
+    *-musl)
+        export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=-crt-static"
+        export LD_LIBRARY_PATH="$DUCKDB_LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
+esac
+exec cargo "$action" --locked --no-default-features --features analytics "$@"
