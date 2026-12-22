@@ -1,5 +1,5 @@
 # The light checks every pull request and every push to main runs: formatting,
-# clippy and the unit tests, on Ubuntu. The main ruleset requires both jobs, so
+# clippy, unit tests and Linux runtime scenarios. Both jobs are required, so
 # a pull request shows them before anyone reads it. A pull request also runs
 # the full `cargo xtask branch-check` (the scenarios and the mutants its
 # changes select), which is not required: the pre-push hook ran
@@ -84,6 +84,9 @@ jobs:
       run: |
         cargo test --locked --features test-fakes --lib
         cargo test --locked -p xtask --bin xtask
+
+    - name: Linux runtime scenarios
+      run: bash .github/scripts/linux-runtime.sh
 
   # The rest of the branch gate. macOS: the zsh scenarios report only there,
   # and the coverage step counts every scenario `impact` selects.

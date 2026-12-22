@@ -13,6 +13,7 @@ files = [
   ".agent/real/",
   ".github/workflows/ci.yml",
   ".github/workflows/pr.yml",
+  ".github/scripts/linux-runtime.sh",
   ".github/workflows/scorecard.yml",
   ".github/workflows/fuzz.yml",
   ".github/workflows/audit.yml",
