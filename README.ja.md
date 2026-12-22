@@ -121,7 +121,11 @@ kurama data 's3://my-bucket/orders/2026-08.parquet' --aws-profile ops --query 'S
 
 kurama は macOS と zsh（macOS の既定のシェル）を対象にしています。MFA セッションキャッシュと OAuth トークンの保存先は、ログインキーチェーンです。
 
-Linux（`x86_64` と `aarch64`、glibc）でもビルドと実行ができます。既定では MFA セッションと OAuth トークンを毎回取得します。信頼できるデスクトップでは `libsecret-tools` と GNU coreutils を導入し、Secret Service の既定のコレクションを解錠して `export KURAMA_SECRET_SERVICE=1` を設定すると保存できます。同じコレクションにアクセスできる他のアプリからも読み取れる場合があります。削除は設定を有効にしたまま `kurama logout` で行います。設定の解除だけでは削除されません。SSH、エージェント、標準入力が端末でない場合には利用しません。保存できなくても平文のキャッシュは作成しません。永続化が必要なコマンドは失敗する場合があります。また 1Password のサービスアカウントトークンは `OP_SERVICE_ACCOUNT_TOKEN` から渡す必要があります。Linux 版は、実際に動かした記録による検証がまだありません。テストは macOS で実行しています。Windows と musl ターゲットには対応していません。ビルドすると、ターゲット名を示すメッセージを出して止まります。
+Linux（`x86_64` と `aarch64`、glibc）でもビルドと実行ができます。既定では MFA セッションと OAuth トークンを毎回取得します。信頼できるデスクトップでは `libsecret-tools` と GNU coreutils を導入し、Secret Service の既定のコレクションを解錠して `export KURAMA_SECRET_SERVICE=1` を設定すると保存できます。同じコレクションにアクセスできる他のアプリからも読み取れる場合があります。削除は設定を有効にしたまま `kurama logout` で行います。設定の解除だけでは削除されません。SSH、エージェント、標準入力が端末でない場合には利用しません。保存できなくても平文のキャッシュは作成しません。永続化が必要なコマンドは失敗する場合があります。また 1Password のサービスアカウントトークンは `OP_SERVICE_ACCOUNT_TOKEN` から渡す必要があります。
+
+[Linux のスモークテスト](.github/workflows/linux-smoke.yml) はリリース処理の成功後または手動実行時に、両アーキテクチャの最新安定版でローカル SQL、エージェント用 JSON、端末なしの起動、zsh の補完登録を検証します。Bash、jq、coreutils、zsh がある Linux では、リポジトリのルートから `bash .github/scripts/linux-smoke.sh /path/to/kurama` で再現できます。
+
+Windows と musl ターゲットには対応していません。ビルドすると、ターゲット名を示すメッセージを出して止まります。
 
 - `~/.aws/config` にある AWS ロールのプロファイルと、その元になる認証情報へのアクセス。または、自身のキーをそのまま認証情報とする IAM ユーザーのプロファイル（`role_arn` なし）
 - MFA が必要なプロファイルと `op://` シークレットのための [1Password CLI](https://developer.1password.com/docs/cli/)（`op`）。アイテムの用意は[設定](#設定)で説明します

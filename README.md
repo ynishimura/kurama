@@ -132,8 +132,12 @@ Other applications with access to that collection may read them.
 SSH, agents and commands without terminal input skip the desktop store.
 If storage is unavailable, no plaintext cache is created. A command that
 requires persistence can still fail. Supply the 1Password service account token via
-`OP_SERVICE_ACCOUNT_TOKEN`. The Linux build has not yet been verified by a
-recorded run; the tests run on macOS. Windows and musl targets are not
+`OP_SERVICE_ACCOUNT_TOKEN`. The [Linux smoke test](.github/workflows/linux-smoke.yml)
+checks the latest stable release on both architectures after the release workflow
+and on manual dispatch. To repeat it on Linux with Bash, jq, coreutils and zsh,
+run `bash .github/scripts/linux-smoke.sh /path/to/kurama` from a checkout.
+It checks offline SQL, agent JSON, headless startup and zsh registration.
+Windows and musl targets are not
 supported: the build stops with a message naming the target.
 
 - AWS role profiles in `~/.aws/config`, with access to their source credentials,
