@@ -4,12 +4,12 @@
 //! The heavy gate (`cargo xtask check`) compiles the workspace, runs every test
 //! and sweeps `target/`. Charging it to every push means N parallel branches
 //! pay for the same answer N times, on one CPU and one disk. What a branch can
-//! answer alone is smaller: the tests of the features it changed, the scenarios
-//! `impact` selects, and mutation testing of the `src/` and `xtask/src/`
-//! files it edited. That
-//! is `branch-check`. `lefthook.yml` runs its first two steps
-//! (`--quick`) for a push from any branch but `main`, and the PR checks run
-//! all of it, where the scenarios and mutants block no push. The full gate
+//! answer alone is smaller: the tests of the features it changed and the
+//! scenarios `impact` selects. That is `branch-check`. `lefthook.yml` runs its
+//! first two steps (`--quick`) for a push from any branch but `main`, and the
+//! PR checks run all of it, where the scenarios block no push. Mutation
+//! testing is `cargo xtask mutate`, run when asked for (the `mutants` label
+//! on a pull request), not part of any gate. The full gate
 //! still runs once, on a push from `main`; `wait_for_gate_lock` is what makes two of those queue instead
 //! of competing. `wait_for_branch_slot` does the same for `branch-check` with
 //! N slots rather than one: four gates at once pushed a 12-core machine to a
@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use crate::{DuckDb, Gate, compute_impact, default_base, git, mutate, root};
+use crate::{DuckDb, Gate, compute_impact, default_base, git, root};
 
 const USAGE: &str = "\
 usage: cargo xtask branch-check [--quick] [--base REF]
@@ -36,12 +36,13 @@ The gate a feature branch runs, in this order, stopping at the first failure:
      analytics,test-fakes -- <filters>, linking the DuckDB library
      scripts/dev-analytics.sh pins
   3. cargo xtask verify affected
-  4. cargo xtask mutate: the lines this branch changed under src/ and xtask/src/
 
 --quick stops after step 2. The pre-push hook (`lefthook.yml`) runs that for a
-push from any branch but `main`; the PR checks run every step.
+push from any branch but `main`; the PR checks run every step. Mutation
+testing is `cargo xtask mutate`, which no gate runs: the `mutants` label on a
+pull request runs it in CI.
 
-The filters and the mutated files come from `cargo xtask impact --base REF`, so
+The filters and the scenarios come from `cargo xtask impact --base REF`, so
 what runs is what this branch changed. `cargo xtask check` -- every test and the
 scenario coverage -- stays on the integration side: `lefthook.yml` runs it for
 a push from `main`.
@@ -115,9 +116,7 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
     }
     gates.push(real_evidence_gate(real));
 
-    // 2. The unit and integration tests of every affected feature. Their
-    //    time and the scenarios' is what bounds a mutant's in step 4.
-    let tests_started = std::time::Instant::now();
+    // 2. The unit and integration tests of every affected feature.
     if impact.test_filters.is_empty() {
         gates.push(Gate::not_run(
             "tests",
@@ -146,37 +145,6 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
             ok: result.is_ok(),
             detail: format!("affected ({scope})"),
         });
-    }
-
-    // 4. Mutation testing of the production files this branch changed. A test
-    //    that fails says more than a mutant that survives, so this runs last
-    //    and only while everything before it is green.
-    if gates.iter().all(|gate| gate.ok) {
-        let paths = mutate_paths(&impact.changed_files, |file| root().join(file).exists());
-        if paths.is_empty() {
-            gates.push(Gate::not_run(
-                "mutate",
-                "this branch changed no file under src/ or xtask/src/",
-            ));
-        } else if !crate::cargo_has("mutants") {
-            gates.push(Gate::not_run(
-                "mutate",
-                "cargo-mutants is not installed (cargo install --locked cargo-mutants)",
-            ));
-        } else {
-            let tests: Vec<String> = impact
-                .test_filters
-                .iter()
-                .chain(&impact.scenarios)
-                .cloned()
-                .collect();
-            let result = mutate::mutate_branch(&base, &tests, tests_started.elapsed());
-            gates.push(Gate {
-                name: "mutate".into(),
-                ok: result.is_ok(),
-                detail: paths.join(" "),
-            });
-        }
     }
 
     finish(&gates)
@@ -274,21 +242,6 @@ fn test_args(filters: &[String]) -> Vec<String> {
     args
 }
 
-/// The changed files cargo-mutants can mutate: the sources of kurama and of
-/// xtask that still exist. A deleted file carries no code, and tests and
-/// manifests are not mutated.
-fn mutate_paths(changed_files: &[String], exists: impl Fn(&str) -> bool) -> Vec<String> {
-    changed_files
-        .iter()
-        .filter(|file| {
-            (file.starts_with("src/") || file.starts_with("xtask/src/"))
-                && file.ends_with(".rs")
-                && exists(file)
-        })
-        .cloned()
-        .collect()
-}
-
 fn render_summary(gates: &[Gate]) -> String {
     let mut out = String::from("==> branch-check summary\n");
     for gate in gates {
@@ -370,7 +323,7 @@ fn common_dir() -> Result<PathBuf, String> {
 
 /// Takes one of the `branch-check` slots, waiting while every one is held.
 /// The same lock files as `check`'s, N of them: the gate's static checks,
-/// tests, scenarios and mutants all run inside the slot.
+/// tests and scenarios all run inside the slot.
 pub fn wait_for_branch_slot() -> Result<GateLock, String> {
     let slots = slot_count(std::env::var(SLOTS_VARIABLE).ok().as_deref())?;
     let paths = slot_paths(&common_dir()?, slots);
@@ -540,7 +493,7 @@ mod tests {
         let quiet = [
             passed.clone(),
             Gate::warning("real-verification", "database: evidence is stale"),
-            Gate::not_run("mutate", "this branch changed no file under src/"),
+            Gate::not_run("scenarios", "a test failed"),
         ];
         assert_eq!(finish(&quiet), Ok(()));
 
@@ -592,28 +545,6 @@ mod tests {
     }
 
     #[test]
-    fn only_changed_production_sources_are_mutated() {
-        let changed = args(&[
-            "src/domain/functions/export.rs",
-            "src/shell/removed.rs",
-            "tests/scenarios/api.rs",
-            "Cargo.lock",
-            "xtask/src/branch_check.rs",
-            "src/notes.md",
-        ]);
-
-        let paths = mutate_paths(&changed, |file| file != "src/shell/removed.rs");
-
-        assert_eq!(
-            paths,
-            [
-                "src/domain/functions/export.rs",
-                "xtask/src/branch_check.rs"
-            ]
-        );
-    }
-
-    #[test]
     fn a_skipped_step_is_not_reported_as_a_pass() {
         let gates = vec![
             Gate {
@@ -621,18 +552,21 @@ mod tests {
                 ok: true,
                 detail: "conflicts::".into(),
             },
-            Gate::not_run("mutate", "this branch changed no file under src/"),
+            Gate::not_run(
+                "scenarios",
+                "no feature owns a changed file, so no scenario is selected",
+            ),
         ];
 
         let summary = render_summary(&gates);
 
         assert!(summary.contains("tests      pass"), "{summary}");
-        assert!(summary.contains("mutate     NOT_RUN"), "{summary}");
+        assert!(summary.contains("scenarios  NOT_RUN"), "{summary}");
         assert!(
-            summary.contains("this branch changed no file under src/"),
+            summary.contains("no feature owns a changed file"),
             "{summary}"
         );
-        assert!(!summary.contains("NOT_RUN: this"), "{summary}");
+        assert!(!summary.contains("NOT_RUN: no"), "{summary}");
     }
 
     /// Two `check` runs must not compile at the same time. The second caller
@@ -788,8 +722,8 @@ mod tests {
 
     /// `dev` is no longer an integration branch: a push from it is a feature
     /// branch's.
-    /// The hook runs the quick gate: the scenarios and the mutants run in
-    /// CI on the pull request.
+    /// The hook runs the quick gate: the scenarios run in CI on the pull
+    /// request.
     #[test]
     fn a_push_from_a_feature_branch_runs_the_quick_branch_gate() {
         for branch in ["feat/53-two-stage-gate", "dev"] {

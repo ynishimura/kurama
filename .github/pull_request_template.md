@@ -11,7 +11,7 @@
 
 ## Verification
 
-<!-- What you ran and what it showed. The `branch gate (scenarios and mutants)`
+<!-- What you ran and what it showed. The `branch gate (scenarios)`
      check writes target/agent/verification-report.md to its job summary and
      uploads it as the `branch-gate-report` artifact: every scenario that ran,
      its result, the STS and 1Password calls it observed and whether any file

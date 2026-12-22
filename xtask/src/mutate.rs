@@ -18,7 +18,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
 
 use crate::impact::mutant_tests;
 use crate::{default_base, git, load_features, root};
@@ -40,10 +39,13 @@ is a change to production code that no test noticed, so it is printed and the
 command exits 1. The run is written to target/agent/mutation-report.md, the
 per-mutant logs to target/agent/mutants.out/.
 
-Each mutant rebuilds the crate, and cargo keeps every generation in target/,
-where the bundled DuckDB makes one test binary hundreds of megabytes. A few
-hundred mutants fill the disk: scope the run with PATH, and `mise run sweep`
-first.
+Each mutant rebuilds the crate, and cargo keeps every generation in target/.
+The test binaries link the prebuilt DuckDB library, tens of megabytes each,
+but a few hundred mutants still fill gigabytes: scope the run with PATH, and
+`mise run sweep` first.
+
+No gate runs this. On a pull request, the `mutants` label runs it in CI
+(.github/workflows/mutants.yml).
 
 cargo-mutants replaces function bodies and negates conditions. It does not
 write these, so a green run does not mean a test would have noticed them, and
@@ -68,35 +70,20 @@ const MINIMUM_TIMEOUT_SECS: u64 = 60;
 /// 19 s measured.
 const BUILD_SECS: u64 = 20;
 
-/// How a run bounds each mutant's tests, and whether it first runs them on
-/// the unmutated tree.
+/// How a run bounds each mutant's tests. cargo-mutants runs the tests
+/// unmutated first and, without `--timeout`, bounds each mutant by a multiple
+/// of that.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Timing {
-    /// `branch-check`: its tests and scenarios just passed on this tree in
-    /// `tests_secs`, so the baseline would repeat them -- and give a flaky
-    /// scenario one more chance to stop the whole step.
-    Measured { tests_secs: u64 },
-    /// A run of its own: cargo-mutants runs the tests unmutated first and,
-    /// without `--timeout`, bounds each mutant by a multiple of that.
-    Baseline { timeout: Option<String> },
+struct Timing {
+    timeout: Option<String>,
 }
 
 impl Timing {
     /// The cargo-mutants arguments that say so.
     fn arguments(&self) -> Vec<String> {
-        match self {
-            Timing::Measured { tests_secs } => vec![
-                "--baseline".to_string(),
-                "skip".to_string(),
-                "--timeout".to_string(),
-                (tests_secs * TIMEOUT_MULTIPLIER)
-                    .max(MINIMUM_TIMEOUT_SECS)
-                    .to_string(),
-            ],
-            Timing::Baseline {
-                timeout: Some(timeout),
-            } => vec!["--timeout".to_string(), timeout.clone()],
-            Timing::Baseline { timeout: None } => vec![
+        match &self.timeout {
+            Some(timeout) => vec!["--timeout".to_string(), timeout.clone()],
+            None => vec![
                 "--timeout-multiplier".to_string(),
                 TIMEOUT_MULTIPLIER.to_string(),
                 "--minimum-test-timeout".to_string(),
@@ -108,20 +95,10 @@ impl Timing {
     /// One line before the run: how many mutants and how long, so a run that
     /// is larger than meant is seen when it starts, not when it is asked about.
     fn estimate(&self, mutants: usize) -> String {
-        match self {
-            Timing::Measured { tests_secs } => {
-                let each = tests_secs + BUILD_SECS;
-                format!(
-                    "==> {mutants} mutant(s), at most about {} min: each rebuilds (about {BUILD_SECS} s) \
-                     and runs at most the {tests_secs} s of tests the gate just ran",
-                    (mutants as u64 * each).div_ceil(60)
-                )
-            }
-            Timing::Baseline { .. } => format!(
-                "==> {mutants} mutant(s): each costs about the unmutated run cargo-mutants \
-                 times first, plus a rebuild (about {BUILD_SECS} s)"
-            ),
-        }
+        format!(
+            "==> {mutants} mutant(s): each costs about the unmutated run cargo-mutants \
+             times first, plus a rebuild (about {BUILD_SECS} s)"
+        )
     }
 }
 
@@ -210,10 +187,10 @@ pub fn mutate(args: &[String]) -> Result<(), String> {
     require_mutants()?;
     let out_dir = out_dir()?;
     let base = plan.base.clone().unwrap_or_else(default_base);
-    let timing = Timing::Baseline {
+    let timing = Timing {
         timeout: plan.timeout.clone(),
     };
-    let diff_runs = branch_runs(&base, &out_dir, &[])?;
+    let diff_runs = branch_runs(&base, &out_dir)?;
     if plan.paths.is_empty() {
         return execute(diff_runs, &timing, &out_dir, &base);
     }
@@ -238,44 +215,21 @@ fn compare_with_diff(paths: usize, diff: usize, base: &str) -> String {
     )
 }
 
-/// What `branch-check` mutates: the lines the branch changed, in kurama and in
-/// xtask. A branch answers for what it wrote. Mutating whole files made a
-/// one-line change to `src/adapters/config/mod.rs` a run of 162 mutants and
-/// about two hours, 9 of which survived in code the branch never touched.
-///
-/// Each kurama mutant runs the tests `impact` selects for the branch -- its
-/// test filters and its scenarios -- rather than the whole suite. The suite is
-/// CPU-bound at about 55 s, 49 of them scenarios, so more threads do not help;
-/// fewer tests do. The selection also holds the scenarios of the features of
-/// the files a file imports, which are often what verifies it; their unit
-/// tests never run the mutated file. An empty selection runs everything.
-pub(crate) fn mutate_branch(
-    base: &str,
-    tests: &[String],
-    tests_took: Duration,
-) -> Result<(), String> {
-    require_mutants()?;
-    let out_dir = out_dir()?;
-    let runs = branch_runs(base, &out_dir, tests)?;
-    let timing = Timing::Measured {
-        tests_secs: tests_took.as_secs().max(1),
-    };
-    execute(runs, &timing, &out_dir, base)
-}
-
 /// The runs over the lines the branch changed: one per group of kurama files
 /// that select the same features -- their owners and the owners of what they
 /// import -- each with the owners' tests and the imported features' scenarios,
-/// then xtask.
-/// A file no feature owns runs `unowned` (empty: every test).
-fn branch_runs(base: &str, out_dir: &Path, unowned: &[String]) -> Result<Vec<Run>, String> {
+/// then xtask. A branch answers for what it wrote: mutating whole files made a
+/// one-line change to `src/adapters/config/mod.rs` a run of 162 mutants and
+/// about two hours, 9 of which survived in code the branch never touched.
+/// A file no feature owns runs every test.
+fn branch_runs(base: &str, out_dir: &Path) -> Result<Vec<Run>, String> {
     let mut runs = Vec::new();
     if let Some(run) = diff_run(Package::Kurama, base, out_dir)? {
         let diff = std::fs::read_to_string(&run.filter[1]).map_err(|e| e.to_string())?;
         let features = load_features()?;
         let imports = imports_by_file();
         let none = BTreeSet::new();
-        runs.extend(grouped_runs(run, &files_of_diff(&diff), unowned, |file| {
+        runs.extend(grouped_runs(run, &files_of_diff(&diff), &[], |file| {
             mutant_tests(&features, file, imports.get(file).unwrap_or(&none))
         }));
     }
@@ -982,26 +936,16 @@ mod tests {
         );
     }
 
-    /// `branch-check` just ran the tests: no baseline, and a timeout of twice
-    /// what they took, never under the floor. A run of its own keeps the
-    /// baseline and lets cargo-mutants scale the timeout from it, unless
-    /// `--timeout` names one.
+    /// cargo-mutants scales the timeout from the unmutated run, never under
+    /// the floor, unless `--timeout` names one.
     #[test]
-    fn the_timeout_follows_the_measured_tests_and_the_baseline_is_skipped_only_after_them() {
+    fn the_timeout_follows_the_baseline_unless_one_is_named() {
         assert_eq!(
-            Timing::Measured { tests_secs: 116 }.arguments(),
-            ["--baseline", "skip", "--timeout", "232"]
-        );
-        assert_eq!(
-            Timing::Measured { tests_secs: 12 }.arguments(),
-            ["--baseline", "skip", "--timeout", "60"]
-        );
-        assert_eq!(
-            Timing::Baseline { timeout: None }.arguments(),
+            Timing { timeout: None }.arguments(),
             ["--timeout-multiplier", "2", "--minimum-test-timeout", "60"]
         );
         assert_eq!(
-            Timing::Baseline {
+            Timing {
                 timeout: Some("90".into())
             }
             .arguments(),
@@ -1038,14 +982,9 @@ mod tests {
     }
 
     #[test]
-    fn the_estimate_names_the_count_and_the_minutes() {
-        assert_eq!(
-            Timing::Measured { tests_secs: 100 }.estimate(28),
-            "==> 28 mutant(s), at most about 56 min: each rebuilds (about 20 s) and runs at most \
-             the 100 s of tests the gate just ran"
-        );
+    fn the_estimate_names_the_count() {
         assert!(
-            Timing::Baseline { timeout: None }
+            Timing { timeout: None }
                 .estimate(333)
                 .starts_with("==> 333 mutant(s): each costs about the unmutated run")
         );

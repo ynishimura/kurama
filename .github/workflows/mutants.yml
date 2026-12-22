@@ -1,0 +1,88 @@
+# Mutation testing of the lines a pull request changed, run when the pull
+# request carries the `mutants` label: adding the label starts it, and a push
+# to a labelled pull request runs it again. No gate runs mutants any more; a
+# run took from 20 minutes to the 4-hour limit, and merges did not wait for it.
+# Locally the same run is `cargo xtask mutate`. No secrets, a read-only token.
+name: Mutants
+
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutants-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: 1
+
+jobs:
+  mutants:
+    name: mutants
+    # Labelling with another label does not start a run; a push does while
+    # the label is on.
+    if: >-
+      (github.event.action == 'labeled' && github.event.label.name == 'mutants')
+      || (github.event.action != 'labeled'
+          && contains(github.event.pull_request.labels.*.name, 'mutants'))
+    # macOS, as the branch gate: a mutant runs the scenarios of its feature,
+    # and the zsh scenarios report only there.
+    runs-on: macos-15
+    timeout-minutes: 240
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        # `mutate` diffs against origin/main.
+        fetch-depth: 0
+
+    - name: Install Rust
+      uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+      with:
+        toolchain: stable
+        components: rustfmt, clippy
+
+    - name: Cache cargo dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index/
+          ~/.cargo/registry/cache/
+          ~/.cargo/registry/src/
+          ~/.cargo/git/db/
+          ~/.cargo/bin/cargo-mutants
+          target/
+        key: mutants-${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+        # The branch gate's build is the same one.
+        restore-keys: |
+          mutants-${{ runner.os }}-cargo-
+          branch-gate-${{ runner.os }}-cargo-
+
+    - name: Install cargo-mutants
+      run: command -v cargo-mutants || cargo install --locked cargo-mutants --version 27.1.0
+
+    - name: Mutants
+      run: cargo xtask mutate --base origin/main
+
+    - name: Mutation report in the job summary
+      if: always()
+      run: |
+        if [ -f target/agent/mutation-report.md ]; then
+          cat target/agent/mutation-report.md >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+    - name: Upload mutation report
+      if: always()
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: mutation-report
+        path: |
+          target/agent/mutation-report.md
+          target/agent/mutants.out/
+          target/agent/xtask/mutants.out/
+        if-no-files-found: ignore

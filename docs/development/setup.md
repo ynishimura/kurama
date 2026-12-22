@@ -67,9 +67,10 @@ The gate has two stages. A `git push` from `main` runs
 `cargo xtask branch-check --quick` instead -- the static checks and the tests
 of the affected features, nothing outside the machine -- so parallel branches
 do not each pay for the full gate. The rest of `branch-check`
-(`cargo xtask verify affected`, then `cargo xtask mutate` on the
-lines it changed under `src/` and `xtask/src/`) runs in the PR checks on
-macOS, where it blocks no push and is not a required check. `main` takes changes only through a pull
+(`cargo xtask verify affected`) runs in the PR checks on macOS, where it
+blocks no push and is not a required check. Mutation testing
+(`cargo xtask mutate`) runs only when asked for: locally, or on a pull
+request with the `mutants` label. `main` takes changes only through a pull
 request (a ruleset refuses a direct push, and a merge commit is the only merge
 method; the branch must be up to date with `main` and pass the PR checks, and
 a second ruleset asks for an approval, from which the repository admin role
@@ -342,11 +343,8 @@ What was chosen, and why:
   28 diff mutants came to about an hour. The changed files are grouped by the
   features that own them and each group runs those features' filters and
   scenarios; a mutant only a distant scenario would catch survives and is
-  read, rather than every mutant paying for it. In `branch-check` there is
-  no baseline -- its tests and scenarios just passed on the same tree, and
-  running them again only gave a flaky scenario a second chance to stop the
-  step, which it took on that branch -- and a mutant times out at twice what those
-  steps took (at least 60 s) instead of a fixed 300 s, which 18 of 93
+  read, rather than every mutant paying for it. A mutant times out at twice
+  the unmutated run (at least 60 s) instead of a fixed 300 s, which 18 of 93
   mutants spent in full on the same branch. Before it starts, `mutate`
   prints the count and an estimate, and with PATH the count of the branch's
   own lines beside it.
@@ -356,11 +354,13 @@ What was chosen, and why:
   `target/`, so each run began with a 258 s cold DuckDB build; kurama is now
   mutated `--in-place` over a clean `src/` (0.8 s). nextest was slower (329 s for the suite), and
   more test threads did not help: the scenarios are CPU-bound.
-- **`mutate` runs in the PR checks, not the hook.** It is 70% of a `src/`
+- **`mutate` runs on request, in no gate.** It was 70% of a `src/`
   branch's gate, each mutant rebuilding kurama and running its feature's
   tests. In the hook it made a push wait tens of minutes and pushed agents to
-  `--no-verify` (#79); in the PR checks it still shows a test passing for the
-  wrong reason before the merge, without holding the push.
+  `--no-verify` (#79). In the PR checks it took from 22 minutes to the 4-hour
+  limit; of 20 runs in December 2026, 6 finished, 3 failed after 88 to 202
+  minutes and 11 were cancelled, and no merge waited for one. The `mutants`
+  label on a pull request runs it there (`mutants.yml`).
 - **The 12 GB cap stays per `target/`.** The sum is what `worktree list`
   shows; one cap for all worktrees would evict another worktree's DuckDB
   build to make room, which costs that worktree five minutes.
