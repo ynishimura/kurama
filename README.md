@@ -137,8 +137,9 @@ checks the latest stable release on both architectures after the release workflo
 and on manual dispatch. To repeat it on Linux with Bash, jq, coreutils and zsh,
 run `bash .github/scripts/linux-smoke.sh /path/to/kurama` from a checkout.
 It checks offline SQL, agent JSON, headless startup and zsh registration.
-Windows and musl targets are not
-supported: the build stops with a message naming the target.
+For experimental Alpine Linux source builds on x86_64 and aarch64, see
+[dynamic musl builds](docs/development/setup.md#alpine-linux). No musl
+binary is published. Windows is unsupported.
 
 - AWS role profiles in `~/.aws/config`, with access to their source credentials,
   or IAM user profiles (no `role_arn`) whose own keys are the credentials

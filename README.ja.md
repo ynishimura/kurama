@@ -125,7 +125,7 @@ Linux（`x86_64` と `aarch64`、glibc）でもビルドと実行ができます
 
 [Linux のスモークテスト](.github/workflows/linux-smoke.yml) はリリース処理の成功後または手動実行時に、両アーキテクチャの最新安定版でローカル SQL、エージェント用 JSON、端末なしの起動、zsh の補完登録を検証します。Bash、jq、coreutils、zsh がある Linux では、リポジトリのルートから `bash .github/scripts/linux-smoke.sh /path/to/kurama` で再現できます。
 
-Windows と musl ターゲットには対応していません。ビルドすると、ターゲット名を示すメッセージを出して止まります。
+Alpine Linux（x86_64、aarch64）向けに [musl の動的リンクによるソースビルド](docs/development/setup.md#alpine-linux) を試験的に用意しています。musl 版バイナリは配布していません。Windows は未対応です。
 
 - `~/.aws/config` にある AWS ロールのプロファイルと、その元になる認証情報へのアクセス。または、自身のキーをそのまま認証情報とする IAM ユーザーのプロファイル（`role_arn` なし）
 - MFA が必要なプロファイルと `op://` シークレットのための [1Password CLI](https://developer.1password.com/docs/cli/)（`op`）。アイテムの用意は[設定](#設定)で説明します
