@@ -187,5 +187,11 @@ debug = "line-tables-only"
 debug = false
 
 # The profile `dist` builds release archives with (dist-workspace.toml).
+# Stripped: the symbol table is a quarter of the binary (113 MB -> 86 MB on
+# aarch64-apple-darwin), and a panic backtrace loses its function names.
+# Only here, because `cargo fuzz build -O` uses `release` and its crash
+# reports need the names. The embedded httpfs still loads from a stripped
+# binary: `cargo test --profile dist --features test-fakes --test cases`.
 [profile.dist]
 inherits = "release"
+strip = true
