@@ -162,6 +162,13 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# The symbol table is a quarter of a release binary (113 MB -> 86 MB on
+# aarch64-apple-darwin) and nothing reads it; a panic backtrace loses its
+# function names. The bundled httpfs extension still loads: the S3 cases
+# pass under `cargo test --release`.
+[profile.release]
+strip = true
+
 # The profile `dist` builds release archives with (dist-workspace.toml).
 [profile.dist]
 inherits = "release"
