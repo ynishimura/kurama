@@ -159,6 +159,13 @@ name = "scenarios"
 path = "tests/scenarios/main.rs"
 required-features = ["analytics"]
 
+# Without the fakes its SSM endpoint override is ignored and the tunnel test
+# sends its made-up credentials to the real SSM.
+[[test]]
+name = "real_db"
+path = "tests/real_db.rs"
+required-features = ["test-fakes"]
+
 # `cargo xtask check` compiles the library with `--cfg dead_code_audit`, which
 # makes its public modules crate-private (see `src/lib.rs`).
 [lints.rust]

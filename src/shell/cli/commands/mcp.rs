@@ -50,9 +50,9 @@ pub fn command() -> Command {
         .long_about(
             "Serve kurama as an MCP server on stdio (JSON-RPC, one message per line).\n\n\
              Tools: ready, list_apis, list_operations, describe_operation, call_api,\n\
-             query_db and (with analytics) query_data, and with [obsidian] obsidian_search,\n\
-             obsidian_read and obsidian_files. The local diagnose_execution tool\n\
-             requires an explicit [mcp] tools entry and stdio. Each call\n\
+             query_data (in a build with analytics) and query_db, both read only, and\n\
+             with [obsidian] obsidian_search, obsidian_read and obsidian_files. The local\n\
+             diagnose_execution tool requires an explicit [mcp] tools entry and stdio. Each call\n\
              runs kurama's own JSON command with KURAMA_AGENT=1, so the [agent] policy\n\
              refuses what it refuses on the command line, the audit log records the call,\n\
              and a failure is the same JSON error document. Nothing prompts: a call that\n\

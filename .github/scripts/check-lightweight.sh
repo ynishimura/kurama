@@ -9,7 +9,8 @@ run() {
     timeout 15s env -i HOME="$work" PATH=/usr/bin:/bin "$binary" "$@" </dev/null
 }
 run agent --json | jq -e '.commands | has("db") and has("s3") and has("api") and (has("data") | not)' >/dev/null
-run db --help >/dev/null
+python3 -I -c 'import sqlite3, sys; sqlite3.connect(sys.argv[1]).execute("CREATE TABLE orders (id INTEGER)")' orders.db
+run db "$work/orders.db" --tables --json | jq -e '.rows == [["main", "orders", "table"]]' >/dev/null
 run init bash >/dev/null
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' |
     timeout 15s env -i HOME="$work" PATH=/usr/bin:/bin "$binary" mcp |

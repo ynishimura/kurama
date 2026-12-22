@@ -246,7 +246,17 @@ For an existing DuckDB installation set `DUCKDB_LIB_DIR` and
 `DUCKDB_INCLUDE_DIR` to the library and header directories and run
 `cargo build --locked --no-default-features --features analytics`. The
 library must match the pinned engine version and include JSON and Parquet.
+The executable does not record where the library is: `cargo run` and
+`cargo test` add the directory to the loader path, and a direct run needs
+`DYLD_LIBRARY_PATH` (macOS) or `LD_LIBRARY_PATH` (Linux) set to it.
 On musl use dynamic linking as described below.
+
+The `Development builds on Linux` pull request job, which is not a required
+check, builds without DuckDB, runs that executable without configuration or
+credentials, queries a SQLite file, runs clippy with warnings denied and the
+unit tests, then builds against the prebuilt library and runs its file
+engine tests and every `data_` case. The standard build's checks are
+unchanged.
 
 ## Build artifacts and disk space
 
