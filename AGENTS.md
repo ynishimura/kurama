@@ -10,9 +10,11 @@ databases, S3 and local data files.
 ## Start here
 
 Work in a worktree of your own, never on a branch of this checkout: other
-sessions share it, and it stays on `main`. `cargo xtask worktree add <ISSUE>
-[SLUG]`, or `add <BRANCH>` for work without an issue (`ci/split-branch-gate`),
-starts one from the fetched `main`; `worktree remove` it after the merge.
+sessions share it, and it stays on `main` (a release branch is the one
+exception, `docs/development/releasing.md`). `cargo xtask worktree add
+<ISSUE> [SLUG]`, or `add <BRANCH>` for work without an issue
+(`ci/split-branch-gate`), starts one from the fetched `main`; `worktree
+remove` it after the merge, which deletes the merged branch too.
 
 1. Before any Grep or Read, run `cargo xtask map <feature>` for the feature
    the task is about (several if it spans them): the entry file, the `docs`

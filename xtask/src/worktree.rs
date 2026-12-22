@@ -236,14 +236,18 @@ fn add(work: &Work, slug: Option<&str>, install: bool) -> Result<(), String> {
 
 /// `main` as `origin` has it, fetched now: the main checkout stays on `main`
 /// while every session works in a worktree, so its own `main` is as old as its
-/// last pull. A clone without `origin`, or offline, starts from that `main`.
+/// last pull. Offline it is the `origin/main` of the last fetch; a clone
+/// without `origin` starts from its own `main`.
 fn fetch_base() -> String {
-    match git(&["fetch", "--quiet", "origin", BASE_BRANCH]) {
-        Ok(_) => format!("origin/{BASE_BRANCH}"),
-        Err(error) => {
-            eprintln!("==> branching from the local {BASE_BRANCH}: {error}");
-            BASE_BRANCH.to_string()
-        }
+    fetch_main();
+    crate::default_base()
+}
+
+/// `git fetch origin main`, said and skipped when it fails: offline, the last
+/// fetch is still the newest `main` there is.
+fn fetch_main() {
+    if let Err(error) = git(&["fetch", "--quiet", "origin", BASE_BRANCH]) {
+        eprintln!("==> origin/{BASE_BRANCH} was not fetched: {error}");
     }
 }
 
@@ -581,17 +585,31 @@ fn remove(work: &Work) -> Result<(), String> {
     git(&["worktree", "remove", "--force", &path.to_string_lossy()])?;
     remove_alias(work);
     println!("removed {} ({} freed)", path.display(), human_size(freed));
-    // Removing a worktree leaves its branch, which is why nothing is lost here.
     if branch != DETACHED {
-        eprintln!("==> the branch is still here: git branch -d {branch}");
+        eprintln!("{}", delete_merged_branch(&branch));
     }
     Ok(())
 }
 
+/// The branch goes with its worktree once `origin/main` holds it: `main`
+/// takes merge commits only, so a merged branch's tip is an ancestor there.
+/// `git branch -d` would compare it with the main checkout's `main`, which
+/// nobody pulls. A branch not merged yet stays, and nothing is lost.
+fn delete_merged_branch(branch: &str) -> String {
+    fetch_main();
+    let main = format!("origin/{BASE_BRANCH}");
+    let merged = git(&["merge-base", "--is-ancestor", branch, &main]).is_ok();
+    if merged && git(&["branch", "-D", branch]).is_ok() {
+        format!("==> deleted the branch {branch}: {main} has it")
+    } else {
+        format!("==> the branch is still here, not in {main}: {branch}")
+    }
+}
+
 /// The commits this worktree's branch holds alone: on no remote, and on no
-/// other branch either. `main` itself is usually ahead of `origin/main`, and a
-/// worktree branched from it inherits those commits; counting them would make
-/// every worktree unremovable while saying nothing about this one's work.
+/// other branch either. A worktree's branch carries the commits of the `main`
+/// it grew from; counting them would make every worktree unremovable while
+/// saying nothing about this one's work.
 ///
 /// The exclusion is relative to `refs/heads/`, and it is `--branches` rather
 /// than `--all` because `--all` adds `HEAD` back whatever is excluded -- which

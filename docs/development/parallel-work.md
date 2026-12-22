@@ -21,9 +21,9 @@ same GitHub account, so the pull request is what says who is on an issue.
    it. Work without an issue (dependencies, docs, CI) names its branch
    instead: `cargo xtask worktree add ci/split-branch-gate`.
 3. Work in that worktree only. Never touch another branch's files from it.
-   The base is `main`.
+   The base is `main` as `origin` has it.
    To run the branch against real services, use the `KURAMA_CONFIG_PATH` and
-   the `kurama-<ISSUE>` that `add` printed, never the daily `kurama` and its
+   the `kurama-<NAME>` that `add` printed, never the daily `kurama` and its
    config: a key one branch adds makes every other binary refuse the file.
 4. Append at the end of the files nobody can split: `error_code.rs`'s
    `classify`, `args.rs`'s clap definition, `dispatch.rs`, `client.rs`'s
@@ -45,8 +45,9 @@ same GitHub account, so the pull request is what says who is on an issue.
    first. A parent issue is labelled `tracker`, and one only a person can
    close is labelled `needs-human`.
 9. `cargo xtask worktree remove <ISSUE|BRANCH>` deletes a worktree and its
-   `target/`; run it after the pull request is merged. It refuses while the
-   worktree holds work no remote and no other branch has.
+   `target/`, and its branch once `origin/main` has merged it; run it after
+   the pull request is merged. It refuses while the worktree holds work no
+   remote and no other branch has.
 10. Where an issue leaves a choice to a person, the agent picks the
     recommended option, implements it, and lists it under "Decisions" in its
     final report; the person approves them together. The agent stops to ask

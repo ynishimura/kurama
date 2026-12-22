@@ -38,30 +38,25 @@ pub(crate) fn impact_command(args: &[String]) -> Result<(), String> {
 
 /// Feature work branches from `main` and merges back there.
 pub(crate) fn default_base() -> String {
-    let branch = git(&["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
-    for candidate in base_candidates(branch.trim()) {
-        if git(&["rev-parse", "--verify", "--quiet", candidate]).is_ok() {
-            return candidate.to_string();
-        }
-    }
-    "HEAD".to_string()
+    pick_base(|candidate| git(&["rev-parse", "--verify", "--quiet", candidate]).is_ok())
 }
 
-/// The refs to measure a branch against, best first.
+/// The ref to measure a branch against: `main` as `origin` has it, else the
+/// local `main` of a clone without `origin`, else nothing to diff.
 ///
-/// The integration branch answers for everything it has not pushed yet, so it
-/// measures against the remote. A feature branch answers for what *it* added
-/// to the branch it grew from, so it measures against the local one: `main` is
-/// regularly ahead of `origin/main`, and a worktree branched from it inherits
-/// those commits. Measuring a feature branch against the remote makes it
-/// verify `main`'s backlog as its own work -- 50 minutes of mutants on 23 files
-/// a branch never touched, and a surviving mutant in someone else's code
-/// failing a branch that cannot fix it.
-fn base_candidates(branch: &str) -> &'static [&'static str] {
-    match branch {
-        "main" => &["origin/main", "main"],
-        _ => &["main", "origin/main"],
-    }
+/// `main` takes no direct push (a ruleset refuses it), so the local `main` is
+/// never ahead of `origin/main`; it is only as fresh as the main checkout's
+/// last pull, and every session works in a worktree. A branch measured
+/// against a stale `main` verifies every pull request merged since as its own
+/// work. (When `main` still took pushes, the local one was the base for the
+/// opposite reason: measured against the remote, a branch verified `main`'s
+/// unpushed backlog -- 50 minutes of mutants on 23 files it never touched.)
+fn pick_base(exists: impl Fn(&str) -> bool) -> String {
+    ["origin/main", "main"]
+        .into_iter()
+        .find(|candidate| exists(candidate))
+        .unwrap_or("HEAD")
+        .to_string()
 }
 
 pub(crate) fn compute_impact(base: &str) -> Result<Impact, String> {
@@ -493,23 +488,15 @@ mod tests {
     use super::*;
     use crate::rust_files;
 
-    /// A feature branch measures against the branch it grew from, not against
-    /// the remote: `main` is regularly ahead of `origin/main`, and measuring
-    /// there made a branch with no `src/` change run mutants on 23 files it
-    /// never touched.
+    /// `main` takes no direct push, so `origin/main` is never behind the local
+    /// `main`, which is only as fresh as the main checkout's last pull: a
+    /// branch measured against it verified every merge since as its own work.
     #[test]
-    fn a_feature_branch_measures_against_local_main() {
-        assert_eq!(
-            super::base_candidates("feat/95-gate-base")[0],
-            "main",
-            "a feature branch must not inherit main's unpushed work"
-        );
-        // The integration branch answers for what it has not pushed yet.
-        assert_eq!(super::base_candidates("main")[0], "origin/main");
-        // Every list ends somewhere that exists in a fresh clone.
-        for branch in ["feat/1", "main"] {
-            assert!(super::base_candidates(branch).contains(&"main"), "{branch}");
-        }
+    fn a_branch_measures_against_main_as_origin_has_it() {
+        assert_eq!(pick_base(|_| true), "origin/main");
+        // A clone without `origin`.
+        assert_eq!(pick_base(|candidate| candidate == "main"), "main");
+        assert_eq!(pick_base(|_| false), "HEAD");
     }
 
     #[test]

@@ -30,7 +30,8 @@ Before starting, when another branch is already running:
    (`rustfmt`, `clippy and unit tests`) pass on a branch up to date with
    `main` (`gh pr update-branch` when `main` moved). The maintainer is exempt
    from the approval ruleset; a pull request from anyone else still needs an
-   approval. After the merge, `cargo xtask worktree remove <ISSUE|BRANCH>`. `main` takes merge
+   approval. After the merge, `cargo xtask worktree remove <ISSUE|BRANCH>`, which
+   deletes the merged branch too. `main` takes merge
    commits only: a squash or a rebase would leave the branch's own commits
    out of `main`, and `worktree remove` could no longer tell it was merged.
 
