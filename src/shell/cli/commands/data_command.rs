@@ -1,4 +1,7 @@
 //! CLI data arguments and JSON requests, converted to the same typed operation.
+// Without analytics nothing runs a request; the parser stays so that
+// `kurama data` is refused with a DATA_INVALID line.
+#![cfg_attr(not(feature = "analytics"), allow(dead_code))]
 use crate::domain::functions::completion_candidates::ProfileScope;
 use crate::domain::types::dataset::{DataArgs, DataError, DataRequest, InvalidInput};
 use crate::shell::cli::client::{self, RequestReadFailure};

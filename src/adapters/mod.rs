@@ -39,6 +39,7 @@ pub mod completion_protocol;
 pub mod config;
 pub mod data_inputs;
 pub mod database;
+#[cfg(feature = "analytics")]
 pub mod duckdb;
 pub mod editor;
 pub mod env_script;

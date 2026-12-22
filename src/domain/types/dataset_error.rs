@@ -65,6 +65,15 @@ pub enum DataError {
 
 #[derive(Debug, thiserror::Error)]
 pub enum InvalidInput {
+    #[cfg(not(feature = "analytics"))]
+    #[error("this build of kurama excludes DuckDB analytics")]
+    AnalyticsDisabled,
+    #[cfg(all(feature = "analytics", not(feature = "bundled-duckdb")))]
+    #[error(
+        "the linked DuckDB library is {0}, and this build embeds httpfs for v{expected}",
+        expected = env!("KURAMA_HTTPFS_VERSION")
+    )]
+    DuckDbVersion(String),
     #[error(
         "source must be CSV, JSONL/NDJSON (optionally gzip) or Parquet; use a supported extension or configure the source format in a workspace"
     )]
@@ -198,6 +207,14 @@ impl DataError {
 impl InvalidInput {
     pub fn hint(&self) -> Option<&'static str> {
         match self {
+            #[cfg(not(feature = "analytics"))]
+            Self::AnalyticsDisabled => {
+                Some("use a standard kurama release or rebuild with cargo build --locked")
+            }
+            #[cfg(all(feature = "analytics", not(feature = "bundled-duckdb")))]
+            Self::DuckDbVersion(_) => {
+                Some("run with scripts/dev-analytics.sh or rebuild with cargo build --locked")
+            }
             Self::CredentialSourceConflict => {
                 Some("pass only one of --aws-profile and --s3-source")
             }

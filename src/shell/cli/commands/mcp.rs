@@ -45,20 +45,20 @@ pub struct McpListenFailed {
 pub fn command() -> Command {
     Command::new("mcp")
         .about(
-            "Serve api, data and db as MCP tools on stdio or over HTTP, every call as an agent's",
+            "Serve MCP tools on stdio or over HTTP, every call as an agent's",
         )
         .long_about(
             "Serve kurama as an MCP server on stdio (JSON-RPC, one message per line).\n\n\
              Tools: ready, list_apis, list_operations, describe_operation, call_api,\n\
-             query_data and query_db (read only), and with [obsidian] obsidian_search,\n\
-             obsidian_read and obsidian_files. The local diagnose_execution tool\n\
-             requires an explicit [mcp] tools entry and stdio. Each call\n\
-             runs kurama's own JSON command with KURAMA_AGENT=1, so the [agent] policy\n\
-             refuses what it refuses on the command line, the audit log records the call,\n\
-             and a failure is the same JSON error document. Nothing prompts: a call that\n\
-             needs a person returns that document with its next_actions. stdout carries\n\
-             the protocol only. The configuration is read at start: an invalid one stops\n\
-             kurama mcp with CONFIG_INVALID.\n\n\
+             query_data (in a build with analytics) and query_db, both read only, and\n\
+             with [obsidian] obsidian_search, obsidian_read and obsidian_files. The local\n\
+             diagnose_execution tool requires an explicit [mcp] tools entry and stdio.\n\
+             Each call runs kurama's own JSON command with KURAMA_AGENT=1, so the [agent]\n\
+             policy refuses what it refuses on the command line, the audit log records\n\
+             the call, and a failure is the same JSON error document. Nothing prompts: a\n\
+             call that needs a person returns that document with its next_actions. stdout\n\
+             carries the protocol only. The configuration is read at start: an invalid\n\
+             one stops kurama mcp with CONFIG_INVALID.\n\n\
              [mcp] apis, databases and workspaces name the [api.*], [db.*] and [data.*]\n\
              sections the tools list and reach; max_rows and max_result_bytes cap an\n\
              answer. A tool's answer holds the fields that tool is permitted: local\n\

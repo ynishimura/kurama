@@ -58,7 +58,20 @@ fn every_listed_tool_has_a_command_line() {
         .iter()
         .map(|tool| tool["name"].as_str().unwrap())
         .collect();
+    #[cfg(feature = "analytics")]
     assert_eq!(names, TOOL_NAMES);
+    #[cfg(not(feature = "analytics"))]
+    {
+        assert_eq!(names.len(), TOOL_NAMES.len() - 1);
+        assert!(!names.contains(&"query_data"));
+        let call = json!({"id": 1, "method": "tools/call", "params": {
+            "name": "query_data", "arguments": {"request": {"operation": "tables"}}
+        }});
+        assert!(matches!(
+            read_value(&call, &every(), &Access::open()),
+            Incoming::Refused { .. }
+        ));
+    }
     let arguments = json!({
         "api": "a", "operation": "o", "target": "/t", "database": "d",
         "request": {"operation": "query", "args": {"sql": "SELECT 1"}},

@@ -16,7 +16,7 @@ pub fn capabilities() -> Value {
         "defaults": DataLimits::default(), "preview_default_rows":100,
         "side_effects":{"tables":"read input metadata", "describe":"read input metadata", "preview":"read inputs", "summary":"scan inputs", "query":"scan inputs", "explain":"read input metadata", "export":"scan inputs and create a local file", "dry_run":"none"},
         "examples":[{"operation":"query","args":{"from":"orders.csv", "sql":"SELECT count(*) AS count FROM data", "max_rows":100}}],
-        "capabilities":{"local":true,"s3":true,"tui":false,"s3_explorer":false},
+        "capabilities":{"local":cfg!(feature = "analytics"),"s3":cfg!(feature = "analytics"),"tui":false,"s3_explorer":false},
         "input_formats":["csv","jsonl","ndjson","parquet"], "gzip_input_formats":["csv","jsonl","ndjson"],
         "input_syntax":{"positional":"a path/glob, s3 URI or S3 HTTPS URL is shorthand for --from; otherwise a workspace name", "ad_hoc_default_operation":"preview", "optional_table":"describe/preview/summary select the source when exactly one exists", "s3_https":"convert standard AWS S3 object URLs to s3:// and discard query credentials; use an explicit AWS profile or S3 source; versionId, partNumber and glob characters in URL keys are unsupported", "signed_url_input":"use --request - to keep the URL out of argv; never store signed URLs in workspace configuration"},
         "output_options":{"jq":"--jq FILTER implies --json and projects the envelope to exactly one JSON value; incomplete queries and byte limits exit nonzero; row-limited previews succeed"},

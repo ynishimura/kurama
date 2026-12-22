@@ -2,21 +2,30 @@
 //! exception boundary. The case tests are not generated here: a build script
 //! that listed them would rerun, and rebuild the whole package, whenever a
 //! case changed. `tests/cases.rs` finds them when it runs instead.
+#[cfg(feature = "analytics")]
 use sha2::{Digest, Sha256};
+#[cfg(feature = "analytics")]
 use std::{
     env, fs,
     path::{Path, PathBuf},
     process::Command,
 };
 
+#[cfg(feature = "analytics")]
 const HTTPFS_VERSION: &str = "2.0.1";
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    #[cfg(feature = "analytics")]
+    build_analytics();
+}
+
+#[cfg(feature = "analytics")]
+fn build_analytics() {
     println!("cargo:rerun-if-changed=src/adapters/duckdb/type_bridge.cpp");
     println!("cargo:rerun-if-env-changed=KURAMA_HTTPFS_ARCHIVE");
     println!("cargo:rustc-env=KURAMA_HTTPFS_VERSION={HTTPFS_VERSION}");
-    let include = PathBuf::from(env::var_os("DEP_DUCKDB_INCLUDE").expect("bundled DuckDB headers"));
+    let include = PathBuf::from(env::var_os("DEP_DUCKDB_INCLUDE").expect("DuckDB headers required: set DUCKDB_LIB_DIR and DUCKDB_INCLUDE_DIR or use the default bundled build"));
     cc::Build::new()
         .cpp(true)
         .std("c++11")
@@ -119,6 +128,7 @@ fn main() {
     );
 }
 
+#[cfg(feature = "analytics")]
 fn matches_hash(path: &Path, expected: &str) -> bool {
     fs::read(path).is_ok_and(|bytes| {
         Sha256::digest(bytes)

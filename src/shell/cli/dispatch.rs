@@ -44,6 +44,12 @@ pub async fn execute_command(command: CliCommand, config: Config) -> Result<()> 
             println!("{}", super::commands::agent_catalog::catalog());
             Ok(())
         }
+        #[cfg(not(feature = "analytics"))]
+        CliCommand::Data(_) => {
+            use crate::domain::types::dataset::{DataError, InvalidInput};
+            Err(DataError::Invalid(InvalidInput::AnalyticsDisabled).into())
+        }
+        #[cfg(feature = "analytics")]
         CliCommand::Data(command) => super::commands::data::run(*command, config).await,
         CliCommand::Db(command) => super::commands::db::run(*command, config).await,
         CliCommand::ClientStatus {

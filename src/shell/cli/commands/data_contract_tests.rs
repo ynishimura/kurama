@@ -5,6 +5,9 @@ use crate::domain::types::dataset::{DataArgs, DataKind, DataMeta};
 #[test]
 fn data_capabilities_advertise_only_accepted_request_operations() {
     let doc = capabilities();
+    for source in ["local", "s3"] {
+        assert_eq!(doc["capabilities"][source], cfg!(feature = "analytics"));
+    }
     for operation in doc["request_operations"].as_array().unwrap() {
         let args = if operation == "query" {
             json!({"sql":"SELECT 1"})

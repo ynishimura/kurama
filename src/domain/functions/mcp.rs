@@ -92,7 +92,7 @@ pub fn read_value(message: &Value, exposed: &[String], access: &Access) -> Incom
             let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
             // A tool left out answers as one that does not exist, whatever
             // its arguments were.
-            let run = if exposed.iter().any(|tool| tool == name) {
+            let run = if exposes(exposed, name) {
                 access
                     .check(name, &arguments)
                     .and_then(|()| tool_run(name, &arguments, access))
@@ -143,13 +143,21 @@ fn error(id: Value, code: i32, message: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
 }
 
+fn exposes(exposed: &[String], name: &str) -> bool {
+    (cfg!(feature = "analytics") || name != "query_data") && exposed.iter().any(|tool| tool == name)
+}
+
 /// The tools `tools/list` answers with: those `exposed` names.
 pub fn tools(exposed: &[String]) -> Value {
     let Value::Array(all) = every_tool() else {
         unreachable!("the tools are an array")
     };
     all.into_iter()
-        .filter(|tool| exposed.iter().any(|name| tool["name"] == name.as_str()))
+        .filter(|tool| {
+            tool["name"]
+                .as_str()
+                .is_some_and(|name| exposes(exposed, name))
+        })
         .collect()
 }
 
