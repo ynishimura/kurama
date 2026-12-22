@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use crate::{Gate, TEST_FEATURES, compute_impact, default_base, git, mutate, root};
+use crate::{DuckDb, Gate, compute_impact, default_base, git, mutate, root};
 
 const USAGE: &str = "\
 usage: cargo xtask branch-check [--quick] [--base REF]
@@ -32,7 +32,9 @@ The gate a feature branch runs, in this order, stopping at the first failure:
      evidence of every changed feature with a probe is read too, and stale
      evidence only warns: it is taken against real services, which a push
      may not reach
-  2. cargo test --locked --workspace --features test-fakes -- <filters>
+  2. cargo test --locked --workspace --no-default-features --features
+     analytics,test-fakes -- <filters>, linking the DuckDB library
+     scripts/dev-analytics.sh pins
   3. cargo xtask verify affected
   4. cargo xtask mutate: the lines this branch changed under src/ and xtask/src/
 
@@ -261,7 +263,12 @@ fn test_args(filters: &[String]) -> Vec<String> {
         .iter()
         .map(|arg| arg.to_string())
         .collect();
-    args.extend(TEST_FEATURES.iter().map(|arg| arg.to_string()));
+    args.extend(
+        DuckDb::Prebuilt
+            .test_features()
+            .iter()
+            .map(|arg| arg.to_string()),
+    );
     args.push("--".to_string());
     args.extend(filters.iter().cloned());
     args
@@ -300,7 +307,8 @@ fn render_summary(gates: &[Gate]) -> String {
 }
 
 fn run_cargo(args: &[String]) -> Result<bool, String> {
-    crate::cargo()
+    DuckDb::Prebuilt
+        .cargo()?
         .args(args)
         .current_dir(root())
         .status()
@@ -573,8 +581,9 @@ mod tests {
                 "test",
                 "--locked",
                 "--workspace",
+                "--no-default-features",
                 "--features",
-                "test-fakes",
+                "analytics,test-fakes",
                 "--",
                 "conflicts::",
                 "impact_",

@@ -8,59 +8,52 @@
 
 use std::sync::OnceLock;
 
-use crate::{Gate, cargo, cargo_plugin, plugin_installed, root};
+use crate::{DuckDb, Gate, cargo_plugin, plugin_installed, root};
 
 /// `cargo fmt`, reading only.
 pub const FORMAT: [&str; 4] = ["fmt", "--all", "--", "--check"];
 
 /// `cargo clippy` over every target with the test fakes, warnings as errors:
 /// the build the tests after it compile.
-pub const CLIPPY: [&str; 9] = [
-    "clippy",
-    "--locked",
-    "--workspace",
-    "--all-targets",
-    "--features",
-    "test-fakes",
-    "--",
-    "-D",
-    "warnings",
-];
+fn clippy_args(duckdb: DuckDb) -> Vec<&'static str> {
+    [
+        &["clippy", "--locked", "--workspace", "--all-targets"][..],
+        duckdb.test_features(),
+        &["--", "-D", "warnings"],
+    ]
+    .concat()
+}
 
 /// The library alone with `--cfg dead_code_audit`, which `src/lib.rs` reads to
 /// compile the modules it publishes for the tests as crate-private: public,
 /// every `pub` item in them counts as used and rustc names none. Only the
 /// kurama crate is rebuilt, since the flags after `--` reach no dependency.
-pub const DEAD_CODE: [&str; 12] = [
-    "rustc",
-    "--locked",
-    "--lib",
-    "--profile",
-    "check",
-    "--features",
-    "test-fakes",
-    "--",
-    "--cfg",
-    "dead_code_audit",
-    "-D",
-    "warnings",
-];
+fn dead_code_args(duckdb: DuckDb) -> Vec<&'static str> {
+    [
+        &["rustc", "--locked", "--lib", "--profile", "check"][..],
+        duckdb.test_features(),
+        &["--", "--cfg", "dead_code_audit", "-D", "warnings"],
+    ]
+    .concat()
+}
 
 /// What the prelude found, for the commands that write a gate summary.
 static RESULTS: OnceLock<Vec<Gate>> = OnceLock::new();
 
 /// Format, clippy, dead code, then unused dependencies, stopping at the first
-/// failure: nothing after a static failure is worth its minutes.
-pub fn run() -> Result<(), String> {
+/// failure: nothing after a static failure is worth its minutes. Clippy and
+/// dead code build with the DuckDB of the command's tests.
+pub fn run(duckdb: DuckDb) -> Result<(), String> {
     let mut gates = Vec::new();
     for (name, args) in [
-        ("format", &FORMAT[..]),
-        ("clippy", &CLIPPY[..]),
-        ("dead-code", &DEAD_CODE[..]),
+        ("format", FORMAT.to_vec()),
+        ("clippy", clippy_args(duckdb)),
+        ("dead-code", dead_code_args(duckdb)),
     ] {
         eprintln!("==> {name}: cargo {}", args.join(" "));
-        let ok = cargo()
-            .args(args)
+        let ok = duckdb
+            .cargo()?
+            .args(&args)
             .current_dir(root())
             .status()
             .map_err(|error| format!("cargo: {error}"))?
@@ -124,11 +117,17 @@ mod tests {
 
     /// The same clippy `check` has always run: every target, the fakes on,
     /// warnings as errors. A narrower one would pass what `check` refuses.
+    /// The other commands lint the build their tests compile: the prebuilt
+    /// library's.
     #[test]
     fn clippy_covers_every_target_with_the_fakes_and_denies_warnings() {
         assert_eq!(
-            CLIPPY.join(" "),
+            clippy_args(DuckDb::Bundled).join(" "),
             "clippy --locked --workspace --all-targets --features test-fakes -- -D warnings"
+        );
+        assert_eq!(
+            clippy_args(DuckDb::Prebuilt).join(" "),
+            "clippy --locked --workspace --all-targets --no-default-features --features analytics,test-fakes -- -D warnings"
         );
         assert_eq!(FORMAT.join(" "), "fmt --all -- --check");
     }
@@ -139,8 +138,12 @@ mod tests {
     #[test]
     fn dead_code_compiles_the_library_with_its_modules_private() {
         assert_eq!(
-            DEAD_CODE.join(" "),
+            dead_code_args(DuckDb::Bundled).join(" "),
             "rustc --locked --lib --profile check --features test-fakes -- --cfg dead_code_audit -D warnings"
+        );
+        assert_eq!(
+            dead_code_args(DuckDb::Prebuilt).join(" "),
+            "rustc --locked --lib --profile check --no-default-features --features analytics,test-fakes -- --cfg dead_code_audit -D warnings"
         );
     }
 

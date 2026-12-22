@@ -12,9 +12,9 @@ Before starting, when another branch is already running:
    public symbols; the feature's scenarios show existing behavior.
 3. Write the failing test first: a unit test in the same file, and a scenario
    in `tests/scenarios/` whenever user-visible behavior changes.
-4. Implement. `cargo check --all-targets --features test-fakes` lists every
-   caller to update.
-5. `cargo test --locked --features test-fakes -- <filters>`, then
+4. Implement. `scripts/dev-analytics.sh check --all-targets --features
+   test-fakes` lists every caller to update.
+5. `scripts/dev-analytics.sh test --features test-fakes -- <filters>`, then
    `cargo xtask verify affected`. On a feature branch `cargo xtask branch-check`
    is the gate: the pre-push hook runs its quick part (`--quick`: static checks
    and tests), the PR checks the rest; `cargo xtask check` runs on `main`

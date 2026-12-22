@@ -30,9 +30,9 @@ use every day, never needed to contribute).
 ```bash
 cargo xtask doctor                        # toolchain, metadata, fake environment
 cargo xtask map [feature]                 # files, test filter, scenarios per feature
-cargo build --locked
-cargo test --locked --features test-fakes
-cargo test --locked --features test-fakes -- <filters>   # the `tests` value from `map`
+scripts/dev-analytics.sh run -- <args>   # kurama, built as the gates build it
+scripts/dev-analytics.sh test --features test-fakes
+scripts/dev-analytics.sh test --features test-fakes -- <filters>   # the `tests` value from `map`
 cargo xtask verify all                    # runtime scenarios (fake STS, fake op)
 cargo xtask tui-check                     # TUI: snapshots, UI contract, PTY scenarios, screens
 cargo xtask check                         # fmt --check, clippy -D warnings, machete, then all tests
@@ -42,7 +42,9 @@ cargo llvm-cov --locked --all-features    # coverage
 ```
 
 `cargo xtask check` is the integration gate: the pre-push hook runs it for a push
-from `main`, and manual CI on a chosen platform.
+from `main`, and manual CI on a chosen platform. It builds what ships, DuckDB
+compiled from source; the other commands link the pinned library (see
+[Development builds](#development-builds)).
 `cargo xtask` is a small workspace crate in `xtask/`; it is never installed.
 
 ### Local checks before push
@@ -78,9 +80,10 @@ compiling at the same time. A failure stops the push.
 Every xtask command that builds or runs the tree (`check`, `branch-check`,
 `verify`, `tui-check`, `mutate`) runs the same static checks
 first -- `cargo fmt --all -- --check`,
-`cargo clippy --locked --workspace
---all-targets --features test-fakes -- -D warnings`, `cargo machete` when it is
-installed -- and stops at the first failure: they take seconds to a couple of
+`cargo clippy --locked --workspace --all-targets -- -D warnings` with the test
+fakes and the DuckDB of the tests that follow (the prebuilt library, or the
+bundled engine in `check`), `cargo machete` when it is installed -- and stops
+at the first failure: they take seconds to a couple of
 minutes, and a lint found after half an hour of tests is half an hour lost.
 Commit your changes and push from the branch's own worktree: the hook checks the
 current working tree, including any uncommitted changes. Results are written to
@@ -199,8 +202,13 @@ for a code that no scenario expects).
 ## Development builds
 
 Choose the smallest build that exercises the change. Run commands from the
-repository root. Standard releases and the existing verification gates
-keep the bundled engine.
+repository root. Standard releases and `cargo xtask check` keep the bundled
+engine. The other `cargo xtask` commands that build (the pre-push
+`branch-check --quick`, `verify`, `tui-check`, `map`, `doctor` and `mutate`)
+link the prebuilt library, and so do the test commands AGENTS.md gives: a
+`target/` then holds one build of each test binary, and a new worktree
+compiles no DuckDB. `verify --layer` and the `verify-real` probes build what
+ships, since their runs are evidence about it.
 
 | Task | Command | DuckDB |
 | --- | --- | --- |
@@ -208,14 +216,15 @@ keep the bundled engine.
 | Unit tests without file analysis | `cargo test --locked --no-default-features --lib` | None |
 | Query a fixture | `scripts/dev-analytics.sh run -- data tests/fixtures/data/orders.csv --preview --max-rows 2` | Shared |
 | Test the file engine | `scripts/dev-analytics.sh test --lib data_engine_` | Shared |
+| Tests and scenarios, as the gates build them | `scripts/dev-analytics.sh test --features test-fakes -- <filters>` | Shared |
 | Standard build or release verification | `cargo build --locked` or `cargo xtask check` | Bundled |
 
 The lightweight executable omits `data` from help and the agent catalog.
 Direct requests return `DATA_INVALID` (exit 2) before reading configuration
 or acquiring credentials. Workspace metadata remains available. MCP omits
 `query_data` even when the configured tools include it. `kurama db` and
-`kurama s3` still work. Use the standard build for the complete scenario
-suite, which includes file analysis.
+`kurama s3` still work. The prebuilt build runs the complete scenario
+suite, file analysis included.
 
 What each mode costs from an empty `target/`, measured on an Apple M2 Max
 (12 cores) in December 2026 with the dependencies already downloaded:
@@ -225,6 +234,15 @@ What each mode costs from an empty `target/`, measured on an Apple M2 Max
 | Bundled (default) | 154 s | 3.4 GB |
 | `--no-default-features` | 75 s | 1.8 GB |
 | `scripts/dev-analytics.sh build` | 81 s | 2.1 GB, archive included |
+
+What a gate builds, from an empty `target/` on the same machine: clippy over
+every target, then every test binary (`cargo test --workspace --no-run`), with
+the test fakes.
+
+| DuckDB | Clippy | Test binaries | `target/` afterwards | `cases`, `scenarios`, kurama's unit tests |
+| --- | --- | --- | --- | --- |
+| Bundled (`cargo xtask check`) | 147 s | 75 s | 6.8 GB | 184, 184 and 275 MB |
+| Prebuilt (the other gates) | 72 s, and 3 s to download the library | 71 s | 4.1 GB | 26, 27 and 117 MB |
 
 After an edit to one file every mode rebuilds in 5 to 8 seconds, so the
 difference is the first build and the disk it leaves. DuckDB's C++ is most
@@ -237,9 +255,9 @@ lightweight one in a cached `target/`, so they are increments, not these.
 For native development with file analytics, run the script with Bash, curl,
 tar, a SHA-256 utility and a C++ compiler. It verifies the official shared
 library archive, cached under `target/dev-duckdb`, and supplies its headers
-and library to Cargo. The build still verifies and embeds httpfs. Use the
-script's `run` command so the loader can find the matching shared library.
-This build is for development only. Rebuild with default features before
+and library to Cargo. The build still verifies and embeds httpfs, and its
+binaries point at the library under `target/dev-duckdb`, so they run only
+on this machine. This build is for development only. Rebuild with default features before
 distributing a binary. A DuckDB upgrade must also update the archive pins
 in the script and the version and httpfs digests in `build.rs`.
 
@@ -247,10 +265,10 @@ For an existing DuckDB installation set `DUCKDB_LIB_DIR` and
 `DUCKDB_INCLUDE_DIR` to the library and header directories and run
 `cargo build --locked --no-default-features --features analytics`. The
 library must match the pinned engine version and include JSON and Parquet.
-The executable does not record where the library is. On macOS and glibc
-Linux libduckdb-sys copies it into the build directory, where `cargo run`
-and `cargo test` find it; a direct run, or any run on musl, needs
-`DYLD_LIBRARY_PATH` (macOS) or `LD_LIBRARY_PATH` (Linux) set to it.
+The build records `DUCKDB_LIB_DIR` in every binary it links (an rpath), so a
+binary finds the library however it is started, through `/bin/zsh` too, which
+drops `DYLD_*` variables on macOS. Moving or deleting that directory stops
+those binaries from starting.
 On musl use dynamic linking as described below.
 
 The `Development builds on Linux` pull request job, which is not a required
@@ -262,9 +280,11 @@ unchanged.
 
 ## Build artifacts and disk space
 
-`libduckdb-sys` compiles DuckDB from source, so one `target/debug` is about
-7 GB: 5.5 GB of dependencies, a 1.3 GB DuckDB build, a 95 MB rlib and test
-binaries of 100 MB and up. Cargo never deletes the previous generation, every
+`libduckdb-sys` compiles DuckDB from source in the bundled build, so the
+`target/debug` of `cargo xtask check` is about 7 GB: 5.5 GB of dependencies, a
+1.3 GB DuckDB build, a 371 MB rlib and test binaries of 150 MB and up. The
+other gates link the prebuilt library, which leaves an integration test
+binary about 30 MB. Cargo never deletes the previous generation, every
 feature set gets its own, and every worktree carries a separate `target/`: an
 untended clone reaches tens of gigabytes.
 

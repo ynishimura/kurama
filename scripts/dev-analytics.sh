@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Native development only. Keep the normal cargo build self-contained.
+# `env` prints the variables it would set for cargo, one NAME=value a line:
+# cargo xtask sets them on the builds it starts.
 set -euo pipefail
 case "${1:-}" in
-    run|test|build|check|clippy) action=$1; shift ;;
-    *) echo 'usage: scripts/dev-analytics.sh {run|test|build|check|clippy} [cargo arguments]' >&2; exit 2 ;;
+    run|test|build|check|clippy|env) action=$1; shift ;;
+    *) echo 'usage: scripts/dev-analytics.sh {run|test|build|check|clippy|env} [cargo arguments]' >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/.."
 version=2.0.1
@@ -54,14 +56,27 @@ else
 fi
 export DUCKDB_LIB_DIR="$cache/$platform"
 export DUCKDB_INCLUDE_DIR="$DUCKDB_LIB_DIR"
+exported=(DUCKDB_LIB_DIR DUCKDB_INCLUDE_DIR)
 unset DUCKDB_STATIC
-mkdir -p "$DUCKDB_LIB_DIR"
-tar -xzf "$archive" -C "$DUCKDB_LIB_DIR"
+# Unpacked once, whole, then renamed into place: the binaries built against
+# the library load it from there, so a later run must not rewrite it.
+if [[ ! -d $DUCKDB_LIB_DIR ]]; then
+    unpacked=$(mktemp -d "$cache/.unpack.XXXXXXXX")
+    trap 'rm -rf -- "$unpacked"' EXIT
+    tar -xzf "$archive" -C "$unpacked"
+    mv "$unpacked" "$DUCKDB_LIB_DIR"
+    # When another run renamed its copy first, mv put this one inside it.
+    rm -rf -- "${DUCKDB_LIB_DIR:?}/${unpacked##*/}"
+fi
 case "$host" in
-    # libduckdb-sys stages the library beside the build for macOS and glibc
-    # only, so a musl run finds it through the loader path.
     *-musl)
         export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=-crt-static"
-        export LD_LIBRARY_PATH="$DUCKDB_LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
+        exported+=(RUSTFLAGS) ;;
 esac
+if [[ $action == env ]]; then
+    for name in "${exported[@]}"; do
+        printf '%s=%s\n' "$name" "${!name}"
+    done
+    exit 0
+fi
 exec cargo "$action" --locked --no-default-features --features analytics "$@"

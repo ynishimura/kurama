@@ -144,7 +144,8 @@ struct Plan {
 /// A package cargo-mutants runs on, with what that run needs.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Package {
-    /// `src/`: its tests compile only with `--features test-fakes`.
+    /// `src/`: its tests compile only with `--features test-fakes`, built
+    /// with the prebuilt DuckDB library as the other gates build them.
     Kurama,
     /// `xtask/src/`: no features, and its own tests.
     Xtask,
@@ -171,7 +172,7 @@ impl Package {
 
     fn arguments(self) -> Vec<String> {
         let arguments: &[&str] = match self {
-            Package::Kurama => &crate::TEST_FEATURES,
+            Package::Kurama => crate::DuckDb::Prebuilt.test_features(),
             // A copy without `.git` fails every xtask test that asks git
             // where the clone is, before a single mutant runs.
             Package::Xtask => &["--package", "xtask", "--copy-vcs", "true"],
@@ -455,7 +456,8 @@ fn execute(runs: Vec<Run>, timing: &Timing, out_dir: &Path, base: &str) -> Resul
         command.extend(test_arguments(&run.tests));
         eprintln!("==> mutate {}: cargo {}", run.scope, command.join(" "));
         outcomes.extend(run_outcomes(&output, || {
-            let status = crate::cargo()
+            let status = crate::DuckDb::Prebuilt
+                .cargo()?
                 .args(&command)
                 .current_dir(root())
                 .status()
@@ -886,7 +888,14 @@ mod tests {
             Package::Xtask.arguments(),
             ["--package", "xtask", "--copy-vcs", "true"]
         );
-        assert_eq!(Package::Kurama.arguments(), ["--features", "test-fakes"]);
+        assert_eq!(
+            Package::Kurama.arguments(),
+            [
+                "--no-default-features",
+                "--features",
+                "analytics,test-fakes"
+            ]
+        );
         assert_eq!(Package::Xtask.sources(), "xtask/src/*.rs");
         assert_eq!(Package::Kurama.sources(), "src/*.rs");
     }

@@ -72,6 +72,9 @@ jobs:
       # The version mise.toml pins for the local gate.
       run: cargo install --locked cargo-machete --version 0.9.2
 
+    # Doctor lists the tests from a build with the prebuilt DuckDB library,
+    # as every gate but `check` builds; `check` below builds them again with
+    # DuckDB compiled in. This job runs by hand, so it pays for both.
     - name: Doctor
       run: cargo xtask doctor
 

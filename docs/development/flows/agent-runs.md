@@ -29,7 +29,7 @@ data. Only the typed projection reaches the command. By default each
 decision is audited with a caller UID and request ID. No raw ARN is logged.
 
 To reproduce a trace without AWS, run
-`cargo test --locked --features test-fakes --test scenarios -- agent_policy_traces`.
+`scripts/dev-analytics.sh test --features test-fakes --test scenarios -- agent_policy_traces`.
 The scenario checks the two signed reads after role assumption, then matches
 each result to its own allowed audit entry using the generated request ID.
 It covers both a linked state and an incomplete history.

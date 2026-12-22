@@ -5,7 +5,10 @@
 use crate::features::load_features;
 use crate::gate::Gate;
 use crate::verify::{clear_scenario_reports, coverage_gate, mapped_scenarios, write_report};
-use crate::{TEST_FEATURES, branch_check, cargo, root, static_checks, sweep};
+use crate::{DuckDb, branch_check, root, static_checks, sweep};
+
+/// What ships: DuckDB compiled from source into every binary.
+pub(crate) const DUCKDB: DuckDb = DuckDb::Bundled;
 
 pub(crate) fn check() -> Result<(), String> {
     branch_check::refuse_a_foreign_target_dir()?;
@@ -18,12 +21,13 @@ pub(crate) fn check() -> Result<(), String> {
     gates.extend(static_checks::results());
     let args = [
         &["test", "--locked", "--workspace"][..],
-        &TEST_FEATURES,
+        DUCKDB.test_features(),
         &["--no-fail-fast"],
     ]
     .concat();
     eprintln!("==> tests: cargo {}", args.join(" "));
-    let output = cargo()
+    let output = DUCKDB
+        .cargo()?
         .args(&args)
         .current_dir(root())
         .output()

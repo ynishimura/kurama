@@ -12,7 +12,11 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-kurama = { path = ".." }
+# No target reads files, so none needs DuckDB. Without kurama's default
+# features a fuzz build compiles no C++, and a `--workspace` build with
+# `--no-default-features` (the gates' prebuilt library) is not turned back
+# into the bundled one by this member.
+kurama = { path = "..", default-features = false }
 
 [[bin]]
 name = "openapi_spec"

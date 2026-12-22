@@ -67,6 +67,12 @@ fn scratch(name: &str, fixture: &Fixture) -> Scratch {
         ),
     );
     executable(&repo.join("tests/fakes/op"), "#!/bin/sh\nexit 0\n");
+    // Where the pinned DuckDB library would be: the fake cargo lists the
+    // tests only when it is told.
+    executable(
+        &repo.join("scripts/dev-analytics.sh"),
+        "#!/bin/sh\necho DUCKDB_LIB_DIR=/prebuilt\n",
+    );
     if fixture.fake_open {
         executable(&repo.join("tests/fakes/open"), "#!/bin/sh\nexit 0\n");
     }
@@ -81,7 +87,7 @@ fn scratch(name: &str, fixture: &Fixture) -> Scratch {
     executable(
         &bin.join("cargo"),
         &format!(
-            "#!/bin/sh\ncase \"$*\" in\n  'fmt --version') exit {fmt} ;;\n  'clippy --version') exit 0 ;;\n  *--workspace*) printf '{workspace}' ;;\n  *) exit 3 ;;\nesac\n",
+            "#!/bin/sh\ncase \"$*\" in\n  'fmt --version') exit {fmt} ;;\n  'clippy --version') exit 0 ;;\n  *--workspace*) [ \"$DUCKDB_LIB_DIR\" = /prebuilt ] || exit 4; printf '{workspace}' ;;\n  *) exit 3 ;;\nesac\n",
             fmt = if fixture.fmt_installed { 0 } else { 1 },
             workspace = fixture.workspace_tests,
         ),

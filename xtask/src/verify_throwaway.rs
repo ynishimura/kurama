@@ -28,7 +28,7 @@ use crate::throwaway_stacks::{
     output_variables, script_variables, stack_name,
 };
 use crate::verify_layer::{layer_report_dir, not_run, run_cases};
-use crate::{Gate, TEST_FEATURES, cargo, root, target_dir, write_report_in};
+use crate::{DuckDb, Gate, cargo, root, target_dir, write_report_in};
 
 pub(crate) const USAGE: &str =
     "usage: cargo xtask verify --layer throwaway [all|FEATURE] [--profile NAME] [--yes]";
@@ -449,7 +449,7 @@ fn kurama_binary(root: &Path) -> Result<PathBuf, String> {
     eprintln!("==> building kurama with test-fakes (the session cache is a file in this build)");
     let status = cargo()
         .args(["build", "--locked"])
-        .args(TEST_FEATURES)
+        .args(DuckDb::Bundled.test_features())
         .current_dir(root)
         .status()
         .map_err(|e| format!("cargo: {e}"))?;

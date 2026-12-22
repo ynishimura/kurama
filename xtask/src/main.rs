@@ -41,7 +41,8 @@ mod verify_throwaway;
 mod worktree;
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
+use std::sync::OnceLock;
 
 pub(crate) use features::{Feature, FeatureMap, load_features};
 pub(crate) use gate::Gate;
@@ -91,7 +92,8 @@ cargo xtask <command>
                         [--base REF] [--timeout SECONDS]
   db-up                 start the PostgreSQL 17/18 and MySQL 8.4 the real-database
                         tests read, with TLS on and the fixture loaded (needs Docker),
-                        then: KURAMA_TEST_DB=1 cargo test --features test-fakes --test real_db
+                        then: KURAMA_TEST_DB=1 scripts/dev-analytics.sh test
+                        --features test-fakes --test real_db
   db-down               remove those databases again
   doctor                toolchain, test filters, fakes and optional tools; the README
                         translation as a warning
@@ -166,8 +168,18 @@ const COMMANDS: [(&str, Prelude); 18] = [
 /// The prelude of the command `args` names.
 fn prelude(args: &[String]) -> Result<(), String> {
     match prelude_of(args) {
-        Prelude::StaticChecks => static_checks::run(),
+        Prelude::StaticChecks => static_checks::run(duckdb_of(args)),
         Prelude::Nothing => Ok(()),
+    }
+}
+
+/// `check` builds what ships; every other checking command links the
+/// prebuilt library.
+fn duckdb_of(args: &[String]) -> DuckDb {
+    if args.first().is_some_and(|name| name == "check") {
+        check_command::DUCKDB
+    } else {
+        DuckDb::Prebuilt
     }
 }
 
@@ -204,8 +216,77 @@ fn takes_a_branch_slot(args: &[String]) -> bool {
         && prelude_of(args) == Prelude::StaticChecks
 }
 
-/// Cargo features every test run needs (file-backed session cache for scenarios).
-pub(crate) const TEST_FEATURES: [&str; 2] = ["--features", "test-fakes"];
+/// Where a test build xtask starts takes DuckDB from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DuckDb {
+    /// Compiled from source into every binary, as it ships: `check`, and the
+    /// layer runs (`verify --layer`), which gather evidence about the shipped
+    /// build and start it outside cargo's loader path.
+    Bundled,
+    /// The pinned official library `scripts/dev-analytics.sh` downloads and
+    /// verifies, linked: no C++ to compile, and every test binary about
+    /// 160 MB smaller. The other commands, and the ones AGENTS.md gives.
+    Prebuilt,
+}
+
+impl DuckDb {
+    /// The features of a build with the test fakes (the file-backed session
+    /// cache the scenarios read).
+    pub(crate) fn test_features(self) -> &'static [&'static str] {
+        match self {
+            Self::Bundled => &["--features", "test-fakes"],
+            Self::Prebuilt => &[
+                "--no-default-features",
+                "--features",
+                "analytics,test-fakes",
+            ],
+        }
+    }
+
+    /// `cargo()`, told where the prebuilt library is.
+    pub(crate) fn cargo(self) -> Result<Command, String> {
+        let mut command = cargo();
+        if self == Self::Prebuilt {
+            command.envs(
+                prebuilt_library()?
+                    .iter()
+                    .map(|(name, value)| (name, value)),
+            );
+        }
+        Ok(command)
+    }
+}
+
+/// What `scripts/dev-analytics.sh env` sets for cargo once the pinned
+/// archive is downloaded and its digest checked. Asked once a run: the
+/// check reads the whole archive.
+fn prebuilt_library() -> Result<&'static [(String, String)], String> {
+    static VARIABLES: OnceLock<Result<Vec<(String, String)>, String>> = OnceLock::new();
+    VARIABLES
+        .get_or_init(|| {
+            let output = Command::new(root().join("scripts/dev-analytics.sh"))
+                .arg("env")
+                .current_dir(root())
+                .stderr(Stdio::inherit())
+                .output()
+                .map_err(|e| format!("scripts/dev-analytics.sh: {e}"))?;
+            if !output.status.success() {
+                return Err("scripts/dev-analytics.sh env failed; see above".into());
+            }
+            Ok(variables(&String::from_utf8_lossy(&output.stdout)))
+        })
+        .as_deref()
+        .map_err(Clone::clone)
+}
+
+/// The `NAME=value` lines of `output`.
+fn variables(output: &str) -> Vec<(String, String)> {
+    output
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .map(|(name, value)| (name.to_string(), value.to_string()))
+        .collect()
+}
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -426,11 +507,18 @@ pub(crate) fn args(items: &[&str]) -> Vec<String> {
 }
 
 fn run_in_root(program: &str, args: &[&str]) -> Result<String, String> {
-    let mut command = if program == "cargo" {
+    let command = if program == "cargo" {
         cargo()
     } else {
         Command::new(program)
     };
+    read_in_root(command, args)
+}
+
+/// The stdout of `command` with `args`, run at the root; its stderr is the
+/// error when it fails.
+pub(crate) fn read_in_root(mut command: Command, args: &[&str]) -> Result<String, String> {
+    let program = command.get_program().to_string_lossy().into_owned();
     let output = command
         .args(args)
         .current_dir(root())
@@ -502,6 +590,32 @@ mod main_tests {
         ] {
             assert_eq!(prelude_of(&args(command)), Prelude::Nothing, "{command:?}");
         }
+    }
+
+    /// `check` builds what ships, DuckDB compiled in; every other checking
+    /// command links the pinned library, so a worktree compiles no DuckDB and
+    /// holds one copy of each test binary.
+    #[test]
+    fn check_builds_what_ships_and_the_other_checks_link_the_prebuilt_library() {
+        assert_eq!(duckdb_of(&args(&["check"])), DuckDb::Bundled);
+        for command in ["branch-check", "verify", "tui-check", "mutate"] {
+            assert_eq!(
+                duckdb_of(&args(&[command, "--quick"])),
+                DuckDb::Prebuilt,
+                "{command}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_library_variables_are_the_lines_the_script_prints() {
+        assert_eq!(
+            variables("DUCKDB_LIB_DIR=/t/osx-arm64\nDUCKDB_INCLUDE_DIR=/t/osx-arm64\n"),
+            [
+                ("DUCKDB_LIB_DIR".to_string(), "/t/osx-arm64".to_string()),
+                ("DUCKDB_INCLUDE_DIR".to_string(), "/t/osx-arm64".to_string()),
+            ]
+        );
     }
 
     /// Only a `branch-check` that runs takes a slot; `check` has its own lock.

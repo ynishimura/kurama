@@ -1689,7 +1689,7 @@ details.
 cargo xtask doctor          # toolchain and fake environment are ready
 cargo xtask map             # where each feature lives and how it is verified
 cargo xtask conflicts 12 34 # whether issues 12 and 34 can be implemented at the same time
-cargo test --locked --features test-fakes # unit, integration, architecture and scenario tests
+scripts/dev-analytics.sh test --features test-fakes # unit, integration, architecture and scenario tests
 cargo xtask verify all      # run the binary against fake STS, OAuth, API and 1Password
 cargo xtask tui-check       # TUI: render snapshots, PTY scenarios, screen artifacts
 cargo xtask check           # the gate: fmt, clippy -D warnings, every test; then caps target/ at 12GB
