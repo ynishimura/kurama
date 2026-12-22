@@ -10,7 +10,7 @@ use std::process::Command;
 use crate::features::{FeatureMap, load_features};
 use crate::impact::{claimed_files, default_base, derived_filter, test_filters};
 use crate::verify::test_names;
-use crate::{TEST_FEATURES, cargo, cargo_has, git, plugin_installed, root, run_in_root};
+use crate::{DuckDb, cargo_has, git, plugin_installed, read_in_root, root, run_in_root};
 
 pub(crate) fn doctor() -> Result<(), String> {
     let mut failed = false;
@@ -214,13 +214,16 @@ const README_MARKERS: &str = "readme::the_japanese_readme_markers_name_the_curre
 /// A Japanese README section the English has moved past is a warning, not a
 /// failure: a one-line English fix is not blocked on its translation (#85).
 fn readme_translation() {
-    let output = cargo()
-        .args(["test", "--locked", "--quiet"])
-        .args(TEST_FEATURES)
-        .args(["--test", "architecture", "--", "--ignored", "--exact"])
-        .arg(README_MARKERS)
-        .current_dir(root())
-        .output();
+    let output = DuckDb::Prebuilt.cargo().and_then(|mut cargo| {
+        cargo
+            .args(["test", "--locked", "--quiet"])
+            .args(DuckDb::Prebuilt.test_features())
+            .args(["--test", "architecture", "--", "--ignored", "--exact"])
+            .arg(README_MARKERS)
+            .current_dir(root())
+            .output()
+            .map_err(|error| error.to_string())
+    });
     let lines = match output {
         Ok(output) => readme_lines(
             output.status.success(),
@@ -270,11 +273,11 @@ fn stale_readme_sections(output: &str) -> Vec<&str> {
 
 /// Every test name in the workspace (`cargo test --workspace -- --list`).
 fn list_all_tests() -> Result<Vec<String>, String> {
-    let output = run_in_root(
-        "cargo",
+    let output = read_in_root(
+        DuckDb::Prebuilt.cargo()?,
         &[
             &["test", "--locked", "--quiet", "--workspace"][..],
-            &TEST_FEATURES,
+            DuckDb::Prebuilt.test_features(),
             &["--", "--list"],
         ]
         .concat(),

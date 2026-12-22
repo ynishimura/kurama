@@ -9,8 +9,8 @@ use crate::features::{FeatureMap, load_features};
 use crate::gate::Gate;
 use crate::impact::{compute_impact, default_base};
 use crate::{
-    TEST_FEATURES, agent_dir, cargo, json_files, root, run_in_root, scenario_report_dir,
-    short_head, verify_layer,
+    DuckDb, agent_dir, json_files, read_in_root, root, scenario_report_dir, short_head,
+    verify_layer,
 };
 
 #[derive(Debug, serde::Deserialize, serde::Serialize)]
@@ -39,7 +39,7 @@ pub(crate) fn verify(target: Option<&str>) -> Result<(), String> {
 pub(crate) fn verify_against(target: Option<&str>, base: &str) -> Result<(), String> {
     let target = target.ok_or("usage: cargo xtask verify <all|affected|FEATURE|PREFIX>")?;
     let features = load_features()?;
-    let known = list_scenarios()?;
+    let known = list_scenarios(DuckDb::Prebuilt)?;
 
     // Which scenarios the target asks for, and how to tell `cargo test` about
     // them. `requested` is what the run is held to afterwards.
@@ -105,9 +105,10 @@ pub(crate) fn verify_against(target: Option<&str>, base: &str) -> Result<(), Str
 
     clear_scenario_reports()?;
     eprintln!("==> verify {label}");
-    let status = cargo()
+    let status = DuckDb::Prebuilt
+        .cargo()?
         .args(["test", "--locked", "--test", "scenarios", "--test", "cases"])
-        .args(TEST_FEATURES)
+        .args(DuckDb::Prebuilt.test_features())
         .arg("--")
         .args(&filter_args)
         .current_dir(root())
@@ -389,12 +390,12 @@ fn render_markdown(
 /// binary spells them: one module per feature, so a scenario is listed
 /// qualified by that module. The harness's own unit tests are compiled into
 /// the same binary under `support::` and are not scenarios.
-pub(crate) fn list_scenarios() -> Result<BTreeSet<String>, String> {
-    let output = run_in_root(
-        "cargo",
+pub(crate) fn list_scenarios(duckdb: DuckDb) -> Result<BTreeSet<String>, String> {
+    let output = read_in_root(
+        duckdb.cargo()?,
         &[
             &["test", "--locked", "--quiet"][..],
-            &TEST_FEATURES,
+            duckdb.test_features(),
             &["--test", "scenarios", "--test", "cases", "--", "--list"],
         ]
         .concat(),

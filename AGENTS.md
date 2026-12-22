@@ -17,9 +17,13 @@ databases, S3 and local data files.
 3. Write the failing test first: a unit test in the same file, and a scenario
    (`tests/cases/<feature>/<id>.toml`, or `tests/scenarios/<feature>.rs` for
    what data cannot say) when user-visible behavior changes.
-4. `cargo check --all-targets --features test-fakes` lists every caller.
-5. `cargo test --locked --features test-fakes -- <filters from map>`, then
-   `cargo xtask verify affected`. The branch gate is `cargo xtask branch-check`.
+4. `scripts/dev-analytics.sh check --all-targets --features test-fakes` lists
+   every caller. The script is cargo linking the pinned DuckDB library, as
+   the gates build; plain `cargo` compiles DuckDB into a second copy of each
+   test binary.
+5. `scripts/dev-analytics.sh test --features test-fakes -- <filters from map>`,
+   then `cargo xtask verify affected`. The branch gate is
+   `cargo xtask branch-check`.
 6. Update `.agent/features/<feature>.toml` for new files or scenarios;
    `tests/architecture/` and `doctor` name what is missing. The features a
    feature depends on are read off its imports.

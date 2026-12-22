@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::{Gate, TEST_FEATURES, git, root, scenario_report_dir};
+use crate::{DuckDb, Gate, git, root, scenario_report_dir};
 
 const USAGE: &str = "usage: cargo xtask tui-check [--update-snapshots]";
 const SNAPSHOT_DIR: &str = "tests/tui_snapshots";
@@ -33,7 +33,7 @@ pub fn tui_check(args: &[String]) -> Result<(), String> {
             "render",
             [
                 &["test", "--locked"][..],
-                &TEST_FEATURES,
+                DuckDb::Prebuilt.test_features(),
                 &["--lib", "--", "tui"],
             ]
             .concat(),
@@ -42,7 +42,7 @@ pub fn tui_check(args: &[String]) -> Result<(), String> {
             "pty",
             [
                 &["test", "--locked"][..],
-                &TEST_FEATURES,
+                DuckDb::Prebuilt.test_features(),
                 &["--test", "scenarios", "--", "tui_"],
             ]
             .concat(),
@@ -56,7 +56,7 @@ pub fn tui_check(args: &[String]) -> Result<(), String> {
     let mut gates = crate::static_checks::results();
     for (name, args) in steps {
         eprintln!("==> {name}: cargo {}", args.join(" "));
-        let mut command = crate::cargo();
+        let mut command = DuckDb::Prebuilt.cargo()?;
         command.args(&args).current_dir(root());
         if name == "render" && update {
             command.env("KURAMA_UPDATE_SNAPSHOTS", "1");

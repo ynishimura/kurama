@@ -57,11 +57,12 @@ version:
 3. **Write the failing test first.** A unit test next to the code, and a
    runtime scenario (`tests/cases/<feature>/<id>.toml`, or
    `tests/scenarios/<feature>.rs` for what data cannot say) whenever
-   user-visible behavior changes. `cargo test --features test-fakes --test
-   cases <id>` runs a case file as soon as it is saved.
+   user-visible behavior changes. `scripts/dev-analytics.sh test --features
+   test-fakes --test cases <id>` runs a case file as soon as it is saved.
 4. **Implement,** then run
-   `cargo test --locked --features test-fakes -- <filters>` and
-   `cargo xtask verify affected`.
+   `scripts/dev-analytics.sh test --features test-fakes -- <filters>` and
+   `cargo xtask verify affected`. The script is cargo linking the pinned
+   DuckDB library, as the `cargo xtask` gates build.
 5. **Update the feature map** in `.agent/features/` when you add files or
    scenarios; `cargo xtask doctor` and the architecture tests name what is
    missing.

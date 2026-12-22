@@ -21,8 +21,8 @@ use serde_json::Value;
 
 use crate::cases::{CaseFile, read_cases};
 use crate::{
-    Gate, TEST_FEATURES, cargo, conclude_in, coverage_gate_in, databases, json_files,
-    list_scenarios, qualify_scenarios, root, write_report_in,
+    DuckDb, Gate, cargo, conclude_in, coverage_gate_in, databases, json_files, list_scenarios,
+    qualify_scenarios, root, write_report_in,
 };
 
 pub(crate) const USAGE: &str = "usage: cargo xtask verify --layer <local|throwaway|real> [all|FEATURE] [throwaway: --profile NAME --yes]";
@@ -126,7 +126,7 @@ pub(crate) fn run_cases(
     layer: &str,
     env: &[(String, String)],
 ) -> Result<Vec<Gate>, String> {
-    let known = list_scenarios()?;
+    let known = list_scenarios(DuckDb::Bundled)?;
     let mut args = vec!["--exact".to_string()];
     args.extend(qualify_scenarios(requested, &known)?);
     eprintln!("==> verify --layer {layer}: {} cases", requested.len());
@@ -164,7 +164,7 @@ fn scenario_commands(layer: &str, env: &[(String, String)], args: &[String]) -> 
             "--test",
             "cases",
         ])
-        .args(TEST_FEATURES)
+        .args(DuckDb::Bundled.test_features())
         .current_dir(root());
     let mut run = cargo();
     run.env("KURAMA_CASE_LAYER", layer)
@@ -173,7 +173,7 @@ fn scenario_commands(layer: &str, env: &[(String, String)], args: &[String]) -> 
                 .map(|(name, value)| (name.as_str(), value.as_str())),
         )
         .args(["test", "--locked", "--test", "scenarios", "--test", "cases"])
-        .args(TEST_FEATURES)
+        .args(DuckDb::Bundled.test_features())
         .arg("--")
         .args(args)
         .current_dir(root());

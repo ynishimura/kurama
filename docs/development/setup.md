@@ -30,9 +30,9 @@ use every day, never needed to contribute).
 ```bash
 cargo xtask doctor                        # toolchain, metadata, fake environment
 cargo xtask map [feature]                 # files, test filter, scenarios per feature
-cargo build --locked
-cargo test --locked --features test-fakes
-cargo test --locked --features test-fakes -- <filters>   # the `tests` value from `map`
+scripts/dev-analytics.sh run -- <args>   # kurama, built as the gates build it
+scripts/dev-analytics.sh test --features test-fakes
+scripts/dev-analytics.sh test --features test-fakes -- <filters>   # the `tests` value from `map`
 cargo xtask verify all                    # runtime scenarios (fake STS, fake op)
 cargo xtask tui-check                     # TUI: snapshots, UI contract, PTY scenarios, screens
 cargo xtask check                         # fmt --check, clippy -D warnings, machete, then all tests
@@ -42,7 +42,9 @@ cargo llvm-cov --locked --all-features    # coverage
 ```
 
 `cargo xtask check` is the integration gate: the pre-push hook runs it for a push
-from `main`, and manual CI on a chosen platform.
+from `main`, and manual CI on a chosen platform. It builds what ships, DuckDB
+compiled from source; the other commands link the pinned library (see
+[Development builds](#development-builds)).
 `cargo xtask` is a small workspace crate in `xtask/`; it is never installed.
 
 ### Local checks before push
@@ -199,8 +201,13 @@ for a code that no scenario expects).
 ## Development builds
 
 Choose the smallest build that exercises the change. Run commands from the
-repository root. Standard releases and the existing verification gates
-keep the bundled engine.
+repository root. Standard releases and `cargo xtask check` keep the bundled
+engine. The other `cargo xtask` commands that build (the pre-push
+`branch-check --quick`, `verify`, `tui-check`, `map`, `doctor` and `mutate`)
+link the prebuilt library, and so do the test commands AGENTS.md gives: a
+`target/` then holds one build of each test binary, and a new worktree
+compiles no DuckDB. `verify --layer` builds what ships, since its runs are
+evidence about it.
 
 | Task | Command | DuckDB |
 | --- | --- | --- |
@@ -208,14 +215,15 @@ keep the bundled engine.
 | Unit tests without file analysis | `cargo test --locked --no-default-features --lib` | None |
 | Query a fixture | `scripts/dev-analytics.sh run -- data tests/fixtures/data/orders.csv --preview --max-rows 2` | Shared |
 | Test the file engine | `scripts/dev-analytics.sh test --lib data_engine_` | Shared |
+| Tests and scenarios, as the gates build them | `scripts/dev-analytics.sh test --features test-fakes -- <filters>` | Shared |
 | Standard build or release verification | `cargo build --locked` or `cargo xtask check` | Bundled |
 
 The lightweight executable omits `data` from help and the agent catalog.
 Direct requests return `DATA_INVALID` (exit 2) before reading configuration
 or acquiring credentials. Workspace metadata remains available. MCP omits
 `query_data` even when the configured tools include it. `kurama db` and
-`kurama s3` still work. Use the standard build for the complete scenario
-suite, which includes file analysis.
+`kurama s3` still work. The prebuilt build runs the complete scenario
+suite, file analysis included.
 
 What each mode costs from an empty `target/`, measured on an Apple M2 Max
 (12 cores) in December 2026 with the dependencies already downloaded:

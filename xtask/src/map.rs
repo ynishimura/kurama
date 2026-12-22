@@ -8,7 +8,7 @@ use crate::deps::dependencies;
 use crate::features::{Feature, load_features};
 use crate::impact::test_filters;
 use crate::verify::{list_scenarios, scenario_name};
-use crate::{root, rust_files};
+use crate::{DuckDb, root, rust_files};
 
 /// `  - <purpose>`: the first sentence of the `//!` paragraph that opens a
 /// Rust file (of `mod.rs` for a directory entry), or of the paragraph under a
@@ -53,7 +53,7 @@ fn module_doc(path: &str) -> String {
 pub(crate) fn map(feature: Option<&str>) -> Result<(), String> {
     let features = load_features()?;
     let dependencies = dependencies(&features);
-    let scenarios = list_scenarios()?;
+    let scenarios = list_scenarios(DuckDb::Prebuilt)?;
     let selected: Vec<(&String, &Feature)> = match feature {
         Some(name) => vec![features.get_key_value(name).ok_or_else(|| {
             format!(
@@ -114,9 +114,11 @@ pub(crate) fn map(feature: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
+/// The tests of `filters`, built as the gates build them: with the pinned
+/// DuckDB library, so a hand run reuses their binaries.
 pub(crate) fn test_command(filters: &[String]) -> String {
     format!(
-        "cargo test --locked --features test-fakes -- {}",
+        "scripts/dev-analytics.sh test --features test-fakes -- {}",
         filters.join(" ")
     )
 }

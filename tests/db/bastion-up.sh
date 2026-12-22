@@ -117,7 +117,7 @@ the bastion is up. Run the check against it with:
 
   AWS_PROFILE=<the profile this ran with> \\
   KURAMA_TEST_BASTION=$stack \\
-    cargo test --locked --features test-fakes --test real_db db_real_a_tunnel_through
+    scripts/dev-analytics.sh test --features test-fakes --test real_db db_real_a_tunnel_through
 
 or point a [db.*] section at it:
 
