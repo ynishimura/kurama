@@ -31,6 +31,9 @@ skips it.
   workflow. `[agent.step_functions]` binds the caller and role to the target.
   A failed read returns `DIAGNOSIS_FAILED` (exit 1).
 
+- On Linux desktops, `KURAMA_SECRET_SERVICE=1` opts into Secret Service
+  storage for MFA sessions and OAuth tokens.
+
 ### Changed
 
 - API audit records omit concrete paths. OpenAPI operations can record an

@@ -1,4 +1,4 @@
-//! Session cache backends: the macOS keychain in production, a no-op
+//! Session cache backends: the macOS keychain or opt-in Linux Secret Service, a no-op
 //! elsewhere or when caching is disabled, and a file for runtime scenarios
 //! (`--features test-fakes` plus `KURAMA_TEST_SESSION_CACHE_FILE`).
 
@@ -21,13 +21,12 @@ impl SessionCache for NoopSessionCache {
     }
 }
 
-#[cfg(target_os = "macos")]
 pub mod keyring;
 
 #[cfg(feature = "test-fakes")]
 pub mod file;
 
-/// Only the macOS keychain backend is supported. Other platforms do not persist sessions.
+/// Linux persistence requires explicit opt-in. Test stores take precedence.
 pub fn create_session_cache(enabled: bool) -> Arc<dyn SessionCache> {
     if !enabled {
         return Arc::new(NoopSessionCache);
@@ -38,6 +37,10 @@ pub fn create_session_cache(enabled: bool) -> Arc<dyn SessionCache> {
     }
     #[cfg(target_os = "macos")]
     let cache: Arc<dyn SessionCache> = Arc::new(keyring::KeyringSessionCache);
+    #[cfg(target_os = "linux")]
+    if super::secret_service::enabled() {
+        return Arc::new(keyring::KeyringSessionCache);
+    }
     #[cfg(not(target_os = "macos"))]
     let cache: Arc<dyn SessionCache> = Arc::new(NoopSessionCache);
     cache

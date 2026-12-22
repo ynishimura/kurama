@@ -121,7 +121,7 @@ kurama data 's3://my-bucket/orders/2026-08.parquet' --aws-profile ops --query 'S
 
 kurama は macOS と zsh（macOS の既定のシェル）を対象にしています。MFA セッションキャッシュと OAuth トークンの保存先は、ログインキーチェーンです。
 
-Linux（`x86_64` と `aarch64`、glibc）でもビルドと実行ができます。ただし Linux にはキーチェーンがないため、MFA セッションと OAuth トークンは実行のたびに取得し直します。また 1Password のサービスアカウントトークンは `OP_SERVICE_ACCOUNT_TOKEN` から渡す必要があります。Linux 版は、実際に動かした記録による検証がまだありません。テストは macOS で実行しています。Windows と musl ターゲットには対応していません。ビルドすると、ターゲット名を示すメッセージを出して止まります。
+Linux（`x86_64` と `aarch64`、glibc）でもビルドと実行ができます。既定では MFA セッションと OAuth トークンを毎回取得します。信頼できるデスクトップでは `libsecret-tools` と GNU coreutils を導入し、Secret Service の既定のコレクションを解錠して `export KURAMA_SECRET_SERVICE=1` を設定すると保存できます。同じコレクションにアクセスできる他のアプリからも読み取れる場合があります。削除は設定を有効にしたまま `kurama logout` で行います。設定の解除だけでは削除されません。SSH、エージェント、標準入力が端末でない場合には利用しません。保存できなくても平文のキャッシュは作成しません。永続化が必要なコマンドは失敗する場合があります。また 1Password のサービスアカウントトークンは `OP_SERVICE_ACCOUNT_TOKEN` から渡す必要があります。Linux 版は、実際に動かした記録による検証がまだありません。テストは macOS で実行しています。Windows と musl ターゲットには対応していません。ビルドすると、ターゲット名を示すメッセージを出して止まります。
 
 - `~/.aws/config` にある AWS ロールのプロファイルと、その元になる認証情報へのアクセス。または、自身のキーをそのまま認証情報とする IAM ユーザーのプロファイル（`role_arn` なし）
 - MFA が必要なプロファイルと `op://` シークレットのための [1Password CLI](https://developer.1password.com/docs/cli/)（`op`）。アイテムの用意は[設定](#設定)で説明します
@@ -1040,7 +1040,7 @@ kurama logout --all
 <details>
 <summary><strong>キャッシュの動作、有効期間、リトライ</strong></summary>
 
-毎回 MFA 付きで直接 AssumeRole を呼ぶには、`[aws.session_cache] enabled = false` を設定します。エントリがない場合やキーチェーンのエラーが起きた場合は新しい MFA セッションを取得し、キャッシュへの書き込みに失敗してもロールの引き受けは止まりません。macOS 以外のプラットフォームではセッションを永続化しません。
+毎回 MFA 付きで直接 AssumeRole を呼ぶには、`[aws.session_cache] enabled = false` を設定します。エントリがない場合やキーチェーンのエラーが起きた場合は新しい MFA セッションを取得し、キャッシュへの書き込みに失敗してもロールの引き受けは止まりません。Linux での永続化には上記のデスクトップ設定が必要です。
 
 キャッシュしたセッションを STS が拒否した場合（認証情報が無効、またはアクセス拒否）は、一度だけ更新します。どちらの経路でも STS が TOTP コードを拒否した場合、kurama は次の 30 秒の区切り（に 1 秒の余裕を足した時点）まで待ち、新しいコードを取得して一度だけリトライします。キャッシュヒットや待機のメッセージは stderr に出るので、stdout の JSON は汚れません。
 

@@ -40,3 +40,21 @@ Errors: `src/shell/cli/error_code.rs` maps the typed error chain to
 `error[CODE]` and an exit code. `rg -n <CODE> src tests` lands on the
 classification arm and the scenario that pins it; `tests/architecture/`
 fails for a code that no scenario expects.
+
+## Linux Secret Service verification
+
+The opt-in backend stores MFA and OAuth JSON under separate service names.
+Secret Service attributes (service and account names) are metadata. Only the
+password field carries the credential. The 1Password service account token
+continues to come from the environment on Linux.
+
+To test the adapter on a Linux desktop with a **disposable**, unlocked
+collection, from an interactive terminal with libsecret-tools installed, run:
+
+```sh
+KURAMA_SECRET_SERVICE=1 cargo test --locked --lib secret_service_round_trip -- --ignored
+```
+
+This uses test entries only. It exercises lookup, replacement, isolation of
+the two services, deletion and repeated deletion. The default unit suite
+checks availability and malformed data without contacting a session bus.
