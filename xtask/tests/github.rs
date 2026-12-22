@@ -414,3 +414,69 @@ fn github_worktree_add_clones_the_main_target_directory() {
         "compiled once"
     );
 }
+
+/// Work without an issue is named by its branch, and starts from `main` as
+/// `origin` has it: the main checkout stays on `main` while every session works
+/// in a worktree, so its own `main` is only as fresh as its last pull.
+#[test]
+fn github_a_worktree_for_a_branch_starts_from_the_fetched_main() {
+    let sandbox = sandbox(json!([]));
+    let origin = sandbox.dir.join("origin.git");
+    git(
+        &sandbox.dir,
+        &["clone", "-q", "--bare", "repo", "origin.git"],
+    );
+    git(
+        &sandbox.repo,
+        &["remote", "add", "origin", &origin.to_string_lossy()],
+    );
+    // Someone else's pull request merged after the main checkout's last pull.
+    let other = sandbox.dir.join("other");
+    git(
+        &sandbox.dir,
+        &["clone", "-q", &origin.to_string_lossy(), "other"],
+    );
+    git(
+        &other,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "merged elsewhere",
+        ],
+    );
+    git(&other, &["push", "-q", "origin", "main"]);
+
+    let output = sandbox.run(&["worktree", "add", "ci/split-gate"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let worktree = sandbox.dir.join("repo-ci-split-gate");
+    assert_eq!(
+        git(&worktree, &["branch", "--show-current"]).trim(),
+        "ci/split-gate"
+    );
+    assert_eq!(
+        git(&worktree, &["log", "-1", "--format=%s"]).trim(),
+        "merged elsewhere"
+    );
+    // The branch is pushed under its own name, never into `main`.
+    let upstream = support::git(&worktree)
+        .args(["rev-parse", "--abbrev-ref", "@{upstream}"])
+        .output()
+        .unwrap();
+    assert!(
+        !upstream.status.success(),
+        "{}",
+        String::from_utf8_lossy(&upstream.stdout)
+    );
+
+    let removed = sandbox.run(&["worktree", "remove", "ci/split-gate"]);
+
+    assert!(removed.status.success(), "{}", stderr(&removed));
+    assert!(!worktree.exists());
+}

@@ -1,28 +1,30 @@
-//! `cargo xtask worktree add|list|remove <ISSUE>`: one worktree per issue.
+//! `cargo xtask worktree add|list|remove <ISSUE|BRANCH>`: one worktree per
+//! session.
 //!
-//! Parallel work means one checkout per branch, and a checkout of this
-//! repository carries its own `target/`, which DuckDB fills with gigabytes.
+//! Agents work in worktrees and leave the main checkout on `main`: several of
+//! them share this clone, and a branch switched in a checkout they share moves
+//! every one of them. A checkout of this repository carries its own `target/`.
 //! The three subcommands make the cost visible and reversible: `add` creates
 //! the worktree and its branch from `main`, `list` prints what every worktree
 //! spends on `target/` and what they spend together, and `remove` deletes both
 //! -- unless the worktree still holds commits that no remote and no other
 //! branch has, or changes that were never committed.
 //!
+//! An issue names its worktree and branch by its number (`feat/<ISSUE>-<slug>`);
+//! work without an issue is named by its branch (`ci/split-branch-gate`).
+//!
 //! `add` also gives the worktree what trying it against real services needs
 //! without touching what the other worktrees use: a copy of the daily
 //! configuration at `.kurama/config.toml`, so a section one branch adds cannot
 //! make another branch's binary refuse the file, and with `--install` a
-//! signed `kurama-<ISSUE>`, which reads the same keychain entries because it
+//! signed `kurama-<NAME>`, which reads the same keychain entries because it
 //! carries the same signature. `remove` deletes both.
 //!
 //! `add` starts the worktree's `target/` as an APFS clone (`cp -c -R`) of the
-//! main checkout's, so the first build of a worktree does not compile DuckDB
-//! again; the blocks stay shared until a build rewrites them. `target/agent/`
-//! is dropped from the clone: its reports are the main checkout's. It is a copy,
-//! not a shared `CARGO_TARGET_DIR`, which runs another worktree's code.
-//!
-//! One issue after another needs none of this: a branch in the main checkout
-//! shares its `target/` (#86). A worktree is for work that runs in parallel.
+//! main checkout's, so what the main checkout built is not built again; the
+//! blocks stay shared until a build rewrites them. `target/agent/` is dropped
+//! from the clone: its reports are the main checkout's. It is a copy, not a
+//! shared `CARGO_TARGET_DIR`, which runs another worktree's code.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -31,19 +33,23 @@ use crate::git;
 use crate::issue::issue_number;
 
 const USAGE: &str = "\
-usage: cargo xtask worktree <add|list|remove> [ISSUE] [SLUG]
+usage: cargo xtask worktree <add|list|remove> [ISSUE|BRANCH] [SLUG]
 
   add <ISSUE> [SLUG] [--install]
-                      create ../<repo>-<ISSUE> on a new branch feat/<ISSUE>-<SLUG>,
-                      branched from main. target/ is
-                      cloned from the main checkout's (cp -c), less target/agent/;
-                      the daily config is copied to .kurama/config.toml in it;
-                      --install also installs its signed build as
-                      ~/.cargo/bin/kurama-<ISSUE>
+  add <BRANCH> [--install]
+                      create ../<repo>-<NAME> on a new branch from main:
+                      feat/<ISSUE>-<SLUG> for an issue, NAME its number; for
+                      work without one, the BRANCH given (lowercase words such
+                      as ci/split-branch-gate), NAME the branch with - for /.
+                      target/ is cloned from the main checkout's (cp -c), less
+                      target/agent/; the daily config is copied to
+                      .kurama/config.toml in it; --install also installs its
+                      signed build as ~/.cargo/bin/kurama-<NAME>
   list                every worktree of this clone with the size of its target/,
                       and what they add up to
-  remove <ISSUE>      delete that worktree together with its target/ and its
-                      kurama-<ISSUE>; refused while it holds uncommitted
+  remove <ISSUE|BRANCH>
+                      delete that worktree together with its target/ and its
+                      kurama-<NAME>; refused while it holds uncommitted
                       changes, or commits that no remote and no other branch has
 ";
 
@@ -57,14 +63,54 @@ const DETACHED: &str = "(detached)";
 enum Request {
     Help,
     Add {
-        issue: u64,
+        work: Work,
         slug: Option<String>,
         install: bool,
     },
     List,
     Remove {
-        issue: u64,
+        work: Work,
     },
+}
+
+/// What a worktree is for: an issue, or work without one, which its branch
+/// names.
+#[derive(Debug, PartialEq)]
+enum Work {
+    Issue(u64),
+    Branch(String),
+}
+
+impl Work {
+    /// `42`, `#42`, or a branch name: lowercase words, digits and hyphens,
+    /// separated by single slashes.
+    fn parse(arg: &str) -> Result<Self, String> {
+        if let Ok(issue) = issue_number(arg, USAGE) {
+            return Ok(Self::Issue(issue));
+        }
+        let words = arg.split('/').all(|word| {
+            !word.is_empty()
+                && !word.starts_with('-')
+                && word
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        });
+        if words {
+            Ok(Self::Branch(arg.to_string()))
+        } else {
+            Err(format!(
+                "`{arg}` is neither an issue number nor a branch name such as ci/split-branch-gate\n\n{USAGE}"
+            ))
+        }
+    }
+
+    /// What the worktree's directory and its installed binary are named after.
+    fn name(&self) -> String {
+        match self {
+            Self::Issue(issue) => issue.to_string(),
+            Self::Branch(branch) => branch.replace('/', "-"),
+        }
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -80,12 +126,12 @@ pub fn worktree(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         Request::Add {
-            issue,
+            work,
             slug,
             install,
-        } => add(issue, slug.as_deref(), install),
+        } => add(&work, slug.as_deref(), install),
         Request::List => list(),
-        Request::Remove { issue } => remove(issue),
+        Request::Remove { work } => remove(&work),
     }
 }
 
@@ -103,8 +149,8 @@ fn parse(args: &[String]) -> Result<Request, String> {
         ["--help"] | ["-h"] | ["help"] => Ok(Request::Help),
         ["list"] => Ok(Request::List),
         ["add", rest @ ..] => parse_add(rest, install),
-        ["remove", issue] => Ok(Request::Remove {
-            issue: issue_number(issue, USAGE)?,
+        ["remove", work] => Ok(Request::Remove {
+            work: Work::parse(work)?,
         }),
         [] => Err(format!("a subcommand is needed\n\n{USAGE}")),
         _ => Err(format!(
@@ -114,15 +160,22 @@ fn parse(args: &[String]) -> Result<Request, String> {
     }
 }
 
-/// The issue number, then at most one slug.
+/// The issue number, then at most one slug; or a branch name alone.
 fn parse_add(rest: &[&str], install: bool) -> Result<Request, String> {
-    let [issue, slug @ ..] = rest else {
-        return Err(format!("`add` needs an issue number\n\n{USAGE}"));
+    let [work, slug @ ..] = rest else {
+        return Err(format!(
+            "`add` needs an issue number or a branch name\n\n{USAGE}"
+        ));
     };
-    let issue = issue_number(issue, USAGE)?;
+    let work = Work::parse(work)?;
     let slug = match slug {
         [] => None,
-        [slug] => Some((*slug).to_string()),
+        [slug] if matches!(work, Work::Issue(_)) => Some((*slug).to_string()),
+        [slug] => {
+            return Err(format!(
+                "`{slug}`: a branch name is the whole name, it takes no slug\n\n{USAGE}"
+            ));
+        }
         more => {
             return Err(format!(
                 "`{}` is more than one slug\n\n{USAGE}",
@@ -131,7 +184,7 @@ fn parse_add(rest: &[&str], install: bool) -> Result<Request, String> {
         }
     };
     Ok(Request::Add {
-        issue,
+        work,
         slug,
         install,
     })
@@ -141,20 +194,24 @@ fn parse_add(rest: &[&str], install: bool) -> Result<Request, String> {
 // add
 // ---------------------------------------------------------------------------
 
-fn add(issue: u64, slug: Option<&str>, install: bool) -> Result<(), String> {
+fn add(work: &Work, slug: Option<&str>, install: bool) -> Result<(), String> {
     let main = main_worktree()?;
-    let path = worktree_path(&main, issue);
+    let path = worktree_path(&main, work);
     if path.exists() {
         return Err(format!("{} already exists", path.display()));
     }
-    let branch = branch_name(issue, slug);
+    let branch = branch_name(work, slug);
+    let base = fetch_base();
+    // --no-track: from origin/main, git would make `main` the branch's
+    // upstream, and a plain `git push` would then aim at it.
     git(&[
         "worktree",
         "add",
+        "--no-track",
         "-b",
         &branch,
         &path.to_string_lossy(),
-        BASE_BRANCH,
+        &base,
     ])?;
     println!("{}\t{branch}", path.display());
     eprintln!("{}", clone_target(&main, &path));
@@ -165,16 +222,29 @@ fn add(issue: u64, slug: Option<&str>, install: bool) -> Result<(), String> {
             None
         }
     };
-    let installed = install && install_alias(&path, issue);
+    let installed = install && install_alias(&path, work);
     eprintln!(
         "==> cd {} && mise trust && cargo xtask branch-check",
         path.display()
     );
     eprint!(
         "{}",
-        real_environment_hint(&path, issue, config.is_some(), installed)
+        real_environment_hint(&path, work, config.is_some(), installed)
     );
     Ok(())
+}
+
+/// `main` as `origin` has it, fetched now: the main checkout stays on `main`
+/// while every session works in a worktree, so its own `main` is as old as its
+/// last pull. A clone without `origin`, or offline, starts from that `main`.
+fn fetch_base() -> String {
+    match git(&["fetch", "--quiet", "origin", BASE_BRANCH]) {
+        Ok(_) => format!("origin/{BASE_BRANCH}"),
+        Err(error) => {
+            eprintln!("==> branching from the local {BASE_BRANCH}: {error}");
+            BASE_BRANCH.to_string()
+        }
+    }
 }
 
 /// Starts the worktree's `target/` as a clone of the main checkout's
@@ -277,15 +347,15 @@ fn copy_daily_config(worktree: &Path) -> Result<Option<PathBuf>, String> {
 }
 
 /// The name the worktree's build is installed under.
-fn alias(issue: u64) -> String {
-    format!("kurama-{issue}")
+fn alias(work: &Work) -> String {
+    format!("kurama-{}", work.name())
 }
 
-/// `cargo xtask install-signed --as kurama-<ISSUE>`, run in the worktree so it
+/// `cargo xtask install-signed --as kurama-<NAME>`, run in the worktree so it
 /// builds the worktree's code. A failure is reported, not fatal: the worktree
-/// is already there and is what the issue needs.
-fn install_alias(worktree: &Path, issue: u64) -> bool {
-    let arguments = install_arguments(issue);
+/// is already there and is what the work needs.
+fn install_alias(worktree: &Path, work: &Work) -> bool {
+    let arguments = install_arguments(work);
     eprintln!("==> cargo {}", arguments.join(" "));
     let installed = crate::cargo()
         .args(&arguments)
@@ -296,22 +366,22 @@ fn install_alias(worktree: &Path, issue: u64) -> bool {
     if !installed {
         eprintln!(
             "==> {} was not installed; run `cargo {}` in the worktree",
-            alias(issue),
+            alias(work),
             arguments.join(" ")
         );
     }
     installed
 }
 
-fn install_arguments(issue: u64) -> Vec<String> {
-    ["xtask", "install-signed", "--as", &alias(issue)]
+fn install_arguments(work: &Work) -> Vec<String> {
+    ["xtask", "install-signed", "--as", &alias(work)]
         .iter()
         .map(|arg| arg.to_string())
         .collect()
 }
 
 /// The one place that says how to start checking the worktree for real.
-fn real_environment_hint(worktree: &Path, issue: u64, config: bool, installed: bool) -> String {
+fn real_environment_hint(worktree: &Path, work: &Work, config: bool, installed: bool) -> String {
     let mut out = String::from("==> to try this worktree against real services:\n");
     if config {
         out.push_str(&format!(
@@ -322,20 +392,25 @@ fn real_environment_hint(worktree: &Path, issue: u64, config: bool, installed: b
         out.push_str("    (no daily configuration was found to copy)\n");
     }
     if installed {
-        out.push_str(&format!("    {} status\n", alias(issue)));
+        out.push_str(&format!("    {} status\n", alias(work)));
     } else {
         out.push_str(&format!(
             "    cargo xtask install-signed --as {}   # then {} status\n",
-            alias(issue),
-            alias(issue)
+            alias(work),
+            alias(work)
         ));
     }
     out
 }
 
 /// The branch of an issue: its number, and the words of the slug that says
-/// what the work is. Without a slug the number alone names the branch.
-fn branch_name(issue: u64, slug: Option<&str>) -> String {
+/// what the work is. Without a slug the number alone names the branch. Work
+/// without an issue was given its branch.
+fn branch_name(work: &Work, slug: Option<&str>) -> String {
+    let issue = match work {
+        Work::Issue(issue) => issue,
+        Work::Branch(branch) => return branch.clone(),
+    };
     let mut words = String::new();
     for character in slug.unwrap_or_default().chars() {
         if character.is_ascii_alphanumeric() {
@@ -351,10 +426,10 @@ fn branch_name(issue: u64, slug: Option<&str>) -> String {
 }
 
 /// Worktrees live next to the checkout they came from, named after it: the
-/// main worktree of this clone plus the issue number.
-fn worktree_path(main: &Path, issue: u64) -> PathBuf {
+/// main worktree of this clone plus the issue number or the branch.
+fn worktree_path(main: &Path, work: &Work) -> PathBuf {
     let name = main.file_name().unwrap_or_default().to_string_lossy();
-    main.with_file_name(format!("{name}-{issue}"))
+    main.with_file_name(format!("{name}-{}", work.name()))
 }
 
 /// The checkout the clone was made in: the parent of the common git directory,
@@ -473,8 +548,8 @@ pub(crate) fn human_size(kilobytes: u64) -> String {
 // remove
 // ---------------------------------------------------------------------------
 
-fn remove(issue: u64) -> Result<(), String> {
-    let path = worktree_path(&main_worktree()?, issue);
+fn remove(work: &Work) -> Result<(), String> {
+    let path = worktree_path(&main_worktree()?, work);
     let worktrees = parse_worktrees(&git(&["worktree", "list", "--porcelain"])?);
     let Some(entry) = worktrees.iter().find(|worktree| worktree.path == path) else {
         return Err(format!(
@@ -504,7 +579,7 @@ fn remove(issue: u64) -> Result<(), String> {
     }
     let branch = entry.branch.clone();
     git(&["worktree", "remove", "--force", &path.to_string_lossy()])?;
-    remove_alias(issue);
+    remove_alias(work);
     println!("removed {} ({} freed)", path.display(), human_size(freed));
     // Removing a worktree leaves its branch, which is why nothing is lost here.
     if branch != DETACHED {
@@ -535,8 +610,8 @@ fn unpushed_query(branch: &str) -> Vec<String> {
 }
 
 /// Deletes `kurama-<ISSUE>` when `add --install` put one there.
-fn remove_alias(issue: u64) {
-    let Ok(installed) = crate::install_signed::installed_path(&alias(issue)) else {
+fn remove_alias(work: &Work) {
+    let Ok(installed) = crate::install_signed::installed_path(&alias(work)) else {
         return;
     };
     if installed.exists() {
@@ -590,12 +665,12 @@ mod tests {
     use crate::args;
 
     #[test]
-    fn worktree_takes_one_subcommand_and_an_issue_number() {
+    fn worktree_takes_one_subcommand_and_an_issue_number_or_a_branch() {
         assert_eq!(parse(&args(&["list"])).unwrap(), Request::List);
         assert_eq!(
             parse(&args(&["add", "48"])).unwrap(),
             Request::Add {
-                issue: 48,
+                work: Work::Issue(48),
                 slug: None,
                 install: false,
             }
@@ -603,7 +678,7 @@ mod tests {
         assert_eq!(
             parse(&args(&["add", "#48", "two-stage-gate"])).unwrap(),
             Request::Add {
-                issue: 48,
+                work: Work::Issue(48),
                 slug: Some("two-stage-gate".into()),
                 install: false,
             }
@@ -611,18 +686,38 @@ mod tests {
         assert_eq!(
             parse(&args(&["add", "48", "--install"])).unwrap(),
             Request::Add {
-                issue: 48,
+                work: Work::Issue(48),
                 slug: None,
                 install: true,
             }
         );
         assert!(parse(&args(&["add", "169", "#170", "xtask-tests"])).is_err());
         assert!(parse(&args(&["add", "48", "a", "b"])).is_err());
-        assert!(parse(&args(&["add", "slug-only"])).is_err());
+        // Work without an issue is named by its branch, which needs no slug.
+        assert_eq!(
+            parse(&args(&["add", "ci/split-branch-gate"])).unwrap(),
+            Request::Add {
+                work: Work::Branch("ci/split-branch-gate".into()),
+                slug: None,
+                install: false,
+            }
+        );
+        assert!(parse(&args(&["add", "ci/split-branch-gate", "more"])).is_err());
+        assert!(parse(&args(&["add", "CI/Gate"])).is_err());
+        assert!(parse(&args(&["add", "ci//gate"])).is_err());
+        assert!(parse(&args(&["add", "-gate"])).is_err());
+        assert_eq!(
+            parse(&args(&["remove", "ci/split-branch-gate"])).unwrap(),
+            Request::Remove {
+                work: Work::Branch("ci/split-branch-gate".into())
+            }
+        );
         assert!(parse(&args(&["remove", "48", "--install"])).is_err());
         assert_eq!(
             parse(&args(&["remove", "48"])).unwrap(),
-            Request::Remove { issue: 48 }
+            Request::Remove {
+                work: Work::Issue(48)
+            }
         );
         assert_eq!(parse(&args(&["--help"])).unwrap(), Request::Help);
         assert!(parse(&[]).is_err());
@@ -633,26 +728,39 @@ mod tests {
 
     #[test]
     fn a_branch_is_named_after_the_issue_and_its_slug() {
+        let issue = Work::Issue(53);
         assert_eq!(
-            branch_name(53, Some("two-stage-gate")),
+            branch_name(&issue, Some("two-stage-gate")),
             "feat/53-two-stage-gate"
         );
         assert_eq!(
-            branch_name(53, Some("Two Stage Gate")),
+            branch_name(&issue, Some("Two Stage Gate")),
             "feat/53-two-stage-gate"
         );
-        assert_eq!(branch_name(53, None), "feat/53");
+        assert_eq!(branch_name(&issue, None), "feat/53");
         // A title in another script leaves no word a branch name can carry.
-        assert_eq!(branch_name(53, Some("ゲート")), "feat/53");
+        assert_eq!(branch_name(&issue, Some("ゲート")), "feat/53");
+        assert_eq!(
+            branch_name(&Work::Branch("ci/split-branch-gate".into()), None),
+            "ci/split-branch-gate"
+        );
     }
 
     /// The path is derived from the main worktree, not from the current one:
     /// `add` run inside `kurama-53` must not create `kurama-53-54`.
     #[test]
-    fn a_worktree_is_named_after_the_clone_and_the_issue() {
+    fn a_worktree_is_named_after_the_clone_and_the_work() {
         assert_eq!(
-            worktree_path(Path::new("/w/kurama"), 48),
+            worktree_path(Path::new("/w/kurama"), &Work::Issue(48)),
             PathBuf::from("/w/kurama-48")
+        );
+        // A branch's slash would put the worktree in a directory of its own.
+        assert_eq!(
+            worktree_path(
+                Path::new("/w/kurama"),
+                &Work::Branch("ci/split-branch-gate".into())
+            ),
+            PathBuf::from("/w/kurama-ci-split-branch-gate")
         );
     }
 
@@ -775,23 +883,32 @@ mod tests {
     /// The installed name is the issue's, and the command is the one that
     /// keeps the signature.
     #[test]
-    fn install_puts_the_worktree_build_under_the_issue_name() {
+    fn install_puts_the_worktree_build_under_the_worktree_name() {
         assert_eq!(
-            install_arguments(86),
+            install_arguments(&Work::Issue(86)),
             ["xtask", "install-signed", "--as", "kurama-86"]
+        );
+        assert_eq!(
+            install_arguments(&Work::Branch("ci/split-branch-gate".into())),
+            [
+                "xtask",
+                "install-signed",
+                "--as",
+                "kurama-ci-split-branch-gate"
+            ]
         );
     }
 
     #[test]
     fn the_hint_names_the_config_and_the_binary_to_use() {
-        let hint = real_environment_hint(Path::new("/w/kurama-86"), 86, true, true);
+        let hint = real_environment_hint(Path::new("/w/kurama-86"), &Work::Issue(86), true, true);
         assert!(
             hint.contains("export KURAMA_CONFIG_PATH=/w/kurama-86/.kurama/config.toml"),
             "{hint}"
         );
         assert!(hint.contains("kurama-86 status"), "{hint}");
 
-        let bare = real_environment_hint(Path::new("/w/kurama-86"), 86, false, false);
+        let bare = real_environment_hint(Path::new("/w/kurama-86"), &Work::Issue(86), false, false);
         assert!(bare.contains("no daily configuration"), "{bare}");
         assert!(bare.contains("install-signed --as kurama-86"), "{bare}");
     }
