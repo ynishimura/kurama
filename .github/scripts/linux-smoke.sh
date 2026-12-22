@@ -25,7 +25,7 @@ run data sample.csv --query 'SELECT count(*) AS n FROM data' --json |
 
 run init zsh >init.zsh
 timeout 15s env -i HOME="$work" PATH=/usr/bin:/bin zsh -fc '
-    autoload -Uz compinit && compinit -D && source ./init.zsh &&
+    autoload -Uz compinit && compinit -i -D && source ./init.zsh &&
     (( $+functions[kurama] )) && [[ ${_comps[kurama]} == _kurama ]] &&
     kurama --version
 ' </dev/null
