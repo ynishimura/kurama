@@ -234,6 +234,15 @@ What each mode costs from an empty `target/`, measured on an Apple M2 Max
 | `--no-default-features` | 75 s | 1.8 GB |
 | `scripts/dev-analytics.sh build` | 81 s | 2.1 GB, archive included |
 
+What a gate builds, from an empty `target/` on the same machine: clippy over
+every target, then every test binary (`cargo test --workspace --no-run`), with
+the test fakes.
+
+| DuckDB | Clippy | Test binaries | `target/` afterwards | `cases`, `scenarios`, kurama's unit tests |
+| --- | --- | --- | --- | --- |
+| Bundled (`cargo xtask check`) | 147 s | 75 s | 6.8 GB | 184, 184 and 275 MB |
+| Prebuilt (the other gates) | 72 s, and 3 s to download the library | 71 s | 4.1 GB | 26, 27 and 117 MB |
+
 After an edit to one file every mode rebuilds in 5 to 8 seconds, so the
 difference is the first build and the disk it leaves. DuckDB's C++ is most
 of the bundled build, and it slows the AWS SDK crates compiling beside it
@@ -270,9 +279,11 @@ unchanged.
 
 ## Build artifacts and disk space
 
-`libduckdb-sys` compiles DuckDB from source, so one `target/debug` is about
-7 GB: 5.5 GB of dependencies, a 1.3 GB DuckDB build, a 95 MB rlib and test
-binaries of 100 MB and up. Cargo never deletes the previous generation, every
+`libduckdb-sys` compiles DuckDB from source in the bundled build, so the
+`target/debug` of `cargo xtask check` is about 7 GB: 5.5 GB of dependencies, a
+1.3 GB DuckDB build, a 371 MB rlib and test binaries of 150 MB and up. The
+other gates link the prebuilt library, which leaves an integration test
+binary about 30 MB. Cargo never deletes the previous generation, every
 feature set gets its own, and every worktree carries a separate `target/`: an
 untended clone reaches tens of gigabytes.
 
