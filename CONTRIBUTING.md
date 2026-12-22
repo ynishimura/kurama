@@ -39,8 +39,10 @@ mise run setup          # pinned Lefthook, cargo-machete, cargo-sweep; installs 
 cargo xtask doctor      # toolchain, metadata and the fake environment are ready
 ```
 
-The first `cargo xtask` compiles for a couple of minutes, and the first full
-build compiles DuckDB from source, which takes longer. Nothing here needs AWS,
+The first `cargo xtask` compiles for a couple of minutes. The gates and the
+test commands below link a pinned official DuckDB library, which
+`scripts/dev-analytics.sh` downloads once and verifies; `cargo build` and
+`cargo xtask check` compile DuckDB from source, which takes longer. Nothing here needs AWS,
 1Password or a real keychain: the tests run the real binary against fake STS,
 OAuth, API and 1Password endpoints (`--features test-fakes`).
 

@@ -26,8 +26,8 @@ cargo +nightly fuzz run -O openapi_spec -- -max_total_time=60
 `fuzz/` is a member of the workspace, sharing its `Cargo.lock`, but not one of
 its `default-members`: `cargo build` and `cargo test` leave it out, and the
 gate's `cargo clippy --workspace` only checks it on stable. Its builds land in the repository's
-`target/<host triple>/release/`, apart from the gate's, and the first one
-compiles DuckDB again (about 20 minutes). A crash writes the input to `fuzz/artifacts/<target>/`, and
+`target/<host triple>/release/`, apart from the gate's. No target reads files,
+so `fuzz/` takes kurama without its default features and compiles no DuckDB. A crash writes the input to `fuzz/artifacts/<target>/`, and
 `cargo +nightly fuzz run <target> <file>` replays it. Fix the parser, then add
 the input as a unit test next to it, so the regression is caught without
 nightly.

@@ -25,6 +25,19 @@ fn build_analytics() {
     println!("cargo:rerun-if-changed=src/adapters/duckdb/type_bridge.cpp");
     println!("cargo:rerun-if-env-changed=KURAMA_HTTPFS_ARCHIVE");
     println!("cargo:rustc-env=KURAMA_HTTPFS_VERSION={HTTPFS_VERSION}");
+    // A linked library is found at run time through its directory, recorded
+    // in every binary: cargo's loader path does not survive a run through
+    // /bin/zsh or /bin/sh, which drop DYLD_* on macOS.
+    #[cfg(not(feature = "bundled-duckdb"))]
+    {
+        println!("cargo:rerun-if-env-changed=DUCKDB_LIB_DIR");
+        if let Some(dir) = env::var_os("DUCKDB_LIB_DIR") {
+            println!(
+                "cargo:rustc-link-arg=-Wl,-rpath,{}",
+                Path::new(&dir).display()
+            );
+        }
+    }
     let include = PathBuf::from(env::var_os("DEP_DUCKDB_INCLUDE").expect("DuckDB headers required: set DUCKDB_LIB_DIR and DUCKDB_INCLUDE_DIR or use the default bundled build"));
     cc::Build::new()
         .cpp(true)

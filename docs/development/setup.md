@@ -245,9 +245,9 @@ lightweight one in a cached `target/`, so they are increments, not these.
 For native development with file analytics, run the script with Bash, curl,
 tar, a SHA-256 utility and a C++ compiler. It verifies the official shared
 library archive, cached under `target/dev-duckdb`, and supplies its headers
-and library to Cargo. The build still verifies and embeds httpfs. Use the
-script's `run` command so the loader can find the matching shared library.
-This build is for development only. Rebuild with default features before
+and library to Cargo. The build still verifies and embeds httpfs, and its
+binaries point at the library under `target/dev-duckdb`, so they run only
+on this machine. This build is for development only. Rebuild with default features before
 distributing a binary. A DuckDB upgrade must also update the archive pins
 in the script and the version and httpfs digests in `build.rs`.
 
@@ -255,10 +255,10 @@ For an existing DuckDB installation set `DUCKDB_LIB_DIR` and
 `DUCKDB_INCLUDE_DIR` to the library and header directories and run
 `cargo build --locked --no-default-features --features analytics`. The
 library must match the pinned engine version and include JSON and Parquet.
-The executable does not record where the library is. On macOS and glibc
-Linux libduckdb-sys copies it into the build directory, where `cargo run`
-and `cargo test` find it; a direct run, or any run on musl, needs
-`DYLD_LIBRARY_PATH` (macOS) or `LD_LIBRARY_PATH` (Linux) set to it.
+The build records `DUCKDB_LIB_DIR` in every binary it links (an rpath), so a
+binary finds the library however it is started, through `/bin/zsh` too, which
+drops `DYLD_*` variables on macOS. Moving or deleting that directory stops
+those binaries from starting.
 On musl use dynamic linking as described below.
 
 The `Development builds on Linux` pull request job, which is not a required
