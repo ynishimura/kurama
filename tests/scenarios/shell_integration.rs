@@ -58,7 +58,7 @@ fn completion_zsh_completes_the_shell_name() {
         Scenario::tui(id).for_feature("shell-integration"),
         tui::STANDARD,
     );
-    t.type_text("kurama init ")
+    t.type_text("kurama init z")
         .key(Key::Tab)
         .expect_command_line("kurama init zsh ")
         .snapshot("shell");

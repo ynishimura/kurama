@@ -147,7 +147,9 @@ cargo xtask install-signed        # -> ~/.cargo/bin/kurama
 
 `install-signed` はバイナリをビルドし、固定のローカル ID で署名してインストールします。続いてログインキーチェーンのパスワードを一度だけ尋ねます。これで、このビルドが kurama の使うキーチェーン項目を読めるようになります。以後は再ビルドしてもダイアログは出ません。最初の一度だけ必要な証明書の準備は `docs/development/setup.md` にあります。`cargo install --locked --path .` でもインストールできますが、署名が置き換わるため、キーチェーンがまた尋ねてきます。
 
-次に、`~/.zshrc` の `compinit` より後に 1 行追加します。
+Bash では `~/.bashrc` に `eval "$(kurama init bash)"` を追加します。`kurama env` と `kurama unset` が現在のシェルに反映され、単純な単語をオフラインで補完できます。補完だけを出力するには `kurama init bash --completion-only` を使います。
+
+zsh では、`~/.zshrc` の `compinit` より後に 1 行追加します。
 
 ```zsh
 eval "$(kurama init zsh)"

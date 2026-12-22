@@ -8,7 +8,7 @@ use anyhow::Result;
 use tracing::debug;
 
 use super::client::ClientKind;
-use super::command::CliCommand;
+use super::command::{CliCommand, Shell};
 use super::commands::agent::{AGENT_GUIDE, AGENT_SKILL};
 use super::commands::api::handle_api_command;
 use super::commands::login::handle_login_command;
@@ -20,7 +20,7 @@ use super::commands::profile::{
 use super::commands::source::{CredentialSource, resolve_source};
 use super::commands::status::handle_status_command;
 use super::commands::token::handle_token_command;
-use super::commands::{handle_unset_command, zsh_completions, zsh_init_script};
+use super::commands::{bash_init_script, handle_unset_command, zsh_completions, zsh_init_script};
 use super::executor::CliExecutorError;
 use crate::adapters::config::Config;
 use crate::shell::agent_policy::is_agent_run;
@@ -61,13 +61,17 @@ pub async fn execute_command(command: CliCommand, config: Config) -> Result<()> 
                 super::commands::s3_contract::print_status(&config, profile.as_deref(), json)
             }
         },
-        CliCommand::Init { completion_only } => {
+        CliCommand::Init {
+            shell,
+            completion_only,
+        } => {
             let binary = std::env::current_exe()?;
-            if completion_only {
-                print!("{}", zsh_completions(&binary));
-            } else {
-                print!("{}", zsh_init_script(&binary));
-            }
+            let script = match shell {
+                Shell::Bash => bash_init_script(&binary, completion_only),
+                Shell::Zsh if completion_only => zsh_completions(&binary),
+                Shell::Zsh => zsh_init_script(&binary),
+            };
+            print!("{script}");
             Ok(())
         }
         CliCommand::AgentGuide => {

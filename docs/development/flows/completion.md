@@ -17,3 +17,10 @@ so a person pressing Tab sees nothing while every scenario fails on a
 diagnostic. Real-zsh PTY also checks visible diagnostics and command
 insertion.
 Files: `cargo xtask map shell-integration`.
+
+## Bash
+
+`kurama init bash` uses the same offline candidate engine through clap's
+Bash adapter. It reads delimited results into an array, accepting simple
+words only. The completer invokes the binary directly. Only the wrapper
+uses a temporary export script, and it sources that script on success.

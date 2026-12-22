@@ -187,7 +187,7 @@ mod tests {
         assert_eq!(skill["takes_value"], false);
 
         let init = command(&document, "init");
-        assert_eq!(argument(init, "shell")["values"], json!(["zsh"]));
+        assert_eq!(argument(init, "shell")["values"], json!(["zsh", "bash"]));
 
         let db = command(&document, "db");
         assert!(db["source"].as_str().unwrap().contains("db_command.rs"));

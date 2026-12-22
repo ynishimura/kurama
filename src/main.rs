@@ -8,7 +8,10 @@ fn main() -> ExitCode {
     if std::env::var_os("COMPLETE").is_some() {
         let mut completion = clap_complete::CompleteEnv::with_factory(build_command)
             .bin("kurama")
-            .shells(clap_complete::env::Shells(&[&ZshCompletion]));
+            .shells(clap_complete::env::Shells(&[
+                &ZshCompletion,
+                &clap_complete::env::Bash,
+            ]));
         if let Ok(binary) = std::env::current_exe() {
             completion = completion.completer(binary.to_string_lossy().into_owned());
         }

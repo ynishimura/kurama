@@ -7,12 +7,19 @@ use super::commands::profile::ProfileCommandConfig;
 use super::commands::status::StatusRowKind;
 use crate::shell::audit::Call;
 
+#[derive(Debug, Clone, Copy)]
+pub enum Shell {
+    Bash,
+    Zsh,
+}
+
 /// Every CLI invocation, after parsing.
 #[derive(Debug, Clone)]
 pub enum CliCommand {
-    /// `init zsh [--completion-only]`: the shell integration script, or
+    /// `init <bash|zsh> [--completion-only]`: the shell integration script, or
     /// only its completion function
     Init {
+        shell: Shell,
         completion_only: bool,
     },
     /// `agent`: the contract for agents and scripts
@@ -314,6 +321,7 @@ mod tests {
     fn shell_integration_and_agent_commands_skip_bootstrap() {
         assert!(
             !CliCommand::Init {
+                shell: Shell::Zsh,
                 completion_only: false
             }
             .needs_bootstrap()
