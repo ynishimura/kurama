@@ -196,6 +196,42 @@ defined in `src/shell/cli/error_code.rs`; `rg -n <CODE> src tests` finds the
 classification and the scenario that pins it (`tests/architecture/` fails
 for a code that no scenario expects).
 
+## Development builds
+
+Choose the smallest build that exercises the change. Run commands from the
+repository root. Standard releases and the existing verification gates
+keep the bundled engine.
+
+| Task | Command | DuckDB |
+| --- | --- | --- |
+| AWS, OAuth, API, shell, TUI, database or S3 work | `cargo build --locked --no-default-features` | None |
+| Unit tests without file analysis | `cargo test --locked --no-default-features --lib` | None |
+| Query a fixture | `scripts/dev-analytics.sh run -- data tests/fixtures/data/orders.csv --preview --max-rows 2` | Shared |
+| Test the file engine | `scripts/dev-analytics.sh test --lib data_engine_` | Shared |
+| Standard build or release verification | `cargo build --locked` or `cargo xtask check` | Bundled |
+
+The lightweight executable omits `data` from help and the agent catalog.
+Direct requests return `DATA_INVALID` (exit 2) before reading configuration
+or acquiring credentials. Workspace metadata remains available. MCP omits
+`query_data` even when the configured tools include it. `kurama db` and
+`kurama s3` still work. Use the standard build for the complete scenario
+suite, which includes file analysis.
+
+For native development with file analytics, run the script with Bash, curl,
+tar, a SHA-256 utility and a C++ compiler. It verifies the official shared
+library archive, cached under `target/dev-duckdb`, and supplies its headers
+and library to Cargo. The build still verifies and embeds httpfs. Use the
+script's `run` command so the loader can find the matching shared library.
+This build is for development only. Rebuild with default features before
+distributing a binary. A DuckDB upgrade must also update the archive pins
+in the script and the version and httpfs digests in `build.rs`.
+
+For an existing DuckDB installation set `DUCKDB_LIB_DIR` and
+`DUCKDB_INCLUDE_DIR` to the library and header directories and run
+`cargo build --locked --no-default-features --features analytics`. The
+library must match the pinned engine version and include JSON and Parquet.
+On musl use dynamic linking as described below.
+
 ## Build artifacts and disk space
 
 `libduckdb-sys` compiles DuckDB from source, so one `target/debug` is about

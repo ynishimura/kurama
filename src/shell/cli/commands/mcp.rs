@@ -45,12 +45,12 @@ pub struct McpListenFailed {
 pub fn command() -> Command {
     Command::new("mcp")
         .about(
-            "Serve api, data and db as MCP tools on stdio or over HTTP, every call as an agent's",
+            "Serve MCP tools on stdio or over HTTP, every call as an agent's",
         )
         .long_about(
             "Serve kurama as an MCP server on stdio (JSON-RPC, one message per line).\n\n\
              Tools: ready, list_apis, list_operations, describe_operation, call_api,\n\
-             query_data and query_db (read only), and with [obsidian] obsidian_search,\n\
+             query_db and (with analytics) query_data, and with [obsidian] obsidian_search,\n\
              obsidian_read and obsidian_files. The local diagnose_execution tool\n\
              requires an explicit [mcp] tools entry and stdio. Each call\n\
              runs kurama's own JSON command with KURAMA_AGENT=1, so the [agent] policy\n\

@@ -29,6 +29,10 @@ use std::{
 use tokio::signal::unix::{SignalKind, signal};
 
 pub async fn run(command: DataCommand, config: Config) -> anyhow::Result<()> {
+    #[cfg(not(feature = "bundled-duckdb"))]
+    if duckdb::connection::Connection::version() != concat!("v", env!("KURAMA_HTTPFS_VERSION")) {
+        return Err(DataError::Invalid(InvalidInput::DuckDbVersion).into());
+    }
     let (mut request, url_region) = command.read_request()?;
     if let Some(sql) = &request.args().sql {
         crate::shell::audit::note_sql(sql);

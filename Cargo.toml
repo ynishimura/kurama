@@ -80,13 +80,13 @@ jaq-json = { version = "2", features = ["sync"] }
 aws-sigv4 = "1.5.1"
 aws-smithy-runtime-api = "1.16.0"
 serde-saphyr = { version = "3.1.0", default-features = false, features = ["deserialize"] }
-libduckdb-sys = { version = "=1.20001.0", features = ["bundled", "parquet", "json"] }
+libduckdb-sys = { version = "=1.20001.0", optional = true, default-features = false, features = ["capi-v1"] }
 aws-sdk-s3 = { version = "1.148.0", default-features = false, features = ["default-https-client", "rt-tokio"] }
 glob = "0.3.4"
 tempfile = "3.27.0"
 schemars = "1.2.2"
 # The float text of `kurama data` results (`1.0`, `1e16`), as Arrow printed it.
-ryu = "1.0.23"
+ryu = { version = "1.0.23", optional = true }
 flate2 = "1.1.10"
 percent-encoding = "2.3.2"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "mysql", "sqlite", "tls-rustls-aws-lc-rs"] }
@@ -110,7 +110,16 @@ rustix = { version = "1.1.6", features = ["process"] }
 security-framework = "3.7.0"
 
 [features]
-default = []
+default = ["bundled-duckdb"]
+# Without the bundle, analytics links an explicitly supplied DuckDB library.
+analytics = ["dep:libduckdb-sys", "dep:ryu", "dep:cc"]
+bundled-duckdb = [
+    "analytics",
+    "libduckdb-sys/default",
+    "libduckdb-sys/bundled",
+    "libduckdb-sys/parquet",
+    "libduckdb-sys/json",
+]
 # Test-only hooks used by tests/scenarios/ (file-backed session cache).
 # Never enable for an installed binary.
 test-fakes = []
@@ -148,7 +157,7 @@ harness = false
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(dead_code_audit)"] }
 
 [build-dependencies]
-cc = "1.4.5"
+cc = { version = "1.4.5", optional = true }
 sha2 = "0.11"
 
 # Debug info is what made `target/` outgrow the sweep cap, and the cap then

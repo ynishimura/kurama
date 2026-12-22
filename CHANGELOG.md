@@ -16,6 +16,9 @@ skips it.
 
 ### Added
 
+- Developers can skip DuckDB with `--no-default-features` or use
+  `scripts/dev-analytics.sh` to link a prebuilt library. Standard builds
+  still include file analytics.
 - Experimental dynamically linked musl source builds select the matching
   DuckDB httpfs archive on x86_64 and aarch64.
 - `kurama init bash` installs the export wrapper and offline completion in Bash.

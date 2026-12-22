@@ -129,11 +129,11 @@ impl CliCommand {
             | Self::Config(_)
             | Self::Preset(_)
             | Self::Audit { .. } => false,
+            Self::Data(_) => cfg!(feature = "analytics"),
             Self::Profile(_)
             | Self::Login { .. }
             | Self::Token { .. }
             | Self::Api(_)
-            | Self::Data(_)
             | Self::Db(_)
             | Self::ClientStatus { .. }
             | Self::Status { .. }
@@ -198,7 +198,7 @@ impl CliCommand {
             },
             Self::Data(data) => RunContract {
                 output: Output::document_when(data.json),
-                audited: Some(Call {
+                audited: cfg!(feature = "analytics").then_some(Call {
                     command: "data",
                     target: data.workspace.as_deref().unwrap_or("ad-hoc"),
                     program: None,

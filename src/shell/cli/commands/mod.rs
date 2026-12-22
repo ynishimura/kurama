@@ -22,10 +22,13 @@ mod config_add;
 pub mod config_check;
 mod config_edit;
 mod config_show;
+#[cfg(feature = "analytics")]
 pub mod data;
 pub mod data_command;
 pub mod data_contract;
+#[cfg(feature = "analytics")]
 mod data_plan;
+#[cfg(feature = "analytics")]
 mod data_render;
 pub mod db;
 pub mod db_command;
