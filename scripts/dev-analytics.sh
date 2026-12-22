@@ -58,6 +58,10 @@ unset DUCKDB_STATIC
 mkdir -p "$DUCKDB_LIB_DIR"
 tar -xzf "$archive" -C "$DUCKDB_LIB_DIR"
 case "$host" in
-    *-musl) export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=-crt-static" ;;
+    # libduckdb-sys stages the library beside the build for macOS and glibc
+    # only, so a musl run finds it through the loader path.
+    *-musl)
+        export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=-crt-static"
+        export LD_LIBRARY_PATH="$DUCKDB_LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
 esac
 exec cargo "$action" --locked --no-default-features --features analytics "$@"

@@ -112,7 +112,7 @@ security-framework = "3.7.0"
 [features]
 default = ["bundled-duckdb"]
 # Without the bundle, analytics links an explicitly supplied DuckDB library.
-analytics = ["dep:libduckdb-sys", "dep:ryu", "dep:cc"]
+analytics = ["dep:libduckdb-sys", "dep:ryu", "dep:cc", "dep:sha2"]
 bundled-duckdb = [
     "analytics",
     "libduckdb-sys/default",
@@ -173,7 +173,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(dead_code_audit)"] }
 
 [build-dependencies]
 cc = { version = "1.4.5", optional = true }
-sha2 = "0.11"
+sha2 = { version = "0.11", optional = true }
 
 # Debug info is what made `target/` outgrow the sweep cap, and the cap then
 # evicted the DuckDB build the next gate needed. Nothing here steps through a

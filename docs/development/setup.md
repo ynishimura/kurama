@@ -230,8 +230,9 @@ After an edit to one file every mode rebuilds in 5 to 8 seconds, so the
 difference is the first build and the disk it leaves. DuckDB's C++ is most
 of the bundled build, and it slows the AWS SDK crates compiling beside it
 (`aws-sdk-ssm` takes 115 s next to it and 56 s without it in a release
-build). The `Development builds on Linux` pull request job prints the time
-and size of the two lighter modes on a 4-core runner.
+build). The `Development builds on Linux` pull request job prints its build
+times and `target/` sizes, but it builds the prebuilt mode on top of the
+lightweight one in a cached `target/`, so they are increments, not these.
 
 For native development with file analytics, run the script with Bash, curl,
 tar, a SHA-256 utility and a C++ compiler. It verifies the official shared
@@ -246,8 +247,9 @@ For an existing DuckDB installation set `DUCKDB_LIB_DIR` and
 `DUCKDB_INCLUDE_DIR` to the library and header directories and run
 `cargo build --locked --no-default-features --features analytics`. The
 library must match the pinned engine version and include JSON and Parquet.
-The executable does not record where the library is: `cargo run` and
-`cargo test` add the directory to the loader path, and a direct run needs
+The executable does not record where the library is. On macOS and glibc
+Linux libduckdb-sys copies it into the build directory, where `cargo run`
+and `cargo test` find it; a direct run, or any run on musl, needs
 `DYLD_LIBRARY_PATH` (macOS) or `LD_LIBRARY_PATH` (Linux) set to it.
 On musl use dynamic linking as described below.
 
