@@ -114,7 +114,7 @@ fn tui_view_update_layout_theme_and_components_are_pure() {
 /// owns one child and names the test that exercises it; another must be a
 /// deliberate decision, not a stray `Command::new`. `allowlists.rs` holds
 /// each entry to an existing file that still spawns, a reason and that test.
-pub(crate) const FILES_THAT_SPAWN: [Allowed; 7] = [
+pub(crate) const FILES_THAT_SPAWN: [Allowed; 8] = [
     (
         "src/adapters/own_command.rs",
         "kurama itself for `kurama mcp` and the Obsidian CLI, with stdin fed or null, both streams captured and a deadline",
@@ -139,6 +139,11 @@ pub(crate) const FILES_THAT_SPAWN: [Allowed; 7] = [
         "src/adapters/clipboard.rs",
         "pbcopy / xclip, fed the text on stdin and waited for",
         "tui_explorer_edits_the_body_in_the_editor_and_copies_the_command",
+    ),
+    (
+        "src/adapters/secret_service.rs",
+        "secret-tool for the opt-in Linux cache, under timeout(1) with a 3 s deadline, stdin null or fed the secret, both streams captured",
+        "secret_service_round_trip",
     ),
     (
         "src/adapters/editor.rs",
