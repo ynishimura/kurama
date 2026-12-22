@@ -553,7 +553,8 @@ pub(crate) fn human_size(kilobytes: u64) -> String {
 // ---------------------------------------------------------------------------
 
 fn remove(work: &Work) -> Result<(), String> {
-    let path = worktree_path(&main_worktree()?, work);
+    let main = main_worktree()?;
+    let path = worktree_path(&main, work);
     let worktrees = parse_worktrees(&git(&["worktree", "list", "--porcelain"])?);
     let Some(entry) = worktrees.iter().find(|worktree| worktree.path == path) else {
         return Err(format!(
@@ -582,11 +583,14 @@ fn remove(work: &Work) -> Result<(), String> {
             .map_err(|error| format!("{}: {error}", target.display()))?;
     }
     let branch = entry.branch.clone();
-    git(&["worktree", "remove", "--force", &path.to_string_lossy()])?;
+    git_in(
+        &main,
+        &["worktree", "remove", "--force", &path.to_string_lossy()],
+    )?;
     remove_alias(work);
     println!("removed {} ({} freed)", path.display(), human_size(freed));
     if branch != DETACHED {
-        eprintln!("{}", delete_merged_branch(&branch));
+        eprintln!("{}", delete_merged_branch(&main, &branch));
     }
     Ok(())
 }
@@ -594,15 +598,25 @@ fn remove(work: &Work) -> Result<(), String> {
 /// The branch goes with its worktree once `origin/main` holds it: `main`
 /// takes merge commits only, so a merged branch's tip is an ancestor there.
 /// `git branch -d` would compare it with the main checkout's `main`, which
-/// nobody pulls. A branch not merged yet stays, and nothing is lost.
-fn delete_merged_branch(branch: &str) -> String {
-    fetch_main();
+/// nobody pulls. A branch not merged yet stays, and nothing is lost. Git runs
+/// in the main checkout: `remove` is often run from the worktree it removed.
+fn delete_merged_branch(main_checkout: &Path, branch: &str) -> String {
+    if let Err(error) = git_in(main_checkout, &["fetch", "--quiet", "origin", BASE_BRANCH]) {
+        eprintln!("==> origin/{BASE_BRANCH} was not fetched: {error}");
+    }
     let main = format!("origin/{BASE_BRANCH}");
-    let merged = git(&["merge-base", "--is-ancestor", branch, &main]).is_ok();
-    if merged && git(&["branch", "-D", branch]).is_ok() {
-        format!("==> deleted the branch {branch}: {main} has it")
-    } else {
-        format!("==> the branch is still here, not in {main}: {branch}")
+    let reference = format!("refs/heads/{branch}");
+    if git_in(
+        main_checkout,
+        &["merge-base", "--is-ancestor", &reference, &main],
+    )
+    .is_err()
+    {
+        return format!("==> the branch is still here, not in {main}: {branch}");
+    }
+    match git_in(main_checkout, &["branch", "-D", branch]) {
+        Ok(_) => format!("==> deleted the branch {branch}: {main} has it"),
+        Err(error) => format!("==> the branch {branch} is in {main} but was not deleted: {error}"),
     }
 }
 

@@ -559,7 +559,13 @@ fn github_remove_deletes_the_branch_once_origin_main_has_merged_it() {
     );
     git(&other, &["push", "-q", "origin", "main"]);
 
-    let merged = sandbox.run(&["worktree", "remove", "ci/merged"]);
+    // Run from inside the worktree it removes, as an agent there would: the
+    // branch is deleted from the main checkout, after the worktree is gone.
+    let merged = support::xtask(&sandbox.dir)
+        .args(["worktree", "remove", "ci/merged"])
+        .env("KURAMA_XTASK_ROOT", sandbox.dir.join("repo-ci-merged"))
+        .output()
+        .unwrap();
     let open = sandbox.run(&["worktree", "remove", "ci/open"]);
 
     assert!(merged.status.success(), "{}", stderr(&merged));
