@@ -486,3 +486,26 @@ Feature work branches from `main` and merges back via PR. A `v*` tag on
 prebuilt archives, the shell installer and the Homebrew formula
 ([releasing.md](releasing.md)). Installing from source means building `main`
 (or whatever is checked out) with `cargo xtask install-signed`.
+
+## Alpine Linux
+
+Experimental source builds target native x86_64 and aarch64 Alpine hosts.
+Use the Rust version required by Cargo.toml or newer, a C++ toolchain,
+CMake, Perl, pkgconf, curl and CA certificates. For example, on a recent
+Alpine with a suitable Rust toolchain installed:
+
+```sh
+apk add build-base cmake perl pkgconf curl ca-certificates linux-headers
+export RUSTFLAGS="-C target-feature=-crt-static"
+cargo build --locked
+cargo test --locked --features test-fakes --test cases -- data_s3_parquet_joins_local_csv_with_role_credentials
+```
+
+DuckDB uses dynamic loading for the bundled httpfs extension. A static musl
+executable cannot load it. Keep musl, libgcc and libstdc++ installed at
+runtime. The build verifies the architecture-specific archive against the
+pinned digest even when supplied through `KURAMA_HTTPFS_ARCHIVE`.
+
+The release matrix still targets glibc on Linux. Before adding musl, verify
+the complete build and mock S3 query above on both architectures, then
+test the installed archives in clean Alpine environments.

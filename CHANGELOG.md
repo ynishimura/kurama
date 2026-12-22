@@ -16,6 +16,8 @@ skips it.
 
 ### Added
 
+- Experimental dynamically linked musl source builds select the matching
+  DuckDB httpfs archive on x86_64 and aarch64.
 - `kurama init bash` installs the export wrapper and offline completion in Bash.
   Use `--completion-only` for completion alone.
 - `kurama config check` warns about legacy literal OAuth client secrets

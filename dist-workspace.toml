@@ -11,8 +11,8 @@ ci = "github"
 installers = ["shell", "homebrew"]
 tap = "ynishimura/homebrew-tap"
 publish-jobs = ["homebrew"]
-# The four targets `build.rs` has a DuckDB httpfs extension for; any other
-# target stops the build with a message naming it.
+# Only the four published targets. Dynamic musl builds are experimental
+# and source-only until native release verification is in place.
 targets = [
   "aarch64-apple-darwin",
   "x86_64-apple-darwin",

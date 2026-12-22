@@ -40,8 +40,27 @@ fn main() {
             "linux_arm64",
             "8ec5abca653685519743ebb6bc480b693b14860c49bf1bca9603108ae837aadd",
         ),
+        "x86_64-unknown-linux-musl" => (
+            "linux_amd64_musl",
+            "4f7bf8659f37280075450a7ed0bf4bf59728854ef1023bc67024625856aad4b8",
+        ),
+        "aarch64-unknown-linux-musl" => (
+            "linux_arm64_musl",
+            "8df84563e689276d97a90f558c806b9671663177a0f9c510945ac09d8b727621",
+        ),
         target => panic!("httpfs is not packaged for {target}"),
     };
+    // DuckDB loads the extension with dlopen even though we embed its archive.
+    if platform.ends_with("_musl")
+        && env::var("CARGO_CFG_TARGET_FEATURE")
+            .unwrap_or_default()
+            .split(',')
+            .any(|feature| feature == "crt-static")
+    {
+        panic!(
+            "httpfs requires dynamic musl linking; build with RUSTFLAGS='-C target-feature=-crt-static'"
+        );
+    }
     let directory = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let output = directory.join(format!(
         "httpfs-{HTTPFS_VERSION}-{platform}.duckdb_extension.gz"
