@@ -217,6 +217,22 @@ or acquiring credentials. Workspace metadata remains available. MCP omits
 `kurama s3` still work. Use the standard build for the complete scenario
 suite, which includes file analysis.
 
+What each mode costs from an empty `target/`, measured on an Apple M2 Max
+(12 cores) in December 2026 with the dependencies already downloaded:
+
+| Mode | First `cargo build` | `target/` afterwards |
+| --- | --- | --- |
+| Bundled (default) | 154 s | 3.4 GB |
+| `--no-default-features` | 75 s | 1.8 GB |
+| `scripts/dev-analytics.sh build` | 81 s | 2.1 GB, archive included |
+
+After an edit to one file every mode rebuilds in 5 to 8 seconds, so the
+difference is the first build and the disk it leaves. DuckDB's C++ is most
+of the bundled build, and it slows the AWS SDK crates compiling beside it
+(`aws-sdk-ssm` takes 115 s next to it and 56 s without it in a release
+build). The `Development builds on Linux` pull request job prints the time
+and size of the two lighter modes on a 4-core runner.
+
 For native development with file analytics, run the script with Bash, curl,
 tar, a SHA-256 utility and a C++ compiler. It verifies the official shared
 library archive, cached under `target/dev-duckdb`, and supplies its headers
