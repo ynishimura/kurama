@@ -80,9 +80,10 @@ compiling at the same time. A failure stops the push.
 Every xtask command that builds or runs the tree (`check`, `branch-check`,
 `verify`, `tui-check`, `mutate`) runs the same static checks
 first -- `cargo fmt --all -- --check`,
-`cargo clippy --locked --workspace
---all-targets --features test-fakes -- -D warnings`, `cargo machete` when it is
-installed -- and stops at the first failure: they take seconds to a couple of
+`cargo clippy --locked --workspace --all-targets -- -D warnings` with the test
+fakes and the DuckDB of the tests that follow (the prebuilt library, or the
+bundled engine in `check`), `cargo machete` when it is installed -- and stops
+at the first failure: they take seconds to a couple of
 minutes, and a lint found after half an hour of tests is half an hour lost.
 Commit your changes and push from the branch's own worktree: the hook checks the
 current working tree, including any uncommitted changes. Results are written to
@@ -206,8 +207,8 @@ engine. The other `cargo xtask` commands that build (the pre-push
 `branch-check --quick`, `verify`, `tui-check`, `map`, `doctor` and `mutate`)
 link the prebuilt library, and so do the test commands AGENTS.md gives: a
 `target/` then holds one build of each test binary, and a new worktree
-compiles no DuckDB. `verify --layer` builds what ships, since its runs are
-evidence about it.
+compiles no DuckDB. `verify --layer` and the `verify-real` probes build what
+ships, since their runs are evidence about it.
 
 | Task | Command | DuckDB |
 | --- | --- | --- |

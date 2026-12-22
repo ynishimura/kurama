@@ -58,8 +58,17 @@ export DUCKDB_LIB_DIR="$cache/$platform"
 export DUCKDB_INCLUDE_DIR="$DUCKDB_LIB_DIR"
 exported=(DUCKDB_LIB_DIR DUCKDB_INCLUDE_DIR)
 unset DUCKDB_STATIC
-mkdir -p "$DUCKDB_LIB_DIR"
-tar -xzf "$archive" -C "$DUCKDB_LIB_DIR"
+# Unpacked once, whole, then renamed into place: the binaries built against
+# the library load it from there, so a later run must not rewrite it.
+if [[ ! -d $DUCKDB_LIB_DIR ]]; then
+    unpacked=$(mktemp -d "$cache/.unpack.XXXXXXXX")
+    tar -xzf "$archive" -C "$unpacked"
+    if [[ -d $DUCKDB_LIB_DIR ]]; then
+        rm -rf -- "$unpacked"
+    else
+        mv "$unpacked" "$DUCKDB_LIB_DIR"
+    fi
+fi
 case "$host" in
     *-musl)
         export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=-crt-static"
