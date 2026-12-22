@@ -62,12 +62,11 @@ unset DUCKDB_STATIC
 # the library load it from there, so a later run must not rewrite it.
 if [[ ! -d $DUCKDB_LIB_DIR ]]; then
     unpacked=$(mktemp -d "$cache/.unpack.XXXXXXXX")
+    trap 'rm -rf -- "$unpacked"' EXIT
     tar -xzf "$archive" -C "$unpacked"
-    if [[ -d $DUCKDB_LIB_DIR ]]; then
-        rm -rf -- "$unpacked"
-    else
-        mv "$unpacked" "$DUCKDB_LIB_DIR"
-    fi
+    mv "$unpacked" "$DUCKDB_LIB_DIR"
+    # When another run renamed its copy first, mv put this one inside it.
+    rm -rf -- "${DUCKDB_LIB_DIR:?}/${unpacked##*/}"
 fi
 case "$host" in
     *-musl)

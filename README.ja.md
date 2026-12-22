@@ -1094,7 +1094,7 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
 目指しているのは、開発者が対象のアカウントと操作を確認し、調査に必要な情報だけをエージェントに渡せる環境です。現在の機能は[使い方](#使い方)に、今後試したいことは[ビジョン](VISION.md)、[設計原則](PRINCIPLES.md)、[ロードマップ](ROADMAP.md)にまとめています。
 
 ## 開発
-<!-- en: d9c2bc4c1b24 -->
+<!-- en: 6c924a6d2df8 -->
 
 <p align="center">
   <a href="https://github.com/ynishimura/kurama/actions/workflows/pr.yml"><img src="https://img.shields.io/github/actions/workflow/status/ynishimura/kurama/pr.yml?branch=main&amp;label=PR%20checks&amp;style=flat-square&amp;logo=githubactions&amp;logoColor=38a1db&amp;labelColor=222d3d&amp;color=384557" alt="main の PR チェック"></a>
@@ -1114,7 +1114,7 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
 cargo xtask doctor          # toolchain and fake environment are ready
 cargo xtask map             # where each feature lives and how it is verified
 cargo xtask conflicts 12 34 # whether issues 12 and 34 can be implemented at the same time
-scripts/dev-analytics.sh test --features test-fakes # every test, DuckDB linked as the gates link it
+scripts/dev-analytics.sh test --features test-fakes # unit, integration, architecture and scenario tests
 cargo xtask verify all      # run the binary against fake STS, OAuth, API and 1Password
 cargo xtask tui-check       # TUI: render snapshots, PTY scenarios, screen artifacts
 cargo xtask check           # the gate: fmt, clippy -D warnings, every test; then caps target/ at 12GB
