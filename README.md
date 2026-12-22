@@ -125,8 +125,12 @@ and the OAuth token store live in the login keychain.
 kurama also builds and runs on Linux (`x86_64` and `aarch64`, glibc). Linux
 has no keychain, so MFA sessions and OAuth tokens are fetched again on every
 run, and the 1Password service account token must come from
-`OP_SERVICE_ACCOUNT_TOKEN`. The Linux build has not yet been verified by a
-recorded run; the tests run on macOS. Windows and musl targets are not
+`OP_SERVICE_ACCOUNT_TOKEN`. The [Linux smoke test](.github/workflows/linux-smoke.yml)
+checks the latest stable release on both architectures after the release workflow
+and on manual dispatch. To repeat it on Linux with Bash, jq, coreutils and zsh,
+run `bash .github/scripts/linux-smoke.sh /path/to/kurama` from a checkout.
+It checks offline SQL, agent JSON, headless startup and zsh registration.
+Windows and musl targets are not
 supported: the build stops with a message naming the target.
 
 - AWS role profiles in `~/.aws/config`, with access to their source credentials,
