@@ -173,7 +173,11 @@ not bring the dialog back. `docs/development/setup.md` covers the one-time
 certificate setup. `cargo install --locked --path .` also works, but it
 replaces the signature, so the keychain asks again.
 
-Then add one line to `~/.zshrc`, after `compinit`:
+In Bash, add `eval "$(kurama init bash)"` to `~/.bashrc`. This enables
+`kurama env`, `kurama unset` and offline completion of simple words.
+Use `kurama init bash --completion-only` to print just the completer.
+
+For zsh, add one line to `~/.zshrc`, after `compinit`:
 
 ```zsh
 eval "$(kurama init zsh)"

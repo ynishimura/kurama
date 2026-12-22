@@ -5,7 +5,7 @@ use clap::ArgMatches;
 use crate::domain::OutputFormat;
 
 use super::client::ClientKind;
-use super::command::CliCommand;
+use super::command::{CliCommand, Shell};
 use super::commands::api_command::ApiCommand;
 use super::commands::logout::LogoutTarget;
 use super::commands::profile::{ProfileAction, ProfileCommandConfig};
@@ -16,6 +16,11 @@ use super::effects::ConsoleHandoff;
 pub fn parse_cli_command(matches: &ArgMatches) -> CliCommand {
     match matches.subcommand() {
         Some(("init", init)) => CliCommand::Init {
+            shell: match init.get_one::<String>("shell").map(String::as_str) {
+                Some("bash") => Shell::Bash,
+                Some("zsh") => Shell::Zsh,
+                _ => unreachable!("clap validates the required shell"),
+            },
             completion_only: init.get_flag("completion-only"),
         },
         Some(("inventory", _)) => CliCommand::Inventory,
@@ -586,20 +591,29 @@ mod tests {
     }
 
     #[test]
-    fn parses_init_for_zsh_only() {
+    fn parses_init_for_supported_shells() {
         assert!(matches!(
             parse(&["init", "zsh"]).unwrap(),
             CliCommand::Init {
+                shell: Shell::Zsh,
                 completion_only: false
             }
         ));
         assert!(matches!(
             parse(&["init", "zsh", "--completion-only"]).unwrap(),
             CliCommand::Init {
+                shell: Shell::Zsh,
                 completion_only: true
             }
         ));
-        assert!(parse(&["init", "bash"]).is_err());
+        assert!(matches!(
+            parse(&["init", "bash"]).unwrap(),
+            CliCommand::Init {
+                shell: Shell::Bash,
+                completion_only: false
+            }
+        ));
+        assert!(parse(&["init", "fish"]).is_err());
         assert!(parse(&["init"]).is_err());
         assert!(parse(&["completions", "zsh"]).is_err());
     }

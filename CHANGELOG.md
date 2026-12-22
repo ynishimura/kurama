@@ -16,6 +16,8 @@ skips it.
 
 ### Added
 
+- `kurama init bash` installs the export wrapper and offline completion in Bash.
+  Use `--completion-only` for completion alone.
 - `kurama config check` warns about legacy literal OAuth client secrets
   without displaying their values. `config show` masks literal shared and
   named MCP tokens even when reading a file that needs correction.

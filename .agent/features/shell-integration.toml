@@ -1,5 +1,5 @@
 [shell-integration]
-summary = "`kurama init zsh`: export wrapper and dynamic offline name/operation/parameter/jq completion"
+summary = "`kurama init bash` and `kurama init zsh`: export wrapper and dynamic offline name/operation/parameter/jq completion"
 entry = "src/shell/cli/commands/init.rs"
 docs = ["docs/development/flows/completion.md"]
 files = [
@@ -11,7 +11,7 @@ files = [
   "tests/shell_integration_test.rs",
   "tests/fixtures/shell-integration/",
 ]
-tests = ["init_zsh", "completion"]
+tests = ["init_bash", "init_zsh", "completion"]
 scenarios = [
   "completion_preset_completes_ids_without_reading_config",
   "completion_missing_explicit_config_is_silent",
