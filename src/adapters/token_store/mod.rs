@@ -1,4 +1,4 @@
-//! Token store backends: the macOS keychain in production, a no-op on other
+//! Token store backends: the macOS keychain or opt-in Linux Secret Service, a no-op on other
 //! platforms, and a file for runtime scenarios (`--features test-fakes` plus
 //! `KURAMA_TEST_TOKEN_STORE_FILE`).
 
@@ -27,13 +27,12 @@ mod noop {
     }
 }
 
-#[cfg(target_os = "macos")]
 pub mod keyring;
 
 #[cfg(feature = "test-fakes")]
 pub mod file;
 
-/// Only the macOS keychain backend persists tokens.
+/// Linux persistence requires explicit opt-in. Test stores take precedence.
 pub fn create_token_store() -> Arc<dyn TokenStore> {
     #[cfg(feature = "test-fakes")]
     if let Some(path) = std::env::var_os("KURAMA_TEST_TOKEN_STORE_FILE") {
@@ -41,6 +40,10 @@ pub fn create_token_store() -> Arc<dyn TokenStore> {
     }
     #[cfg(target_os = "macos")]
     let store: Arc<dyn TokenStore> = Arc::new(keyring::KeyringTokenStore);
+    #[cfg(target_os = "linux")]
+    if super::secret_service::enabled() {
+        return Arc::new(keyring::KeyringTokenStore);
+    }
     #[cfg(not(target_os = "macos"))]
     let store: Arc<dyn TokenStore> = Arc::new(noop::NoopTokenStore);
     store

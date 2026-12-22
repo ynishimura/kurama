@@ -55,6 +55,8 @@ pub mod profile;
 pub mod profile_lock;
 pub mod request_history;
 pub mod secret_resolver;
+#[cfg(target_os = "linux")]
+mod secret_service;
 pub mod sigv4;
 pub mod token_store;
 pub mod utils;

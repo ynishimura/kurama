@@ -123,8 +123,15 @@ kurama targets macOS and zsh (the default macOS shell). The MFA session cache
 and the OAuth token store live in the login keychain.
 
 kurama also builds and runs on Linux (`x86_64` and `aarch64`, glibc). Linux
-has no keychain, so MFA sessions and OAuth tokens are fetched again on every
-run, and the 1Password service account token must come from
+fetches MFA sessions and OAuth tokens on every run by default. To cache
+them on a trusted desktop, install `libsecret-tools` and GNU coreutils,
+unlock the default Secret Service collection and export
+`KURAMA_SECRET_SERVICE=1`. Keep it enabled for `kurama logout` to remove
+those entries. Unsetting it disables access without deleting entries.
+Other applications with access to that collection may read them.
+SSH, agents and commands without terminal input skip the desktop store.
+If storage is unavailable, no plaintext cache is created. A command that
+requires persistence can still fail. Supply the 1Password service account token via
 `OP_SERVICE_ACCOUNT_TOKEN`. The [Linux smoke test](.github/workflows/linux-smoke.yml)
 checks the latest stable release on both architectures after the release workflow
 and on manual dispatch. To repeat it on Linux with Bash, jq, coreutils and zsh,
@@ -1560,8 +1567,7 @@ command.
 
 Set `[aws.session_cache] enabled = false` to call AssumeRole with MFA
 directly every time. A missing entry or a keychain error gets a fresh MFA
-session, and a failed cache write does not stop the role assumption. Other
-platforms do not persist sessions.
+session, and a failed cache write does not stop the role assumption. Linux persistence requires the desktop opt-in described above.
 
 A cached session that STS rejects (invalid credentials or access denied) is
 refreshed once. If STS rejects a TOTP code on either path, kurama waits for

@@ -1,4 +1,4 @@
-//! Token store in the macOS keychain, service `kurama-token`, keyed by the
+//! Token store in the platform keyring, service `kurama-token`, keyed by the
 //! `[auth.*]` source name.
 
 use crate::adapters::keychain::{self, KeychainError};
@@ -25,12 +25,13 @@ impl TokenStore for KeyringTokenStore {
 fn convert(error: KeychainError) -> TokenStoreError {
     match error {
         KeychainError::Backend(message) => TokenStoreError::Backend(message),
+        #[cfg(target_os = "macos")]
         KeychainError::Denied(denied) => TokenStoreError::Denied(denied),
         KeychainError::InvalidData => TokenStoreError::InvalidData,
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
 

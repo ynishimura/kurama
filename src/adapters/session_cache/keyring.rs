@@ -1,4 +1,4 @@
-//! Session cache in the macOS keychain, service `kurama-session`, keyed by
+//! Session cache in the platform keyring, service `kurama-session`, keyed by
 //! the MFA device ARN.
 
 use crate::adapters::keychain::{self, KeychainError};
@@ -25,12 +25,13 @@ impl SessionCache for KeyringSessionCache {
 fn convert(error: KeychainError) -> SessionCacheError {
     match error {
         KeychainError::Backend(message) => SessionCacheError::Backend(message),
+        #[cfg(target_os = "macos")]
         KeychainError::Denied(denied) => SessionCacheError::Denied(denied),
         KeychainError::InvalidData => SessionCacheError::InvalidData,
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
 
