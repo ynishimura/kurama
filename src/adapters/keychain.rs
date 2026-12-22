@@ -8,6 +8,8 @@
 //! Other platforms report that native keychain reads are unavailable; the
 //! file-backed secret fake remains available for their runtime scenarios.
 
+#[cfg(target_os = "linux")]
+pub use super::secret_service::{load_json, remove, store_json};
 use crate::ports::KeychainDenied;
 #[cfg(target_os = "macos")]
 use serde::Serialize;
@@ -19,7 +21,6 @@ pub enum KeychainError {
     Backend(String),
     #[cfg(target_os = "macos")]
     Denied(KeychainDenied),
-    #[cfg(target_os = "macos")]
     InvalidData,
 }
 
