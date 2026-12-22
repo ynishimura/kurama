@@ -146,10 +146,18 @@ libtest-mimic = "0.8.2"
 
 # One test per `tests/cases/<feature>/<id>.toml`, listed when the binary runs:
 # adding, editing or renaming a case needs no generated file and no rebuild.
+# Both suites include file analysis cases, so a build without analytics
+# skips them and runs the unit tests.
 [[test]]
 name = "cases"
 path = "tests/cases.rs"
 harness = false
+required-features = ["analytics"]
+
+[[test]]
+name = "scenarios"
+path = "tests/scenarios/main.rs"
+required-features = ["analytics"]
 
 # `cargo xtask check` compiles the library with `--cfg dead_code_audit`, which
 # makes its public modules crate-private (see `src/lib.rs`).

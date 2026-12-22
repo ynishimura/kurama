@@ -378,7 +378,12 @@ mod tests {
             audited(&["db", "app", "--tables", "--json"]),
             call("db", "app", None)
         );
-        assert_eq!(audited(&["data", "--json"]), call("data", "ad-hoc", None));
+        // Without analytics `data` is refused before it reads anything, so
+        // there is no call to record.
+        assert_eq!(
+            audited(&["data", "--json"]),
+            call("data", "ad-hoc", None).filter(|_| cfg!(feature = "analytics"))
+        );
         for args in [
             &["env", "dev"][..],
             &["env", "dev", "--json"],
