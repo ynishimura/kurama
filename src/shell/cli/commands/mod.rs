@@ -52,5 +52,5 @@ pub(crate) mod status_ready;
 pub mod token;
 pub mod unset;
 
-pub use init::{zsh_completions, zsh_init_script};
+pub use init::{bash_init_script, zsh_completions, zsh_init_script};
 pub use unset::handle_unset_command;

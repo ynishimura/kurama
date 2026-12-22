@@ -283,18 +283,18 @@ fn build_logout_command() -> Command {
         )
 }
 
-/// Shell name positional argument (zsh only)
+/// Shell name positional argument (zsh or Bash)
 fn build_shell_arg() -> Arg {
     Arg::new("shell")
         .help("Shell type")
         .value_name("SHELL")
-        .value_parser(["zsh"])
+        .value_parser(["zsh", "bash"])
         .required(true)
 }
 
 fn build_init_command() -> Command {
     Command::new("init")
-        .about("Print shell integration script (use: eval \"$(kurama init zsh)\")")
+        .about("Print Bash or zsh integration (e.g. eval \"$(kurama init zsh)\")")
         .arg(build_shell_arg())
         .arg(
             Arg::new("completion-only")

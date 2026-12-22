@@ -1,6 +1,6 @@
-//! `init zsh [--completion-only]` command output
+//! `init <bash|zsh> [--completion-only]` command output
 //!
-//! Both commands print zsh code for `eval "$(kurama init zsh)"`; they are
+//! Both commands print shell code for evaluation at startup. They are
 //! pure string generators so shell startup never touches configuration.
 
 use std::path::Path;
@@ -8,6 +8,45 @@ use std::path::Path;
 use crate::adapters::completion_protocol::{
     quote_binary, zsh_completions as protocol_zsh_completions,
 };
+
+// Keep candidates as data. No eval, glob expansion or word splitting on
+// names from configuration or OpenAPI documents. Offer simple words only.
+const BASH_COMPLETION: &str = r#"_kurama() {
+    local candidate
+    COMPREPLY=()
+    while IFS= read -r -d $'\013' candidate || [[ -n "$candidate" ]]; do
+        [[ $candidate =~ ^[[:alnum:]_./:@%+=,-]+$ ]] || continue
+        COMPREPLY+=("$candidate")
+    done < <(_CLAP_IFS=$'\013' _CLAP_COMPLETE_INDEX="$COMP_CWORD" COMPLETE=bash \
+        command {binary} -- "${COMP_WORDS[@]}" 2>/dev/null)
+    if [[ ${COMPREPLY[0]-} == *[=/] ]]; then
+        compopt -o nospace 2>/dev/null || :
+    fi
+}
+complete -F _kurama kurama
+"#;
+
+// Keep the child in a conditional so errexit cannot skip cleanup on failure.
+const BASH_FUNCTION: &str = r#"
+kurama() {
+    local env_script exit_code=0
+    env_script="$(mktemp "${TMPDIR:-/tmp}/kurama_env.XXXXXX")" || return 1
+    KURAMA_ENV_SCRIPT="$env_script" {binary} "$@" || exit_code=$?
+    if [[ $exit_code == 0 && -s "$env_script" ]]; then
+        source "$env_script" || exit_code=$?
+    fi
+    rm -f -- "$env_script"
+    return "$exit_code"
+}
+"#;
+
+pub fn bash_init_script(binary: &Path, completion_only: bool) -> String {
+    let mut script = BASH_COMPLETION.to_owned();
+    if !completion_only {
+        script.push_str(BASH_FUNCTION);
+    }
+    script.replace("{binary}", &quote_binary(binary))
+}
 
 /// Wrapper function template; `{binary}` is the quoted path of the binary
 /// that printed the script, so `eval "$(target/debug/kurama init zsh)"`
@@ -47,6 +86,13 @@ pub fn zsh_init_script(binary: &Path) -> String {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn init_bash_completion_only_bypasses_the_wrapper() {
+        let script = bash_init_script(Path::new("/my dir/kurama"), true);
+        assert!(script.contains("command '/my dir/kurama' --"));
+        assert!(!script.contains("KURAMA_ENV_SCRIPT"));
+    }
 
     #[test]
     fn completions_define_and_register_the_zsh_completer() {

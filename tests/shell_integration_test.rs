@@ -59,3 +59,43 @@ fn init_zsh_defines_function_and_completion_when_evaluated() {
     assert!(stdout.contains("_kurama: function"), "{stdout}");
     assert!(stdout.contains("completer=_kurama"), "{stdout}");
 }
+
+#[test]
+fn init_bash_completes_and_sources_exports_without_leaving_a_script() {
+    let dir = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_kurama"))
+        .args(["init", "bash"])
+        .output()
+        .unwrap();
+    assert!(output.status.success() && output.stderr.is_empty());
+    let result = Command::new("bash")
+        .env_clear()
+        .env("HOME", dir.path())
+        .env("TMPDIR", dir.path())
+        .env("PATH", "/usr/bin:/bin")
+        .env("KURAMA_INIT", String::from_utf8(output.stdout).unwrap())
+        .args([
+            "--noprofile",
+            "--norc",
+            "-c",
+            r#"
+            set -eu
+            eval "$KURAMA_INIT"
+            complete -p kurama
+            COMP_WORDS=(kurama sta)
+            COMP_CWORD=1
+            _kurama
+            [[ ${COMPREPLY[0]} == status ]]
+            export AWS_ACCESS_KEY_ID=test
+            kurama unset
+            [[ -z ${AWS_ACCESS_KEY_ID+x} ]]
+            rc=0
+            kurama --unknown-option 2>/dev/null || rc=$?
+            [[ $rc == 2 ]]
+            ! compgen -G "$TMPDIR/kurama_env.*"
+        "#,
+        ])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+}
