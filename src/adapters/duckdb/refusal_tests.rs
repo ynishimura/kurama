@@ -22,12 +22,16 @@ fn shop() -> Connection {
     shop
 }
 
+fn select(shop: &Connection, sql: &str, sources: &[&str]) -> Result<(), DataError> {
+    let sources: Vec<_> = sources.iter().map(|&name| name.into()).collect();
+    let tree = shop.parse_select(sql, &sources)?;
+    shop.bind_select(sql, &tree)
+}
+
 /// The message without its place, which is where `^` is in `marked`.
 fn refuse(shop: &Connection, marked: &str) -> String {
     let sql = marked.replace('^', "");
-    let error = shop
-        .validate_select(&sql, &SOURCES.map(Into::into))
-        .unwrap_err();
+    let error = select(shop, &sql, &SOURCES).unwrap_err();
     let DataError::Sql(fault) = error else {
         panic!("{marked}: {error}");
     };
@@ -148,7 +152,7 @@ fn data_refusal_says_what_runs_for_a_statement_that_is_not_one_select() {
         assert_eq!(refuse(&shop, sql), expected, "{sql}");
     }
     let listed = "SELECT * FROM (PIVOT orders ON note IN ('x') USING sum(amount))";
-    shop.validate_select(listed, &["orders".into()]).unwrap();
+    select(&shop, listed, &["orders"]).unwrap();
 }
 
 #[test]
@@ -186,7 +190,7 @@ fn data_refusal_takes_no_place_from_a_source_that_changed() {
     let sql = "SELECT id FROM orders /* as long as the CREATE VIEW, or longer */";
     assert_eq!(refuse(&connection, sql), GENERAL);
     drop(file);
-    let gone = connection.validate_select("SELECT id FROM orders", &["orders".into()]);
+    let gone = select(&connection, "SELECT id FROM orders", &["orders"]);
     assert!(
         matches!(gone, Err(DataError::Engine("source schema"))),
         "{gone:?}"

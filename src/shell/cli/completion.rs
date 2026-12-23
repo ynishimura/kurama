@@ -2,16 +2,55 @@
 
 use std::ffi::{OsStr, OsString};
 
-use clap_complete::engine::CompletionCandidate;
+use clap::{Command, ValueHint};
+use clap_complete::engine::{ArgValueCandidates, ArgValueCompleter, CompletionCandidate};
 
+use super::args::build_command;
 use crate::adapters::completion;
-use crate::adapters::completion_protocol::CONTINUE_WORD;
+use crate::adapters::completion_protocol::{
+    CONTINUE_WORD, DIRECTORIES, FILES, shell_completes_paths,
+};
 use crate::domain::functions::completion_candidates::{self, Candidate, ProfileScope};
 use crate::domain::functions::jq_completion;
 use crate::domain::functions::operation_lookup::{
     OperationTarget, find_operation, parse_operation_target,
 };
 use crate::domain::types::json_shape::JsonShape;
+
+/// The command line as a shell completes it.
+pub fn build_completed_command() -> Command {
+    let command = build_command();
+    if shell_completes_paths() {
+        leave_paths_to_the_shell(command)
+    } else {
+        command
+    }
+}
+
+/// An argument that takes a path offers the names it has, or else has the
+/// shell complete the word.
+fn leave_paths_to_the_shell(command: Command) -> Command {
+    command
+        .mut_args(|arg| {
+            let paths = match arg.get_value_hint() {
+                ValueHint::AnyPath | ValueHint::FilePath => FILES,
+                ValueHint::DirPath => DIRECTORIES,
+                _ => return arg,
+            };
+            let names = arg.get::<ArgValueCandidates>().cloned();
+            arg.add(ArgValueCompleter::new(move |word: &OsStr| {
+                let word = word.as_encoded_bytes();
+                let mut offered = names.as_ref().map_or_else(Vec::new, |n| n.candidates());
+                offered.retain(|name| name.get_value().as_encoded_bytes().starts_with(word));
+                // A dash begins an option, which clap offers.
+                if offered.is_empty() && !word.starts_with(b"-") {
+                    offered.push(CompletionCandidate::new(paths));
+                }
+                offered
+            }))
+        })
+        .mut_subcommands(leave_paths_to_the_shell)
+}
 
 fn candidates(values: Vec<Candidate>) -> Vec<CompletionCandidate> {
     values
@@ -28,6 +67,10 @@ pub fn profiles(scope: ProfileScope) -> Vec<CompletionCandidate> {
 
 pub fn databases() -> Vec<CompletionCandidate> {
     candidates(completion::databases())
+}
+
+pub fn workspaces() -> Vec<CompletionCandidate> {
+    candidates(completion::workspaces())
 }
 
 /// The first argument of `kurama s3`. It is TARGET, which nothing completes,

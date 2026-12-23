@@ -254,6 +254,7 @@ impl PlannedAnalysis {
             output.meta.request_count = Some(clients.requests() + transfer.requests);
             output.meta.bytes_transferred = Some(transfer.bytes);
         }
+        output.meta.sources = completed.sources;
         let incomplete = record_result(&mut output, completed.result);
         Ok(FinishedAnalysis {
             output,

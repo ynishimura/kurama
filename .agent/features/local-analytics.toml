@@ -35,6 +35,7 @@ scenarios = [
   "data_signals_stop_the_worker_and_remove_the_export",
   "tui_data_opens_a_found_file_on_its_rows",
   "tui_data_browses_a_workspace_and_finds_a_column",
+  "tui_data_says_how_many_leading_lines_are_missing",
   "tui_data_esc_stops_a_scan_and_only_reads_run",
   "tui_data_a_failed_statement_puts_the_cursor_on_the_error",
   "tui_data_reads_an_s3_object_with_one_role",

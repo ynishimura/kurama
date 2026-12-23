@@ -78,6 +78,31 @@ and SQL casts for conversions. CSV reader options (`types`, `header`,
 `delimiter`, `date_format`, `timestamp_format`) apply only to CSV. Malformed
 JSONL rows fail the query. Export formats remain CSV and Parquet.
 
+A malformed CSV row fails the query too, but DuckDB leaves out the leading lines
+that do not fit the columns it settles on, and tells only `sniff_csv`
+(`SkipRows`). `adapters/duckdb/leading_lines.rs` asks it once for each CSV source
+that the request reads rows or columns of, with the options of the read
+(`csv_options` in `duckdb/sql.rs`), about its first file.
+`meta.sources[].skipped_lines` is the answer, absent when it is 0, and the text
+output and the explorer say the same. No answer holds a skipped line. With `header`
+or `delimiter` set, a line that would be counted fails the request instead.
+Only the `types` are left out of the question, which it would refuse where the
+first file lacks the column; they do not change which lines are read.
+
+The number is about the first file alone, and a note about several files says that
+the others may lose lines too. kurama does not change how DuckDB reads a glob, and
+that depends on the files:
+
+- After a title in the first file, a file without one loses its header, and its
+  first row is taken for the header.
+- A file whose header is not where the first one has it, or whose delimiter or line
+  ends differ, is read in its own way, and with `union_by_name = true` every file is.
+- Where the first file loses none, nothing is said, whatever the others lose.
+
+The question reads a sample at the head of the file, which the query then finds in
+the cache: a few hundredths of a second for a local file of any size (600 MB
+measured), and one more HEAD for a source on S3, whatever the number of its objects.
+
 ```toml
 [s3.assets]
 aws_profile = "dev"

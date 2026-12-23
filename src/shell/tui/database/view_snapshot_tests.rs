@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::shell::tui::database::model::Focus;
+use crate::shell::tui::database::model::{Focus, Tab};
 use crate::shell::tui::database::testing::{check_contract, fixtures, render_buffer};
 use crate::shell::tui::testing::{
     SIZES, buffer_lines, buffer_text, column_of, snapshot_dir, snapshot_mismatch,
@@ -106,6 +106,29 @@ fn db_explorer_tells_null_empty_a_cut_cell_and_a_cut_result_apart() {
     let text = buffer_text(&render_buffer(&fixtures::result(), 120, 40));
     assert!(!text.contains("truncated"), "{text}");
     assert!(!text.contains("cut to fit"), "{text}");
+}
+
+/// What is missing from a result has a line of its own, so neither it nor the
+/// line that says the result was cut loses its end.
+#[test]
+fn db_explorer_says_what_is_missing_from_a_result_above_its_status() {
+    let mut model = fixtures::preview();
+    let note = "1 leading line of the first of 12 files of orders not read, and the others may lose lines too; set header to refuse it";
+    model.preview.as_mut().unwrap().note = Some(note.into());
+    for (width, height) in SIZES {
+        let lines = buffer_lines(&render_buffer(&model, width, height));
+        let screen = lines.join("\n");
+        let status = lines.iter().position(|line| line.contains("3 rows  12 ms"));
+        let status = status.unwrap_or_else(|| panic!("{screen}"));
+        assert!(lines[status].contains("truncated"), "{screen}");
+        let above = lines[status - 2..status].concat();
+        for word in note.split(' ') {
+            assert!(above.contains(word), "{word}: {screen}");
+        }
+    }
+    model.tab = Tab::Sql;
+    let sql = buffer_text(&render_buffer(&model, 80, 24));
+    assert!(!sql.contains("leading lines"), "{sql}");
 }
 
 /// The last visible row sits above the status line, never under it, and a
