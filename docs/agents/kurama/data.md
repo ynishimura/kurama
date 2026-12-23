@@ -79,5 +79,16 @@ bounded on Parquet too. Result limits never reduce aggregation input.
 infer a continuation cursor. Explicit export writes the full result atomically,
 refuses existing files, and removes incomplete output on failure. JSON mode
 emits one structured error on stderr; use its code, exit_code, retry and
-next_actions. Engine diagnostics, SQL and cell contents are not echoed in errors.
+next_actions.
+
+A SELECT that does not run is `DATA_INVALID` before a row is read, and its
+message says what to correct and where, as a line and a column in characters:
+`no column "amout" in the sources; did you mean "amount"? (line 1, column 8)`,
+`no column "region" here; the source "customers" has one`, `no table "ordrs" in
+the sources`, `syntax error near "data"` or `the statement is not a SELECT`.
+`next_actions` names the column or table to use when one is close. The place is
+left out when the engine does not know it, and any other reason keeps the
+general `SQL must be one read-only SELECT`. A failure while rows are read is
+`DATA_FAILED` and names neither the value nor its column. Engine diagnostics,
+literals and cell contents are not echoed in errors.
 

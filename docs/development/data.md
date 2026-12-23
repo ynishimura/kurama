@@ -127,6 +127,19 @@ export and view creation use separate paths. Only the resolved exact input
 files and an export's temporary file are allowed external paths. This is not
 an OS sandbox for hostile SQL or hostile file formats.
 
+A statement refused before a row is read says why: an unknown column or table
+with the closest name there is, a syntax error, or a statement that is not a
+SELECT, each with its line and column (in characters, over the statement as it
+was typed) when DuckDB knows the place. `adapters/duckdb/refusal.rs` rebuilds the
+reason from DuckDB's structured error (`errors_as_json`) and the parsed tree;
+the engine's sentence is read for one thing it gives nowhere else, the name of
+a column missing behind an alias. The text of the engine is never passed on: it
+can quote a cell, a path or a literal. A reason kurama does not read keeps the
+general message. The closest column needs the names the sources have, which come
+from DuckDB's catalog, and only after a statement failed to bind. That read opens
+no file and sends no request; with five CSV sources of 300 columns it took 43 ms,
+next to 1.9 s for the bind that failed.
+
 Result columns remain ordered, including duplicate names. Numeric values are
 strings to preserve integer and DECIMAL precision; null is JSON null, booleans
 are booleans, binary is base64, and nested values are JSON strings with numeric
@@ -223,7 +236,7 @@ The input/query deadline starts after MFA and AssumeRole complete, so
 authentication keeps its own timeout and error category. Ctrl+C and timeout interrupt the engine, and the worker is joined before exit.
 No query is automatically retried. A late fetch error is checked separately from
 end-of-results. Driver error strings are not exposed because they can contain
-SQL, cells or credentials.
+SQL, cells or credentials; what a refused statement says instead is above.
 
 JSON mode emits at most one stdout result and one stderr error document, with
 no progress/log lines. Existing commands retain their text error format. Data

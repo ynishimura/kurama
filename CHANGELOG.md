@@ -22,6 +22,12 @@ skips it.
 - `kurama data <WORKSPACE>` on a terminal, and `--explore` after a path or an S3
   URL, open an explorer: columns, first rows and one read-only SELECT at a time,
   with the limits of the command line. The home screen's Data tab opens it.
+- A SELECT of `kurama data` that does not run says what is wrong and where: `no
+  column "amout" in the sources; did you mean "amount"? (line 1, column 8)`. An
+  unknown table, a syntax error and a statement that is not a SELECT have messages
+  of their own, `next_actions` names the column or table to use, and the data
+  explorer shows the reason under the statement with the cursor at the place. The
+  code stays `DATA_INVALID` (exit 2), and no message holds a cell or a literal.
 - The database and data explorers find a column of a result with `/` and `n`, and
   `c` copies the command that prints what is shown.
 - `s` on the home screen's AWS tab browses S3 with the selected profile, and
