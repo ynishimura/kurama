@@ -18,6 +18,7 @@ use super::model::{
     End, Focus, Row, S3Modal, S3Model, SearchForm, View, listing_status, location_uri,
 };
 use crate::domain::functions::s3_handoff::handoff_command;
+use crate::domain::types::s3_browse::S3Source;
 use crate::shell::cli::client::safe_text;
 use crate::shell::tui::components::{
     Badge, Header, KeyHints, KeyValues, Modal, TextView, fit, panel,
@@ -104,10 +105,11 @@ fn header(model: &S3Model) -> Header<'_> {
             Some(location) => safe_text(&location_uri(location)),
             None => "buckets".to_owned(),
         };
-        format!(
-            "{}  {}  {}  {at}",
-            summary.name, summary.aws_profile, summary.region
-        )
+        let section = match &summary.source {
+            S3Source::Section(name) => format!("{name}  "),
+            S3Source::Profile(_) => String::new(),
+        };
+        format!("{section}{}  {}  {at}", summary.aws_profile, summary.region)
     });
     Header::new(APP_TITLE, subtitle).badges([Badge {
         label: READ_ONLY_BADGE,
@@ -478,9 +480,13 @@ fn modal(model: &S3Model, area: Rect) -> Option<Modal<'static>> {
             body: failure::body(message),
         },
         S3Modal::Handoff(action) => {
+            let (signer, name) = match &action.args.source {
+                S3Source::Section(name) => ("s3_source", name),
+                S3Source::Profile(name) => ("aws_profile", name),
+            };
             let row = |label: &str, value: String| {
                 Line::from(vec![
-                    Span::styled(format!("{label:<10}"), theme::label()),
+                    Span::styled(format!("{label:<12}"), theme::label()),
                     Span::raw(value),
                 ])
             };
@@ -495,7 +501,7 @@ fn modal(model: &S3Model, area: Rect) -> Option<Modal<'static>> {
                     )),
                     Line::from(""),
                     row("from", safe_text(&action.args.from)),
-                    row("s3_source", safe_text(&action.args.s3_source)),
+                    row(signer, safe_text(name)),
                     row(
                         "etag",
                         provenance

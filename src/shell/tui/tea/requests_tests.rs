@@ -457,3 +457,16 @@ fn the_footer_names_what_esc_does_first() {
     let text = buffer_text(&render_buffer(&stopped, 80, 24));
     assert!(text.lines().last().unwrap().contains("Esc clear"));
 }
+
+#[test]
+fn s_opens_s3_with_the_selected_profile_unless_a_console_opens() {
+    let result = press(on_dev(), KeyCode::Char('s'));
+    let args = ["s3", "--aws-profile", "dev"].map(String::from).to_vec();
+    assert_eq!(result.model.handoff, Some(Handoff::Run(args)));
+    assert!(matches!(result.effects.as_slice(), [TuiEffect::Exit]));
+
+    let model = press(on_dev(), KeyCode::Char('o')).model;
+    let result = press(model, KeyCode::Char('s'));
+    assert_eq!(result.model.handoff, None);
+    assert!(result.model.notice.unwrap().starts_with("Esc first"));
+}

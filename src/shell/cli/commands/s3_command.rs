@@ -1,7 +1,8 @@
-//! CLI arguments of `kurama s3`: the connection, the starting point, one operation and its bounds.
+//! CLI arguments of `kurama s3`: the connection or the AWS profile, the starting point, one operation and its bounds.
+use crate::domain::functions::completion_candidates::ProfileScope;
 use crate::domain::types::{
     limits::S3_READ,
-    s3_browse::{MAX_OBJECTS, S3Operation},
+    s3_browse::{MAX_OBJECTS, S3Operation, S3Source},
 };
 use crate::shell::cli::completion;
 use clap::{Arg, ArgAction, ArgGroup, ArgMatches, Command, ValueHint};
@@ -21,12 +22,14 @@ pub fn command() -> Command {
              --head shows one object's metadata; --preview shows at most --bytes of it from\n\
              --offset-bytes (gzip decoded from the start, binary as a hex head); --search-content\n\
              reads the objects under the prefix to fixed bounds and reports each line that\n\
-             contains TEXT. Contents are never written to disk.",
+             contains TEXT. Contents are never written to disk.\n\n\
+             --aws-profile PROFILE [TARGET] reads with that profile's role instead of an [s3.*]\n\
+             section; an agent's run needs the section.",
         )
         .arg(
             Arg::new("s3")
                 .value_name("S3")
-                .required(true)
+                .required_unless_present("aws-profile")
                 .help("An [s3.*] connection in config.toml")
                 .add(ArgValueCandidates::new(completion::s3_connections)),
         )
@@ -34,8 +37,18 @@ pub fn command() -> Command {
             Arg::new("target")
                 .value_name("TARGET")
                 .value_hint(ValueHint::Other)
-                .conflicts_with("buckets")
+                .conflicts_with_all(["buckets", "aws-profile"])
                 .help("s3://bucket/prefix to start from; default: the [s3.*] bucket and prefix"),
+        )
+        .arg(
+            // With it no section is named, so TARGET is the first argument.
+            Arg::new("aws-profile")
+                .long("aws-profile")
+                .value_name("PROFILE")
+                .help("Read with this AWS profile's role instead of an [s3.*] section's; TARGET follows")
+                .add(ArgValueCandidates::new(|| {
+                    completion::profiles(ProfileScope::Aws)
+                })),
         )
         .arg(
             Arg::new("buckets")
@@ -167,7 +180,7 @@ pub fn command() -> Command {
 
 #[derive(Debug, Clone)]
 pub struct S3Command {
-    pub s3: String,
+    pub source: S3Source,
     pub target: Option<String>,
     /// `None` when no operation was named, which the run refuses with examples.
     pub operation: Option<S3Operation>,
@@ -201,12 +214,17 @@ impl S3Command {
             search.as_ref().map(|_| S3Operation::Search)
         };
         let search = search.or(content);
+        let first = matches.get_one::<String>("s3").cloned();
+        let (source, target) = match matches.get_one::<String>("aws-profile") {
+            Some(profile) => (S3Source::Profile(profile.clone()), first),
+            None => (
+                S3Source::Section(first.expect("clap requires S3")),
+                matches.get_one::<String>("target").cloned(),
+            ),
+        };
         Self {
-            s3: matches
-                .get_one::<String>("s3")
-                .expect("clap requires S3")
-                .clone(),
-            target: matches.get_one::<String>("target").cloned(),
+            source,
+            target,
             operation,
             search,
             recursive: matches.get_flag("recursive"),
@@ -230,6 +248,29 @@ mod tests {
         let matches =
             command().try_get_matches_from(std::iter::once("s3").chain(args.iter().copied()))?;
         Ok(S3Command::parse(&matches))
+    }
+
+    #[test]
+    fn s3_command_takes_a_profile_in_place_of_a_section() {
+        for (args, target) in [
+            (&["--aws-profile", "dev"][..], None),
+            (&["--aws-profile", "dev", "s3://b/p/"], Some("s3://b/p/")),
+            (&["s3://b/p/", "--aws-profile", "dev"], Some("s3://b/p/")),
+        ] {
+            let command = parse(args).unwrap();
+            assert_eq!(command.source, S3Source::Profile("dev".into()), "{args:?}");
+            assert_eq!(command.target.as_deref(), target, "{args:?}");
+        }
+        let section = parse(&["assets", "s3://b/p/"]).unwrap();
+        assert_eq!(section.source, S3Source::Section("assets".into()));
+        assert_eq!(section.target.as_deref(), Some("s3://b/p/"));
+        for refused in [
+            &[][..],
+            &["--list"],
+            &["--aws-profile", "dev", "assets", "s3://b/p/"],
+        ] {
+            assert!(parse(refused).is_err(), "{refused:?}");
+        }
     }
 
     #[test]

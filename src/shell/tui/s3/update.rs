@@ -576,7 +576,7 @@ fn open_as_data(model: &mut S3Model) -> Vec<S3Effect> {
         model.notice = Some("d opens an object as data: select or preview one".into());
         return Vec::new();
     };
-    match data_handoff(&model.summary.name, &observed) {
+    match data_handoff(&model.summary.source, &observed) {
         Some(action) => model.modal = Some(S3Modal::Handoff(action)),
         None => {
             model.notice = Some(format!(

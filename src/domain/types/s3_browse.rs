@@ -182,14 +182,24 @@ pub enum S3StopReason {
     InvalidGzip,
 }
 
+/// Whose role reads S3: an `[s3.*]` section's, or that of the AWS profile a
+/// person chose.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub enum S3Source {
+    #[serde(rename = "s3_source")]
+    Section(String),
+    #[serde(rename = "aws_profile")]
+    Profile(String),
+}
+
 /// What one run of `kurama s3` answers, or would ask with `--dry-run`.
 #[derive(Clone, Debug, Serialize)]
 pub struct S3Output {
     pub schema_version: u8,
     pub kind: &'static str,
     pub operation: S3Operation,
-    /// The `[s3.*]` the run used.
-    pub s3: String,
+    /// The `[s3.*]` the run used; `null` for a person's `--aws-profile`.
+    pub s3: Option<String>,
     pub bucket: Option<String>,
     pub prefix: Option<String>,
     pub recursive: bool,
@@ -271,6 +281,8 @@ pub enum S3Error {
 pub enum S3Invalid {
     #[error("no [s3.{0}] in the configuration")]
     UnknownConnection(String),
+    #[error("an agent's run needs an [s3.*] section, not --aws-profile")]
+    SectionRequired,
     #[error(
         "no operation: pass --buckets, --list or --search TEXT, or --head, --preview or --search-content TEXT"
     )]
@@ -300,6 +312,9 @@ impl S3Invalid {
         match self {
             Self::UnknownConnection(_) => {
                 "add an [s3.<name>] with aws_profile to config.toml; `kurama config list` shows what it has"
+            }
+            Self::SectionRequired => {
+                "`kurama status --kind s3 --json` lists the sections; a person adds one, with aws_profile, to config.toml"
             }
             Self::OperationRequired => {
                 "for example: kurama s3 <S3> --list, kurama s3 <S3> s3://bucket/prefix/ --search TEXT, kurama s3 <S3> --buckets"
