@@ -1,0 +1,49 @@
+# Two sources fetch one description URL with their credentials. `config check`
+# reads the copy `kurama api` would: the first source has one, and the second,
+# which has fetched nothing, has none.
+id = "config_check_reads_the_copy_of_the_apis_own_source"
+feature = "config"
+
+[combination]
+command = "config-check"
+output = "json"
+openapi = "url"
+openapi_auth = "true"
+
+[input]
+args = ["api", "first", "--refresh-spec"]
+then_run = [["config", "check", "--json"]]
+config = """
+[auth.first]
+kind = "token"
+token = "op://Agent/pets/credential"
+
+[auth.second]
+kind = "token"
+token = "op://Agent/pets/credential"
+
+[api.first]
+base_url = "{server}/api"
+openapi = "{server}/spec/petstore.json"
+openapi_auth = true
+
+[api.second]
+base_url = "{server}/api"
+openapi = "{server}/spec/petstore.json"
+openapi_auth = true
+"""
+
+[fakes]
+op = "enabled"
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+spec_calls = { count = 1, status = 200, authorization = "Bearer {fake_client_secret}" }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+op_calls = 0
+spec_calls = { count = 0 }
+stdout_json = { "/openapi/0/api" = "first", "/openapi/0/state" = "cached", "/openapi/1/api" = "second", "/openapi/1/state" = "not_cached" }
