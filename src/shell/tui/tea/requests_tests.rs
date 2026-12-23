@@ -397,10 +397,7 @@ fn a_console_keeps_the_permissions_it_was_asked_for_with() {
 fn what_a_console_ends_in_waits_for_the_search_to_end() {
     for (answer, notice) in [
         (needs_mfa("dev"), "The console needs an MFA code"),
-        (
-            url(Err("FEDERATION_FAILED: 500")),
-            "The console did not open",
-        ),
+        (url(Err("FEDERATION_FAILED: 500")), "Failed: Esc shows why"),
     ] {
         let model = press(on_dev(), KeyCode::Char('o')).model;
         let model = press(model, KeyCode::Char('/')).model;
