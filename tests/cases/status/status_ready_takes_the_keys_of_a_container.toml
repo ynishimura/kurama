@@ -1,0 +1,28 @@
+# No AWS file, and the variable by which a container hands out its role: the
+# SDK signs with it for `default`, so an [api.*] that names `default` is not
+# told to ask a person. `default` itself is still not listed.
+id = "status_ready_takes_the_keys_of_a_container"
+feature = "status"
+
+[combination]
+command = "status"
+source = "aws-profile"
+profile = "missing"
+output = "json"
+
+[input]
+args = ["status", "--ready", "--json"]
+env = { AWS_CONFIG_FILE = "/nonexistent/config", AWS_SHARED_CREDENTIALS_FILE = "/nonexistent/credentials", AWS_CONTAINER_CREDENTIALS_RELATIVE_URI = "/v2/credentials/role" }
+config = """
+[api.signed]
+base_url = "{server}/api"
+aws_profile = "default"
+service = "execute-api"
+region = "ap-northeast-1"
+"""
+
+[expect]
+exit_code = 0
+stdout_json = { "/ready" = true, "/sources" = { length = 1 }, "/sources/0/name" = "signed", "/sources/0/state" = "ready" }
+sts_actions = []
+op_calls = 0

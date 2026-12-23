@@ -68,9 +68,6 @@ pub enum PresetError {
     LiteralSecret { keys: Vec<String> },
     #[error("[api.{name}] is already in {path}")]
     ApiTaken { name: String, path: String },
-    /// The auth a preset would add is named like an AWS profile.
-    #[error("[auth.{0}] has the same name as the AWS profile '{0}' in ~/.aws/config")]
-    AuthNamedLikeAwsProfile(String),
     #[error("[auth.{name}] in {path} cannot be reused by preset {id}: {reason}")]
     AuthIncompatible {
         name: String,
@@ -86,9 +83,6 @@ impl PresetError {
             Self::NotFound(_) => "run `kurama preset` to list the presets",
             Self::UnknownInput { .. } | Self::MissingInputs { .. } => {
                 "`kurama preset --json` lists each preset's inputs and its setup page; the `next` of `kurama preset setup <ID>`'s configure step says how to make the missing ones"
-            }
-            Self::AuthNamedLikeAwsProfile(_) => {
-                "give the auth another name with --auth-as <name>, or rename that AWS profile in ~/.aws/config; the file was not changed"
             }
             Self::LiteralSecret { .. } => {
                 "give op://<vault>/<item>/<field>, aws-secrets://<aws-profile>/<secret-id> or aws-ssm://<aws-profile>/<parameter-name>, or leave the secret out when the file's [auth.*] is reused; the file was not changed"

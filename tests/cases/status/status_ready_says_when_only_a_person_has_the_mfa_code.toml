@@ -43,12 +43,12 @@ no_files_written = true
 [[expect.runs]]
 run = 0
 exit_code = 0
-stdout_json = { "/ready" = false, "/sources/0/name" = "mapped", "/sources/0/state" = "will_prompt", "/sources/0/next_actions" = ["kurama env mapped"], "/sources/1/name" = "ops-mfa", "/sources/1/state" = "needs_human", "/sources/1/reason" = "MFA is required, the MFA session cache is disabled and only a person has the code", "/sources/1/next_actions" = ["kurama env ops-mfa"] }
+stdout_json = { "/ready" = false, "/sources/1/name" = "mapped", "/sources/1/state" = "will_prompt", "/sources/1/next_actions" = ["kurama env mapped"], "/sources/2/name" = "ops-mfa", "/sources/2/state" = "needs_human", "/sources/2/reason" = "MFA is required, the MFA session cache is disabled and only a person has the code", "/sources/2/next_actions" = ["kurama env ops-mfa"] }
 
 [[expect.runs]]
 run = 1
 exit_code = 0
-stdout_json = { "/0/name" = "mapped", "/0/needs_human" = false, "/1/name" = "ops-mfa", "/1/needs_human" = true }
+stdout_json = { "/1/name" = "mapped", "/1/needs_human" = false, "/2/name" = "ops-mfa", "/2/needs_human" = true }
 
 [[expect.runs]]
 run = 2

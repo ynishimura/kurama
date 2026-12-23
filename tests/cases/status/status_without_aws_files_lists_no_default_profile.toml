@@ -1,0 +1,56 @@
+# A machine with no AWS file and no configuration: nothing has keys for
+# `default`, so no row says that it works. `status --ready` is not ready with
+# no source to be ready, and says what to do first: in the document with
+# `--json`, on stderr without it. `status default` finds no such profile,
+# while `exec default` still takes the name and stops for want of keys.
+id = "status_without_aws_files_lists_no_default_profile"
+feature = "status"
+
+[combination]
+command = "status"
+source = "aws-profile"
+profile = "missing"
+output = "json"
+
+[input]
+args = ["status", "--ready", "--json"]
+then_run = [["status", "--json"], ["status", "--ready"], ["status"], ["status", "default"], ["exec", "default", "--", "true"]]
+env = { AWS_CONFIG_FILE = "/nonexistent/config", AWS_SHARED_CREDENTIALS_FILE = "/nonexistent/credentials" }
+replace_config = """
+[onepassword]
+enabled = false
+"""
+
+[expect]
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3 }
+sts_actions = []
+op_calls = 0
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout_json = { "" = { schema_version = 1, kind = "status_ready", ready = false, hint = "run `aws configure` to store AWS access keys, or `kurama preset` for the APIs `kurama preset setup` can add", sources = [] } }
+stderr_empty = true
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout_json = { "" = [] }
+stderr_empty = true
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { equals = "kind\tname\tstate\treason\tnext_actions\n" }
+stderr_contains = ["# Nothing to list: run `aws configure` to store AWS access keys, or `kurama preset` for the APIs `kurama preset setup` can add"]
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout = { equals = "  KIND  PROFILE  SESSION  DETAIL\n" }
+stderr_contains = ["# Nothing to list: run `aws configure`"]
+
+[[expect.runs]]
+run = 4
+error = { code = "PROFILE_NOT_FOUND", exit = 2 }

@@ -129,8 +129,30 @@ skips it.
 - A command the home screen runs for a row (a login, an explorer) no longer ends
   kurama when it fails: its error and hint are shown on the tab it was run from.
   The home screen keeps the selected row, the search and the modes across it.
-- The home screen no longer lists a `default` profile when `~/.aws/config` has
-  no profile and neither `~/.aws/credentials` nor 1Password has keys for it.
+- A name only `~/.aws/credentials` has is an AWS profile, where it was
+  `PROFILE_NOT_FOUND`: an IAM user that signs with its own keys, never with a
+  1Password item, in the region of its section. An `[auth.*]` of the same name goes
+  first, and the profile is then not listed. `default` still signs with the item of
+  `[onepassword]`, whichever file has it; its region there counts for every profile
+  without one. A credentials file that cannot be read is a warning.
+- `~/.aws/config` is read as the AWS CLI reads it: `[profile "work"]` in quotes is
+  `work`, a key counts in any letter case, and of `[default]` and
+  `[profile default]` the last one counts. It was one or the other by chance.
+- The home screen, `kurama status` and tab completion agree on the profiles, and
+  list `default` only when an AWS file has it or, where they name no profile,
+  1Password has keys for it. Commands still take the name `default` on such a
+  machine, but `kurama status default` is `PROFILE_NOT_FOUND`, and an
+  `[auth.default]` is no longer refused there.
+- `kurama status --ready` answers `ready: false` where nothing is configured, with
+  a `hint` that says what to do first; `kurama status` says it on stderr. An AWS
+  profile the AWS SDK finds no keys for, at the end of its `source_profile`s, is
+  `needs_human` with `aws configure` or the reason, and one whose keys 1Password
+  asks a person for is `will_prompt`. All were `ready`. For an `aws_profile` that
+  names no profile the next action is `kurama status`, not `kurama config check`.
+- An `[auth.*]` named like an AWS profile is refused with one message, and by
+  `config add`, `config set` and `preset setup` with one hint, which names
+  `--auth-as`. `preset setup --auth-as default` blamed `--set` where only 1Password
+  has a `default`.
 - API audit records omit concrete paths. OpenAPI operations can record an
   unexpanded `route`. Old `path` fields are ignored on read. Request previews,
   pagination summaries and API and OAuth errors no longer echo payloads or
@@ -153,6 +175,28 @@ skips it.
   read that copy, offline included. Files directly in `~/.cache/kurama/openapi/`
   are no longer read and can be deleted: each description is fetched again once.
   The files of the cache have mode 600.
+- On Linux, `kurama login` says when the session or token it got is not kept
+  after the command, why, and what to do, instead of `Logged in`; it still
+  exits 0. `kurama status` shows `not kept` with the reason, and as JSON
+  `"session"` / `"token": "not_kept"` with `not_kept_because`. `status --ready`
+  and the hint of `OAUTH_LOGIN_REQUIRED` no longer ask for a `kurama login`
+  whose session or token the next run would not find, and the hints of
+  `SESSION_CACHE_ERROR` and `TOKEN_STORE_ERROR` name the Linux desktop keyring
+  instead of the macOS keychain. After `KURAMA_SECRET_SERVICE=1`, a keyring
+  that is locked, not running or not installed still makes `kurama login` exit
+  3, and the reason is said; over SSH, for an agent and without a desktop it
+  exits 0 now. `kurama logout` no longer says `Cleared` where there is no store
+  or the keyring stayed locked, `api --dry-run --json` names the store the run
+  would read, and the home screen offers no login whose token is not kept.
+- `status --ready` no longer names `kurama env <profile>` as a next action of
+  an `[api.*]` or `[db.*]` that goes through the profile, with the session
+  cache off or, on Linux, where no session is kept: kurama does not read the
+  exported credentials back.
+- On Linux, a token over the 8192 bytes `secret-tool` reads was cut and kept
+  as one nothing could read; it is refused now. Reading a locked keyring opened
+  an unlock dialog for 3 seconds for each entry, and one that was dismissed
+  read as no session or token; it fails at once now. `KURAMA_AGENT=0` no longer
+  counts as an agent's run for the keyring.
 - Without an item in `[onepassword]` (no configuration at all, for one), an
   MFA profile signs with the keys of its `source_profile`. The AWS SDK assumed
   the role on its own first, without a code, and the missing item was reported

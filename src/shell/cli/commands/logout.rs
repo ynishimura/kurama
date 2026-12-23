@@ -6,6 +6,9 @@
 //! source of kind `oauth` drops its token from the token store. A source of
 //! kind `token` stored nothing, so there is nothing to remove and `--all`
 //! does not name it.
+//!
+//! A run that keeps nothing has nothing to remove, and says so. A store the
+//! person asked for and that failed is an error.
 
 use std::collections::BTreeSet;
 
@@ -13,7 +16,8 @@ use anyhow::Result;
 
 use super::source::check_name_collisions;
 use crate::adapters::config::Config;
-use crate::adapters::profile::{find_profile, load_profiles};
+use crate::adapters::credential_store::choose_store;
+use crate::adapters::profile::{find_profile, list_profiles};
 use crate::adapters::session_cache::create_session_cache;
 use crate::adapters::token_store::create_token_store;
 use crate::console::progress;
@@ -27,12 +31,12 @@ use crate::shell::cli::executor::CliExecutorError;
 pub enum LogoutTarget {
     /// The session of this AWS profile's MFA device, or this source's token
     Profile(String),
-    /// Every MFA device in ~/.aws/config and every `[auth.*]` token
+    /// Every MFA device of the AWS profiles and every `[auth.*]` token
     All,
 }
 
 pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Result<()> {
-    let profiles = load_profiles().await?;
+    let profiles = list_profiles(config)?;
     check_name_collisions(&profiles, config)?;
     let (aws_profiles, auth_names): (Vec<Profile>, Vec<String>) = match target {
         LogoutTarget::All => (profiles, stored_token_sources(config)),
@@ -53,6 +57,14 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
             vec![],
         ),
     };
+    if let Err(reason) = choose_store()
+        && !reason.is_failure()
+    {
+        progress!(
+            "# Nothing was cleared: this run keeps no login ({reason}); what another run kept in a desktop keyring is still there"
+        );
+        return Ok(());
+    }
     // Removing must work even when caching is disabled in configuration.
     let cache = create_session_cache(true);
     let mut removed = clear_sessions(&aws_profiles, cache.as_ref()).await?;
@@ -111,6 +123,7 @@ pub async fn clear_tokens(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ports::StoreError;
     use crate::ports::session_cache::MockSessionCache;
     use crate::ports::token_store::MockTokenStore;
 
@@ -143,7 +156,7 @@ mod tests {
         let mut cache = MockSessionCache::new();
         cache
             .expect_remove()
-            .returning(|_| Err(SessionCacheError::Backend("locked".into())));
+            .returning(|_| Err(SessionCacheError(StoreError::Backend("locked".into()))));
         assert!(clear_sessions(&profiles()[..1], &cache).await.is_err());
     }
 
@@ -185,7 +198,7 @@ mod tests {
         let mut failing = MockTokenStore::new();
         failing
             .expect_remove()
-            .returning(|_| Err(TokenStoreError::Backend("locked".into())));
+            .returning(|_| Err(TokenStoreError(StoreError::Backend("locked".into()))));
         assert!(
             clear_tokens(&["github".to_string()], &failing)
                 .await

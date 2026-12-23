@@ -1,0 +1,46 @@
+# The plan names the store the run would read: on an opted-in Linux desktop
+# the Secret Service, not the keychain of macOS.
+id = "api_dry_run_on_linux_names_its_store"
+feature = "api-client"
+
+[combination]
+command = "api"
+mode = "dry-run"
+output = "json"
+token_store = "secret-service"
+
+[input]
+args = ["api", "svc", "/items", "--dry-run", "--json"]
+then_run = [["api", "apigw", "/items", "--dry-run", "--json"]]
+env = { KURAMA_SECRET_SERVICE = "1", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+config = """
+[auth.svc]
+kind = "oauth"
+grant_type = "client_credentials"
+token_url = "{server}/oauth/token"
+client_id = "svc-client"
+
+[api.svc]
+base_url = "{server}/api"
+
+[api.apigw]
+base_url = "{server}/api"
+aws_profile = "ops-mfa"
+service = "execute-api"
+region = "ap-northeast-1"
+"""
+
+[fakes]
+secret_tool = "works"
+
+[expect]
+exit_code = 0
+stdout_json = { "/effects/0/effect" = "secret_service", "/effects/0/detail" = { contains = "cached MFA session" }, "/effects/1/effect" = "1password" }
+stdout_excludes = ["keychain"]
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout_json = { "/effects/0/effect" = "token_store", "/effects/0/detail" = { contains = "[auth.svc] (secret_service)" } }
+stdout_excludes = ["keychain"]

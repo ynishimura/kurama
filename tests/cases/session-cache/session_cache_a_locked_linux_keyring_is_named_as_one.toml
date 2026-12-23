@@ -1,0 +1,41 @@
+# A Linux keyring the person opted in to and that refuses: `env` warns once
+# that nothing is kept and goes on; what needs the store, `login` and
+# `logout`, is exit 3 (so `kurama login x && batch` stops), and the hint names
+# the Linux keyring, not the login keychain of macOS.
+id = "session_cache_a_locked_linux_keyring_is_named_as_one"
+feature = "session-cache"
+
+[combination]
+command = "logout"
+source = "aws-profile"
+mfa = "onepassword"
+session_cache = "no-unlocked-keyring"
+
+[input]
+args = ["env", "ops-mfa"]
+then_run = [["login", "ops-mfa"], ["logout", "--all"]]
+env = { KURAMA_SECRET_SERVICE = "1", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+
+[fakes]
+op = "enabled"
+secret_tool = "fails"
+
+[expect]
+error = { code = "SESSION_CACHE_ERROR", exit = 3, message = "the credential store cannot be used: no unlocked Linux desktop keyring (Secret Service) answers" }
+hint = "start a keyring service such as gnome-keyring, unlock it and retry"
+stderr_excludes = ["Cleared"]
+sts_actions = []
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+sts_actions = ["GetSessionToken", "AssumeRole"]
+stdout = "export-script"
+stderr_lines_containing = { "sessions and tokens are used for this run only: no unlocked Linux desktop keyring (Secret Service) answers" = 1, "WARN" = 1 }
+
+[[expect.runs]]
+run = 1
+error = { code = "SESSION_CACHE_ERROR", exit = 3 }
+hint = "start a keyring service such as gnome-keyring, unlock it and retry"
+stderr_excludes = ["Logged in", "Login works"]

@@ -1,37 +1,22 @@
-//! AWS config file loader
-//!
-//! This module handles loading of ~/.aws/config file.
-//!
-//! # Architecture
-//!
-//! This module separates I/O from pure logic:
-//! - **I/O**: Reading files from disk (this module)
-//! - **Pure**: Parsing and transformation (see `parser` module)
-//!
-//! ```text
-//! AwsConfigLoader (I/O)
-//!       │
-//!       ▼ read_config_file()
-//! String (file content)
-//!       │
-//!       ▼ parser::parse_aws_config() (Pure)
-//! HashMap<String, Profile>
-//! ```
+//! Reads ~/.aws/config and ~/.aws/credentials; `parser` makes profiles of what
+//! they say.
 
 use super::parser;
 use crate::adapters::utils::path;
 use crate::domain::Profile;
 use anyhow::Result;
 use std::collections::HashMap;
+use std::io::{Error, ErrorKind};
 use std::path::PathBuf;
-use tracing::debug;
+use tracing::{debug, warn};
 
-/// AWS configuration loader for ~/.aws/config
+/// AWS configuration loader for ~/.aws/config and ~/.aws/credentials
 ///
 /// This struct handles file I/O operations only.
 /// Parsing logic is delegated to pure functions in the `parser` module.
 ///
-/// Keys are read by the AWS SDK or from 1Password, never here.
+/// Keys are taken by the AWS SDK or from 1Password, never from here: the
+/// credentials file is read for the names it has.
 pub struct AwsConfigLoader {
     aws_dir: PathBuf,
 }
@@ -49,26 +34,16 @@ impl AwsConfigLoader {
         Self { aws_dir }
     }
 
-    /// Load AWS profiles from ~/.aws/config only
-    ///
-    /// This is the main entry point that:
-    /// 1. Reads the config file (I/O)
-    /// 2. Parses content into profiles (pure function)
-    /// 3. Applies default region (pure function)
-    pub async fn load_profiles(&self) -> Result<HashMap<String, Profile>> {
-        debug!("Loading AWS profiles from ~/.aws/config");
-
-        // I/O: Read file content
-        let content = match self.read_config_file().await? {
-            Some(content) => content,
-            None => {
-                debug!("No config file found, returning empty profiles");
-                return Ok(HashMap::new());
-            }
-        };
-
-        // Pure: Parse and transform using parser module
-        let profiles = parser::parse_aws_config(&content);
+    /// Load the AWS profiles of ~/.aws/config and ~/.aws/credentials together
+    pub fn load_profiles(&self) -> Result<HashMap<String, Profile>> {
+        let config = self.read_config_file()?.unwrap_or_default();
+        // A sandbox may withhold the credentials file: the profiles of the
+        // config file stay.
+        let credentials = self.read_credentials_file().unwrap_or_else(|error| {
+            warn!("{error}; the AWS profiles only it names are left out");
+            String::new()
+        });
+        let profiles = parser::parse_aws_profiles(&config, &credentials);
 
         // Log results
         debug!("Loaded {} profiles", profiles.len());
@@ -84,20 +59,6 @@ impl AwsConfigLoader {
         Ok(profiles)
     }
 
-    /// Whether the shared credentials file the AWS SDK reads has a
-    /// `[default]` section.
-    pub fn has_default_credentials(&self) -> bool {
-        let path = match std::env::var("AWS_SHARED_CREDENTIALS_FILE") {
-            // The SDK expands a `~` the shell left alone.
-            Ok(path) => match path.strip_prefix("~/") {
-                Some(rest) => self.aws_dir.with_file_name(rest),
-                None => PathBuf::from(path),
-            },
-            Err(_) => self.aws_dir.join("credentials"),
-        };
-        std::fs::read_to_string(path).is_ok_and(|content| parser::has_section(&content, "default"))
-    }
-
     // =========================================================================
     // Private I/O Methods
     // =========================================================================
@@ -105,7 +66,7 @@ impl AwsConfigLoader {
     /// Read the config file content
     ///
     /// Returns `Ok(None)` if file doesn't exist.
-    async fn read_config_file(&self) -> Result<Option<String>> {
+    fn read_config_file(&self) -> Result<Option<String>> {
         let config_path = self.resolve_config_path();
 
         if !config_path.exists() {
@@ -114,10 +75,31 @@ impl AwsConfigLoader {
         }
 
         debug!("Reading AWS config file: {:?}", config_path);
-        let content = tokio::fs::read_to_string(&config_path).await?;
+        let content = std::fs::read_to_string(&config_path)?;
         debug!("Read {} bytes from config file", content.len());
 
         Ok(Some(content))
+    }
+
+    /// The shared credentials file the AWS SDK reads, empty when there is none.
+    pub fn read_credentials_file(&self) -> std::io::Result<String> {
+        let path = match std::env::var("AWS_SHARED_CREDENTIALS_FILE") {
+            // The SDK expands a `~` the shell left alone.
+            Ok(path) => match path.strip_prefix("~/") {
+                Some(rest) => self.aws_dir.with_file_name(rest),
+                None => PathBuf::from(path),
+            },
+            Err(_) => self.aws_dir.join("credentials"),
+        };
+        match std::fs::read_to_string(&path) {
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(String::new()),
+            read => read.map_err(|error| {
+                Error::new(
+                    error.kind(),
+                    format!("{} cannot be read: {error}", path.display()),
+                )
+            }),
+        }
     }
 
     /// Resolve the config file path
@@ -159,27 +141,26 @@ mod tests {
 
     #[test]
     #[serial_test::serial]
-    fn default_keys_are_looked_for_in_the_file_the_sdk_reads() {
+    fn the_credentials_file_is_the_one_the_sdk_reads() {
         let home = tempfile::tempdir().unwrap();
         let aws_dir = home.path().join(".aws");
         std::fs::create_dir(&aws_dir).unwrap();
-        let keys = "aws_access_key_id = a\naws_secret_access_key = b\n";
-        std::fs::write(aws_dir.join("credentials"), format!("[work]\n{keys}")).unwrap();
-        std::fs::write(aws_dir.join("alt"), format!("[default]\n{keys}")).unwrap();
+        std::fs::write(aws_dir.join("credentials"), "[work]\n").unwrap();
+        std::fs::write(aws_dir.join("alt"), "[alt]\n").unwrap();
         let loader = AwsConfigLoader::with_dir(aws_dir.clone());
         let previous = std::env::var_os("AWS_SHARED_CREDENTIALS_FILE");
-        let found = |file: Option<&str>| {
+        let read = |file: Option<&str>| {
             test_env::set_or_remove("AWS_SHARED_CREDENTIALS_FILE", file);
-            loader.has_default_credentials()
+            loader.read_credentials_file().unwrap()
         };
         let results = [
-            found(None),
-            found(aws_dir.join("alt").to_str()),
-            found(Some("~/.aws/alt")),
-            found(Some("~/.aws/gone")),
+            read(None),
+            read(aws_dir.join("alt").to_str()),
+            read(Some("~/.aws/alt")),
+            read(Some("~/.aws/gone")),
         ];
         test_env::set_or_remove("AWS_SHARED_CREDENTIALS_FILE", previous);
-        assert_eq!(results, [false, true, true, false]);
+        assert_eq!(results, ["[work]\n", "[alt]\n", "[alt]\n", ""]);
     }
 
     #[test]

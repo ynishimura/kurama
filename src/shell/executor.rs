@@ -24,8 +24,8 @@ use crate::workflows::common::{LogLevel, MfaCodeSource};
 
 use super::runtime::Runtime;
 use crate::console::progress;
-use crate::ports::StsError;
 use crate::ports::mfa::MfaError;
+use crate::ports::{SessionCacheError, StoreError, StsError};
 use tracing::{debug, info, warn};
 
 /// A workflow log effect: `# ...` lines are progress for the person, and
@@ -99,8 +99,13 @@ pub(crate) async fn load_usable_session(
         Ok(session) => {
             session.filter(|s| crate::domain::functions::session_cache::is_session_usable(s, now))
         }
-        Err(crate::ports::SessionCacheError::Denied(denied)) => {
+        Err(SessionCacheError(StoreError::Denied(denied))) => {
             crate::adapters::keychain::log_denied(&format!("MFA session {mfa_serial}"), denied);
+            None
+        }
+        // Keeping the new one may still work, and says it when it does not.
+        Err(SessionCacheError(StoreError::NotKept(reason))) => {
+            debug!("no MFA session is read: {reason}");
             None
         }
         Err(error) => {
@@ -212,11 +217,13 @@ pub async fn execute_assume_role(
                 AssumeRoleEffect::StoreSession {
                     mfa_serial,
                     session,
-                } => {
-                    if let Err(error) = runtime.session_cache.store(&mfa_serial, &session).await {
-                        warn!("Failed to store MFA session: {error}");
+                } => match runtime.session_cache.store(&mfa_serial, &session).await {
+                    Ok(()) => {}
+                    Err(SessionCacheError(StoreError::NotKept(reason))) => {
+                        super::not_kept::log_not_kept(reason);
                     }
-                }
+                    Err(error) => warn!("Failed to store MFA session: {error}"),
+                },
                 AssumeRoleEffect::InvalidateSession { mfa_serial } => {
                     if let Err(error) = runtime.session_cache.remove(&mfa_serial).await {
                         warn!("Failed to remove MFA session: {error}");

@@ -27,7 +27,7 @@ pub use mfa::MfaProvider;
 pub use sts::{AssumeRoleRequest, StsError, StsOperations};
 
 pub mod session_cache;
-pub use session_cache::{KeychainDenied, SessionCache, SessionCacheError};
+pub use session_cache::{KeychainDenied, SessionCache, SessionCacheError, StoreError};
 
 pub mod aws_credentials;
 pub mod http;

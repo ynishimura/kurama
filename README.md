@@ -130,8 +130,12 @@ unlock the default Secret Service collection and export
 those entries. Unsetting it disables access without deleting entries.
 Other applications with access to that collection may read them.
 SSH, agents and commands without terminal input skip the desktop store.
-If storage is unavailable, no plaintext cache is created. A command that
-requires persistence can still fail. Supply the 1Password service account token via
+If storage is unavailable, no plaintext cache is created. `kurama login` then
+still checks that the login works and exits 0; it says that the session or token
+lasts for that command only, why, and what to do. After the opt-in a store that
+fails (locked, not running, not installed, a token over 8192 bytes) ends
+`kurama login` with exit code 3 instead. `kurama status` shows `not kept` with
+the same reason. Supply the 1Password service account token via
 `OP_SERVICE_ACCOUNT_TOKEN`. The [Linux smoke test](.github/workflows/linux-smoke.yml)
 checks the latest stable release on both architectures after the release workflow
 and on manual dispatch. To repeat it on Linux with Bash, jq, coreutils and zsh,
@@ -236,7 +240,7 @@ manage `fpath` themselves.
 ### Make your first switch
 
 ```bash
-kurama status                # See the profiles available in ~/.aws/config
+kurama status                # See the profiles of ~/.aws/config and ~/.aws/credentials
 kurama env dev               # Export temporary credentials into this shell
 kurama unset                 # Clear the credentials when you are done
 ```
@@ -707,6 +711,9 @@ that of `[default]`, and without either for that of its `source_profile`. The ro
 `~/.aws/config` (3600 seconds when absent). Read-only mode attaches
 `arn:aws:iam::aws:policy/ReadOnlyAccess`.
 
+The AWS profiles are those of `~/.aws/config`. A name only
+`~/.aws/credentials` has is one too: an IAM user that signs with its own keys,
+in the region of its section.
 A profile without `role_arn` is used as an IAM user: no AssumeRole, the
 long-term keys it signs with (its 1Password item from `[onepassword]` /
 `[onepassword.mappings]`, else its own entry in `~/.aws/credentials`) are

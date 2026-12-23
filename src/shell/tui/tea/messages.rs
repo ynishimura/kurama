@@ -53,7 +53,7 @@ pub struct ProfilesLoadedResult {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProfileRow {
     pub name: String,
-    /// Provider kind; every profile in ~/.aws/config is `aws`.
+    /// Provider kind; every AWS profile is `aws`.
     pub kind: &'static str,
     /// Session column, as in `kurama status`: `-`, `none`, `valid (11h 59m)`, ...
     pub session: String,

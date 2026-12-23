@@ -1,0 +1,41 @@
+# The keyring was locked when this run looked for a session, and open when it
+# kept the new one (keeping one opens the unlock dialog). A "used for this run
+# only" would be wrong: `login` kept what it got.
+id = "session_cache_a_refused_read_warns_of_nothing"
+feature = "session-cache"
+
+[combination]
+command = "login"
+source = "aws-profile"
+mfa = "onepassword"
+session_cache = "unlocked-late"
+token_store = "unlocked-late"
+
+[input]
+args = ["login", "svc"]
+then_run = [["login", "ops-mfa"]]
+env = { KURAMA_SECRET_SERVICE = "1", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+config = """
+[auth.svc]
+kind = "oauth"
+grant_type = "client_credentials"
+token_url = "{server}/oauth/token"
+client_id = "svc-client"
+"""
+
+[fakes]
+op = "enabled"
+token_store = true
+secret_tool = "fails-to-read"
+
+[expect]
+exit_code = 0
+stderr_contains = ["# Logged in: MFA session for arn:aws:iam::123456789012:mfa/agent is valid for"]
+stderr_excludes = ["WARN", "for this run only"]
+sts_actions = ["GetSessionToken"]
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stderr_contains = ["# Logged in: token for 'svc' is valid"]
+stderr_excludes = ["WARN", "for this run only"]
