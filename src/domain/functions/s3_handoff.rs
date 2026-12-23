@@ -139,6 +139,21 @@ mod tests {
     }
 
     #[test]
+    fn s3_handoff_names_a_region_the_source_does_not_give() {
+        for (given, source_region, expected) in [
+            (true, Some("us-east-1"), Some("us-east-1")),
+            (true, None, Some("us-east-1")),
+            (false, Some("us-east-1"), None),
+            (false, Some("eu-west-1"), Some("us-east-1")),
+            // `data` follows the bucket to its region on its own.
+            (false, None, None),
+        ] {
+            let named = region_to_name(given, source_region, "us-east-1");
+            assert_eq!(named, expected, "{given} {source_region:?}");
+        }
+    }
+
+    #[test]
     fn s3_handoff_offers_only_what_data_reads() {
         let source = S3Source::Section("s".into());
         for key in ["r.csv", "r.csv.gz", "e.jsonl", "e.ndjson.gz", "t.parquet"] {
