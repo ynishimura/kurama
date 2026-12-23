@@ -14,13 +14,17 @@ starts that workflow, and pull requests do not (`pr-run-mode = "skip"`).
 | `source.tar.gz`, `sha256.sum`, one `.sha256` per archive | verification |
 | `kurama-<target>.sigstore.json` per build | the signed build provenance of that target's archives, for `gh attestation verify <archive> --repo ynishimura/kurama --bundle <file>` without asking GitHub |
 
-Each target is built on its own native GitHub runner (`dist plan` names
-them), because the build compiles DuckDB (`features = ["bundled-duckdb"]` in
+Each target is built in a job of its own (`dist plan` names the runners): the
+build compiles DuckDB (`features = ["bundled-duckdb"]` in
 `dist-workspace.toml`, which ARCH-049 holds: a default build links the
-development library instead) and embeds the httpfs extension of that target. Those four are the only targets: any other stops the build with
-a message naming it. crates.io is not a channel: `cargo install` would compile
-DuckDB from source on every machine and download the extension during the
-build.
+development library instead) and embeds the httpfs extension of that target.
+The Linux ones run on their own architecture. Both macOS ones run on Apple
+silicon, where `arch -x86_64 kurama` tries the Intel binary under Rosetta:
+GitHub has few Intel Macs, so a job could wait for one until it was cancelled,
+and it has none after August 2027. Those four are the only targets: any other
+stops the build with a message naming it. crates.io is not a channel:
+`cargo install` would compile DuckDB from source on every machine and download
+the extension during the build.
 
 `THIRD-PARTY-NOTICES` is written in each build job by the steps in
 `.github/release-build-setup.yml` (`cargo about generate`, configured by
@@ -90,6 +94,23 @@ These happen once, when the repository is public:
    own token starts no other workflow.
 4. Check the release page and run the installer on a clean machine.
 
+A fix that cannot wait for `main` is tagged on a branch from the last release.
+When the workflows changed since then, the `host` job ends with `HTTP 403:
+Resource not accessible by integration`, as its token may not name a commit whose
+workflow files differ from those of `main` (0.4.1). The builds are fine; publish
+them by hand:
+
+```sh
+gh run download <run> -p 'artifacts-*' -D raw && mkdir artifacts && cp -n raw/*/* artifacts/
+rm artifacts/*-dist-manifest.json && (cd artifacts && shasum -a 256 -c sha256.sum)
+jq -r .announcement_github_body artifacts/dist-manifest.json > notes.md
+gh release create v<version> --verify-tag --title "<version> - <date>" --notes-file notes.md artifacts/*
+```
+
+Check each archive with `gh attestation verify` first, since a published
+release cannot be changed, and then push `artifacts/kurama.rb` to `Formula/` in
+the tap.
+
 ## Changing the release configuration
 
 Edit `dist-workspace.toml` (or `.github/release-build-setup.yml`), then run
@@ -110,6 +131,6 @@ re-apply them after every `dist generate` (`git diff` shows each one going):
 | The `Install Rust non-interactively` step is removed: no target builds in a container | `build-local-artifacts` |
 | `Attest` has `id: attest`, and `Keep the attestation bundle` copies its bundle to `target/distrib/kurama-<targets>.sigstore.json`, which `Upload artifacts` lists | `build-local-artifacts` |
 
-On a cargo-dist upgrade, also update `version` and the four SHA-256 values in
+On a cargo-dist upgrade, also update `version` and the three SHA-256 values in
 `.github/install-dist.sh` (each archive's `.sha256` on the cargo-dist release)
 and the commits in `github-action-commits`.
