@@ -53,6 +53,12 @@
   fetches a new one; an unreadable MFA session is fetched again. Only the
   service account token has no fallback, so an unreadable entry there leaves
   `op` asking a person, which the deadline then ends.
+- On Linux nothing you run keeps a session or a token: the desktop keyring is
+  read only from a terminal of a desktop session, never by an agent or over
+  SSH, and kurama writes no file instead. Each call gets its own. Where that
+  needs a person, `OAUTH_LOGIN_REQUIRED` says that they run the command
+  itself in a terminal; a `kurama login` would leave you nothing. `kurama
+  status --json` reports `not_kept` with `not_kept_because`.
 - An `op://` reference is `op://<vault>/<item>/<field>` and the item part
   cannot contain `(`, `)` or a space-separated title with those: use the
   item's id (`op item list --vault <vault>`) when the title has them, or

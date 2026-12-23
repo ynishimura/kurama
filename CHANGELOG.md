@@ -92,6 +92,15 @@ skips it.
 
 ### Fixed
 
+- On Linux, `kurama login` says when the session or token it got is not kept
+  after the command, why, and what to do, instead of `Logged in`; it still
+  exits 0. `kurama status` shows `not kept` with the reason, and as JSON
+  `"session"` / `"token": "not_kept"` with `not_kept_because`. `status --ready`
+  and the hint of `OAUTH_LOGIN_REQUIRED` no longer ask for a `kurama login`
+  whose session or token the next run would not find, and the hints of
+  `SESSION_CACHE_ERROR` and `TOKEN_STORE_ERROR` name the Linux desktop keyring
+  instead of the macOS keychain. `kurama login` with a keyring that is locked,
+  missing or out of reach exited 3 and now exits 0 with that notice.
 - The home screen no longer loses the first key pressed after an explorer ends.
 - `kurama diagnose` tells a throttled read (`DIAGNOSIS_THROTTLED`), an expired
   session (`DIAGNOSIS_SESSION_EXPIRED`) and a denied one (`DIAGNOSIS_DENIED`)

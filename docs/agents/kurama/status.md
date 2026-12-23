@@ -31,8 +31,9 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   `role_arn`: the IAM user's own long-term keys, or with `mfa_serial` its MFA
   session, are the credentials; `role_arn` is null).
 - `session` (aws) is `not_required` (no MFA), `valid`, `missing`, `unreadable`
-  (keychain error) or `cache_disabled`. `token` (auth) is `valid`, `expired`,
-  `missing`, `unreadable` or `not_checked`; `refreshable` means an expired
+  (keychain error), `cache_disabled` or `not_kept`. `token` (auth) is `valid`,
+  `expired`, `missing`, `unreadable`, `not_kept` or `not_checked`;
+  `refreshable` means an expired
   token can be refreshed without a person. `missing` is also what a token
   stored under another configuration of the source reports (its issuer,
   client, grant or scopes were edited since, or an earlier kurama stored
@@ -47,12 +48,22 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   and is null for the other kinds. `env_vars` lists the variables `env` /
   `exec` set; `env_var` is the one of an `oauth` or `token` source and null
   for `secrets`, which has several.
+- `not_kept` (Linux) means that every run gets its own session or token and
+  none finds the one of another run. `not_kept_because`, a field only such a
+  row has, says why: `not_opted_in` (`KURAMA_SECRET_SERVICE` is not `1`),
+  `no_desktop_session` (over SSH, without a terminal on stdin, under
+  `KURAMA_AGENT`, or without a desktop), `secret_tool_missing` or
+  `keyring_refused` (locked, or no answer). **Your own runs always read
+  `no_desktop_session`**, whatever the person's terminal reads, so do not ask
+  for a `kurama login` there: it changes nothing for you. What needs nobody
+  (`client_credentials`, 1Password with a service account) works as usual.
 - `needs_human: true` means `exec`, `env`, `token` and `api` will stop with
   exit code 3. For an AWS profile: MFA is required, no cached session is
   valid and 1Password is not configured; ask a person to enable
   `[onepassword]` or to run `kurama` in a terminal and type the code. For an
   auth source: no usable token and the grant needs a browser or a code; ask a
-  person to run `kurama login <source>` in a terminal. `client_credentials`
+  person to run `kurama login <source>` in a terminal, or with `not_kept`
+  the command itself. `client_credentials`
   and `auth_kind: "token"` / `"secrets"` sources never need a person. An API with `aws_profile` follows the AWS
   profile it names: read that profile's `needs_human`.
 - `active: true` marks the profile (`KURAMA_AWS`) or source (`KURAMA_AUTH`)
@@ -90,7 +101,9 @@ person can be asked before the first exit code 3:
 
 - `state` is `ready` (nobody is needed), `will_prompt` (1Password asks a
   person to approve a read first: no service account is configured),
-  `needs_human` (the call exits 3 until a person runs `next_actions`) or
+  `needs_human` (the call exits 3 until a person runs `next_actions`; with
+  none, no login would change it, and a person runs each command in a
+  terminal: `reason` says why) or
   `misconfigured` (the configuration names an AWS profile that does not
   exist; `next_actions` is `kurama config check`). `ready` at the top is
   `true` only when every source is.

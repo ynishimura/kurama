@@ -48,6 +48,14 @@ Secret Service attributes (service and account names) are metadata. Only the
 password field carries the credential. The 1Password service account token
 continues to come from the environment on Linux.
 
+`src/adapters/desktop_keyring.rs` decides whether a run reaches the keyring
+and otherwise why nothing is kept (`NotKept`: no desktop session, no opt-in,
+no `secret-tool`, a keyring that refused). Both stores answer a load or a
+store with that reason, `login`, `status` and the hints read it from there,
+and `src/shell/not_kept.rs` words it. The decision runs on every system: a
+scenario with `[fakes] secret_tool_exit = N` takes it from its own
+environment, with `N` as the exit code of `secret-tool`.
+
 To test the adapter on a Linux desktop with a **disposable**, unlocked
 collection, from an interactive terminal with libsecret-tools installed, run:
 
