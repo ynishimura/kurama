@@ -25,7 +25,7 @@ pub struct ChartView {
     /// The chart of each column when it is the selected one.
     plans: Vec<Option<ChartPlan>>,
     /// The chart of the selected column, or the first there is; `None` when
-    /// no column can be charted.
+    /// nothing can be drawn.
     shown: Option<(ChartPlan, Chart)>,
 }
 
@@ -42,7 +42,7 @@ impl ChartView {
     fn draw_column(&mut self, result: &DbResult, column: usize) {
         let plan = self.plans[column].as_ref();
         let plan = plan.or_else(|| self.plans.iter().flatten().next());
-        self.shown = plan.map(|plan| (plan.clone(), build_chart(result, plan)));
+        self.shown = plan.and_then(|plan| Some((plan.clone(), build_chart(result, plan)?)));
     }
 
     pub fn chart(&self) -> Option<&Chart> {
@@ -82,21 +82,30 @@ impl Grid {
                 true
             }
             GridView::Chart(view) => {
-                let Some((plan, chart)) = &view.shown else {
-                    return false;
-                };
+                let plan = view.shown.as_ref().map(|(plan, _)| plan);
                 let next = |forward| find_next_chart(&view.plans, self.column, plan, forward);
                 let column = match code {
                     KeyCode::Left | KeyCode::Char('h') => next(false),
                     KeyCode::Right | KeyCode::Char('l') => next(true),
                     _ => {
-                        let rows = chart.marked_rows();
-                        let mark = chart.find_mark(&self.result, self.row).unwrap_or(0);
-                        let Some(mark) = moved_selection(code, mark, rows.len()) else {
-                            return false;
+                        let Some((_, chart)) = &view.shown else {
+                            return true;
                         };
-                        self.row = rows.get(mark).copied().unwrap_or(self.row);
-                        return true;
+                        let rows = chart.marked_rows();
+                        let mark = chart.find_mark(&self.result, self.row);
+                        let moved = moved_selection(code, mark.unwrap_or(0), rows.len());
+                        // From a row without a mark every way leads to the
+                        // first one, but the way to the last.
+                        let moved = match (mark, code) {
+                            (None, KeyCode::End) | (Some(_), _) => moved,
+                            (None, _) => moved.map(|_| 0),
+                        };
+                        if let Some(moved) = moved {
+                            self.row = rows[moved];
+                        }
+                        // The other keys act on a cell, which is on screen
+                        // only as the selected mark.
+                        return moved.is_some() || mark.is_none();
                     }
                 };
                 if let Some(column) = column {

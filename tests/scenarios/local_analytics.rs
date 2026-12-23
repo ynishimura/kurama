@@ -398,7 +398,7 @@ fn tui_charts_a_grouped_result_without_a_request() {
         .snapshot("line")
         .key(Key::Char('s'))
         .type_text(
-            "SELECT region, sum(total) AS total, encode(region) AS raw FROM data GROUP BY region ORDER BY total DESC",
+            "SELECT region, sum(total) AS total, encode(region) AS raw, to_days(12 - count(*)::INT) AS span FROM data GROUP BY region ORDER BY total DESC",
         )
         .key(Key::Enter)
         .wait_for("[Result]")
@@ -424,6 +424,7 @@ fn tui_charts_a_grouped_result_without_a_request() {
         .expect_row_with(&["▸ region", "Utf8", "0", "3", "refunds", "東京"])
         .expect_row_with(&["  total", "Float64", "0", "3", "-60.0", "250.75"])
         .expect_row_with(&["  raw", "Binary", "0         3  -        -"])
+        .expect_row_with(&["  span", "Interv…", "0         2  -        -"])
         .snapshot("summary")
         .resize(tui::WIDE)
         .expect_row_with(&["▸ region", "refunds", "東京"])

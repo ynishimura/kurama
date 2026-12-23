@@ -2,13 +2,13 @@
 //! bars or the points it draws them with. The selected column decides: a
 //! number is drawn along the first date column, or else as one bar per row; a
 //! column that names the rows gets the first number (an id, which says nothing
-//! of its own, gets it over the dates); any other column is counted, one bar
-//! per value.
+//! of its own, gets it over the dates); any other text is counted, one bar per
+//! value. A number on its own and binary cells have no chart.
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
-use super::cell_key::{ColumnKind, place_cell, read_column, share_of_span};
+use super::cell_key::{CellKey, ColumnKind, place_cell, read_column, share_of_span};
 use crate::domain::types::database::DbResult;
 
 /// Columns joined into the name of one bar, at most.
@@ -37,8 +37,12 @@ pub enum Chart {
 pub struct LineChart {
     pub time: usize,
     pub number: usize,
-    /// In the order of their dates.
+    /// In the order of their dates; there is one at least.
     pub points: Vec<Point>,
+    /// The rows with the smallest and the largest number drawn, by every
+    /// digit of them.
+    pub lowest: usize,
+    pub highest: usize,
     /// Whether every date appears once, so a line through the points is one
     /// series.
     pub joined: bool,
@@ -84,7 +88,7 @@ enum Role {
 /// no chart shows.
 pub fn plan_charts(result: &DbResult) -> Vec<Option<ChartPlan>> {
     let mut roles: Vec<Role> = (0..result.columns.len())
-        .map(|index| match read_column(result, index).0 {
+        .map(|index| match read_column(result, index).kind {
             ColumnKind::Number if names_rows(&result.columns[index].name) => Role::Name,
             ColumnKind::Number => Role::Amount,
             ColumnKind::Time => Role::Time,
@@ -142,14 +146,15 @@ pub fn plan_charts(result: &DbResult) -> Vec<Option<ChartPlan>> {
 }
 
 /// The nearest column after `from` (or before it) whose chart is another one
-/// than `shown`.
+/// than the `shown` one.
 pub fn find_next_chart(
     plans: &[Option<ChartPlan>],
     from: usize,
-    shown: &ChartPlan,
+    shown: Option<&ChartPlan>,
     forward: bool,
 ) -> Option<usize> {
-    let is_another = |index: &usize| matches!(plans.get(*index), Some(Some(plan)) if plan != shown);
+    let is_another =
+        |index: &usize| matches!(plans.get(*index), Some(Some(plan)) if Some(plan) != shown);
     if forward {
         (from + 1..plans.len()).find(is_another)
     } else {
@@ -157,11 +162,12 @@ pub fn find_next_chart(
     }
 }
 
-pub fn build_chart(result: &DbResult, plan: &ChartPlan) -> Chart {
-    match plan {
-        ChartPlan::Line { time, number } => Chart::Line(build_line(result, *time, *number)),
+/// `None` for a line no row has a point on.
+pub fn build_chart(result: &DbResult, plan: &ChartPlan) -> Option<Chart> {
+    let chart = match plan {
+        ChartPlan::Line { time, number } => Chart::Line(build_line(result, *time, *number)?),
         ChartPlan::Bars { names, number } => {
-            let keys = read_column(result, *number).1;
+            let keys = read_column(result, *number).keys;
             let bars = keys.iter().enumerate().map(|(row, key)| Bar {
                 row,
                 amount: key.as_ref().and_then(place_cell),
@@ -171,7 +177,8 @@ pub fn build_chart(result: &DbResult, plan: &ChartPlan) -> Chart {
         ChartPlan::Counts { name } => {
             Chart::Bars(build_bars(vec![*name], None, count_values(result, *name)))
         }
-    }
+    };
+    Some(chart)
 }
 
 impl Chart {
@@ -272,44 +279,41 @@ fn build_bars(names: Vec<usize>, number: Option<usize>, bars: Vec<Bar>) -> BarCh
     }
 }
 
-/// A row without a date or without a finite number has no point.
-fn build_line(result: &DbResult, time: usize, number: usize) -> LineChart {
-    let place = |index| {
-        read_column(result, index)
-            .1
-            .iter()
-            .map(|key| key.as_ref().and_then(place_cell))
-            .collect::<Vec<_>>()
+/// A row without a date or without a finite number has no point. The keys
+/// say which cells are at the ends, their places only where they are drawn.
+fn build_line(result: &DbResult, time: usize, number: usize) -> Option<LineChart> {
+    let place = |index| -> Vec<Option<(CellKey<'_>, f64)>> {
+        let keys = read_column(result, index).keys.into_iter();
+        keys.map(|key| {
+            let key = key?;
+            let place = place_cell(&key).filter(|place| place.is_finite())?;
+            Some((key, place))
+        })
+        .collect()
     };
-    let mut points: Vec<Point> = place(time)
+    let mut cells: Vec<_> = place(time)
         .into_iter()
         .zip(place(number))
         .enumerate()
-        .filter_map(|(row, (x, y))| {
-            let (x, y) = (x?, y.filter(|y| y.is_finite())?);
-            Some(Point { row, x, y })
-        })
+        .filter_map(|(row, (date, number))| Some((row, date?, number?)))
         .collect();
-    points.sort_by(|a, b| a.x.total_cmp(&b.x));
-    let joined = points.windows(2).all(|pair| pair[0].x < pair[1].x);
-    let ends = |place: fn(&Point) -> f64| {
-        let places = || points.iter().map(place);
-        (
-            places().fold(f64::INFINITY, f64::min),
-            places().fold(f64::NEG_INFINITY, f64::max),
-        )
-    };
-    let ((left, right), (low, high)) = (ends(|point| point.x), ends(|point| point.y));
-    for point in &mut points {
-        point.x = share_of_span(point.x, left, right);
-        point.y = share_of_span(point.y, low, high);
-    }
-    LineChart {
+    cells.sort_by(|a, b| a.1.0.cmp(&b.1.0));
+    let (first, last) = (cells.first()?, cells.last()?);
+    let lowest = cells.iter().min_by(|a, b| a.2.0.cmp(&b.2.0))?;
+    let highest = cells.iter().max_by(|a, b| a.2.0.cmp(&b.2.0))?;
+    let points = cells.iter().map(|(row, (_, x), (_, y))| Point {
+        row: *row,
+        x: share_of_span(*x, first.1.1, last.1.1),
+        y: share_of_span(*y, lowest.2.1, highest.2.1),
+    });
+    Some(LineChart {
         time,
         number,
-        points,
-        joined,
-    }
+        points: points.collect(),
+        lowest: lowest.0,
+        highest: highest.0,
+        joined: cells.windows(2).all(|pair| pair[0].1.0 < pair[1].1.0),
+    })
 }
 
 #[cfg(test)]

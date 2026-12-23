@@ -160,6 +160,64 @@ fn db_tui_a_column_without_a_chart_shows_the_first_there_is() {
     assert_eq!(cell(&model), (1, 5), "the selected cell stays");
 }
 
+/// The selected row is on no point: down goes to the first one, and there is
+/// no cell to open before that.
+#[test]
+fn db_tui_a_row_without_a_point_leads_to_the_first_one() {
+    let row = |day: &str, orders: Option<&str>| vec![json!(day), json!(orders)];
+    let open = || {
+        let mut model = fixtures::result();
+        let grid = model.result.as_mut().unwrap();
+        grid.result = fixtures::rows(
+            &["day", "orders"],
+            vec![
+                row("2024-03-01", Some("4")),
+                row("2024-03-02", None),
+                row("2024-03-03", Some("6")),
+            ],
+        );
+        grid.result.columns[1].data_type = None;
+        (grid.row, grid.column) = (1, 1);
+        press(&mut model, KeyCode::Char('v'));
+        model
+    };
+    for (code, row) in [
+        (KeyCode::Down, 0),
+        (KeyCode::PageDown, 0),
+        (KeyCode::End, 2),
+        (KeyCode::Enter, 1),
+        (KeyCode::Char('y'), 1),
+    ] {
+        let mut model = open();
+        assert!(press(&mut model, code).is_empty(), "{code:?}");
+        assert!(model.modal.is_none(), "{code:?}");
+        assert_eq!(cell(&model), (row, 1), "{code:?}");
+    }
+}
+
+/// Nothing is drawn, so nothing moves and no cell opens: `v` comes back to
+/// the cell it left.
+#[test]
+fn db_tui_nothing_to_chart_leaves_the_cell_alone() {
+    let mut model = fixtures::result();
+    let grid = model.result.as_mut().unwrap();
+    grid.result = fixtures::rows(&["n"], vec![vec![json!("4")], vec![json!("2")]]);
+    grid.result.columns[0].data_type = None;
+    (grid.row, grid.column) = (0, 0);
+    press(&mut model, KeyCode::Char('v'));
+    for code in [
+        KeyCode::Down,
+        KeyCode::Right,
+        KeyCode::Enter,
+        KeyCode::Char('y'),
+        KeyCode::Char('Y'),
+    ] {
+        assert!(press(&mut model, code).is_empty(), "{code:?}");
+        assert!(model.modal.is_none(), "{code:?}");
+        assert_eq!(cell(&model), (0, 0), "{code:?}");
+    }
+}
+
 /// A column found by its name is charted at once.
 #[test]
 fn db_tui_a_column_found_in_a_chart_is_drawn() {

@@ -137,16 +137,15 @@ fn find_next_chart_skips_the_columns_that_draw_the_same() {
     // Two columns name the rows of the number in the last one.
     let grouped = bars(&[0, 1], 4);
     let plans = [grouped.clone(), grouped.clone(), counts(2), None, grouped];
-    let next = |from: usize, forward| {
-        find_next_chart(&plans, from, plans[from].as_ref().unwrap(), forward)
-    };
+    let next = |from: usize, forward| find_next_chart(&plans, from, plans[from].as_ref(), forward);
     assert_eq!(next(0, true), Some(2));
     assert_eq!((next(2, false), next(2, true)), (Some(1), Some(4)));
     assert_eq!((next(4, false), next(4, true)), (Some(2), None));
+    assert_eq!(find_next_chart(&plans, 0, None, true), Some(1));
 }
 
 fn bar_chart(result: &DbResult, plan: Option<ChartPlan>) -> BarChart {
-    match build_chart(result, &plan.unwrap()) {
+    match build_chart(result, &plan.unwrap()).unwrap() {
         Chart::Bars(chart) => chart,
         Chart::Line(_) => panic!("a line"),
     }
@@ -228,7 +227,7 @@ fn build_chart_counts_each_value_and_null_with_the_most_frequent_first() {
 }
 
 fn line_chart(result: &DbResult) -> LineChart {
-    match build_chart(result, &line(0, 1).unwrap()) {
+    match build_chart(result, &line(0, 1).unwrap()).unwrap() {
         Chart::Line(chart) => chart,
         Chart::Bars(_) => panic!("bars"),
     }
@@ -273,4 +272,23 @@ fn dates_that_repeat_are_points_and_not_one_line() {
     let one = filled(&["day", "n"], &[&["2024-03-01", "7"]]);
     let chart = line_chart(&one);
     assert_eq!((chart.points[0].x, chart.points[0].y), (0.5, 0.5));
+}
+
+/// Equal as floats, and one of them is the largest all the same.
+#[test]
+fn the_ends_of_a_line_are_found_by_every_digit() {
+    let numbers = ["12345678901234567890.9", "5", "12345678901234567890.1"];
+    let days = ["2024-03-01", "2024-03-02", "2024-03-03"];
+    let rows = [0, 1, 2].map(|row| [days[row], numbers[row]]);
+    let chart = line_chart(&filled(&["day", "n"], &[&rows[0], &rows[1], &rows[2]]));
+    assert_eq!((chart.lowest, chart.highest), (1, 0));
+}
+
+#[test]
+fn a_line_without_a_point_is_no_chart() {
+    let rows: [&[Option<&str>]; 2] = [&[Some("2024-03-01"), None], &[None, Some("5")]];
+    assert_eq!(
+        build_chart(&table(&["day", "n"], &rows), &line(0, 1).unwrap()),
+        None
+    );
 }

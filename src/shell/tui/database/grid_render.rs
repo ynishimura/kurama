@@ -55,14 +55,13 @@ pub fn render_grid(frame: &mut Frame, area: Rect, grid: &Grid, focused: bool) ->
             }
             .render(frame, area);
         }
-        Some(Chart::Line(line)) if !line.points.is_empty() => {
+        Some(Chart::Line(line)) => {
             let left_out = match result.row_count - line.points.len() {
                 0 => None,
-                1 => Some("1 row without a date or a number is left out.".to_owned()),
-                rows => Some(format!(
-                    "{rows} rows without a date or a number are left out."
-                )),
+                1 => Some("1 row".to_owned()),
+                rows => Some(format!("{rows} rows")),
             }
+            .map(|rows| format!("{rows} left out: the date or number has no place on the axes."))
             .map(|text| Line::from(Span::styled(text, theme::hint())));
             let area = render_notes(frame, area, partial.into_iter().chain(left_out));
             LinePlot {
@@ -73,7 +72,7 @@ pub fn render_grid(frame: &mut Frame, area: Rect, grid: &Grid, focused: bool) ->
             }
             .render(frame, area);
         }
-        _ => {
+        None => {
             let nothing = "Nothing to chart in these columns. v shows a summary of each.";
             frame.render_widget(
                 Paragraph::new(Span::styled(nothing, theme::hint())).wrap(Wrap { trim: true }),
@@ -159,11 +158,35 @@ mod tests {
         grid.result = DbResult::new(columns, rows, Some(DbStopReason::MaxRows), 0);
         grid.show_next_view();
         let screen = screen(&model);
-        let notes: Vec<_> = ["Partial: only the first 2 rows", "1 row without a date"]
+        let notes: Vec<_> = ["Partial: only the first 2 rows", "1 row left out: "]
             .iter()
             .map(|note| screen.lines().position(|line| line.contains(note)))
             .collect();
         assert_eq!(notes, [Some(2), Some(3)], "{screen}");
+    }
+
+    /// NULL has no number, and an infinite one has no place: one sentence is
+    /// true of both.
+    #[test]
+    fn db_tui_a_row_left_out_is_not_said_to_have_no_number() {
+        let mut model = fixtures::result();
+        let row = |day: &str, orders| vec![json!(day), orders];
+        let grid = model.result.as_mut().unwrap();
+        grid.result.columns = vec![
+            fixtures::text("day", "date"),
+            fixtures::text("orders", "numeric"),
+        ];
+        let rows = vec![
+            row("2024-03-01", json!("4")),
+            row("2024-03-02", json!("Infinity")),
+            row("2024-03-03", Value::Null),
+        ];
+        let columns = std::mem::take(&mut grid.result.columns);
+        grid.result = DbResult::new(columns, rows, None, 0);
+        grid.show_next_view();
+        let screen = screen(&model);
+        let note = "2 rows left out: the date or number has no place on the axes.";
+        assert!(screen.contains(note), "{screen}");
     }
 
     /// Every row there is: nothing to warn about.

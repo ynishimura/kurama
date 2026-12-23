@@ -16,6 +16,7 @@ files = [
   "src/shell/tui/components/line_plot.rs",
   "src/shell/tui/components/summary_table.rs",
   "src/domain/functions/cell_key.rs",
+  "src/domain/functions/declared_type.rs",
   "src/domain/functions/column_summary.rs",
   "src/domain/functions/result_chart.rs",
   "src/domain/functions/result_chart_tests.rs",

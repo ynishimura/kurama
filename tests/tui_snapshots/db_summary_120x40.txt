@@ -8,7 +8,7 @@
 ┃                              ┃┃   name      varchar      0         3  ACME               日本語の名前                ┃
 ┃                              ┃┃ ▸ amount    decimal      1         2  0.0000000001       1234567890123456…  █      █ ┃
 ┃                              ┃┃   payload   blob         1         2  -                  -                           ┃
-┃                              ┃┃   settings  json         0         3  []                 {}                          ┃
+┃                              ┃┃   settings  json         0         3  -                  -                           ┃
 ┃                              ┃┃                                                                                      ┃
 ┃                              ┃┃                                                                                      ┃
 ┃                              ┃┃                                                                                      ┃
