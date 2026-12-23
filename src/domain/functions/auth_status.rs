@@ -6,7 +6,7 @@ use crate::domain::types::Timestamp;
 
 use super::oauth::TOKEN_REUSE_MARGIN;
 use super::profile_status::describe_remaining;
-use crate::domain::types::{AuthKind, AuthSource, GrantType, TokenBinding};
+use crate::domain::types::{AuthKind, AuthSource, GrantType, NotKept, TokenBinding};
 
 /// What the token store holds for one credential source, without the secret.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,6 +20,8 @@ pub enum TokenLookup {
     },
     /// The store could not be read (for example a locked keychain).
     Unreadable,
+    /// The store keeps nothing in this run.
+    NotKept(NotKept),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,6 +40,8 @@ pub enum TokenState {
     /// entry. No call uses it.
     OtherConfiguration,
     Unreadable,
+    /// No token is kept between runs, so a login would not change it.
+    NotKept(NotKept),
     /// Nothing was looked up: a `kind = "token"` or `kind = "secrets"`
     /// source keeps its values in secret stores, which `status` does not read.
     NotChecked,
@@ -53,6 +57,7 @@ impl TokenState {
             // use, and `status --ready` says why.
             Self::Missing | Self::OtherConfiguration => "missing",
             Self::Unreadable => "unreadable",
+            Self::NotKept(_) => "not_kept",
             Self::NotChecked => "not_checked",
         }
     }
@@ -128,6 +133,7 @@ pub fn auth_status(
     let token = match lookup {
         None => TokenState::Missing,
         Some(TokenLookup::Unreadable) => TokenState::Unreadable,
+        Some(TokenLookup::NotKept(reason)) => TokenState::NotKept(*reason),
         Some(TokenLookup::Stored { binding, .. })
             if binding.as_ref() != Some(&client.binding()) =>
         {
@@ -164,7 +170,7 @@ pub fn auth_status(
 
 /// Short text for a session column: `valid (1h 52m)`, `valid`, `expired
 /// (refreshable)`, `expired`, `none`, `none (other configuration)`,
-/// `unreadable`, `not_checked`.
+/// `unreadable`, `not kept`, `not_checked`.
 pub fn describe_token(state: &TokenState, now: Timestamp) -> String {
     match state {
         TokenState::Valid {
@@ -176,6 +182,7 @@ pub fn describe_token(state: &TokenState, now: Timestamp) -> String {
         TokenState::Missing => "none".to_string(),
         TokenState::OtherConfiguration => "none (other configuration)".to_string(),
         TokenState::Unreadable => "unreadable".to_string(),
+        TokenState::NotKept(_) => "not kept".to_string(),
         TokenState::NotChecked => "not_checked".to_string(),
     }
 }
@@ -235,6 +242,7 @@ mod tests {
                 binding: Some(client.binding()),
             },
             TokenLookup::Unreadable => TokenLookup::Unreadable,
+            TokenLookup::NotKept(reason) => TokenLookup::NotKept(reason),
         }
     }
 
@@ -371,6 +379,18 @@ mod tests {
         TokenState::Unreadable,
         true
     )]
+    #[case(
+        Some(TokenLookup::NotKept(NotKept::NoDesktopSession)),
+        GrantType::DeviceCode,
+        TokenState::NotKept(NotKept::NoDesktopSession),
+        true
+    )]
+    #[case(
+        Some(TokenLookup::NotKept(NotKept::NoDesktopSession)),
+        GrantType::ClientCredentials,
+        TokenState::NotKept(NotKept::NoDesktopSession),
+        false
+    )]
     #[case(Some(stored(Some(now() - TimeDelta::hours(1)), true)), GrantType::AuthorizationCode, TokenState::Expired { refreshable: true }, false)]
     #[case(Some(stored(Some(now() + TimeDelta::seconds(30)), false)), GrantType::AuthorizationCode, TokenState::Expired { refreshable: false }, true)]
     #[case(Some(stored(None, false)), GrantType::AuthorizationCode, TokenState::Valid { expires_at: None }, false)]
@@ -394,6 +414,7 @@ mod tests {
     #[case(TokenState::Expired { refreshable: false }, "expired")]
     #[case(TokenState::Missing, "none")]
     #[case(TokenState::Unreadable, "unreadable")]
+    #[case(TokenState::NotKept(NotKept::NoDesktopSession), "not kept")]
     fn token_descriptions(#[case] state: TokenState, #[case] expected: &str) {
         assert_eq!(describe_token(&state, now()), expected);
         assert!(!state.as_str().is_empty());

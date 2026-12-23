@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use crate::domain::types::{TimeDelta, Timestamp};
 
 use super::session_cache::SESSION_REUSE_MARGIN;
-use crate::domain::types::{Profile, ProfileAuth};
+use crate::domain::types::{NotKept, Profile, ProfileAuth};
 
 /// What the session cache returned for one MFA device.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,6 +16,8 @@ pub enum SessionLookup {
     Cached { expires_at: Timestamp },
     /// The cache could not be read (for example a locked keychain).
     Unreadable,
+    /// The cache keeps nothing in this run.
+    NotKept(NotKept),
 }
 
 /// MFA session state of one profile.
@@ -23,8 +25,8 @@ pub enum SessionLookup {
 pub enum SessionState {
     /// The profile has no `mfa_serial`: there is nothing to log in to.
     NotRequired,
-    /// `[aws.session_cache] enabled = false`.
-    CacheDisabled,
+    /// No session is kept between runs, so a login would not change it.
+    NotKept(NotKept),
     /// The cache could not be read.
     Unreadable,
     /// No usable session is cached for the profile's MFA device.
@@ -38,7 +40,8 @@ impl SessionState {
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::NotRequired => "not_required",
-            Self::CacheDisabled => "cache_disabled",
+            Self::NotKept(NotKept::Disabled) => "cache_disabled",
+            Self::NotKept(_) => "not_kept",
             Self::Unreadable => "unreadable",
             Self::Missing => "missing",
             Self::Valid { .. } => "valid",
@@ -66,7 +69,6 @@ pub struct StatusInputs<'a> {
     /// Keyed by MFA serial; a device without an entry has no cached session.
     pub sessions: &'a BTreeMap<String, SessionLookup>,
     pub active_profile: Option<&'a str>,
-    pub session_cache_enabled: bool,
     pub mfa_provider_enabled: bool,
     pub now: Timestamp,
 }
@@ -85,7 +87,6 @@ impl ProfileStatus {
 pub fn profile_status(profile: &Profile, inputs: &StatusInputs) -> ProfileStatus {
     let session = match profile.mfa_serial_raw() {
         None => SessionState::NotRequired,
-        Some(_) if !inputs.session_cache_enabled => SessionState::CacheDisabled,
         Some(serial) => match inputs.sessions.get(serial) {
             Some(SessionLookup::Cached { expires_at })
                 if *expires_at - inputs.now > SESSION_REUSE_MARGIN =>
@@ -95,6 +96,7 @@ pub fn profile_status(profile: &Profile, inputs: &StatusInputs) -> ProfileStatus
                 }
             }
             Some(SessionLookup::Unreadable) => SessionState::Unreadable,
+            Some(SessionLookup::NotKept(reason)) => SessionState::NotKept(*reason),
             _ => SessionState::Missing,
         },
     };
@@ -117,7 +119,8 @@ pub fn profile_status(profile: &Profile, inputs: &StatusInputs) -> ProfileStatus
 pub fn describe_session(session: &SessionState, now: Timestamp) -> String {
     match session {
         SessionState::NotRequired => "-".to_string(),
-        SessionState::CacheDisabled => "cache disabled".to_string(),
+        SessionState::NotKept(NotKept::Disabled) => "cache disabled".to_string(),
+        SessionState::NotKept(_) => "not kept".to_string(),
         SessionState::Unreadable => "unreadable".to_string(),
         SessionState::Missing => "none".to_string(),
         SessionState::Valid { expires_at } => {
@@ -207,21 +210,19 @@ mod tests {
         let user = status_with(
             &Profile::new("uploader").with_mfa_serial_raw(SERIAL),
             None,
-            true,
             false,
         );
         assert_eq!(user.auth(), ProfileAuth::IamUser);
         assert!(user.role_arn.is_none());
         assert_eq!(user.session, SessionState::Missing);
         assert!(user.needs_human);
-        let role = status_with(&mfa_profile(), None, true, true);
+        let role = status_with(&mfa_profile(), None, true);
         assert_eq!(role.auth(), ProfileAuth::Role);
     }
 
     fn status_with(
         profile: &Profile,
         lookup: Option<SessionLookup>,
-        cache_enabled: bool,
         provider_enabled: bool,
     ) -> ProfileStatus {
         let sessions: BTreeMap<String, SessionLookup> = lookup
@@ -233,7 +234,6 @@ mod tests {
             &StatusInputs {
                 sessions: &sessions,
                 active_profile: Some("ops"),
-                session_cache_enabled: cache_enabled,
                 mfa_provider_enabled: provider_enabled,
                 now: now(),
             },
@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn profile_without_mfa_needs_no_login() {
-        let status = status_with(&Profile::new("dev"), None, true, false);
+        let status = status_with(&Profile::new("dev"), None, false);
         assert_eq!(status.session, SessionState::NotRequired);
         assert!(!status.needs_human);
         assert!(!status.active);
@@ -254,7 +254,6 @@ mod tests {
         let status = status_with(
             &mfa_profile(),
             Some(SessionLookup::Cached { expires_at }),
-            true,
             false,
         );
         assert_eq!(status.session, SessionState::Valid { expires_at });
@@ -274,22 +273,27 @@ mod tests {
                 expires_at: now() + TimeDelta::seconds(remaining_secs),
             }),
             true,
-            true,
         );
         assert_eq!(status.session, SessionState::Missing);
     }
 
     #[rstest::rstest]
-    #[case(None, true, SessionState::Missing)]
-    #[case(Some(SessionLookup::Unreadable), true, SessionState::Unreadable)]
-    #[case(None, false, SessionState::CacheDisabled)]
+    #[case(None, SessionState::Missing)]
+    #[case(Some(SessionLookup::Unreadable), SessionState::Unreadable)]
+    #[case(
+        Some(SessionLookup::NotKept(NotKept::Disabled)),
+        SessionState::NotKept(NotKept::Disabled)
+    )]
+    #[case(
+        Some(SessionLookup::NotKept(NotKept::NoDesktopSession)),
+        SessionState::NotKept(NotKept::NoDesktopSession)
+    )]
     fn without_a_usable_session_a_person_acts_only_when_no_provider_is_enabled(
         #[case] lookup: Option<SessionLookup>,
-        #[case] cache_enabled: bool,
         #[case] expected: SessionState,
     ) {
-        let manual = status_with(&mfa_profile(), lookup.clone(), cache_enabled, false);
-        let onepassword = status_with(&mfa_profile(), lookup, cache_enabled, true);
+        let manual = status_with(&mfa_profile(), lookup.clone(), false);
+        let onepassword = status_with(&mfa_profile(), lookup, true);
         assert_eq!(manual.session, expected);
         assert!(manual.needs_human);
         assert!(!onepassword.needs_human);
@@ -297,7 +301,8 @@ mod tests {
 
     #[rstest::rstest]
     #[case(SessionState::NotRequired, "-")]
-    #[case(SessionState::CacheDisabled, "cache disabled")]
+    #[case(SessionState::NotKept(NotKept::Disabled), "cache disabled")]
+    #[case(SessionState::NotKept(NotKept::NotOptedIn), "not kept")]
     #[case(SessionState::Unreadable, "unreadable")]
     #[case(SessionState::Missing, "none")]
     #[case(SessionState::Valid { expires_at: now() + TimeDelta::minutes(719) }, "valid (11h 59m)")]

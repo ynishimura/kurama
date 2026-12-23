@@ -1,0 +1,21 @@
+# On a Linux desktop nobody opted in to the keyring on, a login helps only
+# after the opt-in, so the next actions name both, in that order.
+id = "status_ready_names_the_opt_in_of_a_linux_desktop"
+feature = "status"
+
+[combination]
+command = "status"
+output = "json"
+session_cache = "not-opted-in"
+
+[input]
+args = ["status", "--ready", "--json"]
+env = { DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+
+[fakes]
+secret_tool_exit = 0
+
+[expect]
+exit_code = 0
+sts_actions = []
+stdout_json = { "/sources/2/name" = "ops-mfa", "/sources/2/state" = "needs_human", "/sources/2/reason" = { contains = "no MFA session is kept (KURAMA_SECRET_SERVICE is not 1)" }, "/sources/2/next_actions" = ["export KURAMA_SECRET_SERVICE=1", "kurama login ops-mfa"] }

@@ -29,9 +29,10 @@ use crate::domain::functions::export::{ACTIVE_AUTH_VAR, ACTIVE_AWS_PROFILE_VAR};
 use crate::domain::functions::profile_status::{
     ProfileStatus, SessionLookup, SessionState, StatusInputs, describe_session, profile_status,
 };
-use crate::domain::types::AuthSource;
+use crate::domain::types::{AuthSource, NotKept};
 use crate::ports::{SessionCacheError, TokenStore, TokenStoreError};
 use crate::shell::cli::executor::CliExecutorError;
+use crate::shell::not_kept::report_not_kept;
 
 /// One row of `kurama status`.
 #[derive(Debug, Clone)]
@@ -190,7 +191,33 @@ pub async fn handle_status_command(
         rows.retain(|row| row.kind() == only);
     }
     print_rows(&rows, now, json);
+    if !json && let Some(reason) = rows.iter().find_map(find_not_kept) {
+        report_not_kept("MFA sessions and tokens are not kept between runs", reason);
+    }
     Ok(())
+}
+
+/// Why the store keeps nothing for `row`. A session cache the configuration
+/// disables is not among the reasons: `cache_disabled` already names it.
+fn find_not_kept(row: &StatusRow) -> Option<NotKept> {
+    let reason = match row {
+        StatusRow::Aws(status) => match status.session {
+            SessionState::NotKept(reason) => reason,
+            _ => return None,
+        },
+        StatusRow::Auth(status)
+        | StatusRow::Api {
+            auth: Some(status), ..
+        } => match status.token {
+            TokenState::NotKept(reason) => reason,
+            _ => return None,
+        },
+        StatusRow::Api { auth: None, .. }
+        | StatusRow::Data(_)
+        | StatusRow::Db(_)
+        | StatusRow::S3(_) => return None,
+    };
+    (reason != NotKept::Disabled).then_some(reason)
 }
 
 /// The rows as the JSON document or as the table, on stdout.
@@ -210,37 +237,34 @@ pub async fn gather_profile_statuses(
     config: &Config,
     now: Timestamp,
 ) -> Vec<ProfileStatus> {
-    let session_cache_enabled = config.aws.session_cache.enabled;
     let mut sessions = BTreeMap::new();
-    if session_cache_enabled {
-        let cache = create_session_cache(true);
-        let serials: BTreeSet<&str> = profiles
-            .iter()
-            .filter_map(Profile::mfa_serial_raw)
-            .collect();
-        for serial in serials {
-            let lookup = match cache.load(serial).await {
-                Ok(Some(session)) => SessionLookup::Cached {
-                    expires_at: session.expiration,
-                },
-                Ok(None) => continue,
-                Err(SessionCacheError::Denied(denied)) => {
-                    log_denied(&format!("MFA session {serial}"), denied);
-                    SessionLookup::Unreadable
-                }
-                Err(error) => {
-                    warn!(serial, "Failed to read the cached MFA session: {error}");
-                    SessionLookup::Unreadable
-                }
-            };
-            sessions.insert(serial.to_string(), lookup);
-        }
+    let cache = create_session_cache(config.aws.session_cache.enabled);
+    let serials: BTreeSet<&str> = profiles
+        .iter()
+        .filter_map(Profile::mfa_serial_raw)
+        .collect();
+    for serial in serials {
+        let lookup = match cache.load(serial).await {
+            Ok(Some(session)) => SessionLookup::Cached {
+                expires_at: session.expiration,
+            },
+            Ok(None) => continue,
+            Err(SessionCacheError::NotKept(reason)) => SessionLookup::NotKept(reason),
+            Err(SessionCacheError::Denied(denied)) => {
+                log_denied(&format!("MFA session {serial}"), denied);
+                SessionLookup::Unreadable
+            }
+            Err(error) => {
+                warn!(serial, "Failed to read the cached MFA session: {error}");
+                SessionLookup::Unreadable
+            }
+        };
+        sessions.insert(serial.to_string(), lookup);
     }
     let active_profile = std::env::var(ACTIVE_AWS_PROFILE_VAR).ok();
     let inputs = StatusInputs {
         sessions: &sessions,
         active_profile: active_profile.as_deref(),
-        session_cache_enabled,
         mfa_provider_enabled: config.onepassword.enabled,
         now,
     };
@@ -273,6 +297,7 @@ pub async fn gather_auth_statuses(
                     binding: token.binding.clone(),
                 }),
                 Ok(None) => None,
+                Err(TokenStoreError::NotKept(reason)) => Some(TokenLookup::NotKept(reason)),
                 Err(TokenStoreError::Denied(denied)) => {
                     log_denied(&format!("token of [auth.{}]", client.name()), denied);
                     Some(TokenLookup::Unreadable)
@@ -463,7 +488,7 @@ pub fn render_status_json(rows: &[StatusRow]) -> String {
         .iter()
         .map(|row| {
             let kind = row.kind().as_str();
-            match row {
+            let mut item = match row {
             StatusRow::Aws(status) => {
                 let expires_at = match &status.session {
                     SessionState::Valid { expires_at } => Some(expires_at.utc_seconds()),
@@ -550,7 +575,11 @@ pub fn render_status_json(rows: &[StatusRow]) -> String {
                 "connection_status": "not_checked",
                 "auth_status": null,
             }),
+            };
+            if let Some(reason) = find_not_kept(row) {
+                item["not_kept_because"] = reason.as_str().into();
             }
+            item
         })
         .collect();
     format!("{}\n", serde_json::Value::Array(items))
@@ -888,6 +917,36 @@ mod tests {
         assert!(json[5]["auth_status"].is_null());
         assert_eq!(json[6]["aws_profile"], "dev");
         assert!(json[6]["auth"].is_null());
+    }
+
+    /// The reason is there only when there is one, so the rows of a machine
+    /// with a keyring stay as they were.
+    #[test]
+    fn json_names_the_reason_only_where_nothing_is_kept() {
+        let unkept = |reason| {
+            let mut session = rows();
+            let StatusRow::Aws(ops) = &mut session[1] else {
+                panic!("an aws row");
+            };
+            ops.session = SessionState::NotKept(reason);
+            let mut token = github_status();
+            token.token = TokenState::NotKept(reason);
+            session.push(StatusRow::Auth(token));
+            let json = render_status_json(&session);
+            serde_json::from_str::<serde_json::Value>(&json).unwrap()
+        };
+        let desktop = unkept(NotKept::NotOptedIn);
+        assert_eq!(desktop[1]["session"], "not_kept");
+        assert_eq!(desktop[1]["not_kept_because"], "not_opted_in");
+        assert_eq!(desktop[1]["logged_in"], false);
+        assert_eq!(desktop[3]["token"], "not_kept");
+        assert_eq!(desktop[3]["not_kept_because"], "not_opted_in");
+        assert!(desktop[0].get("not_kept_because").is_none());
+
+        let disabled = unkept(NotKept::Disabled);
+        assert_eq!(disabled[1]["session"], "cache_disabled");
+        assert!(disabled[1].get("not_kept_because").is_none());
+        assert!(!render_status_json(&rows_with_auth_and_api()).contains("not_kept"));
     }
 
     #[tokio::test]
