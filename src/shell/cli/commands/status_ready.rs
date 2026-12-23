@@ -19,7 +19,6 @@ use crate::domain::functions::source_readiness::{
     named, secret_condition,
 };
 use crate::shell::cli::client::{json_line, tab_separated};
-use crate::shell::not_kept::describe_not_kept;
 
 /// The environment variable the 1Password CLI reads a service account from.
 const SERVICE_ACCOUNT_VAR: &str = "OP_SERVICE_ACCOUNT_TOKEN";
@@ -66,21 +65,14 @@ pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadines
     let mut rows: Vec<SourceReadiness> = gather_profile_statuses(&profiles, config, now)
         .await
         .iter()
-        .map(|status| aws_readiness(status, one_password, describe_not_kept, now))
+        .map(|status| aws_readiness(status, one_password, now))
         .collect();
     let aws_rows = rows.clone();
     let aws = |name: &str| named(&aws_rows, "aws", name);
     let statuses = gather_auth_statuses(&sources, create_token_store().as_ref(), now).await;
     for source in &sources {
         let status = &statuses[source.name()];
-        rows.push(auth_readiness(
-            source,
-            status,
-            one_password,
-            describe_not_kept,
-            &aws,
-            now,
-        ));
+        rows.push(auth_readiness(source, status, one_password, &aws, now));
     }
     let known = rows.clone();
     for api in &apis {

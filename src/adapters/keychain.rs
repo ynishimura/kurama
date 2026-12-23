@@ -8,26 +8,48 @@
 //! Other platforms report that native keychain reads are unavailable; the
 //! file-backed secret fake remains available for their runtime scenarios.
 
-#[cfg(target_os = "linux")]
-pub use super::secret_service::{load_json, remove, store_json};
-#[cfg(any(target_os = "linux", test))]
 use crate::domain::types::NotKept;
 use crate::ports::KeychainDenied;
-#[cfg(target_os = "macos")]
 use serde::Serialize;
-#[cfg(target_os = "macos")]
 use serde::de::DeserializeOwned;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeychainError {
     Backend(String),
-    #[cfg(target_os = "macos")]
     Denied(KeychainDenied),
-    /// The Linux keyring keeps nothing in this run.
-    #[cfg(any(target_os = "linux", test))]
+    /// The store of this run is another one, or none, and did not do it.
     NotKept(NotKept),
     InvalidData,
 }
+
+impl From<NotKept> for KeychainError {
+    fn from(reason: NotKept) -> Self {
+        Self::NotKept(reason)
+    }
+}
+
+/// What this adapter answers where there is no keychain; `credential_store`
+/// does not choose it there.
+#[cfg(not(target_os = "macos"))]
+mod elsewhere {
+    use super::*;
+
+    const ABSENT: &str = "the keychain is only available on macOS";
+
+    pub fn load_json<T: DeserializeOwned>(_: &str, _: &str) -> Result<Option<T>, KeychainError> {
+        Err(KeychainError::Backend(ABSENT.into()))
+    }
+
+    pub fn store_json<T: Serialize>(_: &str, _: &str, _: &T) -> Result<(), KeychainError> {
+        Err(KeychainError::Backend(ABSENT.into()))
+    }
+
+    pub fn remove(_: &str, _: &str) -> Result<(), KeychainError> {
+        Err(KeychainError::Backend(ABSENT.into()))
+    }
+}
+#[cfg(not(target_os = "macos"))]
+pub use elsewhere::{load_json, remove, store_json};
 
 #[cfg(target_os = "macos")]
 pub fn load_json<T: DeserializeOwned>(

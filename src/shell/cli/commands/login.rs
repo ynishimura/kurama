@@ -6,9 +6,9 @@
 //! and succeeds. Without the session cache the session would be thrown
 //! away, so that configuration is an error instead of a silent no-op.
 //!
-//! A Linux run whose store keeps nothing still logs in, which proves that the
-//! login works, and succeeds; it says that what it got ends with the command,
-//! why, and what to do about it.
+//! A Linux run that keeps nothing, and was not asked to, still logs in, which
+//! proves that the login works, and succeeds; it says that what it got ends
+//! with the command, why, and what to do about it.
 //!
 //! An `[auth.*]` source of kind `oauth` runs its grant and stores the
 //! token; a usable stored token makes it a no-op. A token that cannot be
@@ -24,18 +24,20 @@ use anyhow::{Context, Result};
 
 use super::source::{CredentialSource, ensure_source_token, resolve_source};
 use crate::adapters::config::Config;
+use crate::adapters::credential_store::choose_store;
 use crate::adapters::error::CoreError;
 use crate::console::progress;
 use crate::domain::Profile;
+use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::profile_status::describe_remaining;
-use crate::domain::types::{AuthSource, NotKept, OAuthClientConfig};
+use crate::domain::types::{AuthSource, OAuthClientConfig};
 use crate::ports::TokenStoreError;
 use crate::shell::api_runtime::ApiRuntimeOptions;
 use crate::shell::mfa_login_executor::execute_mfa_login;
 use crate::shell::not_kept::report_not_kept;
 use crate::shell::runtime::Runtime;
 use crate::workflows::mfa_login::LoginInput;
-use crate::workflows::oauth_token::{CacheError, TokenMode};
+use crate::workflows::oauth_token::TokenMode;
 
 pub async fn handle_login_command(
     profile_name: &str,
@@ -93,8 +95,7 @@ async fn login_aws(profile: &Profile, force: bool, config: Config) -> Result<()>
     .await
     .context("MFA login failed")?;
 
-    if let Some(reason) = output.not_kept {
-        report_unkept_login(&format!("MFA session for {mfa_serial}"), reason);
+    if report_unkept_login(&format!("MFA session for {mfa_serial}"), profile_name) {
         return Ok(());
     }
     let remaining = describe_remaining(output.expiration, crate::adapters::clock::now());
@@ -108,11 +109,18 @@ async fn login_aws(profile: &Profile, force: bool, config: Config) -> Result<()>
     Ok(())
 }
 
-fn report_unkept_login(credential: &str, reason: NotKept) {
+/// Say that `credential` ends with this command, when no store was there to
+/// take it. One that failed to has failed the login by now.
+fn report_unkept_login(credential: &str, name: &str) -> bool {
+    let Err(reason) = choose_store() else {
+        return false;
+    };
     report_not_kept(
         &format!("Login works, but the {credential} is not kept: it lasts for this command only"),
         reason,
+        &shell_quote(name),
     );
+    true
 }
 
 async fn login_oauth(
@@ -134,21 +142,19 @@ async fn login_oauth(
     };
     let output = ensure_source_token(config, client, mode, options).await?;
     let name = &client.name;
-    match &output.cache_error {
-        None => {}
-        Some(CacheError::NotKept(reason)) => {
-            report_unkept_login(&format!("token for '{name}'"), *reason);
-            return Ok(());
-        }
+    if let Some(error) = output.cache_error {
         // `login` exists to make the source ready for an unattended run. A
         // token it could not store has not done that, so saying "logged in"
         // would send the caller into a loop through the same exit code 3.
-        Some(CacheError::Failed(error)) => {
-            return Err(TokenStoreError::Backend(format!(
-                "the token for '{name}' was issued but could not be stored: {error}"
-            ))
-            .into());
-        }
+        let what = format!("the token for '{name}' was issued but could not be stored");
+        return Err(match error {
+            // Kept as it is, for its hint.
+            TokenStoreError::NotKept(_) => anyhow::Error::new(error).context(what),
+            _ => TokenStoreError::Backend(format!("{what}: {error}")).into(),
+        });
+    }
+    if report_unkept_login(&format!("token for '{name}'"), name) {
+        return Ok(());
     }
     let validity = match output.token.expires_at {
         Some(expires_at) => format!(

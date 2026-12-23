@@ -1,7 +1,7 @@
-# Over SSH there is no desktop session and so no keyring, whatever
-# KURAMA_SECRET_SERVICE says: `login` says that every run logs in again,
-# `status` shows the session as not kept with the same reason, in the table
-# and as data, and `env` gets a session of its own without a warning.
+# Over SSH the desktop keyring is not this run's, whatever
+# KURAMA_SECRET_SERVICE says: `login` names what it found and what works
+# there, `status` shows the session as not kept with the same reason, in the
+# table and as data, and `env` gets a session of its own without a warning.
 id = "session_cache_over_ssh_names_the_reason"
 feature = "session-cache"
 
@@ -9,7 +9,7 @@ feature = "session-cache"
 command = "login"
 source = "aws-profile"
 mfa = "onepassword"
-session_cache = "no-desktop-session"
+session_cache = "out-of-reach"
 
 [input]
 args = ["login", "ops-mfa"]
@@ -18,13 +18,13 @@ env = { KURAMA_SECRET_SERVICE = "1", SSH_CONNECTION = "192.0.2.1 50000 192.0.2.2
 
 [fakes]
 op = "enabled"
-secret_tool_exit = 0
+secret_tool = "works"
 
 [expect]
 exit_code = 0
 sts_actions = ["GetSessionToken", "AssumeRole"]
 stdout = "export-script"
-stderr_excludes = ["WARN", "desktop"]
+stderr_excludes = ["WARN", "keyring"]
 no_files_written = true
 
 [[expect.runs]]
@@ -33,8 +33,8 @@ exit_code = 0
 sts_actions = ["GetSessionToken"]
 stdout = "empty"
 stderr_contains = [
-  "it lasts for this command only (this run has no desktop session: it is over SSH, an agent's, or without a terminal on stdin)",
-  "# Next: every run logs in again here; only a terminal of a Linux desktop session reaches the desktop keyring (Secret Service)",
+  "it lasts for this command only (SSH_CONNECTION is set, so this run does not use the desktop keyring)",
+  "# Next: only a terminal of the Linux desktop reaches its keyring; elsewhere every run logs in again: a person runs each in a terminal, or `kurama env ops-mfa` there once",
 ]
 stderr_excludes = ["Logged in", "KURAMA_SECRET_SERVICE"]
 
@@ -45,7 +45,7 @@ sts_actions = []
 op_calls = 0
 stdout = { line_containing = [["aws", "ops-mfa", "not kept"]] }
 stderr_lines = 2
-stderr_contains = ["# MFA sessions and tokens are not kept between runs (this run has no desktop session", "# Next: every run logs in again here"]
+stderr_contains = ["# MFA sessions and tokens are not kept between runs (SSH_CONNECTION is set, so this run does not use the desktop keyring)", "# Next: only a terminal of the Linux desktop"]
 
 [[expect.runs]]
 run = 2
@@ -53,4 +53,4 @@ exit_code = 0
 sts_actions = []
 op_calls = 0
 stderr_empty = true
-stdout_json = { "/0/name" = "ops-mfa", "/0/session" = "not_kept", "/0/not_kept_because" = "no_desktop_session", "/0/logged_in" = false, "/0/expires_at" = "<null>" }
+stdout_json = { "/0/name" = "ops-mfa", "/0/session" = "not_kept", "/0/not_kept_because" = "keyring_out_of_reach", "/0/logged_in" = false, "/0/expires_at" = "<null>" }

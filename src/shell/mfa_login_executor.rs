@@ -2,9 +2,8 @@
 //!
 //! It shares GetSessionToken and the TOTP-window wait with the AssumeRole
 //! interpreter in `super::executor`. Unlike AssumeRole, a failed cache write
-//! fails the login: storing the session is the whole point. A cache that
-//! keeps nothing in this run does not fail it: the login still proves that
-//! the device and the keys work, and `LoginOutput::not_kept` carries why.
+//! fails the login: storing the session is the whole point. Where nothing is
+//! kept and nobody asked for it, the login still proves that it works.
 
 use anyhow::Result;
 
@@ -26,7 +25,6 @@ use crate::workflows::mfa_login::{
 pub async fn execute_mfa_login(runtime: &Runtime, input: LoginInput) -> Result<LoginOutput> {
     let mut state = LoginState::Initial;
     let mut event = LoginEvent::Start { input };
-    let mut not_kept = None;
 
     loop {
         let (next_state, effects) = step(state, event);
@@ -76,7 +74,7 @@ pub async fn execute_mfa_login(runtime: &Runtime, input: LoginInput) -> Result<L
                     mfa_serial,
                     session,
                 } => match runtime.session_cache.store(&mfa_serial, &session).await {
-                    Err(SessionCacheError::NotKept(reason)) => not_kept = Some(reason),
+                    Err(SessionCacheError::NotKept(reason)) if !reason.is_failure() => {}
                     stored => stored?,
                 },
                 LoginEffect::WaitForNextTotpWindow => wait_for_next_totp_window().await,
@@ -85,12 +83,7 @@ pub async fn execute_mfa_login(runtime: &Runtime, input: LoginInput) -> Result<L
 
         state = next_state;
         event = match &state {
-            LoginState::Completed { output } => {
-                return Ok(LoginOutput {
-                    not_kept,
-                    ..output.clone()
-                });
-            }
+            LoginState::Completed { output } => return Ok(output.clone()),
             LoginState::Failed { error, kind } => {
                 return Err(ExecutorError::from_failure(kind, error).into());
             }
@@ -284,28 +277,29 @@ mod tests {
         );
     }
 
-    /// The session came from STS, so the login works; only keeping it does
-    /// not, and the caller is told why.
+    /// The session came from STS, so the login works; a store the person
+    /// asked for and did not get is the one that stops `login x && batch`.
     #[tokio::test]
-    async fn a_store_that_keeps_nothing_is_reported_without_failing_the_login() {
-        let mut cache = MockSessionCache::new();
-        cache
-            .expect_store()
-            .times(1)
-            .returning(|_, _| Err(SessionCacheError::NotKept(NotKept::NoDesktopSession)));
-        let mut mfa = MockMfaProvider::new();
-        mfa.expect_get_token()
-            .returning(|_, _| Ok(Some("123456".into())));
-        let mut sts = MockStsOperations::new();
-        sts.expect_get_session_token()
-            .times(1)
-            .returning(|_| Ok(session_credentials()));
-
-        let output = execute_mfa_login(&runtime(sts, mfa, cache), input(true))
-            .await
-            .unwrap();
-        assert_eq!(output.not_kept, Some(NotKept::NoDesktopSession));
-        assert!(!output.reused);
+    async fn only_a_store_that_was_asked_for_fails_the_login() {
+        for (reason, works) in [
+            (NotKept::NotOptedIn, true),
+            (NotKept::KeyringRefused, false),
+        ] {
+            let mut cache = MockSessionCache::new();
+            cache
+                .expect_store()
+                .times(1)
+                .returning(move |_, _| Err(SessionCacheError::NotKept(reason)));
+            let mut mfa = MockMfaProvider::new();
+            mfa.expect_get_token()
+                .returning(|_, _| Ok(Some("123456".into())));
+            let mut sts = MockStsOperations::new();
+            sts.expect_get_session_token()
+                .times(1)
+                .returning(|_| Ok(session_credentials()));
+            let login = execute_mfa_login(&runtime(sts, mfa, cache), input(true)).await;
+            assert_eq!(login.is_ok(), works, "{login:?}");
+        }
     }
 
     #[tokio::test]

@@ -1,8 +1,7 @@
 # Without a terminal on a machine that keeps no token, a `kurama login` a
-# person runs elsewhere gives this run nothing: the failure says to run the
-# command itself in a terminal, as text and as the error document, and
-# `status --ready` names no login either.
-id = "oauth_without_a_persistent_store_the_hint_is_no_login"
+# person runs elsewhere gives this run nothing: the failure says why and what
+# works instead, as text and as the error document.
+id = "oauth_without_a_store_the_hint_is_no_login"
 feature = "oauth"
 
 [combination]
@@ -10,7 +9,7 @@ command = "token"
 source = "oauth"
 grant = "authorization_code"
 tty = "none"
-token_store = "no-desktop-session"
+token_store = "out-of-reach"
 
 [input]
 args = ["token", "github"]
@@ -27,15 +26,16 @@ client_id = "gh-client"
 
 [fakes]
 token_store = true
-secret_tool_exit = 0
+secret_tool = "works"
 
 [expect]
 json_error = { code = "OAUTH_LOGIN_REQUIRED", exit = 3 }
-stderr_json = { "/error/retry" = "after_human", "/error/hint" = { contains = "a person runs this command itself in a terminal" } }
+stderr_json = { "/error/retry" = "after_human", "/error/hint" = { contains = "every run logs in again: a person runs each in a terminal" } }
 oauth_paths = []
 
 [[expect.runs]]
 run = 0
 error = { code = "OAUTH_LOGIN_REQUIRED", exit = 3 }
-hint = "a person runs this command itself in a terminal; `kurama login github` keeps no token for it (this run has no desktop session: it is over SSH, an agent's, or without a terminal on stdin)"
+hint = "KURAMA_AGENT is set, so this run does not use the desktop keyring; only a terminal of the Linux desktop reaches its keyring; elsewhere every run logs in again: a person runs each in a terminal, or `kurama env github` there once"
+stderr_excludes = ["kurama login"]
 oauth_paths = []

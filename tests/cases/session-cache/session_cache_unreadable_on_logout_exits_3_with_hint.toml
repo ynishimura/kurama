@@ -16,7 +16,5 @@ corrupt_session_cache = true
 [expect]
 error = { code = "SESSION_CACHE_ERROR", exit = 3 }
 sts_actions = []
-# The store has another name on Linux: `the_store_is_named_as_the_system_names_it`.
-hint = "unlock the "
-stderr_contains = [", or run `kurama logout --all` and retry"]
+hint = "unlock the login keychain"
 no_files_written = true

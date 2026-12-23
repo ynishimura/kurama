@@ -1,0 +1,245 @@
+//! The store that keeps MFA sessions and tokens between runs, chosen once per process, or why there is none.
+//!
+//! `decide_store` is the whole choice, from plain arguments. A new store is
+//! a variant of `Store`, an adapter file, and its own reasons in `NotKept`.
+
+#[cfg(feature = "test-fakes")]
+mod file;
+
+use std::ffi::OsString;
+use std::sync::OnceLock;
+
+use serde::{Serialize, de::DeserializeOwned};
+
+use super::keychain::{self, KeychainError};
+use super::secret_service;
+use crate::domain::types::NotKept;
+
+pub enum Store {
+    /// The macOS login keychain.
+    Keychain,
+    /// The keyring of a Linux desktop, on its session bus.
+    SecretService { bus: String },
+    #[cfg(feature = "test-fakes")]
+    File(file::FileStore),
+}
+
+/// What the choice depends on.
+pub struct Run<'a> {
+    /// As `std::env::consts::OS` names it.
+    pub os: &'a str,
+    pub stdin_is_a_terminal: bool,
+    pub var: &'a dyn Fn(&str) -> Option<OsString>,
+    pub has_file: &'a dyn Fn(&str) -> bool,
+}
+
+impl Run<'_> {
+    /// The variable as text; an empty one counts as unset.
+    pub fn text(&self, name: &str) -> Option<String> {
+        let value = (self.var)(name)?.into_string().ok()?;
+        (!value.is_empty()).then_some(value)
+    }
+}
+
+fn decide_store(run: &Run) -> Result<Store, NotKept> {
+    if run.os == "macos" {
+        return Ok(Store::Keychain);
+    }
+    let bus = secret_service::find_bus(run)?;
+    Ok(Store::SecretService { bus })
+}
+
+/// The store of this process, or why it keeps nothing.
+pub fn choose_store() -> Result<&'static Store, NotKept> {
+    static CHOSEN: OnceLock<Result<Store, NotKept>> = OnceLock::new();
+    let chosen = CHOSEN.get_or_init(|| {
+        #[cfg(feature = "test-fakes")]
+        if let Some(chosen) = file::choose_fake() {
+            return chosen;
+        }
+        decide_store(&Run {
+            // A unit test reads the words of the store that is always there.
+            os: if cfg!(test) {
+                "macos"
+            } else {
+                std::env::consts::OS
+            },
+            stdin_is_a_terminal: std::io::IsTerminal::is_terminal(&std::io::stdin()),
+            var: &|name| std::env::var_os(name),
+            has_file: &|path| std::path::Path::new(path).exists(),
+        })
+    });
+    chosen.as_ref().map_err(|reason| *reason)
+}
+
+impl Store {
+    /// Stable identifier for JSON output.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Keychain => "keychain",
+            Self::SecretService { .. } => "secret_service",
+            #[cfg(feature = "test-fakes")]
+            Self::File(file) => file.stands_for.as_str(),
+        }
+    }
+
+    /// What a person calls it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Keychain => "login keychain",
+            Self::SecretService { .. } => "Linux desktop keyring (Secret Service)",
+            #[cfg(feature = "test-fakes")]
+            Self::File(file) => file.stands_for.name(),
+        }
+    }
+}
+
+/// The value of one entry; a missing entry is `None`.
+pub fn load_json<T: DeserializeOwned>(
+    service: &str,
+    key: &str,
+) -> Result<Option<T>, KeychainError> {
+    match choose_store()? {
+        Store::Keychain => keychain::load_json(service, key),
+        Store::SecretService { bus } => secret_service::load_json(bus, service, key),
+        #[cfg(feature = "test-fakes")]
+        Store::File(file) => file.load_json(service, key),
+    }
+}
+
+pub fn store_json<T: Serialize>(service: &str, key: &str, value: &T) -> Result<(), KeychainError> {
+    match choose_store()? {
+        Store::Keychain => keychain::store_json(service, key, value),
+        Store::SecretService { bus } => secret_service::store_json(bus, service, key, value),
+        #[cfg(feature = "test-fakes")]
+        Store::File(file) => file.store_json(service, key, value),
+    }
+}
+
+/// Removing an absent entry is not an error.
+pub fn remove(service: &str, key: &str) -> Result<(), KeychainError> {
+    match choose_store()? {
+        Store::Keychain => keychain::remove(service, key),
+        Store::SecretService { bus } => secret_service::remove(bus, service, key),
+        #[cfg(feature = "test-fakes")]
+        Store::File(file) => file.remove(service, key),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DESKTOP: [(&str, &str); 3] = [
+        ("KURAMA_SECRET_SERVICE", "1"),
+        ("DISPLAY", ":0"),
+        ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus"),
+    ];
+
+    /// The choice of a run on `os` whose environment is `DESKTOP` with
+    /// `changes` on top.
+    fn decide(
+        os: &str,
+        stdin_is_a_terminal: bool,
+        changes: &[(&str, &str)],
+        missing_file: &str,
+    ) -> Result<&'static str, NotKept> {
+        let var = |name: &str| {
+            let vars = changes.iter().chain(&DESKTOP);
+            let value = vars.clone().find(|(key, _)| *key == name)?.1;
+            Some(OsString::from(value))
+        };
+        decide_store(&Run {
+            os,
+            stdin_is_a_terminal,
+            var: &var,
+            has_file: &|path| path != missing_file,
+        })
+        .map(|store| store.as_str())
+    }
+
+    /// macOS asks nothing else, whatever the run looks like.
+    #[test]
+    fn macos_always_has_the_keychain() {
+        let over_ssh = [
+            ("KURAMA_AGENT", "1"),
+            ("SSH_CONNECTION", "x"),
+            ("DISPLAY", ""),
+        ];
+        assert_eq!(decide("macos", false, &over_ssh, ""), Ok("keychain"));
+    }
+
+    #[test]
+    fn an_opted_in_linux_desktop_has_its_keyring() {
+        assert_eq!(decide("linux", true, &[], ""), Ok("secret_service"));
+        let wayland = [("DISPLAY", ""), ("WAYLAND_DISPLAY", "wayland-0")];
+        assert_eq!(decide("linux", true, &wayland, ""), Ok("secret_service"));
+        let opted_out = [("KURAMA_SECRET_SERVICE", "0")];
+        assert_eq!(
+            decide("linux", true, &opted_out, ""),
+            Err(NotKept::NotOptedIn)
+        );
+    }
+
+    /// `KURAMA_AGENT=0` is a person's run, as everywhere else.
+    #[test]
+    fn an_agent_is_what_the_agent_rule_says() {
+        assert_eq!(
+            decide("linux", true, &[("KURAMA_AGENT", "0")], ""),
+            Ok("secret_service")
+        );
+        assert!(decide("linux", true, &[("KURAMA_AGENT", "1")], "").is_err());
+    }
+
+    /// What was found is named as it was found, and before the opt-in, which
+    /// would not help there.
+    #[test]
+    fn a_run_the_keyring_is_not_for_names_what_it_found() {
+        for (stdin_is_a_terminal, change, expected) in [
+            (true, ("KURAMA_AGENT", "1"), "KURAMA_AGENT is set"),
+            (true, ("SSH_CONNECTION", "x"), "SSH_CONNECTION is set"),
+            (false, ("SSH_CONNECTION", ""), "stdin is not a terminal"),
+            (
+                true,
+                ("DISPLAY", ""),
+                "neither DISPLAY nor WAYLAND_DISPLAY is set",
+            ),
+            (
+                true,
+                ("DBUS_SESSION_BUS_ADDRESS", ""),
+                "DBUS_SESSION_BUS_ADDRESS names no local bus",
+            ),
+            (
+                true,
+                ("DBUS_SESSION_BUS_ADDRESS", "tcp:host=remote"),
+                "DBUS_SESSION_BUS_ADDRESS names no local bus",
+            ),
+            (
+                true,
+                ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/a;tcp:host=remote"),
+                "DBUS_SESSION_BUS_ADDRESS names no local bus",
+            ),
+        ] {
+            for opted_in in [true, false] {
+                let opt_in = ("KURAMA_SECRET_SERVICE", if opted_in { "1" } else { "" });
+                assert_eq!(
+                    decide("linux", stdin_is_a_terminal, &[change, opt_in], ""),
+                    Err(NotKept::OutOfReach {
+                        found: expected,
+                        opted_in
+                    })
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_missing_tool_is_named_before_it_is_started() {
+        for tool in ["/usr/bin/secret-tool", "/usr/bin/timeout"] {
+            assert_eq!(
+                decide("linux", true, &[], tool),
+                Err(NotKept::ToolMissing(tool))
+            );
+        }
+    }
+}

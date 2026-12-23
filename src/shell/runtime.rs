@@ -58,7 +58,7 @@ impl Runtime {
     #[cfg(test)]
     pub fn test(sts: impl StsOperations + 'static, mfa: impl MfaProvider + 'static) -> Self {
         Self {
-            session_cache: Arc::new(crate::adapters::session_cache::DisabledSessionCache),
+            session_cache: Arc::new(crate::adapters::session_cache::NoopSessionCache),
             sts: Arc::new(sts),
             mfa_sources: vec![(MfaCodeSource::Provider, Arc::new(mfa))],
             config: Arc::new(Config::default()),

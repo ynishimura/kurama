@@ -76,7 +76,7 @@ fn usable_cached_session_completes_without_sts_or_mfa() {
     assert!(effects.is_empty());
     assert!(matches!(
         state,
-        LoginState::Completed { output: LoginOutput { reused: true, expiration, not_kept: None } }
+        LoginState::Completed { output: LoginOutput { reused: true, expiration } }
             if expiration == session().expiration
     ));
 }

@@ -5,8 +5,9 @@ use std::time::Instant;
 use crate::domain::types::Timestamp;
 
 use crate::domain::types::{
-    NotKept, OAuthClientConfig, OAuthEndpoints, OAuthToken, Secret, SecretFailure, SecretRef,
+    OAuthClientConfig, OAuthEndpoints, OAuthToken, Secret, SecretFailure, SecretRef,
 };
+use crate::ports::TokenStoreError;
 use crate::workflows::common::LogLevel;
 
 /// How the stored token is treated.
@@ -54,16 +55,7 @@ pub struct TokenOutput {
     pub reused: bool,
     /// Why the token could not be cached, when it could not. The token is
     /// still usable, but `login` exists to fill the cache, so it must know.
-    pub cache_error: Option<CacheError>,
-}
-
-/// Why a token that was issued is not in the store.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CacheError {
-    /// The store keeps nothing in this run.
-    NotKept(NotKept),
-    /// The store failed.
-    Failed(String),
+    pub cache_error: Option<TokenStoreError>,
 }
 
 /// Form fields that are credentials and never appear in `Debug`.

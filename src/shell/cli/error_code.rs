@@ -15,6 +15,7 @@ use crate::adapters::browser::BrowserError;
 use crate::adapters::config::Config;
 use crate::adapters::config::input::InputError;
 use crate::adapters::config::writer::WriteError;
+use crate::adapters::credential_store::choose_store;
 use crate::adapters::error::CoreError;
 use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::operation_command::shell_quote;
@@ -29,7 +30,6 @@ use crate::shell::api_error::ApiError;
 use crate::shell::cli::commands::preset::PresetInputRejected;
 use crate::shell::cli::executor::CliExecutorError;
 use crate::shell::executor::ExecutorError;
-use crate::shell::not_kept::{hint_login, hint_store_failure};
 use crate::shell::oauth_executor::OAuthError;
 
 /// `strum::VariantArray` gives `ErrorCode::VARIANTS`, every code in
@@ -448,9 +448,14 @@ impl ErrorCode {
             }
             Self::MfaTokenUnavailable => {
                 let path = Self::config_file();
-                return Hint::derived(format!(
-                    "in a terminal, run `kurama login <profile>` (with [aws.session_cache] off, the command itself), which asks for the code, or set up [onepassword] in {path}"
-                ));
+                return Hint::derived(match choose_store() {
+                    Ok(_) => format!(
+                        "in a terminal, run `kurama login <profile>` (with [aws.session_cache] off, the command itself), which asks for the code, or set up [onepassword] in {path}"
+                    ),
+                    Err(reason) => format!(
+                        "in a terminal, run the command itself, which asks for the code (no MFA session is kept: {reason}), or set up [onepassword] in {path}"
+                    ),
+                });
             }
             Self::MfaProviderFailed => {
                 "run `op signin` and check that the 1Password item has a one-time password; for an unattended run export OP_SERVICE_ACCOUNT_TOKEN or set [onepassword] service_account_keychain"
@@ -462,26 +467,33 @@ impl ErrorCode {
                 "check the command name after `--`; the command inherits PATH from this shell"
             }
             Self::SessionCacheError | Self::TokenStoreError => {
-                return Hint::derived(hint_store_failure(
-                    error.chain().find_map(find_not_kept),
-                    std::env::consts::OS,
-                ));
+                let not_kept = error.chain().find_map(find_not_kept);
+                return Hint::derived(match (not_kept, choose_store()) {
+                    (Some(reason), _) | (None, Err(reason)) => reason.next_step("<name>"),
+                    (None, Ok(store)) => format!(
+                        "unlock the {}, or run `kurama logout --all` and retry",
+                        store.name()
+                    ),
+                });
             }
             Self::OAuthLoginRequired => {
-                let (profile, not_kept) = error
+                let profile = error
                     .chain()
                     .find_map(|cause| match cause.downcast_ref::<OAuthError>()? {
-                        OAuthError::LoginRequired {
-                            profile, not_kept, ..
-                        } => Some((profile.as_str(), *not_kept)),
+                        OAuthError::LoginRequired { profile, .. } => Some(profile.as_str()),
                         OAuthError::Rejected(_)
                         | OAuthError::Failed(_)
                         | OAuthError::Secret { .. }
                         | OAuthError::Config(_)
                         | OAuthError::UnexpectedState(_) => None,
                     })
-                    .unwrap_or(("<profile>", None));
-                return Hint::derived(hint_login(&shell_quote(profile), not_kept));
+                    .unwrap_or("<profile>");
+                let name = shell_quote(profile);
+                return Hint::derived(match choose_store() {
+                    Ok(_) => format!("run `kurama login {name}` in a terminal"),
+                    // This run would not find what a login got.
+                    Err(reason) => format!("{reason}; {}", reason.next_step(&name)),
+                });
             }
             Self::SecretUnavailable => {
                 "run `op signin`, or export OP_SERVICE_ACCOUNT_TOKEN (or set [onepassword] service_account_keychain) for an unattended run; check the op:// reference"
@@ -1256,7 +1268,6 @@ mod tests {
         let error: anyhow::Error = Err::<(), _>(OAuthError::LoginRequired {
             profile: "github".into(),
             message: "no token".into(),
-            not_kept: None,
         })
         .context("Failed to get a token for 'github'")
         .unwrap_err();

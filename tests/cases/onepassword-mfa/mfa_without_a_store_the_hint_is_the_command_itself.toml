@@ -1,0 +1,21 @@
+# Where nothing is kept, the session of a `kurama login` a person runs is not
+# there for this run, so the hint names the command itself, and why.
+id = "mfa_without_a_store_the_hint_is_the_command_itself"
+feature = "onepassword-mfa"
+
+[combination]
+command = "exec"
+mfa = "none"
+session_cache = "out-of-reach"
+
+[input]
+args = ["exec", "ops-mfa", "--", "true"]
+env = { KURAMA_AGENT = "1" }
+
+[fakes]
+secret_tool = "works"
+
+[expect]
+error = { code = "MFA_TOKEN_UNAVAILABLE", exit = 3 }
+hint = "in a terminal, run the command itself, which asks for the code (no MFA session is kept: KURAMA_AGENT is set, so this run does not use the desktop keyring), or set up [onepassword] in "
+sts_actions = []

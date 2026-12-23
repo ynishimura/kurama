@@ -25,7 +25,7 @@ pub enum SessionCacheError {
     #[error("Session cache backend: {0}")]
     Denied(KeychainDenied),
     /// Nothing is kept in this run; what is asked of the cache was not done.
-    #[error("the credential store is not available: {}", .0.as_str())]
+    #[error("the credential store cannot be used: {0}")]
     NotKept(NotKept),
     #[error("Invalid session cache data")]
     InvalidData,

@@ -17,8 +17,7 @@ pub enum Readiness {
     /// A call goes through, but 1Password asks a person to approve a read
     /// first; without one it fails once `[onepassword] timeout` passes.
     WillPrompt,
-    /// A call stops with exit code 3 until a person runs `next_actions`, or
-    /// every time when there is nothing to run that would change it.
+    /// A call stops with exit code 3 until a person runs `next_actions`.
     NeedsHuman,
     /// The configuration names what does not exist; no call can work.
     Misconfigured,
@@ -103,55 +102,42 @@ impl Condition {
     }
 }
 
-/// What a person runs so that the next call finds a session or a token.
-/// Nothing where no run finds what a login got: naming the login there would
-/// have them run it again and again.
-fn login_steps(name: &str, not_kept: Option<NotKept>) -> Vec<String> {
-    let login = format!("kurama login {}", shell_quote(name));
-    match not_kept {
-        None => vec![login],
-        // `login` refuses with the cache off, and `env` gives a shell the
-        // credentials.
-        Some(NotKept::Disabled) => vec![format!("kurama env {}", shell_quote(name))],
-        Some(NotKept::NotOptedIn) => vec!["export KURAMA_SECRET_SERVICE=1".into(), login],
-        Some(NotKept::NoDesktopSession | NotKept::SecretToolMissing | NotKept::KeyringRefused) => {
-            vec![]
-        }
+fn login(name: &str) -> Vec<String> {
+    vec![format!("kurama login {}", shell_quote(name))]
+}
+
+/// `kurama login` keeps the MFA session for the runs after it. With no cache
+/// to keep it in it refuses, and `kurama env` gives a shell the credentials.
+fn authenticate(status: &ProfileStatus) -> Vec<String> {
+    match status.session {
+        SessionState::CacheDisabled => vec![format!("kurama env {}", shell_quote(&status.name))],
+        SessionState::NotKept(reason) => reason.next_actions(&shell_quote(&status.name)),
+        _ => login(&status.name),
     }
 }
 
-/// `reason` waits for a person, who runs `next_actions`, or without any the
-/// calls themselves.
-fn needs_a_person(mut reason: String, next_actions: Vec<String>) -> Condition {
-    if next_actions.is_empty() {
-        reason.push_str("; a person runs each command in a terminal");
-    }
-    Condition {
-        state: Readiness::NeedsHuman,
-        reason,
-        next_actions,
-    }
+/// The end of a reason that waits for a person: what `not_kept` asks of them.
+fn next_step(not_kept: Option<NotKept>, name: &str) -> String {
+    not_kept
+        .map(|reason| format!("; {}", reason.next_step(&shell_quote(name))))
+        .unwrap_or_default()
 }
 
-/// `describe_not_kept` words why the store keeps nothing.
 pub fn aws_readiness(
     status: &ProfileStatus,
     one_password: OnePassword,
-    describe_not_kept: fn(NotKept) -> &'static str,
     now: Timestamp,
 ) -> SourceReadiness {
     let name = &status.name;
     let (why, not_kept) = match status.session {
-        SessionState::Unreadable => ("the cached MFA session cannot be read".to_owned(), None),
-        SessionState::NotKept(reason @ NotKept::Disabled) => {
-            ("the MFA session cache is disabled".to_owned(), Some(reason))
-        }
+        SessionState::Unreadable => ("the cached MFA session cannot be read".into(), None),
+        SessionState::CacheDisabled => ("the MFA session cache is disabled".into(), None),
         SessionState::NotKept(reason) => {
-            let because = describe_not_kept(reason);
-            (format!("no MFA session is kept ({because})"), Some(reason))
+            (format!("no MFA session is kept ({reason})"), Some(reason))
         }
-        _ => ("no MFA session is cached".to_owned(), None),
+        _ => ("no MFA session is cached".into(), None),
     };
+    let next = next_step(not_kept, name);
     let (condition, expires_at) = match &status.session {
         SessionState::NotRequired => (
             Condition::ready(match status.auth() {
@@ -170,10 +156,11 @@ pub fn aws_readiness(
             Some(expires_at.utc_seconds()),
         ),
         _ if status.needs_human => (
-            needs_a_person(
-                format!("MFA is required, {why} and only a person has the code"),
-                login_steps(name, not_kept),
-            ),
+            Condition {
+                state: Readiness::NeedsHuman,
+                reason: format!("MFA is required, {why} and only a person has the code{next}"),
+                next_actions: authenticate(status),
+            },
             None,
         ),
         _ if one_password.headless => (
@@ -185,8 +172,10 @@ pub fn aws_readiness(
         _ => (
             Condition {
                 state: Readiness::WillPrompt,
-                reason: format!("{why}; reading the TOTP from 1Password asks a person to approve"),
-                next_actions: login_steps(name, not_kept),
+                reason: format!(
+                    "{why}; reading the TOTP from 1Password asks a person to approve{next}"
+                ),
+                next_actions: authenticate(status),
             },
             None,
         ),
@@ -215,12 +204,10 @@ pub fn secret_condition(
     }
 }
 
-/// `describe_not_kept` words why the store keeps nothing.
 pub fn auth_readiness(
     source: &AuthSource,
     status: &AuthStatus,
     one_password: OnePassword,
-    describe_not_kept: fn(NotKept) -> &'static str,
     aws: &dyn Fn(&str) -> Condition,
     now: Timestamp,
 ) -> SourceReadiness {
@@ -263,30 +250,32 @@ pub fn auth_readiness(
             None,
         ),
         token => {
-            let (why, not_kept) = match token {
-                TokenState::Expired { .. } => {
-                    let why = "the token expired and there is no refresh token";
-                    (why.to_owned(), None)
-                }
-                TokenState::Unreadable => ("the stored token cannot be read".to_owned(), None),
+            let not_kept = match token {
+                TokenState::NotKept(reason) => Some(*reason),
+                _ => None,
+            };
+            let why = match token {
+                TokenState::Expired { .. } => "the token expired and there is no refresh token",
+                TokenState::Unreadable => "the stored token cannot be read",
                 TokenState::OtherConfiguration => {
-                    let why = "the stored token was not issued under the current configuration";
-                    (why.to_owned(), None)
+                    "the stored token was not issued under the current configuration"
                 }
-                TokenState::NotKept(reason) => {
-                    let because = describe_not_kept(*reason);
-                    (format!("no token is kept ({because})"), Some(*reason))
-                }
-                _ => ("no token is stored".to_owned(), None),
+                TokenState::NotKept(reason) => &format!("no token is kept ({reason})"),
+                _ => "no token is stored",
             };
             let condition = if client.grant_type.needs_human() {
-                needs_a_person(
-                    format!(
-                        "{why}; the {} grant needs a person to log in",
-                        client.grant_type.as_str()
+                Condition {
+                    state: Readiness::NeedsHuman,
+                    reason: format!(
+                        "{why}; the {} grant needs a person to log in{}",
+                        client.grant_type.as_str(),
+                        next_step(not_kept, name)
                     ),
-                    login_steps(name, not_kept),
-                )
+                    next_actions: match not_kept {
+                        Some(reason) => reason.next_actions(&shell_quote(name)),
+                        None => login(name),
+                    },
+                }
             } else {
                 Condition::ready(format!(
                     "{why}; the {} grant gets one without a person",
@@ -357,17 +346,14 @@ mod tests {
     fn a_next_action_quotes_a_name_that_holds_a_space() {
         for (session, command) in [
             (SessionState::Missing, "kurama login 'dev team'"),
-            (
-                SessionState::NotKept(NotKept::Disabled),
-                "kurama env 'dev team'",
-            ),
+            (SessionState::CacheDisabled, "kurama env 'dev team'"),
         ] {
             let status = ProfileStatus {
                 name: "dev team".into(),
                 needs_human: true,
                 ..profile(session)
             };
-            let readiness = aws_readiness(&status, PROMPTING, NotKept::as_str, now());
+            let readiness = aws_readiness(&status, PROMPTING, now());
             assert_eq!(readiness.next_actions, [command]);
         }
     }
@@ -380,7 +366,7 @@ mod tests {
             mfa_serial: None,
             ..profile(SessionState::NotRequired)
         };
-        let ready = aws_readiness(&user, PROMPTING, NotKept::as_str, now());
+        let ready = aws_readiness(&user, PROMPTING, now());
         assert_eq!(ready.state, Readiness::Ready);
         assert_eq!(
             ready.reason,
@@ -391,7 +377,7 @@ mod tests {
             ..user
         };
         assert_eq!(
-            aws_readiness(&role, PROMPTING, NotKept::as_str, now()).reason,
+            aws_readiness(&role, PROMPTING, now()).reason,
             "no MFA: the role is assumed as is"
         );
     }
@@ -403,7 +389,6 @@ mod tests {
                 expires_at: now() + crate::domain::types::TimeDelta::minutes(90),
             }),
             PROMPTING,
-            NotKept::as_str,
             now(),
         );
         assert_eq!(valid.state, Readiness::Ready);
@@ -434,14 +419,14 @@ mod tests {
                 &[],
             ),
             (
-                SessionState::NotKept(NotKept::Disabled),
+                SessionState::CacheDisabled,
                 true,
                 PROMPTING,
                 Readiness::NeedsHuman,
                 env,
             ),
             (
-                SessionState::NotKept(NotKept::Disabled),
+                SessionState::CacheDisabled,
                 false,
                 PROMPTING,
                 Readiness::WillPrompt,
@@ -452,16 +437,11 @@ mod tests {
                 needs_human,
                 ..profile(session)
             };
-            let row = aws_readiness(&status, one_password, NotKept::as_str, now());
+            let row = aws_readiness(&status, one_password, now());
             assert_eq!(row.state, state, "{row:?}");
             assert_eq!(row.next_actions, actions);
         }
-        let without_mfa = aws_readiness(
-            &profile(SessionState::NotRequired),
-            PROMPTING,
-            NotKept::as_str,
-            now(),
-        );
+        let without_mfa = aws_readiness(&profile(SessionState::NotRequired), PROMPTING, now());
         assert_eq!(without_mfa.state, Readiness::Ready);
     }
 
@@ -503,14 +483,7 @@ mod tests {
             TokenState::Expired { refreshable: false },
             TokenState::Unreadable,
         ] {
-            let row = auth_readiness(
-                &code,
-                &status(token),
-                HEADLESS,
-                NotKept::as_str,
-                &no_aws,
-                now(),
-            );
+            let row = auth_readiness(&code, &status(token), HEADLESS, &no_aws, now());
             assert_eq!(row.state, Readiness::NeedsHuman);
             assert_eq!(row.next_actions, ["kurama login gh"]);
             assert!(row.reason.contains("authorization_code"), "{}", row.reason);
@@ -519,7 +492,6 @@ mod tests {
             &code,
             &status(TokenState::OtherConfiguration),
             HEADLESS,
-            NotKept::as_str,
             &no_aws,
             now(),
         );
@@ -534,7 +506,6 @@ mod tests {
             &code,
             &status(TokenState::Expired { refreshable: true }),
             HEADLESS,
-            NotKept::as_str,
             &no_aws,
             now(),
         );
@@ -547,7 +518,6 @@ mod tests {
             &machine,
             &status(TokenState::Missing),
             PROMPTING,
-            NotKept::as_str,
             &no_aws,
             now(),
         );
@@ -557,60 +527,51 @@ mod tests {
             &machine,
             &status(TokenState::Missing),
             HEADLESS,
-            NotKept::as_str,
             &no_aws,
             now(),
         );
         assert_eq!(headless.state, Readiness::Ready);
     }
 
-    /// Where the store keeps nothing, a login leaves nothing for the next
-    /// call: the row says why and names what does change it, or nothing.
+    /// Where nothing is kept, the row says why and names what does change it;
+    /// what gets a new credential on every call needs no store.
     #[test]
-    fn source_readiness_without_a_store_names_no_login_that_changes_nothing() {
-        let opt_in: &[&str] = &["export KURAMA_SECRET_SERVICE=1", "kurama login"];
-        for (reason, steps) in [
-            (NotKept::NotOptedIn, opt_in),
-            (NotKept::NoDesktopSession, &[]),
-            (NotKept::SecretToolMissing, &[]),
-            (NotKept::KeyringRefused, &[]),
-        ] {
+    fn source_readiness_without_a_store_says_why_and_what_changes_it() {
+        for reason in [NotKept::NotOptedIn, NotKept::KeyringRefused] {
             let session = profile(SessionState::NotKept(reason));
             let without_a_code = ProfileStatus {
                 needs_human: true,
                 ..session.clone()
             };
             let token = status(TokenState::NotKept(reason));
-            let code = oauth(GrantType::AuthorizationCode, None);
-            let auth = |source: &AuthSource| {
-                auth_readiness(source, &token, HEADLESS, NotKept::as_str, &no_aws, now())
-            };
-            for row in [
-                aws_readiness(&without_a_code, PROMPTING, NotKept::as_str, now()),
-                auth(&code),
+            let auth =
+                |grant| auth_readiness(&oauth(grant, None), &token, HEADLESS, &no_aws, now());
+            for (row, state) in [
+                (
+                    aws_readiness(&without_a_code, PROMPTING, now()),
+                    Readiness::NeedsHuman,
+                ),
+                (auth(GrantType::AuthorizationCode), Readiness::NeedsHuman),
+                (
+                    aws_readiness(&session, PROMPTING, now()),
+                    Readiness::WillPrompt,
+                ),
             ] {
-                assert_eq!(row.state, Readiness::NeedsHuman);
-                assert!(row.reason.contains(reason.as_str()), "{}", row.reason);
-                assert_eq!(
-                    row.reason.contains("a person runs each command"),
-                    steps.is_empty(),
-                    "{}",
-                    row.reason
+                assert_eq!(row.state, state, "{row:?}");
+                assert!(row.reason.contains(&reason.to_string()), "{row:?}");
+                assert!(
+                    row.reason.ends_with(&reason.next_step(&row.name)),
+                    "{row:?}"
                 );
-                assert_eq!(row.next_actions.len(), steps.len(), "{row:?}");
-                for (action, step) in row.next_actions.iter().zip(steps) {
-                    assert!(action.starts_with(step), "{action}");
-                }
+                assert_eq!(row.next_actions, reason.next_actions(&row.name));
             }
-            let prompting = aws_readiness(&session, PROMPTING, NotKept::as_str, now());
-            assert_eq!(prompting.state, Readiness::WillPrompt);
-            assert_eq!(prompting.next_actions.len(), steps.len());
-            // What gets a new one on every call needs no store.
-            let headless = aws_readiness(&session, HEADLESS, NotKept::as_str, now());
-            let machine = auth(&oauth(GrantType::ClientCredentials, None));
-            for row in [headless, machine] {
+            for row in [
+                aws_readiness(&session, HEADLESS, now()),
+                auth(GrantType::ClientCredentials),
+            ] {
                 assert_eq!(row.state, Readiness::Ready, "{row:?}");
-                assert!(row.reason.contains(reason.as_str()), "{}", row.reason);
+                assert!(row.reason.contains(&reason.to_string()), "{row:?}");
+                assert!(row.next_actions.is_empty(), "{row:?}");
             }
         }
     }
@@ -649,14 +610,8 @@ mod tests {
             ..profile(SessionState::Missing)
         };
         let rows = [
-            aws_readiness(&needs_human, PROMPTING, NotKept::as_str, now()),
-            aws_readiness(
-                &profile(SessionState::NotRequired),
-                PROMPTING,
-                NotKept::as_str,
-                now(),
-            )
-            .row_named("dev"),
+            aws_readiness(&needs_human, PROMPTING, now()),
+            aws_readiness(&profile(SessionState::NotRequired), PROMPTING, now()).row_named("dev"),
         ];
         let api = dependent_readiness(
             "svc",

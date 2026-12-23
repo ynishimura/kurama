@@ -3,7 +3,7 @@
 use crate::domain::types::Timestamp;
 
 use crate::domain::functions::error_mapping::StsErrorKind;
-use crate::domain::types::{CachedSession, NotKept};
+use crate::domain::types::CachedSession;
 use crate::workflows::common::{FailureKind, LogLevel, MfaCodeSource, SentCode};
 
 #[derive(Debug, Clone)]
@@ -20,9 +20,6 @@ pub struct LoginOutput {
     pub expiration: Timestamp,
     /// A usable cached session was kept; nothing was requested.
     pub reused: bool,
-    /// Why the session is gone with this command, when the store keeps
-    /// nothing; the interpreter fills it in.
-    pub not_kept: Option<NotKept>,
 }
 
 #[derive(Clone)]
@@ -41,7 +38,7 @@ pub enum LoginEffect {
         token: String,
         duration_seconds: u64,
     },
-    /// A store that fails is a failed login; one that keeps nothing is not.
+    /// Failing to store is a failed login.
     StoreSession {
         mfa_serial: String,
         session: CachedSession,

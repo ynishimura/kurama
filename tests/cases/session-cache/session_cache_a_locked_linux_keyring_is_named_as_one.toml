@@ -1,7 +1,7 @@
-# A Linux keyring the person opted in to and that refuses (locked, or no
-# answer): `env` warns once that the session was not kept and goes on; what
-# needs the store, `logout`, is exit 3 and its hint names the Linux keyring,
-# not the login keychain of macOS.
+# A Linux keyring the person opted in to and that refuses: `env` warns once
+# that nothing is kept and goes on; what needs the store, `login` and
+# `logout`, is exit 3 (so `kurama login x && batch` stops), and the hint names
+# the Linux keyring, not the login keychain of macOS.
 id = "session_cache_a_locked_linux_keyring_is_named_as_one"
 feature = "session-cache"
 
@@ -13,16 +13,17 @@ session_cache = "keyring-refused"
 
 [input]
 args = ["env", "ops-mfa"]
-then_run = [["logout", "--all"]]
+then_run = [["login", "ops-mfa"], ["logout", "--all"]]
 env = { KURAMA_SECRET_SERVICE = "1", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
 
 [fakes]
 op = "enabled"
-secret_tool_exit = 1
+secret_tool = "secret-tool: Cannot create an item in a locked collection"
 
 [expect]
-error = { code = "SESSION_CACHE_ERROR", exit = 3, message = "the credential store is not available: keyring_refused" }
-hint = "unlock the Linux desktop keyring (Secret Service), then run this again"
+error = { code = "SESSION_CACHE_ERROR", exit = 3, message = "the credential store cannot be used: the Linux desktop keyring (Secret Service) is locked, refused the request or did not answer" }
+hint = "unlock the Linux desktop keyring (Secret Service) and retry"
+stderr_excludes = ["Cleared"]
 sts_actions = []
 no_files_written = true
 
@@ -31,4 +32,10 @@ run = 0
 exit_code = 0
 sts_actions = ["GetSessionToken", "AssumeRole"]
 stdout = "export-script"
-stderr_lines_containing = { "the Linux desktop keyring (Secret Service) is locked or did not answer" = 1, "WARN" = 1 }
+stderr_lines_containing = { "sessions and tokens are used for this run only: the Linux desktop keyring (Secret Service) is locked" = 1, "WARN" = 1 }
+
+[[expect.runs]]
+run = 1
+error = { code = "SESSION_CACHE_ERROR", exit = 3 }
+hint = "unlock the Linux desktop keyring (Secret Service) and retry"
+stderr_excludes = ["Logged in", "Login works"]

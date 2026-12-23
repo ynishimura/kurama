@@ -380,15 +380,15 @@ mod tests {
         true
     )]
     #[case(
-        Some(TokenLookup::NotKept(NotKept::NoDesktopSession)),
+        Some(TokenLookup::NotKept(NotKept::NotOptedIn)),
         GrantType::DeviceCode,
-        TokenState::NotKept(NotKept::NoDesktopSession),
+        TokenState::NotKept(NotKept::NotOptedIn),
         true
     )]
     #[case(
-        Some(TokenLookup::NotKept(NotKept::NoDesktopSession)),
+        Some(TokenLookup::NotKept(NotKept::NotOptedIn)),
         GrantType::ClientCredentials,
-        TokenState::NotKept(NotKept::NoDesktopSession),
+        TokenState::NotKept(NotKept::NotOptedIn),
         false
     )]
     #[case(Some(stored(Some(now() - TimeDelta::hours(1)), true)), GrantType::AuthorizationCode, TokenState::Expired { refreshable: true }, false)]
@@ -414,7 +414,7 @@ mod tests {
     #[case(TokenState::Expired { refreshable: false }, "expired")]
     #[case(TokenState::Missing, "none")]
     #[case(TokenState::Unreadable, "unreadable")]
-    #[case(TokenState::NotKept(NotKept::NoDesktopSession), "not kept")]
+    #[case(TokenState::NotKept(NotKept::NotOptedIn), "not kept")]
     fn token_descriptions(#[case] state: TokenState, #[case] expected: &str) {
         assert_eq!(describe_token(&state, now()), expected);
         assert!(!state.as_str().is_empty());

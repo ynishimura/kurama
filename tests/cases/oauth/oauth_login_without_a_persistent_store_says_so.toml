@@ -1,6 +1,6 @@
 # Without a persistent store a token is issued, which proves that the login
 # works, and is gone with the command: `login` exits 0 and says so, why and
-# what to do; the store holds nothing. secret-tool is missing here (127).
+# what to do; the store holds nothing.
 id = "oauth_login_without_a_persistent_store_says_so"
 feature = "oauth"
 
@@ -9,11 +9,11 @@ command = "login"
 source = "oauth"
 grant = "client_credentials"
 secret = "op"
-token_store = "secret-tool-missing"
+token_store = "out-of-reach"
 
 [input]
 args = ["login", "svc"]
-env = { KURAMA_SECRET_SERVICE = "1", WAYLAND_DISPLAY = "wayland-0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+env = { KURAMA_SECRET_SERVICE = "1", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
 config = """
 [auth.svc]
 kind = "oauth"
@@ -26,7 +26,7 @@ client_secret = "op://Agent/Service/client_secret"
 [fakes]
 op = "enabled"
 token_store = true
-secret_tool_exit = 127
+secret_tool = "works"
 
 [expect]
 exit_code = 0
@@ -34,8 +34,8 @@ token_grants = ["client_credentials"]
 stdout = "empty"
 stderr_lines = 2
 stderr_contains = [
-  "# Login works, but the token for 'svc' is not kept: it lasts for this command only (/usr/bin/secret-tool or /usr/bin/timeout is missing)",
-  "# Next: install libsecret-tools and GNU coreutils, then run this again",
+  "# Login works, but the token for 'svc' is not kept: it lasts for this command only (neither DISPLAY nor WAYLAND_DISPLAY is set, so this run does not use the desktop keyring)",
+  "or `kurama env svc` there once for a shell that has the credentials until they expire",
 ]
 stderr_excludes = ["Logged in"]
 token_store = []
