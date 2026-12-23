@@ -8,6 +8,7 @@ files = [
   "src/shell/cli/commands/api_pages.rs",
   "src/shell/cli/commands/api_source.rs",
   "src/shell/cli/commands/api_target.rs",
+  "src/shell/cli/commands/api_target_tests.rs",
   "src/domain/functions/api_body_fit.rs",
   "src/domain/functions/api_pages.rs",
   "src/domain/functions/api_request.rs",

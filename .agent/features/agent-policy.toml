@@ -5,6 +5,7 @@ docs = ["docs/development/flows/agent-runs.md"]
 files = [
   "src/shell/agent_policy.rs",
   "src/shell/cli/commands/api_target.rs",
+  "src/shell/cli/commands/api_target_tests.rs",
   "tests/scenarios/agent_policy.rs",
   "src/shell/cli/commands/diagnose.rs",
   "src/domain/functions/step_functions.rs",
