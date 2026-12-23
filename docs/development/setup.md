@@ -100,8 +100,8 @@ mise exec -- lefthook run pre-push
 ### Manual GitHub Actions
 
 Every pull request and every push to `main` runs `.github/workflows/pr.yml`
-(rustfmt, clippy and the unit tests on Ubuntu; the `main` ruleset requires
-both jobs). The full gate below is manual. For another OS, the minimum
+(rustfmt, clippy, the unit tests and the architecture rules on Ubuntu; the
+`main` ruleset requires both jobs). The full gate below is manual. For another OS, the minimum
 Rust version, or coverage, open **Actions > CI > Run workflow**, select the branch,
 and choose `ubuntu`, `macos`, or `all`. Ubuntu alone is the default. Enable the
 coverage checkbox only when needed; it runs an additional Ubuntu job.

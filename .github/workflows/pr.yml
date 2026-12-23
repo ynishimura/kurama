@@ -1,5 +1,6 @@
 # The light checks every pull request and every push to main runs: formatting,
-# clippy, unit tests and Linux runtime scenarios. Those two jobs are required,
+# clippy, unit tests, the architecture rules and Linux runtime scenarios.
+# Those two jobs are required,
 # so a pull request shows them before anyone reads it, and they build what
 # ships: DuckDB compiled in (`--features bundled-duckdb`). `development-builds`
 # checks the development builds (without DuckDB, and the default one linking

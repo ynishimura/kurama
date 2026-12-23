@@ -26,7 +26,8 @@ use crate::{DuckDb, Gate, compute_impact, default_base, git, root};
 const USAGE: &str = "\
 usage: cargo xtask branch-check [--quick] [--base REF]
 
-The gate a feature branch runs, in this order, stopping at the first failure:
+The gate a feature branch runs, in this order. A failed static check ends it,
+and the scenarios run only when everything before them passed:
 
   1. the static checks every checking command runs first (cargo fmt --check,
      cargo clippy -D warnings, cargo machete); the `cargo xtask verify-real`
@@ -77,7 +78,7 @@ enum Request {
 /// How far a run goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Depth {
-    /// Steps 1 and 2, for the pre-push hook: nothing outside the machine,
+    /// Steps 1 to 3, for the pre-push hook: nothing outside the machine,
     /// minutes rather than tens of minutes.
     Quick,
     /// Every step, for CI on the pull request.
