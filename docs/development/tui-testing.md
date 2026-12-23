@@ -35,7 +35,8 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 
 | Path | Role |
 | --- | --- |
-| `src/shell/tui/theme.rs` | Colors, text styles, border set, markers. The only place a color is chosen. |
+| `src/shell/tui/theme.rs` | Colors, text styles, border set, markers, and the `Palette` a finished frame is painted with (dark, light, none). The only place a color is chosen. |
+| `src/shell/tui/ground_query.rs` | Asks the terminal for its background color before the event reader starts, and keeps the answer, on time or late, out of the keys. |
 | `src/shell/tui/layout.rs` | Breakpoints and regions: `home_layout(area)` returns header, list, detail, footer rectangles; `modal_area` centers and clamps a box. Pure, tested as rectangles. |
 | `src/shell/tui/components/` | `Header` (title, subtitle, badges), `KeyHints` (one row, drops trailing hints instead of wrapping), `panel` (bordered block), `ProfileTable` (selection, loading and empty states, name truncation with `…`), `DetailPane` (label/value rows, values wrap under the label), `Modal` (centered box sized to its wrapped body). |
 | `src/shell/tui/components/` (explorer) | `KeyValues` (label/value rows for anything), `OperationTable` (method and id, dimmed when deprecated), `Form` (parameter fields with a cursor on the focused one, the body below, the last error), `TextView` (a scrollable text, the visible range in the title). |
@@ -63,6 +64,7 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/shell/tui/components/result_table.rs` | Rows and columns of a result: widths from the content, sideways scrolling to the selected cell, `∅` for NULL, `…` for a cell cut to fit. |
 | `src/console.rs` | Progress lines and log records; held in memory while the TUI owns the terminal and printed after it is restored. |
 | `tests/support/tui.rs` | PTY harness: launch the binary, keys, resize, wait for text, checks, screen capture. |
+| `tests/support/terminal_replies.rs` | What the emulated terminal answers about itself: dark, light, late, or nothing (`Scenario::in_terminal`). |
 | `tests/support/png.rs` | `screen.png` from the emulated screen with an embedded bitmap font. |
 
 Breakpoints (`layout.rs`):
@@ -147,6 +149,14 @@ pull request shows the screen. Colors and emphasis are not in the text:
 `check_contract` reads them from the buffer for the selection marker, the
 modal border and the badges, the theme unit tests pin the palette, and
 `screen.ansi` / `screen.png` from the PTY scenarios show them.
+
+`theme.rs` computes the WCAG contrast ratio of every text and ground pair
+found in the fixtures of every screen, in the dark and the light palette, and
+requires 4.5:1. A terminal's own ground is taken as `#1E1E1E` for the dark
+palette and `#EEEEEE` for the light one, each a hard case of its kind. A new
+color needs a light counterpart and a fixture that shows it. The PTY harness
+answers the color query as a dark terminal; `Scenario::in_terminal(..)` picks
+a light one, one that does not answer, or one that answers late.
 
 `NO_COLOR` is also exercised through the real backend: both screens have
 PTY scenarios checking default colors and bold selection at 80x24, 120x40
@@ -276,7 +286,8 @@ target/agent/tui-report.md   gates, snapshot status, screen index, every screen.
 ```
 
 `screen.png` is drawn from the emulated screen with the embedded `font8x8`
-bitmap font: 16x24 pixel cells, the 16 ANSI colors, bold as the bright color,
+bitmap font, on the ground the emulated terminal has: 16x24 pixel cells, bold
+as the bright color of the 16 ANSI ones,
 dim, inverse and underline. Box-drawing glyphs span the full cell height so
 borders join; glyphs the font lacks (most kanji) are drawn as a hollow box,
 which is fine for a layout check and irrelevant for the text artifacts. No
@@ -320,7 +331,7 @@ system font, no tmux, no external tool, so the image is identical everywhere.
 - **Resize**: `MasterPty::resize` sends SIGWINCH; crossterm reports it and
   ratatui redraws with the new size. The resize scenario asserts the
   selection, the footer and the pane change at 80x24 and 160x50.
-- **Terminal capabilities**: kurama uses the 16 ANSI colors. A nonempty
+- **Terminal capabilities**: kurama uses 24-bit colors. A nonempty
   `NO_COLOR` removes frame colors before the backend computes its diff,
   preserving bold selection and badges. Relying on crossterm 0.29's color
   suppression alone emits empty SGR commands that reset those attributes.

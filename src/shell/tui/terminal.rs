@@ -2,15 +2,19 @@
 
 use crate::adapters::error::CoreError;
 use crate::shell::agent_policy::is_agent_run;
+use crate::shell::tui::ground_query::{self, EarlyInput, Ground};
+use crate::shell::tui::theme::Palette;
 use crossterm::{
-    execute,
+    execute, queue,
+    style::Print,
     terminal::{
-        Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode,
-        enable_raw_mode,
+        BeginSynchronizedUpdate, Clear, ClearType, EndSynchronizedUpdate, EnterAlternateScreen,
+        LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
     },
 };
 use ratatui::prelude::*;
 use std::io::{self, IsTerminal, Stdout};
+use std::sync::Arc;
 
 // Whether a run is interactive is decided here and nowhere else
 // (`tests/architecture/`): a stream that is a terminal counts only when the
@@ -61,11 +65,18 @@ fn addresses_the_cursor() -> bool {
     std::env::var_os("TERM").is_none_or(|term| term != "dumb")
 }
 
+/// NO_COLOR with a value, as https://no-color.org asks.
+fn colors_are_off() -> bool {
+    std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty())
+}
+
 /// Terminal wrapper for the TUI
 pub struct Terminal {
     terminal: ratatui::Terminal<CrosstermBackend<Stdout>>,
     restored: bool,
-    no_color: bool,
+    /// NO_COLOR: the background is not asked for and nothing is colored.
+    monochrome: bool,
+    ground: Ground,
 }
 
 impl Terminal {
@@ -93,24 +104,49 @@ impl Terminal {
         Ok(Self {
             terminal,
             restored: false,
-            no_color: std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty()),
+            monochrome: colors_are_off(),
+            ground: Ground::default(),
         })
     }
 
-    /// Draw to the terminal
+    /// Ask the terminal for its background color, which every frame from the
+    /// answer on is painted for, and return what was typed meanwhile.
+    pub fn ask_for_ground(&mut self) -> Result<EarlyInput, CoreError> {
+        if self.monochrome {
+            return Ok(EarlyInput::none());
+        }
+        execute!(self.terminal.backend_mut(), Print(ground_query::QUESTION))
+            .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
+        Ok(ground_query::read_answer(Arc::clone(&self.ground)))
+    }
+
+    fn palette(&self) -> Palette {
+        if self.monochrome {
+            return Palette::Monochrome;
+        }
+        self.ground
+            .get()
+            .map_or(Palette::Dark, |ground| Palette::for_ground(*ground))
+    }
+
+    /// Draw to the terminal, which shows the frame once it is whole: one
+    /// that does not know synchronized updates ignores the two marks.
     pub fn draw<F>(&mut self, f: F) -> Result<(), CoreError>
     where
         F: FnOnce(&mut Frame),
     {
-        self.terminal
-            .draw(|frame| {
+        let palette = self.palette();
+        let drawn = queue!(self.terminal.backend_mut(), BeginSynchronizedUpdate).and_then(|()| {
+            self.terminal.draw(|frame| {
                 f(frame);
-                if self.no_color {
-                    super::theme::remove_colors(frame.buffer_mut());
-                }
-            })
-            .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
-        Ok(())
+                palette.apply(frame.buffer_mut());
+            })?;
+            Ok(())
+        });
+        let shown = execute!(self.terminal.backend_mut(), EndSynchronizedUpdate);
+        drawn
+            .and(shown)
+            .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))
     }
 
     /// Give the terminal to another program (`$EDITOR`): leave the
@@ -147,9 +183,13 @@ impl Terminal {
             return Ok(());
         }
 
-        // Leave alternate screen
-        execute!(self.terminal.backend_mut(), LeaveAlternateScreen)
-            .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
+        // A panic while a frame was drawn left the update open.
+        execute!(
+            self.terminal.backend_mut(),
+            EndSynchronizedUpdate,
+            LeaveAlternateScreen
+        )
+        .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
 
         // Disable raw mode
         disable_raw_mode().map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;

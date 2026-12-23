@@ -60,11 +60,13 @@ pub struct TuiSession {
 impl TuiSession {
     pub fn new() -> Result<Self, CoreError> {
         let held_output = crate::console::hold();
-        let terminal = Terminal::new()?;
+        let mut terminal = Terminal::new()?;
+        // Before the event reader, which would take the answer for keys.
+        let early = terminal.ask_for_ground()?;
         Ok(Self {
             held_output: Some(held_output),
             terminal,
-            events: EventHandler::new(),
+            events: EventHandler::new(early),
         })
     }
 

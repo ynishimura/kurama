@@ -15,6 +15,7 @@ pub mod database;
 pub mod event;
 pub mod explorer;
 pub mod failure;
+pub mod ground_query;
 pub mod layout;
 pub mod s3;
 pub mod session;

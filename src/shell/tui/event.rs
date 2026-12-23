@@ -2,6 +2,7 @@
 
 use crate::adapters::config::constants;
 use crate::adapters::error::CoreError;
+use crate::shell::tui::ground_query::EarlyInput;
 use crossterm::event::{self, Event as CrosstermEvent, KeyEvent};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
@@ -16,7 +17,8 @@ const LONGEST_POLL: Duration = Duration::from_millis(20);
 pub enum Event {
     /// Key press event
     Key(KeyEvent),
-    /// Terminal resize event
+    /// The frame has to be drawn again: the terminal was resized, or its
+    /// background color became known
     Resize,
     /// Tick event for periodic updates
     Tick,
@@ -47,17 +49,17 @@ impl Drop for EventHandler {
     }
 }
 
-impl Default for EventHandler {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl EventHandler {
-    /// Create a new event handler
-    pub fn new() -> Self {
+    /// Create a new event handler, which starts with what was typed before
+    /// it could read.
+    pub fn new(early: EarlyInput) -> Self {
         let tick_rate = Duration::from_millis(constants::tui::TICK_RATE_MS);
         let (tx, rx) = mpsc::channel();
+        let EarlyInput { events, mut filter } = early;
+        for event in events {
+            // The receiver is right here.
+            let _ = tx.send(event);
+        }
 
         let event_tx = tx.clone();
         let paused = Arc::new(AtomicBool::new(false));
@@ -87,12 +89,15 @@ impl EventHandler {
                 if event::poll(timeout.min(LONGEST_POLL)).unwrap_or(false)
                     && let Ok(event) = event::read()
                 {
-                    let event = match event {
-                        CrosstermEvent::Key(key) => Event::Key(key),
-                        CrosstermEvent::Resize(_, _) => Event::Resize,
+                    let events = match event {
+                        CrosstermEvent::Key(key) => filter.pass(key),
+                        CrosstermEvent::Resize(_, _) => vec![Event::Resize],
                         _ => continue,
                     };
-                    if event_tx.send(event).is_err() {
+                    if events
+                        .into_iter()
+                        .any(|event| event_tx.send(event).is_err())
+                    {
                         break;
                     }
                 }
@@ -164,7 +169,7 @@ mod tests {
     /// A thread still in `poll` would take the first key of the next screen.
     #[test]
     fn nothing_reads_the_keyboard_once_the_handler_is_dropped() {
-        let events = EventHandler::new();
+        let events = EventHandler::new(EarlyInput::none());
         let idle = Arc::clone(&events.idle);
         assert!(!idle.load(Ordering::SeqCst));
         drop(events);

@@ -241,6 +241,12 @@ fn tui_no_color_preserves_selection_and_badge_emphasis() {
         .expect_default_colors()
         .expect_bold_text("▸")
         .snapshot("wide");
+    let output = t.raw_output();
+    t.check(
+        "a terminal whose colors are off is not asked for one",
+        !output.windows(5).any(|bytes| bytes == b"\x1b]11;"),
+        "",
+    );
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_sts_actions(&[])

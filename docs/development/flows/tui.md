@@ -34,6 +34,17 @@ read opens it again.
 `terminal.rs` checks every entry point for interactive streams and
 `TERM != dumb`, is the one file outside the adapters that asks whether a
 stream is a terminal (a `KURAMA_AGENT` run counts as a pipe there: no
-TUI, the pipe's stdout bytes, no rewritten line), and applies `NO_COLOR` to the rendered buffer through
-the pure `theme::remove_colors` before the backend diff. Text and
-non-color attributes remain intact; keep environment reads out of views.
+TUI, the pipe's stdout bytes, no rewritten line), and paints every rendered
+buffer before the backend diff through the pure `theme::Palette`: the
+tokens as they are on a dark ground, each in its `light_counterpart` on a
+light one, no color with `NO_COLOR`. Screens and components name the tokens
+only; keep environment reads out of views.
+`ground_query.rs` learns the ground: once raw mode is on and before the
+event reader starts, `TuiSession::new` asks for the background (OSC 11) with
+a device attributes request (DA1) behind it, which a terminal that ignores
+the first answers at once, and waits 100 ms at most. Keys typed meanwhile
+become the event reader's first events. An answer later than that (a slow
+SSH link) reaches the reader as keys; `AnswerFilter` takes it out of them,
+and the next frame is painted for it.
+Each frame is one synchronized update (mode 2026), which a terminal shows
+whole.

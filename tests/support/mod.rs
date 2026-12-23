@@ -48,6 +48,7 @@ pub mod mcp_http;
 pub mod png;
 pub mod proxy;
 pub mod s3_browse;
+pub mod terminal_replies;
 pub mod tui;
 
 pub use expect_detail::ApiCallExpect;
@@ -362,6 +363,8 @@ pub struct Scenario {
     /// Requests sent once the first run, `kurama mcp --listen`, listens; it
     /// is stopped after the last answer.
     pub http: Vec<mcp_http::HttpRequest>,
+    /// What the pseudo terminal answers when it is asked about itself.
+    pub terminal: terminal_replies::TerminalKind,
 }
 
 impl Scenario {
@@ -414,7 +417,14 @@ impl Scenario {
             aws_secrets: AwsSecrets::Absent,
             real_aws: false,
             http: Vec::new(),
+            terminal: terminal_replies::TerminalKind::default(),
         }
+    }
+
+    /// Run the TUI in another terminal than the default dark one.
+    pub fn in_terminal(mut self, kind: terminal_replies::TerminalKind) -> Self {
+        self.terminal = kind;
+        self
     }
 
     /// Mount the fake Secrets Manager and Parameter Store. Without this, a

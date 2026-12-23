@@ -20,8 +20,14 @@ const CELL_HEIGHT: usize = 12 * SCALE;
 const GLYPH_TOP: usize = (CELL_HEIGHT - 8 * SCALE) / 2;
 /// Vertical scale of box-drawing and block glyphs: the whole cell.
 const LINE_SCALE_Y: usize = CELL_HEIGHT / 8;
-const DEFAULT_FG: [u8; 3] = [212, 212, 212];
-const DEFAULT_BG: [u8; 3] = [24, 24, 28];
+
+/// The colors a terminal draws in when a program names none.
+#[derive(Debug, Clone, Copy)]
+pub struct Defaults {
+    pub text: [u8; 3],
+    pub ground: [u8; 3],
+}
+
 /// The 16 ANSI colors (Visual Studio Code's dark palette).
 const PALETTE: [[u8; 3]; 16] = [
     [0, 0, 0],
@@ -42,7 +48,7 @@ const PALETTE: [[u8; 3]; 16] = [
     [255, 255, 255],
 ];
 
-pub fn write_png(screen: &vt100::Screen, path: &Path) -> std::io::Result<()> {
+pub fn write_png(screen: &vt100::Screen, defaults: Defaults, path: &Path) -> std::io::Result<()> {
     let (rows, cols) = screen.size();
     let (rows, cols) = (rows.get(), cols.get());
     let width = cols as usize * CELL_WIDTH;
@@ -51,7 +57,7 @@ pub fn write_png(screen: &vt100::Screen, path: &Path) -> std::io::Result<()> {
         width,
         pixels: vec![0; width * height * 3],
     };
-    image.fill(0, 0, width, height, DEFAULT_BG);
+    image.fill(0, 0, width, height, defaults.ground);
 
     for row in 0..rows {
         for col in 0..cols {
@@ -59,8 +65,8 @@ pub fn write_png(screen: &vt100::Screen, path: &Path) -> std::io::Result<()> {
             if cell.is_wide_continuation() {
                 continue;
             }
-            let mut fg = color(cell.fgcolor(), cell.bold(), DEFAULT_FG);
-            let mut bg = color(cell.bgcolor(), false, DEFAULT_BG);
+            let mut fg = color(cell.fgcolor(), cell.bold(), defaults.text);
+            let mut bg = color(cell.bgcolor(), false, defaults.ground);
             if cell.dim() {
                 fg = fg.map(|channel| channel / 2);
             }
