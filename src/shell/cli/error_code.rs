@@ -680,6 +680,12 @@ impl ErrorCode {
                 if error.is::<crate::domain::functions::step_functions::Denied>() {
                     return Hint::derived("check the local UID, role, region and state machine in [agent.step_functions]".into());
                 }
+                if let Some(ApiError::OperationUndecided { api }) = error.downcast_ref() {
+                    let api = shell_quote(api);
+                    return Hint::derived(format!(
+                        "ask a person to run `kurama api {api} --refresh-spec`, which caches the description, then run this command again"
+                    ));
+                }
                 // `console --no-browser` has no --confirm and no key that
                 // allows it: what it prints is for the person themselves.
                 let console_url = error.chain().any(|cause| {
@@ -855,6 +861,7 @@ impl ErrorCode {
                     ApiError::SpecUnavailable { .. } | ApiError::SpecNeedsCredential { .. } => {
                         Self::ApiSpecUnavailable
                     }
+                    ApiError::OperationUndecided { .. } => Self::AgentPolicyDenied,
                     ApiError::SpecInvalid { .. } => Self::ApiSpecInvalid,
                     ApiError::OperationNotFound { .. } => Self::ApiOperationNotFound,
                     ApiError::OperationInput {

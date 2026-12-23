@@ -30,7 +30,7 @@ is used with a `# warning:` line when the server is unreachable.
 timestamp. Local JSON / YAML files, absolute or under `~`, are always reread.
 A copy fetched with a credential (`openapi_auth`, `graphql`) is read only by
 the sections with the same source or AWS profile, and not once the source names
-another client or secret; a public description has one copy for all.
+another client or token; a public description has one copy for all.
 
 `<API>` is an `[api.<name>]` section, or a path to a description file: a value
 that names no section and has a `/` or ends in `.json`, `.yaml` or `.yml`

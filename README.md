@@ -770,6 +770,12 @@ is held to the `[agent]` policy; a person's run never is. A refused call ends
 with `error[AGENT_POLICY_DENIED]` (exit code 3) before any credential is read.
 The person can let it through with `--confirm`.
 
+An `operationId` says neither its method nor its path, so kurama looks it up in
+the cached API description. When none is cached and fetching it takes the API's
+credential (`openapi_auth`, `graphql`), the call is refused too, and the hint
+names the command a person runs once: `kurama api <API> --refresh-spec`.
+`METHOD /path/{param}` needs no description to be decided.
+
 An agent run is also non-interactive, whatever its streams are. This matters
 for an agent whose harness gives it a pseudo terminal: no TUI opens, stdout
 gets the same bytes a pipe would, progress never rewrites a line, and no MFA
@@ -1243,7 +1249,7 @@ With `openapi_auth = true`, the URL is fetched with the API's own bearer
 token or SigV4 signature. It must then be on the origin of `base_url`, the
 only host the credential goes to. The cached copy is for the `[auth.*]`
 source or AWS profile that fetched it: another source, or this one with
-another client or secret reference, fetches its own. A description fetched
+another client or token, fetches its own. A description fetched
 without a credential has one copy for every section. The cache holds the
 document only, never a credential, and its files have mode 600.
 

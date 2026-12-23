@@ -59,6 +59,12 @@ pub enum ApiError {
         "the API description {location} is fetched with the API's credential (openapi_auth) and a dry run uses none; no copy is cached"
     )]
     SpecNeedsCredential { api: String, location: String },
+    /// An agent's operation the policy cannot be asked about: its method and
+    /// path are in a description that is not cached and takes the credential.
+    #[error(
+        "the [agent] policy refuses an operation it cannot look up: no copy of the API description is cached, and fetching it takes the API's credential"
+    )]
+    OperationUndecided { api: String },
     /// The description parsed or normalized with an error.
     #[error("the API description {location} is not usable: {message}")]
     SpecInvalid {
@@ -102,6 +108,7 @@ impl ApiError {
             | Self::SpecRequired { api, .. }
             | Self::SpecUnavailable { api, .. }
             | Self::SpecNeedsCredential { api, .. }
+            | Self::OperationUndecided { api }
             | Self::SpecInvalid { api, .. }
             | Self::OperationNotFound { api, .. }
             | Self::OperationInput { api, .. }

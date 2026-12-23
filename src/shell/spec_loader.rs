@@ -110,11 +110,15 @@ impl std::fmt::Display for SpecOrigin {
 }
 
 /// Whether loading a description may use the API's credential.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SpecAccess {
+#[derive(Clone, Copy)]
+pub enum SpecAccess<'a> {
     /// A description behind `openapi_auth` is fetched with the API's
     /// credential, like any other request to the API.
     WithCredential,
+    /// An agent's target: as `WithCredential`, once this allows it. It is
+    /// asked when the description is about to be fetched, and is given the
+    /// copy in the cache, however old.
+    Checked(&'a (dyn Fn(Option<&ApiSpec>) -> Result<()> + Sync)),
     /// A dry run's target: a description behind `openapi_auth` is read from
     /// the cache as it is (`Unchecked`) and never fetched, so no credential
     /// source starts; without a cached copy the load fails. A description
@@ -144,7 +148,7 @@ pub async fn load_spec_with(
     api: &ApiProfile,
     refresh: bool,
     needed: &str,
-    access: SpecAccess,
+    access: SpecAccess<'_>,
 ) -> Result<LoadedSpec> {
     let Some(spec) = &api.spec else {
         return Err(ApiError::SpecRequired {
@@ -166,7 +170,7 @@ pub async fn load_spec_verbose(
     api: &ApiProfile,
     refresh: bool,
     needed: &str,
-    access: SpecAccess,
+    access: SpecAccess<'_>,
     verbose: bool,
 ) -> Result<LoadedSpec> {
     let loaded = load_spec_with(runtime, api, refresh, needed, access).await?;
@@ -200,7 +204,7 @@ async fn load_url(
     description: &ApiDescription,
     url: &str,
     refresh: bool,
-    access: SpecAccess,
+    access: SpecAccess<'_>,
 ) -> Result<LoadedSpec> {
     let unavailable = |message: String| ApiError::SpecUnavailable {
         api: api.name.clone(),
@@ -210,8 +214,9 @@ async fn load_url(
     };
     let account = description.account.as_deref();
     let cache = SpecCache::new(runtime.spec_cache_dir(), account);
-    let cached = if refresh { None } else { cache.load(url) };
-    if let Some(cached) = &cached
+    let copy = cache.load(url);
+    if let Some(cached) = &copy
+        && !refresh
         && cached.is_fresh(
             crate::adapters::clock::now(),
             runtime.spec_revalidation_interval(),
@@ -227,7 +232,14 @@ async fn load_url(
             },
         );
     }
-    if access == SpecAccess::CacheOnly {
+    if let SpecAccess::Checked(check) = access {
+        let known = copy
+            .as_ref()
+            .and_then(|copy| parse_spec(api, url, &copy.body).ok());
+        check(known.as_deref())?;
+    }
+    let cached = copy.filter(|_| !refresh);
+    if matches!(access, SpecAccess::CacheOnly) {
         return match cached {
             Some(cached) => cached_copy(
                 api,
@@ -242,7 +254,7 @@ async fn load_url(
             }
         };
     }
-    if account.is_some() && access == SpecAccess::WithoutCredential {
+    if account.is_some() && matches!(access, SpecAccess::WithoutCredential) {
         return match cached {
             Some(cached) => cached_copy(
                 api,
@@ -839,6 +851,51 @@ auth = "pets"
             }
         );
         assert_eq!(loaded.spec.operations.len(), 5);
+    }
+
+    #[tokio::test]
+    async fn a_check_is_asked_before_a_fetch_and_given_the_copy_however_old() {
+        let toml = format!("base_url = \"https://specs.example.com\"\nopenapi = \"{URL}\"\n");
+        let private = format!("{toml}openapi_auth = true\naws_profile = \"dev\"\n");
+        for api in [api(&toml), api(&private)] {
+            for (age_secs, refresh, asked) in [
+                (None, false, Some(None)),
+                (Some(0), false, None),
+                (Some(0), true, Some(Some(5))),
+                (Some(7200), false, Some(Some(5))),
+            ] {
+                // Empty mock expectations fail on any token, secret, AWS or HTTP access.
+                let (runtime, _guard) = with_cache_dir(ApiRuntime::test(
+                    Config::default(),
+                    MockHttpClient::new(),
+                    MockTokenStore::new(),
+                    MockSecretResolver::new(),
+                    MockAwsProfileCredentials::new(),
+                    false,
+                ));
+                if let Some(age_secs) = age_secs {
+                    cache_of(&runtime, &api)
+                        .store(&CachedSpec {
+                            url: URL.into(),
+                            etag: None,
+                            last_modified: None,
+                            fetched_at: crate::adapters::clock::now()
+                                - crate::domain::types::TimeDelta::seconds(age_secs),
+                            body: PETSTORE.as_bytes().to_vec(),
+                        })
+                        .unwrap();
+                }
+                let given = std::sync::Mutex::new(None);
+                let refuse = |copy: Option<&ApiSpec>| {
+                    *given.lock().unwrap() = Some(copy.map(|spec| spec.operations.len()));
+                    anyhow::bail!("refused")
+                };
+                let access = SpecAccess::Checked(&refuse);
+                let loaded = load_spec_with(&runtime, &api, refresh, "x", access).await;
+                assert_eq!(*given.lock().unwrap(), asked, "{age_secs:?} {refresh}");
+                assert_eq!(loaded.is_err(), asked.is_some(), "{age_secs:?} {refresh}");
+            }
+        }
     }
 
     #[tokio::test]

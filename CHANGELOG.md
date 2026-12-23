@@ -143,6 +143,11 @@ skips it.
 
 ### Fixed
 
+- An agent's operation that the policy refuses reads no secret and makes no
+  call when the API description takes a credential. It was looked up in a
+  fetched description first. kurama decides from the cached one, or from a
+  `METHOD /path` target. An `operationId` without a cached description is refused
+  with a hint for a person to run `kurama api <API> --refresh-spec`.
 - An API description fetched with a credential is cached for the source or AWS
   profile that fetched it. Another section with the same URL and another source
   read that copy, offline included. Files directly in `~/.cache/kurama/openapi/`

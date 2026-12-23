@@ -8,7 +8,21 @@ agent's (`src/shell/agent_policy.rs`). The `[agent]` policy
 its keys) refuses an `api` request, a `db --commit` and `exec`'s full
 permissions as `AGENT_POLICY_DENIED` before any credential is read, unless
 `--confirm`; `console --no-browser`, whose URL signs its holder in to the
-console, is refused whatever the policy says. `src/shell/cli/mod.rs` opens one audit entry per `api`,
+console, is refused whatever the policy says.
+
+An operation target is held to the policy twice, by the same functions
+(`src/shell/cli/commands/api_target.rs`). `spec_loader` asks
+`check_before_fetch` when it is about to fetch the description
+(`SpecAccess::Checked`), and hands it the cached copy, however old, also with
+`--refresh-spec`. `build_target_request` makes the request from the copy, or
+without one from the target: its `METHOD /path/{param}` with the `-P` values, or
+a POST of the endpoint on GraphQL. An `operationId` without a copy says neither,
+so it is refused (`ApiError::OperationUndecided`) when the fetch takes the
+credential, and a public description is fetched to find out. Once the
+description is loaded the final request is checked, as the document may have
+changed.
+
+`src/shell/cli/mod.rs` opens one audit entry per `api`,
 `exec`, `db` and `data` run (`src/shell/audit.rs`), the commands note the
 method and optional unexpanded OpenAPI route, the status and the SQL fingerprint, and
 the entry is appended to `~/.local/state/kurama/audit.jsonl` when the run

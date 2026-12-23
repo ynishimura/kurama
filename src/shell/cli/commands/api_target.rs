@@ -8,6 +8,7 @@ use super::api_command::ApiRequestOptions;
 use super::api_source::request_base_url;
 use super::api_spec::{not_found, refresh_spec};
 use crate::adapters::config::{ApiDescription, ApiProfile};
+use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_request::{
     TargetLocation, parse_target, resolve_url, with_default_headers, with_headers,
 };
@@ -15,9 +16,10 @@ use crate::domain::functions::graphql_call::build_graphql_request;
 use crate::domain::functions::operation_lookup::{
     OperationTarget, find_operation, parse_operation_target,
 };
-use crate::domain::functions::operation_request::build_operation_request;
+use crate::domain::functions::operation_request::{build_operation_request, fill_path_parameter};
 use crate::domain::types::api_spec::{ApiSpec, SpecFormat};
 use crate::ports::HttpRequest;
+use crate::shell::agent_policy::{AgentPolicyDenied, check_api_request};
 use crate::shell::api_error::ApiError;
 use crate::shell::api_runtime::ApiRuntime;
 use crate::shell::spec_loader::{LoadedSpec, SpecAccess, load_spec_verbose};
@@ -44,10 +46,10 @@ pub struct TargetRequest {
 
 /// How a target loads the description: `--refresh-spec`, whether it may use
 /// the API's credential, and `-v`.
-#[derive(Debug, Clone, Copy)]
-pub struct SpecLoad {
+#[derive(Clone, Copy)]
+pub struct SpecLoad<'a> {
     pub refresh: bool,
-    pub access: SpecAccess,
+    pub access: SpecAccess<'a>,
     pub verbose: bool,
 }
 
@@ -92,7 +94,7 @@ pub async fn load_target_description(
     runtime: &ApiRuntime,
     api: &ApiProfile,
     input: &TargetInput<'_>,
-    load: SpecLoad,
+    load: SpecLoad<'_>,
 ) -> Result<Option<LoadedSpec>> {
     let target = input.target;
     let (refresh, needed) = match target_kind(api, target) {
@@ -127,17 +129,46 @@ pub async fn load_target_description(
         .map(Some)
 }
 
+/// Hold an agent's target to the policy before its description is fetched,
+/// going by the `copy` on disk or by what the target says itself: a refused
+/// call reads no secret and sends nothing. The request built from the fetched
+/// description is checked again.
+pub fn check_before_fetch(
+    api: &ApiProfile,
+    input: &TargetInput<'_>,
+    policy: Option<&AgentPolicy>,
+    copy: Option<&ApiSpec>,
+) -> Result<()> {
+    let is_public = api.spec.as_ref().is_none_or(|spec| spec.account.is_none());
+    match build_target_request(api, input, copy) {
+        Ok(call) => Ok(check_target_request(&call, policy)?),
+        // Fetching a public description takes no credential, and it tells.
+        Err(_) if is_public => Ok(()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Hold a call to the policy, once the audit log has what it is.
+pub fn check_target_request(
+    call: &TargetRequest,
+    policy: Option<&AgentPolicy>,
+) -> Result<(), AgentPolicyDenied> {
+    crate::shell::audit::note_request(&call.request.method, call.route.as_deref());
+    check_api_request(policy, &call.request)
+}
+
 /// The request of the target, an operation looked up in `spec`: the `-P`
 /// parameters checked and placed, the body attached; a GraphQL operation is
 /// its query document with `--select` as the selection. A `METHOD /path` the
 /// description does not know is a plain request when no `-P` was given.
+/// Without a `spec` an operation is the method and the path its target says.
 pub fn build_target_request(
     api: &ApiProfile,
     input: &TargetInput<'_>,
     spec: Option<&ApiSpec>,
 ) -> Result<TargetRequest, ApiError> {
     let (target, params, select) = (input.target, input.params, input.options.select.as_deref());
-    let plain = || {
+    let send = |target: &str| {
         let body = input.body.clone();
         Ok(TargetRequest {
             request: build_request(api, spec, input.options, target, body)?,
@@ -145,8 +176,10 @@ pub fn build_target_request(
             graphql: false,
         })
     };
-    let (TargetKind::Operation, Some(spec)) = (target_kind(api, target), spec) else {
-        return plain();
+    let spec = match (target_kind(api, target), spec) {
+        (TargetKind::Plain, _) => return send(target),
+        (TargetKind::Operation, None) => return send(&read_method_and_path(api, input)?),
+        (TargetKind::Operation, Some(spec)) => spec,
     };
     let Some(operation) = find_operation(spec, target) else {
         let is_concrete_path = matches!(
@@ -154,7 +187,7 @@ pub fn build_target_request(
             OperationTarget::MethodPath { path, .. } if !path.contains('{')
         );
         if is_concrete_path && params.is_empty() && select.is_none() {
-            return plain();
+            return send(target);
         }
         return Err(not_found(api, spec, target));
     };
@@ -176,6 +209,25 @@ pub fn build_target_request(
         route: operation.graphql.is_none().then(|| operation.path.clone()),
         graphql: operation.graphql.is_some(),
     })
+}
+
+/// The `METHOD /path` an operation target says without the description: its
+/// own with the `-P` values in the template, and the endpoint's on GraphQL.
+fn read_method_and_path(api: &ApiProfile, input: &TargetInput<'_>) -> Result<String, ApiError> {
+    if let Some(SpecFormat::GraphQl(endpoint)) = api.spec.as_ref().map(|spec| &spec.format) {
+        return Ok(format!("POST {}", endpoint.path));
+    }
+    match parse_operation_target(input.target) {
+        OperationTarget::MethodPath { method, path } => {
+            let path = input.params.iter().fold(path, |path, (name, value)| {
+                fill_path_parameter(&path, name, value)
+            });
+            Ok(format!("{method} {path}"))
+        }
+        OperationTarget::Id(_) => Err(ApiError::OperationUndecided {
+            api: api.name.clone(),
+        }),
+    }
 }
 
 /// The request from the profile, the TARGET and the options; `-X` wins over
@@ -255,8 +307,9 @@ pub fn parse_params(params: &[String]) -> Result<Vec<(String, String)>, ApiError
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::config::ApiToml;
+    use crate::adapters::config::{ApiToml, Config};
     use crate::domain::types::ApiHeaders;
+    use crate::shell::spec_loader::parse_spec;
 
     fn options() -> ApiRequestOptions {
         ApiRequestOptions {
@@ -437,6 +490,93 @@ mod tests {
             target_kind(&graphql, "query.viewer"),
             TargetKind::Operation
         ));
+    }
+
+    /// What the gate says of `target` with these params: `allowed`, or the
+    /// error's message.
+    fn gate(api: &ApiProfile, target: &str, param: Option<&str>, copy: Option<&ApiSpec>) -> String {
+        let config = Config::parse("[agent]\ndeny_paths = [\"/v1/pets/secret*\"]\n").unwrap();
+        let input = TargetInput {
+            target,
+            options: &options(),
+            params: &param.map_or(vec![], |id| vec![("petId".into(), id.into())]),
+            body: Some(b"{}".to_vec()),
+        };
+        let policy = config.agent.policy_for(None);
+        match check_before_fetch(api, &input, Some(&policy), copy) {
+            Ok(()) => "allowed".to_owned(),
+            Err(error) => error.to_string(),
+        }
+    }
+
+    const POST: &str = "the [agent] policy refuses POST is not in allow_methods";
+    const PATH: &str = "the [agent] policy refuses GET matches deny_paths";
+
+    #[test]
+    fn a_target_is_decided_by_the_copy_or_by_what_it_says_itself() {
+        let public = api_with("openapi = \"https://api.example.com/spec.json\"");
+        let private = api_with(
+            "aws_profile = \"dev\"\nopenapi = \"https://api.example.com/spec.json\"\nopenapi_auth = true",
+        );
+        let document = include_bytes!("../../../../tests/fixtures/openapi/petstore.json");
+        let spec = parse_spec(&public, "petstore.json", document).unwrap();
+        for api in [&public, &private] {
+            for (target, id, expected) in [
+                ("pets/create", None, POST),
+                ("pets/get", Some("secret"), PATH),
+                ("pets/get", Some("1"), "allowed"),
+            ] {
+                assert_eq!(gate(api, target, id, Some(&spec)), expected, "{target}");
+            }
+            for (target, id, expected) in [
+                ("post /pets", None, POST),
+                ("GET /pets/{petId}", Some("secret"), PATH),
+                ("GET /pets/{petId}", Some("1"), "allowed"),
+                ("GET /pets/secret", None, PATH),
+                ("GET /not/described", None, "allowed"),
+            ] {
+                for copy in [None, Some(&*spec)] {
+                    assert_eq!(gate(api, target, id, copy), expected, "{target}");
+                }
+            }
+            let reserved = gate(api, "GET /pets/{+petId}", Some("secret/x"), None);
+            assert_eq!(reserved, PATH);
+        }
+        // An id says neither the method nor the path. Fetching a public
+        // description to find out takes no credential.
+        assert_eq!(gate(&public, "pets/create", None, None), "allowed");
+        assert_eq!(
+            gate(&private, "pets/get", Some("1"), None),
+            "the [agent] policy refuses an operation it cannot look up: no copy of the API \
+             description is cached, and fetching it takes the API's credential"
+        );
+        assert_eq!(gate(&public, "pets/unknown", None, Some(&spec)), "allowed");
+        assert_eq!(
+            gate(&private, "pets/unknown", None, Some(&spec)),
+            "operation \"pets/unknown\" is not in the API description"
+        );
+    }
+
+    #[test]
+    fn a_graphql_operation_is_a_post_of_the_endpoint_without_its_schema() {
+        let graphql = api_with("aws_profile = \"dev\"\ngraphql = \"/graphql\"");
+        assert_eq!(gate(&graphql, "query.viewer", None, None), POST);
+    }
+
+    #[test]
+    fn the_method_option_decides_over_the_target() {
+        let api = api_with("openapi = \"https://api.example.com/spec.json\"");
+        let mut options = options();
+        options.method = Some("delete".into());
+        let input = TargetInput {
+            target: "GET /pets",
+            options: &options,
+            params: &[],
+            body: None,
+        };
+        let call = build_target_request(&api, &input, None).unwrap();
+        assert_eq!(call.request.method, "DELETE");
+        assert_eq!(call.request.url, "https://api.example.com/v1/pets");
     }
 
     #[test]

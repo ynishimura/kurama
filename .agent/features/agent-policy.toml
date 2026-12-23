@@ -4,6 +4,7 @@ entry = "src/shell/agent_policy.rs"
 docs = ["docs/development/flows/agent-runs.md"]
 files = [
   "src/shell/agent_policy.rs",
+  "src/shell/cli/commands/api_target.rs",
   "tests/scenarios/agent_policy.rs",
   "src/shell/cli/commands/diagnose.rs",
   "src/domain/functions/step_functions.rs",
@@ -20,7 +21,7 @@ scenarios = [
   "agent_policy_db_commit_needs_a_persons_confirmation",
   "mcp_lists_the_tools_and_calls_an_api",
 ]
-notes = "An agent run is KURAMA_AGENT set to anything but empty or 0; a person's run, a pipe included, is never held to the policy. An operation TARGET loads the API description (with the credential only under openapi_auth) before the method is known; a plain TARGET is decided before anything is read"
+notes = "An agent run is KURAMA_AGENT set to anything but empty or 0; a person's run, a pipe included, is never held to the policy. An operation TARGET is decided from the cached description or from its own METHOD /path before the description is fetched (commands/api_target.rs, asked by shell/spec_loader.rs), and again once it is loaded; a plain TARGET is decided before anything is read"
 
 [agent-policy.real]
 not_applicable = "Policy decisions are local. The Step Functions pilot uses synthetic execution histories and signed requests against a fake endpoint. No production execution is a test fixture."

@@ -39,7 +39,7 @@ const WARNINGS_SHOWN: usize = 5;
 pub async fn refresh_spec(
     runtime: &ApiRuntime,
     api: &ApiProfile,
-    access: SpecAccess,
+    access: SpecAccess<'_>,
 ) -> Result<LoadedSpec> {
     let loaded = load_spec_with(runtime, api, true, "--refresh-spec", access).await?;
     progress!(
@@ -196,7 +196,7 @@ pub async fn render_api_skill(
     runtime: &ApiRuntime,
     api: &ApiProfile,
     refresh: bool,
-    access: SpecAccess,
+    access: SpecAccess<'_>,
     verbose: bool,
 ) -> Result<String> {
     let loaded = load_spec_verbose(runtime, api, refresh, "--skill", access, verbose).await?;

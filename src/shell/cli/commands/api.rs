@@ -28,8 +28,8 @@ use super::api_spec::{
     describe_operation, list_operations, print_schema, print_skill, refresh_spec,
 };
 use super::api_target::{
-    SpecLoad, TargetInput, TargetRequest, build_target_request, load_target_description,
-    parse_params,
+    SpecLoad, TargetInput, TargetRequest, build_target_request, check_before_fetch,
+    check_target_request, load_target_description, parse_params,
 };
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::jq::apply_filter;
@@ -42,9 +42,10 @@ use crate::domain::functions::api_request::{
 use crate::domain::functions::graphql_call::graphql_error_line;
 use crate::domain::functions::signing_target::SigningHint;
 use crate::domain::types::SecretRef;
+use crate::domain::types::api_spec::ApiSpec;
 use crate::domain::types::request_history::HistoryEntry;
 use crate::ports::{HttpRequest, HttpResponse};
-use crate::shell::agent_policy::{api_policy, check_api_request, is_agent_run};
+use crate::shell::agent_policy::{api_policy, is_agent_run};
 use crate::shell::api_error::ApiError;
 use crate::shell::api_runtime::{ApiCredential, ApiRuntime, ApiRuntimeOptions};
 use crate::shell::spec_loader::{SpecAccess, SpecOrigin};
@@ -185,12 +186,13 @@ async fn execute_target(
         params,
         body: read_body(request_options.data.as_deref())?,
     };
-    // A dry run sends nothing with the API's credential, the description
-    // fetch included.
-    let access = if output_options.dry_run {
-        SpecAccess::WithoutCredential
-    } else {
-        SpecAccess::WithCredential
+    let check = |copy: Option<&ApiSpec>| check_before_fetch(api, &input, policy, copy);
+    let access = match policy {
+        // A dry run sends nothing with the API's credential, the description
+        // fetch included.
+        _ if output_options.dry_run => SpecAccess::WithoutCredential,
+        Some(_) => SpecAccess::Checked(&check),
+        None => SpecAccess::WithCredential,
     };
     let load = SpecLoad {
         refresh: spec_options.refresh,
@@ -199,24 +201,22 @@ async fn execute_target(
     };
     let loaded = load_target_description(runtime, api, &input, load).await?;
     let spec = loaded.as_ref().map(|loaded| &*loaded.spec);
-    let TargetRequest {
-        request,
-        route,
-        graphql,
-    } = build_target_request(api, &input, spec)?;
-    if pages.is_some() && request.method != "GET" {
+    let call = build_target_request(api, &input, spec)?;
+    if pages.is_some() && call.request.method != "GET" {
         return Err(ApiError::ArgumentInvalid(format!(
             "--pages sends the request once per page, so it takes a GET only; this request is {}",
-            request.method
+            call.request.method
         ))
         .into());
     }
-    // Before any credential is read: a refused call reaches nothing. A dry
-    // run sends nothing, so it shows what would be refused.
+    // Before the request's credential is read: a refused call reaches nothing.
+    // A dry run sends nothing, so it shows what would be refused.
     if !output_options.dry_run {
-        crate::shell::audit::note_request(&request.method, route.as_deref());
-        check_api_request(policy, &request)?;
+        check_target_request(&call, policy)?;
     }
+    let TargetRequest {
+        request, graphql, ..
+    } = call;
     if output_options.plan_requested() {
         let body_file = request_options
             .data
