@@ -3,7 +3,10 @@
 //! A request passes when its method is one of `allow_methods`, its path
 //! matches no `deny_paths` pattern, and `allow_paths` is empty or one of its
 //! patterns matches. A pattern is a URL path in which `*` stands for any run
-//! of characters, `/` included; the query is never part of the path.
+//! of characters, `/` included; the query is never part of the path. A path is
+//! held to the rules as it is sent and as a server may read it.
+
+use percent_encoding::percent_decode_str;
 
 /// The methods an agent run may send when the configuration names none.
 pub const DEFAULT_ALLOW_METHODS: [&str; 2] = ["GET", "HEAD"];
@@ -39,10 +42,12 @@ impl AgentPolicy {
         {
             return Err(Refusal::Method);
         }
+        let served = served_path(path);
+        let matches_served = |pattern: &str| path_matches(&served_path(pattern), &served);
         if let Some(pattern) = self
             .deny_paths
             .iter()
-            .find(|pattern| path_matches(pattern, path))
+            .find(|pattern| path_matches(pattern, path) || matches_served(pattern))
         {
             return Err(Refusal::DeniedPath(pattern.clone()));
         }
@@ -50,7 +55,7 @@ impl AgentPolicy {
             && !self
                 .allow_paths
                 .iter()
-                .any(|pattern| path_matches(pattern, path))
+                .any(|pattern| path_matches(pattern, path) && matches_served(pattern))
         {
             return Err(Refusal::PathNotAllowed);
         }
@@ -74,6 +79,29 @@ pub fn describe_refusal(refusal: &Refusal, method: &str) -> String {
         Refusal::DeniedPath(_) => format!("{method} matches deny_paths"),
         Refusal::PathNotAllowed => format!("{method} matches no allow_paths pattern"),
     }
+}
+
+/// The path a server routes when it decodes the one it was sent, merges its
+/// slashes and resolves its `.` and `..`. Not every server does, so the rules
+/// look at both.
+fn served_path(path: &str) -> String {
+    let decoded = percent_decode_str(path).decode_utf8_lossy();
+    let mut segments = Vec::new();
+    for segment in decoded.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                segments.pop();
+            }
+            segment => segments.push(segment),
+        }
+    }
+    let end = if decoded.ends_with('/') && !segments.is_empty() {
+        "/"
+    } else {
+        ""
+    };
+    format!("/{}{end}", segments.join("/"))
 }
 
 /// Whether `path` matches `pattern`, where `*` is any run of characters.
@@ -159,6 +187,45 @@ mod tests {
         let policy = policy(&["GET"], &[], &["/admin*"]);
         assert_eq!(policy.check("GET", "/anything/at/all"), Ok(()));
         assert!(policy.check("GET", "/admin/users").is_err());
+    }
+
+    /// Servers decode a path, merge its slashes and resolve its dots before
+    /// they route it: another spelling reaches the same resource.
+    #[test]
+    fn another_spelling_of_a_path_does_not_escape_the_rules() {
+        let denied = policy(&["GET"], &[], &["/admin*"]);
+        for path in [
+            "/%61dmin/users",
+            "//admin/users",
+            "/x%2F..%2Fadmin",
+            "/x/%2E%2E%2fadmin",
+        ] {
+            assert!(denied.check("GET", path).is_err(), "{path}");
+        }
+        let allowed = policy(&["GET"], &["/v1/items*"], &[]);
+        for path in ["/v1/items%2F..%2F..%2Fadmin", "/v1/items/..%2Fkeys"] {
+            assert!(allowed.check("GET", path).is_err(), "{path}");
+        }
+        // Read literally it is another resource, so both readings have to fit.
+        assert!(allowed.check("GET", "/admin/..%2Fv1%2Fitems").is_err());
+        assert_eq!(allowed.check("GET", "/v1/items/a%20b/"), Ok(()));
+    }
+
+    /// GitLab names a project by its path, with the slash encoded.
+    #[test]
+    fn a_pattern_may_hold_an_encoded_slash() {
+        let policy = policy(
+            &["GET"],
+            &["/projects/team%2Fapp/*"],
+            &["/projects/*%2Fsecret/*"],
+        );
+        assert_eq!(policy.check("GET", "/projects/team%2Fapp/issues"), Ok(()));
+        assert!(policy.check("GET", "/projects/team/app/issues").is_err());
+        assert!(
+            policy
+                .check("GET", "/projects/team%2Fsecret/issues")
+                .is_err()
+        );
     }
 
     #[rstest::rstest]
