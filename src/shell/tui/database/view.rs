@@ -73,6 +73,8 @@ const EMPTY_TAB_HINTS: [(&str, &str); 4] = [
     ("?", "help"),
 ];
 const RUNNING_HINTS: [(&str, &str); 2] = [("Esc", "stop"), ("q", "quit")];
+// The next statement can be typed meanwhile, q included.
+const RUNNING_SQL_HINTS: [(&str, &str); 3] = [("Esc", "stop"), ("Tab", "result"), ("^C", "quit")];
 const MODAL_HINTS: [(&str, &str); 1] = [("Esc", "close")];
 
 pub fn render(frame: &mut Frame, model: &DbModel) {
@@ -100,7 +102,11 @@ pub fn hints(model: &DbModel) -> &'static [(&'static str, &'static str)] {
         return &MODAL_HINTS;
     }
     if model.running.is_some() {
-        return &RUNNING_HINTS;
+        return if model.types_sql() {
+            &RUNNING_SQL_HINTS
+        } else {
+            &RUNNING_HINTS
+        };
     }
     if model.searching {
         return &SEARCH_HINTS;
@@ -298,7 +304,7 @@ fn render_grid(frame: &mut Frame, area: Rect, model: &DbModel, grid: &Grid) -> b
 
 fn render_sql(frame: &mut Frame, area: Rect, model: &DbModel) {
     let width = area.width as usize;
-    let typing = model.focus == Focus::Detail && model.running.is_none();
+    let typing = model.types_sql();
     let mut lines: Vec<Line> = Vec::new();
     if model.sql.as_str().contains('\n') {
         // A statement from the editor keeps its lines; typing still edits
@@ -326,8 +332,14 @@ fn render_sql(frame: &mut Frame, area: Rect, model: &DbModel) {
         Reads::Files => "Enter or F5 runs one read-only SELECT over the tables.",
     };
     let example = model.selected_table().map(|table| {
-        let name = safe_text(&table.name);
-        format!("For example: SELECT * FROM {name} LIMIT 10")
+        // Quoted, any name a workspace gives a file works; `data` is a path's.
+        let name = match (model.summary.reads, table.name.as_str()) {
+            (Reads::Files, name) if name != "data" => {
+                format!("\"{}\"", name.replace('"', "\"\""))
+            }
+            (_, name) => name.to_owned(),
+        };
+        format!("For example: SELECT * FROM {} LIMIT 10", safe_text(&name))
     });
     let notes = [
         Some(guard.to_owned()),

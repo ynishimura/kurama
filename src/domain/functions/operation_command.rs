@@ -72,6 +72,16 @@ pub fn shell_quote(text: &str) -> String {
     }
 }
 
+/// An option and its value, in one word when the value would read as another
+/// option: a statement may open with a `--` comment.
+pub fn option_words(option: &str, value: String) -> Vec<String> {
+    if value.starts_with('-') {
+        vec![format!("{option}={value}")]
+    } else {
+        vec![option.to_owned(), value]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,5 +178,17 @@ mod tests {
         );
         assert!(is_json("application/vnd.github+json"));
         assert!(!is_json("application/octet-stream"));
+    }
+
+    #[test]
+    fn option_words_join_a_value_that_reads_as_an_option() {
+        assert_eq!(
+            option_words("--query", "SELECT 1".into()),
+            ["--query", "SELECT 1"]
+        );
+        assert_eq!(
+            option_words("--query", "-- all\nSELECT 1".into()),
+            ["--query=-- all\nSELECT 1"]
+        );
     }
 }

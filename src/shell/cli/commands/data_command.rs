@@ -3,6 +3,7 @@
 // `kurama data` is refused with a DATA_INVALID line.
 #![cfg_attr(not(feature = "analytics"), allow(dead_code))]
 use crate::domain::functions::completion_candidates::ProfileScope;
+use crate::domain::functions::operation_command::option_words;
 use crate::domain::types::dataset::{DataArgs, DataError, DataRequest, InvalidInput};
 use crate::shell::cli::client::{self, RequestReadFailure};
 use crate::shell::cli::completion;
@@ -450,13 +451,17 @@ pub fn input_words(workspace: Option<&str>, args: &DataArgs) -> Vec<String> {
     let mut words = vec!["kurama".to_owned(), "data".to_owned()];
     match (workspace, from) {
         (Some(input), _) => words.push(input.to_owned()),
-        (None, Some(input)) if is_input(input) => words.push(input.clone()),
-        (None, input) => words.extend(["--from".to_owned(), input.clone().unwrap_or_default()]),
+        (None, Some(input)) if is_input(input) && !input.starts_with('-') => {
+            words.push(input.clone());
+        }
+        (None, input) => words.extend(option_words("--from", input.clone().unwrap_or_default())),
     }
     let mut option = |name: &str, value: Option<String>| {
-        if let Some(value) = value {
-            words.extend([format!("--{name}"), value]);
-        }
+        words.extend(
+            value
+                .into_iter()
+                .flat_map(|v| option_words(&format!("--{name}"), v)),
+        );
     };
     let number = |value: &Option<u64>| value.map(|value| value.to_string());
     let count = |value: &Option<usize>| value.map(|value| value.to_string());

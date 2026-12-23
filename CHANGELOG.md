@@ -30,6 +30,8 @@ skips it.
   still needs a section.
 - `b` in the S3 explorer goes to a bucket or prefix by its name, and a role that
   may not list the buckets is asked for one.
+- In the database and data explorers the next statement can be typed while a request
+  runs. Its rows wait on their tab.
 - The home screen stays live while a role is assumed or a console opens. It shows
   the seconds waited, `Esc` stops the request, closes a 1Password prompt it waits
   for and exports nothing, and the list can be moved, searched and left for
