@@ -21,8 +21,9 @@ targets = [
 ]
 # GitHub retired macos-14, which dist 0.33 picks for aarch64-apple-darwin by
 # default. Both macOS runners are named here, so a runner changes only in a
-# reviewed edit, not with a dist default.
-github-custom-runners = { aarch64-apple-darwin = "macos-15", x86_64-apple-darwin = "macos-15-intel" }
+# reviewed edit, not with a dist default. The Intel binary is built on Apple
+# silicon too: GitHub has few Intel Macs, and none after August 2027.
+github-custom-runners = { aarch64-apple-darwin = "macos-15", x86_64-apple-darwin = "macos-15" }
 # Only a pushed `v*` tag starts the release workflow: a pull request does not
 # (pull requests run .github/workflows/pr.yml, not a release build).
 pr-run-mode = "skip"
