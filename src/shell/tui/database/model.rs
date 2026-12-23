@@ -94,6 +94,8 @@ pub struct Grid {
     /// What it is the answer to.
     pub ask: DbAsk,
     pub result: DbResult,
+    /// What is missing from the result although it was not cut.
+    pub note: Option<String>,
     pub elapsed_ms: u64,
     pub row: usize,
     pub column: usize,

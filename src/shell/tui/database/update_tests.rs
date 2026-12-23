@@ -222,13 +222,16 @@ fn db_tui_a_result_moves_by_cell_opens_its_detail_and_copies_a_cell_and_a_row() 
     answer(
         &mut model,
         ask,
-        Ok(Answered::Rows(fixtures::rows(
-            &["id", "id", "note"],
-            vec![
-                vec![json!("1"), json!("10"), serde_json::Value::Null],
-                vec![json!("2"), json!("20"), json!("tab\there")],
-            ],
-        ))),
+        Ok(Answered::Rows(
+            fixtures::rows(
+                &["id", "id", "note"],
+                vec![
+                    vec![json!("1"), json!("10"), serde_json::Value::Null],
+                    vec![json!("2"), json!("20"), json!("tab\there")],
+                ],
+            ),
+            None,
+        )),
     );
     assert_eq!(model.tab, Tab::Preview);
     assert_eq!(model.focus, Focus::Detail);
@@ -299,7 +302,7 @@ fn db_tui_a_statement_is_typed_while_a_preview_runs() {
         assert!(key(&mut model, KeyCode::Char(ch)).is_empty(), "{ch}");
     }
     let rows = fixtures::preview().preview.unwrap().result;
-    answer(&mut model, preview, Ok(Answered::Rows(rows)));
+    answer(&mut model, preview, Ok(Answered::Rows(rows, None)));
     assert_eq!((model.tab, model.focus), (Tab::Sql, Focus::Detail));
     assert!(model.preview.is_some());
     assert!(model.notice.as_deref().unwrap().starts_with("Preview"));
@@ -330,7 +333,7 @@ fn db_tui_a_statement_is_typed_while_a_preview_runs() {
             key(&mut model, KeyCode::Backspace);
         }
         let rows = fixtures::result().result.unwrap().result;
-        answer(&mut model, query, Ok(Answered::Rows(rows)));
+        answer(&mut model, query, Ok(Answered::Rows(rows, None)));
         assert_eq!(model.tab, tab);
         assert!(model.result.is_some());
     }
@@ -526,7 +529,7 @@ fn db_tui_the_command_of_what_is_shown_is_copied() {
     let effects = key(&mut model, KeyCode::F(5));
     let ask = asked(&effects).cloned().unwrap();
     let rows = fixtures::rows(&["x"], vec![vec![json!("a")]]);
-    answer(&mut model, ask, Ok(Answered::Rows(rows)));
+    answer(&mut model, ask, Ok(Answered::Rows(rows, None)));
     let sql = "'SELECT '\\''a'\\'' FROM data'";
     assert_eq!(
         copied(&mut model),
@@ -553,7 +556,10 @@ fn db_tui_a_new_result_is_shown_from_its_first_cell() {
     answer(
         &mut model,
         DbAsk::Query { sql: "x".into() },
-        Ok(Answered::Rows(fixtures::rows(&["a", "b", "c"], Vec::new()))),
+        Ok(Answered::Rows(
+            fixtures::rows(&["a", "b", "c"], Vec::new()),
+            None,
+        )),
     );
     key(&mut model, KeyCode::Right);
     assert_eq!(model.grid().unwrap().first, (0, 0));
