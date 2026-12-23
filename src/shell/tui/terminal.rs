@@ -104,13 +104,6 @@ pub fn leave_screen(output: &mut impl Write) -> io::Result<()> {
     disable_raw_mode()
 }
 
-/// A signal that ends the process holds stdout until then (`signals.rs`), so a
-/// screen that opens at that moment waits here and leaves the shell no raw mode.
-fn enter_raw_mode() -> io::Result<()> {
-    let _stdout = io::stdout().lock();
-    enable_raw_mode()
-}
-
 /// What the screens of this process are painted with. The terminal is asked
 /// for its background by the first one, before anything reads stdin; keys
 /// typed in the milliseconds until it has answered are dropped.
@@ -137,7 +130,7 @@ pub struct Terminal {
 impl Terminal {
     /// Create a new terminal
     pub fn new(mouse: bool) -> Result<Self, CoreError> {
-        enter_raw_mode().map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
+        enable_raw_mode().map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
         // Until the terminal exists its `Drop` cannot run: this undoes the
         // steps taken so far when a later one fails.
         let mut partial = PartialSetup {
@@ -213,7 +206,7 @@ impl Terminal {
 
     /// Take the terminal back after `suspend`; the next draw repaints it all.
     pub fn resume(&mut self) -> Result<(), CoreError> {
-        enter_raw_mode().map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
+        enable_raw_mode().map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
         execute!(
             self.terminal.backend_mut(),
             EnterAlternateScreen,

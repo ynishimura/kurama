@@ -311,7 +311,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 `kurama console` はサインイン URL をブラウザにだけ渡し、どこにも出力しません。この URL は、15 分のあいだ、開いた人をそのロールでサインインさせるためです。ブラウザが開かないときや、ブラウザが別のマシンにあるときは、`--no-browser` を付けると URL を stdout に出力します。エージェントの実行ではこれを拒否します。以前のバージョンの stderr から `# Console URL:` を読んでいたスクリプトは、`kurama console <PROFILE> --no-browser` の stdout を読むようにしてください。
 
 ### 終了コードとエラー出力
-<!-- en: ceeacf6359a1 -->
+<!-- en: f44cbad930d8 -->
 
 失敗すると、stderr に `error[CODE]: message` の行が 1 行出力され、場合によってはその後に `hint:` の行が続きます。
 
@@ -323,7 +323,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 | `3` | 人の操作が必要です。hint に従ってください（端末での `kurama login <source>`、`op signin`、キーチェーンのロック解除） |
 | `4` | リモート側がリクエストを拒否しました: AWS、認可サーバー、または 2xx 以外の HTTP ステータス |
 
-`exec` は起動したコマンド自身の終了コードを返します。`KURAMA_LOG_FORMAT=json` を設定すると、stderr のログが 1 行 1 つの JSON オブジェクトになります。`RUST_LOG` には `target=level` の指定をカンマ区切りで書きます（`kurama=debug,hyper=trace`）。レベルだけを書くと全ターゲットに適用され、ターゲットだけを書くとそのターゲットのすべてのログが出ます。レベルとして読めない指定は stderr に示したうえで無視します。stdout に出るのはデータだけです。エクスポート用のスクリプト、JSON、ステータスの表、または `exec` で実行したコマンドの出力です。
+`exec` は起動したコマンド自身の終了コードを返します。`Ctrl-C`、SIGTERM、SIGHUP を受け取ると、起動した `op` や `session-manager-plugin` も含めて 1 秒ほどで終了し、シェルには 128 + シグナル番号（`Ctrl-C` なら 130）が渡ります。例外は `db` と `data` のステートメントを実行している間で、ステートメントを止めて `error[DB_FAILED]` または `error[DATA_FAILED]` として報告します。`KURAMA_LOG_FORMAT=json` を設定すると、stderr のログが 1 行 1 つの JSON オブジェクトになります。`RUST_LOG` には `target=level` の指定をカンマ区切りで書きます（`kurama=debug,hyper=trace`）。レベルだけを書くと全ターゲットに適用され、ターゲットだけを書くとそのターゲットのすべてのログが出ます。レベルとして読めない指定は stderr に示したうえで無視します。stdout に出るのはデータだけです。エクスポート用のスクリプト、JSON、ステータスの表、または `exec` で実行したコマンドの出力です。
 
 ### TUI モード
 <!-- en: 815386b2016b -->

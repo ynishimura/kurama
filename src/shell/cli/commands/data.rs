@@ -9,11 +9,11 @@ use crate::{
     shell::{
         aws_profile_credentials::AssumeRoleCredentials,
         data_analysis::{FinishedAnalysis, PlannedAnalysis},
+        way_out::catch_interrupts,
     },
 };
 use serde_json::Value;
 use std::sync::Arc;
-use tokio::signal::unix::{SignalKind, signal};
 
 pub async fn run(command: DataCommand, config: Config) -> anyhow::Result<()> {
     #[cfg(not(feature = "bundled-duckdb"))]
@@ -40,13 +40,6 @@ pub async fn run(command: DataCommand, config: Config) -> anyhow::Result<()> {
     if let Some(sql) = &request.args().sql {
         crate::shell::audit::note_sql(sql);
     }
-    // One listener for the whole command, registered before anything starts:
-    // a SIGINT reaches the listeners that exist when it arrives, and
-    // `ctrl_c()` registers only when first polled, so one that arrived after
-    // the worker had started and before the wait polled its listener was
-    // lost, and the scan ran on until it was killed.
-    let mut interrupt = signal(SignalKind::interrupt())
-        .map_err(|_| DataError::Engine("installing the interrupt listener"))?;
     let roles = AssumeRoleCredentials::new(Arc::new(config.clone()));
     let workspace = command.workspace.as_deref();
     let planned = PlannedAnalysis::new(workspace, request, url_region, &config, &roles).await?;
@@ -60,23 +53,21 @@ pub async fn run(command: DataCommand, config: Config) -> anyhow::Result<()> {
         }
         return Ok(());
     }
+    let credentials = planned.assume_role(&roles).await?;
+    // Until here Ctrl-C ends the process, whatever it waits for. A scan is
+    // stopped in the engine and reported.
+    let interrupt = catch_interrupts();
     // A person watching a long scan gets the elapsed seconds and nothing else:
     // how far along it is cannot be observed, so no number claims to know.
     // JSON mode is already silent; a pipe gets no carriage returns either.
     let ticking = !command.json && crate::shell::tui::terminal::rewrites_stderr_lines();
     let mut line = crate::console::ProgressLine::new();
     let finished = planned
-        .run(
-            &roles,
-            async {
-                interrupt.recv().await;
-            },
-            |scanning| {
-                if ticking {
-                    line.update(&format!("# scanning {}s", scanning.as_secs()));
-                }
-            },
-        )
+        .run(credentials, interrupt, |scanning| {
+            if ticking {
+                line.update(&format!("# scanning {}s", scanning.as_secs()));
+            }
+        })
         .await;
     drop(line);
     let FinishedAnalysis {

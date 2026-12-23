@@ -6,6 +6,7 @@
 //! own -- finding the bastion, keeping the session token out of the command
 //! line, learning the local port the plugin chose, and making sure no plugin
 //! survives whichever way the call ends.
+use crate::adapters::closing::finish_before_exit;
 use crate::adapters::config::InstanceRef;
 use crate::adapters::utils::error_chain::causes;
 use crate::domain::types::Credentials;
@@ -49,15 +50,14 @@ pub struct TunnelRequest<'a> {
 /// cannot work is a prompt nobody should have answered.
 pub struct PluginReady(());
 
-/// An open tunnel. `close` ends it; dropping it kills the plugin but cannot
-/// tell AWS, so every path calls `close`.
+/// An open tunnel. `close` ends it and waits until AWS knows; dropping it
+/// leaves that to `adapters::closing`.
 pub struct OpenTunnel {
     pub local_port: u16,
     pub instance_id: String,
     pub region: String,
-    session_id: String,
     plugin: Child,
-    client: Client,
+    session: Session,
     /// The plugin keeps talking for as long as it runs. Nothing wants to read
     /// it, but closing its stdout ends it with a broken pipe and leaving the
     /// pipe unread eventually blocks it, so one task reads and discards.
@@ -108,7 +108,10 @@ impl OpenTunnel {
             .send()
             .await
             .map_err(|error| aws_failure("StartSession", error))?;
-        let session_id = started.session_id().unwrap_or_default().to_owned();
+        let session = Session {
+            client,
+            id: started.session_id().map(str::to_owned),
+        };
         // `localPortNumber` is left out on purpose: the plugin listens on a
         // free port and prints it. Choosing one here would race with whoever
         // takes it between the check and the listen.
@@ -152,7 +155,7 @@ impl OpenTunnel {
                 // `OpenTunnel` was built to close it. The plugin was there at
                 // `require_usable_plugin` and is not now: whatever took it,
                 // the session is not left open for the idle timeout.
-                terminate_session(&client, &session_id).await;
+                session.terminate().await;
                 return Err(InvalidDb::PluginUnavailable.into());
             }
         };
@@ -198,9 +201,8 @@ impl OpenTunnel {
             local_port: 0,
             instance_id: instance_id.clone(),
             region: request.region.clone(),
-            session_id,
             plugin,
-            client,
+            session,
             output,
             errors: collecting,
             plugin_tmp,
@@ -226,21 +228,39 @@ impl OpenTunnel {
         let _ = self.plugin.wait().await;
         // The killed plugin left its socket; its directory goes with it.
         let _ = self.plugin_tmp.close();
-        terminate_session(&self.client, &self.session_id).await;
+        self.session.terminate().await;
     }
 }
 
-/// End the Session Manager session, wherever the call gave up. Nothing depends
-/// on the answer: the session either ends here or at its own idle timeout.
-async fn terminate_session(client: &Client, session_id: &str) {
-    if session_id.is_empty() {
-        return;
+/// A Session Manager session, which ends wherever the call gives up: also
+/// when it is stopped while it waits for something else.
+struct Session {
+    client: Client,
+    /// `None` once it has ended.
+    id: Option<String>,
+}
+
+impl Session {
+    async fn terminate(mut self) {
+        if let Some(id) = self.id.clone() {
+            terminate_session(self.client.clone(), id).await;
+            self.id = None;
+        }
     }
-    let _ = client
-        .terminate_session()
-        .session_id(session_id)
-        .send()
-        .await;
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        if let Some(id) = self.id.take() {
+            finish_before_exit(terminate_session(self.client.clone(), id));
+        }
+    }
+}
+
+/// Nothing depends on the answer: the session either ends here or at its own
+/// idle timeout.
+async fn terminate_session(client: Client, id: String) {
+    let _ = client.terminate_session().session_id(id).send().await;
 }
 
 /// The last few lines a child process wrote, for an error that has to say why

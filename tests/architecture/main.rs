@@ -70,7 +70,7 @@
 //! ARCH-042 (`cargo xtask verify-real`, tested in xtask) Every feature says
 //!          how it is verified against the real thing, and a probe pairs each
 //!          of its tests with the mock scenarios that pin the same contract.
-//! ARCH-043 A SIGINT listener is registered before the work it stops.
+//! ARCH-043 Only `way_out.rs` listens for a signal or ends the process.
 //! ARCH-044 Only `terminal.rs` asks whether a stream is a terminal, outside
 //!          the adapters.
 //! ARCH-045 `README.ja.md` keeps the structure of `README.md`: the same
@@ -102,7 +102,6 @@ mod readme;
 mod registry;
 mod release;
 mod secret_types;
-mod sigint_listener;
 mod support;
 mod syntax;
 mod test_hooks;

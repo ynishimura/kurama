@@ -88,3 +88,25 @@ fn cli_non_interactive_never_rewrites_a_progress_line() {
     );
     v.finish();
 }
+
+/// kurama listens for the signals that end it; the command `exec` turns it
+/// into gets them as kurama was started with them, the ones `nohup` or a
+/// script had ignored too.
+#[test]
+fn exec_command_gets_its_signals_as_kurama_got_them() {
+    let mut t = tui::launch_shell(
+        Scenario::tui("exec_command_gets_its_signals_as_kurama_got_them").for_feature("exec"),
+        tui::STANDARD,
+        r#"
+        "$KURAMA" exec dev -- /bin/sh -c 'kill -TERM $$'; echo "ended=$?"
+        trap '' TERM
+        "$KURAMA" exec dev -- /bin/sh -c 'kill -TERM $$; echo went on'
+        "#,
+    );
+    t.wait_for("ended=143").wait_for("went on");
+    let mut v = t.exit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&["AssumeRole", "AssumeRole"])
+        .expect_no_files_written();
+    v.finish();
+}

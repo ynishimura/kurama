@@ -22,6 +22,7 @@ use super::effects::{DbAsk, DbEffect};
 use super::messages::{Answer, Answered, DbMessage, Failure};
 use super::model::DbModel;
 use super::update::{start, update};
+use crate::adapters::aws::ssm_tunnel::OpenTunnel;
 use crate::adapters::clipboard::copy_to_clipboard;
 use crate::adapters::database::{DbSession, DbTarget, Page};
 use crate::adapters::editor::edit_text;
@@ -230,6 +231,8 @@ pub async fn serve(mut tables: impl Tables, mut channels: WorkerChannels) {
 pub struct Connected {
     pub target: DbTarget,
     pub session: Option<DbSession>,
+    /// What the session goes through.
+    pub tunnel: Option<OpenTunnel>,
     pub limits: DbLimits,
 }
 
@@ -277,6 +280,9 @@ impl Tables for Connected {
     async fn close(mut self) {
         if let Some(session) = self.session.take() {
             session.close().await;
+        }
+        if let Some(tunnel) = self.tunnel.take() {
+            tunnel.close().await;
         }
     }
 }

@@ -414,7 +414,11 @@ followed by a `hint:` line.
 | `3` | A person must act; follow the hint (`kurama login <source>` in a terminal, `op signin`, unlock the keychain) |
 | `4` | The remote side rejected the request: AWS, an authorization server, or an HTTP status outside 2xx |
 
-`exec` returns the launched command's own exit code. Set
+`exec` returns the launched command's own exit code. `Ctrl-C`, SIGTERM and
+SIGHUP end a run within about a second, with the `op` and
+`session-manager-plugin` it started, and a shell reports 128 + the signal (130
+for `Ctrl-C`). Only a `db` or `data` statement that is running is stopped and
+reported as `error[DB_FAILED]` or `error[DATA_FAILED]` instead. Set
 `KURAMA_LOG_FORMAT=json` to get one JSON log object per line on stderr.
 `RUST_LOG` takes comma-separated `target=level` directives
 (`kurama=debug,hyper=trace`), a bare level for every target, or a bare target

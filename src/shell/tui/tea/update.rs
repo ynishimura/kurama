@@ -20,6 +20,7 @@ use crate::domain::types::request_history::HistoryEntry;
 use crate::shell::tui::clicks::ClickTarget;
 use crate::shell::tui::components::LineInput;
 use crate::shell::tui::components::list_navigation::moved_selection;
+use crate::shell::tui::event::is_quit_key;
 use crossterm::event::{KeyCode, KeyModifiers};
 use strum::VariantArray;
 
@@ -617,14 +618,6 @@ fn update_profiles_loaded(mut model: TuiModel, result: ProfilesLoadedResult) -> 
             UpdateResult::no_effect(model)
         }
     }
-}
-
-/// Check if key is a quit key
-fn is_quit_key(key: &crossterm::event::KeyEvent) -> bool {
-    matches!(
-        (key.code, key.modifiers),
-        (KeyCode::Char('c'), KeyModifiers::CONTROL) | (KeyCode::Char('q'), KeyModifiers::NONE)
-    )
 }
 
 #[cfg(test)]

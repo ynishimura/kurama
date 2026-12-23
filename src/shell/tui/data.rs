@@ -132,10 +132,14 @@ impl Files {
         stop: impl Future<Output = ()> + Send,
     ) -> Result<FinishedAnalysis> {
         let (workspace, region) = (self.workspace.as_deref(), self.url_region.clone());
-        PlannedAnalysis::new(workspace, request, region, &self.config, &self.roles)
-            .await?
-            .run(&self.roles, stop, |_| ())
-            .await
+        let planned =
+            PlannedAnalysis::new(workspace, request, region, &self.config, &self.roles).await?;
+        let mut stop = std::pin::pin!(stop);
+        let credentials = tokio::select! {
+            credentials = planned.assume_role(&self.roles) => credentials?,
+            () = &mut stop => return Err(planned.interrupted()),
+        };
+        planned.run(credentials, stop, |_| ()).await
     }
 }
 

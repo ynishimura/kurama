@@ -25,6 +25,7 @@ pub mod view;
 
 use anyhow::Result;
 
+use crate::adapters::closing::finish_before_exit;
 use crate::adapters::config::tui::TuiConfig;
 use crate::adapters::config::{Config, DbConnection};
 use crate::adapters::database::DbSession;
@@ -65,30 +66,22 @@ pub async fn handle_db_explorer(
     let connected = Connected {
         target,
         session: Some(session),
+        tunnel,
         limits: connection.limits().clone(),
     };
-    let shown = browse(summary, connected, &config.tui).await;
-    if let Some(tunnel) = tunnel {
-        tunnel.close().await;
-    }
-    shown
+    browse(summary, connected, &config.tui).await
 }
 
 /// Show the tables until the person leaves. Whatever ended the screen, the
 /// running statement is stopped (the task reads the closed stop channel as a
-/// stop) and what it read from is closed.
+/// stop) and what it read from is closed. A network can hold that up, so only
+/// the exit waits for it, and not for long.
 pub async fn browse(
     summary: DbSummary,
     tables: impl Tables + 'static,
     config: &TuiConfig,
 ) -> Result<()> {
     let (mut app, channels) = DbRuntime::new(DbModel::new(summary));
-    let worker = tokio::spawn(serve(tables, channels));
-    let shown = match TuiSession::new(config) {
-        Ok(mut screen) => screen.run(&mut app).await,
-        Err(error) => Err(error),
-    };
-    drop(app);
-    let _ = worker.await;
-    Ok(shown?)
+    finish_before_exit(serve(tables, channels));
+    Ok(TuiSession::new(config)?.run(&mut app).await?)
 }

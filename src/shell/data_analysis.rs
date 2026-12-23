@@ -14,12 +14,12 @@ use crate::adapters::data_inputs;
 use crate::adapters::duckdb::connection::Cancellation;
 use crate::adapters::duckdb::{self, Analysis, S3Access, ScannedColumns};
 use crate::domain::functions::parquet_advice;
-use crate::domain::types::Profile;
 use crate::domain::types::dataset::{
     DataError, DataKind, DataMeta, DataOperation, DataOutput, DataPayload, DataRequest,
     InvalidInput, NextAction, RegionSource,
 };
 use crate::domain::types::limits::INPUT_LIST;
+use crate::domain::types::{Credentials, Profile};
 use crate::ports::AwsProfileCredentials;
 use crate::shell::cli::commands::data_plan::{Plan, plan};
 
@@ -34,6 +34,7 @@ pub struct PlannedAnalysis {
     /// A named region is read as it is. Otherwise the profile's region only
     /// says where the first call is signed, and the bucket corrects it.
     named_region: bool,
+    started: Instant,
 }
 
 /// What an analysis ended with.
@@ -53,6 +54,7 @@ impl PlannedAnalysis {
         config: &Config,
         roles: &dyn AwsProfileCredentials,
     ) -> anyhow::Result<Self> {
+        let started = Instant::now();
         let mut plan = plan(workspace, &request, url_region, config)?;
         request.select_table(&plan.sources)?;
         let needs_s3 = plan.sources.iter().any(|s| s.path.starts_with("s3://"));
@@ -79,6 +81,7 @@ impl PlannedAnalysis {
             plan,
             profile,
             named_region,
+            started,
         })
     }
 
@@ -109,42 +112,48 @@ impl PlannedAnalysis {
         output
     }
 
-    /// Run it. `stop` ends it with `DataError::Interrupted` at any point, and
-    /// `each_second` hears how long the engine has been scanning.
+    /// The credentials an input on S3 is read with. Waiting for them can take
+    /// a person, and leaves nothing to stop.
+    pub async fn assume_role(
+        &self,
+        roles: &dyn AwsProfileCredentials,
+    ) -> anyhow::Result<Option<Credentials>> {
+        let Some(profile) = &self.profile else {
+            return Ok(None);
+        };
+        let credentials = roles.assume_role(profile).await?;
+        if credentials.is_expired(crate::adapters::clock::now()) {
+            return Err(DataError::S3Rejected("ExpiredToken".into()).into());
+        }
+        Ok(Some(credentials))
+    }
+
+    /// What stopping it before `run` ends it with.
+    pub fn interrupted(&self) -> anyhow::Error {
+        DataError::Interrupted(ScannedColumns::default().context(self.started)).into()
+    }
+
+    /// Run it with the credentials of `assume_role`. `stop` ends it with
+    /// `DataError::Interrupted` at any point, and `each_second` hears how long
+    /// the engine has been scanning.
     pub async fn run(
         self,
-        roles: &dyn AwsProfileCredentials,
+        credentials: Option<Credentials>,
         stop: impl Future<Output = ()>,
         mut each_second: impl FnMut(Duration),
     ) -> anyhow::Result<FinishedAnalysis> {
-        let start = Instant::now();
         let mut output = self.output();
         let Self {
             request,
             plan,
-            profile,
             named_region,
+            started: start,
             ..
         } = self;
         let mut stop = pin!(stop);
         // Filled in by the worker once the statement is parsed, so a wait that
         // ends early can still name the columns it was reading.
         let scanned = Arc::new(ScannedColumns::default());
-        let credentials = if let Some(profile) = profile {
-            let credentials = tokio::select! {
-                // The role first: Ctrl-C at its question for an MFA code is
-                // answered there, which ends the question's line.
-                biased;
-                result = roles.assume_role(&profile) => result?,
-                () = &mut stop => return Err(DataError::Interrupted(scanned.context(start)).into()),
-            };
-            if credentials.is_expired(crate::adapters::clock::now()) {
-                return Err(DataError::S3Rejected("ExpiredToken".into()).into());
-            }
-            Some(credentials)
-        } else {
-            None
-        };
         let mut clients = match (&credentials, &plan.region) {
             (Some(credentials), Some(region)) => Some(s3_data::BucketClients::new(
                 credentials,

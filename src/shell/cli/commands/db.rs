@@ -12,9 +12,9 @@ use crate::domain::types::database::{
 };
 use crate::shell::agent_policy::{check_db_commit, is_agent_run};
 use crate::shell::db_connection::{Waited, open_target, resolve, wait_for_statement};
+use crate::shell::way_out::catch_interrupts;
 use serde_json::Value;
 use std::time::Instant;
-use tokio::signal::unix::{SignalKind, signal};
 
 pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
     // An agent or a pipe gets the usage error instead of a blank screen.
@@ -90,10 +90,6 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
         None => None,
     };
 
-    // One listener, registered before anything starts: `ctrl_c()` registers
-    // only when first polled, so a SIGINT sent before the wait polled it was
-    // lost (ARCH-043).
-    let mut interrupt = signal(SignalKind::interrupt())?;
     let start = Instant::now();
     // Every secret is resolved before a socket is opened, so a 1Password
     // prompt that nobody answers cannot be mistaken for an unreachable server.
@@ -112,6 +108,9 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
     output.meta.engine = session.engine();
     output.meta.transaction = session.transaction();
     let cancel = session.cancellation();
+    // Until here Ctrl-C ends the process, whatever it waits for. A statement
+    // is stopped in the database and reported.
+    let interrupt = catch_interrupts();
     let Waited { outcome, abandoned } = wait_for_statement(
         execute(
             &mut session,
@@ -122,9 +121,7 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
         ),
         &cancel,
         limits.query_timeout_secs,
-        async {
-            interrupt.recv().await;
-        },
+        interrupt,
         operation.writes(),
     )
     .await;

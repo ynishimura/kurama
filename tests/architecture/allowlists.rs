@@ -16,9 +16,9 @@ use crate::database::{
 use crate::error_code_exemptions::{self as exemptions, error_code_exemption_problems};
 use crate::errors::ERROR_CODES_WITHOUT_SCENARIO;
 use crate::layers::{
-    BLOCKING_LOCK_FILES, FILES_THAT_REWRITE_A_LINE, FILES_THAT_SIGN, FILES_THAT_SPAWN,
-    FILES_THAT_WAIT_ON_CTRL_C, rewrites_a_line, signs, spawns_a_child, takes_the_blocking_lock,
-    waits_on_ctrl_c,
+    BLOCKING_LOCK_FILES, FILES_THAT_END_THE_PROCESS, FILES_THAT_REWRITE_A_LINE, FILES_THAT_SIGN,
+    FILES_THAT_SPAWN, ends_the_process, rewrites_a_line, signs, spawns_a_child,
+    takes_the_blocking_lock,
 };
 use crate::support::*;
 use crate::test_index::{TestDefinition, resolve_claim, test_definitions};
@@ -81,9 +81,9 @@ fn every_allowed_file_exists_once_with_a_reason_a_test_and_a_need() {
         ),
         ("XTASK_GH_FILES", &XTASK_GH_FILES, starts_gh),
         (
-            "FILES_THAT_WAIT_ON_CTRL_C",
-            &FILES_THAT_WAIT_ON_CTRL_C,
-            waits_on_ctrl_c,
+            "FILES_THAT_END_THE_PROCESS",
+            &FILES_THAT_END_THE_PROCESS,
+            ends_the_process,
         ),
     ];
     let problems: Vec<String> = lists

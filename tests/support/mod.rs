@@ -44,6 +44,7 @@ pub mod cases;
 pub mod configs;
 pub mod data;
 pub mod expect_detail;
+pub mod hanging_lookup;
 pub mod mcp_http;
 pub mod png;
 pub mod proxy;
@@ -61,6 +62,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -192,6 +194,9 @@ pub enum OnePassword {
     /// The fake blocks the way the real CLI does while a person is asked to
     /// approve the read.
     Hangs,
+    /// Only the read of a secret an `op://` reference names blocks, for
+    /// longer than any scenario waits: AWS keys and codes are served.
+    SecretHangs,
     /// Only `op --version` blocks: the availability probe, which every other
     /// mode leaves alone.
     VersionHangs,
@@ -570,6 +575,12 @@ impl Scenario {
         }
         self.env.push((name, value));
         self
+    }
+
+    /// Every name lookup of kurama hangs (`hanging_lookup.rs`).
+    pub fn with_hanging_lookups(self) -> Self {
+        let (variable, library) = hanging_lookup::preload();
+        self.with_env(variable, library)
     }
 
     /// Seed a relative HOME path before the file-write baseline is captured;
@@ -992,6 +1003,9 @@ pub struct Run {
     /// For a server that listened: whether it was still serving when the
     /// harness stopped it after the last answer.
     pub stopped_while_serving: Option<bool>,
+    /// The `op` and the `session-manager-plugin` of the run that were still
+    /// there a while after it had ended.
+    pub programs_left: Vec<String>,
 }
 
 /// One read of a secret AWS holds: which store, and which secret.
@@ -1101,8 +1115,10 @@ pub struct Verification {
 
 /// Files the harness itself owns: their writes are the record, not a leak.
 /// `completion-stderr.log` has its own check, which prints what landed in it.
-const FAKE_LOGS: [&str; 6] = [
+const FAKE_LOGS: [&str; 8] = [
     "op.log",
+    "pids.log",
+    "lookup.log",
     "open.log",
     "obsidian.log",
     "pbcopy.log",
@@ -1127,6 +1143,9 @@ pub struct Sandbox {
     tmp: PathBuf,
     kurama_config: PathBuf,
     op_log: PathBuf,
+    /// The processes of the fakes that can outlive kurama.
+    pid_log: PathBuf,
+    lookup_log: PathBuf,
     open_log: PathBuf,
     obsidian_log: PathBuf,
     pbcopy_log: PathBuf,
@@ -1158,6 +1177,7 @@ pub struct Sandbox {
     proxy_asked: proxy::Asked,
     seen_proxy: usize,
     seen_op: usize,
+    seen_pids: usize,
     seen_open: usize,
     seen_obsidian: usize,
     seen_pbcopy: usize,
@@ -1323,6 +1343,8 @@ impl Sandbox {
 
         Self {
             op_log: dir.path().join("op.log"),
+            pid_log: dir.path().join("pids.log"),
+            lookup_log: dir.path().join("lookup.log"),
             open_log: dir.path().join("open.log"),
             obsidian_log: dir.path().join("obsidian.log"),
             pbcopy_log: dir.path().join("pbcopy.log"),
@@ -1355,6 +1377,7 @@ impl Sandbox {
             proxy_asked,
             seen_proxy: 0,
             seen_op: 0,
+            seen_pids: 0,
             seen_open: 0,
             seen_obsidian: 0,
             seen_pbcopy: 0,
@@ -1438,6 +1461,11 @@ impl Sandbox {
                 self.completion_stderr.clone().into(),
             ),
             ("KURAMA_FAKE_OP_LOG".into(), self.op_log.clone().into()),
+            ("KURAMA_FAKE_PID_LOG".into(), self.pid_log.clone().into()),
+            (
+                "KURAMA_FAKE_LOOKUP_LOG".into(),
+                self.lookup_log.clone().into(),
+            ),
             ("KURAMA_FAKE_OPEN_LOG".into(), self.open_log.clone().into()),
             (
                 "KURAMA_FAKE_OBSIDIAN_LOG".into(),
@@ -1459,6 +1487,9 @@ impl Sandbox {
         }
         if self.onepassword == OnePassword::Hangs {
             env.push(("KURAMA_FAKE_OP_MODE".into(), "hang".into()));
+        }
+        if self.onepassword == OnePassword::SecretHangs {
+            env.push(("KURAMA_FAKE_OP_MODE".into(), "hang-secret".into()));
         }
         if self.onepassword == OnePassword::VersionHangs {
             env.push(("KURAMA_FAKE_OP_MODE".into(), "hang-version".into()));
@@ -1619,13 +1650,18 @@ impl Sandbox {
         )
     }
 
-    /// Interrupt only after an export has created its temporary output. This
-    /// observes that the worker started instead of guessing a startup delay.
-    pub fn run_cli_interrupted(&mut self, args: &[&str], export_directory: &Path) -> Run {
+    /// Whether 1Password was asked with `needle` in the call.
+    pub fn asked_op_for(&self, needle: &str) -> bool {
+        std::fs::read_to_string(&self.op_log).is_ok_and(|calls| calls.contains(needle))
+    }
+
+    /// Send SIGINT to kurama, and to nothing it started, once `reached`: that
+    /// observes how far the run is instead of guessing a delay.
+    pub fn run_cli_interrupted(&mut self, args: &[&str], reached: impl Fn(&Self) -> bool) -> Run {
         let output = run_with_interrupt(
             self.create_cli_command(args),
             self.stdin.as_deref(),
-            Some(export_directory),
+            Some(&|| reached(self)),
             RUN_TIMEOUT,
         );
         self.record_run(
@@ -1841,6 +1877,7 @@ impl Sandbox {
             .collect();
         self.seen_spec += spec_calls.len();
         let op_calls = new_lines(&self.op_log, &mut self.seen_op);
+        let programs_left = still_running(new_lines(&self.pid_log, &mut self.seen_pids));
         let clipboard_calls = new_lines(&self.pbcopy_log, &mut self.seen_pbcopy);
         let editor_calls = new_lines(&self.editor_log, &mut self.seen_editor);
         if self.browser {
@@ -1876,6 +1913,7 @@ impl Sandbox {
             exported_variables,
             http_responses: Vec::new(),
             stopped_while_serving: None,
+            programs_left,
         }
     }
 
@@ -1961,6 +1999,18 @@ impl Sandbox {
             .filter(|(_, run)| run.stopped_while_serving == Some(false))
             .map(|(index, _)| index)
             .collect();
+        let programs_left: Vec<&String> = verification
+            .observed
+            .runs
+            .iter()
+            .flat_map(|run| &run.programs_left)
+            .collect();
+        let detail = format!("process ids: {programs_left:?}");
+        verification.check(
+            "no op and no session-manager-plugin outlives its run",
+            programs_left.is_empty(),
+            detail,
+        );
         verification.check(
             "every server was still serving when the harness stopped it",
             ended_early.is_empty(),
@@ -2421,7 +2471,7 @@ pub(crate) fn run_with_deadline(
 fn run_with_interrupt(
     mut command: Command,
     input: Option<&str>,
-    export_directory: Option<&Path>,
+    reached: Option<&dyn Fn() -> bool>,
     limit: Duration,
 ) -> ProcessOutput {
     let mut child = command
@@ -2449,22 +2499,23 @@ fn run_with_interrupt(
     });
     let mut interrupted = false;
     let (exit_code, timed_out) = loop {
-        if !interrupted
-            && export_directory
-                .is_some_and(|path| std::fs::read_dir(path).unwrap().next().is_some())
-        {
+        if !interrupted && reached.is_some_and(|reached| reached()) {
             assert!(
                 Command::new("/bin/kill")
                     .args(["-INT", &child.id().to_string()])
                     .status()
                     .unwrap()
                     .success(),
-                "signal the data worker"
+                "send SIGINT"
             );
             interrupted = true;
         }
         match child.try_wait().expect("wait for kurama") {
-            Some(status) => break (status.code(), false),
+            // A death by signal is 128 + its number, as a shell has it.
+            Some(status) => {
+                let code = status.code().or(status.signal().map(|signal| 128 + signal));
+                break (code, false);
+            }
             None if started.elapsed() > limit => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -2473,18 +2524,19 @@ fn run_with_interrupt(
             None => std::thread::sleep(Duration::from_millis(20)),
         }
     };
-    assert!(
-        export_directory.is_none() || interrupted,
-        "data worker never created a temporary export before exiting"
-    );
     if let Some(writer) = writer {
         writer.join().unwrap();
     }
+    let (stdout, stderr) = (stdout.join().unwrap(), stderr.join().unwrap());
+    assert!(
+        reached.is_none() || interrupted,
+        "kurama ended before it was interrupted: {stderr}"
+    );
     ProcessOutput {
         exit_code,
         timed_out,
-        stdout: stdout.join().unwrap(),
-        stderr: stderr.join().unwrap(),
+        stdout,
+        stderr,
     }
 }
 
@@ -2494,6 +2546,22 @@ fn drain(mut pipe: impl Read + Send + 'static) -> std::thread::JoinHandle<String
         pipe.read_to_end(&mut bytes).unwrap();
         String::from_utf8_lossy(&bytes).into_owned()
     })
+}
+
+/// The processes `pids` names that are there after a while: one that was
+/// killed is gone once the system has reaped it.
+fn still_running(mut pids: Vec<String>) -> Vec<String> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        pids.retain(|pid| {
+            let pid = pid.parse().ok().and_then(rustix::process::Pid::from_raw);
+            rustix::process::test_kill_process(pid.expect("a fake logs its process id")).is_ok()
+        });
+        if pids.is_empty() || Instant::now() > deadline {
+            return pids;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 fn count_lines(log: &Path) -> usize {

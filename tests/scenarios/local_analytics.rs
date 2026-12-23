@@ -31,7 +31,8 @@ fn data_sigint_interrupts_worker_and_removes_export() {
             export.to_str().unwrap(),
             "--json",
         ],
-        &directory,
+        // The worker has made its temporary export.
+        |_| std::fs::read_dir(&directory).unwrap().next().is_some(),
     );
     let export_cleaned =
         !export.exists() && std::fs::read_dir(&directory).unwrap().next().is_none();
