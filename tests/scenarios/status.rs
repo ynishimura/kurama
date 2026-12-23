@@ -170,8 +170,11 @@ const fn setup(name: &'static str, settings: &'static str, lack: Lack) -> Setup 
     }
 }
 
-/// `~/.aws/config` with every setup.
-fn write_config() -> String {
+/// For each profile `status`, `status --ready`, `login` and `exec` read the
+/// same decision: who is needed, why, and what they run.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn status_ready_login_and_the_run_agree_on_every_profile() {
     let mut config = "[sso-session half]\nsso_start_url = https://half\n".to_owned();
     for name in [
         "valid",
@@ -194,23 +197,14 @@ fn write_config() -> String {
             );
         config += &format!("[profile {name}]\nregion = us-east-1\n{settings}\n");
     }
-    config
-}
-
-/// Where `aws sso login` keeps the login to `name`, a session or a start URL.
-fn login_path(name: &str) -> &'static str {
-    let digest: String = Sha1::digest(name)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    format!(".aws/sso/cache/{digest}.json").leak()
-}
-
-/// For each profile `status`, `status --ready`, `login` and `exec` read the
-/// same decision: who is needed, why, and what they run.
-#[test]
-#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
-fn status_ready_login_and_the_run_agree_on_every_profile() {
+    // Where `aws sso login` keeps the login to a session or a start URL.
+    let login_path = |login: &str| -> &'static str {
+        let digest: String = Sha1::digest(login)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        format!(".aws/sso/cache/{digest}.json").leak()
+    };
     let until = |time: &str| format!(r#"{{"accessToken":"{SSO_TOKEN}","expiresAt":"{time}"}}"#);
     let ended = "2020-01-01T00:00:00Z";
     let scenario = Scenario::new(
@@ -218,7 +212,7 @@ fn status_ready_login_and_the_run_agree_on_every_profile() {
         "status",
         &[],
     )
-    .with_aws_config(write_config().leak())
+    .with_aws_config(config.leak())
     .with_home_file("token", "a-web-token");
     let scenario = [
         ("valid", until("2099-01-01T00:00:00Z")),
