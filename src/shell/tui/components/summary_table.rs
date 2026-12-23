@@ -243,6 +243,7 @@ mod tests {
             name: name.into(),
             data_type: data_type.map(str::to_owned),
             encoding: DbEncoding::Text,
+            storage: None,
         }
     }
 

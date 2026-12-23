@@ -1,4 +1,5 @@
 //! What a column was declared as, from the name its engine gives the type.
+//! For SQLite it is a wish: what its cells are stored as comes first.
 //! Only the types whose values have an order a reader can name are told
 //! apart; every other one is [`DeclaredType::Other`], so that a type nobody
 //! thought of claims nothing.
@@ -18,20 +19,13 @@ pub enum DeclaredType {
     Nothing,
 }
 
-const TEXTS: [&str; 16] = [
+const TEXTS: [&str; 9] = [
     "text",
     "varchar",
     "char",
     "bpchar",
     "name",
     "utf8",
-    "string",
-    "nchar",
-    "nvarchar",
-    "character",
-    "varying character",
-    "native character",
-    "clob",
     "tinytext",
     "mediumtext",
     "longtext",
@@ -103,14 +97,7 @@ mod tests {
         for (declared, names) in [
             (
                 DeclaredType::Text,
-                &[
-                    "TEXT",
-                    "VARCHAR",
-                    "BPCHAR",
-                    "varchar(64)",
-                    "VARYING CHARACTER(255)",
-                    "Utf8",
-                ][..],
+                &["TEXT", "VARCHAR", "BPCHAR", "varchar(64)", "Utf8"][..],
             ),
             (
                 DeclaredType::Number,

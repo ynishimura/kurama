@@ -94,6 +94,7 @@ pub mod fixtures {
             name: name.into(),
             data_type: Some(data_type.into()),
             encoding: DbEncoding::Text,
+            storage: None,
         }
     }
 

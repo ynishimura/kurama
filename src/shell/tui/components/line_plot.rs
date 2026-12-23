@@ -155,6 +155,7 @@ mod tests {
             name: name.into(),
             data_type: None,
             encoding: DbEncoding::Text,
+            storage: None,
         };
         let rows = cells.iter().map(|row| row.map(|cell| json!(cell)).to_vec());
         let result = DbResult::new(

@@ -1501,10 +1501,12 @@ explorer:
   selected column decides, and `←→` moves to the next one that has a chart; a
   number on its own and binary data have none. A second `v` sums up each column
   (NULLs, distinct values, minimum, maximum and spread), a third returns to the
-  rows. Text is ordered by its characters, and a type whose order is not known,
-  such as an interval, an array or an enum, has `-` for its minimum and maximum.
-  Nothing is sent, and a chart of a cut result says how many rows it was drawn
-  from.
+  rows. Two values are distinct when they are shown differently, whatever the
+  collation says. Text is ordered by its characters, and a SQLite column by what
+  it stores. A column whose order is not known, such as intervals, arrays, an
+  enum, or numbers and texts mixed in SQLite, has `-` for its minimum and
+  maximum. Nothing is sent, and a chart of a cut result says how many rows it
+  was drawn from.
 - `c` copies the `kurama db` command that prints what is shown.
 
 The secrets, the tunnel and the connection are opened once, before the

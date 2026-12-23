@@ -1,6 +1,6 @@
-//! What the cells of a result column are: the kind of the column, a key per
-//! cell that orders it and places it on an axis, and whether that order is
-//! the engine's. A number arrives as text and is compared digit by digit, so
+//! What the cells of a result column are: what a chart takes the column for,
+//! a key per cell that places it on an axis, and the order of the engine when
+//! it is known. A number arrives as text and is compared digit by digit, so
 //! two long decimals are never ordered by how they round; floating point only
 //! places a mark.
 
@@ -8,7 +8,7 @@ use std::cmp::Ordering;
 
 use super::declared_type::{DeclaredType, read_declared_type};
 use crate::domain::types::Timestamp;
-use crate::domain::types::database::{DbEncoding, DbResult};
+use crate::domain::types::database::{DbEncoding, DbResult, DbStorage};
 
 /// What a chart takes the cells of a column for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,27 +22,14 @@ pub enum ColumnKind {
     Empty,
 }
 
-/// What the smallest and the largest cell of a column are found by.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CellOrder {
-    Text,
-    Key,
-    /// The type has an order of its own, or a cell has a place only its
-    /// engine knows.
-    Unknown,
-}
-
 #[derive(Debug, PartialEq)]
 pub struct ColumnCells<'a> {
-    pub declared: DeclaredType,
     pub kind: ColumnKind,
-    pub order: CellOrder,
     /// One per row; `None` for NULL.
     pub keys: Vec<Option<CellKey<'a>>>,
 }
 
-/// One cell. The variants are in sort order: a stray text in a column of
-/// numbers comes after them, as SQLite orders it.
+/// One cell. The variants are in sort order.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum CellKey<'a> {
     /// `-infinity`, and MySQL's `0000-00-00`.
@@ -87,6 +74,7 @@ impl PartialOrd for Decimal {
     }
 }
 
+/// What a chart draws the cells of a column as.
 pub fn read_column(result: &DbResult, index: usize) -> ColumnCells<'_> {
     let column = &result.columns[index];
     let declared = read_declared_type(column.data_type.as_deref());
@@ -96,66 +84,68 @@ pub fn read_column(result: &DbResult, index: usize) -> ColumnCells<'_> {
     // of a SQLite column, which holds whatever was put in it.
     let most =
         |reads: fn(&str) -> bool| texts.iter().filter(|text| reads(text)).count() * 2 > texts.len();
+    let holds_numbers = || match column.storage {
+        Some(DbStorage::Numbers) => declared != DeclaredType::Boolean,
+        Some(DbStorage::Texts) => false,
+        Some(DbStorage::Mixed) | None => {
+            matches!(declared, DeclaredType::Number | DeclaredType::Nothing)
+                && most(|text| read_number(text).is_some())
+        }
+    };
     let kind = if texts.is_empty() {
         ColumnKind::Empty
     } else if column.encoding == DbEncoding::Base64 {
         ColumnKind::Binary
     } else if are_dates_of_one_form(&texts)
-        || declared == DeclaredType::Time
-            && most(|text| !matches!(read_time_key(text), CellKey::Text(_)))
+        || declared == DeclaredType::Time && most(|text| read_time_key(text).is_some())
     {
         ColumnKind::Time
-    } else if matches!(declared, DeclaredType::Number | DeclaredType::Nothing)
-        && most(|text| read_number(text).is_some())
-    {
+    } else if holds_numbers() {
         ColumnKind::Number
     } else {
         ColumnKind::Text
     };
-    let read_key = |text| match (kind, declared) {
-        (ColumnKind::Time, _) => read_time_key(text),
-        (ColumnKind::Number, _) | (_, DeclaredType::Number) => {
-            read_number(text).map_or(CellKey::Text(text), CellKey::Number)
-        }
-        _ => CellKey::Text(text),
-    };
-    let keys: Vec<Option<CellKey>> = cells.iter().map(|cell| cell.map(read_key)).collect();
-    let known = |is_known: bool, order| if is_known { order } else { CellOrder::Unknown };
-    let order = match (kind, declared) {
-        (ColumnKind::Binary | ColumnKind::Empty, _) | (_, DeclaredType::Other) => {
-            CellOrder::Unknown
-        }
-        (_, DeclaredType::Text) => CellOrder::Text,
-        (_, DeclaredType::Number) => CellOrder::Key,
-        (_, DeclaredType::Boolean) => {
-            let printed = ["0", "1", "false", "true"];
-            known(
-                texts.iter().all(|text| printed.contains(text)),
-                CellOrder::Text,
-            )
-        }
-        (_, DeclaredType::Time) => {
-            let is_placed = |key: &CellKey| !matches!(key, CellKey::Text(_));
-            known(keys.iter().flatten().all(is_placed), CellOrder::Key)
-        }
-        // SQLite puts its numbers before every text, and which of the two a
-        // cell is does not reach here: a column is taken for numbers when
-        // every cell is printed as one, and a mix has no known order.
-        (ColumnKind::Number, DeclaredType::Nothing) => known(
-            texts.iter().all(|text| is_printed_number(text)),
-            CellOrder::Key,
-        ),
-        (_, DeclaredType::Nothing) => known(
-            !texts.iter().any(|text| read_number(text).is_some()),
-            CellOrder::Text,
-        ),
+    let read_key = |text| {
+        let key = match kind {
+            ColumnKind::Time => read_time_key(text),
+            ColumnKind::Number => read_number(text).map(CellKey::Number),
+            ColumnKind::Text | ColumnKind::Binary | ColumnKind::Empty => None,
+        };
+        key.unwrap_or(CellKey::Text(text))
     };
     ColumnCells {
-        declared,
         kind,
-        order,
-        keys,
+        keys: cells.iter().map(|cell| cell.map(read_key)).collect(),
     }
+}
+
+/// What the engine of the result orders a column by, one key per row with
+/// `None` for NULL. `None` when the order is not known: SQLite orders a value
+/// by what it is stored as, every other engine by the type of the column.
+pub fn read_order(result: &DbResult, index: usize) -> Option<Vec<Option<CellKey<'_>>>> {
+    let column = &result.columns[index];
+    if column.encoding == DbEncoding::Base64 {
+        return None;
+    }
+    let declared = read_declared_type(column.data_type.as_deref());
+    let read_key = |text| match (column.storage, declared) {
+        (Some(DbStorage::Numbers), _) | (None, DeclaredType::Number) => {
+            read_number(text).map(CellKey::Number)
+        }
+        (Some(DbStorage::Texts), _) | (None, DeclaredType::Text) => Some(CellKey::Text(text)),
+        (None, DeclaredType::Time) => read_time_key(text),
+        // The two ways a boolean is printed have the order of their texts.
+        (None, DeclaredType::Boolean) => ["0", "1", "false", "true"]
+            .contains(&text)
+            .then_some(CellKey::Text(text)),
+        // Numbers come before texts, and which cell is which is not told.
+        (Some(DbStorage::Mixed), _) | (None, DeclaredType::Other | DeclaredType::Nothing) => None,
+    };
+    let cells = result.rows.iter().map(|row| match row[index].as_str() {
+        Some(text) => read_key(text).map(Some),
+        None => Some(None),
+    });
+    cells.collect()
 }
 
 /// Where the cell lies on an axis: infinite for an infinite number, `None`
@@ -223,14 +213,6 @@ fn read_number(text: &str) -> Option<Number> {
     }))
 }
 
-/// No engine prints a number with a sign or a zero before it: `0012` is a
-/// text that holds digits.
-fn is_printed_number(text: &str) -> bool {
-    let size = text.strip_prefix('-').unwrap_or(text);
-    let has_leading_zero = size.len() > 1 && size.starts_with('0') && !size.starts_with("0.");
-    read_number(text).is_some() && !size.starts_with('+') && !has_leading_zero
-}
-
 /// What the engines leave out of an RFC 3339 time: the zone, the minutes of
 /// the zone (PostgreSQL), the seconds, the time of day.
 const LEFT_OUT: [&str; 5] = ["", "Z", ":00", ":00Z", "T00:00:00Z"];
@@ -246,17 +228,17 @@ fn read_time(text: &str) -> Option<Timestamp> {
 
 /// A cell of a date column that is no date of the calendar has a place only
 /// when every engine that prints it puts it there.
-fn read_time_key(text: &str) -> CellKey<'_> {
+fn read_time_key(text: &str) -> Option<CellKey<'_>> {
     match text {
-        "-infinity" => CellKey::BeforeTime,
-        "infinity" => CellKey::AfterTime,
-        _ if text.starts_with("0000-00-00") => CellKey::BeforeTime,
-        _ => read_time(text).map_or(CellKey::Text(text), CellKey::Time),
+        "-infinity" => Some(CellKey::BeforeTime),
+        "infinity" => Some(CellKey::AfterTime),
+        _ if text.starts_with("0000-00-00") => Some(CellKey::BeforeTime),
+        _ => read_time(text).map(CellKey::Time),
     }
 }
 
-/// Texts that are all dates and all written alike, so that their order as
-/// texts is their order in time.
+/// Texts that are all dates and all written alike are dates, whatever their
+/// column was declared as.
 fn are_dates_of_one_form(texts: &[&str]) -> bool {
     let form = |text: &str| text.replace(|c: char| c.is_ascii_digit(), "0");
     let Some(first) = texts.first() else {
@@ -280,6 +262,7 @@ mod tests {
                 name: "x".into(),
                 data_type: data_type.map(str::to_owned),
                 encoding,
+                storage: None,
             }],
             cells
                 .iter()
@@ -402,11 +385,12 @@ mod tests {
         assert_eq!(read_column(&nulls, 0).keys, [None, None]);
         let binary = column(Some("bytea"), DbEncoding::Base64, &[Some("1"), None]);
         let cells = read_column(&binary, 0);
-        assert_eq!(
-            (cells.kind, cells.order),
-            (ColumnKind::Binary, CellOrder::Unknown)
-        );
+        assert_eq!(cells.kind, ColumnKind::Binary);
         assert_eq!(cells.keys, [Some(CellKey::Text("1")), None]);
+        // A SQLite column of texts with bytes among them.
+        let mut mixed = column(Some("TEXT"), DbEncoding::Base64, &[Some("AAEC"), Some("b")]);
+        mixed.columns[0].storage = Some(DbStorage::Texts);
+        assert_eq!(read_order(&mixed, 0), None);
     }
 
     /// Only a declared date holds dates of any form; a text is one when all
@@ -428,17 +412,50 @@ mod tests {
         }
     }
 
-    /// SQLite keeps any value in any column; the numbers stay numbers.
+    /// SQLite keeps any value in any column: what is stored decides, and of
+    /// a mix the declared type and most of the cells.
     #[test]
-    fn a_stray_text_keeps_its_column_a_number_and_sorts_after_it() {
+    fn a_sqlite_column_is_drawn_as_what_it_stored() {
+        let kind = |data_type, storage, cells: &[&str]| {
+            let cells: Vec<_> = cells.iter().map(|cell| Some(*cell)).collect();
+            let mut result = column(data_type, DbEncoding::Text, &cells);
+            result.columns[0].storage = Some(storage);
+            read_column(&result, 0).kind
+        };
+        let digits = ["10", "9", "x"];
+        for data_type in [Some("STRING"), Some("DATETIME"), None] {
+            assert_eq!(
+                kind(data_type, DbStorage::Numbers, &digits[..2]),
+                ColumnKind::Number
+            );
+            assert_eq!(
+                kind(data_type, DbStorage::Texts, &digits[..2]),
+                ColumnKind::Text
+            );
+        }
+        assert_eq!(
+            kind(Some("BOOLEAN"), DbStorage::Numbers, &["0", "1"]),
+            ColumnKind::Text
+        );
+        assert_eq!(
+            kind(Some("NUMERIC"), DbStorage::Mixed, &digits),
+            ColumnKind::Number
+        );
+        assert_eq!(
+            kind(Some("TEXT"), DbStorage::Mixed, &digits),
+            ColumnKind::Text
+        );
+    }
+
+    /// The numbers stay numbers, and the text has no place on their axis.
+    #[test]
+    fn a_stray_text_keeps_its_column_a_number() {
         let cells = [Some("42"), Some("not a number"), None, Some("1.5")];
         let result = column(Some("NUMERIC"), DbEncoding::Text, &cells);
-        let ColumnCells {
-            kind, order, keys, ..
-        } = read_column(&result, 0);
-        assert_eq!((kind, order), (ColumnKind::Number, CellOrder::Key));
+        let ColumnCells { kind, keys } = read_column(&result, 0);
+        assert_eq!(kind, ColumnKind::Number);
         assert_eq!(keys[1], Some(CellKey::Text("not a number")));
-        assert!(keys[0] < keys[1] && keys[3] < keys[0], "{keys:?}");
+        assert!(keys[3] < keys[0], "{keys:?}");
         assert_eq!(keys[2], None);
     }
 
@@ -446,13 +463,10 @@ mod tests {
     fn a_date_that_is_none_sorts_where_the_engine_puts_it() {
         let cells = ["infinity", "2024-03-01", "0000-00-00", "2025-01-01"];
         let result = column(Some("DATE"), DbEncoding::Text, &cells.map(Some));
-        let mut cells = read_column(&result, 0);
-        assert_eq!(
-            (cells.kind, cells.order),
-            (ColumnKind::Time, CellOrder::Key)
-        );
-        cells.keys.sort();
-        assert_eq!(cells.keys[0], Some(CellKey::BeforeTime));
-        assert_eq!(cells.keys[3], Some(CellKey::AfterTime));
+        assert_eq!(read_column(&result, 0).kind, ColumnKind::Time);
+        let mut keys = read_order(&result, 0).unwrap();
+        keys.sort();
+        assert_eq!(keys[0], Some(CellKey::BeforeTime));
+        assert_eq!(keys[3], Some(CellKey::AfterTime));
     }
 }

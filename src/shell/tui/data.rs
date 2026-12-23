@@ -174,6 +174,7 @@ fn listing(sources: &[DataSource]) -> DbResult {
         name: name.to_owned(),
         data_type: None,
         encoding: DbEncoding::Text,
+        storage: None,
     };
     let rows = sources.iter().map(|source| {
         let format = match source.format {
@@ -201,6 +202,7 @@ fn into_table(result: DataResult) -> DbResult {
             _ => DbEncoding::Text,
         },
         data_type: Some(column.data_type),
+        storage: None,
     });
     let as_text = |value: Value| match value {
         Value::Null | Value::String(_) => value,

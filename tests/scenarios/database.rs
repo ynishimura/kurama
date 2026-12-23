@@ -306,3 +306,31 @@ fn tui_db_dumb_terminal_exits_2_without_control_sequences() {
         .expect_no_files_written();
     v.finish();
 }
+
+/// SQLite types values: the same digits have another order as texts than as
+/// numbers, and a mix of the two has none that is known.
+#[test]
+fn tui_db_a_summary_orders_a_sqlite_column_by_what_it_stores() {
+    let mut t = tui::launch_command(
+        Scenario::tui("tui_db_a_summary_orders_a_sqlite_column_by_what_it_stores")
+            .for_feature("database")
+            .with_extra_config(APP_CONFIG),
+        tui::SMALL,
+        &["db", "app"],
+    );
+    t.wait_for("Tables (3)")
+        .key(Key::Char('s'))
+        .wait_for("[SQL]")
+        .type_text("SELECT amount, trim(id + 8) AS code, id + 8 AS n FROM orders")
+        .key(Key::Enter)
+        .wait_for("[Result]")
+        .key(Key::Char('v'))
+        .key(Key::Char('v'))
+        .wait_for("query  summary")
+        .expect_row_with(&["▸ amount", "0         4  -        -"])
+        .expect_row_with(&["  code", "0         4  10       9"])
+        .expect_row_with(&["  n", "0         4  9        12"]);
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_no_files_written();
+    v.finish();
+}

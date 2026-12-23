@@ -11,6 +11,7 @@ fn table(columns: &[&str], rows: &[&[Option<&str>]]) -> DbResult {
                 name: (*name).into(),
                 data_type: None,
                 encoding: DbEncoding::Text,
+                storage: None,
             })
             .collect(),
         rows.iter()
