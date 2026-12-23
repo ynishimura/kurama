@@ -5,11 +5,12 @@
 
 use super::onepassword::OnePasswordManager;
 use crate::adapters::config::OnePasswordConfig;
+use crate::ports::secret::SecretError;
 use aws_credential_types::{
     Credentials,
-    provider::{self, ProvideCredentials, future},
+    provider::{self, ProvideCredentials, error::CredentialsError, future},
 };
-use tracing::{info, warn};
+use tracing::info;
 
 /// A credentials provider that retrieves AWS credentials from 1Password
 #[derive(Debug, Clone)]
@@ -43,7 +44,7 @@ impl OnePasswordCredentialsProvider {
         let manager = OnePasswordManager::new(self.config.clone());
 
         match manager.get_aws_credentials(&self.item_name) {
-            Some(creds) => {
+            Ok(creds) => {
                 // アクセスキーの先頭4文字のみ表示（セキュリティのため）
                 let masked_access_key = if creds.access_key_id.len() > 4 {
                     format!("{}...", &creds.access_key_id[..4])
@@ -64,15 +65,11 @@ impl OnePasswordCredentialsProvider {
                     "1password",
                 ))
             }
-            None => {
-                warn!(
-                    item_name = %self.item_name,
-                    "1Password CLI is not available or not configured"
-                );
-                Err(provider::error::CredentialsError::not_loaded(
-                    "1Password CLI is not available or not configured",
-                ))
-            }
+            // The item is configured, so the keys are not missing: a person
+            // has to sign in, or correct the item.
+            Err(error) => Err(CredentialsError::provider_error(
+                SecretError::needs_a_person(error.to_string()),
+            )),
         }
     }
 }

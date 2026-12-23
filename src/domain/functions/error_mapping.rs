@@ -25,6 +25,10 @@ pub enum StsErrorKind {
     InvalidCredentials,
     /// Generic service error
     ServiceError,
+    /// The profile has no access keys to sign a request with
+    CredentialsMissing,
+    /// 1Password holds the access keys and did not give them
+    KeysUnreadable,
 }
 
 // ============================================================================

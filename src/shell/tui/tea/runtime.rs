@@ -14,8 +14,8 @@ use super::messages::{
     TuiMessage,
 };
 use super::palette::{MAX_ITEMS, PaletteItem, PaletteTarget};
-use super::sources::{SourceList, SourceRow, Sources, Tab};
-use super::update::{Handoff, TuiModel, tea_update};
+use super::source_loader::load_sources;
+use super::update::{ErrorModel, Handoff, Screen, TuiModel, tea_update};
 use crate::adapters::aws::federation::FederationService;
 use crate::adapters::browser::open_url;
 use crate::adapters::clipboard::copy_to_clipboard;
@@ -23,16 +23,16 @@ use crate::adapters::config::Config;
 use crate::adapters::env_script::output_shell_script;
 use crate::adapters::error::CoreError;
 use crate::adapters::openapi::read_offline_spec;
-use crate::adapters::profile::{find_profile, load_profiles};
+use crate::adapters::profile::{find_profile, load_offered_profiles, load_profiles};
 use crate::adapters::request_history::{history_file, read_history};
-use crate::adapters::token_store::create_token_store;
 use crate::domain::functions::export::generate_export_script;
 use crate::domain::types::request_history::HistoryEntry;
 use crate::domain::{Credentials, Profile};
-use crate::shell::cli::commands::status::{gather_auth_statuses, gather_profile_statuses};
+use crate::shell::cli::commands::status::gather_profile_statuses;
 use crate::shell::runtime::Runtime;
 use crate::shell::tui::event::{Event, EventHandler};
 use crate::shell::tui::explorer::history::listed;
+use crate::shell::tui::failure::describe;
 use crate::shell::tui::session::TuiApplication;
 use crate::shell::tui::terminal::Terminal;
 
@@ -57,18 +57,20 @@ impl TeaRuntime {
         }
     }
 
-    /// Open on `tab` instead of AWS: the tab a handoff left from.
-    pub fn on_tab(mut self, tab: Tab) -> Self {
-        self.model.tab = tab;
-        self
+    /// What to run before the screen opens again; the screen is then the one
+    /// that was left: its tab, selected row, search and modes.
+    pub fn take_handoff(&mut self) -> Option<Handoff> {
+        let handoff = self.model.handoff.take()?;
+        self.model.should_exit = false;
+        Some(handoff)
     }
 
-    /// What to run before the screen opens again, and the tab to open it on.
-    pub fn handoff(&self) -> Option<(Handoff, Tab)> {
-        self.model
-            .handoff
-            .clone()
-            .map(|handoff| (handoff, self.model.tab))
+    /// Open the screen on `error`: what a handoff failed with.
+    pub fn show_failure(&mut self, error: &anyhow::Error) {
+        self.model.screen = Screen::Error(ErrorModel {
+            message: describe(error),
+            console_fallback: None,
+        });
     }
 
     /// Check if the application should exit
@@ -193,9 +195,9 @@ impl TeaRuntime {
 
     /// Profiles sorted by name, with the same session state as `kurama status`.
     async fn load_profiles_impl(&self) -> Result<Vec<ProfileRow>, String> {
-        let mut profiles = load_profiles()
+        let mut profiles = load_offered_profiles(&self.config.onepassword)
             .await
-            .map_err(|e| format!("Failed to load profiles: {}", e))?;
+            .map_err(|error| describe(&error.context("Failed to load profiles")))?;
         profiles.sort_by(|a, b| a.name().cmp(b.name()));
 
         let now = crate::adapters::clock::now();
@@ -235,7 +237,7 @@ impl TeaRuntime {
                 session_token,
             )
             .await
-            .map_err(|error| format!("Failed to get federation token: {error}"))
+            .map_err(|error| describe(&error.into()))
     }
 
     /// Assume role for a profile
@@ -252,9 +254,11 @@ impl TeaRuntime {
 
         // Load profiles before creating a Runtime so the selected profile can
         // provide the correct source credentials to STS.
-        let profiles = load_profiles().await.map_err(|e| AssumeRoleError::Failed {
-            message: format!("Failed to load profiles: {}", e),
-        })?;
+        let profiles = load_profiles()
+            .await
+            .map_err(|error| AssumeRoleError::Failed {
+                message: describe(&error.context("Failed to load profiles")),
+            })?;
 
         let profile = find_profile(&profiles, &effect.profile_name).ok_or_else(|| {
             AssumeRoleError::Failed {
@@ -380,10 +384,6 @@ mod tests {
     }
 }
 
-/// The Auth, API, DB and Data rows, from what `kurama status` reads: the
-/// configuration and the token store; nothing is called. A configuration
-/// that cannot list a kind leaves that tab empty: the AWS tab is still
-/// usable, and `kurama config check` is where the reason is reported.
 /// The operations of every `[api.*]` description already on disk (a file,
 /// or a URL's cached copy however old; nothing is fetched) and the
 /// explorer's history of each, at most `MAX_ITEMS`.
@@ -433,52 +433,6 @@ fn palette_items(config: &Config) -> Vec<PaletteItem> {
     items
 }
 
-async fn load_sources(
-    config: &Config,
-    sessions: &std::collections::HashMap<String, String>,
-    now: crate::domain::types::Timestamp,
-) -> Sources {
-    let clients = config.auth_sources();
-    let apis = config.api_profiles();
-    let auth = gather_auth_statuses(&clients, create_token_store().as_ref(), now).await;
-    let list = |rows: Vec<SourceRow>| SourceList { rows, selected: 0 };
-    Sources {
-        api: list(
-            apis.iter()
-                .map(|api| {
-                    let status = api.auth.as_ref().and_then(|name| auth.get(name));
-                    SourceRow::from_api(api, status, now)
-                })
-                .collect(),
-        ),
-        auth: list(
-            auth.values()
-                .map(|status| SourceRow::from_auth(status, now))
-                .collect(),
-        ),
-        db: list(
-            crate::shell::cli::commands::db_contract::status_rows(config, None)
-                .iter()
-                .map(SourceRow::from_db)
-                .collect(),
-        ),
-        data: list(
-            crate::shell::cli::commands::data_contract::status_rows(config, None)
-                .iter()
-                .map(SourceRow::from_data)
-                .collect(),
-        ),
-        s3: list(
-            crate::shell::cli::commands::s3_status::status_rows(config, None)
-                .iter()
-                .map(|row| {
-                    SourceRow::from_s3(row, sessions.get(&row.aws_profile).map(String::as_str))
-                })
-                .collect(),
-        ),
-    }
-}
-
 async fn assume_role_with_profile(
     runtime: &Runtime,
     profile: crate::domain::Profile,
@@ -505,7 +459,7 @@ async fn assume_role_with_profile(
         Err(error) => {
             tracing::warn!("Failed to assume role: {error}");
             Err(AssumeRoleError::Failed {
-                message: error.to_string(),
+                message: describe(&error.into()),
             })
         }
     }

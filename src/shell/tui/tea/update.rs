@@ -243,6 +243,14 @@ pub fn tea_update(model: TuiModel, msg: TuiMessage) -> UpdateResult {
             let mut model = model;
             sources.keep_selection_from(&model.sources);
             model.sources = sources;
+            // Without a profile the AWS tab has nothing to press Enter on.
+            if model.tab == Tab::Aws
+                && model.screen == Screen::ProfileList
+                && model.profiles.all_profiles.is_empty()
+                && let Some(tab) = model.sources.first_with_rows()
+            {
+                model.tab = tab;
+            }
             UpdateResult::no_effect(model)
         }
         TuiMessage::PaletteItemsLoaded(items) => {
@@ -574,7 +582,7 @@ fn update_profiles_loaded(mut model: TuiModel, result: ProfilesLoadedResult) -> 
         }
         Err(err) => {
             model.screen = Screen::Error(ErrorModel {
-                message: format!("Failed to load profiles: {}", err),
+                message: err,
                 console_fallback: None,
             });
             UpdateResult::no_effect(model)
@@ -659,7 +667,7 @@ fn update_console_url_generated(
         Ok(url) => UpdateResult::with_effect(model, TuiEffect::OpenBrowser { url }),
         Err(err) => {
             model.screen = Screen::Error(ErrorModel {
-                message: format!("Failed to generate console URL: {}", err),
+                message: err,
                 console_fallback: None,
             });
             UpdateResult::no_effect(model)

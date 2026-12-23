@@ -30,9 +30,9 @@ use crate::domain::types::Profile;
 use crate::domain::types::limits::S3_READ;
 use crate::domain::types::s3_browse::{S3Entry, S3Location, S3Position, S3StopReason};
 use crate::ports::AwsProfileCredentials;
-use crate::shell::cli::ErrorCode;
 use crate::shell::cli::commands::s3_read::{self, ContentSearch, PreviewRequest};
 use crate::shell::tui::event::{Event, EventHandler};
+use crate::shell::tui::failure::describe;
 use crate::shell::tui::session::TuiApplication;
 use crate::shell::tui::terminal::Terminal;
 
@@ -417,16 +417,6 @@ async fn until_stopped<T>(
         _ = stops.recv() => Err(Stopped),
         value = request => Ok(value),
     }
-}
-
-/// An error as the screen shows it: the code, the message, the hint.
-fn describe(error: &anyhow::Error) -> String {
-    let code = ErrorCode::classify(error);
-    let mut text = format!("{code}: {error:#}");
-    if let Some(hint) = code.hint(error) {
-        text.push_str(&format!("\nhint: {hint}"));
-    }
-    text
 }
 
 #[cfg(test)]

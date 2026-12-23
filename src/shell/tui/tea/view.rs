@@ -19,6 +19,7 @@ use crate::shell::tui::components::{
     Badge, DetailPane, Header, KeyHints, KeyValues, Modal, PROFILE_COLUMNS, ProfileTable, TableRow,
     Tabs, fit,
 };
+use crate::shell::tui::failure;
 use crate::shell::tui::layout::{HomeLayout, home_tabs_layout};
 use crate::shell::tui::theme::{self, Tone};
 
@@ -74,6 +75,13 @@ const fn source_hints(enter: &'static str) -> [(&'static str, &'static str); 5] 
         ("?", "help"),
     ]
 }
+/// A tab without a row has nothing for Enter to act on.
+const EMPTY_TAB_HINTS: [(&str, &str); 4] = [
+    ("Tab", "next tab"),
+    ("^K", "go to"),
+    ("?", "help"),
+    ("q", "quit"),
+];
 const PALETTE_HINTS: [(&str, &str); 4] = [
     ("type", "search"),
     ("Enter", "go"),
@@ -141,15 +149,34 @@ fn render_profiles(frame: &mut Frame, model: &TuiModel, layout: &HomeLayout) {
 /// A source tab: its rows with the facts `kurama status` reports, and the
 /// selected row's details with what Enter does.
 fn render_sources(frame: &mut Frame, model: &TuiModel, list: &SourceList, layout: &HomeLayout) {
-    let (title, section) = match model.tab {
-        Tab::Auth => ("Auth sources", "[auth.<name>]"),
-        Tab::Api => ("APIs", "[api.<name>]"),
-        Tab::Db => ("Databases", "[db.<name>]"),
-        Tab::S3 => ("S3 connections", "[s3.<name>]"),
-        Tab::Aws | Tab::Data => ("Data workspaces", "[data.<name>]"),
+    // An empty tab says what to do about it, never only what is missing; a
+    // command has its own line, so that it is never split.
+    let (title, empty_message) = match model.tab {
+        Tab::Auth => (
+            "Auth sources",
+            "No credential sources yet. The providers kurama can set up:\n\n  kurama preset",
+        ),
+        Tab::Api => (
+            "APIs",
+            "No APIs yet. The providers kurama can set up:\n\n  kurama preset",
+        ),
+        Tab::Db => (
+            "Databases",
+            "No databases yet. SQLite files are listed when kurama starts in their \
+             directory, or open one:\n\n  kurama db ./app.sqlite",
+        ),
+        Tab::S3 => (
+            "S3 connections",
+            "No S3 connections yet. Add an [s3.<name>] section with an aws_profile. \
+             An example is in:\n\n  kurama agent",
+        ),
+        Tab::Aws | Tab::Data => (
+            "Data",
+            "No data files here. CSV, JSONL and Parquet files are listed when kurama \
+             starts in their directory, or open one:\n\n  kurama data ./orders.csv",
+        ),
     };
     let title = format!("{title} ({})", list.rows.len());
-    let empty_message = format!("No {section} section in config.toml.");
     ProfileTable {
         title: &title,
         columns: SOURCE_COLUMNS,
@@ -165,7 +192,7 @@ fn render_sources(frame: &mut Frame, model: &TuiModel, list: &SourceList, layout
             .collect(),
         selected: list.selected,
         loading: model.profiles.loading,
-        empty_message: &empty_message,
+        empty_message,
     }
     .render(frame, layout.list);
     let Some(area) = layout.detail else {
@@ -204,6 +231,7 @@ pub fn hints(model: &TuiModel) -> &'static [(&'static str, &'static str)] {
         Screen::ProfileList if model.tab == Tab::Aws && !model.search_query.is_empty() => {
             &FILTERED_HINTS
         }
+        Screen::ProfileList if tab_is_empty(model) => &EMPTY_TAB_HINTS,
         Screen::ProfileList => match model.tab {
             Tab::Aws => &HOME_HINTS,
             Tab::Auth => &AUTH_HINTS,
@@ -217,6 +245,17 @@ pub fn hints(model: &TuiModel) -> &'static [(&'static str, &'static str)] {
         Screen::Success(_) => &SUCCESS_HINTS,
         Screen::Error(_) => &ERROR_HINTS,
         Screen::Help => &HELP_HINTS,
+    }
+}
+
+fn tab_is_empty(model: &TuiModel) -> bool {
+    // Nothing is known to be missing yet, and the footer must not blink.
+    if model.profiles.loading {
+        return false;
+    }
+    match model.sources.list(model.tab) {
+        Some(list) => list.rows.is_empty(),
+        None => model.profiles.all_profiles.is_empty(),
     }
 }
 
@@ -265,7 +304,9 @@ fn profiles_title(model: &TuiModel, width: usize) -> String {
 
 fn empty_message(model: &TuiModel) -> String {
     if model.search_query.is_empty() {
-        "No profiles in ~/.aws/config. Add a [profile <name>] section with a role_arn.".to_string()
+        "No AWS profiles yet. The other tabs work without one. To add one, in ~/.aws/config:\n\n  \
+         [profile dev]\n  role_arn = arn:aws:iam::<account>:role/<role>\n  source_profile = default"
+            .to_string()
     } else {
         format!(
             "No profile matches \"{}\". Esc clears the search.",
@@ -312,7 +353,7 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
             ],
         },
         Screen::Error(error) => {
-            let mut body = vec![Line::from(error.message.clone())];
+            let mut body = failure::body(&error.message);
             if let Some(fallback) = error.console_fallback {
                 body.extend([
                     Line::default(),
