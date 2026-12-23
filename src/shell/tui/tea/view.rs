@@ -189,7 +189,7 @@ fn render_sources(frame: &mut Frame, model: &TuiModel, list: &SourceList, layout
         Tab::Aws | Tab::Data => (
             "Data",
             "No data files here. CSV, JSONL and Parquet files are listed when kurama \
-             starts in their directory, or open one:\n\n  kurama data ./orders.csv",
+             starts in their directory, or open one:\n\n  kurama data ./orders.csv --explore",
         ),
     };
     let more = if list.more { "+" } else { "" };

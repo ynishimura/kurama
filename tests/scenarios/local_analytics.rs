@@ -152,8 +152,18 @@ fn tui_data_opens_a_found_file_on_its_rows() {
         .expect_row_with(&["id", "total"])
         .expect_row_with(&["1", "20"])
         .expect_text("1 row")
-        .snapshot("rows")
-        .key(Key::Char('c'))
+        .snapshot("rows");
+    let screen = t.screen_text();
+    let after_engine = screen
+        .lines()
+        .next()
+        .and_then(|line| line.split_once("duckdb"));
+    t.check(
+        "the header names the file once",
+        after_engine.is_some_and(|(_, rest)| rest.split_whitespace().skip(1).eq(["READ", "ONLY"])),
+        screen,
+    );
+    t.key(Key::Char('c'))
         .wait_for("copied to the clipboard")
         .key(Key::Char('s'))
         .wait_for("[SQL]")

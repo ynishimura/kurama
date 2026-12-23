@@ -133,11 +133,15 @@ pub fn app_title(reads: Reads) -> &'static str {
 fn header(model: &DbModel) -> Header<'_> {
     let summary = &model.summary;
     let subtitle = model.notice.clone().unwrap_or_else(|| {
-        let mut text = format!("{}  {}  {}", summary.name, summary.engine, summary.database);
-        if let Some(access) = &summary.access {
-            text.push_str(&format!("  {access}"));
-        }
-        text
+        // A file opened by its path is its own name.
+        let database = Some(&summary.database).filter(|database| **database != summary.name);
+        [Some(&summary.name), Some(&summary.engine), database]
+            .into_iter()
+            .chain([summary.access.as_ref()])
+            .flatten()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join("  ")
     });
     Header::new(app_title(summary.reads), subtitle).badges([Badge {
         label: READ_ONLY_BADGE,

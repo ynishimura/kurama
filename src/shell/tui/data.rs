@@ -50,6 +50,7 @@ pub async fn handle_data_explorer(command: DataCommand, config: Config) -> Resul
             format!("{} {}", engine.name, engine.version)
         }),
         database: match sources.as_slice() {
+            [_] if files.workspace.is_none() => files.name().to_owned(),
             [source] => source.path.clone(),
             sources => format!("{} sources", sources.len()),
         },
