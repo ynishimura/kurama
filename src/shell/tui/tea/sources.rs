@@ -7,8 +7,8 @@ use strum::VariantArray;
 use crate::domain::types::Timestamp;
 use crossterm::event::{KeyCode, KeyEvent};
 
-use super::effects::TuiEffect;
-use super::requests::refuse_while_opening;
+use super::palette_items::{PaletteTarget, Place};
+use super::requests::leave_to;
 use super::update::{Handoff, Screen, TuiModel, UpdateResult};
 use crate::adapters::config::{ApiProfile, SpecSource};
 use crate::adapters::working_directory::FoundFile;
@@ -42,6 +42,16 @@ impl Tab {
             Tab::Db => "DB",
             Tab::Data => "Data",
             Tab::S3 => "S3",
+        }
+    }
+
+    /// What Enter does to a row, in one word.
+    pub const fn enter_verb(self) -> &'static str {
+        match self {
+            Tab::Aws => "assume",
+            Tab::Auth => "login",
+            Tab::Api => "explore",
+            Tab::Db | Tab::Data | Tab::S3 => "open",
         }
     }
 
@@ -167,7 +177,36 @@ fn describe_expiry(token: &TokenState) -> String {
     }
 }
 
+/// The details that tell a row from others of its kind.
+const TELLING: [&str; 11] = [
+    "Kind",
+    "Base URL",
+    "About",
+    "Token",
+    "Engine",
+    "Host",
+    "Format",
+    "Size",
+    "Start",
+    "AWS profile",
+    "Session",
+];
+
 impl SourceRow {
+    /// One line for the palette, which finds the row by it too: why it cannot
+    /// be opened, or what it is.
+    pub fn summary(&self) -> String {
+        if let Enter::Explain(why) = &self.enter {
+            return why.clone();
+        }
+        let telling = self
+            .details
+            .iter()
+            .filter(|(label, value)| TELLING.contains(label) && value != "-");
+        let values: Vec<&str> = telling.map(|(_, value)| value.as_str()).collect();
+        values.join("  ")
+    }
+
     pub fn from_auth(status: &AuthStatus, now: Timestamp) -> Self {
         let read_each_time =
             |what: &str| format!("{} uses {what}; there is nothing to log in to", status.name);
@@ -306,7 +345,7 @@ impl SourceRow {
                 "db",
                 "sqlite",
                 "Enter opens the database explorer".to_string(),
-                Enter::Run(vec!["db".into(), path]),
+                Enter::Run(vec!["db".into(), path.clone()]),
             ),
             FoundKind::Data(format) => (
                 "data",
@@ -316,11 +355,12 @@ impl SourceRow {
                     DataFormat::Parquet => "parquet",
                 },
                 "Enter opens the data explorer".to_string(),
-                Enter::Run(vec!["data".into(), path, "--explore".into()]),
+                Enter::Run(vec!["data".into(), path.clone(), "--explore".into()]),
             ),
         };
         Self {
-            name: file.name.clone(),
+            // Told from a section, which can have the file's name.
+            name: path.clone(),
             kind,
             state: "found here".into(),
             active: false,
@@ -365,7 +405,6 @@ impl SourceRow {
 /// Keys on a source tab: move, Enter, help. Everything else does nothing.
 pub fn update_source_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
     let tab = model.tab;
-    let refused = refuse_while_opening(&model);
     let Some(list) = model.sources.list_mut(tab) else {
         return UpdateResult::no_effect(model);
     };
@@ -379,14 +418,10 @@ pub fn update_source_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
                 return UpdateResult::no_effect(model);
             };
             match row.enter.clone() {
-                Enter::Run(_) if refused.is_some() => {
-                    model.notice = refused;
-                    UpdateResult::no_effect(model)
-                }
                 Enter::Run(args) => {
-                    model.handoff = Some(Handoff::Run(args));
-                    model.should_exit = true;
-                    UpdateResult::with_effect(model, TuiEffect::Exit)
+                    let name = row.name.clone();
+                    let open = PaletteTarget::press(Place::Row { tab, name }, KeyCode::Enter);
+                    leave_to(model, open, Handoff::Run(args))
                 }
                 Enter::Explain(why) => {
                     model.notice = Some(why);

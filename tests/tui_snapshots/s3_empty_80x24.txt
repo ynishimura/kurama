@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃ 0 scanned · complete                                                         ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter open  ← up  / filter  s key search  g content search  d as data
+ ↑↓ move  Enter open  ← up  / filter  b go to  s key search  g content search

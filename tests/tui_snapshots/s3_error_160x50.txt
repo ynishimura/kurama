@@ -1,6 +1,6 @@
  鞍馬 kurama s3  assets  dev  ap-northeast-1  s3://example-assets/reports/                                                                           READ ONLY
 ┏ List (0) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ S3 answered with an error. ← goes up a level, q quits.                                       ┃┃                                                              ┃
+┃ S3 answered with an error. ← goes up a level, b to a named one.                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃

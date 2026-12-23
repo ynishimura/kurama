@@ -37,4 +37,4 @@
 ┃                                                               ┃┃                                                     ┃
 ┃ 200 scanned · stopped by Esc; partial result                  ┃┃                                                     ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter open  ← up  / filter  s key search  g content search  d as data  q quit  ? help
+ ↑↓ move  Enter open  ← up  / filter  b go to  s key search  g content search  d as data  q quit  ? help
