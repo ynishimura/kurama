@@ -36,8 +36,8 @@
 | `kurama s3 <S3> [TARGET] --search-content TEXT --json` | matching lines, `skipped`, `complete` | Find text inside the objects under a prefix |
 | `kurama token <source> [--json]` | the access token | A tool needs the bearer token itself |
 | `kurama token <source> --fingerprint [--json]` | `sha256:<hex>` of the token, or `{fingerprint}` | Check that two sources, or a source before and after a change, hold the same value without printing it |
-| `kurama login <profile> [--force]` | nothing | Cache an MFA session or store a token before unattended work; `--force` replaces one that is still valid. Where nothing is kept (Linux without the desktop keyring) it still exits 0 and stderr says that the login lasts for this command only, and why |
-| `kurama logout <profile>` or `--all` | nothing | Drop cached MFA sessions and stored tokens |
+| `kurama login <profile> [--force]` | nothing | Cache an MFA session or store a token before unattended work; `--force` replaces one that is still valid. Where nothing is kept (Linux without the desktop keyring) it still exits 0 and stderr says that the login lasts for this command only, and why; a keyring that was asked for and fails is exit 3 |
+| `kurama logout <profile>` or `--all` | nothing | Drop cached MFA sessions and stored tokens; stderr says `Nothing was cleared` where none are kept |
 | `kurama agent [--skill]` | this page, or the Agent Skill that points at it | Before configuring kurama, or when a command's behavior is unclear |
 | `kurama agent --json` | one JSON catalog of every subcommand | Build a command line from the binary's own definition instead of from this page |
 | `kurama audit [--since 1h] --json` | `{entries: [{time, command, target, agent, method, route, status, program, sql_sha256, exit_code, error_code, duration_ms}]}` | See the `api`, `exec`, `db` and `data` calls the audit log recorded: a `KURAMA_AGENT` run's by default, every run's with `[audit] enabled = true` |

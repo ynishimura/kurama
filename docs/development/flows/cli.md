@@ -68,13 +68,18 @@ Secret Service attributes (service and account names) are metadata. Only the
 password field carries the credential. The 1Password service account token
 continues to come from the environment on Linux.
 
-`src/adapters/desktop_keyring.rs` decides whether a run reaches the keyring
-and otherwise why nothing is kept (`NotKept`: no desktop session, no opt-in,
-no `secret-tool`, a keyring that refused). Both stores answer a load or a
-store with that reason, `login`, `status` and the hints read it from there,
-and `src/shell/not_kept.rs` words it. The decision runs on every system: a
-scenario with `[fakes] secret_tool_exit = N` takes it from its own
-environment, with `N` as the exit code of `secret-tool`.
+`choose_store()` in `src/adapters/credential_store/` decides once per process
+which store keeps sessions and tokens, or why none does (`NotKept`). The reason
+owns its words: what a person reads, the next step, the commands an agent hands
+over, and whether it is a failure (exit 3 for `login`) or how the run is meant
+to be. `login`, `logout`, `status`, the home screen, `api --dry-run` and the
+hints only ask. A new store is a variant of `Store`, an adapter file, and its
+own reasons.
+
+`decide_store` takes its arguments, so it runs on every system. A scenario with
+`[fakes] secret_tool = "works"` gets the answer of a Linux machine for its own
+environment; `"missing"`, or a line `secret-tool` prints when it fails, is a
+tool that is not there or does not work.
 
 To test the adapter on a Linux desktop with a **disposable**, unlocked
 collection, from an interactive terminal with libsecret-tools installed, run:

@@ -51,11 +51,14 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
 - `not_kept` (Linux) means that every run gets its own session or token and
   none finds the one of another run. `not_kept_because`, a field only such a
   row has, says why: `not_opted_in` (`KURAMA_SECRET_SERVICE` is not `1`),
-  `no_desktop_session` (over SSH, without a terminal on stdin, under
-  `KURAMA_AGENT`, or without a desktop), `secret_tool_missing` or
-  `keyring_refused` (locked, or no answer). **Your own runs always read
-  `no_desktop_session`**, whatever the person's terminal reads, so do not ask
-  for a `kurama login` there: it changes nothing for you. What needs nobody
+  `keyring_out_of_reach` (under `KURAMA_AGENT`, over SSH, without a terminal
+  on stdin, or without a desktop), `tool_missing`, `no_keyring_service` or
+  `keyring_refused` (locked, or no answer). `status --ready` says in `reason`
+  what was found and what to do. **Your own runs always read
+  `keyring_out_of_reach`**, whatever the person's terminal reads, so do not
+  ask for a `kurama login` there: it changes nothing for you. Hand over
+  `next_actions`: `kurama env <name>` gives the person's shell the
+  credentials, for you when you run in that shell. What needs nobody
   (`client_credentials`, 1Password with a service account) works as usual.
 - `needs_human: true` means `exec`, `env`, `token` and `api` will stop with
   exit code 3. For an AWS profile: MFA is required, no cached session is
