@@ -257,6 +257,23 @@ fn data_leading_lines_need_the_same_columns_where_the_files_differ() {
     assert_eq!(skipped, [Some(1)]);
 }
 
+/// The question is asked with the format the file is read with: as one column,
+/// the title fits.
+#[test]
+fn data_leading_lines_are_those_of_the_format_given() {
+    let text = "SYNTHETIC title\nid;amount\n3;30\n4;40\n";
+    for (delimiter, answer) in [
+        (None, Some((2, Some(1)))),
+        (Some(";"), None),
+        (Some(","), Some((3, None))),
+    ] {
+        let lake = Lake::of(&[text]).format(None, delimiter);
+        let read = lake.query("SELECT * FROM data").ok();
+        let read = read.map(|(result, skipped)| (result.row_count, skipped[0]));
+        assert_eq!(read, answer, "{delimiter:?}");
+    }
+}
+
 /// DuckDB says nothing about an empty file where a header is given.
 #[test]
 fn data_leading_lines_are_none_in_an_empty_file() {
