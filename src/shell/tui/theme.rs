@@ -72,8 +72,10 @@ fn luminance(color: Rgb) -> f64 {
 // A cool Japanese palette on the terminal's own background: lapis (ruri)
 // for the title seal and the selection, dayflower blue (tsuyukusa) frames,
 // pale green-blue (asagi) keys and titles, moon white (geppaku) on blue, and
-// the traditional colors below for states. Colors are 24-bit; NO_COLOR
-// removes every one of them (`Palette::Monochrome`).
+// the traditional colors below for states. Four of them are a shade lighter
+// than the traditional color, so that they read on the blue grays of One Dark
+// and Nord too. Colors are 24-bit; NO_COLOR removes every one of them
+// (`Palette::Monochrome`).
 
 /// The color that says on a light ground what a token says on a dark one:
 /// the same family, darker. The lapis ground and the moon white on it carry
@@ -98,24 +100,27 @@ fn light_counterpart(token: Color) -> Color {
     }
 }
 
-/// Dayflower blue (tsuyukusa-iro): panel frames, the cursor, information.
-pub const ACCENT: Color = Color::Rgb(0x38, 0xA1, 0xDB);
+/// Dayflower blue (tsuyukusa-iro), lightened: panel frames, the cursor,
+/// information.
+pub const ACCENT: Color = Color::Rgb(0x3E, 0xA6, 0xDF);
 /// Lapis (ruri-iro): the ground of the title seal and the selection.
 pub const SEAL: Color = Color::Rgb(0x1E, 0x50, 0xA2);
-/// Pale green-blue (asagi-iro): key labels, panel titles, badges that are on.
-pub const HIGHLIGHT: Color = Color::Rgb(0x00, 0xA3, 0xAF);
+/// Pale green-blue (asagi-iro), lightened: key labels, panel titles, badges
+/// that are on.
+pub const HIGHLIGHT: Color = Color::Rgb(0x00, 0xAE, 0xBA);
 /// Moon white (geppaku): text on a lapis ground.
 pub const ON_ACCENT: Color = Color::Rgb(0xEA, 0xF4, 0xFC);
 /// Ink (sumi-iro): text on a pale green-blue ground.
 pub const INK: Color = Color::Rgb(0x1C, 0x1C, 0x1C);
-/// Secondary text (nibi-iro): hints, separators, values that are absent.
-pub const MUTED: Color = Color::Rgb(0x8C, 0x8C, 0x8C);
+/// Secondary text (nibi-iro), lightened: hints, separators, values that are
+/// absent.
+pub const MUTED: Color = Color::Rgb(0x9E, 0x9E, 0x9E);
 /// Young bamboo (wakatake-iro).
 pub const SUCCESS: Color = Color::Rgb(0x68, 0xBE, 0x8D);
 /// Kerria yellow (yamabuki-iro).
 pub const WARNING: Color = Color::Rgb(0xF8, 0xB5, 0x00);
-/// Crimson (karakurenai): the only red on the screen.
-pub const DANGER: Color = Color::Rgb(0xE9, 0x54, 0x64);
+/// Crimson (karakurenai), lightened: the only red on the screen.
+pub const DANGER: Color = Color::Rgb(0xF1, 0x7B, 0x87);
 
 /// Border set used by every panel and modal: heavy lines, like a torii's
 /// beams.
@@ -318,12 +323,15 @@ mod tests {
         }
     }
 
-    /// The ground each palette is checked on, a hard case of its kind: the
-    /// dark gray of common dark themes, on which the tokens read worse than
-    /// on black, and a light gray, on which their counterparts read worse
-    /// than on white.
-    const DARK_GROUND: Rgb = [0x1E, 0x1E, 0x1E];
-    const LIGHT_GROUND: Rgb = [0xEE, 0xEE, 0xEE];
+    /// The grounds each palette is checked on. The tokens read worst on the
+    /// lightest dark one, Nord's, before it One Dark's and a plain dark gray;
+    /// their counterparts read worse on a light gray than on white.
+    const GROUNDS: [(Palette, Rgb); 4] = [
+        (Palette::Dark, [0x1E, 0x1E, 0x1E]),
+        (Palette::Dark, [0x28, 0x2C, 0x34]),
+        (Palette::Dark, [0x2E, 0x34, 0x40]),
+        (Palette::Light, [0xEE, 0xEE, 0xEE]),
+    ];
 
     /// The text and ground pairs `palette` leaves on the frames. Text on
     /// the terminal's own ground in its own color is the terminal's choice.
@@ -349,7 +357,7 @@ mod tests {
             other => panic!("{other:?} depends on the terminal"),
         };
         let frames = every_frame(&SIZES);
-        for (palette, ground) in [(Palette::Dark, DARK_GROUND), (Palette::Light, LIGHT_GROUND)] {
+        for (palette, ground) in GROUNDS {
             assert_eq!(Palette::for_ground(ground), palette);
             let pairs = painted_pairs(palette, &frames);
             for (text, on) in &pairs {

@@ -12,7 +12,7 @@ use crate::support::tui::{self, Key, Mouse};
 use crate::support::{FAKE_EDITOR, Scenario, s3_browse};
 
 /// Panel titles and keys (asagi) on a dark ground, and their counterpart.
-const HIGHLIGHT: vt100::Color = Rgb(0x00, 0xA3, 0xAF);
+const HIGHLIGHT: vt100::Color = Rgb(0x00, 0xAE, 0xBA);
 const LIGHT_HIGHLIGHT: vt100::Color = Rgb(0x00, 0x68, 0x7C);
 
 #[test]

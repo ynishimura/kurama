@@ -158,8 +158,9 @@ modal border and the badges, the theme unit tests pin the palette, and
 
 `theme.rs` computes the WCAG contrast ratio of every text and ground pair
 found in the fixtures of every screen, in the dark and the light palette, and
-requires 4.5:1. A terminal's own ground is taken as `#1E1E1E` for the dark
-palette and `#EEEEEE` for the light one, each a hard case of its kind. A new
+requires 4.5:1. A terminal's own ground is taken as `#1E1E1E`, One Dark's
+`#282C34` and Nord's `#2E3440` for the dark palette, and as `#EEEEEE` for the
+light one; a lighter dark theme is not held to it. A new
 color needs a light counterpart and a fixture that shows it. The PTY harness
 answers the color query as a dark terminal; `Scenario::in_terminal(..)` picks
 a light one, one that does not answer, or one that answers late, in pieces or after

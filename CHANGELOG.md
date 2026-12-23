@@ -21,7 +21,8 @@ skips it.
   and starts on the first tab that has a row. An empty tab says how to fill it.
 - The screens fit a light terminal background: they ask the terminal for its
   color and use darker shades of the same palette. A terminal that does not
-  answer gets the colors as before.
+  answer gets the colors for a dark one, four of them a shade lighter than
+  before, so that they read on One Dark and Nord too.
 - The mouse works in every screen: the wheel moves the selection, and a click
   selects a row, a cell or a tab and starts nothing. `[tui] mouse = false` leaves
   the mouse to the terminal; the help says how to select text while it is on.
