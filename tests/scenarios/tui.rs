@@ -1399,6 +1399,7 @@ fn tui_esc_ends_the_wait_for_1password_at_once() {
                  [profile ops]\nrole_arn = arn:aws:iam::123456789012:role/Ops\n\
                  source_profile = src\nmfa_serial = arn:aws:iam::123456789012:mfa/agent\n",
             )
+            .with_home_file(".aws/credentials", "[src]\n")
             .onepassword(OnePassword::Hangs)
             .with_env_script(),
         tui::STANDARD,

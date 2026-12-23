@@ -328,7 +328,7 @@ and `kurama config add --file new.toml --json` appends it.
   and its hint says to fix the input; the file was not changed. A mistake in
   the file itself names `config.toml` and its line.
 - The file plus the input is checked whole -- keys, types, references
-  between sections and to `~/.aws/config` -- before anything is written;
+  between sections and to the AWS profiles -- before anything is written;
   any failure leaves the file untouched. Without an AWS config the
   `aws_profile` references are not checked, which `warnings` says.
 - `--dry-run` prints the lines it would append (`+` on each) and writes

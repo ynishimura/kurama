@@ -33,7 +33,7 @@ pub fn command() -> Command {
         .about("Check config.toml and list every problem; no secret store, keychain, STS, OAuth or network")
         .long_about(
             "Check config.toml and list every problem on stdout: syntax, unknown keys,\n\
-             references between [auth.*], [api.*] and ~/.aws/config, exclusive keys, values,\n\
+             references between [auth.*], [api.*] and ~/.aws, exclusive keys, values,\n\
              and each [api.*] openapi (a file is read and normalized; a URL is not fetched,\n\
              only its cached copy is read). Each [auth.*], [api.*], [data.*], [db.*] and\n\
              [s3.*] section is read on its own, so one run reports one problem per section;\n\
