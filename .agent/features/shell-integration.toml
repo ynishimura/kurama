@@ -16,6 +16,7 @@ scenarios = [
   "completion_preset_completes_ids_without_reading_config",
   "completion_missing_explicit_config_is_silent",
   "completion_missing_aws_file_keeps_auth_sources",
+  "completion_offers_a_default_profile_the_credentials_file_has",
   "completion_zsh_jq_keeps_an_unfinished_expression_open",
   "completion_jq_uses_response_schemas_without_io",
   "completion_jq_matches_a_bare_path_target",

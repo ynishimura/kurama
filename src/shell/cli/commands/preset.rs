@@ -16,7 +16,7 @@ use super::preset_setup::SetupMode;
 use crate::adapters::config::Config;
 use crate::adapters::config::input::InputError;
 use crate::adapters::config::writer::{Appended, ConfigFile, Validated};
-use crate::adapters::profile::load_profiles;
+use crate::adapters::profile::{find_profile, load_profiles};
 use crate::domain::functions::preset_render::{
     AuthAction, Existing, PresetError, PresetPlan, PresetRequest, input_keys, plan_preset,
 };
@@ -299,13 +299,11 @@ pub fn plan_against_file(id: &str, request: &PresetRequest) -> Result<(ConfigFil
 /// that does not ask to fix an input the person did not write.
 pub async fn check_plan(file: &ConfigFile, plan: &PresetPlan) -> Result<(Appended, Validated)> {
     let fragment = plan.fragment.clone()?;
-    if plan.auth_action == AuthAction::Add
-        && load_profiles()
-            .await?
-            .iter()
-            .any(|profile| profile.name() == plan.auth)
-    {
-        return Err(PresetError::AuthNamedLikeAwsProfile(plan.auth.clone()).into());
+    if plan.auth_action == AuthAction::Add {
+        let config = Config::parse(file.content())?;
+        if find_profile(&load_profiles(&config.onepassword)?, &plan.auth).is_some() {
+            return Err(PresetError::AuthNamedLikeAwsProfile(plan.auth.clone()).into());
+        }
     }
     let refused = |error: anyhow::Error| match error.downcast::<InputError>() {
         Ok(source) => PresetInputRejected {

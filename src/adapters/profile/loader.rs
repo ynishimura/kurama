@@ -55,11 +55,11 @@ impl AwsConfigLoader {
     /// 1. Reads the config file (I/O)
     /// 2. Parses content into profiles (pure function)
     /// 3. Applies default region (pure function)
-    pub async fn load_profiles(&self) -> Result<HashMap<String, Profile>> {
+    pub fn load_profiles(&self) -> Result<HashMap<String, Profile>> {
         debug!("Loading AWS profiles from ~/.aws/config");
 
         // I/O: Read file content
-        let content = match self.read_config_file().await? {
+        let content = match self.read_config_file()? {
             Some(content) => content,
             None => {
                 debug!("No config file found, returning empty profiles");
@@ -105,7 +105,7 @@ impl AwsConfigLoader {
     /// Read the config file content
     ///
     /// Returns `Ok(None)` if file doesn't exist.
-    async fn read_config_file(&self) -> Result<Option<String>> {
+    fn read_config_file(&self) -> Result<Option<String>> {
         let config_path = self.resolve_config_path();
 
         if !config_path.exists() {
@@ -114,7 +114,7 @@ impl AwsConfigLoader {
         }
 
         debug!("Reading AWS config file: {:?}", config_path);
-        let content = tokio::fs::read_to_string(&config_path).await?;
+        let content = std::fs::read_to_string(&config_path)?;
         debug!("Read {} bytes from config file", content.len());
 
         Ok(Some(content))

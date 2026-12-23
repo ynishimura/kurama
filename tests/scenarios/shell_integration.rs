@@ -267,14 +267,33 @@ fn completion_missing_aws_file_keeps_auth_sources() {
         "2",
     )
     .with_config(COMPLETION_CONFIG)
+    .without_aws_files());
+    let stdout = v.observed.last().stdout.clone();
+    v.check(
+        "missing AWS input still completes configured auth sources",
+        completion_values(&stdout) == ["agent", "worker"],
+        stdout,
+    );
+    v.finish();
+}
+/// The profile `kurama status` and the home screen list on such a machine:
+/// keys in `~/.aws/credentials`, and no `~/.aws/config`.
+#[test]
+fn completion_offers_a_default_profile_the_credentials_file_has() {
+    let mut v = run(Scenario::completion(
+        "completion_offers_a_default_profile_the_credentials_file_has",
+        &["--", "kurama", "env", ""],
+        "2",
+    )
+    .with_config(COMPLETION_CONFIG)
     .with_env(
         "AWS_CONFIG_FILE",
         "/nonexistent/kurama-completion-aws-config",
     ));
     let stdout = v.observed.last().stdout.clone();
     v.check(
-        "missing AWS input still completes configured auth sources",
-        completion_values(&stdout) == ["agent", "worker"],
+        "`default` is offered next to the configured auth sources",
+        completion_values(&stdout) == ["agent", "default", "worker"],
         stdout,
     );
     v.finish();

@@ -21,7 +21,7 @@
 //!                      ▼
 //! ┌─────────────────────────────────────────────────┐
 //! │         manager.rs (Pure Functions)             │
-//! │  find_profile, create_default_profile           │
+//! │  find_profile                                   │
 //! └─────────────────────────────────────────────────┘
 //! ```
 //!
@@ -31,7 +31,7 @@
 //! use kurama::adapters::profile::{load_profiles, find_profile};
 //!
 //! // Load profiles (I/O)
-//! let profiles = load_profiles().await?;
+//! let profiles = load_profiles(&config.onepassword)?;
 //!
 //! // Pure operations
 //! let prod = find_profile(&profiles, "prod");
@@ -44,6 +44,6 @@ pub mod parser;
 // Re-export I/O functions
 
 // Re-export pure functions from manager
-pub use manager::{find_profile, load_offered_profiles, load_profiles};
+pub use manager::{find_profile, load_profiles};
 
 // Re-export pure parser functions

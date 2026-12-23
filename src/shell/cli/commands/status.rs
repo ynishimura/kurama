@@ -115,7 +115,7 @@ pub async fn handle_status_command(
     json: bool,
     config: &Config,
 ) -> Result<()> {
-    let mut profiles = load_profiles().await?;
+    let mut profiles = load_profiles(&config.onepassword)?;
     check_name_collisions(&profiles, config)?;
     let mut clients = config.auth_sources();
     let mut apis = config.api_profiles();

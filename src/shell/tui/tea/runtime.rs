@@ -22,7 +22,7 @@ use crate::adapters::browser::open_url;
 use crate::adapters::config::Config;
 use crate::adapters::env_script::output_shell_script;
 use crate::adapters::error::CoreError;
-use crate::adapters::profile::{find_profile, load_offered_profiles, load_profiles};
+use crate::adapters::profile::{find_profile, load_profiles};
 use crate::domain::functions::export::generate_export_script;
 use crate::domain::{Credentials, Profile};
 use crate::shell::cli::commands::status::gather_profile_statuses;
@@ -222,8 +222,7 @@ impl TeaRuntime {
 
     /// Profiles sorted by name, with the same session state as `kurama status`.
     async fn load_profiles_impl(&self) -> Result<Vec<ProfileRow>, String> {
-        let mut profiles = load_offered_profiles(&self.config.onepassword)
-            .await
+        let mut profiles = load_profiles(&self.config.onepassword)
             .map_err(|error| describe(&error.context("Failed to load profiles")))?;
         profiles.sort_by(|a, b| a.name().cmp(b.name()));
 
@@ -453,11 +452,9 @@ async fn assume_role(
 
     // Load profiles before creating a Runtime so the selected profile can
     // provide the correct source credentials to STS.
-    let profiles = load_profiles()
-        .await
-        .map_err(|error| AssumeRoleError::Failed {
-            message: describe(&error.context("Failed to load profiles")),
-        })?;
+    let profiles = load_profiles(&config.onepassword).map_err(|error| AssumeRoleError::Failed {
+        message: describe(&error.context("Failed to load profiles")),
+    })?;
 
     let profile =
         find_profile(&profiles, &effect.profile_name).ok_or_else(|| AssumeRoleError::Failed {

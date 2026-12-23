@@ -272,6 +272,18 @@ pub fn dependent_readiness(
         .row(name, kind, None)
 }
 
+/// The condition of an AWS profile a command takes by name although neither
+/// an AWS file nor 1Password has keys for it: the call exits 3.
+pub fn without_keys(profile: &str) -> Condition {
+    Condition {
+        state: Readiness::NeedsHuman,
+        reason: format!(
+            "through aws {profile}: neither the AWS files nor 1Password has keys for it"
+        ),
+        next_actions: vec!["aws configure".into()],
+    }
+}
+
 /// The condition of a source another one names: its row, or misconfigured
 /// when the configuration names what there is not.
 pub fn named(rows: &[SourceReadiness], kind: &'static str, name: &str) -> Condition {
@@ -500,6 +512,10 @@ mod tests {
         assert!(api.reason.starts_with("through aws ops:"), "{}", api.reason);
         let missing = dependent_readiness("svc", "api", vec![named(&rows, "aws", "gone")], "-");
         assert_eq!(missing.state, Readiness::Misconfigured);
+        let unlisted = dependent_readiness("svc", "api", vec![without_keys("default")], "-");
+        assert_eq!(unlisted.state, Readiness::NeedsHuman);
+        assert_eq!(unlisted.next_actions, ["aws configure"]);
+        assert!(unlisted.reason.starts_with("through aws default:"));
         let alone = dependent_readiness("svc", "api", vec![], "no credential");
         assert_eq!(
             (alone.state, alone.reason.as_str()),

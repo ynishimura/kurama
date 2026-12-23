@@ -12,12 +12,12 @@ use serde_json::Value;
 use super::source::check_name_collisions;
 use super::status::{FIRST_STEP, gather_auth_statuses, gather_profile_statuses};
 use crate::adapters::config::{Config, db::DbAuth, db::DbConnection};
-use crate::adapters::profile::load_profiles;
+use crate::adapters::profile::{find_profile, load_profiles};
 use crate::adapters::token_store::create_token_store;
 use crate::console::progress;
 use crate::domain::functions::source_readiness::{
     OnePassword, Readiness, SourceReadiness, auth_readiness, aws_readiness, dependent_readiness,
-    named, secret_condition,
+    named, secret_condition, without_keys,
 };
 use crate::shell::cli::client::{json_line, tab_separated};
 
@@ -59,7 +59,7 @@ pub async fn run(json: bool, config: &Config) -> Result<()> {
 /// One row per AWS profile, `[auth.*]`, `[api.*]` and `[db.*]`, from the
 /// reads `status` makes; `preset setup` reads its API's row from here too.
 pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadiness>> {
-    let mut profiles = load_profiles().await?;
+    let mut profiles = load_profiles(&config.onepassword)?;
     check_name_collisions(&profiles, config)?;
     profiles.sort_by(|a, b| a.name().cmp(b.name()));
     let sources = config.auth_sources();
@@ -77,7 +77,11 @@ pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadines
         .map(|status| aws_readiness(status, one_password, now))
         .collect();
     let aws_rows = rows.clone();
-    let aws = |name: &str| named(&aws_rows, "aws", name);
+    let aws = |name: &str| match find_profile(&profiles, name) {
+        // `default`, which a command takes where no profile is listed.
+        Some(_) if profiles.is_empty() => without_keys(name),
+        _ => named(&aws_rows, "aws", name),
+    };
     let statuses = gather_auth_statuses(&sources, create_token_store().as_ref(), now).await;
     for source in &sources {
         let status = &statuses[source.name()];

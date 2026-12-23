@@ -32,7 +32,7 @@ pub enum LogoutTarget {
 }
 
 pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Result<()> {
-    let profiles = load_profiles().await?;
+    let profiles = load_profiles(&config.onepassword)?;
     check_name_collisions(&profiles, config)?;
     let (aws_profiles, auth_names): (Vec<Profile>, Vec<String>) = match target {
         LogoutTarget::All => (profiles, stored_token_sources(config)),

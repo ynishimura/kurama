@@ -9,8 +9,8 @@ use anyhow::Result;
 
 use super::Config;
 use crate::adapters::error::CoreError;
-use crate::adapters::profile::load_profiles;
 use crate::adapters::profile::loader::AwsConfigLoader;
+use crate::adapters::profile::{find_profile, load_profiles};
 use crate::domain::Profile;
 
 /// What `~/.aws/config` says about the names a configuration uses.
@@ -26,10 +26,11 @@ pub struct AwsCheck {
 }
 
 /// Read the AWS profiles and check `config` against them. Without an AWS
-/// config the one profile is `default`, which the collisions are checked
-/// against, and the references are left unchecked rather than called wrong.
+/// config `default` is the one name kurama takes, which the collisions are
+/// checked against, and the references are left unchecked rather than called
+/// wrong.
 pub async fn check_aws(config: &Config) -> Result<AwsCheck> {
-    let profiles = load_profiles().await?;
+    let profiles = load_profiles(&config.onepassword)?;
     let (aws_path, _) = AwsConfigLoader::new()?.config_source();
     let collisions = name_collisions(&profiles, config)
         .into_iter()
@@ -53,7 +54,7 @@ pub fn name_collisions(profiles: &[Profile], config: &Config) -> Vec<(String, Co
     config
         .auth
         .keys()
-        .filter(|name| profiles.iter().any(|profile| profile.name() == *name))
+        .filter(|name| find_profile(profiles, name).is_some())
         .map(|name| {
             (
                 name.clone(),
@@ -98,13 +99,13 @@ pub fn aws_references(config: &Config) -> Vec<(String, &str)> {
     references
 }
 
-/// The `aws_profile` references that name no profile in `profiles`. Only
-/// meaningful when the AWS config exists: without it the one profile is
-/// `default`, and every other name is unverified rather than wrong.
+/// The `aws_profile` references a command would find no profile for. Only
+/// meaningful when the AWS config exists: without it every name but `default`
+/// is unverified rather than wrong.
 fn unknown_aws_profiles<'c>(profiles: &[Profile], config: &'c Config) -> Vec<(String, &'c str)> {
     aws_references(config)
         .into_iter()
-        .filter(|(_, profile)| !profiles.iter().any(|known| known.name() == *profile))
+        .filter(|(_, profile)| find_profile(profiles, profile).is_none())
         .collect()
 }
 

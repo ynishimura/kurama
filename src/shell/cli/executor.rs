@@ -37,7 +37,7 @@ use super::effects::{ConsoleHandoff, ProfileEffect, ProfileEffectContext, UnsetE
 use crate::adapters::aws::federation::FederationService;
 use crate::adapters::browser::open_url;
 use crate::adapters::env_script::output_shell_script;
-use crate::adapters::profile::manager::load_profiles;
+use crate::adapters::profile::{find_profile, load_profiles};
 use crate::console::progress;
 use crate::domain::functions::export::{
     credential_env_vars, generate_credential_json, generate_export_script, generate_unset_script,
@@ -125,16 +125,12 @@ async fn execute_single_profile_effect(
         }
 
         ProfileEffect::LoadProfiles => {
-            ctx.profiles = load_profiles().await?;
+            ctx.profiles = load_profiles(&runtime.config.onepassword)?;
             debug!("Loaded {} profiles", ctx.profiles.len());
         }
 
         ProfileEffect::SelectProfile { profile_name } => {
-            let profile = ctx
-                .profiles
-                .iter()
-                .find(|p| p.name() == profile_name)
-                .cloned()
+            let profile = find_profile(&ctx.profiles, &profile_name)
                 .ok_or_else(|| CliExecutorError::ProfileNotFound(profile_name.clone()))?;
 
             ctx.selected_profile = Some(profile);
