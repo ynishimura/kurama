@@ -506,6 +506,19 @@ impl Scenario {
         self
     }
 
+    /// Files `kurama db` and `kurama data` open without a configuration, next
+    /// to ones they do not.
+    pub fn with_files_here(self) -> Self {
+        self.with_home_bytes(
+            "app.sqlite3",
+            include_bytes!("../fixtures/db/app.sqlite3").as_slice(),
+        )
+        .with_home_file("orders.csv", "id,total\n1,20\n")
+        .with_home_file("q4 events.jsonl", "{\"id\":1}\n")
+        .with_home_file("notes.txt", "not a table\n")
+        .with_home_file("nested/deep.csv", "id\n1\n")
+    }
+
     /// No `~/.aws/config` and no `~/.aws/credentials`.
     pub fn without_aws_files(mut self) -> Self {
         self.no_aws_files = true;

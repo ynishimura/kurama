@@ -659,7 +659,7 @@ impl ErrorCode {
                 "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml"
             }
             Self::AwsCredentialsMissing => {
-                "run `aws configure` to store access keys, for this profile or for the one its source_profile names"
+                "run `aws configure` to store access keys or `aws sso login` to sign in, for this profile or for the one its source_profile names"
             }
             // The message already says what to do: the remote side's answer,
             // the argument that was wrong, or the STS refusal as AWS named it.
