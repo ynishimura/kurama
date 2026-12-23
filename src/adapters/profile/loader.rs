@@ -31,7 +31,7 @@ use tracing::debug;
 /// This struct handles file I/O operations only.
 /// Parsing logic is delegated to pure functions in the `parser` module.
 ///
-/// Note: ~/.aws/credentials is NOT used - credentials are retrieved from 1Password
+/// Keys are read by the AWS SDK or from 1Password, never here.
 pub struct AwsConfigLoader {
     aws_dir: PathBuf,
 }

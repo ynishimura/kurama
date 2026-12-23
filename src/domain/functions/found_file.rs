@@ -22,10 +22,15 @@ pub fn found_kind(name: &str) -> Option<FoundKind> {
     if has_sqlite_extension(name) {
         return Some(FoundKind::Sqlite);
     }
-    if name.contains(['*', '?', '[']) {
+    if is_pattern(name) {
         return None;
     }
     DataFormat::from_path(name).map(FoundKind::Data)
+}
+
+/// Whether DuckDB would read a path as a pattern for several files.
+pub fn is_pattern(path: &str) -> bool {
+    path.contains(['*', '?', '['])
 }
 
 /// Whether a path ends as a SQLite file does, case-insensitively.
@@ -63,6 +68,14 @@ mod tests {
         ] {
             assert_eq!(found_kind(name), kind, "{name:?}");
         }
+    }
+
+    #[test]
+    fn a_glob_character_makes_a_path_a_pattern() {
+        for path in ["*.csv", "what?.csv", "app [slug]/a.csv"] {
+            assert!(is_pattern(path), "{path}");
+        }
+        assert!(!is_pattern("dir/{a,b}].csv"));
     }
 
     #[test]

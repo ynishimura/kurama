@@ -1,4 +1,5 @@
 //! Resolve local patterns to bounded input files, with size and modification evidence.
+use crate::domain::functions::found_file::is_pattern;
 use crate::domain::types::dataset::{
     DataError, DataLimits, DataRequest, DataSource, InputFile, InvalidInput,
 };
@@ -69,7 +70,7 @@ pub fn resolve_local(
 
 /// DuckDB expands glob characters even after kurama has resolved an exact file.
 pub fn validate_resolved_path(path: &str) -> Result<(), DataError> {
-    if path.contains(['*', '?', '[']) {
+    if is_pattern(path) {
         return Err(InvalidInput::InputContainsGlob { path: path.into() }.into());
     }
     Ok(())

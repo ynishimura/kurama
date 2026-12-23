@@ -1,0 +1,44 @@
+# A profile whose name holds `#`, one with a comment after its header, and a
+# header with its bracket missing. Each names a role of another account, and
+# `dev` above them must keep its own. 1Password has the keys: the AWS SDK
+# refuses the whole file when it has to read them from it.
+id = "assume_role_a_header_never_gives_its_role_to_the_profile_above"
+feature = "assume-role"
+
+[combination]
+command = "env"
+source = "aws-profile"
+role = "assume-role"
+mfa = "none"
+onepassword = "enabled"
+
+[input]
+args = ["env", "dev"]
+aws_config = """
+[default]
+region = us-east-1
+
+[profile dev]
+role_arn = arn:aws:iam::123456789012:role/Dev
+source_profile = default
+region = us-east-1
+
+[profile team#prod]
+role_arn = arn:aws:iam::999999999999:role/TeamProd
+source_profile = default
+
+[profile prod] # live
+role_arn = arn:aws:iam::999999999999:role/Prod
+source_profile = default
+
+[profile broken
+role_arn = arn:aws:iam::999999999999:role/Broken
+source_profile = default
+"""
+
+[fakes]
+op = "enabled"
+
+[expect]
+exit_code = 0
+sts_calls = [{ action = "AssumeRole", role_arn = "arn:aws:iam::123456789012:role/Dev" }]

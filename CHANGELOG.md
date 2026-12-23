@@ -52,7 +52,8 @@ skips it.
 
 - AWS access keys that are missing or cannot be read (a half-filled credentials
   file, an expired SSO sign-in, a `credential_process` that failed) fail as
-  `AWS_CREDENTIALS_MISSING` (exit 3) with the reason and the commands to run. It
+  `AWS_CREDENTIALS_MISSING` (exit 3) with the profile whose keys they are, the
+  reason and the commands to run. It
   was `STS_SERVICE_ERROR` (exit 1), carried the AWS SDK's Debug text, and was
   called a network error for a profile with a role.
 - AWS access keys that 1Password does not give fail as `SECRET_UNAVAILABLE`
@@ -77,6 +78,10 @@ skips it.
 - An MFA profile whose long-term access key AWS rejects fails as
   `STS_INVALID_CREDENTIALS`. It was called a rejected MFA code, and waited for
   the next code to try again.
+- A section of `~/.aws/config` with a comment after its header
+  (`[profile prod] # live`), or with a header kurama cannot read
+  (`[profile prod`), no longer gives its `role_arn` to the profile above it,
+  whose name then assumed the other role.
 - `[aws] sts_proxy` accepts internationalized and percent-encoded proxy
   host names with `socks5://` and `socks5h://` as it does with HTTP.
 
