@@ -151,8 +151,9 @@ person can be asked before the first exit code 3:
   `source_profile` to the last one: the role of a container is seen by its
   variables (`AWS_CONTAINER_CREDENTIALS_*`), that of an EC2 instance is not.
   A `web_identity_token_file` that cannot be read is `needs_human`, and so are
-  a `credential_source = Environment`, whose AWS keys kurama clears, and SSO
-  settings the SDK refuses (an `sso_region` beside an `sso_session`). A
+  a `credential_source = Environment`, whose AWS keys kurama clears, SSO
+  settings the SDK refuses (an `sso_region` beside an `sso_session`), and a
+  section it drops for its header (`[profile "web"]`, `[profile my sso]`). A
   `credential_source = Ec2InstanceMetadata` is `ready` off an instance too, where
   `exec` exits 3. So is a `credential_process` that fails, and an SSO login AWS
   ended before the time its file names.

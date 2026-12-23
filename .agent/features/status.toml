@@ -18,6 +18,9 @@ scenarios = [
   "status_lists_auth_sources_and_apis_with_their_token_state",
   "status_only_lists_one_kind_of_row",
   "status_ready_login_and_the_run_agree_on_every_profile",
+  "status_ready_login_and_the_run_agree_with_a_1password_item",
+  "status_ready_login_and_the_run_agree_beside_a_colon",
+  "status_ready_login_and_the_run_agree_beside_an_indented_setting",
   "profile_loading_honors_aws_config_file_without_default_aws_directory",
   "tui_home_switches_between_the_source_tabs",
 ]

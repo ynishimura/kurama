@@ -48,7 +48,7 @@ op_calls = 0
 [[expect.runs]]
 run = 0
 exit_code = 0
-stdout_json = { "/ready" = false, "/hint" = "<null>", "/sources" = { length = 6 }, "/sources/0/name" = "a b", "/sources/0/state" = "needs_human", "/sources/0/reason" = { contains = "rename it" }, "/sources/0/next_actions" = [], "/sources/1/name" = "alone", "/sources/1/state" = "needs_human", "/sources/1/reason" = { contains = "source_profile" }, "/sources/1/next_actions" = [], "/sources/2/name" = "default", "/sources/2/next_actions" = ["aws configure"], "/sources/3/name" = "dev", "/sources/3/state" = "needs_human", "/sources/3/next_actions" = ["aws configure --profile work"], "/sources/4/name" = "login", "/sources/4/reason" = { contains = "login_session" }, "/sources/4/next_actions" = [] }
+stdout_json = { "/ready" = false, "/hint" = "<null>", "/sources" = { length = 6 }, "/sources/0/name" = "a b", "/sources/0/state" = "needs_human", "/sources/0/reason" = { contains = "[profile a b]" }, "/sources/0/next_actions" = [], "/sources/1/name" = "alone", "/sources/1/state" = "needs_human", "/sources/1/reason" = { contains = "source_profile" }, "/sources/1/next_actions" = [], "/sources/2/name" = "default", "/sources/2/next_actions" = ["aws configure"], "/sources/3/name" = "dev", "/sources/3/state" = "needs_human", "/sources/3/next_actions" = ["aws configure --profile work"], "/sources/4/name" = "login", "/sources/4/reason" = { contains = "login_session" }, "/sources/4/next_actions" = [] }
 
 [[expect.runs]]
 run = 1

@@ -144,6 +144,16 @@ skips it.
 - A profile that has a `source_profile` and no `role_arn` signs with its own
   keys, as in the AWS CLI. With 1Password off it signed with those of the other
   profile.
+- A `source_profile` in `~/.aws/credentials` counts, before the one in
+  `~/.aws/config`, as in the AWS CLI. It was ignored.
+- A role with a `source_profile` and a `credential_source` stops with exit 3 and
+  says that it needs exactly one of them. The AWS CLI refuses it too.
+- A profile of `~/.aws/config` that the AWS SDK drops, for a name with a space
+  or another character it does not take or for quotation marks in its header
+  (`[profile "web"]`), stops with exit 3 where the SDK is to get its credentials,
+  and the message names the header. In a container or on an EC2 instance it got the
+  keys of that one's role. A 1Password item still signs for an IAM user or a role
+  of such a name.
 - A role that AWS denies no longer costs the cached MFA session, which other
   roles still use. A code is asked for once, as the role may want a newer
   session (the dialog of the home screen says why), and without one the error is
@@ -156,7 +166,7 @@ skips it.
   role. When AWS refuses to give the keys of a source role, the error is
   `STS_ACCESS_DENIED` (exit 4) with the answer. A role that signs with that of an
   EC2 instance (`credential_source`) fails so off one, where it was a network
-  error, and its hint names the setting and no command.
+  error, and its message names the setting.
 - A role with a `web_identity_token_file` or a `credential_source`, in
   `~/.aws/config` or `~/.aws/credentials`, gets its credentials from that source
   alone, in one request of the AWS SDK. With

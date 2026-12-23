@@ -97,20 +97,21 @@ fn parse_key_value(line: &str) -> Option<(String, String)> {
     })
 }
 
-/// The settings that name what signs for the role of a profile. The AWS tools
-/// find them in `~/.aws/credentials` too, where the keys are.
+/// The settings that name what signs for the role of a profile, but for a
+/// `source_profile`. As in the AWS CLI, `~/.aws/credentials` may have all three,
+/// and counts first.
 const ROLE_SOURCES: [&str; 2] = ["web_identity_token_file", "credential_source"];
 
 /// The profiles of `~/.aws/config`, and one for each name only
 /// `~/.aws/credentials` has. What a profile is comes from the config file, but
-/// for its `ROLE_SOURCES`; of two sections of one profile from the last, as in
-/// the AWS CLI. One without a region takes that of `default`.
+/// for the source of its role; of two sections of one profile from the last, as
+/// in the AWS CLI. One without a region takes that of `default`.
 pub fn parse_aws_profiles(config: &str, credentials: &str) -> HashMap<String, Profile> {
     let mut profiles = HashMap::new();
     let credentials: HashMap<_, _> = parse_ini_content(credentials).into_iter().collect();
     for (section, mut properties) in parse_ini_content(config) {
         if let Some(name) = config_profile_name(&section) {
-            for key in ROLE_SOURCES {
+            for key in ROLE_SOURCES.into_iter().chain(["source_profile"]) {
                 if let Some(value) = credentials.get(name).and_then(|own| own.get(key)) {
                     properties.insert(key.to_owned(), value.clone());
                 }
@@ -170,7 +171,7 @@ fn config_profile_name(section: &str) -> Option<&str> {
 
 /// Whether the AWS SDK takes a profile of this name; it drops the section of
 /// any other.
-pub fn is_sdk_name(name: &str) -> bool {
+fn is_sdk_name(name: &str) -> bool {
     name.chars()
         .all(|c| c.is_ascii_alphanumeric() || "_-/.%@:+".contains(c))
 }
@@ -431,10 +432,14 @@ sso_start_url = https://example.awsapps.com/start
         /// Its keys are there, and what the AWS tools get them by may be too.
         #[test]
         fn the_credentials_file_may_name_the_source_of_a_role() {
-            let config = "[profile dev]\nrole_arn = Dev\n";
-            for source in ROLE_SOURCES {
-                let profiles = parse_aws_profiles(config, &format!("[dev]\n{source} = s\n"));
-                assert_eq!(profiles["dev"].auth(), &ProfileAuth::SdkRole("Dev".into()));
+            let config = "[profile dev]\nrole_arn = Dev\nsource_profile = config\n";
+            let dev = |credentials: &str| {
+                let credentials = format!("[dev]\n{credentials} = credentials\n");
+                parse_aws_profiles(config, &credentials)["dev"].clone()
+            };
+            assert_eq!(dev("source_profile").source_profile(), Some("credentials"));
+            for source in ["web_identity_token_file", "credential_source"] {
+                assert_eq!(dev(source).auth(), &ProfileAuth::SdkRole("Dev".into()));
             }
         }
 
