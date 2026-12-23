@@ -758,6 +758,19 @@ mod palette {
         }
     }
 
+    /// A bare name goes to its row: a row that another tab has selected runs
+    /// nothing for it.
+    #[test]
+    fn a_name_alone_selects_and_runs_nothing() {
+        let mut model = with_sources();
+        model.sources.db.rows[0].name = "dev".into();
+        model.sources.db.selected = 0;
+        let result = choose(model, "dev");
+        assert!(result.effects.is_empty(), "{:?}", result.effects);
+        assert_eq!(result.model.handoff, None);
+        assert_eq!(result.model.selected_profile(), Some("dev"));
+    }
+
     /// The rows are read again while the palette is open: what it offered of a
     /// row that is gone is done to no other.
     #[test]
