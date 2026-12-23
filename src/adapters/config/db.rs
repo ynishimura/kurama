@@ -106,8 +106,10 @@ pub enum DbTls {
     /// The default.
     #[default]
     VerifyFull,
-    /// Check the chain only. For a server whose certificate does not carry the
-    /// configured name, which is what an internal alias gives.
+    /// Check the chain and not the name: a certificate for any host passes when
+    /// a trusted authority signed it, and the public web ones always are. For a
+    /// server whose certificate does not carry the configured name, which is
+    /// what an internal alias gives.
     VerifyCa,
     Disable,
 }
@@ -135,6 +137,8 @@ pub struct DbSection {
     /// is built. Keeping it an `Option` is what lets a SQLite section be told
     /// that `tls` is a setting of another engine.
     pub tls: Option<DbTls>,
+    /// Certificate authorities trusted on top of the public web ones, which
+    /// the driver always loads: it adds to them and does not replace them.
     pub ca_file: Option<String>,
     pub connect_timeout_secs: Option<u64>,
     /// Only a database that says so accepts `execute`.

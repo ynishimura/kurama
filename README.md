@@ -1671,8 +1671,10 @@ command line, and ends the session and the plugin however the call finishes.
 The connection goes to a local port, and the server's certificate still has to
 carry the configured `host`, as on a direct connection. When it does not (a
 CNAME, an alias, an IP address), kurama stops before it sends a user name and
-names the host it expected. Set `host` to a name the certificate carries, or
-`tls = "verify-ca"` to check only who signed it.
+names the host it expected. Set `host` to a name the certificate carries. If
+you know the server under another name, `tls = "verify-ca"` skips the name: a
+certificate for any host then passes when a trusted authority signed it. The
+public web authorities are always trusted, and `ca_file` adds to them.
 
 A user that authenticates with IAM needs no stored password.
 `[db.<name>.iam]` names an AWS profile, and that profile's role signs a

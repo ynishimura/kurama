@@ -11,9 +11,7 @@ use std::time::Duration;
 use kurama::adapters::closing::wait_for_closings;
 use kurama::adapters::config::{DbAuth, DbEngine, DbTls, ServerDatabase};
 use kurama::adapters::database::Page;
-use kurama::adapters::database::server::{
-    ServerAccess, ServerEndpoint, ServerPassword, ServerSession,
-};
+use kurama::adapters::database::server::{ServerAccess, ServerPassword, ServerSession};
 use kurama::domain::types::SecretRef;
 use kurama::domain::types::database::{
     DbError, DbFailure, DbLimits, DbResult, DbStatement, DbStopReason, InvalidDb,
@@ -138,26 +136,25 @@ impl Server {
                 "mysql-ca.pem",
             ),
         };
-        let database = ServerDatabase {
-            engine,
-            host: "127.0.0.1".into(),
-            port,
-            database: "app".into(),
-            username: SecretRef::Literal("kurama".into()),
-            auth: DbAuth::Password(SecretRef::OnePassword("op://Agent/db/password".into())),
-            // The certificate does not carry this address, which is the
-            // situation verify-ca exists for.
-            tls: DbTls::VerifyCa,
-            ca_file: Some(tls_dir().join(ca)),
-            connect_timeout_secs: 10,
-            allow_write: true,
-            tunnel: None,
-            limits: DbLimits::default(),
-            aurora_dsql: false,
-        };
         ServerAccess {
-            endpoint: ServerEndpoint::of(&database, None),
-            database,
+            database: ServerDatabase {
+                engine,
+                host: "127.0.0.1".into(),
+                port,
+                database: "app".into(),
+                username: SecretRef::Literal("kurama".into()),
+                auth: DbAuth::Password(SecretRef::OnePassword("op://Agent/db/password".into())),
+                // The certificate does not carry this address, which is the
+                // situation verify-ca exists for.
+                tls: DbTls::VerifyCa,
+                ca_file: Some(tls_dir().join(ca)),
+                connect_timeout_secs: 10,
+                allow_write: true,
+                tunnel: None,
+                limits: DbLimits::default(),
+                aurora_dsql: false,
+            },
+            tunnel_port: None,
             username: "kurama".into(),
             password: ServerPassword::Fixed(PASSWORD.into()),
         }
@@ -1054,10 +1051,9 @@ async fn db_real_verifies_the_configured_name_at_a_local_address() {
     }
     let connect_as = |server: Server, host: &str| {
         let mut access = server.access();
-        let port = access.database.port;
         access.database.host = host.into();
         access.database.tls = DbTls::VerifyFull;
-        access.endpoint = ServerEndpoint::of(&access.database, Some(port));
+        access.tunnel_port = Some(access.database.port);
         ServerSession::open(access)
     };
     for server in Server::every() {
@@ -1209,7 +1205,7 @@ async fn db_real_a_tunnel_carries_the_connection_and_leaves_nothing_behind() {
     let mut access = Server::Postgres17.access();
     access.database.host = "db.test".into();
     access.database.tls = DbTls::VerifyFull;
-    access.endpoint = ServerEndpoint::of(&access.database, Some(tunnel.local_port));
+    access.tunnel_port = Some(tunnel.local_port);
     let mut session = ServerSession::open(access)
         .await
         .expect("a connection through the tunnel");
@@ -1312,7 +1308,7 @@ async fn db_real_a_tunnel_through_a_real_bastion_carries_the_connection() {
     // `verify-ca` is the most this connection can check.
     let through_the_tunnel = || {
         let mut access = Server::Postgres17.access();
-        access.endpoint = ServerEndpoint::of(&access.database, Some(tunnel.local_port));
+        access.tunnel_port = Some(tunnel.local_port);
         access.username = "postgres".into();
         // The bastion trusts localhost, so no secret travels for this check.
         access.password = ServerPassword::Fixed("unused".into());

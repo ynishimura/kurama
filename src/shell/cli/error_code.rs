@@ -365,7 +365,7 @@ impl ErrorCode {
                         .to_owned(),
                 ),
                 DbError::CertificateName(_) => Some(
-                    "in the [db.*] section, set host to a name the certificate carries; or, for a server you know under another name, tls = \"verify-ca\", which checks only who signed the certificate; no statement was sent"
+                    "in the [db.*] section, set host to a name the certificate carries; tls = \"verify-ca\" does not check the name and is only for a server a person confirms is known under another one"
                         .to_owned(),
                 ),
                 DbError::TunnelUnavailable(_) => Some(

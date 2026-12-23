@@ -297,10 +297,12 @@ fn db_sigint_ends_the_wait_for_1password() {
     v.finish();
 }
 
-/// Through a tunnel the connection goes to a local port, and the certificate
-/// still has to carry the configured host, which is the default there too. A
-/// fake database that refused the login is one whose certificate was accepted;
-/// the one that saw no login was refused before a user name was sent.
+/// Through a tunnel the connection goes to a local port, whatever address the
+/// environment names, and the certificate still has to carry the configured
+/// host, which is the default there too. A fake database that refused the login
+/// is one whose certificate was accepted; the one that saw no login was refused
+/// before a user name was sent. A certificate nobody trusts is another failure:
+/// checking less is no answer to it.
 #[test]
 fn db_tunnel_verifies_the_configured_host_name() {
     const HOST: &str = "db.internal.example.com";
@@ -313,11 +315,10 @@ fn db_tunnel_verifies_the_configured_host_name() {
         format!(
             "[db.{name}]\nengine = \"{engine}\"\nhost = \"{HOST}\"\nport = {}\n\
              database = \"app\"\nusername = \"reader\"\n\
-             password = \"op://Agent/db/password\"\nca_file = \"{}\"\n{tls}\n\
+             password = \"op://Agent/db/password\"\n{tls}\n\
              [db.{name}.tunnel]\nkind = \"ssm\"\naws_profile = \"dev\"\n\
              instance_name = \"bastion\"\n\n",
-            database.port,
-            ca_file.display()
+            database.port
         )
     };
     let engines = [
@@ -325,17 +326,15 @@ fn db_tunnel_verifies_the_configured_host_name() {
         ("mysql", Protocol::Mysql),
     ]
     .map(|(engine, protocol)| (engine, start(protocol, HOST), start(protocol, OTHER)));
+    let trusted = format!("ca_file = \"{}\"", ca_file.display());
+    let chain_only = format!("{trusted}\ntls = \"verify-ca\"");
     let config: String = engines
         .iter()
         .map(|(engine, right, other)| {
-            section(engine, engine, right, "")
-                + &section(&format!("{engine}-other"), engine, other, "")
-                + &section(
-                    &format!("{engine}-chain"),
-                    engine,
-                    other,
-                    "tls = \"verify-ca\"",
-                )
+            section(engine, engine, right, &trusted)
+                + &section(&format!("{engine}-other"), engine, other, &trusted)
+                + &section(&format!("{engine}-chain"), engine, other, &chain_only)
+                + &section(&format!("{engine}-unknown"), engine, right, "")
         })
         .collect();
     let scenario = Scenario::new(
@@ -346,6 +345,7 @@ fn db_tunnel_verifies_the_configured_host_name() {
     .with_fake_tools()
     .onepassword(OnePassword::Enabled)
     .with_env("KURAMA_FAKE_PLUGIN_PORT", "requested")
+    .with_env("PGHOSTADDR", "::1")
     .with_extra_config(&config);
     let mut sandbox = Sandbox::create(&scenario);
     let mut runs = Vec::new();
@@ -355,6 +355,7 @@ fn db_tunnel_verifies_the_configured_host_name() {
             (engine.to_string(), right),
             (format!("{engine}-other"), other),
             (format!("{engine}-chain"), other),
+            (format!("{engine}-unknown"), right),
         ] {
             runs.push(sandbox.run_cli(&["db", &name, "--query", "SELECT 1", "--json"]));
             logins.push(database.logins());
@@ -365,7 +366,7 @@ fn db_tunnel_verifies_the_configured_host_name() {
     let names =
         |parts: &[&str]| JsonExpect::Contains(parts.iter().map(|p| p.to_string()).collect());
     for (index, (engine, ..)) in engines.iter().enumerate() {
-        let first = index * 3;
+        let first = index * 4;
         v.keyed_run(first, &format!("{engine}: its own certificate"), |v| {
             v.expect_json_error("DB_REJECTED", 4).expect_json_at(
                 "stderr",
@@ -379,7 +380,7 @@ fn db_tunnel_verifies_the_configured_host_name() {
                 .expect_json_at(
                     "stderr",
                     "/error/hint",
-                    &names(&["set host", "tls = \"verify-ca\""]),
+                    &names(&["set host to a name", "a person confirms"]),
                 )
                 .expect_json_at(
                     "stderr",
@@ -393,11 +394,21 @@ fn db_tunnel_verifies_the_configured_host_name() {
                 "/error/server/message",
                 &accepted,
             )
+        })
+        .keyed_run(first + 3, &format!("{engine}: an unknown issuer"), |v| {
+            v.expect_json_error("DB_UNREACHABLE", 1)
+                .expect_json_at("stderr", "/error/message", &names(&["UnknownIssuer"]))
+                .expect_json_at(
+                    "stderr",
+                    "/error/retry",
+                    &JsonExpect::Equals("read_only_retry".into()),
+                )
+                .expect_stderr_excludes("verify-ca")
         });
     }
     v.check(
         "a refused certificate is sent no login",
-        logins == [1, 0, 1, 1, 0, 1],
+        logins == [1, 0, 1, 1, 1, 0, 1, 1],
         format!("{logins:?}"),
     )
     .expect_no_files_written();

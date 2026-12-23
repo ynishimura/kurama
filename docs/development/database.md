@@ -144,16 +144,24 @@ owns is what goes wrong without it:
 - **`localPortNumber` is not sent.** The plugin listens on a free port and
   prints `Port N opened`; choosing one here would race with whoever takes it
   between the check and the listen.
-- **The certificate is verified against the configured host.** The connection
-  goes to `127.0.0.1`, and `ServerEndpoint` (`adapters/database/server_access.rs`)
-  keeps the two apart for both engines. Nothing here verifies anything: sqlx
-  hands rustls the name, taken from `host` while `hostaddr` is the address on
-  PostgreSQL, and from `tls_sni_servername` while `host` is the address on MySQL.
+- **The certificate is verified against the configured host.** A tunnel is a
+  `tunnel_port` on `ServerAccess` (`adapters/database/server_access.rs`): it
+  changes where the connection goes, and the name is `database.host` either way.
+  Nothing here verifies anything: sqlx hands rustls the name, taken from `host`
+  while `hostaddr` is the address on PostgreSQL, and from `tls_sni_servername`
+  while `host` is the address on MySQL. The address is `127.0.0.1`, where the
+  plugin listens, and not `localhost`, which is `[::1]` first and so anyone who
+  listens there. `hostaddr` also wins over a `PGHOSTADDR` in the environment.
   The name is sent as SNI in every mode but `disable`, which is what Aurora DSQL
   finds a cluster by. rustls checks who signed the certificate before the name in
   it, so `DbError::CertificateName` is a server whose issuer is trusted: the
   failure names the expected host, no retry answers it, and no user name was
   sent.
+- **`ca_file` adds, and `verify-ca` trusts every public authority.** sqlx
+  starts from the web authorities of `webpki-roots` and adds the file to them
+  (`connector` in sqlx-core's `net/tls/tls_rustls.rs`). With `verify-ca` a
+  certificate any of them issued passes for any host, so only `verify-full` says
+  which server answered.
 - **Nothing outlives the call.** Dropping the tunnel kills the plugin and then
   calls `TerminateSession`, which the exit waits for (`adapters/closing.rs`), on
   every path: a tunnel that opened and had nothing to carry, a session whose
@@ -260,6 +268,7 @@ And of the tunnel:
 | Claim | Held by |
 | --- | --- |
 | A certificate for another host is refused through a tunnel, on both engines, before a user name is sent, and `verify-ca` still accepts it | `db_tunnel_verifies_the_configured_host_name` |
+| An issuer nobody trusts is not reported as a wrong name, and `PGHOSTADDR` does not lead the connection away from the tunnel | `db_tunnel_verifies_the_configured_host_name` |
 | A tunnel without `tls` verifies the host | `db_config_verifies_the_host_through_a_tunnel_unless_a_weaker_mode_is_written` |
 | The connection that stops a statement verifies the host too | `db_server_cancel_verifies_the_configured_host_name` |
 

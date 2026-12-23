@@ -5,7 +5,7 @@
 use crate::adapters::aws::db_iam_token::TokenSigner;
 use crate::adapters::aws::ssm_tunnel::{self, OpenTunnel, TunnelRequest};
 use crate::adapters::config::{Config, DbAuth, DbConnection, IamSection, ServerDatabase};
-use crate::adapters::database::server::{ServerAccess, ServerEndpoint, ServerPassword};
+use crate::adapters::database::server::{ServerAccess, ServerPassword};
 use crate::adapters::database::{Cancellation, DbTarget};
 use crate::adapters::secret_resolver::ConfiguredSecrets;
 use crate::domain::functions::signing_target::infer_from_host;
@@ -196,8 +196,8 @@ pub async fn open_target(
     }?;
     Ok((
         DbTarget::Server(Box::new(ServerAccess {
-            endpoint: ServerEndpoint::of(database, tunnel.as_ref().map(|t| t.local_port)),
             database: (**database).clone(),
+            tunnel_port: tunnel.as_ref().map(|t| t.local_port),
             username,
             password,
         })),

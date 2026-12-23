@@ -16,11 +16,11 @@ reads and then waits for the statement to end. A server canceller sets a
 flag too: the session reads it before each statement of an `execute` and
 before its COMMIT, because a server stops only the statement it is running
 and Aurora DSQL stops none. A read nobody could stop is not waited for.
-Where a server connection goes and the name its certificate is verified
-against are one value, `ServerEndpoint` (`adapters/database/server_access.rs`):
-through a tunnel the address is the local port and the name stays the
-configured host. The first connection, the one that stops a statement and the
-explorer's next one all open through `ServerAccess::connect`.
+A tunnel is a `tunnel_port` on `ServerAccess`
+(`adapters/database/server_access.rs`): the connection goes there, and the
+certificate is verified against the configured host all the same. The first
+connection, the one that stops a statement and the explorer's next one all
+open through `ServerAccess::connect`.
 A server user authenticates with a password from 1Password or, with
 `[db.<name>.iam]`, a token `adapters/aws/db_iam_token.rs` signs with the
 role of an AWS profile, each time a connection opens; `adapters/sigv4.rs`

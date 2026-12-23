@@ -74,7 +74,7 @@ pub fn capabilities() -> Value {
             "credentials": "the AWS profile is assumed through the same path as `kurama env`, with its session cache and 1Password TOTP",
             "order": "the Session Manager plugin is checked, then AWS is asked for a session, then the database username and password are read: a database nothing can reach is never worth a prompt",
             "plugin": "session-manager-plugin 1.2.536.0 or newer is required, because older releases take the session token on their command line where every process can read it; an older one is DB_INVALID",
-            "tls": "the certificate is verified against the configured host, not against the local port the connection goes to: \"verify-full\" is the default, as on a direct connection. \"verify-ca\" checks only who signed the certificate, for a server whose certificate does not carry that host; a certificate for another host is DB_UNREACHABLE with retry never",
+            "tls": "the certificate is verified against the configured host, not against the local port the connection goes to: \"verify-full\" is the default, as on a direct connection. \"verify-ca\" does not check the name: a certificate for any host passes when a public web authority or one in ca_file signed it. A certificate for another host is DB_UNREACHABLE with retry never, and whether to check less is a person's decision",
             "lifetime": "one tunnel per call; meta.tunnel names the kind, the instance and the region, and never the local port, which is gone when the call ends"
         },
         "iam": {

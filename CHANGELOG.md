@@ -114,7 +114,7 @@ skips it.
   that says `verify-ca` or `disable`, as every tunnel had to until now, keeps that
   mode: remove the line to have the host verified. A certificate that does not
   carry `host` (a CNAME, an alias, an IP address) is then refused; set `host` to a
-  name it carries, or keep `verify-ca`.
+  name it carries, or keep `verify-ca` for a server you know under another name.
 - A database certificate for another host names the expected host and has a hint
   that says which setting to change. The code is still `DB_UNREACHABLE` (exit 1);
   `retry` is `never`, which was `read_only_retry`.
@@ -188,6 +188,11 @@ skips it.
 
 ### Fixed
 
+- Behind an SSM tunnel `kurama db` connected to `localhost`, so another local
+  process listening on `[::1]` at the tunnel's port got the connection, and with
+  `verify-ca` the login too if it had a certificate of any trusted authority. On
+  PostgreSQL a `PGHOSTADDR` in the environment also replaced the tunnel. The
+  connection now goes to `127.0.0.1`, where the plugin listens.
 - On Linux, `kurama login` says when the session or token it got is not kept
   after the command, why, and what to do, instead of `Logged in`; it still
   exits 0. `kurama status` shows `not kept` with the reason, and as JSON

@@ -5,7 +5,7 @@
 //! dropping the future leaves the server running the statement.
 use super::decode::DecodeError;
 use super::rows::{self, Cell, ColumnInfo};
-pub use super::server_access::{ServerAccess, ServerEndpoint, ServerPassword};
+pub use super::server_access::{ServerAccess, ServerPassword};
 use crate::adapters::config::DbEngine;
 use crate::domain::types::database::{
     DbEncoding, DbEngineInfo, DbError, DbFailure, DbLimits, DbOutcome, DbResult, DbStatement,
@@ -641,25 +641,24 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     fn access(host: &str) -> ServerAccess {
-        let database = ServerDatabase {
-            engine: DbEngine::Postgresql,
-            host: host.to_owned(),
-            port: 5432,
-            database: "postgres".into(),
-            username: SecretRef::Literal("admin".into()),
-            auth: DbAuth::Password(SecretRef::OnePassword("op://Agent/db/password".into())),
-            tls: DbTls::VerifyFull,
-            ca_file: None,
-            connect_timeout_secs: 1,
-            allow_write: false,
-            tunnel: None,
-            limits: DbLimits::default(),
-            aurora_dsql: crate::domain::functions::signing_target::names_aurora_dsql(host),
-        };
         ServerAccess {
+            database: ServerDatabase {
+                engine: DbEngine::Postgresql,
+                host: host.to_owned(),
+                port: 5432,
+                database: "postgres".into(),
+                username: SecretRef::Literal("admin".into()),
+                auth: DbAuth::Password(SecretRef::OnePassword("op://Agent/db/password".into())),
+                tls: DbTls::VerifyFull,
+                ca_file: None,
+                connect_timeout_secs: 1,
+                allow_write: false,
+                tunnel: None,
+                limits: DbLimits::default(),
+                aurora_dsql: crate::domain::functions::signing_target::names_aurora_dsql(host),
+            },
             // Nothing listens here, so a test that connects fails.
-            endpoint: ServerEndpoint::of(&database, Some(1)),
-            database,
+            tunnel_port: Some(1),
             username: "admin".into(),
             password: ServerPassword::Fixed("unused".into()),
         }
@@ -774,7 +773,7 @@ mod tests {
         // a refused connection answers `false` as well.
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let mut access = access("abcdefghijklmnopqrst.dsql.ap-northeast-1.on.aws");
-        access.endpoint.port = listener.local_addr().unwrap().port();
+        access.tunnel_port = Some(listener.local_addr().unwrap().port());
         let named = Canceller {
             access: access.clone(),
             backend: Some(1),
@@ -829,7 +828,7 @@ mod tests {
             let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(server));
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let mut access = access("db.example.com");
-            access.endpoint.port = listener.local_addr().unwrap().port();
+            access.tunnel_port = Some(listener.local_addr().unwrap().port());
             access.database.ca_file = Some(ca_file.path().into());
             let canceller = Canceller {
                 access,
