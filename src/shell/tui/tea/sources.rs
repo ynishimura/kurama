@@ -67,8 +67,6 @@ impl Tab {
 pub enum Enter {
     /// Leave the screen and run the `kurama` arguments, then come back.
     Run(Vec<String>),
-    /// Copy an example command to the clipboard.
-    Copy(String),
     /// Nothing to do; the notice says why.
     Explain(String),
 }
@@ -389,9 +387,6 @@ pub fn update_source_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
                     model.handoff = Some(Handoff::Run(args));
                     model.should_exit = true;
                     UpdateResult::with_effect(model, TuiEffect::Exit)
-                }
-                Enter::Copy(text) => {
-                    UpdateResult::with_effect(model, TuiEffect::CopyToClipboard { text })
                 }
                 Enter::Explain(why) => {
                     model.notice = Some(why);

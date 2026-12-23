@@ -6,8 +6,8 @@
 ┃ ▸   data q4 orders.csv found here                  ┃┃ Size        1048576 bytes                  ┃
 ┃                                                    ┃┃ Access      read only, no section needed   ┃
 ┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃ Next        Enter copies kurama data './q4 ┃
-┃                                                    ┃┃             orders.csv'                    ┃
+┃                                                    ┃┃ Next        Enter opens the data explorer  ┃
+┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
@@ -27,4 +27,4 @@
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter copy  q quit  Tab next tab  ? help
+ ↑↓ move  Enter open  q quit  Tab next tab  ? help

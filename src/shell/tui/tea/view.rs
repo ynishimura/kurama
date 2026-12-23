@@ -63,9 +63,8 @@ const FILTERED_HINTS: [(&str, &str); 11] = [
 ];
 const AUTH_HINTS: [(&str, &str); 5] = source_hints("login");
 const API_HINTS: [(&str, &str); 5] = source_hints("explore");
-const DB_HINTS: [(&str, &str); 5] = source_hints("open");
-const DATA_HINTS: [(&str, &str); 5] = source_hints("copy");
-const S3_HINTS: [(&str, &str); 5] = source_hints("open");
+/// A database, a data file and a bucket open in an explorer.
+const OPEN_HINTS: [(&str, &str); 5] = source_hints("open");
 
 const fn source_hints(enter: &'static str) -> [(&'static str, &'static str); 5] {
     [
@@ -256,9 +255,7 @@ pub fn hints(model: &TuiModel) -> &'static [(&'static str, &'static str)] {
             Tab::Aws => &HOME_HINTS,
             Tab::Auth => &AUTH_HINTS,
             Tab::Api => &API_HINTS,
-            Tab::Db => &DB_HINTS,
-            Tab::Data => &DATA_HINTS,
-            Tab::S3 => &S3_HINTS,
+            Tab::Db | Tab::Data | Tab::S3 => &OPEN_HINTS,
         },
         Screen::MfaInput => &MFA_HINTS,
         Screen::Assuming(_) => &ASSUMING_HINTS,

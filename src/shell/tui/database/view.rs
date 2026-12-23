@@ -39,13 +39,13 @@ const TABLES_HINTS: [(&str, &str); 8] = [
 ];
 const GRID_HINTS: [(&str, &str); 10] = [
     ("↑↓←→", "cell"),
-    ("Enter", "cell detail"),
-    ("s", "SQL"),
-    ("/", "find column"),
-    ("y", "copy cell"),
-    ("c", "copy command"),
-    ("Tab", "next tab"),
+    ("Enter", "detail"),
     ("Esc", "tables"),
+    ("Tab", "next"),
+    ("/", "find"),
+    ("y", "copy"),
+    ("s", "SQL"),
+    ("c", "command"),
     ("q", "quit"),
     ("?", "help"),
 ];

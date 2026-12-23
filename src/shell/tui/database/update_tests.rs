@@ -295,11 +295,13 @@ fn db_tui_every_hinted_key_acts() {
 /// What a key can change, enough to tell that it changed something.
 fn fingerprint(model: &DbModel) -> String {
     format!(
-        "{:?} {:?} {} {} {} {} {} {:?} {:?}",
+        "{:?} {:?} {} {} {} {} {} {} {} {:?} {:?}",
         model.focus,
         model.tab,
         model.searching,
         model.search.as_str(),
+        model.finding,
+        model.find.as_str(),
         model.selected,
         model.should_exit,
         model.modal.is_some(),

@@ -207,7 +207,7 @@ fn tui_data_browses_a_workspace_and_finds_a_column() {
         .snapshot("opened")
         .key(Key::Down)
         .key(Key::Enter)
-        .wait_for("[Columns]")
+        .wait_for("column_type")
         .expect_row_with(&["column_name", "column_type"])
         .expect_row_with(&["identifier"])
         .key(Key::Char('/'))

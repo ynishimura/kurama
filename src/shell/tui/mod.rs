@@ -41,9 +41,7 @@ pub async fn handle_tui_command(config: Config) -> Result<()> {
     // correct.
     let mut app = tea::TeaRuntime::with_config(config.clone());
     loop {
-        let mut session = TuiSession::new()?;
-        session.run(&mut app).await?;
-        session.close();
+        TuiSession::new()?.run(&mut app).await?;
 
         // stdout or KURAMA_ENV_SCRIPT must be written after leaving the
         // alternate screen so shell output is not hidden by terminal

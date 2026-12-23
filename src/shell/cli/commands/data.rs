@@ -25,7 +25,10 @@ pub async fn run(command: DataCommand, config: Config) -> anyhow::Result<()> {
     }
     if command.explore != Explore::No {
         if crate::shell::tui::terminal::supports_tui() {
-            return crate::shell::tui::data::handle_data_explorer(command, config).await;
+            // Boxed: the screen's own futures are nested as deep as rustc
+            // computes a layout.
+            let screen = crate::shell::tui::data::handle_data_explorer(command, config);
+            return Box::pin(screen).await;
         }
         let refusal = match command.explore {
             Explore::Asked => InvalidInput::ExplorerNeedsTerminal,

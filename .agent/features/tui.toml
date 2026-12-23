@@ -40,6 +40,7 @@ scenarios = [
   "tui_activity_shows_audit_entries_as_they_are_appended",
   "tui_without_configuration_lists_the_files_found_here",
   "tui_opens_a_found_sqlite_file_in_the_explorer",
+  "tui_the_first_key_after_an_explorer_reaches_the_home_screen",
   "tui_without_profiles_offers_no_default_row",
   "tui_keeps_the_default_row_a_credentials_file_backs",
   "tui_missing_credentials_show_a_cause_and_a_next_step",

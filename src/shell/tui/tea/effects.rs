@@ -21,9 +21,6 @@ pub enum TuiEffect {
     /// Open URL in browser
     OpenBrowser { url: String },
 
-    /// Copy an example command
-    CopyToClipboard { text: String },
-
     /// Read the palette's operations (descriptions on disk only) and the
     /// explorer's history
     LoadPaletteItems,
@@ -54,10 +51,6 @@ impl std::fmt::Debug for TuiEffect {
             Self::OpenBrowser { url: _ } => f
                 .debug_struct("OpenBrowser")
                 .field("url", &"[REDACTED]")
-                .finish(),
-            Self::CopyToClipboard { text } => f
-                .debug_struct("CopyToClipboard")
-                .field("text", text)
                 .finish(),
             Self::WriteCredentials(effect) => {
                 f.debug_tuple("WriteCredentials").field(effect).finish()

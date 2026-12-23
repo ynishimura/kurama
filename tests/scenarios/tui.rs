@@ -160,11 +160,11 @@ fn tui_home_switches_between_the_source_tabs() {
         .key(Key::Char('5'))
         .wait_for("Data (1)")
         .expect_row_with(&["▸", "data", "events", "not_checked"])
-        .expect_footer_contains("Enter copy")
+        .expect_footer_contains("Enter open")
         .snapshot("data")
         .resize(tui::STANDARD)
         .wait_for("┏ Details ")
-        .expect_text("Next        Enter copies kurama data events")
+        .expect_text("Next        Enter opens the data explorer")
         .snapshot("data-detail")
         .key(Key::Char('\t'))
         .wait_for("S3 connections (0)")
@@ -988,9 +988,9 @@ fn tui_without_configuration_lists_the_files_found_here() {
         .expect_row_with(&["data", "q4 events.jsonl", "found here"])
         .snapshot("data")
         .resize(tui::STANDARD)
-        .wait_for("Next        Enter copies kurama data ./orders.csv")
+        .wait_for("Next        Enter opens the data explorer")
         .key(Key::Down)
-        .wait_for("Enter copies kurama data './q4")
+        .expect_row_with(&["▸", "data", "q4 events.jsonl"])
         .snapshot("data-detail");
     let screen = t.screen_text();
     t.check(
@@ -1327,5 +1327,30 @@ fn tui_a_stopped_request_asks_1password_once() {
         .expect_sts_actions(&[])
         .expect_op_calls_containing("--otp", 1)
         .expect_op_calls_containing("--format json", 0);
+    v.finish();
+}
+
+#[test]
+fn tui_the_first_key_after_an_explorer_reaches_the_home_screen() {
+    // The explorer's keyboard thread must be gone before the home screen is
+    // back, or it takes the next key. Several rounds: it was a race.
+    let mut t = tui::launch(
+        Scenario::tui("tui_the_first_key_after_an_explorer_reaches_the_home_screen")
+            .with_files_here(),
+        tui::SMALL,
+    );
+    t.wait_for("Profiles (3)").key(Key::Char('4'));
+    for _ in 0..8 {
+        t.wait_for("Databases (1)")
+            .key(Key::Enter)
+            .wait_for("Tables (")
+            .key(Key::Char('q'))
+            .wait_for("Databases (1)")
+            .key(Key::Char('5'))
+            .wait_for("Data (2)")
+            .key(Key::Char('4'));
+    }
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_sts_actions(&[]);
     v.finish();
 }
