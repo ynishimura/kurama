@@ -84,6 +84,7 @@ pub mod profile_status;
 pub mod s3_handoff;
 pub mod s3_scan;
 pub mod s3_text;
+pub mod secret_examples;
 pub mod session;
 pub mod signing_target;
 pub mod skill_install;

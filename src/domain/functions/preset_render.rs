@@ -23,6 +23,9 @@ use crate::domain::types::{
     TokenPlacement,
 };
 
+/// Stands for the vault's name where the configuration has none.
+pub const ANY_VAULT: &str = "<vault>";
+
 /// What `--as`, `--auth-as` and `--set` asked for.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PresetRequest {
@@ -47,6 +50,10 @@ pub struct Existing<'a> {
     pub config_path: &'a str,
 }
 
+/// Why a secret input takes no value, after its key.
+pub const LITERAL_SECRET: &str =
+    "must be a secret reference, not the value itself; the value is not shown";
+
 /// A refusal. `NotFound` is `PRESET_NOT_FOUND`, an auth named like an AWS
 /// profile `CONFIG_INVALID` (the fix is `--auth-as` or ~/.aws/config), the
 /// rest `ARGUMENT_INVALID`: `--set`, `--as` or `--auth-as` is what changes.
@@ -64,7 +71,7 @@ pub enum PresetError {
     MissingInputs { id: String, keys: Vec<String> },
     /// Secret inputs given as the value itself, by their `--set` key. The
     /// value is never kept.
-    #[error("--set {} must be a secret reference, not the value itself; the value is not shown", keys.join(", "))]
+    #[error("--set {} {LITERAL_SECRET}", keys.join(", "))]
     LiteralSecret { keys: Vec<String> },
     #[error("[api.{name}] is already in {path}")]
     ApiTaken { name: String, path: String },
@@ -118,7 +125,14 @@ pub struct PresetPlan {
     pub api: String,
     pub auth: String,
     pub auth_action: AuthAction,
-    /// Numbered in the text output; a step may span lines.
+    /// What is done by hand at the provider: the credential, unless the auth
+    /// is reused, and what the API itself needs.
+    pub at_provider: Vec<String>,
+    /// How to keep the credential's secret in 1Password, when there is one
+    /// to keep.
+    pub store: Option<String>,
+    /// Numbered in the text output; a step may span lines. It starts with
+    /// the steps done by hand.
     pub setup: Vec<String>,
     /// Where the steps after appending the sections start: what is left to
     /// do once `preset setup` saved them.
@@ -204,12 +218,15 @@ pub fn plan_preset(
         missing_scopes: missing,
         scope_command,
     };
-    let (setup, after_append) = setup_steps(preset, request, existing, &names);
+    let by_hand = steps_by_hand(preset, existing.vault, auth_action);
+    let (setup, after_append) = setup_steps(preset, request, existing, &names, &by_hand);
     Ok(PresetPlan {
         id: preset.id,
         api: api.clone(),
         auth: auth.clone(),
         auth_action,
+        at_provider: by_hand.create.into_iter().chain(by_hand.api).collect(),
+        store: by_hand.store,
         setup,
         after_append,
         warnings,
@@ -432,38 +449,54 @@ fn scope_warnings(auth: &str, missing: &[&str], command: Option<&str>) -> Vec<St
     )]
 }
 
-/// The numbered steps: creating the credential (unless the auth is reused),
-/// the API's own, appending the TOML, logging in and a first call; and where
-/// the steps after the append start.
-fn setup_steps(
-    preset: &Preset,
-    request: &PresetRequest,
-    existing: &Existing,
-    names: &Names,
-) -> (Vec<String>, usize) {
-    let vault = existing.vault.unwrap_or("<vault>");
-    let item = preset.auth.item();
+/// The steps before the sections can be written, in their order.
+struct ByHand {
+    create: Option<String>,
+    store: Option<String>,
+    api: Vec<String>,
+}
+
+/// The preset's own steps, filled in. A reused auth has its credential.
+fn steps_by_hand(preset: &Preset, vault: Option<&str>, auth_action: AuthAction) -> ByHand {
     let redirect = match &preset.auth.kind {
         AuthPresetKind::OAuth { redirect_port, .. } => {
             redirect_port.map(redirect_uri).unwrap_or_default()
         }
         AuthPresetKind::Token { .. } => String::new(),
     };
-    let variables = |name: &str| -> Option<String> {
-        Some(match name {
-            "docs_url" => preset.docs_url.to_owned(),
-            "redirect_uri" => redirect.clone(),
-            // Only the store command names the vault: a shell word there.
-            "vault" => shell_quote(vault),
-            "item" => item.clone(),
-            _ => return None,
+    let filled = |step: &str| {
+        fill(step, |name| {
+            Some(match name {
+                "docs_url" => preset.docs_url.to_owned(),
+                "redirect_uri" => redirect.clone(),
+                // Only the store command names the vault: a shell word there.
+                "vault" => shell_quote(vault.unwrap_or(ANY_VAULT)),
+                "item" => preset.auth.item(),
+                _ => return None,
+            })
         })
     };
-    let mut steps = Vec::new();
-    if names.auth_action == AuthAction::Add {
-        steps.extend(preset.auth.setup.iter().map(|step| fill(step, variables)));
+    let is_new = auth_action == AuthAction::Add;
+    ByHand {
+        create: is_new.then(|| filled(preset.auth.create)),
+        store: preset.auth.store.filter(|_| is_new).map(filled),
+        api: preset.setup.iter().map(|step| filled(step)).collect(),
     }
-    steps.extend(preset.setup.iter().map(|step| fill(step, variables)));
+}
+
+/// The numbered steps: the ones done by hand, appending the TOML, logging in
+/// and a first call; and where the steps after the append start.
+fn setup_steps(
+    preset: &Preset,
+    request: &PresetRequest,
+    existing: &Existing,
+    names: &Names,
+    by_hand: &ByHand,
+) -> (Vec<String>, usize) {
+    let vault = existing.vault.unwrap_or(ANY_VAULT);
+    let item = preset.auth.item();
+    let credential = by_hand.create.iter().chain(&by_hand.store);
+    let mut steps: Vec<String> = credential.chain(&by_hand.api).cloned().collect();
     let mut command = format!("kurama preset setup {}", preset.id);
     if names.renamed {
         command.push_str(&format!(" --as {}", shell_quote(names.api)));

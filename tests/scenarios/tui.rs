@@ -866,7 +866,7 @@ fn tui_palette_runs_an_action_on_a_profile() {
     );
     t.wait_for("Profiles (3)")
         .key(Key::Char('2'))
-        .wait_for("Auth sources (0)")
+        .wait_for("Providers you can connect")
         .key(Key::Ctrl('k'))
         .wait_for("┏ Go to or run ")
         .type_text("dev console")
@@ -1155,8 +1155,9 @@ fn tui_without_profiles_offers_no_default_row() {
         .expect_text("kurama db ./app.sqlite")
         .snapshot("db")
         .key(Key::Char('2'))
-        .wait_for("Auth sources (0)")
-        .expect_text("kurama preset")
+        .wait_for("Providers you can connect")
+        .expect_row_with(&["▸", "auth", "github", "GitHub REST API"])
+        .expect_footer_contains("Enter set up")
         .snapshot("auth");
     let mut v = t.quit();
     v.expect_exit_code(0)
@@ -1328,7 +1329,7 @@ fn tui_browsing_continues_while_a_console_opens() {
         .expect_row_with(&["▸", "aws", "ops-mfa"])
         .snapshot("browsing")
         .key(Key::Char('2'))
-        .wait_for("Auth sources (0)")
+        .wait_for("Providers you can connect")
         .expect_text("Opening console…")
         .key(Key::Char('1'))
         // One request at a time: this one waits for a person's decision.

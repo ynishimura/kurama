@@ -22,4 +22,9 @@ later steps reuse other features rather than copy them: `check` types the
 `cli/mod.rs` opens for it. The first failed step's error is returned as it
 is, so `ErrorCode::classify` gives it the code it has everywhere. A preset is
 never read at runtime: what it writes is ordinary configuration.
+The home screen runs the `configure` step without the options, with the same
+`plan_against_file`, `check_plan` and `ConfigFile::save`; see
+`docs/development/flows/tui.md`. `PresetPlan::at_provider` and `store` are the
+setup steps it shows beside its questions, and `domain/functions/secret_examples.rs`
+the references it gives as examples.
 Files: `cargo xtask map preset`.

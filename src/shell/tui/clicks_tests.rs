@@ -98,6 +98,8 @@ fn a_click_on_the_home_screen_selects_the_tab_or_the_row_under_it() {
             fixtures::auth_tab,
             fixtures::found_here,
             fixtures::found_description,
+            fixtures::provider_offers,
+            fixtures::provider_palette,
             fixtures::palette,
             fixtures::palette_recent,
             fixtures::palette_scrolled,

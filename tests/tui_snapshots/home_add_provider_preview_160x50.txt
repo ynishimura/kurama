@@ -1,0 +1,50 @@
+ 鞍馬 kurama  AWS credential switcher                                                                                                     readonly   auto-open
+  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Providers you can connect (15) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND PROVIDER      CONNECTS                                                              ┃┃ Provider    Google Sheets API v4 (read-only scope)           ┃
+┃     api  github        GitHub REST API with a personal access token                          ┃┃ Signs in by oauth authorization_code                         ┃
+┃     api  github-oauth  GitHub REST API through an OAuth app (device flow)                    ┃┃ Base URL    https://sheets.googleapis.com                    ┃
+┃ ▸   api  google-sheets Google Sheets API v4 (read-only scope)                                ┃┃ Asks for    client_id, client_secret                         ┃
+┃     api  google-docs   Google Docs API v1 (read-only scope)                                  ┃┃ Page        https://console.cloud.google.com/apis/credential ┃
+┃     api  google-drive  Google Drive API v3 (read-only scope)                                 ┃┃             s                                                ┃
+┃     api  linear        Linear GraphQL API with a personal API key                            ┃┃                                                              ┃
+┃     api  linear-oauth  Linear GraphQL API through an OAuth application                       ┃┃ Next        Enter sets it up                                 ┃
+┃     api  elevenlabs    ElevenLabs API with an API key                                        ┃┃                                                              ┃
+┃     api  openai        OpenAI API with an API key                                            ┃┃                                                              ┃
+┃     api  slack         Slack Web API with a bot token                                        ┃┃                                                              ┃
+┃     api  contentful    Conte┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃     api  fireworks     Firew┃                                                                                                  ┃                             ┃
+┃     api  jira          Jira ┃  Enter adds this to /home/me/.config/kurama/config.toml:                                         ┃                             ┃
+┃     api  zendesk       Zende┃                                                                                                  ┃                             ┃
+┃     api  backlog       Backl┃  # kurama preset: github (kurama 0.0.0, 2026-12-24)                                              ┃                             ┃
+┃                             ┃  # setup: https://github.com/settings/personal-access-tokens/new                                 ┃                             ┃
+┃                             ┃  [auth.github]                                                                                   ┃                             ┃
+┃                             ┃  kind = "token"                                                                                  ┃                             ┃
+┃                             ┃  token = "op://Agent/kurama-github/credential"                                                   ┃                             ┃
+┃                             ┃  env_var = "GITHUB_TOKEN"                                                                        ┃                             ┃
+┃                             ┃                                                                                                  ┃                             ┃
+┃                             ┃  [api.github]                                                                                    ┃                             ┃
+┃                             ┃  description = "GitHub REST API"                                                                 ┃                             ┃
+┃                             ┃  base_url = "https://api.github.com"                                                             ┃                             ┃
+┃                             ┃  auth = "github"                                                                                 ┃                             ┃
+┃                             ┃  openapi =                                                                                       ┃                             ┃
+┃                             ┃  "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.co  ┃                             ┃
+┃                             ┃  m/api.github.com.2026-03-10.json"                                                               ┃                             ┃
+┃                             ┃  headers = { "Accept" = "application/vnd.github+json", "X-GitHub-Api-Version" = "2026-03-10" }   ┃                             ┃
+┃                             ┃                                                                                                  ┃                             ┃
+┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter write it  Esc back  ↑↓ scroll

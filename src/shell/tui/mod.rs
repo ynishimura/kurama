@@ -41,9 +41,9 @@ pub async fn handle_tui_command(config: Config) -> Result<()> {
     // The CLI and the tests use the same TEA implementation. The Runtime is
     // created per selected profile so source-profile credentials stay
     // correct.
-    let mut app = tea::TeaRuntime::with_config(config.clone());
+    let mut app = tea::TeaRuntime::with_config(config);
     loop {
-        TuiSession::new(&config.tui)?.run(&mut app).await?;
+        TuiSession::new(&app.config().tui)?.run(&mut app).await?;
 
         // stdout or KURAMA_ENV_SCRIPT must be written after leaving the
         // alternate screen so shell output is not hidden by terminal
@@ -54,11 +54,11 @@ pub async fn handle_tui_command(config: Config) -> Result<()> {
             return Ok(());
         };
         crate::console::allow_asking();
+        let config = app.config().clone();
         let finished = match handoff {
-            Handoff::Run(args) => run_handoff(&args, config.clone()).await,
+            Handoff::Run(args) => run_handoff(&args, config).await,
             Handoff::Explore { api, entry } => {
-                crate::shell::cli::commands::api::handle_explorer_at(&api, entry, config.clone())
-                    .await
+                crate::shell::cli::commands::api::handle_explorer_at(&api, entry, config).await
             }
         };
         if let Err(error) = finished {

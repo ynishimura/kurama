@@ -1,0 +1,24 @@
+ 鞍馬 kurama  AWS credential switcher                     readonly   auto-open
+  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Providers you can connect (15) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND PROVIDER      CONNECTS                                              ┃
+┃     api  github        GitHub REST API with a personal access token          ┃
+┃     api  github-oauth  GitHub REST API through an OAuth app (device flow)    ┃
+┃ ▸   api  google-sheets Google Sheets API v4 (read-only scope)                ┃
+┃     api  google-docs   Google Docs API v1 (read-only scope)                  ┃
+┃ ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃  [api.github] is already in /home/me/.config/kurama/config.toml          ┃ ┃
+┃ ┃  name: what to call the new [api.*] section instead                      ┃ ┃
+┃ ┃  > github▏                                                               ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
+┃     api  fireworks     Fireworks AI inference API with an API key            ┃
+┃     api  jira          Jira Cloud REST API with an API token                 ┃
+┃     api  zendesk       Zendesk Support API with an OAuth client credentials  ┃
+┃     api  backlog       Backlog API with an API key                           ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter continue  Esc back  ^C quit

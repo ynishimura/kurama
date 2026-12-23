@@ -15,13 +15,13 @@
 ┃                   ┃  o            open console and keep browsing             ┃                   ┃
 ┃                   ┃  s            browse S3 as the selected profile          ┃                   ┃
 ┃                   ┃  c            toggle console launch on Enter             ┃                   ┃
+┃                   ┃  a            add a provider, on the Auth and API tabs   ┃                   ┃
 ┃                   ┃  ? or F1      show this help                             ┃                   ┃
 ┃                   ┃  q or Ctrl-C  quit                                       ┃                   ┃
 ┃                   ┃  wheel, click move, select ([tui] mouse = false: off)    ┃                   ┃
 ┃                   ┃  Shift-drag   select text (iTerm2 Option, Terminal Fn)   ┃                   ┃
 ┃                   ┃                                                          ┃                   ┃
 ┃                   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃
-┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃

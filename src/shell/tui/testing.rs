@@ -187,7 +187,7 @@ pub fn check_contract(model: &TuiModel, buffer: &Buffer) -> Vec<String> {
     }
 
     if let Some((title, tone)) = modal_title(model) {
-        violations.extend(modal_violations(buffer, &lines, title, tone));
+        violations.extend(modal_violations(buffer, &lines, &title, tone));
     } else if !model.profiles.loading {
         let selected = match model.sources.list(model.tab) {
             None => model
@@ -262,18 +262,24 @@ pub fn selection_violations(buffer: &Buffer, lines: &[String], name: &str) -> Ve
 }
 
 /// Title and tone of the modal the screen shows, if any.
-fn modal_title(model: &TuiModel) -> Option<(&'static str, Tone)> {
-    if model.palette.is_some() {
-        return Some((crate::shell::tui::tea::palette_view::TITLE, Tone::Info));
+fn modal_title(model: &TuiModel) -> Option<(String, Tone)> {
+    use crate::shell::tui::tea::{add_provider_view, palette_view};
+    if let Some(palette) = &model.palette {
+        return Some((palette_view::title(palette.scope).into(), Tone::Info));
     }
-    match model.screen {
-        Screen::ProfileList => None,
-        Screen::MfaInput => Some(("MFA code", Tone::Warning)),
-        Screen::Assuming(_) => Some(("Assuming role", Tone::Info)),
-        Screen::Success(_) => Some(("Success", Tone::Success)),
-        Screen::Error(_) => Some(("Error", Tone::Danger)),
-        Screen::Help => Some(("Help", Tone::Info)),
-    }
+    let (title, tone) = match &model.screen {
+        Screen::ProfileList => return None,
+        Screen::AddProvider(dialog) => {
+            let title = add_provider_view::title(dialog);
+            return Some((title, add_provider_view::tone(dialog)));
+        }
+        Screen::MfaInput => ("MFA code", Tone::Warning),
+        Screen::Assuming(_) => ("Assuming role", Tone::Info),
+        Screen::Success(_) => ("Success", Tone::Success),
+        Screen::Error(_) => ("Error", Tone::Danger),
+        Screen::Help => ("Help", Tone::Info),
+    };
+    Some((title.into(), tone))
 }
 
 /// The modal's top border carries its title and both corners, its bottom
@@ -356,8 +362,11 @@ pub fn every_frame(sizes: &[(u16, u16)]) -> Vec<Buffer> {
 /// Every home screen state the view is verified in.
 pub mod fixtures {
     use super::*;
+    use crate::domain::functions::preset_render::LITERAL_SECRET;
+    use crate::domain::types::preset::find_preset;
     use crate::domain::types::request_history::HistoryEntry;
     use crate::domain::types::{TimeDelta, Timestamp};
+    use crate::shell::tui::tea::add_provider::{Asked, PlannedProvider, start_adding};
     use crate::shell::tui::tea::messages::{CodeAsked, ProfileRow, TuiMessage};
     use crate::shell::tui::tea::palette::{PaletteFiles, PaletteItem};
     use crate::shell::tui::tea::palette_items::{PaletteTarget, Place};
@@ -365,6 +374,10 @@ pub mod fixtures {
     use crate::shell::tui::tea::sources::{Sources, Tab};
     use crate::shell::tui::tea::update::tea_update;
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    /// What Enter says of an API without a description.
+    const CALL_INTERNAL: &str =
+        "Call it: kurama api internal /<path> (it has no description to explore)";
 
     /// The clock every fixture is drawn at.
     pub fn now() -> Timestamp {
@@ -676,7 +689,7 @@ pub mod fixtures {
                 row("api", "internal", "-", vec![
                     ("API", "internal".into()),
                     ("Base URL", "https://internal.example.com".into()),
-                ], "[api.internal] has no openapi description to explore", Enter::Explain("[api.internal] has no openapi description to explore".into())),
+                ], CALL_INTERNAL, Enter::Explain(CALL_INTERNAL.into())),
             ]),
             db: list(vec![row("db", "app", "unknown", vec![
                 ("Database", "app".into()),
@@ -720,7 +733,7 @@ pub mod fixtures {
     pub fn api_tab() -> TuiModel {
         let mut model = on_tab(Tab::Api);
         model.sources.api.selected = 1;
-        model.notice = Some("[api.internal] has no openapi description to explore".into());
+        model.notice = Some(CALL_INTERNAL.into());
         model
     }
 
@@ -763,11 +776,104 @@ pub mod fixtures {
         model
     }
 
-    /// No API: what to do about it.
-    pub fn api_tab_empty() -> TuiModel {
+    /// No API: the providers that could be connected.
+    pub fn provider_offers() -> TuiModel {
+        use crate::shell::tui::tea::provider_offers::offer_rows;
         let mut model = with_rows(Vec::new());
         model.tab = Tab::Api;
+        model.sources.api.rows = offer_rows("api");
+        model.sources.api.selected = 2;
         model
+    }
+
+    /// `a` on a tab with rows of its own.
+    pub fn provider_palette() -> TuiModel {
+        let key = TuiMessage::Key(KeyEvent::from(KeyCode::Char('a')));
+        tea_update(auth_tab(), key).model
+    }
+
+    /// The dialog for GitHub, asking what `planned` says.
+    fn adding_github(planned: Vec<PlannedProvider>) -> TuiModel {
+        let github = find_preset("github").unwrap();
+        let model = start_adding(provider_offers(), github).model;
+        planned.into_iter().fold(model, |model, planned| {
+            tea_update(model, TuiMessage::ProviderPlanned(planned)).model
+        })
+    }
+
+    fn lines(text: &str) -> Vec<String> {
+        text.lines().map(str::to_owned).collect()
+    }
+
+    /// Everything there is to say about a secret: how to make it, to keep it
+    /// and to name it.
+    fn asks_for_the_secret() -> PlannedProvider {
+        PlannedProvider::Asks {
+            input: find_preset("github").unwrap().input("secret").unwrap(),
+            help: lines(
+                "Create a fine-grained personal access token with read access to what you will \
+                 call: https://github.com/settings/personal-access-tokens/new\n\n\
+                 Store it in 1Password, no parentheses or spaces in its title:\n\
+                 op item create --category='API Credential' --vault '<vault>' --title \
+                 kurama-github 'credential=<token>'\n\n\
+                 References kurama can read here look like:\n\
+                 \u{20} op://<vault>/kurama-github/credential\n\
+                 \u{20} aws-secrets://dev/kurama-github/credential\n\
+                 \u{20} aws-ssm://dev/kurama-github/credential",
+            ),
+        }
+    }
+
+    pub fn add_provider_secret() -> TuiModel {
+        let model = adding_github(vec![asks_for_the_secret()]);
+        "op://Agent/kurama-gi".chars().fold(model, |model, c| {
+            tea_update(model, TuiMessage::Key(KeyEvent::from(KeyCode::Char(c)))).model
+        })
+    }
+
+    pub fn add_provider_refused() -> TuiModel {
+        let secret = find_preset("github").unwrap().input("secret").unwrap();
+        adding_github(vec![
+            asks_for_the_secret(),
+            PlannedProvider::Refuses {
+                asked: Asked::Input(secret),
+                why: format!("secret {LITERAL_SECRET}"),
+            },
+        ])
+    }
+
+    pub fn add_provider_name_taken() -> TuiModel {
+        adding_github(vec![PlannedProvider::Refuses {
+            asked: Asked::ApiName,
+            why: "[api.github] is already in /home/me/.config/kurama/config.toml".into(),
+        }])
+    }
+
+    /// Longer than 80x24 shows at once, scrolled by a line.
+    pub fn add_provider_preview() -> TuiModel {
+        let sections = "Enter adds this to /home/me/.config/kurama/config.toml:\n\n\
+             # kurama preset: github (kurama 0.0.0, 2026-12-24)\n\
+             # setup: https://github.com/settings/personal-access-tokens/new\n\
+             [auth.github]\nkind = \"token\"\n\
+             token = \"op://Agent/kurama-github/credential\"\nenv_var = \"GITHUB_TOKEN\"\n\n\
+             [api.github]\ndescription = \"GitHub REST API\"\n\
+             base_url = \"https://api.github.com\"\nauth = \"github\"\n\
+             openapi = \"https://raw.githubusercontent.com/github/rest-api-description/main/\
+             descriptions/api.github.com/api.github.com.2026-03-10.json\"\n\
+             headers = { \"Accept\" = \"application/vnd.github+json\", \
+             \"X-GitHub-Api-Version\" = \"2026-03-10\" }";
+        let model = adding_github(vec![PlannedProvider::Previews(lines(sections))]);
+        let down = TuiMessage::Key(KeyEvent::from(KeyCode::Down));
+        tea_update(model, down).model
+    }
+
+    pub fn add_provider_failed() -> TuiModel {
+        adding_github(vec![PlannedProvider::Failed(
+            "CONFIG_WRITE_FAILED: cannot save /home/me/.config/kurama/config.toml: Permission \
+             denied (os error 13)\nhint: check that the directory of \
+             /home/me/.config/kurama/config.toml exists and is writable; the file was not changed"
+                .into(),
+        )])
     }
 
     fn found_file(name: &str, size: u64) -> crate::shell::tui::tea::sources::SourceRow {
@@ -938,7 +1044,13 @@ pub mod fixtures {
             ("data_tab", data_tab()),
             ("found_here", found_here()),
             ("found_description", found_description()),
-            ("api_tab_empty", api_tab_empty()),
+            ("provider_offers", provider_offers()),
+            ("provider_palette", provider_palette()),
+            ("add_provider_secret", add_provider_secret()),
+            ("add_provider_refused", add_provider_refused()),
+            ("add_provider_name_taken", add_provider_name_taken()),
+            ("add_provider_preview", add_provider_preview()),
+            ("add_provider_failed", add_provider_failed()),
             ("s3_tab", s3_tab()),
         ]
     }

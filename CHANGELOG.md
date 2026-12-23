@@ -26,6 +26,10 @@ skips it.
 - The home screen works without a configuration: it lists the SQLite, CSV,
   JSONL and Parquet files of the current directory, opens them in an explorer,
   and starts on the first tab that has a row. An empty tab says how to fill it.
+- The home screen adds a provider as `kurama preset setup` does. An Auth or API tab
+  with nothing configured lists the providers; elsewhere `a` on these tabs and
+  `add github` in the `Ctrl-K` palette do. It asks for what the preset needs, shows
+  the TOML, writes it on Enter and selects the new row.
 - The screens fit a light terminal background: they ask the terminal for its
   color and use darker shades of the same palette. A terminal that does not
   answer gets the colors for a dark one, four of them a shade lighter than

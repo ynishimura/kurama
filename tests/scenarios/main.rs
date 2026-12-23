@@ -31,5 +31,6 @@ mod preset;
 mod s3_explorer;
 mod shell_integration;
 mod tui;
+mod tui_add_provider;
 mod tui_terminal;
 mod verification_harness;

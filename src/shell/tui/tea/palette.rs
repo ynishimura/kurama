@@ -6,7 +6,7 @@
 use crossterm::event::{KeyCode, KeyEvent};
 
 use super::palette_items::{PaletteTarget, is_use_of, run_target};
-use super::update::{TuiModel, UpdateResult};
+use super::update::{Screen, TuiModel, UpdateResult};
 use crate::domain::functions::fuzzy_match::fuzzy_score;
 use crate::shell::tui::components::LineInput;
 use crate::shell::tui::components::list_navigation::moved_selection;
@@ -130,9 +130,18 @@ fn exactness(query: &str, verb: &str, subject: &str) -> i64 {
     (2 * grade(subject)).max(2 * without_dot - 1)
 }
 
+/// What the palette was opened to find.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaletteScope {
+    Everything,
+    /// The providers kurama can set up, and nothing else.
+    Providers,
+}
+
 /// The open palette: its candidates, the query, the ranked matches.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Palette {
+    pub scope: PaletteScope,
     pub items: Vec<PaletteItem>,
     pub input: LineInput,
     /// Indices into `items`, best first.
@@ -147,8 +156,9 @@ pub struct Palette {
 }
 
 impl Palette {
-    pub fn new(items: Vec<PaletteItem>, used: Vec<PaletteTarget>) -> Self {
+    pub fn new(scope: PaletteScope, items: Vec<PaletteItem>, used: Vec<PaletteTarget>) -> Self {
         let mut palette = Self {
+            scope,
             items,
             input: LineInput::default(),
             matches: Vec::new(),
@@ -221,8 +231,12 @@ pub fn update_palette_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
         KeyCode::Enter => {
             if let Some(item) = palette.selected_item() {
                 let target = item.target.clone();
-                model.palette = None;
-                return run_target(model, target);
+                let palette = model.palette.take();
+                let mut result = run_target(model, target);
+                if let Screen::AddProvider(dialog) = &mut result.model.screen {
+                    dialog.chosen_in = palette;
+                }
+                return result;
             }
         }
         KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown => {

@@ -21,6 +21,16 @@ shares pure JsonShape traversal with CLI completion. Previews reuse the
 parsed response and the CLI jq evaluator with a bounded output count. Progress lines and logs go
 through `src/console.rs`, which holds them while the TUI owns the
 terminal. Details in `docs/development/tui-testing.md`.
+The home screen adds a provider with the functions of `kurama preset setup`, so
+a preset needs no code here. `tea/provider_offers.rs` lists the catalog, and
+`tea/add_provider.rs` is the dialog: after every answer it asks
+`tea/provider_writer.rs` for a plan of all of them (`plan_against_file`,
+`check_plan`), which is the next question, an answer to change, or the TOML. The
+runtime holds the checked sections until Enter saves them, and `ConfigFile::save`
+refuses a file that changed since. The configuration is then read again, and with
+it the rows. The plan reads config.toml, looks for `op` on `PATH` and starts
+nothing. What is typed may be a secret by mistake: the `Debug` of the question
+and of the effect leave it out, and a refusal clears it.
 The database explorer (`database/runtime.rs`) is the one screen whose
 requests do not hold it: a spawned task owns the connection and the
 tunnel, takes one request at a time over a channel, and the screen reads

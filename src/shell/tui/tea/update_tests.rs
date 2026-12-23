@@ -522,7 +522,7 @@ mod tabs {
         assert!(!result.model.should_exit);
         assert_eq!(
             result.model.notice.as_deref(),
-            Some("[api.internal] has no openapi description to explore")
+            Some("Call it: kurama api internal /<path> (it has no description to explore)")
         );
         // The next key clears it.
         let result = press(result.model, KeyCode::Up);

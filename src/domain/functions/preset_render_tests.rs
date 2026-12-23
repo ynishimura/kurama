@@ -92,7 +92,8 @@ fn every_url_is_https() {
         let mut urls = vec![preset.docs_url, preset.api.base_url];
         urls.extend(preset.api.spec.and_then(PresetSpec::url));
         urls.extend(auth_templates(&preset.auth.kind).filter(|value| value.contains("://")));
-        for step in preset.setup.iter().chain(preset.auth.setup) {
+        let auth_steps = [Some(preset.auth.create), preset.auth.store];
+        for step in preset.setup.iter().chain(auth_steps.iter().flatten()) {
             urls.extend(step.split_whitespace().filter(|word| word.contains("://")));
         }
         for url in urls {
@@ -837,4 +838,53 @@ fn url_inputs_name_the_inputs_a_url_is_built_from() {
         let plan = planned(id, &full_request(preset), &existing(&apis, None));
         assert_eq!(plan.url_inputs, expected, "{id}");
     }
+}
+
+/// What is done by hand is said apart from the command line's steps: what is
+/// for the provider's console, and how to keep the secret. A reused auth
+/// leaves only what the API needs.
+#[test]
+fn the_steps_done_by_hand_are_the_first_of_the_setup() {
+    let apis = [];
+    let sheets = planned(
+        "google-sheets",
+        &PresetRequest::default(),
+        &existing(&apis, None),
+    );
+    let [create, enable] = sheets.at_provider.as_slice() else {
+        panic!("{:?}", sheets.at_provider);
+    };
+    assert!(create.contains("console.cloud.google.com"), "{create}");
+    assert!(
+        enable.starts_with("Enable the Google Sheets API"),
+        "{enable}"
+    );
+    let store = sheets.store.as_ref().unwrap();
+    assert!(
+        store.contains("--vault Agent --title kurama-google"),
+        "{store}"
+    );
+    assert_eq!(
+        sheets.setup[..3],
+        [create, store, enable].map(String::clone)
+    );
+
+    let oauth = planned(
+        "github-oauth",
+        &PresetRequest::default(),
+        &existing(&apis, None),
+    );
+    assert_eq!((oauth.at_provider.len(), oauth.store), (1, None));
+
+    let held = google(
+        &["https://www.googleapis.com/auth/documents.readonly"],
+        "id-1",
+    );
+    let docs = planned(
+        "google-docs",
+        &PresetRequest::default(),
+        &existing(&apis, Some(&held)),
+    );
+    assert_eq!((docs.at_provider.len(), docs.store), (1, None));
+    assert_eq!(docs.at_provider[0], docs.setup[0]);
 }

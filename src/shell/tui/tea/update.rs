@@ -6,9 +6,12 @@
 //!
 //! This function is completely pure - no I/O, no side effects.
 
+use super::add_provider::{
+    AddProvider, update_add_provider_key, update_provider_planned, update_provider_saved,
+};
 use super::effects::TuiEffect;
 use super::messages::{CodeAsked, ProfileRow, ProfilesLoadedResult, TuiMessage};
-use super::palette::{Palette, PaletteFiles, update_palette_key};
+use super::palette::{Palette, PaletteFiles, PaletteScope, update_palette_key};
 use super::palette_items::{PaletteTarget, model_items};
 use super::requests::{
     Assuming, Opening, browse_s3, request_role, start_profile_action, stop_request,
@@ -20,7 +23,6 @@ use crate::domain::types::request_history::HistoryEntry;
 use crate::shell::tui::clicks::ClickTarget;
 use crate::shell::tui::components::LineInput;
 use crate::shell::tui::components::list_navigation::moved_selection;
-use crate::shell::tui::event::is_quit_key;
 use crossterm::event::{KeyCode, KeyModifiers};
 use strum::VariantArray;
 
@@ -85,6 +87,7 @@ pub enum Screen {
     Success(SuccessModel),
     Error(ErrorModel),
     Help,
+    AddProvider(AddProvider),
 }
 
 /// Profile list model
@@ -315,6 +318,8 @@ fn apply(model: TuiModel, msg: TuiMessage) -> UpdateResult {
             model.palette_files = Some(files);
             UpdateResult::no_effect(model)
         }
+        TuiMessage::ProviderPlanned(planned) => update_provider_planned(model, planned),
+        TuiMessage::ProviderSaved(saved) => update_provider_saved(model, saved),
     }
 }
 
@@ -327,10 +332,10 @@ fn update_quit(mut model: TuiModel) -> UpdateResult {
 /// Handle key events based on current screen
 pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> UpdateResult {
     model.notice = None;
+    if (key.code, key.modifiers) == (KeyCode::Char('c'), KeyModifiers::CONTROL) {
+        return update_quit(model);
+    }
     if model.palette.is_some() {
-        if (key.code, key.modifiers) == (KeyCode::Char('c'), KeyModifiers::CONTROL) {
-            return update_quit(model);
-        }
         return update_palette_key(model, key);
     }
     let palette_key = matches!(
@@ -340,10 +345,12 @@ pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
     if palette_key && model.screen == Screen::ProfileList && !model.searching {
         return open_palette(model);
     }
-    // Global quit shortcuts
-    let typing_q =
-        model.screen == Screen::ProfileList && model.searching && key.code == KeyCode::Char('q');
-    if is_quit_key(&key) && !typing_q {
+    let typing = match model.screen {
+        Screen::ProfileList => model.searching,
+        Screen::AddProvider(_) => true,
+        _ => false,
+    };
+    if (key.code, key.modifiers) == (KeyCode::Char('q'), KeyModifiers::NONE) && !typing {
         return update_quit(model);
     }
 
@@ -367,6 +374,7 @@ pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
         Screen::Success(_) => update_success_key(model, key),
         Screen::Assuming(_) if key.code == KeyCode::Esc => stop_request(model),
         Screen::Assuming(_) => UpdateResult::no_effect(model),
+        Screen::AddProvider(_) => update_add_provider_key(model, key),
     }
 }
 
@@ -394,7 +402,8 @@ fn update_click(model: &mut TuiModel, target: ClickTarget) {
 /// Open the palette on what the model holds; the files are read once, the
 /// first time.
 fn open_palette(mut model: TuiModel) -> UpdateResult {
-    let mut palette = Palette::new(model_items(&model), model.used.clone());
+    let items = model_items(&model);
+    let mut palette = Palette::new(PaletteScope::Everything, items, model.used.clone());
     let read = model.palette_files.clone();
     let effect = read.is_none().then_some(TuiEffect::ReadPaletteFiles);
     palette.add(read.unwrap_or_default());

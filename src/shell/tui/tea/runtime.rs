@@ -14,6 +14,7 @@ use super::messages::{
     ProfilesLoadedResult, TuiMessage,
 };
 use super::palette_loader::read_palette_files;
+use super::provider_writer::{CheckedSections, plan_provider};
 use super::request_thread::RequestThread;
 use super::source_loader::load_sources;
 use super::update::{ErrorModel, Handoff, Screen, TuiModel, tea_update};
@@ -40,6 +41,9 @@ pub struct TeaRuntime {
     model: TuiModel,
     /// Configuration used to create a profile-specific Runtime on demand.
     config: Config,
+    /// The sections the dialog that adds a provider shows, until they are
+    /// written or planned again.
+    previewed: Option<CheckedSections>,
     /// Credential output is held until the alternate screen is restored.
     pending_output: Option<String>,
     /// The request the model waits for.
@@ -55,11 +59,17 @@ impl TeaRuntime {
         Self {
             model: TuiModel::new(false, false),
             config,
+            previewed: None,
             pending_output: None,
             request: None,
             // Replaced by the event loop's own once that runs.
             waker: mpsc::channel().0,
         }
+    }
+
+    /// The configuration as it is now: with the providers added here.
+    pub fn config(&self) -> &Config {
+        &self.config
     }
 
     /// What to run before the screen opens again; the screen is then the one
@@ -197,6 +207,29 @@ impl TeaRuntime {
             TuiEffect::ReadPaletteFiles => {
                 let files = read_palette_files(&self.config);
                 Box::pin(self.dispatch(TuiMessage::PaletteFilesRead(files))).await
+            }
+
+            TuiEffect::PlanProvider { preset, request } => {
+                let aws_profile = self.model.selected_profile();
+                let (planned, previewed) =
+                    plan_provider(preset, &request, &self.config, aws_profile).await;
+                self.previewed = previewed;
+                Box::pin(self.dispatch(TuiMessage::ProviderPlanned(planned))).await
+            }
+
+            TuiEffect::SaveProvider => {
+                let Some(sections) = self.previewed.take() else {
+                    return Ok(());
+                };
+                let saved = match sections.save().await {
+                    Ok(config) => {
+                        self.config = config;
+                        Box::pin(self.execute_effect(TuiEffect::LoadProfiles)).await?;
+                        Ok(())
+                    }
+                    Err(error) => Err(describe(&error)),
+                };
+                Box::pin(self.dispatch(TuiMessage::ProviderSaved(saved))).await
             }
 
             TuiEffect::WriteCredentials(effect) => {

@@ -9,6 +9,8 @@
 
 use std::collections::HashMap;
 use std::io::{Error, ErrorKind, IsTerminal, Result};
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 use std::process::{Output, Stdio};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -37,6 +39,20 @@ pub struct OpCli {
     /// need to answer the biometric prompt.
     deadline: Option<Duration>,
     service_account_keychain: Option<String>,
+}
+
+/// Whether `cli_path` names a file that can be run, by itself or on `PATH`.
+/// Nothing is started: for a screen that only wants to know what to suggest.
+pub fn is_installed(cli_path: &str) -> bool {
+    let is_program = |path: &Path| {
+        path.metadata()
+            .is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0)
+    };
+    if cli_path.contains('/') {
+        return is_program(Path::new(cli_path));
+    }
+    let directories = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&directories).any(|directory| is_program(&directory.join(cli_path)))
 }
 
 impl OpCli {
@@ -186,6 +202,24 @@ mod tests {
             deadline,
             service_account_keychain: None,
         }
+    }
+
+    /// A name is looked up on `PATH` as a spawn would, and only a file that
+    /// can be run counts.
+    #[test]
+    fn an_installed_cli_is_a_file_that_can_be_run() {
+        assert!(is_installed("sh"));
+        assert!(!is_installed("kurama-names-no-program"));
+
+        let directory = tempfile::tempdir().unwrap();
+        assert!(!is_installed(directory.path().to_str().unwrap()));
+        let program = directory.path().join("op");
+        let named = program.to_str().unwrap();
+        assert!(!is_installed(named));
+        std::fs::write(&program, "").unwrap();
+        assert!(!is_installed(named));
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(is_installed(named));
     }
 
     /// One `kurama api` builds an `OpCli` for the MFA session and another for

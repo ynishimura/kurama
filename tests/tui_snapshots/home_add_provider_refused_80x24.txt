@@ -1,0 +1,24 @@
+ 鞍馬 kurama  AWS credential switcher                     readonly   auto-open
+  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓━┓
+┃ ┃                                                                          ┃ ┃
+┃ ┃  secret must be a secret reference, not the value itself; the value is   ┃ ┃
+┃ ┃  not shown                                                               ┃ ┃
+┃ ┃  > ▏                                                                     ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃  Create a fine-grained personal access token with read access to what    ┃ ┃
+┃ ┃  you will call: https://github.com/settings/personal-access-tokens/new   ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃  Store it in 1Password, no parentheses or spaces in its title:           ┃ ┃
+┃ ┃  op item create --category='API Credential' --vault '<vault>' --title    ┃ ┃
+┃ ┃  kurama-github 'credential=<token>'                                      ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃  References kurama can read here look like:                              ┃ ┃
+┃ ┃    op://<vault>/kurama-github/credential                                 ┃ ┃
+┃ ┃    aws-secrets://dev/kurama-github/credential                            ┃ ┃
+┃ ┃    aws-ssm://dev/kurama-github/credential                                ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter continue  Esc back  ^C quit

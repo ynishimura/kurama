@@ -28,9 +28,9 @@ use crate::domain::types::preset::{PRESETS, Preset, find_preset};
 #[derive(Debug, thiserror::Error)]
 #[error("the value of --set {} is refused", keys.join(", "))]
 pub struct PresetInputRejected {
-    keys: Vec<String>,
+    pub keys: Vec<String>,
     #[source]
-    source: InputError,
+    pub source: InputError,
 }
 
 /// One `kurama preset` invocation.
@@ -133,7 +133,7 @@ fn preset_ids() -> Vec<CompletionCandidate> {
 }
 
 /// A section name kurama can write without quoting: letters, digits, `-`, `_`.
-fn parse_name(value: &str) -> Result<String, String> {
+pub fn parse_name(value: &str) -> Result<String, String> {
     if !value.is_empty()
         && value
             .chars()

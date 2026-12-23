@@ -26,7 +26,7 @@
 ┃         ┃    aws      s3 dev            browse S3 as this profile                                       s  ┃         ┃
 ┃         ┃  ▸ aws      ops-mfa           arn:aws:iam::123456789012:role/ops-mfa                             ┃         ┃
 ┃         ┃                                                                                                  ┃         ┃
-┃         ┃  43 of 43 · Enter goes there · the last used first                                               ┃         ┃
+┃         ┃  58 of 58 · Enter goes there · the last used first                                               ┃         ┃
 ┃         ┃                                                                                                  ┃         ┃
 ┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
 ┃                                                               ┃┃                                                     ┃
