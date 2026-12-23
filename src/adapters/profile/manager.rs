@@ -1,31 +1,7 @@
-//! Profile manager - Functional profile loading
-//!
-//! This module provides profile management functionality following functional programming principles:
-//! - Pure functions for profile operations
-//! - No mutable state
-//! - Separation of I/O from pure logic
-//!
-//! ## Architecture
-//!
-//! ```text
-//! ┌─────────────────────────────────────────────────────────────┐
-//! │                    Pure Functions                            │
-//! │                                                              │
-//! │  named_profiles(listed) -> Vec<Profile>                      │
-//! │  find_profile(listed, name) -> Option<Profile>               │
-//! └─────────────────────────────────────────────────────────────┘
-//!                           ▲
-//!                           │
-//! ┌─────────────────────────────────────────────────────────────┐
-//! │                    I/O Functions                             │
-//! │                                                              │
-//! │  load_profiles() -> Result<Vec<Profile>>                     │
-//! │  list_profiles(onepassword) -> Result<Vec<Profile>>          │
-//! │  (Uses AwsConfigLoader internally)                           │
-//! └─────────────────────────────────────────────────────────────┘
-//! ```
+//! Which AWS profiles there are, and one of them by name. The functions that
+//! read the AWS files say so; the others are pure.
 
-use crate::adapters::config::OnePasswordConfig;
+use crate::adapters::config::Config;
 use crate::adapters::profile::loader::AwsConfigLoader;
 use crate::domain::Profile;
 use anyhow::Result;
@@ -55,13 +31,29 @@ pub fn find_profile(listed: &[Profile], name: &str) -> Option<Profile> {
         .find(|profile| profile.name() == name)
 }
 
+/// The `profiles` of the AWS files to show, and to look a name up in that can
+/// be one of `config` too: without those only the credentials file has under
+/// the name of an `[auth.*]` or `[api.*]`. Where the files name none, `default`
+/// if 1Password has keys for it, by the settings: it is not asked.
+pub fn listed_profiles(profiles: &[Profile], config: &Config) -> Vec<Profile> {
+    let default = Profile::new(DEFAULT_PROFILE);
+    if profiles.is_empty() && config.onepassword.keys_item(&default).is_some() {
+        return vec![default];
+    }
+    let is_source = |name: &str| config.auth.contains_key(name) || config.api.contains_key(name);
+    profiles
+        .iter()
+        .filter(|profile| !profile.is_credentials_only() || !is_source(profile.name()))
+        .cloned()
+        .collect()
+}
+
 // =============================================================================
 // I/O Functions (Side Effects)
 // =============================================================================
 
-/// The sections of `~/.aws/config` and `~/.aws/credentials` together, as
-/// `aws configure list-profiles` lists them: all that looking a name up
-/// needs.
+/// The AWS profiles `~/.aws/config` and `~/.aws/credentials` name: all that
+/// looking up an `aws_profile` needs.
 pub fn load_profiles() -> Result<Vec<Profile>> {
     // The loader reads the files the AWS variables name, wherever they are,
     // and finds nothing when there is no file: ~/.aws is not asked about.
@@ -71,16 +63,9 @@ pub fn load_profiles() -> Result<Vec<Profile>> {
         .collect())
 }
 
-/// The AWS profiles there are, for whatever shows them: `load_profiles`, or,
-/// where the files name none, `default` if 1Password has keys for it.
-/// 1Password is not asked: the settings say whether it has an item.
-pub fn list_profiles(onepassword: &OnePasswordConfig) -> Result<Vec<Profile>> {
-    let profiles = load_profiles()?;
-    let default = Profile::new(DEFAULT_PROFILE);
-    if profiles.is_empty() && onepassword.keys_item(&default).is_some() {
-        return Ok(vec![default]);
-    }
-    Ok(profiles)
+/// `listed_profiles` of the AWS files.
+pub fn list_profiles(config: &Config) -> Result<Vec<Profile>> {
+    Ok(listed_profiles(&load_profiles()?, config))
 }
 
 #[cfg(test)]

@@ -1,7 +1,8 @@
-# ~/.aws/config names `dev` alone and ~/.aws/credentials has `[default]` and
-# `[base]`: the three are listed together, `default` is taken by name, and
-# the role of `dev` is signed with the keys of `base`, its source_profile,
-# which only the credentials file has.
+# ~/.aws/config names `dev`, in quotes as the AWS CLI takes it, and
+# ~/.aws/credentials has `[default]`, `[base]` and `[dev]`: the three names
+# are listed, `default` is taken by name, and `dev` is what ~/.aws/config says
+# of it, in any letter case: its role, signed with the keys of `base`, its
+# source_profile, and not the IAM user of `[dev]`.
 id = "profile_loading_lists_both_aws_files_together"
 feature = "profile-loading"
 
@@ -16,8 +17,8 @@ output = "json"
 args = ["status", "--only", "aws", "--json"]
 then_run = [["env", "default", "--json"], ["env", "dev", "--json"]]
 aws_config = """
-[profile dev]
-role_arn = arn:aws:iam::210987654321:role/Dev
+[profile "dev"]
+Role_ARN = arn:aws:iam::210987654321:role/Dev
 source_profile = base
 region = ap-northeast-1
 """
@@ -29,7 +30,10 @@ aws_secret_access_key = source-secret-key
 [base]
 aws_access_key_id = AKIABASEONLYKEY00001
 aws_secret_access_key = base-secret-key
-region = ap-northeast-1
+
+[dev]
+aws_access_key_id = AKIADEVONLYKEY000001
+aws_secret_access_key = dev-secret-key
 """ }
 
 [expect]

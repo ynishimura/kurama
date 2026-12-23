@@ -223,7 +223,7 @@ impl TeaRuntime {
 
     /// Profiles sorted by name, with the same session state as `kurama status`.
     async fn load_profiles_impl(&self) -> Result<Vec<ProfileRow>, String> {
-        let mut profiles = list_profiles(&self.config.onepassword)
+        let mut profiles = list_profiles(&self.config)
             .map_err(|error| describe(&error.context("Failed to load profiles")))?;
         profiles.sort_by(|a, b| a.name().cmp(b.name()));
 

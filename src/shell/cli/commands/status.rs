@@ -34,9 +34,14 @@ use crate::domain::types::AuthSource;
 use crate::ports::{SessionCacheError, TokenStore, TokenStoreError};
 use crate::shell::cli::executor::CliExecutorError;
 
-/// What a person does first on a machine with nothing to list.
-pub(super) const FIRST_STEP: &str = "run `aws configure` to store AWS access keys, or \
-     `kurama preset` for the APIs `kurama preset setup` can add";
+/// What a person does first on a machine with nothing to list: no row, nor a
+/// section of config.toml that has none in one of the lists.
+pub(super) fn first_step(is_empty: bool, config: &Config) -> Option<&'static str> {
+    (is_empty && config.db.is_empty() && config.data.is_empty() && config.s3.is_empty()).then_some(
+        "run `aws configure` to store AWS access keys, or \
+         `kurama preset` for the APIs `kurama preset setup` can add",
+    )
+}
 
 /// One row of `kurama status`.
 #[derive(Debug, Clone)]
@@ -115,7 +120,7 @@ pub async fn handle_status_command(
     json: bool,
     config: &Config,
 ) -> Result<()> {
-    let mut profiles = list_profiles(&config.onepassword)?;
+    let mut profiles = list_profiles(config)?;
     check_name_collisions(&profiles, config)?;
     let mut clients = config.auth_sources();
     let mut apis = config.api_profiles();
@@ -195,9 +200,8 @@ pub async fn handle_status_command(
         rows.retain(|row| row.kind() == only);
     }
     print_rows(&rows, now, json);
-    // Databases have no row here.
-    if rows.is_empty() && only.is_none() && config.db.is_empty() {
-        progress!("# Nothing to list: {FIRST_STEP}");
+    if let Some(hint) = first_step(rows.is_empty() && only.is_none(), config) {
+        progress!("# Nothing to list: {hint}");
     }
     Ok(())
 }
@@ -608,6 +612,20 @@ mod tests {
                 needs_human: false,
             }),
         ]
+    }
+
+    #[test]
+    fn a_first_step_is_for_a_machine_with_nothing_at_all() {
+        assert!(first_step(true, &Config::default()).is_some());
+        assert!(first_step(false, &Config::default()).is_none());
+        for section in [
+            "[db.local]\nengine = \"sqlite\"\npath = \"/x.db\"\n",
+            "[[data.lake.sources]]\nname = \"orders\"\npath = \"/x.csv\"\n",
+            "[s3.assets]\naws_profile = \"dev\"\n",
+        ] {
+            let config = Config::parse(section).unwrap();
+            assert!(first_step(true, &config).is_none(), "{section}");
+        }
     }
 
     /// The `KIND` column, the JSON `kind` field and `--only` must all name a

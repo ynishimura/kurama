@@ -106,8 +106,8 @@ fn default_secret_key_field() -> String {
 pub enum Signer<'a> {
     /// The 1Password item of this name.
     Item(&'a str),
-    /// The profile the AWS SDK is handed; without one it starts at `default`.
-    Sdk(Option<&'a str>),
+    /// The profile the AWS SDK is handed.
+    Sdk(&'a str),
 }
 
 impl OnePasswordConfig {
@@ -122,19 +122,21 @@ impl OnePasswordConfig {
             return Signer::Item(item);
         }
         Signer::Sdk(match profile.source_profile() {
-            Some(source) => Some(source),
+            Some(source) => source,
             // With 1Password off, such a role is assumed with what the SDK
             // finds without a profile.
-            None if !self.enabled && profile.can_assume_role() => None,
-            None => Some(profile.name()),
+            None if !self.enabled && profile.can_assume_role() => "default",
+            None => profile.name(),
         })
     }
 
     /// The item that holds the AWS keys that sign for `profile`: a mapping of
     /// the profile's name, then of its `source_profile`, then `item_name`.
-    /// `None` when 1Password is off or names no item: `~/.aws` has the keys.
+    /// `None` when 1Password is off or names no item: `~/.aws` has the keys,
+    /// as it always has those of a profile only the credentials file names.
     pub fn keys_item(&self, profile: &Profile) -> Option<&str> {
         self.item([Some(profile.name()), profile.source_profile()])
+            .filter(|_| !profile.is_credentials_only())
     }
 
     /// The item that holds the one-time password of an MFA device: a mapping

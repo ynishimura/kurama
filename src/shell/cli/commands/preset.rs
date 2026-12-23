@@ -299,7 +299,10 @@ pub fn plan_against_file(id: &str, request: &PresetRequest) -> Result<(ConfigFil
 /// that does not ask to fix an input the person did not write.
 pub async fn check_plan(file: &ConfigFile, plan: &PresetPlan) -> Result<(Appended, Validated)> {
     let fragment = plan.fragment.clone()?;
-    if plan.auth_action == AuthAction::Add && load_profiles()?.iter().any(|p| p.name() == plan.auth)
+    if plan.auth_action == AuthAction::Add
+        && load_profiles()?
+            .iter()
+            .any(|p| p.name() == plan.auth && !p.is_credentials_only())
     {
         return Err(PresetError::AuthNamedLikeAwsProfile(plan.auth.clone()).into());
     }

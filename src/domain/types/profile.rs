@@ -66,8 +66,8 @@ pub struct Profile {
     /// Session duration in seconds
     duration_seconds: Option<u64>,
 
-    /// An AWS file says where its keys come from
-    has_keys: bool,
+    /// Only `~/.aws/credentials` names it
+    credentials_only: bool,
 }
 
 impl Profile {
@@ -76,6 +76,15 @@ impl Profile {
         Self {
             name: name.into(),
             ..Default::default()
+        }
+    }
+
+    /// The profile of a name only `~/.aws/credentials` has: an IAM user whose
+    /// own keys sign. Nothing else that file says of it counts.
+    pub fn of_credentials_file(name: impl Into<String>) -> Self {
+        Self {
+            credentials_only: true,
+            ..Self::new(name)
         }
     }
 
@@ -136,10 +145,9 @@ impl Profile {
         self.role_arn.is_some()
     }
 
-    /// Whether an AWS file has keys for the profile, or says where the AWS
-    /// SDK gets them (a process, SSO, a web identity). Not what they are.
-    pub fn has_keys(&self) -> bool {
-        self.has_keys
+    /// Whether only `~/.aws/credentials` names the profile
+    pub fn is_credentials_only(&self) -> bool {
+        self.credentials_only
     }
 
     /// Check if profile has a region configured
@@ -228,11 +236,6 @@ impl Profile {
     /// Set duration seconds (mutable, for config parsing)
     pub fn set_duration_seconds(&mut self, duration: u64) {
         self.duration_seconds = Some(duration);
-    }
-
-    /// An AWS file says where the keys come from (mutable, for config parsing)
-    pub fn set_has_keys(&mut self) {
-        self.has_keys = true;
     }
 
     // =========================================================================

@@ -10,7 +10,7 @@ use anyhow::Result;
 use super::Config;
 use crate::adapters::error::CoreError;
 use crate::adapters::profile::loader::AwsConfigLoader;
-use crate::adapters::profile::{find_profile, list_profiles};
+use crate::adapters::profile::{find_profile, listed_profiles, load_profiles};
 use crate::domain::Profile;
 
 /// What the AWS files say about the names a configuration uses.
@@ -28,9 +28,9 @@ pub struct AwsCheck {
 /// Read the AWS profiles and check `config` against them. Without an AWS
 /// config the references are left unchecked rather than called wrong.
 pub async fn check_aws(config: &Config) -> Result<AwsCheck> {
-    let profiles = list_profiles(&config.onepassword)?;
+    let profiles = load_profiles()?;
     let (aws_path, _) = AwsConfigLoader::new()?.config_source();
-    let collisions = name_collisions(&profiles, config)
+    let collisions = name_collisions(&listed_profiles(&profiles, config), config)
         .into_iter()
         .map(|(name, error)| (format!("auth.{name}"), error))
         .collect();
@@ -58,7 +58,7 @@ pub fn name_collisions(profiles: &[Profile], config: &Config) -> Vec<(String, Co
             (
                 name.clone(),
                 CoreError::config(format!(
-                    "[auth.{name}] has the same name as the AWS profile '{name}'; rename one of them"
+                    "[auth.{name}] has the same name as the AWS profile '{name}' in ~/.aws/config; rename one of them"
                 )),
             )
         })

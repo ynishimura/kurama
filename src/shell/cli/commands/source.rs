@@ -25,7 +25,7 @@ pub enum CredentialSource {
 
 /// Resolve `name` among the AWS profiles and the `[auth.*]` sources.
 pub async fn resolve_source(config: &Config, name: &str) -> Result<CredentialSource> {
-    let profiles = list_profiles(&config.onepassword)?;
+    let profiles = list_profiles(config)?;
     check_name_collisions(&profiles, config)?;
     if let Some(source) = config.auth_source(name).cloned() {
         return Ok(CredentialSource::Auth(source));

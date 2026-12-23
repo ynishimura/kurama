@@ -1,24 +1,4 @@
-//! Pure parsing functions for AWS config files
-//!
-//! This module contains pure functions for parsing AWS configuration files.
-//! All functions are side-effect free and follow functional programming principles:
-//!
-//! - **Pure Functions**: Same input always produces same output
-//! - **Immutability**: No mutation of input data
-//! - **Composability**: Small functions that can be combined
-//!
-//! # Architecture
-//!
-//! ```text
-//! ~/.aws/config (String)      ~/.aws/credentials (String)
-//!       │                           │
-//!       ▼ parse_ini_content()       ▼ parse_ini_content()
-//! IniSections                 IniSections
-//!       │                           │
-//!       └────────────┬──────────────┘
-//!                    ▼ parse_aws_profiles()
-//!         HashMap<String, Profile>
-//! ```
+//! Parses the text of the AWS files into profiles; no I/O.
 
 use crate::domain::Profile;
 use crate::domain::types::SessionDuration;
@@ -104,40 +84,40 @@ fn parse_section_header(line: &str) -> Option<String> {
     is_header.then(|| name.to_string())
 }
 
-/// Parse a key-value line like `key = value`
+/// Parse a key-value line like `key = value`; the AWS tools take a key in any
+/// letter case
 ///
 /// # Returns
 /// `Some((key, value))` if valid, `None` otherwise
 fn parse_key_value(line: &str) -> Option<(String, String)> {
     line.find('=').map(|pos| {
-        let key = line[..pos].trim().to_string();
+        let key = line[..pos].trim().to_ascii_lowercase();
         let value = line[pos + 1..].trim().to_string();
         (key, value)
     })
 }
 
-/// The profiles of `~/.aws/config` and `~/.aws/credentials` together, as the
-/// AWS tools read them: a section of either file is a profile, and what the
-/// credentials file says of one wins. A profile without a region takes that
-/// of `default`.
+/// The profiles of `~/.aws/config`, and one with nothing but keys for each
+/// name only `~/.aws/credentials` has. What a profile is comes from the config
+/// file alone. One without a region takes that of `default`.
 pub fn parse_aws_profiles(config: &str, credentials: &str) -> HashMap<String, Profile> {
-    let config = parse_ini_content(config);
-    let credentials = parse_ini_content(credentials);
-    let config_profiles = config
-        .iter()
-        .filter_map(|(section, properties)| Some((config_profile_name(section)?, properties)));
-    let credentials_profiles = credentials
-        .iter()
-        .map(|(section, properties)| (section.as_str(), properties));
-
     let mut profiles = HashMap::new();
-    for (name, properties) in config_profiles.chain(credentials_profiles) {
-        let profile = profiles
-            .entry(name.to_owned())
-            .or_insert_with(|| Profile::new(name));
-        for (key, value) in properties {
-            apply_profile_property(profile, key, value);
+    for (section, properties) in parse_ini_content(config) {
+        if let Some(name) = config_profile_name(&section) {
+            let mut profile = Profile::new(name);
+            for (key, value) in properties {
+                apply_profile_property(&mut profile, &key, &value);
+            }
+            profiles.insert(name.to_owned(), profile);
         }
+    }
+    let sections = credentials
+        .lines()
+        .filter_map(|line| parse_section_header(line.trim()));
+    for name in sections.filter(|name| is_sdk_name(name)) {
+        profiles
+            .entry(name)
+            .or_insert_with_key(|name| Profile::of_credentials_file(name));
     }
 
     let default_region = profiles.get("default").and_then(Profile::region_raw);
@@ -149,14 +129,21 @@ pub fn parse_aws_profiles(config: &str, credentials: &str) -> HashMap<String, Pr
     profiles
 }
 
-/// The profile a section of `~/.aws/config` is of; the credentials file names
-/// its sections without the prefix. `None` for `[sso-session name]` and the
-/// like.
+/// The profile a section of `~/.aws/config` is of, without the quotes the AWS
+/// CLI takes off a name. `None` for `[sso-session name]` and the like.
 fn config_profile_name(section: &str) -> Option<&str> {
-    match section {
-        "default" => Some(section),
-        _ => section.strip_prefix("profile "),
+    if section == "default" {
+        return Some(section);
     }
+    let (kind, name) = section.split_once(char::is_whitespace)?;
+    (kind == "profile").then(|| name.trim().trim_matches(['"', '\'']))
+}
+
+/// Whether the AWS SDK takes a profile of this name; it drops the section of
+/// any other.
+pub fn is_sdk_name(name: &str) -> bool {
+    name.chars()
+        .all(|c| c.is_ascii_alphanumeric() || "_-/.%@:+".contains(c))
 }
 
 /// Apply a single property to a profile
@@ -174,14 +161,6 @@ fn apply_profile_property(profile: &mut Profile, key: &str, value: &str) {
                 profile.set_duration_seconds(duration);
             }
         }
-        // Only that there is one: the AWS SDK reads what it is.
-        "aws_access_key_id"
-        | "credential_process"
-        | "credential_source"
-        | "login_session"
-        | "sso_session"
-        | "sso_start_url"
-        | "web_identity_token_file" => profile.set_has_keys(),
         _ => {
             // Unknown properties are silently ignored
             // This allows forward compatibility with new AWS config options
@@ -374,37 +353,22 @@ sso_start_url = https://example.awsapps.com/start
             );
         }
 
-        /// As `aws configure list-profiles` lists them, and as the AWS SDK
-        /// merges the two sections of one profile.
         #[test]
-        fn a_section_of_either_file_is_a_profile() {
-            let config =
-                "[profile dev]\nregion = us-east-1\n[profile work]\nregion = us-east-1\n[other]\n";
-            let credentials = "[default]\naws_access_key_id = a\n[work]\naws_access_key_id = b\nregion = eu-west-1\n";
+        fn the_credentials_file_adds_names_and_nothing_else() {
+            let config = "[profile \"dev\"]\nRole_ARN = Dev\n[profile\tops]\n[other]\n";
+            let credentials = "[default]\nmfa_serial = Mfa\n[dev]\nrole_arn = Other\n\
+                 region = eu-west-1\n[ops]\n[a b]\n[profile work]\n";
             let profiles = parse_aws_profiles(config, credentials);
             let mut names: Vec<&String> = profiles.keys().collect();
             names.sort();
 
-            assert_eq!(names, ["default", "dev", "work"]);
-            assert_eq!(profiles["work"].region_raw(), Some("eu-west-1"));
-            assert!(profiles["work"].has_keys());
-            assert!(!profiles["dev"].has_keys());
-        }
-
-        #[test]
-        fn every_way_the_sdk_gets_keys_for_a_profile_counts_as_having_them() {
-            for key in [
-                "aws_access_key_id",
-                "credential_process",
-                "credential_source",
-                "login_session",
-                "sso_session",
-                "sso_start_url",
-                "web_identity_token_file",
-            ] {
-                let profiles = parse_aws_profiles(&format!("[default]\n{key} = x\n"), "");
-                assert!(profiles["default"].has_keys(), "{key}");
-            }
+            assert_eq!(names, ["default", "dev", "ops"]);
+            assert!(profiles["default"].is_credentials_only());
+            assert!(!profiles["default"].requires_mfa());
+            assert!(!profiles["dev"].is_credentials_only());
+            assert_eq!(profiles["dev"].role_arn_raw(), Some("Dev"));
+            assert_eq!(profiles["dev"].region_raw(), None);
+            assert!(!profiles["ops"].is_credentials_only());
         }
     }
 }

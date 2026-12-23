@@ -234,12 +234,12 @@ impl StsService {
     /// its `source_profile`.
     pub async fn from_config(kurama_config: &Config, profile: &Profile) -> Self {
         let onepassword = &kurama_config.onepassword;
-        let (handed, item) = match onepassword.signer(profile) {
-            Signer::Item(item) => (Some(profile.name()), Some(item)),
+        let (signer, item) = match onepassword.signer(profile) {
+            Signer::Item(item) => (profile.name(), Some(item)),
             Signer::Sdk(handed) => (handed, None),
         };
         let mut builder = AwsConfigBuilder::new()
-            .with_profile(handed)
+            .with_profile(signer)
             .with_region(profile.region_raw());
         if let Some(item) = item {
             builder = builder.with_onepassword(OnePasswordCredentialsProvider::new(
@@ -251,11 +251,10 @@ impl StsService {
         debug!(
             region = ?config.region().map(|r| r.as_ref()),
             endpoint_url = ?config.endpoint_url(),
-            profile = ?handed,
+            profile = %signer,
             onepassword = item.is_some(),
             "STS client configured"
         );
-        let signer = handed.unwrap_or("default");
         Self::from_sdk_config(&config, signer, kurama_config.aws.sts_proxy.clone())
     }
 

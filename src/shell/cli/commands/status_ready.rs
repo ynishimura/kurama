@@ -10,28 +10,20 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::source::check_name_collisions;
-use super::status::{FIRST_STEP, gather_auth_statuses, gather_profile_statuses};
-use crate::adapters::config::{Config, OnePasswordConfig, Signer, db::DbAuth, db::DbConnection};
-use crate::adapters::profile::{list_profiles, named_profiles};
+use super::status::{first_step, gather_auth_statuses, gather_profile_statuses};
+use crate::adapters::aws::sdk_files::read_sdk_files;
+use crate::adapters::config::{Config, Signer, db::DbAuth, db::DbConnection};
+use crate::adapters::profile::{listed_profiles, load_profiles, named_profiles};
 use crate::adapters::token_store::create_token_store;
 use crate::console::progress;
-use crate::domain::Profile;
 use crate::domain::functions::source_readiness::{
     OnePassword, Readiness, SigningKeys, SourceReadiness, auth_readiness, aws_readiness,
-    dependent_readiness, named, require_keys, secret_condition,
+    dependent_readiness, named, secret_condition,
 };
 use crate::shell::cli::client::{json_line, tab_separated};
 
 /// The environment variable the 1Password CLI reads a service account from.
 const SERVICE_ACCOUNT_VAR: &str = "OP_SERVICE_ACCOUNT_TOKEN";
-
-/// By which the AWS SDK gets the keys of a container's role, where no profile
-/// has any.
-const CONTAINER_KEYS_VARS: [&str; 3] = [
-    "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
-    "AWS_CONTAINER_CREDENTIALS_FULL_URI",
-    "AWS_WEB_IDENTITY_TOKEN_FILE",
-];
 
 #[derive(Serialize)]
 struct ReadyOutput {
@@ -47,13 +39,12 @@ struct ReadyOutput {
 
 pub async fn run(json: bool, config: &Config) -> Result<()> {
     let rows = readiness_rows(config).await?;
-    // A workspace and a bucket have no row here.
-    let nothing = rows.is_empty() && config.data.is_empty() && config.s3.is_empty();
+    let hint = first_step(rows.is_empty(), config);
     let output = ReadyOutput {
         schema_version: 1,
         kind: "status_ready",
-        ready: !nothing && rows.iter().all(|row| row.state == Readiness::Ready),
-        hint: nothing.then_some(FIRST_STEP),
+        ready: hint.is_none() && rows.iter().all(|row| row.state == Readiness::Ready),
+        hint,
         sources: rows,
     };
     if json {
@@ -70,9 +61,9 @@ pub async fn run(json: bool, config: &Config) -> Result<()> {
 /// One row per AWS profile, `[auth.*]`, `[api.*]` and `[db.*]`, from the
 /// reads `status` makes; `preset setup` reads its API's row from here too.
 pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadiness>> {
-    let mut profiles = list_profiles(&config.onepassword)?;
-    check_name_collisions(&profiles, config)?;
-    profiles.sort_by(|a, b| a.name().cmp(b.name()));
+    let profiles = load_profiles()?;
+    let listed = listed_profiles(&profiles, config);
+    check_name_collisions(&listed, config)?;
     let sources = config.auth_sources();
     let apis = config.api_profiles();
     let now = crate::adapters::clock::now();
@@ -82,20 +73,24 @@ pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadines
     };
 
     // What names a profile may name one that is not listed.
-    let named_profiles = named_profiles(&profiles);
-    let aws_rows: Vec<SourceReadiness> = gather_profile_statuses(&named_profiles, config, now)
+    let mut profiles = named_profiles(&profiles);
+    profiles.sort_by(|a, b| a.name().cmp(b.name()));
+    let find_sdk_keys = read_sdk_files().await?;
+    let aws_rows: Vec<SourceReadiness> = gather_profile_statuses(&profiles, config, now)
         .await
         .iter()
-        .zip(&named_profiles)
+        .zip(&profiles)
         .map(|(status, profile)| {
-            let row = aws_readiness(status, one_password, now);
-            let keys = signing_keys(profile, &named_profiles, &config.onepassword);
-            require_keys(row, &status.session, keys, one_password)
+            let keys = match config.onepassword.signer(profile) {
+                Signer::Item(_) => SigningKeys::OnePassword,
+                Signer::Sdk(handed) => find_sdk_keys(handed),
+            };
+            aws_readiness(status, keys, one_password, now)
         })
         .collect();
     let aws = |name: &str| named(&aws_rows, "aws", name);
     let mut rows = aws_rows.clone();
-    rows.retain(|row| profiles.iter().any(|profile| profile.name() == row.name));
+    rows.retain(|row| listed.iter().any(|profile| profile.name() == row.name));
     let statuses = gather_auth_statuses(&sources, create_token_store().as_ref(), now).await;
     for source in &sources {
         let status = &statuses[source.name()];
@@ -137,34 +132,6 @@ pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadines
     Ok(rows)
 }
 
-/// Where the keys are that sign for `profile`. Nothing is read to tell: an
-/// item is there, a process or an SSO session answers, as far as the settings
-/// say.
-fn signing_keys<'a>(
-    profile: &'a Profile,
-    profiles: &[Profile],
-    onepassword: &'a OnePasswordConfig,
-) -> SigningKeys<'a> {
-    let signer = match onepassword.signer(profile) {
-        Signer::Item(_) => return SigningKeys::OnePassword,
-        Signer::Sdk(handed) => handed.unwrap_or("default"),
-    };
-    // Where the signer names a source_profile in its turn, the SDK follows it.
-    let has_keys = profiles
-        .iter()
-        .any(|p| p.name() == signer && (p.has_keys() || p.source_profile().is_some()));
-    let in_container = || {
-        CONTAINER_KEYS_VARS
-            .iter()
-            .any(|v| std::env::var_os(v).is_some())
-    };
-    if has_keys || in_container() {
-        SigningKeys::Sdk
-    } else {
-        SigningKeys::Missing(signer)
-    }
-}
-
 fn render_table(rows: &[SourceReadiness]) -> String {
     let cells: Vec<Vec<Value>> = rows
         .iter()
@@ -187,60 +154,6 @@ fn render_table(rows: &[SourceReadiness]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::profile::parser::parse_aws_profiles;
-
-    #[test]
-    fn the_keys_are_those_of_the_profile_that_signs() {
-        const CONFIG: &str = "[profile user]\naws_access_key_id = a\n\
-             [profile bare]\nregion = us-east-1\n\
-             [profile role]\nrole_arn = arn\nsource_profile = user\n\
-             [profile chained]\nrole_arn = arn\nsource_profile = role\n\
-             [profile keyless]\nrole_arn = arn\nsource_profile = bare\n\
-             [profile gone]\nrole_arn = arn\nsource_profile = nowhere\n\
-             [profile token]\nrole_arn = arn\nweb_identity_token_file = /token\n\
-             [profile alone]\nrole_arn = arn\n";
-        let profiles: Vec<Profile> =
-            parse_aws_profiles(CONFIG, "[default]\naws_access_key_id = b\n")
-                .into_values()
-                .collect();
-        let off = OnePasswordConfig {
-            enabled: false,
-            ..Default::default()
-        };
-        let mapped = OnePasswordConfig {
-            enabled: true,
-            mappings: [("bare".to_owned(), "item".to_owned())].into(),
-            ..Default::default()
-        };
-        for (name, without, with) in [
-            ("user", SigningKeys::Sdk, SigningKeys::Sdk),
-            (
-                "bare",
-                SigningKeys::Missing("bare"),
-                SigningKeys::OnePassword,
-            ),
-            ("role", SigningKeys::Sdk, SigningKeys::Sdk),
-            ("chained", SigningKeys::Sdk, SigningKeys::Sdk),
-            (
-                "keyless",
-                SigningKeys::Missing("bare"),
-                SigningKeys::OnePassword,
-            ),
-            (
-                "gone",
-                SigningKeys::Missing("nowhere"),
-                SigningKeys::Missing("nowhere"),
-            ),
-            ("token", SigningKeys::Sdk, SigningKeys::Sdk),
-            // Without 1Password the SDK starts at `default`; with it, at the
-            // profile, whose role has no source.
-            ("alone", SigningKeys::Sdk, SigningKeys::Missing("alone")),
-        ] {
-            let profile = profiles.iter().find(|p| p.name() == name).unwrap();
-            assert_eq!(signing_keys(profile, &profiles, &off), without, "{name}");
-            assert_eq!(signing_keys(profile, &profiles, &mapped), with, "{name}");
-        }
-    }
 
     #[test]
     fn the_ready_table_names_the_state_and_what_to_run() {

@@ -34,7 +34,7 @@ pub fn profiles(scope: ProfileScope) -> Vec<Candidate> {
     let Some(config) = read_config() else {
         return Vec::new();
     };
-    let aws = list_profiles(&config.onepassword).unwrap_or_default();
+    let aws = list_profiles(&config).unwrap_or_default();
     let auth = config.auth_sources();
     completion_candidates::profile_candidates(&aws, &auth, scope)
 }
