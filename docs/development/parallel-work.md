@@ -11,10 +11,12 @@ checkout's `target/`, one comes to about 4 GB after its first gate. One piece
 of work, one worktree, one branch, one agent. Nothing here is a lock, and there is no board: every agent acts as the
 same GitHub account, so the pull request is what says who is on an issue.
 
-1. Pick the issue from `gh issue list`. A parent labelled `tracker` is done
-   through its sub-issues, one labelled `needs-human` is a person's, and one
-   with an open `blocked_by` waits. `cargo xtask conflicts <ISSUE>...` says
-   which issues can run at the same time.
+1. Pick the issue from `gh issue list --label ready`: one labelled `ready` is
+   specified, unblocked and small enough for one pull request. A parent
+   labelled `tracker` is done through its sub-issues, one labelled
+   `needs-human` is a person's, and one with an open `blocked_by` waits.
+   `cargo xtask conflicts <ISSUE>...` says which issues can run at the same
+   time.
 2. `cargo xtask worktree add <ISSUE> [SLUG]` makes the session's checkout:
    a branch `feat/<ISSUE>-<slug>` from `main` as just fetched, its `target/`
    cloned from the main checkout's, and the daily configuration copied into
@@ -43,7 +45,11 @@ same GitHub account, so the pull request is what says who is on an issue.
 8. An issue is written with an `Affects:` line, a `## Scenarios` section when it
    changes what a user sees, and `blocked_by` links for what has to land
    first. A parent issue is labelled `tracker`, and one only a person can
-   close is labelled `needs-human`.
+   close is labelled `needs-human`. `Boundary: yes` on the line after
+   `Affects:` says the change touches authentication, authorization, the
+   handling of a credential or what an MCP client can reach: its pull request
+   waits for the maintainer to read it, labelled `needs-human`, instead of
+   merging once the checks pass.
 9. `cargo xtask worktree remove <ISSUE|BRANCH>` deletes a worktree and its
    `target/`, and its branch once `origin/main` has merged it; run it after
    the pull request is merged. It refuses while the worktree holds work no
