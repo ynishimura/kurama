@@ -226,7 +226,8 @@ Tab completion covers:
 - API names and operation IDs for `api` and `--describe`, database names for `db`
   and workspaces for `data`
 - files, where a command takes one: `kurama api ./op`, `kurama db app`,
-  `kurama data ./sales`. A configured name that begins with the word comes first
+  `kurama data ./sales`. Where a configured name begins with the word, that name
+  is offered instead; `./` leads to the files
 
 Each candidate comes with a description. For an operation, `-P` offers
 `name=` with no trailing space, required parameters first, and skips names

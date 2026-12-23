@@ -497,6 +497,7 @@ fn completion_offers_files_where_a_command_opens_one() {
         ("kurama data \"my dir/a", "kurama data \"my dir/app.db\" "),
         ("kurama data ~/my", "kurama data ~/my\\ dir/"),
         ("kurama data --export=spe", "kurama data --export=specs/"),
+        ("kurama api x y -o./spe", "kurama api x y -o./specs/"),
         (
             "kurama agent install --dir=spe",
             "kurama agent install --dir=specs/",
