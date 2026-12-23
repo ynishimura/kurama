@@ -351,7 +351,7 @@ pub fn render_status_table(rows: &[StatusRow], now: Timestamp) -> String {
                             (None, Some(name)) => {
                                 format!("{} aws_profile={name}", profile.base_url)
                             }
-                            (None, None) => profile.base_url.clone(),
+                            (None, None) => profile.base_url.to_string(),
                         },
                     ],
                 ),
@@ -520,7 +520,7 @@ pub fn render_status_json(rows: &[StatusRow]) -> String {
             StatusRow::Api { profile, auth } => serde_json::json!({
                 "name": profile.name,
                 "kind": kind,
-                "base_url": profile.base_url,
+                "base_url": profile.base_url.to_string(),
                 "description": profile.description,
                 "auth": profile.auth,
                 "auth_status": auth.as_ref().map(|auth| serde_json::Value::Object(auth_json_fields(auth))),
@@ -570,6 +570,7 @@ mod tests {
     use super::*;
     use crate::domain::types::GrantType;
     use crate::domain::types::TimeDelta;
+    use crate::domain::types::base_url::BaseUrl;
 
     fn now() -> Timestamp {
         Timestamp::from_timestamp(1_800_000_000, 0).unwrap()
@@ -697,7 +698,7 @@ mod tests {
             profile: Box::new(ApiProfile {
                 name: "github".into(),
                 description: Some("GitHub REST API".into()),
-                base_url: "https://api.github.com".into(),
+                base_url: BaseUrl::Configured("https://api.github.com".into()),
                 auth: Some("github".into()),
                 aws_profile: None,
                 signing: Default::default(),
@@ -711,7 +712,7 @@ mod tests {
             profile: Box::new(ApiProfile {
                 name: "public".into(),
                 description: None,
-                base_url: "https://example.com".into(),
+                base_url: BaseUrl::Configured("https://example.com".into()),
                 auth: None,
                 aws_profile: None,
                 signing: Default::default(),
@@ -725,7 +726,9 @@ mod tests {
             profile: Box::new(ApiProfile {
                 name: "apigw".into(),
                 description: None,
-                base_url: "https://abc.execute-api.ap-northeast-1.amazonaws.com".into(),
+                base_url: BaseUrl::Configured(
+                    "https://abc.execute-api.ap-northeast-1.amazonaws.com".into(),
+                ),
                 auth: None,
                 aws_profile: Some("dev".into()),
                 signing: Default::default(),

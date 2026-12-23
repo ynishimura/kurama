@@ -1,7 +1,7 @@
 //! Gathers the rows of the source tabs: what `kurama status` reads -- the
 //! configuration and the token store -- and the files of the current
-//! directory that `kurama db` and `kurama data` open by their path. Nothing
-//! is called, and no file is opened.
+//! directory that `kurama api`, `kurama db` and `kurama data` open by their
+//! path. Nothing is called, and no file is opened.
 
 use std::cell::LazyCell;
 use std::collections::HashMap;
@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use glob::{MatchOptions, Pattern};
 
 use super::sources::{SourceList, SourceRow, Sources};
-use crate::adapters::config::{Config, DbConnection};
+use crate::adapters::config::{Config, DbConnection, SpecSource};
+use crate::adapters::openapi::expand_home;
 use crate::adapters::token_store::create_token_store;
 use crate::adapters::working_directory::{FoundFiles, WorkingDirectory, find_files};
 use crate::domain::functions::found_file::{FoundKind, is_pattern};
@@ -42,13 +43,14 @@ pub async fn load_sources(
         }
     };
     Sources {
-        api: list(
+        api: list_with(
             apis.iter()
                 .map(|api| {
                     let status = api.auth.as_ref().and_then(|name| auth.get(name));
                     SourceRow::from_api(api, status, now)
                 })
                 .collect(),
+            &found.descriptions,
         ),
         auth: list(
             auth.values()
@@ -87,14 +89,15 @@ fn find_unnamed_files(config: &Config) -> WorkingDirectory {
     // that is slow to answer.
     let configured = LazyCell::new(|| ConfiguredFiles::of(config));
     // A build without DuckDB opens none of the data files.
-    let opens = |kind| kind == FoundKind::Sqlite || cfg!(feature = "analytics");
+    let opens = |kind| !matches!(kind, FoundKind::Data(_)) || cfg!(feature = "analytics");
     find_files(|kind, path| !opens(kind) || configured.contains(kind, path))
 }
 
-/// What the `[db.*]` and `[data.*]` sections read, as patterns.
+/// What the `[api.*]`, `[db.*]` and `[data.*]` sections read, as patterns.
 struct ConfiguredFiles {
     databases: Vec<Pattern>,
     data: Vec<Pattern>,
+    descriptions: Vec<Pattern>,
 }
 
 impl ConfiguredFiles {
@@ -112,9 +115,16 @@ impl ConfiguredFiles {
                 .iter()
                 .filter_map(move |source| resolved_pattern(&root.join(&source.path)))
         });
+        let descriptions = config.api_profiles().into_iter().filter_map(|api| {
+            let SpecSource::File(path) = api.spec?.source else {
+                return None;
+            };
+            resolved_pattern(&expand_home(&path).ok()?)
+        });
         Self {
             databases: databases.collect(),
             data: data.collect(),
+            descriptions: descriptions.collect(),
         }
     }
 
@@ -122,6 +132,7 @@ impl ConfiguredFiles {
         match kind {
             FoundKind::Sqlite => &self.databases,
             FoundKind::Data(_) => &self.data,
+            FoundKind::Description => &self.descriptions,
         }
         .iter()
         .any(|pattern| pattern.matches_path_with(path, WHOLE_COMPONENTS))
@@ -162,7 +173,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         // The temporary directory of macOS is behind a symbolic link.
         let root = directory.path().canonicalize().unwrap();
-        for name in ["app.db", "a.csv", "b.csv"] {
+        for name in ["app.db", "a.csv", "b.csv", "openapi.yaml"] {
             std::fs::write(root.join(name), "").unwrap();
         }
         let config = Config::parse(&format!(
@@ -172,7 +183,8 @@ mod tests {
              [[data.here.sources]]\nname = 'b'\npath = '{at}/b.csv'\n\
              [[data.here.sources]]\nname = 'logs'\npath = 'log-*.jsonl'\n\
              [[data.here.sources]]\nname = 'all'\npath = 'export*'\nformat = 'csv'\n\
-             [[data.here.sources]]\nname = 'gone'\npath = 'gone.csv'\n",
+             [[data.here.sources]]\nname = 'gone'\npath = 'gone.csv'\n\
+             [api.pets]\nbase_url = 'https://pets.example'\nopenapi = '{at}/openapi.yaml'\n",
             at = directory.path().display(),
         ))
         .unwrap();
@@ -180,12 +192,25 @@ mod tests {
             ConfiguredFiles::of(config).contains(found_kind(name).unwrap(), &root.join(name))
         };
 
-        for name in ["app.db", "a.csv", "b.csv", "log-1.jsonl", "export.csv"] {
+        for name in [
+            "app.db",
+            "a.csv",
+            "b.csv",
+            "log-1.jsonl",
+            "export.csv",
+            "openapi.yaml",
+        ] {
             assert!(known(&config, name), "{name}");
             assert!(!known(&Config::default(), name), "{name}");
         }
         // The last is a database: the workspace reads it as CSV, if at all.
-        for name in ["other.db", "c.csv", "events.jsonl", "export.db"] {
+        for name in [
+            "other.db",
+            "c.csv",
+            "events.jsonl",
+            "swagger.json",
+            "export.db",
+        ] {
             assert!(!known(&config, name), "{name}");
         }
     }

@@ -230,6 +230,18 @@ pub struct DbColumn {
     /// The declared type. SQLite columns without a declaration have none.
     pub data_type: Option<String>,
     pub encoding: DbEncoding,
+    /// What SQLite stored the cells as: it types values and not columns, so
+    /// the declared type does not say how it orders them. `None` for the other
+    /// engines, and for a column of NULLs or of bytes.
+    #[serde(skip)]
+    pub storage: Option<DbStorage>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DbStorage {
+    Numbers,
+    Texts,
+    Mixed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]

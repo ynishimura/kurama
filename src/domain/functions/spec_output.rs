@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use unicode_width::UnicodeWidthStr;
 
-use crate::domain::functions::operation_command::example_command;
+use crate::domain::functions::operation_command::{ApiArgument, example_command};
 use crate::domain::types::api_spec::{
     Operation, Parameter, RequestBody, Response, Schema, scalar_text,
 };
@@ -49,7 +49,7 @@ pub fn render_operations_table(operations: &[&Operation]) -> String {
 }
 
 /// `--describe --json`.
-pub fn operation_json(api: &str, operation: &Operation) -> Value {
+pub fn operation_json<'a>(api: impl Into<ApiArgument<'a>>, operation: &Operation) -> Value {
     let Operation {
         id,
         has_operation_id: _,
@@ -134,7 +134,10 @@ fn parameter_json(parameter: &Parameter) -> Value {
 
 /// `--describe`: the operation, its parameters, the body skeleton, the
 /// scopes and the example command.
-pub fn render_operation_description(api: &str, operation: &Operation) -> String {
+pub fn render_operation_description<'a>(
+    api: impl Into<ApiArgument<'a>>,
+    operation: &Operation,
+) -> String {
     let Operation {
         id,
         has_operation_id: _,

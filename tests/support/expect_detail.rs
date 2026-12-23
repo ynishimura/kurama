@@ -22,6 +22,9 @@ pub struct ApiCallExpect {
     pub headers: BTreeMap<String, String>,
     /// Headers the request carries, whatever their value (lower-cased).
     pub headers_include: Vec<String>,
+    /// Every header the request carries, by name (lower-cased, sorted): one
+    /// more or one fewer fails.
+    pub header_names: Option<Vec<String>>,
     pub authorization: Option<String>,
     /// The request carries no `Authorization` header.
     pub no_authorization: bool,
@@ -126,6 +129,10 @@ impl Verification {
                     .headers_include
                     .iter()
                     .all(|name| request.headers.contains_key(name))
+                && expect
+                    .header_names
+                    .as_ref()
+                    .is_none_or(|names| request.headers.keys().eq(names))
                 && expect
                     .authorization
                     .as_ref()

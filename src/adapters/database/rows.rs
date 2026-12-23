@@ -1,7 +1,7 @@
 //! Read a result stream up to the bounds the caller asked for, whatever engine
 //! produced it, and build the result envelope from what was read.
 use crate::domain::types::database::{
-    DbColumn, DbEncoding, DbError, DbLimits, DbResult, DbStopReason,
+    DbColumn, DbEncoding, DbError, DbLimits, DbResult, DbStopReason, DbStorage,
 };
 use futures_util::{Stream, TryStreamExt};
 use serde_json::Value;
@@ -14,8 +14,23 @@ pub struct ColumnInfo {
     pub data_type: Option<String>,
 }
 
-/// One cell, and whether it had to be base64 to stay intact.
-pub type Cell = (Value, DbEncoding);
+pub struct Cell {
+    pub value: Value,
+    /// Whether it had to be base64 to stay intact.
+    pub encoding: DbEncoding,
+    /// `None` for an engine that types its columns.
+    pub storage: Option<DbStorage>,
+}
+
+impl Cell {
+    pub fn new(value: Value, encoding: DbEncoding) -> Self {
+        Self {
+            value,
+            encoding,
+            storage: None,
+        }
+    }
+}
 
 /// Read rows until the stream ends or a bound is reached. The bound that
 /// stopped it is named, so a caller can tell a full window from a cut answer.
@@ -63,6 +78,7 @@ where
     S: Stream<Item = Result<R, DbError>>,
 {
     let mut encodings = vec![DbEncoding::Text; columns.len()];
+    let mut storages: Vec<Option<DbStorage>> = vec![None; columns.len()];
     let mut rows: Vec<Vec<Value>> = vec![];
     let mut result_bytes = 0;
     let mut stop_reason: Option<DbStopReason> = None;
@@ -86,11 +102,17 @@ where
         }
         let mut values = Vec::with_capacity(columns.len());
         for (index, column) in columns.iter().enumerate() {
-            let (value, encoding) = decode(&row, index, &column.name)?;
-            if encoding == DbEncoding::Base64 {
+            let cell = decode(&row, index, &column.name)?;
+            if cell.encoding == DbEncoding::Base64 {
                 encodings[index] = DbEncoding::Base64;
             }
-            values.push(value);
+            if let Some(storage) = cell.storage {
+                let seen = storages[index].get_or_insert(storage);
+                if *seen != storage {
+                    *seen = DbStorage::Mixed;
+                }
+            }
+            values.push(cell.value);
         }
         let bytes = row_bytes(&values);
         if result_bytes + bytes > limits.max_result_bytes {
@@ -108,10 +130,12 @@ where
             columns
                 .into_iter()
                 .zip(encodings)
-                .map(|(column, encoding)| DbColumn {
+                .zip(storages)
+                .map(|((column, encoding), storage)| DbColumn {
                     name: column.name,
                     data_type: column.data_type,
                     encoding,
+                    storage,
                 })
                 .collect(),
             rows,
@@ -133,6 +157,7 @@ pub fn text_result(columns: &[&str], rows: Vec<Vec<Value>>) -> DbResult {
                 name: (*name).to_owned(),
                 data_type: None,
                 encoding: DbEncoding::Text,
+                storage: None,
             })
             .collect(),
         rows,
@@ -182,7 +207,7 @@ mod tests {
     }
 
     fn decode(row: &usize, _index: usize, _name: &str) -> Result<Cell, DbError> {
-        Ok((Value::String(row.to_string()), DbEncoding::Text))
+        Ok(Cell::new(Value::String(row.to_string()), DbEncoding::Text))
     }
 
     #[tokio::test]
@@ -230,9 +255,9 @@ mod tests {
     async fn db_rows_mark_a_column_base64_when_one_of_its_cells_is_binary() {
         let binary = |row: &usize, _: usize, _: &str| -> Result<Cell, DbError> {
             Ok(if *row == 1 {
-                (json!("AAEC"), DbEncoding::Base64)
+                Cell::new(json!("AAEC"), DbEncoding::Base64)
             } else {
-                (json!("plain"), DbEncoding::Text)
+                Cell::new(json!("plain"), DbEncoding::Text)
             })
         };
         let result = collect(rows(3), one_column(), &DbLimits::default(), binary)

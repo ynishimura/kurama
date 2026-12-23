@@ -1,0 +1,24 @@
+ 鞍馬 kurama  AWS credential switcher                     readonly   auto-open
+  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ APIs (0) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ No APIs yet. OpenAPI files are listed when kurama starts in their directory. ┃
+┃ Open one, or see the providers kurama can set up:                            ┃
+┃                                                                              ┃
+┃   kurama api ./openapi.yaml                                                  ┃
+┃   kurama preset                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Tab next tab  ^K go to  ? help  q quit

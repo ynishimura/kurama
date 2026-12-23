@@ -3,11 +3,12 @@
 use std::fs;
 use std::sync::{Mutex, OnceLock};
 
-use crate::adapters::config::Config;
 use crate::adapters::config::saved::Saved;
+use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::openapi::{parse_spec, read_offline};
 use crate::adapters::profile::list_profiles;
 use crate::domain::functions::completion_candidates::{self, Candidate, ProfileScope};
+use crate::domain::functions::found_file::is_description_path;
 use crate::domain::types::api_spec::ApiSpec;
 
 struct SpecMemo {
@@ -107,17 +108,24 @@ pub fn apis() -> Vec<Candidate> {
     let Some(config) = read_config() else {
         return Vec::new();
     };
-    completion_candidates::named_candidates(
-        config
-            .api_profiles()
-            .into_iter()
-            .map(|api| (api.name, api.description.unwrap_or(api.base_url))),
-    )
+    completion_candidates::named_candidates(config.api_profiles().into_iter().map(|api| {
+        (
+            api.name,
+            api.description.unwrap_or_else(|| api.base_url.to_string()),
+        )
+    }))
 }
 
 /// Completion never refreshes a URL: an old cached description is still useful offline.
 pub fn read_api_spec(name: &str) -> Option<ApiSpec> {
-    let spec_source = read_config()?.api_profile(name)?.spec.clone()?;
+    let spec_source = match read_config()
+        .as_ref()
+        .and_then(|config| config.api_profile(name))
+    {
+        Some(api) => api.spec.clone()?,
+        None if is_description_path(name) => ApiProfile::of_file(name, None).ok()?.spec?,
+        None => return None,
+    };
     let bytes = read_offline(&spec_source)?;
     let memo = SPEC_MEMO.get_or_init(|| Mutex::new(None));
     if let Some(spec) = memo

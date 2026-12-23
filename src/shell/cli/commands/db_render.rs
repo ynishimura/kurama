@@ -67,11 +67,13 @@ mod tests {
                     name: "na\tme".into(),
                     data_type: Some("TEXT".into()),
                     encoding: DbEncoding::Text,
+                    storage: None,
                 },
                 DbColumn {
                     name: "note".into(),
                     data_type: None,
                     encoding: DbEncoding::Text,
+                    storage: None,
                 },
             ],
             vec![

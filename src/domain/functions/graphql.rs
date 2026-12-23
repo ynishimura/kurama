@@ -98,6 +98,7 @@ pub fn normalize_graphql(document: &Value, endpoint: &str) -> Result<ApiSpec, St
             .and_then(Value::as_str)
             .map(paragraphs),
         server: None,
+        base_url: None,
         operations,
         warnings: Vec::new(),
     })

@@ -43,7 +43,8 @@ configuration is read at start, so an invalid one stops `kurama mcp` with
 `CONFIG_INVALID`. Once a list is written, `list_apis` and `ready` list its
 sections only, and a call that names another one is a refused tool result
 (`... is not one [mcp] apis names`), the same whether or not that section
-exists. With `databases`, a SQLite file named by its path is refused; with
+exists. With `apis`, a description file named by its path is refused, and with
+`databases` a SQLite file; with
 `workspaces`, `query_data` needs `workspace` and takes only the `args` that
 say what to read and how much (`table`, `columns`, `sql`, `explain`,
 `max_rows`, `max_result_bytes`, `query_timeout_secs`): another input
