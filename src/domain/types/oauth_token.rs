@@ -70,15 +70,6 @@ impl OAuthToken {
         self.binding.as_ref() == Some(binding)
     }
 
-    /// When nothing of it is of use any more. A refresh token outlives
-    /// `expires_at`, and its own end is not known.
-    pub fn ends_at(&self) -> Option<Timestamp> {
-        match self.refresh_token {
-            Some(_) => None,
-            None => self.expires_at,
-        }
-    }
-
     /// The `Authorization` header value.
     pub fn authorization_header(&self) -> String {
         let scheme = if self.token_type.eq_ignore_ascii_case("bearer") {
@@ -119,18 +110,6 @@ mod tests {
             Timestamp::from_timestamp(1_893_499_200, 123_400_000)
         );
         assert_eq!(serde_json::to_string(&token).unwrap(), old);
-    }
-
-    /// A store that drops a token with its access token would ask for a new
-    /// sign-in every hour.
-    #[test]
-    fn a_token_with_a_refresh_token_has_no_known_end() {
-        let mut token = OAuthToken::bearer("a");
-        assert_eq!(token.ends_at(), None);
-        token.expires_at = Timestamp::from_timestamp(1_893_499_200, 0);
-        assert_eq!(token.ends_at(), token.expires_at);
-        token.refresh_token = Some("r".into());
-        assert_eq!(token.ends_at(), None);
     }
 
     #[test]

@@ -16,7 +16,7 @@ use super::kernel_keyring;
 #[cfg(target_os = "macos")]
 use super::keychain;
 use super::secret_service;
-use crate::domain::types::{NotKept, Timestamp};
+use crate::domain::types::{CachedSession, NotKept, OAuthToken, Timestamp};
 use crate::ports::StoreError;
 
 pub enum Store {
@@ -37,7 +37,7 @@ pub struct Run<'a> {
     pub stdin_is_a_terminal: bool,
     pub var: &'a dyn Fn(&str) -> Option<OsString>,
     pub has_file: &'a dyn Fn(&str) -> bool,
-    pub has_kernel_keyring: &'a dyn Fn() -> bool,
+    pub open_kernel_keyring: &'a dyn Fn() -> Result<(), NotKept>,
 }
 
 impl Run<'_> {
@@ -53,8 +53,13 @@ fn decide_store(run: &Run) -> Result<Store, NotKept> {
         return Ok(Store::Keychain);
     }
     let opted_in = match run.text("KURAMA_SESSION_STORE").as_deref() {
-        Some("kernel") if (run.has_kernel_keyring)() => return Ok(Store::KernelKeyring),
-        Some("kernel") => return Err(NotKept::KernelRefused),
+        Some("kernel") => {
+            return match (run.open_kernel_keyring)() {
+                Err(NotKept::KernelRefused) => Err(NotKept::KernelRefused),
+                // A full one is there, and `logout` makes room in it.
+                _ => Ok(Store::KernelKeyring),
+            };
+        }
         Some("secret-service") => true,
         Some(_) => return Err(NotKept::UnknownStore),
         // The older spelling of `secret-service`.
@@ -92,9 +97,9 @@ pub fn choose_store() -> Result<&'static Store, NotKept> {
             var: &|name| std::env::var_os(name),
             has_file: &|path| std::path::Path::new(path).exists(),
             #[cfg(target_os = "linux")]
-            has_kernel_keyring: &|| kernel_keyring::open_keyring().is_ok(),
+            open_kernel_keyring: &|| kernel_keyring::open_keyring().map(drop),
             #[cfg(not(target_os = "linux"))]
-            has_kernel_keyring: &|| false,
+            open_kernel_keyring: &|| Err(NotKept::KernelRefused),
         })
     });
     chosen.as_ref().map_err(|reason| *reason)
@@ -122,6 +127,44 @@ impl Store {
             Self::File(file) => file.stands_for.name(),
         }
     }
+
+    /// What to do when it fails and `NotKept` does not say why.
+    pub fn next_step(&self) -> String {
+        match self {
+            // Nobody locks it.
+            Self::KernelKeyring => "run `kurama logout --all` and retry".into(),
+            #[cfg(feature = "test-fakes")]
+            Self::File(file) => file.stands_for.next_step(),
+            Self::Keychain | Self::SecretService { .. } => format!(
+                "unlock the {}, or run `kurama logout --all` and retry",
+                self.name()
+            ),
+        }
+    }
+}
+
+/// What an entry holds.
+pub trait Kept: Serialize {
+    /// When nothing of it is of use any more, for a store that can drop it
+    /// then: the kernel's.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    fn ends_at(&self) -> Option<Timestamp>;
+}
+
+impl Kept for CachedSession {
+    fn ends_at(&self) -> Option<Timestamp> {
+        Some(self.expiration)
+    }
+}
+
+impl Kept for OAuthToken {
+    /// A refresh token outlives `expires_at`, and its own end is not known.
+    fn ends_at(&self) -> Option<Timestamp> {
+        match self.refresh_token {
+            Some(_) => None,
+            None => self.expires_at,
+        }
+    }
 }
 
 /// The value of one entry; a missing entry is `None`.
@@ -141,14 +184,7 @@ pub fn load_json<T: DeserializeOwned>(service: &str, key: &str) -> Result<Option
     }
 }
 
-/// `ends_at` is when the value is of no use any more, for a store that can
-/// drop it then.
-pub fn store_json<T: Serialize>(
-    service: &str,
-    key: &str,
-    value: &T,
-    #[cfg_attr(not(target_os = "linux"), expect(unused_variables))] ends_at: Option<Timestamp>,
-) -> Result<(), StoreError> {
+pub fn store_json<T: Kept>(service: &str, key: &str, value: &T) -> Result<(), StoreError> {
     match choose_store()? {
         #[cfg(target_os = "macos")]
         Store::Keychain => keychain::store_json(service, key, value),
@@ -156,7 +192,7 @@ pub fn store_json<T: Serialize>(
         Store::Keychain => unreachable!("chosen on macOS only"),
         Store::SecretService { bus } => secret_service::store_json(bus, service, key, value),
         #[cfg(target_os = "linux")]
-        Store::KernelKeyring => kernel_keyring::store_json(service, key, value, ends_at),
+        Store::KernelKeyring => kernel_keyring::store_json(service, key, value),
         #[cfg(not(target_os = "linux"))]
         Store::KernelKeyring => unreachable!("chosen on Linux only"),
         #[cfg(feature = "test-fakes")]
@@ -192,7 +228,8 @@ mod tests {
     ];
 
     /// The choice of a run on `os` whose environment is `DESKTOP` with
-    /// `changes` on top, on a machine without `missing`: a file or "kernel".
+    /// `changes` on top, on a machine without `missing`: a file, "kernel" or
+    /// "room" in the keyring of the kernel.
     fn decide(
         os: &str,
         stdin_is_a_terminal: bool,
@@ -209,7 +246,11 @@ mod tests {
             stdin_is_a_terminal,
             var: &var,
             has_file: &|path| path != missing,
-            has_kernel_keyring: &|| missing != "kernel",
+            open_kernel_keyring: &|| match missing {
+                "kernel" => Err(NotKept::KernelRefused),
+                "room" => Err(NotKept::KernelKeyringFull),
+                _ => Ok(()),
+            },
         })
         .map(|store| store.as_str())
     }
@@ -241,8 +282,28 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_session_ends_and_a_refresh_token_has_no_known_end() {
+        let expiration = Timestamp::from_timestamp(1_893_499_200, 0).unwrap();
+        let session = CachedSession {
+            access_key_id: "a".into(),
+            secret_access_key: "s".into(),
+            session_token: "t".into(),
+            expiration,
+        };
+        assert_eq!(session.ends_at(), Some(expiration));
+
+        let mut token = OAuthToken::bearer("a");
+        assert_eq!(token.ends_at(), None);
+        token.expires_at = Some(expiration);
+        assert_eq!(token.ends_at(), Some(expiration));
+        token.refresh_token = Some("r".into());
+        assert_eq!(token.ends_at(), None);
+    }
+
     /// Nothing about the run matters to the kernel, and nothing else is tried
-    /// where it refuses. The new name wins over the older opt-in.
+    /// where it refuses. The new name wins over the older opt-in. A keyring
+    /// with no room is the store all the same: `logout` empties it.
     #[test]
     fn the_kernel_keyring_serves_every_run_that_names_it() {
         let named = ("KURAMA_SESSION_STORE", "kernel");
@@ -258,7 +319,10 @@ mod tests {
             ],
         ] {
             for terminal in [true, false] {
-                assert_eq!(decide("linux", terminal, run, ""), Ok("kernel_keyring"));
+                for missing in ["", "room"] {
+                    let chosen = decide("linux", terminal, run, missing);
+                    assert_eq!(chosen, Ok("kernel_keyring"));
+                }
                 assert_eq!(
                     decide("linux", terminal, run, "kernel"),
                     Err(NotKept::KernelRefused)

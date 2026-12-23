@@ -15,8 +15,7 @@ impl SessionCache for KeyringSessionCache {
         credential_store::load_json(SERVICE, key).map_err(SessionCacheError)
     }
     async fn store(&self, key: &str, session: &CachedSession) -> Result<(), SessionCacheError> {
-        credential_store::store_json(SERVICE, key, session, Some(session.expiration))
-            .map_err(SessionCacheError)
+        credential_store::store_json(SERVICE, key, session).map_err(SessionCacheError)
     }
     async fn remove(&self, key: &str) -> Result<(), SessionCacheError> {
         credential_store::remove(SERVICE, key).map_err(SessionCacheError)

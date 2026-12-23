@@ -50,7 +50,6 @@ pub mod env_script;
 pub mod error;
 pub mod http;
 pub mod jq;
-#[cfg(target_os = "linux")]
 pub mod kernel_keyring;
 pub mod keychain;
 pub mod mcp_http;

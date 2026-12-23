@@ -37,13 +37,16 @@ pub fn choose_fake() -> Option<Result<Store, NotKept>> {
     .iter()
     .find_map(std::env::var_os)?;
     let state = std::env::var("KURAMA_TEST_LINUX_STORE").ok();
-    let is_there = state.as_deref() != Some("missing");
     let stands_for = decide_store(&Run {
         os: if state.is_some() { "linux" } else { "macos" },
         stdin_is_a_terminal: true,
         var: &|name| std::env::var_os(name),
-        has_file: &|_| is_there,
-        has_kernel_keyring: &|| is_there,
+        has_file: &|_| state.as_deref() != Some("missing"),
+        open_kernel_keyring: &|| match state.as_deref() {
+            Some("missing") => Err(NotKept::KernelRefused),
+            Some("full") => Err(NotKept::KernelKeyringFull),
+            _ => Ok(()),
+        },
     });
     Some(stands_for.map(|store| {
         Store::File(FileStore {
