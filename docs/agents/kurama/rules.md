@@ -62,9 +62,8 @@
   read only from a terminal of a desktop session, never by an agent or over
   SSH, and kurama writes no file instead. Each call gets its own. Where that
   needs a person, the hint says that they run the command itself in a
-  terminal, or `kurama env <name>` for a shell that has the credentials; a
-  `kurama login` would leave you nothing. `kurama status --json` reports
-  `not_kept` with `not_kept_because`.
+  terminal; a `kurama login` would leave you nothing. `kurama status --json`
+  reports `not_kept` with `not_kept_because`.
 - An `op://` reference is `op://<vault>/<item>/<field>` and the item part
   cannot contain `(`, `)` or a space-separated title with those: use the
   item's id (`op item list --vault <vault>`) when the title has them, or

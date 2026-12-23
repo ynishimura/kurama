@@ -52,14 +52,16 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   none finds the one of another run. `not_kept_because`, a field only such a
   row has, says why: `not_opted_in` (`KURAMA_SECRET_SERVICE` is not `1`),
   `keyring_out_of_reach` (under `KURAMA_AGENT`, over SSH, without a terminal
-  on stdin, or without a desktop), `tool_missing`, `no_keyring_service` or
-  `keyring_refused` (locked, or no answer). `status --ready` says in `reason`
-  what was found and what to do. **Your own runs always read
+  on stdin, or without a desktop), `tool_missing` or `no_unlocked_keyring`
+  (none runs, it is locked, or it does not answer). `status --ready` says in
+  `reason` what was found and what to do. **Your own runs always read
   `keyring_out_of_reach`**, whatever the person's terminal reads, so do not
-  ask for a `kurama login` there: it changes nothing for you. Hand over
-  `next_actions`: `kurama env <name>` gives the person's shell the
-  credentials, for you when you run in that shell. What needs nobody
-  (`client_credentials`, 1Password with a service account) works as usual.
+  ask for a `kurama login` there: it changes nothing for you. An AWS profile
+  has `kurama env <profile>` as its next action, for the programs you run in
+  that shell; kurama does not read those credentials back, so an API, a
+  database or a grant has none, and the person runs the command itself. What
+  needs nobody (`client_credentials`, 1Password with a service account) works
+  as usual.
 - `needs_human: true` means `exec`, `env`, `token` and `api` will stop with
   exit code 3. For an AWS profile: MFA is required, no cached session is
   valid and no 1Password item has the code; ask a person to run
@@ -106,9 +108,9 @@ person can be asked before the first exit code 3:
 - `state` is `ready` (nobody is needed), `will_prompt` (1Password asks a
   person to approve a read first: no service account is configured),
   `needs_human` (the call exits 3 until a person runs `next_actions`; with
-  none, no login would change it, and a person runs each command in a
-  terminal: `reason` says why; with the session cache off that is
-  `kurama env <profile>`, whose credentials only the shell it runs in has) or
+  none, no login changes it, `reason` says why, and a person runs the command
+  itself in a terminal; `kurama env <profile>`, where no session is kept, is
+  for the programs of the shell it runs in, not for kurama) or
   `misconfigured` (the configuration names an AWS profile that does not
   exist; `next_actions` is `kurama config check`). `ready` at the top is
   `true` only when every source is.
