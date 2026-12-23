@@ -54,6 +54,7 @@ pub mod discovery;
 pub mod error_mapping;
 pub mod export;
 pub mod federation;
+pub mod found_file;
 pub mod fuzzy_match;
 pub mod graphql;
 pub mod graphql_call;

@@ -10,12 +10,13 @@ use super::effects::{
     WriteCredentialsEffect,
 };
 use super::messages::{
-    AssumeRoleError, AssumeRoleResult, CredentialsInfo, ProfileRow, ProfilesLoadedResult,
-    TuiMessage,
+    AssumeRoleError, AssumeRoleResult, ConsoleUrlResult, CredentialsInfo, ProfileRow,
+    ProfilesLoadedResult, TuiMessage,
 };
 use super::palette::{MAX_ITEMS, PaletteItem, PaletteTarget};
-use super::sources::{SourceList, SourceRow, Sources, Tab};
-use super::update::{Handoff, TuiModel, tea_update};
+use super::request_thread::RequestThread;
+use super::source_loader::load_sources;
+use super::update::{ErrorModel, Handoff, Screen, TuiModel, tea_update};
 use crate::adapters::aws::federation::FederationService;
 use crate::adapters::browser::open_url;
 use crate::adapters::clipboard::copy_to_clipboard;
@@ -23,18 +24,19 @@ use crate::adapters::config::Config;
 use crate::adapters::env_script::output_shell_script;
 use crate::adapters::error::CoreError;
 use crate::adapters::openapi::read_offline_spec;
-use crate::adapters::profile::{find_profile, load_profiles};
+use crate::adapters::profile::{find_profile, load_offered_profiles, load_profiles};
 use crate::adapters::request_history::{history_file, read_history};
-use crate::adapters::token_store::create_token_store;
 use crate::domain::functions::export::generate_export_script;
 use crate::domain::types::request_history::HistoryEntry;
 use crate::domain::{Credentials, Profile};
-use crate::shell::cli::commands::status::{gather_auth_statuses, gather_profile_statuses};
+use crate::shell::cli::commands::status::gather_profile_statuses;
 use crate::shell::runtime::Runtime;
 use crate::shell::tui::event::{Event, EventHandler};
 use crate::shell::tui::explorer::history::listed;
+use crate::shell::tui::failure::describe;
 use crate::shell::tui::session::TuiApplication;
 use crate::shell::tui::terminal::Terminal;
+use std::sync::mpsc;
 
 /// TEA Runtime for executing the TUI application
 pub struct TeaRuntime {
@@ -44,6 +46,10 @@ pub struct TeaRuntime {
     config: Config,
     /// Credential output is held until the alternate screen is restored.
     pending_output: Option<String>,
+    /// The request the model waits for.
+    request: Option<RequestThread>,
+    /// Wakes the event loop when `request` has its answer.
+    waker: mpsc::Sender<Event>,
 }
 
 impl TeaRuntime {
@@ -54,21 +60,26 @@ impl TeaRuntime {
             model: TuiModel::new(false, false),
             config,
             pending_output: None,
+            request: None,
+            // Replaced by the event loop's own once that runs.
+            waker: mpsc::channel().0,
         }
     }
 
-    /// Open on `tab` instead of AWS: the tab a handoff left from.
-    pub fn on_tab(mut self, tab: Tab) -> Self {
-        self.model.tab = tab;
-        self
+    /// What to run before the screen opens again; the screen is then the one
+    /// that was left: its tab, selected row, search and modes.
+    pub fn take_handoff(&mut self) -> Option<Handoff> {
+        let handoff = self.model.handoff.take()?;
+        self.model.should_exit = false;
+        Some(handoff)
     }
 
-    /// What to run before the screen opens again, and the tab to open it on.
-    pub fn handoff(&self) -> Option<(Handoff, Tab)> {
-        self.model
-            .handoff
-            .clone()
-            .map(|handoff| (handoff, self.model.tab))
+    /// Open the screen on `error`: what a handoff failed with.
+    pub fn show_failure(&mut self, error: &anyhow::Error) {
+        self.model.screen = Screen::Error(ErrorModel {
+            message: describe(error),
+            console_fallback: None,
+        });
     }
 
     /// Check if the application should exit
@@ -112,6 +123,19 @@ impl TeaRuntime {
         Ok(())
     }
 
+    fn start_request(&mut self, request: impl Future<Output = TuiMessage> + Send + 'static) {
+        self.request = Some(RequestThread::start(request, self.waker.clone()));
+    }
+
+    /// Apply the answer of the running request, and of the one it starts.
+    async fn apply_answers(&mut self) -> Result<(), CoreError> {
+        while let Some(answer) = self.request.as_mut().and_then(RequestThread::answer) {
+            self.request = None;
+            self.dispatch(answer).await?;
+        }
+        Ok(())
+    }
+
     /// Execute a single effect
     async fn execute_effect(&mut self, effect: TuiEffect) -> Result<(), CoreError> {
         match effect {
@@ -132,19 +156,28 @@ impl TeaRuntime {
             }
 
             TuiEffect::AssumeRole(effect) => {
-                let result = self.assume_role(effect.clone()).await;
-                let msg = TuiMessage::AssumeRoleCompleted(AssumeRoleResult {
-                    profile_name: effect.profile_name.clone(),
-                    result,
+                let config = self.config.clone();
+                self.start_request(async move {
+                    TuiMessage::AssumeRoleCompleted(AssumeRoleResult {
+                        profile_name: effect.profile_name.clone(),
+                        result: assume_role(config, effect).await,
+                    })
                 });
-                Box::pin(self.dispatch(msg)).await
+                Ok(())
             }
 
             TuiEffect::GenerateConsoleUrl(effect) => {
-                let result = self.generate_console_url(effect).await;
-                let msg =
-                    TuiMessage::ConsoleUrlGenerated(super::messages::ConsoleUrlResult { result });
-                Box::pin(self.dispatch(msg)).await
+                self.start_request(async move {
+                    TuiMessage::ConsoleUrlGenerated(ConsoleUrlResult {
+                        result: generate_console_url(effect).await,
+                    })
+                });
+                Ok(())
+            }
+
+            TuiEffect::StopRequest => {
+                self.request = None;
+                Ok(())
             }
 
             TuiEffect::OpenBrowser { url } => {
@@ -193,9 +226,9 @@ impl TeaRuntime {
 
     /// Profiles sorted by name, with the same session state as `kurama status`.
     async fn load_profiles_impl(&self) -> Result<Vec<ProfileRow>, String> {
-        let mut profiles = load_profiles()
+        let mut profiles = load_offered_profiles(&self.config.onepassword)
             .await
-            .map_err(|e| format!("Failed to load profiles: {}", e))?;
+            .map_err(|error| describe(&error.context("Failed to load profiles")))?;
         profiles.sort_by(|a, b| a.name().cmp(b.name()));
 
         let now = crate::adapters::clock::now();
@@ -222,50 +255,6 @@ impl TeaRuntime {
         generate_export_script(&credentials, &profile, effect.readonly)
     }
 
-    async fn generate_console_url(&self, effect: ConsoleUrlEffect) -> Result<String, String> {
-        let session_token = effect
-            .credentials
-            .session_token
-            .as_deref()
-            .ok_or_else(|| "Session token is required for console access".to_string())?;
-        FederationService::new()
-            .console_url(
-                &effect.credentials.access_key_id,
-                &effect.credentials.secret_access_key,
-                session_token,
-            )
-            .await
-            .map_err(|error| format!("Failed to get federation token: {error}"))
-    }
-
-    /// Assume role for a profile
-    async fn assume_role(
-        &self,
-        effect: AssumeRoleEffect,
-    ) -> Result<CredentialsInfo, AssumeRoleError> {
-        tracing::debug!(
-            "Assuming role for profile: {}, mfa: {:?}, readonly: {}",
-            effect.profile_name,
-            effect.mfa_token.is_some(),
-            effect.readonly
-        );
-
-        // Load profiles before creating a Runtime so the selected profile can
-        // provide the correct source credentials to STS.
-        let profiles = load_profiles().await.map_err(|e| AssumeRoleError::Failed {
-            message: format!("Failed to load profiles: {}", e),
-        })?;
-
-        let profile = find_profile(&profiles, &effect.profile_name).ok_or_else(|| {
-            AssumeRoleError::Failed {
-                message: format!("Profile '{}' not found", effect.profile_name),
-            }
-        })?;
-
-        let runtime = Runtime::from_config(self.config.clone(), &profile).await;
-        assume_role_with_profile(&runtime, profile, effect).await
-    }
-
     /// Show a notification
     fn show_notification(&self, effect: NotificationEffect) {
         tracing::info!("{}", effect.message);
@@ -290,8 +279,9 @@ impl TuiApplication for TeaRuntime {
     async fn initialize(
         &mut self,
         _terminal: &mut Terminal,
-        _events: &mut EventHandler,
+        events: &mut EventHandler,
     ) -> Result<(), CoreError> {
+        self.waker = events.waker();
         self.start().await
     }
 
@@ -307,10 +297,13 @@ impl TuiApplication for TeaRuntime {
             Event::Tick => TuiMessage::Tick(crate::adapters::clock::now()),
         };
         let effects = self.update(message);
-        // Show the new state before its effects run, so the Processing modal
-        // is on screen while STS is called.
+        // Show the new state before its effects run: reading the profiles
+        // again or opening the browser takes a moment.
         self.draw(terminal)?;
         self.execute_effects(effects).await?;
+        // After the key: an answer that is already here when `Esc` is
+        // pressed belongs to the request that stops.
+        self.apply_answers().await?;
         self.draw(terminal)
     }
 }
@@ -380,10 +373,6 @@ mod tests {
     }
 }
 
-/// The Auth, API, DB and Data rows, from what `kurama status` reads: the
-/// configuration and the token store; nothing is called. A configuration
-/// that cannot list a kind leaves that tab empty: the AWS tab is still
-/// usable, and `kurama config check` is where the reason is reported.
 /// The operations of every `[api.*]` description already on disk (a file,
 /// or a URL's cached copy however old; nothing is fetched) and the
 /// explorer's history of each, at most `MAX_ITEMS`.
@@ -433,50 +422,49 @@ fn palette_items(config: &Config) -> Vec<PaletteItem> {
     items
 }
 
-async fn load_sources(
-    config: &Config,
-    sessions: &std::collections::HashMap<String, String>,
-    now: crate::domain::types::Timestamp,
-) -> Sources {
-    let clients = config.auth_sources();
-    let apis = config.api_profiles();
-    let auth = gather_auth_statuses(&clients, create_token_store().as_ref(), now).await;
-    let list = |rows: Vec<SourceRow>| SourceList { rows, selected: 0 };
-    Sources {
-        api: list(
-            apis.iter()
-                .map(|api| {
-                    let status = api.auth.as_ref().and_then(|name| auth.get(name));
-                    SourceRow::from_api(api, status, now)
-                })
-                .collect(),
-        ),
-        auth: list(
-            auth.values()
-                .map(|status| SourceRow::from_auth(status, now))
-                .collect(),
-        ),
-        db: list(
-            crate::shell::cli::commands::db_contract::status_rows(config, None)
-                .iter()
-                .map(SourceRow::from_db)
-                .collect(),
-        ),
-        data: list(
-            crate::shell::cli::commands::data_contract::status_rows(config, None)
-                .iter()
-                .map(SourceRow::from_data)
-                .collect(),
-        ),
-        s3: list(
-            crate::shell::cli::commands::s3_status::status_rows(config, None)
-                .iter()
-                .map(|row| {
-                    SourceRow::from_s3(row, sessions.get(&row.aws_profile).map(String::as_str))
-                })
-                .collect(),
-        ),
-    }
+async fn generate_console_url(effect: ConsoleUrlEffect) -> Result<String, String> {
+    let session_token = effect
+        .credentials
+        .session_token
+        .as_deref()
+        .ok_or_else(|| "Session token is required for console access".to_string())?;
+    FederationService::new()
+        .console_url(
+            &effect.credentials.access_key_id,
+            &effect.credentials.secret_access_key,
+            session_token,
+        )
+        .await
+        .map_err(|error| describe(&error.into()))
+}
+
+/// Assume role for a profile
+async fn assume_role(
+    config: Config,
+    effect: AssumeRoleEffect,
+) -> Result<CredentialsInfo, AssumeRoleError> {
+    tracing::debug!(
+        "Assuming role for profile: {}, mfa: {:?}, readonly: {}",
+        effect.profile_name,
+        effect.mfa_token.is_some(),
+        effect.readonly
+    );
+
+    // Load profiles before creating a Runtime so the selected profile can
+    // provide the correct source credentials to STS.
+    let profiles = load_profiles()
+        .await
+        .map_err(|error| AssumeRoleError::Failed {
+            message: describe(&error.context("Failed to load profiles")),
+        })?;
+
+    let profile =
+        find_profile(&profiles, &effect.profile_name).ok_or_else(|| AssumeRoleError::Failed {
+            message: format!("Profile '{}' not found", effect.profile_name),
+        })?;
+
+    let runtime = Runtime::from_config(config, &profile).await;
+    assume_role_with_profile(&runtime, profile, effect).await
 }
 
 async fn assume_role_with_profile(
@@ -496,7 +484,6 @@ async fn assume_role_with_profile(
                 effect.profile_name
             );
             Ok(CredentialsInfo {
-                access_key_id: credentials.access_key_id().to_string(),
                 credentials,
                 region,
             })
@@ -505,7 +492,7 @@ async fn assume_role_with_profile(
         Err(error) => {
             tracing::warn!("Failed to assume role: {error}");
             Err(AssumeRoleError::Failed {
-                message: error.to_string(),
+                message: describe(&error.into()),
             })
         }
     }

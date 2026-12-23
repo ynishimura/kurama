@@ -44,6 +44,6 @@ pub mod parser;
 // Re-export I/O functions
 
 // Re-export pure functions from manager
-pub use manager::{find_profile, load_profiles};
+pub use manager::{find_profile, load_offered_profiles, load_profiles};
 
 // Re-export pure parser functions

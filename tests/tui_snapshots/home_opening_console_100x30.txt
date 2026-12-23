@@ -1,20 +1,20 @@
- 鞍馬 kurama  AWS credential switcher                                         readonly   auto-open
+ 鞍馬 kurama  Opening console for dev… 3 s                      MFA 11h 59m   readonly   auto-open
   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ Profiles (4) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROFILE     SESSION                       ┃┃ Profile dev                                ┃
+┃     KIND PROFILE     SESSION                       ┃┃ Profile ops-mfa                            ┃
 ┃     aws  default     -                             ┃┃ Kind    aws                                ┃
-┃ ▸   aws  dev         -                             ┃┃ Role    arn:aws:iam::123456789012:role/dev ┃
-┃   * aws  ops-mfa     valid (11h 59m)               ┃┃ Region  ap-northeast-1                     ┃
-┃     aws  sandbox-mfa none                          ┃┃ MFA     -                                  ┃
-┃                                                    ┃┃ Session -                                  ┃
-┃                                                    ┃┃ Shell   not active                         ┃
+┃     aws  dev         -                             ┃┃ Role    arn:aws:iam::123456789012:role/ops ┃
+┃ ▸ * aws  ops-mfa     valid (11h 59m)               ┃┃         -mfa                               ┃
+┃     aws  sandbox-mfa none                          ┃┃ Region  ap-northeast-1                     ┃
+┃                                                    ┃┃ MFA     arn:aws:iam::123456789012:mfa/agen ┃
+┃                                                    ┃┃         t                                  ┃
+┃                                                    ┃┃ Session valid (11h 59m)                    ┃
+┃                                                    ┃┃ Shell   this shell holds its credentials   ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃ Next    Enter assumes the role             ┃
-┃                   ┏ Opening console ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                   ┃
-┃                   ┃                                                          ┃                   ┃
-┃                   ┃  Profile     dev                                         ┃                   ┃
-┃                   ┃                                                          ┃                   ┃
-┃                   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
@@ -27,4 +27,4 @@
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-
+ Esc stop  ↑↓ move  / search  Tab next tab  ^K go to  q quit

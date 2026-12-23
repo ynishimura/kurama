@@ -13,11 +13,11 @@
 ┃                   ┃  API_SPEC_UNAVAILABLE: cannot load the API description   ┃                   ┃
 ┃                   ┃  https://specs.example.com/openapi.json: request         ┃                   ┃
 ┃                   ┃  failed: could not connect: connection refused           ┃                   ┃
+┃                   ┃                                                          ┃                   ┃
 ┃                   ┃  hint: check the openapi URL under [api.pets]; `kurama   ┃                   ┃
 ┃                   ┃  api pets --refresh-spec` fetches it again               ┃                   ┃
 ┃                   ┃                                                          ┃                   ┃
 ┃                   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃
-┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃

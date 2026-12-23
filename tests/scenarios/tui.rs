@@ -158,7 +158,7 @@ fn tui_home_switches_between_the_source_tabs() {
         .expect_row_with(&["▸", "db", "app", "unknown"])
         .snapshot("db")
         .key(Key::Char('5'))
-        .wait_for("Data workspaces (1)")
+        .wait_for("Data (1)")
         .expect_row_with(&["▸", "data", "events", "not_checked"])
         .expect_footer_contains("Enter copy")
         .snapshot("data")
@@ -168,7 +168,7 @@ fn tui_home_switches_between_the_source_tabs() {
         .snapshot("data-detail")
         .key(Key::Char('\t'))
         .wait_for("S3 connections (0)")
-        .expect_text("No [s3.<name>] section in config.toml.")
+        .expect_text("No S3 connections yet.")
         .key(Key::Char('\t'))
         .wait_for("Profiles (3)")
         .expect_row_with(&["▸", "aws", "default"]);
@@ -956,5 +956,292 @@ fn tui_activity_shows_audit_entries_as_they_are_appended() {
         copied.is_empty(),
         format!("{copied:?}"),
     );
+    v.finish();
+}
+
+/// Files `kurama db` and `kurama data` open without a configuration, next to
+/// ones they do not.
+fn with_files_here(scenario: Scenario) -> Scenario {
+    scenario
+        .with_home_bytes(
+            "app.sqlite3",
+            include_bytes!("../fixtures/db/app.sqlite3").as_slice(),
+        )
+        .with_home_file("orders.csv", "id,total\n1,20\n")
+        .with_home_file("q4 events.jsonl", "{\"id\":1}\n")
+        .with_home_file("notes.txt", "not a table\n")
+        .with_home_file("nested/deep.csv", "id\n1\n")
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_without_configuration_lists_the_files_found_here() {
+    // No AWS profile and no section: the screen opens on the first tab that
+    // has something, and finding it reads names only -- no STS, 1Password,
+    // token endpoint or API call, and nothing written.
+    let mut t = tui::launch(
+        with_files_here(
+            Scenario::tui("tui_without_configuration_lists_the_files_found_here")
+                .without_aws_files()
+                .with_config("[onepassword]\nenabled = false\n"),
+        ),
+        tui::SMALL,
+    );
+    t.wait_for("Databases (1)")
+        .expect_row_with(&["▸", "db", "app.sqlite3", "found here"])
+        .expect_footer_contains("Enter open")
+        .snapshot("db")
+        .key(Key::Char('5'))
+        .wait_for("Data (2)")
+        .expect_row_with(&["▸", "data", "orders.csv", "found here"])
+        .expect_row_with(&["data", "q4 events.jsonl", "found here"])
+        .snapshot("data")
+        .resize(tui::STANDARD)
+        .wait_for("Next        Enter copies kurama data ./orders.csv")
+        .key(Key::Down)
+        .wait_for("Enter copies kurama data './q4")
+        .snapshot("data-detail");
+    let screen = t.screen_text();
+    t.check(
+        "no other file and no file of a subdirectory is listed",
+        !screen.contains("notes.txt") && !screen.contains("deep.csv"),
+        screen,
+    );
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0)
+        .expect_token_grants(&[]);
+    let calls = v.observed.last().api_calls.len();
+    v.check("no API call", calls == 0, format!("{calls} calls"));
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_opens_a_found_sqlite_file_in_the_explorer() {
+    let mut t = tui::launch(
+        with_files_here(
+            Scenario::tui("tui_opens_a_found_sqlite_file_in_the_explorer")
+                .without_aws_files()
+                .with_config("[onepassword]\nenabled = false\n"),
+        ),
+        tui::STANDARD,
+    );
+    t.wait_for("Databases (1)")
+        .key(Key::Enter)
+        .wait_for("kurama db")
+        .wait_for("Tables")
+        .expect_text("app.sqlite3")
+        .snapshot("explorer")
+        .key(Key::Char('q'))
+        .wait_for("Databases (1)")
+        .expect_row_with(&["▸", "db", "app.sqlite3", "found here"]);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0);
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_without_profiles_offers_no_default_row() {
+    // `kurama env default` works on a machine whose keys come from elsewhere,
+    // but a row nothing backs is a dead end: Enter had nothing to assume.
+    let mut t = tui::launch(
+        Scenario::tui("tui_without_profiles_offers_no_default_row")
+            .without_aws_files()
+            .with_config("[onepassword]\nenabled = false\n"),
+        tui::SMALL,
+    );
+    t.wait_for("Profiles (0)")
+        .expect_text("No AWS profiles yet.")
+        .expect_footer_contains("Tab next tab")
+        .snapshot("aws")
+        .key(Key::Enter)
+        .expect_text("Profiles (0)")
+        .key(Key::Char('4'))
+        .wait_for("Databases (0)")
+        .expect_text("kurama db ./app.sqlite")
+        .snapshot("db")
+        .key(Key::Char('2'))
+        .wait_for("Auth sources (0)")
+        .expect_text("kurama preset")
+        .snapshot("auth");
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0);
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_keeps_the_default_row_a_credentials_file_backs() {
+    // Keys in ~/.aws/credentials and no ~/.aws/config: `default` can be
+    // exported, so its row stays, and the screen opens on it although a
+    // data file is here too.
+    let mut t = tui::launch(
+        with_files_here(
+            Scenario::tui("tui_keeps_the_default_row_a_credentials_file_backs")
+                .with_aws_config("")
+                .with_config("[onepassword]\nenabled = false\n"),
+        ),
+        tui::SMALL,
+    );
+    t.wait_for("Profiles (1)")
+        .expect_row_with(&["▸", "aws", "default"]);
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_sts_actions(&[]);
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_missing_credentials_show_a_cause_and_a_next_step() {
+    // `dev` assumes a role with the keys of `default`, and the machine has
+    // none. The SDK's own text for that fills the screen with a Debug tree.
+    let mut t = tui::launch(
+        Scenario::tui("tui_missing_credentials_show_a_cause_and_a_next_step")
+            .with_env("AWS_SHARED_CREDENTIALS_FILE", "/nonexistent/credentials"),
+        tui::SMALL,
+    );
+    t.wait_for("Profiles (3)")
+        .key(Key::Down)
+        .expect_row_with(&["▸", "aws", "dev"])
+        .key(Key::Enter)
+        .wait_for("AWS_CREDENTIALS_MISSING")
+        .expect_text("no AWS credentials were found")
+        .expect_text("source_profile")
+        .expect_no_text("CredentialsNotLoaded")
+        .expect_no_text("Network error")
+        .expect_footer_contains("Enter back")
+        .snapshot("error")
+        .key(Key::Esc)
+        .wait_for("Profiles (3)");
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_no_files_written();
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_a_failed_handoff_returns_to_its_tab() {
+    // Two commands the home screen runs for a row fail: a login whose secret
+    // is in a locked 1Password (a person has to act) and an explorer on a
+    // file that is not a database. Both used to end kurama.
+    let mut t = tui::launch(
+        Scenario::tui("tui_a_failed_handoff_returns_to_its_tab")
+            .with_home_file("broken.sqlite3", "not a database, only its name")
+            .onepassword(OnePassword::NotSignedIn)
+            .with_token_store()
+            .with_extra_config(
+                r#"
+[auth.svc]
+kind = "oauth"
+grant_type = "client_credentials"
+token_url = "{server}/oauth/token"
+client_id = "svc-client"
+client_secret = "op://Agent/Service/client_secret"
+"#,
+            ),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (3)")
+        .key(Key::Char('2'))
+        .wait_for("Auth sources (1)")
+        .key(Key::Enter)
+        .wait_for("SECRET_UNAVAILABLE")
+        .expect_text("Auth sources (1)")
+        .expect_text("run `op signin`")
+        .snapshot("login")
+        .key(Key::Esc)
+        .expect_footer_contains("Enter login")
+        .key(Key::Char('4'))
+        .wait_for("Databases (1)")
+        .key(Key::Enter)
+        .wait_for("DB_")
+        .expect_text("Databases (1)")
+        .snapshot("explorer")
+        .key(Key::Esc)
+        .expect_row_with(&["▸", "db", "broken.sqlite3"]);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_token_grants(&[]);
+    v.finish();
+}
+
+#[test]
+fn tui_esc_stops_a_running_assume_role() {
+    // The screen stays live while STS is slow, and `Esc` is final: the answer
+    // that arrives later opens nothing and exports nothing.
+    let mut t = tui::launch(
+        Scenario::tui("tui_esc_stops_a_running_assume_role")
+            .sts(StsFake::Slow(3))
+            .with_env_script(),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (3)")
+        .key(Key::Down)
+        .expect_row_with(&["▸", "aws", "dev"])
+        .key(Key::Enter)
+        .wait_for("Assuming the role of dev")
+        .expect_footer_contains("Esc stop")
+        .wait_for("1 s")
+        .resize(tui::SMALL)
+        .wait_for("Assuming the role of dev")
+        .snapshot("running")
+        .key(Key::Esc)
+        .wait_until("the list is back", |screen| !screen.contains("Assuming"))
+        .key(Key::Down)
+        .expect_row_with(&["▸", "aws", "ops-mfa"]);
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    t.expect_no_text("Success").expect_no_text("Error");
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_sts_actions(&["AssumeRole"]);
+    v.check(
+        "the stopped request exports nothing",
+        v.observed.env_script.is_none(),
+        format!("{:?}", v.observed.env_script.is_some()),
+    );
+    v.finish();
+}
+
+#[test]
+// The federation endpoint is the fake only in a `test-fakes` build.
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_browsing_continues_while_a_console_opens() {
+    let mut t = tui::launch(
+        Scenario::tui("tui_browsing_continues_while_a_console_opens")
+            .sts(StsFake::Slow(4))
+            .with_fake_browser(),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (3)")
+        .key(Key::Down)
+        .key(Key::Char('o'))
+        .wait_for("Opening console for dev")
+        .expect_footer_contains("Esc stop")
+        .key(Key::Down)
+        .expect_row_with(&["▸", "aws", "ops-mfa"])
+        .snapshot("browsing")
+        .key(Key::Char('2'))
+        .wait_for("Auth sources (0)")
+        .expect_text("Opening console for dev")
+        .key(Key::Char('1'))
+        // One request at a time: this one waits for a person's decision.
+        .key(Key::Enter)
+        .wait_for("Esc stops it first")
+        .wait_for("Opened console for dev")
+        .expect_row_with(&["▸", "aws", "ops-mfa"]);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&["AssumeRole"])
+        .expect_federation_calls(&[("getSigninToken", RESULT_ACCESS_KEY)])
+        .expect_open_calls_containing(&[&["Action=login"]]);
     v.finish();
 }

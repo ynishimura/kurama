@@ -9,10 +9,10 @@
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
 ┃                   ┏ Error ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                   ┃
 ┃                   ┃                                                          ┃                   ┃
 ┃                   ┃  S3_REJECTED: S3 rejected the request: AccessDenied      ┃                   ┃
+┃                   ┃                                                          ┃                   ┃
 ┃                   ┃  hint: check the role's s3:ListBucket on the bucket      ┃                   ┃
 ┃                   ┃                                                          ┃                   ┃
 ┃                   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃

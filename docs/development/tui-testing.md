@@ -42,8 +42,10 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/shell/tui/components/line_input.rs` | Shared single-line input for home/explorer search, parameters and jq: UTF-8 cursor boundaries, editing keys and a display-width-aware window. MFA keeps its digits-only six-character rule. |
 | `src/shell/tui/tea/update.rs` | State and transitions of the home screen, pure. |
 | `src/shell/tui/tea/sources.rs` | The Auth / API / DB / Data tabs: rows from the facts `kurama status` reports, and their keys. Enter hands off to `kurama login`, `kurama api <API>` or `kurama db <DB>`, which `tui/mod.rs` runs after leaving the screen before opening it again. |
+| `src/shell/tui/tea/source_loader.rs` | Gathers those rows: the configuration, the token store, and the files of the current directory (`adapters/working_directory.rs`, names and sizes only). Not pure. |
 | `src/shell/tui/tea/palette.rs`, `palette_view.rs` | The command palette (`Ctrl-K` / `:`): candidates from the model plus the operations and history the runtime reads from disk, ranked by `domain/functions/fuzzy_match.rs` (at most `MAX_MATCHES`), and where Enter goes -- a tab's row, or a typed `Handoff::Explore` that `tui/mod.rs` opens as the explorer on that form. Pure. |
 | `src/shell/tui/tea/view.rs` | What to show for a home model: composes layout and components. Pure. |
+| `src/shell/tui/tea/requests.rs`, `request_thread.rs` | What Enter and `o` ask AWS for, one request at a time: the pure transitions, and the thread each request runs on beside the event loop. `Esc` drops it. |
 | `src/shell/tui/tea/runtime.rs` | Effects and the event loop: draws once after every event and once more after its effects, never while idle. |
 | `src/shell/tui/explorer/update.rs`, `view.rs` | The same for `kurama api <API>`: the list with search and detail, the form, the result with headers and a jq filter, the help / error / sending / jq-input modals. Pure. |
 | `src/shell/tui/explorer/jq_input.rs`, `jq_view.rs` | Pure jq completion/examples/history state and rendering. Preview effects reuse the parsed response through `Arc<Value>`; `layout::jq_modal_rows` caps choice and preview rows. |
@@ -302,8 +304,8 @@ system font, no tmux, no external tool, so the image is identical everywhere.
   `components::take_width` and count the pieces instead.
 - **The runtime draws after events only** (`tea/runtime.rs`): once after
   every dispatched event and once more after its effects. An idle TUI writes
-  nothing, so the harness treats an unchanged screen as a finished frame,
-  and the `Processing` modal is on screen while STS is called.
+  nothing, so the harness treats an unchanged screen as a finished frame.
+  While a request runs, its elapsed seconds change the screen once a second.
 - **Snapshots: plain `.txt` files with a small comparison helper** instead
   of `insta`. The files are the screens; an agent reads them without a tool,
   review needs no `cargo-insta`, and the accept step is explicit
@@ -343,9 +345,6 @@ system font, no tmux, no external tool, so the image is identical everywhere.
   buffers instead of `ratatui::Terminal::clear`, which asks the terminal for
   the cursor position and would wait on the pseudo terminal; the explorer's
   `o` key (browser) is not driven on the PTY.
-- The `Processing` modal is on screen only while STS answers, which the
-  fake does within milliseconds, so it is verified by the render regression
-  only.
 
 ## Change the TUI: the checklist
 

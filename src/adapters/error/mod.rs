@@ -10,9 +10,6 @@ pub enum CoreError {
     #[error("Configuration error: {0}")]
     Configuration(String),
 
-    #[error("MFA required for profile: {0}")]
-    MfaRequired(String),
-
     #[error("Internal error: {0}")]
     Internal(String),
     #[error("{0}")]
@@ -49,11 +46,6 @@ impl CoreError {
     /// Create a new other error
     pub fn other<S: Into<String>>(msg: S) -> Self {
         Self::Other(msg.into())
-    }
-
-    /// Create an MFA required error
-    pub fn mfa_required<S: Into<String>>(profile: S) -> Self {
-        Self::MfaRequired(profile.into())
     }
 
     /// Create an AWS SDK error

@@ -15,10 +15,12 @@ use unicode_width::UnicodeWidthStr;
 use super::sources::{SourceList, Tab};
 use super::update::{ConsoleFallback, MFA_CODE_LEN, Screen, TuiModel};
 use crate::domain::functions::profile_status::describe_time_left;
+use crate::domain::types::Timestamp;
 use crate::shell::tui::components::{
     Badge, DetailPane, Header, KeyHints, KeyValues, Modal, PROFILE_COLUMNS, ProfileTable, TableRow,
     Tabs, fit,
 };
+use crate::shell::tui::failure;
 use crate::shell::tui::layout::{HomeLayout, home_tabs_layout};
 use crate::shell::tui::theme::{self, Tone};
 
@@ -74,6 +76,13 @@ const fn source_hints(enter: &'static str) -> [(&'static str, &'static str); 5] 
         ("?", "help"),
     ]
 }
+/// A tab without a row has nothing for Enter to act on.
+const EMPTY_TAB_HINTS: [(&str, &str); 4] = [
+    ("Tab", "next tab"),
+    ("^K", "go to"),
+    ("?", "help"),
+    ("q", "quit"),
+];
 const PALETTE_HINTS: [(&str, &str); 4] = [
     ("type", "search"),
     ("Enter", "go"),
@@ -90,7 +99,16 @@ const MFA_HINTS: [(&str, &str); 3] = [("digits", "code"), ("Enter", "submit"), (
 const HELP_HINTS: [(&str, &str); 1] = [("Esc", "close")];
 const ERROR_HINTS: [(&str, &str); 1] = [("Enter", "back")];
 const SUCCESS_HINTS: [(&str, &str); 2] = [("Enter", "exit"), ("Esc", "back")];
-const PROCESSING_HINTS: [(&str, &str); 0] = [];
+const ASSUMING_HINTS: [(&str, &str); 1] = [("Esc", "stop")];
+/// While a console opens beside the list.
+const OPENING_HINTS: [(&str, &str); 6] = [
+    ("Esc", "stop"),
+    ("↑↓", "move"),
+    ("/", "search"),
+    ("Tab", "next tab"),
+    ("^K", "go to"),
+    ("q", "quit"),
+];
 
 /// Render the current model without reading external state or changing it.
 pub fn render(frame: &mut Frame, model: &TuiModel) {
@@ -141,15 +159,34 @@ fn render_profiles(frame: &mut Frame, model: &TuiModel, layout: &HomeLayout) {
 /// A source tab: its rows with the facts `kurama status` reports, and the
 /// selected row's details with what Enter does.
 fn render_sources(frame: &mut Frame, model: &TuiModel, list: &SourceList, layout: &HomeLayout) {
-    let (title, section) = match model.tab {
-        Tab::Auth => ("Auth sources", "[auth.<name>]"),
-        Tab::Api => ("APIs", "[api.<name>]"),
-        Tab::Db => ("Databases", "[db.<name>]"),
-        Tab::S3 => ("S3 connections", "[s3.<name>]"),
-        Tab::Aws | Tab::Data => ("Data workspaces", "[data.<name>]"),
+    // An empty tab says what to do about it, never only what is missing; a
+    // command has its own line, so that it is never split.
+    let (title, empty_message) = match model.tab {
+        Tab::Auth => (
+            "Auth sources",
+            "No credential sources yet. The providers kurama can set up:\n\n  kurama preset",
+        ),
+        Tab::Api => (
+            "APIs",
+            "No APIs yet. The providers kurama can set up:\n\n  kurama preset",
+        ),
+        Tab::Db => (
+            "Databases",
+            "No databases yet. SQLite files are listed when kurama starts in their \
+             directory, or open one:\n\n  kurama db ./app.sqlite",
+        ),
+        Tab::S3 => (
+            "S3 connections",
+            "No S3 connections yet. Add an [s3.<name>] section with an aws_profile. \
+             An example is in:\n\n  kurama agent",
+        ),
+        Tab::Aws | Tab::Data => (
+            "Data",
+            "No data files here. CSV, JSONL and Parquet files are listed when kurama \
+             starts in their directory, or open one:\n\n  kurama data ./orders.csv",
+        ),
     };
     let title = format!("{title} ({})", list.rows.len());
-    let empty_message = format!("No {section} section in config.toml.");
     ProfileTable {
         title: &title,
         columns: SOURCE_COLUMNS,
@@ -165,7 +202,7 @@ fn render_sources(frame: &mut Frame, model: &TuiModel, list: &SourceList, layout
             .collect(),
         selected: list.selected,
         loading: model.profiles.loading,
-        empty_message: &empty_message,
+        empty_message,
     }
     .render(frame, layout.list);
     let Some(area) = layout.detail else {
@@ -204,6 +241,8 @@ pub fn hints(model: &TuiModel) -> &'static [(&'static str, &'static str)] {
         Screen::ProfileList if model.tab == Tab::Aws && !model.search_query.is_empty() => {
             &FILTERED_HINTS
         }
+        Screen::ProfileList if model.opening.is_some() && !model.searching => &OPENING_HINTS,
+        Screen::ProfileList if tab_is_empty(model) => &EMPTY_TAB_HINTS,
         Screen::ProfileList => match model.tab {
             Tab::Aws => &HOME_HINTS,
             Tab::Auth => &AUTH_HINTS,
@@ -213,10 +252,29 @@ pub fn hints(model: &TuiModel) -> &'static [(&'static str, &'static str)] {
             Tab::S3 => &S3_HINTS,
         },
         Screen::MfaInput => &MFA_HINTS,
-        Screen::Processing { .. } | Screen::OpeningConsole { .. } => &PROCESSING_HINTS,
+        Screen::Assuming(_) => &ASSUMING_HINTS,
         Screen::Success(_) => &SUCCESS_HINTS,
         Screen::Error(_) => &ERROR_HINTS,
         Screen::Help => &HELP_HINTS,
+    }
+}
+
+/// How long a request has run, once that is a second or more.
+fn waited(started: Timestamp, now: Timestamp) -> String {
+    match (now - started).num_seconds() {
+        seconds @ 1.. => format!(" {seconds} s"),
+        _ => String::new(),
+    }
+}
+
+fn tab_is_empty(model: &TuiModel) -> bool {
+    // Nothing is known to be missing yet, and the footer must not blink.
+    if model.profiles.loading {
+        return false;
+    }
+    match model.sources.list(model.tab) {
+        Some(list) => list.rows.is_empty(),
+        None => model.profiles.all_profiles.is_empty(),
     }
 }
 
@@ -226,7 +284,18 @@ fn header(model: &TuiModel) -> Header<'static> {
         .filter(|_| model.tab == Tab::Aws)
         .and_then(|row| row.session_expires_at)
         .map(|expires_at| describe_time_left("MFA", expires_at, model.now));
-    let subtitle = model.notice.clone().unwrap_or(APP_SUBTITLE.to_string());
+    let subtitle = model.notice.clone().unwrap_or_else(|| {
+        model.opening.as_ref().map_or_else(
+            || APP_SUBTITLE.to_string(),
+            |opening| {
+                format!(
+                    "Opening console for {}…{}",
+                    opening.profile,
+                    waited(opening.started, model.now)
+                )
+            },
+        )
+    });
     Header::new(APP_TITLE, subtitle)
         .time_left(time_left)
         .badges([
@@ -265,7 +334,9 @@ fn profiles_title(model: &TuiModel, width: usize) -> String {
 
 fn empty_message(model: &TuiModel) -> String {
     if model.search_query.is_empty() {
-        "No profiles in ~/.aws/config. Add a [profile <name>] section with a role_arn.".to_string()
+        "No AWS profiles yet. The other tabs work without one. To add one, in ~/.aws/config:\n\n  \
+         [profile dev]\n  role_arn = arn:aws:iam::<account>:role/<role>\n  source_profile = default"
+            .to_string()
     } else {
         format!(
             "No profile matches \"{}\". Esc clears the search.",
@@ -291,15 +362,19 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
                 ],
             }
         }
-        Screen::Processing { message } => Modal {
-            title: "Processing",
+        Screen::Assuming(assuming) => Modal {
+            title: "Assuming role",
             tone: Tone::Info,
-            body: vec![Line::from(message.clone())],
-        },
-        Screen::OpeningConsole { profile } => Modal {
-            title: "Opening console",
-            tone: Tone::Info,
-            body: vec![entry("Profile", profile.clone())],
+            body: vec![Line::from(format!(
+                "{} {}…{}",
+                if assuming.granted.is_some() {
+                    "Opening the console for"
+                } else {
+                    "Assuming the role of"
+                },
+                assuming.profile,
+                waited(assuming.started, model.now)
+            ))],
         },
         Screen::Success(success) => Modal {
             title: "Success",
@@ -312,7 +387,7 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
             ],
         },
         Screen::Error(error) => {
-            let mut body = vec![Line::from(error.message.clone())];
+            let mut body = failure::body(&error.message);
             if let Some(fallback) = error.console_fallback {
                 body.extend([
                     Line::default(),
@@ -367,6 +442,24 @@ fn entry(label: &'static str, value: String) -> Line<'static> {
         Span::styled(format!("{label:<12}"), theme::label()),
         Span::raw(value),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::types::TimeDelta;
+
+    /// Not the difference of two clock readings cut to seconds: that says
+    /// `1 s` a moment after a request that started just before the second.
+    #[test]
+    fn a_request_has_waited_a_second_once_a_whole_one_has_passed() {
+        let started = Timestamp::from_timestamp(100, 900_000_000).unwrap();
+        let after =
+            |millis: i64| waited(started, started + TimeDelta::microseconds(millis * 1_000));
+        assert_eq!(after(999), "");
+        assert_eq!(after(1_000), " 1 s");
+        assert_eq!(after(61_500), " 61 s");
+    }
 }
 
 #[cfg(test)]

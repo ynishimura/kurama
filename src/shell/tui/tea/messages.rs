@@ -96,7 +96,6 @@ pub struct AssumeRoleResult {
 /// Credentials information for display
 #[derive(Debug, Clone)]
 pub struct CredentialsInfo {
-    pub access_key_id: String,
     pub credentials: Credentials,
     pub region: Option<String>,
 }

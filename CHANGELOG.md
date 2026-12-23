@@ -16,6 +16,13 @@ skips it.
 
 ### Added
 
+- The home screen works without a configuration: it lists the SQLite, CSV,
+  JSONL and Parquet files of the current directory, opens a SQLite file in the
+  database explorer, and starts on the first tab that has a row. An empty tab
+  names the command to run.
+- The home screen stays live while a role is assumed or a console opens. It shows
+  the seconds waited, `Esc` stops the request and exports nothing, and the list
+  can be moved, searched and left for another tab while a console opens.
 - Developers can skip DuckDB with `--no-default-features` or use
   `scripts/dev-analytics.sh` to link a prebuilt library. Standard builds
   still include file analytics.
@@ -43,6 +50,16 @@ skips it.
 
 ### Changed
 
+- A profile without AWS access keys fails as `AWS_CREDENTIALS_MISSING` (exit 3)
+  with the command to run. It was `STS_SERVICE_ERROR` (exit 1), carried the AWS
+  SDK's Debug text, and was called a network error for a profile with a role.
+- AWS access keys that 1Password does not give fail as `SECRET_UNAVAILABLE`
+  (exit 3) and say why. It was `STS_SERVICE_ERROR` (exit 1) without the reason.
+- A command the home screen runs for a row (a login, an explorer) no longer ends
+  kurama when it fails: its error and hint are shown on the tab it was run from.
+  The home screen keeps the selected row, the search and the modes across it.
+- The home screen no longer lists a `default` profile when `~/.aws/config` has
+  no profile and neither `~/.aws/credentials` nor 1Password has keys for it.
 - API audit records omit concrete paths. OpenAPI operations can record an
   unexpanded `route`. Old `path` fields are ignored on read. Request previews,
   pagination summaries and API and OAuth errors no longer echo payloads or

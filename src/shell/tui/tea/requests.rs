@@ -1,0 +1,243 @@
+//! What the home screen asks AWS for and what each answer does: a role for
+//! the shell, which the screen waits for, or a console, which opens beside
+//! the list. One request runs at a time, and `Esc` stops it. Pure.
+
+use super::effects::{
+    AssumeRoleEffect, ConsoleUrlEffect, CredentialsForConsole, CredentialsToWrite,
+    NotificationEffect, TuiEffect, WriteCredentialsEffect,
+};
+use super::messages::{
+    AssumeRoleError, AssumeRoleResult, BrowserOpenResult, ConsoleUrlResult, CredentialsInfo,
+};
+use super::update::{
+    ConsoleFallback, ErrorModel, MfaInputModel, Screen, SuccessModel, TuiModel, UpdateResult,
+};
+use crate::domain::types::Timestamp;
+
+/// Enter: the credentials are for the shell, and nothing else can be asked
+/// for until they are there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Assuming {
+    pub profile: String,
+    pub started: Timestamp,
+    /// The role is assumed and its console is being opened (auto-open). The
+    /// shell gets these once that ends, so that `Esc` still means none.
+    pub granted: Option<WriteCredentialsEffect>,
+}
+
+/// `o`: the credentials are for the browser alone. The list stays usable.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opening {
+    pub profile: String,
+    pub started: Timestamp,
+}
+
+/// Enter or `o` on the selected profile.
+pub fn start_profile_action(mut model: TuiModel, console_only: bool) -> UpdateResult {
+    if let Some(opening) = &model.opening {
+        model.notice = Some(format!(
+            "Opening console for {}: Esc stops it first",
+            opening.profile
+        ));
+        return UpdateResult::no_effect(model);
+    }
+    if console_only
+        && model
+            .selected_row()
+            .is_some_and(|row| row.role_arn.is_none())
+    {
+        model.notice = Some("Choose a profile with a role_arn".into());
+        return UpdateResult::no_effect(model);
+    }
+    match model.selected_profile().map(str::to_owned) {
+        Some(profile) => request_role(model, profile, None, console_only),
+        None => UpdateResult::no_effect(model),
+    }
+}
+
+/// Ask for the role of `profile`, for the browser alone or for the shell.
+pub fn request_role(
+    mut model: TuiModel,
+    profile: String,
+    mfa_token: Option<String>,
+    console_only: bool,
+) -> UpdateResult {
+    let started = model.now;
+    if console_only {
+        model.screen = Screen::ProfileList;
+        model.opening = Some(Opening {
+            profile: profile.clone(),
+            started,
+        });
+    } else {
+        model.screen = Screen::Assuming(Assuming {
+            profile: profile.clone(),
+            started,
+            granted: None,
+        });
+    }
+    let effect = TuiEffect::AssumeRole(AssumeRoleEffect {
+        profile_name: profile,
+        mfa_token,
+        readonly: model.mode.readonly,
+    });
+    UpdateResult::with_effect(model, effect)
+}
+
+/// `Esc` on a running request: back on the list, with nothing of it left.
+pub fn stop_request(mut model: TuiModel) -> UpdateResult {
+    let stopped = match (&model.screen, model.opening.take()) {
+        (Screen::Assuming(assuming), _) => {
+            let notice = format!("Stopped: {} was not assumed", assuming.profile);
+            model.screen = Screen::ProfileList;
+            notice
+        }
+        (_, Some(opening)) => format!("Stopped opening the console for {}", opening.profile),
+        (_, None) => return UpdateResult::no_effect(model),
+    };
+    model.notice = Some(stopped);
+    UpdateResult::with_effect(model, TuiEffect::StopRequest)
+}
+
+/// STS answered.
+pub fn update_assume_role_completed(mut model: TuiModel, result: AssumeRoleResult) -> UpdateResult {
+    let console_only = model.opening.is_some();
+    match result.result {
+        Ok(granted) if console_only => {
+            // The list is on screen: read the rows again for the MFA session
+            // this assume may have cached.
+            let effects = vec![generate_console_url(&granted), TuiEffect::LoadProfiles];
+            UpdateResult::with_effects(model, effects)
+        }
+        Ok(granted) => {
+            let write = write_credentials(&granted, result.profile_name, model.mode.readonly);
+            match &mut model.screen {
+                Screen::Assuming(assuming) if model.mode.console_launch => {
+                    assuming.granted = Some(write);
+                    UpdateResult::with_effect(model, generate_console_url(&granted))
+                }
+                _ => succeed(model, write),
+            }
+        }
+        Err(AssumeRoleError::MfaRequired { serial }) => {
+            model.opening = None;
+            model.mfa_input = MfaInputModel {
+                console_only,
+                serial,
+                profile: result.profile_name,
+                value: String::new(),
+            };
+            model.screen = Screen::MfaInput;
+            UpdateResult::no_effect(model)
+        }
+        Err(AssumeRoleError::Failed { message }) => fail(model, message, None),
+    }
+}
+
+/// The federation endpoint answered.
+pub fn update_console_url_generated(model: TuiModel, result: ConsoleUrlResult) -> UpdateResult {
+    match result.result {
+        Ok(url) => UpdateResult::with_effect(model, TuiEffect::OpenBrowser { url }),
+        Err(message) => fail(model, message, None),
+    }
+}
+
+/// A browser that did not open leaves the person a command to run for the
+/// URL.
+pub fn update_browser_opened(mut model: TuiModel, result: BrowserOpenResult) -> UpdateResult {
+    if let Err(error) = result.result {
+        let fallback = if model.opening.is_some() {
+            ConsoleFallback::ConsoleOnly
+        } else {
+            ConsoleFallback::WithCredentials
+        };
+        return fail(
+            model,
+            format!("Failed to open the browser: {error}"),
+            Some(fallback),
+        );
+    }
+    if let Some(opening) = model.opening.take() {
+        model.notice = Some(format!("Opened console for {}", opening.profile));
+        return UpdateResult::no_effect(model);
+    }
+    match granted(&mut model.screen) {
+        Some(write) => succeed(model, write),
+        None => UpdateResult::no_effect(model),
+    }
+}
+
+fn succeed(mut model: TuiModel, write: WriteCredentialsEffect) -> UpdateResult {
+    model.screen = Screen::Success(SuccessModel {
+        profile: write.profile_name.clone(),
+        access_key_id: write.credentials.access_key_id.clone(),
+    });
+    UpdateResult::with_effects(
+        model,
+        vec![
+            TuiEffect::WriteCredentials(write),
+            TuiEffect::ShowNotification(NotificationEffect {
+                message: "Role assumed successfully".to_string(),
+            }),
+        ],
+    )
+}
+
+/// A console that failed leaves the shell the role that was assumed for it.
+fn fail(
+    mut model: TuiModel,
+    message: String,
+    console_fallback: Option<ConsoleFallback>,
+) -> UpdateResult {
+    model.opening = None;
+    let effects = granted(&mut model.screen)
+        .map(TuiEffect::WriteCredentials)
+        .into_iter()
+        .collect();
+    model.screen = Screen::Error(ErrorModel {
+        message,
+        console_fallback,
+    });
+    UpdateResult::with_effects(model, effects)
+}
+
+fn granted(screen: &mut Screen) -> Option<WriteCredentialsEffect> {
+    match screen {
+        Screen::Assuming(assuming) => assuming.granted.take(),
+        _ => None,
+    }
+}
+
+fn write_credentials(
+    granted: &CredentialsInfo,
+    profile_name: String,
+    readonly: bool,
+) -> WriteCredentialsEffect {
+    let credentials = &granted.credentials;
+    WriteCredentialsEffect {
+        profile_name,
+        credentials: CredentialsToWrite {
+            access_key_id: credentials.access_key_id().to_string(),
+            secret_access_key: credentials.secret_access_key().to_string(),
+            session_token: credentials.session_token().map(str::to_string),
+            region: granted.region.clone(),
+            expiration: credentials.expiration(),
+        },
+        readonly,
+    }
+}
+
+fn generate_console_url(granted: &CredentialsInfo) -> TuiEffect {
+    let credentials = &granted.credentials;
+    TuiEffect::GenerateConsoleUrl(ConsoleUrlEffect {
+        credentials: CredentialsForConsole {
+            access_key_id: credentials.access_key_id().to_string(),
+            secret_access_key: credentials.secret_access_key().to_string(),
+            session_token: credentials.session_token().map(str::to_string),
+        },
+    })
+}
+
+#[cfg(test)]
+#[path = "requests_tests.rs"]
+mod tests;

@@ -45,6 +45,10 @@ impl TimeDelta {
         Self(micros as i128 * 1000)
     }
 
+    pub fn num_seconds(self) -> i64 {
+        (self.0 / NANOS) as i64
+    }
+
     pub fn num_minutes(self) -> i64 {
         (self.0 / (60 * NANOS)) as i64
     }

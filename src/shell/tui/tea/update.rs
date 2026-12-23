@@ -6,14 +6,13 @@
 //!
 //! This function is completely pure - no I/O, no side effects.
 
-use super::effects::{
-    AssumeRoleEffect, ConsoleUrlEffect, CredentialsForConsole, CredentialsToWrite,
-    NotificationEffect, TuiEffect, WriteCredentialsEffect,
-};
-use super::messages::{
-    AssumeRoleError, AssumeRoleResult, ProfileRow, ProfilesLoadedResult, TuiMessage,
-};
+use super::effects::TuiEffect;
+use super::messages::{ProfileRow, ProfilesLoadedResult, TuiMessage};
 use super::palette::{Palette, PaletteItem, model_items, update_palette_key};
+use super::requests::{
+    Assuming, Opening, request_role, start_profile_action, stop_request,
+    update_assume_role_completed, update_browser_opened, update_console_url_generated,
+};
 use super::sources::{Sources, Tab, update_source_key};
 use crate::domain::types::Timestamp;
 use crate::domain::types::request_history::HistoryEntry;
@@ -56,6 +55,8 @@ pub struct TuiModel {
     /// The operations and history the runtime read for the palette; `None`
     /// until the palette is first opened.
     pub palette_items: Option<Vec<PaletteItem>>,
+    /// The console being opened beside the list.
+    pub opening: Option<Opening>,
 }
 
 /// A command the home screen leaves to, and opens again after.
@@ -72,8 +73,7 @@ pub enum Handoff {
 pub enum Screen {
     ProfileList,
     MfaInput,
-    Processing { message: String },
-    OpeningConsole { profile: String },
+    Assuming(Assuming),
     Success(SuccessModel),
     Error(ErrorModel),
     Help,
@@ -172,6 +172,7 @@ impl TuiModel {
             handoff: None,
             palette: None,
             palette_items: None,
+            opening: None,
         }
     }
 
@@ -243,6 +244,14 @@ pub fn tea_update(model: TuiModel, msg: TuiMessage) -> UpdateResult {
             let mut model = model;
             sources.keep_selection_from(&model.sources);
             model.sources = sources;
+            // Without a profile the AWS tab has nothing to press Enter on.
+            if model.tab == Tab::Aws
+                && model.screen == Screen::ProfileList
+                && model.profiles.all_profiles.is_empty()
+                && let Some(tab) = model.sources.first_with_rows()
+            {
+                model.tab = tab;
+            }
             UpdateResult::no_effect(model)
         }
         TuiMessage::PaletteItemsLoaded(items) => {
@@ -299,6 +308,9 @@ fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> UpdateRes
     }
 
     if model.screen == Screen::ProfileList && !model.searching {
+        if key.code == KeyCode::Esc && model.opening.is_some() {
+            return stop_request(model);
+        }
         if let Some(tab) = model.tab.for_key(key.code) {
             model.tab = tab;
             return UpdateResult::no_effect(model);
@@ -313,7 +325,8 @@ fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> UpdateRes
         Screen::Help => update_help_key(model, key),
         Screen::Error(_) => update_error_key(model, key),
         Screen::Success(_) => update_success_key(model, key),
-        Screen::Processing { .. } | Screen::OpeningConsole { .. } => UpdateResult::no_effect(model),
+        Screen::Assuming(_) if key.code == KeyCode::Esc => stop_request(model),
+        Screen::Assuming(_) => UpdateResult::no_effect(model),
     }
 }
 
@@ -394,35 +407,6 @@ fn update_profile_list_key(mut model: TuiModel, key: crossterm::event::KeyEvent)
     }
 }
 
-fn start_profile_action(mut model: TuiModel, console_only: bool) -> UpdateResult {
-    if console_only
-        && model
-            .selected_row()
-            .is_some_and(|row| row.role_arn.is_none())
-    {
-        model.notice = Some("Choose a profile with a role_arn".into());
-        return UpdateResult::no_effect(model);
-    }
-    let Some(profile) = model.selected_profile().map(str::to_owned) else {
-        return UpdateResult::no_effect(model);
-    };
-    model.screen = if console_only {
-        Screen::OpeningConsole {
-            profile: profile.clone(),
-        }
-    } else {
-        Screen::Processing {
-            message: format!("Assuming role for profile: {profile}"),
-        }
-    };
-    let effect = TuiEffect::AssumeRole(AssumeRoleEffect {
-        profile_name: profile,
-        mfa_token: None,
-        readonly: model.mode.readonly,
-    });
-    UpdateResult::with_effect(model, effect)
-}
-
 fn update_search_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> UpdateResult {
     match key.code {
         KeyCode::Esc => {
@@ -471,22 +455,12 @@ fn update_mfa_input_key(mut model: TuiModel, key: crossterm::event::KeyEvent) ->
         KeyCode::Enter => {
             if model.mfa_input.value.len() == MFA_CODE_LEN {
                 let prompt = std::mem::take(&mut model.mfa_input);
-                let profile = prompt.profile;
-                model.screen = if prompt.console_only {
-                    Screen::OpeningConsole {
-                        profile: profile.clone(),
-                    }
-                } else {
-                    Screen::Processing {
-                        message: format!("Verifying MFA for profile: {profile}"),
-                    }
-                };
-                let effect = TuiEffect::AssumeRole(AssumeRoleEffect {
-                    profile_name: profile,
-                    mfa_token: Some(prompt.value),
-                    readonly: model.mode.readonly,
-                });
-                UpdateResult::with_effect(model, effect)
+                request_role(
+                    model,
+                    prompt.profile,
+                    Some(prompt.value),
+                    prompt.console_only,
+                )
             } else {
                 UpdateResult::no_effect(model)
             }
@@ -574,119 +548,12 @@ fn update_profiles_loaded(mut model: TuiModel, result: ProfilesLoadedResult) -> 
         }
         Err(err) => {
             model.screen = Screen::Error(ErrorModel {
-                message: format!("Failed to load profiles: {}", err),
+                message: err,
                 console_fallback: None,
             });
             UpdateResult::no_effect(model)
         }
     }
-}
-
-/// Handle assume role completed message
-fn update_assume_role_completed(mut model: TuiModel, result: AssumeRoleResult) -> UpdateResult {
-    match result.result {
-        Ok(creds) => {
-            let profile_name = result.profile_name;
-            let credentials = creds.credentials;
-            if matches!(model.screen, Screen::OpeningConsole { .. }) {
-                // The list stays on screen: read the rows again for the MFA
-                // session this assume may have cached.
-                let effects = vec![generate_console_url(&credentials), TuiEffect::LoadProfiles];
-                return UpdateResult::with_effects(model, effects);
-            }
-            let write_credentials = CredentialsToWrite {
-                access_key_id: credentials.access_key_id().to_string(),
-                secret_access_key: credentials.secret_access_key().to_string(),
-                session_token: credentials.session_token().map(str::to_string),
-                region: creds.region.clone(),
-                expiration: credentials.expiration(),
-            };
-            let mut effects = vec![
-                TuiEffect::WriteCredentials(WriteCredentialsEffect {
-                    profile_name: profile_name.clone(),
-                    credentials: write_credentials,
-                    readonly: model.mode.readonly,
-                }),
-                TuiEffect::ShowNotification(NotificationEffect {
-                    message: "Role assumed successfully".to_string(),
-                }),
-            ];
-            if model.mode.console_launch {
-                effects.push(generate_console_url(&credentials));
-            }
-            model.screen = Screen::Success(SuccessModel {
-                profile: profile_name,
-                access_key_id: creds.access_key_id,
-            });
-            UpdateResult::with_effects(model, effects)
-        }
-        Err(AssumeRoleError::MfaRequired { serial }) => {
-            model.mfa_input = MfaInputModel {
-                console_only: matches!(model.screen, Screen::OpeningConsole { .. }),
-                serial,
-                profile: result.profile_name,
-                value: String::new(),
-            };
-            model.screen = Screen::MfaInput;
-            UpdateResult::no_effect(model)
-        }
-        Err(AssumeRoleError::Failed { message }) => {
-            model.screen = Screen::Error(ErrorModel {
-                message,
-                console_fallback: None,
-            });
-            UpdateResult::no_effect(model)
-        }
-    }
-}
-
-fn generate_console_url(credentials: &crate::domain::Credentials) -> TuiEffect {
-    TuiEffect::GenerateConsoleUrl(ConsoleUrlEffect {
-        credentials: CredentialsForConsole {
-            access_key_id: credentials.access_key_id().to_string(),
-            secret_access_key: credentials.secret_access_key().to_string(),
-            session_token: credentials.session_token().map(str::to_string),
-        },
-    })
-}
-
-/// Handle console URL generated message
-fn update_console_url_generated(
-    mut model: TuiModel,
-    result: super::messages::ConsoleUrlResult,
-) -> UpdateResult {
-    match result.result {
-        Ok(url) => UpdateResult::with_effect(model, TuiEffect::OpenBrowser { url }),
-        Err(err) => {
-            model.screen = Screen::Error(ErrorModel {
-                message: format!("Failed to generate console URL: {}", err),
-                console_fallback: None,
-            });
-            UpdateResult::no_effect(model)
-        }
-    }
-}
-
-/// A browser that did not open leaves the person a command to run for the
-/// URL. A browser-only launch returns directly to the list on success.
-fn update_browser_opened(
-    mut model: TuiModel,
-    result: super::messages::BrowserOpenResult,
-) -> UpdateResult {
-    if let Err(error) = result.result {
-        model.screen = Screen::Error(ErrorModel {
-            message: format!("Failed to open the browser: {error}"),
-            console_fallback: Some(if matches!(model.screen, Screen::OpeningConsole { .. }) {
-                ConsoleFallback::ConsoleOnly
-            } else {
-                ConsoleFallback::WithCredentials
-            }),
-        });
-    } else if let Screen::OpeningConsole { profile } = &model.screen {
-        model.notice = Some(format!("Opened console for {profile}"));
-        model.screen = Screen::ProfileList;
-    }
-    UpdateResult::no_effect(model)
 }
 
 /// Check if key is a quit key

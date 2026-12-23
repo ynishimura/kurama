@@ -170,6 +170,8 @@ pub enum StsFake {
     /// As `Success`, but AssumeRole credentials end this many seconds after
     /// each answer, so a long session has to assume the role again.
     ExpiresIn(i64),
+    /// As `Success`, but AssumeRole answers after this many seconds.
+    Slow(u64),
 }
 
 /// How the fake 1Password CLI behaves.
@@ -314,6 +316,8 @@ pub struct Scenario {
     pub extra_config: Vec<String>,
     /// Replaces the sandbox `~/.aws/config`.
     pub aws_config: &'static str,
+    /// Leave the sandbox `~/.aws` empty: a machine nobody set AWS up on.
+    pub no_aws_files: bool,
     /// Set `KURAMA_ENV_SCRIPT` to a file in the sandbox, as the zsh wrapper does.
     pub env_script: bool,
     /// The hand-off file already exists with these permission bits before
@@ -389,6 +393,7 @@ impl Scenario {
             config_override: None,
             extra_config: Vec::new(),
             aws_config: AWS_CONFIG,
+            no_aws_files: false,
             env_script: false,
             existing_env_script_mode: None,
             env: Vec::new(),
@@ -498,6 +503,12 @@ impl Scenario {
 
     pub fn with_aws_config(mut self, config: &'static str) -> Self {
         self.aws_config = config;
+        self
+    }
+
+    /// No `~/.aws/config` and no `~/.aws/credentials`.
+    pub fn without_aws_files(mut self) -> Self {
+        self.no_aws_files = true;
         self
     }
 
@@ -1120,14 +1131,16 @@ impl Sandbox {
         for directory in [&tmp, &aws_dir, &kurama_dir] {
             std::fs::create_dir_all(directory).unwrap();
         }
-        std::fs::write(aws_dir.join("config"), scenario.aws_config).unwrap();
-        std::fs::write(
-            aws_dir.join("credentials"),
-            format!(
-                "[default]\naws_access_key_id = {SOURCE_ACCESS_KEY}\naws_secret_access_key = {SOURCE_SECRET}\n"
-            ),
-        )
-        .unwrap();
+        if !scenario.no_aws_files {
+            std::fs::write(aws_dir.join("config"), scenario.aws_config).unwrap();
+            std::fs::write(
+                aws_dir.join("credentials"),
+                format!(
+                    "[default]\naws_access_key_id = {SOURCE_ACCESS_KEY}\naws_secret_access_key = {SOURCE_SECRET}\n"
+                ),
+            )
+            .unwrap();
+        }
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let spec_statuses = Arc::new(Mutex::new(Vec::new()));
         let server = runtime.block_on(start_fakes(scenario, Arc::clone(&spec_statuses)));
@@ -3782,10 +3795,11 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
         s3_browse::mount(&server).await;
     }
     match scenario.sts {
-        StsFake::Success | StsFake::ExpiresIn(_) => {
-            let lifetime = match scenario.sts {
-                StsFake::ExpiresIn(seconds) => Some(seconds),
-                _ => None,
+        StsFake::Success | StsFake::ExpiresIn(_) | StsFake::Slow(_) => {
+            let (lifetime, delay) = match scenario.sts {
+                StsFake::ExpiresIn(seconds) => (Some(seconds), 0),
+                StsFake::Slow(seconds) => (None, seconds),
+                _ => (None, 0),
             };
             Mock::given(method("POST"))
                 .and(path("/"))
@@ -3804,6 +3818,7 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
                     };
                     ResponseTemplate::new(200)
                         .set_body_string(response_xml("AssumeRole", &credentials))
+                        .set_delay(Duration::from_secs(delay))
                 })
                 .mount(&server)
                 .await;
