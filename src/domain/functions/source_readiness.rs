@@ -61,11 +61,15 @@ impl Condition {
         }
     }
 
+    /// What a source that goes through `row` needs. `kurama env` gives other
+    /// programs the credentials; kurama itself does not read them back.
     fn of(row: &SourceReadiness) -> Self {
+        let env = env(&row.name);
+        let next_actions = row.next_actions.iter().filter(|action| **action != env);
         Self {
             state: row.state,
             reason: format!("through {} {}: {}", row.kind, row.name, row.reason),
-            next_actions: row.next_actions.clone(),
+            next_actions: next_actions.cloned().collect(),
         }
     }
 
@@ -577,6 +581,29 @@ mod tests {
                 assert!(row.next_actions.is_empty(), "{row:?}");
             }
         }
+    }
+
+    /// Where no run finds a login, `kurama env` ends somewhere for the AWS
+    /// profile alone: other programs use its credentials, kurama does not.
+    #[test]
+    fn a_shell_with_the_credentials_is_a_next_action_of_the_aws_profile_only() {
+        let nowhere = NotKept::OutOfReach("SSH_CONNECTION is set");
+        for session in [SessionState::CacheDisabled, SessionState::NotKept(nowhere)] {
+            let profile = ProfileStatus {
+                needs_human: true,
+                ..profile(session)
+            };
+            let rows = [aws_readiness(&profile, PROMPTING, now())];
+            assert_eq!(rows[0].next_actions, ["kurama env ops"]);
+            let api = dependent_readiness("svc", "api", vec![named(&rows, "aws", "ops")], "");
+            assert_eq!(api.state, Readiness::NeedsHuman);
+            assert!(api.next_actions.is_empty(), "{api:?}");
+        }
+        let grant = oauth(GrantType::AuthorizationCode, None);
+        let token = status(TokenState::NotKept(nowhere));
+        let row = auth_readiness(&grant, &token, HEADLESS, &no_aws, now());
+        assert_eq!(row.state, Readiness::NeedsHuman);
+        assert!(row.next_actions.is_empty(), "{row:?}");
     }
 
     #[test]

@@ -36,6 +36,12 @@ client_id = "machine-client"
 [api.github]
 base_url = "{server}/api"
 auth = "github"
+
+[api.signed]
+base_url = "{server}/api"
+aws_profile = "ops-mfa"
+service = "execute-api"
+region = "ap-northeast-1"
 """
 
 [fakes]
@@ -56,7 +62,7 @@ run = 0
 exit_code = 0
 stderr_empty = true
 stdout_excludes = ["kurama login"]
-stdout_json = { "/ready" = false, "/sources/1/name" = "dev", "/sources/1/state" = "ready", "/sources/2/name" = "ops-mfa", "/sources/2/state" = "needs_human", "/sources/2/reason" = { contains = ["no MFA session is kept (KURAMA_AGENT is set; kurama keeps logins only from a terminal on a Linux desktop, in its keyring)", "; run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in"] }, "/sources/2/next_actions" = ["kurama env ops-mfa"], "/sources/3/name" = "github", "/sources/3/state" = "needs_human", "/sources/3/reason" = { contains = ["no token is kept (KURAMA_AGENT is set; kurama keeps logins only from a terminal on a Linux desktop, in its keyring)", "; run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in"] }, "/sources/3/next_actions" = [], "/sources/4/name" = "machine", "/sources/4/state" = "ready", "/sources/4/reason" = { contains = "no token is kept" }, "/sources/5/kind" = "api", "/sources/5/state" = "needs_human", "/sources/5/next_actions" = [] }
+stdout_json = { "/ready" = false, "/sources/1/name" = "dev", "/sources/1/state" = "ready", "/sources/2/name" = "ops-mfa", "/sources/2/state" = "needs_human", "/sources/2/reason" = { contains = ["no MFA session is kept (KURAMA_AGENT is set; kurama keeps logins only from a terminal on a Linux desktop, in its keyring)", "; run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in"] }, "/sources/2/next_actions" = ["kurama env ops-mfa"], "/sources/3/name" = "github", "/sources/3/state" = "needs_human", "/sources/3/reason" = { contains = ["no token is kept (KURAMA_AGENT is set; kurama keeps logins only from a terminal on a Linux desktop, in its keyring)", "; run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in"] }, "/sources/3/next_actions" = [], "/sources/4/name" = "machine", "/sources/4/state" = "ready", "/sources/4/reason" = { contains = "no token is kept" }, "/sources/5/kind" = "api", "/sources/5/state" = "needs_human", "/sources/5/next_actions" = [], "/sources/6/name" = "signed", "/sources/6/state" = "needs_human", "/sources/6/reason" = { contains = "through aws ops-mfa: " }, "/sources/6/next_actions" = [] }
 
 [[expect.runs]]
 run = 1
