@@ -361,3 +361,82 @@ fn tui_data_a_missing_file_exits_without_opening_the_screen() {
         .expect_no_files_written();
     v.finish();
 }
+
+/// Four regions, one below zero, over three days.
+const SALES: &str = "day,region,total\n\
+                     2024-03-01,東京,120.50\n\
+                     2024-03-02,大阪,80.25\n\
+                     2024-03-02,東京,130.25\n\
+                     2024-03-03,refunds,-60.00\n\
+                     2024-03-03,福岡,-70.00\n";
+
+/// The file is taken away once the result is on screen, so a chart or a
+/// summary that read it again would end in the error the last key shows.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_charts_a_grouped_result_without_a_request() {
+    let id = "tui_charts_a_grouped_result_without_a_request";
+    let mut t = tui::launch_command(
+        Scenario::tui(id)
+            .for_feature("local-analytics")
+            .with_env("NO_COLOR", "1")
+            .with_home_file("sales.csv", SALES),
+        tui::SMALL,
+        &["data", "./sales.csv", "--explore", "--max-rows", "3"],
+    );
+    t.wait_for("[Preview]")
+        .expect_footer_contains("v chart")
+        .key(Key::Char('v'))
+        .wait_for("total over day")
+        .expect_text("Partial: only the first 3 rows were read; more rows exist.")
+        .expect_row_with(&["▸ 2024-03-01  120.5"])
+        .expect_row_with(&["130.25│", "•"])
+        .expect_row_with(&["2024-03-01 ", " 2024-03-02 "])
+        .snapshot("line")
+        .key(Key::Char('s'))
+        .type_text(
+            "SELECT region, sum(total) AS total, encode(region) AS raw FROM data GROUP BY region ORDER BY total DESC",
+        )
+        .key(Key::Enter)
+        .wait_for("[Result]")
+        .expect_row_with(&["▸ 東京", "250.75"])
+        .remove_home_file("sales.csv")
+        .key(Key::Char('v'))
+        .wait_for("query  chart")
+        .expect_text("Partial: only the first 3 rows were read; more rows exist.")
+        .expect_row_with(&["region", "total"])
+        .expect_row_with(&["▸ 東京", "250.75", "│██████"])
+        .expect_row_with(&["  大阪", "80.25", "│███"])
+        .expect_row_with(&["  refunds", "-60.0", "██│"])
+        .expect_no_text("福岡")
+        .expect_default_colors()
+        .expect_bold_text("▸")
+        .snapshot("bars")
+        .key(Key::Down)
+        .expect_row_with(&["▸ 大阪", "80.25"])
+        .key(Key::Char('v'))
+        .wait_for("query  summary")
+        .expect_text("Partial: only the first 3 rows were read; more rows exist.")
+        .expect_row_with(&["column", "type", "nulls", "distinct", "minimum", "maximum"])
+        .expect_row_with(&["▸ region", "Utf8", "0", "3", "refunds", "東京"])
+        .expect_row_with(&["  total", "Float64", "0", "3", "-60.0", "250.75"])
+        .expect_row_with(&["  raw", "Binary", "0         3  -        -"])
+        .snapshot("summary")
+        .resize(tui::WIDE)
+        .expect_row_with(&["▸ region", "refunds", "東京"])
+        .snapshot("summary-wide")
+        .key(Key::Char('v'))
+        .expect_no_text("summary")
+        .expect_no_text("Partial")
+        .expect_row_with(&["▸ 大阪", "80.25"])
+        .key(Key::Char('p'))
+        .wait_for("┏ Error ")
+        .expect_text("matched no files")
+        .key(Key::Esc);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0)
+        .expect_no_files_written();
+    v.finish();
+}
