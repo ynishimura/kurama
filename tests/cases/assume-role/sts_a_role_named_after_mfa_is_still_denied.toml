@@ -1,0 +1,21 @@
+# The role's name holds the words of an MFA refusal: no code would help.
+id = "sts_a_role_named_after_mfa_is_still_denied"
+feature = "assume-role"
+
+[combination]
+command = "env"
+source = "aws-profile"
+role = "assume-role"
+sts_response = "access-denied"
+
+[input]
+args = ["env", "dev"]
+
+[fakes]
+sts = { error = { code = "AccessDenied", message = "User: arn:aws:iam::123456789012:user/me is not authorized to perform: sts:AssumeRole on resource: arn:aws:iam::123456789012:role/mfa-required" } }
+
+[expect]
+error = { code = "STS_ACCESS_DENIED", exit = 4 }
+sts_actions = ["AssumeRole"]
+no_files_written = true
+stderr_contains = ["role/mfa-required"]

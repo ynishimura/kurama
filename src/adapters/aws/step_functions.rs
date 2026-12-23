@@ -4,34 +4,31 @@ use std::time::Duration;
 
 use crate::adapters::sigv4::sign_request;
 use crate::domain::functions::signing_target::SigningTarget;
-use crate::domain::functions::step_functions::{Authorized, Diagnostic, EVENT_LIMIT, ReadFailed};
+use crate::domain::functions::step_functions::{
+    Authorized, Diagnostic, EVENT_LIMIT, ReadFailed, classify_refusal,
+};
 use crate::domain::types::{Credentials, HttpRequest};
-use crate::ports::AwsProfileCredentials;
 use serde::de::DeserializeOwned;
 use serde_json::json;
 
 /// One attempt per operation, one history page, no redirects, no endpoint overrides.
 pub async fn read_failure<'a>(
     request: &Authorized<'a>,
-    roles: &dyn AwsProfileCredentials,
+    credentials: &Credentials,
 ) -> Result<Diagnostic<'a>, ReadFailed> {
-    let credentials = roles
-        .assume_role(request.profile())
-        .await
-        .map_err(|_| ReadFailed)?;
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .retry(reqwest::retry::never())
         .timeout(Duration::from_secs(10))
         .build()
-        .map_err(|_| ReadFailed)?;
+        .map_err(|_| ReadFailed::Unverified)?;
     let target = SigningTarget {
         service: "states".into(),
         region: request.region().into(),
     };
     let description = read(
         &client,
-        &credentials,
+        credentials,
         &target,
         "DescribeExecution",
         json!({"executionArn": request.arn(), "includedData": "METADATA_ONLY"}),
@@ -40,7 +37,7 @@ pub async fn read_failure<'a>(
     request.check_description(description)?;
     let history = read(
         &client,
-        &credentials,
+        credentials,
         &target,
         "GetExecutionHistory",
         json!({"executionArn": request.arn(), "includeExecutionData": false,
@@ -65,21 +62,24 @@ async fn read<T: DeserializeOwned>(
         .with_header("x-amz-target", format!("AWSStepFunctions.{operation}"))
         .with_body(body.to_string().into_bytes());
     let signed = sign_request(request, credentials, target, crate::adapters::clock::now())
-        .map_err(|_| ReadFailed)?;
-    let mut post = client.post(signed.url).body(signed.body.ok_or(ReadFailed)?);
+        .map_err(|_| ReadFailed::Unverified)?;
+    let mut post = client
+        .post(signed.url)
+        .body(signed.body.ok_or(ReadFailed::Unverified)?);
     for (key, value) in signed.headers {
         post = post.header(key, value);
     }
-    let mut reply = post.send().await.map_err(|_| ReadFailed)?;
-    if !reply.status().is_success() {
-        return Err(ReadFailed);
-    }
+    let mut reply = post.send().await.map_err(|_| ReadFailed::Unverified)?;
+    let status = reply.status();
     let mut bytes = Vec::new();
-    while let Some(chunk) = reply.chunk().await.map_err(|_| ReadFailed)? {
+    while let Some(chunk) = reply.chunk().await.map_err(|_| ReadFailed::Unverified)? {
         if bytes.len() + chunk.len() > 1024 * 1024 {
-            return Err(ReadFailed);
+            return Err(ReadFailed::Unverified);
         }
         bytes.extend_from_slice(&chunk);
     }
-    serde_json::from_slice(&bytes).map_err(|_| ReadFailed)
+    if !status.is_success() {
+        return Err(classify_refusal(status.as_u16(), &bytes));
+    }
+    serde_json::from_slice(&bytes).map_err(|_| ReadFailed::Unverified)
 }

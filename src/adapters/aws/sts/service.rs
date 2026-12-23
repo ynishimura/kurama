@@ -54,9 +54,11 @@ fn map_answer(error: &impl ProvideErrorMetadata, resource: &str, operation: &str
         error_message = ?error.message(),
         "AWS STS service error"
     );
-    let answer = code_and_message(error);
     let text = refusal(error, resource, operation);
-    match classify_sts_error(&answer) {
+    match classify_sts_error(
+        error.code().unwrap_or_default(),
+        error.message().unwrap_or_default(),
+    ) {
         StsErrorKind::MfaRequired => StsError::MfaRequired,
         StsErrorKind::InvalidMfaToken => StsError::InvalidMfaToken,
         StsErrorKind::AccessDenied => StsError::AccessDenied(text),
