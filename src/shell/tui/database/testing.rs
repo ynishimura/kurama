@@ -7,9 +7,9 @@ use serde_json::{Value, json};
 
 use super::effects::DbAsk;
 use super::model::{
-    CellDetail, DbModal, DbModel, DbSummary, Focus, Grid, Running, Tab, TableEntry,
+    CellDetail, DbModal, DbModel, DbSummary, Focus, Grid, Reads, Running, Tab, TableEntry,
 };
-use super::view::{APP_TITLE, READ_ONLY_BADGE, hints, render};
+use super::view::{READ_ONLY_BADGE, app_title, hints, render};
 use crate::domain::types::database::{DbColumn, DbEncoding, DbResult, DbStopReason};
 use crate::shell::tui::testing::{
     buffer_lines, cell, column_of, has_style, modal_violations, render_frame,
@@ -28,7 +28,7 @@ pub fn check_contract(model: &DbModel, buffer: &Buffer) -> Vec<String> {
     let lines = buffer_lines(buffer);
     let height = lines.len();
     let mut violations = Vec::new();
-    if !lines[0].contains(APP_TITLE) {
+    if !lines[0].contains(app_title(model.summary.reads)) {
         violations.push(format!(
             "header row does not show the title: {:?}",
             lines[0]
@@ -131,20 +131,24 @@ pub mod fixtures {
 
     pub fn loading() -> DbModel {
         DbModel::new(DbSummary {
+            reads: Reads::Database,
             name: "app".into(),
             engine: "sqlite 3.46.0".into(),
             database: "/srv/app.sqlite3".into(),
-            tunnel: None,
+            access: None,
+            command: vec!["kurama".into(), "db".into(), "app".into()],
         })
     }
 
     pub fn loaded() -> DbModel {
         let mut model = loading();
         model.summary = DbSummary {
+            reads: Reads::Database,
             name: "cmp-dev".into(),
             engine: "mysql 8.4.3".into(),
             database: "portnoy".into(),
-            tunnel: Some("via ssm i-0abc1234def567890".into()),
+            access: Some("via ssm i-0abc1234def567890".into()),
+            command: vec!["kurama".into(), "db".into(), "cmp-dev".into()],
         };
         model.tables = vec![
             table("portnoy", "aws_accounts", "table"),
@@ -167,7 +171,10 @@ pub mod fixtures {
                 .collect()
         };
         model.columns = Some(Grid {
-            source: "aws_accounts".into(),
+            ask: DbAsk::Describe {
+                schema: "portnoy".into(),
+                table: "aws_accounts".into(),
+            },
             result: rows(
                 &[
                     "column",
@@ -220,7 +227,10 @@ pub mod fixtures {
         let mut binary = text("payload", "blob");
         binary.encoding = DbEncoding::Base64;
         model.preview = Some(Grid {
-            source: "aws_accounts".into(),
+            ask: DbAsk::Preview {
+                schema: "portnoy".into(),
+                table: "aws_accounts".into(),
+            },
             result: DbResult::new(
                 vec![
                     text("id", "bigint"),
@@ -296,7 +306,9 @@ pub mod fixtures {
     pub fn result() -> DbModel {
         let mut model = sql();
         model.result = Some(Grid {
-            source: "query".into(),
+            ask: DbAsk::Query {
+                sql: model.sql.as_str().to_owned(),
+            },
             result: rows(
                 &["status", "count(*)"],
                 vec![
@@ -384,6 +396,41 @@ pub mod fixtures {
         model
     }
 
+    /// A column looked for in a result wider than the terminal.
+    pub fn finding() -> DbModel {
+        let mut model = preview();
+        model.finding = true;
+        model.find = "am".into();
+        if let Some(grid) = &mut model.preview {
+            grid.column = 3;
+        }
+        model
+    }
+
+    /// A workspace of files, opened with `kurama data`.
+    pub fn files() -> DbModel {
+        let mut model = DbModel::new(DbSummary {
+            reads: Reads::Files,
+            name: "lake".into(),
+            engine: "duckdb v2.0.1".into(),
+            database: "2 sources".into(),
+            access: Some("as dev".into()),
+            command: vec!["kurama".into(), "data".into(), "lake".into()],
+        });
+        model.tables = vec![table("", "orders", "parquet"), table("", "events", "jsonl")];
+        model.tables_loaded = true;
+        model.apply_search();
+        model
+    }
+
+    /// The SQL tab of files before anything is typed.
+    pub fn files_sql() -> DbModel {
+        let mut model = files();
+        model.tab = Tab::Sql;
+        model.focus = Focus::Detail;
+        model
+    }
+
     pub fn all() -> Vec<(&'static str, DbModel)> {
         vec![
             ("loading", loading()),
@@ -401,6 +448,9 @@ pub mod fixtures {
             ("help", help()),
             ("searching", searching()),
             ("no_match", no_match()),
+            ("finding", finding()),
+            ("files", files()),
+            ("files_sql", files_sql()),
         ]
     }
 }

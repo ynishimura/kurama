@@ -1,16 +1,17 @@
 //! Running the 1Password CLI for a caller who may be a program: the service
 //! account token from the keychain, and a deadline so an unanswered biometric
 //! prompt cannot block a headless run forever. Every `op` invocation goes
-//! through here, so none of them can skip the token or the deadline. The
-//! deadline bounds `op` itself: a descendant that inherited its pipes keeps
-//! them open, and reading them out is what the call waits on.
+//! through here, so none of them can skip the token or the deadline. A call
+//! nobody waits for any more (`Esc` on the home screen, the deadline) takes
+//! its `op` with it, so no prompt outlives the request that raised it.
 
 use std::collections::HashMap;
-use std::io::{Error, ErrorKind, IsTerminal, Read, Result};
-use std::process::{Command, Output, Stdio};
+use std::io::{Error, ErrorKind, IsTerminal, Result};
+use std::process::{Output, Stdio};
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use tokio::process::Command;
 use tracing::warn;
 use zeroize::Zeroizing;
 
@@ -18,7 +19,6 @@ use crate::adapters::config::OnePasswordConfig;
 use crate::adapters::keychain;
 
 const SERVICE_ACCOUNT_TOKEN: &str = "OP_SERVICE_ACCOUNT_TOKEN";
-const POLL: Duration = Duration::from_millis(25);
 
 /// The keychain is read once per process, not once per `OpCli`. One command
 /// builds several of these -- the MFA session, the AWS credentials provider,
@@ -46,13 +46,14 @@ impl OpCli {
         }
     }
 
-    pub fn is_available(&self) -> bool {
-        self.run(&["--version"]).is_ok()
+    pub async fn is_available(&self) -> bool {
+        self.run(&["--version"]).await.is_ok()
     }
 
-    pub fn run(&self, args: &[&str]) -> Result<Output> {
+    pub async fn run(&self, args: &[&str]) -> Result<Output> {
         let token = self.service_account_token();
         self.run_with_token(args, token.as_ref().map(|token| token.as_str()))
+            .await
     }
 
     /// The environment wins: a caller that exported a token means it, and the
@@ -78,7 +79,7 @@ impl OpCli {
         token
     }
 
-    fn run_with_token(&self, args: &[&str], token: Option<&str>) -> Result<Output> {
+    async fn run_with_token(&self, args: &[&str], token: Option<&str>) -> Result<Output> {
         let mut command = Command::new(&self.cli_path);
         command.args(args);
         if let Some(token) = token {
@@ -86,43 +87,14 @@ impl OpCli {
         }
         // `op` must never read this process's terminal: headless it would block,
         // and under the TUI it would steal the keystrokes.
-        command
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+        let output = command.stdin(Stdio::null()).kill_on_drop(true).output();
         let Some(deadline) = self.deadline else {
-            return command.output();
+            return output.await;
         };
-        let mut child = command.spawn()?;
-        // Drain both pipes while polling: a child that fills one never exits.
-        let mut stdout = child.stdout.take().expect("piped");
-        let mut stderr = child.stderr.take().expect("piped");
-        let stdout = std::thread::spawn(move || read_all(&mut stdout));
-        let stderr = std::thread::spawn(move || read_all(&mut stderr));
-        let start = Instant::now();
-        let status = loop {
-            if let Some(status) = child.try_wait()? {
-                break status;
-            }
-            if start.elapsed() >= deadline {
-                child.kill()?;
-                child.wait()?;
-                return Err(Error::new(ErrorKind::TimedOut, timed_out(args, deadline)));
-            }
-            std::thread::sleep(POLL);
-        };
-        Ok(Output {
-            status,
-            stdout: stdout.join().unwrap_or_default(),
-            stderr: stderr.join().unwrap_or_default(),
-        })
+        tokio::time::timeout(deadline, output)
+            .await
+            .unwrap_or_else(|_| Err(Error::new(ErrorKind::TimedOut, timed_out(args, deadline))))
     }
-}
-
-fn read_all(pipe: &mut impl Read) -> Vec<u8> {
-    let mut buffer = Vec::new();
-    let _ = pipe.read_to_end(&mut buffer);
-    buffer
 }
 
 /// The entry named by `[onepassword] service_account_keychain`, for `$USER`. A
@@ -182,6 +154,7 @@ fn timed_out(args: &[&str], deadline: Duration) -> String {
 mod tests {
     use super::*;
     use crate::adapters::utils::test_env;
+    use std::time::Instant;
 
     fn cli(deadline: Option<Duration>) -> OpCli {
         OpCli {
@@ -239,11 +212,12 @@ mod tests {
         test_env::set_or_remove("USER", previous);
     }
 
-    #[test]
-    fn a_read_nobody_answers_is_killed_at_the_deadline() {
+    #[tokio::test]
+    async fn a_read_nobody_answers_is_killed_at_the_deadline() {
         let started = Instant::now();
         let error = cli(Some(Duration::from_millis(200)))
             .run_with_token(&["-c", "exec sleep 30"], None)
+            .await
             .unwrap_err();
         assert_eq!(error.kind(), ErrorKind::TimedOut);
         assert!(
@@ -255,38 +229,41 @@ mod tests {
         assert!(message.contains(SERVICE_ACCOUNT_TOKEN), "{message}");
     }
 
-    #[test]
-    fn the_token_reaches_the_cli_as_its_environment_variable() {
+    #[tokio::test]
+    async fn the_token_reaches_the_cli_as_its_environment_variable() {
         let output = cli(Some(Duration::from_secs(5)))
             .run_with_token(
                 &["-c", "printf %s \"$OP_SERVICE_ACCOUNT_TOKEN\""],
                 Some("ops_x"),
             )
+            .await
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&output.stdout), "ops_x");
     }
 
     // Reads the inherited environment, so it cannot run beside the tests
     // that set OP_SERVICE_ACCOUNT_TOKEN.
-    #[test]
+    #[tokio::test]
     #[serial_test::serial]
-    fn without_a_token_the_cli_sees_none() {
+    async fn without_a_token_the_cli_sees_none() {
         let output = cli(Some(Duration::from_secs(5)))
             .run_with_token(
                 &["-c", "printf %s \"${OP_SERVICE_ACCOUNT_TOKEN:-unset}\""],
                 None,
             )
+            .await
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&output.stdout), "unset");
     }
 
     /// The failure message of `op` is what the caller reports, so it has to
     /// come back in `stderr` rather than land on this process's own.
-    #[test]
-    fn stderr_is_captured_with_and_without_a_deadline() {
+    #[tokio::test]
+    async fn stderr_is_captured_with_and_without_a_deadline() {
         for deadline in [Some(Duration::from_secs(5)), None] {
             let output = cli(deadline)
                 .run_with_token(&["-c", "echo boom >&2; echo out; exit 1"], None)
+                .await
                 .unwrap();
             assert_eq!(String::from_utf8_lossy(&output.stderr), "boom\n");
             assert_eq!(String::from_utf8_lossy(&output.stdout), "out\n");
@@ -295,19 +272,21 @@ mod tests {
     }
 
     /// A reply larger than the pipe buffer must not look like a timeout.
-    #[test]
-    fn an_answer_bigger_than_the_pipe_buffer_still_arrives() {
+    #[tokio::test]
+    async fn an_answer_bigger_than_the_pipe_buffer_still_arrives() {
         let output = cli(Some(Duration::from_secs(10)))
             .run_with_token(&["-c", "yes x | head -c 200000"], None)
+            .await
             .unwrap();
         assert_eq!(output.stdout.len(), 200_000);
     }
 
     /// `op` inherits no terminal: a read of stdin ends at once.
-    #[test]
-    fn the_cli_gets_no_stdin() {
+    #[tokio::test]
+    async fn the_cli_gets_no_stdin() {
         let output = cli(Some(Duration::from_secs(5)))
             .run_with_token(&["-c", "cat; printf eof"], None)
+            .await
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&output.stdout), "eof");
     }
@@ -328,5 +307,34 @@ mod tests {
     fn without_a_keychain_name_there_is_no_token_to_pass() {
         test_env::remove(SERVICE_ACCOUNT_TOKEN);
         assert!(cli(None).service_account_token().is_none());
+    }
+
+    /// `Esc` on the home screen drops the request while `op` asks a person.
+    #[tokio::test]
+    async fn a_read_nobody_waits_for_takes_its_op_with_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let pid_file = directory.path().join("pid");
+        let script = format!("echo $$ > '{}'; exec sleep 30", pid_file.display());
+        let cli = cli(None);
+        let args = ["-c", script.as_str()];
+        let read = cli.run_with_token(&args, None);
+        let dropped = tokio::time::timeout(Duration::from_secs(2), read).await;
+        assert!(dropped.is_err(), "still asking");
+
+        let pid = std::fs::read_to_string(&pid_file).unwrap();
+        let is_running = || {
+            let ps = std::process::Command::new("ps")
+                .args(["-o", "comm=", "-p", pid.trim()])
+                .output();
+            let shown = String::from_utf8(ps.unwrap().stdout).unwrap();
+            shown.contains("sleep")
+        };
+        for _ in 0..100 {
+            if !is_running() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("op {pid} outlived its request");
     }
 }

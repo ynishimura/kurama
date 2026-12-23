@@ -35,9 +35,6 @@ pub enum TuiMessage {
     /// The rows of the Auth, API, DB and Data tabs
     SourcesLoaded(super::sources::Sources),
 
-    /// The clipboard took the example command, or why not
-    Copied(Result<(), String>),
-
     /// The palette's operations and history, read from disk
     PaletteItemsLoaded(Vec<super::palette::PaletteItem>),
 }
@@ -96,7 +93,6 @@ pub struct AssumeRoleResult {
 /// Credentials information for display
 #[derive(Debug, Clone)]
 pub struct CredentialsInfo {
-    pub access_key_id: String,
     pub credentials: Credentials,
     pub region: Option<String>,
 }

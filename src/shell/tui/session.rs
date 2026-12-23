@@ -68,12 +68,6 @@ impl TuiSession {
         })
     }
 
-    /// Give the terminal's input back: after `run`, before another program
-    /// or screen reads the keyboard.
-    pub fn close(self) {
-        self.events.close();
-    }
-
     pub async fn run<A: TuiApplication + ?Sized>(&mut self, app: &mut A) -> Result<(), CoreError> {
         let run_result = run_application(app, &mut self.terminal, &mut self.events).await;
         let restore_result = self.terminal.restore();

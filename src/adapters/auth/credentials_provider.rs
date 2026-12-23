@@ -43,7 +43,7 @@ impl OnePasswordCredentialsProvider {
 
         let manager = OnePasswordManager::new(self.config.clone());
 
-        match manager.get_aws_credentials(&self.item_name) {
+        match manager.get_aws_credentials(&self.item_name).await {
             Ok(creds) => {
                 // アクセスキーの先頭4文字のみ表示（セキュリティのため）
                 let masked_access_key = if creds.access_key_id.len() > 4 {

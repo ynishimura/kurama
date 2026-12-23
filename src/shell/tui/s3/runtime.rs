@@ -157,7 +157,7 @@ impl TuiApplication for S3Runtime {
         match event {
             Event::Key(key) => self.handle(S3Message::Key(key), terminal),
             Event::Resize => self.handle(S3Message::Resize, terminal),
-            Event::Tick => Ok(()),
+            Event::Tick | Event::Answered => Ok(()),
         }
     }
 }
