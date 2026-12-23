@@ -79,7 +79,7 @@ impl TerminalReplies {
         match self.kind {
             _ if owed.is_empty() => Vec::new(),
             TerminalKind::DistantLight => std::iter::once(300)
-                .chain(std::iter::repeat(40))
+                .chain(std::iter::repeat(10))
                 .zip(owed.split_inclusive('\x1b'))
                 .map(|(millis, piece)| (wait(millis), piece.to_owned()))
                 .collect(),

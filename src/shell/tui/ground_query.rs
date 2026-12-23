@@ -27,8 +27,11 @@ const FIRST_FRAME_WAIT: Duration = Duration::from_millis(100);
 /// Leaving the terminal to another program waits this long after it.
 const LEAVE_WAIT: Duration = Duration::from_millis(500);
 /// A terminal that has not answered by then will not. Only one that does not
-/// know DA1 comes to it; the mouse and a lone Esc wait for that.
+/// know DA1 comes to it; its mouse waits for that.
 const LONGEST_DEBT: Duration = Duration::from_secs(2);
+/// An `ESC` that nothing follows for this long is the key, not the first
+/// byte of an answer that a slow link cut.
+const ESC_WAIT: Duration = Duration::from_millis(100);
 
 /// The background the terminal reported, once it has.
 pub type Ground = Arc<OnceLock<Rgb>>;
@@ -59,6 +62,8 @@ pub struct PendingAnswer {
     asked: Instant,
     /// Bytes that are the start of an answer or of a key.
     held: Vec<u8>,
+    /// When the last of them arrived.
+    arrived: Instant,
     over: bool,
 }
 
@@ -68,6 +73,7 @@ impl PendingAnswer {
             ground,
             asked: Instant::now(),
             held: Vec::new(),
+            arrived: Instant::now(),
             over: false,
         }
     }
@@ -86,7 +92,10 @@ impl PendingAnswer {
         if poll(&mut streams, Some(&timeout)) == Ok(1) {
             let mut chunk = [0; 256];
             match rustix::io::read(&input, &mut chunk) {
-                Ok(length) if length > 0 => self.held.extend_from_slice(&chunk[..length]),
+                Ok(length) if length > 0 => {
+                    self.held.extend_from_slice(&chunk[..length]);
+                    self.arrived = Instant::now();
+                }
                 // The terminal is gone.
                 _ => self.over = true,
             }
@@ -107,7 +116,8 @@ impl PendingAnswer {
             }
         }
         self.over |= self.asked.elapsed() >= LONGEST_DEBT;
-        if self.over && self.held == [ESC] {
+        if self.held == [ESC] && (self.over || self.arrived.elapsed() >= ESC_WAIT) {
+            self.held.clear();
             events.push(Event::Key(KeyCode::Esc.into()));
         }
         events
@@ -353,21 +363,27 @@ mod tests {
         }
     }
 
-    /// Esc may be the start of an answer until none is to come.
+    /// Esc may be the start of an answer until none is to come, or until
+    /// the rest of one would have followed; the key after it is not Alt's.
     #[test]
-    fn a_held_esc_is_a_key_once_nothing_is_owed() {
+    fn a_held_esc_is_a_key_once_no_answer_goes_on() {
         let esc = vec![typed(KeyCode::Esc)];
         assert_eq!(read(&[b"\x1b"]), (vec![], None, false));
-        assert_eq!(read(&[b"\x1b[?62;22c\x1b"]), (esc.clone(), None, true));
+        assert_eq!(read(&[b"\x1b[?62;22c\x1b"]), (esc, None, true));
 
         let (input, mut terminal) = io::pipe().unwrap();
-        terminal.write_all(b"\x1b").unwrap();
         let mut pending = PendingAnswer::new(Ground::default());
-        pending.asked = Instant::now().checked_sub(LONGEST_DEBT).unwrap();
-        let events = pending.read(&input, Duration::from_secs(20));
-        assert!(pending.is_over());
+        terminal.write_all(b"\x1b").unwrap();
+        assert!(pending.read(&input, Duration::from_secs(20)).is_empty());
+        std::thread::sleep(ESC_WAIT);
+        let mut events = pending.read(&input, Duration::ZERO);
+        terminal.write_all(b"q").unwrap();
+        events.extend(pending.read(&input, Duration::from_secs(20)));
+        assert!(!pending.is_over());
+        let q = typed(KeyCode::Char('q'));
         assert!(
-            matches!(events[..], [Event::Key(key)] if [key] == esc[..]),
+            matches!(events[..], [Event::Key(first), Event::Key(second)]
+                if first == typed(KeyCode::Esc) && second == q),
             "{events:?}"
         );
     }
