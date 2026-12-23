@@ -27,10 +27,11 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   "description":null,"auth":null,"auth_status":null,"aws_profile":"dev"}]
 ```
 
-- The AWS profiles are the sections of `~/.aws/config` and
-  `~/.aws/credentials` together, as `aws configure list-profiles` lists them.
-  Where there is none, `default` is listed if 1Password has keys for it (by
-  the settings; it is not asked).
+- The AWS profiles are those of `~/.aws/config`, and the names only
+  `~/.aws/credentials` has: IAM users that sign with their own keys. Such a
+  name is not listed where an `[auth.*]` or `[api.*]` has it. Where there is
+  no profile, `default` is listed if 1Password has keys for it (by the
+  settings; it is not asked).
 - `auth` (aws) is `role` (the role is assumed) or `iam_user` (no
   `role_arn`: the IAM user's own long-term keys, or with `mfa_serial` its MFA
   session, are the credentials; `role_arn` is null).
@@ -100,17 +101,19 @@ person can be asked before the first exit code 3:
   itself. That is `kurama login`; with the session cache off
   `kurama env <profile>`, whose credentials only the shell it runs in has; or
   `aws configure` for an AWS profile that neither the AWS files nor 1Password
-  has keys for) or
+  has keys for. Without `next_actions`, `reason` says what to change) or
   `misconfigured` (the configuration names an AWS profile that does not
-  exist; `next_actions` is `kurama config check`). `ready` at the top is
-  `true` only when every source is.
+  exist; `next_actions` is `kurama status`, which lists those that do).
+  `ready` at the top is `true` only when every source is.
 - Where nothing at all is configured, `ready` is `false` and `hint`, absent
   otherwise, says what a person does first. `[data.*]` and `[s3.*]` sections
   are no sources here; `kurama status --json` lists them. The exit code is 0
   whatever `ready` says.
-- Keys are judged by the settings: the role of a container is seen by its
+- Keys are judged by the AWS files as the AWS SDK reads them, along
+  `source_profile` to the last one: the role of a container is seen by its
   variables (`AWS_CONTAINER_CREDENTIALS_*`), that of an EC2 instance is not,
-  and an SSO session that ended is still `ready`.
+  and an SSO session that ended or a `credential_process` that fails is still
+  `ready`.
 - An `[api.*]` or `[db.*]` is as ready as the least ready of what it goes
   through: its `[auth.*]`, its `aws_profile`, the references of its
   username and password, its IAM or tunnel profile.

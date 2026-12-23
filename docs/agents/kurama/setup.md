@@ -30,8 +30,8 @@ below).
 2. Append the sections, with `kurama preset setup <ID> --set <key>=<value>...
    --json` when a preset covers the provider (see **Presets**), else with
    `kurama config add --file - --json` (see **Adding sections**). Names are
-   one namespace with the AWS profiles: an
-   `[auth.<name>]` that is also an AWS profile name is `CONFIG_INVALID`
+   one namespace with the AWS profiles of `~/.aws/config`: an
+   `[auth.<name>]` that is also one of those is `CONFIG_INVALID`
    when a command resolves it. An `[api.<name>]` without `auth` uses the
    `[auth.<name>]` of the same name and sends no credential when there is
    none; `aws_profile` signs with SigV4 instead and excludes `auth`.
