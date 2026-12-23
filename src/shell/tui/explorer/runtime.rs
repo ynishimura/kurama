@@ -209,11 +209,9 @@ impl ExplorerRuntime {
             }
             ExplorerEffect::EditBody { text, suffix } => {
                 // The editor owns the terminal and stdin meanwhile.
-                events.pause();
                 terminal.suspend()?;
                 let edited = edit_text(&text, suffix);
                 let resumed = terminal.resume();
-                events.resume();
                 resumed?;
                 ExplorerMessage::BodyEdited(edited.map_err(|error| error.to_string()))
             }

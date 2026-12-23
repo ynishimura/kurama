@@ -144,6 +144,44 @@ fn tui_quitting_before_the_color_answer_leaves_nothing_for_the_shell() {
     v.finish();
 }
 
+/// The reports of a finger still gliding when `q` ends kurama are not typed
+/// into the shell that follows.
+#[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "real zsh on macOS")]
+fn tui_quitting_while_the_wheel_turns_leaves_nothing_for_the_shell() {
+    let mut t = tui::launch_zsh_wrapper(
+        Scenario::tui("tui_quitting_while_the_wheel_turns_leaves_nothing_for_the_shell")
+            .in_terminal(TerminalKind::GlidingMouse),
+        tui::STANDARD,
+    );
+    t.type_text("kurama; print -r -- \"exit=$?\"")
+        .key(Key::Enter)
+        .wait_for("Profiles (3)")
+        .key(Key::Char('q'))
+        .wait_for("exit=0")
+        .type_text("print -r -- after")
+        .expect_command_line("print -r -- after")
+        .expect_no_text("40;12M")
+        .snapshot("shell");
+    let mut v = t.exit_zsh();
+    v.expect_exit_code(0).expect_sts_actions(&[]);
+    v.finish();
+}
+
+#[test]
+fn tui_sigterm_ends_a_screen_whose_terminal_reads_nothing() {
+    // Without the mouse, which nobody could tell the terminal to take back.
+    let mut t = tui::launch(
+        Scenario::tui("tui_sigterm_ends_a_screen_whose_terminal_reads_nothing")
+            .with_extra_config("[tui]\nmouse = false\n"),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (3)");
+    let mut v = t.end_unread_by_signal("TERM", 143);
+    v.expect_sts_actions(&[]);
+    v.finish();
+}
+
 #[test]
 fn tui_sigterm_gives_the_terminal_back() {
     let mut t = tui::launch(

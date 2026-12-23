@@ -58,6 +58,8 @@ scenarios = [
   "tui_keys_typed_while_the_terminal_answers_are_kept",
   "tui_a_late_color_answer_is_applied_and_typed_nowhere",
   "tui_quitting_before_the_color_answer_leaves_nothing_for_the_shell",
+  "tui_quitting_while_the_wheel_turns_leaves_nothing_for_the_shell",
+  "tui_sigterm_ends_a_screen_whose_terminal_reads_nothing",
   "tui_sigterm_gives_the_terminal_back",
   "tui_sigint_gives_the_terminal_back",
   "tui_sighup_gives_the_terminal_back",

@@ -17,6 +17,8 @@ pub mod event;
 pub mod explorer;
 pub mod failure;
 pub mod ground_query;
+pub mod input_in_flight;
+pub mod key_sequence;
 pub mod layout;
 pub mod s3;
 pub mod session;

@@ -36,7 +36,9 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | Path | Role |
 | --- | --- |
 | `src/shell/tui/theme.rs` | Colors, text styles, border set, markers, and the `Palette` a finished frame is painted with (dark, light, none). The only place a color is chosen. |
-| `src/shell/tui/ground_query.rs` | Asks the terminal for its background color, and reads stdin as bytes until it has answered, so that no piece of the answer becomes a key or reaches the shell. |
+| `src/shell/tui/ground_query.rs` | Asks the terminal for its background color, and reads stdin as bytes until it has answered, so that no piece of the answer becomes a key. |
+| `src/shell/tui/key_sequence.rs` | The key an escape sequence stands for while `ground_query.rs` reads stdin, with crossterm's mapping. Pure. |
+| `src/shell/tui/input_in_flight.rs` | Drops the mouse reports and answers still on their way when a screen is left, up to the answer to a status request. |
 | `src/shell/tui/signals.rs` | Gives the terminal back on SIGTERM, SIGINT and SIGHUP and exits with 128 + the signal, from the first screen to the end of the process. |
 | `src/shell/tui/clicks.rs` | What a click on the frame on screen selects: every `render` returns the map, filled from the areas it draws into. Pure. |
 | `src/shell/tui/layout.rs` | Breakpoints and regions: `home_layout(area)` returns header, list, detail, footer rectangles; `modal_area` centers and clamps a box. Pure, tested as rectangles. |
@@ -69,8 +71,8 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/console.rs` | Progress lines and log records; held in memory while the TUI owns the terminal and printed after it is restored. |
 | `tests/support/tui.rs` | PTY harness: launch the binary, keys, resize, wait for text, checks, screen capture. |
 | `tests/support/tui/mouse.rs` | `t.mouse(Mouse::Click, "text")` and the wheel, reported only while the program asks for it, and the check of when it asked. |
-| `tests/support/tui/signals.rs` | `t.end_by_signal("TERM", 143)`: the screen is left and the exit code is the signal's. |
-| `tests/support/terminal_replies.rs` | What the emulated terminal answers about itself: dark, light, late and in pieces, after a `q`, or nothing (`Scenario::in_terminal`). |
+| `tests/support/tui/signals.rs` | `t.end_by_signal("TERM", 143)`: the screen is left and the exit code is the signal's; `t.end_unread_by_signal` does it while the terminal reads nothing. |
+| `tests/support/terminal_replies.rs` | What the emulated terminal answers about itself: dark, light, late and in pieces, after a `q`, nothing, or mouse reports sent until the release (`Scenario::in_terminal`). |
 | `tests/support/png.rs` | `screen.png` from the emulated screen with an embedded bitmap font. |
 
 Breakpoints (`layout.rs`):
@@ -165,8 +167,8 @@ requires 4.5:1. A terminal's own ground is taken as `#1E1E1E`, One Dark's
 light one; a lighter dark theme is not held to it. A new
 color needs a light counterpart and a fixture that shows it. The PTY harness
 answers the color query as a dark terminal; `Scenario::in_terminal(..)` picks
-a light one, one that does not answer, or one that answers late, in pieces or after
-`q`.
+a light one, one that does not answer, one that answers late, in pieces or after
+`q`, or one whose wheel still turns when the mouse is released.
 
 `clicks_tests.rs` clicks everything the fixtures of each screen offer, at
 every size and two narrower ones: what was clicked is then drawn as selected,

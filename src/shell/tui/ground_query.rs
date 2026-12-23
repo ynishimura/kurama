@@ -5,8 +5,8 @@
 //! (DA1): a terminal that does not know the first answers the second at
 //! once, and its answer says that nothing more is to come. Until then stdin
 //! is read here, as bytes: they may be cut anywhere, and the event reader
-//! would take a piece of an answer for keys. What was typed meanwhile
-//! becomes the same events.
+//! would take a piece of an answer for keys. Keys typed meanwhile become the
+//! events it would make of them; the mouse waits.
 
 use std::io;
 use std::os::fd::AsFd;
@@ -17,6 +17,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 use super::event::Event;
+use super::key_sequence::sequence_key;
 use super::theme::Rgb;
 
 /// The question and its fence, for the caller to write to the terminal.
@@ -24,8 +25,6 @@ pub const QUESTION: &str = "\x1b]11;?\x07\x1b[c";
 
 /// The first frame waits this long after the question for its answer.
 const FIRST_FRAME_WAIT: Duration = Duration::from_millis(100);
-/// Leaving the terminal to another program waits this long after it.
-const LEAVE_WAIT: Duration = Duration::from_millis(500);
 /// A terminal that has not answered by then will not. Only one that does not
 /// know DA1 comes to it; its mouse waits for that.
 const LONGEST_DEBT: Duration = Duration::from_secs(2);
@@ -134,12 +133,6 @@ impl PendingAnswer {
         }
         events
     }
-
-    /// Before another program reads stdin: an answer that is on its way
-    /// would be typed into it.
-    pub fn finish(mut self) {
-        self.read_until_over(io::stdin(), LEAVE_WAIT);
-    }
 }
 
 const ESC: u8 = 0x1B;
@@ -187,25 +180,21 @@ fn first_input(bytes: &[u8]) -> Option<(Input, usize)> {
         }
         [ESC, b'[' | b'O', rest @ ..] => {
             // It ends in its first byte that is no parameter, or where
-            // another begins.
-            let end = rest.iter().position(|byte| !matches!(byte, b' '..=b'?'))?;
-            let length = if rest[end] == ESC { end } else { end + 1 };
-            let read = match &rest[..length] {
-                b"A" => plain(KeyCode::Up),
-                b"B" => plain(KeyCode::Down),
-                b"C" => plain(KeyCode::Right),
-                b"D" => plain(KeyCode::Left),
-                b"H" => plain(KeyCode::Home),
-                b"F" => plain(KeyCode::End),
-                b"3~" => plain(KeyCode::Delete),
-                b"5~" => plain(KeyCode::PageUp),
-                b"6~" => plain(KeyCode::PageDown),
-                b"Z" => plain(KeyCode::BackTab),
-                b"P" => plain(KeyCode::F(1)),
-                [b'?', .., b'c'] => Input::Fence,
-                _ => Input::Nothing,
+            // another begins. The Linux console puts a second `[` in front.
+            let is_parameter =
+                |(at, byte): (usize, &u8)| matches!(byte, b' '..=b'?') || (at, *byte) == (0, b'[');
+            let end = rest
+                .iter()
+                .enumerate()
+                .position(|byte| !is_parameter(byte))?;
+            let read = match (&rest[..end], rest[end]) {
+                (_, ESC) => return Some((Input::Nothing, end + 2)),
+                ([b'?', ..], b'c') => Input::Fence,
+                (parameters, last) => {
+                    sequence_key(parameters, last).map_or(Input::Nothing, Input::Key)
+                }
             };
-            Some((read, length + 2))
+            Some((read, end + 3))
         }
         [ESC, rest @ ..] => {
             let (mut read, length) = first_input(rest)?;
@@ -217,9 +206,13 @@ fn first_input(bytes: &[u8]) -> Option<(Input, usize)> {
         [b'\r', ..] => Some((plain(KeyCode::Enter), 1)),
         [b'\t', ..] => Some((plain(KeyCode::Tab), 1)),
         [0x7F, ..] => Some((plain(KeyCode::Backspace), 1)),
-        [control @ 0x01..=0x1A, ..] => {
-            let letter = KeyCode::Char(char::from(control - 1 + b'a'));
-            let key = KeyEvent::new(letter, KeyModifiers::CONTROL);
+        [control @ ..0x20, ..] => {
+            let typed = match control {
+                0 => b' ',
+                0x01..=0x1A => control - 1 + b'a',
+                _ => control - 0x1C + b'4',
+            };
+            let key = KeyEvent::new(KeyCode::Char(typed.into()), KeyModifiers::CONTROL);
             Some((Input::Key(key), 1))
         }
         _ => {
@@ -338,11 +331,59 @@ mod tests {
                 typed(KeyCode::Enter),
                 typed(KeyCode::Backspace),
                 KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
-                typed(KeyCode::BackTab),
+                KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT),
                 typed(KeyCode::Delete),
                 alt('b'),
             ]
         );
+    }
+
+    /// Every sequence of a key that a screen uses, in each form terminals
+    /// send it, and the modifiers.
+    #[test]
+    fn a_key_sent_as_a_sequence_is_read_as_the_event_reader_reads_it() {
+        use KeyCode::{BackTab, Delete, Down, End, F, Home, Insert, Left, PageDown, PageUp};
+        use KeyCode::{Right, Up};
+        for (sequences, code) in [
+            (["\x1b[A", "\x1bOA"].as_slice(), Up),
+            (&["\x1b[B", "\x1bOB"], Down),
+            (&["\x1b[C", "\x1bOC"], Right),
+            (&["\x1b[D", "\x1bOD"], Left),
+            (&["\x1b[H", "\x1bOH", "\x1b[1~", "\x1b[7~"], Home),
+            (&["\x1b[F", "\x1bOF", "\x1b[4~", "\x1b[8~"], End),
+            (&["\x1b[2~"], Insert),
+            (&["\x1b[3~"], Delete),
+            (&["\x1b[5~"], PageUp),
+            (&["\x1b[6~"], PageDown),
+            (&["\x1bOP", "\x1b[P", "\x1b[11~", "\x1b[[A"], F(1)),
+            (&["\x1bOS", "\x1b[S", "\x1b[14~", "\x1b[[D"], F(4)),
+            (&["\x1b[15~", "\x1b[[E"], F(5)),
+            (&["\x1b[17~"], F(6)),
+            (&["\x1b[21~"], F(10)),
+            (&["\x1b[24~"], F(12)),
+        ] {
+            for sequence in sequences {
+                let key = (vec![typed(code)], None, false);
+                assert_eq!(read(&[sequence.as_bytes()]), key, "{sequence:?}");
+            }
+        }
+        for (sequence, code, modifiers) in [
+            ("\x1b[Z", BackTab, KeyModifiers::SHIFT),
+            ("\x1b[1;2A", Up, KeyModifiers::SHIFT),
+            ("\x1b[1;3B", Down, KeyModifiers::ALT),
+            ("\x1b[1;5C", Right, KeyModifiers::CONTROL),
+            (
+                "\x1b[1;6H",
+                Home,
+                KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+            ),
+            ("\x1b[3;5~", Delete, KeyModifiers::CONTROL),
+            ("\0", KeyCode::Char(' '), KeyModifiers::CONTROL),
+            ("\x1f", KeyCode::Char('7'), KeyModifiers::CONTROL),
+        ] {
+            let key = (vec![KeyEvent::new(code, modifiers)], None, false);
+            assert_eq!(read(&[sequence.as_bytes()]), key, "{sequence:?}");
+        }
     }
 
     /// Alt+`]` starts like an answer; what cannot go on like one shows that

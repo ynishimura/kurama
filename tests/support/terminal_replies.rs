@@ -1,6 +1,6 @@
 //! What the emulated terminal says when kurama asks it about itself: its
-//! background color (OSC 11) and what it is (DA1), in the order asked, as a
-//! real terminal answers. `Scenario::in_terminal` picks another terminal
+//! background color (OSC 11), what it is (DA1) and whether it is well (DSR),
+//! in the order asked, as a real terminal answers. `Scenario::in_terminal` picks another terminal
 //! than the default dark one.
 
 use std::time::Duration;
@@ -24,13 +24,19 @@ pub enum TerminalKind {
     DistantLightAfterQuit,
     /// Light, with these keys typed right before and right after its answer.
     LightWhileTyping(&'static str, &'static str),
+    /// Dark, with a finger that glides on the trackpad while the mouse is
+    /// released: the reports sent until then are still on their way.
+    GlidingMouse,
 }
+
+/// The wheel turned down, as a terminal reports it.
+const WHEEL_REPORT: &str = "\x1b[<65;40;12M";
 
 impl TerminalKind {
     /// What a screen looks like in it.
     pub fn defaults(self) -> Defaults {
         match self {
-            Self::Dark | Self::WithoutColors | Self::Silent => Defaults {
+            Self::Dark | Self::WithoutColors | Self::Silent | Self::GlidingMouse => Defaults {
                 text: [0xD4; 3],
                 ground: [0x1E; 3],
             },
@@ -61,6 +67,7 @@ impl TerminalKind {
 pub struct TerminalReplies {
     kind: TerminalKind,
     owed: String,
+    mouse_captured: bool,
 }
 
 impl TerminalReplies {
@@ -68,15 +75,22 @@ impl TerminalReplies {
         Self {
             kind,
             owed: String::new(),
+            mouse_captured: false,
         }
     }
 
     /// What to write to the program, one piece after another, each after a
-    /// wait.
-    pub fn take(&mut self) -> Vec<(Duration, String)> {
+    /// wait. `mouse_captured` says whether it has the mouse now.
+    pub fn take(&mut self, mouse_captured: bool) -> Vec<(Duration, String)> {
         let owed = std::mem::take(&mut self.owed);
+        let released = std::mem::replace(&mut self.mouse_captured, mouse_captured);
         let wait = Duration::from_millis;
         match self.kind {
+            TerminalKind::GlidingMouse if released && !mouse_captured => {
+                let mut pieces = vec![(wait(8), WHEEL_REPORT.to_owned()); 10];
+                pieces.push((Duration::ZERO, owed));
+                pieces
+            }
             _ if owed.is_empty() => Vec::new(),
             TerminalKind::DistantLight => std::iter::once(300)
                 .chain(std::iter::repeat(10))
@@ -106,9 +120,16 @@ impl vt100::Callbacks for TerminalReplies {
         _: &mut vt100::Screen,
         first: Option<u8>,
         _: Option<u8>,
-        _: &[&[u16]],
+        params: &[&[u16]],
         last: char,
     ) {
+        if first.is_none()
+            && last == 'n'
+            && params == [[5].as_slice()]
+            && self.kind != TerminalKind::Silent
+        {
+            self.owed.push_str("\x1b[0n");
+        }
         if first.is_none() && last == 'c' && self.kind != TerminalKind::Silent {
             self.owed.push_str("\x1b[?62;22c");
             if let TerminalKind::LightWhileTyping(_, after) = self.kind {

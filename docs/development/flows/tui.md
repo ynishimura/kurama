@@ -45,10 +45,9 @@ a device attributes request (DA1) behind it, which a terminal that ignores
 the first answers at once. The first frame waits 100 ms for the answer. Until
 the DA1 answer has come, or for two seconds, stdin is read as bytes by
 `PendingAnswer` instead of crossterm: a slow SSH link may cut an answer anywhere,
-and crossterm would make keys of a piece. Keys typed meanwhile become the same
-events, in order, and a late answer is a redraw. Whoever gets the terminal next,
-the shell or `$EDITOR`, would read an answer still on its way as typed text, so
-`EventHandler::pause` waits for it first, up to half a second after the question.
+and crossterm would make keys of a piece. Keys typed meanwhile become the events
+crossterm would make of them (`key_sequence.rs`), in order, and a late answer is a
+redraw. The mouse waits until then.
 Each frame is one synchronized update (mode 2026), which a terminal shows
 whole.
 The mouse is captured unless `[tui] mouse = false` (buttons and wheel only,
@@ -57,7 +56,13 @@ alternate screen and raw mode: from `Terminal::restore`, so on exit, on a panic
 and on a failed start, from `suspend` while `$EDITOR` is open, and from
 `signals.rs` on SIGTERM, SIGINT and SIGHUP, which then exits with 128 + the
 signal. That listener starts with the first screen and stays for the rest of the
-process: tokio never brings the default action back.
+process: tokio never brings the default action back. A second signal, or a second
+without an end because the terminal reads nothing, ends the process as it is.
+Whoever gets the terminal next, the shell or `$EDITOR`, would read as typed text
+what is still on its way: mouse reports sent before the terminal knew of the
+release, or a late color answer. So `leave_screen` stops the event reader, asks for
+the terminal's status last, and drops stdin up to the answer
+(`input_in_flight.rs`), for half a second at most.
 `event.rs` turns the wheel into the arrow key of its direction. A click is
 looked up in the `ClickMap` (`clicks.rs`) of the frame on screen: `render`
 returns it, filled by the views and components from the areas they draw into,

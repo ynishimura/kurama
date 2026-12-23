@@ -55,10 +55,8 @@ pub async fn run_application<A: TuiApplication + ?Sized>(
 /// finishes, including when the screen returns an error.
 pub struct TuiSession {
     held_output: Option<crate::console::Hold>,
-    /// Before the terminal, so that after a panic too nothing reads stdin
-    /// once the terminal is given back.
-    events: EventHandler,
     terminal: Terminal,
+    events: EventHandler,
 }
 
 impl TuiSession {
@@ -78,8 +76,6 @@ impl TuiSession {
 
     pub async fn run<A: TuiApplication + ?Sized>(&mut self, app: &mut A) -> Result<(), CoreError> {
         let run_result = run_application(app, &mut self.terminal, &mut self.events).await;
-        // An answer that arrives later would be the shell's.
-        self.events.pause();
         let restore_result = self.terminal.restore();
         drop(self.held_output.take());
         run_result?;

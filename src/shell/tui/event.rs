@@ -10,12 +10,30 @@ use crossterm::event::{
 use ratatui::layout::Position;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
-/// Leaving a screen takes at most this long.
+/// `stop_reading` takes at most this long.
 const LONGEST_POLL: Duration = Duration::from_millis(20);
+
+/// Held while the reader thread, of which a process has one at a time, is in
+/// `poll`: crossterm reads and queues a key there on its own.
+static READING: Mutex<()> = Mutex::new(());
+/// The reader thread leaves stdin alone.
+static STOPPED: AtomicBool = AtomicBool::new(false);
+
+/// Keep the reader thread off stdin until `start_reading`: a key typed once
+/// this has returned belongs to whoever reads next.
+pub fn stop_reading() {
+    STOPPED.store(true, Ordering::SeqCst);
+    drop(READING.lock());
+}
+
+/// Let the reader thread read stdin again.
+pub fn start_reading() {
+    STOPPED.store(false, Ordering::SeqCst);
+}
 
 /// TUI event types
 #[derive(Debug, Clone)]
@@ -38,22 +56,16 @@ pub enum Event {
 pub struct EventHandler {
     rx: mpsc::Receiver<Event>,
     _tx: mpsc::Sender<Event>,
-    /// While set, the reader thread leaves stdin alone (another program
-    /// has the terminal).
-    paused: Arc<AtomicBool>,
-    /// Set by the reader thread while it honours `paused`.
-    idle: Arc<AtomicBool>,
-    /// Ends the reader thread once it is paused.
+    /// Ends the reader thread.
     closed: Arc<AtomicBool>,
-    handler: thread::JoinHandle<()>,
 }
 
 /// The thread is out of `poll` before the handler is gone: the next screen,
 /// or the shell, gets every key typed from then on.
 impl Drop for EventHandler {
     fn drop(&mut self) {
-        self.pause();
         self.closed.store(true, Ordering::SeqCst);
+        stop_reading();
     }
 }
 
@@ -73,38 +85,33 @@ impl EventHandler {
         }
 
         let event_tx = tx.clone();
-        let paused = Arc::new(AtomicBool::new(false));
-        let idle = Arc::new(AtomicBool::new(false));
         let closed = Arc::new(AtomicBool::new(false));
-        let pause_flag = Arc::clone(&paused);
-        let idle_flag = Arc::clone(&idle);
         let closed_flag = Arc::clone(&closed);
-        let handler = thread::spawn(move || {
+        start_reading();
+        thread::spawn(move || {
             let mut last_tick = std::time::Instant::now();
 
             loop {
-                if pause_flag.load(Ordering::SeqCst) {
-                    if let Some(pending) = pending.take() {
-                        pending.finish();
-                    }
-                    if closed_flag.load(Ordering::SeqCst) {
-                        break;
-                    }
-                    idle_flag.store(true, Ordering::SeqCst);
-                    thread::sleep(Duration::from_millis(20));
-                    continue;
-                }
-                idle_flag.store(false, Ordering::SeqCst);
                 let timeout = tick_rate
                     .checked_sub(last_tick.elapsed())
                     .unwrap_or_else(|| Duration::from_secs(0));
 
-                // In short waits: `pause` waits for the current one to end.
+                // In short waits: `stop_reading` waits for the current one.
                 let limit = timeout.min(LONGEST_POLL);
+                let reading = READING.lock();
+                if closed_flag.load(Ordering::SeqCst) {
+                    break;
+                }
+                if STOPPED.load(Ordering::SeqCst) {
+                    drop(reading);
+                    thread::sleep(LONGEST_POLL);
+                    continue;
+                }
                 let events = match &mut pending {
                     Some(answer) => answer.read(io::stdin(), limit),
                     None => read_event(limit).into_iter().collect(),
                 };
+                drop(reading);
                 pending.take_if(|answer| answer.is_over());
                 if events
                     .into_iter()
@@ -125,29 +132,8 @@ impl EventHandler {
         Self {
             rx,
             _tx: tx,
-            paused,
-            idle,
             closed,
-            handler,
         }
-    }
-
-    /// Stop reading stdin until `resume`. Returns once the reader thread is
-    /// out of `poll`, which reads and queues a key on its own: a key typed
-    /// afterwards belongs to the other program. What the terminal owes does
-    /// not: it is waited for, within a bound.
-    pub fn pause(&self) {
-        self.paused.store(true, Ordering::SeqCst);
-        while !self.idle.load(Ordering::SeqCst) && !self.handler.is_finished() {
-            thread::sleep(Duration::from_millis(5));
-        }
-    }
-
-    /// `idle` is cleared here, not only when the thread wakes up, so a
-    /// `pause` that follows at once cannot return on the previous one's flag.
-    pub fn resume(&self) {
-        self.idle.store(false, Ordering::SeqCst);
-        self.paused.store(false, Ordering::SeqCst);
     }
 
     /// Drop the events queued so far: keys typed while an effect ran
@@ -207,9 +193,9 @@ mod tests {
     #[test]
     fn nothing_reads_the_keyboard_once_the_handler_is_dropped() {
         let events = EventHandler::new(EarlyInput::default());
-        let idle = Arc::clone(&events.idle);
-        assert!(!idle.load(Ordering::SeqCst));
+        assert!(!STOPPED.load(Ordering::SeqCst));
         drop(events);
-        assert!(idle.load(Ordering::SeqCst));
+        assert!(STOPPED.load(Ordering::SeqCst));
+        assert!(READING.try_lock().is_ok());
     }
 }

@@ -3,7 +3,9 @@
 use crate::adapters::error::CoreError;
 use crate::shell::agent_policy::is_agent_run;
 use crate::shell::tui::clicks::{ClickMap, ClickTarget};
+use crate::shell::tui::event::{start_reading, stop_reading};
 use crate::shell::tui::ground_query::{self, EarlyInput, Ground};
+use crate::shell::tui::input_in_flight::{STATUS_REQUEST, drop_until_status_report};
 use crate::shell::tui::theme::Palette;
 use crossterm::{
     cursor::Show,
@@ -79,13 +81,21 @@ const RELEASE_MOUSE: Print<&str> = Print("\x1b[?1006l\x1b[?1000l");
 
 /// Leave the terminal to the shell or another program as it was before the
 /// screen: the mouse released if it was `captured`, the alternate screen left,
-/// the cursor shown, raw mode off.
+/// the cursor shown, nothing on its way to stdin, raw mode off.
 pub fn leave_screen(output: &mut impl Write, captured: bool) -> io::Result<()> {
+    stop_reading();
     if captured {
-        execute!(output, RELEASE_MOUSE)?;
+        queue!(output, RELEASE_MOUSE)?;
     }
-    // Leaving in the middle of a frame would leave its update open.
-    execute!(output, EndSynchronizedUpdate, LeaveAlternateScreen, Show)?;
+    execute!(
+        output,
+        // Leaving in the middle of a frame would leave its update open.
+        EndSynchronizedUpdate,
+        LeaveAlternateScreen,
+        Show,
+        Print(STATUS_REQUEST)
+    )?;
+    drop_until_status_report(io::stdin());
     disable_raw_mode()
 }
 
@@ -214,6 +224,7 @@ impl Terminal {
         // for the cursor position and wait for an answer.)
         self.terminal.swap_buffers();
         self.terminal.swap_buffers();
+        start_reading();
         Ok(())
     }
 
