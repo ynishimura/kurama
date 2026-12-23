@@ -1,6 +1,6 @@
  鞍馬 kurama  AWS credential switcher                                                                                                     readonly   auto-open
   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Data (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┏ Data (2+) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME          STATE                                                                 ┃┃ File        /Users/me/work/q4 orders.csv                     ┃
 ┃     data events.jsonl  found here                                                            ┃┃ Format      csv                                              ┃
 ┃ ▸   data q4 orders.csv found here                                                            ┃┃ Size        1048576 bytes                                    ┃

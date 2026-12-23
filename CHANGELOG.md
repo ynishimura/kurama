@@ -19,7 +19,7 @@ skips it.
 - The home screen works without a configuration: it lists the SQLite, CSV,
   JSONL and Parquet files of the current directory, opens a SQLite file in the
   database explorer, and starts on the first tab that has a row. An empty tab
-  names the command to run.
+  says how to fill it.
 - Developers can skip DuckDB with `--no-default-features` or use
   `scripts/dev-analytics.sh` to link a prebuilt library. Standard builds
   still include file analytics.

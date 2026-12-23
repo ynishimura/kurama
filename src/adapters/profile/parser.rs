@@ -102,6 +102,15 @@ pub fn parse_ini_content(content: &str) -> IniSections {
     sections
 }
 
+/// Whether INI content has the section `name`. Its values, which may be
+/// secrets, are not kept.
+pub fn has_section(content: &str, name: &str) -> bool {
+    content
+        .lines()
+        .filter_map(|line| parse_section_header(line.trim()))
+        .any(|section| section.trim() == name)
+}
+
 /// Parse a section header line like `[section_name]`
 ///
 /// # Returns

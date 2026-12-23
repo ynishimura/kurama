@@ -167,8 +167,8 @@ fn render_sources(frame: &mut Frame, model: &TuiModel, list: &SourceList, layout
         ),
         Tab::S3 => (
             "S3 connections",
-            "No S3 connections yet. Add an [s3.<name>] section with an aws_profile. \
-             An example is in:\n\n  kurama agent",
+            "No S3 connections yet. To add one, in ~/.config/kurama/config.toml:\n\n  \
+             [s3.logs]\n  aws_profile = \"dev\"",
         ),
         Tab::Aws | Tab::Data => (
             "Data",
@@ -176,7 +176,8 @@ fn render_sources(frame: &mut Frame, model: &TuiModel, list: &SourceList, layout
              starts in their directory, or open one:\n\n  kurama data ./orders.csv",
         ),
     };
-    let title = format!("{title} ({})", list.rows.len());
+    let more = if list.more { "+" } else { "" };
+    let title = format!("{title} ({}{more})", list.rows.len());
     ProfileTable {
         title: &title,
         columns: SOURCE_COLUMNS,
@@ -304,8 +305,10 @@ fn profiles_title(model: &TuiModel, width: usize) -> String {
 
 fn empty_message(model: &TuiModel) -> String {
     if model.search_query.is_empty() {
-        "No AWS profiles yet. The other tabs work without one. To add one, in ~/.aws/config:\n\n  \
-         [profile dev]\n  role_arn = arn:aws:iam::<account>:role/<role>\n  source_profile = default"
+        "No AWS profiles yet. The API, DB and Data tabs work without one. To add one, \
+         store your access keys:\n\n  aws configure\n\nand name the role to assume in \
+         ~/.aws/config:\n\n  [profile dev]\n  role_arn = arn:aws:iam::<account>:role/<role>\n  \
+         source_profile = default"
             .to_string()
     } else {
         format!(
