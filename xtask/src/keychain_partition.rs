@@ -354,20 +354,21 @@ access: 1 entries
         let dir = std::env::temp_dir().join(format!("kurama-partition-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let fake = dir.join("security");
-        std::fs::write(
-            &fake,
-            "#!/bin/sh\n\
-             if (: < /dev/tty) 2>/dev/null; then echo tty; else echo none; fi > \"$0.tty\"\n\
-             /bin/cat > \"$0.stdin\"\n\
-             echo \"$@\" > \"$0.args\"\n",
-        )
-        .unwrap();
-        std::os::unix::fs::PermissionsExt::set_mode(
-            &mut std::fs::metadata(&fake).unwrap().permissions(),
-            0o755,
-        );
-        std::fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+        // A child process writes it: on Linux a file this process held open
+        // for writing can fail to run with "Text file busy" while another
+        // test is forking.
+        let written = std::process::Command::new("/bin/sh")
+            .args(["-c", r#"printf '%s' "$2" > "$1" && chmod 755 "$1""#, "sh"])
+            .arg(&fake)
+            .arg(
+                "#!/bin/sh\n\
+                 if (: < /dev/tty) 2>/dev/null; then echo tty; else echo none; fi > \"$0.tty\"\n\
+                 /bin/cat > \"$0.stdin\"\n\
+                 echo \"$@\" > \"$0.args\"\n",
+            )
+            .status()
             .unwrap();
+        assert!(written.success());
         let entry = Entry {
             service: "kurama-token".into(),
             account: "github".into(),

@@ -679,35 +679,25 @@ mod tests {
         script.trim().trim_matches('\'').to_string()
     }
 
-    /// Runs that script with `git` and `mise` replaced by stubs, so the branch
-    /// it reads is the one under test and the gate it picks is only printed.
+    /// Runs that script with `git` and `mise` replaced by shell functions, so
+    /// the branch it reads is the one under test and the gate it picks is only
+    /// printed. Functions, not stub files: on Linux a file this process has
+    /// just written can fail to run with "Text file busy" while another test
+    /// is forking, which left the output empty now and then.
     fn gate_for_branch(branch: &str) -> String {
-        let dir = std::env::temp_dir().join(format!(
-            "kurama-pre-push-{}-{}",
-            std::process::id(),
-            branch.replace('/', "-")
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        for (name, body) in [
-            (
-                "git",
-                "#!/bin/sh\n[ \"$1 $2 $3\" = \"rev-parse --abbrev-ref HEAD\" ] && echo \"$STUB_BRANCH\"\n",
-            ),
-            ("mise", "#!/bin/sh\necho \"$@\"\n"),
-        ] {
-            let path = dir.join(name);
-            std::fs::write(&path, body).unwrap();
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        let stubs = r#"git() { [ "$1 $2 $3" = "rev-parse --abbrev-ref HEAD" ] && echo "$STUB_BRANCH"; }; mise() { echo "$@"; }; "#;
         let output = Command::new("sh")
             .arg("-c")
-            .arg(pre_push_gate_script())
-            .env("PATH", format!("{}:/usr/bin:/bin", dir.display()))
+            .arg(format!("{stubs}{}", pre_push_gate_script()))
+            .env("PATH", "/usr/bin:/bin")
             .env("STUB_BRANCH", branch)
             .output()
             .unwrap();
-        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
         String::from_utf8_lossy(&output.stdout).into_owned()
     }
 
