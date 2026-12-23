@@ -94,10 +94,14 @@ fn body(palette: &Palette, width: usize, rows: usize) -> (Vec<Line<'static>>, Ra
         body.push(Line::from_iter([marker].into_iter().chain(cells)));
     }
     body.push(Line::default());
-    body.push(Line::from(Span::styled(
-        fit(&caption(palette), width),
-        theme::hint(),
-    )));
+    // Names that differ only where they are cut are told apart here.
+    let cut = palette
+        .selected_item()
+        .filter(|item| item.name.width() > name_width);
+    body.push(Line::from(match cut {
+        Some(item) => Span::styled(fit_middle(&item.name, width), theme::plain()),
+        None => Span::styled(fit(&caption(palette), width), theme::hint()),
+    }));
     (body, matches)
 }
 

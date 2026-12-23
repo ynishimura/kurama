@@ -779,6 +779,26 @@ pub mod fixtures {
         key(model, KeyCode::Down, KeyModifiers::NONE)
     }
 
+    /// Profiles whose names differ only in the middle, `console` typed.
+    pub fn palette_long_names() -> TuiModel {
+        let mut model = loaded();
+        let mut row = model.profiles.all_profiles.swap_remove(1);
+        model.profiles.all_profiles = ["production", "staging"]
+            .map(|stage| {
+                row.name = format!("acme-corp-{stage}-administrator-ap-northeast-1");
+                row.clone()
+            })
+            .into();
+        model.profiles.filtered_profiles = model.profiles.all_profiles.clone();
+        model.profiles.selected_index = 0;
+        let ctrl_k = KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL);
+        model = tea_update(model, TuiMessage::Key(ctrl_k)).model;
+        for c in "console".chars() {
+            model = tea_update(model, TuiMessage::Key(KeyEvent::from(KeyCode::Char(c)))).model;
+        }
+        model
+    }
+
     /// A query nothing matches.
     pub fn palette_no_match() -> TuiModel {
         let mut model = palette();
@@ -798,6 +818,7 @@ pub mod fixtures {
     pub fn all() -> Vec<(&'static str, TuiModel)> {
         vec![
             ("palette", palette()),
+            ("palette_long_names", palette_long_names()),
             ("palette_no_match", palette_no_match()),
             ("palette_recent", palette_recent()),
             ("loading", loading()),

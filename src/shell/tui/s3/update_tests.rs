@@ -212,13 +212,16 @@ fn s3_denied_buckets_ask_for_the_name_of_one() {
     answer(
         &mut model,
         Err(Failure {
-            message: "S3_REJECTED: AccessDenied".into(),
+            message: "S3_REJECTED: AccessDenied\n\nhint: check the role".into(),
             stopped: false,
         }),
     );
+    type_text(&mut model, "s/q");
+    assert!(model.modal.is_none());
     assert!(matches!(
         &model.form,
-        Some(Form::Location(form)) if form.uri.as_str() == "example-assets/log"
+        Some(Form::Location(form)) if form.uri.as_str() == "example-assets/logs/q"
+            && form.error.as_deref() == Some("S3_REJECTED: AccessDenied")
     ));
     // A level refused is no missing name.
     assert!(fixtures::error().form.is_none());
@@ -266,6 +269,21 @@ fn s3_open_as_data_names_the_region_the_bucket_was_read_in() {
         panic!("no handoff modal");
     };
     assert_eq!(action.args.region.as_deref(), Some("us-west-2"));
+    // Without one `data` reads in the section's own, or follows the bucket.
+    for (section, handed) in [
+        (Some("ap-northeast-1"), Some("us-west-2")),
+        (Some("us-west-2"), None),
+        (None, None),
+    ] {
+        let mut model = fixtures::selected();
+        model.summary.source_region = section.map(str::to_owned);
+        model.bucket_region = Some("us-west-2".into());
+        send(&mut model, key(KeyCode::Char('d')));
+        let Some(S3Modal::Handoff(action)) = &model.modal else {
+            panic!("no handoff modal");
+        };
+        assert_eq!(action.args.region.as_deref(), handed, "{section:?}");
+    }
     // Another bucket is somewhere else until it answers.
     send(&mut model, key(KeyCode::Esc));
     send(&mut model, key(KeyCode::Char('b')));

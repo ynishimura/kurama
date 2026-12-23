@@ -1,0 +1,30 @@
+ 鞍馬 kurama  AWS credential switcher                                         readonly   auto-open
+  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Profiles (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND PROFILE                   SESSION         ┃┃ Profile acme-corp-production-administrator ┃
+┃ ▸   aws  acme-corp-production-adm… -               ┃┃         -ap-northeast-1                    ┃
+┃ ┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
+┃ ┃                                                                                              ┃ ┃
+┃ ┃  > console▏                                                                                  ┃ ┃
+┃ ┃                                                                                              ┃ ┃
+┃ ┃  ▸ aws      console acme-corp-produ…strator-ap-northeast-1  the AWS console in th…        o  ┃ ┃
+┃ ┃    aws      console acme-corp-stagi…strator-ap-northeast-1  the AWS console in th…        o  ┃ ┃
+┃ ┃    kurama   auto-open console                               off: turn it on               c  ┃ ┃
+┃ ┃    aws      acme-corp-production-ad…strator-ap-northeast-1  arn:aws:iam::12345678…           ┃ ┃
+┃ ┃    aws      acme-corp-staging-administrator-ap-northeast-1  arn:aws:iam::12345678…           ┃ ┃
+┃ ┃    aws      s3 acme-corp-production…strator-ap-northeast-1  browse S3 as this pro…        s  ┃ ┃
+┃ ┃    aws      s3 acme-corp-staging-ad…strator-ap-northeast-1  browse S3 as this pro…        s  ┃ ┃
+┃ ┃    aws      assume acme-corp-produc…strator-ap-northeast-1  credentials for this …    Enter  ┃ ┃
+┃ ┃    aws      assume acme-corp-stagin…strator-ap-northeast-1  credentials for this …    Enter  ┃ ┃
+┃ ┃    aws      readonly acme-corp-prod…strator-ap-northeast-1  credentials that can …  r Enter  ┃ ┃
+┃ ┃    aws      readonly acme-corp-stag…strator-ap-northeast-1  credentials that can …  r Enter  ┃ ┃
+┃ ┃                                                                                              ┃ ┃
+┃ ┃  console acme-corp-production-administrator-ap-northeast-1                                   ┃ ┃
+┃ ┃                                                                                              ┃ ┃
+┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ type search  Enter go or run  Esc close  ↑↓ select

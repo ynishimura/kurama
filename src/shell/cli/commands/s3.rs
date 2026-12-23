@@ -10,7 +10,7 @@ use crate::{
     },
     domain::{
         functions::{
-            s3_handoff::{Observed, data_handoff},
+            s3_handoff::{Observed, data_handoff, region_to_name},
             s3_scan::{Scan, Scanned, key_contains},
         },
         types::{
@@ -173,8 +173,11 @@ pub async fn run(command: S3Command, config: Config) -> anyhow::Result<()> {
             size: object.size,
             last_modified: object.last_modified.as_deref(),
         };
-        // `data` reads where it is told, so it is told where the bucket is.
-        let region = command.region.is_some().then_some(output.region.as_str());
+        let region = region_to_name(
+            command.region.is_some(),
+            connection.region.as_deref(),
+            &output.region,
+        );
         result.next_actions = Some(
             data_handoff(&command.source, region, &observed)
                 .into_iter()
@@ -262,6 +265,7 @@ async fn explore(
         aws_profile: connection.aws_profile.clone(),
         region,
         region_given: command.region.is_some(),
+        source_region: connection.region.clone(),
         page_size: connection.page_size.unwrap_or(DEFAULT_PAGE_SIZE),
     };
     crate::shell::tui::s3::handle_s3_explorer(summary, start, clients, role, &screen).await

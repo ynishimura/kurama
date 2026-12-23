@@ -751,9 +751,11 @@ mod palette {
             .iter()
             .position(|row| row.name == "openai")
             .unwrap();
-        let result = choose(model, "login");
-        assert_eq!(result.model.handoff, None);
-        assert!(result.model.notice.unwrap().starts_with("openai"));
+        for query in ["login", "logi"] {
+            let result = choose(model.clone(), query);
+            assert_eq!(result.model.handoff, None);
+            assert!(result.model.notice.unwrap().starts_with("openai"));
+        }
     }
 
     /// The rows are read again while the palette is open: what it offered of a

@@ -67,13 +67,17 @@ mod tests {
         let other = File::open(lock_path(dir.path(), "github")).unwrap();
         assert!(matches!(other.try_lock(), Err(TryLockError::WouldBlock)));
         drop(held);
-        other.try_lock().unwrap();
+        // Waits: a process another test starts holds a copy of the file
+        // between its fork and its exec.
+        other.lock().unwrap();
     }
 
     #[test]
     fn waiting_for_a_held_lock_is_announced_once() {
         let dir = tempfile::tempdir().unwrap();
-        let held = ProfileLock::acquire(dir.path(), "github", || {}).unwrap();
+        let mut waited = false;
+        let held = ProfileLock::acquire(dir.path(), "github", || waited = true).unwrap();
+        assert!(!waited);
         let announced = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&announced);
         let path = dir.path().to_path_buf();
@@ -85,9 +89,6 @@ mod tests {
         assert!(!waiter.is_finished());
         drop(held);
         waiter.join().unwrap();
-        let mut waited = false;
-        ProfileLock::acquire(dir.path(), "github", || waited = true).unwrap();
-        assert!(!waited);
     }
 
     #[test]
