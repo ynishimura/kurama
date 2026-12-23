@@ -11,7 +11,7 @@
 ┃                   ┃  Enter        assume the selected role                   ┃                   ┃
 ┃                   ┃  /            search profiles                            ┃                   ┃
 ┃                   ┃  1-6 or Tab   switch tabs: AWS Auth API DB Data S3       ┃                   ┃
-┃                   ┃  Ctrl-K or :  go to a profile, API or operation          ┃he MFA code (no    ┃
+┃                   ┃  Ctrl-K or :  find and run anything: console dev         ┃he MFA code (no    ┃
 ┃                   ┃  r            toggle readonly mode                       ┃red)               ┃
 ┃                   ┃  o            open console and keep browsing             ┃                   ┃
 ┃                   ┃  s            browse S3 as the selected profile          ┃                   ┃

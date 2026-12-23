@@ -508,7 +508,8 @@ fn request_file_error(path: &str, source: std::io::Error) -> DataError {
     }
 }
 
-fn is_input(value: &str) -> bool {
+/// Whether the positional argument is an input rather than a `[data.*]` name.
+pub fn is_input(value: &str) -> bool {
     let value = value.to_ascii_lowercase();
     value.contains('/')
         || [

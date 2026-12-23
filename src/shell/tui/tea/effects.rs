@@ -23,7 +23,7 @@ pub enum TuiEffect {
 
     /// Read the palette's operations (descriptions on disk only) and the
     /// explorer's history
-    LoadPaletteItems,
+    ReadPaletteFiles,
 
     /// Write credentials to environment
     WriteCredentials(WriteCredentialsEffect),
@@ -42,7 +42,7 @@ impl std::fmt::Debug for TuiEffect {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::LoadProfiles => f.write_str("LoadProfiles"),
-            Self::LoadPaletteItems => f.write_str("LoadPaletteItems"),
+            Self::ReadPaletteFiles => f.write_str("ReadPaletteFiles"),
             Self::StopRequest => f.write_str("StopRequest"),
             Self::AssumeRole(effect) => f.debug_tuple("AssumeRole").field(effect).finish(),
             Self::GenerateConsoleUrl(effect) => {

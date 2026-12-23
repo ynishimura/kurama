@@ -3,22 +3,22 @@
 ┏ Profiles (4) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND PROFILE     SESSION                                                 ┃
 ┃ ▸   aws  default     -                                                       ┃
-┃     aws ┏ Go to ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
-┃   * aws ┃                                                          ┃         ┃
-┃     aws ┃  > get▏                                                  ┃         ┃
-┃         ┃                                                          ┃         ┃
-┃         ┃    op      pets/get  pets  GET /pets/{petId}             ┃         ┃
-┃         ┃  ▸ op      repos/get  github  GET /repos/{owner}/{repo}  ┃         ┃
-┃         ┃    auth    github  Enter runs kurama login github        ┃         ┃
-┃         ┃    api     github  Enter opens the explorer              ┃         ┃
-┃         ┃    op      issues/list-for-repo  github  GET /repos/{o…  ┃         ┃
-┃         ┃                                                          ┃         ┃
-┃         ┃  5 of 14 · Enter goes there                              ┃         ┃
-┃         ┃                                                          ┃         ┃
-┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
+┃ ┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃  > get▏                                                                  ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃    op       pets/get              pets  GET /pets/{petId}                ┃ ┃
+┃ ┃  ▸ op       repos/get             github  GET /repos/{owner}/…           ┃ ┃
+┃ ┃    auth     login openai          openai uses a credential is…    Enter  ┃ ┃
+┃ ┃    op       issues/list-for-repo  github  GET /repos/{owner}/…           ┃ ┃
+┃ ┃    db       open app              postgres  db.internal:5432      Enter  ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃  5 of 43 · Enter runs it                                                 ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- type search  Enter go  Esc close  ↑↓ select
+ type search  Enter go or run  Esc close  ↑↓ select
