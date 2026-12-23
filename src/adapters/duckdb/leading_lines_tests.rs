@@ -130,83 +130,51 @@ fn of_table(table: &str) -> DataArgs {
     }
 }
 
-const TOTAL: &str = "SELECT count(*), sum(amount) FROM data";
-
-/// The last `rows` lines of a file, without quotes and byte order mark and with a comma.
+/// The last `rows` lines of a file, without quotes and byte order mark and with
+/// a comma.
 fn last_lines(text: &str, rows: usize) -> Vec<String> {
     let text = text.replace(['"', '\r', '\u{feff}'], "").replace(';', ",");
     let lines: Vec<_> = text.lines().map(str::to_owned).collect();
     lines[lines.len() - rows..].to_vec()
 }
 
-/// Every file, alone and beside one that fits, is read whole but for the lines
-/// that are counted, or not at all.
+/// The rows of `result`, a line of text each.
+fn read_lines(result: &DataResult) -> Vec<String> {
+    let cell = |cell: &Value| cell.as_str().unwrap_or_default().to_owned();
+    let line = |row: &Vec<Value>| row.iter().map(cell).collect::<Vec<_>>().join(",");
+    let rows = result.rows.iter().map(line);
+    rows.map(|row| row.replace(';', ",")).collect()
+}
+
+/// A file alone is read whole but for the lines that are counted, or not at
+/// all.
 #[test]
-fn data_leading_lines_are_the_only_ones_missing_from_a_result() {
-    let unlike = [
-        "short row last",
-        "long row last",
-        "short first row last",
-        "short first row first",
-        "short header last",
-        "short header first",
-    ];
+fn data_leading_lines_are_the_only_ones_missing_from_a_file() {
+    let unlike = ["short row", "long row"];
     for (header, delimiter, not_read) in [
-        (None, None, &unlike[..]),
-        (
-            None,
-            Some(","),
-            &[
-                "semicolon last",
-                "semicolon first",
-                "short row alone",
-                "short row last",
-                "short row first",
-                "long row alone",
-                "long row last",
-                "long row first",
-            ],
-        ),
-        (Some(true), None, &unlike[..2]),
-        (Some(false), None, &unlike[..2]),
+        (None, None, &unlike[..0]),
+        (None, Some(","), &unlike),
+        (Some(true), None, &unlike[..0]),
+        (Some(false), None, &unlike[..0]),
     ] {
         for extension in ["csv", "csv.gz"] {
             let mut refused = Vec::new();
             for (name, text, leading, rows) in FILES {
-                // Told that there is no header, it reads that line as well.
-                let headers = usize::from(header == Some(false));
-                let own = last_lines(text, rows + headers);
-                let whole = last_lines(WHOLE, 2 + headers);
-                for (place, files, expected) in [
-                    ("alone", vec![text], own.clone()),
-                    (
-                        "last",
-                        vec![WHOLE, text],
-                        [whole.clone(), own.clone()].concat(),
-                    ),
-                    ("first", vec![text, WHOLE], [own, whole].concat()),
-                ] {
-                    let run = format!("{header:?} {delimiter:?} {extension} {name} {place}");
-                    let given = header.is_some() || delimiter.is_some();
-                    let lake = Lake::packed(extension, &files).format(header, delimiter);
-                    match lake.query("SELECT * FROM data") {
-                        Ok((result, skipped)) => {
-                            let cell = |cell: &Value| cell.as_str().unwrap_or_default().to_owned();
-                            let line = |row: &Vec<Value>| {
-                                let row = row.iter().map(cell).collect::<Vec<_>>().join(",");
-                                row.replace(';', ",")
-                            };
-                            let read: Vec<_> = result.rows.iter().map(line).collect();
-                            assert_eq!(read, expected, "{run}");
-                            let counted = (leading > 0).then_some(leading);
-                            assert_eq!(skipped, [counted], "{run}");
-                            assert!(!given || leading == 0, "{run}");
-                        }
-                        Err(DataError::LeadingLines { .. }) => {
-                            assert!(given && leading > 0, "{run}");
-                        }
-                        Err(_) => refused.push(format!("{name} {place}")),
+                let run = format!("{header:?} {delimiter:?} {extension} {name}");
+                let given = header.is_some() || delimiter.is_some();
+                let lake = Lake::packed(extension, &[text]).format(header, delimiter);
+                match lake.query("SELECT * FROM data") {
+                    Ok((result, skipped)) => {
+                        // Told that there is no header, it reads that line too.
+                        let expected = last_lines(text, rows + usize::from(header == Some(false)));
+                        assert_eq!(read_lines(&result), expected, "{run}");
+                        assert_eq!(skipped, [(leading > 0).then_some(leading)], "{run}");
+                        assert!(!given || leading == 0, "{run}");
                     }
+                    Err(DataError::LeadingLines { .. }) => {
+                        assert!(given && leading > 0, "{run}");
+                    }
+                    Err(_) => refused.push(name),
                 }
             }
             assert_eq!(refused, not_read, "{header:?} {delimiter:?} {extension}");
@@ -214,47 +182,66 @@ fn data_leading_lines_are_the_only_ones_missing_from_a_result() {
     }
 }
 
-/// The engine leaves the lines it skips in the first file out of a file that
-/// fits as well, which nothing tells.
+/// In a glob the first file answers for all: as many lines of the others are
+/// missing. Where it loses none, nothing is said.
 #[test]
-fn data_leading_lines_of_one_file_take_no_row_from_the_others() {
-    for texts in [
-        [WHOLE, TITLED, TITLED_TWICE],
-        [TITLED_TWICE, TITLED, WHOLE],
-        [TITLED, WHOLE, TITLED_TWICE],
+fn data_leading_lines_of_the_first_file_are_missing_from_each() {
+    let mut unlike_the_first = Vec::new();
+    for (name, text, leading, rows) in FILES {
+        let lines = |text: &str| text.lines().count() as u64;
+        let headers = lines(text) - leading - rows as u64;
+        for (others, headers) in [
+            ([WHOLE, WHOLE], headers + 2),
+            ([text, WHOLE], headers * 2 + 1),
+            ([text, text], headers * 3),
+        ] {
+            let files = [text, others[0], others[1]];
+            let answer = Lake::of(&files).query("SELECT * FROM data");
+            let Ok((result, skipped)) = answer else {
+                assert_ne!(others, [text, text], "{name}");
+                continue;
+            };
+            assert_eq!(skipped, [(leading > 0).then_some(leading * 3)], "{files:?}");
+            let read = result.row_count as u64 + headers + leading * 3;
+            if leading > 0 && read != files.map(lines).iter().sum::<u64>() {
+                unlike_the_first.push(name);
+            }
+        }
+        if let Ok((_, skipped)) = Lake::of(&[WHOLE, text]).query("SELECT * FROM data") {
+            assert_eq!(skipped, [None], "{name}");
+        }
+    }
+    // Its lines do not end as those of the file beside it: see the next test.
+    assert_eq!(unlike_the_first, ["CRLF and title", "CRLF and title"]);
+}
+
+/// What the count does not know: a file whose header is not where the first one
+/// has it is read in its own way.
+#[test]
+fn data_leading_lines_of_a_file_unlike_the_first_are_its_own() {
+    for (other, missing) in [
+        (TITLED_TWICE, 3),
+        ("id,amount\n", 1),
+        ("id;amount\n5;50\n", 1),
     ] {
-        let (result, skipped) = Lake::of(&texts).query(TOTAL).unwrap();
-        assert_eq!(result.rows, [["6", "210"]], "{texts:?}");
-        assert_eq!(skipped, [Some(3)], "{texts:?}");
+        let (result, skipped) = Lake::of(&[TITLED, other])
+            .query("SELECT * FROM data")
+            .unwrap();
+        let lines = (TITLED.lines().count() + other.lines().count()) as u64;
+        assert_eq!(lines - result.row_count as u64 - 2, missing, "{other}");
+        assert_eq!(skipped, [Some(2)], "{other}");
     }
 }
 
-/// Files that lose different numbers of lines are read each in its own way,
-/// which would make NULL of a column that one of them lacks.
+/// A source that is read by name looks at each file by itself.
 #[test]
-fn data_leading_lines_need_the_same_columns_where_the_files_differ() {
-    let turned = "amount,id\n50,5\n";
-    let more = "id,amount,note\n5,50,late\n";
-    for texts in [[TITLED, turned], [turned, TITLED]] {
-        let (result, skipped) = Lake::of(&texts).query(TOTAL).unwrap();
-        assert_eq!(result.rows, [["3", "120"]], "{texts:?}");
-        assert_eq!(skipped, [Some(1)], "{texts:?}");
+fn data_leading_lines_of_files_read_by_name_are_not_counted() {
+    for (texts, lines) in [(vec![TITLED, WHOLE], None), (vec![TITLED], Some(1))] {
+        let mut lake = Lake::of(&texts);
+        lake.analysis.sources[0].union_by_name = true;
+        let (result, skipped) = lake.query("SELECT * FROM data").unwrap();
+        assert_eq!((result.row_count, skipped), (texts.len() * 2, vec![lines]));
     }
-    for texts in [[TITLED, more], [more, TITLED], [TITLED, ""], ["", TITLED]] {
-        let answer = Lake::of(&texts).query(TOTAL);
-        let refused = matches!(answer, Err(DataError::DifferentColumns { .. }));
-        assert!(refused, "{texts:?}: {:?}", answer.err());
-    }
-    // The source asks for the NULLs, and for the type of a column that is not
-    // in every file.
-    let mut lake = Lake::of(&[TITLED, more]);
-    lake.analysis.sources[0].union_by_name = true;
-    lake.analysis.sources[0].types = [("note".into(), "VARCHAR".into())].into();
-    let (result, skipped) = lake
-        .query("SELECT count(*), sum(amount), count(note) FROM data")
-        .unwrap();
-    assert_eq!(result.rows, [["3", "120", "1"]]);
-    assert_eq!(skipped, [Some(1)]);
 }
 
 /// The question is asked with the format the file is read with: as one column,
@@ -274,67 +261,44 @@ fn data_leading_lines_are_those_of_the_format_given() {
     }
 }
 
-/// DuckDB says nothing about an empty file where a header is given.
 #[test]
 fn data_leading_lines_are_none_in_an_empty_file() {
-    for (header, texts, rows) in [
-        (None, vec![""], 0),
-        (Some(true), vec![""], 0),
-        (Some(true), vec![WHOLE, ""], 2),
+    for (header, texts, rows, lines) in [
+        (None, vec![""], 0, None),
+        (Some(true), vec![""], 0, None),
+        (Some(true), vec![WHOLE, ""], 2, None),
+        (None, vec!["", TITLED], 2, None),
+        (None, vec![TITLED, "", WHOLE], 3, Some(2)),
     ] {
         let lake = Lake::of(&texts).format(header, None);
         let (result, skipped) = lake.query("SELECT * FROM data").unwrap();
-        assert_eq!((result.row_count, skipped), (rows, vec![None]), "{texts:?}");
+        assert_eq!(
+            (result.row_count, skipped),
+            (rows, vec![lines]),
+            "{texts:?}"
+        );
     }
 }
 
-/// Counting takes no more memory than reading the files does.
 #[test]
-fn data_leading_lines_are_counted_in_many_files_with_little_memory() {
-    let mut texts = vec![WHOLE; 1000];
-    texts[0] = TITLED;
-    let mut lake = Lake::of(&texts);
-    lake.analysis.limits.memory_limit = "100MB".into();
-    let (result, skipped) = lake.query("SELECT count(*) FROM data").unwrap();
-    assert_eq!(
-        (result.rows, skipped),
-        (vec![vec!["2000".into()]], vec![Some(1)])
-    );
-}
-
-#[test]
-fn data_leading_lines_are_counted_in_the_files_a_request_reads() {
-    let whole = DataRequest::Summary(of_table("data"));
-    let described = DataRequest::Describe(of_table("data"));
-    let previewed = DataRequest::Preview(of_table("DATA"));
-    let listed = DataRequest::Tables(DataArgs::default());
-    let explained = DataRequest::Query(DataArgs {
-        sql: Some(TOTAL.into()),
+fn data_leading_lines_are_counted_where_a_request_reads_rows_or_columns() {
+    let explained = DataArgs {
+        sql: Some("SELECT * FROM data".into()),
         explain: true,
         ..DataArgs::default()
-    });
-    // The twelfth file is opened to settle the columns only where the first
-    // ones differ.
-    let mut texts = vec![WHOLE; 12];
-    texts[11] = TITLED;
-    let late = texts.clone();
-    texts[0] = TITLED_TWICE;
-    for (request, last, both, first) in [
-        (whole, Some(1), Some(3), Some(1)),
-        (described, None, Some(3), Some(1)),
-        (previewed, None, Some(3), Some(1)),
-        (listed, None, None, None),
-        (explained, None, None, None),
+    };
+    for (request, lines) in [
+        (DataRequest::Summary(of_table("data")), Some(1)),
+        (DataRequest::Describe(of_table("data")), Some(1)),
+        (DataRequest::Preview(of_table("DATA")), Some(1)),
+        (DataRequest::Tables(DataArgs::default()), None),
+        (DataRequest::Query(explained), None),
     ] {
         let operation = request.operation();
-        for (texts, lines) in [(&late, last), (&texts, both)] {
-            let (_, skipped) = Lake::of(texts).ask(request.clone()).unwrap();
-            assert_eq!(skipped, [lines], "{operation:?}");
-        }
         let mut lake = Lake::of(&[TITLED]);
         lake.add("other", &[TITLED]);
         let (_, skipped) = lake.ask(request).unwrap();
-        assert_eq!(skipped, [first, None], "{operation:?}");
+        assert_eq!(skipped, [lines, None], "{operation:?}");
     }
 }
 

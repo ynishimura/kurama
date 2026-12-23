@@ -113,18 +113,22 @@ fn db_explorer_tells_null_empty_a_cut_cell_and_a_cut_result_apart() {
 #[test]
 fn db_explorer_says_what_is_missing_from_a_result_above_its_status() {
     let mut model = fixtures::preview();
-    let note = "1 leading line of orders not read; set header to refuse it";
+    let note = "1200 leading lines of orders not read, 1 of each of its 1200 files; set header to refuse it";
     model.preview.as_mut().unwrap().note = Some(note.into());
     for (width, height) in SIZES {
         let lines = buffer_lines(&render_buffer(&model, width, height));
-        let noted = lines.iter().position(|line| line.contains(note));
-        let status = noted.map_or("", |noted| &lines[noted + 1]);
         let screen = lines.join("\n");
-        assert!(status.contains("3 rows  12 ms  truncated"), "{screen}");
+        let status = lines.iter().position(|line| line.contains("3 rows  12 ms"));
+        let status = status.unwrap_or_else(|| panic!("{screen}"));
+        assert!(lines[status].contains("truncated"), "{screen}");
+        let above = lines[status - 2..status].concat();
+        for word in note.split(' ') {
+            assert!(above.contains(word), "{word}: {screen}");
+        }
     }
     model.tab = Tab::Sql;
     let sql = buffer_text(&render_buffer(&model, 80, 24));
-    assert!(!sql.contains(note), "{sql}");
+    assert!(!sql.contains("leading lines"), "{sql}");
 }
 
 /// The last visible row sits above the status line, never under it, and a

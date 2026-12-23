@@ -80,30 +80,28 @@ JSONL rows fail the query. Export formats remain CSV and Parquet.
 
 A malformed CSV row fails the query too, but DuckDB leaves out the leading lines
 that do not fit the columns it settles on, and tells only `sniff_csv`
-(`SkipRows`). `adapters/duckdb/leading_lines.rs` asks it in one statement for each
-CSV source the request reads: `meta.sources[].skipped_lines` is the sum over its
-files, absent when it is 0, and the text output and the explorer say the same.
-No answer holds a skipped line. `duckdb/sql.rs` builds the options of the question
-and of the read in one function (`csv_options`); only `types` is left out of the
-question, which it would fail where one file lacks the column. With `header` or
-`delimiter` set, a source that loses a line fails.
+(`SkipRows`). `adapters/duckdb/leading_lines.rs` asks it once for each CSV source
+that the request reads rows or columns of, with the options of the read
+(`csv_options` in `duckdb/sql.rs`), about the first file: DuckDB reads the others as
+it does that one. `meta.sources[].skipped_lines` is what the first file loses times
+the files that are not empty. It is absent when that is 0; the text output and the
+explorer say the same. No answer holds a skipped line. With `header` or `delimiter`
+set, a skipped line fails the request instead.
 
-DuckDB reads every file of a source as it does the first one. That is right as long
-as each loses the same number of lines; otherwise a file loses too many, or its
-blank line and its header are read as rows. `union_by_name=true` reads each file in
-its own way, so it is set for a source whose files differ (`meta.sources` says so),
-if `sniff_csv` names the same columns for all of them. A column that a file lacks
-would be NULL without a word, so then the request fails, unless the source sets
-`union_by_name` itself.
+kurama does not change how DuckDB reads a glob, and the count is about files that
+are alike:
 
-A query, a summary and an export ask about every file; `--describe` and
-`--preview` about the first 10, which DuckDB opens anyway to settle the columns, and
-about the others only where those 10 differ.
-A sample at the head of each file is read, which the query then finds in the
-cache: a few hundredths of a second for a local file of any size (600 MB
-measured), and one more HEAD for an S3 object. Over many S3 objects the heads come
-before the scan, two round trips each and `--threads` (2) at a time: 100 objects
-at 30 ms take about 4 s.
+- After a title in the first file, a file without one loses its header, which is
+  counted, and its first row is taken for the header.
+- A file whose header is not where the first one has it, or whose delimiter or line
+  ends differ, is read in its own way: it can lose more or fewer lines than counted.
+- Where the first file loses none, nothing is said, whatever the others lose.
+- With `union_by_name = true` each file is read in its own way, so a source of
+  several files is not counted.
+
+The question reads a sample at the head of the file, which the query then finds in
+the cache: a few hundredths of a second for a local file of any size (600 MB
+measured), and one more HEAD for a source on S3, whatever the number of its objects.
 
 ```toml
 [s3.assets]

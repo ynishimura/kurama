@@ -24,17 +24,6 @@ pub(super) fn view_sql(source: &DataSource, files: &[&InputFile]) -> String {
         }
         DataFormat::Csv => {
             options.extend(csv_options(source));
-            if !source.types.is_empty() {
-                options.push(format!(
-                    "types={{{}}}",
-                    source
-                        .types
-                        .iter()
-                        .map(|(k, v)| format!("{}:{}", sql_string(k), sql_string(v)))
-                        .collect::<Vec<_>>()
-                        .join(",")
-                ));
-            }
             "read_csv"
         }
     };
@@ -45,9 +34,7 @@ pub(super) fn view_sql(source: &DataSource, files: &[&InputFile]) -> String {
     )
 }
 
-/// How the lines of a CSV source are read. The types of its columns do not
-/// belong here: they do not change which lines are read, and `sniff_csv`
-/// refuses one of a column that only another file has.
+/// How a CSV source is read, which `sniff_csv` is asked with too.
 fn csv_options(source: &DataSource) -> Vec<String> {
     let mut options = vec!["ignore_errors=false".to_owned()];
     if let Some(header) = source.header {
@@ -62,24 +49,26 @@ fn csv_options(source: &DataSource) -> Vec<String> {
             options.push(format!("{key}={}", sql_string(value)));
         }
     }
+    if !source.types.is_empty() {
+        options.push(format!(
+            "types={{{}}}",
+            source
+                .types
+                .iter()
+                .map(|(k, v)| format!("{}:{}", sql_string(k), sql_string(v)))
+                .collect::<Vec<_>>()
+                .join(",")
+        ));
+    }
     options
 }
 
-/// Of CSV `files`, the leading lines that the view does not read, and how many
-/// different numbers of them and lists of columns there are.
-pub(super) fn sniff_sql(source: &DataSource, files: &[&InputFile]) -> String {
-    let options = csv_options(source).join(",");
-    let asked = files.iter().map(|file| match file.size {
-        // DuckDB refuses the question if a header is given.
-        0 => "SELECT 0, []::VARCHAR[]".into(),
-        _ => format!(
-            "SELECT SkipRows, list_sort([c.name FOR c IN Columns]) FROM sniff_csv({},{options})",
-            sql_string(&file.uri)
-        ),
-    });
+/// How many leading lines of a CSV `file` its view does not read.
+pub(super) fn sniff_sql(source: &DataSource, file: &InputFile) -> String {
     format!(
-        "SELECT sum(lines), count(DISTINCT lines), count(DISTINCT columns) FROM ({}) AS files(lines, columns)",
-        asked.collect::<Vec<_>>().join(" UNION ALL ")
+        "SELECT SkipRows FROM sniff_csv({},{})",
+        sql_string(&file.uri),
+        csv_options(source).join(",")
     )
 }
 

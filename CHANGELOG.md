@@ -110,12 +110,9 @@ skips it.
 
 - `kurama data` with `--header` or `--delimiter`, or a workspace source with
   `header` or `delimiter`, fails as `DATA_FAILED` (exit 1) when a leading line of
-  the CSV does not fit its columns, as it does for any other row. It left the line
-  out. Remove the option to read the file without that line.
-- `kurama data` on a CSV glob fails as `DATA_FAILED` (exit 1) when its files start
-  with different numbers of lines that do not fit and do not have the same columns.
-  Rows went missing. Read such files one by one, or set `union_by_name = true` on
-  the source.
+  the CSV (the first file of a glob) does not fit its columns, as it does for any
+  other row. It left the line out. Remove the option to read the file without that
+  line.
 - The hint of `MFA_TOKEN_UNAVAILABLE` is `kurama login <profile>` in a
   terminal (the command itself with the session cache off), or setting up
   `[onepassword]`.
@@ -213,9 +210,8 @@ skips it.
   explorer, and `skipped_lines` on the source in `meta.sources`, a new field of
   the result schema in `kurama agent --kind data --json` that is absent when none
   were. DuckDB leaves out the lines at the head of a file that do not fit its
-  columns; a count or a sum was short of them without a word.
-- A file of a CSV glob no longer loses a row, or has its header read as a row,
-  because the first file starts with another number of lines that are not read.
+  columns; a count or a sum was short of them without a word. For a glob the first
+  file is looked at, and its number counts for each file, as DuckDB reads them.
 - Without an item in `[onepassword]` (no configuration at all, for one), an
   MFA profile signs with the keys of its `source_profile`. The AWS SDK assumed
   the role on its own first, without a code, and the missing item was reported

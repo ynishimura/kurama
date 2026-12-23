@@ -39,6 +39,7 @@ fn local(sql: &str) -> Analysis {
         union_by_name: false,
         hive_partitioning: false,
         skipped_lines: None,
+        files_read: 0,
     };
     Analysis {
         files: vec![
@@ -558,6 +559,7 @@ fn parquet_analysis(directory: &Path, rows: &[usize]) -> Analysis {
         union_by_name: false,
         hive_partitioning: false,
         skipped_lines: None,
+        files_read: 0,
     };
     Analysis {
         files: inputs,

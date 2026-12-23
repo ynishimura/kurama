@@ -27,11 +27,16 @@ pub struct DataSource {
     #[serde(default)]
     pub hive_partitioning: bool,
     /// Leading lines of its CSV files that are missing from the result, because
-    /// they do not fit the columns; absent when there are none.
+    /// they do not fit the columns: those of the first file, for each file.
+    /// Absent when that file has none, and for several files read
+    /// `union_by_name`.
     // Not configured, and yet in the schema of a result.
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     #[schemars(!skip_deserializing)]
     pub skipped_lines: Option<u64>,
+    /// The files with lines, each of which is missing as many of them.
+    #[serde(skip)]
+    pub files_read: u64,
 }
 
 /// Published on both the effective limits and the request that can set them.

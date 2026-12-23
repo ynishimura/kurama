@@ -326,16 +326,16 @@ fn render_detail(frame: &mut Frame, area: Rect, model: &DbModel, clicks: &mut Cl
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let note = model.grid().and_then(|grid| grid.note.as_deref());
+    let note = note.map(|note| wrap(&safe_text(note), inner.width as usize));
+    let note = note.unwrap_or_default();
     let [body, note_area, status_area] = Layout::vertical([
         Constraint::Min(0),
-        Constraint::Length(note.is_some().into()),
+        Constraint::Length(note.len() as u16),
         Constraint::Length(1),
     ])
     .areas(inner);
-    if let Some(note) = note {
-        let text = fit(&safe_text(note), note_area.width as usize);
-        frame.render_widget(Span::styled(text, Tone::Warning.style()), note_area);
-    }
+    let note = Paragraph::new(note.join("\n")).style(Tone::Warning.style());
+    frame.render_widget(note, note_area);
     let mut cut = false;
     match (model.tab, model.grid()) {
         (Tab::Sql, _) => render_sql(frame, body, model),

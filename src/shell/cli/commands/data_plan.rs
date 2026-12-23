@@ -71,6 +71,7 @@ pub(crate) fn plan(
                 union_by_name: false,
                 hive_partitioning: false,
                 skipped_lines: None,
+                files_read: 0,
             };
             (
                 vec![source],

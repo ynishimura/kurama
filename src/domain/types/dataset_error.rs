@@ -27,10 +27,6 @@ pub enum DataError {
     Engine(&'static str),
     #[error("{source_name} starts with lines that do not fit its columns, and its format is given")]
     LeadingLines { source_name: String },
-    #[error(
-        "files of {source_name} start with lines that do not fit their columns, and the columns are not the same in all files"
-    )]
-    DifferentColumns { source_name: String },
     #[error("data operation timed out; narrow the input or increase --timeout")]
     Timeout(ScanContext),
     #[error("data operation was interrupted")]

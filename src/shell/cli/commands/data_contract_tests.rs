@@ -93,7 +93,7 @@ fn data_skipped_lines_are_in_the_result_schema_and_not_in_a_configuration() {
     let properties = &result_schema()["$defs"]["DataSource"]["properties"];
     let value = serde_json::to_value(&source).unwrap();
     assert!(value.get("skipped_lines").is_none());
-    source.skipped_lines = Some(2);
+    (source.skipped_lines, source.files_read) = (Some(24), 12);
     for key in serde_json::to_value(&source)
         .unwrap()
         .as_object()
@@ -104,13 +104,15 @@ fn data_skipped_lines_are_in_the_result_schema_and_not_in_a_configuration() {
     }
 
     let mut other = source.clone();
-    (other.name, other.skipped_lines) = ("b".into(), Some(1));
+    (other.name, other.skipped_lines, other.files_read) = ("b".into(), Some(1), 1);
     let limits = DataLimits::default;
     let whole = DataMeta::planned(vec![], limits(), None, None);
     assert_eq!(whole.lines_not_read(), None);
     let short = DataMeta::planned(vec![source, other], limits(), None, None);
     assert_eq!(
         short.lines_not_read().as_deref(),
-        Some("2 leading lines of a, 1 leading line of b not read")
+        Some(
+            "24 leading lines of a not read, 2 of each of its 12 files; 1 leading line of b not read"
+        )
     );
 }
