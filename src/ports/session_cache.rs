@@ -26,7 +26,7 @@ pub enum StoreError {
     Denied(KeychainDenied),
     /// Nothing is kept in this run.
     NotKept(NotKept),
-    /// The value is longer than the bytes the Linux desktop keyring takes.
+    /// The value is longer than the bytes the store takes.
     TooLong(usize),
     InvalidData,
 }
@@ -45,9 +45,9 @@ impl StoreError {
             Self::Backend(message) => format!("{store} backend: {message}"),
             Self::Denied(denied) => format!("{store} backend: {denied}"),
             Self::NotKept(reason) => format!("the credential store cannot be used: {reason}"),
-            Self::TooLong(limit) => format!(
-                "the credential is longer than the {limit} bytes the Linux desktop keyring takes"
-            ),
+            Self::TooLong(limit) => {
+                format!("the credential is longer than the {limit} bytes its store takes")
+            }
             Self::InvalidData => invalid.to_owned(),
         }
     }

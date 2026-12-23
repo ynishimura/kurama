@@ -118,7 +118,7 @@ fn env(name: &str) -> String {
 /// keeps it, `kurama env` gives a shell the credentials.
 fn authenticate(status: &ProfileStatus) -> Vec<String> {
     match status.session {
-        SessionState::CacheDisabled | SessionState::NotKept(NotKept::OutOfReach(_)) => {
+        SessionState::CacheDisabled | SessionState::NotKept(NotKept::KernelRefused) => {
             vec![env(&status.name)]
         }
         SessionState::NotKept(reason) => reason.next_actions(&shell_quote(&status.name)),
@@ -547,7 +547,11 @@ mod tests {
     /// what gets a new credential on every call needs no store.
     #[test]
     fn source_readiness_without_a_store_says_why_and_what_changes_it() {
-        for reason in [NotKept::NotOptedIn, NotKept::NoUnlockedKeyring] {
+        for reason in [
+            NotKept::NotOptedIn,
+            NotKept::OutOfReach("SSH_CONNECTION is set"),
+            NotKept::NoUnlockedKeyring,
+        ] {
             let session = profile(SessionState::NotKept(reason));
             let without_a_code = ProfileStatus {
                 needs_human: true,
@@ -587,7 +591,7 @@ mod tests {
     /// profile alone: other programs use its credentials, kurama does not.
     #[test]
     fn a_shell_with_the_credentials_is_a_next_action_of_the_aws_profile_only() {
-        let nowhere = NotKept::OutOfReach("SSH_CONNECTION is set");
+        let nowhere = NotKept::KernelRefused;
         for session in [SessionState::CacheDisabled, SessionState::NotKept(nowhere)] {
             let profile = ProfileStatus {
                 needs_human: true,

@@ -1,0 +1,33 @@
+# The kernel gives every user a quota (20000 bytes by default). A session over
+# it is used and not kept: `env` warns once, and `login` is exit 3 with what
+# makes room.
+id = "session_cache_a_full_kernel_keyring_names_its_limit"
+feature = "session-cache"
+
+[combination]
+command = "login"
+source = "aws-profile"
+mfa = "onepassword"
+session_cache = "kernel-full"
+
+[input]
+args = ["env", "ops-mfa"]
+then_run = [["login", "ops-mfa"]]
+env = { KURAMA_SESSION_STORE = "kernel" }
+
+[fakes]
+op = "enabled"
+linux_store = "full"
+
+[expect]
+error = { code = "SESSION_CACHE_ERROR", exit = 3, message = "MFA login failed: the credential store cannot be used: the kernel keyring of this user is full (kernel.keys.maxbytes)" }
+hint = "run `kurama logout` for a login you do not need, or raise the sysctl kernel.keys.maxbytes, and retry"
+stderr_excludes = ["Logged in", "Login works"]
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+sts_actions = ["GetSessionToken", "AssumeRole"]
+stdout = "export-script"
+stderr_lines_containing = { "sessions and tokens are used for this run only: the kernel keyring of this user is full" = 1, "WARN" = 1 }

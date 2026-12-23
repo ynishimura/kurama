@@ -1,0 +1,33 @@
+# A store kurama does not have: the run ends before its first call and names
+# the ones there are. Going on with nothing kept would look like a store that
+# fails. The older opt-in does not hide the mistake.
+id = "session_store_with_an_unknown_name_is_a_usage_error"
+feature = "session-cache"
+
+[combination]
+command = "env"
+source = "aws-profile"
+mfa = "onepassword"
+session_cache = "unknown-store"
+
+[input]
+args = ["env", "ops-mfa"]
+then_run = [["status", "--json"]]
+env = { KURAMA_SESSION_STORE = "keychain", KURAMA_SECRET_SERVICE = "1", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+
+[fakes]
+op = "enabled"
+linux_store = "works"
+
+[expect]
+json_error = { code = "ARGUMENT_INVALID", exit = 2 }
+stdout = "empty"
+
+[[expect.runs]]
+run = 0
+error = { code = "ARGUMENT_INVALID", exit = 2, message = "KURAMA_SESSION_STORE is neither `kernel` nor `secret-service`" }
+hint = "set it to one of them, or unset it"
+stdout = "empty"
+sts_actions = []
+op_calls = 0
+no_files_written = true

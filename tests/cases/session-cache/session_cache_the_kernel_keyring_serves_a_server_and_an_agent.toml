@@ -1,0 +1,72 @@
+# Over SSH and for an agent the kernel keyring keeps the login of one run for
+# the next: it needs no desktop and shows no dialog. KURAMA_SESSION_STORE wins
+# over the older opt-in. `logout` removes what `login` kept, and the plan of a
+# call names the store.
+id = "session_cache_the_kernel_keyring_serves_a_server_and_an_agent"
+feature = "session-cache"
+
+[combination]
+command = "login"
+source = "aws-profile"
+mfa = "onepassword"
+session_cache = "kernel"
+token_store = "kernel"
+
+[input]
+args = ["login", "ops-mfa"]
+then_run = [["env", "ops-mfa"], ["status", "ops-mfa", "--json"], ["login", "svc"], ["api", "svc", "/items", "--dry-run", "--json"], ["logout", "--all"], ["env", "ops-mfa"]]
+env = { KURAMA_SESSION_STORE = "kernel", KURAMA_SECRET_SERVICE = "1", KURAMA_AGENT = "1", SSH_CONNECTION = "192.0.2.1 50000 192.0.2.2 22" }
+config = """
+[auth.svc]
+kind = "oauth"
+grant_type = "client_credentials"
+token_url = "{server}/oauth/token"
+client_id = "svc-client"
+
+[api.svc]
+base_url = "{server}/api"
+"""
+
+[fakes]
+op = "enabled"
+token_store = true
+linux_store = "works"
+
+[expect]
+exit_code = 0
+sts_actions = ["GetSessionToken", "AssumeRole"]
+stdout = "export-script"
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+sts_actions = ["GetSessionToken"]
+stderr_contains = ["# Logged in: MFA session for arn:aws:iam::123456789012:mfa/agent is valid for"]
+stderr_excludes = ["not kept", "WARN"]
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+sts_actions = ["AssumeRole"]
+stdout = "export-script"
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout_json = { "/0/name" = "ops-mfa", "/0/logged_in" = true }
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+token_grants = ["client_credentials"]
+stderr_contains = ["# Logged in: token for 'svc' is valid"]
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+stdout_json = { "/effects/0/effect" = "token_store", "/effects/0/detail" = { contains = "[auth.svc] (kernel_keyring)" } }
+
+[[expect.runs]]
+run = 5
+exit_code = 0
+stderr_contains = ["Cleared"]

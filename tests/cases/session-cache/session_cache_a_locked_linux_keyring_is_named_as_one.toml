@@ -18,7 +18,7 @@ env = { KURAMA_SECRET_SERVICE = "1", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = 
 
 [fakes]
 op = "enabled"
-secret_tool = "fails"
+linux_store = "fails"
 
 [expect]
 error = { code = "SESSION_CACHE_ERROR", exit = 3, message = "the credential store cannot be used: no unlocked Linux desktop keyring (Secret Service) answers" }

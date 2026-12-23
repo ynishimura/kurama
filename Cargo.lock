@@ -2402,6 +2402,7 @@ dependencies = [
  "libduckdb-sys",
  "libsqlite3-sys",
  "libtest-mimic",
+ "linux-keyutils",
  "mockall",
  "percent-encoding",
  "png",
@@ -2538,6 +2539,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e752191d037c44ad111a8caa762921926658402f01cc1253f7bef2020ece4f5e"
 dependencies = [
  "bitflags 2.13.2",
+]
+
+[[package]]
+name = "linux-keyutils"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c4d249d0a1e4ca042bc7e1689de82ce7b9756cbea5e75a079e5b3093932816d7"
+dependencies = [
+ "bitflags 2.13.2",
+ "libc",
 ]
 
 [[package]]

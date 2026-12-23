@@ -4,11 +4,11 @@
 /// the hints ask it for the words. `Display` is the reason.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum NotKept {
-    #[error("kurama uses the Linux desktop keyring only with KURAMA_SECRET_SERVICE=1")]
+    #[error("kurama uses the Linux desktop keyring only with KURAMA_SESSION_STORE=secret-service")]
     NotOptedIn,
     /// Nobody could have unlocked the desktop keyring for this run, or it is
     /// not this run's to use; the text is what was found to say so.
-    #[error("{0}; kurama keeps logins only from a terminal on a Linux desktop, in its keyring")]
+    #[error("{0}; the Linux desktop keyring is only for a terminal on the desktop")]
     OutOfReach(&'static str),
     #[error("{0} is missing")]
     ToolMissing(&'static str),
@@ -16,6 +16,15 @@ pub enum NotKept {
     /// answers all of these with the same exit code.
     #[error("no unlocked Linux desktop keyring (Secret Service) answers")]
     NoUnlockedKeyring,
+    #[error(
+        "the kernel refuses its keyring, as in a container with Docker's default seccomp profile"
+    )]
+    KernelRefused,
+    #[error("the kernel keyring of this user is full (kernel.keys.maxbytes)")]
+    KernelKeyringFull,
+    /// The one reason that ends the run, as a usage error.
+    #[error("KURAMA_SESSION_STORE is neither `kernel` nor `secret-service`")]
+    UnknownStore,
 }
 
 impl NotKept {
@@ -26,6 +35,9 @@ impl NotKept {
             Self::OutOfReach(_) => "keyring_out_of_reach",
             Self::ToolMissing(_) => "tool_missing",
             Self::NoUnlockedKeyring => "no_unlocked_keyring",
+            Self::KernelRefused => "kernel_keyring_refused",
+            Self::KernelKeyringFull => "kernel_keyring_full",
+            Self::UnknownStore => "unknown_store",
         }
     }
 
@@ -34,7 +46,11 @@ impl NotKept {
     pub fn is_failure(self) -> bool {
         match self {
             Self::NotOptedIn | Self::OutOfReach(_) => false,
-            Self::ToolMissing(_) | Self::NoUnlockedKeyring => true,
+            Self::ToolMissing(_)
+            | Self::NoUnlockedKeyring
+            | Self::KernelRefused
+            | Self::KernelKeyringFull
+            | Self::UnknownStore => true,
         }
     }
 
@@ -42,15 +58,22 @@ impl NotKept {
     pub fn next_step(self) -> &'static str {
         match self {
             Self::NotOptedIn => {
-                "install libsecret-tools, unlock the Linux desktop keyring (Secret Service), export KURAMA_SECRET_SERVICE=1 and retry"
+                "install libsecret-tools, unlock the Linux desktop keyring (Secret Service), export KURAMA_SESSION_STORE=secret-service and retry"
             }
             Self::OutOfReach(_) => {
-                "run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in"
+                "export KURAMA_SESSION_STORE=kernel and run `kurama login`: the kernel keeps logins until a reboot, and every program of this user can read them"
             }
             Self::ToolMissing(_) => "install libsecret-tools and GNU coreutils and retry",
             Self::NoUnlockedKeyring => {
                 "start a keyring service such as gnome-keyring, unlock it and retry"
             }
+            Self::KernelRefused => {
+                "unset KURAMA_SESSION_STORE and run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in"
+            }
+            Self::KernelKeyringFull => {
+                "run `kurama logout` for a login you do not need, or raise the sysctl kernel.keys.maxbytes, and retry"
+            }
+            Self::UnknownStore => "set it to one of them, or unset it",
         }
     }
 
@@ -59,9 +82,10 @@ impl NotKept {
     pub fn next_actions(self, name: &str) -> Vec<String> {
         let login = format!("kurama login {name}");
         match self {
-            Self::NotOptedIn => vec!["export KURAMA_SECRET_SERVICE=1".into(), login],
-            Self::ToolMissing(_) | Self::NoUnlockedKeyring => vec![login],
-            Self::OutOfReach(_) => vec![],
+            Self::NotOptedIn => vec!["export KURAMA_SESSION_STORE=secret-service".into(), login],
+            Self::OutOfReach(_) => vec!["export KURAMA_SESSION_STORE=kernel".into(), login],
+            Self::ToolMissing(_) | Self::NoUnlockedKeyring | Self::KernelKeyringFull => vec![login],
+            Self::KernelRefused | Self::UnknownStore => vec![],
         }
     }
 }
@@ -70,11 +94,14 @@ impl NotKept {
 mod tests {
     use super::*;
 
-    const REASONS: [NotKept; 4] = [
+    const REASONS: [NotKept; 7] = [
         NotKept::NotOptedIn,
         NotKept::OutOfReach("SSH_CONNECTION is set"),
         NotKept::ToolMissing("/usr/bin/secret-tool"),
         NotKept::NoUnlockedKeyring,
+        NotKept::KernelRefused,
+        NotKept::KernelKeyringFull,
+        NotKept::UnknownStore,
     ];
 
     /// Each is one line, and none names the macOS keychain: that store is
@@ -100,10 +127,13 @@ mod tests {
         assert_eq!(
             actions,
             [
-                vec!["export KURAMA_SECRET_SERVICE=1", login],
+                vec!["export KURAMA_SESSION_STORE=secret-service", login],
+                vec!["export KURAMA_SESSION_STORE=kernel", login],
+                vec![login],
+                vec![login],
                 vec![],
                 vec![login],
-                vec![login]
+                vec![]
             ]
         );
     }
@@ -113,6 +143,9 @@ mod tests {
     /// others.
     #[test]
     fn a_reason_is_a_failure_only_of_a_store_that_was_asked_for() {
-        assert_eq!(REASONS.map(NotKept::is_failure), [false, false, true, true]);
+        assert_eq!(
+            REASONS.map(NotKept::is_failure),
+            [false, false, true, true, true, true, true]
+        );
     }
 }

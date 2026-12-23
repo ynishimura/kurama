@@ -61,7 +61,7 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
         && !reason.is_failure()
     {
         progress!(
-            "# Nothing was cleared: this run keeps no login ({reason}); what another run kept in a desktop keyring is still there"
+            "# Nothing was cleared: this run keeps no login ({reason}); what another run kept in a Linux keyring (KURAMA_SESSION_STORE) is still there"
         );
         return Ok(());
     }

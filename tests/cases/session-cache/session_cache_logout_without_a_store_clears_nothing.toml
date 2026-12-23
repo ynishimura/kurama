@@ -14,11 +14,11 @@ args = ["logout", "ops-mfa"]
 env = { KURAMA_SECRET_SERVICE = "1", SSH_CONNECTION = "192.0.2.1 50000 192.0.2.2 22", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
 
 [fakes]
-secret_tool = "works"
+linux_store = "works"
 
 [expect]
 exit_code = 0
 stdout = "empty"
 stderr_lines = 1
-stderr_contains = ["# Nothing was cleared: this run keeps no login (SSH_CONNECTION is set; kurama keeps logins only from a terminal on a Linux desktop, in its keyring); what another run kept in a desktop keyring is still there"]
+stderr_contains = ["# Nothing was cleared: this run keeps no login (SSH_CONNECTION is set; the Linux desktop keyring is only for a terminal on the desktop); what another run kept in a Linux keyring (KURAMA_SESSION_STORE) is still there"]
 no_files_written = true

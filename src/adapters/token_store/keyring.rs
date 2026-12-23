@@ -15,7 +15,7 @@ impl TokenStore for KeyringTokenStore {
         credential_store::load_json(SERVICE, key).map_err(TokenStoreError)
     }
     async fn store(&self, key: &str, token: &OAuthToken) -> Result<(), TokenStoreError> {
-        credential_store::store_json(SERVICE, key, token).map_err(TokenStoreError)
+        credential_store::store_json(SERVICE, key, token, token.ends_at()).map_err(TokenStoreError)
     }
     async fn remove(&self, key: &str) -> Result<(), TokenStoreError> {
         credential_store::remove(SERVICE, key).map_err(TokenStoreError)
