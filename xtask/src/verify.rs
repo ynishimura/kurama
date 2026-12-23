@@ -35,7 +35,7 @@ pub(crate) fn verify(target: Option<&str>) -> Result<(), String> {
 }
 
 /// `verify`, with `affected` measured against `base`: `branch-check --base`
-/// has to select its scenarios from the same diff as its tests and mutants.
+/// has to select its scenarios from the same diff as its tests.
 pub(crate) fn verify_against(target: Option<&str>, base: &str) -> Result<(), String> {
     let target = target.ok_or("usage: cargo xtask verify <all|affected|FEATURE|PREFIX>")?;
     let features = load_features()?;
