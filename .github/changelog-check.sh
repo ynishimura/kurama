@@ -27,9 +27,11 @@ fi
 # One line per thing the inventory enumerates, sorted, so a diff reads as
 # what was added and removed.
 inventory() {
-  # A default build links the DuckDB library the script fetches
-  # (.cargo/config.toml); a revision whose default is the bundled one ignores it.
-  scripts/dev-analytics.sh env >/dev/null
+  # A revision whose default build links the DuckDB library the script
+  # fetches names it in .cargo/config.toml; an older one builds it bundled.
+  if grep -q DUCKDB_LIB_DIR .cargo/config.toml; then
+    scripts/dev-analytics.sh env >/dev/null
+  fi
   cargo build --locked --quiet --bin kurama
   ./target/debug/kurama inventory | jq -r '
     def vals: if (.values | length) > 0 then " [\(.values | join(","))]" else "" end;

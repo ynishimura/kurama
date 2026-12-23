@@ -50,6 +50,9 @@ pub fn release(args: &[String]) -> Result<(), String> {
     crate::verify_real::verify_real(&["--check".to_string()])
         .map_err(|error| format!("real-environment evidence: {error}"))?;
 
+    // The library the build below links, fetched before anything changes:
+    // a failed download leaves no half-made branch.
+    DuckDb::Prebuilt.cargo()?;
     let branch = format!("chore/release-{version}");
     git(&["switch", "-c", &branch])?;
     write(&manifest_path, &bumped)?;

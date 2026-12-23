@@ -44,9 +44,16 @@ fn build_analytics() {
         // A release build is one to keep (`cargo install --path .`): linked
         // to the development library, it would stop starting once
         // `cargo clean` or a removed worktree took that library away.
+        // Compared resolved: `cargo install --path ..` keeps the `..` in the
+        // value `.cargo/config.toml` gives, and the library is a symlink.
         let development = Path::new(&env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("target");
+        let linked_to_development = dir
+            .canonicalize()
+            .ok()
+            .zip(development.canonicalize().ok())
+            .is_some_and(|(dir, development)| dir.starts_with(development));
         assert!(
-            env::var("PROFILE").as_deref() != Ok("release") || !dir.starts_with(&development),
+            env::var("PROFILE").as_deref() != Ok("release") || !linked_to_development,
             "a release build would load DuckDB from {:?}, this checkout's development library: \
              build what ships with --features bundled-duckdb \
              (cargo install --locked --path . --features bundled-duckdb, or cargo xtask install-signed)",
