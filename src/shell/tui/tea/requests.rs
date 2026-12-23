@@ -59,7 +59,7 @@ pub fn start_profile_action(mut model: TuiModel, console_only: bool) -> UpdateRe
 /// was shown: another command would leave either without a screen.
 pub fn refuse_while_opening(model: &TuiModel) -> Option<String> {
     if model.next_screen.is_some() {
-        return Some("The console first".into());
+        return Some("First what the console asks for or says".into());
     }
     let opening = model.opening.as_ref()?;
     Some(format!(

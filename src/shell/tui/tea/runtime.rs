@@ -48,9 +48,6 @@ pub struct TeaRuntime {
     pending_output: Option<String>,
     /// The request the model waits for.
     request: Option<RequestThread>,
-    /// The request that was stopped last. A 1Password prompt of it may still
-    /// be open, and the next one asks nobody before that is closed.
-    stopped: Option<std::thread::JoinHandle<()>>,
     /// Wakes the event loop when `request` has its answer.
     waker: mpsc::Sender<Event>,
 }
@@ -64,7 +61,6 @@ impl TeaRuntime {
             config,
             pending_output: None,
             request: None,
-            stopped: None,
             // Replaced by the event loop's own once that runs.
             waker: mpsc::channel().0,
         }
@@ -131,16 +127,12 @@ impl TeaRuntime {
     }
 
     fn start_request(&mut self, request: impl Future<Output = TuiMessage> + Send + 'static) {
-        let after = self.stopped.take();
-        self.request = Some(RequestThread::start(request, self.waker.clone(), after));
+        self.request = Some(RequestThread::start(request, self.waker.clone()));
     }
 
-    /// Run the effects of a message, then apply the answer of the running
-    /// request. In this order: an answer that is already here when `Esc` is
-    /// pressed belongs to the request that stops. Only one answer: the next
-    /// request wakes the loop again, and a key may have come before that.
-    async fn settle(&mut self, effects: Vec<TuiEffect>) -> Result<(), CoreError> {
-        self.execute_effects(effects).await?;
+    /// Apply the answer of the running request. Only the request's own event
+    /// leads here: whatever was queued before it, an `Esc` too, comes first.
+    async fn apply_answer(&mut self) -> Result<(), CoreError> {
         if let Some(answer) = self.request.as_mut().and_then(RequestThread::answer) {
             self.request = None;
             self.dispatch(answer).await?;
@@ -188,7 +180,7 @@ impl TeaRuntime {
             }
 
             TuiEffect::StopRequest => {
-                self.stopped = self.request.take().map(RequestThread::stop);
+                self.request = None;
                 Ok(())
             }
 
@@ -309,12 +301,16 @@ impl TuiApplication for TeaRuntime {
             Event::Key(key) => TuiMessage::Key(key),
             Event::Resize => TuiMessage::Resize,
             Event::Tick => TuiMessage::Tick(crate::adapters::clock::now()),
+            Event::Answered => {
+                self.apply_answer().await?;
+                return self.draw(terminal);
+            }
         };
         let effects = self.update(message);
         // Show the new state before its effects run: reading the profiles
         // again takes a moment.
         self.draw(terminal)?;
-        self.settle(effects).await?;
+        self.execute_effects(effects).await?;
         self.draw(terminal)
     }
 }
@@ -342,9 +338,15 @@ mod tests {
         });
         woken.recv().unwrap();
 
+        // A tick that was queued before the key applies nothing.
+        let tick = TuiMessage::Tick(runtime.model.now);
+        runtime.dispatch(tick).await.unwrap();
+        assert!(runtime.request.is_some() && runtime.model.opening.is_some());
         let esc = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
         let effects = runtime.update(TuiMessage::Key(esc));
-        runtime.settle(effects).await.unwrap();
+        runtime.execute_effects(effects).await.unwrap();
+        // The answer's own event is still in the queue.
+        runtime.apply_answer().await.unwrap();
         assert_eq!(runtime.model.screen, Screen::ProfileList);
         assert_eq!(
             runtime.model.notice.as_deref(),
