@@ -3802,7 +3802,8 @@ fn paged_response(request: &Request) -> ResponseTemplate {
                     .clear()
                     .extend_pairs(kept)
                     .append_pair("page", &page.to_string());
-                format!("{}?{}", url.path(), url.query().unwrap_or_default())
+                let path = query.get("next_path").map_or(url.path(), String::as_str);
+                format!("{path}?{}", url.query().unwrap_or_default())
             };
             let mut links = Vec::new();
             if page > 1 {

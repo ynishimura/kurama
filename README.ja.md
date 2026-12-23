@@ -557,7 +557,7 @@ OpenID Connect Discovery を使う場合は、パスや末尾のスラッシュ�
 `kurama exec` は親プロセスの `OP_SERVICE_ACCOUNT_TOKEN` を除いてから、選択したソースの変数を設定します。ソース側で同名の変数を明示的に指定することはできます。ほかの環境変数は引き継がれる場合があり、実行したコマンドは受け取った値を出力できます。自律型エージェントには専用の OS アカウントを用意し、ロールと保管庫へのアクセスを必要最小限に絞ってください。重要な操作には、エージェントから独立した承認手続きを設けてください。
 
 ### エージェント向けのガードレール（`[agent]`）
-<!-- en: c40c0381dd81 -->
+<!-- en: a6bc080fafef -->
 
 環境変数 `KURAMA_AGENT` が空でも `0` でもない値に設定された実行は、エージェントによる実行として扱われます。たとえばエージェント自身の設定で指定してください。エージェントの実行には `[agent]` ポリシーが適用され、人の実行には適用されません。拒否された呼び出しは、認証情報を読む前に `error[AGENT_POLICY_DENIED]`（終了コード 3）で終わります。人が `--confirm` を付ければ通せます。
 
@@ -576,6 +576,8 @@ base_url = "https://api.github.com"
 [api.github.agent]               # each key named replaces the [agent] one for this API
 allow_methods = ["GET", "POST"]
 ```
+
+パスは、送信するままの形と、サーバーが読み取りうる形（デコードし、`//` と `;x` を取り除いたもの）の両方でルールと照合します。`deny_paths` はどちらか一方でも一致すれば拒否し、`allow_paths` は両方の一致を必要とします。エンコードされた `..` は、どちらのルールがある場合も拒否します。サーバーがパスをどう振り分けるかを kurama がすべて知ることはできないので、`deny_paths` より `allow_paths` を優先し、エージェントには、拒否したい操作がそもそもできないトークンを渡してください。
 
 エージェントの実行では、`allow_write` の値にかかわらず `db --execute --commit` に `--confirm` が必要です。`--rollback` とすべての `--dry-run` には何も要りません。`role_arn` のないプロファイル（IAM ユーザー）への `exec` には ReadOnlyAccess を付けるロールセッションがないため、`exec_readonly` のもとでは拒否され、やはり `--confirm` が必要です。
 
@@ -760,7 +762,7 @@ aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
 
 `kurama status`、`--dry-run`、シェル補完では何も解決しません。解決した値をファイル、ログ、エラーメッセージに書き込むこともありません。
 ## OAuth ソースと `kurama api`
-<!-- en: 2f81422da5f1 -->
+<!-- en: c79051a0f5c8 -->
 
 `kurama login <source>` はソースのグラントを実行し、取得したトークンをログインキーチェーンのサービス `kurama-token` に保存します。グラントごとに動作が違います。
 
@@ -788,7 +790,7 @@ aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
 - `limit`: N ページを取得した。次ページの URL は表示せず、`pages.next` は null です。
 - `last`: 次のページを示さないページに達した。
 - `unsupported`: 最初のページにたどる目印がなかった、または次のページが取得済みの目印を繰り返した。
-- `refused`: 次のページが API のオリジンの外にある。
+- `refused`: 次のページが API のオリジンの外にある、または `[agent]` のルールがそのパスをエージェントに許していない。
 
 `--json` / `--jq` を付けると、この行は JSON ドキュメントになります。kurama は `has_more` のようなフラグを読まないので、最後のページにもカーソルを残す API ではリクエストが 1 回余計にかかります。`--pages` は GET にしか使えず、`--output` とは併用できません。途中のページで失敗すると、単発のリクエストと同じエラーに `page N:` を前置して報告します。それより前のページはすでに stdout に出ています。
 
