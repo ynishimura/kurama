@@ -77,6 +77,10 @@ pub(super) fn open(model: &mut S3Model, location: Option<S3Location>) -> Vec<S3E
 }
 
 pub(super) fn reset(model: &mut S3Model, listing: Listing) {
+    let bucket = |listing: &Listing| listing.location.as_ref().map(|at| at.bucket.clone());
+    if bucket(&listing) != bucket(&model.listing) {
+        model.bucket_region = None;
+    }
     model.listing = listing;
     model.filter.clear();
     model.filtering = false;
@@ -116,7 +120,12 @@ fn on_found(model: &mut S3Model, found: Found) {
 
 fn on_answer(model: &mut S3Model, answer: Answer) -> Vec<S3Effect> {
     model.running = None;
-    let Answer { ask, outcome } = answer;
+    let Answer {
+        ask,
+        outcome,
+        region,
+    } = answer;
+    model.bucket_region = region;
     let lists = !matches!(ask, S3Ask::Preview { .. });
     match outcome {
         Err(Failure { message, stopped }) => {
@@ -132,7 +141,7 @@ fn on_answer(model: &mut S3Model, answer: Answer) -> Vec<S3Effect> {
                 }
                 model.modal = Some(S3Modal::Error(message));
                 // The next step is under the error: name the bucket.
-                if ask == S3Ask::Buckets {
+                if ask == S3Ask::Buckets && model.form.is_none() {
                     open_location_form(model);
                 }
             }
@@ -493,7 +502,7 @@ fn open_as_data(model: &mut S3Model) -> Vec<S3Effect> {
     };
     match data_handoff(
         &model.summary.source,
-        model.summary.region_given.as_deref(),
+        model.summary.region_given.then(|| model.region()),
         &observed,
     ) {
         Some(action) => model.modal = Some(S3Modal::Handoff(action)),

@@ -4,7 +4,7 @@
 use crossterm::event::{KeyCode, KeyEvent};
 
 use super::effects::{S3Ask, S3Effect};
-use super::model::{Form, Listing, LocationForm, S3Model, SearchForm, View, location_uri};
+use super::model::{Form, Listing, LocationForm, S3Model, SearchForm, View};
 use super::update::{ask, open, reset};
 use crate::domain::types::limits::S3_READ;
 use crate::domain::types::s3_browse::{DEFAULT_SEARCH_OBJECTS, MAX_OBJECTS, S3Location};
@@ -39,17 +39,10 @@ pub fn on_form_key(model: &mut S3Model, key: KeyEvent) -> Vec<S3Effect> {
     Vec::new()
 }
 
-/// Ask where to go, starting from where the list is: a role that may not list
-/// the buckets still reads the one a person names.
+/// Ask where to go: a role that may not list the buckets still reads the one a
+/// person names.
 pub fn open_location_form(model: &mut S3Model) {
-    let uri = match &model.listing.location {
-        Some(location) => location_uri(location),
-        None => "s3://".to_owned(),
-    };
-    model.form = Some(Form::Location(LocationForm {
-        uri: uri.into(),
-        error: None,
-    }));
+    model.form = Some(Form::Location(LocationForm::default()));
 }
 
 fn confirm_location(model: &mut S3Model) -> Vec<S3Effect> {

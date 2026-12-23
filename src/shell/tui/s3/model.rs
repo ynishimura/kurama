@@ -13,8 +13,8 @@ pub struct S3Summary {
     pub aws_profile: String,
     /// Where the first request is signed; a bucket elsewhere is followed.
     pub region: String,
-    /// `--region`, which a command that repeats the read has to name too.
-    pub region_given: Option<String>,
+    /// `--region` named it: a command that repeats a read names one too.
+    pub region_given: bool,
     /// Keys a listing page asks for.
     pub page_size: u32,
 }
@@ -116,6 +116,7 @@ impl Form {
 }
 
 /// The bucket or prefix to go to.
+#[derive(Default)]
 pub struct LocationForm {
     pub uri: LineInput,
     pub error: Option<String>,
@@ -165,6 +166,8 @@ pub enum S3Modal {
 
 pub struct S3Model {
     pub summary: S3Summary,
+    /// Where the bucket on screen is read, once it answered.
+    pub bucket_region: Option<String>,
     pub listing: Listing,
     /// Indices into `listing.rows` that match the filter.
     pub filtered: Vec<usize>,
@@ -192,6 +195,7 @@ impl S3Model {
         };
         Self {
             summary,
+            bucket_region: None,
             listing: Listing::new(view, location),
             filtered: Vec::new(),
             selected: 0,
@@ -205,6 +209,12 @@ impl S3Model {
             notice: None,
             should_exit: false,
         }
+    }
+
+    pub fn region(&self) -> &str {
+        self.bucket_region
+            .as_deref()
+            .unwrap_or(&self.summary.region)
     }
 
     pub fn selected_row(&self) -> Option<&Row> {

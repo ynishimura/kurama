@@ -114,7 +114,7 @@ fn header(model: &S3Model) -> Header<'_> {
             S3Source::Section(name) => format!("{name}  "),
             S3Source::Profile(_) => String::new(),
         };
-        format!("{section}{}  {}  {at}", summary.aws_profile, summary.region)
+        format!("{section}{}  {}  {at}", summary.aws_profile, model.region())
     });
     Header::new(APP_TITLE, subtitle).badges([Badge {
         label: READ_ONLY_BADGE,
@@ -229,7 +229,9 @@ fn render_list(frame: &mut Frame, area: Rect, model: &S3Model) {
 /// One row, cut to `width`: a name relative to the level, and what matters
 /// about it on the right.
 fn row_text(row: &Row, prefix: &str, width: usize) -> String {
-    let relative = |name: &str| safe_text(name.strip_prefix(prefix).unwrap_or(name));
+    // A prefix can end inside a name, or be the whole key.
+    let level = &prefix[..prefix.rfind('/').map_or(0, |at| at + 1)];
+    let relative = |name: &str| safe_text(name.strip_prefix(level).unwrap_or(name));
     let (name, right) = match row {
         Row::Bucket(bucket) => (
             safe_text(&bucket.name),

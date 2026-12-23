@@ -119,7 +119,13 @@ pub fn asked(effects: &[S3Effect]) -> Option<S3Ask> {
 /// Answer the running request.
 pub fn answer(model: &mut S3Model, outcome: Result<Answered, Failure>) -> Vec<S3Effect> {
     let ask = model.running.as_ref().expect("a request runs").ask.clone();
-    update(model, S3Message::Answered(Answer { ask, outcome }))
+    let region = ask.bucket().map(|_| "ap-northeast-1".to_owned());
+    let answer = Answer {
+        ask,
+        outcome,
+        region,
+    };
+    update(model, S3Message::Answered(answer))
 }
 
 pub mod fixtures {
@@ -140,7 +146,7 @@ pub mod fixtures {
             source: S3Source::Section("assets".into()),
             aws_profile: "dev".into(),
             region: "ap-northeast-1".into(),
-            region_given: None,
+            region_given: false,
             page_size: 200,
         }
     }
@@ -443,10 +449,6 @@ pub mod fixtures {
     pub fn location_form() -> S3Model {
         let mut model = loaded();
         send(&mut model, key(KeyCode::Char('b')));
-        send(
-            &mut model,
-            S3Message::Key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL)),
-        );
         for c in "Nobody's bucket".chars() {
             send(&mut model, key(KeyCode::Char(c)));
         }

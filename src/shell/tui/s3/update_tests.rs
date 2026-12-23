@@ -172,7 +172,7 @@ fn type_text(model: &mut S3Model, text: &str) {
 fn s3_b_goes_to_a_named_bucket_or_prefix() {
     let mut model = fixtures::loaded();
     send(&mut model, key(KeyCode::Char('b')));
-    type_text(&mut model, "2024/");
+    type_text(&mut model, "s3://example-assets/reports/2024/");
     let effects = send(&mut model, key(KeyCode::Enter));
     assert_eq!(
         asked(&effects),
@@ -203,6 +203,23 @@ fn s3_denied_buckets_ask_for_the_name_of_one() {
             start: S3Position::default(),
         })
     );
+    // One being typed when the refusal arrives stays.
+    let summary = fixtures::buckets().summary;
+    let mut model = S3Model::new(summary, None);
+    start(&mut model);
+    send(&mut model, key(KeyCode::Char('b')));
+    type_text(&mut model, "example-assets/log");
+    answer(
+        &mut model,
+        Err(Failure {
+            message: "S3_REJECTED: AccessDenied".into(),
+            stopped: false,
+        }),
+    );
+    assert!(matches!(
+        &model.form,
+        Some(Form::Location(form)) if form.uri.as_str() == "example-assets/log"
+    ));
     // A level refused is no missing name.
     assert!(fixtures::error().form.is_none());
 }
@@ -235,6 +252,26 @@ fn s3_open_as_data_names_the_request_and_runs_nothing() {
     send(&mut model, key(KeyCode::Char('d')));
     assert!(model.modal.is_none());
     assert!(model.notice.as_deref().unwrap().contains("summary.json"));
+}
+
+/// `kurama data` signs for the region it is given, so a run that was given one
+/// hands on where the bucket was read, not where the first request went.
+#[test]
+fn s3_open_as_data_names_the_region_the_bucket_was_read_in() {
+    let mut model = fixtures::selected();
+    model.summary.region_given = true;
+    model.bucket_region = Some("us-west-2".into());
+    send(&mut model, key(KeyCode::Char('d')));
+    let Some(S3Modal::Handoff(action)) = &model.modal else {
+        panic!("no handoff modal");
+    };
+    assert_eq!(action.args.region.as_deref(), Some("us-west-2"));
+    // Another bucket is somewhere else until it answers.
+    send(&mut model, key(KeyCode::Esc));
+    send(&mut model, key(KeyCode::Char('b')));
+    type_text(&mut model, "example-logs");
+    send(&mut model, key(KeyCode::Enter));
+    assert_eq!(model.region(), model.summary.region);
 }
 
 #[test]

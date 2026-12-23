@@ -1,0 +1,23 @@
+# `kurama s3` follows a bucket to its own region; `kurama data` signs for the
+# region it is told. A run given a `--region` that turned out not to be the
+# bucket's hands on the one the object was read in, or the command it prints
+# is refused.
+id = "s3_next_actions_name_the_region_the_bucket_is_in"
+feature = "s3-explorer"
+
+[combination]
+command = "s3"
+source = "aws-profile"
+role = "assume-role"
+s3_op = "head"
+region = "bucket"
+
+[input]
+args = ["s3", "--aws-profile", "dev", "--region", "ap-northeast-1", "s3://browse-west/reports/west.csv", "--head", "--json"]
+
+[expect]
+exit_code = 0
+sts_actions = ["AssumeRole"]
+op_calls = 0
+no_files_written = true
+stdout_json = { "/region" = "us-west-2", "/next_actions/0/args/region" = "us-west-2", "/next_actions/0/message" = { contains = "--region us-west-2" } }

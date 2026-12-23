@@ -36,7 +36,7 @@ kurama agent
 *デモには架空のデータを使っています。[デモページ](https://ynishimura.github.io/kurama/?lang=ja#watch)では例を選んで、一時停止、再生、コマンドのコピーができます。*
 
 ## 機能
-<!-- en: 668a07ae6f28 -->
+<!-- en: 60959a895f02 -->
 
 | やりたいこと | コマンド | 設定と使い方 |
 | --- | --- | --- |
@@ -929,7 +929,7 @@ kurama data ./orders.csv --explore       # one file, starting on its first rows
 ホーム画面では Data タブからエクスプローラーを開きます。S3 エクスプローラーでは、`d` でオブジェクトを開くリクエストを表示します。詳しくは [configuration, limits and verification](docs/development/data.md) を参照してください。
 
 ## S3 の閲覧
-<!-- en: 0f647e320ade -->
+<!-- en: dd8d5a5df77e -->
 
 `kurama s3 <S3>` は、`[s3.*]` 接続のロールでバケットをたどります。
 

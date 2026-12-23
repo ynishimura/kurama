@@ -173,7 +173,8 @@ pub struct DataHandoffArgs {
     /// or `aws_profile`, the profile itself.
     #[serde(flatten)]
     pub source: S3Source,
-    /// The `--region` this run was given; the source may name none.
+    /// Where the bucket was read, when this run was given `--region`: the
+    /// source may name none, or another.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub region: Option<String>,
 }
