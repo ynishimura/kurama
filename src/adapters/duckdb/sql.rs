@@ -55,6 +55,7 @@ fn csv_options(source: &DataSource) -> Vec<String> {
     }
     for (key, value) in [
         ("delim", &source.delimiter),
+        ("comment", &source.comment),
         ("dateformat", &source.date_format),
         ("timestampformat", &source.timestamp_format),
     ] {
@@ -65,10 +66,11 @@ fn csv_options(source: &DataSource) -> Vec<String> {
     options
 }
 
-/// How many leading lines of a CSV `file` its view does not read.
+/// How many leading lines of a CSV `file` its view does not read, and the
+/// character that begins a comment in it.
 pub(super) fn sniff_sql(source: &DataSource, file: &InputFile) -> String {
     format!(
-        "SELECT SkipRows FROM sniff_csv({},{})",
+        "SELECT SkipRows,Comment FROM sniff_csv({},{})",
         sql_string(&file.uri),
         csv_options(source).join(",")
     )
