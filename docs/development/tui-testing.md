@@ -58,7 +58,7 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/shell/tui/explorer/jq_input.rs`, `jq_view.rs` | Pure jq completion/examples/history state and rendering. Preview effects reuse the parsed response through `Arc<Value>`; `layout::jq_modal_rows` caps choice and preview rows. |
 | `src/shell/tui/explorer/history.rs`, `history_view.rs` | The request history: which parameter values are left out (a secret header or name), the order favorites and sent requests are listed in, the modal's keys and rendering. Pure; `adapters/request_history.rs` reads and appends the file. |
 | `src/shell/tui/explorer/json_tree.rs` | The response as a collapsible tree: rows of the open nodes with their jq paths, bounded by `MAX_TREE_ROWS` and `MAX_CHILDREN`, and the tree's keys. Pure. |
-| `src/shell/tui/explorer/runtime.rs` | The explorer's effects: the description through `spec_loader`, the call through `ApiRuntime::call`, `$EDITOR` (the terminal is suspended and the event reader paused meanwhile), the clipboard, the browser, jq. |
+| `src/shell/tui/explorer/runtime.rs` | The explorer's effects: the description through `spec_loader`, the call through `ApiRuntime::call`, `$EDITOR` (the terminal is suspended and the event reader stopped meanwhile), the clipboard, the browser, jq. |
 | `src/shell/tui/testing.rs` | Test support: render to a buffer, fixtures for every home state, snapshot files, the UI contract check (text and styles). |
 | `src/shell/tui/explorer/testing.rs` | The explorer's fixtures and contract, on the same helpers. |
 | `src/shell/tui/database/update.rs`, `view.rs` | The same for `kurama db <DB>`: the table list with its filter, the columns / preview / SQL / result tabs, the running request, the help / cell / error modals. Pure. |

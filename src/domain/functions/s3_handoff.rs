@@ -114,19 +114,6 @@ mod tests {
         assert!(action.message.contains(&handoff_command(&action)));
     }
 
-    /// `data` follows a bucket into its region only when nothing names one.
-    #[test]
-    fn s3_handoff_names_the_region_data_would_not_read_in() {
-        for (given, source_region, named) in [
-            (true, None, Some("eu-west-1")),
-            (false, Some("us-east-1"), Some("eu-west-1")),
-            (false, Some("eu-west-1"), None),
-            (false, None, None),
-        ] {
-            assert_eq!(region_to_name(given, source_region, "eu-west-1"), named);
-        }
-    }
-
     #[test]
     fn s3_handoff_names_the_profile_when_no_section_signs() {
         let dev = S3Source::Profile("dev".into());
@@ -149,6 +136,21 @@ mod tests {
             handoff_command(&action),
             "kurama data --from s3://lake/r.csv --aws-profile dev --region eu-west-1 --describe"
         );
+    }
+
+    #[test]
+    fn s3_handoff_names_a_region_the_source_does_not_give() {
+        for (given, source_region, expected) in [
+            (true, Some("us-east-1"), Some("us-east-1")),
+            (true, None, Some("us-east-1")),
+            (false, Some("us-east-1"), None),
+            (false, Some("eu-west-1"), Some("us-east-1")),
+            // `data` follows the bucket to its region on its own.
+            (false, None, None),
+        ] {
+            let named = region_to_name(given, source_region, "us-east-1");
+            assert_eq!(named, expected, "{given} {source_region:?}");
+        }
     }
 
     #[test]

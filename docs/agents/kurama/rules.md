@@ -9,8 +9,8 @@
   `{"schema_version": 1, "error": {"code", "category", "exit_code",
   "message", "hint", "retry", "next_actions": [{"message"}]}}`. `category`
   is `tool`, `usage`, `human` or `remote` (exit code 1 to 4); `retry` is
-  `never` or `after_human` (and `read_only_retry` for `db`). Branch on
-  `code` and `retry`, never on the message. With stderr not a terminal
+  `never` or `after_human` (and `read_only_retry` for `db` and `diagnose`).
+  Branch on `code` and `retry`, never on the message. With stderr not a terminal
   those runs print no progress line or log either, so stderr is empty or
   that one document (`api --pages` after its last page: the stop report
   `{"schema_version": 1, "pages": {...}}` instead, told apart by its

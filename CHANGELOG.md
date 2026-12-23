@@ -103,6 +103,14 @@ skips it.
 - A screen is no longer shown half drawn on a terminal with synchronized updates.
 - A screen ended by SIGTERM, SIGINT or SIGHUP leaves the terminal as it found it.
 - A dialog over full-width text keeps its left border.
+- `kurama diagnose` tells a throttled read (`DIAGNOSIS_THROTTLED`), an expired
+  session (`DIAGNOSIS_SESSION_EXPIRED`) and a denied one (`DIAGNOSIS_DENIED`)
+  apart, and a role that gives no session keeps its own code, such as
+  `MFA_TOKEN_UNAVAILABLE` or `STS_ACCESS_DENIED`. All of them were
+  `DIAGNOSIS_FAILED`.
+- A refusal by STS is told by its error code. A denied role or user whose name
+  holds `mfa` and `required` was reported as `STS_MFA_REQUIRED`, and asked for a
+  code that changed nothing.
 - An MFA profile whose long-term access key AWS rejects fails as
   `STS_INVALID_CREDENTIALS`. It was called a rejected MFA code, and waited for
   the next code to try again.

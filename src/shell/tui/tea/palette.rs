@@ -119,7 +119,7 @@ fn exactness(query: &str, verb: &str, subject: &str) -> i64 {
         let verb_first = query.split_once(' ');
         let verb_last = query.rsplit_once(' ').map(|(rest, word)| (word, rest));
         if query == subject {
-            3
+            if verb.is_empty() { 4 } else { 3 }
         } else if is_with_verb(verb_first) {
             if query.starts_with(verb) { 4 } else { 2 }
         } else {
