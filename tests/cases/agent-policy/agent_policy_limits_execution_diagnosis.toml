@@ -84,7 +84,7 @@ api_calls = { count = 2, sigv4 = { service = "states", region = "ap-northeast-1"
 [[expect.runs]]
 run = 6
 error = { code = "DIAGNOSIS_FAILED", exit = 1 }
-hint = "check the role session, states read permissions and execution status in the Step Functions console"
+hint = "check the execution ARN and status in the Step Functions console, and the network"
 stderr_excludes = ["PRIVATE_"]
 sts_actions = ["AssumeRole"]
 api_calls = { count = 1, sigv4 = { service = "states", region = "ap-northeast-1" } }

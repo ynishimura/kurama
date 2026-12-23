@@ -170,7 +170,7 @@ fn an_answer_to_the_provider_is_an_answer() {
                 "ValidationError",
                 "arn:aws:iam::12345:role/mfa-admin is invalid",
             ),
-            "Access denied: AWS SDK error: Failed to get the AWS keys of 'default': ValidationError: arn:aws:iam::12345:role/mfa-admin is invalid",
+            "STS service error: AWS SDK error: Failed to get the AWS keys of 'default': ValidationError: arn:aws:iam::12345:role/mfa-admin is invalid",
         ),
         (
             sts("AccessDenied", "User is not authorized"),

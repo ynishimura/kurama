@@ -830,6 +830,8 @@ cause. Evidence may instead be missing, incomplete, or withheld by the state
 allowlist. The diagnostic reads at most 100 recent events, one page, 1 MiB
 per reply and 30 seconds overall after authorization. It returns no execution
 payload, cause or upstream error text. It does not search Lambda or logs.
+A refused read says what to do next: wait (`DIAGNOSIS_THROTTLED`), run it again
+(`DIAGNOSIS_SESSION_EXPIRED`) or change the role (`DIAGNOSIS_DENIED`).
 
 The pilot accepts unqualified `arn:aws:states` executions with ASCII letters,
 digits, hyphens and underscores in machine and execution names. It follows
@@ -1746,8 +1748,8 @@ After cloning, run `mise trust` and `mise run setup` once to install the
 development tools and Git hooks. Before each push, Lefthook runs
 `cargo xtask branch-check` (`cargo xtask check` on `main`) and
 blocks the push if a check fails. On GitHub, every pull request runs
-formatting, clippy and the unit tests on Ubuntu, and both are required
-before a merge; the full gate runs on manual dispatch, where you choose
+formatting, clippy, the unit tests and the architecture rules on Ubuntu,
+all required before a merge; the full gate runs on manual dispatch, where you choose
 Ubuntu, macOS or both, and optionally coverage. See the
 [setup guide](docs/development/setup.md#local-checks-before-push) for
 details.

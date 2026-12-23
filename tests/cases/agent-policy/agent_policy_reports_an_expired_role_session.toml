@@ -1,0 +1,39 @@
+# AWS no longer accepts the keys of the role: the next run gets new ones.
+id = "agent_policy_reports_an_expired_role_session"
+feature = "agent-policy"
+
+[combination]
+command = "diagnose"
+source = "aws-profile"
+
+[input]
+args = ["diagnose", "arn:aws:states:ap-northeast-1:123456789012:execution:Orders:refused-ExpiredTokenException"]
+then_run = [["diagnose", "arn:aws:states:ap-northeast-1:123456789012:execution:Orders:refused-ExpiredTokenException", "--json"]]
+config = """
+[agent.step_functions]
+uid = {uid}
+profile = "dev"
+role_arn = "arn:aws:iam::123456789012:role/Dev"
+state_machine_arn = "arn:aws:states:ap-northeast-1:123456789012:stateMachine:Orders"
+states = ["Charge"]
+"""
+
+[expect]
+exit_code = 4
+stdout = "empty"
+stderr_excludes = ["PRIVATE_"]
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+
+[[expect.runs]]
+run = 0
+error = { code = "DIAGNOSIS_SESSION_EXPIRED", exit = 4 }
+hint = "run the same command once more, which asks for a new session; when it happens again, check this machine's clock and that the region is enabled for the account"
+sts_actions = ["AssumeRole"]
+api_calls = { count = 1, sigv4 = { service = "states", region = "ap-northeast-1" } }
+
+[[expect.runs]]
+run = 1
+exit_code = 4
+stderr_json = { "/error/code" = "DIAGNOSIS_SESSION_EXPIRED", "/error/category" = "remote", "/error/retry" = "read_only_retry" }
+sts_actions = ["AssumeRole"]
+api_calls = { count = 1, sigv4 = { service = "states", region = "ap-northeast-1" } }
