@@ -1399,10 +1399,11 @@ kurama data ./orders.csv --explore       # one file, starting on its first rows
 
 It works like the database explorer: Enter shows the columns of a source, `p`
 its first rows, and `s` takes one read-only SELECT, which Enter runs. `/` finds
-a column of a result by a part of its name and `n` goes to the next one. `y`
-copies a cell and `Y` a row. `c` copies the `kurama data` command that prints
-what is shown. `Esc` stops a scan. Every request has the limits of the command
-line, and a result they cut says so.
+a column of a result by a part of its name and `n` goes to the next one. `v`
+draws the rows on screen as a chart, then as a summary of each column, without
+reading the source again. `y` copies a cell and `Y` a row. `c` copies the
+`kurama data` command that prints what is shown. `Esc` stops a scan. Every
+request has the limits of the command line, and a result they cut says so.
 
 On the home screen, the Data tab opens the explorer. In the S3 explorer, `d`
 shows the request that opens an object. See
@@ -1482,6 +1483,12 @@ explorer:
 - Results scroll cell by cell. `Enter` shows a whole cell, and `y` / `Y`
   copies a cell or a row. `/` finds a column by a part of its name, and `n`
   goes to the next one.
+- `v` draws the rows on screen as a chart: a number over a date is a line, a
+  number per name is bars, and any other column is counted per value. The
+  selected column decides, and `←→` moves to the next one. A second `v` sums up
+  each column (NULLs, distinct values, minimum, maximum and spread), a third
+  returns to the rows. Nothing is sent, and a chart of a cut result says how
+  many rows it was drawn from.
 - `c` copies the `kurama db` command that prints what is shown.
 
 The secrets, the tunnel and the connection are opened once, before the

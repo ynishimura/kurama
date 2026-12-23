@@ -24,6 +24,10 @@ skips it.
   with the limits of the command line. The home screen's Data tab opens it.
 - The database and data explorers find a column of a result with `/` and `n`, and
   `c` copies the command that prints what is shown.
+- In both explorers `v` draws the fetched rows as a chart (a line over dates,
+  bars per name, or counts per value, chosen from the selected column) and then
+  as a summary of each column. It sends no request, and a result cut by a limit
+  is labelled as partial.
 - The home screen stays live while a role is assumed or a console opens. It shows
   the seconds waited, `Esc` stops the request, closes a 1Password prompt it waits
   for and exports nothing, and the list can be moved, searched and left for
