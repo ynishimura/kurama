@@ -115,10 +115,6 @@ pub struct Profile {
 
     /// A name only `~/.aws/credentials` has
     credentials_only: bool,
-
-    /// The profile its `source_profile` leads to, or it itself, has a source
-    /// of its own
-    signed_by_own_source: bool,
 }
 
 impl Profile {
@@ -222,12 +218,6 @@ impl Profile {
         }
     }
 
-    /// Whether a source only the AWS SDK reaches signs for the profile, and so
-    /// no 1Password item
-    pub fn is_signed_by_own_source(&self) -> bool {
-        self.signed_by_own_source
-    }
-
     /// Whether only the profile's own keys in `~/.aws/credentials` sign for it
     pub fn is_credentials_only(&self) -> bool {
         self.credentials_only
@@ -312,12 +302,6 @@ impl Profile {
     /// Set region (mutable, for config parsing)
     pub fn set_region(&mut self, region: impl Into<String>) {
         self.region = Some(region.into());
-    }
-
-    /// Say that such a source signs for the profile (mutable, for config
-    /// parsing)
-    pub fn set_signed_by_own_source(&mut self) {
-        self.signed_by_own_source = true;
     }
 
     /// Set role session name (mutable, for config parsing)

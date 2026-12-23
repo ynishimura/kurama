@@ -7,8 +7,8 @@ use super::signing_keys::ReadOnce;
 use crate::adapters::auth::OnePasswordCredentialsProvider;
 use crate::adapters::aws::config_builder::AwsConfigBuilder;
 use crate::adapters::aws::sdk_files::read_signing_keys;
+use crate::adapters::config::Config;
 use crate::adapters::config::aws::StsProxy;
-use crate::adapters::config::{Config, Signer};
 use crate::adapters::error::CoreError;
 use crate::adapters::utils::error_chain::causes;
 use crate::domain::functions::error_mapping::{StsErrorKind, classify_sts_error};
@@ -273,7 +273,7 @@ pub struct StsService {
 
 impl StsService {
     /// An STS client that signs for `profile` with the keys
-    /// `OnePasswordConfig::signer` names.
+    /// `read_signing_keys` finds.
     ///
     /// The region is the one kurama read for the selected profile, whichever
     /// profile is the SDK's: the SDK drops a section whose name holds a
@@ -282,9 +282,9 @@ impl StsService {
     pub async fn from_config(kurama_config: &Config, profile: &Profile) -> Self {
         let onepassword = &kurama_config.onepassword;
         let keys = read_signing_keys(onepassword).await(profile);
-        let (signer, item) = match onepassword.signer(profile) {
-            Signer::Item(item) => (profile.name(), Some(item)),
-            Signer::Sdk(handed) => (handed, None),
+        let (signer, item) = match keys {
+            SigningKeys::OnePassword => (profile.name(), onepassword.keys_item(profile)),
+            _ => (onepassword.source_of(profile), None),
         };
         let mut builder = AwsConfigBuilder::new()
             .with_profile(signer)

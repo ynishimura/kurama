@@ -64,7 +64,7 @@ pub mod writer;
 pub use api::{ApiDescription, ApiProfile, ApiToml, SpecSource};
 pub use auth::AuthToml;
 pub use aws::AwsConfig;
-pub use onepassword::{OnePasswordConfig, Signer};
+pub use onepassword::OnePasswordConfig;
 
 use crate::adapters::error::CoreError;
 use crate::adapters::utils::path;
@@ -732,38 +732,6 @@ mod tests {
                 .onepassword;
             assert_eq!(off.keys_item(&Profile::new("ops")), None);
             assert_eq!(off.code_item(alice), None);
-        }
-
-        /// Neither the default item nor the keys of `[default]` sign where the
-        /// AWS files name a token, a container or an instance.
-        #[test]
-        fn a_source_of_its_own_signs_whether_1password_is_on_or_off() {
-            use crate::adapters::profile::parser::parse_aws_profiles;
-            const FILE: &str = "[profile web]\nrole_arn = r\nweb_identity_token_file = /t\n\
-                 [profile box]\nrole_arn = r\ncredential_source = EcsContainer\n\
-                 [profile through]\nrole_arn = r\nsource_profile = far\n\
-                 [profile far]\nrole_arn = r\nsource_profile = box\n\
-                 [profile sso]\nsso_account_id = 1\nsso_role_name = r\n\
-                 [profile sourced]\nrole_arn = r\nsource_profile = round\nsso_account_id = 1\n\
-                 [profile round]\nrole_arn = r\nsource_profile = round\n";
-            let profiles = parse_aws_profiles(FILE, "");
-            for (enabled, round) in [
-                (true, Signer::Item("shared")),
-                (false, Signer::Sdk("round")),
-            ] {
-                let config = Config::parse(&format!(
-                    "[onepassword]\nenabled = {enabled}\nitem_name = \"shared\"\n"
-                ))
-                .unwrap();
-                let signer = |name: &str| config.onepassword.signer(&profiles[name]);
-                assert_eq!(signer("web"), Signer::Sdk("web"));
-                assert_eq!(signer("box"), Signer::Sdk("box"));
-                assert_eq!(signer("through"), Signer::Sdk("far"));
-                assert_eq!(signer("sso"), Signer::Sdk("sso"));
-                // Its `source_profile` comes before its SSO settings.
-                assert_eq!(signer("sourced"), round);
-                assert_eq!(signer("round"), round);
-            }
         }
     }
 

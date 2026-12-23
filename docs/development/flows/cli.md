@@ -9,17 +9,18 @@ CLI flow: `src/shell/cli/args.rs` (clap) -> `parser.rs` (`CliCommand`) ->
 Inherited `AWS_*` credentials are cleared at the SDK boundary, in
 `src/adapters/aws/config_builder.rs`.
 What an AWS profile is comes from `~/.aws/config`; `~/.aws/credentials` adds
-the names only it has, as IAM users with their own keys and region
-(`parse_aws_profiles`).
+the names only it has, as IAM users with their own keys and region, and may name
+the source of a role (`parse_aws_profiles`).
 `load_profiles` in `src/adapters/profile/manager.rs` returns them all, for an
 `aws_profile`; `list_profiles`, for whatever shows profiles or takes a name of
 config.toml too, leaves out what an `[auth.*]` is called.
 How it turns into credentials is its `ProfileAuth`, decided by `read_auth` in
-`src/adapters/profile/parser.rs`. Whose keys sign is `OnePasswordConfig::signer`,
-and whether they can be had is `read_signing_keys` in
-`src/adapters/aws/sdk_files.rs`: a `SigningKeys`, by the rules of the AWS SDK and
-by the login `src/adapters/aws/sso_cache.rs` reads from the file of `aws sso
-login`. `status`, `--ready`, the home screen, `kurama login`, `api --dry-run` and
+`src/adapters/profile/parser.rs`. Whose keys sign, and whether they can be had, is
+`read_signing_keys` in `src/adapters/aws/sdk_files.rs`: a `SigningKeys`. It goes
+through the AWS files by the rules of the AWS SDK, to the login
+`src/adapters/aws/sso_cache.rs` reads from the file of `aws sso login`. The item
+`OnePasswordConfig::keys_item` names signs only where that way ends at no source
+of a profile's own. `status`, `--ready`, the home screen, `kurama login`, `api --dry-run` and
 `StsService` all read that one answer. `SigningKeys::lack` is what a person has to
 do; `StsService` sends nothing for a certain one.
 A profile without `role_arn` (`ProfileAuth::IamUser`) goes through the same

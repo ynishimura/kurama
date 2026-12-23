@@ -3,9 +3,9 @@
 use aws_config::profile::{Profile as SdkProfile, ProfileSet, load};
 
 use super::sso_cache::{LoginName, read_sso_login};
-use crate::adapters::config::{OnePasswordConfig, Signer};
+use crate::adapters::config::OnePasswordConfig;
 use crate::adapters::profile::loader::AwsConfigLoader;
-use crate::adapters::profile::parser::is_sdk_name;
+use crate::adapters::profile::parser::{is_sdk_name, read_auth};
 use crate::adapters::utils::error_chain::causes;
 use crate::domain::Profile;
 use crate::domain::types::SigningKeys;
@@ -33,12 +33,12 @@ pub async fn read_signing_keys(
         .iter()
         .any(|var| std::env::var_os(var).is_some());
     move |profile| {
-        let handed = match onepassword.signer(profile) {
-            Signer::Item(_) => return SigningKeys::OnePassword,
-            Signer::Sdk(handed) => handed,
-        };
+        let first = onepassword.source_of(profile);
+        let has_item = onepassword.keys_item(profile).is_some();
         let keys = match &profiles {
-            Ok(profiles) => find_keys(profiles, handed, in_container),
+            Ok(profiles) => find_keys(profiles, first, has_item, in_container),
+            // One bad line has the SDK refuse the whole file; the item needs none.
+            Err(_) if has_item && !profile.auth().has_own_source() => SigningKeys::OnePassword,
             Err(error) => SigningKeys::Unusable(causes(error).replace("\n ", "")),
         };
         match (keys, &unreadable) {
@@ -51,13 +51,23 @@ pub async fn read_signing_keys(
 /// Where the SDK gets keys from `first` on, by the rules of its profile
 /// provider (`resolve_chain` in `aws-config`): it goes from one
 /// `source_profile` to the next, as far as a profile with an access key or
-/// without a role. A container's role signs where the files leave it open.
-fn find_keys(profiles: &ProfileSet, first: &str, in_container: bool) -> SigningKeys {
+/// without a role. Unless that one has a source of its own, the 1Password item
+/// signs where there is one. A container's role signs where the files leave it
+/// open.
+fn find_keys(
+    profiles: &ProfileSet,
+    first: &str,
+    has_item: bool,
+    in_container: bool,
+) -> SigningKeys {
     let mut last = first;
     let mut followed = vec![];
-    while let Some(profile) = profiles.get_profile(last) {
+    let found = loop {
+        let Some(profile) = profiles.get_profile(last) else {
+            break None;
+        };
         if last != first && has_access_key(profile) {
-            return SigningKeys::Sdk;
+            break Some(SigningKeys::Sdk);
         }
         let has = |key: &str| profile.get(key).is_some();
         if has("role_arn") && !has("web_identity_token_file") {
@@ -74,25 +84,24 @@ fn find_keys(profiles: &ProfileSet, first: &str, in_container: bool) -> SigningK
                     continue;
                 }
                 _ => {
-                    return SigningKeys::Unusable(format!(
+                    break Some(SigningKeys::Unusable(format!(
                         "the role of {last} needs either a source_profile that leads to keys or a credential_source"
-                    ));
+                    )));
                 }
             }
         }
-        match find_own_keys(profiles, profile, in_container) {
-            Some(keys) => return keys,
-            None => break,
-        }
-    }
-    if in_container && (last == first || profiles.get_profile(last).is_none()) {
-        SigningKeys::Sdk
-    } else if is_sdk_name(last) {
-        SigningKeys::Missing(last.to_owned())
-    } else {
-        SigningKeys::Unusable(format!(
+        break find_own_keys(profiles, profile, in_container);
+    };
+    let end = profiles.get_profile(last);
+    let is_own = end.is_some_and(|end| read_auth(|key| end.get(key)).has_own_source());
+    match found {
+        _ if has_item && !is_own => SigningKeys::OnePassword,
+        Some(keys) => keys,
+        None if in_container && (last == first || end.is_none()) => SigningKeys::Sdk,
+        None if is_sdk_name(last) => SigningKeys::Missing(last.to_owned()),
+        None => SigningKeys::Unusable(format!(
             "the AWS SDK drops `{last}` for its name: rename it"
-        ))
+        )),
     }
 }
 
@@ -245,7 +254,10 @@ mod tests {
              [profile env]\nrole_arn = r\ncredential_source = Environment\n\
              [profile to-gone]\nrole_arn = r\nsource_profile = gone\n\
              [profile login]\nlogin_session = l\naws_access_key_id = a\naws_secret_access_key = b\n\
-             [profile to-login]\nrole_arn = r\nsource_profile = login\n";
+             [profile to-login]\nrole_arn = r\nsource_profile = login\n\
+             [profile both]\nrole_arn = r\nsource_profile = user\ncredential_source = Ec2InstanceMetadata\n\
+             [profile sso-role]\nrole_arn = r\nsso_account_id = 1\nsso_role_name = r\n\
+             [profile to-token]\nrole_arn = r\nsource_profile = token\n";
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(&file, CONFIG).unwrap();
         let env = HashMap::from([
@@ -254,7 +266,7 @@ mod tests {
         ]);
         let (fs, files) = Default::default();
         let profiles = load(&fs, &env.into(), &files, None).await.unwrap();
-        let find = |first, in_container| match find_keys(&profiles, first, in_container) {
+        let find = |first, in_container| match find_keys(&profiles, first, false, in_container) {
             SigningKeys::Missing(name) => name,
             SigningKeys::Unusable(why) => why,
             SigningKeys::Sso { profile, .. } => format!("the login of {profile}"),
@@ -296,6 +308,21 @@ mod tests {
         ] {
             assert_eq!(find(first, false), without, "{first}");
             assert_eq!(find(first, true), within, "{first}");
+        }
+
+        // The item signs, but where the AWS files name a source.
+        for (names, by_item) in [
+            (
+                "bare user role chained far itself there alone stray login gone to-gone sso-role",
+                true,
+            ),
+            ("token no-token to-token instance box both env", false),
+            ("sso to-sso sso-gone", false),
+        ] {
+            for first in names.split(' ') {
+                let keys = find_keys(&profiles, first, true, false);
+                assert_eq!(keys == SigningKeys::OnePassword, by_item, "{first}");
+            }
         }
     }
 }

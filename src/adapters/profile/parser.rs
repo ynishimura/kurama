@@ -2,7 +2,7 @@
 
 use crate::domain::Profile;
 use crate::domain::types::{ProfileAuth, SessionDuration, SsoRole};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 // ============================================================================
 // Types
@@ -97,36 +97,37 @@ fn parse_key_value(line: &str) -> Option<(String, String)> {
     })
 }
 
+/// The settings that name what signs for the role of a profile. The AWS tools
+/// find them in `~/.aws/credentials` too, where the keys are.
+const ROLE_SOURCES: [&str; 2] = ["web_identity_token_file", "credential_source"];
+
 /// The profiles of `~/.aws/config`, and one for each name only
-/// `~/.aws/credentials` has. What a profile is comes from the config file
-/// alone, of two sections of one profile from the last, as in the AWS CLI. One
-/// without a region takes that of `default`.
+/// `~/.aws/credentials` has. What a profile is comes from the config file, but
+/// for its `ROLE_SOURCES`; of two sections of one profile from the last, as in
+/// the AWS CLI. One without a region takes that of `default`.
 pub fn parse_aws_profiles(config: &str, credentials: &str) -> HashMap<String, Profile> {
     let mut profiles = HashMap::new();
-    for (section, properties) in parse_ini_content(config) {
+    let credentials: HashMap<_, _> = parse_ini_content(credentials).into_iter().collect();
+    for (section, mut properties) in parse_ini_content(config) {
         if let Some(name) = config_profile_name(&section) {
+            for key in ROLE_SOURCES {
+                if let Some(value) = credentials.get(name).and_then(|own| own.get(key)) {
+                    properties.insert(key.to_owned(), value.clone());
+                }
+            }
             let mut profile = Profile::new(name);
-            profile.set_auth(read_auth(&properties));
+            profile.set_auth(read_auth(|key| properties.get(key).map(String::as_str)));
             for (key, value) in properties {
                 apply_profile_property(&mut profile, &key, &value);
             }
             profiles.insert(name.to_owned(), profile);
         }
     }
-    for (name, mut properties) in parse_ini_content(credentials) {
+    for (name, mut properties) in credentials {
         if is_sdk_name(&name) && !profiles.contains_key(&name) {
             let profile = Profile::of_credentials_file(&name, properties.remove("region"));
             profiles.insert(name, profile);
         }
-    }
-
-    let signed: HashSet<String> = profiles
-        .values()
-        .filter(|profile| leads_to_own_source(&profiles, profile))
-        .map(|profile| profile.name().to_owned())
-        .collect();
-    for profile in profiles.values_mut().filter(|p| signed.contains(p.name())) {
-        profile.set_signed_by_own_source();
     }
 
     let default_region = profiles.get("default").and_then(Profile::region_raw);
@@ -138,30 +139,21 @@ pub fn parse_aws_profiles(config: &str, credentials: &str) -> HashMap<String, Pr
     profiles
 }
 
-/// Whether `first` or the profile its `source_profile` leads to has a source of
-/// its own. Profiles that name each other end the search after one round.
-fn leads_to_own_source(profiles: &HashMap<String, Profile>, first: &Profile) -> bool {
-    std::iter::successors(Some(first), |last| profiles.get(last.source_profile()?))
-        .take(profiles.len())
-        .any(|profile| profile.auth().has_own_source())
-}
-
-/// How a profile with these settings turns into credentials. A source of its
-/// own is that of a role: without one the profile stays an IAM user. SSO
-/// settings beside a role count only where no `source_profile` signs for it.
-fn read_auth(settings: &HashMap<String, String>) -> ProfileAuth {
-    let has = |key: &str| settings.contains_key(key);
-    let is_sso = has("sso_account_id") || has("sso_role_name");
-    let names_source = has("web_identity_token_file") || has("credential_source");
-    match settings.get("role_arn").cloned() {
-        Some(role_arn) if names_source || (is_sso && !has("source_profile")) => {
+/// How a profile with the settings `get` answers for turns into credentials. A
+/// source of its own is that of a role: without one the profile stays an IAM
+/// user. Beside a role, SSO settings count for nothing.
+pub fn read_auth<'a>(get: impl Fn(&str) -> Option<&'a str>) -> ProfileAuth {
+    let own = |key: &str| get(key).map(str::to_owned);
+    let sso = SsoRole {
+        account_id: own("sso_account_id"),
+        role_name: own("sso_role_name"),
+    };
+    match own("role_arn") {
+        Some(role_arn) if ROLE_SOURCES.iter().any(|key| get(key).is_some()) => {
             ProfileAuth::SdkRole(role_arn)
         }
         Some(role_arn) => ProfileAuth::Role(role_arn),
-        None if is_sso => ProfileAuth::Sso(SsoRole {
-            account_id: settings.get("sso_account_id").cloned(),
-            role_name: settings.get("sso_role_name").cloned(),
-        }),
+        None if sso != SsoRole::default() => ProfileAuth::Sso(sso),
         None => ProfileAuth::IamUser,
     }
 }
@@ -227,10 +219,7 @@ mod tests {
     /// device and its 1Password item.
     #[test]
     fn a_source_of_its_own_takes_a_role() {
-        let auth = |keys: &[&str]| {
-            let settings = keys.iter().map(|key| (key.to_string(), "r".to_owned()));
-            read_auth(&settings.collect())
-        };
+        let auth = |keys: &[&str]| read_auth(|key| keys.contains(&key).then_some("r"));
         let role = |role: fn(String) -> ProfileAuth| role("r".into());
         for source in ["credential_source", "web_identity_token_file"] {
             assert_eq!(auth(&[source, "mfa_serial"]), ProfileAuth::IamUser);
@@ -239,10 +228,6 @@ mod tests {
         assert_eq!(auth(&["role_arn"]), role(ProfileAuth::Role));
         assert_eq!(
             auth(&["role_arn", "sso_account_id"]),
-            role(ProfileAuth::SdkRole)
-        );
-        assert_eq!(
-            auth(&["role_arn", "sso_account_id", "source_profile"]),
             role(ProfileAuth::Role)
         );
         assert!(auth(&["sso_role_name"]).sso().is_some());
@@ -422,7 +407,8 @@ sso_start_url = https://example.awsapps.com/start
         fn the_credentials_file_adds_names_keys_and_a_region() {
             let config = "[profile \"dev\"]\nRole_ARN = Dev\n[profile\tops]\n[other]\n";
             let credentials = "[default]\nmfa_serial = Mfa\n[dev]\nrole_arn = Other\n\
-                 region = eu-west-1\n[ops]\n[a b]\n[profile work]\n\
+                 region = eu-west-1\n[ops]\nrole_arn = Other\ncredential_source = Environment\n\
+                 [a b]\n[profile work]\n\
                  [client]\nregion = eu-west-2\nrole_arn = Other\n";
             let profiles = parse_aws_profiles(config, credentials);
             let mut names: Vec<&String> = profiles.keys().collect();
@@ -439,6 +425,17 @@ sso_start_url = https://example.awsapps.com/start
             assert_eq!(profiles["dev"].role_arn_raw(), Some("Dev"));
             assert_eq!(profiles["dev"].region_raw(), None);
             assert!(!profiles["ops"].is_credentials_only());
+            assert_eq!(profiles["ops"].auth(), &ProfileAuth::IamUser);
+        }
+
+        /// Its keys are there, and what the AWS tools get them by may be too.
+        #[test]
+        fn the_credentials_file_may_name_the_source_of_a_role() {
+            let config = "[profile dev]\nrole_arn = Dev\n";
+            for source in ROLE_SOURCES {
+                let profiles = parse_aws_profiles(config, &format!("[dev]\n{source} = s\n"));
+                assert_eq!(profiles["dev"].auth(), &ProfileAuth::SdkRole("Dev".into()));
+            }
         }
 
         /// As the AWS CLI does; in any order of a map it would be now one,

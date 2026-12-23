@@ -1334,7 +1334,10 @@ impl Sandbox {
             let path = home.join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             let content = match std::str::from_utf8(content) {
-                Ok(text) => text.replace("{server}", &server.uri()).into_bytes(),
+                Ok(text) => text
+                    .replace("{server}", &server.uri())
+                    .replace("{home}", home.to_str().unwrap())
+                    .into_bytes(),
                 Err(_) => content.to_vec(),
             };
             std::fs::write(path, content).unwrap();
