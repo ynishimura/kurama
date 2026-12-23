@@ -17,8 +17,11 @@ pub enum TerminalKind {
     WithoutColors,
     /// Answers nothing.
     Silent,
-    /// Light, behind a link slower than kurama waits for.
+    /// Light, behind a link slower than kurama waits for, which cuts the
+    /// answers after every escape character.
     DistantLight,
+    /// Light, behind such a link, with `q` typed before the answers arrive.
+    DistantLightAfterQuit,
     /// Light, with these keys typed right before and right after its answer.
     LightWhileTyping(&'static str, &'static str),
 }
@@ -31,7 +34,10 @@ impl TerminalKind {
                 text: [0xD4; 3],
                 ground: [0x1E; 3],
             },
-            Self::Light | Self::DistantLight | Self::LightWhileTyping(..) => Defaults {
+            Self::Light
+            | Self::DistantLight
+            | Self::DistantLightAfterQuit
+            | Self::LightWhileTyping(..) => Defaults {
                 text: [0x33; 3],
                 ground: [0xFD, 0xF6, 0xE3],
             },
@@ -43,7 +49,11 @@ impl TerminalKind {
             return String::new();
         }
         let [red, green, blue] = self.defaults().ground;
-        format!("\x1b]11;rgb:{red:02x}{red:02x}/{green:02x}{green:02x}/{blue:02x}{blue:02x}\x07")
+        let end = match self {
+            Self::DistantLight => "\x1b\\",
+            _ => "\x07",
+        };
+        format!("\x1b]11;rgb:{red:02x}{red:02x}/{green:02x}{green:02x}/{blue:02x}{blue:02x}{end}")
     }
 }
 
@@ -61,16 +71,23 @@ impl TerminalReplies {
         }
     }
 
-    /// What to write to the program, and how long it travels.
-    pub fn take(&mut self) -> Option<(String, Duration)> {
-        if self.owed.is_empty() {
-            return None;
+    /// What to write to the program, one piece after another, each after a
+    /// wait.
+    pub fn take(&mut self) -> Vec<(Duration, String)> {
+        let owed = std::mem::take(&mut self.owed);
+        let wait = Duration::from_millis;
+        match self.kind {
+            _ if owed.is_empty() => Vec::new(),
+            TerminalKind::DistantLight => std::iter::once(300)
+                .chain(std::iter::repeat(40))
+                .zip(owed.split_inclusive('\x1b'))
+                .map(|(millis, piece)| (wait(millis), piece.to_owned()))
+                .collect(),
+            TerminalKind::DistantLightAfterQuit => {
+                vec![(Duration::ZERO, "q".to_owned()), (wait(200), owed)]
+            }
+            _ => vec![(Duration::ZERO, owed)],
         }
-        let delay = match self.kind {
-            TerminalKind::DistantLight => Duration::from_millis(400),
-            _ => Duration::ZERO,
-        };
-        Some((std::mem::take(&mut self.owed), delay))
     }
 }
 

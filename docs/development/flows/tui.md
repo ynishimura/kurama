@@ -42,10 +42,13 @@ only; keep environment reads out of views.
 `ground_query.rs` learns the ground: once raw mode is on and before the
 event reader starts, `TuiSession::new` asks for the background (OSC 11) with
 a device attributes request (DA1) behind it, which a terminal that ignores
-the first answers at once, and waits 100 ms at most. Keys typed meanwhile
-become the event reader's first events. An answer later than that (a slow
-SSH link) reaches the reader as keys; `AnswerFilter` takes it out of them,
-and the next frame is painted for it.
+the first answers at once. The first frame waits 100 ms for the answer. Until
+the DA1 answer has come, or for two seconds, stdin is read as bytes by
+`PendingAnswer` instead of crossterm: a slow SSH link may cut an answer anywhere,
+and crossterm would make keys of a piece. Keys typed meanwhile become the same
+events, in order, and a late answer is a redraw. Whoever gets the terminal next,
+the shell or `$EDITOR`, would read an answer still on its way as typed text, so
+`EventHandler::pause` waits for it first, up to half a second after the question.
 Each frame is one synchronized update (mode 2026), which a terminal shows
 whole.
 The mouse is captured unless `[tui] mouse = false` (buttons and wheel only,

@@ -150,11 +150,11 @@ impl Terminal {
     /// answer on is painted for, and return what was typed meanwhile.
     pub fn ask_for_ground(&mut self) -> Result<EarlyInput, CoreError> {
         if self.monochrome {
-            return Ok(EarlyInput::none());
+            return Ok(EarlyInput::default());
         }
         execute!(self.terminal.backend_mut(), Print(ground_query::QUESTION))
             .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
-        Ok(ground_query::read_answer(Arc::clone(&self.ground)))
+        Ok(EarlyInput::read(Arc::clone(&self.ground)))
     }
 
     fn palette(&self) -> Palette {

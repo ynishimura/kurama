@@ -331,8 +331,9 @@ fn launch_program(
                         raw_output.lock().unwrap().extend_from_slice(&buffer[..n]);
                         let mut parser = parser.lock().unwrap();
                         parser.process(&buffer[..n]);
-                        if let Some((reply, delay)) = parser.callbacks_mut().take() {
-                            send_later(&writer, reply, delay);
+                        let replies = parser.callbacks_mut().take();
+                        if !replies.is_empty() {
+                            send_later(&writer, replies);
                         }
                     }
                 }
@@ -367,13 +368,15 @@ fn write_to(writer: &Mutex<Box<dyn Write + Send>>, bytes: &[u8]) -> std::io::Res
     writer.flush()
 }
 
-/// Answer the program after `delay`, while its output is still read. It may
-/// have ended meanwhile, and then nobody waits for the answer.
-fn send_later(writer: &Arc<Mutex<Box<dyn Write + Send>>>, reply: String, delay: Duration) {
+/// Answer the program, each piece after its wait, while its output is still
+/// read. It may have ended meanwhile, and then nobody waits for the answer.
+fn send_later(writer: &Arc<Mutex<Box<dyn Write + Send>>>, replies: Vec<(Duration, String)>) {
     let writer = Arc::clone(writer);
     std::thread::spawn(move || {
-        std::thread::sleep(delay);
-        let _ = write_to(&writer, reply.as_bytes());
+        for (wait, piece) in replies {
+            std::thread::sleep(wait);
+            let _ = write_to(&writer, piece.as_bytes());
+        }
     });
 }
 

@@ -8,6 +8,7 @@ use crossterm::event::{
     MouseEventKind,
 };
 use ratatui::layout::Position;
+use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread;
@@ -58,11 +59,14 @@ impl Drop for EventHandler {
 
 impl EventHandler {
     /// Create a new event handler, which starts with what was typed before
-    /// it could read.
+    /// it could read, and reads what the terminal still owes first.
     pub fn new(early: EarlyInput) -> Self {
         let tick_rate = Duration::from_millis(constants::tui::TICK_RATE_MS);
         let (tx, rx) = mpsc::channel();
-        let EarlyInput { events, mut filter } = early;
+        let EarlyInput {
+            events,
+            mut pending,
+        } = early;
         for event in events {
             // The receiver is right here.
             let _ = tx.send(event);
@@ -80,6 +84,9 @@ impl EventHandler {
 
             loop {
                 if pause_flag.load(Ordering::SeqCst) {
+                    if let Some(pending) = pending.take() {
+                        pending.finish();
+                    }
                     if closed_flag.load(Ordering::SeqCst) {
                         break;
                     }
@@ -93,21 +100,17 @@ impl EventHandler {
                     .unwrap_or_else(|| Duration::from_secs(0));
 
                 // In short waits: `pause` waits for the current one to end.
-                if event::poll(timeout.min(LONGEST_POLL)).unwrap_or(false)
-                    && let Ok(event) = event::read()
+                let limit = timeout.min(LONGEST_POLL);
+                let events = match &mut pending {
+                    Some(answer) => answer.read(io::stdin(), limit),
+                    None => read_event(limit).into_iter().collect(),
+                };
+                pending.take_if(|answer| answer.is_over());
+                if events
+                    .into_iter()
+                    .any(|event| event_tx.send(event).is_err())
                 {
-                    let events = match event {
-                        CrosstermEvent::Key(key) => filter.pass(key),
-                        CrosstermEvent::Mouse(mouse) => mouse_event(mouse).into_iter().collect(),
-                        CrosstermEvent::Resize(_, _) => vec![Event::Resize],
-                        _ => continue,
-                    };
-                    if events
-                        .into_iter()
-                        .any(|event| event_tx.send(event).is_err())
-                    {
-                        break;
-                    }
+                    break;
                 }
 
                 if last_tick.elapsed() >= tick_rate {
@@ -131,7 +134,8 @@ impl EventHandler {
 
     /// Stop reading stdin until `resume`. Returns once the reader thread is
     /// out of `poll`, which reads and queues a key on its own: a key typed
-    /// afterwards belongs to the other program.
+    /// afterwards belongs to the other program. What the terminal owes does
+    /// not: it is waited for, within a bound.
     pub fn pause(&self) {
         self.paused.store(true, Ordering::SeqCst);
         while !self.idle.load(Ordering::SeqCst) && !self.handler.is_finished() {
@@ -170,6 +174,19 @@ impl EventHandler {
     }
 }
 
+/// What arrives within `limit`, of what the screens act on.
+fn read_event(limit: Duration) -> Option<Event> {
+    if !event::poll(limit).unwrap_or(false) {
+        return None;
+    }
+    match event::read().ok()? {
+        CrosstermEvent::Key(key) => Some(Event::Key(key)),
+        CrosstermEvent::Mouse(mouse) => mouse_event(mouse),
+        CrosstermEvent::Resize(_, _) => Some(Event::Resize),
+        _ => None,
+    }
+}
+
 fn mouse_event(mouse: MouseEvent) -> Option<Event> {
     let arrow = |code| Some(Event::Key(KeyEvent::new(code, KeyModifiers::NONE)));
     match mouse.kind {
@@ -189,7 +206,7 @@ mod tests {
     /// A thread still in `poll` would take the first key of the next screen.
     #[test]
     fn nothing_reads_the_keyboard_once_the_handler_is_dropped() {
-        let events = EventHandler::new(EarlyInput::none());
+        let events = EventHandler::new(EarlyInput::default());
         let idle = Arc::clone(&events.idle);
         assert!(!idle.load(Ordering::SeqCst));
         drop(events);

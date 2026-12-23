@@ -1,13 +1,12 @@
-//! Asks the terminal for its background color, and takes the answer out of
-//! the keys it arrives among.
+//! Asks the terminal for its background color, and reads the answer, which
+//! comes through stdin, where the keys do.
 //!
 //! The question is OSC 11, followed by a primary device attributes request
 //! (DA1): a terminal that does not know the first answers the second at
-//! once, so only one that answers neither is waited for in full. The answer
-//! comes through stdin, where the keys do. Keys typed meanwhile are kept
-//! for the event reader; an answer later than the wait (a slow SSH link)
-//! reaches that reader as the keys crossterm reads into it, and
-//! [`AnswerFilter`] takes it from there.
+//! once, and its answer says that nothing more is to come. Until then stdin
+//! is read here, as bytes: they may be cut anywhere, and the event reader
+//! would take a piece of an answer for keys. What was typed meanwhile
+//! becomes the same events.
 
 use std::io;
 use std::os::fd::AsFd;
@@ -23,210 +22,217 @@ use super::theme::Rgb;
 /// The question and its fence, for the caller to write to the terminal.
 pub const QUESTION: &str = "\x1b]11;?\x07\x1b[c";
 
-const LONGEST_WAIT: Duration = Duration::from_millis(100);
+/// The first frame waits this long after the question for its answer.
+const FIRST_FRAME_WAIT: Duration = Duration::from_millis(100);
+/// Leaving the terminal to another program waits this long after it.
+const LEAVE_WAIT: Duration = Duration::from_millis(500);
+/// A terminal that has not answered by then will not. Only one that does not
+/// know DA1 comes to it; the mouse and a lone Esc wait for that.
+const LONGEST_DEBT: Duration = Duration::from_secs(2);
 
 /// The background the terminal reported, once it has.
 pub type Ground = Arc<OnceLock<Rgb>>;
 
-/// What was typed while the terminal was asked, and what takes the answer
-/// out of the keys still to come.
+/// What was typed while the first frame waited, and what is still to come.
+#[derive(Default)]
 pub struct EarlyInput {
     pub events: Vec<Event>,
-    pub filter: AnswerFilter,
+    /// Reads stdin in place of the event reader until it is over.
+    pub pending: Option<PendingAnswer>,
 }
 
 impl EarlyInput {
-    /// For a terminal that is not asked.
-    pub fn none() -> Self {
+    /// Read the answer to `QUESTION` into `ground`.
+    pub fn read(ground: Ground) -> Self {
+        let mut pending = PendingAnswer::new(ground);
+        let events = pending.read_until_over(io::stdin(), FIRST_FRAME_WAIT);
         Self {
-            events: Vec::new(),
-            filter: AnswerFilter::new(Ground::default()),
+            events,
+            pending: Some(pending),
         }
     }
 }
 
-/// Read the answer to `QUESTION` into `ground`.
-pub fn read_answer(ground: Ground) -> EarlyInput {
-    let mut filter = AnswerFilter::new(ground);
-    let events = decode_keys(&read_up_to_the_fence(io::stdin(), LONGEST_WAIT))
-        .into_iter()
-        .flat_map(|key| filter.pass(key))
-        .collect();
-    EarlyInput { events, filter }
-}
-
-/// What `input` holds up to the answer to the DA1 request, or everything
-/// that arrives in `limit`. Stdin is read below `std::io::Stdin`, whose
-/// buffer would keep bytes from crossterm.
-fn read_up_to_the_fence(input: impl AsFd, limit: Duration) -> Vec<u8> {
-    let deadline = Instant::now() + limit;
-    let mut bytes = Vec::new();
-    let mut chunk = [0; 256];
-    while !holds_the_fence(&bytes) {
-        let left = deadline.saturating_duration_since(Instant::now());
-        let timeout = Timespec::try_from(left).expect("the limit is short");
-        let mut streams = [PollFd::new(&input, PollFlags::IN)];
-        match poll(&mut streams, Some(&timeout)) {
-            Ok(1) if streams[0].revents().contains(PollFlags::IN) => {}
-            _ => break,
-        }
-        match rustix::io::read(&input, &mut chunk) {
-            Ok(length) if length > 0 => bytes.extend_from_slice(&chunk[..length]),
-            _ => break,
-        }
-    }
-    bytes
-}
-
-/// Whether `bytes` holds a DA1 answer: `ESC [ ? 62 ; 22 c`.
-fn holds_the_fence(bytes: &[u8]) -> bool {
-    bytes
-        .windows(3)
-        .enumerate()
-        .filter(|(_, start)| *start == b"\x1b[?")
-        .any(|(at, _)| {
-            bytes[at + 3..]
-                .iter()
-                .find(|byte| !matches!(byte, b'0'..=b'9' | b';'))
-                == Some(&b'c')
-        })
-}
-
-/// The keys `bytes` stand for, read as crossterm reads them, so that the
-/// filter sees one form of an answer. A sequence that is no key, such as
-/// the DA1 answer, stands for none.
-fn decode_keys(mut bytes: &[u8]) -> Vec<KeyEvent> {
-    let mut keys = Vec::new();
-    while !bytes.is_empty() {
-        let (key, length) = first_key(bytes);
-        keys.extend(key);
-        bytes = &bytes[length..];
-    }
-    keys
-}
-
-/// The first key of `bytes`, which are not empty, and how many bytes it is.
-fn first_key(bytes: &[u8]) -> (Option<KeyEvent>, usize) {
-    let plain = |code| Some(KeyEvent::new(code, KeyModifiers::NONE));
-    match bytes {
-        [0x1B] | [0x1B, 0x1B, ..] => (plain(KeyCode::Esc), 1),
-        [0x1B, b'[' | b'O', rest @ ..] => {
-            let end = rest.iter().position(|byte| matches!(byte, 0x40..=0x7E));
-            let length = end.map_or(rest.len(), |end| end + 1);
-            let code = match &rest[..length] {
-                b"A" => Some(KeyCode::Up),
-                b"B" => Some(KeyCode::Down),
-                b"C" => Some(KeyCode::Right),
-                b"D" => Some(KeyCode::Left),
-                b"H" => Some(KeyCode::Home),
-                b"F" => Some(KeyCode::End),
-                b"3~" => Some(KeyCode::Delete),
-                b"5~" => Some(KeyCode::PageUp),
-                b"6~" => Some(KeyCode::PageDown),
-                b"Z" => Some(KeyCode::BackTab),
-                b"P" => Some(KeyCode::F(1)),
-                _ => None,
-            };
-            (code.and_then(plain), length + 2)
-        }
-        [0x1B, rest @ ..] => {
-            let (key, length) = first_key(rest);
-            let key = key.map(|key| KeyEvent {
-                modifiers: key.modifiers | KeyModifiers::ALT,
-                ..key
-            });
-            (key, length + 1)
-        }
-        [b'\r', ..] => (plain(KeyCode::Enter), 1),
-        [b'\t', ..] => (plain(KeyCode::Tab), 1),
-        [0x7F, ..] => (plain(KeyCode::Backspace), 1),
-        [control @ 0x01..=0x1A, ..] => (
-            Some(KeyEvent::new(
-                KeyCode::Char(char::from(control - 1 + b'a')),
-                KeyModifiers::CONTROL,
-            )),
-            1,
-        ),
-        _ => match bytes.utf8_chunks().next().map(|chunk| chunk.valid()) {
-            Some(text) if !text.is_empty() => {
-                let typed = text.chars().next().expect("the text is not empty");
-                let modifiers = if typed.is_uppercase() {
-                    KeyModifiers::SHIFT
-                } else {
-                    KeyModifiers::NONE
-                };
-                (
-                    Some(KeyEvent::new(KeyCode::Char(typed), modifiers)),
-                    typed.len_utf8(),
-                )
-            }
-            _ => (None, 1),
-        },
-    }
-}
-
-/// Takes an answer to `QUESTION` out of the keys: crossterm reads
-/// `ESC ] 11;rgb:1c1c/1c1c/1c1c BEL` as Alt+`]`, the characters one by one,
-/// and Ctrl+`g`.
-pub struct AnswerFilter {
+/// The answers the terminal owes since `QUESTION`.
+pub struct PendingAnswer {
     ground: Ground,
-    /// The keys of what may be an answer, from its Alt+`]` on.
-    held: Vec<KeyEvent>,
+    asked: Instant,
+    /// Bytes that are the start of an answer or of a key.
+    held: Vec<u8>,
+    over: bool,
 }
+
+impl PendingAnswer {
+    fn new(ground: Ground) -> Self {
+        Self {
+            ground,
+            asked: Instant::now(),
+            held: Vec::new(),
+            over: false,
+        }
+    }
+
+    /// Whether the terminal owes nothing more.
+    pub fn is_over(&self) -> bool {
+        self.over
+    }
+
+    /// The events of what arrives next, within `limit`. An answer is a
+    /// redraw, on the ground it reported. Stdin is read below
+    /// `std::io::Stdin`, whose buffer would keep bytes from the event reader.
+    pub fn read(&mut self, input: impl AsFd, limit: Duration) -> Vec<Event> {
+        let timeout = Timespec::try_from(limit).expect("the limit is short");
+        let mut streams = [PollFd::new(&input, PollFlags::IN)];
+        if poll(&mut streams, Some(&timeout)) == Ok(1) {
+            let mut chunk = [0; 256];
+            match rustix::io::read(&input, &mut chunk) {
+                Ok(length) if length > 0 => self.held.extend_from_slice(&chunk[..length]),
+                // The terminal is gone.
+                _ => self.over = true,
+            }
+        }
+        let mut events = Vec::new();
+        while let Some((read, length)) = first_input(&self.held) {
+            self.held.drain(..length);
+            match read {
+                Input::Key(key) => events.push(Event::Key(key)),
+                Input::Ground(ground) => {
+                    // A second answer, to the question of a screen left
+                    // meanwhile, says the same.
+                    let _ = self.ground.set(ground);
+                    events.push(Event::Resize);
+                }
+                Input::Fence => self.over = true,
+                Input::Nothing => {}
+            }
+        }
+        self.over |= self.asked.elapsed() >= LONGEST_DEBT;
+        if self.over && self.held == [ESC] {
+            events.push(Event::Key(KeyCode::Esc.into()));
+        }
+        events
+    }
+
+    /// The events of what arrives until the last answer, or until `limit`
+    /// after the question.
+    fn read_until_over(&mut self, input: impl AsFd, limit: Duration) -> Vec<Event> {
+        let mut events = Vec::new();
+        while !self.over
+            && let Some(left) = limit.checked_sub(self.asked.elapsed())
+        {
+            events.extend(self.read(&input, left));
+        }
+        events
+    }
+
+    /// Before another program reads stdin: an answer that is on its way
+    /// would be typed into it.
+    pub fn finish(mut self) {
+        self.read_until_over(io::stdin(), LEAVE_WAIT);
+    }
+}
+
+const ESC: u8 = 0x1B;
+const BEL: u8 = 0x07;
 
 /// What an answer starts with after its `ESC ]`; a terminal with a
 /// translucent background may say `rgba`.
-const ANSWER_START: &str = "11;rgb";
+const COLOR_START: &[u8] = b"11;rgb";
 
-impl AnswerFilter {
-    pub fn new(ground: Ground) -> Self {
-        Self {
-            ground,
-            held: Vec::new(),
-        }
-    }
+enum Input {
+    Key(KeyEvent),
+    Ground(Rgb),
+    /// The answer to the DA1 request: `ESC [ ? 62 ; 22 c`.
+    Fence,
+    /// A sequence that is neither a key nor an answer.
+    Nothing,
+}
 
-    /// The keys that are the person's: `key`, unless it belongs to an
-    /// answer, after the held ones when it shows that they did not. The end
-    /// of an answer is a redraw, on the ground it reported.
-    pub fn pass(&mut self, key: KeyEvent) -> Vec<Event> {
-        let alt = |c| KeyEvent::new(KeyCode::Char(c), KeyModifiers::ALT);
-        let ctrl_g = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
-        if self.held.is_empty() && key != alt(']') {
-            return vec![Event::Key(key)];
+/// What `bytes` begin with, read as the event reader reads it, and how many
+/// bytes that is; `None` while the rest of it may be on its way.
+fn first_input(bytes: &[u8]) -> Option<(Input, usize)> {
+    let plain = |code: KeyCode| Input::Key(code.into());
+    match bytes {
+        [] | [ESC] => None,
+        [ESC, ESC, ..] => Some((plain(KeyCode::Esc), 1)),
+        [ESC, b']', rest @ ..] => {
+            let length = rest.iter().position(u8::is_ascii_control);
+            let (text, end) = rest.split_at(length.unwrap_or(rest.len()));
+            let is_color = COLOR_START.starts_with(text)
+                || text.strip_prefix(COLOR_START).is_some_and(|color| {
+                    let mut color = color.iter();
+                    color.all(|byte| byte.is_ascii_hexdigit() || b":/".contains(byte))
+                });
+            let color = || parse_color(text).map_or(Input::Nothing, Input::Ground);
+            match end {
+                [] | [ESC] if is_color => None,
+                // An answer ends as the question did, or in `ESC \`.
+                [BEL, ..] if is_color => Some((color(), text.len() + 3)),
+                [ESC, b'\\', ..] if is_color => Some((color(), text.len() + 4)),
+                _ => {
+                    let key = KeyEvent::new(KeyCode::Char(']'), KeyModifiers::ALT);
+                    Some((Input::Key(key), 2))
+                }
+            }
         }
-        self.held.push(key);
-        let text: String = self.held[1..]
-            .iter()
-            .filter_map(|key| key.code.as_char())
-            .collect();
-        // An answer ends as the question did, or in the other terminator.
-        if (key == ctrl_g || key == alt('\\'))
-            && let Some(ground) = parse_color(&text[..text.len() - 1])
-        {
-            self.held.clear();
-            // A second answer, to the question of a screen left meanwhile,
-            // says the same.
-            let _ = self.ground.set(ground);
-            return vec![Event::Resize];
+        [ESC, b'[' | b'O', rest @ ..] => {
+            // It ends in its first byte that is no parameter, or where
+            // another begins.
+            let end = rest.iter().position(|byte| !matches!(byte, b' '..=b'?'))?;
+            let length = if rest[end] == ESC { end } else { end + 1 };
+            let read = match &rest[..length] {
+                b"A" => plain(KeyCode::Up),
+                b"B" => plain(KeyCode::Down),
+                b"C" => plain(KeyCode::Right),
+                b"D" => plain(KeyCode::Left),
+                b"H" => plain(KeyCode::Home),
+                b"F" => plain(KeyCode::End),
+                b"3~" => plain(KeyCode::Delete),
+                b"5~" => plain(KeyCode::PageUp),
+                b"6~" => plain(KeyCode::PageDown),
+                b"Z" => plain(KeyCode::BackTab),
+                b"P" => plain(KeyCode::F(1)),
+                [b'?', .., b'c'] => Input::Fence,
+                _ => Input::Nothing,
+            };
+            Some((read, length + 2))
         }
-        let may_become_one = ANSWER_START.starts_with(&text)
-            || text.strip_prefix(ANSWER_START).is_some_and(|color| {
-                color
-                    .chars()
-                    .all(|c| c.is_ascii_hexdigit() || matches!(c, ':' | '/'))
-            });
-        if may_become_one {
-            return Vec::new();
+        [ESC, rest @ ..] => {
+            let (mut read, length) = first_input(rest)?;
+            if let Input::Key(key) = &mut read {
+                key.modifiers |= KeyModifiers::ALT;
+            }
+            Some((read, length + 1))
         }
-        self.held.drain(..).map(Event::Key).collect()
+        [b'\r', ..] => Some((plain(KeyCode::Enter), 1)),
+        [b'\t', ..] => Some((plain(KeyCode::Tab), 1)),
+        [0x7F, ..] => Some((plain(KeyCode::Backspace), 1)),
+        [control @ 0x01..=0x1A, ..] => {
+            let letter = KeyCode::Char(char::from(control - 1 + b'a'));
+            let key = KeyEvent::new(letter, KeyModifiers::CONTROL);
+            Some((Input::Key(key), 1))
+        }
+        _ => {
+            let text = bytes.utf8_chunks().next()?.valid();
+            let Some(typed) = text.chars().next() else {
+                // No character is longer than four bytes.
+                return (bytes.len() >= 4).then_some((Input::Nothing, 1));
+            };
+            let modifiers = if typed.is_uppercase() {
+                KeyModifiers::SHIFT
+            } else {
+                KeyModifiers::NONE
+            };
+            let key = KeyEvent::new(KeyCode::Char(typed), modifiers);
+            Some((Input::Key(key), typed.len_utf8()))
+        }
     }
 }
 
 /// The color in `11;rgb:RRRR/GGGG/BBBB`, from the first two of the hex
 /// digits of each channel.
-fn parse_color(answer: &str) -> Option<Rgb> {
-    let (_, channels) = answer.strip_prefix(ANSWER_START)?.split_once(':')?;
+fn parse_color(answer: &[u8]) -> Option<Rgb> {
+    let (_, channels) = std::str::from_utf8(answer).ok()?.split_once(':')?;
     let mut channels = channels
         .split('/')
         .map(|digits| u8::from_str_radix(digits.get(..2)?, 16).ok());
@@ -236,55 +242,77 @@ fn parse_color(answer: &str) -> Option<Rgb> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
 
-    /// The keys `bytes` leave for the person, and the ground they report,
-    /// which is there exactly when a redraw was asked for.
-    fn read(bytes: &[u8]) -> (Vec<KeyEvent>, Option<Rgb>) {
+    /// What `pieces`, arriving one after another, leave for the person, the
+    /// ground they report, and whether they end what the terminal owes.
+    fn read(pieces: &[&[u8]]) -> (Vec<KeyEvent>, Option<Rgb>, bool) {
+        let (input, mut terminal) = io::pipe().unwrap();
         let ground = Ground::default();
-        let mut filter = AnswerFilter::new(Arc::clone(&ground));
+        let mut pending = PendingAnswer::new(Arc::clone(&ground));
         let mut keys = Vec::new();
         let mut redraws = 0;
-        for event in decode_keys(bytes)
-            .into_iter()
-            .flat_map(|key| filter.pass(key))
-        {
-            match event {
-                Event::Key(key) => keys.push(key),
-                _ => redraws += 1,
+        for piece in pieces {
+            terminal.write_all(piece).unwrap();
+            for event in pending.read(&input, Duration::from_secs(20)) {
+                match event {
+                    Event::Key(key) => keys.push(key),
+                    _ => redraws += 1,
+                }
             }
         }
         let ground = ground.get().copied();
         assert_eq!(redraws, usize::from(ground.is_some()));
-        (keys, ground)
+        (keys, ground, pending.is_over())
     }
 
     fn typed(code: KeyCode) -> KeyEvent {
         KeyEvent::new(code, KeyModifiers::NONE)
     }
 
+    fn alt(c: char) -> KeyEvent {
+        KeyEvent::new(KeyCode::Char(c), KeyModifiers::ALT)
+    }
+
+    const LIGHT: Rgb = [0xFD, 0xF6, 0xE3];
+
     #[test]
-    fn an_answer_is_read_in_both_terminators_and_leaves_no_key() {
+    fn an_answer_is_read_in_every_form_and_leaves_no_key() {
         for answer in [
             "\x1b]11;rgb:fdfd/f6f6/e3e3\x07",
             "\x1b]11;rgb:fdfd/f6f6/e3e3\x1b\\",
             "\x1b]11;rgb:fd/f6/e3\x07",
             "\x1b]11;rgba:fdfd/f6f6/e3e3/8080\x07",
         ] {
+            let read = read(&[answer.as_bytes(), b"\x1b[?62;22c"]);
+            assert_eq!(read, (vec![], Some(LIGHT), true), "{answer:?}");
+        }
+        // A terminal that knows no color question.
+        assert_eq!(read(&[b"\x1b[?62;22c"]), (vec![], None, true));
+    }
+
+    /// A slow link may cut the answers anywhere, and the keys around them.
+    #[test]
+    fn an_answer_in_two_pieces_is_read_wherever_it_is_cut() {
+        let bytes = "j\x1b\x1b]11;rgb:fdfd/f6f6/e3e3\x1b\\\x1b[B\x1b[?62;22c".as_bytes();
+        let keys = [KeyCode::Char('j'), KeyCode::Esc, KeyCode::Down].map(typed);
+        for cut in 1..bytes.len() {
+            let (first, second) = bytes.split_at(cut);
             assert_eq!(
-                read(answer.as_bytes()),
-                (vec![], Some([0xFD, 0xF6, 0xE3])),
-                "{answer:?}"
+                read(&[first, second]),
+                (keys.to_vec(), Some(LIGHT), true),
+                "cut at {cut}"
             );
         }
     }
 
     #[test]
     fn keys_typed_around_an_answer_stay_in_order() {
-        let (keys, ground) = read(
+        let (keys, ground, over) = read(&[
             "j\x1b[B\x1bOA\x1b\x1b]11;rgb:1e1e/1e1e/1e1e\x07\x1b[?62;22c/Dé本\t\r\x7f\x03\x1b[Z\x1b[3~\x1bb"
                 .as_bytes(),
-        );
-        assert_eq!(ground, Some([0x1E; 3]));
+        ]);
+        assert_eq!((ground, over), (Some([0x1E; 3]), true));
         assert_eq!(
             keys,
             [
@@ -302,56 +330,68 @@ mod tests {
                 KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
                 typed(KeyCode::BackTab),
                 typed(KeyCode::Delete),
-                KeyEvent::new(KeyCode::Char('b'), KeyModifiers::ALT),
+                alt('b'),
             ]
         );
     }
 
+    /// Alt+`]` starts like an answer; what cannot go on like one shows that
+    /// it is a key, whatever that is.
     #[test]
-    fn keys_that_only_begin_like_an_answer_are_given_back() {
-        let (keys, ground) = read(b"\x1b]11x");
-        assert_eq!(ground, None);
-        assert_eq!(
-            keys,
-            [
-                KeyEvent::new(KeyCode::Char(']'), KeyModifiers::ALT),
-                typed(KeyCode::Char('1')),
-                typed(KeyCode::Char('1')),
-                typed(KeyCode::Char('x')),
-            ]
+    fn a_key_that_only_begins_like_an_answer_waits_for_no_letter() {
+        for (bytes, next) in [
+            (b"\x1b]\r".as_slice(), vec![KeyCode::Enter]),
+            (b"\x1b]\t", vec![KeyCode::Tab]),
+            (b"\x1b]\x1b[A", vec![KeyCode::Up]),
+            (b"\x1b]\x1b\x1b[A", vec![KeyCode::Esc, KeyCode::Up]),
+            (b"\x1b]1\r", vec![KeyCode::Char('1'), KeyCode::Enter]),
+            (b"\x1b]x", vec![KeyCode::Char('x')]),
+        ] {
+            let mut keys = vec![alt(']')];
+            keys.extend(next.into_iter().map(typed));
+            assert_eq!(read(&[bytes]), (keys, None, false), "{bytes:?}");
+        }
+    }
+
+    /// Esc may be the start of an answer until none is to come.
+    #[test]
+    fn a_held_esc_is_a_key_once_nothing_is_owed() {
+        let esc = vec![typed(KeyCode::Esc)];
+        assert_eq!(read(&[b"\x1b"]), (vec![], None, false));
+        assert_eq!(read(&[b"\x1b[?62;22c\x1b"]), (esc.clone(), None, true));
+
+        let (input, mut terminal) = io::pipe().unwrap();
+        terminal.write_all(b"\x1b").unwrap();
+        let mut pending = PendingAnswer::new(Ground::default());
+        pending.asked = Instant::now().checked_sub(LONGEST_DEBT).unwrap();
+        let events = pending.read(&input, Duration::from_secs(20));
+        assert!(pending.is_over());
+        assert!(
+            matches!(events[..], [Event::Key(key)] if [key] == esc[..]),
+            "{events:?}"
         );
-        // No color in it.
-        assert_eq!(read(b"\x1b]11;rgb:zz/zz/zz\x07").1, None);
-        assert_eq!(read(b"\x1b]11;rgb:\x07").1, None);
     }
 
     /// A terminal that knows no color question answers the fence, and nobody
     /// waits for more; one that answers neither is waited for no longer than
     /// the limit, with the keys typed meanwhile kept.
     #[test]
-    fn reading_ends_at_the_fence_or_at_the_limit() {
-        use std::io::Write;
-
+    fn reading_ends_at_the_last_answer_or_at_the_limit() {
         let started = Instant::now();
         let (input, mut terminal) = io::pipe().unwrap();
         terminal.write_all(b"j\x1b[?62;22c").unwrap();
-        let read = read_up_to_the_fence(&input, Duration::from_secs(20));
-        assert_eq!(read, b"j\x1b[?62;22c");
+        let mut pending = PendingAnswer::new(Ground::default());
+        let events = pending.read_until_over(&input, Duration::from_secs(20));
+        assert_eq!(events.len(), 1);
+        assert!(started.elapsed() < Duration::from_secs(20));
 
         let limit = Duration::from_millis(30);
-        let asked = Instant::now();
         terminal.write_all(b"j").unwrap();
-        assert_eq!(read_up_to_the_fence(&input, limit), b"j");
-        assert!(asked.elapsed() >= limit);
+        let mut pending = PendingAnswer::new(Ground::default());
+        let asked = pending.asked;
+        assert_eq!(pending.read_until_over(&input, limit).len(), 1);
+        assert!(asked.elapsed() >= limit && !pending.is_over());
+        assert!(pending.read_until_over(&input, limit).is_empty());
         assert!(started.elapsed() < Duration::from_secs(20));
-    }
-
-    #[test]
-    fn the_fence_is_the_device_attributes_answer_and_nothing_shorter() {
-        assert!(holds_the_fence(b"\x1b]11;rgb:1/2/3\x07\x1b[?62;22c"));
-        assert!(holds_the_fence(b"j\x1b[?1;2cj"));
-        assert!(!holds_the_fence(b"\x1b[?62;2"));
-        assert!(!holds_the_fence(b"\x1b[?2026;2$y"));
-        assert!(!holds_the_fence(b"\x1b[Ac"));
     }
 }
