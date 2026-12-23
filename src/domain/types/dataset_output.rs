@@ -131,6 +131,17 @@ pub struct DataMeta {
 }
 
 impl DataMeta {
+    /// How many leading lines of which source are missing from the result.
+    pub fn lines_not_read(&self) -> Option<String> {
+        let of_source = |source: &DataSource| {
+            let count = source.skipped_lines?;
+            let lines = if count == 1 { "line" } else { "lines" };
+            Some(format!("{count} leading {lines} of {}", source.name))
+        };
+        let missing: Vec<_> = self.sources.iter().filter_map(of_source).collect();
+        (!missing.is_empty()).then(|| format!("{} not read", missing.join(", ")))
+    }
+
     pub fn planned(
         sources: Vec<DataSource>,
         limits: DataLimits,

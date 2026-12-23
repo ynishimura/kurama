@@ -112,7 +112,11 @@ const QUERY: Permitted = Fields(&[
             ("inputs_omitted", Whole),
             (
                 "sources",
-                Each(&Fields(&[("name", Whole), ("format", Whole)])),
+                Each(&Fields(&[
+                    ("name", Whole),
+                    ("format", Whole),
+                    ("skipped_lines", Whole),
+                ])),
             ),
             (
                 "inputs",

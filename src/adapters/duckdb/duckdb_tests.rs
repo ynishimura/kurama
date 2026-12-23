@@ -38,6 +38,7 @@ fn local(sql: &str) -> Analysis {
         timestamp_format: None,
         union_by_name: false,
         hive_partitioning: false,
+        skipped_lines: None,
     };
     Analysis {
         files: vec![
@@ -556,6 +557,7 @@ fn parquet_analysis(directory: &Path, rows: &[usize]) -> Analysis {
         timestamp_format: None,
         union_by_name: false,
         hive_partitioning: false,
+        skipped_lines: None,
     };
     Analysis {
         files: inputs,
@@ -630,11 +632,14 @@ fn data_engine_referenced_columns_come_from_the_parser_that_runs_the_query() {
     let mut source = analysis.sources[0].clone();
     source.format = Some(source.inferred_format().unwrap());
     connection
-        .execute(&sql::view_sql(&source, &analysis.files), "source schema")
+        .execute(
+            &sql::view_sql(&source, &analysis.files.iter().collect::<Vec<_>>()),
+            "source schema",
+        )
         .unwrap();
     let tables = vec!["data".to_string()];
     let columns =
-        |query: &str| sql::referenced_columns(&connection.validate_select(query, &tables).unwrap());
+        |query: &str| sql::referenced_columns(&connection.parse_select(query, &tables).unwrap());
     assert_eq!(columns("SELECT amount FROM data"), ["amount"]);
     assert_eq!(
         columns("SELECT d.amount FROM data d WHERE d.customer_id = '1'"),

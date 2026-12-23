@@ -147,7 +147,7 @@ fn a_query_answers_its_rows_without_the_file_host_or_profile_they_came_through()
         "schema_version": 1, "kind": "data", "operation": "describe", "target": "lake",
         "meta": {
             "limits": {}, "aws_profile": "prod-admin", "region": "ap-northeast-1",
-            "sources": [{"name": "ids", "path": "/Users/me/data/ids.csv", "format": "csv"}],
+            "sources": [{"name": "ids", "path": "/Users/me/data/ids.csv", "format": "csv", "skipped_lines": 1}],
             "inputs": [{"source": "ids", "uri": "s3://private-bucket/ids.csv", "size": 373, "etag": "abc", "modified": "2026-09-23T17:15:53Z"}],
             "input_count": 1
         },
@@ -155,7 +155,10 @@ fn a_query_answers_its_rows_without_the_file_host_or_profile_they_came_through()
     });
     let answer = ok("query_data", &Access::open(), &data);
     let meta = &answer["structuredContent"]["meta"];
-    assert_eq!(meta["sources"], json!([{"name": "ids", "format": "csv"}]));
+    assert_eq!(
+        meta["sources"],
+        json!([{"name": "ids", "format": "csv", "skipped_lines": 1}])
+    );
     assert_eq!(
         meta["inputs"],
         json!([{"source": "ids", "size": 373, "modified": "2026-09-23T17:15:53Z"}])

@@ -5,10 +5,10 @@ use crate::domain::types::dataset::{
 use serde_json::Value;
 use std::collections::BTreeSet;
 
-pub(super) fn view_sql(source: &DataSource, files: &[InputFile]) -> String {
+/// The view a source is queried as, over its `files`.
+pub(super) fn view_sql(source: &DataSource, files: &[&InputFile]) -> String {
     let paths = files
         .iter()
-        .filter(|f| f.source == source.name)
         .map(|f| sql_string(&f.uri))
         .collect::<Vec<_>>()
         .join(",");
@@ -27,8 +27,12 @@ pub(super) fn view_sql(source: &DataSource, files: &[InputFile]) -> String {
             if let Some(header) = source.header {
                 options.push(format!("header={header}"));
             }
+            if let Some(delimiter) = &source.delimiter {
+                // A line that does not fit is then an error, the first one
+                // included. Without a delimiter it would be read as a column.
+                options.push(format!("delim={},skip=0", sql_string(delimiter)));
+            }
             for (key, value) in [
-                ("delim", &source.delimiter),
                 ("dateformat", &source.date_format),
                 ("timestampformat", &source.timestamp_format),
             ] {
@@ -87,6 +91,19 @@ pub(super) fn referenced_columns(statement: &Value) -> Vec<String> {
         }
     });
     names.into_iter().collect()
+}
+
+/// Whether a serialized statement reads the table `name`. A CTE that takes its
+/// name counts too.
+pub(super) fn reads_table(statement: &Value, name: &str) -> bool {
+    let mut reads = false;
+    visit_nodes(statement, &mut |node| {
+        reads |= node["type"] == "BASE_TABLE"
+            && node["table_name"]
+                .as_str()
+                .is_some_and(|table| table.eq_ignore_ascii_case(name));
+    });
+    reads
 }
 
 pub(super) fn visit_nodes(value: &Value, visit: &mut impl FnMut(&Value)) {
@@ -200,17 +217,17 @@ mod tests {
             "types":{"amount":"DECIMAL(18,2)"}, "union_by_name":true, "hive_partitioning":true
         }))
         .unwrap();
-        let files = vec![InputFile {
+        let file = InputFile {
             source: source.name.clone(),
             uri: "/tmp/it's.csv".into(),
             size: 1,
             etag: None,
             version_id: None,
             modified: None,
-        }];
+        };
         assert_eq!(
-            view_sql(&source, &files),
-            "CREATE VIEW \"a\"\"b\" AS SELECT * FROM read_csv(['/tmp/it''s.csv'], union_by_name=true,hive_partitioning=true,ignore_errors=false,header=false,delim='''',dateformat='%d/%m/%Y',timestampformat='%Y-%m-%d %H:%M:%S',types={'amount':'DECIMAL(18,2)'})"
+            view_sql(&source, &[&file]),
+            "CREATE VIEW \"a\"\"b\" AS SELECT * FROM read_csv(['/tmp/it''s.csv'], union_by_name=true,hive_partitioning=true,ignore_errors=false,header=false,delim='''',skip=0,dateformat='%d/%m/%Y',timestampformat='%Y-%m-%d %H:%M:%S',types={'amount':'DECIMAL(18,2)'})"
         );
     }
 

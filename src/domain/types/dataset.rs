@@ -26,6 +26,12 @@ pub struct DataSource {
     pub union_by_name: bool,
     #[serde(default)]
     pub hive_partitioning: bool,
+    /// Leading lines of its CSV files that are missing from the result, because
+    /// they do not fit the columns; absent when there are none.
+    // Not configured, and yet in the schema of a result.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    #[schemars(!skip_deserializing)]
+    pub skipped_lines: Option<u64>,
 }
 
 /// Published on both the effective limits and the request that can set them.

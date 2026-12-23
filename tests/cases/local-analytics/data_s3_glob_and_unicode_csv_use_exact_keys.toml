@@ -1,5 +1,7 @@
 # A glob and a key with spaces, a plus, a percent and Japanese aggregate
-# correctly; HEAD and GET address the same encoded key.
+# correctly; HEAD and GET address the same encoded key. Looking for leading
+# lines that are not read costs a CSV object one HEAD more, and none with
+# --delimiter, which leaves out no line.
 id = "data_s3_glob_and_unicode_csv_use_exact_keys"
 feature = "local-analytics"
 
@@ -14,7 +16,10 @@ role = "assume-role"
 
 [input]
 args = ["data", "--from", "s3://data-bucket/*.parquet", "--aws-profile", "dev", "--query", "SELECT sum(amount) FROM data", "--json"]
-then_run = [["data", "--from", "s3://data-bucket/日本語 +%//orders.csv", "--aws-profile", "dev", "--type", "amount=DECIMAL(18,2)", "--query", "SELECT sum(amount) FROM data", "--json"]]
+then_run = [
+  ["data", "--from", "s3://data-bucket/日本語 +%//orders.csv", "--aws-profile", "dev", "--type", "amount=DECIMAL(18,2)", "--query", "SELECT sum(amount) FROM data", "--json"],
+  ["data", "--from", "s3://data-bucket/日本語 +%//orders.csv", "--aws-profile", "dev", "--type", "amount=DECIMAL(18,2)", "--delimiter", ",", "--query", "SELECT sum(amount) FROM data", "--json"],
+]
 
 [expect]
 exit_code = 0
@@ -36,3 +41,9 @@ run = 0
 exit_code = 0
 sts_actions = ["AssumeRole"]
 stdout_json = { "/rows" = [["97.00"]] }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+sts_actions = ["AssumeRole"]
+stdout_json = { "/rows" = [["33.00"]], "/meta/request_count" = 8, "/meta/bytes_transferred" = 78 }

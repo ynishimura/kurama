@@ -3,6 +3,7 @@ mod cell;
 pub mod connection;
 mod engine_type;
 mod handles;
+mod leading_lines;
 mod parquet_summary;
 mod refusal;
 mod result;
@@ -47,6 +48,8 @@ pub struct Analysis {
 
 pub struct CompletedAnalysis {
     pub result: DataPayload,
+    /// The sources, with the lines that are missing from the result.
+    pub sources: Vec<DataSource>,
     pub export: Option<(tempfile::NamedTempFile, PathBuf)>,
     /// What httpfs moved, when the engine's HTTP log could be read.
     pub transfer: Option<Transfer>,
@@ -82,7 +85,7 @@ impl ScannedColumns {
 }
 
 pub fn execute(
-    analysis: Analysis,
+    mut analysis: Analysis,
     cancel: Arc<Cancellation>,
     scanned: &ScannedColumns,
 ) -> Result<CompletedAnalysis, DataError> {
@@ -116,22 +119,30 @@ pub fn execute(
         )?;
     }
     restrict_paths(&connection, &analysis.files, temporary.as_ref())?;
-    for source in &analysis.sources {
+    let statement = match &analysis.request {
+        DataRequest::Query(args) => {
+            let sql = args.sql.as_deref().expect("validated inline or file SQL");
+            let names: Vec<_> = analysis.sources.iter().map(|s| s.name.clone()).collect();
+            let tree = connection.parse_select(sql, &names)?;
+            scanned.publish(sql::referenced_columns(&tree));
+            Some((sql, tree))
+        }
+        DataRequest::Preview(args) => {
+            scanned.publish(args.columns.clone());
+            None
+        }
+        _ => None,
+    };
+    let tree = statement.as_ref().map(|(_, tree)| tree);
+    for source in &mut analysis.sources {
         cancel.check()?;
-        connection.execute(&sql::view_sql(source, &analysis.files), "source schema")?;
+        let of_source = |file: &&InputFile| file.source == source.name;
+        let mut files: Vec<_> = analysis.files.iter().filter(of_source).collect();
+        leading_lines::count_skipped(&connection, &analysis.request, tree, source, &mut files)?;
+        connection.execute(&sql::view_sql(source, &files), "source schema")?;
     }
-    if let DataRequest::Query(args) = &analysis.request {
-        let statement = connection.validate_select(
-            args.sql.as_deref().expect("validated inline or file SQL"),
-            &analysis
-                .sources
-                .iter()
-                .map(|source| source.name.clone())
-                .collect::<Vec<_>>(),
-        )?;
-        scanned.publish(sql::referenced_columns(&statement));
-    } else if let DataRequest::Preview(args) = &analysis.request {
-        scanned.publish(args.columns.clone());
+    if let Some((sql, tree)) = &statement {
+        connection.bind_select(sql, tree)?;
     }
     let query = sql::query_sql(&analysis.request);
     let (result, export) = if let (Some(file), Some(destination)) = (&temporary, destination) {
@@ -154,6 +165,7 @@ pub fn execute(
         .flatten();
     Ok(CompletedAnalysis {
         transfer,
+        sources: analysis.sources,
         result: DataPayload {
             result,
             export,
