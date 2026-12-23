@@ -4,7 +4,7 @@
 
 use crate::support;
 use crate::support::Scenario;
-use crate::support::tui::{self};
+use crate::support::tui::{self, Key};
 
 #[test]
 fn data_sigint_interrupts_worker_and_removes_export() {
@@ -112,5 +112,242 @@ fn data_tty_reports_elapsed_seconds_while_the_engine_runs() {
             && !piped.stderr.contains('\r'),
         format!("{}|{}", piped.stdout, piped.stderr),
     );
+    v.finish();
+}
+
+/// A workspace of two sources.
+const LAKE_CONFIG: &str = concat!(
+    "[data.lake]\nroot_dir = \"",
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/data\"\n",
+    "[[data.lake.sources]]\nname = \"orders\"\npath = \"orders.parquet\"\n",
+    "[[data.lake.sources]]\nname = \"events\"\npath = \"events.jsonl\"\n",
+);
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_data_opens_a_found_file_on_its_rows() {
+    // From the home screen without a configuration: Enter on a CSV file shows
+    // its rows, SQL runs over it, and q comes back to its row. `c` copies the
+    // command that prints what is shown.
+    let id = "tui_data_opens_a_found_file_on_its_rows";
+    let mut t = tui::launch(
+        Scenario::tui(id)
+            .for_feature("local-analytics")
+            .with_fake_tools()
+            .with_files_here()
+            .without_aws_files()
+            .with_config("[onepassword]\nenabled = false\n"),
+        tui::STANDARD,
+    );
+    t.wait_for("Databases (1)")
+        .key(Key::Char('5'))
+        .wait_for("Data (2)")
+        .expect_row_with(&["▸", "data", "orders.csv", "found here"])
+        .key(Key::Enter)
+        .wait_for("[Preview]")
+        .expect_text("鞍馬 kurama data")
+        .expect_text("./orders.csv  duckdb")
+        .expect_text("READ ONLY")
+        .expect_row_with(&["id", "total"])
+        .expect_row_with(&["1", "20"])
+        .expect_text("1 row")
+        .snapshot("rows")
+        .key(Key::Char('c'))
+        .wait_for("copied to the clipboard")
+        .key(Key::Char('s'))
+        .wait_for("[SQL]")
+        .expect_text("SELECT * FROM data LIMIT 10")
+        .snapshot("sql-empty")
+        .type_text("SELECT total * 2 AS twice FROM data")
+        .key(Key::Enter)
+        .wait_for("[Result]")
+        .expect_row_with(&["twice"])
+        .expect_row_with(&["40"])
+        .snapshot("result")
+        .key(Key::Char('c'))
+        .wait_for("copied to the clipboard")
+        .key(Key::Char('q'))
+        .wait_for("Data (2)")
+        .expect_row_with(&["▸", "data", "orders.csv", "found here"]);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0)
+        .expect_no_files_written();
+    let copied = v.observed.runs[0].clipboard_calls.clone();
+    v.check(
+        "c copied the command of the preview, then the one of the statement",
+        copied
+            == [
+                "kurama data ./orders.csv --preview data",
+                "kurama data ./orders.csv --query 'SELECT total * 2 AS twice FROM data'",
+            ],
+        format!("{copied:?}"),
+    );
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_data_browses_a_workspace_and_finds_a_column() {
+    let id = "tui_data_browses_a_workspace_and_finds_a_column";
+    let mut t = tui::launch_command(
+        Scenario::tui(id)
+            .for_feature("local-analytics")
+            .with_extra_config(LAKE_CONFIG),
+        tui::STANDARD,
+        &["data", "lake"],
+    );
+    t.wait_for("Tables (2)")
+        .expect_text("lake  duckdb")
+        .expect_text("2 sources")
+        .expect_row_with(&["▸", "orders (parquet)"])
+        .expect_row_with(&["events (jsonl)"])
+        .snapshot("opened")
+        .key(Key::Down)
+        .key(Key::Enter)
+        .wait_for("[Columns]")
+        .expect_row_with(&["column_name", "column_type"])
+        .expect_row_with(&["identifier"])
+        .key(Key::Char('/'))
+        .type_text("ident")
+        .wait_for("/ident_  1 column matches")
+        .expect_row_with(&["▸ identifier"])
+        .snapshot("found-column")
+        .key(Key::Enter)
+        .key(Key::Char('p'))
+        .wait_for("[Preview]")
+        .expect_text("3 rows")
+        // Read as an integer, not a float; the column shows its beginning.
+        .expect_row_with(&["▸", "購入", "9007199254…"])
+        .key(Key::Char('/'))
+        .type_text("event")
+        .wait_for("/event_  1 column matches")
+        .key(Key::Enter)
+        .key(Key::Enter)
+        .wait_for("┏ Cell ")
+        .expect_text("column    event")
+        .snapshot("cell")
+        .key(Key::Esc)
+        .resize(tui::SMALL)
+        .expect_footer_contains("cell")
+        .snapshot("compact");
+    t.key(Key::Char('q'));
+    let mut v = t.exit_then_run(&[&["data", "lake"]]);
+    // The last run is the CLI without a terminal; the first the screen.
+    v.keyed_run(0, "the screen quits cleanly", |v| v.expect_exit_code(0))
+        .expect_error("DATA_INVALID", 2)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0)
+        .expect_no_files_written();
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_data_esc_stops_a_scan_and_only_reads_run() {
+    let id = "tui_data_esc_stops_a_scan_and_only_reads_run";
+    let mut t = tui::launch_command(
+        Scenario::tui(id)
+            .for_feature("local-analytics")
+            .with_extra_config(LAKE_CONFIG)
+            .with_env("NO_COLOR", "1"),
+        tui::STANDARD,
+        &["data", "lake"],
+    );
+    t.wait_for("Tables (2)")
+        .expect_default_colors()
+        .expect_bold_text("READ ONLY")
+        .key(Key::Char('s'))
+        .type_text("SELECT sum(a.i*b.i) FROM range(100000000) a(i), range(100000000) b(i)")
+        .key(Key::Enter)
+        .wait_for("running the statement… 1 s")
+        .expect_footer_contains("Esc stop")
+        .key(Key::Esc)
+        .wait_for("data operation was interrupted")
+        .snapshot("stopped")
+        .key(Key::Ctrl('u'))
+        .type_text("COPY orders TO 'stolen.csv'")
+        .key(Key::Enter)
+        .wait_for("┏ Error ")
+        .expect_text("SQL must be one read-only SELECT")
+        .snapshot("refused")
+        .key(Key::Esc)
+        .key(Key::Ctrl('u'))
+        .type_text("SELECT count(*) AS n FROM orders")
+        .key(Key::Enter)
+        .wait_for("[Result]")
+        .expect_text("1 row");
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0)
+        .expect_no_files_written();
+    v.finish();
+}
+
+/// One role for the whole screen, taken before it opens, and the object read
+/// with nothing else. The copied command names the profile, never its keys.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_data_reads_an_s3_object_with_one_role() {
+    let id = "tui_data_reads_an_s3_object_with_one_role";
+    let mut t = tui::launch_command(
+        Scenario::tui(id)
+            .for_feature("local-analytics")
+            .with_fake_tools(),
+        tui::STANDARD,
+        &[
+            "data",
+            "s3://data-bucket/orders.parquet",
+            "--aws-profile",
+            "dev",
+            "--explore",
+        ],
+    );
+    t.wait_for("[Preview]")
+        .expect_text("as dev")
+        .expect_row_with(&["customer_id", "amount"])
+        .snapshot("rows")
+        .key(Key::Char('c'))
+        .wait_for("copied to the clipboard")
+        .key(Key::Esc)
+        .key(Key::Enter)
+        .wait_for("[Columns]")
+        .expect_row_with(&["amount", "DECIMAL"]);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&["AssumeRole"])
+        .expect_op_calls(0)
+        .expect_no_files_written();
+    let copied = v.observed.runs[0].clipboard_calls.clone();
+    v.check(
+        "the copied command signs with the same profile",
+        copied == ["kurama data s3://data-bucket/orders.parquet --aws-profile dev --preview data"],
+        format!("{copied:?}"),
+    );
+    v.finish();
+}
+
+/// What is wrong with the inputs is the CLI's own error, before the screen.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_data_a_missing_file_exits_without_opening_the_screen() {
+    let id = "tui_data_a_missing_file_exits_without_opening_the_screen";
+    let mut t = tui::launch_command(
+        Scenario::tui(id).for_feature("local-analytics"),
+        tui::WIDE,
+        &["data", "./nowhere.csv", "--explore"],
+    );
+    t.wait_for("error[DATA_INVALID]")
+        .expect_no_text("Tables")
+        .expect_text("matched no files");
+    let mut v = t.exit_then_run(&[&["data", "./nowhere.csv", "--explore"]]);
+    v.expect_error("DATA_INVALID", 2)
+        .expect_stderr_contains("the data explorer needs a terminal")
+        .expect_sts_actions(&[])
+        .expect_op_calls(0)
+        .expect_no_files_written();
     v.finish();
 }

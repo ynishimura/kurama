@@ -9,6 +9,8 @@
 
 pub mod activity;
 pub mod components;
+#[cfg(feature = "analytics")]
+pub mod data;
 pub mod database;
 pub mod event;
 pub mod explorer;
