@@ -12,18 +12,31 @@ use crate::adapters::completion_protocol::{
 // Keep candidates as data. No eval, glob expansion or word splitting on
 // names from configuration or OpenAPI documents. Offer simple words only.
 const BASH_COMPLETION: &str = r#"_kurama() {
-    local candidate
+    local candidate index=$COMP_CWORD
+    local -a words=("${COMP_WORDS[@]}")
+    # Bash splits `--option=value` into three words.
+    if [[ $index -gt 2 && ${words[index - 1]} == = && ${words[index - 2]} == --* ]]; then
+        words=("${words[@]:0:index-1}" "${words[@]:index}")
+        index=$((index - 1))
+    fi
     COMPREPLY=()
     while IFS= read -r -d $'\013' candidate || [[ -n "$candidate" ]]; do
+        case "$candidate" in
+            *$'\tfiles') COMPREPLY=(); compopt -o default 2>/dev/null || :; return 0 ;;
+            *$'\tdirectories') COMPREPLY=(); compopt -o dirnames 2>/dev/null || :; return 0 ;;
+        esac
         [[ $candidate =~ ^[[:alnum:]_./:@%+=,-]+$ ]] || continue
         COMPREPLY+=("$candidate")
-    done < <(_CLAP_IFS=$'\013' _CLAP_COMPLETE_INDEX="$COMP_CWORD" COMPLETE=bash \
-        command {binary} -- "${COMP_WORDS[@]}" 2>/dev/null)
+    done < <(_CLAP_IFS=$'\013' _CLAP_COMPLETE_INDEX="$index" COMPLETE=bash \
+        KURAMA_COMPLETION_PATHS=shell command {binary} -- "${words[@]}" 2>/dev/null)
     if [[ ${COMPREPLY[0]-} == *[=/] ]]; then
         compopt -o nospace 2>/dev/null || :
     fi
 }
 complete -F _kurama kurama
+# Bash 3.2, the one of macOS, has no compopt: there a word without a candidate
+# is always completed as a path.
+type compopt &>/dev/null || complete -o default -F _kurama kurama
 "#;
 
 // Keep the child in a conditional so errexit cannot skip cleanup on failure.

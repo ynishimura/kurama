@@ -179,7 +179,8 @@ whence -w kurama   # kurama: function
 
 - `env`、`exec`、`login`、`logout`、`status` の認証情報ソース名
 - `console` の AWS プロファイル名と、`token` の認証ソース名
-- `api` と `--describe` の API 名とオペレーション ID
+- `api` と `--describe` の API 名とオペレーション ID、`db` のデータベース名、`data` のワークスペース名
+- ファイルを受け取るコマンドではファイル名: `kurama api ./op`、`kurama db app`、`kurama data ./sales`。入力した文字で始まる設定済みの名前があれば、ファイルの代わりにその名前が出ます。`./` から始めるとファイルを選べます
 
 候補にはそれぞれ説明が付きます。オペレーションでは、`-P` が `name=` を末尾の空白なしで提示します。必須パラメーターが先に並び、指定済みの名前は出てきません。`=` の後では、定義にある enum の値、真偽値、デフォルト値、例を補完します。
 

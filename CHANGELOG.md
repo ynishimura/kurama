@@ -105,6 +105,12 @@ skips it.
   `KURAMA_SECRET_SERVICE=1`) opts into Secret Service storage for MFA sessions
   and OAuth tokens. Any other name is `ARGUMENT_INVALID` (exit code 2). macOS
   ignores the variable.
+- `Tab` completes the file of `kurama api ./op` and `kurama db ./app`, and the
+  workspaces of `kurama data`. Where a name from the configuration begins with the
+  word, it is offered instead of files; `./` leads to the files. Your shell completes
+  the path, so directories with a space in their name and `~` work, also for
+  `kurama data`, where they did not. Open a new shell, or run the `eval` line of
+  `kurama init` again, to get it.
 
 ### Changed
 
