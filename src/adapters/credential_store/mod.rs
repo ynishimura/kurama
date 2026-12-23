@@ -52,14 +52,13 @@ fn decide_store(run: &Run) -> Result<Store, NotKept> {
     if run.os == "macos" {
         return Ok(Store::Keychain);
     }
-    // The older spelling of `secret-service`.
-    let opted_in = run.text("KURAMA_SECRET_SERVICE").as_deref() == Some("1");
     let opted_in = match run.text("KURAMA_SESSION_STORE").as_deref() {
-        None => opted_in,
-        Some("secret-service") => true,
         Some("kernel") if (run.has_kernel_keyring)() => return Ok(Store::KernelKeyring),
         Some("kernel") => return Err(NotKept::KernelRefused),
+        Some("secret-service") => true,
         Some(_) => return Err(NotKept::UnknownStore),
+        // The older spelling of `secret-service`.
+        None => run.text("KURAMA_SECRET_SERVICE").as_deref() == Some("1"),
     };
     let bus = secret_service::find_bus(run, opted_in)?;
     Ok(Store::SecretService { bus })
