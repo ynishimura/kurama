@@ -1,6 +1,8 @@
 //! Runtime verification scenarios of the `cli-entry` feature that a TOML case
 //! cannot state: the binary started with no arguments on a terminal.
 
+use std::io::{BufRead, BufReader, Write};
+
 use crate::support::tui;
 use crate::support::{Sandbox, Scenario};
 use rustix::process::Signal;
@@ -132,7 +134,7 @@ fn exec_starts_no_command_after_a_signal() {
         .arg(&audit)
         .status();
     assert!(made.expect("mkfifo runs").success());
-    let entry = std::cell::OnceCell::new();
+    let pipe = std::cell::OnceCell::new();
     let run = sandbox.run_cli_signalled(
         &["exec", "svc", "--", "/bin/echo", "the command ran"],
         Signal::TERM,
@@ -145,14 +147,23 @@ fn exec_starts_no_command_after_a_signal() {
             }
             stored
         },
-        |_| entry.set(std::fs::read_to_string(&audit).unwrap()).unwrap(),
+        // Open for both ends it waits for nobody, and keeps what kurama writes
+        // until the run has ended.
+        |_| {
+            let mut both_ends = std::fs::OpenOptions::new();
+            pipe.set(both_ends.read(true).write(true).open(&audit).unwrap())
+                .unwrap();
+        },
     );
+    let mut pipe = pipe.into_inner().unwrap();
+    pipe.write_all(b"\n").unwrap();
+    let mut entry = String::new();
+    BufReader::new(pipe).read_line(&mut entry).unwrap();
     std::fs::remove_file(&audit).unwrap();
     let mut v = sandbox.finish(scenario.id, scenario.feature, vec![run], vec![]);
     v.expect_exit_code(143)
         .expect_stdout_empty()
         .expect_token_grants(&["client_credentials"]);
-    let entry = entry.into_inner().unwrap();
     v.check(
         "the run has its audit entry",
         entry.contains(r#""command":"exec""#),
