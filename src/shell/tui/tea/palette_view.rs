@@ -8,7 +8,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::palette::{MAX_MATCHES, Palette, PaletteItem};
 use super::palette_items::PaletteTarget;
-use crate::shell::tui::components::{Modal, fit};
+use crate::shell::tui::components::{Modal, fit, fit_middle};
 use crate::shell::tui::layout::palette_rows;
 use crate::shell::tui::theme::{self, Tone};
 
@@ -57,7 +57,10 @@ fn body(palette: &Palette, width: usize, rows: usize) -> Vec<Line<'static>> {
     for (position, item) in (start..).zip(&shown) {
         let cells = [
             (pad(item.kind, KIND_WIDTH), theme::label()),
-            (pad(&item.name, name_width), theme::plain()),
+            (
+                pad(&fit_middle(&item.name, name_width), name_width),
+                theme::plain(),
+            ),
             (
                 format!("  {}", pad(&item.detail, detail_width)),
                 theme::hint(),
@@ -76,10 +79,14 @@ fn body(palette: &Palette, width: usize, rows: usize) -> Vec<Line<'static>> {
         body.push(Line::from_iter([marker].into_iter().chain(cells)));
     }
     body.push(Line::default());
-    body.push(Line::from(Span::styled(
-        fit(&caption(palette), width),
-        theme::hint(),
-    )));
+    // Names that differ only where they are cut are told apart here.
+    let cut = palette
+        .selected_item()
+        .filter(|item| item.name.width() > name_width);
+    body.push(Line::from(match cut {
+        Some(item) => Span::styled(fit_middle(&item.name, width), theme::plain()),
+        None => Span::styled(fit(&caption(palette), width), theme::hint()),
+    }));
     body
 }
 

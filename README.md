@@ -1314,9 +1314,9 @@ part of the name, its words in any order. It finds AWS profiles and what
 every tab lists, requests from the explorer's history, and operations of
 descriptions already on disk (a file, or the cached copy of a URL; nothing is
 fetched). It also finds what the keys do: `console dev`, `readonly dev`,
-`login github`, `open app.sqlite`. An action without a name is for the
-selected row. Enter does it as its key would, and the key is shown at the end
-of the line. An operation or a request opens the explorer on that form, and
+`login github`, `open app.sqlite`. A name typed in full comes first. An action
+without a name is for the row that is selected on its tab. Enter does it as its
+key would, and the key is shown at the end of the line. An operation or a request opens the explorer on that form, and
 leaving it returns to the home screen.
 
 Before anything is typed, the palette lists what was used last: in this run,

@@ -8,7 +8,7 @@ use strum::VariantArray;
 
 use super::palette::PaletteItem;
 use super::requests::leave_to;
-use super::sources::{Enter, Tab};
+use super::sources::Tab;
 use super::update::{Handoff, TuiModel, UpdateResult, update_key};
 use crate::domain::types::request_history::HistoryEntry;
 
@@ -56,12 +56,15 @@ pub enum Place {
     Row { tab: Tab, name: String },
 }
 
-/// The profiles, the tabs' rows and what their keys do: the row the screen has
-/// selected first, so that `console` alone means its console.
+/// The profiles, the tabs' rows and what their keys do. Every row has every
+/// action of its tab: one it cannot do says why, as the key does, and leaves
+/// the query to no other row. The selected rows come first, the one on screen
+/// before those of the other tabs.
 pub fn model_items(model: &TuiModel) -> Vec<PaletteItem> {
     let mut items: Vec<PaletteItem> = Vec::new();
     for profile in &model.profiles.all_profiles {
-        items.extend(profile_items(&profile.name, profile.role_arn.as_deref()));
+        let role_arn = profile.role_arn.as_deref();
+        items.extend(profile_items(&profile.name, role_arn, model.mode.readonly));
     }
     for &tab in Tab::VARIANTS {
         let rows = model.sources.list(tab).map(|list| list.rows.as_slice());
@@ -71,45 +74,58 @@ pub fn model_items(model: &TuiModel) -> Vec<PaletteItem> {
                 tab,
                 name: row.name.clone(),
             };
-            let runs = matches!(row.enter, Enter::Run(_));
-            // A row that only opens is opened; a login is asked for by name.
-            if !runs || tab == Tab::Auth {
+            // A login is asked for by name; everything else is only opened.
+            if tab == Tab::Auth {
                 let show = PaletteTarget::Show(place.clone());
                 items.push(PaletteItem::new(row.kind, "", &row.name, &summary, show));
             }
-            if runs {
-                let press = PaletteTarget::press(place, KeyCode::Enter);
-                let verb = tab.enter_verb();
-                items.push(
-                    PaletteItem::new(row.kind, verb, &row.name, &summary, press).with_key("Enter"),
-                );
-            }
+            let press = PaletteTarget::press(place, KeyCode::Enter);
+            let verb = tab.enter_verb();
+            items.push(
+                PaletteItem::new(row.kind, verb, &row.name, &summary, press).with_key("Enter"),
+            );
         }
     }
     items.extend(screen_items(model));
-    if let Some(selected) = selected_place(model) {
-        items.sort_by_key(|item| item.target.place() != Some(&selected));
+    let selected = Tab::VARIANTS.iter().map(|tab| selected_place(model, *tab));
+    let selected: Vec<Place> = selected.flatten().collect();
+    for item in &mut items {
+        item.of_selected_row = item
+            .target
+            .place()
+            .is_some_and(|place| selected.contains(place));
     }
+    let on_screen = selected_place(model, model.tab);
+    items.sort_by_key(|item| {
+        let is_on_screen = item.of_selected_row && item.target.place() == on_screen.as_ref();
+        (!is_on_screen, !item.of_selected_row)
+    });
     items
 }
 
-fn selected_place(model: &TuiModel) -> Option<Place> {
-    let Some(list) = model.sources.list(model.tab) else {
+/// The row a tab has selected.
+fn selected_place(model: &TuiModel, tab: Tab) -> Option<Place> {
+    let Some(list) = model.sources.list(tab) else {
         return Some(Place::Profile(model.selected_profile()?.to_owned()));
     };
     let name = list.rows.get(list.selected)?.name.clone();
-    Some(Place::Row {
-        tab: model.tab,
-        name,
-    })
+    Some(Place::Row { tab, name })
 }
 
-fn profile_items(name: &str, role_arn: Option<&str>) -> Vec<PaletteItem> {
+/// `readonly`: the mode is on, so Enter already asks for no more.
+fn profile_items(name: &str, role_arn: Option<&str>, readonly: bool) -> Vec<PaletteItem> {
     let place = Place::Profile(name.to_owned());
     let item = |verb, detail, key, target| {
         PaletteItem::new("aws", verb, name, detail, target).with_key(key)
     };
-    let mut items = vec![
+    let with_role = |detail| {
+        if role_arn.is_some() {
+            detail
+        } else {
+            "this profile has no role_arn"
+        }
+    };
+    vec![
         item(
             "",
             role_arn.unwrap_or("credentials of its own"),
@@ -118,32 +134,33 @@ fn profile_items(name: &str, role_arn: Option<&str>) -> Vec<PaletteItem> {
         ),
         item(
             "assume",
-            "credentials for this shell",
+            if readonly {
+                with_role("credentials that can only read")
+            } else {
+                "credentials for this shell"
+            },
             "Enter",
             PaletteTarget::press(place.clone(), KeyCode::Enter),
         ),
-    ];
-    if role_arn.is_some() {
-        items.push(item(
+        item(
             "console",
-            "the AWS console in the browser",
+            with_role("the AWS console in the browser"),
             "o",
             PaletteTarget::press(place.clone(), KeyCode::Char('o')),
-        ));
-        items.push(item(
+        ),
+        item(
             "readonly",
-            "credentials that can only read",
-            "r Enter",
+            with_role("credentials that can only read"),
+            if readonly { "Enter" } else { "r Enter" },
             PaletteTarget::assume_readonly(name),
-        ));
-    }
-    items.push(item(
-        "s3",
-        "browse S3 as this profile",
-        "s",
-        PaletteTarget::press(place, KeyCode::Char('s')),
-    ));
-    items
+        ),
+        item(
+            "s3",
+            "browse S3 as this profile",
+            "s",
+            PaletteTarget::press(place, KeyCode::Char('s')),
+        ),
+    ]
 }
 
 /// What the keys do that need no row.
@@ -192,19 +209,17 @@ fn screen_items(model: &TuiModel) -> Vec<PaletteItem> {
     items
 }
 
-/// Do what the chosen candidate says; the palette is closed.
+/// Do what the chosen candidate says; the palette is closed. A row that a
+/// reload took away meanwhile has nothing done to it, nor to another.
 pub fn run_target(mut model: TuiModel, target: PaletteTarget) -> UpdateResult {
+    if let Some(gone) = target.place().and_then(|place| show(&mut model, place)) {
+        model.notice = Some(format!("{gone} is not listed any more"));
+        return UpdateResult::no_effect(model);
+    }
     match target {
-        PaletteTarget::Show(place) => {
-            show(&mut model, place);
-            UpdateResult::no_effect(model)
-        }
-        PaletteTarget::Press { at, key } => {
-            show(&mut model, at);
-            update_key(model, KeyEvent::from(key))
-        }
-        PaletteTarget::AssumeReadonly(profile) => {
-            show(&mut model, profile);
+        PaletteTarget::Show(_) => UpdateResult::no_effect(model),
+        PaletteTarget::Press { key, .. } => update_key(model, KeyEvent::from(key)),
+        PaletteTarget::AssumeReadonly(_) => {
             let mode = std::mem::replace(&mut model.mode.readonly, true);
             let mut result = update_key(model, KeyEvent::from(KeyCode::Enter));
             result.model.mode.readonly = mode;
@@ -221,30 +236,32 @@ pub fn run_target(mut model: TuiModel, target: PaletteTarget) -> UpdateResult {
     }
 }
 
-fn show(model: &mut TuiModel, place: Place) {
+/// Select `place`, or name the row that is not there and change nothing.
+fn show(model: &mut TuiModel, place: &Place) -> Option<String> {
     match place {
-        Place::Tab(tab) => model.tab = tab,
+        Place::Tab(tab) => model.tab = *tab,
         Place::Profile(name) => {
+            let profiles = &mut model.profiles;
+            let listed = profiles.all_profiles.iter();
+            let Some(index) = listed.map(|row| &row.name).position(|row| row == name) else {
+                return Some(name.clone());
+            };
+            profiles.filtered_profiles = profiles.all_profiles.clone();
+            profiles.selected_index = index;
             model.tab = Tab::Aws;
             model.searching = false;
             model.search_query.clear();
-            model.profiles.filtered_profiles = model.profiles.all_profiles.clone();
-            model.profiles.selected_index = model
-                .profiles
-                .filtered_profiles
-                .iter()
-                .position(|row| row.name == name)
-                .unwrap_or(0);
         }
         Place::Row { tab, name } => {
-            model.tab = tab;
-            if let Some(list) = model.sources.list_mut(tab)
-                && let Some(index) = list.rows.iter().position(|row| row.name == name)
-            {
-                list.selected = index;
-            }
+            let list = model.sources.list_mut(*tab)?;
+            let Some(index) = list.rows.iter().position(|row| row.name == *name) else {
+                return Some(name.clone());
+            };
+            list.selected = index;
+            model.tab = *tab;
         }
     }
+    None
 }
 
 /// Whether `target` is what was done at `used`: that very action, or

@@ -351,14 +351,14 @@ impl SourceRow {
                 },
                 "no configured credential is sent, no section needed",
                 "Enter opens the explorer".to_string(),
-                Enter::Run(vec!["api".into(), path]),
+                Enter::Run(vec!["api".into(), path.clone()]),
             ),
             FoundKind::Sqlite => (
                 "db",
                 "sqlite",
                 READ_ONLY,
                 "Enter opens the database explorer".to_string(),
-                Enter::Run(vec!["db".into(), path]),
+                Enter::Run(vec!["db".into(), path.clone()]),
             ),
             FoundKind::Data(format) => (
                 "data",
@@ -369,11 +369,12 @@ impl SourceRow {
                 },
                 READ_ONLY,
                 "Enter opens the data explorer".to_string(),
-                Enter::Run(vec!["data".into(), path, "--explore".into()]),
+                Enter::Run(vec!["data".into(), path.clone(), "--explore".into()]),
             ),
         };
         Self {
-            name: file.name.clone(),
+            // Told from a section, which can have the file's name.
+            name: path.clone(),
             kind,
             state: "found here".into(),
             active: false,

@@ -35,6 +35,8 @@ pub struct PaletteItem {
     /// The key that does the same without the palette, or nothing.
     pub key: &'static str,
     pub target: PaletteTarget,
+    /// It is for the row its tab has selected.
+    pub of_selected_row: bool,
     /// What the query is matched against, in lower case: the name, then
     /// the detail.
     haystack: String,
@@ -46,8 +48,11 @@ pub struct PaletteItem {
 /// What a word found within the name alone adds: the name is what was asked
 /// for, the detail only narrows it.
 const NAME_BONUS: i64 = 1_000;
-/// What a query that is the whole subject adds.
-const EXACT_BONUS: i64 = 100;
+/// What each step of [`exactness`] adds, over any number of words:
+/// `console prod` is prod's, whatever is selected and however close.
+const EXACT_BONUS: i64 = 1_000_000;
+/// What a query that is only the verb adds on the selected row.
+const VERB_ALONE_BONUS: i64 = 10 * EXACT_BONUS;
 
 impl PaletteItem {
     /// `verb` is empty for a place.
@@ -70,6 +75,7 @@ impl PaletteItem {
             detail: detail.to_owned(),
             key: "",
             target,
+            of_selected_row: false,
             haystack: format!("{lower_name} {}", detail.to_lowercase()),
             subject_at: lead.len(),
             name_len: lower_name.len(),
@@ -85,7 +91,7 @@ impl PaletteItem {
     /// `console dev`. `None` when one of them does not.
     fn score(&self, query: &str) -> Option<i64> {
         let name = &self.haystack[..self.name_len];
-        let subject = &name[self.subject_at..];
+        let (verb, subject) = name.split_at(self.subject_at);
         let mut score = 0;
         for word in query.split_whitespace() {
             score += fuzzy_score(word, name)
@@ -93,11 +99,35 @@ impl PaletteItem {
                 .map(|score| score + NAME_BONUS)
                 .or_else(|| fuzzy_score(word, &self.haystack))?;
         }
-        if query == subject {
-            score += EXACT_BONUS;
+        if self.of_selected_row && query == verb.trim_end() {
+            score += VERB_ALONE_BONUS;
+        } else {
+            score += EXACT_BONUS * exactness(query, verb.trim_end(), subject);
         }
         Some(score)
     }
+}
+
+/// How plainly `query` spells the subject out, 0 for not at all: the name as
+/// it is listed, the subject alone, then with (the start of) the verb before
+/// or after it. The `./` of a file found here can be left out.
+fn exactness(query: &str, verb: &str, subject: &str) -> i64 {
+    let grade = |subject: &str| {
+        let is_with_verb = |parts: Option<(&str, &str)>| {
+            parts.is_some_and(|(word, rest)| verb.starts_with(word) && rest.trim() == subject)
+        };
+        let verb_first = query.split_once(' ');
+        let verb_last = query.rsplit_once(' ').map(|(rest, word)| (word, rest));
+        if query == subject {
+            if verb.is_empty() { 4 } else { 3 }
+        } else if is_with_verb(verb_first) {
+            if query.starts_with(verb) { 4 } else { 2 }
+        } else {
+            i64::from(is_with_verb(verb_last))
+        }
+    };
+    let without_dot = subject.strip_prefix("./").map_or(0, grade);
+    (2 * grade(subject)).max(2 * without_dot - 1)
 }
 
 /// The open palette: its candidates, the query, the ranked matches.
@@ -264,11 +294,72 @@ mod tests {
         };
         assert_eq!(first("dev"), ("dev", 4));
         assert_eq!(first("dev-tools"), ("dev-tools", 2));
-        assert_eq!(first("console dev"), first("dev console"));
+        for query in ["console dev", "dev console", "con dev", "dev  con"] {
+            assert_eq!(first(query).0, "console dev", "{query}");
+        }
         assert_eq!(first("console dev-t").0, "console dev-tools");
         // One word in the detail does not hide the name in the other.
         assert_eq!(first("browser tools").1, 2);
         assert!(rank(&items, "console prod").is_empty());
+    }
+
+    /// The selected row comes first among equals, never before a name that is
+    /// spelled out. A verb alone is for it.
+    #[test]
+    fn the_selected_row_gives_way_to_a_name_and_takes_a_verb_alone() {
+        let item = |verb, subject, of_selected_row| {
+            let place = PaletteTarget::Show(Place::Profile(String::new()));
+            PaletteItem {
+                of_selected_row,
+                ..PaletteItem::new("aws", verb, subject, "in the browser", place)
+            }
+        };
+        let items = [
+            item("console", "prod-eu", true),
+            item("s3", "prod-eu", true),
+            item("tab", "s3", false),
+            item("console", "prod", false),
+            item("console", "ct prod", false),
+        ];
+        let first = |query| items[rank(&items, query)[0]].name.as_str();
+        assert_eq!(first("console pro"), "console prod-eu");
+        assert_eq!(first("console prod"), "console prod");
+        assert_eq!(first("prod console"), "console prod");
+        assert_eq!(first("console ct prod"), "console ct prod");
+        assert_eq!(first("console"), "console prod-eu");
+        assert_eq!(first("s3"), "s3 prod-eu");
+        assert_eq!(first("tab s3"), "tab s3");
+    }
+
+    /// Names that hold a verb, or differ from another by a `./` or an ending.
+    #[test]
+    fn the_plainest_spelling_of_a_name_wins() {
+        let first = |names: &[(&str, &str)], query: &str| {
+            let place = PaletteTarget::Show(Place::Profile(String::new()));
+            let items: Vec<_> = names
+                .iter()
+                .map(|(verb, subject)| PaletteItem::new("", verb, subject, "", place.clone()))
+                .collect();
+            items[rank(&items, query)[0]].name.clone()
+        };
+        let profiles = [
+            ("assume", "dev"),
+            ("", "a dev"),
+            ("s3", "console"),
+            ("console", "s3"),
+        ];
+        assert_eq!(first(&profiles, "a dev"), "a dev");
+        assert_eq!(first(&profiles, "assume dev"), "assume dev");
+        assert_eq!(first(&profiles, "console s3"), "console s3");
+        let files = [
+            ("open", "./app.sqlite3"),
+            ("open", "./app.sqlite"),
+            ("open", "app.sqlite"),
+        ];
+        assert_eq!(first(&files[..2], "open app.sqlite"), "open ./app.sqlite");
+        assert_eq!(first(&files[..2], "app.sqlite"), "open ./app.sqlite");
+        assert_eq!(first(&files, "open app.sqlite"), "open app.sqlite");
+        assert_eq!(first(&files, "open ./app.sqlite"), "open ./app.sqlite");
     }
 
     /// Thousands of operations: one keystroke ranks them all. The bound is

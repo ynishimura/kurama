@@ -18,15 +18,15 @@
 ┃         ┃    aws      console default   the AWS console in the browser                                  o  ┃         ┃
 ┃         ┃    aws      readonly default  credentials that can only read                            r Enter  ┃         ┃
 ┃         ┃    aws      s3 default        browse S3 as this profile                                       s  ┃         ┃
+┃         ┃    auth     github            oauth  valid (59m)                                                 ┃         ┃
+┃         ┃    auth     login github      oauth  valid (59m)                                          Enter  ┃         ┃
+┃         ┃    api      explore github    https://api.github.com  valid (59m)                         Enter  ┃         ┃
+┃         ┃    s3       open assets       dev  s3://example-assets/reports/                           Enter  ┃         ┃
 ┃         ┃    aws      dev               arn:aws:iam::123456789012:role/dev                                 ┃         ┃
 ┃         ┃    aws      assume dev        credentials for this shell                                  Enter  ┃         ┃
 ┃         ┃    aws      readonly dev      credentials that can only read                            r Enter  ┃         ┃
-┃         ┃    aws      s3 dev            browse S3 as this profile                                       s  ┃         ┃
-┃         ┃    aws      ops-mfa           arn:aws:iam::123456789012:role/ops-mfa                             ┃         ┃
-┃         ┃    aws      assume ops-mfa    credentials for this shell                                  Enter  ┃         ┃
-┃         ┃    aws      console ops-mfa   the AWS console in the browser                                  o  ┃         ┃
 ┃         ┃                                                                                                  ┃         ┃
-┃         ┃  42 of 42 · Enter runs it · the last used first                                                  ┃         ┃
+┃         ┃  43 of 43 · Enter runs it · the last used first                                                  ┃         ┃
 ┃         ┃                                                                                                  ┃         ┃
 ┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
 ┃                                                               ┃┃                                                     ┃

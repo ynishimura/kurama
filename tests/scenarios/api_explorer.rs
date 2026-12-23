@@ -1205,6 +1205,8 @@ fn tui_explorer_jq_preview_limits_outputs_before_evaluation() {
         .wait_for("HTTP 200 OK")
         .key(Key::Char('j'))
         .type_text(r#"range(0; 6) | if . < 4 then . else error("past preview limit") end"#)
+        // `range(0; 6)` alone has the same preview on the way there.
+        .wait_for("end▏")
         .wait_for("preview (3 shown)")
         .expect_row_with(&["┃  0"])
         .expect_row_with(&["┃  1"])
@@ -1542,8 +1544,8 @@ fn tui_explorer_opens_a_description_found_here_and_sends_a_request() {
         tui::STANDARD,
     );
     t.wait_for("APIs (2)")
-        .expect_row_with(&["▸", "api", "openapi.yaml", "found here"])
-        .expect_row_with(&["api", "swagger.json", "found here"])
+        .expect_row_with(&["▸", "api", "./openapi.yaml", "found here"])
+        .expect_row_with(&["api", "./swagger.json", "found here"])
         .expect_no_text("package.json")
         .expect_text("no configured credential is sent")
         .expect_footer_contains("Enter explore")
@@ -1557,7 +1559,7 @@ fn tui_explorer_opens_a_description_found_here_and_sends_a_request() {
         .wait_for("APIs (2)")
         .key(Key::Ctrl('k'))
         .type_text("openapi.y")
-        .expect_row_with(&["▸", "openapi.yaml"])
+        .expect_row_with(&["▸", "./openapi.yaml"])
         .key(Key::Enter)
         .wait_for("Operations (2)")
         .expect_text("./openapi.yaml  Pet shop 7  http://")
