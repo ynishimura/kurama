@@ -434,12 +434,18 @@ the selected profile's MFA session has left, with a warning under 15 minutes.
 
 Tabs under the header switch between AWS, Auth, API, DB, Data and S3 (keys
 `1`-`6`, or `Tab`). Each tab shows the rows and details `kurama status`
-reports, and switching tabs calls nothing. Enter acts on the selected row:
+reports, and switching tabs calls nothing. Nothing has to be configured first:
+the DB tab also lists the SQLite files of the current directory, and the Data
+tab its CSV, JSONL and Parquet files, marked `found here`. Only their names and
+sizes are read, and subdirectories are not searched. Without an AWS profile the
+screen opens on the first tab that has a row. Enter acts on the selected row:
 
 - on an Auth source, it runs `kurama login`;
 - on an API, a database or an S3 connection, it opens that explorer, and
   quitting the explorer returns to the tab;
-- on a Data workspace, it copies `kurama data <workspace> --tables`.
+- on a Data workspace, it copies `kurama data <workspace> --tables`;
+- on a file found here, it opens the database explorer for SQLite, and copies
+  `kurama data ./<file>` for the others.
 
 Set `NO_COLOR=1` to use the home screen and the explorers without colors.
 Selections and enabled badges stay bold. An empty `NO_COLOR` keeps the normal

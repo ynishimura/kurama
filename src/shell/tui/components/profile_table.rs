@@ -4,7 +4,7 @@
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Rect};
-use ratatui::text::Span;
+use ratatui::text::{Line, Span};
 use ratatui::widgets::{Cell, Paragraph, Row, Table, TableState, Wrap};
 use unicode_width::UnicodeWidthStr;
 
@@ -49,7 +49,8 @@ pub struct ProfileTable<'a> {
     pub rows: Vec<TableRow<'a>>,
     pub selected: usize,
     pub loading: bool,
-    /// Shown instead of the table when `rows` is empty and not loading.
+    /// Shown instead of the table when `rows` is empty and not loading. An
+    /// indented line is something to type, and stands out as a key does.
     pub empty_message: &'a str,
 }
 
@@ -66,11 +67,19 @@ impl ProfileTable<'_> {
             return;
         }
         if self.rows.is_empty() {
-            frame.render_widget(
-                Paragraph::new(Span::styled(self.empty_message, theme::hint()))
-                    .wrap(Wrap { trim: true }),
-                inner,
-            );
+            let lines: Vec<Line> = self
+                .empty_message
+                .lines()
+                .map(|line| {
+                    let style = if line.starts_with("  ") {
+                        theme::key()
+                    } else {
+                        theme::hint()
+                    };
+                    Line::styled(line, style)
+                })
+                .collect();
+            frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
             return;
         }
 

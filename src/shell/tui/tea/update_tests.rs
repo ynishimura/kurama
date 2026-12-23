@@ -673,6 +673,33 @@ mod tabs {
     }
 
     #[test]
+    fn a_screen_without_profiles_opens_on_the_first_tab_with_a_row() {
+        let without_profiles = || {
+            let mut model = fixtures::loaded();
+            model.profiles.all_profiles.clear();
+            model.profiles.filtered_profiles.clear();
+            model
+        };
+        let mut only_db = fixtures::sources();
+        only_db.auth.rows.clear();
+        only_db.api.rows.clear();
+        let loaded = |model, sources| tea_update(model, TuiMessage::SourcesLoaded(sources)).model;
+
+        assert_eq!(loaded(without_profiles(), only_db.clone()).tab, Tab::Db);
+        // Nothing anywhere: the AWS tab says how to begin.
+        assert_eq!(loaded(without_profiles(), Default::default()).tab, Tab::Aws);
+        // A profile to open on, and a tab a handoff came back to, both stay.
+        assert_eq!(loaded(fixtures::loaded(), only_db.clone()).tab, Tab::Aws);
+        let mut back = without_profiles();
+        back.tab = Tab::S3;
+        assert_eq!(loaded(back, only_db.clone()).tab, Tab::S3);
+        // A failure to read the profiles stays on screen over its own tab.
+        let mut failed = without_profiles();
+        failed.screen = fixtures::error().screen;
+        assert_eq!(loaded(failed, only_db).tab, Tab::Aws);
+    }
+
+    #[test]
     fn reloaded_sources_keep_each_tab_selected_row() {
         let model = fixtures::api_tab();
         let selected = model.sources.api.rows[model.sources.api.selected]

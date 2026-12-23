@@ -84,6 +84,13 @@ impl AwsConfigLoader {
         Ok(profiles)
     }
 
+    /// Whether the AWS SDK has a shared credentials file to read keys from.
+    pub fn has_credentials_file(&self) -> bool {
+        std::env::var_os("AWS_SHARED_CREDENTIALS_FILE")
+            .map_or_else(|| self.aws_dir.join("credentials"), PathBuf::from)
+            .is_file()
+    }
+
     // =========================================================================
     // Private I/O Methods
     // =========================================================================

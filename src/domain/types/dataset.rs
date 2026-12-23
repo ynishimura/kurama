@@ -32,7 +32,7 @@ pub struct DataSource {
 /// `docs/development/data.md`.
 const SOURCE_BYTES: &str = "Total size of the objects a request reads end to end. Object size is not transfer: it bounds a CSV or JSONL scan, and a Parquet one only when the request reads every column (`summary`, or `preview` without `columns`). It never bounds tables/describe/explain.";
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum DataFormat {
     Csv,
