@@ -1,4 +1,5 @@
-# What an agent on a Linux machine is told: no session or token is kept, so
+# What an agent in a container is told, whose kernel refuses the keyring the
+# person asked for: no session or token is kept, so
 # nothing is ready because of one and no `kurama login` is among the next
 # actions -- a person who ran it would find the same answer again. The reason
 # says why and what works instead. `kurama env` ends somewhere for the AWS
@@ -12,13 +13,13 @@ feature = "status"
 command = "status"
 output = "json"
 grant = "authorization_code"
-session_cache = "out-of-reach"
-token_store = "out-of-reach"
+session_cache = "kernel-refused"
+token_store = "kernel-refused"
 
 [input]
 args = ["status", "--ready", "--json"]
 then_run = [["status", "--json"], ["status", "--ready"]]
-env = { KURAMA_AGENT = "1", KURAMA_SECRET_SERVICE = "1", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+env = { KURAMA_AGENT = "1", KURAMA_SESSION_STORE = "kernel" }
 config = """
 [auth.github]
 kind = "oauth"
@@ -46,7 +47,7 @@ region = "ap-northeast-1"
 
 [fakes]
 token_store = true
-secret_tool = "works"
+linux_store = "missing"
 
 [expect]
 exit_code = 0
@@ -54,7 +55,7 @@ sts_actions = []
 op_calls = 0
 token_grants = []
 oauth_paths = []
-stdout = { line_containing = [["aws", "ops-mfa", "needs_human", "KURAMA_AGENT is set"], ["auth", "github", "needs_human", "KURAMA_AGENT is set"], ["auth", "machine", "ready"]] }
+stdout = { line_containing = [["aws", "ops-mfa", "needs_human", "the kernel refuses its keyring"], ["auth", "github", "needs_human", "the kernel refuses its keyring"], ["auth", "machine", "ready"]] }
 stdout_excludes = ["kurama login"]
 
 [[expect.runs]]
@@ -62,10 +63,10 @@ run = 0
 exit_code = 0
 stderr_empty = true
 stdout_excludes = ["kurama login"]
-stdout_json = { "/ready" = false, "/sources/1/name" = "dev", "/sources/1/state" = "ready", "/sources/2/name" = "ops-mfa", "/sources/2/state" = "needs_human", "/sources/2/reason" = { contains = ["no MFA session is kept (KURAMA_AGENT is set; kurama keeps logins only from a terminal on a Linux desktop, in its keyring)", "; run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in"] }, "/sources/2/next_actions" = ["kurama env ops-mfa"], "/sources/3/name" = "github", "/sources/3/state" = "needs_human", "/sources/3/reason" = { contains = ["no token is kept (KURAMA_AGENT is set; kurama keeps logins only from a terminal on a Linux desktop, in its keyring)", "; run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in"] }, "/sources/3/next_actions" = [], "/sources/4/name" = "machine", "/sources/4/state" = "ready", "/sources/4/reason" = { contains = "no token is kept" }, "/sources/5/kind" = "api", "/sources/5/state" = "needs_human", "/sources/5/next_actions" = [], "/sources/6/name" = "signed", "/sources/6/state" = "needs_human", "/sources/6/reason" = { contains = "through aws ops-mfa: " }, "/sources/6/next_actions" = [] }
+stdout_json = { "/ready" = false, "/sources/1/name" = "dev", "/sources/1/state" = "ready", "/sources/2/name" = "ops-mfa", "/sources/2/state" = "needs_human", "/sources/2/reason" = { contains = ["no MFA session is kept (the kernel refuses its keyring, as in a container with Docker's default seccomp profile)", "; unset KURAMA_SESSION_STORE and run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in"] }, "/sources/2/next_actions" = ["kurama env ops-mfa"], "/sources/3/name" = "github", "/sources/3/state" = "needs_human", "/sources/3/reason" = { contains = ["no token is kept (the kernel refuses its keyring, as in a container with Docker's default seccomp profile)", "; unset KURAMA_SESSION_STORE and run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in"] }, "/sources/3/next_actions" = [], "/sources/4/name" = "machine", "/sources/4/state" = "ready", "/sources/4/reason" = { contains = "no token is kept" }, "/sources/5/kind" = "api", "/sources/5/state" = "needs_human", "/sources/5/next_actions" = [], "/sources/6/name" = "signed", "/sources/6/state" = "needs_human", "/sources/6/reason" = { contains = "through aws ops-mfa: " }, "/sources/6/next_actions" = [] }
 
 [[expect.runs]]
 run = 1
 exit_code = 0
 stderr_empty = true
-stdout_json = { "/2/name" = "ops-mfa", "/2/session" = "not_kept", "/2/needs_human" = true, "/3/name" = "github", "/3/token" = "not_kept", "/3/not_kept_because" = "keyring_out_of_reach", "/3/logged_in" = false, "/5/auth_status/token" = "not_kept" }
+stdout_json = { "/2/name" = "ops-mfa", "/2/session" = "not_kept", "/2/needs_human" = true, "/3/name" = "github", "/3/token" = "not_kept", "/3/not_kept_because" = "kernel_keyring_refused", "/3/logged_in" = false, "/5/auth_status/token" = "not_kept" }

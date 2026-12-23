@@ -35,7 +35,7 @@ use crate::domain::types::{AuthSource, OAuthClientConfig};
 use crate::ports::{StoreError, TokenStoreError};
 use crate::shell::api_runtime::ApiRuntimeOptions;
 use crate::shell::mfa_login_executor::execute_mfa_login;
-use crate::shell::not_kept::report_not_kept;
+use crate::shell::not_kept::{leave_a_failure_to_the_error, report_not_kept};
 use crate::shell::runtime::Runtime;
 use crate::workflows::mfa_login::LoginInput;
 use crate::workflows::oauth_token::TokenMode;
@@ -103,7 +103,7 @@ async fn login_aws(profile: &Profile, force: bool, config: Config) -> Result<()>
     .await
     .context("MFA login failed")?;
 
-    if report_unkept_login(&format!("MFA session for {mfa_serial}")) {
+    if report_unkept_login(&format!("MFA session for {mfa_serial}"), profile_name) {
         progress!(
             "# Or `kurama env {}`, which asks once: other programs in this shell then have the credentials until they expire",
             shell_quote(profile_name)
@@ -123,13 +123,14 @@ async fn login_aws(profile: &Profile, force: bool, config: Config) -> Result<()>
 
 /// Say that `credential` ends with this command, when no store was there to
 /// take it. One that failed to has failed the login by now.
-fn report_unkept_login(credential: &str) -> bool {
+fn report_unkept_login(credential: &str, name: &str) -> bool {
     let Err(reason) = choose_store() else {
         return false;
     };
     report_not_kept(
         &format!("Login works, but the {credential} is not kept: it lasts for this command only"),
         reason,
+        &shell_quote(name),
     );
     true
 }
@@ -151,6 +152,7 @@ async fn login_oauth(
         report_secret_reads: verbose,
         ..ApiRuntimeOptions::default()
     };
+    leave_a_failure_to_the_error();
     let output = ensure_source_token(config, client, mode, options).await?;
     let name = &client.name;
     if let Some(error) = output.cache_error {
@@ -166,7 +168,7 @@ async fn login_oauth(
             _ => TokenStoreError(StoreError::Backend(format!("{what}: {error}"))).into(),
         });
     }
-    if report_unkept_login(&format!("token for '{name}'")) {
+    if report_unkept_login(&format!("token for '{name}'"), name) {
         return Ok(());
     }
     let validity = match output.token.expires_at {

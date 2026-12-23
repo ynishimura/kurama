@@ -89,12 +89,14 @@ owns its words: what a person reads, the next step, the commands an agent hands
 over, and whether it is a failure (exit 3 for `login`) or how the run is meant
 to be. `login`, `logout`, `status`, the home screen, `api --dry-run` and the
 hints only ask. A new store is a variant of `Store`, an adapter file, and its
-own reasons.
+own reasons. One of them ends the run before it starts, as exit 2: a name in
+`KURAMA_SESSION_STORE` that is not a store.
 
 `decide_store` takes its arguments, so it runs on every system. A scenario with
-`[fakes] secret_tool = "works"` gets the answer of a Linux machine for its own
-environment; `"missing"` and `"fails"` are a tool that is not there and one
-that does not work, `"fails-to-read"` one whose keyring was unlocked late.
+`[fakes] linux_store = "works"` gets the answer of a Linux machine for its own
+environment; `"missing"` is a tool that is not there or a kernel that refuses
+its keyring, `"fails"` a tool that does not work, `"fails-to-read"` one whose
+keyring was unlocked late, and `"full"` a kernel keyring without room.
 
 `secret-tool` exits 1 whatever failed, and kurama does not match its English
 text: no bus, no keyring service, no collection and a locked one are one reason
@@ -116,3 +118,48 @@ This uses test entries only. It exercises lookup, replacement, isolation of
 the two services, deletion, repeated deletion and each of them on the keyring
 it locks at the end. The default unit suite checks availability and malformed
 data without contacting a session bus.
+
+## Linux kernel keyring
+
+`src/adapters/kernel_keyring.rs` keeps one key of the type `user` per entry in
+the persistent keyring of the user, through the crate `linux-keyutils`, which
+holds the system calls and their `unsafe`. There is no larger type to use: the
+kernel of Ubuntu 24.04 has no `big_key`.
+
+`kernel_keyring_round_trip` uses the real keyring in every `cargo test` on
+Linux, a second process included. In a container with Docker's default seccomp
+profile it prints that it tested nothing; with `CI` set, as on the Linux
+runners, that is a failure.
+
+What a key grants, seen on Linux 6.8 on 2026-12-24. The permissions are the
+possessor's only (`0x3f000000`), and a process possesses what it reaches from a
+keyring it has linked:
+
+| Who asks | Answer |
+| --- | --- |
+| another process of the user, with the id of the key | permission denied; `/proc/keys` does not list it |
+| the same process after `keyctl get_persistent @s` | the value |
+| another user, by id or for the user's keyring | permission denied |
+| root, after linking the user's keyring | the value |
+| a container with Docker's default seccomp profile | operation not permitted, for every call |
+| a container without it, with the same user id | the value, of the host and of other containers too |
+
+So the permissions keep the names out of `/proc/keys` and other users out. They
+are no wall between programs of one user. That is why an agent's run may use
+this store: refusing it there would keep nothing from an agent that runs as the
+same user, there is no dialog to wait for, and on macOS an agent reads the
+keychain too. The person decides by setting the variable.
+
+An entry ends at the end of its credential, one with a refresh token at none
+that is known. An idle keyring ends `kernel.keys.persistent_keyring_expiry`
+seconds after its last use (three days, and up to five minutes until the kernel
+collects it). For a moment after `kurama logout` a search finds the key revoked
+(EKEYREVOKED), which counts as absent.
+
+The quota of a user is 20000 bytes and 200 keys (`kernel.keys.maxbytes`,
+`kernel.keys.maxkeys`), for the keys of every program together. A value that
+does not fit is not kept, and neither is the one it was to replace: that is out
+of date, and a spent refresh token would be sent again. Opening the keyring
+takes nine bytes of the quota: with fewer left every command reads
+`kernel_keyring_full`, `logout` included, until another program frees some or
+root raises the limit.

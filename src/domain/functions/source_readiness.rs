@@ -122,7 +122,7 @@ fn env(name: &str) -> String {
 /// keeps it, `kurama env` gives a shell the credentials.
 fn authenticate(status: &ProfileStatus) -> Vec<String> {
     match status.session {
-        SessionState::CacheDisabled | SessionState::NotKept(NotKept::OutOfReach(_)) => {
+        SessionState::CacheDisabled | SessionState::NotKept(NotKept::KernelRefused) => {
             vec![env(&status.name)]
         }
         SessionState::NotKept(reason) => reason.next_actions(&shell_quote(&status.name)),
@@ -131,9 +131,9 @@ fn authenticate(status: &ProfileStatus) -> Vec<String> {
 }
 
 /// The end of a reason that waits for a person: what `not_kept` asks of them.
-fn next_step(not_kept: Option<NotKept>) -> String {
+fn next_step(not_kept: Option<NotKept>, name: &str) -> String {
     not_kept
-        .map(|reason| format!("; {}", reason.next_step()))
+        .map(|reason| format!("; {}", reason.next_step(&shell_quote(name))))
         .unwrap_or_default()
 }
 
@@ -192,7 +192,7 @@ pub fn aws_readiness(
         }
         _ => ("no MFA session is cached".into(), None),
     };
-    let next = next_step(not_kept);
+    let next = next_step(not_kept, name);
     let (condition, mut expires_at) = match &status.session {
         SessionState::NotRequired | SessionState::Sso(_) => (
             Condition::ready(match status.auth() {
@@ -356,7 +356,7 @@ pub fn auth_readiness(
                     reason: format!(
                         "{why}; the {} grant needs a person to log in{}",
                         client.grant_type.as_str(),
-                        next_step(not_kept)
+                        next_step(not_kept, name)
                     ),
                     next_actions: match not_kept {
                         Some(reason) => reason.next_actions(&shell_quote(name)),
@@ -720,7 +720,11 @@ mod tests {
     /// what gets a new credential on every call needs no store.
     #[test]
     fn source_readiness_without_a_store_says_why_and_what_changes_it() {
-        for reason in [NotKept::NotOptedIn, NotKept::NoUnlockedKeyring] {
+        for reason in [
+            NotKept::NotOptedIn,
+            NotKept::OutOfReach("SSH_CONNECTION is set"),
+            NotKept::NoUnlockedKeyring,
+        ] {
             let session = profile(SessionState::NotKept(reason));
             let without_a_code = ProfileStatus {
                 needs_human: true,
@@ -742,7 +746,10 @@ mod tests {
             ] {
                 assert_eq!(row.state, state, "{row:?}");
                 assert!(row.reason.contains(&reason.to_string()), "{row:?}");
-                assert!(row.reason.ends_with(reason.next_step()), "{row:?}");
+                assert!(
+                    row.reason.ends_with(&reason.next_step(&row.name)),
+                    "{row:?}"
+                );
                 assert_eq!(row.next_actions, reason.next_actions(&row.name));
             }
             for row in [
@@ -760,7 +767,7 @@ mod tests {
     /// profile alone: other programs use its credentials, kurama does not.
     #[test]
     fn a_shell_with_the_credentials_is_a_next_action_of_the_aws_profile_only() {
-        let nowhere = NotKept::OutOfReach("SSH_CONNECTION is set");
+        let nowhere = NotKept::KernelRefused;
         for session in [SessionState::CacheDisabled, SessionState::NotKept(nowhere)] {
             let profile = ProfileStatus {
                 needs_human: true,

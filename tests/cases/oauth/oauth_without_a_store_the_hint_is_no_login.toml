@@ -1,6 +1,6 @@
-# Without a terminal on a machine that keeps no token, a `kurama login` a
-# person runs elsewhere gives this run nothing: the failure says why and what
-# works instead, as text and as the error document.
+# In a container whose kernel refuses the keyring no run finds a token, so a
+# `kurama login` gives this one nothing: the failure says why and what works
+# instead, as text and as the error document.
 id = "oauth_without_a_store_the_hint_is_no_login"
 feature = "oauth"
 
@@ -9,12 +9,12 @@ command = "token"
 source = "oauth"
 grant = "authorization_code"
 tty = "none"
-token_store = "out-of-reach"
+token_store = "kernel-refused"
 
 [input]
 args = ["token", "github"]
 then_run = [["token", "github", "--json"]]
-env = { KURAMA_AGENT = "1" }
+env = { KURAMA_AGENT = "1", KURAMA_SESSION_STORE = "kernel" }
 config = """
 [auth.github]
 kind = "oauth"
@@ -26,16 +26,16 @@ client_id = "gh-client"
 
 [fakes]
 token_store = true
-secret_tool = "works"
+linux_store = "missing"
 
 [expect]
 json_error = { code = "OAUTH_LOGIN_REQUIRED", exit = 3 }
-stderr_json = { "/error/retry" = "after_human", "/error/hint" = { contains = "run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in" } }
+stderr_json = { "/error/retry" = "after_human", "/error/hint" = { contains = "unset KURAMA_SESSION_STORE and run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in" } }
 oauth_paths = []
 
 [[expect.runs]]
 run = 0
 error = { code = "OAUTH_LOGIN_REQUIRED", exit = 3 }
-hint = "KURAMA_AGENT is set; kurama keeps logins only from a terminal on a Linux desktop, in its keyring; run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in"
+hint = "the kernel refuses its keyring, as in a container with Docker's default seccomp profile; unset KURAMA_SESSION_STORE and run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in"
 stderr_excludes = ["kurama login", "kurama env"]
 oauth_paths = []

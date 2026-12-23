@@ -250,10 +250,11 @@ struct Fakes {
     /// both file-backed stores answer every read with it.
     keychain_denied: Option<i32>,
     /// The store is the one a Linux machine would choose from the environment
-    /// of the run (`KURAMA_SECRET_SERVICE`, `SSH_CONNECTION`, `DISPLAY`, ...),
-    /// as if stdin were a terminal. `secret-tool` there `works`, is
-    /// `missing`, or fails and prints this.
-    secret_tool: Option<String>,
+    /// of the run (`KURAMA_SESSION_STORE`, `SSH_CONNECTION`, `DISPLAY`, ...),
+    /// as if stdin were a terminal. It `works`, is `missing` (no
+    /// `secret-tool`, or a kernel that refuses its keyring), `fails`,
+    /// `fails-to-read`, or is `full`.
+    linux_store: Option<String>,
     browser: bool,
     tools: bool,
     federation_fails: bool,
@@ -1263,10 +1264,10 @@ fn scenario(case: &Case, layer: Option<&Layer>) -> Scenario {
             .with_session_cache()
             .with_env("KURAMA_TEST_KEYCHAIN_DENIED", leak(code.to_string()));
     }
-    if let Some(answer) = &fakes.secret_tool {
+    if let Some(answer) = &fakes.linux_store {
         scenario = scenario
             .with_session_cache()
-            .with_env("KURAMA_TEST_SECRET_TOOL", leak(answer.clone()));
+            .with_env("KURAMA_TEST_LINUX_STORE", leak(answer.clone()));
     }
     if fakes.browser {
         scenario = scenario.with_fake_browser();

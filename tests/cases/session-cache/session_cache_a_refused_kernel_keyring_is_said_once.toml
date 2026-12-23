@@ -1,0 +1,33 @@
+# A container whose seccomp profile refuses the keyring the person asked for:
+# `env` warns once and goes on with a session of its own; `login`, which exists
+# to keep one, is exit 3 and says what works there.
+id = "session_cache_a_refused_kernel_keyring_is_said_once"
+feature = "session-cache"
+
+[combination]
+command = "login"
+source = "aws-profile"
+mfa = "onepassword"
+session_cache = "kernel-refused"
+
+[input]
+args = ["env", "ops-mfa"]
+then_run = [["login", "ops-mfa"]]
+env = { KURAMA_SESSION_STORE = "kernel" }
+
+[fakes]
+op = "enabled"
+linux_store = "missing"
+
+[expect]
+error = { code = "SESSION_CACHE_ERROR", exit = 3, message = "MFA login failed: the credential store cannot be used: the kernel refuses its keyring, as in a container with Docker's default seccomp profile" }
+hint = "unset KURAMA_SESSION_STORE and run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in"
+stderr_excludes = ["Logged in", "Login works"]
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+sts_actions = ["GetSessionToken", "AssumeRole"]
+stdout = "export-script"
+stderr_lines_containing = { "sessions and tokens are used for this run only: the kernel refuses its keyring" = 1, "WARN" = 1 }

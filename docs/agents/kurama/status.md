@@ -62,13 +62,18 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   for `secrets`, which has several.
 - `not_kept` (Linux) means that every run gets its own session or token and
   none finds the one of another run. `not_kept_because`, a field only such a
-  row has, says why: `not_opted_in` (`KURAMA_SECRET_SERVICE` is not `1`),
+  row has, says why. No store was asked for: `not_opted_in` (a desktop whose
+  keyring needs `KURAMA_SESSION_STORE=secret-service`) or
   `keyring_out_of_reach` (under `KURAMA_AGENT`, over SSH, without a terminal
-  on stdin, or without a desktop), `tool_missing` or `no_unlocked_keyring`
-  (none runs, it is locked, or it does not answer). `status --ready` says in
-  `reason` what was found and what to do. **Your own runs always read
-  `keyring_out_of_reach`**, whatever the person's terminal reads, so do not
-  ask for a `kurama login` there: it changes nothing for you. An AWS profile
+  on stdin, or without a desktop). The one asked for fails: `tool_missing`,
+  `no_unlocked_keyring` (none runs, it is locked, or it does not answer),
+  `kernel_keyring_refused` (as in a container with Docker's default seccomp
+  profile) or `kernel_keyring_full`. `status --ready` says in `reason` what was found and what to do.
+  **Your own runs read `keyring_out_of_reach`** until
+  `KURAMA_SESSION_STORE=kernel` is in their environment, whatever the person's
+  terminal reads: a `kurama login` alone changes nothing for you. The two
+  `next_actions` are for the person, and your runs need the export too. With
+  `kernel_keyring_refused` an AWS profile
   has `kurama env <profile>` as its next action, for the programs you run in
   that shell; kurama does not read those credentials back, so an API, a
   database or a grant has none, and the person runs the command itself. What
@@ -82,8 +87,9 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   `kurama login <profile>` in a terminal, which asks for the code, or to set up
   `[onepassword]`. With `"session":"cache_disabled"` there is no session to
   keep and `kurama login` refuses: ask them to run the command itself. For an auth source: no usable token and the grant needs a browser or a code; ask a
-  person to run `kurama login <source>` in a terminal, or with `not_kept`
-  the command itself. `client_credentials`
+  person to run `kurama login <source>` in a terminal, or with `not_kept` the
+  `next_actions` of `status --ready` (the command itself where it has none).
+  `client_credentials`
   and `auth_kind: "token"` / `"secrets"` sources never need a person. An API with `aws_profile` follows the AWS
   profile it names: read that profile's `needs_human`.
 - `active: true` marks the profile (`KURAMA_AWS`) or source (`KURAMA_AUTH`)
