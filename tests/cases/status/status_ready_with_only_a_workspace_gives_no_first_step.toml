@@ -1,0 +1,36 @@
+# A workspace of config.toml and no AWS file: `status --ready` has no row for
+# a workspace, yet it can be read, so the document is not the one of an empty
+# machine: it is ready and does not say to start with `aws configure`.
+id = "status_ready_with_only_a_workspace_gives_no_first_step"
+feature = "status"
+
+[combination]
+command = "status"
+source = "aws-profile"
+profile = "missing"
+output = "json"
+
+[input]
+args = ["status", "--ready", "--json"]
+then_run = [["status", "--ready"]]
+env = { AWS_CONFIG_FILE = "/nonexistent/config", AWS_SHARED_CREDENTIALS_FILE = "/nonexistent/credentials" }
+replace_config = """
+[onepassword]
+enabled = false
+
+[data.lake]
+[[data.lake.sources]]
+name = "orders"
+path = "/nonexistent/orders.csv"
+"""
+
+[expect]
+exit_code = 0
+stdout = { equals = "kind\tname\tstate\treason\tnext_actions\n" }
+stderr_empty = true
+sts_actions = []
+op_calls = 0
+
+[[expect.runs]]
+run = 0
+stdout_json = { "" = { schema_version = 1, kind = "status_ready", ready = true, sources = [] } }

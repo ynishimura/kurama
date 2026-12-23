@@ -65,6 +65,9 @@ pub struct Profile {
 
     /// Session duration in seconds
     duration_seconds: Option<u64>,
+
+    /// An AWS file says where its keys come from
+    has_keys: bool,
 }
 
 impl Profile {
@@ -128,6 +131,12 @@ impl Profile {
     /// Check if profile can assume a role
     pub fn can_assume_role(&self) -> bool {
         self.role_arn.is_some()
+    }
+
+    /// Whether an AWS file has keys for the profile, or says where the AWS
+    /// SDK gets them (a process, SSO, a web identity). Not what they are.
+    pub fn has_keys(&self) -> bool {
+        self.has_keys
     }
 
     /// Check if profile has a region configured
@@ -216,6 +225,11 @@ impl Profile {
     /// Set duration seconds (mutable, for config parsing)
     pub fn set_duration_seconds(&mut self, duration: u64) {
         self.duration_seconds = Some(duration);
+    }
+
+    /// An AWS file says where the keys come from (mutable, for config parsing)
+    pub fn set_has_keys(&mut self) {
+        self.has_keys = true;
     }
 
     // =========================================================================

@@ -286,7 +286,8 @@ fn permit(value: Value, rule: &Permitted) -> Value {
 }
 
 /// A listing without the rows of what `access` keeps from the tools, and
-/// `ready` said of the rows that are left.
+/// `ready` said of the rows that are left. Where nothing is configured (the
+/// document has a `hint`) it stays false.
 fn list_within(tool: &str, access: &Access, mut document: Value) -> Value {
     let rows = match tool {
         "list_apis" => document.as_array_mut(),
@@ -301,8 +302,8 @@ fn list_within(tool: &str, access: &Access, mut document: Value) -> Value {
         matches!((text("kind"), text("name")), (Some(kind), Some(name)) if access.lists(kind, name))
     });
     if tool == "ready" {
-        let ready = !rows.is_empty() && rows.iter().all(|row| row["state"] == "ready");
-        document["ready"] = ready.into();
+        let ready = rows.iter().all(|row| row["state"] == "ready");
+        document["ready"] = (ready && document.get("hint").is_none()).into();
     }
     document
 }

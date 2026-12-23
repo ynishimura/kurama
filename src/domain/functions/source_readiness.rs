@@ -1,5 +1,6 @@
 //! Whether each configured source can be used right now without a person, from what `status` already read; no I/O.
 use crate::domain::functions::auth_status::{AuthStatus, TokenState};
+use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::profile_status::{ProfileStatus, SessionState, describe_remaining};
 use crate::domain::types::Timestamp;
 use crate::domain::types::{AuthSource, ProfileAuth, SecretRef};
@@ -160,6 +161,51 @@ pub fn aws_readiness(
     condition.row(name, "aws", expires_at)
 }
 
+/// Where the keys are that sign for an AWS profile, from the settings alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SigningKeys<'a> {
+    /// Where the AWS SDK gets them without a person.
+    Sdk,
+    /// In a 1Password item.
+    OnePassword,
+    /// Nowhere: neither an AWS file nor 1Password has keys for this profile.
+    Missing(&'a str),
+}
+
+/// The row of an AWS profile, which says what MFA takes, held to the `keys`
+/// that sign for it too. A cached MFA session signs in their place.
+pub fn require_keys(
+    row: SourceReadiness,
+    session: &SessionState,
+    keys: SigningKeys,
+    one_password: OnePassword,
+) -> SourceReadiness {
+    let keys = match keys {
+        _ if matches!(session, SessionState::Valid { .. }) => return row,
+        SigningKeys::Sdk => return row,
+        SigningKeys::OnePassword if one_password.headless => return row,
+        SigningKeys::OnePassword => Condition {
+            state: Readiness::WillPrompt,
+            reason: "reading the keys from 1Password asks a person to approve".into(),
+            next_actions: vec![],
+        },
+        SigningKeys::Missing(profile) => Condition {
+            state: Readiness::NeedsHuman,
+            reason: format!("neither the AWS files nor 1Password has keys for {profile}"),
+            next_actions: vec![match profile {
+                "default" => "aws configure".into(),
+                _ => format!("aws configure --profile {}", shell_quote(profile)),
+            }],
+        },
+    };
+    let mfa = Condition {
+        state: row.state,
+        reason: row.reason,
+        next_actions: row.next_actions,
+    };
+    keys.and(mfa).row(&row.name, row.kind, row.expires_at)
+}
+
 /// What reading a configured secret takes: nothing for a literal, 1Password
 /// for `op://`, the role of an AWS profile for `aws-*://`.
 pub fn secret_condition(
@@ -272,18 +318,6 @@ pub fn dependent_readiness(
         .row(name, kind, None)
 }
 
-/// The condition of an AWS profile a command takes by name although neither
-/// an AWS file nor 1Password has keys for it: the call exits 3.
-pub fn without_keys(profile: &str) -> Condition {
-    Condition {
-        state: Readiness::NeedsHuman,
-        reason: format!(
-            "through aws {profile}: neither the AWS files nor 1Password has keys for it"
-        ),
-        next_actions: vec!["aws configure".into()],
-    }
-}
-
 /// The condition of a source another one names: its row, or misconfigured
 /// when the configuration names what there is not.
 pub fn named(rows: &[SourceReadiness], kind: &'static str, name: &str) -> Condition {
@@ -378,6 +412,67 @@ mod tests {
         }
         let without_mfa = aws_readiness(&profile(SessionState::NotRequired), NO_PROVIDER, now());
         assert_eq!(without_mfa.state, Readiness::Ready);
+    }
+
+    /// A row says what MFA takes; the keys that sign can only make it worse,
+    /// and count for nothing while a session signs in their place.
+    #[test]
+    fn require_keys_holds_a_profile_to_the_keys_that_sign_for_it() {
+        let held = |session: SessionState, keys, one_password| {
+            let row = aws_readiness(&profile(session.clone()), one_password, now());
+            let held = require_keys(row, &session, keys, one_password);
+            (held.state, held.next_actions)
+        };
+        let missing = SigningKeys::Missing("a b");
+        let configure = "aws configure --profile 'a b'".to_owned();
+        let valid = SessionState::Valid {
+            expires_at: now() + crate::domain::types::TimeDelta::minutes(90),
+        };
+        let no_mfa = SessionState::NotRequired;
+        for (session, keys, one_password, state, actions) in [
+            (
+                &no_mfa,
+                SigningKeys::Sdk,
+                PROMPTING,
+                Readiness::Ready,
+                vec![],
+            ),
+            (
+                &no_mfa,
+                SigningKeys::OnePassword,
+                HEADLESS,
+                Readiness::Ready,
+                vec![],
+            ),
+            (
+                &no_mfa,
+                SigningKeys::OnePassword,
+                PROMPTING,
+                Readiness::WillPrompt,
+                vec![],
+            ),
+            (
+                &no_mfa,
+                SigningKeys::Missing("default"),
+                HEADLESS,
+                Readiness::NeedsHuman,
+                vec!["aws configure".to_owned()],
+            ),
+            (
+                &SessionState::Missing,
+                missing,
+                PROMPTING,
+                Readiness::NeedsHuman,
+                vec![configure, "kurama login ops".to_owned()],
+            ),
+            (&valid, missing, PROMPTING, Readiness::Ready, vec![]),
+        ] {
+            assert_eq!(
+                held(session.clone(), keys, one_password),
+                (state, actions),
+                "{session:?} {keys:?}"
+            );
+        }
     }
 
     fn oauth(grant_type: GrantType, secret: Option<SecretRef>) -> AuthSource {
@@ -512,10 +607,6 @@ mod tests {
         assert!(api.reason.starts_with("through aws ops:"), "{}", api.reason);
         let missing = dependent_readiness("svc", "api", vec![named(&rows, "aws", "gone")], "-");
         assert_eq!(missing.state, Readiness::Misconfigured);
-        let unlisted = dependent_readiness("svc", "api", vec![without_keys("default")], "-");
-        assert_eq!(unlisted.state, Readiness::NeedsHuman);
-        assert_eq!(unlisted.next_actions, ["aws configure"]);
-        assert!(unlisted.reason.starts_with("through aws default:"));
         let alone = dependent_readiness("svc", "api", vec![], "no credential");
         assert_eq!(
             (alone.state, alone.reason.as_str()),

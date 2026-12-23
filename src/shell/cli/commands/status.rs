@@ -195,7 +195,8 @@ pub async fn handle_status_command(
         rows.retain(|row| row.kind() == only);
     }
     print_rows(&rows, now, json);
-    if rows.is_empty() && only.is_none() {
+    // Databases have no row here.
+    if rows.is_empty() && only.is_none() && config.db.is_empty() {
         progress!("# Nothing to list: {FIRST_STEP}");
     }
     Ok(())

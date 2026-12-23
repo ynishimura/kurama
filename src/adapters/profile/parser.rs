@@ -174,6 +174,14 @@ fn apply_profile_property(profile: &mut Profile, key: &str, value: &str) {
                 profile.set_duration_seconds(duration);
             }
         }
+        // Only that there is one: the AWS SDK reads what it is.
+        "aws_access_key_id"
+        | "credential_process"
+        | "credential_source"
+        | "login_session"
+        | "sso_session"
+        | "sso_start_url"
+        | "web_identity_token_file" => profile.set_has_keys(),
         _ => {
             // Unknown properties are silently ignored
             // This allows forward compatibility with new AWS config options
@@ -379,6 +387,24 @@ sso_start_url = https://example.awsapps.com/start
 
             assert_eq!(names, ["default", "dev", "work"]);
             assert_eq!(profiles["work"].region_raw(), Some("eu-west-1"));
+            assert!(profiles["work"].has_keys());
+            assert!(!profiles["dev"].has_keys());
+        }
+
+        #[test]
+        fn every_way_the_sdk_gets_keys_for_a_profile_counts_as_having_them() {
+            for key in [
+                "aws_access_key_id",
+                "credential_process",
+                "credential_source",
+                "login_session",
+                "sso_session",
+                "sso_start_url",
+                "web_identity_token_file",
+            ] {
+                let profiles = parse_aws_profiles(&format!("[default]\n{key} = x\n"), "");
+                assert!(profiles["default"].has_keys(), "{key}");
+            }
         }
     }
 }

@@ -1,0 +1,30 @@
+# A database of config.toml and no AWS file: plain `status` lists no
+# database, and an empty table is not a machine where nothing is configured,
+# so it does not say to start with `aws configure`.
+id = "status_with_only_a_database_gives_no_first_step"
+feature = "status"
+
+[combination]
+command = "status"
+source = "aws-profile"
+profile = "missing"
+output = "table"
+
+[input]
+args = ["status"]
+env = { AWS_CONFIG_FILE = "/nonexistent/config", AWS_SHARED_CREDENTIALS_FILE = "/nonexistent/credentials" }
+replace_config = """
+[onepassword]
+enabled = false
+
+[db.local]
+engine = "sqlite"
+path = "/nonexistent/app.db"
+"""
+
+[expect]
+exit_code = 0
+stdout = { equals = "  KIND  PROFILE  SESSION  DETAIL\n" }
+stderr_empty = true
+sts_actions = []
+op_calls = 0

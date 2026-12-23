@@ -130,6 +130,7 @@ impl std::fmt::Debug for AssumeRoleEffect {
 }
 
 #[derive(Clone)]
+#[allow(clippy::large_enum_variant, reason = "a run has one `Start`")]
 pub enum AssumeRoleEvent {
     Start { input: AssumeRoleInput },
     MfaTokenReceived { token: String },

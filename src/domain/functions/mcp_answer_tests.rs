@@ -90,7 +90,7 @@ fn ready_reports_the_sections_a_tool_could_reach_and_says_ready_of_those() {
 /// No source left, whether the machine has none or the lists keep them all
 /// back, is not ready; what to do first is passed on.
 #[test]
-fn ready_of_no_source_is_false_and_keeps_the_hint() {
+fn ready_is_false_with_a_hint_and_not_because_no_row_is_left() {
     let document = json!({"schema_version": 1, "kind": "status_ready", "ready": false,
         "hint": "run `aws configure`", "sources": []});
     let open = ok("ready", &Access::open(), &document);
@@ -103,7 +103,7 @@ fn ready_of_no_source_is_false_and_keeps_the_hint() {
     };
     let scoped = ok("ready", &access, &serde_json::from_str(READY).unwrap());
     assert_eq!(scoped["structuredContent"]["sources"], json!([]));
-    assert_eq!(scoped["structuredContent"]["ready"], false);
+    assert_eq!(scoped["structuredContent"]["ready"], true);
 }
 
 #[test]

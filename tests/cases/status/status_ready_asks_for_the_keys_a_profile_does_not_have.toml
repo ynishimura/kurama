@@ -1,0 +1,43 @@
+# `[default]` holds only a region, as after an `aws configure` left at the
+# keys, and `dev` assumes its role with the keys of a `work` neither file
+# has: both runs stop with exit 3, so both rows ask a person for the keys,
+# each naming the profile that lacks them. A profile whose keys a command
+# hands out has its own.
+id = "status_ready_asks_for_the_keys_a_profile_does_not_have"
+feature = "status"
+
+[combination]
+command = "status"
+source = "aws-profile"
+onepassword = "disabled"
+output = "json"
+
+[input]
+args = ["status", "--ready", "--json"]
+then_run = [["exec", "dev", "--", "true"], ["exec", "default", "--", "true"]]
+aws_config = """
+[default]
+region = ap-northeast-1
+
+[profile dev]
+role_arn = arn:aws:iam::210987654321:role/Dev
+source_profile = work
+
+[profile helper]
+credential_process = /nonexistent/helper
+"""
+home_files = { ".aws/credentials" = "" }
+
+[expect]
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3 }
+sts_actions = []
+op_calls = 0
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout_json = { "/ready" = false, "/hint" = "<null>", "/sources" = { length = 3 }, "/sources/0/name" = "default", "/sources/0/state" = "needs_human", "/sources/0/next_actions" = ["aws configure"], "/sources/1/name" = "dev", "/sources/1/state" = "needs_human", "/sources/1/next_actions" = ["aws configure --profile work"], "/sources/2/name" = "helper", "/sources/2/state" = "ready" }
+
+[[expect.runs]]
+run = 1
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3 }
