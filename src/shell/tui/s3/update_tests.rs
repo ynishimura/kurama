@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::types::s3_browse::S3StopReason;
+use crate::domain::types::s3_browse::{S3Source, S3StopReason};
 use crate::shell::tui::s3::model::End;
 use crate::shell::tui::s3::testing::{answer, asked, fixtures, key, send};
 
@@ -179,7 +179,7 @@ fn s3_open_as_data_names_the_request_and_runs_nothing() {
         panic!("no handoff modal");
     };
     assert_eq!(action.args.from, "s3://example-assets/reports/orders.csv");
-    assert_eq!(action.args.s3_source, "assets");
+    assert_eq!(action.args.source, S3Source::Section("assets".into()));
     // The size HEAD answered, not the listing's.
     assert_eq!(action.provenance.size, 120_000);
     let effects = send(&mut model, key(KeyCode::Char('y')));

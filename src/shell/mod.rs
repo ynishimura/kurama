@@ -30,6 +30,8 @@ pub mod api_runtime;
 pub mod audit;
 pub mod aws_profile_credentials;
 pub mod cli;
+#[cfg(feature = "analytics")]
+pub mod data_analysis;
 pub mod db_connection;
 pub mod executor;
 pub mod mfa_login_executor;

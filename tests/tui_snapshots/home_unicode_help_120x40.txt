@@ -10,8 +10,7 @@
 ┃                                                               ┃┃ Session none                                        ┃
 ┃                                                               ┃┃ Shell   not active                                  ┃
 ┃                                                               ┃┃                                                     ┃
-┃                                                               ┃┃ Next    Enter asks for the MFA code (no provider    ┃
-┃                             ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃                             ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓the MFA code (no provider    ┃
 ┃                             ┃                                                          ┃                             ┃
 ┃                             ┃  ↑↓ or j/k    move through profiles                      ┃                             ┃
 ┃                             ┃  Enter        assume the selected role                   ┃                             ┃
@@ -20,6 +19,7 @@
 ┃                             ┃  Ctrl-K or :  go to a profile, API or operation          ┃                             ┃
 ┃                             ┃  r            toggle readonly mode                       ┃                             ┃
 ┃                             ┃  o            open console and keep browsing             ┃                             ┃
+┃                             ┃  s            browse S3 as the selected profile          ┃                             ┃
 ┃                             ┃  c            toggle console launch on Enter             ┃                             ┃
 ┃                             ┃  ? or F1      show this help                             ┃                             ┃
 ┃                             ┃  q or Ctrl-C  quit                                       ┃                             ┃

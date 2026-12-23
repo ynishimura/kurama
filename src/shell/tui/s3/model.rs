@@ -1,14 +1,15 @@
 //! The S3 explorer's model: where it is (the bucket list, a level, a key or content search), the rows that arrived, the local filter, the search form, the preview, the running request, and what the view reads off them. No I/O, no clock.
 
 use super::effects::S3Ask;
-use crate::domain::types::s3_browse::{S3Bucket, S3Location, S3Object, S3Position, S3StopReason};
+use crate::domain::types::s3_browse::{
+    S3Bucket, S3Location, S3Object, S3Position, S3Source, S3StopReason,
+};
 use crate::domain::types::s3_object::{S3Match, S3NextAction};
 use crate::shell::tui::components::LineInput;
 
 /// What the header says about the connection.
 pub struct S3Summary {
-    /// The `[s3.*]` name.
-    pub name: String,
+    pub source: S3Source,
     pub aws_profile: String,
     /// Where the first request is signed; a bucket elsewhere is followed.
     pub region: String,

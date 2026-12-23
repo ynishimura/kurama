@@ -1,0 +1,20 @@
+# `--aws-profile` stands for a section: the same calls, `s3` is null in the
+# result, and the next action names the profile instead of a section.
+id = "s3_a_profile_reads_without_a_section"
+feature = "s3-explorer"
+
+[combination]
+command = "s3"
+source = "aws-profile"
+s3_op = "head"
+
+[input]
+args = ["s3", "--aws-profile", "dev", "s3://browse-objects/data/orders.csv", "--head", "--json"]
+
+[expect]
+exit_code = 0
+sts_actions = ["AssumeRole"]
+op_calls = 0
+api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" }, calls = [{ method = "HEAD", path = "/browse-objects/data/orders.csv" }] }
+no_files_written = true
+stdout_json = { "/s3" = "<null>", "/aws_profile" = "dev", "/region" = "ap-northeast-1", "/next_actions/0/args/aws_profile" = "dev", "/next_actions/0/args/s3_source" = "<null>", "/next_actions/0/args/from" = "s3://browse-objects/data/orders.csv" }

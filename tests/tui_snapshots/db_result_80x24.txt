@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃ 2 rows  2 ms                                                                 ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓←→ cell  Enter cell detail  y copy cell  Y copy row  Tab next tab  Esc tables
+ ↑↓←→ cell  Enter detail  Esc tables  Tab next  / find  y copy  s SQL  c command

@@ -9,7 +9,7 @@ use super::model::{Focus, Row, S3Modal, S3Model, S3Summary};
 use super::update::update;
 use super::view::{APP_TITLE, READ_ONLY_BADGE, hints, render};
 use crate::domain::types::s3_browse::{
-    S3Bucket, S3Location, S3Object, S3Position, S3Result, S3StopReason,
+    S3Bucket, S3Location, S3Object, S3Position, S3Result, S3Source, S3StopReason,
 };
 use crate::domain::types::s3_object::{
     S3Match, S3ObjectHead, S3Preview, S3PreviewKind, S3TextFormat,
@@ -136,7 +136,7 @@ pub mod fixtures {
 
     fn summary() -> S3Summary {
         S3Summary {
-            name: "assets".into(),
+            source: S3Source::Section("assets".into()),
             aws_profile: "dev".into(),
             region: "ap-northeast-1".into(),
             page_size: 200,

@@ -7,14 +7,12 @@ use strum::VariantArray;
 use crate::domain::types::Timestamp;
 use crossterm::event::{KeyCode, KeyEvent};
 
-use super::effects::TuiEffect;
-use super::requests::refuse_while_opening;
-use super::update::{Handoff, Screen, TuiModel, UpdateResult};
+use super::requests::leave_to_run;
+use super::update::{Screen, TuiModel, UpdateResult};
 use crate::adapters::config::{ApiProfile, SpecSource};
 use crate::adapters::working_directory::FoundFile;
 use crate::domain::functions::auth_status::{AuthDetail, AuthStatus, TokenState, describe_token};
 use crate::domain::functions::found_file::FoundKind;
-use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::dataset::DataFormat;
 use crate::shell::cli::commands::data_contract::DataStatusRow;
 use crate::shell::cli::commands::db_contract::DbStatusRow;
@@ -68,8 +66,6 @@ impl Tab {
 pub enum Enter {
     /// Leave the screen and run the `kurama` arguments, then come back.
     Run(Vec<String>),
-    /// Copy an example command to the clipboard.
-    Copy(String),
     /// Nothing to do; the notice says why.
     Explain(String),
 }
@@ -282,7 +278,6 @@ impl SourceRow {
     }
 
     pub fn from_data(status: &DataStatusRow) -> Self {
-        let example = format!("kurama data {} --tables", status.name);
         Self {
             name: status.name.clone(),
             kind: "data",
@@ -295,8 +290,8 @@ impl SourceRow {
                 ("AWS profile", or_none(status.aws_profile.as_deref())),
                 ("Region", or_none(status.region.as_deref())),
             ],
-            next: format!("Enter copies {example}"),
-            enter: Enter::Copy(example),
+            next: "Enter opens the data explorer".into(),
+            enter: Enter::Run(vec!["data".into(), status.name.clone()]),
         }
     }
 
@@ -312,19 +307,16 @@ impl SourceRow {
                 "Enter opens the database explorer".to_string(),
                 Enter::Run(vec!["db".into(), path]),
             ),
-            FoundKind::Data(format) => {
-                let command = format!("kurama data {}", shell_quote(&path));
-                (
-                    "data",
-                    match format {
-                        DataFormat::Csv => "csv",
-                        DataFormat::Jsonl => "jsonl",
-                        DataFormat::Parquet => "parquet",
-                    },
-                    format!("Enter copies {command}"),
-                    Enter::Copy(command),
-                )
-            }
+            FoundKind::Data(format) => (
+                "data",
+                match format {
+                    DataFormat::Csv => "csv",
+                    DataFormat::Jsonl => "jsonl",
+                    DataFormat::Parquet => "parquet",
+                },
+                "Enter opens the data explorer".to_string(),
+                Enter::Run(vec!["data".into(), path, "--explore".into()]),
+            ),
         };
         Self {
             name: file.name.clone(),
@@ -372,7 +364,6 @@ impl SourceRow {
 /// Keys on a source tab: move, Enter, help. Everything else does nothing.
 pub fn update_source_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
     let tab = model.tab;
-    let refused = refuse_while_opening(&model);
     let Some(list) = model.sources.list_mut(tab) else {
         return UpdateResult::no_effect(model);
     };
@@ -386,18 +377,7 @@ pub fn update_source_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
                 return UpdateResult::no_effect(model);
             };
             match row.enter.clone() {
-                Enter::Run(_) if refused.is_some() => {
-                    model.notice = refused;
-                    UpdateResult::no_effect(model)
-                }
-                Enter::Run(args) => {
-                    model.handoff = Some(Handoff::Run(args));
-                    model.should_exit = true;
-                    UpdateResult::with_effect(model, TuiEffect::Exit)
-                }
-                Enter::Copy(text) => {
-                    UpdateResult::with_effect(model, TuiEffect::CopyToClipboard { text })
-                }
+                Enter::Run(args) => leave_to_run(model, args),
                 Enter::Explain(why) => {
                     model.notice = Some(why);
                     UpdateResult::no_effect(model)
@@ -463,7 +443,7 @@ mod tests {
             aws_profile: None,
             region: None,
         });
-        assert_eq!(data.enter, Enter::Copy("kurama data logs --tables".into()));
+        assert_eq!(data.enter, Enter::Run(vec!["data".into(), "logs".into()]));
         assert_eq!(data.state, "not_checked");
 
         let connection = S3StatusRow {
