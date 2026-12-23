@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃ 2 buckets · complete                                                         ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter open  ← up  / filter  b go to  s key search  ? help
+ ↑↓ move  Enter open  ← up  / filter  b go to  s key search  q quit  ? help

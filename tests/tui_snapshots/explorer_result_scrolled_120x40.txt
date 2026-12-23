@@ -37,4 +37,4 @@
 ┃     "id": 14,                                                                                                        ┃
 ┃     "name": "pet-14"                                                                                                 ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ scroll  j jq  t tree  h headers  c copy  Esc back  q quit
+ ↑↓ scroll  j jq  t tree  h headers  c copy  Esc back  q quit  ? help

@@ -37,4 +37,4 @@
 ┃                                                                                                                      ┃
 ┃                                                                                                                      ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  ←→ fold  y copy path  j jq path  t text  Esc back  q quit
+ ↑↓ move  ←→ fold  y copy path  j jq path  t text  Esc back  q quit  ? help

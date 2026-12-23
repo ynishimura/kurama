@@ -27,4 +27,4 @@
 ┃                                                    ┃┃                                            ┃
 ┃ searching the keys… 3 s  Esc stops it  200 scanne… ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Esc stop  ↑↓ move  q quit
+ Esc stop  ↑↓ move  q quit  ? help
