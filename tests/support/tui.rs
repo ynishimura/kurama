@@ -482,6 +482,29 @@ impl Tui {
         self
     }
 
+    /// Wait until kurama looks `name` up; only a scenario
+    /// `with_hanging_lookups` sees it.
+    pub fn wait_for_lookup(&mut self, name: &str) -> &mut Self {
+        let limit = deadline_of(WAIT_TIMEOUT);
+        let log = || std::fs::read_to_string(&self.sandbox.lookup_log).unwrap_or_default();
+        if !poll_until(limit, || log().lines().any(|looked_up| looked_up == name)) {
+            self.fail(&format!(
+                "no lookup of {name} within {limit:?}: {:?}",
+                log()
+            ));
+        }
+        self
+    }
+
+    /// Wait until the fake server got a request for `path`.
+    pub fn wait_for_request(&mut self, path: &str) -> &mut Self {
+        let limit = deadline_of(WAIT_TIMEOUT);
+        if !poll_until(limit, || self.sandbox.received(path)) {
+            self.fail(&format!("no request for {path} within {limit:?}"));
+        }
+        self
+    }
+
     /// Wait until 1Password was asked `count` times with `needle` in the call.
     pub fn wait_for_op_calls(&mut self, needle: &str, count: usize) -> &mut Self {
         let calls = || std::fs::read_to_string(&self.sandbox.op_log).unwrap_or_default();
@@ -813,7 +836,7 @@ impl Tui {
             status.is_some()
         });
         let (exit_code, timed_out) = match status {
-            Some(status) => (Some(status.exit_code() as i32), false),
+            Some(status) => (Some(signals::exit_code(&status)), false),
             None => {
                 let _ = self.child.0.kill();
                 let _ = self.child.0.wait();

@@ -4,6 +4,7 @@
 //! The browser, the loopback listener and the sleeps of the device flow
 //! live here; the decisions live in `workflows::oauth_token`.
 
+use std::pin::pin;
 use std::time::Duration;
 
 use anyhow::Result;
@@ -57,10 +58,16 @@ pub enum OAuthError {
 /// as `OAuthError`. A keychain that cannot be read or written is not one: the
 /// token is used without being cached, and the reason is reported through
 /// `TokenOutput::cache_error` for the caller that needs the cache.
+///
+/// It stops once `abandoned` says that nobody waits for the token any more,
+/// but not between a refresh and the storing of its answer: the server may
+/// have replaced the refresh token, and the stored one is then of no use.
 pub async fn execute_token_workflow(
     runtime: &ApiRuntime,
     input: TokenInput,
+    abandoned: impl Future<Output = ()>,
 ) -> Result<TokenOutput> {
+    let mut abandoned = pin!(abandoned);
     let profile = input.client.name.clone();
     let mut state = TokenState::Initial;
     let mut event = TokenEvent::Start { input };
@@ -70,146 +77,19 @@ pub async fn execute_token_workflow(
     loop {
         let (next_state, effects) = step(state, event);
 
-        let mut effect_event = None;
-        for effect in effects {
-            match effect {
-                TokenEffect::Log { level, message } => emit_log(level, &message),
-                TokenEffect::LoadToken { key } => {
-                    let token = match runtime.token_store.load(&key).await {
-                        Ok(token) => token,
-                        Err(TokenStoreError(StoreError::Denied(denied))) => {
-                            log_denied(&format!("token of [auth.{key}]"), denied);
-                            None
-                        }
-                        // Keeping the new one may still work, and says it
-                        // when it does not.
-                        Err(TokenStoreError(StoreError::NotKept(reason))) => {
-                            debug!("no stored token is read: {reason}");
-                            None
-                        }
-                        Err(error) => {
-                            warn!("Failed to load the stored token for '{key}': {error}");
-                            None
-                        }
-                    };
-                    effect_event = Some(TokenEvent::TokenLoaded { token });
-                }
-                TokenEffect::Get { url } => {
-                    let request =
-                        HttpRequest::new("GET", url).with_header("Accept", "application/json");
-                    effect_event = Some(http_event(runtime, request).await);
-                }
-                TokenEffect::PostForm { url, form } => {
-                    let request = HttpRequest::new("POST", url)
-                        .with_header("Accept", "application/json")
-                        .with_header("Content-Type", "application/x-www-form-urlencoded")
-                        .with_body(encode_form(&form).into_bytes());
-                    effect_event = Some(http_event(runtime, request).await);
-                }
-                TokenEffect::ResolveSecret { secret } => {
-                    effect_event = Some(match runtime.resolve_secret(&secret).await {
-                        Ok(secret) => TokenEvent::SecretResolved { secret },
-                        Err(error) => TokenEvent::SecretFailed {
-                            failure: error.failure,
-                            error: error.message,
-                        },
-                    });
-                }
-                TokenEffect::ListenForCallback { port } => {
-                    effect_event = Some(match CallbackListener::bind(port).await {
-                        Ok(bound) => {
-                            let redirect_uri = bound.redirect_uri();
-                            listener = Some(bound);
-                            TokenEvent::CallbackListening { redirect_uri }
-                        }
-                        Err(error) => TokenEvent::CallbackListenFailed {
-                            error: error.to_string(),
-                        },
-                    });
-                }
-                TokenEffect::Authorize { url } => {
-                    if runtime.should_open_browser() {
-                        progress!(
-                            "# Opening the browser to authorize kurama; if nothing opens, visit:"
-                        );
-                        if let Err(error) = open_url(&url) {
-                            warn!("Could not open the browser: {error}");
-                        }
-                    } else {
-                        progress!("# Open this URL in a browser to authorize kurama:");
-                    }
-                    progress!("# {url}");
-                }
-                TokenEffect::WaitForCallback => {
-                    let Some(bound) = listener.take() else {
-                        return Err(OAuthError::UnexpectedState(
-                            "waiting for a redirect without a listener".into(),
-                        )
-                        .into());
-                    };
-                    progress!(
-                        "# Waiting for the browser (up to {} minutes)",
-                        AUTHORIZATION_TIMEOUT_SECS / 60
-                    );
-                    effect_event = Some(
-                        match bound
-                            .wait(Duration::from_secs(AUTHORIZATION_TIMEOUT_SECS))
-                            .await
-                        {
-                            Ok(query) => TokenEvent::CallbackReceived { query },
-                            Err(error) => TokenEvent::CallbackFailed { error },
-                        },
-                    );
-                }
-                TokenEffect::ShowDeviceCode {
-                    verification_uri,
-                    user_code,
-                    verification_uri_complete,
-                } => {
-                    progress!("# Open {verification_uri} and enter the code {user_code}");
-                    if runtime.should_open_browser() {
-                        let url = verification_uri_complete
-                            .as_deref()
-                            .unwrap_or(&verification_uri);
-                        if let Err(error) = open_url(url) {
-                            warn!("Could not open the browser: {error}");
-                        }
-                    }
-                    progress!(
-                        "# Waiting for the code to be entered (up to {} minutes)",
-                        AUTHORIZATION_TIMEOUT_SECS / 60
-                    );
-                }
-                TokenEffect::Sleep { seconds } => {
-                    tokio::time::sleep(Duration::from_secs(seconds)).await;
-                    effect_event = Some(TokenEvent::Slept);
-                }
-                TokenEffect::StoreToken { key, token } => {
-                    // The keychain is a cache. macOS grants access per build
-                    // signature, so a rebuilt kurama cannot write entries an
-                    // earlier one made; failing here would throw away a token
-                    // that is already valid. `login` still reports it, because
-                    // filling the cache is the whole point of that command.
-                    cache_error = match runtime.token_store.store(&key, &token).await {
-                        Ok(()) => None,
-                        Err(TokenStoreError(StoreError::NotKept(reason))) => {
-                            log_not_kept(reason);
-                            reason
-                                .is_failure()
-                                .then_some(TokenStoreError(reason.into()))
-                        }
-                        Err(error) => {
-                            warn!(
-                                profile = %profile,
-                                %error,
-                                "the token could not be cached; it is used for this run only"
-                            );
-                            Some(error)
-                        }
-                    };
-                }
+        let finishes = matches!(next_state, TokenState::Refreshing { .. })
+            || effects
+                .iter()
+                .any(|effect| matches!(effect, TokenEffect::StoreToken { .. }));
+        let executing =
+            execute_effects(runtime, effects, &profile, &mut listener, &mut cache_error);
+        let effect_event = tokio::select! {
+            biased;
+            () = &mut abandoned, if !finishes => {
+                return Err(OAuthError::Failed("nobody waits for the token".into()).into());
             }
-        }
+            event = executing => event?,
+        };
 
         state = next_state;
         event = match &state {
@@ -241,6 +121,157 @@ pub async fn execute_token_workflow(
             })?,
         };
     }
+}
+
+/// Run what one step asks for, and answer with what came of it.
+async fn execute_effects(
+    runtime: &ApiRuntime,
+    effects: Vec<TokenEffect>,
+    profile: &str,
+    listener: &mut Option<CallbackListener>,
+    cache_error: &mut Option<TokenStoreError>,
+) -> Result<Option<TokenEvent>> {
+    let mut effect_event = None;
+    for effect in effects {
+        match effect {
+            TokenEffect::Log { level, message } => emit_log(level, &message),
+            TokenEffect::LoadToken { key } => {
+                let token = match runtime.token_store.load(&key).await {
+                    Ok(token) => token,
+                    Err(TokenStoreError(StoreError::Denied(denied))) => {
+                        log_denied(&format!("token of [auth.{key}]"), denied);
+                        None
+                    }
+                    // Keeping the new one may still work, and says it
+                    // when it does not.
+                    Err(TokenStoreError(StoreError::NotKept(reason))) => {
+                        debug!("no stored token is read: {reason}");
+                        None
+                    }
+                    Err(error) => {
+                        warn!("Failed to load the stored token for '{key}': {error}");
+                        None
+                    }
+                };
+                effect_event = Some(TokenEvent::TokenLoaded { token });
+            }
+            TokenEffect::Get { url } => {
+                let request =
+                    HttpRequest::new("GET", url).with_header("Accept", "application/json");
+                effect_event = Some(http_event(runtime, request).await);
+            }
+            TokenEffect::PostForm { url, form } => {
+                let request = HttpRequest::new("POST", url)
+                    .with_header("Accept", "application/json")
+                    .with_header("Content-Type", "application/x-www-form-urlencoded")
+                    .with_body(encode_form(&form).into_bytes());
+                effect_event = Some(http_event(runtime, request).await);
+            }
+            TokenEffect::ResolveSecret { secret } => {
+                effect_event = Some(match runtime.resolve_secret(&secret).await {
+                    Ok(secret) => TokenEvent::SecretResolved { secret },
+                    Err(error) => TokenEvent::SecretFailed {
+                        failure: error.failure,
+                        error: error.message,
+                    },
+                });
+            }
+            TokenEffect::ListenForCallback { port } => {
+                effect_event = Some(match CallbackListener::bind(port).await {
+                    Ok(bound) => {
+                        let redirect_uri = bound.redirect_uri();
+                        *listener = Some(bound);
+                        TokenEvent::CallbackListening { redirect_uri }
+                    }
+                    Err(error) => TokenEvent::CallbackListenFailed {
+                        error: error.to_string(),
+                    },
+                });
+            }
+            TokenEffect::Authorize { url } => {
+                if runtime.should_open_browser() {
+                    progress!(
+                        "# Opening the browser to authorize kurama; if nothing opens, visit:"
+                    );
+                    if let Err(error) = open_url(&url) {
+                        warn!("Could not open the browser: {error}");
+                    }
+                } else {
+                    progress!("# Open this URL in a browser to authorize kurama:");
+                }
+                progress!("# {url}");
+            }
+            TokenEffect::WaitForCallback => {
+                let Some(bound) = listener.take() else {
+                    return Err(OAuthError::UnexpectedState(
+                        "waiting for a redirect without a listener".into(),
+                    )
+                    .into());
+                };
+                progress!(
+                    "# Waiting for the browser (up to {} minutes)",
+                    AUTHORIZATION_TIMEOUT_SECS / 60
+                );
+                effect_event = Some(
+                    match bound
+                        .wait(Duration::from_secs(AUTHORIZATION_TIMEOUT_SECS))
+                        .await
+                    {
+                        Ok(query) => TokenEvent::CallbackReceived { query },
+                        Err(error) => TokenEvent::CallbackFailed { error },
+                    },
+                );
+            }
+            TokenEffect::ShowDeviceCode {
+                verification_uri,
+                user_code,
+                verification_uri_complete,
+            } => {
+                progress!("# Open {verification_uri} and enter the code {user_code}");
+                if runtime.should_open_browser() {
+                    let url = verification_uri_complete
+                        .as_deref()
+                        .unwrap_or(&verification_uri);
+                    if let Err(error) = open_url(url) {
+                        warn!("Could not open the browser: {error}");
+                    }
+                }
+                progress!(
+                    "# Waiting for the code to be entered (up to {} minutes)",
+                    AUTHORIZATION_TIMEOUT_SECS / 60
+                );
+            }
+            TokenEffect::Sleep { seconds } => {
+                tokio::time::sleep(Duration::from_secs(seconds)).await;
+                effect_event = Some(TokenEvent::Slept);
+            }
+            TokenEffect::StoreToken { key, token } => {
+                // The keychain is a cache. macOS grants access per build
+                // signature, so a rebuilt kurama cannot write entries an
+                // earlier one made; failing here would throw away a token
+                // that is already valid. `login` still reports it, because
+                // filling the cache is the whole point of that command.
+                *cache_error = match runtime.token_store.store(&key, &token).await {
+                    Ok(()) => None,
+                    Err(TokenStoreError(StoreError::NotKept(reason))) => {
+                        log_not_kept(reason);
+                        reason
+                            .is_failure()
+                            .then_some(TokenStoreError(reason.into()))
+                    }
+                    Err(error) => {
+                        warn!(
+                            profile = %profile,
+                            %error,
+                            "the token could not be cached; it is used for this run only"
+                        );
+                        Some(error)
+                    }
+                };
+            }
+        }
+    }
+    Ok(effect_event)
 }
 
 /// Discovery and token requests go to the authorization server through
@@ -348,6 +379,7 @@ mod tests {
         let output = execute_token_workflow(
             &runtime(http, store, secrets, false),
             input(CLIENT_CREDENTIALS, TokenMode::Reuse, false),
+            std::future::pending(),
         )
         .await
         .unwrap();
@@ -377,10 +409,13 @@ mod tests {
         // The API client, the one `kurama api -k` may relax, expects nothing.
         let mut runtime = runtime(MockHttpClient::new(), store, secrets, false);
         runtime.set_token_http(Arc::new(token_http));
-        let output =
-            execute_token_workflow(&runtime, input(CLIENT_CREDENTIALS, TokenMode::Reuse, false))
-                .await
-                .unwrap();
+        let output = execute_token_workflow(
+            &runtime,
+            input(CLIENT_CREDENTIALS, TokenMode::Reuse, false),
+            std::future::pending(),
+        )
+        .await
+        .unwrap();
         assert_eq!(output.token.access_token, "cc");
     }
 
@@ -399,6 +434,7 @@ mod tests {
                 false,
             ),
             input(AUTH_CODE, TokenMode::Reuse, false),
+            std::future::pending(),
         )
         .await
         .unwrap();
@@ -420,6 +456,7 @@ mod tests {
                 false,
             ),
             input(AUTH_CODE, TokenMode::Reuse, false),
+            std::future::pending(),
         )
         .await
         .unwrap_err();
@@ -440,6 +477,7 @@ mod tests {
         let error = execute_token_workflow(
             &runtime(MockHttpClient::new(), store, secrets, false),
             input(CLIENT_CREDENTIALS, TokenMode::Reuse, false),
+            std::future::pending(),
         )
         .await
         .unwrap_err();
@@ -464,6 +502,7 @@ mod tests {
         let error = execute_token_workflow(
             &runtime(http, store, secrets, false),
             input(CLIENT_CREDENTIALS, TokenMode::Reuse, false),
+            std::future::pending(),
         )
         .await
         .unwrap_err();
@@ -496,6 +535,7 @@ mod tests {
         let output = execute_token_workflow(
             &runtime(http, store, secrets, false),
             input(CLIENT_CREDENTIALS, TokenMode::Reuse, false),
+            std::future::pending(),
         )
         .await
         .expect("an uncacheable token is still a token");

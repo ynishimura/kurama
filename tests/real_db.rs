@@ -6,6 +6,9 @@
 //! server: the bytes it sends for each type, what its read guard refuses, what
 //! it does with a second statement, and whether a cancel from another
 //! connection reaches the statement.
+use std::time::Duration;
+
+use kurama::adapters::closing::wait_for_closings;
 use kurama::adapters::config::{DbAuth, DbEngine, DbTls, ServerDatabase};
 use kurama::adapters::database::Page;
 use kurama::adapters::database::server::{ServerAccess, ServerPassword, ServerSession};
@@ -1173,7 +1176,8 @@ async fn db_real_a_tunnel_carries_the_connection_and_leaves_nothing_behind() {
     session.close().await;
 
     // Closing ends the session at AWS and leaves no plugin behind.
-    tunnel.close().await;
+    drop(tunnel);
+    wait_for_closings(Duration::from_secs(20)).await;
     let calls: Vec<String> = ssm
         .received_requests()
         .await
@@ -1302,7 +1306,8 @@ async fn db_real_a_tunnel_through_a_real_bastion_carries_the_connection() {
         matches!(error, DbError::Unreachable(_)),
         "a name that cannot match is a connection that cannot be made: {error}"
     );
-    tunnel.close().await;
+    drop(tunnel);
+    wait_for_closings(Duration::from_secs(20)).await;
 
     assert!(
         !tokio::net::TcpStream::connect(("127.0.0.1", tunnel_port))
@@ -1406,6 +1411,7 @@ async fn db_tunnel_failures_are_classified_and_close_the_session_they_opened() {
         assert!(!error.to_string().contains('\n'), "{mode}: {error}");
 
         // A session that opened and had nothing to carry is still closed.
+        wait_for_closings(Duration::from_secs(20)).await;
         let calls: Vec<String> = ssm
             .received_requests()
             .await

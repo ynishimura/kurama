@@ -257,7 +257,9 @@ display limit, refuses existing destinations, and publishes with no overwrite
 only after execution and input checks succeed. Errors leave no completed export.
 
 The input/query deadline starts after MFA and AssumeRole complete, so
-authentication keeps its own timeout and error category. Ctrl+C and timeout interrupt the engine, and the worker is joined before exit.
+authentication keeps its own timeout and error category, and Ctrl-C there ends
+the process. Afterwards Ctrl-C and timeout interrupt the engine, and the worker
+is joined before exit.
 No query is automatically retried. A late fetch error is checked separately from
 end-of-results. Driver error strings are not exposed because they can contain
 SQL, cells or credentials; what a refused statement says instead is above.

@@ -144,10 +144,11 @@ owns is what goes wrong without it:
 - **`localPortNumber` is not sent.** The plugin listens on a free port and
   prints `Port N opened`; choosing one here would race with whoever takes it
   between the check and the listen.
-- **Nothing outlives the call.** The plugin is killed and reaped and then
-  `TerminateSession` is called, on every path: a tunnel that opened and had
-  nothing to carry is closed too, and so is a session whose plugin could not
-  be spawned at all -- `StartSession` has already created it by then.
+- **Nothing outlives the call.** Dropping the tunnel kills the plugin and then
+  calls `TerminateSession`, which the exit waits for (`adapters/closing.rs`), on
+  every path: a tunnel that opened and had nothing to carry, a session whose
+  plugin could not be spawned at all -- `StartSession` has already created it by
+  then -- and a run that a signal ends.
 - **The plugin's own reason is kept.** Its stderr is drained into the last few
   lines, bounded, and a plugin that ends before the port opens says why in the
   failure. Without it every such failure read the same, and the hint points at
