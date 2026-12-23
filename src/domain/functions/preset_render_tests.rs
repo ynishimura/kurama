@@ -376,15 +376,6 @@ fn auth_as_reuses_a_compatible_auth_of_that_name() {
 }
 
 #[test]
-fn an_auth_named_like_an_aws_profile_hints_at_auth_as() {
-    let hint = PresetError::AuthNamedLikeAwsProfile("dev".into()).hint();
-    assert!(
-        hint.starts_with("give the auth another name with --auth-as <name>"),
-        "{hint}"
-    );
-}
-
-#[test]
 fn a_taken_api_name_is_refused_with_as_in_the_hint() {
     let apis = ["github".to_owned()];
     let error = plan_preset(

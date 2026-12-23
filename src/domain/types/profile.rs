@@ -66,7 +66,7 @@ pub struct Profile {
     /// Session duration in seconds
     duration_seconds: Option<u64>,
 
-    /// Only `~/.aws/credentials` names it
+    /// A name only `~/.aws/credentials` has
     credentials_only: bool,
 }
 
@@ -80,10 +80,12 @@ impl Profile {
     }
 
     /// The profile of a name only `~/.aws/credentials` has: an IAM user whose
-    /// own keys sign. Nothing else that file says of it counts.
-    pub fn of_credentials_file(name: impl Into<String>) -> Self {
+    /// own keys sign. Besides those its section gives a region, nothing else.
+    /// `default` is a profile on every machine, so it is none of these.
+    pub fn of_credentials_file(name: &str, region: Option<String>) -> Self {
         Self {
-            credentials_only: true,
+            region,
+            credentials_only: name != "default",
             ..Self::new(name)
         }
     }
@@ -145,7 +147,7 @@ impl Profile {
         self.role_arn.is_some()
     }
 
-    /// Whether only `~/.aws/credentials` names the profile
+    /// Whether only the profile's own keys in `~/.aws/credentials` sign for it
     pub fn is_credentials_only(&self) -> bool {
         self.credentials_only
     }

@@ -53,11 +53,20 @@ fn find_keys(profiles: &ProfileSet, first: &str, in_container: bool) -> SigningK
             return SigningKeys::Sdk;
         }
         if is_role {
-            match (profile.get("source_profile"), has("credential_source")) {
-                (None, true) => return SigningKeys::Sdk,
+            match (
+                profile.get("source_profile"),
+                profile.get("credential_source"),
+            ) {
+                // A run starts by clearing the variables this one names.
+                (None, Some("Environment")) => {
+                    return SigningKeys::Unusable(format!(
+                        "kurama passes on no keys by the credential_source of {last}, Environment"
+                    ));
+                }
+                (None, Some(_)) => return SigningKeys::Sdk,
                 // Its own keys sign for its role.
-                (Some(source), false) if source == last => {}
-                (Some(source), false) if !followed.contains(&source) => {
+                (Some(source), None) if source == last => {}
+                (Some(source), None) if !followed.contains(&source) => {
                     followed.push(last);
                     last = source;
                     continue;
@@ -69,25 +78,35 @@ fn find_keys(profiles: &ProfileSet, first: &str, in_container: bool) -> SigningK
                 }
             }
         }
+        // Before any other keys, even where it gives none.
+        if has("sso_session") || has("sso_start_url") {
+            let is_defined = profile.get("sso_session").is_none_or(|session| {
+                profiles.sso_session(session).is_some() && !has("sso_start_url")
+            });
+            if is_defined && has("sso_account_id") && has("sso_role_name") {
+                return SigningKeys::Sdk;
+            }
+            return SigningKeys::Unusable(format!(
+                "{last} takes an sso_account_id, an sso_role_name and either a defined sso_session or an sso_start_url"
+            ));
+        }
         // The sign-in of `aws login`: kurama's SDK is built without it.
         if has("login_session") {
             return SigningKeys::Unusable(format!("kurama cannot use the login_session of {last}"));
         }
-        let is_sso = has("sso_session") || has("sso_start_url");
-        if has_keys || has("credential_process") || (is_sso && has("sso_account_id")) {
+        if has_keys || has("credential_process") {
             return SigningKeys::Sdk;
         }
         break;
     }
-    let is_open = last == "default" || profiles.get_profile(last).is_some();
-    if !is_sdk_name(last) {
+    if in_container && (last == first || profiles.get_profile(last).is_none()) {
+        SigningKeys::Sdk
+    } else if is_sdk_name(last) {
+        SigningKeys::Missing(last.to_owned())
+    } else {
         SigningKeys::Unusable(format!(
             "the AWS SDK drops `{last}` for its name: rename it"
         ))
-    } else if in_container && last == first && is_open {
-        SigningKeys::Sdk
-    } else {
-        SigningKeys::Missing(last.to_owned())
     }
 }
 
@@ -112,7 +131,12 @@ mod tests {
              [profile token]\nrole_arn = r\nweb_identity_token_file = /token\n\
              [profile instance]\nrole_arn = r\ncredential_source = EcsContainer\n\
              [profile helper]\ncredential_process = /helper\n\
-             [profile sso]\nsso_session = s\nsso_account_id = 1\n\
+             [sso-session s]\n\
+             [profile sso]\nsso_session = s\nsso_account_id = 1\nsso_role_name = r\n\
+             [profile sso-gone]\nsso_session = no\nsso_account_id = 1\nsso_role_name = r\n\
+             [profile sso-token]\nsso_session = s\naws_access_key_id = a\naws_secret_access_key = b\n\
+             [profile env]\nrole_arn = r\ncredential_source = Environment\n\
+             [profile to-gone]\nrole_arn = r\nsource_profile = gone\n\
              [profile login]\nlogin_session = l\naws_access_key_id = a\naws_secret_access_key = b\n\
              [profile to-login]\nrole_arn = r\nsource_profile = login\n";
         let file = tempfile::NamedTempFile::new().unwrap();
@@ -137,16 +161,20 @@ mod tests {
             ("to-alone", "role of alone"),
             ("there", "role of back"),
             ("login", "login_session"),
-            ("a b", "rename it"),
+            ("sso-gone", "sso_session"),
+            ("sso-token", "sso_session"),
+            ("env", "credential_source"),
         ] {
             assert!(find(first, true).contains(why), "{first}");
         }
+        assert!(find("a b", false).contains("rename it"));
         // A container's role signs only where no profile says otherwise.
         for (first, without, within) in [
             ("bare", "bare", "Sdk"),
             ("default", "default", "Sdk"),
             ("itself", "itself", "Sdk"),
-            ("gone", "gone", "gone"),
+            ("gone", "gone", "Sdk"),
+            ("to-gone", "gone", "Sdk"),
             ("far", "bare", "bare"),
         ] {
             assert_eq!(find(first, false), without, "{first}");

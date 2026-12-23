@@ -33,17 +33,18 @@ pub fn find_profile(listed: &[Profile], name: &str) -> Option<Profile> {
 
 /// The `profiles` of the AWS files to show, and to look a name up in that can
 /// be one of `config` too: without those only the credentials file has under
-/// the name of an `[auth.*]` or `[api.*]`. Where the files name none, `default`
-/// if 1Password has keys for it, by the settings: it is not asked.
+/// the name of an `[auth.*]`. Where the files name none, `default` if
+/// 1Password has keys for it, by the settings: it is not asked.
 pub fn listed_profiles(profiles: &[Profile], config: &Config) -> Vec<Profile> {
     let default = Profile::new(DEFAULT_PROFILE);
     if profiles.is_empty() && config.onepassword.keys_item(&default).is_some() {
         return vec![default];
     }
-    let is_source = |name: &str| config.auth.contains_key(name) || config.api.contains_key(name);
     profiles
         .iter()
-        .filter(|profile| !profile.is_credentials_only() || !is_source(profile.name()))
+        .filter(|profile| {
+            !profile.is_credentials_only() || !config.auth.contains_key(profile.name())
+        })
         .cloned()
         .collect()
 }

@@ -108,7 +108,7 @@ mod tests {
         let error = check_name_collisions(&profiles, &config_with_auth("github")).unwrap_err();
         assert!(matches!(
             error.downcast_ref::<CoreError>(),
-            Some(CoreError::Configuration(message)) if message.contains("[auth.github]")
+            Some(CoreError::AuthNamedLikeAwsProfile(name)) if name == "github"
         ));
         assert!(check_name_collisions(&profiles, &config_with_auth("svc")).is_ok());
         assert!(check_name_collisions(&profiles, &Config::default()).is_ok());

@@ -55,12 +55,8 @@ pub fn name_collisions(profiles: &[Profile], config: &Config) -> Vec<(String, Co
         .keys()
         .filter(|name| profiles.iter().any(|profile| profile.name() == *name))
         .map(|name| {
-            (
-                name.clone(),
-                CoreError::config(format!(
-                    "[auth.{name}] has the same name as the AWS profile '{name}' in ~/.aws/config; rename one of them"
-                )),
-            )
+            let error = CoreError::AuthNamedLikeAwsProfile(name.clone());
+            (name.clone(), error)
         })
         .collect()
 }

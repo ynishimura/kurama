@@ -8,8 +8,8 @@ use std::collections::HashMap;
 // Types
 // ============================================================================
 
-/// Raw INI section data: section_name -> (key -> value)
-type IniSections = HashMap<String, HashMap<String, String>>;
+/// The sections of a file in its order: (section_name, key -> value)
+type IniSections = Vec<(String, HashMap<String, String>)>;
 
 // ============================================================================
 // Pure Parsing Functions
@@ -24,13 +24,13 @@ type IniSections = HashMap<String, HashMap<String, String>>;
 /// * `content` - Raw INI file content
 ///
 /// # Returns
-/// A HashMap where keys are section names and values are property maps
+/// Each section name with its properties, in the order of the file
 ///
 /// # Example
 /// ```ignore
 /// let content = "[default]\nregion = us-east-1";
 /// let sections = parse_ini_content(content);
-/// assert_eq!(sections["default"]["region"], "us-east-1");
+/// assert_eq!(sections[0].1["region"], "us-east-1");
 /// ```
 fn parse_ini_content(content: &str) -> IniSections {
     let mut sections = IniSections::new();
@@ -50,7 +50,7 @@ fn parse_ini_content(content: &str) -> IniSections {
         if line.starts_with('[') {
             let properties = std::mem::take(&mut current_properties);
             if !current_section.is_empty() {
-                sections.insert(current_section, properties);
+                sections.push((current_section, properties));
             }
             current_section = parse_section_header(line).unwrap_or_default();
             continue;
@@ -64,7 +64,7 @@ fn parse_ini_content(content: &str) -> IniSections {
 
     // Save last section
     if !current_section.is_empty() {
-        sections.insert(current_section, current_properties);
+        sections.push((current_section, current_properties));
     }
 
     sections
@@ -97,9 +97,10 @@ fn parse_key_value(line: &str) -> Option<(String, String)> {
     })
 }
 
-/// The profiles of `~/.aws/config`, and one with nothing but keys for each
-/// name only `~/.aws/credentials` has. What a profile is comes from the config
-/// file alone. One without a region takes that of `default`.
+/// The profiles of `~/.aws/config`, and one for each name only
+/// `~/.aws/credentials` has. What a profile is comes from the config file
+/// alone, of two sections of one profile from the last, as in the AWS CLI. One
+/// without a region takes that of `default`.
 pub fn parse_aws_profiles(config: &str, credentials: &str) -> HashMap<String, Profile> {
     let mut profiles = HashMap::new();
     for (section, properties) in parse_ini_content(config) {
@@ -111,13 +112,11 @@ pub fn parse_aws_profiles(config: &str, credentials: &str) -> HashMap<String, Pr
             profiles.insert(name.to_owned(), profile);
         }
     }
-    let sections = credentials
-        .lines()
-        .filter_map(|line| parse_section_header(line.trim()));
-    for name in sections.filter(|name| is_sdk_name(name)) {
-        profiles
-            .entry(name)
-            .or_insert_with_key(|name| Profile::of_credentials_file(name));
+    for (name, mut properties) in parse_ini_content(credentials) {
+        if is_sdk_name(&name) && !profiles.contains_key(&name) {
+            let profile = Profile::of_credentials_file(&name, properties.remove("region"));
+            profiles.insert(name, profile);
+        }
     }
 
     let default_region = profiles.get("default").and_then(Profile::region_raw);
@@ -189,6 +188,10 @@ mod tests {
 
     mod parse_ini_content_tests {
         use super::*;
+
+        fn parse_ini_content(content: &str) -> HashMap<String, HashMap<String, String>> {
+            super::parse_ini_content(content).into_iter().collect()
+        }
 
         #[test]
         fn a_comment_after_a_section_header_is_not_part_of_it() {
@@ -354,21 +357,47 @@ sso_start_url = https://example.awsapps.com/start
         }
 
         #[test]
-        fn the_credentials_file_adds_names_and_nothing_else() {
+        fn the_credentials_file_adds_names_keys_and_a_region() {
             let config = "[profile \"dev\"]\nRole_ARN = Dev\n[profile\tops]\n[other]\n";
             let credentials = "[default]\nmfa_serial = Mfa\n[dev]\nrole_arn = Other\n\
-                 region = eu-west-1\n[ops]\n[a b]\n[profile work]\n";
+                 region = eu-west-1\n[ops]\n[a b]\n[profile work]\n\
+                 [client]\nregion = eu-west-2\nrole_arn = Other\n";
             let profiles = parse_aws_profiles(config, credentials);
             let mut names: Vec<&String> = profiles.keys().collect();
             names.sort();
 
-            assert_eq!(names, ["default", "dev", "ops"]);
-            assert!(profiles["default"].is_credentials_only());
+            assert_eq!(names, ["client", "default", "dev", "ops"]);
+            assert!(profiles["client"].is_credentials_only());
+            assert_eq!(profiles["client"].region_raw(), Some("eu-west-2"));
+            assert!(!profiles["client"].can_assume_role());
+            // A profile on every machine, whatever file names it.
+            assert!(!profiles["default"].is_credentials_only());
             assert!(!profiles["default"].requires_mfa());
             assert!(!profiles["dev"].is_credentials_only());
             assert_eq!(profiles["dev"].role_arn_raw(), Some("Dev"));
             assert_eq!(profiles["dev"].region_raw(), None);
             assert!(!profiles["ops"].is_credentials_only());
+        }
+
+        /// As the AWS CLI does; in any order of a map it would be now one,
+        /// now the other.
+        #[test]
+        fn the_last_of_two_sections_of_one_profile_counts() {
+            for (first, last) in [
+                ("[default]", "[profile default]"),
+                ("[profile default]", "[default]"),
+                ("[profile \"default\"]", "[profile default]"),
+            ] {
+                let content = format!("{first}\nrole_arn = First\n{last}\nrole_arn = Last\n");
+                for _ in 0..20 {
+                    let profiles = parse_aws_profiles(&content, "");
+                    assert_eq!(
+                        profiles["default"].role_arn_raw(),
+                        Some("Last"),
+                        "{content}"
+                    );
+                }
+            }
         }
     }
 }
