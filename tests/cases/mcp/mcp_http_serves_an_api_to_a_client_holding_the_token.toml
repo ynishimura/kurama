@@ -59,7 +59,7 @@ http = [
   { status = 200, body_contains = ["\"protocolVersion\":\"2025-06-18\"", "\"serverInfo\":{\"name\":\"kurama\""] },
   { status = 200, body_contains = ["\"name\":\"list_operations\"", "\"name\":\"describe_operation\"", "\"name\":\"call_api\""] },
   { status = 200, body_contains = ["\"id\":3", "\"isError\":false", "\"structuredContent\":{\"status\":200"] },
-  { status = 200, body_contains = ["\"id\":4", "\"isError\":true", "\"code\":\"AGENT_POLICY_DENIED\""] },
+  { status = 200, body_contains = ["\"id\":4", "\"isError\":true", "\"code\":\"AGENT_POLICY_DENIED\"", "POST is not in allow_methods"] },
   { status = 401, body_empty = true, headers = { www-authenticate = "Bearer" } },
 ]
 stderr_lines_containing = { "POST /mcp 200" = 4, "POST /mcp 401" = 1 }
@@ -100,7 +100,7 @@ http = [
   { status = 200, body_contains = ["\"protocolVersion\":\"2025-06-18\""] },
   { status = 200, body_contains = ["\"name\":\"call_api\""] },
   { status = 200, body_contains = ["\"id\":3", "\"isError\":false", "\"status\":200", "\"omitted\""] },
-  { status = 200, body_contains = ["\"id\":4", "\"isError\":true", "\"code\":\"AGENT_POLICY_DENIED\"", "POST /api/v3/pet"] },
+  { status = 200, body_contains = ["\"id\":4", "\"isError\":true", "\"code\":\"AGENT_POLICY_DENIED\"", "POST is not in allow_methods"] },
   { status = 401, body_empty = true, headers = { www-authenticate = "Bearer" } },
 ]
 stderr_lines_containing = { "POST /mcp 200" = 4, "POST /mcp 401" = 1 }

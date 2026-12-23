@@ -7,8 +7,9 @@ A feature whose `real` says `cases = "..."` has the `[real]` cases under
 `cargo xtask verify --layer real <feature>` and records each case's report
 as a contract, paired with the same case on the fake layer.
 `cargo xtask verify-real --check` holds each file to the feature's current
-files, its fixtures and a credential scan; `cargo xtask branch-check` fails a
-changed feature whose evidence is missing, stale or not `verified`. Do not edit
+files, its fixtures and a credential scan; `cargo xtask branch-check` warns
+for a changed feature whose evidence is missing, stale or not `verified`, and
+`cargo xtask release` refuses to start until every file is fresh. Do not edit
 these files by hand: run the probe again.
 
 A `[real]` case that requires `env:NAME` says in its comment what to export.
