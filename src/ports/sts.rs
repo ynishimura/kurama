@@ -25,6 +25,15 @@ pub enum StsError {
 
     #[error("STS service error: {0}")]
     ServiceError(String),
+
+    /// Nothing to sign with, and why. No request was sent.
+    #[error("{0}")]
+    CredentialsMissing(String),
+
+    /// The store that holds the keys did not give them: a person has to
+    /// unlock it. No request was sent.
+    #[error("this profile's AWS keys could not be read: {0}")]
+    KeysUnreadable(String),
 }
 
 /// Credentials used to sign one STS call, never the default provider.

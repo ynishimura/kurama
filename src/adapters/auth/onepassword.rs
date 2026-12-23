@@ -75,9 +75,11 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
         Self { config, cli }
     }
 
-    /// AWS credentials (access_key_id and secret_access_key) from 1Password,
-    /// or `None` when the CLI is missing or the item cannot be read (logged).
-    pub fn get_aws_credentials(&self, item_name: &str) -> Option<OnePasswordAwsCredentials> {
+    /// AWS credentials (access_key_id and secret_access_key) from 1Password.
+    pub fn get_aws_credentials(
+        &self,
+        item_name: &str,
+    ) -> Result<OnePasswordAwsCredentials, CoreError> {
         debug!(
             item_name = %item_name,
             cli_path = %self.config.cli_path,
@@ -86,40 +88,11 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
 
         // Check if 1Password CLI is available
         if !self.cli.is_available() {
-            warn!(
-                cli_path = %self.config.cli_path,
-                "1Password CLI not found or not executable"
-            );
-            return None;
+            return Err(CoreError::onepassword_error(format!(
+                "the 1Password CLI ({}) is not installed or cannot be run",
+                self.config.cli_path
+            )));
         }
-
-        debug!(item_name = %item_name, "1Password CLI available, fetching credentials");
-
-        // Get the credentials from 1Password
-        // Note: Logging is handled in fetch_aws_credentials
-        self.fetch_aws_credentials(item_name)
-            .inspect_err(|e| {
-                warn!(
-                    item_name = %item_name,
-                    error = %e,
-                    "Failed to retrieve AWS credentials from 1Password"
-                );
-            })
-            .ok()
-    }
-
-    /// Fetch AWS credentials from 1Password item
-    fn fetch_aws_credentials(
-        &self,
-        item_name: &str,
-    ) -> Result<OnePasswordAwsCredentials, CoreError> {
-        debug!(item_name = %item_name, "Fetching AWS credentials from 1Password item");
-
-        debug!(
-            cli_path = %self.config.cli_path,
-            item_name = %item_name,
-            "Executing 1Password CLI to fetch item"
-        );
 
         let item = self.item_json(item_name)?;
 
@@ -613,11 +586,12 @@ mod tests {
     }
 
     #[test]
-    fn test_cli_unavailable() {
+    fn a_missing_cli_is_named() {
         let config = create_test_config();
         let manager = OnePasswordManager::with_cli(config, MockOnePasswordCli::unavailable());
 
-        assert!(manager.get_aws_credentials("test-item").is_none());
+        let error = manager.get_aws_credentials("test-item").unwrap_err();
+        assert!(error.to_string().contains("is not installed"), "{error}");
     }
 
     #[test]
@@ -638,7 +612,7 @@ mod tests {
         let mock_cli = MockOnePasswordCli::available(); // No credentials set
         let manager = OnePasswordManager::with_cli(config, mock_cli);
 
-        assert!(manager.get_aws_credentials("nonexistent-item").is_none());
+        assert!(manager.get_aws_credentials("nonexistent-item").is_err());
     }
 
     #[test]
@@ -670,7 +644,8 @@ mod tests {
             MockOnePasswordCli::available().with_error("not currently signed in to 1Password");
         let manager = OnePasswordManager::with_cli(config, mock_cli);
 
-        assert!(manager.get_aws_credentials("test-item").is_none());
+        let error = manager.get_aws_credentials("test-item").unwrap_err();
+        assert!(error.to_string().contains("not signed in"), "{error}");
     }
 
     #[test]
@@ -679,7 +654,8 @@ mod tests {
         let mock_cli = MockOnePasswordCli::available().with_error("session expired");
         let manager = OnePasswordManager::with_cli(config, mock_cli);
 
-        assert!(manager.get_aws_credentials("test-item").is_none());
+        let error = manager.get_aws_credentials("test-item").unwrap_err();
+        assert!(error.to_string().contains("session has expired"), "{error}");
     }
 
     #[test]
@@ -837,7 +813,7 @@ mod tests {
         let recorder = cli.clone();
         let manager = OnePasswordManager::with_cli(config, cli);
 
-        manager.get_aws_credentials("test-item");
+        manager.get_aws_credentials("test-item").unwrap();
 
         let calls = recorder.recorded_calls();
         assert_eq!(
@@ -861,7 +837,7 @@ mod tests {
         let recorder = cli.clone();
         let manager = OnePasswordManager::with_cli(config, cli);
 
-        manager.get_aws_credentials("test-item");
+        manager.get_aws_credentials("test-item").unwrap();
 
         let calls = recorder.recorded_calls();
         assert_eq!(

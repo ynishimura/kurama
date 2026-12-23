@@ -2,6 +2,7 @@ use super::*;
 use crate::adapters::aws::test_client::mock_http_client;
 use crate::ports::sts::{GetSessionTokenRequest, SourceCredentials};
 use aws_credential_types::Credentials;
+use aws_credential_types::provider::{ProvideCredentials, SharedCredentialsProvider, future};
 use aws_smithy_types::body::SdkBody;
 use std::sync::mpsc::{self, Receiver};
 
@@ -44,6 +45,7 @@ fn service(
         StsService {
             client: StsClient::from_conf(config),
             keys: Some(aws_credential_types::provider::SharedCredentialsProvider::new(keys)),
+            signer: "default".into(),
             proxy: None,
         },
         receiver,
@@ -170,23 +172,58 @@ async fn signing_keys_are_the_providers_and_no_request_is_sent() {
     assert!(captured.try_recv().is_err());
 }
 
-/// A client with no credentials provider has no keys to hand out: a tool
-/// failure, not something STS rejected.
-#[tokio::test]
-async fn no_provider_is_a_service_error_not_a_rejection() {
-    let service = StsService {
+fn service_with(keys: Option<SharedCredentialsProvider>) -> StsService {
+    StsService {
         client: StsClient::from_conf(
             aws_sdk_sts::Config::builder()
                 .behavior_version_latest()
                 .region(aws_sdk_sts::config::Region::new("us-east-1"))
                 .build(),
         ),
-        keys: None,
+        keys,
+        signer: "dev".into(),
         proxy: None,
-    };
-    let result = service.read_signing_keys().await;
+    }
+}
+
+/// A client with no credentials provider has no keys to hand out: they are
+/// missing, not something STS rejected.
+#[tokio::test]
+async fn no_provider_is_missing_credentials_not_a_rejection() {
+    let result = service_with(None).read_signing_keys().await;
     assert!(
-        matches!(result, Err(StsError::ServiceError(_))),
+        matches!(result, Err(StsError::CredentialsMissing(_))),
         "{result:?}"
     );
+}
+
+/// Why the keys could not be had decides what a person does next: a store
+/// that is locked, or a provider that broke. Neither text is the SDK's
+/// `Debug` form.
+#[tokio::test]
+async fn a_provider_that_failed_says_why() {
+    #[derive(Debug)]
+    struct Failing(fn() -> CredentialsError);
+    impl ProvideCredentials for Failing {
+        fn provide_credentials<'a>(&'a self) -> future::ProvideCredentials<'a>
+        where
+            Self: 'a,
+        {
+            future::ProvideCredentials::ready(Err((self.0)()))
+        }
+    }
+    let read = async |error: fn() -> CredentialsError| {
+        service_with(Some(SharedCredentialsProvider::new(Failing(error))))
+            .read_signing_keys()
+            .await
+            .unwrap_err()
+            .to_string()
+    };
+    assert_eq!(
+        read(|| CredentialsError::provider_error(SecretError::needs_a_person("locked"))).await,
+        "this profile's AWS keys could not be read: locked"
+    );
+    let broken = read(|| CredentialsError::provider_error("disk on fire")).await;
+    assert!(broken.ends_with(": disk on fire"), "{broken}");
+    assert!(!broken.contains("ProviderError("), "{broken}");
 }

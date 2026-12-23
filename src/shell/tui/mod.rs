@@ -12,6 +12,7 @@ pub mod components;
 pub mod database;
 pub mod event;
 pub mod explorer;
+pub mod failure;
 pub mod layout;
 pub mod s3;
 pub mod session;
@@ -29,16 +30,15 @@ use tea::update::Handoff;
 
 /// Run the TUI application. A row that hands off to another command
 /// (`login`, the API or database explorer) leaves the screen, runs that
-/// command as `kurama <args>` would, and opens the screen again on the same
-/// tab; its failure ends kurama like the command's own. The palette's
-/// operation or history entry opens the explorer on that form.
+/// command as `kurama <args>` would, and opens the same screen again, with
+/// the command's error on it when it failed. The palette's operation or
+/// history entry opens the explorer on that form.
 pub async fn handle_tui_command(config: Config) -> Result<()> {
-    let mut tab = tea::sources::Tab::default();
+    // The CLI and the tests use the same TEA implementation. The Runtime is
+    // created per selected profile so source-profile credentials stay
+    // correct.
+    let mut app = tea::TeaRuntime::with_config(config.clone());
     loop {
-        // The CLI and the tests use the same TEA implementation. The Runtime
-        // is created per selected profile so source-profile credentials stay
-        // correct.
-        let mut app = tea::TeaRuntime::with_config(config.clone()).on_tab(tab);
         let mut session = TuiSession::new()?;
         session.run(&mut app).await?;
         session.close();
@@ -48,16 +48,18 @@ pub async fn handle_tui_command(config: Config) -> Result<()> {
         // restoration.
         app.flush_output()?;
 
-        let Some((handoff, from)) = app.handoff() else {
+        let Some(handoff) = app.take_handoff() else {
             return Ok(());
         };
-        tab = from;
-        match handoff {
-            Handoff::Run(args) => run_handoff(&args, config.clone()).await?,
+        let finished = match handoff {
+            Handoff::Run(args) => run_handoff(&args, config.clone()).await,
             Handoff::Explore { api, entry } => {
                 crate::shell::cli::commands::api::handle_explorer_at(&api, entry, config.clone())
-                    .await?
+                    .await
             }
+        };
+        if let Err(error) = finished {
+            app.show_failure(&error);
         }
     }
 }

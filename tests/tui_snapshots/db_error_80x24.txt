@@ -5,11 +5,11 @@
 ┃ Enter or F5 runs it in a read-only transaction; one statement a run.         ┃
 ┃ ^E (or e from the list) opens it in $EDITOR for several lines.               ┃
 ┃                                                                              ┃
-┃                                                                              ┃
 ┃         ┏ Error ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
 ┃         ┃                                                          ┃         ┃
 ┃         ┃  DB_REJECTED: the database refused the statement: no     ┃         ┃
 ┃         ┃  such table: order                                       ┃         ┃
+┃         ┃                                                          ┃         ┃
 ┃         ┃  hint: check the table and column names with --tables    ┃         ┃
 ┃         ┃  and --describe                                          ┃         ┃
 ┃         ┃                                                          ┃         ┃

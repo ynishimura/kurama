@@ -94,6 +94,7 @@ pub enum ErrorCode {
     ObsidianUnavailable,
     ObsidianFailed,
     DiagnosisFailed,
+    AwsCredentialsMissing,
 }
 
 /// A hint and what kind it is. The distinction is the point: text that is the
@@ -199,6 +200,7 @@ impl ErrorCode {
             Self::ObsidianUnavailable => "OBSIDIAN_UNAVAILABLE",
             Self::ObsidianFailed => "OBSIDIAN_FAILED",
             Self::DiagnosisFailed => "DIAGNOSIS_FAILED",
+            Self::AwsCredentialsMissing => "AWS_CREDENTIALS_MISSING",
         }
     }
 
@@ -232,7 +234,8 @@ impl ErrorCode {
             | Self::TokenStoreError
             | Self::SecretUnavailable
             | Self::AgentPolicyDenied
-            | Self::ObsidianUnavailable => 3,
+            | Self::ObsidianUnavailable
+            | Self::AwsCredentialsMissing => 3,
             Self::StsAccessDenied
             | Self::StsInvalidMfaToken
             | Self::StsInvalidCredentials
@@ -655,6 +658,9 @@ impl ErrorCode {
                 }
                 "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml"
             }
+            Self::AwsCredentialsMissing => {
+                "run `aws configure` to store access keys or `aws sso login` to sign in, for this profile or for the one its source_profile names"
+            }
             // The message already says what to do: the remote side's answer,
             // the argument that was wrong, or the STS refusal as AWS named it.
             Self::ProfileInvalid
@@ -875,8 +881,7 @@ impl ErrorCode {
                     // Untyped failures (a terminal, the home directory, an SDK
                     // call reduced to text): the chain below may still name
                     // what happened, so the walk goes on and ends `INTERNAL`.
-                    CoreError::MfaRequired(_)
-                    | CoreError::Internal(_)
+                    CoreError::Internal(_)
                     | CoreError::Other(_)
                     | CoreError::Io(_)
                     | CoreError::JsonParse(_)
@@ -925,6 +930,8 @@ impl ErrorCode {
             StsErrorKind::RoleNotFound => Self::StsRoleNotFound,
             StsErrorKind::MfaRequired => Self::StsMfaRequired,
             StsErrorKind::ServiceError => Self::StsServiceError,
+            StsErrorKind::CredentialsMissing => Self::AwsCredentialsMissing,
+            StsErrorKind::KeysUnreadable => Self::SecretUnavailable,
         }
     }
 

@@ -27,9 +27,9 @@ use crate::adapters::editor::edit_text;
 use crate::adapters::error::CoreError;
 use crate::domain::types::database::{DbError, DbFailure, DbLimits};
 use crate::domain::types::limits;
-use crate::shell::cli::ErrorCode;
 use crate::shell::db_connection::{Waited, wait_for_statement};
 use crate::shell::tui::event::{Event, EventHandler};
+use crate::shell::tui::failure::describe;
 use crate::shell::tui::session::TuiApplication;
 use crate::shell::tui::terminal::Terminal;
 
@@ -283,14 +283,4 @@ async fn perform(
             .map(Answered::Rows),
         DbAsk::Query { sql } => session.query(sql, &[], limits).await.map(Answered::Rows),
     }
-}
-
-/// An error as the screen shows it: the code, the message, the hint.
-fn describe(error: &anyhow::Error) -> String {
-    let code = ErrorCode::classify(error);
-    let mut text = format!("{code}: {error:#}");
-    if let Some(hint) = code.hint(error) {
-        text.push_str(&format!("\nhint: {hint}"));
-    }
-    text
 }

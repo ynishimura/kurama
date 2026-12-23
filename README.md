@@ -448,6 +448,9 @@ screen opens on the first tab that has a row. Enter acts on the selected row:
 - on a file found here, it opens the database explorer for SQLite, and copies
   `kurama data ./<file>` for the others.
 
+A command that fails leaves its error and hint on the screen, and dismissing
+them returns to the row, search and modes you left.
+
 Set `NO_COLOR=1` to use the home screen and the explorers without colors.
 Selections and enabled badges stay bold. An empty `NO_COLOR` keeps the normal
 palette. With `TERM=dumb`, or in a `KURAMA_AGENT` run, every TUI entry point

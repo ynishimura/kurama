@@ -27,10 +27,10 @@ use crate::domain::functions::api_request::body_as_json;
 use crate::domain::types::RequestAuth;
 use crate::domain::types::request_history::HistoryEntry;
 use crate::shell::api_runtime::ApiRuntime;
-use crate::shell::cli::ErrorCode;
 use crate::shell::cli::commands::api_spec::print_warnings;
 use crate::shell::spec_loader::load_spec_verbose;
 use crate::shell::tui::event::{Event, EventHandler};
+use crate::shell::tui::failure::describe;
 use crate::shell::tui::session::TuiApplication;
 use crate::shell::tui::terminal::Terminal;
 
@@ -360,20 +360,9 @@ async fn token_expiry(
         .expires_at
 }
 
-/// An error as the modal shows it: the code, the message, the hint.
-fn describe(error: &anyhow::Error) -> String {
-    let code = ErrorCode::classify(error);
-    let mut text = format!("{code}: {error:#}");
-    if let Some(hint) = code.hint(error) {
-        text.push_str(&format!("\nhint: {hint}"));
-    }
-    text
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shell::api_error::ApiError;
 
     #[test]
     fn an_applied_filter_answers_with_its_lines() {
@@ -411,20 +400,5 @@ mod tests {
         let stop = Arc::clone(&jq.stop);
         drop(jq);
         assert!(stop.load(Ordering::SeqCst));
-    }
-
-    #[test]
-    fn errors_are_described_with_their_code_and_hint() {
-        let error: anyhow::Error = ApiError::SpecRequired {
-            api: "pets".into(),
-            needed: "the explorer".into(),
-        }
-        .into();
-        assert_eq!(
-            describe(&error),
-            "API_SPEC_REQUIRED: [api.pets] has no openapi description; the explorer needs one\n\
-             hint: add openapi = \"<URL or file>\" under [api.pets] in config.toml"
-        );
-        assert_eq!(describe(&anyhow::anyhow!("boom")), "INTERNAL: boom");
     }
 }
