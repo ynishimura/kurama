@@ -306,7 +306,12 @@ fn completion_operations_use_only_files_and_cached_urls() {
     .spec(SpecFake::Down)
     .with_seeded_spec_cache("/spec/petstore.json", "petstore.json", 86400)
     .then_run(&["--", "kurama", "api", "cached", "pets/"])
-    .then_run(&["--", "kurama", "api", "remote", "pets/"]));
+    .then_run(&["--", "kurama", "api", "remote", "pets/"])
+    .with_home_file(
+        "openapi.json",
+        include_str!("../fixtures/openapi/petstore.json"),
+    )
+    .then_run(&["--", "kurama", "api", "{home}/openapi.json", "pets/"]));
     let runs = v.observed.runs.clone();
     v.check(
         "file and expired cached descriptions complete the same matching operations",
@@ -318,6 +323,11 @@ fn completion_operations_use_only_files_and_cached_urls() {
         "a URL without a cached description returns no candidates",
         runs[2].stdout.is_empty(),
         runs[2].stdout.clone(),
+    );
+    v.check(
+        "a description file completes its operations without a section",
+        runs[3].stdout == runs[0].stdout,
+        runs[3].stdout.clone(),
     );
     v.expect_run_spec_calls(0, 0, false, 0)
         .expect_run_spec_calls(1, 0, false, 0)

@@ -1,0 +1,42 @@
+# The first page is allowed and names a next one on another path of the same
+# host: an agent's run does not request it, keeps the page it has and says why
+# it stopped. A person's --confirm follows it.
+id = "agent_policy_holds_every_page_to_the_allowed_paths"
+feature = "agent-policy"
+
+[combination]
+command = "api"
+source = "none"
+agent = "api-section"
+pages = "link"
+
+[input]
+args = ["api", "public", "/items?pages=2&next_path=/api/admin", "--pages", "3", "--json"]
+then_run = [["api", "public", "/items?pages=2&next_path=/api/admin", "--pages", "3", "--json", "--confirm"]]
+env = { KURAMA_AGENT = "1" }
+config = """
+[api.public]
+base_url = "{server}/api"
+
+[api.public.agent]
+allow_paths = ["/api/items"]
+"""
+
+[fakes]
+api = "pages"
+
+[expect]
+exit_code = 0
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+
+[[expect.runs]]
+run = 0
+stdout = { line_count = 1 }
+stderr_json = { "/pages/fetched" = 1, "/pages/stopped" = "refused", "/pages/detail" = "the [agent] policy refuses GET matches no allow_paths pattern" }
+api_calls = { count = 1, calls = [{ path = "/api/items?pages=2&next_path=/api/admin" }] }
+
+[[expect.runs]]
+run = 1
+stdout = { line_count = 2 }
+stderr_json = { "/pages/fetched" = 2, "/pages/stopped" = "last" }
+api_calls = { count = 2 }

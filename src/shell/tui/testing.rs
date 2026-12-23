@@ -474,10 +474,19 @@ pub mod fixtures {
         model.mfa_input = MfaInputModel {
             console_only: false,
             readonly: false,
+            rejected: false,
             value: "123".into(),
             serial: "arn:aws:iam::123456789012:mfa/agent".into(),
             profile: "ops-mfa".into(),
         };
+        model
+    }
+
+    /// The dialog again, after AWS did not accept the code.
+    pub fn mfa_rejected() -> TuiModel {
+        let mut model = mfa();
+        model.mfa_input.rejected = true;
+        model.mfa_input.value.clear();
         model
     }
 
@@ -673,28 +682,48 @@ pub mod fixtures {
     /// Nothing configured: the files of the current directory, the second
     /// one selected, its name in need of quoting.
     pub fn found_here() -> TuiModel {
-        use crate::adapters::working_directory::FoundFile;
-        use crate::domain::functions::found_file::found_kind;
-        use crate::shell::tui::tea::sources::{SourceList, SourceRow};
-        let file = |name: &str, size| {
-            SourceRow::from_found(&FoundFile {
-                name: name.into(),
-                path: format!("/Users/me/work/{name}").into(),
-                size,
-                kind: found_kind(name).unwrap(),
-            })
-        };
+        use crate::shell::tui::tea::sources::SourceList;
         let mut model = with_rows(Vec::new());
         model.sources.data = SourceList {
             rows: vec![
-                file("events.jsonl", 9_412),
-                file("q4 orders.csv", 1_048_576),
+                found_file("events.jsonl", 9_412),
+                found_file("q4 orders.csv", 1_048_576),
             ],
             selected: 1,
             more: true,
         };
         model.tab = Tab::Data;
         model
+    }
+
+    /// An API description next to the configured APIs, selected.
+    pub fn found_description() -> TuiModel {
+        let mut model = on_tab(Tab::Api);
+        model
+            .sources
+            .api
+            .rows
+            .push(found_file("openapi.yaml", 20_480));
+        model.sources.api.selected = model.sources.api.rows.len() - 1;
+        model
+    }
+
+    /// No API: what to do about it.
+    pub fn api_tab_empty() -> TuiModel {
+        let mut model = with_rows(Vec::new());
+        model.tab = Tab::Api;
+        model
+    }
+
+    fn found_file(name: &str, size: u64) -> crate::shell::tui::tea::sources::SourceRow {
+        use crate::adapters::working_directory::FoundFile;
+        use crate::domain::functions::found_file::found_kind;
+        crate::shell::tui::tea::sources::SourceRow::from_found(&FoundFile {
+            name: name.into(),
+            path: format!("/Users/me/work/{name}").into(),
+            size,
+            kind: found_kind(name).unwrap(),
+        })
     }
 
     /// Two connections, one that starts from the bucket list.
@@ -830,6 +859,7 @@ pub mod fixtures {
             ("error", error()),
             ("browser_failed", browser_failed()),
             ("mfa", mfa()),
+            ("mfa_rejected", mfa_rejected()),
             ("help", help()),
             ("assuming", assuming()),
             ("opening_console", opening_console()),
@@ -844,6 +874,8 @@ pub mod fixtures {
             ("db_tab", db_tab()),
             ("data_tab", data_tab()),
             ("found_here", found_here()),
+            ("found_description", found_description()),
+            ("api_tab_empty", api_tab_empty()),
             ("s3_tab", s3_tab()),
         ]
     }

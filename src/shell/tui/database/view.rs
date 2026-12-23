@@ -14,11 +14,11 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 use unicode_width::UnicodeWidthStr;
 
-use super::model::{DbModal, DbModel, Focus, Grid, Reads, Tab, result_status};
+use super::grid_render::render_grid;
+use super::grid_view::GridView;
+use super::model::{DbModal, DbModel, Focus, Reads, Tab, result_status};
 use crate::shell::cli::client::safe_text;
-use crate::shell::tui::components::{
-    Badge, Header, KeyHints, Modal, ResultTable, fit, panel, wrap,
-};
+use crate::shell::tui::components::{Badge, Header, KeyHints, Modal, fit, panel, wrap};
 use crate::shell::tui::failure;
 use crate::shell::tui::layout::db_layout;
 use crate::shell::tui::theme::{self, Tone};
@@ -37,7 +37,7 @@ const TABLES_HINTS: [(&str, &str); 8] = [
     ("Tab", "tabs"),
     ("?", "help"),
 ];
-const GRID_HINTS: [(&str, &str); 10] = [
+const COLUMNS_HINTS: [(&str, &str); 10] = [
     ("↑↓←→", "cell"),
     ("Enter", "detail"),
     ("Esc", "tables"),
@@ -45,6 +45,46 @@ const GRID_HINTS: [(&str, &str); 10] = [
     ("/", "find"),
     ("y", "copy"),
     ("s", "SQL"),
+    ("c", "command"),
+    ("q", "quit"),
+    ("?", "help"),
+];
+const ROWS_HINTS: [(&str, &str); 11] = [
+    ("↑↓←→", "cell"),
+    ("Enter", "detail"),
+    ("v", "chart"),
+    ("Esc", "tables"),
+    ("Tab", "next"),
+    ("/", "find"),
+    ("y", "copy"),
+    ("s", "SQL"),
+    ("q", "quit"),
+    ("?", "help"),
+    ("c", "command"),
+];
+const CHART_HINTS: [(&str, &str); 9] = [
+    ("←→", "column"),
+    ("↑↓", "value"),
+    ("v", "summary"),
+    ("Esc", "rows"),
+    ("Enter", "cell"),
+    ("Tab", "next"),
+    ("q", "quit"),
+    ("?", "help"),
+    ("c", "command"),
+];
+const NO_CHART_HINTS: [(&str, &str); 5] = [
+    ("v", "summary"),
+    ("Esc", "rows"),
+    ("Tab", "next"),
+    ("q", "quit"),
+    ("?", "help"),
+];
+const SUMMARY_HINTS: [(&str, &str); 7] = [
+    ("↑↓", "column"),
+    ("Enter", "chart"),
+    ("v", "rows"),
+    ("Tab", "next"),
     ("c", "command"),
     ("q", "quit"),
     ("?", "help"),
@@ -118,14 +158,17 @@ pub fn hints(model: &DbModel) -> &'static [(&'static str, &'static str)] {
         (Focus::Tables, _) if model.selected_table().is_none() => &NO_TABLE_HINTS,
         (Focus::Tables, _) => &TABLES_HINTS,
         (Focus::Detail, Tab::Sql) => &SQL_HINTS,
-        (Focus::Detail, _)
-            if model
-                .grid()
-                .is_some_and(|grid| !grid.result.rows.is_empty()) =>
-        {
-            &GRID_HINTS
-        }
-        (Focus::Detail, _) => &EMPTY_TAB_HINTS,
+        (Focus::Detail, tab) => match model.grid() {
+            Some(grid) if grid.result.rows.is_empty() => &EMPTY_TAB_HINTS,
+            None => &EMPTY_TAB_HINTS,
+            Some(_) if tab == Tab::Columns => &COLUMNS_HINTS,
+            Some(grid) => match &grid.view {
+                GridView::Table => &ROWS_HINTS,
+                GridView::Chart(view) if view.chart().is_none() => &NO_CHART_HINTS,
+                GridView::Chart(_) => &CHART_HINTS,
+                GridView::Summary(_) => &SUMMARY_HINTS,
+            },
+        },
     }
 }
 
@@ -253,6 +296,11 @@ fn render_detail(frame: &mut Frame, area: Rect, model: &DbModel) {
     let mut title = tab_bar(model);
     if let Some(grid) = model.grid() {
         title.push_str(&format!("  {}", safe_text(grid.ask.source())));
+        title.push_str(match grid.view {
+            GridView::Table => "",
+            GridView::Chart(_) => "  chart",
+            GridView::Summary(_) => "  summary",
+        });
     }
     let title = fit(&title, (area.width as usize).saturating_sub(4));
     let block = panel(&title);
@@ -263,7 +311,10 @@ fn render_detail(frame: &mut Frame, area: Rect, model: &DbModel) {
     let mut cut = false;
     match (model.tab, model.grid()) {
         (Tab::Sql, _) => render_sql(frame, body, model),
-        (_, Some(grid)) => cut = render_grid(frame, body, model, grid),
+        (_, Some(grid)) if grid.result.columns.is_empty() => {}
+        (_, Some(grid)) => {
+            cut = render_grid(frame, body, grid, model.focus == Focus::Detail);
+        }
         (tab, None) => {
             let message = match tab {
                 Tab::Columns => "Enter on a table shows its columns.",
@@ -280,26 +331,6 @@ fn render_detail(frame: &mut Frame, area: Rect, model: &DbModel) {
         Paragraph::new(status_line(model, cut, status_area.width as usize)),
         status_area,
     );
-}
-
-fn render_grid(frame: &mut Frame, area: Rect, model: &DbModel, grid: &Grid) -> bool {
-    if grid.result.columns.is_empty() {
-        return false;
-    }
-    let names: Vec<&str> = grid
-        .result
-        .columns
-        .iter()
-        .map(|column| column.name.as_str())
-        .collect();
-    ResultTable {
-        columns: names,
-        rows: &grid.result.rows,
-        selected_row: grid.row,
-        selected_column: grid.column,
-        focused: model.focus == Focus::Detail,
-    }
-    .render(frame, area)
 }
 
 fn render_sql(frame: &mut Frame, area: Rect, model: &DbModel) {
@@ -418,9 +449,10 @@ fn modal(model: &DbModel) -> Option<Modal<'static>> {
                 ("/ then n", "find a column of a result, then the next"),
                 ("Tab", "the result side, then the next tab"),
                 ("←→", "move through the columns of a result"),
+                ("v", "chart the rows, then a summary, then back"),
                 ("y / Y", "copy the cell / the row as TSV"),
                 ("c", "copy the kurama command of what is shown"),
-                ("Esc", "stop what runs; back to the tables"),
+                ("Esc", "stop what runs; close a chart; the tables"),
                 ("q or Ctrl-C", "quit (Ctrl-C while typing SQL)"),
             ]
             .into_iter()

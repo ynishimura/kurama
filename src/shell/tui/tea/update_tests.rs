@@ -118,6 +118,7 @@ fn test_mfa_input() {
     model.mfa_input = MfaInputModel {
         console_only: false,
         readonly: false,
+        rejected: false,
         serial: "arn:aws:iam::123456789012:mfa/user".into(),
         profile: "test-profile".into(),
         value: String::new(),
@@ -144,6 +145,7 @@ fn mfa_input_debug_redacts_code() {
     let input = MfaInputModel {
         console_only: false,
         readonly: false,
+        rejected: false,
         serial: "arn:aws:iam::123456789012:mfa/user".into(),
         profile: "test-profile".into(),
         value: "999999".into(),
@@ -359,6 +361,7 @@ fn incomplete_mfa_code_stays_on_the_prompt_until_the_sixth_digit() {
     model.mfa_input = MfaInputModel {
         console_only: false,
         readonly: false,
+        rejected: false,
         serial: "arn:aws:iam::123456789012:mfa/user".into(),
         profile: "test-profile".into(),
         value: String::new(),
@@ -829,6 +832,7 @@ mod palette {
             profile_name: "dev".into(),
             result: Err(AssumeRoleError::MfaRequired {
                 serial: "arn:aws:iam::123456789012:mfa/agent".into(),
+                rejected: false,
             }),
         };
         let model = tea_update(result.model, TuiMessage::AssumeRoleCompleted(mfa)).model;

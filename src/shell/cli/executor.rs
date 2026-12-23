@@ -401,7 +401,7 @@ mod session_cache_integration_tests {
         let mut mfa = MockMfaProvider::new();
         mfa.expect_get_token()
             .times(1)
-            .returning(|_| Ok(Some("123456".into())));
+            .returning(|_, _| Ok(Some("123456".into())));
         let mut cache = MockSessionCache::new();
         cache.expect_load().times(1).returning(|_| Ok(None));
         cache.expect_store().times(1).returning(|_, _| Ok(()));

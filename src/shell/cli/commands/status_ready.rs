@@ -59,7 +59,6 @@ pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadines
     let apis = config.api_profiles();
     let now = crate::adapters::clock::now();
     let one_password = OnePassword {
-        mfa_enabled: config.onepassword.enabled,
         headless: std::env::var(SERVICE_ACCOUNT_VAR).is_ok_and(|v| !v.is_empty())
             || config.onepassword.service_account_keychain.is_some(),
     };

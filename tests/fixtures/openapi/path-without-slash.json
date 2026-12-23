@@ -1,0 +1,8 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Paths that continue the host", "version": "1" },
+  "paths": {
+    "@127.0.0.1:9/pets": { "get": { "operationId": "pets/list", "responses": { "200": { "description": "ok" } } } },
+    "api/pets": { "get": { "operationId": "pets/bare", "responses": { "200": { "description": "ok" } } } }
+  }
+}

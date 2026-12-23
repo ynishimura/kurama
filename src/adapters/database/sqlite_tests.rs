@@ -241,6 +241,52 @@ async fn db_sqlite_names_the_columns_of_a_result_with_no_rows() {
     session.close().await;
 }
 
+/// The declared type does not say what is in a column: `STRING` stores
+/// numbers, and a `UNION ALL` is named after one of its branches.
+#[tokio::test]
+async fn db_sqlite_says_what_each_column_is_stored_as() {
+    let (_directory, path) = fixture(&[
+        "CREATE TABLE t (n INTEGER, s STRING, d DATETIME, code TEXT, other NUMERIC, bytes BLOB, empty)",
+        "INSERT INTO t VALUES (10, '10', '2024-03-01', '10', '10', x'00', NULL)",
+        "INSERT INTO t VALUES (NULL, '9', '2024-03-02', '9', 'x', 'text', NULL)",
+    ])
+    .await;
+    let mut session = session(&path).await;
+    let result = session
+        .query(
+            "SELECT *, trim(code), n * 1.5, count(*) OVER () FROM t \
+             UNION ALL SELECT 9, 9, 9, 9, 9, 9, NULL, 'x', 9, 9",
+            &[],
+            &DbLimits::default(),
+        )
+        .await
+        .expect("a union");
+    let (numbers, texts, mixed) = (
+        Some(DbStorage::Numbers),
+        Some(DbStorage::Texts),
+        Some(DbStorage::Mixed),
+    );
+    let storages = |result: &DbResult| -> Vec<Option<DbStorage>> {
+        result.columns.iter().map(|column| column.storage).collect()
+    };
+    assert_eq!(
+        storages(&result),
+        [
+            numbers, numbers, mixed, mixed, mixed, mixed, None, texts, numbers, numbers
+        ]
+    );
+    let table = session
+        .query("SELECT * FROM t", &[], &DbLimits::default())
+        .await
+        .expect("a table");
+    assert_eq!(
+        storages(&table),
+        [numbers, numbers, texts, texts, mixed, texts, None]
+    );
+    assert_eq!(table.columns[5].encoding, DbEncoding::Base64);
+    session.close().await;
+}
+
 #[tokio::test]
 async fn db_sqlite_keeps_columns_that_share_a_name() {
     let (_directory, path) = fixture(ORDERS).await;

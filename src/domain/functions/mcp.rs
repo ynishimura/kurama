@@ -183,7 +183,7 @@ fn every_tool() -> Value {
             "description": "The operations of an API's OpenAPI description, those matching \
                             query when given (kurama api API --ops --json).",
             "inputSchema": object(json!({
-                "api": name("[api.*] profile"),
+                "api": name("[api.*] profile, or without [mcp] apis a description file"),
                 "query": name("words the operationId, path or summary contains"),
             }), &["api"]),
         },
@@ -192,7 +192,7 @@ fn every_tool() -> Value {
             "description": "The machine-readable contract of one operation: parameters, body \
                             schema, limitations (kurama api API --schema OPERATION).",
             "inputSchema": object(json!({
-                "api": name("[api.*] profile"),
+                "api": name("[api.*] profile, or without [mcp] apis a description file"),
                 "operation": name("operationId, or METHOD /path/{param}"),
             }), &["api", "operation"]),
         },

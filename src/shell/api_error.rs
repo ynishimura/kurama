@@ -32,6 +32,13 @@ pub enum ApiError {
     /// for; `api` names the `[api.*]` section for the hint.
     #[error("[api.{api}] {message}")]
     SigningTargetRequired { api: String, message: String },
+    /// A request to a description file that names no server, without
+    /// `--base-url`.
+    #[error("the API description names no absolute server URL to send the request to")]
+    BaseUrlRequired,
+    /// An agent's request to a description file: only a section has a policy.
+    #[error("an agent's run sends requests to an [api.*] section, not to a description file")]
+    SectionRequired,
     /// `--ops`, `--describe`, `--refresh-spec`, an operation target or the
     /// explorer on an API without `openapi`.
     #[error("[api.{api}] has no openapi description; {needed} needs one")]
@@ -40,8 +47,9 @@ pub enum ApiError {
     #[error("cannot load the API description {location}: {message}")]
     SpecUnavailable {
         api: String,
-        /// The `[api.*]` key the description is configured under.
-        key: &'static str,
+        /// The `[api.*]` key the description is configured under; `None` for
+        /// a file opened by its path.
+        key: Option<&'static str>,
         location: String,
         message: String,
     },
@@ -55,8 +63,8 @@ pub enum ApiError {
     #[error("the API description {location} is not usable: {message}")]
     SpecInvalid {
         api: String,
-        /// The `[api.*]` key the description is configured under.
-        key: &'static str,
+        /// As in `SpecUnavailable`.
+        key: Option<&'static str>,
         location: String,
         message: String,
     },
@@ -86,7 +94,8 @@ pub enum ApiError {
 }
 
 impl ApiError {
-    /// The `[api.*]` section the failure names, when it names one.
+    /// The `[api.*]` section or the description file the failure names, when
+    /// it names one.
     pub fn api(&self) -> Option<&str> {
         match self {
             Self::SigningTargetRequired { api, .. }
@@ -100,11 +109,29 @@ impl ApiError {
             Self::NotFound(_)
             | Self::TargetRequired
             | Self::ArgumentInvalid(_)
+            | Self::BaseUrlRequired
+            | Self::SectionRequired
             | Self::HttpStatus { .. }
             | Self::RequestFailed(_)
             | Self::Jq(_)
             | Self::OutputFailed { .. }
             | Self::GraphQl => None,
+        }
+    }
+}
+
+impl ApiError {
+    /// What to do about an argument kurama refused, when the message does not
+    /// say it.
+    pub fn argument_hint(&self) -> Option<&'static str> {
+        match self {
+            Self::BaseUrlRequired => {
+                Some("pass --base-url URL, the address the paths of the description are under")
+            }
+            Self::SectionRequired => Some(
+                "`kurama status --only api --json` lists the sections; a person adds one, with base_url and openapi, to config.toml",
+            ),
+            _ => None,
         }
     }
 }

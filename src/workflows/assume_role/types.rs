@@ -3,7 +3,7 @@ use crate::domain::functions::{SessionNameConfig, error_mapping::StsErrorKind};
 use crate::domain::types::CachedSession;
 use crate::domain::{Credentials, Profile};
 use crate::ports::AssumeRoleRequest;
-use crate::workflows::common::{FailureKind, LogLevel, MfaAttempt};
+use crate::workflows::common::{FailureKind, LogLevel, MfaCodeSource, SentCode};
 
 #[derive(Debug, Clone)]
 pub struct SessionCacheSettings {
@@ -14,6 +14,8 @@ pub struct SessionCacheSettings {
 #[derive(Clone)]
 pub struct AssumeRoleInput {
     pub profile: Profile,
+    /// A code a person typed before the run started (the home screen's
+    /// dialog).
     pub mfa_token: Option<String>,
     pub readonly: bool,
     pub session_name_config: SessionNameConfig,
@@ -43,7 +45,11 @@ pub struct AssumeRoleOutput {
 
 #[derive(Debug, Clone)]
 pub enum CredentialSource {
+    /// The profile's own keys, without MFA.
     Default,
+    /// The profile's own keys and an MFA code, given to AssumeRole itself.
+    Code(SentCode),
+    /// An MFA session, cached or new.
     Session { session: CachedSession, fresh: bool },
 }
 
@@ -131,25 +137,50 @@ impl std::fmt::Debug for AssumeRoleEffect {
 
 #[derive(Clone)]
 pub enum AssumeRoleEvent {
-    Start { input: AssumeRoleInput },
-    MfaTokenReceived { token: String },
-    MfaTokenFailed { error: String },
-    SessionLoaded { session: Option<CachedSession> },
-    SessionTokenReceived { session: CachedSession },
-    SessionTokenFailed { error: String, kind: StsErrorKind },
-    AssumeRoleSucceeded { credentials: Credentials },
-    AssumeRoleFailed { error: String, kind: StsErrorKind },
-    ProfileKeysRead { credentials: Credentials },
-    ProfileKeysFailed { error: String, kind: StsErrorKind },
+    Start {
+        input: AssumeRoleInput,
+    },
+    MfaTokenReceived {
+        token: String,
+        source: MfaCodeSource,
+    },
+    MfaTokenFailed {
+        error: String,
+    },
+    SessionLoaded {
+        session: Option<CachedSession>,
+    },
+    SessionTokenReceived {
+        session: CachedSession,
+    },
+    SessionTokenFailed {
+        error: String,
+        kind: StsErrorKind,
+    },
+    AssumeRoleSucceeded {
+        credentials: Credentials,
+    },
+    AssumeRoleFailed {
+        error: String,
+        kind: StsErrorKind,
+    },
+    ProfileKeysRead {
+        credentials: Credentials,
+    },
+    ProfileKeysFailed {
+        error: String,
+        kind: StsErrorKind,
+    },
 }
 
 impl std::fmt::Debug for AssumeRoleEvent {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Start { input } => f.debug_struct("Start").field("input", input).finish(),
-            Self::MfaTokenReceived { token: _ } => f
+            Self::MfaTokenReceived { token: _, source } => f
                 .debug_struct("MfaTokenReceived")
                 .field("token", &"[REDACTED]")
+                .field("source", source)
                 .finish(),
             Self::MfaTokenFailed { error } => f
                 .debug_struct("MfaTokenFailed")
@@ -200,17 +231,20 @@ pub enum AssumeRoleState {
     },
     WaitingForMfa {
         input: AssumeRoleInput,
-        attempt: MfaAttempt,
+        /// How many codes AWS rejected so far.
+        rejected: u8,
+        /// Why AWS denied the role to the cached session, when it did: the
+        /// answer of a run that gets no code to try again with.
+        denied: Option<String>,
     },
     GettingSessionToken {
         input: AssumeRoleInput,
-        attempt: MfaAttempt,
+        code: SentCode,
     },
     Assuming {
         input: AssumeRoleInput,
         session_name: String,
         source: CredentialSource,
-        attempt: MfaAttempt,
     },
     /// An IAM user profile without MFA, waiting for its long-term keys.
     ReadingKeys {
@@ -248,6 +282,7 @@ mod tests {
         };
         let event = AssumeRoleEvent::MfaTokenReceived {
             token: "event-mfa-token".into(),
+            source: MfaCodeSource::Person,
         };
 
         assert!(!format!("{input:?}").contains("workflow-mfa-token"));

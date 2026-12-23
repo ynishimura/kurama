@@ -27,4 +27,4 @@
 ┃                              ┃┃                                                                  ┃
 ┃                              ┃┃ DB_FAILED: the statement was interrupted and the database confi… ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓←→ cell  Enter detail  Esc tables  Tab next  / find  y copy  s SQL  c command  q quit  ? help
+ ↑↓←→ cell  Enter detail  v chart  Esc tables  Tab next  / find  y copy  s SQL  q quit  ? help

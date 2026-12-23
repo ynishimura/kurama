@@ -145,9 +145,10 @@ binary is published. Windows is unsupported.
 
 - AWS role profiles in `~/.aws/config`, with access to their source credentials,
   or IAM user profiles (no `role_arn`) whose own keys are the credentials
-- [1Password CLI](https://developer.1password.com/docs/cli/) (`op`) for profiles
-  that require MFA and for `op://` secrets; the item is set up in
-  [Configuration](#configuration)
+- [1Password CLI](https://developer.1password.com/docs/cli/) (`op`) for `op://`
+  secrets, and to fill in MFA codes; the item is set up in
+  [Configuration](#configuration). Without an item, kurama
+  [asks for the code](#mfa-session-cache) on the terminal
 
 ### Installation
 
@@ -327,6 +328,7 @@ kurama api github /user --jq .login          # one request with the bearer token
 kurama api github "POST /repos/o/r/issues" -d '{"title":"x"}' --json
 kurama api apigw-dev /items                  # SigV4-signed with the aws_profile's role credentials
 kurama api github            # the OpenAPI explorer (needs openapi under [api.github])
+kurama api ./openapi.yaml    # the same for a description file, without a section or a credential
 kurama api github --ops issues               # operations of the description matching "issues"
 kurama api github --describe issues/create   # parameters, request/response shapes, scopes, example command
 kurama api github --schema issues/create     # the JSON contract an agent builds calls from
@@ -430,15 +432,16 @@ output of the command run by `exec`.
   wide;
 - one row of key hints.
 
-Enter exports the selected profile, like `kurama env`. When no MFA provider
-is configured, a dialog asks for the MFA code. The header also shows how long
+Enter exports the selected profile, like `kurama env`. When no 1Password item
+has the MFA code, a dialog asks for it. The header also shows how long
 the selected profile's MFA session has left, with a warning under 15 minutes.
 
 Tabs under the header switch between AWS, Auth, API, DB, Data and S3 (keys
 `1`-`6`, or `Tab`). Each tab shows the rows and details `kurama status`
 reports, and switching tabs calls nothing. Nothing has to be configured first:
-the DB tab also lists the SQLite files of the current directory, and the Data
-tab its CSV, JSONL and Parquet files, marked `found here`. Only their names and
+the DB tab also lists the SQLite files of the current directory, the Data tab
+its CSV, JSONL and Parquet files, and the API tab its `openapi.*` and
+`swagger.*` files (JSON or YAML), marked `found here`. Only their names and
 sizes are read, subdirectories are not searched, and each tab lists the first
 1,000 files. Without an AWS profile the
 screen opens on the first tab that has a row. Enter acts on the selected row:
@@ -446,8 +449,9 @@ screen opens on the first tab that has a row. Enter acts on the selected row:
 - on an Auth source, it runs `kurama login`;
 - on an API, a database, a Data workspace or an S3 connection, it opens that
   explorer, and quitting the explorer returns to the tab;
-- on a file found here, it opens the database explorer for SQLite, and the data
-  explorer on the first rows of the others.
+- on a file found here, it opens the database explorer for SQLite, the OpenAPI
+  explorer for an API description, and the data explorer on the first rows of the
+  others.
 
 A command that fails leaves its error and hint on the screen, and dismissing
 them returns to the row, search and modes you left.
@@ -614,7 +618,9 @@ timeout = 30
 service_account_keychain = "OP_SERVICE_ACCOUNT_TOKEN"
 
 [onepassword.mappings]
-# Optional: a source_profile name or MFA serial ARN selects another item.
+# Optional: another item. The AWS keys are looked up by the profile's name,
+# then by its source_profile; the one-time password by the MFA serial ARN,
+# then by the user name in it.
 work = "work-aws"
 
 [auth.github]                  # an OAuth 2.0 source; the name must not be an AWS profile name
@@ -685,16 +691,17 @@ aws_profile = "dev"            # exclusive with auth
 # region = "ap-northeast-1"    # --service / --region on the command line win
 ```
 
-The role session duration comes from `duration_seconds` in `~/.aws/config`
-(3600 seconds when absent). Read-only mode attaches
+STS requests are signed for the region the selected profile gets, its own or
+that of `[default]`, and without either for that of its `source_profile`. The role session duration comes from `duration_seconds` in
+`~/.aws/config` (3600 seconds when absent). Read-only mode attaches
 `arn:aws:iam::aws:policy/ReadOnlyAccess`.
 
 A profile without `role_arn` is used as an IAM user: no AssumeRole, the
 long-term keys it signs with (its 1Password item from `[onepassword]` /
 `[onepassword.mappings]`, else its own entry in `~/.aws/credentials`) are
 what `env` exports and `exec` hands over, with no session token. With
-`mfa_serial` it gets an MFA session instead (GetSessionToken with the TOTP
-from 1Password), cached and reused like every MFA session. Such a profile
+`mfa_serial` it gets an MFA session instead (GetSessionToken with an MFA
+code), cached and reused like every MFA session. Such a profile
 has no role session to narrow or to sign in with, so `--readonly` is refused
 (`PROFILE_INVALID`) and so is `console` (`KIND_UNSUPPORTED`); `kurama status`
 reports it with `"auth": "iam_user"`.
@@ -754,8 +761,8 @@ The person can let it through with `--confirm`.
 
 An agent run is also non-interactive, whatever its streams are. This matters
 for an agent whose harness gives it a pseudo terminal: no TUI opens, stdout
-gets the same bytes a pipe would, and progress never rewrites a line. Logins
-and 1Password prompts are not affected.
+gets the same bytes a pipe would, progress never rewrites a line, and no MFA
+code is asked for. OAuth logins and 1Password prompts are not affected.
 
 ```toml
 [agent]
@@ -770,6 +777,12 @@ base_url = "https://api.github.com"
 [api.github.agent]               # each key named replaces the [agent] one for this API
 allow_methods = ["GET", "POST"]
 ```
+
+A path is held to the rules as it is sent and as a server may read it, decoded
+and without `//` and `;x`: `deny_paths` refuses either reading, and
+`allow_paths` needs both. An encoded `..` is refused under either rule. kurama cannot know every way a server routes, so
+prefer `allow_paths` to `deny_paths`, and give an agent a token that cannot do
+what you deny.
 
 In an agent run, `db --execute --commit` needs `--confirm` whatever
 `allow_write` says. `--rollback` and every `--dry-run` need nothing. An
@@ -1126,7 +1139,8 @@ why paging stopped:
 - `last`: a page named no next page.
 - `unsupported`: the first page had no marker to follow, or the next page
   repeated one already fetched.
-- `refused`: the next page is off the API's origin.
+- `refused`: the next page is off the API's origin, or the `[agent]` rules
+  refuse its path to an agent.
 
 With `--json` / `--jq` that line is a JSON document. kurama does not read
 flags such as `has_more`, so an API that keeps its cursor on the last page
@@ -1237,6 +1251,28 @@ kurama api github issues/list-for-repo -P owner=o -P repo=r -P state=open --jq '
 kurama api github "POST /repos/{owner}/{repo}/issues" -P owner=o -P repo=r -d '{"title":"x"}'
 kurama api github --refresh-spec
 ```
+
+A description file opens without a configuration. In place of the API's name,
+give a path: a value with a `/`, or one that ends in `.json`, `.yaml` or
+`.yml`. A section with that name comes first.
+
+```bash
+kurama api ./openapi.yaml                        # the explorer, on a terminal
+kurama api ./openapi.yaml --ops pets
+kurama api ./openapi.yaml getPet -P petId=7
+kurama api ./openapi.yaml getPet -P petId=7 --base-url http://localhost:8080
+```
+
+- The request goes to the first absolute `http` or `https` server URL of the
+  description, or to `--base-url URL`. Without either, everything that reads the
+  description works, and sending is refused with a hint (exit code 2).
+- No configured credential or `[api.*]` header is sent, even when a section has
+  the same base URL. Pass a header yourself with `-H`.
+- The explorer keeps no history file for it. `h` lists what you sent until you
+  quit.
+- A `KURAMA_AGENT` run can read the description. To send a request it needs an
+  `[api.*]` section, and `--confirm` does not change that.
+- `--skill` needs a section too, because the skill an agent gets has to name one.
 
 A TARGET that is an `operationId`, or `METHOD /path/{param}` written with
 the description's path template, is an operation call:
@@ -1408,10 +1444,11 @@ kurama data ./orders.csv --explore       # one file, starting on its first rows
 
 It works like the database explorer: Enter shows the columns of a source, `p`
 its first rows, and `s` takes one read-only SELECT, which Enter runs. `/` finds
-a column of a result by a part of its name and `n` goes to the next one. `y`
-copies a cell and `Y` a row. `c` copies the `kurama data` command that prints
-what is shown. `Esc` stops a scan. Every request has the limits of the command
-line, and a result they cut says so.
+a column of a result by a part of its name and `n` goes to the next one. `v`
+draws the rows on screen as a chart, then as a summary of each column, without
+reading the source again. `y` copies a cell and `Y` a row. `c` copies the
+`kurama data` command that prints what is shown. `Esc` stops a scan. Every
+request has the limits of the command line, and a result they cut says so.
 
 On the home screen, the Data tab opens the explorer. In the S3 explorer, `d`
 shows the request that opens an object. See
@@ -1499,6 +1536,17 @@ explorer:
 - Results scroll cell by cell. `Enter` shows a whole cell, and `y` / `Y`
   copies a cell or a row. `/` finds a column by a part of its name, and `n`
   goes to the next one.
+- `v` draws the rows on screen as a chart: a number over a date is a line, a
+  number per name is bars, and a text that repeats is counted per value. The
+  selected column decides, and `←→` moves to the next one that has a chart; a
+  number on its own and binary data have none. A second `v` sums up each column
+  (NULLs, distinct values, minimum, maximum and spread), a third returns to the
+  rows. Two values are distinct when they are shown differently, whatever the
+  collation says. Text is ordered by its characters, and a SQLite column by what
+  it stores. A column whose order is not known, such as intervals, arrays, an
+  enum, or numbers and texts mixed in SQLite, has `-` for its minimum and
+  maximum. Nothing is sent, and a chart of a cut result says how many rows it
+  was drawn from.
 - `c` copies the `kurama db` command that prints what is shown.
 
 The secrets, the tunnel and the connection are opened once, before the
@@ -1596,6 +1644,23 @@ with no further TOTP lookup. A session lasts 12 hours by default, and one
 with a minute or less remaining is refreshed. Only the final role
 credentials reach the JSON output or the shell export script.
 
+The code for a new session comes from the 1Password item. When no item holds
+it, a command run in a terminal asks for it:
+
+```text
+$ kurama exec dev -- aws s3 ls
+MFA code for arn:aws:iam::123456789012:mfa/me: 123 456
+```
+
+The question is on stderr and only that line is read, so
+`eval "$(kurama env dev)"` works and the command `exec` starts gets the rest
+of stdin. An empty line or `Ctrl-C` ends the run. The AWS keys are read first,
+and a run that cannot get them (an item holds them and `op` is not installed)
+ends without asking. `kurama api` asks for a request on the command line; its
+explorer opens without the role. Nothing is asked when stdin or stderr is not a
+terminal, in an agent's run (`KURAMA_AGENT`), or once an explorer was opened:
+the request ends with `MFA_TOKEN_UNAVAILABLE` (exit code 3).
+
 ```bash
 # Get the session up front, for example before starting an agent that runs
 # `kurama exec` without a terminal. Nothing is requested while it is valid.
@@ -1617,14 +1682,20 @@ command.
 <summary><strong>Cache behavior, lifetime, and retries</strong></summary>
 
 Set `[aws.session_cache] enabled = false` to call AssumeRole with MFA
-directly every time. A missing entry or a keychain error gets a fresh MFA
-session, and a failed cache write does not stop the role assumption. Linux persistence requires the desktop opt-in described above.
+directly every time; `kurama login` then has nothing to keep and refuses. A
+missing entry or a keychain error gets a fresh MFA session, and a failed cache
+write does not stop the role assumption. Linux persistence requires the desktop
+opt-in described above.
 
-A cached session that STS rejects (invalid credentials or access denied) is
-refreshed once. If STS rejects a TOTP code on either path, kurama waits for
-the next 30-second window (plus one second of slack), fetches a new code and
-retries once. Cache-hit and wait messages go to stderr, so JSON on stdout
-stays clean.
+A cached session that STS rejects is refreshed once. When AWS denies the role to
+it, a new session is tried once too, as a role may ask for a recent one; the
+cached one stays for other roles until a new one replaces it, and without a
+code the error is the denial. If STS rejects a code from 1Password on either path, kurama
+waits for the next 30-second window (plus one second of slack), fetches a new
+code and retries once. A code you typed is asked for again at once, and the
+question says that AWS did not accept it, up to three codes in all; AWS takes
+each code only once, so wait for one you have not used. Cache-hit and wait
+messages go to stderr, so JSON on stdout stays clean.
 
 Cached credentials are MFA-authenticated IAM user credentials, so they can
 assume any role that user can. Their lifetime is separate from the role

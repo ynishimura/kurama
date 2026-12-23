@@ -132,6 +132,9 @@ impl PlannedAnalysis {
         let scanned = Arc::new(ScannedColumns::default());
         let credentials = if let Some(profile) = profile {
             let credentials = tokio::select! {
+                // The role first: Ctrl-C at its question for an MFA code is
+                // answered there, which ends the question's line.
+                biased;
                 result = roles.assume_role(&profile) => result?,
                 () = &mut stop => return Err(DataError::Interrupted(scanned.context(start)).into()),
             };

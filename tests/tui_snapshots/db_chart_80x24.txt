@@ -1,0 +1,24 @@
+ 鞍馬 kurama db  cmp-dev  mysql 8.4.3  portnoy  via ssm i-0abc1234…  READ ONLY
+┏ Columns  Preview  SQL  [Result]  query  chart ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃   region                           sum(total)                                ┃
+┃   東京リージョン            184200.5000000000       │█████████████████████▉  ┃
+┃   us-east-1                  97310.2500000000       │███████████▌            ┃
+┃ ▸ eu-west-1                 -42100.0000000000  █████│                        ┃
+┃   a region whose name is …      12.0000000000       │▏                       ┃
+┃   tab\there                     -0.0100000000      ▐│                        ┃
+┃   nothing                                   ∅       │                        ┃
+┃   no end                             Infinity       │██████████████████████→ ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃ 7 rows  2 ms                                                                 ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ ←→ column  ↑↓ value  v summary  Esc rows  Enter cell  Tab next  q quit  ? help

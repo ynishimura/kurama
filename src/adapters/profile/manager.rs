@@ -77,8 +77,7 @@ pub async fn load_offered_profiles(onepassword: &OnePasswordConfig) -> Result<Ve
     let profiles = load_configured_profiles().await?;
     let stand_in = create_default_profile();
     let has_keys = || -> Result<bool> {
-        let in_onepassword =
-            onepassword.enabled && onepassword.get_item_for_key(stand_in.name()).is_some();
+        let in_onepassword = onepassword.keys_item(&stand_in).is_some();
         Ok(in_onepassword || AwsConfigLoader::new()?.has_default_credentials())
     };
     if profiles.is_empty() && has_keys()? {

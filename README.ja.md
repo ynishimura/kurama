@@ -128,7 +128,7 @@ Linux（`x86_64` と `aarch64`、glibc）でもビルドと実行ができます
 Alpine Linux（x86_64、aarch64）向けに [musl の動的リンクによるソースビルド](docs/development/setup.md#alpine-linux) を試験的に用意しています。musl 版バイナリは配布していません。Windows は未対応です。
 
 - `~/.aws/config` にある AWS ロールのプロファイルと、その元になる認証情報へのアクセス。または、自身のキーをそのまま認証情報とする IAM ユーザーのプロファイル（`role_arn` なし）
-- MFA が必要なプロファイルと `op://` シークレットのための [1Password CLI](https://developer.1password.com/docs/cli/)（`op`）。アイテムの用意は[設定](#設定)で説明します
+- `op://` シークレットと、MFA コードの自動入力のための [1Password CLI](https://developer.1password.com/docs/cli/)（`op`）。アイテムの用意は[設定](#設定)で説明します。アイテムがなければ、kurama が端末で[コードを尋ねます](#mfa-セッションキャッシュ)
 
 ### インストール
 <!-- en: d42ca8783c04 -->
@@ -229,7 +229,7 @@ brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 </details>
 
 ## 使い方
-<!-- en: ac34a192b19a -->
+<!-- en: e72d69c6340b -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
@@ -264,6 +264,7 @@ kurama api github /user --jq .login          # one request with the bearer token
 kurama api github "POST /repos/o/r/issues" -d '{"title":"x"}' --json
 kurama api apigw-dev /items                  # SigV4-signed with the aws_profile's role credentials
 kurama api github            # the OpenAPI explorer (needs openapi under [api.github])
+kurama api ./openapi.yaml    # the same for a description file, without a section or a credential
 kurama api github --ops issues               # operations of the description matching "issues"
 kurama api github --describe issues/create   # parameters, request/response shapes, scopes, example command
 kurama api github --schema issues/create     # the JSON contract an agent builds calls from
@@ -325,7 +326,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 `exec` は起動したコマンド自身の終了コードを返します。`KURAMA_LOG_FORMAT=json` を設定すると、stderr のログが 1 行 1 つの JSON オブジェクトになります。`RUST_LOG` には `target=level` の指定をカンマ区切りで書きます（`kurama=debug,hyper=trace`）。レベルだけを書くと全ターゲットに適用され、ターゲットだけを書くとそのターゲットのすべてのログが出ます。レベルとして読めない指定は stderr に示したうえで無視します。stdout に出るのはデータだけです。エクスポート用のスクリプト、JSON、ステータスの表、または `exec` で実行したコマンドの出力です。
 
 ### TUI モード
-<!-- en: 6e307948d874 -->
+<!-- en: 1a090d662ab2 -->
 
 コマンドを付けずに `kurama` を実行すると、ホーム画面が開きます。表示されるものは次のとおりです。
 
@@ -334,13 +335,13 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 - 選択中のプロファイルの詳細ペイン（幅 100 桁以上の端末のみ）
 - キー操作のヒント 1 行
 
-Enter を押すと、`kurama env` と同じように選択中のプロファイルをエクスポートします。MFA プロバイダーが設定されていない場合は、ダイアログで MFA コードを尋ねます。ヘッダーには選択中のプロファイルの MFA セッションの残り時間も表示され、15 分を切ると警告が出ます。
+Enter を押すと、`kurama env` と同じように選択中のプロファイルをエクスポートします。MFA コードを持つ 1Password のアイテムがない場合は、ダイアログでコードを尋ねます。ヘッダーには選択中のプロファイルの MFA セッションの残り時間も表示され、15 分を切ると警告が出ます。
 
-ヘッダーの下のタブで AWS、Auth、API、DB、Data、S3 を切り替えます（キーは `1`-`6` または `Tab`）。各タブには `kurama status` が報告する行と詳細が表示され、タブを切り替えても何も呼び出しません。設定がなくても使えます。DB タブには現在のディレクトリにある SQLite ファイル、Data タブには CSV、JSONL、Parquet ファイルも `found here` と表示して並べます。読むのはファイル名とサイズだけで、サブディレクトリは探しません。各タブに並べるのは最初の 1,000 ファイルまでです。AWS プロファイルがないときは、行のある最初のタブを開きます。Enter は選択中の行に対して動作します。
+ヘッダーの下のタブで AWS、Auth、API、DB、Data、S3 を切り替えます（キーは `1`-`6` または `Tab`）。各タブには `kurama status` が報告する行と詳細が表示され、タブを切り替えても何も呼び出しません。設定がなくても使えます。DB タブには現在のディレクトリにある SQLite ファイル、Data タブには CSV、JSONL、Parquet ファイル、API タブには `openapi.*` と `swagger.*`（JSON か YAML）のファイルも `found here` と表示して並べます。読むのはファイル名とサイズだけで、サブディレクトリは探しません。各タブに並べるのは最初の 1,000 ファイルまでです。AWS プロファイルがないときは、行のある最初のタブを開きます。Enter は選択中の行に対して動作します。
 
 - Auth ソースでは `kurama login` を実行します。
 - API、データベース、Data ワークスペース、S3 接続では、それぞれのエクスプローラーを開きます。エクスプローラーを終了するとタブに戻ります。
-- `found here` のファイルでは、SQLite ならデータベースエクスプローラーを開き、それ以外ならデータエクスプローラーを開いて先頭の行を表示します。
+- `found here` のファイルでは、SQLite ならデータベースエクスプローラー、API の定義なら OpenAPI エクスプローラーを開き、それ以外ならデータエクスプローラーを開いて先頭の行を表示します。
 
 失敗したコマンドは、エラーと hint を画面に残します。閉じると、元の行、検索、モードのまま続けられます。
 
@@ -367,7 +368,7 @@ Enter を押すと、`kurama env` と同じように選択中のプロファイ�
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了 |
 
 ## 設定
-<!-- en: 590facdabe1c -->
+<!-- en: fe8ccfb18f29 -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -461,7 +462,9 @@ timeout = 30
 service_account_keychain = "OP_SERVICE_ACCOUNT_TOKEN"
 
 [onepassword.mappings]
-# Optional: a source_profile name or MFA serial ARN selects another item.
+# Optional: another item. The AWS keys are looked up by the profile's name,
+# then by its source_profile; the one-time password by the MFA serial ARN,
+# then by the user name in it.
 work = "work-aws"
 
 [auth.github]                  # an OAuth 2.0 source; the name must not be an AWS profile name
@@ -532,9 +535,9 @@ aws_profile = "dev"            # exclusive with auth
 # region = "ap-northeast-1"    # --service / --region on the command line win
 ```
 
-ロールのセッション期間は `~/.aws/config` の `duration_seconds` から取ります（ない場合は 3600 秒）。読み取り専用モードでは `arn:aws:iam::aws:policy/ReadOnlyAccess` を付与します。
+STS へのリクエストは、選んだプロファイルが得るリージョン（自身のもの、なければ `[default]` のもの）で署名します。どちらもなければ `source_profile` のリージョンを使います。ロールのセッション期間は `~/.aws/config` の `duration_seconds` から取ります（ない場合は 3600 秒）。読み取り専用モードでは `arn:aws:iam::aws:policy/ReadOnlyAccess` を付与します。
 
-`role_arn` のないプロファイルは IAM ユーザーとして使います。AssumeRole はせず、そのプロファイルが署名に使う長期キー（`[onepassword]` / `[onepassword.mappings]` の 1Password アイテム、なければ `~/.aws/credentials` にあるそのプロファイル自身のエントリ）を、セッショントークンなしで `env` がエクスポートし、`exec` が渡します。`mfa_serial` があれば代わりに MFA セッション（1Password の TOTP で GetSessionToken）を取得し、ほかの MFA セッションと同じくキャッシュして再利用します。このようなプロファイルには絞り込む対象のロールセッションも、コンソールにサインインするためのロールセッションもないため、`--readonly` は拒否され（`PROFILE_INVALID`）、`console` も拒否されます（`KIND_UNSUPPORTED`）。`kurama status` では `"auth": "iam_user"` として表示されます。
+`role_arn` のないプロファイルは IAM ユーザーとして使います。AssumeRole はせず、そのプロファイルが署名に使う長期キー（`[onepassword]` / `[onepassword.mappings]` の 1Password アイテム、なければ `~/.aws/credentials` にあるそのプロファイル自身のエントリ）を、セッショントークンなしで `env` がエクスポートし、`exec` が渡します。`mfa_serial` があれば代わりに MFA セッション（MFA コードで GetSessionToken）を取得し、ほかの MFA セッションと同じくキャッシュして再利用します。このようなプロファイルには絞り込む対象のロールセッションも、コンソールにサインインするためのロールセッションもないため、`--readonly` は拒否され（`PROFILE_INVALID`）、`console` も拒否されます（`KIND_UNSUPPORTED`）。`kurama status` では `"auth": "iam_user"` として表示されます。
 
 `issuer` は `auth_url` / `token_url` / `device_auth_url` の明示的な指定と同時には使えず、`auth` は `aws_profile` と同時には使えません。これらの URL と、ディスカバリードキュメントが示す各エンドポイントは、`https://` でなければなりません。`http://` は `localhost` かループバックアドレスに限って受け付けます。それ以外では、グラントの認証情報（クライアントシークレット、コード、リフレッシュトークン、デバイスコード）が平文でネットワークを流れてしまうためです。ソースが受け付けるキーは `kind` で決まり、もう一方の種類に属するキーは行番号付きで拒否されます。
 
@@ -557,11 +560,11 @@ OpenID Connect Discovery を使う場合は、パスや末尾のスラッシュ�
 `kurama exec` は親プロセスの `OP_SERVICE_ACCOUNT_TOKEN` を除いてから、選択したソースの変数を設定します。ソース側で同名の変数を明示的に指定することはできます。ほかの環境変数は引き継がれる場合があり、実行したコマンドは受け取った値を出力できます。自律型エージェントには専用の OS アカウントを用意し、ロールと保管庫へのアクセスを必要最小限に絞ってください。重要な操作には、エージェントから独立した承認手続きを設けてください。
 
 ### エージェント向けのガードレール（`[agent]`）
-<!-- en: c40c0381dd81 -->
+<!-- en: 4e1dad29925d -->
 
 環境変数 `KURAMA_AGENT` が空でも `0` でもない値に設定された実行は、エージェントによる実行として扱われます。たとえばエージェント自身の設定で指定してください。エージェントの実行には `[agent]` ポリシーが適用され、人の実行には適用されません。拒否された呼び出しは、認証情報を読む前に `error[AGENT_POLICY_DENIED]`（終了コード 3）で終わります。人が `--confirm` を付ければ通せます。
 
-エージェントの実行は、ストリームが何であっても非対話として扱われます。これは、ハーネスが疑似端末を与えるエージェントで意味を持ちます。TUI は開かず、stdout にはパイプのときと同じバイト列が出力され、進行表示が行を書き換えることもありません。ログインと 1Password のプロンプトには影響しません。
+エージェントの実行は、ストリームが何であっても非対話として扱われます。これは、ハーネスが疑似端末を与えるエージェントで意味を持ちます。TUI は開かず、stdout にはパイプのときと同じバイト列が出力され、進行表示が行を書き換えることも、MFA コードを尋ねることもありません。OAuth のログインと 1Password のプロンプトには影響しません。
 
 ```toml
 [agent]
@@ -576,6 +579,8 @@ base_url = "https://api.github.com"
 [api.github.agent]               # each key named replaces the [agent] one for this API
 allow_methods = ["GET", "POST"]
 ```
+
+パスは、送信するままの形と、サーバーが読み取りうる形（デコードし、`//` と `;x` を取り除いたもの）の両方でルールと照合します。`deny_paths` はどちらか一方でも一致すれば拒否し、`allow_paths` は両方の一致を必要とします。エンコードされた `..` は、どちらのルールがある場合も拒否します。サーバーがパスをどう振り分けるかを kurama がすべて知ることはできないので、`deny_paths` より `allow_paths` を優先し、エージェントには、拒否したい操作がそもそもできないトークンを渡してください。
 
 エージェントの実行では、`allow_write` の値にかかわらず `db --execute --commit` に `--confirm` が必要です。`--rollback` とすべての `--dry-run` には何も要りません。`role_arn` のないプロファイル（IAM ユーザー）への `exec` には ReadOnlyAccess を付けるロールセッションがないため、`exec_readonly` のもとでは拒否され、やはり `--confirm` が必要です。
 
@@ -760,7 +765,7 @@ aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
 
 `kurama status`、`--dry-run`、シェル補完では何も解決しません。解決した値をファイル、ログ、エラーメッセージに書き込むこともありません。
 ## OAuth ソースと `kurama api`
-<!-- en: 2f81422da5f1 -->
+<!-- en: c79051a0f5c8 -->
 
 `kurama login <source>` はソースのグラントを実行し、取得したトークンをログインキーチェーンのサービス `kurama-token` に保存します。グラントごとに動作が違います。
 
@@ -788,7 +793,7 @@ aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
 - `limit`: N ページを取得した。次ページの URL は表示せず、`pages.next` は null です。
 - `last`: 次のページを示さないページに達した。
 - `unsupported`: 最初のページにたどる目印がなかった、または次のページが取得済みの目印を繰り返した。
-- `refused`: 次のページが API のオリジンの外にある。
+- `refused`: 次のページが API のオリジンの外にある、または `[agent]` のルールがそのパスをエージェントに許していない。
 
 `--json` / `--jq` を付けると、この行は JSON ドキュメントになります。kurama は `has_more` のようなフラグを読まないので、最後のページにもカーソルを残す API ではリクエストが 1 回余計にかかります。`--pages` は GET にしか使えず、`--output` とは併用できません。途中のページで失敗すると、単発のリクエストと同じエラーに `page N:` を前置して報告します。それより前のページはすでに stdout に出ています。
 
@@ -821,7 +826,7 @@ kurama api custom-domain /items --service execute-api --region ap-northeast-1
 ```
 
 ## OpenAPI エクスプローラー
-<!-- en: 4f754594812a -->
+<!-- en: 1d497e3c3a0a -->
 
 `[api.<name>]` の `openapi` には、API の OpenAPI 3.0 / 3.1 または Swagger 2.0 の定義を指定します。URL か、ローカルの JSON / YAML ファイル（絶対パス、または `~` で始まるパス）のどちらかです。ローカルファイルは使うたびに読み直します。
 
@@ -847,6 +852,21 @@ kurama api github issues/list-for-repo -P owner=o -P repo=r -P state=open --jq '
 kurama api github "POST /repos/{owner}/{repo}/issues" -P owner=o -P repo=r -d '{"title":"x"}'
 kurama api github --refresh-spec
 ```
+
+定義ファイルは、設定がなくても開けます。API の名前の代わりにパスを指定してください。`/` を含む値か、`.json`、`.yaml`、`.yml` で終わる値がパスになります。同じ名前のセクションがあれば、そちらを優先します。
+
+```bash
+kurama api ./openapi.yaml                        # the explorer, on a terminal
+kurama api ./openapi.yaml --ops pets
+kurama api ./openapi.yaml getPet -P petId=7
+kurama api ./openapi.yaml getPet -P petId=7 --base-url http://localhost:8080
+```
+
+- リクエストは、定義にある最初の絶対 URL（`http` か `https`）のサーバーか、`--base-url URL` に送ります。どちらもない場合、定義を読むだけの操作はすべて使えますが、送信は hint を出して拒否します（終了コード 2）。
+- 設定にある認証情報や `[api.*]` のヘッダーは送りません。同じベース URL のセクションがあっても同じです。ヘッダーが必要なら `-H` で指定してください。
+- エクスプローラーは履歴ファイルを作りません。`h` には、終了するまでに送ったものが並びます。
+- `KURAMA_AGENT` の実行では、定義を読めますが、リクエストを送るには `[api.*]` セクションが必要です。`--confirm` を付けても変わりません。
+- `--skill` にもセクションが必要です。エージェントに渡すスキルには、セクションの名前を書くためです。
 
 TARGET が `operationId`、または定義のパステンプレートどおりに書いた `METHOD /path/{param}` の場合は、オペレーションの呼び出しになります。
 
@@ -895,7 +915,7 @@ JSON の結果では、`t` でツリー表示に切り替わります。矢印�
 jq の入力欄では、Tab で実際のレスポンスからフィールド名を補完します。ネストしたオブジェクトや配列の要素も対象です。Enter を押すと、フィルターを適用する前に選択中の候補を挿入します。F1 で実行可能な例を開けます。選択肢の一覧が開いていないときは、Up/Down でこのセッションで適用したフィルターを呼び出せます。Esc はパネルを 1 つずつ閉じます。ライブプレビューには、CLI と同じ jq エンジンで最初のいくつかの出力か、インラインのエラーが表示されます。1 MiB を超えるレスポンスや JSON でないレスポンスにはプレビューが出ませんが、Enter でフィルターを適用することはできます。コピーされる CLI コマンドには、補完後のフィルターが入ります。
 
 ## ファイルの分析
-<!-- en: fd996a171c00 -->
+<!-- en: 2c55c4857391 -->
 
 `kurama data` は、ローカルまたは S3 上の CSV、JSONL/NDJSON（gzip を含む）、Parquet のファイルを、組み込みの DuckDB でクエリします。スキーマの確認、行のプレビュー、列の要約、JOIN を含む読み取り専用 SQL の実行、ローカルの CSV や Parquet への結果のエクスポートができます。S3 へのアクセスには既存の AWS プロファイルを使い、kurama のほかの機能と同じ AssumeRole の流れを通ります。DuckDB の CLI や拡張機能をインストールする必要はありません。
 
@@ -926,7 +946,7 @@ kurama data lake                         # the sources of [data.lake]
 kurama data ./orders.csv --explore       # one file, starting on its first rows
 ```
 
-操作はデータベースエクスプローラーと同じです。Enter でソースの列、`p` で先頭の行を表示し、`s` で読み取り専用の SELECT を 1 つ入力して Enter で実行します。`/` は結果の列を名前の一部で探し、`n` で次の列に移ります。`y` でセル、`Y` で行、`c` で表示中の内容を出力する `kurama data` コマンドをコピーします。`Esc` で実行中のスキャンを止めます。どのリクエストにもコマンドラインと同じ上限があり、上限で切り詰めた結果にはその旨が出ます。
+操作はデータベースエクスプローラーと同じです。Enter でソースの列、`p` で先頭の行を表示し、`s` で読み取り専用の SELECT を 1 つ入力して Enter で実行します。`/` は結果の列を名前の一部で探し、`n` で次の列に移ります。`v` で画面にある行をグラフに、もう一度押すと列ごとの要約にします。ソースは読み直しません。`y` でセル、`Y` で行、`c` で表示中の内容を出力する `kurama data` コマンドをコピーします。`Esc` で実行中のスキャンを止めます。どのリクエストにもコマンドラインと同じ上限があり、上限で切り詰めた結果にはその旨が出ます。
 
 ホーム画面では Data タブからエクスプローラーを開きます。S3 エクスプローラーでは、`d` でオブジェクトを開くリクエストを表示します。詳しくは [configuration, limits and verification](docs/development/data.md) を参照してください。
 
@@ -968,7 +988,7 @@ kurama status --kind s3 --json    # the [s3.*] connections, nothing reached
 
 ロールは画面を開く前に引き受け、認証情報の残り時間が 1 分を切ったときだけ引き受け直します。
 ## データベース
-<!-- en: 5d4f2799ba73 -->
+<!-- en: 4f1727f960e0 -->
 
 `kurama db` は、設定したデータベースか、パスで指定した SQLite ファイルを読みます。DSN を組み立てたり、パスワードを探したり、`mysql` のコマンドラインを手で書いたりする必要はありません。
 
@@ -987,6 +1007,7 @@ kurama db app                     # the database explorer, on a terminal
 - 左ペインにはテーブルとビューが 1 ページずつ並びます。`/` で取得済みの項目を絞り込めます。
 - 右ペインには、カラム（`Enter`）、先頭の行（`p`）、`s` の後に入力した 1 文の結果（`e` で `$EDITOR` を開いて編集することもできます）を表示します。
 - 結果はセル単位でスクロールします。`Enter` でセル全体を表示し、`y` / `Y` でセルまたは行をコピーします。`/` は列を名前の一部で探し、`n` で次の列に移ります。
+- `v` で、画面にある行をグラフにします。日付に対する数値は折れ線、名前ごとの数値は棒、繰り返し現れるテキストは値ごとの件数です。選択中の列で描くものが決まり、`←→` でグラフのある次の列に移ります。数値の列が 1 つだけのときとバイナリの列には、グラフがありません。もう一度 `v` を押すと列ごとの要約（NULL の数、異なる値の数、最小値、最大値、分布）になり、さらに押すと行の表示に戻ります。異なる値の数は、照合順序にかかわらず、表示が異なるものを別の値として数えます。テキストは文字の順に、SQLite の列は保存されている値の種類に従って並べます。期間、配列、enum や、SQLite で数値とテキストが混ざった列のように、並び順がわからない列では、最小値と最大値が `-` になります。リクエストは送りません。途中で切り詰めた結果のグラフには、何行から描いたかが出ます。
 - `c` で、表示中の内容を出力する `kurama db` コマンドをコピーします。
 
 シークレット、トンネル、接続は画面が表示される前に一度だけ開き、画面を閉じるまで保持します。リクエストはそれぞれ独立した読み取り専用トランザクションで、`query_timeout_secs` の制限のもとで実行します。`Esc` を押すと実行中の文を止めますが、SQL と直前の結果は残ります。ターミナルがない場合、同じ呼び出しは終了コード 2（`DB_INVALID`）で終わります。
@@ -1052,6 +1073,15 @@ IAM で認証するユーザーには、保存しておくパスワードが要�
 
 macOS では、kurama は `GetSessionToken` で得た認証情報をログインキーチェーンのサービス `kurama-session` に、MFA デバイスの ARN をキーにして保存します。同じデバイスを使うプロファイルはどれも、`AssumeRole` を呼ぶときにこのセッションを使い回すので、TOTP を改めて取得することはありません。セッションの有効期間は既定で 12 時間で、残りが 1 分以下になると更新します。JSON 出力やシェルの export スクリプトに出てくるのは、最終的なロールの認証情報だけです。
 
+新しいセッションのコードは 1Password のアイテムから取得します。コードを持つアイテムがない場合は、端末で実行したコマンドがコードを尋ねます。
+
+```text
+$ kurama exec dev -- aws s3 ls
+MFA code for arn:aws:iam::123456789012:mfa/me: 123 456
+```
+
+質問は stderr に出し、読むのはその 1 行だけです。そのため `eval "$(kurama env dev)"` はそのまま使え、`exec` が起動するコマンドは stdin の続きを受け取ります。空行か `Ctrl-C` で終了します。AWS のキーを先に読み、取得できない場合（キーがアイテムにあり、`op` が入っていないときなど）は尋ねずに終了します。`kurama api` が尋ねるのはコマンドラインで指定したリクエストのときで、エクスプローラーはロールなしで開きます。stdin か stderr が端末でないとき、エージェントの実行（`KURAMA_AGENT`）のとき、エクスプローラーを開いたあとは何も尋ねず、そのリクエストは `MFA_TOKEN_UNAVAILABLE`（終了コード 3）で終わります。
+
 ```bash
 # Get the session up front, for example before starting an agent that runs
 # `kurama exec` without a terminal. Nothing is requested while it is valid.
@@ -1067,9 +1097,9 @@ kurama logout --all
 <details>
 <summary><strong>キャッシュの動作、有効期間、リトライ</strong></summary>
 
-毎回 MFA 付きで直接 AssumeRole を呼ぶには、`[aws.session_cache] enabled = false` を設定します。エントリがない場合やキーチェーンのエラーが起きた場合は新しい MFA セッションを取得し、キャッシュへの書き込みに失敗してもロールの引き受けは止まりません。Linux での永続化には上記のデスクトップ設定が必要です。
+毎回 MFA 付きで直接 AssumeRole を呼ぶには、`[aws.session_cache] enabled = false` を設定します。この場合、保存先がないので `kurama login` はエラーになります。エントリがない場合やキーチェーンのエラーが起きた場合は新しい MFA セッションを取得し、キャッシュへの書き込みに失敗してもロールの引き受けは止まりません。Linux での永続化には上記のデスクトップ設定が必要です。
 
-キャッシュしたセッションを STS が拒否した場合（認証情報が無効、またはアクセス拒否）は、一度だけ更新します。どちらの経路でも STS が TOTP コードを拒否した場合、kurama は次の 30 秒の区切り（に 1 秒の余裕を足した時点）まで待ち、新しいコードを取得して一度だけリトライします。キャッシュヒットや待機のメッセージは stderr に出るので、stdout の JSON は汚れません。
+キャッシュしたセッションを STS が無効とした場合は、一度だけ更新します。そのセッションでのロールの引き受けを AWS が拒否した場合も、新しいセッションで一度だけ試します（最近の MFA を求めるロールがあるためです）。それまでのセッションは、新しいものに置き換わるまでほかのロールのために残り、コードがなければ拒否の内容をそのままエラーとして返します。どちらの経路でも STS が 1Password のコードを拒否した場合、kurama は次の 30 秒の区切り（に 1 秒の余裕を足した時点）まで待ち、新しいコードを取得して一度だけリトライします。入力したコードが拒否された場合は、AWS が受け付けなかったことを質問に添えて、待たずに尋ね直します（全部で 3 回まで）。AWS は同じコードを一度しか受け付けないので、まだ使っていないコードを入力してください。キャッシュヒットや待機のメッセージは stderr に出るので、stdout の JSON は汚れません。
 
 キャッシュされる認証情報は、MFA 認証済みの IAM ユーザーの認証情報です。そのため、そのユーザーが引き受けられるロールならどれでも引き受けられます。有効期間はロールのセッション期間とは別です。キーチェーンのエントリを消しても消えるのはローカルのコピーだけで、AWS が発行済みのセッションは失効しません。
 

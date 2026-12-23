@@ -2,21 +2,43 @@
 
 use crate::domain::types::api_spec::Operation;
 
+/// How a command line names the API: an `[api.*]` section, or a description
+/// file with the `--base-url` it was opened with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ApiArgument<'a> {
+    pub name: &'a str,
+    pub base_url: Option<&'a str>,
+}
+
+impl<'a> From<&'a str> for ApiArgument<'a> {
+    fn from(section: &'a str) -> Self {
+        Self {
+            name: section,
+            base_url: None,
+        }
+    }
+}
+
 /// `kurama api <API> <OP> -P k=v ... -d '<body>' [--jq '<filter>']`: the
 /// command line that repeats a call.
-pub fn cli_command(
-    api: &str,
+pub fn cli_command<'a>(
+    api: impl Into<ApiArgument<'a>>,
     operation: &Operation,
     params: &[(String, String)],
     body: Option<&str>,
     jq: Option<&str>,
 ) -> String {
+    let api = api.into();
     let mut words = vec![
         "kurama".to_string(),
         "api".to_string(),
-        shell_quote(api),
+        shell_quote(api.name),
         shell_quote(&operation.id),
     ];
+    if let Some(url) = api.base_url {
+        words.push("--base-url".to_string());
+        words.push(shell_quote(url));
+    }
     for (name, value) in params {
         words.push("-P".to_string());
         words.push(shell_quote(&format!("{name}={value}")));
@@ -35,7 +57,7 @@ pub fn cli_command(
 /// The command `--describe` prints: every required parameter as
 /// `-P name=<name>`, and the body when the operation takes one: the JSON
 /// skeleton, or `@<file>` for another media type.
-pub fn example_command(api: &str, operation: &Operation) -> String {
+pub fn example_command<'a>(api: impl Into<ApiArgument<'a>>, operation: &Operation) -> String {
     let params: Vec<(String, String)> = operation
         .parameters
         .iter()
@@ -168,6 +190,20 @@ mod tests {
         no_id.id = "GET /repos/{owner}".into();
         assert!(cli_command("gh", &no_id, &[], None, None).ends_with("'GET /repos/{owner}'"));
         assert_eq!(shell_quote(""), "''");
+        let file = ApiArgument {
+            name: "./my api.yaml",
+            base_url: Some("https://x.example/v1?a=1"),
+        };
+        assert_eq!(
+            cli_command(
+                file,
+                &create_issue(),
+                &params(&[("owner", "o")]),
+                None,
+                None
+            ),
+            "kurama api './my api.yaml' issues/create --base-url 'https://x.example/v1?a=1' -P owner=o"
+        );
 
         let mut markdown = create_issue();
         markdown.request_body.as_mut().unwrap().content_type = "text/plain".into();

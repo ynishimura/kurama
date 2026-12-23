@@ -44,6 +44,7 @@ fn needs_mfa(profile: &str) -> TuiMessage {
         profile_name: profile.into(),
         result: Err(AssumeRoleError::MfaRequired {
             serial: "device".into(),
+            rejected: false,
         }),
     })
 }

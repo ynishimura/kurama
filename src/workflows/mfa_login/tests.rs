@@ -31,10 +31,13 @@ fn start(force: bool) -> (LoginState, Vec<LoginEffect>) {
     )
 }
 
-fn waiting_for_mfa(attempt: MfaAttempt) -> LoginState {
-    LoginState::WaitingForMfa {
+fn sent(source: MfaCodeSource, rejected_before: u8) -> LoginState {
+    LoginState::GettingSessionToken {
         input: input(false),
-        attempt,
+        code: SentCode {
+            source,
+            rejected_before,
+        },
     }
 }
 
@@ -53,14 +56,11 @@ fn force_skips_the_cache_and_asks_for_a_code() {
     let (state, effects) = start(true);
     assert!(matches!(
         state,
-        LoginState::WaitingForMfa {
-            attempt: MfaAttempt::First,
-            ..
-        }
+        LoginState::WaitingForMfa { rejected: 0, .. }
     ));
     assert!(matches!(
         effects.as_slice(),
-        [LoginEffect::GetMfaToken { mfa_serial }] if mfa_serial == SERIAL
+        [LoginEffect::GetMfaToken { mfa_serial, rejected: false }] if mfa_serial == SERIAL
     ));
 }
 
@@ -94,6 +94,7 @@ fn missing_session_asks_for_a_code_then_requests_and_stores_a_session() {
         state,
         LoginEvent::MfaTokenReceived {
             token: "654321".into(),
+            source: MfaCodeSource::Provider,
         },
     );
     assert!(matches!(
@@ -118,19 +119,19 @@ fn missing_session_asks_for_a_code_then_requests_and_stores_a_session() {
     ));
 }
 
-#[test]
-fn first_invalid_code_waits_for_the_next_window_and_retries_once() {
-    let state = LoginState::GettingSessionToken {
-        input: input(false),
-        attempt: MfaAttempt::First,
-    };
-    let (state, effects) = step(
+fn reject(state: LoginState) -> (LoginState, Vec<LoginEffect>) {
+    step(
         state,
         LoginEvent::SessionTokenFailed {
             error: "invalid".into(),
             kind: StsErrorKind::InvalidMfaToken,
         },
-    );
+    )
+}
+
+#[test]
+fn first_invalid_code_waits_for_the_next_window_and_retries_once() {
+    let (state, effects) = reject(sent(MfaCodeSource::Provider, 0));
     assert!(matches!(
         effects.as_slice(),
         [
@@ -141,23 +142,35 @@ fn first_invalid_code_waits_for_the_next_window_and_retries_once() {
     ));
     assert!(matches!(
         state,
-        LoginState::WaitingForMfa {
-            attempt: MfaAttempt::Retry,
+        LoginState::WaitingForMfa { rejected: 1, .. }
+    ));
+
+    let (state, _) = reject(sent(MfaCodeSource::Provider, 1));
+    assert!(matches!(
+        state,
+        LoginState::Failed {
+            kind: FailureKind::Sts(StsErrorKind::InvalidMfaToken),
             ..
         }
     ));
+}
 
-    let retry = LoginState::GettingSessionToken {
-        input: input(false),
-        attempt: MfaAttempt::Retry,
-    };
-    let (state, _) = step(
-        retry,
-        LoginEvent::SessionTokenFailed {
-            error: "invalid again".into(),
-            kind: StsErrorKind::InvalidMfaToken,
-        },
+#[test]
+fn a_typed_code_aws_rejects_is_asked_for_again_without_a_wait() {
+    let (state, effects) = reject(sent(MfaCodeSource::Person, 0));
+    assert!(
+        matches!(
+            effects.as_slice(),
+            [LoginEffect::GetMfaToken { rejected: true, .. }]
+        ),
+        "{effects:?}"
     );
+    assert!(matches!(
+        state,
+        LoginState::WaitingForMfa { rejected: 1, .. }
+    ));
+
+    let (state, _) = reject(sent(MfaCodeSource::Person, 2));
     assert!(matches!(
         state,
         LoginState::Failed {
@@ -169,12 +182,8 @@ fn first_invalid_code_waits_for_the_next_window_and_retries_once() {
 
 #[test]
 fn rejected_session_request_fails_with_the_sts_kind() {
-    let state = LoginState::GettingSessionToken {
-        input: input(false),
-        attempt: MfaAttempt::First,
-    };
     let (state, _) = step(
-        state,
+        sent(MfaCodeSource::Provider, 0),
         LoginEvent::SessionTokenFailed {
             error: "denied".into(),
             kind: StsErrorKind::AccessDenied,
@@ -189,7 +198,10 @@ fn rejected_session_request_fails_with_the_sts_kind() {
 #[test]
 fn mfa_provider_failure_fails_the_login() {
     let (state, _) = step(
-        waiting_for_mfa(MfaAttempt::First),
+        LoginState::WaitingForMfa {
+            input: input(false),
+            rejected: 0,
+        },
         LoginEvent::MfaTokenFailed {
             error: "op not signed in".into(),
         },
@@ -219,6 +231,7 @@ fn debug_output_redacts_the_mfa_code_and_session() {
     };
     let event = LoginEvent::MfaTokenReceived {
         token: "event-mfa-token".into(),
+        source: MfaCodeSource::Person,
     };
     let stored = LoginEffect::StoreSession {
         mfa_serial: SERIAL.into(),

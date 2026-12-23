@@ -174,6 +174,7 @@ fn listing(sources: &[DataSource]) -> DbResult {
         name: name.to_owned(),
         data_type: None,
         encoding: DbEncoding::Text,
+        storage: None,
     };
     let rows = sources.iter().map(|source| {
         let format = match source.format {
@@ -196,8 +197,12 @@ fn listing(sources: &[DataSource]) -> DbResult {
 fn into_table(result: DataResult) -> DbResult {
     let columns = result.columns.into_iter().map(|column| DbColumn {
         name: column.name,
+        encoding: match column.data_type.as_str() {
+            "Binary" => DbEncoding::Base64,
+            _ => DbEncoding::Text,
+        },
         data_type: Some(column.data_type),
-        encoding: DbEncoding::Text,
+        storage: None,
     });
     let as_text = |value: Value| match value {
         Value::Null | Value::String(_) => value,
@@ -278,6 +283,27 @@ mod tests {
             let command = files.command().join(" ");
             assert_eq!(command.contains("--region"), named, "{command}");
         }
+    }
+
+    /// The engine's bytes arrive as base64 and are named so, which keeps them
+    /// out of a chart and of the smallest and largest value of a summary.
+    #[test]
+    fn data_explorer_binary_columns_are_base64() {
+        use crate::domain::types::dataset::DataColumn;
+        let column = |data_type: &str| DataColumn {
+            name: data_type.into(),
+            data_type: data_type.into(),
+        };
+        let table = into_table(DataResult {
+            columns: ["Binary", "Utf8"].map(column).into(),
+            rows: vec![],
+            row_count: 0,
+            truncated: false,
+            stop_reason: None,
+            result_bytes: 0,
+        });
+        let encodings: Vec<_> = table.columns.iter().map(|c| c.encoding).collect();
+        assert_eq!(encodings, [DbEncoding::Base64, DbEncoding::Text]);
     }
 
     /// The grid draws and copies text: a number keeps its digits, NULL stays

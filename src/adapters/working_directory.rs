@@ -29,6 +29,7 @@ pub struct FoundFiles {
 pub struct WorkingDirectory {
     pub databases: FoundFiles,
     pub data: FoundFiles,
+    pub descriptions: FoundFiles,
 }
 
 /// The current directory's files, without the ones `is_known` says are listed
@@ -47,19 +48,30 @@ fn find_files_in(
     let Ok(directory) = directory.canonicalize() else {
         return WorkingDirectory::default();
     };
-    let (databases, data) = std::fs::read_dir(&directory)
+    let (mut databases, mut data, mut descriptions) = (Vec::new(), Vec::new(), Vec::new());
+    for entry in std::fs::read_dir(&directory)
         .into_iter()
         .flatten()
         .flatten()
-        .filter_map(|entry| {
-            let name = entry.file_name().into_string().ok()?;
-            Some((found_kind(&name)?, name))
-        })
-        .partition(|(kind, _)| *kind == FoundKind::Sqlite);
+    {
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        let Some(kind) = found_kind(&name) else {
+            continue;
+        };
+        match kind {
+            FoundKind::Sqlite => &mut databases,
+            FoundKind::Data(_) => &mut data,
+            FoundKind::Description => &mut descriptions,
+        }
+        .push((kind, name));
+    }
     let first = |names| first_files(&directory, names, limit, &is_known);
     WorkingDirectory {
         databases: first(databases),
         data: first(data),
+        descriptions: first(descriptions),
     }
 }
 
@@ -84,7 +96,7 @@ fn first_files(
         // `kurama data` refuses both, whichever directory holds the glob
         // character.
         let opens = |path: &Path| path.to_str().is_some_and(|path| !is_pattern(path));
-        if kind != FoundKind::Sqlite && !(opens(&here) && opens(&path)) {
+        if matches!(kind, FoundKind::Data(_)) && !(opens(&here) && opens(&path)) {
             return None;
         }
         let metadata = path.metadata().ok()?;
@@ -113,6 +125,8 @@ mod tests {
         std::fs::write(at("b.csv"), "id\n1\n").unwrap();
         std::fs::write(at("a.sqlite"), "").unwrap();
         std::fs::write(at("notes.txt"), "").unwrap();
+        std::fs::write(at("openapi.yaml"), "openapi: 3.1.0\n").unwrap();
+        std::fs::write(at("package.json"), "{}").unwrap();
         // A directory and a dangling link are not files.
         std::fs::create_dir(at("dir.csv")).unwrap();
         std::fs::write(at("dir.csv").join("deep.csv"), "").unwrap();
@@ -122,6 +136,7 @@ mod tests {
         let found = find_files_in(directory.path(), 10, |_, _| false);
         assert_eq!(listed(&found.databases), [("a.sqlite", 0)]);
         assert_eq!(listed(&found.data), [("b.csv", 5), ("link.csv", 5)]);
+        assert_eq!(listed(&found.descriptions), [("openapi.yaml", 15)]);
         assert_eq!(found.data.files[0].path, found.data.files[1].path);
         assert!(!found.data.more);
         assert_eq!(
@@ -168,13 +183,13 @@ mod tests {
     }
 
     /// `kurama data` reads the directory as a part of the pattern, `kurama db`
-    /// opens the path as it is.
+    /// and `kurama api` open the path as it is.
     #[test]
     fn a_directory_named_like_a_pattern_offers_no_data_file() {
         let directory = tempfile::tempdir().unwrap();
         let odd = directory.path().join("app [slug]");
         std::fs::create_dir(&odd).unwrap();
-        for name in ["a.csv", "a.db"] {
+        for name in ["a.csv", "a.db", "openapi.json"] {
             std::fs::write(odd.join(name), "").unwrap();
         }
         std::fs::write(directory.path().join("plain.csv"), "").unwrap();
@@ -183,6 +198,7 @@ mod tests {
         let found = find_files_in(&odd, 10, |_, _| false);
         assert_eq!(listed(&found.data), []);
         assert_eq!(listed(&found.databases), [("a.db", 0)]);
+        assert_eq!(listed(&found.descriptions), [("openapi.json", 0)]);
     }
 
     fn listed(found: &FoundFiles) -> Vec<(&str, u64)> {

@@ -201,6 +201,11 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
             "Attempting to get MFA token from 1Password"
         );
 
+        let Some(item_name) = self.config.code_item(mfa_serial) else {
+            debug!(mfa_serial = %mfa_serial, "No 1Password item is configured for the MFA serial");
+            return Ok(None);
+        };
+
         // Check if 1Password CLI is available - return None if not
         if !self.cli.is_available().await {
             warn!(
@@ -210,24 +215,13 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
             return Ok(None);
         }
 
-        let item_name = match self.get_item_name(mfa_serial) {
-            Ok(item_name) => item_name,
-            Err(error) => {
-                warn!(
-                    mfa_serial = %mfa_serial,
-                    error = %error,
-                    "Could not determine 1Password item name for MFA serial"
-                );
-                return Err(error);
-            }
-        };
         debug!(
             mfa_serial = %mfa_serial,
             item_name = %item_name,
             "Looking up MFA token for 1Password item"
         );
         let result = self
-            .fetch_totp(&item_name)
+            .fetch_totp(item_name)
             .await
             .inspect(|_| {
                 info!(
@@ -247,30 +241,8 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
 
         // The CLI is installed and configured, so a failure here (not signed
         // in, missing item, no OTP field) is a provider error the user must
-        // act on; only a missing CLI falls back to manual entry (`Ok(None)`).
+        // act on; without an item or the CLI a person is asked (`Ok(None)`).
         result.map(Some)
-    }
-
-    fn get_item_name(&self, mfa_serial: &str) -> Result<String, CoreError> {
-        // Use unified config method for item lookup
-        if let Some(item_name) = self.config.get_item_for_key(mfa_serial) {
-            debug!(
-                mfa_serial = %mfa_serial,
-                item_name = %item_name,
-                "Found 1Password item for MFA serial"
-            );
-            info!("Using configured default 1Password item: '{}'", item_name);
-            return Ok(item_name);
-        }
-
-        debug!(
-            mfa_serial = %mfa_serial,
-            "1Password item mapping not found for MFA serial"
-        );
-        Err(CoreError::onepassword_error(format!(
-            "1Password item mapping not configured for MFA serial '{}'.",
-            mfa_serial
-        )))
     }
 
     async fn fetch_totp(&self, item_name: &str) -> Result<String, CoreError> {
@@ -321,10 +293,14 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
 /// enabling dependency injection and easier testing.
 #[async_trait]
 impl<C: OnePasswordCli> MfaProvider for OnePasswordManager<C> {
-    async fn get_token(&self, mfa_serial: &str) -> Result<Option<String>, MfaError> {
+    async fn get_token(
+        &self,
+        mfa_serial: &str,
+        _rejected: bool,
+    ) -> Result<Option<String>, MfaError> {
         self.get_mfa_token(mfa_serial).await.map_err(|e| {
             let error_str = e.to_string();
-            if error_str.contains("not found") || error_str.contains("mapping not configured") {
+            if error_str.contains("not found") {
                 MfaError::TokenNotFound(mfa_serial.to_string())
             } else {
                 MfaError::ProviderError(error_str)
@@ -523,65 +499,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn test_get_item_name_from_mapping() {
-        let mut config = create_test_config();
-        config.mappings.insert(
-            "arn:aws:iam::123456789012:mfa/testuser".to_string(),
-            "my-aws-account".to_string(),
-        );
-
-        let manager = OnePasswordManager::with_cli(config, MockOnePasswordCli::unavailable());
-        let item_name = manager
-            .get_item_name("arn:aws:iam::123456789012:mfa/testuser")
-            .unwrap();
-        assert_eq!(item_name, "my-aws-account");
-    }
-
-    #[test]
-    fn test_get_item_name_from_username() {
-        use crate::adapters::config::onepassword::OnePasswordFieldNames;
-        // Config without item_name to test username extraction
-        let config = OnePasswordConfig {
-            enabled: true,
-            cli_path: "op".to_string(),
-            item_name: String::new(), // No default
-            vault: None,
-            mappings: HashMap::new(),
-            field_names: OnePasswordFieldNames::default(),
-            ..Default::default()
-        };
-        let manager = OnePasswordManager::with_cli(config, MockOnePasswordCli::unavailable());
-
-        // Since there's no default and no mapping, this should fail
-        let result = manager.get_item_name("arn:aws:iam::123456789012:mfa/john.doe");
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn test_get_item_name_default() {
-        let config = create_test_config();
-        let manager = OnePasswordManager::with_cli(config, MockOnePasswordCli::unavailable());
-
-        // Test with invalid MFA serial format
-        let item_name = manager.get_item_name("invalid-mfa-serial").unwrap();
-        assert_eq!(item_name, "aws-default");
-    }
-
-    #[test]
-    fn test_get_item_name_username_mapping() {
-        let mut config = create_test_config();
-        config
-            .mappings
-            .insert("john.doe".to_string(), "johns-aws".to_string());
-
-        let manager = OnePasswordManager::with_cli(config, MockOnePasswordCli::unavailable());
-        let item_name = manager
-            .get_item_name("arn:aws:iam::123456789012:mfa/john.doe")
-            .unwrap();
-        assert_eq!(item_name, "johns-aws");
-    }
-
     #[tokio::test]
     async fn a_missing_cli_is_named() {
         let config = create_test_config();
@@ -768,7 +685,8 @@ mod tests {
         let manager = OnePasswordManager::with_cli(config, mock_cli);
 
         // Test through the MfaProvider trait
-        let result = MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test").await;
+        let result =
+            MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test", false).await;
         assert!(result.is_ok());
         let token = result.unwrap();
         assert_eq!(token, Some("654321".to_string()));
@@ -779,9 +697,22 @@ mod tests {
         let config = create_test_config();
         let manager = OnePasswordManager::with_cli(config, MockOnePasswordCli::unavailable());
 
-        let result = MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test").await;
+        let result =
+            MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test", false).await;
         assert!(result.is_ok());
         assert!(result.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_serial_without_an_item_has_no_code_and_runs_no_op() {
+        let cli = RecordingCli::new();
+        let manager = OnePasswordManager::with_cli(OnePasswordConfig::default(), cli.clone());
+
+        let code =
+            MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test", false).await;
+
+        assert!(matches!(code, Ok(None)), "{code:?}");
+        assert!(cli.calls.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
@@ -792,7 +723,8 @@ mod tests {
 
         // The CLI works but the item is unusable: a provider error the user
         // must act on, not a silent fallback to manual entry.
-        let result = MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test").await;
+        let result =
+            MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test", false).await;
         assert!(
             matches!(result, Err(MfaError::TokenNotFound(_))),
             "{result:?}"
@@ -806,7 +738,8 @@ mod tests {
             .with_error("[ERROR] You are not currently signed in. Please run 'op signin'");
         let manager = OnePasswordManager::with_cli(config, mock_cli);
 
-        let result = MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test").await;
+        let result =
+            MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test", false).await;
         assert!(
             matches!(result, Err(MfaError::ProviderError(_))),
             "{result:?}"

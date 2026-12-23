@@ -28,6 +28,19 @@ revalidate the copy, and a 304 starts a new interval. An expired cached copy
 is used with a `# warning:` line when the server is unreachable.
 `--refresh-spec` ignores the interval, and `-v` prints the source and cache
 timestamp. Local JSON / YAML files, absolute or under `~`, are always reread.
+
+`<API>` is an `[api.<name>]` section, or a path to a description file: a value
+that names no section and has a `/` or ends in `.json`, `.yaml` or `.yml`
+(`kurama api ./openapi.yaml --ops --json`). The file is OpenAPI, Swagger or a
+Google Discovery Document. It needs no configuration, and `--ops`,
+`--describe`, `--schema` and `--dry-run` work on it. A run with `KURAMA_AGENT` reads it and never sends
+a request to it: that is `API_ARGUMENT_INVALID` (exit 2) before anything is
+sent, and `--confirm` does not change it. Name the `[api.*]` section, whose
+`[agent]` policy applies, or ask a person to add one. A person's request goes
+to the description's first absolute server URL, or to `--base-url URL`, and
+carries no configured credential or header; without either URL it is
+`API_ARGUMENT_INVALID`. `--base-url` with a section is refused.
+
 A Google API describes itself with a Discovery Document instead:
 `discovery = "<URL or file>"` in place of `openapi` (both on one API is
 `CONFIG_INVALID`), read, cached and revalidated the same way. Each method is
@@ -106,9 +119,12 @@ of `first_alternative_only` (`keyword`, `alternatives`), `cycle` (`ref`),
 `depth_bound`, `unresolved_ref` (`ref`), `other_content_types` (media types whose schema
 is not read) and `unsupported_parameter` (`detail`; a call is refused). An
 empty `limitations` means the schemas are the document's own. `--jq`
-applies to the document; `--json` changes nothing.
+applies to the document; `--json` changes nothing. For a description file
+`api.name` is the path, and `api.base_url` is `null` when the file names no
+absolute server URL and `--base-url` is not given.
 
-`--skill` prints an Agent Skill for the profile on stdout: one `SKILL.md`,
+`--skill` prints an Agent Skill for the profile (a section, not a description
+file) on stdout: one `SKILL.md`,
 written from the same contract `--schema` prints (no second reading of the
 description), and nothing else -- no operation is called. It holds a
 frontmatter with `name: kurama-api-<name>` and a one-line double-quoted

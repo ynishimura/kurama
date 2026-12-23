@@ -219,6 +219,20 @@ pub fn launch_command_for_a_person(scenario: Scenario, size: Size, args: &[&str]
     )
 }
 
+/// Run `script` with `/bin/sh` on the terminal, `$KURAMA` naming the binary:
+/// for what a shell adds around it, such as a redirected stream or `$(...)`.
+pub fn launch_shell(scenario: Scenario, size: Size, script: &str) -> Tui {
+    let binary = Sandbox::binary();
+    launch_program(
+        scenario,
+        size,
+        "/bin/sh",
+        "sh",
+        &["-c", &format!("KURAMA='{binary}'; {script}")],
+        None,
+    )
+}
+
 /// Run an isolated real zsh; `-f` skips startup files, so source our setup explicitly.
 pub fn launch_zsh(mut scenario: Scenario, size: Size) -> Tui {
     scenario.completion_session = Some(super::CompletionSession::RealZsh);
@@ -582,6 +596,13 @@ impl Tui {
     /// scenario that checks what the binary wrote while it still runs.
     pub fn home_file(&self, relative: &str) -> String {
         std::fs::read_to_string(self.sandbox.home.join(relative)).unwrap_or_default()
+    }
+
+    /// Take away a file the screen was opened on: from here on, whatever
+    /// reads it again fails where the scenario can see it.
+    pub fn remove_home_file(&mut self, relative: &str) -> &mut Self {
+        std::fs::remove_file(self.sandbox.home.join(relative)).expect("the file is there");
+        self
     }
 
     /// A rejected dumb terminal must receive no alternate-screen or style codes.

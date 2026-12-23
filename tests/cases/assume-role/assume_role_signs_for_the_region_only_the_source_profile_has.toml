@@ -1,0 +1,31 @@
+# Neither `dev` nor `[default]` has a region. The request is signed for the one
+# of the source profile, also when a 1Password item holds the keys.
+id = "assume_role_signs_for_the_region_only_the_source_profile_has"
+feature = "assume-role"
+
+[combination]
+command = "env"
+source = "aws-profile"
+role = "assume-role"
+onepassword = "enabled"
+
+[input]
+args = ["env", "dev"]
+aws_config = """
+[profile work]
+region = eu-west-1
+
+[profile dev]
+role_arn = arn:aws:iam::123456789012:role/Dev
+source_profile = work
+"""
+
+[fakes]
+op = "enabled"
+
+[expect]
+exit_code = 0
+sts_calls = [{ action = "AssumeRole", role_arn = "arn:aws:iam::123456789012:role/Dev", signing_access_key = "{op_access_key}" }]
+sts_signing_region = "eu-west-1"
+stdout = { kind = "export-script", contains = ["export KURAMA_AWS='dev'"] }
+no_files_written = true

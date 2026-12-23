@@ -60,7 +60,8 @@ pub struct ProfileRow {
     pub role_arn: Option<String>,
     pub region: Option<String>,
     pub mfa_serial: Option<String>,
-    /// Enter will ask for an MFA code: no usable session and no provider.
+    /// Enter will ask for an MFA code: no usable session, and 1Password has
+    /// no item for the device.
     pub needs_human: bool,
 }
 
@@ -100,8 +101,9 @@ pub struct CredentialsInfo {
 /// Assume role error types
 #[derive(Debug, Clone)]
 pub enum AssumeRoleError {
-    /// MFA is required
-    MfaRequired { serial: String },
+    /// A person has to type a code; `rejected` when AWS did not accept the
+    /// one they typed.
+    MfaRequired { serial: String, rejected: bool },
     /// Generic error
     Failed { message: String },
 }

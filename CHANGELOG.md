@@ -16,14 +16,32 @@ skips it.
 
 ### Added
 
+- Commands run in a terminal ask for the MFA code when 1Password has none:
+  `MFA code for arn:aws:iam::123456789012:mfa/me:` on stderr. This covers
+  `login`, `env`, `exec`, `console`, `token`, `s3`, `db`, `data`, `diagnose`, and
+  `api` with a request on the command line; it was `MFA_TOKEN_UNAVAILABLE` everywhere but
+  on the home screen. A code AWS rejects is asked for again, up to three codes.
+  Without a terminal, in an agent's run and once an explorer was opened, nothing
+  is asked and the exit code is still 3.
 - The home screen works without a configuration: it lists the SQLite, CSV,
   JSONL and Parquet files of the current directory, opens them in an explorer,
   and starts on the first tab that has a row. An empty tab says how to fill it.
+- `kurama api ./openapi.yaml` works without a configuration: `--ops`,
+  `--describe`, `--schema`, an operation, and the explorer on a terminal. The
+  request goes to the first absolute server URL of the description or to the new
+  `--base-url URL`, and carries no configured credential or header. The home
+  screen's API tab lists the `openapi.*` and `swagger.*` files of the current
+  directory. An agent's run reads a description file but still needs an `[api.*]`
+  section to send a request.
 - `kurama data <WORKSPACE>` on a terminal, and `--explore` after a path or an S3
   URL, open an explorer: columns, first rows and one read-only SELECT at a time,
   with the limits of the command line. The home screen's Data tab opens it.
 - The database and data explorers find a column of a result with `/` and `n`, and
   `c` copies the command that prints what is shown.
+- In both explorers `v` draws the fetched rows as a chart (a line over dates,
+  bars per name, or counts per value, chosen from the selected column) and then
+  as a summary of each column. It sends no request, and a result cut by a limit
+  is labelled as partial.
 - `s` on the home screen's AWS tab browses S3 with the selected profile, and
   `kurama s3 --aws-profile PROFILE [TARGET]` does so from the command line,
   without an `[s3.*]` section. The result's `s3` is `null` then. An agent's run
@@ -66,6 +84,24 @@ skips it.
 
 ### Changed
 
+- The hint of `MFA_TOKEN_UNAVAILABLE` is `kurama login <profile>` in a
+  terminal (the command itself with the session cache off), or setting up
+  `[onepassword]`.
+- A code typed on the home screen that AWS rejects is asked for again at once,
+  and the dialog says so. It waited for the next 30-second window first.
+- `kurama status` says `needs_human` for an MFA profile whose code no 1Password
+  item has. It looked only at whether 1Password was on, which it is without a
+  configuration, and said `will_prompt` in `--ready`. With the session cache off,
+  `next_actions` is `kurama env <profile>`; `kurama login` refuses there.
+- With 1Password off too, STS requests are signed for the region the selected
+  profile gets, its own or that of `[default]`, and for that of its
+  `source_profile` only without either. The `source_profile` came first.
+- A profile that has a `source_profile` and no `role_arn` signs with its own
+  keys, as in the AWS CLI. With 1Password off it signed with those of the other
+  profile.
+- A role that AWS denies no longer costs the cached MFA session, which other
+  roles still use. kurama tries once more with a new session and, when nothing
+  gives a code for it, reports the denial instead of the missing code.
 - AWS access keys that are missing or cannot be read (a half-filled credentials
   file, an expired SSO sign-in, a `credential_process` that failed) fail as
   `AWS_CREDENTIALS_MISSING` (exit 3) with the profile whose keys they are, the
@@ -101,6 +137,13 @@ skips it.
   `SESSION_CACHE_ERROR` and `TOKEN_STORE_ERROR` name the Linux desktop keyring
   instead of the macOS keychain. `kurama login` with a keyring that is locked,
   missing or out of reach exited 3 and now exits 0 with that notice.
+- Without an item in `[onepassword]` (no configuration at all, for one), an
+  MFA profile signs with the keys of its `source_profile`. The AWS SDK assumed
+  the role on its own first, without a code, and the missing item was reported
+  as `MFA_PROVIDER_FAILED`; it is `MFA_TOKEN_UNAVAILABLE` now (exit code 3).
+- `[onepassword.mappings]` finds the item of the AWS keys by the name of the
+  `source_profile` too, as README said. Only the selected profile's own name was
+  looked up.
 - The home screen no longer loses the first key pressed after an explorer ends.
 - `kurama diagnose` tells a throttled read (`DIAGNOSIS_THROTTLED`), an expired
   session (`DIAGNOSIS_SESSION_EXPIRED`) and a denied one (`DIAGNOSIS_DENIED`)
@@ -119,6 +162,22 @@ skips it.
   whose name then assumed the other role.
 - `[aws] sts_proxy` accepts internationalized and percent-encoded proxy
   host names with `socks5://` and `socks5h://` as it does with HTTP.
+
+## 0.4.1 - 2026-12-24
+
+### Security
+
+- A path in an OpenAPI description that does not start with `/`, such as
+  `@other.example/x`, continued the host of a `base_url` without a path of its
+  own. `kurama api` then sent the request, its token included, to that other
+  host. Such a path now stays on the host of `base_url`. Affects 0.1.0 to 0.4.0
+  for a description that someone else can write.
+- The `[agent]` rules for paths hold for every page of `kurama api --pages`; a
+  response could name a next page they refuse. They also hold for another
+  spelling of a path that a server may route to the same place: `/%61dmin`,
+  `//admin`, `/Admin`, `/admin;x` or an encoded `..`.
+- `o` in the API explorer opens a documentation link only when it is an http(s)
+  URL. A description could name a program or a file for `open` to start.
 
 ## 0.4.0 - 2026-12-20
 

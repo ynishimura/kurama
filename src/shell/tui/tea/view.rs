@@ -16,6 +16,7 @@ use super::sources::{SourceList, Tab};
 use super::update::{MFA_CODE_LEN, Screen, TuiModel};
 use crate::domain::functions::profile_status::describe_time_left;
 use crate::domain::types::Timestamp;
+use crate::shell::mfa_prompt::CODE_REJECTED;
 use crate::shell::tui::components::{
     Badge, DetailPane, Header, KeyHints, KeyValues, Modal, PROFILE_COLUMNS, ProfileTable, TableRow,
     Tabs, fit,
@@ -176,7 +177,9 @@ fn render_sources(frame: &mut Frame, model: &TuiModel, list: &SourceList, layout
         ),
         Tab::Api => (
             "APIs",
-            "No APIs yet. The providers kurama can set up:\n\n  kurama preset",
+            "No APIs yet. OpenAPI files are listed when kurama starts in their directory. \
+             Open one, or see the providers kurama can set up:\n\n  kurama api ./openapi.yaml\n  \
+             kurama preset",
         ),
         Tab::Db => (
             "Databases",
@@ -365,15 +368,19 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
         Screen::MfaInput => {
             let typed = model.mfa_input.value.len().min(MFA_CODE_LEN);
             let code = format!("{}{}", "*".repeat(typed), "_".repeat(MFA_CODE_LEN - typed));
+            let mut body = vec![
+                entry("Profile", model.mfa_input.profile.clone()),
+                entry("Device", model.mfa_input.serial.clone()),
+                Line::default(),
+            ];
+            if model.mfa_input.rejected {
+                body.push(Line::from(CODE_REJECTED));
+            }
+            body.push(entry("Code", code));
             Modal {
                 title: "MFA code",
                 tone: Tone::Warning,
-                body: vec![
-                    entry("Profile", model.mfa_input.profile.clone()),
-                    entry("Device", model.mfa_input.serial.clone()),
-                    Line::default(),
-                    entry("Code", code),
-                ],
+                body,
             }
         }
         Screen::Assuming(assuming) => Modal {

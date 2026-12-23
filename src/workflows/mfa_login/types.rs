@@ -4,7 +4,7 @@ use crate::domain::types::Timestamp;
 
 use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::types::{CachedSession, NotKept};
-use crate::workflows::common::{FailureKind, LogLevel, MfaAttempt};
+use crate::workflows::common::{FailureKind, LogLevel, MfaCodeSource, SentCode};
 
 #[derive(Debug, Clone)]
 pub struct LoginInput {
@@ -33,6 +33,8 @@ pub enum LoginEffect {
     },
     GetMfaToken {
         mfa_serial: String,
+        /// AWS did not accept the code before.
+        rejected: bool,
     },
     GetSessionToken {
         mfa_serial: String,
@@ -58,9 +60,13 @@ impl std::fmt::Debug for LoginEffect {
                 .debug_struct("LoadSession")
                 .field("mfa_serial", mfa_serial)
                 .finish(),
-            Self::GetMfaToken { mfa_serial } => f
+            Self::GetMfaToken {
+                mfa_serial,
+                rejected,
+            } => f
                 .debug_struct("GetMfaToken")
                 .field("mfa_serial", mfa_serial)
+                .field("rejected", rejected)
                 .finish(),
             Self::GetSessionToken {
                 mfa_serial,
@@ -92,12 +98,26 @@ impl std::fmt::Debug for LoginEffect {
 
 #[derive(Clone)]
 pub enum LoginEvent {
-    Start { input: LoginInput },
-    SessionLoaded { session: Option<CachedSession> },
-    MfaTokenReceived { token: String },
-    MfaTokenFailed { error: String },
-    SessionTokenReceived { session: CachedSession },
-    SessionTokenFailed { error: String, kind: StsErrorKind },
+    Start {
+        input: LoginInput,
+    },
+    SessionLoaded {
+        session: Option<CachedSession>,
+    },
+    MfaTokenReceived {
+        token: String,
+        source: MfaCodeSource,
+    },
+    MfaTokenFailed {
+        error: String,
+    },
+    SessionTokenReceived {
+        session: CachedSession,
+    },
+    SessionTokenFailed {
+        error: String,
+        kind: StsErrorKind,
+    },
 }
 
 impl std::fmt::Debug for LoginEvent {
@@ -108,9 +128,10 @@ impl std::fmt::Debug for LoginEvent {
                 .debug_struct("SessionLoaded")
                 .field("session", session)
                 .finish(),
-            Self::MfaTokenReceived { token: _ } => f
+            Self::MfaTokenReceived { token: _, source } => f
                 .debug_struct("MfaTokenReceived")
                 .field("token", &"[REDACTED]")
+                .field("source", source)
                 .finish(),
             Self::MfaTokenFailed { error } => f
                 .debug_struct("MfaTokenFailed")
@@ -138,11 +159,12 @@ pub enum LoginState {
     },
     WaitingForMfa {
         input: LoginInput,
-        attempt: MfaAttempt,
+        /// How many codes AWS rejected so far.
+        rejected: u8,
     },
     GettingSessionToken {
         input: LoginInput,
-        attempt: MfaAttempt,
+        code: SentCode,
     },
     Completed {
         output: LoginOutput,

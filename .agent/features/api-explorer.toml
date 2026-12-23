@@ -4,6 +4,7 @@ entry = "src/shell/cli/commands/api_spec.rs"
 docs = ["docs/development/flows/openapi.md", "docs/development/flows/tui.md"]
 files = [
   "src/domain/types/api_spec.rs",
+  "src/domain/types/base_url.rs",
   "src/domain/types/json_shape.rs",
   "src/domain/types/limits.rs",
   "src/domain/functions/jq_completion.rs",
@@ -11,6 +12,7 @@ files = [
   "src/adapters/jq.rs",
   "src/domain/functions/openapi.rs",
   "src/domain/functions/openapi_schema.rs",
+  "src/domain/functions/openapi_servers.rs",
   "src/domain/functions/openapi_tests.rs",
   "src/domain/functions/discovery.rs",
   "src/domain/functions/graphql.rs",
@@ -30,6 +32,7 @@ files = [
   "src/shell/cli/commands/api.rs",
   "src/shell/cli/commands/api_command.rs",
   "src/shell/cli/commands/api_spec.rs",
+  "src/shell/cli/commands/api_source.rs",
   "src/shell/tui/explorer/",
   "tests/fixtures/openapi/",
   "tests/fakes/pbcopy",
@@ -96,8 +99,9 @@ scenarios = [
   "tui_explorer_shows_a_failed_call_as_a_modal",
   "tui_explorer_shows_a_rejected_call_with_its_status",
   "tui_explorer_prints_the_description_warnings_after_exit",
+  "tui_explorer_opens_a_description_found_here_and_sends_a_request",
 ]
-notes = "URL loads reuse the cache for [openapi] revalidate_after seconds; 304 restarts the interval, zero always revalidates, --refresh-spec fetches unconditionally, -v names the source and timestamp. adapters/openapi/loader.rs owns offline file reads, home/cache paths and parse/normalization without HTTP or credentials; shell/spec_loader.rs orchestrates fetching and wraps errors. The description comes from tests/fixtures/openapi/ (OpenAPI 3.0 JSON, 3.1 YAML, Swagger 2.0) as a file or from the fake server's /spec/ endpoint, which answers 304 to the cached ETag and 503 when the scenario says the server is down; no real description (GitHub's) has been fetched by a scenario. Explorer: src/shell/tui/explorer/view_snapshot_tests.rs renders every fixture (src/shell/tui/explorer/testing.rs) at the four sizes against tests/tui_snapshots/explorer_*; the tui_explorer_* scenarios drive the real binary on a pseudo terminal with the fake clipboard (tests/fakes/pbcopy) and editor (tests/fakes/editor). The browser link (o) is unit-tested only"
+notes = "URL loads reuse the cache for [openapi] revalidate_after seconds; 304 restarts the interval, zero always revalidates, --refresh-spec fetches unconditionally, -v names the source and timestamp. adapters/openapi/loader.rs owns offline file reads, home/cache paths and parse/normalization without HTTP or credentials; shell/spec_loader.rs orchestrates fetching and wraps errors. The description comes from tests/fixtures/openapi/ (OpenAPI 3.0 JSON, 3.1 YAML, Swagger 2.0) as a file or from the fake server's /spec/ endpoint, which answers 304 to the cached ETag and 503 when the scenario says the server is down; no real description (GitHub's) has been fetched by a scenario. Explorer: src/shell/tui/explorer/view_snapshot_tests.rs renders every fixture (src/shell/tui/explorer/testing.rs) at the four sizes against tests/tui_snapshots/explorer_*; the tui_explorer_* scenarios drive the real binary on a pseudo terminal with the fake clipboard (tests/fakes/pbcopy) and editor (tests/fakes/editor). The browser link (o) is unit-tested only. `kurama api <PATH>` (commands/api_source.rs) opens a description file without a section, a credential or a history file; an agent's run reads it and sends nothing to it"
 
 [api-explorer.real]
 cases = "the public Swagger Petstore v3 OpenAPI description, fetched and cached, read through --schema"

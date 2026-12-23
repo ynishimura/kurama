@@ -1,0 +1,55 @@
+# 1Password is on, as it is without a configuration. An item is mapped for the
+# device of `mapped` and none for that of `ops-mfa`, whose code only a person
+# has: an agent is told so before its run exits 3. The session cache is off,
+# so `kurama login` keeps nothing and refuses; `kurama env` asks for the code.
+id = "status_ready_says_when_only_a_person_has_the_mfa_code"
+feature = "status"
+
+[combination]
+command = "status"
+source = "aws-profile"
+mfa = "manual"
+onepassword = "enabled"
+
+[input]
+args = ["status", "--ready", "--json"]
+then_run = [["status", "--json"], ["env", "ops-mfa"]]
+aws_config = """
+[profile mapped]
+role_arn = arn:aws:iam::123456789012:role/Mapped
+source_profile = default
+mfa_serial = arn:aws:iam::123456789012:mfa/alice
+
+[profile ops-mfa]
+role_arn = arn:aws:iam::123456789012:role/Ops
+source_profile = default
+mfa_serial = arn:aws:iam::123456789012:mfa/agent
+region = ap-northeast-1
+"""
+config = """
+[onepassword.mappings]
+alice = "alice-item"
+"""
+
+[fakes]
+op = "no-item"
+
+[expect]
+exit_code = 3
+sts_actions = []
+op_calls = 0
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout_json = { "/ready" = false, "/sources/0/name" = "mapped", "/sources/0/state" = "will_prompt", "/sources/0/next_actions" = ["kurama env mapped"], "/sources/1/name" = "ops-mfa", "/sources/1/state" = "needs_human", "/sources/1/reason" = "MFA is required, the MFA session cache is disabled and only a person has the code", "/sources/1/next_actions" = ["kurama env ops-mfa"] }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout_json = { "/0/name" = "mapped", "/0/needs_human" = false, "/1/name" = "ops-mfa", "/1/needs_human" = true }
+
+[[expect.runs]]
+run = 2
+error = { code = "MFA_TOKEN_UNAVAILABLE", exit = 3 }
