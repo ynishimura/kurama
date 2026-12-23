@@ -441,6 +441,69 @@ fn tui_s3_reports_a_renewal_that_needs_an_mfa_code() {
 
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_s3_leaving_during_a_renewal_asks_nothing() {
+    // `h` lists the buckets, which needs another code as the role is about
+    // to end, and `q` leaves before the renewal gets that far. The restored
+    // terminal belongs to the shell: kurama exits without a question there.
+    let mut t = tui::launch_command(
+        scenario("tui_s3_leaving_during_a_renewal_asks_nothing").sts(StsFake::ExpiresIn(30)),
+        tui::STANDARD,
+        &["s3", "--aws-profile", "ops-mfa", "s3://browse-bucket/"],
+    );
+    t.wait_for("MFA code for arn:aws:iam::123456789012:mfa/agent:")
+        .type_text("839205")
+        .key(Key::Enter)
+        .wait_for("MFA_TOKEN_UNAVAILABLE")
+        .key(Key::Esc)
+        .wait_until("the error box is closed", |screen| {
+            !screen.contains("┏ Error ")
+        })
+        .type_text("hq");
+    let mut v = t.exit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&["AssumeRole"])
+        .expect_no_files_written();
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn s3_json_says_in_the_question_that_a_code_was_rejected() {
+    // `--json` silences the progress lines, so the question itself says why
+    // it comes again.
+    let question = "MFA code for arn:aws:iam::123456789012:mfa/agent:";
+    let rejected = "AWS did not accept that code; each code works once.";
+    let mut t = tui::launch_command(
+        scenario("s3_json_says_in_the_question_that_a_code_was_rejected")
+            .sts(StsFake::RejectsCode("604172")),
+        tui::WIDE,
+        &[
+            "s3",
+            "--aws-profile",
+            "ops-mfa",
+            "s3://browse-bucket/reports/summary.txt",
+            "--head",
+            "--json",
+        ],
+    );
+    t.wait_for(question)
+        .expect_no_text(rejected)
+        .type_text("604172")
+        .key(Key::Enter)
+        .wait_for(&format!("{rejected} {question}"))
+        .type_text("839205")
+        .key(Key::Enter)
+        .wait_for("\"operation\":\"head\"");
+    let mut v = t.exit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&["AssumeRole", "AssumeRole"])
+        .expect_op_calls(0)
+        .expect_no_files_written();
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_opens_s3_for_the_selected_profile() {
     // No [s3.*] anywhere: `s` on an AWS profile opens the buckets its role
     // may list, a bucket opens, and leaving comes back to the same row.

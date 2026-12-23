@@ -3,6 +3,7 @@
 //! This module provides a simple wrapper around the AWS STS client.
 //! Implements the `StsOperations` port for dependency injection.
 
+use super::signing_keys::ReadOnce;
 use crate::adapters::auth::OnePasswordCredentialsProvider;
 use crate::adapters::aws::config_builder::AwsConfigBuilder;
 use crate::adapters::config::Config;
@@ -14,6 +15,7 @@ use crate::domain::types::Profile;
 use crate::ports::secret::SecretError;
 use crate::ports::sts::{AssumeRoleRequest, StsCredentials, StsError, StsOperations};
 use async_trait::async_trait;
+use aws_credential_types::provider::SharedCredentialsProvider;
 use aws_credential_types::provider::error::CredentialsError;
 use aws_sdk_sts::{
     Client as StsClient,
@@ -213,7 +215,7 @@ pub struct StsService {
     client: StsClient,
     /// The provider the client signs with, kept to hand its keys out: the
     /// STS client's own configuration does not give it back.
-    keys: Option<aws_credential_types::provider::SharedCredentialsProvider>,
+    keys: Option<SharedCredentialsProvider>,
     /// The profile those keys are of, for the message that they are missing.
     signer: String,
     /// `[aws] sts_proxy`, which every request of `client` goes through.
@@ -274,9 +276,13 @@ impl StsService {
         if let Some(proxy) = &proxy {
             sts = sts.http_client(super::proxy::build_http_client(proxy));
         }
+        let keys = config
+            .credentials_provider()
+            .map(|keys| SharedCredentialsProvider::new(ReadOnce::new(keys)));
+        sts.set_credentials_provider(keys.clone());
         Self {
             client: StsClient::from_conf(sts.build()),
-            keys: config.credentials_provider(),
+            keys,
             signer: signer.to_owned(),
             proxy,
         }

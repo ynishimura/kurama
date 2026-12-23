@@ -104,6 +104,8 @@ pub struct MfaInputModel {
     pub console_only: bool,
     /// Resume it with the permissions it was asked for with.
     pub readonly: bool,
+    /// AWS did not accept the code typed before.
+    pub rejected: bool,
     /// Current MFA input value
     pub value: String,
     /// MFA serial number
@@ -118,6 +120,7 @@ impl std::fmt::Debug for MfaInputModel {
             .field("value", &(!self.value.is_empty()).then_some("[REDACTED]"))
             .field("console_only", &self.console_only)
             .field("readonly", &self.readonly)
+            .field("rejected", &self.rejected)
             .field("serial", &self.serial)
             .field("profile", &self.profile)
             .finish()

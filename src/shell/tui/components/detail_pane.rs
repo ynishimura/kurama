@@ -43,7 +43,7 @@ impl DetailPane<'_> {
         };
         let next = if row.needs_human {
             Span::styled(
-                "Enter asks for the MFA code (no provider configured)",
+                "Enter asks for the MFA code (not in 1Password)",
                 Tone::Warning.style(),
             )
         } else {

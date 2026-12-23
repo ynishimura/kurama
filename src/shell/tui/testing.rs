@@ -474,10 +474,19 @@ pub mod fixtures {
         model.mfa_input = MfaInputModel {
             console_only: false,
             readonly: false,
+            rejected: false,
             value: "123".into(),
             serial: "arn:aws:iam::123456789012:mfa/agent".into(),
             profile: "ops-mfa".into(),
         };
+        model
+    }
+
+    /// The dialog again, after AWS did not accept the code.
+    pub fn mfa_rejected() -> TuiModel {
+        let mut model = mfa();
+        model.mfa_input.rejected = true;
+        model.mfa_input.value.clear();
         model
     }
 
@@ -830,6 +839,7 @@ pub mod fixtures {
             ("error", error()),
             ("browser_failed", browser_failed()),
             ("mfa", mfa()),
+            ("mfa_rejected", mfa_rejected()),
             ("help", help()),
             ("assuming", assuming()),
             ("opening_console", opening_console()),

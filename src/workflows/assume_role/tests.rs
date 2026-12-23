@@ -250,14 +250,8 @@ fn assert_asked_again(state: AssumeRoleState, effects: &[AssumeRoleEffect]) {
         AssumeRoleState::WaitingForMfa { rejected: 1, .. }
     ));
     assert!(
-        matches!(
-            effects,
-            [
-                AssumeRoleEffect::Log { message, .. },
-                AssumeRoleEffect::GetMfaToken { .. }
-            ] if message == CODE_REJECTED
-        ),
-        "a person is told and asked at once, without a wait: {effects:?}"
+        matches!(effects, [AssumeRoleEffect::GetMfaToken { .. }]),
+        "a person is asked at once, without a wait: {effects:?}"
     );
 }
 

@@ -7,25 +7,43 @@
 //! and with no mode to put back, a run that ends at the question leaves the
 //! terminal as it was.
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::oneshot;
 
-use crate::console::ask;
+use crate::console::{ask, may_ask};
+use crate::ports::StsOperations;
 use crate::ports::mfa::{MfaError, MfaProvider};
-use crate::shell::tui::terminal::can_ask_for_a_code;
+use crate::shell::tui::terminal::can_ask_a_person;
+
+/// Why a person is asked again, here and in the home screen's dialog.
+pub const CODE_REJECTED: &str = "AWS did not accept that code; each code works once.";
 
 /// The person at the terminal, as a source of MFA codes. It has none when
-/// the run may not ask (`can_ask_for_a_code`) or nothing is typed.
-pub struct TerminalPrompt;
+/// the run may not ask or nothing is typed.
+pub struct TerminalPrompt {
+    /// Reads the keys the request with the code is signed with.
+    pub sts: Arc<dyn StsOperations>,
+}
 
 #[async_trait]
 impl MfaProvider for TerminalPrompt {
-    async fn get_token(&self, mfa_serial: &str) -> std::result::Result<Option<String>, MfaError> {
-        if !can_ask_for_a_code() {
+    async fn get_token(
+        &self,
+        mfa_serial: &str,
+        rejected: bool,
+    ) -> Result<Option<String>, MfaError> {
+        if !can_ask_a_person() || !may_ask() {
             return Ok(None);
         }
+        let keys = self.sts.read_signing_keys().await;
+        keys.map_err(MfaError::SigningKeys)?;
         let question = format!("MFA code for {mfa_serial}: ");
+        if rejected {
+            ask(&format!("{CODE_REJECTED} "));
+        }
         ask(&question);
         loop {
             match parse_answer(read_answer().await.as_deref()) {

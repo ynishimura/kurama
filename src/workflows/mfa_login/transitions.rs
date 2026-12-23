@@ -2,7 +2,7 @@
 
 use super::types::*;
 use crate::domain::functions::error_mapping::StsErrorKind;
-use crate::workflows::common::{CODE_REJECTED, FailureKind, LogLevel, NextCode, SentCode};
+use crate::workflows::common::{FailureKind, LogLevel, NextCode, SentCode};
 
 pub fn step(state: LoginState, event: LoginEvent) -> (LoginState, Vec<LoginEffect>) {
     use LoginEvent as Event;
@@ -87,7 +87,7 @@ fn mfa_rejected(
     };
     let first = match code.after_rejection() {
         None => return failed(error, FailureKind::Sts(StsErrorKind::InvalidMfaToken)),
-        Some(NextCode::AskedAgain) => vec![log(LogLevel::Info, CODE_REJECTED)],
+        Some(NextCode::AskedAgain) => vec![],
         Some(NextCode::InTheNextWindow) => vec![
             log(
                 LogLevel::Warn,
@@ -103,10 +103,11 @@ fn mfa_rejected(
 
 fn wait_for_mfa(input: LoginInput, rejected: u8) -> (LoginState, Vec<LoginEffect>) {
     let mfa_serial = input.mfa_serial.clone();
-    (
-        LoginState::WaitingForMfa { input, rejected },
-        vec![LoginEffect::GetMfaToken { mfa_serial }],
-    )
+    let effect = LoginEffect::GetMfaToken {
+        mfa_serial,
+        rejected: rejected > 0,
+    };
+    (LoginState::WaitingForMfa { input, rejected }, vec![effect])
 }
 
 fn failed(error: String, kind: FailureKind) -> (LoginState, Vec<LoginEffect>) {

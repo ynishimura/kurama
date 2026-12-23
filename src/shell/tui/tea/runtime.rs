@@ -26,6 +26,7 @@ use crate::adapters::profile::{find_profile, load_offered_profiles, load_profile
 use crate::domain::functions::export::generate_export_script;
 use crate::domain::{Credentials, Profile};
 use crate::shell::cli::commands::status::gather_profile_statuses;
+use crate::shell::executor::{ExecutorError, assume_role_for_profile};
 use crate::shell::runtime::Runtime;
 use crate::shell::tui::event::{Event, EventHandler};
 use crate::shell::tui::failure::describe;
@@ -473,7 +474,6 @@ async fn assume_role_with_profile(
     profile: crate::domain::Profile,
     effect: AssumeRoleEffect,
 ) -> Result<CredentialsInfo, AssumeRoleError> {
-    use crate::shell::executor::{ExecutorError, assume_role_for_profile};
     let region = profile.region_raw().map(str::to_string);
 
     match assume_role_for_profile(runtime, profile, effect.readonly, effect.mfa_token.clone()).await
@@ -489,13 +489,22 @@ async fn assume_role_with_profile(
                 region,
             })
         }
-        Err(ExecutorError::MfaRequired { serial }) => Err(AssumeRoleError::MfaRequired { serial }),
-        Err(error) => {
-            tracing::warn!("Failed to assume role: {error}");
-            Err(AssumeRoleError::Failed {
-                message: describe(&error.into()),
-            })
-        }
+        // The dialog asks for a code only when a request with it can be signed.
+        Err(ExecutorError::MfaRequired { serial }) => match runtime.sts.read_signing_keys().await {
+            Ok(_) => Err(AssumeRoleError::MfaRequired {
+                serial,
+                rejected: effect.mfa_token.is_some(),
+            }),
+            Err(error) => Err(failed(error.into())),
+        },
+        Err(error) => Err(failed(error)),
+    }
+}
+
+fn failed(error: ExecutorError) -> AssumeRoleError {
+    tracing::warn!("Failed to assume role: {error}");
+    AssumeRoleError::Failed {
+        message: describe(&error.into()),
     }
 }
 

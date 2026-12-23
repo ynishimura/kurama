@@ -30,6 +30,8 @@ pub enum LoginEffect {
     },
     GetMfaToken {
         mfa_serial: String,
+        /// AWS did not accept the code before.
+        rejected: bool,
     },
     GetSessionToken {
         mfa_serial: String,
@@ -55,9 +57,13 @@ impl std::fmt::Debug for LoginEffect {
                 .debug_struct("LoadSession")
                 .field("mfa_serial", mfa_serial)
                 .finish(),
-            Self::GetMfaToken { mfa_serial } => f
+            Self::GetMfaToken {
+                mfa_serial,
+                rejected,
+            } => f
                 .debug_struct("GetMfaToken")
                 .field("mfa_serial", mfa_serial)
+                .field("rejected", rejected)
                 .finish(),
             Self::GetSessionToken {
                 mfa_serial,

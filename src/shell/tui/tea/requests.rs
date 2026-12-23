@@ -178,11 +178,12 @@ pub fn update_assume_role_completed(mut model: TuiModel, result: AssumeRoleResul
                 _ => succeed(model, write),
             }
         }
-        Err(AssumeRoleError::MfaRequired { serial }) => {
+        Err(AssumeRoleError::MfaRequired { serial, rejected }) => {
             model.opening = None;
             model.mfa_input = MfaInputModel {
                 console_only,
                 readonly,
+                rejected,
                 serial,
                 profile: result.profile_name,
                 value: String::new(),

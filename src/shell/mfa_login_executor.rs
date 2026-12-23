@@ -11,6 +11,7 @@ use super::executor::{
     wait_for_next_totp_window,
 };
 use super::runtime::Runtime;
+use crate::ports::mfa::MfaError;
 use crate::workflows::mfa_login::{
     LoginEffect, LoginEvent, LoginInput, LoginOutput, LoginState, step,
 };
@@ -36,11 +37,17 @@ pub async fn execute_mfa_login(runtime: &Runtime, input: LoginInput) -> Result<L
                             .await;
                     effect_event = Some(LoginEvent::SessionLoaded { session });
                 }
-                LoginEffect::GetMfaToken { mfa_serial } => {
-                    effect_event = Some(match get_mfa_code(runtime, &mfa_serial).await {
+                LoginEffect::GetMfaToken {
+                    mfa_serial,
+                    rejected,
+                } => {
+                    effect_event = Some(match get_mfa_code(runtime, &mfa_serial, rejected).await {
                         Ok(Some((source, token))) => LoginEvent::MfaTokenReceived { token, source },
                         Ok(None) => {
                             return Err(ExecutorError::MfaRequired { serial: mfa_serial }.into());
+                        }
+                        Err(MfaError::SigningKeys(error)) => {
+                            return Err(ExecutorError::from(error).into());
                         }
                         Err(error) => LoginEvent::MfaTokenFailed {
                             error: error.to_string(),
@@ -155,7 +162,7 @@ mod tests {
         let mut mfa = MockMfaProvider::new();
         mfa.expect_get_token()
             .times(1)
-            .returning(|_| Ok(Some("123456".into())));
+            .returning(|_, _| Ok(Some("123456".into())));
         let mut sts = MockStsOperations::new();
         sts.expect_get_session_token()
             .times(1)
@@ -178,7 +185,7 @@ mod tests {
         mfa.expect_get_token()
             .times(1)
             .in_sequence(&mut sequence)
-            .returning(|_| Ok(Some("111111".into())));
+            .returning(|_, _| Ok(Some("111111".into())));
         sts.expect_get_session_token()
             .times(1)
             .in_sequence(&mut sequence)
@@ -187,7 +194,7 @@ mod tests {
         mfa.expect_get_token()
             .times(1)
             .in_sequence(&mut sequence)
-            .returning(move |_| {
+            .returning(move |_, _| {
                 let elapsed = start.elapsed().as_secs();
                 assert!(
                     (2..=31).contains(&elapsed),
@@ -218,10 +225,14 @@ mod tests {
         let start = tokio::time::Instant::now();
         let mut typed = MockMfaProvider::new();
         let mut asked = 0;
-        typed.expect_get_token().times(2).returning(move |_| {
-            asked += 1;
-            Ok(Some(format!("{asked}{asked}{asked}{asked}{asked}{asked}")))
-        });
+        typed
+            .expect_get_token()
+            .times(2)
+            .returning(move |_, rejected| {
+                assert_eq!(rejected, asked == 1, "only the second question says why");
+                asked += 1;
+                Ok(Some(format!("{asked}{asked}{asked}{asked}{asked}{asked}")))
+            });
         let mut sts = MockStsOperations::new();
         sts.expect_get_session_token().times(2).returning(|r| {
             if r.mfa_token == "222222" {
@@ -247,7 +258,7 @@ mod tests {
             .returning(|_, _| Err(SessionCacheError::Backend("locked".into())));
         let mut mfa = MockMfaProvider::new();
         mfa.expect_get_token()
-            .returning(|_| Ok(Some("123456".into())));
+            .returning(|_, _| Ok(Some("123456".into())));
         let mut sts = MockStsOperations::new();
         sts.expect_get_session_token()
             .returning(|_| Ok(session_credentials()));
@@ -264,7 +275,7 @@ mod tests {
     #[tokio::test]
     async fn missing_mfa_provider_is_mfa_required() {
         let mut mfa = MockMfaProvider::new();
-        mfa.expect_get_token().returning(|_| Ok(None));
+        mfa.expect_get_token().returning(|_, _| Ok(None));
 
         let error = execute_mfa_login(
             &runtime(MockStsOperations::new(), mfa, MockSessionCache::new()),
@@ -282,7 +293,7 @@ mod tests {
     async fn rejected_session_request_is_an_sts_failure() {
         let mut mfa = MockMfaProvider::new();
         mfa.expect_get_token()
-            .returning(|_| Ok(Some("123456".into())));
+            .returning(|_, _| Ok(Some("123456".into())));
         let mut sts = MockStsOperations::new();
         sts.expect_get_session_token()
             .returning(|_| Err(StsError::AccessDenied("denied".into())));

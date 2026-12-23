@@ -95,7 +95,7 @@ async fn cache_miss_obtains_and_stores_session(#[case] scenario: &'static str) {
     mfa.expect_get_token()
         .times(1)
         .in_sequence(&mut sequence)
-        .returning(|_| Ok(Some("123456".into())));
+        .returning(|_, _| Ok(Some("123456".into())));
     let mut sts = MockStsOperations::new();
     sts.expect_get_session_token()
         .times(1)
@@ -133,7 +133,7 @@ async fn cache_store_error_still_uses_fresh_session() {
         .returning(|_, _| Err(SessionCacheError::Backend("locked".into())));
     let mut mfa = MockMfaProvider::new();
     mfa.expect_get_token()
-        .returning(|_| Ok(Some("123456".into())));
+        .returning(|_, _| Ok(Some("123456".into())));
     let mut sts = MockStsOperations::new();
     sts.expect_get_session_token()
         .times(1)
@@ -162,11 +162,11 @@ async fn invalid_totp_waits_before_fetching_one_new_code(#[case] cache_enabled: 
     mfa.expect_get_token()
         .times(1)
         .in_sequence(&mut sequence)
-        .returning(|_| Ok(Some("111111".into())));
+        .returning(|_, _| Ok(Some("111111".into())));
     mfa.expect_get_token()
         .times(1)
         .in_sequence(&mut sequence)
-        .returning(move |_| {
+        .returning(move |_, _| {
             let elapsed = start.elapsed().as_secs();
             assert!(
                 (2..=31).contains(&elapsed),
@@ -210,7 +210,7 @@ fn codes(codes: &'static [&'static str]) -> MockMfaProvider {
         mfa.expect_get_token()
             .times(1)
             .in_sequence(&mut sequence)
-            .returning(|_| Ok(Some((*code).into())));
+            .returning(|_, _| Ok(Some((*code).into())));
     }
     mfa
 }
@@ -286,25 +286,28 @@ async fn a_person_is_asked_only_when_the_provider_has_no_code() {
         MockSessionCache::new(),
     );
     let mut absent = MockMfaProvider::new();
-    absent.expect_get_token().times(1).returning(|_| Ok(None));
+    absent
+        .expect_get_token()
+        .times(1)
+        .returning(|_, _| Ok(None));
     runtime.mfa_sources = vec![
         (MfaCodeSource::Provider, Arc::new(absent)),
         (MfaCodeSource::Person, Arc::new(codes(&["123456"]))),
     ];
     assert_eq!(
-        get_mfa_code(&runtime, "serial").await.unwrap(),
+        get_mfa_code(&runtime, "serial", false).await.unwrap(),
         Some((MfaCodeSource::Person, "123456".into()))
     );
 
     let mut failing = MockMfaProvider::new();
     failing
         .expect_get_token()
-        .returning(|_| Err(MfaError::ProviderError("not signed in".into())));
+        .returning(|_, _| Err(MfaError::ProviderError("not signed in".into())));
     runtime.mfa_sources = vec![
         (MfaCodeSource::Provider, Arc::new(failing)),
         (MfaCodeSource::Person, Arc::new(MockMfaProvider::new())),
     ];
-    assert!(get_mfa_code(&runtime, "serial").await.is_err());
+    assert!(get_mfa_code(&runtime, "serial", false).await.is_err());
 }
 
 #[tokio::test(start_paused = true)]
@@ -316,7 +319,7 @@ async fn second_invalid_totp_is_reported_without_third_attempt() {
     let mut mfa = MockMfaProvider::new();
     mfa.expect_get_token()
         .times(2)
-        .returning(|_| Ok(Some("111111".into())));
+        .returning(|_, _| Ok(Some("111111".into())));
     let result =
         execute_assume_role(&runtime(sts, mfa, MockSessionCache::new()), input(false)).await;
     assert!(
@@ -349,7 +352,7 @@ async fn cached_session_rejection_refreshes_even_if_removal_fails(#[case] error:
     mfa.expect_get_token()
         .times(1)
         .in_sequence(&mut sequence)
-        .returning(|_| Ok(Some("123456".into())));
+        .returning(|_, _| Ok(Some("123456".into())));
     sts.expect_get_session_token()
         .times(1)
         .in_sequence(&mut sequence)
@@ -379,7 +382,7 @@ async fn session_token_without_expiration_is_rejected() {
     });
     let mut mfa = MockMfaProvider::new();
     mfa.expect_get_token()
-        .returning(|_| Ok(Some("123456".into())));
+        .returning(|_, _| Ok(Some("123456".into())));
     let result = execute_assume_role(&runtime(sts, mfa, cache), input(true)).await;
     assert!(result.unwrap_err().to_string().contains("expiration"));
 }
@@ -389,7 +392,7 @@ async fn cache_miss_with_no_provider_requests_manual_mfa() {
     let mut cache = MockSessionCache::new();
     cache.expect_load().returning(|_| Ok(None));
     let mut mfa = MockMfaProvider::new();
-    mfa.expect_get_token().returning(|_| Ok(None));
+    mfa.expect_get_token().returning(|_, _| Ok(None));
     let result =
         execute_assume_role(&runtime(MockStsOperations::new(), mfa, cache), input(true)).await;
     assert!(

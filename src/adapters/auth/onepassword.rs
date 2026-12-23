@@ -293,7 +293,11 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
 /// enabling dependency injection and easier testing.
 #[async_trait]
 impl<C: OnePasswordCli> MfaProvider for OnePasswordManager<C> {
-    async fn get_token(&self, mfa_serial: &str) -> Result<Option<String>, MfaError> {
+    async fn get_token(
+        &self,
+        mfa_serial: &str,
+        _rejected: bool,
+    ) -> Result<Option<String>, MfaError> {
         self.get_mfa_token(mfa_serial).await.map_err(|e| {
             let error_str = e.to_string();
             if error_str.contains("not found") {
@@ -681,7 +685,8 @@ mod tests {
         let manager = OnePasswordManager::with_cli(config, mock_cli);
 
         // Test through the MfaProvider trait
-        let result = MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test").await;
+        let result =
+            MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test", false).await;
         assert!(result.is_ok());
         let token = result.unwrap();
         assert_eq!(token, Some("654321".to_string()));
@@ -692,7 +697,8 @@ mod tests {
         let config = create_test_config();
         let manager = OnePasswordManager::with_cli(config, MockOnePasswordCli::unavailable());
 
-        let result = MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test").await;
+        let result =
+            MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test", false).await;
         assert!(result.is_ok());
         assert!(result.unwrap().is_none());
     }
@@ -702,7 +708,8 @@ mod tests {
         let cli = RecordingCli::new();
         let manager = OnePasswordManager::with_cli(OnePasswordConfig::default(), cli.clone());
 
-        let code = MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test").await;
+        let code =
+            MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test", false).await;
 
         assert!(matches!(code, Ok(None)), "{code:?}");
         assert!(cli.calls.lock().unwrap().is_empty());
@@ -716,7 +723,8 @@ mod tests {
 
         // The CLI works but the item is unusable: a provider error the user
         // must act on, not a silent fallback to manual entry.
-        let result = MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test").await;
+        let result =
+            MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test", false).await;
         assert!(
             matches!(result, Err(MfaError::TokenNotFound(_))),
             "{result:?}"
@@ -730,7 +738,8 @@ mod tests {
             .with_error("[ERROR] You are not currently signed in. Please run 'op signin'");
         let manager = OnePasswordManager::with_cli(config, mock_cli);
 
-        let result = MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test").await;
+        let result =
+            MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test", false).await;
         assert!(
             matches!(result, Err(MfaError::ProviderError(_))),
             "{result:?}"

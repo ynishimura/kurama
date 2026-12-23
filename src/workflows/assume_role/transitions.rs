@@ -4,9 +4,7 @@ use crate::domain::functions::{
     AssumeRoleInput as DomainInput, build_assume_role_params, error_mapping::StsErrorKind,
 };
 use crate::ports::sts::SourceCredentials;
-use crate::workflows::common::{
-    CODE_REJECTED, FailureKind, LogLevel, MfaCodeSource, NextCode, SentCode,
-};
+use crate::workflows::common::{FailureKind, LogLevel, MfaCodeSource, NextCode, SentCode};
 
 pub fn step(
     state: AssumeRoleState,
@@ -216,7 +214,7 @@ fn mfa_rejected(
     };
     let first = match code.after_rejection() {
         None => return failed(error, FailureKind::Sts(StsErrorKind::InvalidMfaToken)),
-        Some(NextCode::AskedAgain) => vec![log(LogLevel::Info, CODE_REJECTED)],
+        Some(NextCode::AskedAgain) => vec![],
         Some(NextCode::InTheNextWindow) => vec![
             log(
                 LogLevel::Warn,

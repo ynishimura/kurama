@@ -56,11 +56,15 @@ async fn tea_cache_miss_checks_provider_before_requesting_manual_mfa() {
     let mut cache = MockSessionCache::new();
     cache.expect_load().times(1).returning(|_| Ok(None));
     let mut mfa = MockMfaProvider::new();
-    mfa.expect_get_token().times(1).returning(|_| Ok(None));
-    let mut rt = Runtime::test(MockStsOperations::new(), mfa);
+    mfa.expect_get_token().times(1).returning(|_, _| Ok(None));
+    let mut sts = MockStsOperations::new();
+    sts.expect_read_signing_keys()
+        .times(1)
+        .returning(|| Ok(Credentials::new("AKIA".into(), "secret".into(), None, None)));
+    let mut rt = Runtime::test(sts, mfa);
     rt.session_cache = Arc::new(cache);
     assert!(
         matches!(assume_role_with_profile(&rt, profile(), effect()).await,
-        Err(AssumeRoleError::MfaRequired { serial }) if serial.ends_with("mfa/user"))
+        Err(AssumeRoleError::MfaRequired { serial, rejected: false }) if serial.ends_with("mfa/user"))
     );
 }

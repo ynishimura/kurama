@@ -6,18 +6,20 @@
 
 use std::io::Write;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 static HELD: Mutex<Option<Vec<u8>>> = Mutex::new(None);
-static SILENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static SILENT: AtomicBool = AtomicBool::new(false);
+static MAY_ASK: AtomicBool = AtomicBool::new(true);
 
 pub fn silence() -> Silence {
-    SILENT.store(true, std::sync::atomic::Ordering::SeqCst);
+    SILENT.store(true, Ordering::SeqCst);
     Silence
 }
 pub struct Silence;
 impl Drop for Silence {
     fn drop(&mut self) {
-        SILENT.store(false, std::sync::atomic::Ordering::SeqCst);
+        SILENT.store(false, Ordering::SeqCst);
     }
 }
 
@@ -34,7 +36,7 @@ pub fn write_line(line: &str) {
 }
 
 fn write(bytes: &[u8]) {
-    if SILENT.load(std::sync::atomic::Ordering::SeqCst) {
+    if SILENT.load(Ordering::SeqCst) {
         return;
     }
     let mut held = HELD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -84,16 +86,23 @@ pub fn ask(question: &str) {
     let _ = std::io::stderr().write_all(question.as_bytes());
 }
 
-/// Whether a kurama screen has the terminal: it draws there and reads the
-/// keys, so nothing else may ask there. This is the one place that knows.
-pub fn screen_is_open() -> bool {
-    HELD.lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .is_some()
+/// Whether a question may still go to the terminal: not once a kurama screen
+/// was opened. While it is open it reads the keys, and after it a request the
+/// person left behind would ask on a terminal they think is their shell's.
+pub fn may_ask() -> bool {
+    MAY_ASK.load(Ordering::SeqCst)
 }
 
-/// Hold every progress line and log record until the guard is dropped.
+/// The home screen gave the terminal to another command, which asks as it
+/// would when run alone.
+pub fn allow_asking() {
+    MAY_ASK.store(true, Ordering::SeqCst);
+}
+
+/// Hold every progress line and log record until the guard is dropped, and
+/// ask nothing from now on.
 pub fn hold() -> Hold {
+    MAY_ASK.store(false, Ordering::SeqCst);
     *HELD.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Vec::new());
     Hold
 }
@@ -122,7 +131,7 @@ pub struct LogWriter {
 impl LogWriter {
     pub fn new() -> Self {
         Self {
-            silent: SILENT.load(std::sync::atomic::Ordering::SeqCst),
+            silent: SILENT.load(Ordering::SeqCst),
         }
     }
 
@@ -160,6 +169,18 @@ mod tests {
         assert!(buffered.contains("log line\n"), "{buffered}");
         drop(guard);
         assert!(HELD.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn nothing_asks_once_a_screen_was_opened_until_the_next_command() {
+        let _serial = serially();
+        allow_asking();
+        let guard = hold();
+        assert!(!may_ask());
+        drop(guard);
+        assert!(!may_ask());
+        allow_asking();
+        assert!(may_ask());
     }
 
     /// One test, because `hold()` redirects a process-wide buffer: two of them

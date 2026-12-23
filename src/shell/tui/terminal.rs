@@ -54,10 +54,9 @@ pub fn stderr_is_a_terminal() -> bool {
 }
 
 /// Whether a run may ask for an MFA code and wait for it: a person could
-/// answer, the run was not declared an agent's, and no kurama screen is
-/// reading the keys.
-pub fn can_ask_for_a_code() -> bool {
-    person_at(can_prompt_a_person()) && !crate::console::screen_is_open()
+/// answer, and the run was not declared an agent's.
+pub fn can_ask_a_person() -> bool {
+    person_at(can_prompt_a_person())
 }
 
 fn person_at(terminal: bool) -> bool {

@@ -12,6 +12,7 @@ const UNWRAPPED: tui::Size = tui::Size {
     rows: 40,
 };
 const QUESTION: &str = "MFA code for arn:aws:iam::123456789012:mfa/agent: ";
+const REJECTED: &str = "AWS did not accept that code; each code works once.";
 
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
@@ -42,7 +43,7 @@ fn mfa_code_is_asked_on_the_terminal() {
         .wait_for(&format!("A code is six digits. {}", QUESTION.trim_end()))
         .type_text("604172")
         .key(Key::Enter)
-        .wait_for("# AWS rejected that MFA code; a code works once")
+        .wait_for(&format!("{REJECTED} {}", QUESTION.trim_end()))
         .wait_until("the question comes a third time", |screen| {
             screen.matches(QUESTION.trim_end()).count() == 3
         })
@@ -245,7 +246,8 @@ fn mfa_dialog_of_the_home_screen_asks_again_for_a_rejected_code() {
         .type_text("604172")
         .expect_text("Code        ******")
         .key(Key::Enter)
-        .wait_for("Code        ______")
+        .wait_for(REJECTED)
+        .expect_text("Code        ______")
         .expect_no_text("MFA code for")
         .snapshot("asked-again")
         .type_text("839205")
@@ -257,5 +259,71 @@ fn mfa_dialog_of_the_home_screen_asks_again_for_a_rejected_code() {
         .expect_sts_actions(&["AssumeRole", "AssumeRole"])
         .expect_op_calls(0)
         .expect_env_script_exports(&["AWS_ACCESS_KEY_ID", "KURAMA_AWS"]);
+    v.finish();
+}
+
+#[test]
+fn mfa_nothing_is_asked_when_the_keys_cannot_be_had() {
+    // An item holds the keys and 1Password's CLI is not installed: a code
+    // would be typed for a request nothing can sign. The question does not
+    // come, and neither does the dialog of the home screen.
+    let mut t = tui::launch_command(
+        Scenario::tui("mfa_nothing_is_asked_when_the_keys_cannot_be_had")
+            .for_feature("mfa-login")
+            .onepassword(OnePassword::CliMissing),
+        UNWRAPPED,
+        &["env", "ops-mfa"],
+    );
+    t.wait_for("error[SECRET_UNAVAILABLE]: ")
+        .expect_text("the 1Password CLI (/nonexistent/op) is not installed")
+        .expect_no_text("MFA code for");
+    let mut v = t.exit();
+    v.expect_exit_code(3)
+        .expect_sts_actions(&[])
+        .expect_no_files_written();
+    v.finish();
+
+    let mut t = tui::launch(
+        Scenario::tui("mfa_nothing_is_asked_when_the_keys_cannot_be_had")
+            .for_feature("mfa-login")
+            .onepassword(OnePassword::CliMissing),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (3)")
+        .key(Key::End)
+        .expect_row_with(&["▸", "aws", "ops-mfa"])
+        .key(Key::Enter)
+        .wait_for("┏ Error ")
+        .expect_text("SECRET_UNAVAILABLE")
+        .key(Key::Esc);
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_sts_actions(&[]);
+    v.finish();
+}
+
+#[test]
+fn mfa_keys_are_read_once_and_before_the_question() {
+    // An item holds the keys of the source profile and none the code. The
+    // keys are read before a person is asked, and that read is the one the
+    // request is signed with.
+    let mut t = tui::launch_command(
+        Scenario::tui("mfa_keys_are_read_once_and_before_the_question")
+            .for_feature("mfa-login")
+            .onepassword(OnePassword::NoItem)
+            .with_env("RUST_LOG", "kurama=info")
+            .with_extra_config("[onepassword.mappings]\ndefault = \"default-keys\"\n"),
+        UNWRAPPED,
+        &["env", "ops-mfa"],
+    );
+    t.wait_for("item_name=default-keys access_key_id=")
+        .wait_for(QUESTION.trim_end())
+        .type_text("839205")
+        .key(Key::Enter)
+        .wait_for("# Profile 'ops-mfa' loaded successfully");
+    let mut v = t.exit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&["AssumeRole"])
+        .expect_op_calls_containing("item get default-keys", 1)
+        .expect_op_calls(2);
     v.finish();
 }

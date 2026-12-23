@@ -42,14 +42,14 @@ impl Runtime {
     /// 1Password and then from the terminal, session cache
     /// backend per configuration.
     pub async fn from_config(config: Config, profile: &Profile) -> Self {
-        let sts = StsService::from_config(&config, profile).await;
+        let sts: Arc<dyn StsOperations> = Arc::new(StsService::from_config(&config, profile).await);
 
         Self {
             session_cache: crate::adapters::session_cache::create_session_cache(
                 config.aws.session_cache.enabled,
             ),
-            sts: Arc::new(sts),
-            mfa_sources: mfa_sources(&config.onepassword),
+            mfa_sources: mfa_sources(&config.onepassword, sts.clone()),
+            sts,
             config: Arc::new(config),
         }
     }
@@ -67,10 +67,13 @@ impl Runtime {
 }
 
 /// 1Password, then the person at the terminal.
-fn mfa_sources(op_config: &OnePasswordConfig) -> Vec<(MfaCodeSource, Arc<dyn MfaProvider>)> {
+fn mfa_sources(
+    op_config: &OnePasswordConfig,
+    sts: Arc<dyn StsOperations>,
+) -> Vec<(MfaCodeSource, Arc<dyn MfaProvider>)> {
     let onepassword = OnePasswordManager::new(op_config.clone());
     vec![
         (MfaCodeSource::Provider, Arc::new(onepassword)),
-        (MfaCodeSource::Person, Arc::new(TerminalPrompt)),
+        (MfaCodeSource::Person, Arc::new(TerminalPrompt { sts })),
     ]
 }

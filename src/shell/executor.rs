@@ -23,6 +23,7 @@ use crate::workflows::common::{LogLevel, MfaCodeSource};
 
 use super::runtime::Runtime;
 use crate::console::progress;
+use crate::ports::StsError;
 use crate::ports::mfa::MfaError;
 use tracing::{debug, info, warn};
 
@@ -59,6 +60,15 @@ pub enum ExecutorError {
 
     #[error("Unexpected state: {0}")]
     UnexpectedState(String),
+}
+
+impl From<StsError> for ExecutorError {
+    fn from(error: StsError) -> Self {
+        Self::StsFailed {
+            kind: sts_error_kind(&error),
+            message: error.to_string(),
+        }
+    }
 }
 
 impl ExecutorError {
@@ -242,13 +252,13 @@ pub async fn execute_assume_role(
             AssumeRoleState::Failed { error, kind } => {
                 return Err(ExecutorError::from_failure(kind, error));
             }
-            AssumeRoleState::WaitingForMfa { input, .. } => {
+            AssumeRoleState::WaitingForMfa { input, rejected } => {
                 // Get MFA serial and fetch token
                 let mfa_serial = input
                     .profile
                     .mfa_serial_raw()
                     .ok_or_else(|| ExecutorError::MfaFailed("No MFA serial".to_string()))?;
-                match get_mfa_code(runtime, mfa_serial).await {
+                match get_mfa_code(runtime, mfa_serial, *rejected > 0).await {
                     Ok(Some((source, token))) => {
                         AssumeRoleEvent::MfaTokenReceived { token, source }
                     }
@@ -257,6 +267,7 @@ pub async fn execute_assume_role(
                             serial: mfa_serial.to_string(),
                         });
                     }
+                    Err(MfaError::SigningKeys(error)) => return Err(error.into()),
                     Err(error) => AssumeRoleEvent::MfaTokenFailed {
                         error: error.to_string(),
                     },
@@ -273,9 +284,10 @@ pub async fn execute_assume_role(
 pub(crate) async fn get_mfa_code(
     runtime: &Runtime,
     mfa_serial: &str,
+    rejected: bool,
 ) -> Result<Option<(MfaCodeSource, String)>, MfaError> {
     for (source, provider) in &runtime.mfa_sources {
-        if let Some(token) = provider.get_token(mfa_serial).await? {
+        if let Some(token) = provider.get_token(mfa_serial, rejected).await? {
             return Ok(Some((*source, token)));
         }
     }
@@ -330,10 +342,9 @@ pub(crate) async fn wait_for_next_totp_window() {
 }
 
 pub(crate) fn sts_error_kind(
-    error: &crate::ports::StsError,
+    error: &StsError,
 ) -> crate::domain::functions::error_mapping::StsErrorKind {
     use crate::domain::functions::error_mapping::StsErrorKind;
-    use crate::ports::StsError;
     match error {
         StsError::InvalidCredentials => StsErrorKind::InvalidCredentials,
         StsError::AccessDenied(_) => StsErrorKind::AccessDenied,
@@ -390,7 +401,11 @@ mod tests {
 
     #[async_trait]
     impl crate::ports::MfaProvider for MockMfa {
-        async fn get_token(&self, _mfa_serial: &str) -> Result<Option<String>, MfaError> {
+        async fn get_token(
+            &self,
+            _mfa_serial: &str,
+            _rejected: bool,
+        ) -> Result<Option<String>, MfaError> {
             self.token.clone()
         }
     }

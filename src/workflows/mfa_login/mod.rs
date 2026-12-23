@@ -19,7 +19,7 @@ pub use transitions::step;
 pub use types::{LoginEffect, LoginEvent, LoginInput, LoginOutput, LoginState};
 
 #[cfg(test)]
-use crate::workflows::common::{CODE_REJECTED, FailureKind, MfaCodeSource, SentCode};
+use crate::workflows::common::{FailureKind, MfaCodeSource, SentCode};
 
 #[cfg(test)]
 mod tests;

@@ -60,7 +60,7 @@ fn force_skips_the_cache_and_asks_for_a_code() {
     ));
     assert!(matches!(
         effects.as_slice(),
-        [LoginEffect::GetMfaToken { mfa_serial }] if mfa_serial == SERIAL
+        [LoginEffect::GetMfaToken { mfa_serial, rejected: false }] if mfa_serial == SERIAL
     ));
 }
 
@@ -161,8 +161,7 @@ fn a_typed_code_aws_rejects_is_asked_for_again_without_a_wait() {
     assert!(
         matches!(
             effects.as_slice(),
-            [LoginEffect::Log { message, .. }, LoginEffect::GetMfaToken { .. }]
-                if message == CODE_REJECTED
+            [LoginEffect::GetMfaToken { rejected: true, .. }]
         ),
         "{effects:?}"
     );

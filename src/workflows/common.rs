@@ -48,10 +48,6 @@ impl SentCode {
     }
 }
 
-/// The progress line before a person is asked again.
-pub const CODE_REJECTED: &str =
-    "# AWS rejected that MFA code; a code works once, so take one you have not used";
-
 /// Why the workflow stopped; the shell maps this to an error code.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FailureKind {
