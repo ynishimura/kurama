@@ -712,7 +712,8 @@ that of `[default]`, and without either for that of its `source_profile`. The ro
 `arn:aws:iam::aws:policy/ReadOnlyAccess`.
 
 The AWS profiles are those of `~/.aws/config`. A name only
-`~/.aws/credentials` has is one too: an IAM user that signs with its own keys.
+`~/.aws/credentials` has is one too: an IAM user that signs with its own keys,
+in the region of its section.
 A profile without `role_arn` is used as an IAM user: no AssumeRole, the
 long-term keys it signs with (its 1Password item from `[onepassword]` /
 `[onepassword.mappings]`, else its own entry in `~/.aws/credentials`) are
