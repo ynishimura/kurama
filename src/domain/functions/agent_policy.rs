@@ -30,6 +30,8 @@ pub enum Refusal {
     Method,
     DeniedPath(String),
     PathNotAllowed,
+    /// The path climbs with a `..` that only decoding shows.
+    HiddenParent,
 }
 
 impl AgentPolicy {
@@ -41,6 +43,10 @@ impl AgentPolicy {
             .any(|allowed| allowed.eq_ignore_ascii_case(method))
         {
             return Err(Refusal::Method);
+        }
+        let is_ruled = !self.allow_paths.is_empty() || !self.deny_paths.is_empty();
+        if is_ruled && hides_parent(path) {
+            return Err(Refusal::HiddenParent);
         }
         let served = served_path(path);
         if let Some(pattern) = self
@@ -76,6 +82,7 @@ pub fn describe_refusal(refusal: &Refusal, method: &str) -> String {
         Refusal::Method => format!("{method} is not in allow_methods"),
         Refusal::DeniedPath(_) => format!("{method} matches deny_paths"),
         Refusal::PathNotAllowed => format!("{method} matches no allow_paths pattern"),
+        Refusal::HiddenParent => format!("{method} has an encoded `..` in its path"),
     }
 }
 
@@ -87,9 +94,19 @@ fn denies_served(pattern: &str, served: &str) -> bool {
     path_matches(&pattern, &served) || path_matches(&pattern, served.trim_end_matches('/'))
 }
 
+/// Whether decoding `path` gives a `..` segment, with `;` parameters or
+/// without. A URL has none left (its own are resolved when it is parsed), and
+/// where one leads depends on the order in which a server decodes and resolves.
+fn hides_parent(path: &str) -> bool {
+    percent_decode_str(path)
+        .decode_utf8_lossy()
+        .split('/')
+        .any(|segment| segment.split(';').next() == Some(".."))
+}
+
 /// The path a server routes when it decodes the one it was sent, merges its
-/// slashes, drops the `;` parameters of its segments and resolves its `.` and
-/// `..`. Not every server does, so the rules look at both.
+/// slashes and drops its `.` segments and the `;` parameters of the others.
+/// Not every server does, so the rules look at both.
 fn served_path(path: &str) -> String {
     let decoded = percent_decode_str(path).decode_utf8_lossy();
     let mut segments = Vec::new();
@@ -99,9 +116,6 @@ fn served_path(path: &str) -> String {
         end = "/";
         match segment.split(';').next().unwrap_or_default() {
             "" | "." => {}
-            ".." => {
-                segments.pop();
-            }
             name => {
                 segments.push(name);
                 end = "";
@@ -209,6 +223,7 @@ mod tests {
     #[case("/admin/*", "/x/%2E%2E%2fadmin/")]
     #[case("/admin/*", "/admin%2F.")]
     #[case("/admin/*", "/admin%2Fusers%2F..")]
+    #[case("/admin/*", "/x/..;%2F..%2Fadmin/users/")]
     #[case("/admin/*", "/admin;x/users")]
     #[case("/admin/*", "/Admin/users")]
     #[case("/admin", "/admin/")]
@@ -223,6 +238,7 @@ mod tests {
         for path in [
             "/v1/items%2F..%2F..%2Fadmin",
             "/v1/items/..;/..;/admin",
+            "/v1/items/..;%2Fitems/..;%2Fitems/admin",
             "/admin/..%2Fv1%2Fitems",
             "/v1/Items",
         ] {

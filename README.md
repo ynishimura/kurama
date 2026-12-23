@@ -770,8 +770,8 @@ allow_methods = ["GET", "POST"]
 ```
 
 A path is held to the rules as it is sent and as a server may read it, decoded
-and without `..`, `//` and `;x`: `deny_paths` refuses either reading, and
-`allow_paths` needs both. kurama cannot know every way a server routes, so
+and without `//` and `;x`: `deny_paths` refuses either reading, and
+`allow_paths` needs both. An encoded `..` is refused under either rule. kurama cannot know every way a server routes, so
 prefer `allow_paths` to `deny_paths`, and give an agent a token that cannot do
 what you deny.
 

@@ -79,7 +79,8 @@
   `deny_paths` pattern matches and, when `allow_paths` is set, one of its
   patterns does (`*` is any run of characters; the query is never matched).
   A path counts as it is sent and as a server may decode it: `deny_paths`
-  refuses either, `allow_paths` needs both. Each page of `--pages` is held to
+  refuses either, `allow_paths` needs both, and an encoded `..` is refused.
+  Each page of `--pages` is held to
   the rules;
   `[api.<name>.agent]` replaces those keys for one API. `exec` on an AWS
   profile attaches ReadOnlyAccess (`exec_readonly`, default true); a profile
