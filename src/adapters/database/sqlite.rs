@@ -6,7 +6,7 @@ use super::sqlite_statements::{self, PreparedColumn};
 use super::{Listing, Page};
 use crate::domain::types::database::{
     DbEncoding, DbEngineInfo, DbError, DbFailure, DbLimits, DbOutcome, DbResult, DbStatement,
-    DbStatementResult, InvalidDb, Quoting, ServerError, StatementEnd, after_commit,
+    DbStatementResult, DbStorage, InvalidDb, Quoting, ServerError, StatementEnd, after_commit,
     quote_identifier,
 };
 use base64::Engine as _;
@@ -411,8 +411,6 @@ fn bool_text(value: bool) -> String {
     if value { "true" } else { "false" }.to_owned()
 }
 
-/// One cell, as the string the database stored. SQLite types values and not
-/// columns, so the storage class is read per cell.
 fn column_info(column: PreparedColumn) -> ColumnInfo {
     ColumnInfo {
         name: column.name,
@@ -420,10 +418,12 @@ fn column_info(column: PreparedColumn) -> ColumnInfo {
     }
 }
 
+/// One cell, as the string the database stored. SQLite types values and not
+/// columns, so the storage class is read per cell.
 fn decode_cell(row: &SqliteRow, index: usize, name: &str) -> Result<Cell, DbError> {
     let raw = row.try_get_raw(index).map_err(driver_error)?;
     if raw.is_null() {
-        return Ok((Value::Null, DbEncoding::Text));
+        return Ok(Cell::new(Value::Null, DbEncoding::Text));
     }
     let kind = raw.type_info().name().to_owned();
     let unsupported = || DbFailure::UnsupportedType {
@@ -442,25 +442,32 @@ fn decode_cell(row: &SqliteRow, index: usize, name: &str) -> Result<Cell, DbErro
             data_type: kind.as_str().into(),
         })
     };
-    let text = match kind.as_str() {
-        "INTEGER" => row
-            .try_get::<i64, _>(index)
-            .map_err(unreadable)?
-            .to_string(),
+    let (text, storage) = match kind.as_str() {
+        "INTEGER" => {
+            let integer: i64 = row.try_get(index).map_err(unreadable)?;
+            (integer.to_string(), DbStorage::Numbers)
+        }
         // `{:?}` keeps the decimal point, so a REAL 1.0 is not reported as the
         // integer 1.
-        "REAL" => format!("{:?}", row.try_get::<f64, _>(index).map_err(unreadable)?),
-        "TEXT" => row.try_get::<String, _>(index).map_err(unreadable)?,
+        "REAL" => {
+            let real: f64 = row.try_get(index).map_err(unreadable)?;
+            (format!("{real:?}"), DbStorage::Numbers)
+        }
+        "TEXT" => (row.try_get(index).map_err(unreadable)?, DbStorage::Texts),
         "BLOB" => {
             let bytes: Vec<u8> = row.try_get(index).map_err(unreadable)?;
-            return Ok((
+            return Ok(Cell::new(
                 Value::String(base64::engine::general_purpose::STANDARD.encode(bytes)),
                 DbEncoding::Base64,
             ));
         }
         _ => return Err(unsupported().into()),
     };
-    Ok((Value::String(text), DbEncoding::Text))
+    Ok(Cell {
+        value: Value::String(text),
+        encoding: DbEncoding::Text,
+        storage: Some(storage),
+    })
 }
 
 /// The SQLite result code of a driver error, when it came from the database.

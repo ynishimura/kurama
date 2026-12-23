@@ -5,7 +5,7 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::domain::functions::operation_command::example_command;
+use crate::domain::functions::operation_command::{ApiArgument, example_command};
 use crate::domain::types::api_spec::{
     ApiSpec, Operation, Parameter, RequestBody, Response, Schema, SchemaLimitation,
 };
@@ -16,8 +16,9 @@ pub const SCHEMA_VERSION: u32 = 1;
 
 /// What the contract is made of besides the operations.
 pub struct SchemaContract<'a> {
-    pub api: &'a str,
-    pub base_url: &'a str,
+    pub api: ApiArgument<'a>,
+    /// `None` for a description file that names no server.
+    pub base_url: Option<&'a str>,
     pub spec: &'a ApiSpec,
     /// Where the description was read from this time.
     pub source: Value,
@@ -37,7 +38,7 @@ pub fn schema_document(contract: &SchemaContract, operations: &[&Operation]) -> 
     } = contract;
     json!({
         "schema_version": SCHEMA_VERSION,
-        "api": {"name": api, "base_url": base_url},
+        "api": {"name": api.name, "base_url": base_url},
         "description": {
             "title": spec.title,
             "version": spec.version,
@@ -48,13 +49,13 @@ pub fn schema_document(contract: &SchemaContract, operations: &[&Operation]) -> 
         "options": options,
         "operations": operations
             .iter()
-            .map(|operation| operation_contract(api, operation))
+            .map(|operation| operation_contract(*api, operation))
             .collect::<Vec<_>>(),
         "warnings": spec.warnings,
     })
 }
 
-fn operation_contract(api: &str, operation: &Operation) -> Value {
+fn operation_contract(api: ApiArgument, operation: &Operation) -> Value {
     let Operation {
         id,
         has_operation_id: _,
@@ -275,8 +276,8 @@ mod tests {
 
     fn contract(spec: &ApiSpec) -> SchemaContract<'_> {
         SchemaContract {
-            api: "pets",
-            base_url: "https://x/api",
+            api: "pets".into(),
+            base_url: Some("https://x/api"),
             spec,
             source: json!({"kind": "file"}),
             options: json!([{"name": "--json"}]),

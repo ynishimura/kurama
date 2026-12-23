@@ -3,7 +3,10 @@
 //! A request passes when its method is one of `allow_methods`, its path
 //! matches no `deny_paths` pattern, and `allow_paths` is empty or one of its
 //! patterns matches. A pattern is a URL path in which `*` stands for any run
-//! of characters, `/` included; the query is never part of the path.
+//! of characters, `/` included; the query is never part of the path. A path is
+//! held to the rules as it is sent and as a server may read it.
+
+use percent_encoding::percent_decode_str;
 
 /// The methods an agent run may send when the configuration names none.
 pub const DEFAULT_ALLOW_METHODS: [&str; 2] = ["GET", "HEAD"];
@@ -27,6 +30,8 @@ pub enum Refusal {
     Method,
     DeniedPath(String),
     PathNotAllowed,
+    /// The path climbs with a `..` that only decoding shows.
+    HiddenParent,
 }
 
 impl AgentPolicy {
@@ -39,18 +44,22 @@ impl AgentPolicy {
         {
             return Err(Refusal::Method);
         }
+        let is_ruled = !self.allow_paths.is_empty() || !self.deny_paths.is_empty();
+        if is_ruled && hides_parent(path) {
+            return Err(Refusal::HiddenParent);
+        }
+        let served = served_path(path);
         if let Some(pattern) = self
             .deny_paths
             .iter()
-            .find(|pattern| path_matches(pattern, path))
+            .find(|pattern| path_matches(pattern, path) || denies_served(pattern, &served))
         {
             return Err(Refusal::DeniedPath(pattern.clone()));
         }
         if !self.allow_paths.is_empty()
-            && !self
-                .allow_paths
-                .iter()
-                .any(|pattern| path_matches(pattern, path))
+            && !self.allow_paths.iter().any(|pattern| {
+                path_matches(pattern, path) && path_matches(&served_path(pattern), &served)
+            })
         {
             return Err(Refusal::PathNotAllowed);
         }
@@ -73,7 +82,50 @@ pub fn describe_refusal(refusal: &Refusal, method: &str) -> String {
         Refusal::Method => format!("{method} is not in allow_methods"),
         Refusal::DeniedPath(_) => format!("{method} matches deny_paths"),
         Refusal::PathNotAllowed => format!("{method} matches no allow_paths pattern"),
+        Refusal::HiddenParent => format!("{method} has an encoded `..` in its path"),
     }
+}
+
+/// Whether a server that minds neither case nor a final slash may route
+/// `served` to what `pattern` names.
+fn denies_served(pattern: &str, served: &str) -> bool {
+    let pattern = served_path(pattern).to_lowercase();
+    let served = served.to_lowercase();
+    path_matches(&pattern, &served) || path_matches(&pattern, served.trim_end_matches('/'))
+}
+
+/// Whether decoding `path` gives a `..` segment, with `;` parameters or
+/// without. A URL has none left (its own are resolved when it is parsed), and
+/// where one leads depends on the order in which a server decodes and resolves.
+fn hides_parent(path: &str) -> bool {
+    percent_decode_str(path)
+        .decode_utf8_lossy()
+        .split('/')
+        .any(|segment| segment.split(';').next() == Some(".."))
+}
+
+/// The path a server routes when it decodes the one it was sent, merges its
+/// slashes and drops its `.` segments and the `;` parameters of the others.
+/// Not every server does, so the rules look at both.
+fn served_path(path: &str) -> String {
+    let decoded = percent_decode_str(path).decode_utf8_lossy();
+    let mut segments = Vec::new();
+    let mut end = "";
+    for segment in decoded.split('/') {
+        // A path that ends in a slash or a dot segment names a directory.
+        end = "/";
+        match segment.split(';').next().unwrap_or_default() {
+            "" | "." => {}
+            name => {
+                segments.push(name);
+                end = "";
+            }
+        }
+    }
+    if segments.is_empty() {
+        end = "";
+    }
+    format!("/{}{end}", segments.join("/"))
 }
 
 /// Whether `path` matches `pattern`, where `*` is any run of characters.
@@ -159,6 +211,59 @@ mod tests {
         let policy = policy(&["GET"], &[], &["/admin*"]);
         assert_eq!(policy.check("GET", "/anything/at/all"), Ok(()));
         assert!(policy.check("GET", "/admin/users").is_err());
+    }
+
+    /// Servers decode a path, merge its slashes, drop its `;` parameters and
+    /// resolve its dots before they route it, some without minding the case:
+    /// another spelling reaches the same resource.
+    #[rstest::rstest]
+    #[case("/admin/*", "/%61dmin/users")]
+    #[case("/admin/*", "//admin/users")]
+    #[case("/admin/*", "/x%2F..%2Fadmin%2Fusers")]
+    #[case("/admin/*", "/x/%2E%2E%2fadmin/")]
+    #[case("/admin/*", "/admin%2F.")]
+    #[case("/admin/*", "/admin%2Fusers%2F..")]
+    #[case("/admin/*", "/x/..;%2F..%2Fadmin/users/")]
+    #[case("/admin/*", "/admin;x/users")]
+    #[case("/admin/*", "/Admin/users")]
+    #[case("/admin", "/admin/")]
+    fn another_spelling_does_not_escape_deny_paths(#[case] pattern: &str, #[case] path: &str) {
+        let denied = policy(&["GET"], &[], &[pattern]);
+        assert!(denied.check("GET", path).is_err(), "{pattern} ~ {path}");
+    }
+
+    #[test]
+    fn an_allowed_path_fits_as_it_is_sent_and_as_it_is_served() {
+        let allowed = policy(&["GET"], &["/v1/items*"], &[]);
+        for path in [
+            "/v1/items%2F..%2F..%2Fadmin",
+            "/v1/items/..;/..;/admin",
+            "/v1/items/..;%2Fitems/..;%2Fitems/admin",
+            "/admin/..%2Fv1%2Fitems",
+            "/v1/Items",
+        ] {
+            assert!(allowed.check("GET", path).is_err(), "{path}");
+        }
+        for path in ["/v1/items", "/v1/items/a%20b/", "/v1/items/7;v=2"] {
+            assert_eq!(allowed.check("GET", path), Ok(()), "{path}");
+        }
+    }
+
+    /// GitLab names a project by its path, with the slash encoded.
+    #[test]
+    fn a_pattern_may_hold_an_encoded_slash() {
+        let policy = policy(
+            &["GET"],
+            &["/projects/team%2Fapp/*"],
+            &["/projects/*%2Fsecret/*"],
+        );
+        assert_eq!(policy.check("GET", "/projects/team%2Fapp/issues"), Ok(()));
+        assert!(policy.check("GET", "/projects/team/app/issues").is_err());
+        assert!(
+            policy
+                .check("GET", "/projects/team%2Fsecret/issues")
+                .is_err()
+        );
     }
 
     #[rstest::rstest]

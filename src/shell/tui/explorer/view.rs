@@ -204,27 +204,39 @@ pub fn hints(model: &ExplorerModel) -> &'static [(&'static str, &'static str)] {
 
 fn header(model: &ExplorerModel) -> Header<'_> {
     let subtitle = model.notice.clone().unwrap_or_else(|| match &model.spec {
-        Some(spec) => format!("{}  {} {}", model.api.name, spec.title, spec.version)
-            .trim_end()
-            .to_string(),
+        Some(spec) => {
+            let about = format!("{}  {} {}", model.api.name, spec.title, spec.version);
+            let about = about.trim_end();
+            if model.api.base_url.is_configured() {
+                about.to_owned()
+            } else {
+                // No section says where a request goes, so the screen does,
+                // and first: a long title is cut, or names another host.
+                let url = model.base_url().unwrap_or("no server URL");
+                format!("{url}  {about}")
+            }
+        }
         None if model.loading => format!("{}  loading the description…", model.api.name),
         None => format!("{}  no description", model.api.name),
     });
     let time_left = model
         .token_expires_at
         .map(|expires_at| describe_time_left("token", expires_at, model.now));
-    Header::new(APP_TITLE, subtitle)
-        .time_left(time_left)
-        .badges([
-            Badge {
-                label: "bearer",
-                on: model.api.auth.is_some(),
-            },
-            Badge {
-                label: "sigv4",
-                on: model.api.aws_profile.is_some(),
-            },
-        ])
+    let header = Header::new(APP_TITLE, subtitle).time_left(time_left);
+    if !model.api.base_url.is_configured() {
+        // Without a section nothing signs, and the server's name needs the room.
+        return header;
+    }
+    header.badges([
+        Badge {
+            label: "bearer",
+            on: model.api.auth.is_some(),
+        },
+        Badge {
+            label: "sigv4",
+            on: model.api.aws_profile.is_some(),
+        },
+    ])
 }
 
 fn operations_title(model: &ExplorerModel, width: usize) -> String {
@@ -545,7 +557,9 @@ fn modal(model: &ExplorerModel, area: Rect) -> Option<Modal<'static>> {
             body: vec![Line::from(message.clone())],
         },
         ExplorerModal::JqInput(input) => super::jq_view::modal(input, area),
-        ExplorerModal::History(history) => super::history_view::modal(history, area),
+        ExplorerModal::History(history) => {
+            super::history_view::modal(history, model.api.base_url.is_configured(), area)
+        }
     };
     Some(modal)
 }

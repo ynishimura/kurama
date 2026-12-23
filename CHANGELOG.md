@@ -26,11 +26,22 @@ skips it.
 - The home screen works without a configuration: it lists the SQLite, CSV,
   JSONL and Parquet files of the current directory, opens them in an explorer,
   and starts on the first tab that has a row. An empty tab says how to fill it.
+- `kurama api ./openapi.yaml` works without a configuration: `--ops`,
+  `--describe`, `--schema`, an operation, and the explorer on a terminal. The
+  request goes to the first absolute server URL of the description or to the new
+  `--base-url URL`, and carries no configured credential or header. The home
+  screen's API tab lists the `openapi.*` and `swagger.*` files of the current
+  directory. An agent's run reads a description file but still needs an `[api.*]`
+  section to send a request.
 - `kurama data <WORKSPACE>` on a terminal, and `--explore` after a path or an S3
   URL, open an explorer: columns, first rows and one read-only SELECT at a time,
   with the limits of the command line. The home screen's Data tab opens it.
 - The database and data explorers find a column of a result with `/` and `n`, and
   `c` copies the command that prints what is shown.
+- In both explorers `v` draws the fetched rows as a chart (a line over dates,
+  bars per name, or counts per value, chosen from the selected column) and then
+  as a summary of each column. It sends no request, and a result cut by a limit
+  is labelled as partial.
 - `s` on the home screen's AWS tab browses S3 with the selected profile, and
   `kurama s3 --aws-profile PROFILE [TARGET]` does so from the command line,
   without an `[s3.*]` section. The result's `s3` is `null` then. An agent's run
@@ -142,6 +153,22 @@ skips it.
   whose name then assumed the other role.
 - `[aws] sts_proxy` accepts internationalized and percent-encoded proxy
   host names with `socks5://` and `socks5h://` as it does with HTTP.
+
+## 0.4.1 - 2026-12-24
+
+### Security
+
+- A path in an OpenAPI description that does not start with `/`, such as
+  `@other.example/x`, continued the host of a `base_url` without a path of its
+  own. `kurama api` then sent the request, its token included, to that other
+  host. Such a path now stays on the host of `base_url`. Affects 0.1.0 to 0.4.0
+  for a description that someone else can write.
+- The `[agent]` rules for paths hold for every page of `kurama api --pages`; a
+  response could name a next page they refuse. They also hold for another
+  spelling of a path that a server may route to the same place: `/%61dmin`,
+  `//admin`, `/Admin`, `/admin;x` or an encoded `..`.
+- `o` in the API explorer opens a documentation link only when it is an http(s)
+  URL. A description could name a program or a file for `open` to start.
 
 ## 0.4.0 - 2026-12-20
 

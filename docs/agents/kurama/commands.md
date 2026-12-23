@@ -20,6 +20,7 @@
 | `kurama api <API> --ops [QUERY] --json` | JSON array of operations | Find an operation in the API's OpenAPI description |
 | `kurama api <API> --describe <OP> --json` | parameters, request/response shapes, scopes, example command | Learn what an operation takes before calling it |
 | `kurama api <API> --schema [OP]` | one versioned JSON contract: options, full parameter/body schemas, limitations | Build calls to an API from its description without calling it |
+| `kurama api ./openapi.yaml --ops\|--describe\|--schema` | the same documents | Read a description file no `[api.*]` section names; an agent's run sends nothing to it |
 | `kurama api <API> --skill` | a `SKILL.md` (Agent Skill) for the API, written from the `--schema` contract | Install an API-specific Skill for an agent |
 | `kurama api <API> <OP> -P name=value ... [-d BODY]` | response body, envelope, or jq results | Call an operation of the description; kurama places the parameters |
 | `kurama data [WORKSPACE_OR_INPUT] --query SQL --json` | one bounded result | Analyze a workspace or local/S3 CSV, JSONL and Parquet input |

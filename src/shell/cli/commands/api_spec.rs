@@ -31,6 +31,7 @@ use crate::ports::HttpRequest;
 use crate::shell::api_error::ApiError;
 use crate::shell::api_runtime::ApiRuntime;
 use crate::shell::cli::commands::api_command::options_contract;
+use crate::shell::cli::commands::api_source::request_base_url;
 use crate::shell::spec_loader::{
     LoadedSpec, SpecAccess, SpecOrigin, load_spec_verbose, load_spec_with,
 };
@@ -133,8 +134,8 @@ pub async fn describe_operation(
     let operation =
         find_operation(&loaded.spec, target).ok_or_else(|| not_found(api, &loaded.spec, target))?;
     format.write(
-        render_operation_description(&api.name, operation),
-        operation_json(&api.name, operation),
+        render_operation_description(api.argument(), operation),
+        operation_json(api.argument(), operation),
     )
 }
 
@@ -172,8 +173,8 @@ pub async fn print_schema(
 /// The `--schema` document of `operations`, which `--skill` renders too.
 fn contract_document(api: &ApiProfile, loaded: &LoadedSpec, operations: &[&Operation]) -> Value {
     let contract = SchemaContract {
-        api: &api.name,
-        base_url: &api.base_url,
+        api: api.argument(),
+        base_url: api.base_url.resolve(Some(&loaded.spec)),
         spec: &loaded.spec,
         source: source_json(&loaded.origin),
         options: options_contract(),
@@ -314,8 +315,8 @@ pub struct SpecLoad {
 /// selection. A `METHOD /path` the description does not know falls back to
 /// a plain request (`request` is `None`) when no `-P` was given.
 pub struct OperationCall {
-    /// Where the description came from, for the dry-run plan.
-    pub origin: SpecOrigin,
+    /// The description the target was looked up in.
+    pub loaded: LoadedSpec,
     pub request: Option<HttpRequest>,
     pub route: Option<String>,
     /// Whether the request calls a GraphQL operation, whose answer may
@@ -353,7 +354,7 @@ pub async fn operation_request(
         );
         if is_concrete_path && input.params.is_empty() && input.select.is_none() {
             return Ok(OperationCall {
-                origin: loaded.origin,
+                loaded,
                 request: None,
                 route: None,
                 graphql: false,
@@ -361,9 +362,10 @@ pub async fn operation_request(
         }
         return Err(not_found(api, &loaded.spec, target).into());
     };
+    let base_url = request_base_url(api, Some(&loaded.spec))?;
     let request = match (&operation.graphql, input.select) {
         (Some(field), select) => build_graphql_request(
-            &api.base_url,
+            &base_url,
             operation,
             field,
             input.params,
@@ -371,17 +373,17 @@ pub async fn operation_request(
             select,
         ),
         (None, Some(_)) => return Err(select_needs_graphql(target).into()),
-        (None, None) => build_operation_request(&api.base_url, operation, input.params, input.body),
+        (None, None) => build_operation_request(&base_url, operation, input.params, input.body),
     }
     .map_err(|error| ApiError::OperationInput {
         api: api.name.clone(),
         error,
     })?;
     Ok(OperationCall {
-        origin: loaded.origin,
         request: Some(request),
         route: operation.graphql.is_none().then(|| operation.path.clone()),
         graphql: operation.graphql.is_some(),
+        loaded,
     })
 }
 

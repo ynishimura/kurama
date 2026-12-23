@@ -1,0 +1,24 @@
+ 鞍馬 kurama db  cmp-dev  mysql 8.4.3  portnoy  via ssm i-0abc1234…  READ ONLY
+┏ Columns  [Preview]  SQL  Result  aws_accounts  chart ━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Partial: only the first 1000 rows were read; more rows exist.                ┃
+┃   status    rows                                                             ┃
+┃   paid       429  ██████████████████████████████████████████████████████████ ┃
+┃ ▸ open       286  ██████████████████████████████████████▋                    ┃
+┃   refunded   143  ███████████████████▍                                       ┃
+┃   ∅          142  ███████████████████▎                                       ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃ 1000 rows  12 ms  truncated at max_rows, more rows exist                     ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ ←→ column  ↑↓ value  v summary  Esc rows  Enter cell  Tab next  q quit  ? help

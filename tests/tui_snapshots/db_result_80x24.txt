@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃ 2 rows  2 ms                                                                 ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓←→ cell  Enter detail  Esc tables  Tab next  / find  y copy  s SQL  c command
+ ↑↓←→ cell  Enter detail  v chart  Esc tables  Tab next  / find  y copy  s SQL
