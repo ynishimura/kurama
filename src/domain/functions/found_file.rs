@@ -1,5 +1,6 @@
 //! Which files of a directory kurama opens without a configuration, told by their names alone: what the home screen lists as found here.
 
+use super::openapi::sanitize_text;
 use crate::domain::types::dataset::DataFormat;
 
 /// The command that opens a file by its path.
@@ -12,13 +13,17 @@ pub enum FoundKind {
 }
 
 /// What `name` can be opened as; `None` for any other file, a hidden one,
-/// and a name that would write a control character to the screen.
+/// a name the screen would not show as it is, and a data file `kurama data`
+/// refuses because DuckDB would read its name as a pattern.
 pub fn found_kind(name: &str) -> Option<FoundKind> {
-    if name.starts_with('.') || name.chars().any(char::is_control) {
+    if name.starts_with('.') || sanitize_text(name) != name {
         return None;
     }
     if has_sqlite_extension(name) {
         return Some(FoundKind::Sqlite);
+    }
+    if name.contains(['*', '?', '[']) {
+        return None;
     }
     DataFormat::from_path(name).map(FoundKind::Data)
 }
@@ -49,8 +54,24 @@ mod tests {
             (".cache.db", None),
             ("a\u{1b}[31m.csv", None),
             ("two\nlines.csv", None),
+            // Shown as `invoicegpj.csv` by a terminal that follows it.
+            ("invoice\u{202e}vsc.gpj.csv", None),
+            ("report[1].csv", None),
+            ("what?.csv", None),
+            ("star*.csv", None),
+            ("copy[1].db", Some(FoundKind::Sqlite)),
         ] {
             assert_eq!(found_kind(name), kind, "{name:?}");
+        }
+    }
+
+    #[test]
+    fn a_sqlite_extension_is_the_end_of_a_path_in_any_case() {
+        for path in ["app.db", "dir/App.SQLite", "/data/app.sqlite3"] {
+            assert!(has_sqlite_extension(path), "{path}");
+        }
+        for path in ["app.db.csv", "db", "app.sqlite-wal"] {
+            assert!(!has_sqlite_extension(path), "{path}");
         }
     }
 }

@@ -437,7 +437,8 @@ Tabs under the header switch between AWS, Auth, API, DB, Data and S3 (keys
 reports, and switching tabs calls nothing. Nothing has to be configured first:
 the DB tab also lists the SQLite files of the current directory, and the Data
 tab its CSV, JSONL and Parquet files, marked `found here`. Only their names and
-sizes are read, and subdirectories are not searched. Without an AWS profile the
+sizes are read, subdirectories are not searched, and each tab lists the first
+1,000 files. Without an AWS profile the
 screen opens on the first tab that has a row. Enter acts on the selected row:
 
 - on an Auth source, it runs `kurama login`;

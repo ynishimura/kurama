@@ -19,9 +19,13 @@ use aws_sdk_sts::{
     error::{ProvideErrorMetadata, SdkError},
     types::{Credentials as SdkCredentials, PolicyDescriptorType},
 };
+use aws_smithy_runtime_api::client::result::ConnectorError;
 use tracing::{debug, info, warn};
 
-/// The port's error for a request that failed.
+/// The port's error for a request that failed. Only what STS answered is read
+/// for its meaning: the text of a request that got no answer holds words of a
+/// TLS library, a proxy or a credential helper ("invalid", "expired", "not
+/// found") that say nothing about the code, the keys or the role.
 fn map_sdk_error<E, R>(
     error: &SdkError<E, R>,
     resource: &str,
@@ -32,92 +36,120 @@ where
     E: ProvideErrorMetadata + std::error::Error + 'static,
     R: std::fmt::Debug + 'static,
 {
-    if let Some(error) = unsigned(error) {
-        return error;
+    match error {
+        SdkError::ServiceError(answer) => map_answer(answer.err(), resource, operation),
+        _ => unsigned(error).unwrap_or_else(|| {
+            StsError::ServiceError(describe_unanswered(error, resource, operation, proxy))
+        }),
     }
-    map_core_error_to_sts_error(map_sdk_error_to_core_error(
-        error, resource, operation, proxy,
-    ))
+}
+
+/// What STS answered, by its code and its message.
+fn map_answer(error: &impl ProvideErrorMetadata, resource: &str, operation: &str) -> StsError {
+    warn!(
+        error_code = ?error.code(),
+        error_message = ?error.message(),
+        "AWS STS service error"
+    );
+    let answer = format!(
+        "{}: {}",
+        error.code().unwrap_or("Unknown"),
+        error.message().unwrap_or("No error message")
+    );
+    let text = CoreError::aws_sdk(format!("Failed to {operation} '{resource}': {answer}"));
+    match classify_sts_error(&answer) {
+        StsErrorKind::MfaRequired => StsError::MfaRequired,
+        StsErrorKind::InvalidMfaToken => StsError::InvalidMfaToken,
+        StsErrorKind::AccessDenied => StsError::AccessDenied(text.to_string()),
+        StsErrorKind::RoleNotFound => StsError::RoleNotFound(text.to_string()),
+        StsErrorKind::InvalidCredentials => StsError::InvalidCredentials,
+        // `unsigned` tells the last two by their type: STS never saw them.
+        StsErrorKind::ServiceError
+        | StsErrorKind::CredentialsMissing
+        | StsErrorKind::KeysUnreadable => StsError::ServiceError(text.to_string()),
+    }
 }
 
 /// Why there were no keys to sign the request with, when that is what failed.
 /// The SDK reports it as a request it could not dispatch, which reads as the
-/// network: no request was sent.
+/// network: no request was sent. A provider that could not reach its own
+/// endpoint (IAM Identity Center, the STS of a source role) is the network.
 fn unsigned(error: &(dyn std::error::Error + 'static)) -> Option<StsError> {
-    std::iter::successors(Some(error), |error| error.source()).find_map(|cause| {
-        if let Some(secret) = cause.downcast_ref::<SecretError>() {
-            return Some(StsError::KeysUnreadable(secret.to_string()));
-        }
-        matches!(
-            cause.downcast_ref::<CredentialsError>(),
-            Some(CredentialsError::CredentialsNotLoaded(_))
-        )
-        .then_some(StsError::CredentialsMissing)
+    let chain: Vec<_> = std::iter::successors(Some(error), |error| error.source()).collect();
+    let (at, provider) = chain
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(at, cause)| Some((at, cause.downcast_ref::<CredentialsError>()?)))?;
+    let below = &chain[at + 1..];
+    if below.iter().any(|cause| cause.is::<ConnectorError>()) {
+        return None;
+    }
+    debug!(error = %causes(error), "no keys to sign the request with");
+    let secret = below
+        .iter()
+        .find_map(|cause| cause.downcast_ref::<SecretError>());
+    Some(match secret {
+        Some(secret) => StsError::KeysUnreadable(secret.to_string()),
+        None => StsError::CredentialsMissing(missing_reason(provider)),
     })
 }
 
-/// Map AWS SDK errors to CoreError with consistent formatting
-/// This is a pure function that handles error classification and message building.
-/// A request that could not be sent through `[aws] sts_proxy` names it: the
-/// proxy is the first thing to check.
-fn map_sdk_error_to_core_error<E, R>(
+/// What a person can act on. When no provider had anything, that is what the
+/// SDK found wrong with the profile: the other providers it lists were never
+/// set up.
+fn missing_reason(error: &CredentialsError) -> String {
+    use std::error::Error;
+    let cause = error.source().map(causes);
+    let reason = match error {
+        CredentialsError::CredentialsNotLoaded(_) => cause.as_deref().and_then(|attempts| {
+            attempts.lines().find_map(|line| {
+                line.trim()
+                    .strip_prefix("Profile: the credential provider was not enabled: ")
+            })
+        }),
+        _ => cause.as_deref(),
+    };
+    match (reason, error) {
+        (Some(reason), _) => format!("this profile's AWS keys could not be read: {reason}"),
+        (None, CredentialsError::CredentialsNotLoaded(_)) => {
+            "no AWS credentials were found for this profile".into()
+        }
+        (None, error) => format!("this profile's AWS keys could not be read: {error}"),
+    }
+}
+
+/// A request STS did not answer. One that could not be sent through
+/// `[aws] sts_proxy` names it: the proxy is the first thing to check.
+fn describe_unanswered<E, R>(
     error: &SdkError<E, R>,
     resource: &str,
     operation: &str,
     proxy: Option<&StsProxy>,
-) -> CoreError
+) -> String
 where
-    E: ProvideErrorMetadata + std::error::Error + 'static,
+    E: std::error::Error + 'static,
     R: std::fmt::Debug,
 {
-    match error {
-        SdkError::ServiceError(service_err) => {
-            let err = service_err.err();
-            warn!(
-                error_code = ?err.code(),
-                error_message = ?err.message(),
-                "AWS STS service error"
-            );
-            CoreError::aws_sdk(format!(
-                "Failed to {} '{}': {}: {}",
-                operation,
-                resource,
-                err.code().unwrap_or("Unknown"),
-                err.message().unwrap_or("No error message")
-            ))
-        }
+    let text = match error {
         SdkError::TimeoutError(_) => {
             warn!("{} request timed out", operation);
-            CoreError::aws_sdk(format!(
-                "Request timeout while {} '{}'",
-                operation, resource
-            ))
+            format!("Request timeout while {operation} '{resource}'")
         }
         SdkError::DispatchFailure(dispatch_err) => {
             warn!(error = ?dispatch_err, "Network/dispatch failure");
+            let cause = causes(error);
             match proxy {
-                Some(proxy) => CoreError::aws_sdk(format!(
-                    "Network error while {} '{}' through [aws] sts_proxy {}: {}; check that the proxy is running and can reach STS",
-                    operation,
-                    resource,
+                Some(proxy) => format!(
+                    "Network error while {operation} '{resource}' through [aws] sts_proxy {}: {cause}; check that the proxy is running and can reach STS",
                     proxy.url(),
-                    causes(error)
-                )),
-                None => CoreError::aws_sdk(format!(
-                    "Network error while {} '{}': {}",
-                    operation,
-                    resource,
-                    causes(error)
-                )),
+                ),
+                None => format!("Network error while {operation} '{resource}': {cause}"),
             }
         }
-        _ => CoreError::aws_sdk(format!(
-            "Failed to {} '{}': {}",
-            operation,
-            resource,
-            causes(error)
-        )),
-    }
+        _ => format!("Failed to {operation} '{resource}': {}", causes(error)),
+    };
+    CoreError::aws_sdk(text).to_string()
 }
 
 /// Simple AWS STS service wrapper
@@ -330,12 +362,10 @@ impl StsOperations for StsService {
 
     async fn read_signing_keys(&self) -> Result<crate::domain::Credentials, StsError> {
         use aws_credential_types::provider::ProvideCredentials;
-        let provider = self
-            .keys
-            .as_ref()
-            .ok_or_else(|| StsError::CredentialsMissing)?;
+        let provider = self.keys.as_ref().ok_or_else(|| {
+            StsError::CredentialsMissing("no AWS credentials were found for this profile".into())
+        })?;
         let keys = provider.provide_credentials().await.map_err(|error| {
-            debug!(?error, "no provider gave the profile's keys");
             unsigned(&error).unwrap_or_else(|| {
                 StsError::ServiceError(format!(
                     "the profile's AWS credentials could not be read: {}",
@@ -365,88 +395,9 @@ fn convert_credentials(credentials: &SdkCredentials) -> StsCredentials {
     }
 }
 
-/// Uses pure functions from domain layer for error classification
-fn map_core_error_to_sts_error(error: CoreError) -> StsError {
-    let error_str = error.to_string();
-    let error_kind = classify_sts_error(&error_str);
-
-    match error_kind {
-        StsErrorKind::MfaRequired => StsError::MfaRequired,
-        StsErrorKind::InvalidMfaToken => StsError::InvalidMfaToken,
-        StsErrorKind::AccessDenied => StsError::AccessDenied(error_str),
-        StsErrorKind::RoleNotFound => StsError::RoleNotFound(error_str),
-        StsErrorKind::InvalidCredentials => StsError::InvalidCredentials,
-        // `unsigned` tells the last two by their type, before there is a text.
-        StsErrorKind::ServiceError
-        | StsErrorKind::CredentialsMissing
-        | StsErrorKind::KeysUnreadable => StsError::ServiceError(error_str),
-    }
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    mod error_mapping_tests {
-        use super::*;
-
-        #[test]
-        fn maps_mfa_required_error() {
-            let error = CoreError::other("MFA required for arn:aws:iam::123456789012:mfa/user");
-            let sts_error = map_core_error_to_sts_error(error);
-            assert!(matches!(sts_error, StsError::MfaRequired));
-        }
-
-        #[test]
-        fn maps_invalid_mfa_token_error() {
-            let error = CoreError::other("Invalid MFA token provided");
-            let sts_error = map_core_error_to_sts_error(error);
-            assert!(matches!(sts_error, StsError::InvalidMfaToken));
-        }
-
-        #[test]
-        fn maps_access_denied_error() {
-            let error = CoreError::aws_sdk("AccessDenied: User is not authorized");
-            let sts_error = map_core_error_to_sts_error(error);
-            assert!(matches!(sts_error, StsError::AccessDenied(_)));
-        }
-
-        #[test]
-        fn maps_role_not_found_error() {
-            let error = CoreError::other("Role not found: TestRole");
-            let sts_error = map_core_error_to_sts_error(error);
-            assert!(matches!(sts_error, StsError::RoleNotFound(_)));
-        }
-
-        #[test]
-        fn maps_invalid_credentials_error() {
-            let error = CoreError::aws_sdk("InvalidClientTokenId: The security token is invalid");
-            let sts_error = map_core_error_to_sts_error(error);
-            assert!(matches!(sts_error, StsError::InvalidCredentials));
-        }
-
-        #[test]
-        fn maps_signature_mismatch_to_invalid_credentials() {
-            let error = CoreError::aws_sdk("SignatureDoesNotMatch: Credential mismatch");
-            let sts_error = map_core_error_to_sts_error(error);
-            assert!(matches!(sts_error, StsError::InvalidCredentials));
-        }
-
-        #[test]
-        fn maps_generic_error_to_service_error() {
-            let error = CoreError::other("Something went wrong");
-            let sts_error = map_core_error_to_sts_error(error);
-            assert!(matches!(sts_error, StsError::ServiceError(_)));
-        }
-
-        #[test]
-        fn maps_no_such_entity_to_role_not_found() {
-            let error = CoreError::aws_sdk("NoSuchEntity: Role does not exist");
-            let sts_error = map_core_error_to_sts_error(error);
-            assert!(matches!(sts_error, StsError::RoleNotFound(_)));
-        }
-    }
-}
+#[path = "error_tests.rs"]
+mod error_tests;
 
 #[cfg(test)]
 #[path = "session_tests.rs"]

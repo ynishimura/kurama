@@ -875,7 +875,13 @@ fn tui_palette_finds_an_operation_and_opens_its_form() {
         .expect_text("\"path\": \"/api/pets/p1\"")
         .key(Key::Char('q'))
         .wait_for("APIs (2)")
-        .snapshot("back-home");
+        .snapshot("back-home")
+        // The request that was just sent is one to go back to.
+        .key(Key::Ctrl('k'))
+        .wait_for("┏ Go to ")
+        .type_text("petId=p1")
+        .wait_for("history pets/get")
+        .key(Key::Esc);
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_sts_actions(&[])
@@ -959,20 +965,6 @@ fn tui_activity_shows_audit_entries_as_they_are_appended() {
     v.finish();
 }
 
-/// Files `kurama db` and `kurama data` open without a configuration, next to
-/// ones they do not.
-fn with_files_here(scenario: Scenario) -> Scenario {
-    scenario
-        .with_home_bytes(
-            "app.sqlite3",
-            include_bytes!("../fixtures/db/app.sqlite3").as_slice(),
-        )
-        .with_home_file("orders.csv", "id,total\n1,20\n")
-        .with_home_file("q4 events.jsonl", "{\"id\":1}\n")
-        .with_home_file("notes.txt", "not a table\n")
-        .with_home_file("nested/deep.csv", "id\n1\n")
-}
-
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_without_configuration_lists_the_files_found_here() {
@@ -980,11 +972,10 @@ fn tui_without_configuration_lists_the_files_found_here() {
     // has something, and finding it reads names only -- no STS, 1Password,
     // token endpoint or API call, and nothing written.
     let mut t = tui::launch(
-        with_files_here(
-            Scenario::tui("tui_without_configuration_lists_the_files_found_here")
-                .without_aws_files()
-                .with_config("[onepassword]\nenabled = false\n"),
-        ),
+        Scenario::tui("tui_without_configuration_lists_the_files_found_here")
+            .with_files_here()
+            .without_aws_files()
+            .with_config("[onepassword]\nenabled = false\n"),
         tui::SMALL,
     );
     t.wait_for("Databases (1)")
@@ -1021,11 +1012,10 @@ fn tui_without_configuration_lists_the_files_found_here() {
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_opens_a_found_sqlite_file_in_the_explorer() {
     let mut t = tui::launch(
-        with_files_here(
-            Scenario::tui("tui_opens_a_found_sqlite_file_in_the_explorer")
-                .without_aws_files()
-                .with_config("[onepassword]\nenabled = false\n"),
-        ),
+        Scenario::tui("tui_opens_a_found_sqlite_file_in_the_explorer")
+            .with_files_here()
+            .without_aws_files()
+            .with_config("[onepassword]\nenabled = false\n"),
         tui::STANDARD,
     );
     t.wait_for("Databases (1)")
@@ -1083,11 +1073,10 @@ fn tui_keeps_the_default_row_a_credentials_file_backs() {
     // exported, so its row stays, and the screen opens on it although a
     // data file is here too.
     let mut t = tui::launch(
-        with_files_here(
-            Scenario::tui("tui_keeps_the_default_row_a_credentials_file_backs")
-                .with_aws_config("")
-                .with_config("[onepassword]\nenabled = false\n"),
-        ),
+        Scenario::tui("tui_keeps_the_default_row_a_credentials_file_backs")
+            .with_files_here()
+            .with_aws_config("")
+            .with_config("[onepassword]\nenabled = false\n"),
         tui::SMALL,
     );
     t.wait_for("Profiles (1)")
@@ -1132,7 +1121,8 @@ fn tui_missing_credentials_show_a_cause_and_a_next_step() {
 fn tui_a_failed_handoff_returns_to_its_tab() {
     // Two commands the home screen runs for a row fail: a login whose secret
     // is in a locked 1Password (a person has to act) and an explorer on a
-    // file that is not a database. Both used to end kurama.
+    // file that is not a database. Both used to end kurama. The search and
+    // the row of the AWS tab, and the read-only mode, are still set after.
     let mut t = tui::launch(
         Scenario::tui("tui_a_failed_handoff_returns_to_its_tab")
             .with_home_file("broken.sqlite3", "not a database, only its name")
@@ -1151,6 +1141,11 @@ client_secret = "op://Agent/Service/client_secret"
         tui::STANDARD,
     );
     t.wait_for("Profiles (3)")
+        .key(Key::Char('r'))
+        .key(Key::Char('/'))
+        .type_text("ops")
+        .key(Key::Enter)
+        .wait_for("Profiles 1/3  /ops")
         .key(Key::Char('2'))
         .wait_for("Auth sources (1)")
         .key(Key::Enter)
@@ -1167,7 +1162,10 @@ client_secret = "op://Agent/Service/client_secret"
         .expect_text("Databases (1)")
         .snapshot("explorer")
         .key(Key::Esc)
-        .expect_row_with(&["▸", "db", "broken.sqlite3"]);
+        .expect_row_with(&["▸", "db", "broken.sqlite3"])
+        .key(Key::Char('1'))
+        .wait_for("Profiles 1/3  /ops")
+        .expect_row_with(&["▸", "aws", "ops-mfa"]);
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_sts_actions(&[])
@@ -1243,5 +1241,27 @@ fn tui_browsing_continues_while_a_console_opens() {
         .expect_sts_actions(&["AssumeRole"])
         .expect_federation_calls(&[("getSigninToken", RESULT_ACCESS_KEY)])
         .expect_open_calls_containing(&[&["Action=login"]]);
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_keeps_the_default_row_1password_has_keys_for() {
+    // No AWS file at all: the row stays because the settings name an item,
+    // and 1Password itself is not asked before Enter.
+    let mut t = tui::launch(
+        Scenario::tui("tui_keeps_the_default_row_1password_has_keys_for")
+            .with_files_here()
+            .without_aws_files()
+            .onepassword(OnePassword::Enabled),
+        tui::SMALL,
+    );
+    t.wait_for("Profiles (1)")
+        .expect_row_with(&["▸", "aws", "default"]);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0);
     v.finish();
 }

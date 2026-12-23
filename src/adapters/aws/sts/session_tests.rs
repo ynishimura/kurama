@@ -190,7 +190,7 @@ fn service_with(keys: Option<SharedCredentialsProvider>) -> StsService {
 async fn no_provider_is_missing_credentials_not_a_rejection() {
     let result = service_with(None).read_signing_keys().await;
     assert!(
-        matches!(result, Err(StsError::CredentialsMissing)),
+        matches!(result, Err(StsError::CredentialsMissing(_))),
         "{result:?}"
     );
 }

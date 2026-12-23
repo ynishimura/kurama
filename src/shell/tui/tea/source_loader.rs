@@ -3,14 +3,15 @@
 //! directory that `kurama db` and `kurama data` open by their path. Nothing
 //! is called, and no file is opened.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+
+use glob::{MatchOptions, Pattern};
 
 use super::sources::{SourceList, SourceRow, Sources};
 use crate::adapters::config::{Config, DbConnection};
 use crate::adapters::token_store::create_token_store;
-use crate::adapters::working_directory::{FoundFile, find_files};
-use crate::domain::functions::found_file::FoundKind;
+use crate::adapters::working_directory::{FoundFiles, WorkingDirectory, find_files};
 use crate::domain::types::Timestamp;
 use crate::shell::cli::commands::status::gather_auth_statuses;
 use crate::shell::cli::commands::{data_contract, db_contract, s3_status};
@@ -26,8 +27,18 @@ pub async fn load_sources(
     let clients = config.auth_sources();
     let apis = config.api_profiles();
     let auth = gather_auth_statuses(&clients, create_token_store().as_ref(), now).await;
-    let (databases, data_files) = unnamed_files(config, find_files());
-    let list = |rows: Vec<SourceRow>| SourceList { rows, selected: 0 };
+    let found = without_configured(config, find_files());
+    let list = |rows: Vec<SourceRow>| SourceList {
+        rows,
+        ..SourceList::default()
+    };
+    let list_with = |mut rows: Vec<SourceRow>, found: &FoundFiles| {
+        rows.extend(found.files.iter().map(SourceRow::from_found));
+        SourceList {
+            more: found.more,
+            ..list(rows)
+        }
+    };
     Sources {
         api: list(
             apis.iter()
@@ -42,19 +53,19 @@ pub async fn load_sources(
                 .map(|status| SourceRow::from_auth(status, now))
                 .collect(),
         ),
-        db: list(
+        db: list_with(
             db_contract::status_rows(config, None)
                 .iter()
                 .map(SourceRow::from_db)
-                .chain(databases.iter().map(SourceRow::from_found))
                 .collect(),
+            &found.databases,
         ),
-        data: list(
+        data: list_with(
             data_contract::status_rows(config, None)
                 .iter()
                 .map(SourceRow::from_data)
-                .chain(data_files.iter().map(SourceRow::from_found))
                 .collect(),
+            &found.data,
         ),
         s3: list(
             s3_status::status_rows(config, None)
@@ -67,17 +78,34 @@ pub async fn load_sources(
     }
 }
 
-/// The databases and the data files found here, without the ones a section
-/// already names: those are listed under the section's name.
-fn unnamed_files(config: &Config, found: Vec<FoundFile>) -> (Vec<FoundFile>, Vec<FoundFile>) {
-    let configured = configured_files(config);
+/// What was found here without the files a section already reads: those are
+/// listed under the section's name.
+fn without_configured(config: &Config, mut found: WorkingDirectory) -> WorkingDirectory {
+    for kind in [&mut found.databases, &mut found.data] {
+        // The configured paths may be on a disk that is slow to answer.
+        if kind.files.is_empty() {
+            continue;
+        }
+        let configured: Vec<Pattern> = configured_paths(config)
+            .filter_map(|path| resolved_pattern(&path))
+            .collect();
+        kind.files.retain(|file| {
+            !configured
+                .iter()
+                .any(|pattern| pattern.matches_path_with(&file.path, WHOLE_COMPONENTS))
+        });
+    }
     found
-        .into_iter()
-        .filter(|file| !configured.contains(&file.path))
-        .partition(|file| file.kind == FoundKind::Sqlite)
 }
 
-fn configured_files(config: &Config) -> HashSet<PathBuf> {
+/// As `kurama data` reads a source's pattern: `*` stays in its directory.
+const WHOLE_COMPONENTS: MatchOptions = MatchOptions {
+    case_sensitive: true,
+    require_literal_separator: true,
+    require_literal_leading_dot: false,
+};
+
+fn configured_paths(config: &Config) -> impl Iterator<Item = PathBuf> {
     let databases = config
         .db_connections()
         .filter_map(|(_, connection)| match connection {
@@ -89,52 +117,76 @@ fn configured_files(config: &Config) -> HashSet<PathBuf> {
         workspace
             .sources
             .iter()
-            .map(|source| root.join(&source.path))
+            .map(move |source| root.join(&source.path))
     });
-    // A glob, an s3:// URI and a file that is gone resolve to nothing.
-    databases
-        .chain(data)
-        .filter_map(|path| path.canonicalize().ok())
-        .collect()
+    databases.chain(data)
+}
+
+/// `path` with the symbolic links of its fixed part resolved, as the found
+/// files have theirs. An `s3://` URI and a file that is gone have none.
+fn resolved_pattern(path: &Path) -> Option<Pattern> {
+    let is_fixed =
+        |part: &std::path::Component| !part.as_os_str().to_string_lossy().contains(['*', '?', '[']);
+    let (fixed, rest) = match path.canonicalize() {
+        Ok(file) => (file, Path::new("")),
+        Err(_) => {
+            let fixed: PathBuf = path.components().take_while(is_fixed).collect();
+            let rest = path.strip_prefix(&fixed).ok()?;
+            (fixed.canonicalize().ok()?, rest)
+        }
+    };
+    let mut pattern = PathBuf::from(Pattern::escape(fixed.to_str()?));
+    pattern.extend(rest);
+    Pattern::new(pattern.to_str()?).ok()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adapters::working_directory::FoundFile;
     use crate::domain::functions::found_file::found_kind;
 
     #[test]
-    fn a_file_a_section_names_is_not_listed_as_found_too() {
+    fn a_file_a_section_reads_is_not_listed_as_found_too() {
         let directory = tempfile::tempdir().unwrap();
         // The temporary directory of macOS is behind a symbolic link.
         let root = directory.path().canonicalize().unwrap();
-        let names = ["app.db", "other.db", "a.csv", "b.csv", "c.csv"];
-        let found = names.map(|name| {
-            std::fs::write(root.join(name), "").unwrap();
-            FoundFile {
-                name: name.into(),
-                path: root.join(name),
-                size: 0,
-                kind: found_kind(name).unwrap(),
-            }
-        });
+        let find = |names: &[&str]| FoundFiles {
+            files: names
+                .iter()
+                .map(|name| {
+                    std::fs::write(root.join(name), "").unwrap();
+                    FoundFile {
+                        name: name.to_string(),
+                        path: root.join(name),
+                        size: 0,
+                        kind: found_kind(name).unwrap(),
+                    }
+                })
+                .collect(),
+            more: false,
+        };
+        let found = WorkingDirectory {
+            databases: find(&["app.db", "other.db"]),
+            data: find(&["a.csv", "b.csv", "c.csv", "log-1.jsonl", "log-2.jsonl"]),
+        };
         let config = Config::parse(&format!(
             "[db.app]\nengine = 'sqlite'\npath = '{at}/app.db'\n\
              [data.here]\nroot_dir = '{at}'\n\
              [[data.here.sources]]\nname = 'a'\npath = 'a.csv'\n\
              [[data.here.sources]]\nname = 'b'\npath = '{at}/b.csv'\n\
+             [[data.here.sources]]\nname = 'logs'\npath = 'log-*.jsonl'\n\
              [[data.here.sources]]\nname = 'gone'\npath = 'gone.csv'\n",
             at = directory.path().display(),
         ))
         .unwrap();
-        let listed =
-            |files: Vec<FoundFile>| files.into_iter().map(|file| file.name).collect::<Vec<_>>();
+        let names = |found: &FoundFiles| -> Vec<String> {
+            found.files.iter().map(|file| file.name.clone()).collect()
+        };
 
-        let (databases, data) = unnamed_files(&config, found.to_vec());
-        assert_eq!(listed(databases), ["other.db"]);
-        assert_eq!(listed(data), ["c.csv"]);
-        let (databases, data) = unnamed_files(&Config::default(), found.to_vec());
-        assert_eq!(listed(databases), ["app.db", "other.db"]);
-        assert_eq!(listed(data), ["a.csv", "b.csv", "c.csv"]);
+        let listed = without_configured(&config, found.clone());
+        assert_eq!(names(&listed.databases), ["other.db"]);
+        assert_eq!(names(&listed.data), ["c.csv"]);
+        assert_eq!(without_configured(&Config::default(), found.clone()), found);
     }
 }
