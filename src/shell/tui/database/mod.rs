@@ -25,6 +25,7 @@ pub mod view;
 
 use anyhow::Result;
 
+use crate::adapters::config::tui::TuiConfig;
 use crate::adapters::config::{Config, DbConnection};
 use crate::adapters::database::DbSession;
 use crate::shell::db_connection::open_target;
@@ -66,7 +67,7 @@ pub async fn handle_db_explorer(
         session: Some(session),
         limits: connection.limits().clone(),
     };
-    let shown = browse(summary, connected).await;
+    let shown = browse(summary, connected, &config.tui).await;
     if let Some(tunnel) = tunnel {
         tunnel.close().await;
     }
@@ -76,10 +77,14 @@ pub async fn handle_db_explorer(
 /// Show the tables until the person leaves. Whatever ended the screen, the
 /// running statement is stopped (the task reads the closed stop channel as a
 /// stop) and what it read from is closed.
-pub async fn browse(summary: DbSummary, tables: impl Tables + 'static) -> Result<()> {
+pub async fn browse(
+    summary: DbSummary,
+    tables: impl Tables + 'static,
+    config: &TuiConfig,
+) -> Result<()> {
     let (mut app, channels) = DbRuntime::new(DbModel::new(summary));
     let worker = tokio::spawn(serve(tables, channels));
-    let shown = match TuiSession::new() {
+    let shown = match TuiSession::new(config) {
         Ok(mut screen) => screen.run(&mut app).await,
         Err(error) => Err(error),
     };

@@ -1,0 +1,96 @@
+//! What the emulated terminal says when kurama asks it for its background
+//! color (OSC 11) and its status (DSR 5), in the order asked, as a real
+//! terminal answers. `Scenario::in_terminal` picks another terminal than the
+//! default dark one.
+
+use std::time::Duration;
+
+use super::png::Defaults;
+
+/// A terminal, by what it answers.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum TerminalKind {
+    #[default]
+    Dark,
+    Light,
+    /// Answers nothing.
+    Silent,
+    /// Dark, with a finger that glides on the trackpad while the mouse is
+    /// released: the reports sent until then are still on their way.
+    TurningWheel,
+}
+
+/// The wheel turned down, as a terminal reports it.
+const WHEEL_REPORT: &str = "\x1b[<65;40;12M";
+
+impl TerminalKind {
+    /// What a screen looks like in it.
+    pub fn defaults(self) -> Defaults {
+        match self {
+            Self::Light => Defaults {
+                text: [0x33; 3],
+                ground: [0xFD, 0xF6, 0xE3],
+            },
+            _ => Defaults {
+                text: [0xD4; 3],
+                ground: [0x1E; 3],
+            },
+        }
+    }
+}
+
+/// The answers the terminal owes since `take`.
+pub struct TerminalReplies {
+    kind: TerminalKind,
+    owed: String,
+    mouse_captured: bool,
+}
+
+impl TerminalReplies {
+    pub fn new(kind: TerminalKind) -> Self {
+        Self {
+            kind,
+            owed: String::new(),
+            mouse_captured: false,
+        }
+    }
+
+    /// What to write to the program, one piece after another, each after a
+    /// wait. `mouse_captured` says whether it has the mouse now.
+    pub fn take(&mut self, mouse_captured: bool) -> Vec<(Duration, String)> {
+        let released = std::mem::replace(&mut self.mouse_captured, mouse_captured);
+        let mut pieces = Vec::new();
+        if self.kind == TerminalKind::TurningWheel && released && !mouse_captured {
+            pieces = vec![(Duration::from_millis(8), WHEEL_REPORT.to_owned()); 10];
+        }
+        let owed = std::mem::take(&mut self.owed);
+        if !owed.is_empty() && self.kind != TerminalKind::Silent {
+            pieces.push((Duration::ZERO, owed));
+        }
+        pieces
+    }
+}
+
+impl vt100::Callbacks for TerminalReplies {
+    fn unhandled_osc(&mut self, _: &mut vt100::Screen, params: &[&[u8]]) {
+        if params == [b"11".as_slice(), b"?"] {
+            let [red, green, blue] = self.kind.defaults().ground;
+            self.owed.push_str(&format!(
+                "\x1b]11;rgb:{red:02x}{red:02x}/{green:02x}{green:02x}/{blue:02x}{blue:02x}\x07"
+            ));
+        }
+    }
+
+    fn unhandled_csi(
+        &mut self,
+        _: &mut vt100::Screen,
+        first: Option<u8>,
+        _: Option<u8>,
+        params: &[&[u16]],
+        last: char,
+    ) {
+        if first.is_none() && last == 'n' && params == [[5].as_slice()] {
+            self.owed.push_str("\x1b[0n");
+        }
+    }
+}

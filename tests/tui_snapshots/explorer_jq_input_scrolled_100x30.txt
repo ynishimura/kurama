@@ -1,0 +1,30 @@
+ 鞍馬 kurama api  pets  Petstore 1.2.0                                              bearer   sigv4
+┏ pets/get  HTTP 200 OK  42 ms ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ {                                                                                                ┃
+┃   "field_01": 1,                                                                                 ┃
+┃   "field_02": 2,                                                                                 ┃
+┃   "field_03": 3,  ┏ jq filter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                   ┃
+┃   "field_04": 4,  ┃                                                          ┃                   ┃
+┃   "field_05": 5,  ┃  Filter  .▏                                              ┃                   ┃
+┃   "field_06": 6,  ┃                                                          ┃                   ┃
+┃   "field_07": 7,  ┃  Complete (12/20)                                        ┃                   ┃
+┃   "field_08": 8,  ┃    field_05  integer  5                                  ┃                   ┃
+┃   "field_09": 9,  ┃    field_06  integer  6                                  ┃                   ┃
+┃   "field_10": 10, ┃    field_07  integer  7                                  ┃                   ┃
+┃   "field_11": 11, ┃    field_08  integer  8                                  ┃                   ┃
+┃   "field_12": 12, ┃    field_09  integer  9                                  ┃                   ┃
+┃   "field_13": 13, ┃    field_10  integer  10                                 ┃                   ┃
+┃   "field_14": 14, ┃    field_11  integer  11                                 ┃                   ┃
+┃   "field_15": 15, ┃  ▸ field_12  integer  12                                 ┃                   ┃
+┃   "field_16": 16, ┃                                                          ┃                   ┃
+┃   "field_17": 17, ┃  preview: calculating…                                   ┃                   ┃
+┃   "field_18": 18, ┃                                                          ┃                   ┃
+┃   "field_19": 19, ┃  Empty filter restores the response body.                ┃                   ┃
+┃   "field_20": 20  ┃                                                          ┃                   ┃
+┃ }                 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ ↑↓ select  Enter insert  Esc back  Tab complete

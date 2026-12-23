@@ -7,10 +7,12 @@ use crossterm::event::KeyEvent;
 
 use super::history::HistoryEntry;
 use crate::domain::types::api_spec::ApiSpec;
+use crate::shell::tui::clicks::ClickTarget;
 
 #[derive(Debug, Clone)]
 pub enum ExplorerMessage {
     Key(KeyEvent),
+    Clicked(ClickTarget),
     Resize,
     /// The clock, read by the runtime on every tick.
     Tick(Timestamp),

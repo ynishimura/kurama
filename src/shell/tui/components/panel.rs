@@ -1,5 +1,6 @@
 //! Bordered block with a title: the frame of every list and pane.
 
+use ratatui::layout::{Margin, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Padding};
@@ -21,11 +22,19 @@ pub fn panel_styled(title: &str, title_style: Style) -> Block<'_> {
         .padding(Padding::horizontal(1))
 }
 
+/// Where a panel in `area` draws the text of its title: inside the corners
+/// and the spaces around it.
+pub fn title_area(area: Rect) -> Rect {
+    Rect {
+        height: area.height.min(1),
+        ..area.inner(Margin::new(2, 0))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use ratatui::buffer::Buffer;
-    use ratatui::layout::Rect;
     use ratatui::widgets::Widget;
 
     #[test]
@@ -37,5 +46,8 @@ mod tests {
         block.render(area, &mut buf);
         let top: String = (0..16).map(|x| buf[(x, 0)].symbol()).collect();
         assert_eq!(top, "┏ Profiles ━━━━┓");
+        let title = title_area(area);
+        assert_eq!((title.y, title.height, title.width), (0, 1, 12));
+        assert_eq!(buf[(title.x, title.y)].symbol(), "P");
     }
 }

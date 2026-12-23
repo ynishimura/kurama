@@ -97,6 +97,8 @@ pub struct Grid {
     pub elapsed_ms: u64,
     pub row: usize,
     pub column: usize,
+    /// See `layout::first_shown`: of the rows, and of the columns.
+    pub first: (usize, usize),
     /// What it is shown as.
     pub view: GridView,
 }
@@ -135,6 +137,8 @@ pub struct DbModel {
     pub filtered: Vec<usize>,
     /// Index into `filtered`.
     pub selected: usize,
+    /// See `layout::first_shown`.
+    pub first: usize,
     pub search: LineInput,
     pub searching: bool,
     /// The column looked for in the grid that is shown.
@@ -167,6 +171,7 @@ impl DbModel {
             tables_loaded: false,
             filtered: Vec::new(),
             selected: 0,
+            first: 0,
             search: LineInput::default(),
             searching: false,
             find: LineInput::default(),

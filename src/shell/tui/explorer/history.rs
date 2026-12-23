@@ -114,6 +114,8 @@ pub fn form_from(spec: &ApiSpec, entry: &HistoryEntry) -> Option<FormModel> {
 pub struct HistoryModal {
     pub entries: Vec<HistoryEntry>,
     pub selected: usize,
+    /// See `layout::first_shown`.
+    pub first: usize,
     pub naming: Option<LineInput>,
 }
 
@@ -131,6 +133,7 @@ impl HistoryModal {
         Self {
             entries: listed(entries),
             selected: 0,
+            first: 0,
             naming: None,
         }
     }
