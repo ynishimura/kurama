@@ -20,7 +20,8 @@ secret follow it, while AssumeRole stays in the profile's region.
 metadata read and a Parquet scan are not refused for size; `--describe` on
 Parquet adds the footer facts (`duckdb/parquet_summary.rs`), an S3 run
 reports the requests and bytes it moved (SDK counters plus the engine's own
-HTTP log, `duckdb/transfer.rs`), a terminal gets the elapsed seconds, and a
+HTTP log, `duckdb/transfer.rs`), the leading lines of a CSV that DuckDB leaves out
+are counted before its view is made (`duckdb/leading_lines.rs`), a terminal gets the elapsed seconds, and a
 cancelled wait names the columns the statement referenced.
 
 The explorer (`kurama data <WORKSPACE>`, or `--explore`) is

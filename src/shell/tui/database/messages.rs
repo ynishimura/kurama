@@ -35,7 +35,8 @@ pub enum Answered {
         result: DbResult,
         next: Option<(String, String)>,
     },
-    Rows(DbResult),
+    /// And what is missing from them, when something is.
+    Rows(DbResult, Option<String>),
 }
 
 /// Why a request failed, as the screen shows it.
