@@ -10,10 +10,11 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::source::check_name_collisions;
-use super::status::{gather_auth_statuses, gather_profile_statuses};
+use super::status::{FIRST_STEP, gather_auth_statuses, gather_profile_statuses};
 use crate::adapters::config::{Config, db::DbAuth, db::DbConnection};
 use crate::adapters::profile::load_profiles;
 use crate::adapters::token_store::create_token_store;
+use crate::console::progress;
 use crate::domain::functions::source_readiness::{
     OnePassword, Readiness, SourceReadiness, auth_readiness, aws_readiness, dependent_readiness,
     named, secret_condition,
@@ -27,8 +28,11 @@ const SERVICE_ACCOUNT_VAR: &str = "OP_SERVICE_ACCOUNT_TOKEN";
 struct ReadyOutput {
     schema_version: u8,
     kind: &'static str,
-    /// Every source is `ready`.
+    /// There is a source, and every one is `ready`.
     ready: bool,
+    /// What to do first, where there is no source.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hint: Option<&'static str>,
     sources: Vec<SourceReadiness>,
 }
 
@@ -37,13 +41,17 @@ pub async fn run(json: bool, config: &Config) -> Result<()> {
     let output = ReadyOutput {
         schema_version: 1,
         kind: "status_ready",
-        ready: rows.iter().all(|row| row.state == Readiness::Ready),
+        ready: !rows.is_empty() && rows.iter().all(|row| row.state == Readiness::Ready),
+        hint: rows.is_empty().then_some(FIRST_STEP),
         sources: rows,
     };
     if json {
         println!("{}", json_line(&output));
     } else {
         print!("{}", render_table(&output.sources));
+        if let Some(hint) = output.hint {
+            progress!("# Nothing to list: {hint}");
+        }
     }
     Ok(())
 }

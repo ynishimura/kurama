@@ -34,6 +34,7 @@ const READY: Permitted = Fields(&[
     ("schema_version", Whole),
     ("kind", Whole),
     ("ready", Whole),
+    ("hint", Whole),
     (
         "sources",
         Each(&Fields(&[
@@ -300,7 +301,7 @@ fn list_within(tool: &str, access: &Access, mut document: Value) -> Value {
         matches!((text("kind"), text("name")), (Some(kind), Some(name)) if access.lists(kind, name))
     });
     if tool == "ready" {
-        let ready = rows.iter().all(|row| row["state"] == "ready");
+        let ready = !rows.is_empty() && rows.iter().all(|row| row["state"] == "ready");
         document["ready"] = ready.into();
     }
     document

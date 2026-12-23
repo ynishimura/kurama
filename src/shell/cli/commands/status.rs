@@ -21,6 +21,7 @@ use crate::adapters::keychain::log_denied;
 use crate::adapters::profile::load_profiles;
 use crate::adapters::session_cache::create_session_cache;
 use crate::adapters::token_store::create_token_store;
+use crate::console::progress;
 use crate::domain::Profile;
 use crate::domain::functions::auth_status::{
     AuthDetail, AuthStatus, TokenLookup, TokenState, auth_status, describe_token,
@@ -32,6 +33,10 @@ use crate::domain::functions::profile_status::{
 use crate::domain::types::AuthSource;
 use crate::ports::{SessionCacheError, TokenStore, TokenStoreError};
 use crate::shell::cli::executor::CliExecutorError;
+
+/// What a person does first on a machine with nothing to list.
+pub(super) const FIRST_STEP: &str = "run `aws configure` to store AWS access keys, or \
+     `kurama preset` for the APIs `kurama preset setup` can add";
 
 /// One row of `kurama status`.
 #[derive(Debug, Clone)]
@@ -190,6 +195,9 @@ pub async fn handle_status_command(
         rows.retain(|row| row.kind() == only);
     }
     print_rows(&rows, now, json);
+    if rows.is_empty() && only.is_none() {
+        progress!("# Nothing to list: {FIRST_STEP}");
+    }
     Ok(())
 }
 

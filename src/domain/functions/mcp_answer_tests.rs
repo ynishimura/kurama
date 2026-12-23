@@ -87,6 +87,25 @@ fn ready_reports_the_sections_a_tool_could_reach_and_says_ready_of_those() {
     assert_one_document(&scoped);
 }
 
+/// No source left, whether the machine has none or the lists keep them all
+/// back, is not ready; what to do first is passed on.
+#[test]
+fn ready_of_no_source_is_false_and_keeps_the_hint() {
+    let document = json!({"schema_version": 1, "kind": "status_ready", "ready": false,
+        "hint": "run `aws configure`", "sources": []});
+    let open = ok("ready", &Access::open(), &document);
+    assert_eq!(open["structuredContent"], document);
+
+    let access = Access {
+        apis: only(&[]),
+        databases: only(&[]),
+        ..Access::open()
+    };
+    let scoped = ok("ready", &access, &serde_json::from_str(READY).unwrap());
+    assert_eq!(scoped["structuredContent"]["sources"], json!([]));
+    assert_eq!(scoped["structuredContent"]["ready"], false);
+}
+
 #[test]
 fn list_apis_lists_the_apis_a_tool_could_reach_with_the_fields_it_is_permitted() {
     let rows = json!([
