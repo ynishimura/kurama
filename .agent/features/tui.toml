@@ -15,6 +15,8 @@ scenarios = [
   "tui_home_lists_profiles_with_session_state_and_quits",
   "tui_terminal_initialization_failure_restores_terminal",
   "tui_palette_finds_an_operation_and_opens_its_form",
+  "tui_palette_runs_an_action_on_a_profile",
+  "tui_palette_lists_recent_items_first",
   "tui_header_shows_the_session_time_left",
   "tui_home_switches_between_the_source_tabs",
   "tui_home_api_tab_opens_the_explorer",

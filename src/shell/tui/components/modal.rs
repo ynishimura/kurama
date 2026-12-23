@@ -34,14 +34,23 @@ pub struct Modal<'a> {
 impl Modal<'_> {
     /// Width available to body content at this terminal size.
     pub fn content_width(area: Rect) -> usize {
-        let width = DEFAULT_WIDTH.min(area.width.saturating_sub(2 * MARGIN));
+        Self::content_width_within(area, DEFAULT_WIDTH)
+    }
+
+    pub fn content_width_within(area: Rect, max_width: u16) -> usize {
+        let width = max_width.min(area.width.saturating_sub(2 * MARGIN));
         width.saturating_sub(2 + 2 * HORIZONTAL_PADDING).max(1) as usize
     }
 
     /// Draw the box over `area`; says where its text is.
     pub fn render(self, frame: &mut Frame, area: Rect) -> Rect {
-        let width = DEFAULT_WIDTH.min(area.width.saturating_sub(2 * MARGIN));
-        let inner_width = Self::content_width(area) as u16;
+        self.render_within(frame, area, DEFAULT_WIDTH)
+    }
+
+    /// A box of up to `max_width` columns, for a body that is a list.
+    pub fn render_within(self, frame: &mut Frame, area: Rect, max_width: u16) -> Rect {
+        let width = max_width.min(area.width.saturating_sub(2 * MARGIN));
+        let inner_width = Self::content_width_within(area, max_width) as u16;
         // The paragraph wraps the body; asking it for the row count keeps the
         // box exactly as tall as the wrapped text.
         let paragraph = Paragraph::new(self.body).wrap(Wrap { trim: false });

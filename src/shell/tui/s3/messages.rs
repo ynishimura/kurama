@@ -33,6 +33,8 @@ pub struct Found {
 pub struct Answer {
     pub ask: S3Ask,
     pub outcome: Result<Answered, Failure>,
+    /// Where the bucket asked about is read, once S3 said so.
+    pub region: Option<String>,
 }
 
 pub enum Answered {

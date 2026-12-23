@@ -223,7 +223,13 @@ impl Worker {
                     stopped: false,
                 },
             });
-            let answer = S3Message::Answered(Answer { ask, outcome });
+            let regions = self.clients.regions();
+            let region = ask.bucket().and_then(|bucket| regions.get(bucket)).cloned();
+            let answer = S3Message::Answered(Answer {
+                ask,
+                outcome,
+                region,
+            });
             if channels.replies.send(answer).is_err() {
                 break;
             }

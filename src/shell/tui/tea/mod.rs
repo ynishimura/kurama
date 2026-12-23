@@ -10,6 +10,8 @@
 pub mod effects;
 pub mod messages;
 pub mod palette;
+pub mod palette_items;
+mod palette_loader;
 pub mod palette_view;
 pub mod request_thread;
 pub mod requests;

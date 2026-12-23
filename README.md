@@ -45,10 +45,10 @@ kurama agent
 | See your GitHub login without pasting a token | `kurama api github /user --jq .login` | [GitHub preset](#make-your-first-switch) |
 | Explore endpoints and copy a repeatable command | `kurama api github` | [OpenAPI explorer](#openapi-explorer) |
 | Count rows with embedded DuckDB | `kurama data orders.csv --query 'SELECT count(*) FROM data'` | [CSV, JSONL and Parquet](#file-analysis) |
-| Browse a bucket | `kurama s3 assets` | [S3 browsing](#s3-browsing) |
+| Browse a bucket | `kurama` then `s` | [S3 browsing](#s3-browsing) |
 | List tables in a database | `kurama db app --tables` | [SQLite, PostgreSQL, MySQL, Aurora DSQL](#databases) |
 
-Replace `dev`, `github`, `assets`, and `app` with your configured names.
+Replace `dev`, `github`, and `app` with your configured names.
 Run `kurama status` to see them. For a local query, use the path to your own file.
 
 <details>
@@ -483,7 +483,7 @@ that does not answer gets the colors for a dark one.
 | <kbd>↑</kbd> <kbd>↓</kbd> / <kbd>j</kbd> <kbd>k</kbd> | Move; <kbd>Home</kbd> <kbd>End</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> jump |
 | <kbd>/</kbd> | Search profiles; type to filter, Backspace to edit, Esc to clear. <kbd>Enter</kbd> keeps the filter: <kbd>/</kbd> edits it again and <kbd>Esc</kbd> clears it |
 | <kbd>1</kbd>-<kbd>6</kbd> / <kbd>Tab</kbd> | Switch to the AWS, Auth, API, DB, Data or S3 tab |
-| <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | Go to any profile, source, API, operation, database or bucket |
+| <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | Go to any profile, source, API, operation, database or bucket, or run an action by name: `console dev`, `login github` |
 | <kbd>Enter</kbd> | Assume the selected role |
 | <kbd>r</kbd> | Toggle read-only mode |
 | <kbd>Esc</kbd> | Stop a role that is being assumed or a console that is opening. Nothing of it reaches the shell |
@@ -1298,14 +1298,19 @@ empty object, and `oneOf` / `anyOf` show their first branch only.
 supported: the operation says so, and a call to it is refused.
 
 On the home screen, `Ctrl-K` (or `:`) opens a palette that searches by any
-part of the name. It finds AWS profiles, `[auth.*]`, `[api.*]`, `[db.*]`
-and `[data.*]` sections, the files listed as `found here`, requests from the
-explorer's history, and operations of descriptions already on disk (a file,
-or the cached copy of a URL; nothing is fetched). Enter selects a profile, or
-a row on its tab. On an API it opens the explorer, and on an operation or a
-request it opens the explorer on that form. Leaving the explorer returns to
-the home screen. The palette ranks at most 200 matches per keystroke, over at
-most 20000 candidates.
+part of the name, its words in any order. It finds AWS profiles and what
+every tab lists, requests from the explorer's history, and operations of
+descriptions already on disk (a file, or the cached copy of a URL; nothing is
+fetched). It also finds what the keys do: `console dev`, `readonly dev`,
+`login github`, `open app.sqlite`. An action without a name is for the
+selected row. Enter does it as its key would, and the key is shown at the end
+of the line. An operation or a request opens the explorer on that form, and
+leaving it returns to the home screen.
+
+Before anything is typed, the palette lists what was used last: in this run,
+in the explorer's history, and in the audit log when it records your own
+calls (`[audit] enabled = true`). It writes nothing for this. It ranks at most
+200 matches per keystroke, over at most 20000 candidates.
 
 The explorer opens on a terminal. In it you can:
 
@@ -1448,18 +1453,26 @@ prefix = "reports/"
 kurama s3 assets --list
 kurama s3 assets s3://example-assets/reports/ --search invoice --json
 kurama s3 assets                  # the S3 explorer, on a terminal
+kurama s3 --aws-profile dev       # the same without an [s3.*] section
 kurama agent --kind s3 --json     # operations and default bounds, no config read
 kurama status --kind s3 --json    # the [s3.*] connections, nothing reached
 ```
 
+`--aws-profile PROFILE` stands for a section, so no configuration is needed:
+the start is the bucket list, or the TARGET that follows. kurama never picks
+the profile, and an agent's run needs a section.
+
 On a terminal, `kurama s3 <S3>` with no operation opens the S3 explorer.
-Enter on the home screen's S3 tab opens it too; like the AWS tab, that tab
+On the home screen, `s` on the AWS tab opens it with the selected profile,
+and Enter on the S3 tab with a section; like the AWS tab, the S3 tab
 shows the MFA session of each connection's AWS profile. The explorer starts
 from the buckets, or from the `[s3.*]` bucket and prefix, and lists one
 level a page at a time. It previews the first 64 KiB of an object, and `n`
 reads the next range.
 
 - `/` filters the rows already listed.
+- `b` goes to a bucket or prefix by its name. When the role may not list the
+  buckets, the explorer asks for one.
 - `s` searches every key under the prefix, and `g` searches the lines of
   the objects. Both start from a form that names the prefix and the bound,
   show results as they arrive, and stop at `Esc`, keeping what they found.

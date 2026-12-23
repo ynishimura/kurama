@@ -1,4 +1,5 @@
 //! What `kurama s3` reports about one object's contents: its metadata, a bounded preview, content-search matches and why an object was not read.
+use super::s3_browse::S3Source;
 use serde::Serialize;
 
 /// What `HeadObject` says about one object.
@@ -168,8 +169,14 @@ pub struct S3NextAction {
 pub struct DataHandoffArgs {
     /// `s3://bucket/key`, the key exactly as listed.
     pub from: String,
-    /// The `[s3.*]` whose AWS profile and region sign the read.
-    pub s3_source: String,
+    /// `s3_source`, the `[s3.*]` whose AWS profile and region sign the read,
+    /// or `aws_profile`, the profile itself.
+    #[serde(flatten)]
+    pub source: S3Source,
+    /// Where the bucket was read, when this run was given `--region`: the
+    /// source may name none, or another.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

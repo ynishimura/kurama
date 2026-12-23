@@ -530,8 +530,11 @@ mod tabs {
 mod palette {
     use super::*;
     use crate::domain::types::request_history::HistoryEntry;
-    use crate::shell::tui::tea::palette::{PaletteItem, PaletteTarget};
-    use crate::shell::tui::tea::sources::Tab;
+    use crate::shell::tui::tea::effects::AssumeRoleEffect;
+    use crate::shell::tui::tea::messages::{AssumeRoleError, AssumeRoleResult};
+    use crate::shell::tui::tea::palette::PaletteFiles;
+    use crate::shell::tui::tea::palette_items::{PaletteTarget, Place};
+    use crate::shell::tui::tea::sources::{Tab, update_source_key};
     use crate::shell::tui::testing::fixtures;
 
     fn press_with(model: TuiModel, code: KeyCode, modifiers: KeyModifiers) -> UpdateResult {
@@ -542,48 +545,35 @@ mod palette {
         press_with(model, code, KeyModifiers::NONE)
     }
 
-    fn typed(mut model: TuiModel, text: &str) -> TuiModel {
-        for c in text.chars() {
-            model = press(model, KeyCode::Char(c)).model;
-        }
-        model
-    }
-
-    fn operation(api: &str, id: &str) -> PaletteItem {
-        PaletteItem::new(
-            "op",
-            id.into(),
-            api.into(),
-            PaletteTarget::Explore {
-                api: api.into(),
-                entry: Some(HistoryEntry {
-                    operation: id.into(),
-                    params: Vec::new(),
-                    name: None,
-                }),
-            },
-        )
-    }
-
     fn with_sources() -> TuiModel {
         let mut model = fixtures::loaded();
         model.sources = fixtures::sources();
+        model.palette_files = Some(PaletteFiles {
+            items: vec![fixtures::operation("pets", "pets/get", "GET /pets/{petId}")],
+            used: Vec::new(),
+        });
         model
     }
 
+    /// Open the palette, type `query` and press Enter.
+    fn choose(model: TuiModel, query: &str) -> UpdateResult {
+        let mut model = press_with(model, KeyCode::Char('k'), KeyModifiers::CONTROL).model;
+        for c in query.chars() {
+            model = press(model, KeyCode::Char(c)).model;
+        }
+        press(model, KeyCode::Enter)
+    }
+
     #[test]
-    fn ctrl_k_or_colon_opens_it_and_reads_the_operations_once() {
-        let result = press_with(with_sources(), KeyCode::Char('k'), KeyModifiers::CONTROL);
-        assert!(result.model.palette.is_some());
+    fn ctrl_k_or_colon_opens_it_and_reads_the_files_once() {
+        let mut model = with_sources();
+        let files = model.palette_files.take().unwrap();
+        let result = press_with(model, KeyCode::Char('k'), KeyModifiers::CONTROL);
         assert!(matches!(
             result.effects.as_slice(),
-            [TuiEffect::LoadPaletteItems]
+            [TuiEffect::ReadPaletteFiles]
         ));
-        let model = tea_update(
-            result.model,
-            TuiMessage::PaletteItemsLoaded(vec![operation("pets", "pets/get")]),
-        )
-        .model;
+        let model = tea_update(result.model, TuiMessage::PaletteFilesRead(files)).model;
         let palette = model.palette.as_ref().unwrap();
         assert!(
             palette
@@ -605,13 +595,7 @@ mod palette {
 
     #[test]
     fn an_operation_hands_off_to_its_form_and_a_profile_is_selected() {
-        let model = press_with(with_sources(), KeyCode::Char('k'), KeyModifiers::CONTROL).model;
-        let model = tea_update(
-            model,
-            TuiMessage::PaletteItemsLoaded(vec![operation("pets", "pets/get")]),
-        )
-        .model;
-        let result = press(typed(model, "pets/get"), KeyCode::Enter);
+        let result = choose(with_sources(), "pets/get");
         assert_eq!(
             result.model.handoff,
             Some(Handoff::Explore {
@@ -626,37 +610,184 @@ mod palette {
         assert!(result.model.should_exit);
         assert!(matches!(result.effects.as_slice(), [TuiEffect::Exit]));
 
-        // Not while a console opens beside the list.
-        let mut opening = with_sources();
-        opening.opening = fixtures::opening_console().opening;
-        opening.palette_items = Some(vec![operation("pets", "pets/get")]);
-        let model = press_with(opening, KeyCode::Char('k'), KeyModifiers::CONTROL).model;
-        let result = press(typed(model, "pets/get"), KeyCode::Enter);
-        assert_eq!(result.model.handoff, None);
-        assert!(!result.model.should_exit);
-        assert!(result.model.notice.unwrap().starts_with("Esc first"));
-        // Nor before a console that did not open has said so.
-        let mut failed = with_sources();
-        failed.palette_items = Some(vec![operation("pets", "pets/get")]);
-        let mut failed = press_with(failed, KeyCode::Char('k'), KeyModifiers::CONTROL).model;
-        failed.next_screen = Some(Screen::MfaInput);
-        let result = press(typed(failed, "pets/get"), KeyCode::Enter);
-        assert_eq!(result.model.handoff, None);
-        assert_eq!(result.model.screen, Screen::MfaInput);
-
-        let model = press_with(with_sources(), KeyCode::Char('k'), KeyModifiers::CONTROL).model;
-        let model = press(typed(model, "sandbox"), KeyCode::Enter).model;
+        let model = choose(with_sources(), "sandbox").model;
         assert!(model.palette.is_none());
         assert!(!model.should_exit);
         assert_eq!(model.tab, Tab::Aws);
         assert_eq!(model.selected_profile(), Some("sandbox-mfa"));
+        let model = choose(with_sources(), "github").model;
+        assert_eq!(model.tab, Tab::Auth);
+        assert_eq!(model.handoff, None, "an auth row is shown, not run");
+    }
 
-        let model = press_with(with_sources(), KeyCode::Char('k'), KeyModifiers::CONTROL).model;
-        let result = press(typed(model, "github login"), KeyCode::Enter);
-        assert_eq!(result.model.tab, Tab::Auth);
+    /// Whatever the palette starts is refused where its key is.
+    #[test]
+    fn nothing_starts_from_it_while_a_console_opens() {
+        for query in [
+            "pets/get",
+            "assume dev",
+            "console dev",
+            "s3 dev",
+            "open app",
+        ] {
+            let mut opening = with_sources();
+            opening.opening = fixtures::opening_console().opening;
+            let result = choose(opening, query);
+            assert_eq!(result.model.handoff, None, "{query}");
+            assert!(result.effects.is_empty(), "{query}: {:?}", result.effects);
+            let notice = result.model.notice.unwrap();
+            assert!(notice.starts_with("Esc first"), "{query}: {notice}");
+        }
+        // Nor before a console that did not open has said so.
+        let mut failed =
+            press_with(with_sources(), KeyCode::Char('k'), KeyModifiers::CONTROL).model;
+        for c in "pets/get".chars() {
+            failed = press(failed, KeyCode::Char(c)).model;
+        }
+        failed.next_screen = Some(Screen::MfaInput);
+        let result = press(failed, KeyCode::Enter);
+        assert_eq!(result.model.handoff, None);
+        assert_eq!(result.model.screen, Screen::MfaInput);
+    }
+
+    /// What a key can change on the home screen.
+    fn state(model: &TuiModel) -> String {
+        format!(
+            "{:?} {:?} {:?} {:?} {} {} {} {:?} {:?} {:?} {}",
+            model.tab,
+            model.screen,
+            model.selected_profile(),
+            model
+                .sources
+                .list(model.tab)
+                .map(|list| (list.selected, list.rows.len())),
+            model.searching,
+            model.mode.readonly,
+            model.mode.console_launch,
+            model.handoff,
+            model.notice,
+            model.used,
+            model.should_exit,
+        )
+    }
+
+    /// Every action a key of a tab starts can be typed instead, and does what
+    /// the key does on that row.
+    #[test]
+    fn an_action_does_what_its_key_does() {
+        let row = |tab, name: &str| Place::Row {
+            tab,
+            name: name.into(),
+        };
+        let dev = || Place::Profile("dev".into());
+        for (query, at, key) in [
+            ("assume dev", dev(), KeyCode::Enter),
+            ("dev console", dev(), KeyCode::Char('o')),
+            ("s3 dev", dev(), KeyCode::Char('s')),
+            ("login github", row(Tab::Auth, "github"), KeyCode::Enter),
+            ("explore github", row(Tab::Api, "github"), KeyCode::Enter),
+            ("open app", row(Tab::Db, "app"), KeyCode::Enter),
+            ("readonly mode", Place::Tab(Tab::Aws), KeyCode::Char('r')),
+            ("auto-open", Place::Tab(Tab::Aws), KeyCode::Char('c')),
+            ("search profiles", Place::Tab(Tab::Aws), KeyCode::Char('/')),
+            ("help", Place::Tab(Tab::Auth), KeyCode::Char('?')),
+            ("quit", Place::Tab(Tab::Auth), KeyCode::Char('q')),
+            ("tab api", Place::Tab(Tab::Auth), KeyCode::Char('3')),
+        ] {
+            // From another tab, so that the place matters.
+            let mut start = with_sources();
+            start.tab = Tab::Auth;
+            let chosen = choose(start.clone(), query);
+            match &at {
+                Place::Tab(tab) => start.tab = *tab,
+                Place::Profile(name) => {
+                    start.tab = Tab::Aws;
+                    start.profiles.selected_index = start
+                        .profiles
+                        .filtered_profiles
+                        .iter()
+                        .position(|row| row.name == *name)
+                        .unwrap();
+                }
+                Place::Row { tab, name } => {
+                    start.tab = *tab;
+                    let list = start.sources.list_mut(*tab).unwrap();
+                    list.selected = list.rows.iter().position(|row| row.name == *name).unwrap();
+                }
+            }
+            let pressed = press(start, key);
+            assert_eq!(state(&chosen.model), state(&pressed.model), "{query}");
+            assert_eq!(
+                format!("{:?}", chosen.effects),
+                format!("{:?}", pressed.effects),
+                "{query}"
+            );
+        }
+    }
+
+    /// An action without a name is the selected row's.
+    #[test]
+    fn an_action_alone_is_for_the_selected_row() {
+        let mut model = with_sources();
+        model.profiles.selected_index = 2;
+        let selected = model.selected_profile().unwrap().to_owned();
+        let result = choose(model, "console");
+        assert_eq!(result.model.opening.unwrap().profile, selected);
+    }
+
+    /// Readonly credentials without the mode: the mode is as it was, and what
+    /// comes after the answer knows what was asked for.
+    #[test]
+    fn readonly_applies_to_the_one_action() {
+        let result = choose(with_sources(), "readonly dev");
+        assert!(matches!(
+            result.effects.as_slice(),
+            [TuiEffect::AssumeRole(AssumeRoleEffect { profile_name, readonly: true, .. })]
+                if profile_name == "dev"
+        ));
+        assert!(!result.model.mode.readonly);
+        assert!(matches!(&result.model.screen, Screen::Assuming(assuming) if assuming.readonly));
+        let mfa = AssumeRoleResult {
+            profile_name: "dev".into(),
+            result: Err(AssumeRoleError::MfaRequired {
+                serial: "arn:aws:iam::123456789012:mfa/agent".into(),
+            }),
+        };
+        let model = tea_update(result.model, TuiMessage::AssumeRoleCompleted(mfa)).model;
+        assert!(model.mfa_input.readonly);
+    }
+
+    /// Without a query, what was started last is first, then what an earlier
+    /// run used.
+    #[test]
+    fn an_empty_query_offers_what_was_used_last() {
+        let mut model = with_sources();
+        model.palette_files.as_mut().unwrap().used = vec![
+            PaletteTarget::Show(Place::Row {
+                tab: Tab::Db,
+                name: "app".into(),
+            }),
+            PaletteTarget::Show(Place::Profile("gone".into())),
+        ];
+        model.tab = Tab::Auth;
+        let mut model = update_source_key(model, KeyEvent::from(KeyCode::Enter)).model;
+        assert!(model.handoff.take().is_some());
+        model.should_exit = false;
+        let started = model.sources.auth.rows[0].name.clone();
+        let model = press_with(model, KeyCode::Char('k'), KeyModifiers::CONTROL).model;
+        let palette = model.palette.as_ref().unwrap();
+        let names: Vec<&str> = palette
+            .matches
+            .iter()
+            .take(3)
+            .map(|index| palette.items[*index].name.as_str())
+            .collect();
+        assert_eq!(names[..2], [&format!("login {started}"), "open app"]);
+        assert_eq!(names[2], started, "then the selected row, before the rest");
         assert_eq!(
-            result.model.handoff, None,
-            "an auth row is selected, not run"
+            palette.recent.len(),
+            2,
+            "a profile that is gone is not offered"
         );
     }
 }

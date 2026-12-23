@@ -10,15 +10,13 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::effects::{S3Ask, S3Effect};
+use super::form::{on_form_key, open_location_form, open_search_form};
 use super::messages::{Answer, Answered, Failure, Found, S3Message};
 use super::model::{
-    End, Focus, Listing, PreviewPane, Row, Running, S3Modal, S3Model, SearchForm, View, parent,
+    End, Focus, Listing, PreviewPane, Row, Running, S3Modal, S3Model, View, parent,
 };
 use crate::domain::functions::s3_handoff::{Observed, data_handoff, handoff_command};
-use crate::domain::types::limits::S3_READ;
-use crate::domain::types::s3_browse::{
-    DEFAULT_SEARCH_OBJECTS, MAX_OBJECTS, S3Location, S3Position, S3Result,
-};
+use crate::domain::types::s3_browse::{S3Location, S3Position, S3Result};
 use crate::domain::types::s3_object::S3PreviewKind;
 use crate::shell::cli::client::safe_text;
 use crate::shell::tui::clicks::ClickTarget;
@@ -65,7 +63,7 @@ pub fn start(model: &mut S3Model) -> Vec<S3Effect> {
 
 /// Replace the list with a level, or the bucket list, and ask for its first
 /// rows.
-fn open(model: &mut S3Model, location: Option<S3Location>) -> Vec<S3Effect> {
+pub(super) fn open(model: &mut S3Model, location: Option<S3Location>) -> Vec<S3Effect> {
     let (view, request) = match &location {
         None => (View::Buckets, S3Ask::Buckets),
         Some(location) => (
@@ -83,7 +81,11 @@ fn open(model: &mut S3Model, location: Option<S3Location>) -> Vec<S3Effect> {
     effects
 }
 
-fn reset(model: &mut S3Model, listing: Listing) {
+pub(super) fn reset(model: &mut S3Model, listing: Listing) {
+    let bucket = |listing: &Listing| listing.location.as_ref().map(|at| at.bucket.clone());
+    if bucket(&listing) != bucket(&model.listing) {
+        model.bucket_region = None;
+    }
     model.listing = listing;
     model.filter.clear();
     model.filtering = false;
@@ -95,7 +97,7 @@ fn reset(model: &mut S3Model, listing: Listing) {
 }
 
 /// Ask for a request, unless one is running.
-fn ask(model: &mut S3Model, request: S3Ask) -> Vec<S3Effect> {
+pub(super) fn ask(model: &mut S3Model, request: S3Ask) -> Vec<S3Effect> {
     if model.running.is_some() {
         model.notice = Some(BUSY.into());
         return Vec::new();
@@ -123,7 +125,12 @@ fn on_found(model: &mut S3Model, found: Found) {
 
 fn on_answer(model: &mut S3Model, answer: Answer) -> Vec<S3Effect> {
     model.running = None;
-    let Answer { ask, outcome } = answer;
+    let Answer {
+        ask,
+        outcome,
+        region,
+    } = answer;
+    model.bucket_region = region;
     let lists = !matches!(ask, S3Ask::Preview { .. });
     match outcome {
         Err(Failure { message, stopped }) => {
@@ -138,6 +145,10 @@ fn on_answer(model: &mut S3Model, answer: Answer) -> Vec<S3Effect> {
                     model.listing.end = Some(End::Failed);
                 }
                 model.modal = Some(S3Modal::Error(message));
+                // The next step is under the error: name the bucket.
+                if ask == S3Ask::Buckets && model.form.is_none() {
+                    open_location_form(model);
+                }
             }
             Vec::new()
         }
@@ -297,6 +308,10 @@ fn on_key(model: &mut S3Model, key: KeyEvent) -> Vec<S3Effect> {
             return Vec::new();
         }
         KeyCode::Char('d') => return open_as_data(model),
+        KeyCode::Char('b') => {
+            open_location_form(model);
+            return Vec::new();
+        }
         _ => {}
     }
     match model.focus {
@@ -339,8 +354,14 @@ fn on_list_key(model: &mut S3Model, key: KeyEvent) -> Vec<S3Effect> {
             model.filtering = true;
             Vec::new()
         }
-        KeyCode::Char('s') => search_form(model, false),
-        KeyCode::Char('g') => search_form(model, true),
+        KeyCode::Char('s') => {
+            open_search_form(model, false);
+            Vec::new()
+        }
+        KeyCode::Char('g') => {
+            open_search_form(model, true);
+            Vec::new()
+        }
         KeyCode::Tab | KeyCode::Right | KeyCode::Char('l') if model.preview.is_some() => {
             model.focus = Focus::Preview;
             Vec::new()
@@ -413,103 +434,6 @@ fn on_preview_key(model: &mut S3Model, key: KeyEvent) -> Vec<S3Effect> {
         _ => {}
     }
     Vec::new()
-}
-
-fn on_form_key(model: &mut S3Model, key: KeyEvent) -> Vec<S3Effect> {
-    let Some(form) = &mut model.form else {
-        return Vec::new();
-    };
-    match key.code {
-        KeyCode::Esc => {
-            model.form = None;
-            Vec::new()
-        }
-        KeyCode::Tab | KeyCode::BackTab | KeyCode::Up | KeyCode::Down => {
-            form.field = 1 - form.field;
-            Vec::new()
-        }
-        KeyCode::Enter => confirm_search(model),
-        _ => {
-            let input = if form.field == 0 {
-                &mut form.text
-            } else {
-                &mut form.max_objects
-            };
-            if typed(key) || !matches!(key.code, KeyCode::Char(_)) {
-                input.handle_key(key);
-            }
-            Vec::new()
-        }
-    }
-}
-
-fn search_form(model: &mut S3Model, content: bool) -> Vec<S3Effect> {
-    let Some(location) = model.listing.location.clone() else {
-        model.notice = Some("open a bucket first: a search reads one bucket's prefix".into());
-        return Vec::new();
-    };
-    let bound = if content {
-        S3_READ.search_objects
-    } else {
-        DEFAULT_SEARCH_OBJECTS
-    };
-    model.form = Some(SearchForm {
-        content,
-        location,
-        text: Default::default(),
-        max_objects: bound.to_string().into(),
-        field: 0,
-        error: None,
-    });
-    Vec::new()
-}
-
-fn confirm_search(model: &mut S3Model) -> Vec<S3Effect> {
-    let Some(form) = &mut model.form else {
-        return Vec::new();
-    };
-    let text = form.text.as_str().to_owned();
-    if text.is_empty() {
-        form.error = Some("type the text a key or a line has to contain".into());
-        return Vec::new();
-    }
-    let Some(max_objects) = form
-        .max_objects
-        .as_str()
-        .trim()
-        .parse::<u64>()
-        .ok()
-        .filter(|n| (1..=MAX_OBJECTS).contains(n))
-    else {
-        form.error = Some(format!("max objects is a number from 1 to {MAX_OBJECTS}"));
-        return Vec::new();
-    };
-    let location = form.location.clone();
-    let (view, request) = if form.content {
-        (
-            View::ContentSearch(text.clone()),
-            S3Ask::ContentSearch {
-                location: location.clone(),
-                text,
-                max_objects,
-            },
-        )
-    } else {
-        (
-            View::KeySearch(text.clone()),
-            S3Ask::KeySearch {
-                location: location.clone(),
-                text,
-                max_objects,
-            },
-        )
-    };
-    let effects = ask(model, request);
-    if !effects.is_empty() {
-        model.form = None;
-        reset(model, Listing::new(view, Some(location)));
-    }
-    effects
 }
 
 /// Enter on a row: a bucket or a prefix opens that level, an object or a
@@ -592,7 +516,11 @@ fn open_as_data(model: &mut S3Model) -> Vec<S3Effect> {
         model.notice = Some("d opens an object as data: select or preview one".into());
         return Vec::new();
     };
-    match data_handoff(&model.summary.name, &observed) {
+    match data_handoff(
+        &model.summary.source,
+        model.summary.region_given.then(|| model.region()),
+        &observed,
+    ) {
         Some(action) => model.modal = Some(S3Modal::Handoff(action)),
         None => {
             model.notice = Some(format!(

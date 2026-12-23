@@ -9,10 +9,13 @@ use super::effects::{
 use super::messages::{
     AssumeRoleError, AssumeRoleResult, BrowserOpenResult, ConsoleUrlResult, CredentialsInfo,
 };
+use super::palette_items::{PaletteTarget, Place};
 use super::update::{
-    ConsoleFallback, ErrorModel, MfaInputModel, Screen, SuccessModel, TuiModel, UpdateResult,
+    ConsoleFallback, ErrorModel, Handoff, MfaInputModel, Screen, SuccessModel, TuiModel,
+    UpdateResult,
 };
 use crate::domain::types::Timestamp;
+use crossterm::event::KeyCode;
 
 /// Enter: the credentials are for the shell, and nothing else can be asked
 /// for until they are there.
@@ -20,6 +23,8 @@ use crate::domain::types::Timestamp;
 pub struct Assuming {
     pub profile: String,
     pub started: Timestamp,
+    /// As it was asked for: the palette asks for it without the mode.
+    pub readonly: bool,
     /// The role is assumed and its console is being opened (auto-open). The
     /// shell gets these once that ends, so that `Esc` still means none.
     pub granted: Option<WriteCredentialsEffect>,
@@ -49,10 +54,39 @@ pub fn start_profile_action(mut model: TuiModel, console_only: bool) -> UpdateRe
         return UpdateResult::no_effect(model);
     }
     let readonly = model.mode.readonly;
-    match model.selected_profile().map(str::to_owned) {
-        Some(profile) => request_role(model, profile, None, console_only, readonly),
-        None => UpdateResult::no_effect(model),
+    let Some(profile) = model.selected_profile().map(str::to_owned) else {
+        return UpdateResult::no_effect(model);
+    };
+    let at = Place::Profile(profile.clone());
+    model.remember(match (console_only, readonly) {
+        (true, _) => PaletteTarget::press(at, KeyCode::Char('o')),
+        (false, true) => PaletteTarget::assume_readonly(&profile),
+        (false, false) => PaletteTarget::press(at, KeyCode::Enter),
+    });
+    request_role(model, profile, None, console_only, readonly)
+}
+
+/// `s`: the S3 explorer with the selected profile's role.
+pub fn browse_s3(model: TuiModel) -> UpdateResult {
+    let Some(profile) = model.selected_profile().map(str::to_owned) else {
+        return UpdateResult::no_effect(model);
+    };
+    let s3 = PaletteTarget::press(Place::Profile(profile.clone()), KeyCode::Char('s'));
+    let args = vec!["s3".into(), "--aws-profile".into(), profile];
+    leave_to(model, s3, Handoff::Run(args))
+}
+
+/// Leave the screen for the command `action` runs; the home screen opens
+/// again after.
+pub fn leave_to(mut model: TuiModel, action: PaletteTarget, command: Handoff) -> UpdateResult {
+    if let Some(notice) = refuse_while_opening(&model) {
+        model.notice = Some(notice);
+        return UpdateResult::no_effect(model);
     }
+    model.remember(action);
+    model.handoff = Some(command);
+    model.should_exit = true;
+    UpdateResult::with_effect(model, TuiEffect::Exit)
 }
 
 /// Why nothing else starts while a console opens, or before what it ended in
@@ -88,6 +122,7 @@ pub fn request_role(
         model.screen = Screen::Assuming(Assuming {
             profile: profile.clone(),
             started,
+            readonly,
             granted: None,
         });
     }
@@ -114,9 +149,18 @@ pub fn stop_request(mut model: TuiModel) -> UpdateResult {
     UpdateResult::with_effect(model, TuiEffect::StopRequest)
 }
 
+fn asked_readonly(model: &TuiModel) -> bool {
+    match (&model.opening, &model.screen) {
+        (Some(opening), _) => opening.readonly,
+        (None, Screen::Assuming(assuming)) => assuming.readonly,
+        (None, _) => model.mode.readonly,
+    }
+}
+
 /// STS answered.
 pub fn update_assume_role_completed(mut model: TuiModel, result: AssumeRoleResult) -> UpdateResult {
     let console_only = model.opening.is_some();
+    let readonly = asked_readonly(&model);
     match result.result {
         Ok(granted) if console_only => {
             // The list is on screen: read the rows again for the MFA session
@@ -125,7 +169,7 @@ pub fn update_assume_role_completed(mut model: TuiModel, result: AssumeRoleResul
             UpdateResult::with_effects(model, effects)
         }
         Ok(granted) => {
-            let write = write_credentials(&granted, result.profile_name, model.mode.readonly);
+            let write = write_credentials(&granted, result.profile_name, readonly);
             match &mut model.screen {
                 Screen::Assuming(assuming) if model.mode.console_launch => {
                     assuming.granted = Some(write);
@@ -135,10 +179,7 @@ pub fn update_assume_role_completed(mut model: TuiModel, result: AssumeRoleResul
             }
         }
         Err(AssumeRoleError::MfaRequired { serial }) => {
-            let readonly = model
-                .opening
-                .take()
-                .map_or(model.mode.readonly, |opening| opening.readonly);
+            model.opening = None;
             model.mfa_input = MfaInputModel {
                 console_only,
                 readonly,
@@ -165,15 +206,9 @@ pub fn update_console_url_generated(model: TuiModel, result: ConsoleUrlResult) -
 /// URL.
 pub fn update_browser_opened(mut model: TuiModel, result: BrowserOpenResult) -> UpdateResult {
     if let Err(error) = result.result {
-        let fallback = match &model.opening {
-            Some(opening) => ConsoleFallback {
-                readonly: opening.readonly,
-                exported: false,
-            },
-            None => ConsoleFallback {
-                readonly: model.mode.readonly,
-                exported: true,
-            },
+        let fallback = ConsoleFallback {
+            readonly: asked_readonly(&model),
+            exported: model.opening.is_none(),
         };
         return fail(
             model,

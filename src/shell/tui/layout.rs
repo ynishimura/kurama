@@ -183,9 +183,10 @@ pub fn detail_shape_rows(height: u16) -> usize {
 }
 
 /// Matches the command palette lists at once: its query, captions, padding
-/// and borders take eight rows, and the screen keeps a margin.
+/// and borders take eight rows, and the header, the tabs and the footer stay
+/// in view.
 pub fn palette_rows(height: u16) -> usize {
-    usize::from(height.saturating_sub(12)).clamp(1, 14)
+    usize::from(height.saturating_sub(14)).clamp(1, 14)
 }
 
 /// Entries the history modal lists at once: the rest of the modal (borders,

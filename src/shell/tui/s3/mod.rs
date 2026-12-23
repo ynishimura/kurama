@@ -8,6 +8,7 @@
 //! are about to end; then the task assumes the role again.
 
 pub mod effects;
+pub mod form;
 pub mod messages;
 pub mod model;
 pub mod runtime;

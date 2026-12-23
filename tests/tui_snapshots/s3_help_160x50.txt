@@ -13,7 +13,6 @@
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
 ┃                                                 ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                                 ┃
 ┃                                                 ┃                                                          ┃                                                 ┃
 ┃                                                 ┃  ↑↓ or j/k    move; the next page loads at the end       ┃                                                 ┃
@@ -22,6 +21,7 @@
 ┃                                                 ┃  ← or Bksp    up one level; back from a search           ┃                                                 ┃
 ┃                                                 ┃  /            filter the rows already listed (no         ┃                                                 ┃
 ┃                                                 ┃  request)                                                ┃                                                 ┃
+┃                                                 ┃  b            go to a bucket or prefix by its name       ┃                                                 ┃
 ┃                                                 ┃  s            key search: every key under the prefix     ┃                                                 ┃
 ┃                                                 ┃  g            content search: read the objects' lines    ┃                                                 ┃
 ┃                                                 ┃  n            the next range of the preview              ┃                                                 ┃
