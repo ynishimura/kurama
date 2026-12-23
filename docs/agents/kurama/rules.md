@@ -38,7 +38,8 @@
 - Nothing prompts without a terminal. An MFA code that 1Password does not
   give is asked of a person on the terminal; your run stops with
   `MFA_TOKEN_UNAVAILABLE` (exit code 3) instead, so ask the person to run
-  `kurama login <profile>` and retry. `login`, `env`, `exec`, `console`,
+  `kurama login <profile>` and retry (with `[aws.session_cache]` off it refuses:
+  they run the command itself). `login`, `env`, `exec`, `console`,
   `token` and `api` run `op` when they need a TOTP code, the long-term key or
   an `op://` client secret. Without a terminal the 1Password desktop app would
   ask a person to approve it, so kurama kills `op` after `[onepassword]

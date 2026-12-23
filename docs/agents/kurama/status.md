@@ -49,9 +49,10 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   for `secrets`, which has several.
 - `needs_human: true` means `exec`, `env`, `token` and `api` will stop with
   exit code 3. For an AWS profile: MFA is required, no cached session is
-  valid and 1Password is not enabled; ask a person to run
+  valid and no 1Password item has the code; ask a person to run
   `kurama login <profile>` in a terminal, which asks for the code, or to set up
-  `[onepassword]`. For an auth source: no usable token and the grant needs a browser or a code; ask a
+  `[onepassword]`. With `"session":"cache_disabled"` there is no session to
+  keep and `kurama login` refuses: ask them to run the command itself. For an auth source: no usable token and the grant needs a browser or a code; ask a
   person to run `kurama login <source>` in a terminal. `client_credentials`
   and `auth_kind: "token"` / `"secrets"` sources never need a person. An API with `aws_profile` follows the AWS
   profile it names: read that profile's `needs_human`.
@@ -90,7 +91,9 @@ person can be asked before the first exit code 3:
 
 - `state` is `ready` (nobody is needed), `will_prompt` (1Password asks a
   person to approve a read first: no service account is configured),
-  `needs_human` (the call exits 3 until a person runs `next_actions`) or
+  `needs_human` (the call exits 3 until a person runs `next_actions`; with the
+  session cache off that is `kurama env <profile>`, whose credentials only the
+  shell it runs in has) or
   `misconfigured` (the configuration names an AWS profile that does not
   exist; `next_actions` is `kurama config check`). `ready` at the top is
   `true` only when every source is.

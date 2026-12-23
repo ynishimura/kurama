@@ -128,7 +128,7 @@ Linux（`x86_64` と `aarch64`、glibc）でもビルドと実行ができます
 Alpine Linux（x86_64、aarch64）向けに [musl の動的リンクによるソースビルド](docs/development/setup.md#alpine-linux) を試験的に用意しています。musl 版バイナリは配布していません。Windows は未対応です。
 
 - `~/.aws/config` にある AWS ロールのプロファイルと、その元になる認証情報へのアクセス。または、自身のキーをそのまま認証情報とする IAM ユーザーのプロファイル（`role_arn` なし）
-- `op://` シークレットと、MFA コードの自動入力のための [1Password CLI](https://developer.1password.com/docs/cli/)（`op`）。アイテムの用意は[設定](#設定)で説明します。なければ、kurama が端末で[コードを尋ねます](#mfa-セッションキャッシュ)
+- `op://` シークレットと、MFA コードの自動入力のための [1Password CLI](https://developer.1password.com/docs/cli/)（`op`）。アイテムの用意は[設定](#設定)で説明します。アイテムがなければ、kurama が端末で[コードを尋ねます](#mfa-セッションキャッシュ)
 
 ### インストール
 <!-- en: d42ca8783c04 -->
@@ -325,7 +325,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 `exec` は起動したコマンド自身の終了コードを返します。`KURAMA_LOG_FORMAT=json` を設定すると、stderr のログが 1 行 1 つの JSON オブジェクトになります。`RUST_LOG` には `target=level` の指定をカンマ区切りで書きます（`kurama=debug,hyper=trace`）。レベルだけを書くと全ターゲットに適用され、ターゲットだけを書くとそのターゲットのすべてのログが出ます。レベルとして読めない指定は stderr に示したうえで無視します。stdout に出るのはデータだけです。エクスポート用のスクリプト、JSON、ステータスの表、または `exec` で実行したコマンドの出力です。
 
 ### TUI モード
-<!-- en: 6e307948d874 -->
+<!-- en: 7bac45e6146f -->
 
 コマンドを付けずに `kurama` を実行すると、ホーム画面が開きます。表示されるものは次のとおりです。
 
@@ -334,7 +334,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 - 選択中のプロファイルの詳細ペイン（幅 100 桁以上の端末のみ）
 - キー操作のヒント 1 行
 
-Enter を押すと、`kurama env` と同じように選択中のプロファイルをエクスポートします。MFA プロバイダーが設定されていない場合は、ダイアログで MFA コードを尋ねます。ヘッダーには選択中のプロファイルの MFA セッションの残り時間も表示され、15 分を切ると警告が出ます。
+Enter を押すと、`kurama env` と同じように選択中のプロファイルをエクスポートします。MFA コードを持つ 1Password のアイテムがない場合は、ダイアログでコードを尋ねます。ヘッダーには選択中のプロファイルの MFA セッションの残り時間も表示され、15 分を切ると警告が出ます。
 
 ヘッダーの下のタブで AWS、Auth、API、DB、Data、S3 を切り替えます（キーは `1`-`6` または `Tab`）。各タブには `kurama status` が報告する行と詳細が表示され、タブを切り替えても何も呼び出しません。設定がなくても使えます。DB タブには現在のディレクトリにある SQLite ファイル、Data タブには CSV、JSONL、Parquet ファイルも `found here` と表示して並べます。読むのはファイル名とサイズだけで、サブディレクトリは探しません。各タブに並べるのは最初の 1,000 ファイルまでです。AWS プロファイルがないときは、行のある最初のタブを開きます。Enter は選択中の行に対して動作します。
 
@@ -367,7 +367,7 @@ Enter を押すと、`kurama env` と同じように選択中のプロファイ�
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了 |
 
 ## 設定
-<!-- en: 68b7514f059d -->
+<!-- en: 77c3d201aa15 -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -461,7 +461,9 @@ timeout = 30
 service_account_keychain = "OP_SERVICE_ACCOUNT_TOKEN"
 
 [onepassword.mappings]
-# Optional: a source_profile name or MFA serial ARN selects another item.
+# Optional: another item. The AWS keys are looked up by the profile's name,
+# then by its source_profile; the one-time password by the MFA serial ARN,
+# then by the user name in it.
 work = "work-aws"
 
 [auth.github]                  # an OAuth 2.0 source; the name must not be an AWS profile name
@@ -532,7 +534,7 @@ aws_profile = "dev"            # exclusive with auth
 # region = "ap-northeast-1"    # --service / --region on the command line win
 ```
 
-ロールのセッション期間は `~/.aws/config` の `duration_seconds` から取ります（ない場合は 3600 秒）。読み取り専用モードでは `arn:aws:iam::aws:policy/ReadOnlyAccess` を付与します。
+STS へのリクエストは、選んだプロファイルのリージョン（なければその `source_profile` のリージョン）で署名します。ロールのセッション期間は `~/.aws/config` の `duration_seconds` から取ります（ない場合は 3600 秒）。読み取り専用モードでは `arn:aws:iam::aws:policy/ReadOnlyAccess` を付与します。
 
 `role_arn` のないプロファイルは IAM ユーザーとして使います。AssumeRole はせず、そのプロファイルが署名に使う長期キー（`[onepassword]` / `[onepassword.mappings]` の 1Password アイテム、なければ `~/.aws/credentials` にあるそのプロファイル自身のエントリ）を、セッショントークンなしで `env` がエクスポートし、`exec` が渡します。`mfa_serial` があれば代わりに MFA セッション（MFA コードで GetSessionToken）を取得し、ほかの MFA セッションと同じくキャッシュして再利用します。このようなプロファイルには絞り込む対象のロールセッションも、コンソールにサインインするためのロールセッションもないため、`--readonly` は拒否され（`PROFILE_INVALID`）、`console` も拒否されます（`KIND_UNSUPPORTED`）。`kurama status` では `"auth": "iam_user"` として表示されます。
 
@@ -1052,14 +1054,14 @@ IAM で認証するユーザーには、保存しておくパスワードが要�
 
 macOS では、kurama は `GetSessionToken` で得た認証情報をログインキーチェーンのサービス `kurama-session` に、MFA デバイスの ARN をキーにして保存します。同じデバイスを使うプロファイルはどれも、`AssumeRole` を呼ぶときにこのセッションを使い回すので、TOTP を改めて取得することはありません。セッションの有効期間は既定で 12 時間で、残りが 1 分以下になると更新します。JSON 出力やシェルの export スクリプトに出てくるのは、最終的なロールの認証情報だけです。
 
-新しいセッションのコードは 1Password のアイテムから取得します。アイテムか `op` がない場合は、端末で実行したコマンドがコードを尋ねます。
+新しいセッションのコードは 1Password のアイテムから取得します。コードを持つアイテムがない場合は、端末で実行したコマンドがコードを尋ねます。
 
 ```text
 $ kurama exec dev -- aws s3 ls
 MFA code for arn:aws:iam::123456789012:mfa/me: 123 456
 ```
 
-質問は stderr に出し、読むのはその 1 行だけです。そのため `eval "$(kurama env dev)"` はそのまま使え、`exec` が起動するコマンドは stdin の続きを受け取ります。空行か `Ctrl-C` で終了します。stdin と stderr の両方が端末でなければ何も尋ねず、エージェントの実行（`KURAMA_AGENT`）でも尋ねません。その場合は `MFA_TOKEN_UNAVAILABLE`（終了コード 3）で終わります。
+質問は stderr に出し、読むのはその 1 行だけです。そのため `eval "$(kurama env dev)"` はそのまま使え、`exec` が起動するコマンドは stdin の続きを受け取ります。空行か `Ctrl-C` で終了します。AWS のキーを先に読み、取得できない場合（キーがアイテムにあり、`op` が入っていないときなど）は尋ねずに終了します。`kurama api` が尋ねるのはコマンドラインで指定したリクエストのときで、エクスプローラーはロールなしで開きます。stdin か stderr が端末でないとき、エージェントの実行（`KURAMA_AGENT`）のとき、エクスプローラーを開いたあとは何も尋ねず、そのリクエストは `MFA_TOKEN_UNAVAILABLE`（終了コード 3）で終わります。
 
 ```bash
 # Get the session up front, for example before starting an agent that runs
@@ -1076,9 +1078,9 @@ kurama logout --all
 <details>
 <summary><strong>キャッシュの動作、有効期間、リトライ</strong></summary>
 
-毎回 MFA 付きで直接 AssumeRole を呼ぶには、`[aws.session_cache] enabled = false` を設定します。エントリがない場合やキーチェーンのエラーが起きた場合は新しい MFA セッションを取得し、キャッシュへの書き込みに失敗してもロールの引き受けは止まりません。Linux での永続化には上記のデスクトップ設定が必要です。
+毎回 MFA 付きで直接 AssumeRole を呼ぶには、`[aws.session_cache] enabled = false` を設定します。この場合、保存先がないので `kurama login` はエラーになります。エントリがない場合やキーチェーンのエラーが起きた場合は新しい MFA セッションを取得し、キャッシュへの書き込みに失敗してもロールの引き受けは止まりません。Linux での永続化には上記のデスクトップ設定が必要です。
 
-キャッシュしたセッションを STS が拒否した場合（認証情報が無効、またはアクセス拒否）は、一度だけ更新します。どちらの経路でも STS が 1Password のコードを拒否した場合、kurama は次の 30 秒の区切り（に 1 秒の余裕を足した時点）まで待ち、新しいコードを取得して一度だけリトライします。入力したコードが拒否された場合は、待たずに尋ね直します（全部で 3 回まで）。AWS は同じコードを一度しか受け付けないので、まだ使っていないコードを入力してください。キャッシュヒットや待機のメッセージは stderr に出るので、stdout の JSON は汚れません。
+キャッシュしたセッションを STS が拒否した場合（認証情報が無効、またはアクセス拒否）は、一度だけ更新します。どちらの経路でも STS が 1Password のコードを拒否した場合、kurama は次の 30 秒の区切り（に 1 秒の余裕を足した時点）まで待ち、新しいコードを取得して一度だけリトライします。入力したコードが拒否された場合は、AWS が受け付けなかったことを質問に添えて、待たずに尋ね直します（全部で 3 回まで）。AWS は同じコードを一度しか受け付けないので、まだ使っていないコードを入力してください。キャッシュヒットや待機のメッセージは stderr に出るので、stdout の JSON は汚れません。
 
 キャッシュされる認証情報は、MFA 認証済みの IAM ユーザーの認証情報です。そのため、そのユーザーが引き受けられるロールならどれでも引き受けられます。有効期間はロールのセッション期間とは別です。キーチェーンのエントリを消しても消えるのはローカルのコピーだけで、AWS が発行済みのセッションは失効しません。
 

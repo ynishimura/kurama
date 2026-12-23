@@ -26,13 +26,19 @@ next source is asked only when one has no code; an error ends the run. A code
 carries its source into the workflow, whose `SentCode::after_rejection`
 (`src/workflows/common.rs`) decides what a rejected one leads to: 1Password
 gives the same code until the next 30-second window, so that is waited for
-once, while a person is asked again at once, for three codes in all. The
+once, while a person is asked again at once, for three codes in all; the
+question and the dialog say why (`CODE_REJECTED`). Before a person is asked the
+prompt reads the keys the request is signed with, so nobody types a code for a
+request nothing can sign; `StsService` reads them once for both. The
 prompt changes no terminal mode, so Ctrl-C leaves nothing to put back, and the
 terminal hands over one line per read, so the command `exec` starts finds the
-rest of stdin. Whether it may ask is `can_ask_for_a_code` in
-`src/shell/tui/terminal.rs`: a terminal on stdin and stderr, no agent's run,
-and no screen open. The home screen has a dialog of its own, which hands the
-code to the workflow as `input.mfa_token`.
+rest of stdin. It asks where `can_ask_a_person` in `src/shell/tui/terminal.rs`
+says so (a terminal on stdin and stderr, no agent's run) and
+`console::may_ask`: opening a screen takes the right to ask away for the rest
+of the command, also on the way out, and the home screen gives it to the next
+command it runs. The home screen has a dialog of its own (`tea/runtime.rs`
+reads the keys before it), which hands the code to the workflow as
+`input.mfa_token`.
 
 JSON clients: a subcommand that answers an agent with one JSON document on
 stdout and one JSON error document on stderr is a `ClientKind`

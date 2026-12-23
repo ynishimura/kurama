@@ -145,7 +145,7 @@ binary is published. Windows is unsupported.
   or IAM user profiles (no `role_arn`) whose own keys are the credentials
 - [1Password CLI](https://developer.1password.com/docs/cli/) (`op`) for `op://`
   secrets, and to fill in MFA codes; the item is set up in
-  [Configuration](#configuration). Without it, kurama
+  [Configuration](#configuration). Without an item, kurama
   [asks for the code](#mfa-session-cache) on the terminal
 
 ### Installation
@@ -429,8 +429,8 @@ output of the command run by `exec`.
   wide;
 - one row of key hints.
 
-Enter exports the selected profile, like `kurama env`. When no MFA provider
-is configured, a dialog asks for the MFA code. The header also shows how long
+Enter exports the selected profile, like `kurama env`. When no 1Password item
+has the MFA code, a dialog asks for it. The header also shows how long
 the selected profile's MFA session has left, with a warning under 15 minutes.
 
 Tabs under the header switch between AWS, Auth, API, DB, Data and S3 (keys
@@ -613,7 +613,9 @@ timeout = 30
 service_account_keychain = "OP_SERVICE_ACCOUNT_TOKEN"
 
 [onepassword.mappings]
-# Optional: a source_profile name or MFA serial ARN selects another item.
+# Optional: another item. The AWS keys are looked up by the profile's name,
+# then by its source_profile; the one-time password by the MFA serial ARN,
+# then by the user name in it.
 work = "work-aws"
 
 [auth.github]                  # an OAuth 2.0 source; the name must not be an AWS profile name
@@ -684,8 +686,9 @@ aws_profile = "dev"            # exclusive with auth
 # region = "ap-northeast-1"    # --service / --region on the command line win
 ```
 
-The role session duration comes from `duration_seconds` in `~/.aws/config`
-(3600 seconds when absent). Read-only mode attaches
+STS requests are signed for the selected profile's region, else for that of its
+`source_profile`. The role session duration comes from `duration_seconds` in
+`~/.aws/config` (3600 seconds when absent). Read-only mode attaches
 `arn:aws:iam::aws:policy/ReadOnlyAccess`.
 
 A profile without `role_arn` is used as an IAM user: no AssumeRole, the
@@ -1593,8 +1596,8 @@ with no further TOTP lookup. A session lasts 12 hours by default, and one
 with a minute or less remaining is refreshed. Only the final role
 credentials reach the JSON output or the shell export script.
 
-The code for a new session comes from the 1Password item. When there is no
-item, or no `op`, a command run in a terminal asks for it:
+The code for a new session comes from the 1Password item. When no item holds
+it, a command run in a terminal asks for it:
 
 ```text
 $ kurama exec dev -- aws s3 ls
@@ -1603,9 +1606,12 @@ MFA code for arn:aws:iam::123456789012:mfa/me: 123 456
 
 The question is on stderr and only that line is read, so
 `eval "$(kurama env dev)"` works and the command `exec` starts gets the rest
-of stdin. An empty line or `Ctrl-C` ends the run. Nothing is asked unless
-stdin and stderr are both terminals, or in an agent's run (`KURAMA_AGENT`):
-the run ends with `MFA_TOKEN_UNAVAILABLE` (exit code 3).
+of stdin. An empty line or `Ctrl-C` ends the run. The AWS keys are read first,
+and a run that cannot get them (an item holds them and `op` is not installed)
+ends without asking. `kurama api` asks for a request on the command line; its
+explorer opens without the role. Nothing is asked when stdin or stderr is not a
+terminal, in an agent's run (`KURAMA_AGENT`), or once an explorer was opened:
+the request ends with `MFA_TOKEN_UNAVAILABLE` (exit code 3).
 
 ```bash
 # Get the session up front, for example before starting an agent that runs
@@ -1628,16 +1634,18 @@ command.
 <summary><strong>Cache behavior, lifetime, and retries</strong></summary>
 
 Set `[aws.session_cache] enabled = false` to call AssumeRole with MFA
-directly every time. A missing entry or a keychain error gets a fresh MFA
-session, and a failed cache write does not stop the role assumption. Linux persistence requires the desktop opt-in described above.
+directly every time; `kurama login` then has nothing to keep and refuses. A
+missing entry or a keychain error gets a fresh MFA session, and a failed cache
+write does not stop the role assumption. Linux persistence requires the desktop
+opt-in described above.
 
 A cached session that STS rejects (invalid credentials or access denied) is
 refreshed once. If STS rejects a code from 1Password on either path, kurama
 waits for the next 30-second window (plus one second of slack), fetches a new
-code and retries once. A code you typed is asked for again at once, up to
-three codes in all; AWS takes each code only once, so wait for one you have
-not used. Cache-hit and wait messages go to stderr, so JSON on stdout
-stays clean.
+code and retries once. A code you typed is asked for again at once, and the
+question says that AWS did not accept it, up to three codes in all; AWS takes
+each code only once, so wait for one you have not used. Cache-hit and wait
+messages go to stderr, so JSON on stdout stays clean.
 
 Cached credentials are MFA-authenticated IAM user credentials, so they can
 assume any role that user can. Their lifetime is separate from the role
