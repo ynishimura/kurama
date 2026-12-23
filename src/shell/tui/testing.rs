@@ -310,11 +310,15 @@ pub fn modal_violations(buffer: &Buffer, lines: &[String], title: &str, tone: To
 /// Every home screen state the view is verified in.
 pub mod fixtures {
     use super::*;
+    use crate::domain::types::request_history::HistoryEntry;
     use crate::domain::types::{TimeDelta, Timestamp};
     use crate::shell::tui::tea::messages::{ProfileRow, TuiMessage};
+    use crate::shell::tui::tea::palette::{PaletteFiles, PaletteItem};
+    use crate::shell::tui::tea::palette_items::{PaletteTarget, Place};
     use crate::shell::tui::tea::requests::{Assuming, Opening};
-    use crate::shell::tui::tea::sources::Sources;
+    use crate::shell::tui::tea::sources::{Sources, Tab};
     use crate::shell::tui::tea::update::tea_update;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
     /// The clock every fixture is drawn at.
     pub fn now() -> Timestamp {
@@ -490,6 +494,7 @@ pub mod fixtures {
         model.screen = Screen::Assuming(Assuming {
             profile: "dev".into(),
             started: model.now - TimeDelta::seconds(3),
+            readonly: false,
             granted: None,
         });
         model
@@ -709,45 +714,61 @@ pub mod fixtures {
     }
 
     /// The palette over the loaded screen with the tabs' rows and two
-    /// descriptions' operations, `get` typed.
-    pub fn palette() -> TuiModel {
-        use crate::domain::types::request_history::HistoryEntry;
-        use crate::shell::tui::tea::palette::{PaletteItem, PaletteTarget};
-        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    /// descriptions' operations, nothing typed.
+    fn open_palette(used: Vec<PaletteTarget>) -> TuiModel {
         let mut model = loaded();
         model.sources = sources();
+        let ctrl_k = KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL);
+        let model = tea_update(model, TuiMessage::Key(ctrl_k)).model;
+        let items = [
+            ("github", "repos/get", "GET /repos/{owner}/{repo}"),
+            (
+                "github",
+                "issues/list-for-repo",
+                "GET /repos/{owner}/{repo}/issues",
+            ),
+            ("pets", "pets/get", "GET /pets/{petId}"),
+        ]
+        .map(|(api, id, request)| operation(api, id, request))
+        .into();
+        tea_update(
+            model,
+            TuiMessage::PaletteFilesRead(PaletteFiles { items, used }),
+        )
+        .model
+    }
+
+    /// An operation as the palette lists it.
+    pub fn operation(api: &str, id: &str, request: &str) -> PaletteItem {
+        let form = PaletteTarget::Explore {
+            api: api.into(),
+            entry: HistoryEntry {
+                operation: id.into(),
+                params: Vec::new(),
+                name: None,
+            },
+        };
+        PaletteItem::new("op", "", id, &format!("{api}  {request}"), form)
+    }
+
+    /// Nothing typed yet: what was used last comes first.
+    pub fn palette_recent() -> TuiModel {
+        let row = |tab, name: &str| Place::Row {
+            tab,
+            name: name.into(),
+        };
+        open_palette(vec![
+            PaletteTarget::Show(row(Tab::Db, "app")),
+            PaletteTarget::press(Place::Profile("dev".into()), KeyCode::Char('o')),
+        ])
+    }
+
+    /// `get` typed.
+    pub fn palette() -> TuiModel {
+        let mut model = open_palette(Vec::new());
         let key = |model, code, modifiers| {
             tea_update(model, TuiMessage::Key(KeyEvent::new(code, modifiers))).model
         };
-        let mut model = key(model, KeyCode::Char('k'), KeyModifiers::CONTROL);
-        let op = |api: &str, id: &str, request: &str| {
-            PaletteItem::new(
-                "op",
-                id.into(),
-                format!("{api}  {request}"),
-                PaletteTarget::Explore {
-                    api: api.into(),
-                    entry: Some(HistoryEntry {
-                        operation: id.into(),
-                        params: Vec::new(),
-                        name: None,
-                    }),
-                },
-            )
-        };
-        model = tea_update(
-            model,
-            TuiMessage::PaletteItemsLoaded(vec![
-                op("github", "repos/get", "GET /repos/{owner}/{repo}"),
-                op(
-                    "github",
-                    "issues/list-for-repo",
-                    "GET /repos/{owner}/{repo}/issues",
-                ),
-                op("pets", "pets/get", "GET /pets/{petId}"),
-            ]),
-        )
-        .model;
         for c in "get".chars() {
             model = key(model, KeyCode::Char(c), KeyModifiers::NONE);
         }
@@ -774,6 +795,7 @@ pub mod fixtures {
         vec![
             ("palette", palette()),
             ("palette_no_match", palette_no_match()),
+            ("palette_recent", palette_recent()),
             ("loading", loading()),
             ("loaded", loaded()),
             ("selected", selected()),

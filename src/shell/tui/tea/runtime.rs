@@ -13,26 +13,21 @@ use super::messages::{
     AssumeRoleError, AssumeRoleResult, ConsoleUrlResult, CredentialsInfo, ProfileRow,
     ProfilesLoadedResult, TuiMessage,
 };
-use super::palette::{MAX_ITEMS, PaletteItem, PaletteTarget};
+use super::palette_loader::read_palette_files;
 use super::request_thread::RequestThread;
 use super::source_loader::load_sources;
 use super::update::{ErrorModel, Handoff, Screen, TuiModel, tea_update};
 use crate::adapters::aws::federation::FederationService;
 use crate::adapters::browser::open_url;
-use crate::adapters::clipboard::copy_to_clipboard;
 use crate::adapters::config::Config;
 use crate::adapters::env_script::output_shell_script;
 use crate::adapters::error::CoreError;
-use crate::adapters::openapi::read_offline_spec;
 use crate::adapters::profile::{find_profile, load_offered_profiles, load_profiles};
-use crate::adapters::request_history::{history_file, read_history};
 use crate::domain::functions::export::generate_export_script;
-use crate::domain::types::request_history::HistoryEntry;
 use crate::domain::{Credentials, Profile};
 use crate::shell::cli::commands::status::gather_profile_statuses;
 use crate::shell::runtime::Runtime;
 use crate::shell::tui::event::{Event, EventHandler};
-use crate::shell::tui::explorer::history::listed;
 use crate::shell::tui::failure::describe;
 use crate::shell::tui::session::TuiApplication;
 use crate::shell::tui::terminal::Terminal;
@@ -73,7 +68,7 @@ impl TeaRuntime {
         self.model.should_exit = false;
         // The command may add what the palette lists: a sent request, or a
         // description it fetched.
-        self.model.palette_items = None;
+        self.model.palette_files = None;
         Some(handoff)
     }
 
@@ -198,14 +193,9 @@ impl TeaRuntime {
                 Ok(())
             }
 
-            TuiEffect::CopyToClipboard { text } => {
-                let result = copy_to_clipboard(&text).map_err(|error| error.to_string());
-                Box::pin(self.dispatch(TuiMessage::Copied(result))).await
-            }
-
-            TuiEffect::LoadPaletteItems => {
-                let items = palette_items(&self.config);
-                Box::pin(self.dispatch(TuiMessage::PaletteItemsLoaded(items))).await
+            TuiEffect::ReadPaletteFiles => {
+                let files = read_palette_files(&self.config);
+                Box::pin(self.dispatch(TuiMessage::PaletteFilesRead(files))).await
             }
 
             TuiEffect::WriteCredentials(effect) => {
@@ -422,64 +412,15 @@ mod tests {
             .dispatch(TuiMessage::Key(key(crossterm::event::KeyCode::Char('r'))))
             .await
             .unwrap();
-        runtime.model.palette_items = Some(Vec::new());
+        runtime.model.palette_files = Some(Default::default());
         runtime.model.handoff = Some(Handoff::Run(vec!["login".into()]));
         runtime.model.should_exit = true;
 
         assert!(runtime.take_handoff().is_some());
         assert!(!runtime.should_exit());
         assert!(runtime.model.mode.readonly);
-        assert!(runtime.model.palette_items.is_none());
+        assert!(runtime.model.palette_files.is_none());
     }
-}
-
-/// The operations of every `[api.*]` description already on disk (a file,
-/// or a URL's cached copy however old; nothing is fetched) and the
-/// explorer's history of each, at most `MAX_ITEMS`.
-fn palette_items(config: &Config) -> Vec<PaletteItem> {
-    let mut items = Vec::new();
-    for api in config.api_profiles() {
-        if let Ok(path) = history_file(&api.name) {
-            for entry in listed(&read_history(&path).unwrap_or_default()) {
-                let mut detail = api.name.clone();
-                for (name, value) in &entry.params {
-                    detail.push_str(&format!("  {name}={value}"));
-                }
-                items.push(PaletteItem::new(
-                    "history",
-                    entry
-                        .name
-                        .clone()
-                        .unwrap_or_else(|| entry.operation.clone()),
-                    detail,
-                    PaletteTarget::Explore {
-                        api: api.name.clone(),
-                        entry: Some(entry),
-                    },
-                ));
-            }
-        }
-        let Some(spec) = api.spec.as_ref().and_then(read_offline_spec) else {
-            continue;
-        };
-        for operation in &spec.operations {
-            items.push(PaletteItem::new(
-                "op",
-                operation.id.clone(),
-                format!("{}  {}", api.name, operation.label()),
-                PaletteTarget::Explore {
-                    api: api.name.clone(),
-                    entry: Some(HistoryEntry {
-                        operation: operation.id.clone(),
-                        params: Vec::new(),
-                        name: None,
-                    }),
-                },
-            ));
-        }
-    }
-    items.truncate(MAX_ITEMS);
-    items
 }
 
 async fn generate_console_url(effect: ConsoleUrlEffect) -> Result<String, String> {

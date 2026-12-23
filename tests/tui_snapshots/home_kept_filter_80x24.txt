@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter assume  Esc clear  / edit  o console  q quit  ^K go to  ? help
+ ↑↓ move  Enter assume  Esc clear  / edit  o console  s S3  q quit  ^K go to

@@ -19,4 +19,14 @@ Parquet adds the footer facts (`duckdb/parquet_summary.rs`), an S3 run
 reports the requests and bytes it moved (SDK counters plus the engine's own
 HTTP log, `duckdb/transfer.rs`), a terminal gets the elapsed seconds, and a
 cancelled wait names the columns the statement referenced.
+
+The explorer (`kurama data <WORKSPACE>`, or `--explore`) is
+`src/shell/tui/data.rs`: it implements the `Tables` trait of the database
+explorer (`src/shell/tui/database/`), which draws, moves, searches and asks at
+most one request at a time. Each request is one `kurama data` request, run by
+`src/shell/data_analysis.rs` as the command line runs it, so the limits, the
+read-only check and the check for changed inputs are the same code. The inputs
+are resolved before the screen opens, one role serves the whole screen, and
+`Esc` interrupts the engine.
+
 Files: `cargo xtask map local-analytics`.

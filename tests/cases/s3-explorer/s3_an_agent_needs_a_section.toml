@@ -1,0 +1,21 @@
+# A profile chosen on the command line is a person's: an agent's run is
+# refused before any role is assumed.
+id = "s3_an_agent_needs_a_section"
+feature = "s3-explorer"
+
+[combination]
+command = "s3"
+source = "aws-profile"
+s3_op = "buckets"
+
+[input]
+args = ["s3", "--aws-profile", "dev", "--buckets"]
+env = { KURAMA_AGENT = "1" }
+
+[expect]
+error = { code = "S3_INVALID", exit = 2 }
+hint = "`kurama status --kind s3 --json` lists the sections; a person adds one, with aws_profile, to config.toml"
+sts_actions = []
+op_calls = 0
+api_calls = { count = 0 }
+stdout_lines = 0

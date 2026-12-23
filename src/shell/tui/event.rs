@@ -8,6 +8,9 @@ use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
+/// Leaving a screen takes at most this long.
+const LONGEST_POLL: Duration = Duration::from_millis(20);
+
 /// TUI event types
 #[derive(Debug, Clone)]
 pub enum Event {
@@ -32,7 +35,16 @@ pub struct EventHandler {
     idle: Arc<AtomicBool>,
     /// Ends the reader thread once it is paused.
     closed: Arc<AtomicBool>,
-    _handler: thread::JoinHandle<()>,
+    handler: thread::JoinHandle<()>,
+}
+
+/// The thread is out of `poll` before the handler is gone: the next screen,
+/// or the shell, gets every key typed from then on.
+impl Drop for EventHandler {
+    fn drop(&mut self) {
+        self.pause();
+        self.closed.store(true, Ordering::SeqCst);
+    }
 }
 
 impl Default for EventHandler {
@@ -71,7 +83,8 @@ impl EventHandler {
                     .checked_sub(last_tick.elapsed())
                     .unwrap_or_else(|| Duration::from_secs(0));
 
-                if event::poll(timeout).unwrap_or(false)
+                // In short waits: `pause` waits for the current one to end.
+                if event::poll(timeout.min(LONGEST_POLL)).unwrap_or(false)
                     && let Ok(event) = event::read()
                 {
                     let event = match event {
@@ -99,7 +112,7 @@ impl EventHandler {
             paused,
             idle,
             closed,
-            _handler: handler,
+            handler,
         }
     }
 
@@ -108,16 +121,9 @@ impl EventHandler {
     /// afterwards belongs to the other program.
     pub fn pause(&self) {
         self.paused.store(true, Ordering::SeqCst);
-        while !self.idle.load(Ordering::SeqCst) {
+        while !self.idle.load(Ordering::SeqCst) && !self.handler.is_finished() {
             thread::sleep(Duration::from_millis(5));
         }
-    }
-
-    /// Stop the reader thread for good, once it is out of `poll`: the next
-    /// screen's reader gets every key typed from now on.
-    pub fn close(self) {
-        self.pause();
-        self.closed.store(true, Ordering::SeqCst);
     }
 
     /// `idle` is cleared here, not only when the thread wakes up, so a
@@ -148,5 +154,20 @@ impl EventHandler {
                 "Event handler disconnected".to_string(),
             )),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A thread still in `poll` would take the first key of the next screen.
+    #[test]
+    fn nothing_reads_the_keyboard_once_the_handler_is_dropped() {
+        let events = EventHandler::new();
+        let idle = Arc::clone(&events.idle);
+        assert!(!idle.load(Ordering::SeqCst));
+        drop(events);
+        assert!(idle.load(Ordering::SeqCst));
     }
 }

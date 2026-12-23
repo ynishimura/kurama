@@ -35,11 +35,8 @@ pub enum TuiMessage {
     /// The rows of the Auth, API, DB and Data tabs
     SourcesLoaded(super::sources::Sources),
 
-    /// The clipboard took the example command, or why not
-    Copied(Result<(), String>),
-
-    /// The palette's operations and history, read from disk
-    PaletteItemsLoaded(Vec<super::palette::PaletteItem>),
+    /// What the palette lists and ranks from the files on disk
+    PaletteFilesRead(super::palette::PaletteFiles),
 }
 
 /// Result of loading profiles

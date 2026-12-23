@@ -19,7 +19,7 @@ bucket = "browse-bucket"
 
 [expect]
 error = { code = "S3_INVALID", exit = 2 }
-hint = "for example: kurama s3 <S3> --list, kurama s3 <S3> s3://bucket/prefix/ --search TEXT, kurama s3 <S3> --buckets"
+hint = "for example: kurama s3 <S3> --list, kurama s3 <S3> s3://bucket/prefix/ --search TEXT, kurama s3 <S3> --buckets; --aws-profile PROFILE goes in the place of <S3>"
 sts_actions = []
 op_calls = 0
 api_calls = { count = 0 }

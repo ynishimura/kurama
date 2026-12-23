@@ -119,9 +119,11 @@ pub enum InvalidInput {
     #[error("invalid data request; see agent --kind data --json for the schema")]
     InvalidRequest,
     #[error(
-        "choose --tables, --describe, --preview, --summary or --query; data TUI is not implemented"
+        "choose --tables, --describe, --preview, --summary or --query; without one a workspace opens the explorer, on a terminal"
     )]
     OperationRequired,
+    #[error("the data explorer needs a terminal")]
+    ExplorerNeedsTerminal,
     #[error("--type needs column=TYPE")]
     InvalidTypeOverride,
     #[error("duplicate --type column")]
@@ -229,6 +231,9 @@ impl InvalidInput {
             }
             Self::UnknownTable | Self::TableRequired => {
                 Some("run the same data input with --tables, then choose a listed table")
+            }
+            Self::ExplorerNeedsTerminal => {
+                Some("replace --explore with --preview, --describe or --query to print a result")
             }
             Self::ExportExists => {
                 Some("choose a new local export filename; existing files are never overwritten")

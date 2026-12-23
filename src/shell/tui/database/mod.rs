@@ -1,4 +1,5 @@
-//! `kurama db <DB>` on a terminal: the database explorer.
+//! `kurama db <DB>` on a terminal: the database explorer. Its screen shows
+//! tables whatever they are read from; `tui::data` opens it on files.
 //!
 //! The same TEA shape as the API explorer (`explorer/`): `update` and `view`
 //! are pure, `runtime` runs the effects. Everything that can fail before a
@@ -23,8 +24,8 @@ use crate::adapters::config::{Config, DbConnection};
 use crate::adapters::database::DbSession;
 use crate::shell::db_connection::open_target;
 use crate::shell::tui::session::TuiSession;
-use model::{DbModel, DbSummary};
-use runtime::{DbRuntime, Worker};
+use model::{DbModel, DbSummary, Reads};
+use runtime::{Connected, DbRuntime, Tables, serve};
 
 pub async fn handle_db_explorer(
     name: &str,
@@ -43,37 +44,41 @@ pub async fn handle_db_explorer(
     };
     let engine = session.engine();
     let summary = DbSummary {
+        reads: Reads::Database,
+        command: vec!["kurama".into(), "db".into(), name.to_owned()],
         name: name.to_owned(),
         engine: match engine.server_version {
             Some(version) => format!("{} {version}", engine.name),
             None => engine.name,
         },
         database: connection.database(),
-        tunnel: tunnel
+        access: tunnel
             .as_ref()
             .map(|tunnel| format!("via ssm {}", tunnel.instance_id)),
     };
+    let connected = Connected {
+        target,
+        session: Some(session),
+        limits: connection.limits().clone(),
+    };
+    let shown = browse(summary, connected).await;
+    if let Some(tunnel) = tunnel {
+        tunnel.close().await;
+    }
+    shown
+}
+
+/// Show the tables until the person leaves. Whatever ended the screen, the
+/// running statement is stopped (the task reads the closed stop channel as a
+/// stop) and what it read from is closed.
+pub async fn browse(summary: DbSummary, tables: impl Tables + 'static) -> Result<()> {
     let (mut app, channels) = DbRuntime::new(DbModel::new(summary));
-    let worker = tokio::spawn(
-        Worker {
-            target,
-            session: Some(session),
-            limits: connection.limits().clone(),
-        }
-        .serve(channels),
-    );
+    let worker = tokio::spawn(serve(tables, channels));
     let shown = match TuiSession::new() {
         Ok(mut screen) => screen.run(&mut app).await,
         Err(error) => Err(error),
     };
-    // Whatever ended the screen, the running statement is stopped (the task
-    // reads the closed stop channel as a stop), the connection closed and
-    // the tunnel's session terminated.
     drop(app);
     let _ = worker.await;
-    if let Some(tunnel) = tunnel {
-        tunnel.close().await;
-    }
-    shown?;
-    Ok(())
+    Ok(shown?)
 }

@@ -1,21 +1,37 @@
-//! The database explorer's model: the table list with its filter, the four
+//! The table explorer's model: the table list with its filter, the four
 //! tabs (columns, preview, SQL, result), the request that is running, and
 //! what the view reads off them. No I/O, no clock.
+
+use serde_json::Value;
 
 use super::effects::DbAsk;
 use crate::domain::types::database::DbResult;
 use crate::shell::tui::components::LineInput;
 
-/// What the header says about the open database.
+/// What the tables are read from, where the two read differently.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reads {
+    /// A database: `kurama db`.
+    Database,
+    /// CSV, JSONL and Parquet files: `kurama data`.
+    Files,
+}
+
+/// What the header says about the open database or files, and the command
+/// that opened them.
 pub struct DbSummary {
-    /// The `[db.*]` name, or the file.
+    pub reads: Reads,
+    /// The `[db.*]` or `[data.*]` name, or the file.
     pub name: String,
-    /// The engine and the version the server reported.
+    /// The engine and the version it reported.
     pub engine: String,
-    /// The database (or file) the connection reads.
+    /// The database (or file) that is read.
     pub database: String,
-    /// `via ssm <instance>` when a tunnel carries the connection.
-    pub tunnel: Option<String>,
+    /// How it is reached, when not directly: `via ssm <instance>` for a
+    /// tunnel, `as <profile>` for a role that signs.
+    pub access: Option<String>,
+    /// The words of the command that reads the same, without an operation.
+    pub command: Vec<String>,
 }
 
 /// One row of the table list.
@@ -73,8 +89,8 @@ pub enum Focus {
 
 /// A result on one tab, with the selected cell.
 pub struct Grid {
-    /// What it is the result of: a table name, or `query`.
-    pub source: String,
+    /// What it is the answer to.
+    pub ask: DbAsk,
     pub result: DbResult,
     pub elapsed_ms: u64,
     pub row: usize,
@@ -117,6 +133,9 @@ pub struct DbModel {
     pub selected: usize,
     pub search: LineInput,
     pub searching: bool,
+    /// The column looked for in the grid that is shown.
+    pub find: LineInput,
+    pub finding: bool,
     pub focus: Focus,
     pub tab: Tab,
     pub columns: Option<Grid>,
@@ -124,7 +143,8 @@ pub struct DbModel {
     pub result: Option<Grid>,
     pub sql: LineInput,
     pub running: Option<Running>,
-    /// How the last request ended when it did not bring a result: a stop.
+    /// How the last request ended when it brought no result and no box says
+    /// so: a stop, or a failure while a statement was typed.
     pub last_stop: Option<String>,
     pub modal: Option<DbModal>,
     /// One line in the header until the next key.
@@ -143,6 +163,8 @@ impl DbModel {
             selected: 0,
             search: LineInput::default(),
             searching: false,
+            find: LineInput::default(),
+            finding: false,
             focus: Focus::Tables,
             tab: Tab::Columns,
             columns: None,
@@ -161,6 +183,11 @@ impl DbModel {
         self.tables.get(*self.filtered.get(self.selected)?)
     }
 
+    /// Whether keys are typed into the statement, also while a request runs.
+    pub fn types_sql(&self) -> bool {
+        self.focus == Focus::Detail && self.tab == Tab::Sql
+    }
+
     /// The grid of the current tab; the SQL tab has none.
     pub fn grid(&self) -> Option<&Grid> {
         match self.tab {
@@ -177,6 +204,29 @@ impl DbModel {
             Tab::Preview => self.preview.as_mut(),
             Tab::Result => self.result.as_mut(),
             Tab::Sql => None,
+        }
+    }
+
+    /// The columns of the current grid whose name has the text looked for:
+    /// rows of the Columns tab, columns of the others.
+    pub fn found_columns(&self) -> Vec<usize> {
+        let query = self.find.as_str().to_lowercase();
+        let Some(grid) = self.grid().filter(|_| !query.is_empty()) else {
+            return Vec::new();
+        };
+        let has = |name: &str| name.to_lowercase().contains(&query);
+        let position = |(index, found): (usize, bool)| found.then_some(index);
+        if self.tab == Tab::Columns {
+            let name = |row: &Vec<Value>| row.first().and_then(Value::as_str).is_some_and(has);
+            let rows = grid.result.rows.iter();
+            rows.map(name).enumerate().filter_map(position).collect()
+        } else {
+            let columns = grid.result.columns.iter();
+            columns
+                .map(|column| has(&column.name))
+                .enumerate()
+                .filter_map(position)
+                .collect()
         }
     }
 

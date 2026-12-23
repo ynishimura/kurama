@@ -1,0 +1,19 @@
+# After --aws-profile the first argument is TARGET. With --buckets it would be
+# read as nothing at all, a section's name included, so it is refused.
+id = "s3_buckets_takes_no_target"
+feature = "s3-explorer"
+
+[combination]
+command = "s3"
+source = "aws-profile"
+s3_op = "buckets"
+
+[input]
+args = ["s3", "browse", "--aws-profile", "dev", "--buckets"]
+
+[expect]
+error = { code = "S3_INVALID", exit = 2 }
+sts_actions = []
+op_calls = 0
+api_calls = { count = 0 }
+stdout_lines = 0

@@ -114,7 +114,9 @@ fn objects() -> Vec<Object> {
     ]
 }
 
-pub async fn mount(server: &MockServer) {
+/// `lists_buckets`: whether the role may list the buckets, or only open those
+/// it knows.
+pub async fn mount(server: &MockServer, lists_buckets: bool) {
     let keyed = |keys: &[&'static str]| keys.iter().map(|key| Object::text(key, key)).collect();
     let buckets = BTreeMap::from([
         (
@@ -164,10 +166,19 @@ pub async fn mount(server: &MockServer) {
         .mount(server)
         .await;
     Mock::given(path_regex("^/browse-[^/]+/.+"))
-        .respond_with(Objects { buckets })
+        .respond_with(Objects {
+            buckets: buckets.clone(),
+        })
         .mount(server)
         .await;
-    // ListBuckets: this role may open the buckets it knows, not list them.
+    if lists_buckets {
+        Mock::given(method("GET"))
+            .and(path("/"))
+            .respond_with(AllBuckets { buckets })
+            .mount(server)
+            .await;
+        return;
+    }
     Mock::given(method("GET"))
         .and(path("/"))
         .respond_with(|request: &Request| {
@@ -400,6 +411,34 @@ fn xml_text(value: &str) -> String {
 
 fn rejection(status: u16, code: &str) -> ResponseTemplate {
     ResponseTemplate::new(status).set_body_string(format!("<Error><Code>{code}</Code></Error>"))
+}
+
+/// The answer to ListBuckets of a role that may list them: every bucket of
+/// the fixture in one page.
+struct AllBuckets {
+    buckets: Buckets,
+}
+
+impl Respond for AllBuckets {
+    fn respond(&self, request: &Request) -> ResponseTemplate {
+        if let Some(rejected) = signed(request) {
+            return rejected;
+        }
+        let buckets: String = self
+            .buckets
+            .iter()
+            .map(|(name, bucket)| {
+                format!(
+                    "<Bucket><Name>{name}</Name><CreationDate>2026-01-01T00:00:00.000Z</CreationDate>\
+                     <BucketRegion>{}</BucketRegion></Bucket>",
+                    bucket.region
+                )
+            })
+            .collect();
+        ResponseTemplate::new(200).set_body_string(format!(
+            "<ListAllMyBucketsResult><Buckets>{buckets}</Buckets></ListAllMyBucketsResult>"
+        ))
+    }
 }
 
 /// The `[s3.*]` sections the explorer scenarios open: no start (the bucket

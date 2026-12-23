@@ -46,6 +46,17 @@ impl S3Ask {
             Self::Preview { .. } => "reading the object".to_owned(),
         }
     }
+
+    /// The bucket it reads; the list of buckets reads none.
+    pub fn bucket(&self) -> Option<&str> {
+        match self {
+            Self::Buckets => None,
+            Self::Level { location, .. }
+            | Self::KeySearch { location, .. }
+            | Self::ContentSearch { location, .. } => Some(&location.bucket),
+            Self::Preview { bucket, .. } => Some(bucket),
+        }
+    }
 }
 
 pub enum S3Effect {
