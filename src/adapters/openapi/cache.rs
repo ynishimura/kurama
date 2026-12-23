@@ -109,6 +109,11 @@ impl SpecCache {
     fn store_with_wait(&self, entry: &CachedSpec, on_wait: impl FnOnce()) -> Result<(), String> {
         let _lock = self.lock_entry(&entry.url, on_wait)?;
         let (metadata_path, body_path) = self.paths(&entry.url);
+        // Every copy was beside this directory once, and readable by others.
+        let key = cache_key(&entry.url);
+        for old in [format!("{key}.json"), format!("{key}.body")] {
+            let _ = std::fs::remove_file(self.dir.with_file_name(old));
+        }
         replace_file(&body_path, &entry.body)?;
         let metadata = Metadata {
             url: entry.url.clone(),
@@ -319,21 +324,34 @@ mod tests {
     }
 
     /// Before the copies were kept by account, every one was at the root of
-    /// the cache, whoever had fetched it.
+    /// the cache, readable by others and whoever had fetched it.
     #[test]
-    fn a_copy_at_the_root_of_the_cache_is_no_copy() {
+    fn a_copy_at_the_root_of_the_cache_is_no_copy_and_goes_with_the_next_fetch() {
         let root = tempfile::tempdir().unwrap();
-        let cache = SpecCache::new(root.path(), None);
-        let url = "https://example.com/openapi.json";
-        let (metadata, body) = cache.paths(url);
-        let old = |path: &Path| root.path().join(path.file_name().unwrap());
-        std::fs::write(
-            old(&metadata),
-            format!(r#"{{"url":"{url}","fetched_at":"2026-01-01T00:00:00Z"}}"#),
-        )
-        .unwrap();
-        std::fs::write(old(&body), "{}").unwrap();
-        assert_eq!(cache.read(url), Ok(None));
+        let cache = SpecCache::new(root.path(), Some("[a]"));
+        let old_files = |url: &str| {
+            let key = cache_key(url);
+            [format!("{key}.json"), format!("{key}.body")].map(|name| root.path().join(name))
+        };
+        let [url, other] = ["https://example.com/a", "https://example.com/b"];
+        for url in [url, other] {
+            let [metadata, body] = old_files(url);
+            let old = format!(r#"{{"url":"{url}","fetched_at":"2026-01-01T00:00:00Z"}}"#);
+            std::fs::write(metadata, old).unwrap();
+            std::fs::write(body, "{}").unwrap();
+            assert_eq!(cache.read(url), Ok(None));
+        }
+        let fetched = CachedSpec {
+            url: url.into(),
+            etag: None,
+            last_modified: None,
+            fetched_at: Timestamp::from_timestamp(1, 0).unwrap(),
+            body: Vec::new(),
+        };
+        cache.store(&fetched).unwrap();
+        assert_eq!(cache.load(url), Some(fetched));
+        assert_eq!(old_files(url).map(|file| file.exists()), [false, false]);
+        assert_eq!(old_files(other).map(|file| file.exists()), [true, true]);
     }
 
     #[test]
