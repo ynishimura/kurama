@@ -172,6 +172,11 @@ pub enum StsFake {
     ExpiresIn(i64),
     /// As `Success`, but AssumeRole answers after this many seconds.
     Slow(u64),
+    /// As `Success`, but a request with this MFA code fails the way AWS
+    /// fails a wrong or used one.
+    RejectsCode(&'static str),
+    /// As `Success`, but AssumeRole is refused whoever asks.
+    DeniesRole,
 }
 
 /// How the fake 1Password CLI behaves.
@@ -194,6 +199,11 @@ pub enum OnePassword {
     /// An item is read once a person approved it, after longer than the AWS
     /// SDK waits for a credentials provider.
     SlowItem,
+    /// What a run without a configuration has: 1Password on, the CLI
+    /// installed, and no item named.
+    NoItem,
+    /// An item is named and the CLI is not installed.
+    CliMissing,
 }
 
 /// What the fake authorization server (`/oauth/token`) answers.
@@ -3476,14 +3486,21 @@ fn kurama_config_toml(scenario: &Scenario) -> String {
     if scenario.real_aws {
         return real_aws_config_toml(scenario);
     }
-    let op_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fakes/op");
+    let op_path = if scenario.onepassword == OnePassword::CliMissing {
+        PathBuf::from("/nonexistent/op")
+    } else {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fakes/op")
+    };
     let onepassword_enabled = scenario.onepassword != OnePassword::Disabled;
     let mut config = format!(
         "[aws.session_cache]\nenabled = {}\n\n\
-         [onepassword]\nenabled = {onepassword_enabled}\ncli_path = \"{}\"\nitem_name = \"aws-agent\"\n",
+         [onepassword]\nenabled = {onepassword_enabled}\ncli_path = \"{}\"\n",
         scenario.session_cache,
         op_path.display()
     );
+    if scenario.onepassword != OnePassword::NoItem {
+        config.push_str("item_name = \"aws-agent\"\n");
+    }
     if matches!(
         scenario.onepassword,
         OnePassword::Hangs | OnePassword::VersionHangs
@@ -3838,8 +3855,34 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
     if scenario.feature == "s3-explorer" {
         s3_browse::mount(&server, scenario.lists_buckets).await;
     }
+    if matches!(scenario.sts, StsFake::DeniesRole) {
+        Mock::given(method("POST"))
+            .and(path("/"))
+            .and(body_string_contains("Action=AssumeRole"))
+            .respond_with(ResponseTemplate::new(403).set_body_string(error_xml(
+                "AccessDenied",
+                "User is not authorized to perform: sts:AssumeRole",
+            )))
+            .mount(&server)
+            .await;
+    }
+    if let StsFake::RejectsCode(code) = scenario.sts {
+        Mock::given(method("POST"))
+            .and(path("/"))
+            .and(body_string_contains(format!("TokenCode={code}")))
+            .respond_with(ResponseTemplate::new(403).set_body_string(error_xml(
+                "AccessDenied",
+                "MultiFactorAuthentication failed with invalid MFA one time pass code.",
+            )))
+            .mount(&server)
+            .await;
+    }
     match scenario.sts {
-        StsFake::Success | StsFake::ExpiresIn(_) | StsFake::Slow(_) => {
+        StsFake::Success
+        | StsFake::ExpiresIn(_)
+        | StsFake::Slow(_)
+        | StsFake::RejectsCode(_)
+        | StsFake::DeniesRole => {
             let (lifetime, delay) = match scenario.sts {
                 StsFake::ExpiresIn(seconds) => (Some(seconds), 0),
                 StsFake::Slow(seconds) => (None, seconds),

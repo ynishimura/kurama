@@ -1,5 +1,6 @@
 //! Whether each configured source can be used right now without a person, from what `status` already read; no I/O.
 use crate::domain::functions::auth_status::{AuthStatus, TokenState};
+use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::profile_status::{ProfileStatus, SessionState, describe_remaining};
 use crate::domain::types::Timestamp;
 use crate::domain::types::{AuthSource, ProfileAuth, SecretRef};
@@ -40,7 +41,6 @@ pub struct SourceReadiness {
 /// in the environment, or a keychain entry the configuration names.
 #[derive(Clone, Copy, Debug)]
 pub struct OnePassword {
-    pub mfa_enabled: bool,
     pub headless: bool,
 }
 
@@ -103,7 +103,16 @@ impl Condition {
 }
 
 fn login(name: &str) -> Vec<String> {
-    vec![format!("kurama login {name}")]
+    vec![format!("kurama login {}", shell_quote(name))]
+}
+
+/// `kurama login` keeps the MFA session for the runs after it. With no cache
+/// to keep it in it refuses, and `kurama env` gives a shell the credentials.
+fn authenticate(status: &ProfileStatus) -> Vec<String> {
+    match status.session {
+        SessionState::CacheDisabled => vec![format!("kurama env {}", shell_quote(&status.name))],
+        _ => login(&status.name),
+    }
 }
 
 pub fn aws_readiness(
@@ -134,11 +143,11 @@ pub fn aws_readiness(
             )),
             Some(expires_at.utc_seconds()),
         ),
-        _ if !one_password.mfa_enabled => (
+        _ if status.needs_human => (
             Condition {
                 state: Readiness::NeedsHuman,
-                reason: format!("MFA is required, {why} and no MFA provider is enabled"),
-                next_actions: login(name),
+                reason: format!("MFA is required, {why} and only a person has the code"),
+                next_actions: authenticate(status),
             },
             None,
         ),
@@ -152,7 +161,7 @@ pub fn aws_readiness(
             Condition {
                 state: Readiness::WillPrompt,
                 reason: format!("{why}; reading the TOTP from 1Password asks a person to approve"),
-                next_actions: login(name),
+                next_actions: authenticate(status),
             },
             None,
         ),
@@ -306,18 +315,25 @@ mod tests {
         }
     }
 
-    const HEADLESS: OnePassword = OnePassword {
-        mfa_enabled: true,
-        headless: true,
-    };
-    const PROMPTING: OnePassword = OnePassword {
-        mfa_enabled: true,
-        headless: false,
-    };
-    const NO_PROVIDER: OnePassword = OnePassword {
-        mfa_enabled: false,
-        headless: false,
-    };
+    const HEADLESS: OnePassword = OnePassword { headless: true };
+    const PROMPTING: OnePassword = OnePassword { headless: false };
+
+    /// An agent hands the command to a person, who runs it as it is.
+    #[test]
+    fn a_next_action_quotes_a_name_that_holds_a_space() {
+        for (session, command) in [
+            (SessionState::Missing, "kurama login 'dev team'"),
+            (SessionState::CacheDisabled, "kurama env 'dev team'"),
+        ] {
+            let status = ProfileStatus {
+                name: "dev team".into(),
+                needs_human: true,
+                ..profile(session)
+            };
+            let readiness = aws_readiness(&status, PROMPTING, now());
+            assert_eq!(readiness.next_actions, [command]);
+        }
+    }
 
     /// Without MFA, the reason says what is handed out: a role session, or
     /// the IAM user's own keys when the profile has no `role_arn`.
@@ -327,7 +343,7 @@ mod tests {
             mfa_serial: None,
             ..profile(SessionState::NotRequired)
         };
-        let ready = aws_readiness(&user, NO_PROVIDER, now());
+        let ready = aws_readiness(&user, PROMPTING, now());
         assert_eq!(ready.state, Readiness::Ready);
         assert_eq!(
             ready.reason,
@@ -338,7 +354,7 @@ mod tests {
             ..user
         };
         assert_eq!(
-            aws_readiness(&role, NO_PROVIDER, now()).reason,
+            aws_readiness(&role, PROMPTING, now()).reason,
             "no MFA: the role is assumed as is"
         );
     }
@@ -349,22 +365,60 @@ mod tests {
             &profile(SessionState::Valid {
                 expires_at: now() + crate::domain::types::TimeDelta::minutes(90),
             }),
-            NO_PROVIDER,
+            PROMPTING,
             now(),
         );
         assert_eq!(valid.state, Readiness::Ready);
         assert_eq!(valid.reason, "MFA session valid for 1h 30m");
         assert_eq!(valid.expires_at.as_deref(), Some("2030-01-01T01:30:00Z"));
-        for (one_password, state, actions) in [
-            (NO_PROVIDER, Readiness::NeedsHuman, 1),
-            (PROMPTING, Readiness::WillPrompt, 1),
-            (HEADLESS, Readiness::Ready, 0),
+        let login = &["kurama login ops"][..];
+        let env = &["kurama env ops"][..];
+        for (session, needs_human, one_password, state, actions) in [
+            (
+                SessionState::Missing,
+                true,
+                HEADLESS,
+                Readiness::NeedsHuman,
+                login,
+            ),
+            (
+                SessionState::Missing,
+                false,
+                PROMPTING,
+                Readiness::WillPrompt,
+                login,
+            ),
+            (
+                SessionState::Missing,
+                false,
+                HEADLESS,
+                Readiness::Ready,
+                &[],
+            ),
+            (
+                SessionState::CacheDisabled,
+                true,
+                PROMPTING,
+                Readiness::NeedsHuman,
+                env,
+            ),
+            (
+                SessionState::CacheDisabled,
+                false,
+                PROMPTING,
+                Readiness::WillPrompt,
+                env,
+            ),
         ] {
-            let row = aws_readiness(&profile(SessionState::Missing), one_password, now());
+            let status = ProfileStatus {
+                needs_human,
+                ..profile(session)
+            };
+            let row = aws_readiness(&status, one_password, now());
             assert_eq!(row.state, state, "{row:?}");
-            assert_eq!(row.next_actions.len(), actions);
+            assert_eq!(row.next_actions, actions);
         }
-        let without_mfa = aws_readiness(&profile(SessionState::NotRequired), NO_PROVIDER, now());
+        let without_mfa = aws_readiness(&profile(SessionState::NotRequired), PROMPTING, now());
         assert_eq!(without_mfa.state, Readiness::Ready);
     }
 
@@ -485,9 +539,13 @@ mod tests {
 
     #[test]
     fn source_readiness_of_a_dependent_source_is_its_least_ready_need() {
+        let needs_human = ProfileStatus {
+            needs_human: true,
+            ..profile(SessionState::Missing)
+        };
         let rows = [
-            aws_readiness(&profile(SessionState::Missing), NO_PROVIDER, now()),
-            aws_readiness(&profile(SessionState::NotRequired), NO_PROVIDER, now()).row_named("dev"),
+            aws_readiness(&needs_human, PROMPTING, now()),
+            aws_readiness(&profile(SessionState::NotRequired), PROMPTING, now()).row_named("dev"),
         ];
         let api = dependent_readiness(
             "svc",

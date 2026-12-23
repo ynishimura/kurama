@@ -2,8 +2,8 @@
 //!
 //! `kurama login` runs it. A usable cached session ends the workflow without
 //! asking for a code; otherwise it fetches a code, calls GetSessionToken and
-//! stores the session. An invalid code waits for the next TOTP window and
-//! retries once, like the AssumeRole workflow.
+//! stores the session. What follows a code AWS rejects is the rule the
+//! AssumeRole workflow has too (`common::SentCode::after_rejection`).
 //!
 //! ```text
 //! Start -> LoadSession --usable--> Completed { reused: true }
@@ -19,7 +19,7 @@ pub use transitions::step;
 pub use types::{LoginEffect, LoginEvent, LoginInput, LoginOutput, LoginState};
 
 #[cfg(test)]
-use crate::workflows::common::{FailureKind, MfaAttempt};
+use crate::workflows::common::{FailureKind, MfaCodeSource, SentCode};
 
 #[cfg(test)]
 mod tests;

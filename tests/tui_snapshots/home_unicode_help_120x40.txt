@@ -10,7 +10,7 @@
 ┃                                                               ┃┃ Session none                                        ┃
 ┃                                                               ┃┃ Shell   not active                                  ┃
 ┃                                                               ┃┃                                                     ┃
-┃                             ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓the MFA code (no provider    ┃
+┃                             ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓the MFA code (not in         ┃
 ┃                             ┃                                                          ┃                             ┃
 ┃                             ┃  ↑↓ or j/k    move through profiles                      ┃                             ┃
 ┃                             ┃  Enter        assume the selected role                   ┃                             ┃

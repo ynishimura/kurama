@@ -16,13 +16,16 @@
 //! - Easy mocking of external dependencies
 
 use crate::domain::Credentials;
+use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::workflows::assume_role::{
     AssumeRoleEffect, AssumeRoleEvent, AssumeRoleInput, AssumeRoleOutput, AssumeRoleState, step,
 };
-use crate::workflows::common::LogLevel;
+use crate::workflows::common::{LogLevel, MfaCodeSource};
 
 use super::runtime::Runtime;
 use crate::console::progress;
+use crate::ports::StsError;
+use crate::ports::mfa::MfaError;
 use tracing::{debug, info, warn};
 
 /// A workflow log effect: `# ...` lines are progress for the person, and
@@ -43,6 +46,10 @@ pub(super) fn emit_log(level: LogLevel, message: &str) {
 pub enum ExecutorError {
     #[error("Manual MFA token required for {serial}")]
     MfaRequired { serial: String },
+    /// AWS denied the role to the cached MFA session, and nothing gave a code
+    /// for a newer one, which the role may ask for.
+    #[error("{message}")]
+    SessionDenied { serial: String, message: String },
     #[error("MFA token retrieval failed: {0}")]
     MfaFailed(String),
 
@@ -51,13 +58,19 @@ pub enum ExecutorError {
 
     /// STS rejected the request; `kind` selects the error code.
     #[error("{message}")]
-    StsFailed {
-        kind: crate::domain::functions::error_mapping::StsErrorKind,
-        message: String,
-    },
+    StsFailed { kind: StsErrorKind, message: String },
 
     #[error("Unexpected state: {0}")]
     UnexpectedState(String),
+}
+
+impl From<StsError> for ExecutorError {
+    fn from(error: StsError) -> Self {
+        Self::StsFailed {
+            kind: sts_error_kind(&error),
+            message: error.to_string(),
+        }
+    }
 }
 
 impl ExecutorError {
@@ -241,19 +254,28 @@ pub async fn execute_assume_role(
             AssumeRoleState::Failed { error, kind } => {
                 return Err(ExecutorError::from_failure(kind, error));
             }
-            AssumeRoleState::WaitingForMfa { input, .. } => {
+            AssumeRoleState::WaitingForMfa {
+                input,
+                rejected,
+                denied,
+            } => {
                 // Get MFA serial and fetch token
                 let mfa_serial = input
                     .profile
                     .mfa_serial_raw()
                     .ok_or_else(|| ExecutorError::MfaFailed("No MFA serial".to_string()))?;
-                match runtime.mfa_provider.get_token(mfa_serial).await {
-                    Ok(Some(token)) => AssumeRoleEvent::MfaTokenReceived { token },
+                match get_mfa_code(runtime, mfa_serial, *rejected > 0).await {
+                    Ok(Some((source, token))) => {
+                        AssumeRoleEvent::MfaTokenReceived { token, source }
+                    }
                     Ok(None) => {
-                        return Err(ExecutorError::MfaRequired {
-                            serial: mfa_serial.to_string(),
+                        let serial = mfa_serial.to_string();
+                        return Err(match denied.clone() {
+                            Some(message) => ExecutorError::SessionDenied { serial, message },
+                            None => ExecutorError::MfaRequired { serial },
                         });
                     }
+                    Err(MfaError::SigningKeys(error)) => return Err(error.into()),
                     Err(error) => AssumeRoleEvent::MfaTokenFailed {
                         error: error.to_string(),
                     },
@@ -266,6 +288,20 @@ pub async fn execute_assume_role(
     }
 }
 
+/// A code for an MFA device, from the first source that has one.
+pub(crate) async fn get_mfa_code(
+    runtime: &Runtime,
+    mfa_serial: &str,
+    rejected: bool,
+) -> Result<Option<(MfaCodeSource, String)>, MfaError> {
+    for (source, provider) in &runtime.mfa_sources {
+        if let Some(token) = provider.get_token(mfa_serial, rejected).await? {
+            return Ok(Some((*source, token)));
+        }
+    }
+    Ok(None)
+}
+
 /// GetSessionToken for an MFA device. A response without an expiration cannot
 /// be cached and counts as a service error.
 pub(crate) async fn request_session_token(
@@ -273,14 +309,7 @@ pub(crate) async fn request_session_token(
     mfa_serial: String,
     token: String,
     duration_seconds: u64,
-) -> Result<
-    crate::domain::types::CachedSession,
-    (
-        crate::domain::functions::error_mapping::StsErrorKind,
-        String,
-    ),
-> {
-    use crate::domain::functions::error_mapping::StsErrorKind;
+) -> Result<crate::domain::types::CachedSession, (StsErrorKind, String)> {
     let response = runtime
         .sts
         .get_session_token(crate::ports::sts::GetSessionTokenRequest {
@@ -313,11 +342,7 @@ pub(crate) async fn wait_for_next_totp_window() {
     tokio::time::sleep(std::time::Duration::from_secs(seconds)).await;
 }
 
-pub(crate) fn sts_error_kind(
-    error: &crate::ports::StsError,
-) -> crate::domain::functions::error_mapping::StsErrorKind {
-    use crate::domain::functions::error_mapping::StsErrorKind;
-    use crate::ports::StsError;
+pub(crate) fn sts_error_kind(error: &StsError) -> StsErrorKind {
     match error {
         StsError::InvalidCredentials => StsErrorKind::InvalidCredentials,
         StsError::AccessDenied(_) => StsErrorKind::AccessDenied,
@@ -336,7 +361,6 @@ mod tests {
     use crate::domain::Profile;
     use crate::domain::functions::SessionNameConfig;
     use crate::ports::StsOperations;
-    use crate::ports::mfa::MfaError;
     use crate::ports::sts::{AssumeRoleRequest, StsCredentials, StsError};
     use async_trait::async_trait;
 
@@ -375,7 +399,11 @@ mod tests {
 
     #[async_trait]
     impl crate::ports::MfaProvider for MockMfa {
-        async fn get_token(&self, _mfa_serial: &str) -> Result<Option<String>, MfaError> {
+        async fn get_token(
+            &self,
+            _mfa_serial: &str,
+            _rejected: bool,
+        ) -> Result<Option<String>, MfaError> {
             self.token.clone()
         }
     }

@@ -1,7 +1,6 @@
 //! The AWS SDK configuration for STS: profile, region and the 1Password credentials provider; inherited `AWS_*` variables are cleared here, at the SDK boundary.
 
 use crate::adapters::auth::OnePasswordCredentialsProvider;
-use crate::adapters::config::OnePasswordConfig;
 use crate::console::progress;
 use crate::domain::functions::export::AWS_ENV_VARS;
 use aws_config::identity::IdentityCache;
@@ -16,7 +15,7 @@ pub struct AwsConfigBuilder {
     profile: Option<String>,
     region: Option<String>,
     behavior_version: BehaviorVersion,
-    onepassword_config: Option<OnePasswordConfig>,
+    onepassword: Option<OnePasswordCredentialsProvider>,
 }
 
 impl Default for AwsConfigBuilder {
@@ -32,7 +31,7 @@ impl AwsConfigBuilder {
             profile: None,
             region: None,
             behavior_version: BehaviorVersion::latest(),
-            onepassword_config: None,
+            onepassword: None,
         }
     }
 
@@ -61,22 +60,22 @@ impl AwsConfigBuilder {
         cleared
     }
 
-    /// Set the AWS profile name
-    pub fn with_profile(mut self, profile: impl Into<String>) -> Self {
-        self.profile = Some(profile.into());
+    /// Set the AWS profile; `None` leaves it to the SDK, which takes `default`.
+    pub fn with_profile(mut self, profile: Option<&str>) -> Self {
+        self.profile = profile.map(str::to_owned);
         self
     }
 
-    /// Set the region instead of letting the SDK read it from the profile,
-    /// which it drops when the name holds a space (`[profile dev team]`).
+    /// Set the region; `None` leaves it to the SDK, which reads it from the
+    /// profile and then from the profile's `source_profile`.
     pub fn with_region(mut self, region: Option<&str>) -> Self {
         self.region = region.map(str::to_owned);
         self
     }
 
-    /// Set 1Password configuration for credentials retrieval
-    pub fn with_onepassword(mut self, config: OnePasswordConfig) -> Self {
-        self.onepassword_config = Some(config);
+    /// Sign with the keys of a 1Password item, not with the profile's.
+    pub fn with_onepassword(mut self, provider: OnePasswordCredentialsProvider) -> Self {
+        self.onepassword = Some(provider);
         self
     }
 
@@ -88,7 +87,7 @@ impl AwsConfigBuilder {
 
         info!(
             profile = ?self.profile,
-            has_onepassword_config = self.onepassword_config.is_some(),
+            onepassword = self.onepassword.is_some(),
             "Building AWS SDK configuration"
         );
 
@@ -102,36 +101,12 @@ impl AwsConfigBuilder {
             loader = loader.region(Region::new(region));
         }
 
-        // Priority: 1Password > default chain
-        if let Some(op_config) = self.onepassword_config {
-            // Try to create 1Password credentials provider
-            let profile_name = self.profile.as_deref().unwrap_or("default");
-            debug!(
-                profile_name = %profile_name,
-                enabled = op_config.enabled,
-                "Checking 1Password configuration"
-            );
-
-            if let Some(provider) =
-                OnePasswordCredentialsProvider::for_profile(op_config.clone(), profile_name)
-            {
-                info!(
-                    profile_name = %profile_name,
-                    "Using 1Password credentials provider"
-                );
-                // The SDK gives a provider seconds; a person takes longer
-                // to approve a read, and `op` has a deadline of its own.
-                loader = loader
-                    .credentials_provider(provider)
-                    .identity_cache(IdentityCache::lazy().load_timeout(A_PERSON).build());
-            } else {
-                debug!(
-                    profile_name = %profile_name,
-                    "1Password credentials not configured for profile, using default chain"
-                );
-            }
-        } else {
-            debug!("Using default AWS credential chain");
+        if let Some(provider) = self.onepassword {
+            // The SDK gives a provider seconds; a person takes longer to
+            // approve a read, and `op` has a deadline of its own.
+            loader = loader
+                .credentials_provider(provider)
+                .identity_cache(IdentityCache::lazy().load_timeout(A_PERSON).build());
         }
 
         debug!("Loading AWS SDK configuration...");
@@ -168,28 +143,9 @@ mod tests {
 
     #[test]
     fn test_builder_fluent_interface() {
-        let builder = AwsConfigBuilder::new().with_profile("test");
+        let builder = AwsConfigBuilder::new().with_profile(Some("test"));
         // Test that builder pattern works
         assert!(builder.profile.is_some());
         assert_eq!(builder.profile.as_ref().unwrap(), "test");
-    }
-
-    #[test]
-    fn test_builder_default() {
-        let builder = AwsConfigBuilder::default();
-        assert!(builder.profile.is_none());
-        assert!(builder.onepassword_config.is_none());
-    }
-
-    #[test]
-    fn test_builder_with_onepassword() {
-        let op_config = OnePasswordConfig {
-            item_name: "aws-creds".to_string(),
-            ..Default::default()
-        };
-
-        let builder = AwsConfigBuilder::new().with_onepassword(op_config);
-
-        assert!(builder.onepassword_config.is_some());
     }
 }

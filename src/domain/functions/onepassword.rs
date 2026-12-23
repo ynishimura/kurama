@@ -6,6 +6,8 @@
 //! - Deterministic (same input → same output)
 //! - Easily testable without mocks
 
+use std::collections::HashMap;
+
 use serde::Deserialize;
 
 // ============================================================================
@@ -51,6 +53,20 @@ impl std::fmt::Debug for OpField {
             .field("totp", &self.totp.as_ref().map(|_| "[REDACTED]"))
             .finish()
     }
+}
+
+/// The item for something `[onepassword.mappings]` may know under several
+/// names: the mapping of the first of `names` that has one, else `item_name`.
+pub fn select_item<'a, 'name>(
+    names: impl IntoIterator<Item = &'name str>,
+    mappings: &'a HashMap<String, String>,
+    item_name: &'a str,
+) -> Option<&'a str> {
+    names
+        .into_iter()
+        .find_map(|name| mappings.get(name))
+        .map(String::as_str)
+        .or((!item_name.is_empty()).then_some(item_name))
 }
 
 /// Classified 1Password error
@@ -584,6 +600,24 @@ mod tests {
             let json = b"not json";
             assert!(parse_op_item(json).is_err());
         }
+    }
+
+    #[test]
+    fn select_item_takes_the_first_mapped_name_then_the_default() {
+        let mappings = HashMap::from([
+            ("dev".to_string(), "dev-item".to_string()),
+            ("work".to_string(), "work-item".to_string()),
+        ]);
+        assert_eq!(
+            select_item(["dev", "work"], &mappings, "shared"),
+            Some("dev-item")
+        );
+        assert_eq!(
+            select_item(["ops", "work"], &mappings, "shared"),
+            Some("work-item")
+        );
+        assert_eq!(select_item(["ops"], &mappings, "shared"), Some("shared"));
+        assert_eq!(select_item(["ops"], &mappings, ""), None);
     }
 
     mod build_item_get_args_tests {
