@@ -4,7 +4,9 @@
 Parquet through DuckDB 2.0.1, without importing them into a persistent database
 or requiring the DuckDB CLI. From `[s3.<name>]` it takes only the credential
 reference and bounded S3 input enumeration; browsing a bucket is `kurama s3`.
-`kurama data` has no screen of its own.
+On a terminal, `--explore` or a workspace without an operation opens the data
+explorer (`src/shell/tui/data.rs`), the database explorer's screen over the same
+plan and engine.
 
 ```sh
 kurama data ./events.jsonl
@@ -25,7 +27,8 @@ an absolute `root_dir`; ad-hoc, SQL and export paths are relative to the caller.
 A positional argument containing `/` or ending in a supported file extension is
 shorthand for `--from`; other names select workspaces. Put the input/workspace
 before an option whose TABLE is omitted. Ad-hoc input without an operation
-previews at most 100 rows. Workspaces still need an explicit operation.
+previews at most 100 rows. A workspace without one opens the explorer on a
+terminal and is `DATA_INVALID` elsewhere.
 `--describe`, `--preview` and `--summary` may omit TABLE when there is exactly
 one source, including in a JSON request. Multiple sources require a table name.
 `--dry-run` without an operation remains a static input plan.

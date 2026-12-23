@@ -182,6 +182,11 @@ impl DbModel {
         self.tables.get(*self.filtered.get(self.selected)?)
     }
 
+    /// Whether keys are typed into the statement, also while a request runs.
+    pub fn types_sql(&self) -> bool {
+        self.focus == Focus::Detail && self.tab == Tab::Sql
+    }
+
     /// The grid of the current tab; the SQL tab has none.
     pub fn grid(&self) -> Option<&Grid> {
         match self.tab {

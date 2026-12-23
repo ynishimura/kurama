@@ -244,6 +244,51 @@ fn db_tui_the_sql_tab_types_letters_and_enter_runs_them() {
     assert!(empty.notice.is_some());
 }
 
+/// A statement can be typed while a request runs (a file previews itself when
+/// it opens): no letter acts as a key, and the rows do not take the tab away.
+#[test]
+fn db_tui_a_statement_is_typed_while_a_preview_runs() {
+    let mut model = fixtures::loaded();
+    let effects = key(&mut model, KeyCode::Char('p'));
+    let preview = asked(&effects).unwrap().clone();
+    key(&mut model, KeyCode::Char('s'));
+    for ch in "select 1 q".chars() {
+        assert!(key(&mut model, KeyCode::Char(ch)).is_empty(), "{ch}");
+    }
+    let rows = fixtures::preview().preview.unwrap().result;
+    answer(&mut model, preview, Ok(Answered::Rows(rows)));
+    assert_eq!((model.tab, model.focus), (Tab::Sql, Focus::Detail));
+    assert!(model.preview.is_some());
+    assert!(model.notice.as_deref().unwrap().starts_with("Preview"));
+    assert!(!model.should_exit);
+    assert_eq!(model.sql.as_str(), "select 1 q");
+
+    // The statement on the tab is waited for; one changed since is not.
+    for (edit, tab) in [(false, Tab::Result), (true, Tab::Sql)] {
+        let mut model = fixtures::sql();
+        let effects = key(&mut model, KeyCode::Enter);
+        let query = asked(&effects).unwrap().clone();
+        if edit {
+            key(&mut model, KeyCode::Backspace);
+        }
+        let rows = fixtures::result().result.unwrap().result;
+        answer(&mut model, query, Ok(Answered::Rows(rows)));
+        assert_eq!(model.tab, tab);
+        assert!(model.result.is_some());
+    }
+}
+
+/// `c` on a tab without an answer copies nothing: there is no command that
+/// prints what is shown.
+#[test]
+fn db_tui_c_on_an_empty_tab_says_there_is_nothing_to_copy() {
+    let mut model = fixtures::loaded();
+    key(&mut model, KeyCode::Tab);
+    assert!(model.grid().is_none());
+    assert!(key(&mut model, KeyCode::Char('c')).is_empty());
+    assert!(model.notice.as_deref().unwrap().contains("nothing"));
+}
+
 #[test]
 fn db_tui_quit_works_from_the_list_and_ctrl_c_from_the_sql_tab() {
     let mut model = fixtures::loaded();
@@ -270,6 +315,7 @@ fn db_tui_every_hinted_key_acts() {
                 "Esc" => vec![KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)],
                 "Tab" => vec![KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)],
                 "^E" => vec![KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL)],
+                "^C" => vec![KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL)],
                 other => {
                     let ch = other.chars().next().unwrap();
                     vec![KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE)]
