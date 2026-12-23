@@ -726,9 +726,7 @@ impl ErrorCode {
             }
             Self::AwsCredentialsMissing => match find_lacking_keys(error) {
                 Some(Some(command)) => return Hint::derived(format!("run `{command}`")),
-                Some(None) => {
-                    "correct the AWS settings the message names; `kurama status --ready` checks them without a call to AWS"
-                }
+                Some(None) => "correct the AWS settings the message names",
                 None => {
                     "run `aws configure` to store access keys or `aws sso login` to sign in, for this profile or for the one its source_profile names"
                 }
