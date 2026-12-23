@@ -92,8 +92,8 @@ cargo xtask <command>
                         [--base REF] [--timeout SECONDS]
   db-up                 start the PostgreSQL 17/18 and MySQL 8.4 the real-database
                         tests read, with TLS on and the fixture loaded (needs Docker),
-                        then: KURAMA_TEST_DB=1 scripts/dev-analytics.sh test
-                        --features test-fakes --test real_db
+                        then: KURAMA_TEST_DB=1 cargo test --features test-fakes
+                        --test real_db
   db-down               remove those databases again
   doctor                toolchain, test filters, fakes and optional tools; the README
                         translation as a warning
@@ -235,12 +235,8 @@ impl DuckDb {
     /// cache the scenarios read).
     pub(crate) fn test_features(self) -> &'static [&'static str] {
         match self {
-            Self::Bundled => &["--features", "test-fakes"],
-            Self::Prebuilt => &[
-                "--no-default-features",
-                "--features",
-                "analytics,test-fakes",
-            ],
+            Self::Bundled => &["--features", "bundled-duckdb,test-fakes"],
+            Self::Prebuilt => &["--features", "test-fakes"],
         }
     }
 

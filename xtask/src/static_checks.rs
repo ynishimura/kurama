@@ -123,11 +123,11 @@ mod tests {
     fn clippy_covers_every_target_with_the_fakes_and_denies_warnings() {
         assert_eq!(
             clippy_args(DuckDb::Bundled).join(" "),
-            "clippy --locked --workspace --all-targets --features test-fakes -- -D warnings"
+            "clippy --locked --workspace --all-targets --features bundled-duckdb,test-fakes -- -D warnings"
         );
         assert_eq!(
             clippy_args(DuckDb::Prebuilt).join(" "),
-            "clippy --locked --workspace --all-targets --no-default-features --features analytics,test-fakes -- -D warnings"
+            "clippy --locked --workspace --all-targets --features test-fakes -- -D warnings"
         );
         assert_eq!(FORMAT.join(" "), "fmt --all -- --check");
     }
@@ -139,11 +139,11 @@ mod tests {
     fn dead_code_compiles_the_library_with_its_modules_private() {
         assert_eq!(
             dead_code_args(DuckDb::Bundled).join(" "),
-            "rustc --locked --lib --profile check --features test-fakes -- --cfg dead_code_audit -D warnings"
+            "rustc --locked --lib --profile check --features bundled-duckdb,test-fakes -- --cfg dead_code_audit -D warnings"
         );
         assert_eq!(
             dead_code_args(DuckDb::Prebuilt).join(" "),
-            "rustc --locked --lib --profile check --no-default-features --features analytics,test-fakes -- --cfg dead_code_audit -D warnings"
+            "rustc --locked --lib --profile check --features test-fakes -- --cfg dead_code_audit -D warnings"
         );
     }
 

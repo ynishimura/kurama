@@ -20,7 +20,7 @@
 ## Definition of done
 
 - [ ] Existing implementation searched; no duplicate capability added
-- [ ] Tests written first; `scripts/dev-analytics.sh test --features test-fakes -- <filters>` passes
+- [ ] Tests written first; `cargo test --features test-fakes -- <filters>` passes
 - [ ] User-visible change has a scenario in `tests/scenarios/`
 - [ ] `cargo xtask verify affected` passes (no secrets on disk, no error logs, no extra STS/op calls, clean stdout)
 - [ ] `cargo xtask check` passes

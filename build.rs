@@ -31,14 +31,37 @@ fn build_analytics() {
     #[cfg(not(feature = "bundled-duckdb"))]
     {
         println!("cargo:rerun-if-env-changed=DUCKDB_LIB_DIR");
-        if let Some(dir) = env::var_os("DUCKDB_LIB_DIR") {
-            println!(
-                "cargo:rustc-link-arg=-Wl,-rpath,{}",
-                Path::new(&dir).display()
-            );
-        }
+        println!("cargo:rerun-if-env-changed=DUCKDB_INCLUDE_DIR");
+        let dir = PathBuf::from(env::var_os("DUCKDB_LIB_DIR").unwrap_or_default());
+        let headers = env::var_os("DUCKDB_INCLUDE_DIR").map_or_else(|| dir.clone(), PathBuf::from);
+        // Said here, before the C++ below fails on a header it cannot find.
+        assert!(
+            headers.join("duckdb.h").is_file(),
+            "no DuckDB library at {:?}: run `scripts/dev-analytics.sh env` (or `mise run setup`) once, \
+             which downloads and verifies it, or build what ships with --features bundled-duckdb",
+            headers
+        );
+        // A release build is one to keep (`cargo install --path .`): linked
+        // to the development library, it would stop starting once
+        // `cargo clean` or a removed worktree took that library away.
+        // Compared resolved: `cargo install --path ..` keeps the `..` in the
+        // value `.cargo/config.toml` gives, and the library is a symlink.
+        let development = Path::new(&env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("target");
+        let linked_to_development = dir
+            .canonicalize()
+            .ok()
+            .zip(development.canonicalize().ok())
+            .is_some_and(|(dir, development)| dir.starts_with(development));
+        assert!(
+            env::var("PROFILE").as_deref() != Ok("release") || !linked_to_development,
+            "a release build would load DuckDB from {:?}, this checkout's development library: \
+             build what ships with --features bundled-duckdb \
+             (cargo install --locked --path . --features bundled-duckdb, or cargo xtask install-signed)",
+            dir
+        );
+        println!("cargo:rustc-link-arg=-Wl,-rpath,{}", dir.display());
     }
-    let include = PathBuf::from(env::var_os("DEP_DUCKDB_INCLUDE").expect("DuckDB headers required: set DUCKDB_LIB_DIR and DUCKDB_INCLUDE_DIR or use the default bundled build"));
+    let include = PathBuf::from(env::var_os("DEP_DUCKDB_INCLUDE").expect("DuckDB headers required: run scripts/dev-analytics.sh env (or `mise run setup`) for the prebuilt library, or build with --features bundled-duckdb"));
     cc::Build::new()
         .cpp(true)
         .std("c++11")

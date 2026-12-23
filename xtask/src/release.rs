@@ -10,7 +10,7 @@
 //! It refuses when `Unreleased` is empty or real-environment evidence is
 //! stale, before it changes anything.
 
-use crate::{cargo, git, root, target_dir};
+use crate::{DuckDb, git, root, target_dir};
 
 const USAGE: &str = "\
 usage: cargo xtask release <VERSION>
@@ -50,6 +50,9 @@ pub fn release(args: &[String]) -> Result<(), String> {
     crate::verify_real::verify_real(&["--check".to_string()])
         .map_err(|error| format!("real-environment evidence: {error}"))?;
 
+    // The library the build below links, fetched before anything changes:
+    // a failed download leaves no half-made branch.
+    DuckDb::Prebuilt.cargo()?;
     let branch = format!("chore/release-{version}");
     git(&["switch", "-c", &branch])?;
     write(&manifest_path, &bumped)?;
@@ -153,8 +156,11 @@ fn write(path: &std::path::Path, content: &str) -> Result<(), String> {
     std::fs::write(path, content).map_err(|error| format!("{}: {error}", path.display()))
 }
 
+/// A default build: the pinned DuckDB library, fetched first if this
+/// checkout's gates have not (the main checkout's `check` builds bundled).
 fn run_cargo(args: &[&str]) -> Result<(), String> {
-    let status = cargo()
+    let status = DuckDb::Prebuilt
+        .cargo()?
         .args(args)
         .current_dir(root())
         .status()

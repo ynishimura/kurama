@@ -3,7 +3,7 @@
 set -euo pipefail
 stamp=$(mktemp)
 trap 'rm -f -- "$stamp"' EXIT
-test_command=(cargo test --locked --features test-fakes)
+test_command=(cargo test --locked --features bundled-duckdb,test-fakes)
 
 "${test_command[@]}" --test shell_integration_test
 scenarios=(

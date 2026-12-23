@@ -1,6 +1,16 @@
 [build]
 target-dir = "target"
 
+# The DuckDB library a default (development) build links: the official
+# release scripts/dev-analytics.sh downloads, verifies against its pinned
+# digest and points target/dev-duckdb/<version>/current at. `mise run setup`
+# runs it once, and again after a DuckDB upgrade, whose new path is missing
+# until then; `cargo xtask` gates run it each time. A build with
+# `--features bundled-duckdb` compiles DuckDB instead and reads neither.
+[env]
+DUCKDB_LIB_DIR = { value = "target/dev-duckdb/2.0.1/current", relative = true }
+DUCKDB_INCLUDE_DIR = { value = "target/dev-duckdb/2.0.1/current", relative = true }
+
 [alias]
 # Agent interface: `cargo xtask --help` lists the commands (see AGENTS.md).
 xtask = "run --quiet --package xtask --"

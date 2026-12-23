@@ -118,7 +118,7 @@ jobs:
         toolchain: "1.95.0"
 
     - name: Check
-      run: cargo check --locked
+      run: cargo check --locked --features bundled-duckdb
 
   coverage:
     name: Code Coverage
@@ -139,7 +139,7 @@ jobs:
       run: cargo install --locked cargo-llvm-cov
 
     - name: Generate coverage report
-      run: cargo llvm-cov --locked --features test-fakes --workspace --lcov --output-path lcov.info
+      run: cargo llvm-cov --locked --features bundled-duckdb,test-fakes --workspace --lcov --output-path lcov.info
 
     # Kept as a run artifact: no third-party upload and no token to hold.
     - name: Upload coverage report

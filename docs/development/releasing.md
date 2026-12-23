@@ -15,8 +15,9 @@ starts that workflow, and pull requests do not (`pr-run-mode = "skip"`).
 | `kurama-<target>.sigstore.json` per build | the signed build provenance of that target's archives, for `gh attestation verify <archive> --repo ynishimura/kurama --bundle <file>` without asking GitHub |
 
 Each target is built on its own native GitHub runner (`dist plan` names
-them), because `build.rs` compiles DuckDB and embeds the httpfs extension of
-that target. Those four are the only targets: any other stops the build with
+them), because the build compiles DuckDB (`features = ["bundled-duckdb"]` in
+`dist-workspace.toml`, which ARCH-049 holds: a default build links the
+development library instead) and embeds the httpfs extension of that target. Those four are the only targets: any other stops the build with
 a message naming it. crates.io is not a channel: `cargo install` would compile
 DuckDB from source on every machine and download the extension during the
 build.
@@ -25,7 +26,7 @@ build.
 `.github/release-build-setup.yml` (`cargo about generate`, configured by
 `about.toml` and `about.hbs`), so it always matches the `Cargo.lock` of the
 tag. [licenses.md](licenses.md) is the inventory behind it. To read it before
-a release: `cargo about generate about.hbs -o THIRD-PARTY-NOTICES` (the file
+a release: `cargo about generate --features bundled-duckdb about.hbs -o THIRD-PARTY-NOTICES` (the file
 is ignored by Git).
 
 ## Signing and the keychain

@@ -1,14 +1,15 @@
 # The light checks every pull request and every push to main runs: formatting,
 # clippy, unit tests and Linux runtime scenarios. Those two jobs are required,
-# so a pull request shows them before anyone reads it. `development-builds`
-# checks the builds without bundled DuckDB and is not required. A pull request
-# also runs the full `cargo xtask branch-check` (the scenarios its changes
-# select), which is not required: the pre-push hook ran the quick part, and a
-# slow run here delays no merge. Mutants run only on request: mutants.yml.
-# `cargo xtask check` on every platform stays in ci.yml, dispatched by a
-# maintainer. Like ci.yml it uses no
-# secrets and a read-only token; a pull request from a fork gets no more than
-# that.
+# so a pull request shows them before anyone reads it, and they build what
+# ships: DuckDB compiled in (`--features bundled-duckdb`). `development-builds`
+# checks the development builds (without DuckDB, and the default one linking
+# the downloaded library) and is not required. A pull request also runs the
+# full `cargo xtask branch-check` (the scenarios its changes select), which is
+# not required: the pre-push hook ran the quick part, and a slow run here
+# delays no merge. Mutants run only on request: mutants.yml. `cargo xtask
+# check` on every platform stays in ci.yml, dispatched by a maintainer. Like
+# ci.yml it uses no secrets and a read-only token; a pull request from a fork
+# gets no more than that.
 name: PR checks
 
 on:
@@ -79,13 +80,16 @@ jobs:
         bash .github/scripts/check-lightweight.sh target/debug/kurama
         cargo clippy --locked --no-default-features --all-targets -- -D warnings
         cargo test --locked --no-default-features --lib
-    - name: Exercise the matching prebuilt library
+    # What `mise run setup` gives a clone: the library fetched once, then
+    # plain cargo builds and tests against it.
+    - name: Plain cargo, linking the downloaded library
       run: |
-        time scripts/dev-analytics.sh build
+        scripts/dev-analytics.sh env
+        time cargo build --locked
         du -sh target/debug target/dev-duckdb
         ls -l target/debug/kurama
-        scripts/dev-analytics.sh test --lib data_engine_
-        scripts/dev-analytics.sh test --features test-fakes --test cases -- data_
+        cargo test --locked --lib data_engine_
+        cargo test --locked --features test-fakes --test cases -- data_
 
   lint-and-test:
     name: clippy and unit tests
@@ -121,11 +125,11 @@ jobs:
         restore-keys: pr-${{ runner.os }}-cargo-
 
     - name: Clippy
-      run: cargo clippy --locked --workspace --all-targets --features test-fakes -- -D warnings
+      run: cargo clippy --locked --workspace --all-targets --features bundled-duckdb,test-fakes -- -D warnings
 
     - name: Unit tests
       run: |
-        cargo test --locked --features test-fakes --lib
+        cargo test --locked --features bundled-duckdb,test-fakes --lib
         cargo test --locked -p xtask --bin xtask
 
     - name: Linux runtime scenarios

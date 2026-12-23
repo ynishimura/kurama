@@ -85,6 +85,8 @@
 //!          `tests/cases/not-applicable.toml` or `needs-human.toml`.
 //! ARCH-048 A variable that points kurama at a fake (`KURAMA_TEST_*`,
 //!          `KURAMA_*_ENDPOINT`) is read only by a `test-fakes` build.
+//! ARCH-049 Every build that ships compiles DuckDB in, and the library a
+//!          development build links is the DuckDB version that ships.
 //!
 //! One file per group of rules; `support` is what they share.
 
@@ -98,6 +100,7 @@ mod feature_map;
 mod layers;
 mod readme;
 mod registry;
+mod release;
 mod secret_types;
 mod sigint_listener;
 mod support;

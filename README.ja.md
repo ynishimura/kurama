@@ -149,9 +149,9 @@ cd kurama
 cargo xtask install-signed        # -> ~/.cargo/bin/kurama
 ```
 
-`install-signed` はバイナリをビルドし、固定のローカル ID で署名してインストールします。続いてログインキーチェーンのパスワードを一度だけ尋ねます。これで、このビルドが kurama の使うキーチェーン項目を読めるようになります。以後は再ビルドしてもダイアログは出ません。最初の一度だけ必要な証明書の準備は `docs/development/setup.md` にあります。`cargo install --locked --path .` でもインストールできますが、署名が置き換わるため、キーチェーンがまた尋ねてきます。
+`install-signed` はバイナリをビルドし、固定のローカル ID で署名してインストールします。続いてログインキーチェーンのパスワードを一度だけ尋ねます。これで、このビルドが kurama の使うキーチェーン項目を読めるようになります。以後は再ビルドしてもダイアログは出ません。最初の一度だけ必要な証明書の準備は `docs/development/setup.md` にあります。`cargo install --locked --path . --features bundled-duckdb` でもインストールできますが、署名が置き換わるため、キーチェーンがまた尋ねてきます。
 
-開発時は `cargo build --locked --no-default-features` で DuckDB のコンパイルと httpfs のダウンロードを省けます。AWS、API、データベース、S3、TUI は引き続き使えます。ビルド済みのライブラリで `kurama data` を試す方法は[開発用ビルド](docs/development/setup.md#development-builds)を参照してください。
+開発時の既定の `cargo build` は DuckDB をコンパイルせず、`mise run setup` がダウンロードして検証した公式のビルド済みライブラリにリンクします。`--features bundled-duckdb` を付けると、リリースと同じく DuckDB をコンパイルします。`--no-default-features` は DuckDB と httpfs のダウンロードを省き、AWS、API、データベース、S3、TUI は引き続き使えます。詳しくは[開発用ビルド](docs/development/setup.md#development-builds)を参照してください。
 
 Bash では `~/.bashrc` に `eval "$(kurama init bash)"` を追加します。`kurama env` と `kurama unset` が現在のシェルに反映され、単純な単語をオフラインで補完できます。補完だけを出力するには `kurama init bash --completion-only` を使います。
 
@@ -1114,7 +1114,7 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
 cargo xtask doctor          # toolchain and fake environment are ready
 cargo xtask map             # where each feature lives and how it is verified
 cargo xtask conflicts 12 34 # whether issues 12 and 34 can be implemented at the same time
-scripts/dev-analytics.sh test --features test-fakes # unit, integration, architecture and scenario tests
+cargo test --features test-fakes # unit, integration, architecture and scenario tests
 cargo xtask verify all      # run the binary against fake STS, OAuth, API and 1Password
 cargo xtask tui-check       # TUI: render snapshots, PTY scenarios, screen artifacts
 cargo xtask check           # the gate: fmt, clippy -D warnings, every test; then caps target/ at 12GB

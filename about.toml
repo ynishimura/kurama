@@ -1,4 +1,4 @@
-# `cargo about generate about.hbs -o THIRD-PARTY-NOTICES` lists the license of
+# `cargo about generate --features bundled-duckdb about.hbs -o THIRD-PARTY-NOTICES` lists the license of
 # every crate a release binary carries; the release build runs it
 # (release-build-setup.yml). docs/development/licenses.md is the inventory.
 accepted = [

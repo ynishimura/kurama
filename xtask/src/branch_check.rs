@@ -32,9 +32,8 @@ The gate a feature branch runs, in this order, stopping at the first failure:
      evidence of every changed feature with a probe is read too, and stale
      evidence only warns: it is taken against real services, which a push
      may not reach
-  2. cargo test --locked --workspace --no-default-features --features
-     analytics,test-fakes -- <filters>, linking the DuckDB library
-     scripts/dev-analytics.sh pins
+  2. cargo test --locked --workspace --features test-fakes -- <filters>,
+     linking the DuckDB library scripts/dev-analytics.sh pins
   3. cargo xtask verify affected
 
 --quick stops after step 2. The pre-push hook (`lefthook.yml`) runs that for a
@@ -534,9 +533,8 @@ mod tests {
                 "test",
                 "--locked",
                 "--workspace",
-                "--no-default-features",
                 "--features",
-                "analytics,test-fakes",
+                "test-fakes",
                 "--",
                 "conflicts::",
                 "impact_",

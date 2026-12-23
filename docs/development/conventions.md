@@ -163,8 +163,8 @@ The full text, with the reasons, of what AGENTS.md lists in one line each.
 
 ```text
 [ ] Existing implementation searched (map, search, scenarios); no duplicate capability added
-[ ] scripts/dev-analytics.sh check --all-targets --features test-fakes clean: every caller updated
-[ ] Tests written first; scripts/dev-analytics.sh test --features test-fakes -- <filters> passes
+[ ] cargo check --all-targets --features test-fakes clean: every caller updated
+[ ] Tests written first; cargo test --features test-fakes -- <filters> passes
 [ ] User-visible change has a scenario; cargo xtask verify affected passes
 [ ] Scenario checks confirm: no secrets on disk, no error logs, no extra STS/op/browser calls, clean stdout
 [ ] TUI change: cargo xtask tui-check passes, target/agent/tui-report.md screens read, snapshots accepted only after review
