@@ -52,8 +52,12 @@ the shell or `$EDITOR`, would read an answer still on its way as typed text, so
 Each frame is one synchronized update (mode 2026), which a terminal shows
 whole.
 The mouse is captured unless `[tui] mouse = false` (buttons and wheel only,
-modes 1000 and 1006), and released by `Terminal::restore`, so on exit, on a
-panic and on a failed start, and by `suspend` while `$EDITOR` is open.
+modes 1000 and 1006). `leave_screen` in `terminal.rs` releases it with the
+alternate screen and raw mode: from `Terminal::restore`, so on exit, on a panic
+and on a failed start, from `suspend` while `$EDITOR` is open, and from
+`signals.rs` on SIGTERM, SIGINT and SIGHUP, which then exits with 128 + the
+signal. That listener starts with the first screen and stays for the rest of the
+process: tokio never brings the default action back.
 `event.rs` turns the wheel into the arrow key of its direction. A click is
 looked up in the `ClickMap` (`clicks.rs`) of the frame on screen: `render`
 returns it, filled by the views and components from the areas they draw into,

@@ -20,6 +20,7 @@ pub mod ground_query;
 pub mod layout;
 pub mod s3;
 pub mod session;
+pub mod signals;
 pub mod tea;
 pub mod terminal;
 #[cfg(test)]

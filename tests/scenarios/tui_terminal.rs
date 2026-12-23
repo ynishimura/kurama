@@ -144,6 +144,42 @@ fn tui_quitting_before_the_color_answer_leaves_nothing_for_the_shell() {
     v.finish();
 }
 
+#[test]
+fn tui_sigterm_gives_the_terminal_back() {
+    let mut t = tui::launch(
+        Scenario::tui("tui_sigterm_gives_the_terminal_back"),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (3)");
+    let mut v = t.end_by_signal("TERM", 143);
+    v.expect_sts_actions(&[]);
+    v.finish();
+}
+
+#[test]
+fn tui_sigint_gives_the_terminal_back() {
+    let mut t = tui::launch(
+        Scenario::tui("tui_sigint_gives_the_terminal_back"),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (3)");
+    let mut v = t.end_by_signal("INT", 130);
+    v.expect_sts_actions(&[]);
+    v.finish();
+}
+
+#[test]
+fn tui_sighup_gives_the_terminal_back() {
+    let mut t = tui::launch(
+        Scenario::tui("tui_sighup_gives_the_terminal_back"),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (3)");
+    let mut v = t.end_by_signal("HUP", 129);
+    v.expect_sts_actions(&[]);
+    v.finish();
+}
+
 /// A terminal shows a frame between the two marks of a synchronized update
 /// at once; one that does not know them ignores them.
 #[test]

@@ -25,6 +25,7 @@ use super::{
 };
 
 mod mouse;
+mod signals;
 pub use mouse::Mouse;
 
 /// Terminal size in columns and rows.

@@ -37,6 +37,7 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | --- | --- |
 | `src/shell/tui/theme.rs` | Colors, text styles, border set, markers, and the `Palette` a finished frame is painted with (dark, light, none). The only place a color is chosen. |
 | `src/shell/tui/ground_query.rs` | Asks the terminal for its background color, and reads stdin as bytes until it has answered, so that no piece of the answer becomes a key or reaches the shell. |
+| `src/shell/tui/signals.rs` | Gives the terminal back on SIGTERM, SIGINT and SIGHUP and exits with 128 + the signal, from the first screen to the end of the process. |
 | `src/shell/tui/clicks.rs` | What a click on the frame on screen selects: every `render` returns the map, filled from the areas it draws into. Pure. |
 | `src/shell/tui/layout.rs` | Breakpoints and regions: `home_layout(area)` returns header, list, detail, footer rectangles; `modal_area` centers and clamps a box. Pure, tested as rectangles. |
 | `src/shell/tui/components/` | `Header` (title, subtitle, badges), `KeyHints` (one row, drops trailing hints instead of wrapping), `panel` (bordered block), `ProfileTable` (selection, loading and empty states, name truncation with `…`), `DetailPane` (label/value rows, values wrap under the label), `Modal` (centered box sized to its wrapped body). |
@@ -68,6 +69,7 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/console.rs` | Progress lines and log records; held in memory while the TUI owns the terminal and printed after it is restored. |
 | `tests/support/tui.rs` | PTY harness: launch the binary, keys, resize, wait for text, checks, screen capture. |
 | `tests/support/tui/mouse.rs` | `t.mouse(Mouse::Click, "text")` and the wheel, reported only while the program asks for it, and the check of when it asked. |
+| `tests/support/tui/signals.rs` | `t.end_by_signal("TERM", 143)`: the screen is left and the exit code is the signal's. |
 | `tests/support/terminal_replies.rs` | What the emulated terminal answers about itself: dark, light, late and in pieces, after a `q`, or nothing (`Scenario::in_terminal`). |
 | `tests/support/png.rs` | `screen.png` from the emulated screen with an embedded bitmap font. |
 

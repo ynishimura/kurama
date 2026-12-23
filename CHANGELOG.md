@@ -101,6 +101,7 @@ skips it.
 
 - The home screen no longer loses the first key pressed after an explorer ends.
 - A screen is no longer shown half drawn on a terminal with synchronized updates.
+- A screen ended by SIGTERM, SIGINT or SIGHUP leaves the terminal as it found it.
 - A dialog over full-width text keeps its left border.
 - An MFA profile whose long-term access key AWS rejects fails as
   `STS_INVALID_CREDENTIALS`. It was called a rejected MFA code, and waited for

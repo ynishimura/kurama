@@ -6,6 +6,7 @@ use crate::shell::tui::clicks::{ClickMap, ClickTarget};
 use crate::shell::tui::ground_query::{self, EarlyInput, Ground};
 use crate::shell::tui::theme::Palette;
 use crossterm::{
+    cursor::Show,
     execute, queue,
     style::Print,
     terminal::{
@@ -14,7 +15,7 @@ use crossterm::{
     },
 };
 use ratatui::prelude::*;
-use std::io::{self, IsTerminal, Stdout};
+use std::io::{self, IsTerminal, Stdout, Write};
 use std::sync::Arc;
 
 // Whether a run is interactive is decided here and nowhere else
@@ -76,6 +77,18 @@ fn colors_are_off() -> bool {
 const CAPTURE_MOUSE: Print<&str> = Print("\x1b[?1000h\x1b[?1006h");
 const RELEASE_MOUSE: Print<&str> = Print("\x1b[?1006l\x1b[?1000l");
 
+/// Leave the terminal to the shell or another program as it was before the
+/// screen: the mouse released if it was `captured`, the alternate screen left,
+/// the cursor shown, raw mode off.
+pub fn leave_screen(output: &mut impl Write, captured: bool) -> io::Result<()> {
+    if captured {
+        execute!(output, RELEASE_MOUSE)?;
+    }
+    // Leaving in the middle of a frame would leave its update open.
+    execute!(output, EndSynchronizedUpdate, LeaveAlternateScreen, Show)?;
+    disable_raw_mode()
+}
+
 /// Terminal wrapper for the TUI
 pub struct Terminal {
     terminal: ratatui::Terminal<CrosstermBackend<Stdout>>,
@@ -133,14 +146,6 @@ impl Terminal {
         Ok(())
     }
 
-    fn release_mouse(&mut self) -> Result<(), CoreError> {
-        if self.mouse {
-            execute!(self.terminal.backend_mut(), RELEASE_MOUSE)
-                .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
-        }
-        Ok(())
-    }
-
     /// What a click there selects on the frame on screen.
     pub fn target_at(&self, position: Position) -> Option<ClickTarget> {
         self.clicks.at(position)
@@ -190,12 +195,7 @@ impl Terminal {
     /// Give the terminal to another program (`$EDITOR`): leave the
     /// alternate screen and raw mode until `resume`.
     pub fn suspend(&mut self) -> Result<(), CoreError> {
-        self.release_mouse()?;
-        execute!(self.terminal.backend_mut(), LeaveAlternateScreen)
-            .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
-        disable_raw_mode().map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
-        self.terminal
-            .show_cursor()
+        leave_screen(self.terminal.backend_mut(), self.mouse)
             .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))
     }
 
@@ -223,25 +223,9 @@ impl Terminal {
             return Ok(());
         }
 
-        self.release_mouse()?;
-        // A panic while a frame was drawn left the update open.
-        execute!(
-            self.terminal.backend_mut(),
-            EndSynchronizedUpdate,
-            LeaveAlternateScreen
-        )
-        .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
-
-        // Disable raw mode
-        disable_raw_mode().map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
-
-        // Show cursor
-        self.terminal
-            .show_cursor()
+        leave_screen(self.terminal.backend_mut(), self.mouse)
             .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
-
         self.restored = true;
-
         Ok(())
     }
 }
