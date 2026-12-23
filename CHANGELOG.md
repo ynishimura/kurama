@@ -154,9 +154,12 @@ skips it.
   reason and the commands to run. It was `STS_SERVICE_ERROR` (exit 1), carried
   the AWS SDK's Debug text, and was called a network error for a profile with a
   role. When AWS refuses to give the keys of a source role, the error is
-  `STS_ACCESS_DENIED` (exit 4) with the answer.
-- A role with a `web_identity_token_file` or a `credential_source` gets its
-  credentials from that source alone, in one request of the AWS SDK. With
+  `STS_ACCESS_DENIED` (exit 4) with the answer. A role that signs with that of an
+  EC2 instance (`credential_source`) fails so off one, where it was a network
+  error, and its hint names the setting and no command.
+- A role with a `web_identity_token_file` or a `credential_source`, in
+  `~/.aws/config` or `~/.aws/credentials`, gets its credentials from that source
+  alone, in one request of the AWS SDK. With
   1Password off it signed with the keys of `[default]`, with an item with those of
   1Password, and otherwise the role was assumed twice. The same holds for a role
   whose `source_profile` leads to such a profile. Its session lasts an hour,
@@ -172,7 +175,8 @@ skips it.
   `needs_human` of `status --json` is `true` too where neither the AWS files nor
   1Password has keys, and where a setting gives none: a token file that cannot be
   read, a container's `credential_source` outside one, SSO settings the AWS SDK
-  refuses. The run then sends nothing and says which setting it is.
+  refuses. The run then sends nothing and says which setting it is, and `api
+  --dry-run` stops with the same error, unless an MFA session may be cached.
 - No 1Password item signs for an SSO profile, or for a role that goes through
   one, and `kurama console` opens for it. It was taken for an IAM user, whose
   item came first and who has no console.

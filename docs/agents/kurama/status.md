@@ -84,7 +84,9 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   run with exit code 3. For an AWS profile without a valid MFA session, either
   nothing signs for it: `status --ready` has the `reason`, and in
   `next_actions` the command a person runs, `aws sso login --profile
-  <profile>` for a login that is missing or has ended. No command mends a
+  <profile>` for a login that is missing or has ended. The role of an EC2
+  instance is not seen: on one, a profile without keys that names no
+  `credential_source` says `true`, although the run works. No command mends a
   setting, `"session":"unusable"` among them: tell the person the `reason`.
   Or MFA is required and no 1Password item has the code; ask a person to run
   `kurama login <profile>` in a terminal, which asks for the code, or to set up
@@ -151,7 +153,8 @@ person can be asked before the first exit code 3:
   A `web_identity_token_file` that cannot be read is `needs_human`, and so are
   a `credential_source = Environment`, whose AWS keys kurama clears, and SSO
   settings the SDK refuses (an `sso_region` beside an `sso_session`). A
-  `credential_process` that fails is still `ready`, and so is an SSO login AWS
+  `credential_source = Ec2InstanceMetadata` is `ready` off an instance too, where
+  `exec` exits 3. So is a `credential_process` that fails, and an SSO login AWS
   ended before the time its file names.
 - An `[api.*]` or `[db.*]` is as ready as the least ready of what it goes
   through: its `[auth.*]`, its `aws_profile`, the references of its

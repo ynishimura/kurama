@@ -25,11 +25,12 @@ fn answered(code: &str, message: &str) -> StsError {
 }
 
 /// As the SDK reports a provider's failure: a request it could not dispatch.
+fn provider_failed(error: CredentialsError) -> Failure {
+    SdkError::dispatch_failure(ConnectorError::other(error.into(), None))
+}
+
 fn without_keys(error: CredentialsError) -> StsError {
-    reported(&SdkError::dispatch_failure(ConnectorError::other(
-        error.into(),
-        None,
-    )))
+    reported(&provider_failed(error))
 }
 
 #[test]
@@ -96,11 +97,16 @@ fn a_request_without_an_answer_is_never_a_verdict() {
 
 #[test]
 fn keys_that_cannot_be_had_are_reported_with_the_reason() {
+    let reported = reported_for(
+        SigningKeys::Missing("default".into()),
+        &provider_failed(CredentialsError::not_loaded_no_source()),
+    );
+    assert!(
+        matches!(&reported, StsError::CredentialsMissing(text)
+            if text == "no AWS credentials were found for profile default"),
+        "{reported:?}"
+    );
     for (error, expected) in [
-        (
-            CredentialsError::not_loaded_no_source(),
-            "no AWS credentials were found for profile default",
-        ),
         (
             CredentialsError::invalid_configuration("profile missing aws_secret_access_key"),
             "the AWS keys of profile default could not be read: profile missing aws_secret_access_key",
@@ -121,6 +127,27 @@ fn keys_that_cannot_be_had_are_reported_with_the_reason() {
             "{reported:?}"
         );
         assert_eq!(reported.to_string(), expected);
+    }
+}
+
+/// No request reaches an instance or a container that is not there, and that is
+/// no network to mend.
+#[test]
+fn a_source_that_is_not_here_is_a_setting_to_change() {
+    let refused = ConnectorError::io("connection refused".into());
+    for error in [
+        CredentialsError::not_loaded("IMDS disabled"),
+        CredentialsError::not_loaded(refused),
+    ] {
+        let reported = without_keys(error);
+        let StsError::KeysLacking(lack) = reported else {
+            panic!("{reported:?}");
+        };
+        assert!(
+            lack.reason
+                .contains("profile default signs with the role of an instance")
+        );
+        assert_eq!(lack.command, None);
     }
 }
 
@@ -237,10 +264,7 @@ fn only_a_refused_login_asks_for_a_new_one() {
             profile: "corp".into(),
             login: crate::domain::types::SsoLogin::Expired { renewable: true },
         };
-        reported_for(
-            keys,
-            &SdkError::dispatch_failure(ConnectorError::other(error.into(), None)),
-        )
+        reported_for(keys, &provider_failed(error))
     };
     let answer =
         |code: &str, message: &str| ErrorMetadata::builder().code(code).message(message).build();

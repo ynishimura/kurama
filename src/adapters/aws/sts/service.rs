@@ -139,6 +139,16 @@ fn unsigned(error: &(dyn std::error::Error + 'static), signing: &Signing) -> Opt
         .rev()
         .find_map(|(at, cause)| Some((at, cause.downcast_ref::<CredentialsError>()?)))?;
     let below = &chain[at + 1..];
+    // The SDK looked where the AWS files say the keys are, and is not there.
+    if let (SigningKeys::Sdk, CredentialsError::CredentialsNotLoaded(_)) = (&signing.keys, provider)
+    {
+        return Some(StsError::KeysLacking(KeysLack {
+            reason: format!(
+                "profile {signer} signs with the role of an instance or a container (credential_source), and none answered"
+            ),
+            command: None,
+        }));
+    }
     if below.iter().any(|cause| cause.is::<ConnectorError>()) {
         return None;
     }
