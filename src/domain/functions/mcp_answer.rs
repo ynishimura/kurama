@@ -34,6 +34,7 @@ const READY: Permitted = Fields(&[
     ("schema_version", Whole),
     ("kind", Whole),
     ("ready", Whole),
+    ("hint", Whole),
     (
         "sources",
         Each(&Fields(&[
@@ -289,7 +290,8 @@ fn permit(value: Value, rule: &Permitted) -> Value {
 }
 
 /// A listing without the rows of what `access` keeps from the tools, and
-/// `ready` said of the rows that are left.
+/// `ready` said of the rows that are left. Where nothing is configured (the
+/// document has a `hint`) it stays false.
 fn list_within(tool: &str, access: &Access, mut document: Value) -> Value {
     let rows = match tool {
         "list_apis" => document.as_array_mut(),
@@ -305,7 +307,7 @@ fn list_within(tool: &str, access: &Access, mut document: Value) -> Value {
     });
     if tool == "ready" {
         let ready = rows.iter().all(|row| row["state"] == "ready");
-        document["ready"] = ready.into();
+        document["ready"] = (ready && document.get("hint").is_none()).into();
     }
     document
 }

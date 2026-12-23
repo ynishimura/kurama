@@ -65,6 +65,9 @@ pub struct Profile {
 
     /// Session duration in seconds
     duration_seconds: Option<u64>,
+
+    /// A name only `~/.aws/credentials` has
+    credentials_only: bool,
 }
 
 impl Profile {
@@ -73,6 +76,17 @@ impl Profile {
         Self {
             name: name.into(),
             ..Default::default()
+        }
+    }
+
+    /// The profile of a name only `~/.aws/credentials` has: an IAM user whose
+    /// own keys sign. Besides those its section gives a region, nothing else.
+    /// `default` is a profile on every machine, so it is none of these.
+    pub fn of_credentials_file(name: &str, region: Option<String>) -> Self {
+        Self {
+            region,
+            credentials_only: name != "default",
+            ..Self::new(name)
         }
     }
 
@@ -131,6 +145,11 @@ impl Profile {
     /// Check if profile can assume a role
     pub fn can_assume_role(&self) -> bool {
         self.role_arn.is_some()
+    }
+
+    /// Whether only the profile's own keys in `~/.aws/credentials` sign for it
+    pub fn is_credentials_only(&self) -> bool {
+        self.credentials_only
     }
 
     /// Check if profile has a region configured

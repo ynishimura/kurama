@@ -1,0 +1,67 @@
+# `--ready` says what each run then does. `default` holds only a region, and
+# `dev` goes from role to role to a `work` neither file has: `aws configure`
+# stores the keys, each time for the profile that lacks them. It mends neither
+# a role that names no source_profile, nor a sign-in kurama's AWS SDK cannot
+# use, nor a name the SDK drops, so the reason stands alone. A name the SDK
+# drops from the credentials file is no profile.
+id = "status_ready_asks_for_the_keys_a_profile_does_not_have"
+feature = "status"
+
+[combination]
+command = "status"
+source = "aws-profile"
+output = "json"
+
+[input]
+args = ["status", "--ready", "--json"]
+then_run = [["exec", "a b", "--", "true"], ["exec", "alone", "--", "true"], ["exec", "default", "--", "true"], ["exec", "dev", "--", "true"], ["exec", "login", "--", "true"]]
+aws_config = """
+[default]
+region = ap-northeast-1
+
+[profile a b]
+
+[profile alone]
+role_arn = arn:aws:iam::210987654321:role/Alone
+
+[profile dev]
+role_arn = arn:aws:iam::210987654321:role/Dev
+source_profile = middle
+
+[profile login]
+login_session = arn:aws:iam::123456789012:user/alice
+
+[profile middle]
+role_arn = arn:aws:iam::210987654321:role/Middle
+source_profile = work
+"""
+home_files = { ".aws/credentials" = "[c d]\naws_access_key_id = a\naws_secret_access_key = b\n" }
+
+[fakes]
+op = "no-item"
+
+[expect]
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3 }
+sts_actions = []
+op_calls = 0
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout_json = { "/ready" = false, "/hint" = "<null>", "/sources" = { length = 6 }, "/sources/0/name" = "a b", "/sources/0/state" = "needs_human", "/sources/0/reason" = { contains = "rename it" }, "/sources/0/next_actions" = [], "/sources/1/name" = "alone", "/sources/1/state" = "needs_human", "/sources/1/reason" = { contains = "source_profile" }, "/sources/1/next_actions" = [], "/sources/2/name" = "default", "/sources/2/next_actions" = ["aws configure"], "/sources/3/name" = "dev", "/sources/3/state" = "needs_human", "/sources/3/next_actions" = ["aws configure --profile work"], "/sources/4/name" = "login", "/sources/4/reason" = { contains = "login_session" }, "/sources/4/next_actions" = [] }
+
+[[expect.runs]]
+run = 1
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3 }
+
+[[expect.runs]]
+run = 2
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3 }
+
+[[expect.runs]]
+run = 3
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3 }
+
+[[expect.runs]]
+run = 4
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3 }

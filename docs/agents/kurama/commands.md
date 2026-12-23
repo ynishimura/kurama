@@ -6,7 +6,7 @@
 | `kurama diagnose ARN --json` | Account, region, machine, status, evidence, confidence, state, event IDs, next check and request ID | Investigate one failed Standard execution allowed by `[agent.step_functions]`. Match `request_id` in the audit log when enabled. |
 | `kurama status --json` | JSON array | Find names and whether a person must act first |
 | `kurama agent install [--dir DIR] [--offline] [--dry-run] --json` | `{dir, dry_run, skills: [{skill, api, path, status, reason}]}`; `status` is `written`, `unchanged` or `skipped` | Install kurama's Agent Skill and one per `[api.*]` with a description (`kurama-api-<name>/SKILL.md`) under `~/.claude/skills`; a file is written only when it differs, nothing else is touched, and `--dry-run` reads descriptions from the cache only and writes nothing |
-| `kurama status --ready --json` | `{ready, sources: [{name, kind, state, reason, expires_at, next_actions}]}` | Before a run: which sources work now, and the command a person runs for the rest |
+| `kurama status --ready --json` | `{ready, sources: [{name, kind, state, reason, expires_at, next_actions}]}`; with nothing configured `ready` is false and `hint` says what to do first | Before a run: which sources work now, and the command a person runs for the rest |
 | `kurama config check --json` | one report with the file in use, each `openapi` and diagnostics. `CONFIG_LITERAL_SECRET` advises migrating an OAuth client secret to a reference | After editing config.toml: every problem at once, without a secret store, a keychain or the network |
 | `kurama config add --file - [--dry-run] --json` | `{path, changed, applied, changes, warnings}` | Add new `[auth.*]` / `[api.*]` / ... sections, checked whole before the file is written |
 | `kurama config set PATH VALUE --json` / `config set --file - --json` / `config unset KEY... --json` / `config remove SECTION... --json` (each with `--dry-run`) | `{path, changed, applied, changes, warnings}` | Change a key, replace whole sections, remove keys or sections in place; the result is checked whole first |
@@ -36,8 +36,8 @@
 | `kurama s3 <S3> [TARGET] --search-content TEXT --json` | matching lines, `skipped`, `complete` | Find text inside the objects under a prefix |
 | `kurama token <source> [--json]` | the access token | A tool needs the bearer token itself |
 | `kurama token <source> --fingerprint [--json]` | `sha256:<hex>` of the token, or `{fingerprint}` | Check that two sources, or a source before and after a change, hold the same value without printing it |
-| `kurama login <profile> [--force]` | nothing | Cache an MFA session or store a token before unattended work; `--force` replaces one that is still valid |
-| `kurama logout <profile>` or `--all` | nothing | Drop cached MFA sessions and stored tokens |
+| `kurama login <profile> [--force]` | nothing | Cache an MFA session or store a token before unattended work; `--force` replaces one that is still valid. Where nothing is kept (Linux without the desktop keyring) it still exits 0 and stderr says that the login lasts for this command only, and why; a keyring that was asked for and fails is exit 3 |
+| `kurama logout <profile>` or `--all` | nothing | Drop cached MFA sessions and stored tokens; stderr says `Nothing was cleared` where none are kept |
 | `kurama agent [--skill]` | this page, or the Agent Skill that points at it | Before configuring kurama, or when a command's behavior is unclear |
 | `kurama agent --json` | one JSON catalog of every subcommand | Build a command line from the binary's own definition instead of from this page |
 | `kurama audit [--since 1h] --json` | `{entries: [{time, command, target, agent, method, route, status, program, sql_sha256, exit_code, error_code, duration_ms}]}` | See the `api`, `exec`, `db` and `data` calls the audit log recorded: a `KURAMA_AGENT` run's by default, every run's with `[audit] enabled = true` |

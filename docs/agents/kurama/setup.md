@@ -4,7 +4,7 @@
 `[api.*]` profiles; `KURAMA_CONFIG_PATH` names another file, which must
 exist (`CONFIG_INVALID` otherwise) -- except for `kurama config add` and
 `kurama preset setup`, which create it. AWS profiles come from `~/.aws/config`
-and are not configured here. For GitHub, Google Sheets / Docs / Drive,
+and `~/.aws/credentials` and are not configured here. For GitHub, Google Sheets / Docs / Drive,
 Linear, ElevenLabs, OpenAI, Slack, Contentful, Fireworks, Jira, Zendesk and Backlog, `kurama preset setup <ID> --set <key>=<value>... --json` writes the
 sections (see **Presets** below). Otherwise add sections with
 `kurama config add` (see **Adding sections** below), change or remove them
@@ -30,8 +30,8 @@ below).
 2. Append the sections, with `kurama preset setup <ID> --set <key>=<value>...
    --json` when a preset covers the provider (see **Presets**), else with
    `kurama config add --file - --json` (see **Adding sections**). Names are
-   one namespace with the AWS profiles: an
-   `[auth.<name>]` that is also an AWS profile name is `CONFIG_INVALID`
+   one namespace with `default` and the AWS profiles of `~/.aws/config`: an
+   `[auth.<name>]` that is also one of those is `CONFIG_INVALID`
    when a command resolves it. An `[api.<name>]` without `auth` uses the
    `[auth.<name>]` of the same name and sends no credential when there is
    none; `aws_profile` signs with SigV4 instead and excludes `auth`.
@@ -98,7 +98,9 @@ below).
    in a terminal (there, `--no-browser` prints the URL instead of opening
    the browser; the login still waits in that terminal for the callback or
    the code). Without a terminal, `login`, `token`, `env`, `exec` and `api`
-   on that source exit 3 with that hint and print no URL.
+   on that source exit 3 with that hint and print no URL. On Linux you do
+   not find the token of that login (`not_kept`, Status chapter): the
+   person runs the command itself.
 5. Verify. `kurama api <name> /path --dry-run` prints the request without
    sending it; `kurama api <name> /path` sends it. With `openapi`,
    `kurama api <name> --ops` lists the operations (with `openapi_auth`,
@@ -181,7 +183,7 @@ aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
 ```
 
 `op://` is read through the 1Password CLI. The two `aws-` forms are read with
-the role of an AWS profile from `~/.aws/config`, through the same AssumeRole
+the role of an AWS profile, through the same AssumeRole
 path as `kurama env` (session cache, 1Password TOTP, STS); a tunnel, an IAM
 token and every reference that name one profile assume its role once. The
 `<secret-id>` is a name or a full ARN and may contain `/`; a parameter name
@@ -236,7 +238,8 @@ what to run next (`next`). Run it again after any stop: it resumes.
 2. `check`: config.toml is read again and the `[api.*]` typed.
 3. `credential`: whether the API can be used now, from what `status` reads --
    whether it is configured is not whether it can connect; a login a person
-   must run is `needs_action` with the `kurama login <source>` to run.
+   must run is `needs_action` with the `kurama login <source>` to run, or
+   with none where no token is kept (`not_kept`, Status chapter).
 4. `agent`: kurama's Agent Skill written to `~/.claude/skills/kurama/SKILL.md`
    (`kurama agent install` adds one per `[api.*]` with a description).
 5. `first_read`: the preset's example (`/user` for GitHub) as one GET -- the
@@ -328,7 +331,7 @@ and `kurama config add --file new.toml --json` appends it.
   and its hint says to fix the input; the file was not changed. A mistake in
   the file itself names `config.toml` and its line.
 - The file plus the input is checked whole -- keys, types, references
-  between sections and to `~/.aws/config` -- before anything is written;
+  between sections and to the AWS profiles -- before anything is written;
   any failure leaves the file untouched. Without an AWS config the
   `aws_profile` references are not checked, which `warnings` says.
 - `--dry-run` prints the lines it would append (`+` on each) and writes
@@ -422,9 +425,8 @@ stdout is one document whatever the run found: `schema_version` (1),
 `valid`, `config` (`path`, `source` -- `KURAMA_CONFIG_PATH` or `default` --
 and `exists`; an absent default file is the default configuration),
 `aws_config` (`path`, `source` -- `AWS_CONFIG_FILE` or `default` -- and
-`exists`; without the file `aws_profile` values are not checked, and an
-`[auth.default]` still collides with the `default` profile, as `status`
-says), `verification` (`network`: `not_contacted`, `credentials`:
+`exists`; without the file `aws_profile` values are not checked),
+`verification` (`network`: `not_contacted`, `credentials`:
 `not_resolved`), `openapi` (each `[api.*]` with one: `api`, `location`,
 `state` -- `read` for a file that normalized, `cached` for a URL whose cached
 copy did, with `fetched_at`, `not_cached` for a URL never fetched, which is
@@ -432,7 +434,7 @@ unverified, `invalid` with a diagnostic -- and `path`, the file read) and
 `diagnostics`, ordered by line: `severity` (`error` or `warning`), `code`
 and `hint` (what the command that reads the setting would print:
 `CONFIG_INVALID`, `PROFILE_NOT_FOUND` for an `aws_profile` that
-`~/.aws/config` lacks, `API_SPEC_INVALID` / `API_SPEC_UNAVAILABLE` for a
+names no profile, `API_SPEC_INVALID` / `API_SPEC_UNAVAILABLE` for a
 description), `section` (`api.github`; null for the file as a whole),
 `line` (null when unknown) and `message`. A cached copy of a description
 whose body does not parse is an `error` naming the cached body: `kurama api`

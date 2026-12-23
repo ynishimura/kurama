@@ -75,7 +75,7 @@ run under the request's and the section's own limits and are not held to
 
 | Tool | What its answer holds |
 | --- | --- |
-| `ready` | `schema_version`, `kind`, `ready` (of the rows listed), `sources[]`: `name`, `kind`, `state`, `reason`, `expires_at`, `next_actions` |
+| `ready` | `schema_version`, `kind`, `ready` (of the rows listed), `hint` (what to do first, where nothing is configured), `sources[]`: `name`, `kind`, `state`, `reason`, `expires_at`, `next_actions` |
 | `list_apis` | per API: `name`, `kind`, `base_url`, `description`, `auth`, `auth_status`, `aws_profile` |
 | `list_operations` | the operations, as the description has them |
 | `describe_operation` | `schema_version`, `api` (`name`, `base_url`), `description` (`title`, `version`, `description`, `server`, and of `source`: `kind`, `fetched_at`), `options`, `operations`, `warnings` |

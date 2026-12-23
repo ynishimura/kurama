@@ -8,6 +8,7 @@ files = [
   "src/shell/cli/commands/s3_status.rs",
   "src/shell/cli/commands/status_ready.rs",
   "src/domain/functions/source_readiness.rs",
+  "src/adapters/aws/sdk_files.rs",
 ]
 tests = ["status"]
 scenarios = [

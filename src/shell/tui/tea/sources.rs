@@ -213,11 +213,20 @@ impl SourceRow {
         let read_each_time =
             |what: &str| format!("{} uses {what}; there is nothing to log in to", status.name);
         let (grant_or_header, enter, next) = match &status.detail {
-            AuthDetail::OAuth { grant_type } => (
-                ("Grant", grant_type.as_str().to_string()),
-                Enter::Run(vec!["login".into(), status.name.clone()]),
-                format!("Enter runs kurama login {}", status.name),
-            ),
+            AuthDetail::OAuth { grant_type } => {
+                let (enter, next) = match status.token {
+                    // No run after the login would find what it got.
+                    TokenState::NotKept(reason) => {
+                        let why = format!("No token is kept ({reason}); {}", reason.next_step());
+                        (Enter::Explain(why.clone()), why)
+                    }
+                    _ => (
+                        Enter::Run(vec!["login".into(), status.name.clone()]),
+                        format!("Enter runs kurama login {}", status.name),
+                    ),
+                };
+                (("Grant", grant_type.as_str().to_string()), enter, next)
+            }
             AuthDetail::Token { header } => {
                 let why = read_each_time("a credential issued elsewhere");
                 (
@@ -392,7 +401,7 @@ impl SourceRow {
     }
 
     /// `session` is the SESSION the AWS tab shows for the connection's
-    /// `aws_profile`, or `None` when `~/.aws/config` has no such profile.
+    /// `aws_profile`, or `None` when no AWS file has such a profile.
     pub fn from_s3(status: &S3StatusRow, session: Option<&str>) -> Self {
         let state = session.unwrap_or("unknown profile").to_string();
         Self {
@@ -475,6 +484,39 @@ mod tests {
             openapi_auth: false,
             headers: Default::default(),
         }
+    }
+
+    /// A login is offered where a run after it finds the token; elsewhere the
+    /// row says why there is none and what works instead.
+    #[test]
+    fn a_source_whose_token_is_not_kept_offers_no_login() {
+        use crate::domain::types::{GrantType, NotKept};
+        let row = |token| {
+            let status = AuthStatus {
+                name: "github".into(),
+                detail: AuthDetail::OAuth {
+                    grant_type: GrantType::AuthorizationCode,
+                },
+                env_vars: vec![],
+                active: false,
+                token,
+                needs_human: true,
+            };
+            SourceRow::from_auth(
+                &status,
+                Timestamp::from_timestamp(1_800_000_000, 0).unwrap(),
+            )
+        };
+        let login = Enter::Run(vec!["login".into(), "github".into()]);
+        assert_eq!(row(TokenState::Missing).enter, login);
+        let reason = NotKept::OutOfReach("SSH_CONNECTION is set");
+        let unkept = row(TokenState::NotKept(reason));
+        let Enter::Explain(why) = &unkept.enter else {
+            panic!("{:?}", unkept.enter);
+        };
+        assert_eq!(&unkept.next, why);
+        assert!(why.contains("SSH_CONNECTION is set"), "{why}");
+        assert!(why.ends_with(reason.next_step()), "{why}");
     }
 
     #[test]

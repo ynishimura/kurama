@@ -60,9 +60,9 @@ impl AwsConfigBuilder {
         cleared
     }
 
-    /// Set the AWS profile; `None` leaves it to the SDK, which takes `default`.
-    pub fn with_profile(mut self, profile: Option<&str>) -> Self {
-        self.profile = profile.map(str::to_owned);
+    /// Set the AWS profile; without one the SDK takes `default`.
+    pub fn with_profile(mut self, profile: &str) -> Self {
+        self.profile = Some(profile.to_owned());
         self
     }
 
@@ -143,7 +143,7 @@ mod tests {
 
     #[test]
     fn test_builder_fluent_interface() {
-        let builder = AwsConfigBuilder::new().with_profile(Some("test"));
+        let builder = AwsConfigBuilder::new().with_profile("test");
         // Test that builder pattern works
         assert!(builder.profile.is_some());
         assert_eq!(builder.profile.as_ref().unwrap(), "test");

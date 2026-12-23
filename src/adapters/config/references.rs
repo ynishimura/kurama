@@ -1,4 +1,4 @@
-//! The checks between config.toml and `~/.aws/config` that `Config::parse` cannot make: an `[auth.*]` name that is also an AWS profile, and an `aws_profile` that names none.
+//! The checks between config.toml and the AWS profiles that `Config::parse` cannot make: an `[auth.*]` name that is also an AWS profile, and an `aws_profile` that names none.
 //!
 //! `kurama config check` reports them and the config writer refuses a
 //! candidate that has them, so both read them from here.
@@ -9,11 +9,11 @@ use anyhow::Result;
 
 use super::Config;
 use crate::adapters::error::CoreError;
-use crate::adapters::profile::load_profiles;
 use crate::adapters::profile::loader::AwsConfigLoader;
+use crate::adapters::profile::{find_profile, listed_profiles, load_profiles};
 use crate::domain::Profile;
 
-/// What `~/.aws/config` says about the names a configuration uses.
+/// What the AWS files say about the names a configuration uses.
 #[derive(Debug)]
 pub struct AwsCheck {
     /// `[auth.*]` sections named like an AWS profile, as `auth.<name>`.
@@ -26,12 +26,11 @@ pub struct AwsCheck {
 }
 
 /// Read the AWS profiles and check `config` against them. Without an AWS
-/// config the one profile is `default`, which the collisions are checked
-/// against, and the references are left unchecked rather than called wrong.
+/// config the references are left unchecked rather than called wrong.
 pub async fn check_aws(config: &Config) -> Result<AwsCheck> {
-    let profiles = load_profiles().await?;
+    let profiles = load_profiles()?;
     let (aws_path, _) = AwsConfigLoader::new()?.config_source();
-    let collisions = name_collisions(&profiles, config)
+    let collisions = name_collisions(&listed_profiles(&profiles, config), config)
         .into_iter()
         .map(|(name, error)| (format!("auth.{name}"), error))
         .collect();
@@ -48,19 +47,16 @@ pub async fn check_aws(config: &Config) -> Result<AwsCheck> {
     })
 }
 
-/// Every `[auth.*]` name that is also an AWS profile name, with the error it is.
+/// Every `[auth.*]` name that a listed AWS profile has too, with the error it
+/// is.
 pub fn name_collisions(profiles: &[Profile], config: &Config) -> Vec<(String, CoreError)> {
     config
         .auth
         .keys()
         .filter(|name| profiles.iter().any(|profile| profile.name() == *name))
         .map(|name| {
-            (
-                name.clone(),
-                CoreError::config(format!(
-                    "[auth.{name}] has the same name as the AWS profile '{name}' in ~/.aws/config; rename one of them"
-                )),
-            )
+            let error = CoreError::AuthNamedLikeAwsProfile(name.clone());
+            (name.clone(), error)
         })
         .collect()
 }
@@ -98,13 +94,13 @@ pub fn aws_references(config: &Config) -> Vec<(String, &str)> {
     references
 }
 
-/// The `aws_profile` references that name no profile in `profiles`. Only
-/// meaningful when the AWS config exists: without it the one profile is
-/// `default`, and every other name is unverified rather than wrong.
+/// The `aws_profile` references a command would find no profile for. Only
+/// meaningful when the AWS config exists: without it every name but `default`
+/// is unverified rather than wrong.
 fn unknown_aws_profiles<'c>(profiles: &[Profile], config: &'c Config) -> Vec<(String, &'c str)> {
     aws_references(config)
         .into_iter()
-        .filter(|(_, profile)| !profiles.iter().any(|known| known.name() == *profile))
+        .filter(|(_, profile)| find_profile(profiles, profile).is_none())
         .collect()
 }
 

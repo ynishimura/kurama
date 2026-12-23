@@ -42,7 +42,7 @@ no_files_written = true
 run = 0
 error = { code = "CONFIG_INVALID", exit = 2 }
 stderr_contains = ["[auth.linear] has the same name as the AWS profile 'linear'"]
-hint = "give the auth another name with --auth-as <name>, or rename that AWS profile in ~/.aws/config; the file was not changed"
+hint = "give the auth another name (`kurama preset setup` takes --auth-as <name>), or rename the AWS profile; the file was not changed"
 stderr_excludes = ["--as"]
 stdout = { contains = ["configure    failed        error[CONFIG_INVALID]\n"] }
 stdout_excludes = ["--as", "# would append"]
