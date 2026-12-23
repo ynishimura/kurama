@@ -1,0 +1,57 @@
+# DuckDB settles on `#` as the start of a comment where a line that begins with
+# it fits badly. That line is gone then, and so is the end of a value that has
+# one. Every answer read from such a file says so, never what is missing. With
+# the delimiter given nothing is a comment.
+id = "data_a_csv_with_commented_lines_says_that_they_are_not_read"
+feature = "local-analytics"
+
+[combination]
+command = "data"
+client = "data"
+data_op = "query"
+data_source = "local"
+format = "csv"
+
+[input]
+args = ["data", "{repo}/tests/fixtures/data/commented.csv", "--query", "SELECT count(*) AS rows FROM data"]
+then_run = [
+  ["data", "{repo}/tests/fixtures/data/commented.csv", "--describe"],
+  ["data", "{repo}/tests/fixtures/data/commented.csv", "--query", "SELECT count(*) AS rows FROM data", "--json"],
+  ["data", "{repo}/tests/fixtures/data/commented.csv", "--query", "SELECT count(*) AS rows FROM data", "--delimiter", ","],
+  ["data", "{repo}/tests/fixtures/data/commented.csv", "--query", "SELECT count(*) AS rows FROM data", "--delimiter", ",", "--json"],
+]
+
+[expect]
+exit_code = 0
+stderr_empty = true
+stdout_json = { "/rows" = [["3"]], "/meta/sources/0/name" = "data", "/meta/sources/0/comment" = "<null>" }
+sts_actions = []
+op_calls = 0
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { equals = "rows\n2\n" }
+stderr_contains = ["# \"#\" begins a comment in data: lines that start with it are not read, and values end before it. --delimiter (delimiter in [data.*]) reads everything."]
+stderr_excludes = ["SYNTHETIC"]
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout_excludes = ["SYNTHETIC"]
+stderr_contains = ["# \"#\" begins a comment in data"]
+stderr_excludes = ["SYNTHETIC"]
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout_json = { "/rows" = [["2"]], "/meta/sources/0/comment" = "#" }
+stdout_excludes = ["SYNTHETIC"]
+stderr_empty = true
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout = { equals = "rows\n3\n" }
+stderr_empty = true

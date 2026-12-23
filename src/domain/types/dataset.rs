@@ -33,7 +33,13 @@ pub struct DataSource {
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     #[schemars(!skip_deserializing)]
     pub skipped_lines: Option<u64>,
-    /// How many files there are where the first one lost lines.
+    /// The character that begins a comment in its first CSV file, as the engine
+    /// takes it: from there to the end of a line nothing is read, so rows can be
+    /// missing and values cut. Absent when there is none, and with `delimiter`.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    #[schemars(!skip_deserializing)]
+    pub comment: Option<String>,
+    /// How many files there are where the first one is not read whole.
     #[serde(skip)]
     pub file_count: usize,
 }

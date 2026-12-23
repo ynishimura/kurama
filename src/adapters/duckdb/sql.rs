@@ -62,13 +62,20 @@ fn csv_options(source: &DataSource) -> Vec<String> {
             options.push(format!("{key}={}", sql_string(value)));
         }
     }
+    // The engine takes a line that fits nowhere for a comment, and then cuts the
+    // other values at the same character. Without the delimiter it needs that
+    // guess: it would find another one that fits every line.
+    if source.delimiter.is_some() {
+        options.push("comment=''".into());
+    }
     options
 }
 
-/// How many leading lines of a CSV `file` its view does not read.
+/// How many leading lines of a CSV `file` its view does not read, and the
+/// character that begins a comment in it.
 pub(super) fn sniff_sql(source: &DataSource, file: &InputFile) -> String {
     format!(
-        "SELECT SkipRows FROM sniff_csv({},{})",
+        "SELECT SkipRows,Comment FROM sniff_csv({},{})",
         sql_string(&file.uri),
         csv_options(source).join(",")
     )
@@ -240,7 +247,7 @@ mod tests {
         };
         assert_eq!(
             view_sql(&source, &[&file]),
-            "CREATE VIEW \"a\"\"b\" AS SELECT * FROM read_csv(['/tmp/it''s.csv'], union_by_name=true,hive_partitioning=true,ignore_errors=false,header=false,delim='''',dateformat='%d/%m/%Y',timestampformat='%Y-%m-%d %H:%M:%S',types={'amount':'DECIMAL(18,2)'})"
+            "CREATE VIEW \"a\"\"b\" AS SELECT * FROM read_csv(['/tmp/it''s.csv'], union_by_name=true,hive_partitioning=true,ignore_errors=false,header=false,delim='''',dateformat='%d/%m/%Y',timestampformat='%Y-%m-%d %H:%M:%S',comment='',types={'amount':'DECIMAL(18,2)'})"
         );
     }
 

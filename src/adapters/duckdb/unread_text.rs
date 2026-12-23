@@ -1,16 +1,16 @@
-//! The leading lines of a CSV file that DuckDB leaves out: where they do not
-//! fit the columns it settles on, it starts to read below them and says so
-//! only in `sniff_csv`.
+//! What DuckDB leaves out of a CSV file and says only in `sniff_csv`: leading
+//! lines that do not fit the columns it settles on, and what it takes for a
+//! comment.
 use super::{connection::Connection, result, sql};
 use crate::domain::types::dataset::{
     DataError, DataFormat, DataLimits, DataOperation, DataRequest, DataSource, InputFile,
 };
 use serde_json::Value;
 
-/// Count the lines of the first of `files` that are not read into
-/// `source.skipped_lines`. DuckDB reads the others as it does that one or each in
-/// its own way, and a question for every file would take longer than the read.
-pub(super) fn count_skipped(
+/// Note in `source` what is not read of the first of `files`. DuckDB reads the
+/// others as it does that one or each in its own way, and a question for every
+/// file would take longer than the read.
+pub(super) fn note_unread(
     connection: &Connection,
     request: &DataRequest,
     statement: Option<&Value>,
@@ -27,17 +27,16 @@ pub(super) fn count_skipped(
     }
     let question = sql::sniff_sql(source, first);
     let answer = result::collect_complete(connection, &question, &DataLimits::default())?;
-    let skipped = answer.first().and_then(|row| result::number(row.first()));
-    let skipped = skipped.ok_or(DataError::Engine("source schema"))?;
-    if skipped == 0 {
-        return Ok(());
-    }
+    let answer = answer.first().ok_or(DataError::Engine("source schema"))?;
+    let skipped = result::number(answer.first()).ok_or(DataError::Engine("source schema"))?;
     // A line that is not in the format given is an error, wherever it is.
-    if source.header.is_some() || source.delimiter.is_some() {
+    if skipped > 0 && (source.header.is_some() || source.delimiter.is_some()) {
         let source_name = source.name.clone();
         return Err(DataError::LeadingLines { source_name });
     }
-    source.skipped_lines = Some(skipped);
+    source.skipped_lines = (skipped > 0).then_some(skipped);
+    let comment = answer.get(1).and_then(Value::as_str);
+    source.comment = comment.filter(|text| *text != "(empty)").map(Into::into);
     source.file_count = files.len();
     Ok(())
 }
@@ -55,5 +54,5 @@ fn is_read(request: &DataRequest, statement: Option<&Value>, name: &str) -> bool
 }
 
 #[cfg(test)]
-#[path = "leading_lines_tests.rs"]
+#[path = "unread_text_tests.rs"]
 mod tests;

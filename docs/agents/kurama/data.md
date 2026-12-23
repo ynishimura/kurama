@@ -51,6 +51,10 @@ were. A count or a sum is without them: check it, and pass `--header` or
 such a line fail the query. For a glob the number is about the first file
 only, and the others may lose lines too, also when it is absent: query a file on its
 own to know its number.
+`meta.sources[].comment` is the character that begins a comment in the file, absent
+when there is none. Lines that start with it are not read, and other values end
+before it (`a # b` is read as `a `). Pass `--delimiter` (in a workspace, set
+`delimiter`) to read everything; a line that is no row then fails the query.
 
 Results keep ordered `columns` and positional `rows`, including duplicate column
 names. Numbers are strings to retain integer/decimal precision. `meta` contains

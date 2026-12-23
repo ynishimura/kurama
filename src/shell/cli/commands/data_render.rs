@@ -18,6 +18,12 @@ pub(super) fn print_result(output: &DataOutput, json: bool) {
             safe_text(&note)
         );
     }
+    if let Some(note) = output.meta.comments_not_read() {
+        crate::console::progress!(
+            "# {}. --delimiter (delimiter in [data.*]) reads everything.",
+            safe_text(&note)
+        );
+    }
     if let Some(result) = output.payload.as_ref().and_then(|p| p.result.as_ref())
         && result.truncated
         && output.operation != DataOperation::Preview

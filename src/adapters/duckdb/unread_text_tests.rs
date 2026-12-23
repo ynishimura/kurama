@@ -116,11 +116,15 @@ impl Lake {
     }
 
     fn query(self, sql: &str) -> Result<(DataResult, Vec<Option<u64>>), DataError> {
-        self.ask(DataRequest::Query(DataArgs {
-            sql: Some(sql.into()),
-            ..DataArgs::default()
-        }))
+        self.ask(query(sql))
     }
+}
+
+fn query(sql: &str) -> DataRequest {
+    DataRequest::Query(DataArgs {
+        sql: Some(sql.into()),
+        ..DataArgs::default()
+    })
 }
 
 fn of_table(table: &str) -> DataArgs {
@@ -203,6 +207,68 @@ fn data_leading_lines_of_a_glob_are_those_of_its_first_file() {
                 let read = &read_lines(&result)[..rows];
                 assert_eq!(read, last_lines(text, rows), "{run}");
             }
+        }
+    }
+}
+
+/// Where `#` begins a comment the engine loses lines, and what follows it in a
+/// value. With the delimiter given, everything is a row or an error.
+#[test]
+fn data_comments_are_named_and_a_delimiter_reads_them() {
+    let rows = |lines: &[&str]| Some(lines.iter().map(|line| line.to_string()).collect());
+    for (text, comment, guessed, given) in [
+        (
+            WHOLE,
+            false,
+            rows(&["1,10", "2,20"]),
+            rows(&["1,10", "2,20"]),
+        ),
+        (
+            "id,amount\n1,10\n#2,20\n3,30\n",
+            true,
+            rows(&["1,10", "3,30"]),
+            rows(&["1,10", "#2,20", "3,30"]),
+        ),
+        (
+            "id,color\n1,red\n#2,blue\n3,c#d\n",
+            true,
+            rows(&["1,red", "3,c"]),
+            rows(&["1,red", "#2,blue", "3,c#d"]),
+        ),
+        // A line that is no row fails the request once it is not a comment.
+        (
+            "id,amount\n1,10\n#2\n3,30\n",
+            true,
+            rows(&["1,10", "3,30"]),
+            None,
+        ),
+        // `#` in a value, or in every row, begins no comment.
+        (
+            "id,tag\n1,#a\n2,b\n",
+            false,
+            rows(&["1,#a", "2,b"]),
+            rows(&["1,#a", "2,b"]),
+        ),
+        (
+            "id,n\n#1,3\n#2,4\n",
+            false,
+            rows(&["#1,3", "#2,4"]),
+            rows(&["#1,3", "#2,4"]),
+        ),
+    ] {
+        for (delimiter, expected) in [(None, guessed), (Some(","), given)] {
+            let mut lake = Lake::of(&[text]).format(None, delimiter);
+            lake.analysis.request = query("SELECT * FROM data");
+            let done = execute(lake.analysis, Arc::default(), &ScannedColumns::default());
+            let read = done.as_ref().ok();
+            let named = read.and_then(|done| done.sources[0].comment.as_deref());
+            assert_eq!(
+                named,
+                (comment && delimiter.is_none()).then_some("#"),
+                "{text}"
+            );
+            let result = read.map(|done| read_lines(done.result.result.as_ref().unwrap()));
+            assert_eq!(result, expected, "{delimiter:?} {text}");
         }
     }
 }

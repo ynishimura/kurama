@@ -160,11 +160,20 @@ impl Tables for Files {
             let _ = stops.recv().await;
         };
         let finished = self.run(self.request(ask), stop).await?;
-        let note = finished.output.meta.lines_not_read();
+        let meta = &finished.output.meta;
+        let lines = meta.lines_not_read();
+        let comments = meta.comments_not_read();
+        let notes: Vec<_> = [
+            lines.map(|note| format!("{note}; set header to refuse it")),
+            comments.map(|note| format!("{note}; set delimiter to read everything")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
         let result = finished.output.payload.and_then(|payload| payload.result);
         Ok(Answered::Rows(
             result.map_or_else(|| listing(&[]), into_table),
-            note.map(|note| format!("{note}; set header to refuse it")),
+            (!notes.is_empty()).then(|| notes.join("; ")),
         ))
     }
 

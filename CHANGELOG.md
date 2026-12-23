@@ -219,6 +219,14 @@ skips it.
   columns; a count or a sum was short of them without a word. For a glob the
   number is about the first file, and the text says that the others may lose lines
   too.
+- `kurama data` says when DuckDB takes `#` for the start of a comment in a CSV:
+  `# "#" begins a comment in data: ...` on stderr, the same in the data explorer, and
+  `comment` on the source in `meta.sources`, a new field of the result schema. Lines
+  that start with it were left out, in the middle of a file too, and `a # b` was read
+  as `a `, without a word.
+- With `--delimiter`, or `delimiter` in a workspace, `kurama data` takes nothing in a
+  CSV for a comment. A line that starts with `#` is a row, or fails the request when it
+  is none. Remove the option to leave such lines out as before.
 - Without an item in `[onepassword]` (no configuration at all, for one), an
   MFA profile signs with the keys of its `source_profile`. The AWS SDK assumed
   the role on its own first, without a code, and the missing item was reported

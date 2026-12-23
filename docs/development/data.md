@@ -80,7 +80,7 @@ JSONL rows fail the query. Export formats remain CSV and Parquet.
 
 A malformed CSV row fails the query too, but DuckDB leaves out the leading lines
 that do not fit the columns it settles on, and tells only `sniff_csv`
-(`SkipRows`). `adapters/duckdb/leading_lines.rs` asks it once for each CSV source
+(`SkipRows`). `adapters/duckdb/unread_text.rs` asks it once for each CSV source
 that the request reads rows or columns of, with the options of the read
 (`csv_options` in `duckdb/sql.rs`), about its first file.
 `meta.sources[].skipped_lines` is the answer, absent when it is 0, and the text
@@ -88,6 +88,14 @@ output and the explorer say the same. No answer holds a skipped line. With `head
 or `delimiter` set, a line that would be counted fails the request instead.
 Only the `types` are left out of the question, which it would refuse where the
 first file lacks the column; they do not change which lines are read.
+
+The same answer names the character that begins a comment (`Comment`), which is
+`meta.sources[].comment` and a note of its own. DuckDB settles on `#` where a line
+that begins with it fits badly, in the middle of a file too. It then leaves out
+such lines and cuts every other value at its first `#`. With `delimiter` set the
+file is read with `comment=''`: each line is a row, or fails the request. `header`
+alone does not do that, because DuckDB would look for a delimiter that fits the
+commented lines too, and find a wrong one.
 
 The number is about the first file alone, and a note about several files says that
 the others may lose lines too. kurama does not change how DuckDB reads a glob, and

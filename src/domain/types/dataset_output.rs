@@ -143,8 +143,27 @@ impl DataMeta {
                 ),
             })
         };
-        let missing: Vec<_> = self.sources.iter().filter_map(of_source).collect();
-        (!missing.is_empty()).then(|| missing.join("; "))
+        self.join_notes(of_source)
+    }
+
+    /// What begins a comment in which source, and so is missing from the result.
+    pub fn comments_not_read(&self) -> Option<String> {
+        let of_source = |source: &DataSource| {
+            let (comment, name) = (source.comment.as_ref()?, &source.name);
+            let place = match source.file_count {
+                1 => name.clone(),
+                files => format!("the first of {files} files of {name}, and perhaps in the others"),
+            };
+            Some(format!(
+                "\"{comment}\" begins a comment in {place}: lines that start with it are not read, and values end before it"
+            ))
+        };
+        self.join_notes(of_source)
+    }
+
+    fn join_notes(&self, of_source: impl Fn(&DataSource) -> Option<String>) -> Option<String> {
+        let notes: Vec<_> = self.sources.iter().filter_map(of_source).collect();
+        (!notes.is_empty()).then(|| notes.join("; "))
     }
 
     pub fn planned(
