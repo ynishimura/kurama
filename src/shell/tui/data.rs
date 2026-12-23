@@ -203,3 +203,96 @@ fn into_table(result: DataResult) -> DbResult {
         result.result_bytes,
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn files(args: DataArgs) -> Files {
+        let config = Config::default();
+        Files {
+            workspace: None,
+            args,
+            url_region: Some("eu-west-1".into()),
+            roles: AssumedRoles::of_config(Arc::new(config.clone())),
+            config,
+            sources: Vec::new(),
+        }
+    }
+
+    /// Every request of the screen keeps what bounds the command.
+    #[test]
+    fn data_explorer_requests_keep_the_inputs_and_the_limits() {
+        let files = files(DataArgs {
+            from: Some("./orders.csv".into()),
+            max_rows: Some(7),
+            ..DataArgs::default()
+        });
+        let (schema, table) = (String::new(), "data".to_owned());
+        for ask in [
+            DbAsk::Tables { after: None },
+            DbAsk::Describe {
+                schema: schema.clone(),
+                table: table.clone(),
+            },
+            DbAsk::Preview { schema, table },
+            DbAsk::Query {
+                sql: "SELECT 1".into(),
+            },
+        ] {
+            let request = files.request(&ask);
+            let args = request.args();
+            assert_eq!(args.from.as_deref(), Some("./orders.csv"));
+            assert_eq!(args.max_rows, Some(7));
+            let on_a_table = matches!(ask, DbAsk::Describe { .. } | DbAsk::Preview { .. });
+            assert_eq!(args.table.is_some(), on_a_table);
+            assert_eq!(args.sql.is_some(), matches!(ask, DbAsk::Query { .. }));
+        }
+    }
+
+    /// `s3://` has no place for the region the URL named, so the command says it.
+    #[test]
+    fn data_explorer_command_names_the_region_of_the_url() {
+        let files = files(DataArgs {
+            from: Some("s3://bucket/a.csv".into()),
+            ..DataArgs::default()
+        });
+        let command = files.command().join(" ");
+        assert!(command.contains("--region eu-west-1"), "{command}");
+    }
+
+    /// The grid draws and copies text: a number keeps its digits, NULL stays
+    /// apart from the word, and a cut result still says what cut it.
+    #[test]
+    fn data_explorer_rows_are_text_or_null() {
+        use crate::domain::types::dataset::DataColumn;
+        let result = |stop_reason: &str| DataResult {
+            columns: vec![DataColumn {
+                name: "amount".into(),
+                data_type: "DECIMAL(4,2)".into(),
+            }],
+            rows: vec![
+                vec![json!(12)],
+                vec![json!("10.00")],
+                vec![Value::Null],
+                vec![json!([1, 2])],
+            ],
+            row_count: 4,
+            truncated: true,
+            stop_reason: Some(stop_reason.into()),
+            result_bytes: 9,
+        };
+        let table = into_table(result("max_rows"));
+        assert_eq!(
+            table.rows.concat(),
+            [json!("12"), json!("10.00"), Value::Null, json!("[1,2]")]
+        );
+        assert_eq!(table.columns[0].data_type.as_deref(), Some("DECIMAL(4,2)"));
+        assert!(matches!(table.stop_reason(), Some(DbStopReason::MaxRows)));
+        let table = into_table(result("max_result_bytes"));
+        assert!(matches!(
+            table.stop_reason(),
+            Some(DbStopReason::MaxResultBytes)
+        ));
+    }
+}

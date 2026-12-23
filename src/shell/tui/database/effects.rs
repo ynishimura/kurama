@@ -72,3 +72,31 @@ pub enum DbEffect {
         text: String,
     },
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn db_tui_each_request_is_the_option_that_repeats_it() {
+        let table = |schema: &str| (schema.to_owned(), "orders".to_owned());
+        let (schema, name) = table("sales");
+        let describe = DbAsk::Describe {
+            schema,
+            table: name,
+        };
+        assert_eq!(describe.options(), ["--describe", "sales.orders"]);
+        // A file has no schema.
+        let (schema, name) = table("");
+        let preview = DbAsk::Preview {
+            schema,
+            table: name,
+        };
+        assert_eq!(preview.options(), ["--preview", "orders"]);
+        let after = Some(table("sales"));
+        assert_eq!(DbAsk::Tables { after }.options(), ["--tables"]);
+        let query = |sql: &str| DbAsk::Query { sql: sql.into() }.options();
+        assert_eq!(query("SELECT 1"), ["--query", "SELECT 1"]);
+        assert_eq!(query("-- all\nSELECT 1"), ["--query=-- all\nSELECT 1"]);
+    }
+}

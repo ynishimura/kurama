@@ -349,3 +349,84 @@ fn db_tui_editor_filter_backspace_backtab_and_a_binary_cell() {
     key(&mut model, KeyCode::Enter);
     assert!(matches!(&model.modal, Some(DbModal::Cell(cell)) if !cell.base64));
 }
+
+/// `/` in a result finds a column by a part of its name, `n` goes to the next
+/// one and around, and letters typed there run nothing.
+#[test]
+fn db_tui_a_column_of_a_result_is_found_by_a_part_of_its_name() {
+    let mut model = fixtures::preview();
+    let names: Vec<_> = fixtures::rows(&["id", "customer_id", "note", "ID_old"], vec![])
+        .columns
+        .into_iter()
+        .collect();
+    model.preview.as_mut().unwrap().result.columns = names;
+    let column = |model: &DbModel| model.grid().unwrap().column;
+    model.grid_mut().unwrap().column = 2;
+
+    key(&mut model, KeyCode::Char('n'));
+    assert_eq!(column(&model), 2, "nothing is searched yet");
+    key(&mut model, KeyCode::Char('/'));
+    for ch in "id".chars() {
+        assert!(key(&mut model, KeyCode::Char(ch)).is_empty());
+    }
+    assert_eq!(model.found_columns(), [0, 1, 3]);
+    assert_eq!(column(&model), 0);
+    key(&mut model, KeyCode::Enter);
+    let next: Vec<_> = (0..3)
+        .map(|_| {
+            key(&mut model, KeyCode::Char('n'));
+            column(&model)
+        })
+        .collect();
+    assert_eq!(next, [1, 3, 0]);
+
+    key(&mut model, KeyCode::Char('/'));
+    key(&mut model, KeyCode::Char('q'));
+    assert!(!model.should_exit, "q is a letter of the name");
+    assert!(model.found_columns().is_empty());
+    assert_eq!(column(&model), 0, "no match moves nothing");
+    key(&mut model, KeyCode::Esc);
+    assert!(!model.finding && model.find.as_str().is_empty());
+    assert_eq!(model.focus, Focus::Detail, "Esc closed the search only");
+}
+
+/// The Columns tab lists one column per row, so the row is what moves.
+#[test]
+fn db_tui_a_column_is_found_in_the_columns_tab_too() {
+    let mut model = fixtures::columns();
+    model.focus = Focus::Detail;
+    let last = model.grid().unwrap().result.rows.len() - 1;
+    let name = model.grid().unwrap().result.rows[last][0].clone();
+    key(&mut model, KeyCode::Char('/'));
+    for ch in name.as_str().unwrap().chars() {
+        key(&mut model, KeyCode::Char(ch));
+    }
+    assert_eq!(model.grid().unwrap().row, last);
+}
+
+/// `c` copies the command that prints what is shown, quoted for the shell.
+#[test]
+fn db_tui_the_command_of_what_is_shown_is_copied() {
+    let copied = |model: &mut DbModel| match key(model, KeyCode::Char('c')).as_slice() {
+        [DbEffect::CopyToClipboard { text }] => text.clone(),
+        _ => panic!("no copy"),
+    };
+    let mut model = fixtures::files();
+    model.summary.command = ["kurama", "data", "./q4 orders.csv"]
+        .map(str::to_owned)
+        .into();
+    assert_eq!(copied(&mut model), "kurama data './q4 orders.csv' --tables");
+
+    model.sql = "SELECT 'a' FROM data".into();
+    let effects = key(&mut model, KeyCode::F(5));
+    let ask = asked(&effects).cloned().unwrap();
+    let rows = fixtures::rows(&["x"], vec![vec![json!("a")]]);
+    answer(&mut model, ask, Ok(Answered::Rows(rows)));
+    let sql = "'SELECT '\\''a'\\'' FROM data'";
+    assert_eq!(
+        copied(&mut model),
+        format!("kurama data './q4 orders.csv' --query {sql}")
+    );
+    key(&mut model, KeyCode::Esc);
+    assert!(copied(&mut model).ends_with("--tables"), "back on the list");
+}
