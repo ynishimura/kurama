@@ -57,6 +57,9 @@ pub struct TuiModel {
     pub palette_items: Option<Vec<PaletteItem>>,
     /// The console being opened beside the list.
     pub opening: Option<Opening>,
+    /// What the console that was opening ended in, until the list is back:
+    /// it must not take the keys typed into a search.
+    pub next_screen: Option<Screen>,
 }
 
 /// A command the home screen leaves to, and opens again after.
@@ -97,6 +100,8 @@ pub struct ProfileListModel {
 pub struct MfaInputModel {
     /// Resume a browser-only launch when this prompt is submitted.
     pub console_only: bool,
+    /// Resume it with the permissions it was asked for with.
+    pub readonly: bool,
     /// Current MFA input value
     pub value: String,
     /// MFA serial number
@@ -110,6 +115,7 @@ impl std::fmt::Debug for MfaInputModel {
         f.debug_struct("MfaInputModel")
             .field("value", &(!self.value.is_empty()).then_some("[REDACTED]"))
             .field("console_only", &self.console_only)
+            .field("readonly", &self.readonly)
             .field("serial", &self.serial)
             .field("profile", &self.profile)
             .finish()
@@ -134,11 +140,11 @@ pub struct ErrorModel {
 
 /// What a console launch whose browser did not open leaves the person.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConsoleFallback {
-    /// `o`: the console was all that was asked for.
-    ConsoleOnly,
+pub struct ConsoleFallback {
+    /// The permissions of the launch that failed.
+    pub readonly: bool,
     /// Enter with auto-open: the shell still gets the credentials.
-    WithCredentials,
+    pub exported: bool,
 }
 
 /// Application mode settings
@@ -173,7 +179,13 @@ impl TuiModel {
             palette: None,
             palette_items: None,
             opening: None,
+            next_screen: None,
         }
+    }
+
+    /// The list, with nothing being typed into it.
+    fn shows_the_list(&self) -> bool {
+        self.screen == Screen::ProfileList && !self.searching && self.palette.is_none()
     }
 
     pub fn selected_row(&self) -> Option<&ProfileRow> {
@@ -228,6 +240,16 @@ impl UpdateResult {
 /// - No side effects
 /// - Deterministic output for the same inputs
 pub fn tea_update(model: TuiModel, msg: TuiMessage) -> UpdateResult {
+    let mut result = apply(model, msg);
+    let model = &mut result.model;
+    let is_free = model.shows_the_list() || matches!(model.screen, Screen::Assuming(_));
+    if let Some(screen) = model.next_screen.take_if(|_| is_free) {
+        model.screen = screen;
+    }
+    result
+}
+
+fn apply(model: TuiModel, msg: TuiMessage) -> UpdateResult {
     match msg {
         TuiMessage::Key(key) => update_key(model, key),
         TuiMessage::Resize => UpdateResult::no_effect(model),
@@ -460,6 +482,7 @@ fn update_mfa_input_key(mut model: TuiModel, key: crossterm::event::KeyEvent) ->
                     prompt.profile,
                     Some(prompt.value),
                     prompt.console_only,
+                    prompt.readonly,
                 )
             } else {
                 UpdateResult::no_effect(model)

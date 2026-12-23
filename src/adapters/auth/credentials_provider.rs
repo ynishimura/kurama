@@ -41,6 +41,9 @@ impl OnePasswordCredentialsProvider {
             "Fetching AWS credentials from 1Password"
         );
 
+        // `op` blocks until a person answers. A request that was stopped
+        // while it asked for the MFA code ends here, without a second prompt.
+        tokio::task::yield_now().await;
         let manager = OnePasswordManager::new(self.config.clone());
 
         match manager.get_aws_credentials(&self.item_name) {

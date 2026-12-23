@@ -1,4 +1,4 @@
- 鞍馬 kurama  Opening console for dev… 3 s  MFA 11h 59m   readonly   auto-open
+ 鞍馬 kurama  Opening console… 3 s  dev     MFA 11h 59m   readonly   auto-open
   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ Profiles (4) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND PROFILE     SESSION                                                 ┃

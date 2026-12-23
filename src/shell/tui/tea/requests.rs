@@ -30,15 +30,14 @@ pub struct Assuming {
 pub struct Opening {
     pub profile: String,
     pub started: Timestamp,
+    /// As it was asked for: the mode can be toggled meanwhile.
+    pub readonly: bool,
 }
 
 /// Enter or `o` on the selected profile.
 pub fn start_profile_action(mut model: TuiModel, console_only: bool) -> UpdateResult {
-    if let Some(opening) = &model.opening {
-        model.notice = Some(format!(
-            "Opening console for {}: Esc stops it first",
-            opening.profile
-        ));
+    if let Some(notice) = refuse_while_opening(&model) {
+        model.notice = Some(notice);
         return UpdateResult::no_effect(model);
     }
     if console_only
@@ -49,10 +48,24 @@ pub fn start_profile_action(mut model: TuiModel, console_only: bool) -> UpdateRe
         model.notice = Some("Choose a profile with a role_arn".into());
         return UpdateResult::no_effect(model);
     }
+    let readonly = model.mode.readonly;
     match model.selected_profile().map(str::to_owned) {
-        Some(profile) => request_role(model, profile, None, console_only),
+        Some(profile) => request_role(model, profile, None, console_only, readonly),
         None => UpdateResult::no_effect(model),
     }
+}
+
+/// Why nothing else starts while a console opens, or before what it ended in
+/// was shown: another command would leave either without a screen.
+pub fn refuse_while_opening(model: &TuiModel) -> Option<String> {
+    if model.next_screen.is_some() {
+        return Some("The console first".into());
+    }
+    let opening = model.opening.as_ref()?;
+    Some(format!(
+        "Esc first: the console for {} is opening",
+        opening.profile
+    ))
 }
 
 /// Ask for the role of `profile`, for the browser alone or for the shell.
@@ -61,6 +74,7 @@ pub fn request_role(
     profile: String,
     mfa_token: Option<String>,
     console_only: bool,
+    readonly: bool,
 ) -> UpdateResult {
     let started = model.now;
     if console_only {
@@ -68,6 +82,7 @@ pub fn request_role(
         model.opening = Some(Opening {
             profile: profile.clone(),
             started,
+            readonly,
         });
     } else {
         model.screen = Screen::Assuming(Assuming {
@@ -79,7 +94,7 @@ pub fn request_role(
     let effect = TuiEffect::AssumeRole(AssumeRoleEffect {
         profile_name: profile,
         mfa_token,
-        readonly: model.mode.readonly,
+        readonly,
     });
     UpdateResult::with_effect(model, effect)
 }
@@ -120,14 +135,18 @@ pub fn update_assume_role_completed(mut model: TuiModel, result: AssumeRoleResul
             }
         }
         Err(AssumeRoleError::MfaRequired { serial }) => {
-            model.opening = None;
+            let readonly = model
+                .opening
+                .take()
+                .map_or(model.mode.readonly, |opening| opening.readonly);
             model.mfa_input = MfaInputModel {
                 console_only,
+                readonly,
                 serial,
                 profile: result.profile_name,
                 value: String::new(),
             };
-            model.screen = Screen::MfaInput;
+            model.next_screen = Some(Screen::MfaInput);
             UpdateResult::no_effect(model)
         }
         Err(AssumeRoleError::Failed { message }) => fail(model, message, None),
@@ -146,10 +165,15 @@ pub fn update_console_url_generated(model: TuiModel, result: ConsoleUrlResult) -
 /// URL.
 pub fn update_browser_opened(mut model: TuiModel, result: BrowserOpenResult) -> UpdateResult {
     if let Err(error) = result.result {
-        let fallback = if model.opening.is_some() {
-            ConsoleFallback::ConsoleOnly
-        } else {
-            ConsoleFallback::WithCredentials
+        let fallback = match &model.opening {
+            Some(opening) => ConsoleFallback {
+                readonly: opening.readonly,
+                exported: false,
+            },
+            None => ConsoleFallback {
+                readonly: model.mode.readonly,
+                exported: true,
+            },
         };
         return fail(
             model,
@@ -194,10 +218,10 @@ fn fail(
         .map(TuiEffect::WriteCredentials)
         .into_iter()
         .collect();
-    model.screen = Screen::Error(ErrorModel {
+    model.next_screen = Some(Screen::Error(ErrorModel {
         message,
         console_fallback,
-    });
+    }));
     UpdateResult::with_effects(model, effects)
 }
 

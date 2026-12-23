@@ -48,6 +48,9 @@ pub struct TeaRuntime {
     pending_output: Option<String>,
     /// The request the model waits for.
     request: Option<RequestThread>,
+    /// The request that was stopped last. A 1Password prompt of it may still
+    /// be open, and the next one asks nobody before that is closed.
+    stopped: Option<std::thread::JoinHandle<()>>,
     /// Wakes the event loop when `request` has its answer.
     waker: mpsc::Sender<Event>,
 }
@@ -61,6 +64,7 @@ impl TeaRuntime {
             config,
             pending_output: None,
             request: None,
+            stopped: None,
             // Replaced by the event loop's own once that runs.
             waker: mpsc::channel().0,
         }
@@ -127,12 +131,17 @@ impl TeaRuntime {
     }
 
     fn start_request(&mut self, request: impl Future<Output = TuiMessage> + Send + 'static) {
-        self.request = Some(RequestThread::start(request, self.waker.clone()));
+        let after = self.stopped.take();
+        self.request = Some(RequestThread::start(request, self.waker.clone(), after));
     }
 
-    /// Apply the answer of the running request, and of the one it starts.
-    async fn apply_answers(&mut self) -> Result<(), CoreError> {
-        while let Some(answer) = self.request.as_mut().and_then(RequestThread::answer) {
+    /// Run the effects of a message, then apply the answer of the running
+    /// request. In this order: an answer that is already here when `Esc` is
+    /// pressed belongs to the request that stops. Only one answer: the next
+    /// request wakes the loop again, and a key may have come before that.
+    async fn settle(&mut self, effects: Vec<TuiEffect>) -> Result<(), CoreError> {
+        self.execute_effects(effects).await?;
+        if let Some(answer) = self.request.as_mut().and_then(RequestThread::answer) {
             self.request = None;
             self.dispatch(answer).await?;
         }
@@ -179,7 +188,7 @@ impl TeaRuntime {
             }
 
             TuiEffect::StopRequest => {
-                self.request = None;
+                self.stopped = self.request.take().map(RequestThread::stop);
                 Ok(())
             }
 
@@ -187,12 +196,14 @@ impl TeaRuntime {
                 // The URL signs its holder in: it is the browser's, and a
                 // browser that did not open leaves a command on the error
                 // screen, not the URL in the terminal's scrollback.
-                let result = open_url(&url).map_err(|error| error.to_string());
-                if result.is_ok() {
-                    tracing::info!("AWS console opened in browser");
-                }
-                let msg = TuiMessage::BrowserOpened(super::messages::BrowserOpenResult { result });
-                Box::pin(self.dispatch(msg)).await
+                self.start_request(async move {
+                    let result = open_url(&url).map_err(|error| error.to_string());
+                    if result.is_ok() {
+                        tracing::info!("AWS console opened in browser");
+                    }
+                    TuiMessage::BrowserOpened(super::messages::BrowserOpenResult { result })
+                });
+                Ok(())
             }
 
             TuiEffect::CopyToClipboard { text } => {
@@ -301,12 +312,9 @@ impl TuiApplication for TeaRuntime {
         };
         let effects = self.update(message);
         // Show the new state before its effects run: reading the profiles
-        // again or opening the browser takes a moment.
+        // again takes a moment.
         self.draw(terminal)?;
-        self.execute_effects(effects).await?;
-        // After the key: an answer that is already here when `Esc` is
-        // pressed belongs to the request that stops.
-        self.apply_answers().await?;
+        self.settle(effects).await?;
         self.draw(terminal)
     }
 }
@@ -314,6 +322,36 @@ impl TuiApplication for TeaRuntime {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    /// The answer and `Esc` arrive together: nothing of it is applied.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn esc_wins_over_an_answer_that_is_already_here() {
+        let mut runtime = TeaRuntime::with_config(Config::default());
+        let (waker, woken) = mpsc::channel();
+        runtime.waker = waker;
+        runtime.model.opening = Some(super::super::requests::Opening {
+            profile: "dev".into(),
+            started: runtime.model.now,
+            readonly: false,
+        });
+        runtime.start_request(async {
+            TuiMessage::BrowserOpened(super::super::messages::BrowserOpenResult {
+                result: Err("no browser".into()),
+            })
+        });
+        woken.recv().unwrap();
+
+        let esc = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+        let effects = runtime.update(TuiMessage::Key(esc));
+        runtime.settle(effects).await.unwrap();
+        assert_eq!(runtime.model.screen, Screen::ProfileList);
+        assert_eq!(
+            runtime.model.notice.as_deref(),
+            Some("Stopped opening the console for dev")
+        );
+        assert!(runtime.request.is_none());
+    }
 
     fn write_effect() -> WriteCredentialsEffect {
         WriteCredentialsEffect {

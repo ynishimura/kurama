@@ -117,6 +117,7 @@ fn test_mfa_input() {
     model.screen = Screen::MfaInput;
     model.mfa_input = MfaInputModel {
         console_only: false,
+        readonly: false,
         serial: "arn:aws:iam::123456789012:mfa/user".into(),
         profile: "test-profile".into(),
         value: String::new(),
@@ -142,6 +143,7 @@ fn test_mfa_input() {
 fn mfa_input_debug_redacts_code() {
     let input = MfaInputModel {
         console_only: false,
+        readonly: false,
         serial: "arn:aws:iam::123456789012:mfa/user".into(),
         profile: "test-profile".into(),
         value: "999999".into(),
@@ -356,6 +358,7 @@ fn incomplete_mfa_code_stays_on_the_prompt_until_the_sixth_digit() {
     model.screen = Screen::MfaInput;
     model.mfa_input = MfaInputModel {
         console_only: false,
+        readonly: false,
         serial: "arn:aws:iam::123456789012:mfa/user".into(),
         profile: "test-profile".into(),
         value: String::new(),
@@ -647,6 +650,24 @@ mod palette {
         );
         assert!(result.model.should_exit);
         assert!(matches!(result.effects.as_slice(), [TuiEffect::Exit]));
+
+        // Not while a console opens beside the list.
+        let mut opening = with_sources();
+        opening.opening = fixtures::opening_console().opening;
+        opening.palette_items = Some(vec![operation("pets", "pets/get")]);
+        let model = press_with(opening, KeyCode::Char('k'), KeyModifiers::CONTROL).model;
+        let result = press(typed(model, "pets/get"), KeyCode::Enter);
+        assert_eq!(result.model.handoff, None);
+        assert!(!result.model.should_exit);
+        assert!(result.model.notice.unwrap().starts_with("Esc first"));
+        // Nor before a console that did not open has said so.
+        let mut failed = with_sources();
+        failed.palette_items = Some(vec![operation("pets", "pets/get")]);
+        let mut failed = press_with(failed, KeyCode::Char('k'), KeyModifiers::CONTROL).model;
+        failed.next_screen = Some(Screen::MfaInput);
+        let result = press(typed(failed, "pets/get"), KeyCode::Enter);
+        assert_eq!(result.model.handoff, None);
+        assert_eq!(result.model.screen, Screen::MfaInput);
 
         let model = press_with(with_sources(), KeyCode::Char('k'), KeyModifiers::CONTROL).model;
         let model = press(typed(model, "sandbox"), KeyCode::Enter).model;

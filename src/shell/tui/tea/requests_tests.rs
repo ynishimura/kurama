@@ -167,7 +167,10 @@ fn auto_open_exports_only_after_the_browser_step() {
         failed.model.screen,
         Screen::Error(ErrorModel {
             message: "Failed to open the browser: open failed".into(),
-            console_fallback: Some(ConsoleFallback::WithCredentials),
+            console_fallback: Some(ConsoleFallback {
+                readonly: false,
+                exported: true,
+            }),
         })
     );
 }
@@ -214,7 +217,7 @@ fn the_list_stays_usable_while_a_console_opens() {
         assert!(refused.effects.is_empty(), "{:?}", refused.effects);
         assert_eq!(
             refused.model.notice.as_deref(),
-            Some("Opening console for dev: Esc stops it first")
+            Some("Esc first: the console for dev is opening")
         );
     }
 
@@ -360,4 +363,97 @@ fn open_console_on_an_iam_user_explains_the_role_requirement_without_effects() {
             .contains("role_arn")
     );
     assert!(result.effects.is_empty());
+}
+
+/// The console of `dev` opening in read-only mode, which was turned off
+/// again after.
+fn opening_readonly() -> TuiModel {
+    let model = press(on_dev(), KeyCode::Char('r')).model;
+    let model = press(model, KeyCode::Char('o')).model;
+    press(model, KeyCode::Char('r')).model
+}
+
+#[test]
+fn a_console_keeps_the_permissions_it_was_asked_for_with() {
+    let asked = tea_update(opening_readonly(), needs_mfa("dev")).model;
+    assert_eq!(asked.screen, Screen::MfaInput);
+    let typed = "123456".chars().fold(asked, |model, digit| {
+        press(model, KeyCode::Char(digit)).model
+    });
+    let resumed = press(typed, KeyCode::Enter);
+    assert!(matches!(
+        resumed.effects.as_slice(),
+        [TuiEffect::AssumeRole(effect)] if effect.readonly
+    ));
+
+    let failed = tea_update(opening_readonly(), browser(Err("open failed")));
+    assert!(matches!(&failed.model.screen, Screen::Error(error)
+        if error.console_fallback == Some(ConsoleFallback { readonly: true, exported: false })));
+}
+
+/// The list is typed into while a console opens: what the console ends in
+/// waits, or `q` would quit and Enter would dismiss it unread.
+#[test]
+fn what_a_console_ends_in_waits_for_the_search_to_end() {
+    for (answer, notice) in [
+        (needs_mfa("dev"), "The console needs an MFA code"),
+        (
+            url(Err("FEDERATION_FAILED: 500")),
+            "The console did not open",
+        ),
+    ] {
+        let model = press(on_dev(), KeyCode::Char('o')).model;
+        let model = press(model, KeyCode::Char('/')).model;
+        let model = press(model, KeyCode::Char('s')).model;
+        let model = tea_update(model, answer).model;
+        assert_eq!(model.screen, Screen::ProfileList, "{notice}");
+        assert!(buffer_text(&render_buffer(&model, 80, 24)).contains(notice));
+        let model = press(model, KeyCode::Char('q')).model;
+        assert!(!model.should_exit);
+        assert_eq!(model.search_query.as_str(), "sq");
+        let model = press(model, KeyCode::Enter).model;
+        assert!(
+            matches!(model.screen, Screen::MfaInput | Screen::Error(_)),
+            "{notice}: {:?}",
+            model.screen
+        );
+        assert!(model.next_screen.is_none());
+    }
+}
+
+/// Leaving the screen would leave the request nobody to answer to, and its
+/// browser window would open on top of the other command.
+#[test]
+fn nothing_leaves_the_screen_while_a_console_opens() {
+    let mut model = press(on_dev(), KeyCode::Char('o')).model;
+    model.sources = fixtures::sources();
+    model.tab = crate::shell::tui::tea::sources::Tab::Db;
+    let refused = press(model, KeyCode::Enter);
+    assert_eq!(refused.model.handoff, None);
+    assert!(!refused.model.should_exit);
+    assert_eq!(
+        refused.model.notice.as_deref(),
+        Some("Esc first: the console for dev is opening")
+    );
+    let stopped = press(refused.model, KeyCode::Esc).model;
+    assert!(press(stopped, KeyCode::Enter).model.handoff.is_some());
+}
+
+/// `Esc` stops the console before it clears the search that was kept, and
+/// the footer says so.
+#[test]
+fn the_footer_names_what_esc_does_first() {
+    let mut model = press(on_dev(), KeyCode::Char('/')).model;
+    for ch in "dev".chars() {
+        model = press(model, KeyCode::Char(ch)).model;
+    }
+    let model = press(model, KeyCode::Enter).model;
+    let model = press(model, KeyCode::Char('o')).model;
+    let text = buffer_text(&render_buffer(&model, 80, 24));
+    let footer = text.lines().last().unwrap();
+    assert!(footer.contains("Esc stop"), "{footer}");
+    let stopped = press(model, KeyCode::Esc).model;
+    assert_eq!(stopped.search_query.as_str(), "dev");
+    let text = buffer_text(&render_buffer(&stopped, 80, 24));
+    assert!(text.lines().last().unwrap().contains("Esc clear"));
 }
