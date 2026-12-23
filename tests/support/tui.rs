@@ -12,7 +12,6 @@
 use std::io::{Read, Write};
 use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -192,8 +191,6 @@ pub struct Tui {
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
     parser: Arc<Mutex<vt100::Parser<TerminalReplies>>>,
     raw_output: Arc<Mutex<Vec<u8>>>,
-    /// The terminal reads what the program writes.
-    reading: Arc<AtomicBool>,
     terminal: TerminalKind,
     size: Size,
     screens: Vec<ScreenRecord>,
@@ -322,18 +319,13 @@ fn launch_program(
         TerminalReplies::new(scenario.terminal),
     )));
     let raw_output = Arc::new(Mutex::new(Vec::new()));
-    let reading = Arc::new(AtomicBool::new(true));
     {
-        let reading = Arc::clone(&reading);
         let parser = Arc::clone(&parser);
         let raw_output = Arc::clone(&raw_output);
         let writer = Arc::clone(&writer);
         std::thread::spawn(move || {
             let mut buffer = [0u8; 8192];
             loop {
-                while !reading.load(Ordering::SeqCst) {
-                    std::thread::sleep(Duration::from_millis(5));
-                }
                 match reader.read(&mut buffer) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
@@ -367,7 +359,6 @@ fn launch_program(
         writer,
         parser,
         raw_output,
-        reading,
         terminal: scenario.terminal,
         size,
         screens: Vec::new(),

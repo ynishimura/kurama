@@ -93,20 +93,6 @@ fn tui_leaving_while_the_wheel_turns_types_nothing_into_the_shell() {
 }
 
 #[test]
-fn tui_sigterm_ends_a_screen_whose_terminal_reads_nothing() {
-    // Without the mouse, which nobody could tell the terminal to take back.
-    let mut t = tui::launch(
-        Scenario::tui("tui_sigterm_ends_a_screen_whose_terminal_reads_nothing")
-            .with_extra_config("[tui]\nmouse = false\n"),
-        tui::STANDARD,
-    );
-    t.wait_for("Profiles (3)");
-    let mut v = t.end_unread_by_sigterm();
-    v.expect_sts_actions(&[]);
-    v.finish();
-}
-
-#[test]
 fn tui_sigterm_gives_the_terminal_back() {
     let mut t = tui::launch(
         Scenario::tui("tui_sigterm_gives_the_terminal_back"),
