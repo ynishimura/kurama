@@ -1431,12 +1431,13 @@ result and refuses to overwrite an existing file.
 A SELECT that does not run says why, and where, before a row is read:
 
 ```text
-error[DATA_INVALID]: no column "amout" in the sources; did you mean "amount"? (line 1, column 8)
+error[DATA_INVALID]: no column "amout" here; did you mean "amount"? (line 1, column 8)
 ```
 
-An unknown table, a syntax error and a statement that is not a SELECT each have
-their own message. A message holds names of the sources and words of the
-statement, never a cell or a string literal.
+An unknown table, a syntax error and a statement that is not one SELECT each have
+their own message. It repeats only names made of letters, digits, `_`, `-` and
+spaces, so a URL in quotes never shows. The names of a CSV without a header are the
+values of its first row, as `--describe` lists them.
 
 On a terminal, `kurama data <WORKSPACE>` opens the data explorer, and so does
 `--explore` after a path or an S3 URL:
