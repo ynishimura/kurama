@@ -47,4 +47,4 @@
 ┃                                                                                              ┃┃                                                              ┃
 ┃ 2 buckets · complete                                                                         ┃┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter open  ← up  / filter  b go to  s key search  g content search  d as data  q quit  ? help
+ ↑↓ move  Enter open  ← up  / filter  b go to  s key search  q quit  g content search  d as data  ? help

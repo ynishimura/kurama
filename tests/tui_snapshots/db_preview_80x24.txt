@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃ 3 rows  12 ms  truncated at max_rows, more rows exist  … cell cut to fit (E… ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓←→ cell  Enter detail  v chart  Esc tables  Tab next  / find  y copy  s SQL
+ ↑↓←→ cell  Enter detail  v chart  Esc tables  Tab next  / find  y copy  ? help

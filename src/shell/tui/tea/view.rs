@@ -105,20 +105,22 @@ const ERROR_HINTS: [(&str, &str); 1] = [("Enter", "back")];
 const SUCCESS_HINTS: [(&str, &str); 2] = [("Enter", "exit"), ("Esc", "back")];
 const ASSUMING_HINTS: [(&str, &str); 1] = [("Esc", "stop")];
 /// While a console opens beside the list.
-const OPENING_SOURCE_HINTS: [(&str, &str); 5] = [
+const OPENING_SOURCE_HINTS: [(&str, &str); 6] = [
     ("Esc", "stop"),
     ("↑↓", "move"),
     ("Tab", "next tab"),
     ("^K", "go to"),
     ("q", "quit"),
+    ("?", "help"),
 ];
-const OPENING_HINTS: [(&str, &str); 6] = [
+const OPENING_HINTS: [(&str, &str); 7] = [
     ("Esc", "stop"),
     ("↑↓", "move"),
     ("/", "search"),
     ("Tab", "next tab"),
     ("^K", "go to"),
     ("q", "quit"),
+    ("?", "help"),
 ];
 
 /// Render the current model without reading external state or changing it;

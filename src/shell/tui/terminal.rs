@@ -13,13 +13,13 @@ use crossterm::{
     style::Print,
     terminal::{
         BeginSynchronizedUpdate, Clear, ClearType, EndSynchronizedUpdate, EnterAlternateScreen,
-        LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
+        LeaveAlternateScreen, disable_raw_mode, enable_raw_mode, is_raw_mode_enabled,
     },
 };
 use ratatui::prelude::*;
 use std::io::{self, IsTerminal, Stdout, Write};
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Once, OnceLock};
 
 // Whether a run is interactive is decided here and nowhere else
 // (`tests/architecture/`): a stream that is a terminal counts only when the
@@ -104,6 +104,32 @@ pub fn leave_screen(output: &mut impl Write) -> io::Result<()> {
     disable_raw_mode()
 }
 
+/// From now on a panic that ends a screen is reported after leaving it: the
+/// alternate screen would take the report along. One on another thread does not
+/// end the screen.
+fn report_panics_below_the_screen() {
+    static REPORTED: Once = Once::new();
+    REPORTED.call_once(|| {
+        let report = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |panic| {
+            let ends_the_screen = std::thread::current().name() == Some("main")
+                && is_raw_mode_enabled().unwrap_or(false);
+            if ends_the_screen {
+                let _ = leave_screen(&mut io::stdout());
+            }
+            report(panic);
+            if ends_the_screen {
+                // Not eprintln: a panic in here aborts.
+                let _ = writeln!(
+                    io::stderr(),
+                    "This is a bug in kurama. Report the lines above, less anything private, at {}/issues",
+                    env!("CARGO_PKG_REPOSITORY")
+                );
+            }
+        }));
+    });
+}
+
 /// What the screens of this process are painted with. The terminal is asked
 /// for its background by the first one, before anything reads stdin; keys
 /// typed in the milliseconds until it has answered are dropped.
@@ -118,7 +144,6 @@ fn choose_palette(output: &mut impl Write) -> Palette {
 /// Terminal wrapper for the TUI
 pub struct Terminal {
     terminal: ratatui::Terminal<CrosstermBackend<Stdout>>,
-    restored: bool,
     palette: Palette,
     /// `[tui] mouse`: clicks and the wheel come here instead of selecting
     /// text.
@@ -130,6 +155,7 @@ pub struct Terminal {
 impl Terminal {
     /// Create a new terminal
     pub fn new(mouse: bool) -> Result<Self, CoreError> {
+        report_panics_below_the_screen();
         enable_raw_mode().map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
         // Until the terminal exists its `Drop` cannot run: this undoes the
         // steps taken so far when a later one fails.
@@ -152,7 +178,6 @@ impl Terminal {
 
         let mut terminal = Self {
             terminal,
-            restored: false,
             palette,
             mouse,
             clicks: ClickMap::default(),
@@ -223,16 +248,13 @@ impl Terminal {
         Ok(())
     }
 
-    /// Restore the terminal to its original state
+    /// Restore the terminal to its original state. Raw mode is the last to go, so
+    /// without it the screen has been left already.
     pub fn restore(&mut self) -> Result<(), CoreError> {
-        if self.restored {
+        if !is_raw_mode_enabled().unwrap_or(true) {
             return Ok(());
         }
-
-        leave_screen(self.terminal.backend_mut())
-            .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
-        self.restored = true;
-        Ok(())
+        self.suspend()
     }
 }
 

@@ -308,7 +308,8 @@ fn tui_mouse_is_released_while_the_editor_is_open() {
     v.finish();
 }
 
-/// The panic is in the middle of a frame.
+/// The panic is in the middle of a frame, and what it says is below the shell's
+/// prompt, not on the screen that is gone.
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_a_panic_gives_the_terminal_back() {
@@ -320,6 +321,8 @@ fn tui_a_panic_gives_the_terminal_back() {
     t.wait_for_exit()
         .expect_mouse_captures(&[true, false])
         .expect_restored_terminal()
+        .expect_text("injected failure at draw")
+        .expect_text("This is a bug in kurama. Report the lines above, less anything private, at")
         .snapshot("panicked");
     let mut v = t.exit();
     v.expect_exit_code(101)
