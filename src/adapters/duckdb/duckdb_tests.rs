@@ -109,6 +109,31 @@ fn data_engine_jsonl_rejects_malformed_rows() {
     ));
 }
 
+/// A file that cannot be opened is no fault of the SQL, and options are named only
+/// where they were given to a CSV: no other format reads them.
+#[test]
+fn data_a_file_that_does_not_open_blames_only_the_options_it_was_read_with() {
+    let directory = tempfile::tempdir().unwrap();
+    let refused = |name: &str, text: &str, delimiter: Option<&str>| {
+        let path = directory.path().join(name);
+        fs::write(&path, text).unwrap();
+        let mut analysis = local("SELECT * FROM data");
+        analysis.sources[0].path = path.to_string_lossy().into_owned();
+        analysis.sources[0].types.clear();
+        analysis.sources[0].header = Some(false);
+        analysis.sources[0].delimiter = delimiter.map(Into::into);
+        analysis.files = vec![crate::adapters::data_inputs::local_file("data", &path).unwrap()];
+        execute(analysis, Arc::default()).err().unwrap().to_string()
+    };
+    let schema = DataError::Engine("source schema").to_string();
+    assert_eq!(refused("x.csv.gz", "no gzip\n", None), schema);
+    assert_eq!(
+        refused("x.csv", "1,2\n3,4,5\n6\n", Some(",")),
+        "data cannot be read with delimiter \",\" (1 to 4 bytes)"
+    );
+    assert_eq!(refused("x.jsonl", "{no JSON}\n", Some("abcdef")), schema);
+}
+
 #[test]
 fn data_engine_preserves_precision_duplicate_columns_and_nulls() {
     let output = execute(local("SELECT 18446744073709551615::UBIGINT AS x, amount AS x, NULL AS missing, customer_id FROM data ORDER BY amount"), Arc::default()).unwrap().result;

@@ -153,6 +153,13 @@ pub enum InvalidInput {
     InvalidS3Uri,
     #[error("S3 input needs a nonempty bucket and key")]
     InvalidS3BucketOrKey,
+    /// The options of a CSV source, or their values, do not open it. DuckDB
+    /// does not say in a form to rely on whether an option or the file is wrong.
+    #[error("{source_name} cannot be read with {options}")]
+    CsvOptions {
+        source_name: String,
+        options: String,
+    },
     #[error("invalid input glob for {source_name}: {pattern}")]
     InvalidGlob {
         source_name: String,

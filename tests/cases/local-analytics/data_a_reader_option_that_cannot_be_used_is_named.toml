@@ -1,0 +1,49 @@
+# The statement that opens a CSV is kurama's own, so a delimiter, format or type
+# DuckDB refuses is named with what it takes, and the SQL is not blamed. It is
+# the same whichever operation meets it.
+id = "data_a_reader_option_that_cannot_be_used_is_named"
+feature = "local-analytics"
+
+[combination]
+command = "data"
+client = "data"
+data_op = "describe"
+data_source = "local"
+format = "csv"
+
+[input]
+args = ["data", "{repo}/tests/fixtures/data/orders.csv", "--describe", "--delimiter", "abcdef"]
+then_run = [
+  ["data", "{repo}/tests/fixtures/data/orders.csv", "--tables", "--comment", "ab"],
+  ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "FROM data", "--delimiter", ",", "--comment", ","],
+  ["data", "{repo}/tests/fixtures/data/orders.csv", "--preview", "--date-format", "%Q", "--timestamp-format", "%Q"],
+  ["data", "{repo}/tests/fixtures/data/orders.csv", "--summary", "--type", "nope=INTEGER"],
+  ["data", "{repo}/tests/fixtures/data/orders.csv", "--describe", "--type", "amount=NOPE", "--json"],
+]
+
+[expect]
+json_error = { code = "DATA_INVALID", exit = 2 }
+stderr_json = { "/error/message" = "data cannot be read with types \"amount=NOPE\" (a column of the file and a DuckDB type, such as amount=DECIMAL(18,2))" }
+sts_actions = []
+op_calls = 0
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+error = { code = "DATA_INVALID", exit = 2, message = "data cannot be read with delimiter \"abcdef\" (1 to 4 bytes)" }
+
+[[expect.runs]]
+run = 1
+error = { code = "DATA_INVALID", exit = 2, message = "data cannot be read with comment \"ab\" (one ASCII character that is not in the delimiter, or empty)" }
+
+[[expect.runs]]
+run = 2
+error = { code = "DATA_INVALID", exit = 2, message = "data cannot be read with delimiter \",\" (1 to 4 bytes), comment \",\" (one ASCII character that is not in the delimiter, or empty)" }
+
+[[expect.runs]]
+run = 3
+error = { code = "DATA_INVALID", exit = 2, message = "data cannot be read with date format \"%Q\" (codes such as %d/%m/%Y), timestamp format \"%Q\" (codes such as %d/%m/%Y %H:%M:%S)" }
+
+[[expect.runs]]
+run = 4
+error = { code = "DATA_INVALID", exit = 2, message = "data cannot be read with types \"nope=INTEGER\" (a column of the file and a DuckDB type, such as amount=DECIMAL(18,2))" }
