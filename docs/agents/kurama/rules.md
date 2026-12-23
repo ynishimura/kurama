@@ -91,6 +91,9 @@
   read, so nothing was sent. Ask the person; when they agree, rerun the same
   command with `--confirm` (`api`, `exec`, `db --commit`). Never add
   `--confirm` on your own. A `--dry-run` sends nothing and is never refused.
+  `api` with a description file (`./openapi.yaml`) in place of a section has no
+  policy to be held to: you can read the file, and sending is
+  `API_ARGUMENT_INVALID` (exit 2), with or without `--confirm`.
 - Each `api`, `exec`, `db` and `data` call of a `KURAMA_AGENT` run is
   recorded in the audit log without a secret, a query string, a header or a
   body; `kurama audit --json` lists what the person will see, and

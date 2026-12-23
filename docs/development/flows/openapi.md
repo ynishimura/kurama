@@ -25,3 +25,19 @@ credential, or a `graphql_schema` file) by `functions/graphql.rs`; the
 `ApiSpec` is what
 `--ops`, `--describe`, operation targets with `-P` and the explorer TUI
 read. The files: `cargo xtask map api-explorer`.
+
+`kurama api <PATH>` opens a description file without a section
+(`src/shell/cli/commands/api_source.rs`, `resolve_api`): a section's name wins,
+then a value with a `/` or a description's extension is a path, the rule
+`kurama db` has. The path becomes an `ApiProfile` with nothing to authenticate
+with and no headers (`ApiProfile::of_file`), so everything after it is the code
+a section runs. What differs is one enum, `BaseUrl`: `Configured` (a section),
+`Given` (`--base-url`) or `OfDescription`, the first absolute http(s) server URL
+of the file (`functions/openapi_servers.rs`: variables take their defaults,
+relative URLs and URLs with a user name are skipped, and Swagger 2.0 prefers
+https). `request_base_url` fails with `BaseUrlRequired` when there is none, and
+`check_sender` refuses an agent's request (`SectionRequired`) before the file is
+read or anything is sent; both are `API_ARGUMENT_INVALID`. The format is told by
+the content (`SpecFormat::ByContent`). The explorer writes no history for a
+path: a file has no name that is its own, and what was sent is listed until it
+is closed.

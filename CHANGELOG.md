@@ -26,6 +26,13 @@ skips it.
 - The mouse works in every screen: the wheel moves the selection, and a click
   selects a row, a cell or a tab and starts nothing. `[tui] mouse = false` leaves
   the mouse to the terminal; the help says how to select text while it is on.
+- `kurama api ./openapi.yaml` works without a configuration: `--ops`,
+  `--describe`, `--schema`, an operation, and the explorer on a terminal. The
+  request goes to the first absolute server URL of the description or to the new
+  `--base-url URL`, and carries no configured credential or header. The home
+  screen's API tab lists the `openapi.*` and `swagger.*` files of the current
+  directory. An agent's run reads a description file but still needs an `[api.*]`
+  section to send a request.
 - `kurama data <WORKSPACE>` on a terminal, and `--explore` after a path or an S3
   URL, open an explorer: columns, first rows and one read-only SELECT at a time,
   with the limits of the command line. The home screen's Data tab opens it.

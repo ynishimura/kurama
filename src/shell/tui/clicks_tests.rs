@@ -90,6 +90,7 @@ fn a_click_on_the_home_screen_selects_the_tab_or_the_row_under_it() {
             fixtures::scrolled,
             fixtures::auth_tab,
             fixtures::found_here,
+            fixtures::found_description,
             fixtures::palette,
             fixtures::palette_recent,
             fixtures::palette_scrolled,
@@ -119,6 +120,7 @@ fn a_click_in_the_api_explorer_selects_the_row_under_it() {
             fixtures::jq_input_scrolled,
             fixtures::history,
             fixtures::history_scrolled,
+            fixtures::file_history,
         ],
         explorer::view::render,
         |model, target| {

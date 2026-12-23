@@ -91,6 +91,7 @@ pub mod fixtures {
     use super::*;
     use crate::domain::functions::openapi::normalize_spec;
     use crate::domain::types::api_spec::{ApiSpec, Operation};
+    use crate::domain::types::base_url::BaseUrl;
     use crate::shell::tui::explorer::messages::{ExplorerMessage, ResponseInfo};
     use crate::shell::tui::explorer::model::{ApiSummary, FormModel};
     use crate::shell::tui::explorer::update::update;
@@ -105,7 +106,7 @@ pub mod fixtures {
     pub fn api() -> ApiSummary {
         ApiSummary {
             name: "pets".into(),
-            base_url: "https://petstore.example.com/v1".into(),
+            base_url: BaseUrl::Configured("https://petstore.example.com/v1".into()),
             auth: Some("pets".into()),
             aws_profile: None,
             headers: Default::default(),
@@ -552,6 +553,47 @@ pub mod fixtures {
         key(loaded(), KeyCode::Char('h'))
     }
 
+    /// A description file opened by its path, without `--base-url`.
+    pub fn file() -> ExplorerModel {
+        opened_file(Some("https://petstore.example.com/v1"))
+    }
+
+    /// The title of the file names a host that its requests do not go to.
+    pub fn file_titled(title: &str) -> ExplorerModel {
+        let mut spec = (*file().spec.unwrap()).clone();
+        spec.title = title.to_owned();
+        let model = ExplorerModel::new(file().api);
+        update(model, ExplorerMessage::SpecLoaded(Ok(Arc::new(spec)))).0
+    }
+
+    fn opened_file(server: Option<&str>) -> ExplorerModel {
+        let mut spec = (*spec()).clone();
+        spec.base_url = server.map(str::to_owned);
+        let summary = ApiSummary {
+            name: "./openapi.yaml".into(),
+            base_url: BaseUrl::OfDescription,
+            auth: None,
+            ..api()
+        };
+        update(
+            ExplorerModel::new(summary),
+            ExplorerMessage::SpecLoaded(Ok(Arc::new(spec))),
+        )
+        .0
+    }
+
+    /// The file names no server: Enter in the form says what to do.
+    pub fn file_without_a_server() -> ExplorerModel {
+        keys(opened_file(None), &[KeyCode::Enter, KeyCode::Enter])
+    }
+
+    /// What was sent to a file's API, listed for this session only.
+    pub fn file_history() -> ExplorerModel {
+        let sent = keys(file(), &[KeyCode::Enter, KeyCode::Enter]);
+        let model = keys(response(sent, 200, "[]"), &[KeyCode::Esc, KeyCode::Esc]);
+        key(model, KeyCode::Char('h'))
+    }
+
     pub fn all() -> Vec<(&'static str, ExplorerModel)> {
         vec![
             ("loading", loading()),
@@ -596,6 +638,9 @@ pub mod fixtures {
             ("history_scrolled", history_scrolled()),
             ("history_naming", history_naming()),
             ("history_empty", history_empty()),
+            ("file", file()),
+            ("file_without_a_server", file_without_a_server()),
+            ("file_history", file_history()),
         ]
     }
 }

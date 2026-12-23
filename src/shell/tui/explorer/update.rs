@@ -28,6 +28,20 @@ use crate::shell::tui::clicks::ClickTarget;
 use crate::shell::tui::components::line_input::typed;
 use crate::shell::tui::components::list_navigation::{PAGE, moved_selection};
 
+/// The form's error when a description file says nowhere to send to.
+pub const NO_SERVER_URL: &str = "no server URL in the description; reopen it with --base-url URL";
+
+/// Add a sent request or a favorite to the history. It is written to disk
+/// for a section only: a file at some path is not an API of this machine.
+fn keep_in_history(model: &mut ExplorerModel, entry: HistoryEntry) -> Option<ExplorerEffect> {
+    model.history.push(entry.clone());
+    model
+        .api
+        .base_url
+        .is_configured()
+        .then_some(ExplorerEffect::AppendHistory(entry))
+}
+
 /// A source's token can be read once the description is loaded and after
 /// every call; an API without `auth` has none.
 fn read_token_expiry(model: &ExplorerModel) -> Vec<ExplorerEffect> {
@@ -62,7 +76,9 @@ pub fn update(
             let mut effects = read_token_expiry(&model);
             match result {
                 Ok(spec) => {
-                    effects.push(ExplorerEffect::LoadHistory);
+                    if model.api.base_url.is_configured() {
+                        effects.push(ExplorerEffect::LoadHistory);
+                    }
                     let warnings = spec.warnings.len();
                     model.spec = Some(spec);
                     model.apply_search();
@@ -269,7 +285,7 @@ fn on_list_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> 
         KeyCode::Char('c') | KeyCode::Char('Y') => match model.selected_operation() {
             Some(operation) => {
                 return vec![ExplorerEffect::CopyToClipboard {
-                    text: example_command(&model.api.name, operation),
+                    text: example_command(model.api.argument(), operation),
                 }];
             }
             None => model.notice = Some("no operation selected".into()),
@@ -387,13 +403,23 @@ fn on_form_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> 
         FormAction::Copy => {
             let params = form_params(operation, form);
             vec![ExplorerEffect::CopyToClipboard {
-                text: cli_command(&model.api.name, operation, &params, form_body(form), None),
+                text: cli_command(
+                    model.api.argument(),
+                    operation,
+                    &params,
+                    form_body(form),
+                    None,
+                ),
             }]
         }
         FormAction::Send => {
+            let Some(base_url) = model.api.base_url.resolve(Some(&spec)) else {
+                form.error = Some(NO_SERVER_URL.into());
+                return Vec::new();
+            };
             let params = form_params(operation, form);
             let body = form_body(form).map(|text| text.as_bytes().to_vec());
-            match build_operation_request(&model.api.base_url, operation, &params, body) {
+            match build_operation_request(base_url, operation, &params, body) {
                 Ok(request) => {
                     let request =
                         with_default_headers(with_headers(request, model.api.headers.iter()));
@@ -402,12 +428,9 @@ fn on_form_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> 
                         "{} {}",
                         request.method, request.url
                     )));
-                    let entry = entry_for(operation, &params);
-                    model.history.push(entry.clone());
-                    vec![
-                        ExplorerEffect::SendRequest(request),
-                        ExplorerEffect::AppendHistory(entry),
-                    ]
+                    let mut effects = vec![ExplorerEffect::SendRequest(request)];
+                    effects.extend(keep_in_history(model, entry_for(operation, &params)));
+                    effects
                 }
                 Err(error) => {
                     form.error = Some(error.to_string());
@@ -492,7 +515,7 @@ fn on_result_text_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerE
         }
         KeyCode::Char('c') | KeyCode::Char('Y') => {
             return vec![ExplorerEffect::CopyToClipboard {
-                text: result_command(&model.api.name, operation, result),
+                text: result_command(model.api.argument(), operation, result),
             }];
         }
         KeyCode::Char('?') | KeyCode::F(1) => model.modal = Some(ExplorerModal::Help),
@@ -539,9 +562,9 @@ fn on_modal_key(
                     "saved as {}",
                     favorite.name.as_deref().unwrap_or_default()
                 ));
-                model.history.push(favorite.clone());
+                let effect = keep_in_history(model, favorite);
                 model.modal = Some(ExplorerModal::History(HistoryModal::new(&model.history)));
-                return vec![ExplorerEffect::AppendHistory(favorite)];
+                return effect.into_iter().collect();
             }
         },
         ExplorerModal::JqInput(mut input) => match input.handle_key(key, &model.jq_history) {

@@ -229,7 +229,7 @@ brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 </details>
 
 ## 使い方
-<!-- en: ac34a192b19a -->
+<!-- en: e72d69c6340b -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
@@ -264,6 +264,7 @@ kurama api github /user --jq .login          # one request with the bearer token
 kurama api github "POST /repos/o/r/issues" -d '{"title":"x"}' --json
 kurama api apigw-dev /items                  # SigV4-signed with the aws_profile's role credentials
 kurama api github            # the OpenAPI explorer (needs openapi under [api.github])
+kurama api ./openapi.yaml    # the same for a description file, without a section or a credential
 kurama api github --ops issues               # operations of the description matching "issues"
 kurama api github --describe issues/create   # parameters, request/response shapes, scopes, example command
 kurama api github --schema issues/create     # the JSON contract an agent builds calls from
@@ -325,7 +326,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 `exec` は起動したコマンド自身の終了コードを返します。`KURAMA_LOG_FORMAT=json` を設定すると、stderr のログが 1 行 1 つの JSON オブジェクトになります。`RUST_LOG` には `target=level` の指定をカンマ区切りで書きます（`kurama=debug,hyper=trace`）。レベルだけを書くと全ターゲットに適用され、ターゲットだけを書くとそのターゲットのすべてのログが出ます。レベルとして読めない指定は stderr に示したうえで無視します。stdout に出るのはデータだけです。エクスポート用のスクリプト、JSON、ステータスの表、または `exec` で実行したコマンドの出力です。
 
 ### TUI モード
-<!-- en: ea29eb4d596f -->
+<!-- en: 5171909d7f88 -->
 
 コマンドを付けずに `kurama` を実行すると、ホーム画面が開きます。表示されるものは次のとおりです。
 
@@ -336,11 +337,11 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 
 Enter を押すと、`kurama env` と同じように選択中のプロファイルをエクスポートします。MFA プロバイダーが設定されていない場合は、ダイアログで MFA コードを尋ねます。ヘッダーには選択中のプロファイルの MFA セッションの残り時間も表示され、15 分を切ると警告が出ます。
 
-ヘッダーの下のタブで AWS、Auth、API、DB、Data、S3 を切り替えます（キーは `1`-`6` または `Tab`）。各タブには `kurama status` が報告する行と詳細が表示され、タブを切り替えても何も呼び出しません。設定がなくても使えます。DB タブには現在のディレクトリにある SQLite ファイル、Data タブには CSV、JSONL、Parquet ファイルも `found here` と表示して並べます。読むのはファイル名とサイズだけで、サブディレクトリは探しません。各タブに並べるのは最初の 1,000 ファイルまでです。AWS プロファイルがないときは、行のある最初のタブを開きます。Enter は選択中の行に対して動作します。
+ヘッダーの下のタブで AWS、Auth、API、DB、Data、S3 を切り替えます（キーは `1`-`6` または `Tab`）。各タブには `kurama status` が報告する行と詳細が表示され、タブを切り替えても何も呼び出しません。設定がなくても使えます。DB タブには現在のディレクトリにある SQLite ファイル、Data タブには CSV、JSONL、Parquet ファイル、API タブには `openapi.*` と `swagger.*`（JSON か YAML）のファイルも `found here` と表示して並べます。読むのはファイル名とサイズだけで、サブディレクトリは探しません。各タブに並べるのは最初の 1,000 ファイルまでです。AWS プロファイルがないときは、行のある最初のタブを開きます。Enter は選択中の行に対して動作します。
 
 - Auth ソースでは `kurama login` を実行します。
 - API、データベース、Data ワークスペース、S3 接続では、それぞれのエクスプローラーを開きます。エクスプローラーを終了するとタブに戻ります。
-- `found here` のファイルでは、SQLite ならデータベースエクスプローラーを開き、それ以外ならデータエクスプローラーを開いて先頭の行を表示します。
+- `found here` のファイルでは、SQLite ならデータベースエクスプローラー、API の定義なら OpenAPI エクスプローラーを開き、それ以外ならデータエクスプローラーを開いて先頭の行を表示します。
 
 失敗したコマンドは、エラーと hint を画面に残します。閉じると、元の行、検索、モードのまま続けられます。
 
@@ -831,7 +832,7 @@ kurama api custom-domain /items --service execute-api --region ap-northeast-1
 ```
 
 ## OpenAPI エクスプローラー
-<!-- en: 4f754594812a -->
+<!-- en: 1d497e3c3a0a -->
 
 `[api.<name>]` の `openapi` には、API の OpenAPI 3.0 / 3.1 または Swagger 2.0 の定義を指定します。URL か、ローカルの JSON / YAML ファイル（絶対パス、または `~` で始まるパス）のどちらかです。ローカルファイルは使うたびに読み直します。
 
@@ -857,6 +858,21 @@ kurama api github issues/list-for-repo -P owner=o -P repo=r -P state=open --jq '
 kurama api github "POST /repos/{owner}/{repo}/issues" -P owner=o -P repo=r -d '{"title":"x"}'
 kurama api github --refresh-spec
 ```
+
+定義ファイルは、設定がなくても開けます。API の名前の代わりにパスを指定してください。`/` を含む値か、`.json`、`.yaml`、`.yml` で終わる値がパスになります。同じ名前のセクションがあれば、そちらを優先します。
+
+```bash
+kurama api ./openapi.yaml                        # the explorer, on a terminal
+kurama api ./openapi.yaml --ops pets
+kurama api ./openapi.yaml getPet -P petId=7
+kurama api ./openapi.yaml getPet -P petId=7 --base-url http://localhost:8080
+```
+
+- リクエストは、定義にある最初の絶対 URL（`http` か `https`）のサーバーか、`--base-url URL` に送ります。どちらもない場合、定義を読むだけの操作はすべて使えますが、送信は hint を出して拒否します（終了コード 2）。
+- 設定にある認証情報や `[api.*]` のヘッダーは送りません。同じベース URL のセクションがあっても同じです。ヘッダーが必要なら `-H` で指定してください。
+- エクスプローラーは履歴ファイルを作りません。`h` には、終了するまでに送ったものが並びます。
+- `KURAMA_AGENT` の実行では、定義を読めますが、リクエストを送るには `[api.*]` セクションが必要です。`--confirm` を付けても変わりません。
+- `--skill` にもセクションが必要です。エージェントに渡すスキルには、セクションの名前を書くためです。
 
 TARGET が `operationId`、または定義のパステンプレートどおりに書いた `METHOD /path/{param}` の場合は、オペレーションの呼び出しになります。
 

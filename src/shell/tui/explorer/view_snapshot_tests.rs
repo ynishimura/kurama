@@ -47,6 +47,21 @@ fn explorer_matches_its_snapshots_and_contract_at_every_size() {
     assert!(problems.is_empty(), "\n{}\n", problems.join("\n"));
 }
 
+/// No section says where the requests of a file go: whatever the file calls
+/// itself, the server is read first and whole.
+#[test]
+fn a_title_never_pushes_the_server_of_a_file_out_of_the_header() {
+    let title = "The internal API at https://api.good.example/v1, read only, for everyone";
+    for (width, height) in SIZES {
+        let buffer = render_buffer(&fixtures::file_titled(title), width, height);
+        let header = buffer_lines(&buffer)[0].clone();
+        assert!(
+            header.contains("kurama api  https://petstore.example.com/v1  ./"),
+            "{header}"
+        );
+    }
+}
+
 #[test]
 fn the_list_has_a_detail_pane_from_100_columns_and_the_form_takes_the_width() {
     let list = fixtures::selected();

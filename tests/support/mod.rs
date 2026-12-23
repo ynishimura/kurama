@@ -562,7 +562,8 @@ impl Scenario {
         self
     }
 
-    /// Seed a relative HOME path before the file-write baseline is captured.
+    /// Seed a relative HOME path before the file-write baseline is captured;
+    /// `{server}` in it is the fake server URI.
     pub fn with_home_file(mut self, path: &'static str, content: &'static str) -> Self {
         self.home_files.push((path, content.as_bytes()));
         self
@@ -1290,6 +1291,10 @@ impl Sandbox {
         for (path, content) in &scenario.home_files {
             let path = home.join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let content = match std::str::from_utf8(content) {
+                Ok(text) => text.replace("{server}", &server.uri()).into_bytes(),
+                Err(_) => content.to_vec(),
+            };
             std::fs::write(path, content).unwrap();
         }
         if let Some(mode) = scenario.existing_env_script_mode {

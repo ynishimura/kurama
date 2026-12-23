@@ -193,7 +193,9 @@ fn render_sources(
         ),
         Tab::Api => (
             "APIs",
-            "No APIs yet. The providers kurama can set up:\n\n  kurama preset",
+            "No APIs yet. OpenAPI files are listed when kurama starts in their directory. \
+             Open one, or see the providers kurama can set up:\n\n  kurama api ./openapi.yaml\n  \
+             kurama preset",
         ),
         Tab::Db => (
             "Databases",

@@ -13,17 +13,23 @@ use crate::shell::tui::theme::{self, Tone};
 
 pub const TITLE: &str = "History";
 
-/// Draw the history over the screen; says where its entries are.
-pub fn render(history: &HistoryModal, frame: &mut Frame) -> ListRows {
+/// Said of a description file, whose requests go to no history file.
+const NOT_KEPT: &str = "Kept until you quit; an [api.*] section keeps them.";
+
+/// Draw the history over the screen; says where its entries are. `kept` is
+/// whether they are on disk.
+pub fn render(history: &HistoryModal, kept: bool, frame: &mut Frame) -> ListRows {
     let area = frame.area();
     let width = Modal::content_width(area);
     let rows = history_modal_rows(area.height);
     let mut body = Vec::new();
+    let not_kept = (!kept).then(|| Line::from(Span::styled(NOT_KEPT, theme::hint())));
     if history.entries.is_empty() {
         body.push(Line::from(Span::styled(
             "Nothing sent yet: a request sent from a form is listed here.",
             theme::hint(),
         )));
+        body.extend(not_kept);
         Modal {
             title: TITLE,
             tone: Tone::Info,
@@ -63,6 +69,7 @@ pub fn render(history: &HistoryModal, frame: &mut Frame) -> ListRows {
             theme::hint(),
         )),
     });
+    body.extend(not_kept);
     let text = Modal {
         title: TITLE,
         tone: Tone::Info,

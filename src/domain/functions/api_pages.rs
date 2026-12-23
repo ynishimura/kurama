@@ -101,7 +101,6 @@ impl StopReason {
 /// is not JSON is `Unsupported` on any page: nothing in it says "last".
 pub fn next_page(
     style: &PageStyle,
-    base_url: &str,
     first_url: &str,
     request_url: &str,
     response: &HttpResponse,
@@ -162,7 +161,7 @@ pub fn next_page(
     };
     // The credential goes with the request, so the next page has to be on
     // the API's own origin, as a TARGET URL has to.
-    match resolve_url(base_url, &TargetLocation::Url(url)) {
+    match resolve_url(first_url, &TargetLocation::Url(url)) {
         Ok(url) => NextPage::Url(url),
         Err(error) => NextPage::Refused(format!("the next page is not requested: {error}")),
     }
@@ -330,7 +329,6 @@ mod tests {
         let next = |link: &str, first: bool| {
             next_page(
                 &PageStyle::Link,
-                BASE,
                 "https://api.example.com/v1/items",
                 "https://api.example.com/v1/items?page=1",
                 &response(&[("Link", link)], "[]"),
@@ -354,7 +352,7 @@ mod tests {
     #[test]
     fn a_missing_marker_is_unsupported_on_the_first_page_and_the_end_after_it() {
         let next = |style: &PageStyle, body: &str, first: bool| {
-            next_page(style, BASE, BASE, BASE, &response(&[], body), first)
+            next_page(style, BASE, BASE, &response(&[], body), first)
         };
         assert!(matches!(
             next(&PageStyle::Link, "[]", true),
@@ -383,7 +381,6 @@ mod tests {
         let next = |body: &str| {
             next_page(
                 &cursor(".meta.next=cursor"),
-                BASE,
                 "https://api.example.com/v1/items?limit=2&cursor=old",
                 "https://api.example.com/v1/items?limit=2&cursor=c2",
                 &response(&[], body),
@@ -407,7 +404,6 @@ mod tests {
         assert_eq!(
             next_page(
                 &cursor("pages.1.token=t"),
-                BASE,
                 BASE,
                 BASE,
                 &response(&[], r#"{"pages":[{"token":"a"},{"token":"b"}]}"#),

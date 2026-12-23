@@ -719,22 +719,12 @@ pub mod fixtures {
     /// Nothing configured: the files of the current directory, the second
     /// one selected, its name in need of quoting.
     pub fn found_here() -> TuiModel {
-        use crate::adapters::working_directory::FoundFile;
-        use crate::domain::functions::found_file::found_kind;
-        use crate::shell::tui::tea::sources::{SourceList, SourceRow};
-        let file = |name: &str, size| {
-            SourceRow::from_found(&FoundFile {
-                name: name.into(),
-                path: format!("/Users/me/work/{name}").into(),
-                size,
-                kind: found_kind(name).unwrap(),
-            })
-        };
+        use crate::shell::tui::tea::sources::SourceList;
         let mut model = with_rows(Vec::new());
         model.sources.data = SourceList {
             rows: vec![
-                file("events.jsonl", 9_412),
-                file("q4 orders.csv", 1_048_576),
+                found_file("events.jsonl", 9_412),
+                found_file("q4 orders.csv", 1_048_576),
             ],
             selected: 1,
             first: 0,
@@ -742,6 +732,36 @@ pub mod fixtures {
         };
         model.tab = Tab::Data;
         model
+    }
+
+    /// An API description next to the configured APIs, selected.
+    pub fn found_description() -> TuiModel {
+        let mut model = on_tab(Tab::Api);
+        model
+            .sources
+            .api
+            .rows
+            .push(found_file("openapi.yaml", 20_480));
+        model.sources.api.selected = model.sources.api.rows.len() - 1;
+        model
+    }
+
+    /// No API: what to do about it.
+    pub fn api_tab_empty() -> TuiModel {
+        let mut model = with_rows(Vec::new());
+        model.tab = Tab::Api;
+        model
+    }
+
+    fn found_file(name: &str, size: u64) -> crate::shell::tui::tea::sources::SourceRow {
+        use crate::adapters::working_directory::FoundFile;
+        use crate::domain::functions::found_file::found_kind;
+        crate::shell::tui::tea::sources::SourceRow::from_found(&FoundFile {
+            name: name.into(),
+            path: format!("/Users/me/work/{name}").into(),
+            size,
+            kind: found_kind(name).unwrap(),
+        })
     }
 
     /// Two connections, one that starts from the bucket list.
@@ -898,6 +918,8 @@ pub mod fixtures {
             ("db_tab", db_tab()),
             ("data_tab", data_tab()),
             ("found_here", found_here()),
+            ("found_description", found_description()),
+            ("api_tab_empty", api_tab_empty()),
             ("s3_tab", s3_tab()),
         ]
     }
