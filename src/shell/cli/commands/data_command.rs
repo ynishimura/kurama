@@ -18,6 +18,7 @@ const STRINGS: &[&str] = &[
     "file",
     "export",
     "delimiter",
+    "comment",
     "date-format",
     "timestamp-format",
     "memory-limit",
@@ -97,6 +98,11 @@ pub fn command() -> Command {
             "Export the full query to a new .csv/.parquet file without overwriting",
         ),
         ("delimiter", "CHAR", "CSV field delimiter"),
+        (
+            "comment",
+            "CHAR",
+            "CSV comment character; '' takes nothing for a comment",
+        ),
         ("date-format", "FORMAT", "CSV date format, e.g. %Y-%m-%d"),
         ("timestamp-format", "FORMAT", "CSV timestamp format"),
         (
@@ -292,6 +298,7 @@ impl DataCommand {
             file: string("file"),
             export: string("export"),
             delimiter: string("delimiter"),
+            comment: string("comment"),
             date_format: string("date-format"),
             timestamp_format: string("timestamp-format"),
             memory_limit: string("memory-limit"),
@@ -436,6 +443,7 @@ pub fn input_words(workspace: Option<&str>, args: &DataArgs) -> Vec<String> {
         export: _,
         types,
         delimiter,
+        comment,
         header,
         date_format,
         timestamp_format,
@@ -474,6 +482,7 @@ pub fn input_words(workspace: Option<&str>, args: &DataArgs) -> Vec<String> {
         option("type", Some(format!("{column}={ty}")));
     }
     option("delimiter", delimiter.clone());
+    option("comment", comment.clone());
     option("header", switch(header));
     option("date-format", date_format.clone());
     option("timestamp-format", timestamp_format.clone());

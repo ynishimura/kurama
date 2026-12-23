@@ -257,11 +257,11 @@ fn tui_data_browses_a_workspace_and_finds_a_column() {
 /// line under the rows says; a file that fits has nothing there.
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
-fn tui_data_says_how_many_leading_lines_are_missing() {
-    let id = "tui_data_says_how_many_leading_lines_are_missing";
+fn tui_data_says_what_is_missing_from_a_csv() {
+    let id = "tui_data_says_what_is_missing_from_a_csv";
     let config = LAKE_CONFIG
         .replace("events.jsonl", "titled.csv")
-        .replace("orders.parquet", "customers.csv");
+        .replace("orders.parquet", "commented.csv");
     let mut t = tui::launch_command(
         Scenario::tui(id)
             .for_feature("local-analytics")
@@ -288,7 +288,14 @@ fn tui_data_says_how_many_leading_lines_are_missing() {
         .expect_text(missing)
         .key(Key::Char('s'))
         .key(Key::Ctrl('u'))
-        .type_text("SELECT count(*) AS customers FROM orders")
+        .type_text("SELECT count(*) AS colors FROM orders")
+        .key(Key::Enter)
+        .wait_for("begins a comment in orders")
+        .expect_text("rows can be missing and values cut; set comment to")
+        .expect_no_text("events not read")
+        .key(Key::Char('s'))
+        .key(Key::Ctrl('u'))
+        .type_text("SELECT 1 AS one")
         .key(Key::Enter)
         .wait_for("[Result]")
         .expect_text("1 row")
