@@ -20,6 +20,20 @@ refuses `--readonly`.
 `src/shell/mfa_login_executor.rs`, which shares the GetSessionToken and
 TOTP-window helpers of `src/shell/executor.rs`.
 
+An MFA code comes from `Runtime::mfa_sources`, asked in turn by `get_mfa_code`:
+1Password, then the person at the terminal (`src/shell/mfa_prompt.rs`). The
+next source is asked only when one has no code; an error ends the run. A code
+carries its source into the workflow, whose `SentCode::after_rejection`
+(`src/workflows/common.rs`) decides what a rejected one leads to: 1Password
+gives the same code until the next 30-second window, so that is waited for
+once, while a person is asked again at once, for three codes in all. The
+prompt changes no terminal mode, so Ctrl-C leaves nothing to put back, and the
+terminal hands over one line per read, so the command `exec` starts finds the
+rest of stdin. Whether it may ask is `can_ask_for_a_code` in
+`src/shell/tui/terminal.rs`: a terminal on stdin and stderr, no agent's run,
+and no screen open. The home screen has a dialog of its own, which hands the
+code to the workflow as `input.mfa_token`.
+
 JSON clients: a subcommand that answers an agent with one JSON document on
 stdout and one JSON error document on stderr is a `ClientKind`
 (`src/shell/cli/client.rs`). That one table decides the `--kind` values of

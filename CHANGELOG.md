@@ -16,6 +16,12 @@ skips it.
 
 ### Added
 
+- Commands run in a terminal ask for the MFA code when 1Password has none:
+  `MFA code for arn:aws:iam::123456789012:mfa/me:` on stderr. This covers
+  `login`, `env`, `exec`, `console`, `token`, `api`, `s3`, `db` and `data`; it was
+  `MFA_TOKEN_UNAVAILABLE` everywhere but on the home screen. A code AWS rejects
+  is asked for again, up to three codes. Without a terminal, and in an agent's
+  run, nothing is asked and the exit code is still 3.
 - The home screen works without a configuration: it lists the SQLite, CSV,
   JSONL and Parquet files of the current directory, opens a SQLite file in the
   database explorer, and starts on the first tab that has a row. An empty tab
@@ -51,6 +57,10 @@ skips it.
 
 ### Changed
 
+- The hint of `MFA_TOKEN_UNAVAILABLE` is `kurama login <profile>` in a
+  terminal, or setting up `[onepassword]`.
+- A code typed on the home screen that AWS rejects is asked for again at once.
+  It waited for the next 30-second window first.
 - AWS access keys that are missing or cannot be read (a half-filled credentials
   file, an expired SSO sign-in, a `credential_process` that failed) fail as
   `AWS_CREDENTIALS_MISSING` (exit 3) with the profile whose keys they are, the
@@ -77,6 +87,10 @@ skips it.
 
 ### Fixed
 
+- Without an item in `[onepassword]` (no configuration at all, for one), an
+  MFA profile signs with the keys of its `source_profile`. The AWS SDK assumed
+  the role on its own first, without a code, and the missing item was reported
+  as `MFA_PROVIDER_FAILED`; it is `MFA_TOKEN_UNAVAILABLE` now (exit code 3).
 - An MFA profile whose long-term access key AWS rejects fails as
   `STS_INVALID_CREDENTIALS`. It was called a rejected MFA code, and waited for
   the next code to try again.

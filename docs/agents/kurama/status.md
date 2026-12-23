@@ -49,9 +49,9 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   for `secrets`, which has several.
 - `needs_human: true` means `exec`, `env`, `token` and `api` will stop with
   exit code 3. For an AWS profile: MFA is required, no cached session is
-  valid and 1Password is not configured; ask a person to enable
-  `[onepassword]` or to run `kurama` in a terminal and type the code. For an
-  auth source: no usable token and the grant needs a browser or a code; ask a
+  valid and 1Password is not enabled; ask a person to run
+  `kurama login <profile>` in a terminal, which asks for the code, or to set up
+  `[onepassword]`. For an auth source: no usable token and the grant needs a browser or a code; ask a
   person to run `kurama login <source>` in a terminal. `client_credentials`
   and `auth_kind: "token"` / `"secrets"` sources never need a person. An API with `aws_profile` follows the AWS
   profile it names: read that profile's `needs_human`.

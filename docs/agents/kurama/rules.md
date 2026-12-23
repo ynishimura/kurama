@@ -32,9 +32,13 @@
 - Set `KURAMA_AGENT=1` when your harness runs commands on a pseudo terminal
   (a PTY, tmux, `script`): such a run is non-interactive whatever its
   streams are. No TUI opens (the exit 2 above), stdout is the same bytes a
-  pipe gets (no laid-out JSON body), and no progress line is rewritten. It
-  changes nothing about how kurama authenticates.
-- Nothing prompts without a terminal. `login`, `env`, `exec`, `console`,
+  pipe gets (no laid-out JSON body), no progress line is rewritten, and no
+  MFA code is asked for. It changes nothing else about how kurama
+  authenticates.
+- Nothing prompts without a terminal. An MFA code that 1Password does not
+  give is asked of a person on the terminal; your run stops with
+  `MFA_TOKEN_UNAVAILABLE` (exit code 3) instead, so ask the person to run
+  `kurama login <profile>` and retry. `login`, `env`, `exec`, `console`,
   `token` and `api` run `op` when they need a TOTP code, the long-term key or
   an `op://` client secret. Without a terminal the 1Password desktop app would
   ask a person to approve it, so kurama kills `op` after `[onepassword]

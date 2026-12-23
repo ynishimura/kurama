@@ -143,9 +143,10 @@ binary is published. Windows is unsupported.
 
 - AWS role profiles in `~/.aws/config`, with access to their source credentials,
   or IAM user profiles (no `role_arn`) whose own keys are the credentials
-- [1Password CLI](https://developer.1password.com/docs/cli/) (`op`) for profiles
-  that require MFA and for `op://` secrets; the item is set up in
-  [Configuration](#configuration)
+- [1Password CLI](https://developer.1password.com/docs/cli/) (`op`) for `op://`
+  secrets, and to fill in MFA codes; the item is set up in
+  [Configuration](#configuration). Without it, kurama
+  [asks for the code](#mfa-session-cache) on the terminal
 
 ### Installation
 
@@ -692,8 +693,8 @@ A profile without `role_arn` is used as an IAM user: no AssumeRole, the
 long-term keys it signs with (its 1Password item from `[onepassword]` /
 `[onepassword.mappings]`, else its own entry in `~/.aws/credentials`) are
 what `env` exports and `exec` hands over, with no session token. With
-`mfa_serial` it gets an MFA session instead (GetSessionToken with the TOTP
-from 1Password), cached and reused like every MFA session. Such a profile
+`mfa_serial` it gets an MFA session instead (GetSessionToken with an MFA
+code), cached and reused like every MFA session. Such a profile
 has no role session to narrow or to sign in with, so `--readonly` is refused
 (`PROFILE_INVALID`) and so is `console` (`KIND_UNSUPPORTED`); `kurama status`
 reports it with `"auth": "iam_user"`.
@@ -753,8 +754,8 @@ The person can let it through with `--confirm`.
 
 An agent run is also non-interactive, whatever its streams are. This matters
 for an agent whose harness gives it a pseudo terminal: no TUI opens, stdout
-gets the same bytes a pipe would, and progress never rewrites a line. Logins
-and 1Password prompts are not affected.
+gets the same bytes a pipe would, progress never rewrites a line, and no MFA
+code is asked for. OAuth logins and 1Password prompts are not affected.
 
 ```toml
 [agent]
@@ -1563,6 +1564,20 @@ with no further TOTP lookup. A session lasts 12 hours by default, and one
 with a minute or less remaining is refreshed. Only the final role
 credentials reach the JSON output or the shell export script.
 
+The code for a new session comes from the 1Password item. When there is no
+item, or no `op`, a command run in a terminal asks for it:
+
+```text
+$ kurama exec dev -- aws s3 ls
+MFA code for arn:aws:iam::123456789012:mfa/me: 123 456
+```
+
+The question is on stderr and only that line is read, so
+`eval "$(kurama env dev)"` works and the command `exec` starts gets the rest
+of stdin. An empty line or `Ctrl-C` ends the run. Nothing is asked unless
+stdin and stderr are both terminals, or in an agent's run (`KURAMA_AGENT`):
+the run ends with `MFA_TOKEN_UNAVAILABLE` (exit code 3).
+
 ```bash
 # Get the session up front, for example before starting an agent that runs
 # `kurama exec` without a terminal. Nothing is requested while it is valid.
@@ -1588,9 +1603,11 @@ directly every time. A missing entry or a keychain error gets a fresh MFA
 session, and a failed cache write does not stop the role assumption. Linux persistence requires the desktop opt-in described above.
 
 A cached session that STS rejects (invalid credentials or access denied) is
-refreshed once. If STS rejects a TOTP code on either path, kurama waits for
-the next 30-second window (plus one second of slack), fetches a new code and
-retries once. Cache-hit and wait messages go to stderr, so JSON on stdout
+refreshed once. If STS rejects a code from 1Password on either path, kurama
+waits for the next 30-second window (plus one second of slack), fetches a new
+code and retries once. A code you typed is asked for again at once, up to
+three codes in all; AWS takes each code only once, so wait for one you have
+not used. Cache-hit and wait messages go to stderr, so JSON on stdout
 stays clean.
 
 Cached credentials are MFA-authenticated IAM user credentials, so they can
