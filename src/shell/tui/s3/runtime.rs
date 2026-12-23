@@ -205,9 +205,10 @@ impl Worker {
         while let Some(ask) = channels.asks.recv().await {
             // A stop that arrived after the previous answer was meant for it.
             while channels.stops.try_recv().is_ok() {}
-            let outcome = match self.renew().await {
-                Ok(()) => self.run(&ask, &mut channels.stops, &channels.replies).await,
-                Err(error) => Err(Ended::Failed(error)),
+            let outcome = match until_stopped(&mut channels.stops, self.renew()).await {
+                Ok(Ok(())) => self.run(&ask, &mut channels.stops, &channels.replies).await,
+                Ok(Err(error)) => Err(Ended::Failed(error)),
+                Err(Stopped) => Err(Ended::Stopped),
             };
             let outcome = outcome.map_err(|ended| match ended {
                 Ended::Stopped => Failure {
@@ -466,6 +467,60 @@ mod tests {
             worker.renew().await.unwrap();
         }
         calls.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// A role that takes as long as a person or AWS does is not waited for:
+    /// `Esc` ends the request, and closing the screen ends the task.
+    #[tokio::test]
+    async fn s3_explorer_stops_waiting_for_a_role() {
+        const PATIENCE: std::time::Duration = std::time::Duration::from_secs(10);
+        struct NoAnswer;
+        #[async_trait::async_trait]
+        impl AwsProfileCredentials for NoAnswer {
+            async fn load_profile(&self, _: &str) -> anyhow::Result<Profile> {
+                std::future::pending().await
+            }
+            async fn assume_role(&self, _: &Profile) -> anyhow::Result<Credentials> {
+                std::future::pending().await
+            }
+        }
+        let worker = Worker {
+            clients: BucketClients::new(&expiring_in(30), "ap-northeast-1", true, 30),
+            page_size: 10,
+            role: Role {
+                credentials: Arc::new(NoAnswer),
+                profile: Profile::new("dev"),
+            },
+        };
+        let (asks, ask_rx) = mpsc::unbounded_channel();
+        let (stops, stop_rx) = mpsc::unbounded_channel();
+        let (reply_tx, mut replies) = mpsc::unbounded_channel();
+        let task = tokio::spawn(worker.serve(WorkerChannels {
+            asks: ask_rx,
+            stops: stop_rx,
+            replies: reply_tx,
+        }));
+
+        asks.send(S3Ask::Buckets).unwrap();
+        // The task forgets a stop that came before the request it runs.
+        tokio::task::yield_now().await;
+        stops.send(()).unwrap();
+        let answer = tokio::time::timeout(PATIENCE, replies.recv())
+            .await
+            .expect("a stop ends the request");
+        assert!(
+            matches!(
+                &answer,
+                Some(S3Message::Answered(Answer { outcome: Err(failure), .. })) if failure.stopped
+            ),
+            "the request ends as stopped"
+        );
+
+        asks.send(S3Ask::Buckets).unwrap();
+        tokio::task::yield_now().await;
+        drop((asks, stops));
+        let ended = tokio::time::timeout(PATIENCE, task).await;
+        ended.expect("the task ends with the screen").unwrap();
     }
 
     #[tokio::test]

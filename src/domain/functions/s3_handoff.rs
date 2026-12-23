@@ -90,6 +90,19 @@ mod tests {
     }
 
     #[test]
+    fn s3_handoff_names_the_region_data_would_not_find_itself() {
+        // Nothing was given and the source names none, or this one: `data`
+        // follows the bucket.
+        assert_eq!(region_to_name(false, None, "us-west-2"), None);
+        assert_eq!(region_to_name(false, Some("us-west-2"), "us-west-2"), None);
+        assert_eq!(
+            region_to_name(false, Some("us-east-1"), "us-west-2"),
+            Some("us-west-2")
+        );
+        assert_eq!(region_to_name(true, None, "us-west-2"), Some("us-west-2"));
+    }
+
+    #[test]
     fn s3_handoff_names_the_exact_uri_the_source_and_what_was_seen() {
         let assets = S3Source::Section("assets".into());
         let action = data_handoff(&assets, None, &observed("a b/'x'.PARQUET")).unwrap();

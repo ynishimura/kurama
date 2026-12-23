@@ -35,6 +35,7 @@ pub mod data_analysis;
 pub mod db_connection;
 pub mod executor;
 pub mod mfa_login_executor;
+pub mod mfa_prompt;
 pub mod oauth_executor;
 pub mod runtime;
 pub mod spec_loader;

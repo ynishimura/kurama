@@ -1,0 +1,39 @@
+# 1Password is on and names no item, so the keys of `default` sign. The region
+# is that of `dev`: `[default]` has none, and the one the shell still holds
+# from the profile it switched to before is not this profile's.
+id = "assume_role_signs_for_the_region_of_the_selected_profile"
+feature = "assume-role"
+
+[combination]
+command = "env"
+source = "aws-profile"
+role = "assume-role"
+onepassword = "enabled"
+
+[input]
+args = ["env", "dev"]
+env = { AWS_REGION = "eu-central-1" }
+aws_config = """
+[default]
+
+[profile dev]
+role_arn = arn:aws:iam::123456789012:role/Dev
+source_profile = default
+region = ap-northeast-1
+"""
+home_files = { ".aws/credentials" = """
+[default]
+aws_access_key_id = {source_access_key}
+aws_secret_access_key = source-secret-key
+""" }
+
+[fakes]
+op = "no-item"
+
+[expect]
+exit_code = 0
+sts_calls = [{ action = "AssumeRole", role_arn = "arn:aws:iam::123456789012:role/Dev", signing_access_key = "{source_access_key}" }]
+sts_signing_region = "ap-northeast-1"
+op_calls = 0
+stdout = { kind = "export-script", contains = ["export AWS_REGION='ap-northeast-1'"] }
+no_files_written = true

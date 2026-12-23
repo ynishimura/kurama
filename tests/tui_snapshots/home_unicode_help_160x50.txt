@@ -10,7 +10,7 @@
 ┃                                                                                              ┃┃ Session none                                                 ┃
 ┃                                                                                              ┃┃ Shell   not active                                           ┃
 ┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃ Next    Enter asks for the MFA code (no provider configured) ┃
+┃                                                                                              ┃┃ Next    Enter asks for the MFA code (not in 1Password)       ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃

@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use crate::adapters::aws::step_functions::read_failure;
 use crate::adapters::config::Config;
+use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::step_functions::{Denied, Policy, ReadFailed, RoleUnavailable};
 use crate::domain::types::{Profile, Secret};
 use crate::ports::AwsProfileCredentials;
@@ -56,15 +57,15 @@ pub async fn run(arn: Secret, config: Config) -> anyhow::Result<()> {
         .map_err(|_| Denied)?;
     let approved = policy.authorize(uid, arn.expose(), profile)?;
     audit::note_diagnosis(&request_id, uid, "allow");
-    let diagnosis = tokio::time::timeout(Duration::from_secs(30), async {
-        let credentials = roles
-            .assume_role(approved.profile())
-            .await
-            .map_err(|error| drop_foreign_text(error, approved.profile().name()))?;
-        anyhow::Ok(read_failure(&approved, &credentials).await?)
-    })
-    .await
-    .map_err(|_| ReadFailed::Unverified)??;
+    // A person may be typing an MFA code: only the reads have a deadline.
+    let credentials = roles
+        .assume_role(approved.profile())
+        .await
+        .map_err(|error| drop_foreign_text(error, approved.profile().name()))?;
+    let reads = read_failure(&approved, &credentials);
+    let diagnosis = tokio::time::timeout(Duration::from_secs(30), reads)
+        .await
+        .map_err(|_| ReadFailed::Unverified)??;
     let mut answer = serde_json::to_value(diagnosis)?;
     answer["request_id"] = request_id.into();
     println!("{answer}");
@@ -76,6 +77,7 @@ pub async fn run(arn: Secret, config: Config) -> anyhow::Result<()> {
 fn drop_foreign_text(error: anyhow::Error, profile: &str) -> anyhow::Error {
     let kind = error.chain().find_map(|cause| match cause.downcast_ref()? {
         ExecutorError::StsFailed { kind, .. } => Some(kind.clone()),
+        ExecutorError::SessionDenied { .. } => Some(StsErrorKind::AccessDenied),
         _ => None,
     });
     let profile = profile.to_owned();

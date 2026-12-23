@@ -1,0 +1,27 @@
+# `[onepassword.mappings]` names an item for the `source_profile` and none for
+# the selected profile: that item holds the keys that sign, not `item_name`.
+id = "assume_role_a_mapping_of_the_source_profile_names_the_item_of_the_keys"
+feature = "assume-role"
+
+[combination]
+command = "env"
+source = "aws-profile"
+role = "assume-role"
+onepassword = "enabled"
+
+[input]
+args = ["env", "dev"]
+config = """
+[onepassword.mappings]
+default = "default-keys"
+"""
+
+[fakes]
+op = "enabled"
+
+[expect]
+exit_code = 0
+sts_calls = [{ action = "AssumeRole", role_arn = "arn:aws:iam::123456789012:role/Dev", signing_access_key = "{op_access_key}" }]
+op_calls_containing = { "item get default-keys --format json" = 1, "item get" = 1 }
+stdout = { kind = "export-script", contains = ["export KURAMA_AWS='dev'"] }
+no_files_written = true

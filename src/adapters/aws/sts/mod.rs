@@ -8,5 +8,6 @@
 
 mod proxy;
 pub mod service;
+mod signing_keys;
 
 // Re-export commonly used types and functions
