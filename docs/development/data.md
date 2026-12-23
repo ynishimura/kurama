@@ -86,7 +86,7 @@ that the request reads rows or columns of, with the options of the read
 it does that one. `meta.sources[].skipped_lines` is what the first file loses times
 the files that are not empty. It is absent when that is 0; the text output and the
 explorer say the same. No answer holds a skipped line. With `header` or `delimiter`
-set, a skipped line fails the request instead.
+set, a line that would be counted fails the request instead.
 
 kurama does not change how DuckDB reads a glob, and the count is about files that
 are alike:
