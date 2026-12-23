@@ -342,7 +342,7 @@ fn tui_mouse_selects_a_call_of_the_activity() {
     );
     t.wait_for("Calls (2)")
         .expect_row_with(&["▸", "POST"])
-        .mouse(Mouse::Click, "200")
+        .mouse(Mouse::Click, "public GET")
         .expect_row_with(&["▸", "GET", "200"])
         .snapshot("calls");
     let mut v = t.quit();
