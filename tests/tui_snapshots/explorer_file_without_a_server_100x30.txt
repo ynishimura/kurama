@@ -1,4 +1,4 @@
- 鞍馬 kurama api  no server URL  ./openapi.yaml  Petstore 1.2.0                     bearer   sigv4
+ 鞍馬 kurama api  no server URL  ./openapi.yaml  Petstore 1.2.0
 ┏ pets/list  GET /pets ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ ! no server URL in the description; reopen it with --base-url URL                                ┃
 ┃                                                                                                  ┃
