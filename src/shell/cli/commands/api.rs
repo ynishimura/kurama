@@ -342,13 +342,17 @@ async fn find_aws_profile(
     runtime: &ApiRuntime,
     credential: &ApiCredential,
 ) -> Result<Option<AwsProfile>> {
+    let is_oauth = matches!(credential, ApiCredential::OAuth(_));
     let profile = match (credential, reference_aws_profile(credential)) {
         (ApiCredential::SigV4 { profile, .. }, _) => profile.clone(),
-        (_, Some(name)) => runtime.load_aws_profile(name).await?,
+        (_, Some(name)) => match runtime.load_aws_profile(name).await {
+            Err(_) if is_oauth => return Ok(None),
+            profile => profile?,
+        },
         (_, None) => return Ok(None),
     };
     let keys = runtime.find_signing_keys(&profile).await;
-    let may_be_cached = profile.requires_mfa() || matches!(credential, ApiCredential::OAuth(_));
+    let may_be_cached = is_oauth || profile.requires_mfa();
     match keys.certain_lack() {
         Some(lack) if !may_be_cached => {
             Err(ExecutorError::from(StsError::KeysLacking(lack)).into())

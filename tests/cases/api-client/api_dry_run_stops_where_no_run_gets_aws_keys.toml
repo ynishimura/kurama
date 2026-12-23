@@ -1,6 +1,7 @@
 # No login is kept for `corp`, so no request of `signed` or `voices` can be
 # sent: the dry run stops like the run, as text and as a document. An MFA
-# session (`mfa`) or an OAuth token (`oauth`) may be cached from before.
+# session (`mfa`) or an OAuth token (`oauth`) may be cached from before, even
+# where no AWS file has the profile of its client secret any more (`gone`).
 id = "api_dry_run_stops_where_no_run_gets_aws_keys"
 feature = "api-client"
 
@@ -15,6 +16,8 @@ then_run = [
   ["api", "voices", "/voices", "--dry-run", "--json"],
   ["api", "mfa", "/items", "--dry-run", "--json"],
   ["api", "oauth", "/user", "--dry-run", "--json"],
+  ["api", "gone", "/user", "--dry-run"],
+  ["api", "gone", "/user", "--dry-run", "--json"],
 ]
 aws_config = """
 [profile corp]
@@ -60,6 +63,17 @@ env_var = "OAUTH_TOKEN"
 
 [api.oauth]
 base_url = "{server}/api"
+
+[auth.gone]
+kind = "oauth"
+grant_type = "client_credentials"
+token_url = "{server}/oauth/token"
+client_id = "client"
+client_secret = "aws-ssm://gone/kurama/client-secret"
+env_var = "GONE_TOKEN"
+
+[api.gone]
+base_url = "{server}/api"
 """
 
 [expect]
@@ -83,3 +97,13 @@ stdout_lines = 0
 run = 2
 exit_code = 0
 stdout_json = { "/schema_version" = 1 }
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout_json = { "/schema_version" = 1 }
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+stdout_lines = 0
