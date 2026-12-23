@@ -45,6 +45,7 @@ fn service(
         StsService {
             client: StsClient::from_conf(config),
             keys: Some(aws_credential_types::provider::SharedCredentialsProvider::new(keys)),
+            signer: "default".into(),
             proxy: None,
         },
         receiver,
@@ -180,6 +181,7 @@ fn service_with(keys: Option<SharedCredentialsProvider>) -> StsService {
                 .build(),
         ),
         keys,
+        signer: "dev".into(),
         proxy: None,
     }
 }
