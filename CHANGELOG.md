@@ -78,8 +78,15 @@ skips it.
 - A command the home screen runs for a row (a login, an explorer) no longer ends
   kurama when it fails: its error and hint are shown on the tab it was run from.
   The home screen keeps the selected row, the search and the modes across it.
-- The home screen no longer lists a `default` profile when `~/.aws/config` has
-  no profile and neither `~/.aws/credentials` nor 1Password has keys for it.
+- The home screen and `kurama status` no longer list a `default` profile when
+  `~/.aws/config` has no profile and neither `~/.aws/credentials` nor 1Password
+  has keys for it, and tab completion offers it when one of them has. Commands
+  still take the name `default` on such a machine, but `kurama status default` is
+  `PROFILE_NOT_FOUND`.
+- `kurama status --ready` answers `ready: false` where there is no source at all,
+  with a `hint` that says what to do first, and `needs_human` with `aws configure`
+  for an `[api.*]` or `[db.*]` signed with a `default` that has no keys. Both were
+  `ready`.
 - API audit records omit concrete paths. OpenAPI operations can record an
   unexpanded `route`. Old `path` fields are ignored on read. Request previews,
   pagination summaries and API and OAuth errors no longer echo payloads or
