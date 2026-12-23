@@ -15,6 +15,9 @@ pub enum TuiEffect {
     /// Generate console URL
     GenerateConsoleUrl(ConsoleUrlEffect),
 
+    /// Drop the running request and whatever it answers
+    StopRequest,
+
     /// Open URL in browser
     OpenBrowser { url: String },
 
@@ -43,6 +46,7 @@ impl std::fmt::Debug for TuiEffect {
         match self {
             Self::LoadProfiles => f.write_str("LoadProfiles"),
             Self::LoadPaletteItems => f.write_str("LoadPaletteItems"),
+            Self::StopRequest => f.write_str("StopRequest"),
             Self::AssumeRole(effect) => f.debug_tuple("AssumeRole").field(effect).finish(),
             Self::GenerateConsoleUrl(effect) => {
                 f.debug_tuple("GenerateConsoleUrl").field(effect).finish()
@@ -111,7 +115,7 @@ impl std::fmt::Debug for CredentialsForConsole {
 }
 
 /// Effect for writing credentials
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct WriteCredentialsEffect {
     pub profile_name: String,
     pub credentials: CredentialsToWrite,
@@ -129,24 +133,16 @@ impl std::fmt::Debug for WriteCredentialsEffect {
 }
 
 /// Credentials to write
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq, zeroize::Zeroize, zeroize::ZeroizeOnDrop)]
 pub struct CredentialsToWrite {
     pub access_key_id: String,
     pub secret_access_key: String,
     pub session_token: Option<String>,
+    #[zeroize(skip)]
     pub region: Option<String>,
+    #[zeroize(skip)]
     pub expiration: Option<crate::domain::types::Timestamp>,
 }
-
-impl zeroize::Zeroize for CredentialsToWrite {
-    fn zeroize(&mut self) {
-        self.access_key_id.zeroize();
-        self.secret_access_key.zeroize();
-        self.session_token.zeroize();
-    }
-}
-
-impl zeroize::ZeroizeOnDrop for CredentialsToWrite {}
 
 impl std::fmt::Debug for CredentialsToWrite {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

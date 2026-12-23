@@ -170,6 +170,8 @@ pub enum StsFake {
     /// As `Success`, but AssumeRole credentials end this many seconds after
     /// each answer, so a long session has to assume the role again.
     ExpiresIn(i64),
+    /// As `Success`, but AssumeRole answers after this many seconds.
+    Slow(u64),
 }
 
 /// How the fake 1Password CLI behaves.
@@ -189,6 +191,9 @@ pub enum OnePassword {
     VersionHangs,
     /// Only `op item get --otp` fails, so the TOTP comes from the item's JSON.
     OtpFails,
+    /// An item is read once a person approved it, after longer than the AWS
+    /// SDK waits for a credentials provider.
+    SlowItem,
 }
 
 /// What the fake authorization server (`/oauth/token`) answers.
@@ -1429,6 +1434,9 @@ impl Sandbox {
         }
         if self.onepassword == OnePassword::OtpFails {
             env.push(("KURAMA_FAKE_OP_MODE".into(), "otp-fails".into()));
+        }
+        if self.onepassword == OnePassword::SlowItem {
+            env.push(("KURAMA_FAKE_OP_MODE".into(), "slow-item".into()));
         }
         if self.session_cache {
             env.push((
@@ -3806,10 +3814,11 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
         s3_browse::mount(&server).await;
     }
     match scenario.sts {
-        StsFake::Success | StsFake::ExpiresIn(_) => {
-            let lifetime = match scenario.sts {
-                StsFake::ExpiresIn(seconds) => Some(seconds),
-                _ => None,
+        StsFake::Success | StsFake::ExpiresIn(_) | StsFake::Slow(_) => {
+            let (lifetime, delay) = match scenario.sts {
+                StsFake::ExpiresIn(seconds) => (Some(seconds), 0),
+                StsFake::Slow(seconds) => (None, seconds),
+                _ => (None, 0),
             };
             Mock::given(method("POST"))
                 .and(path("/"))
@@ -3828,6 +3837,7 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
                     };
                     ResponseTemplate::new(200)
                         .set_body_string(response_xml("AssumeRole", &credentials))
+                        .set_delay(Duration::from_secs(delay))
                 })
                 .mount(&server)
                 .await;

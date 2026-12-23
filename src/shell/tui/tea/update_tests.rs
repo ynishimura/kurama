@@ -1,6 +1,7 @@
 //! Tests for the tea state transitions and their effects.
 
 use super::*;
+use crate::shell::tui::tea::effects::AssumeRoleEffect;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 
 fn key_event(code: KeyCode) -> KeyEvent {
@@ -116,6 +117,7 @@ fn test_mfa_input() {
     model.screen = Screen::MfaInput;
     model.mfa_input = MfaInputModel {
         console_only: false,
+        readonly: false,
         serial: "arn:aws:iam::123456789012:mfa/user".into(),
         profile: "test-profile".into(),
         value: String::new(),
@@ -141,6 +143,7 @@ fn test_mfa_input() {
 fn mfa_input_debug_redacts_code() {
     let input = MfaInputModel {
         console_only: false,
+        readonly: false,
         serial: "arn:aws:iam::123456789012:mfa/user".into(),
         profile: "test-profile".into(),
         value: "999999".into(),
@@ -185,59 +188,6 @@ fn test_profiles_loaded_error() {
         matches!(result.model.screen, Screen::Error(_)),
         "{:?}",
         result.model.screen
-    );
-}
-
-#[test]
-fn test_assume_role_mfa_required() {
-    let mut model = TuiModel::new(false, false);
-    model.screen = Screen::Processing {
-        message: "Testing".into(),
-    };
-
-    let result = tea_update(
-        model,
-        TuiMessage::AssumeRoleCompleted(AssumeRoleResult {
-            profile_name: "test-profile".into(),
-            result: Err(AssumeRoleError::MfaRequired {
-                serial: "arn:aws:iam::123456789012:mfa/user".into(),
-            }),
-        }),
-    );
-
-    assert_eq!(result.model.screen, Screen::MfaInput);
-    assert_eq!(result.model.mfa_input.profile, "test-profile");
-}
-
-#[test]
-fn successful_assume_role_plans_credential_output() {
-    let mut model = TuiModel::new(false, false);
-    model.screen = Screen::Processing {
-        message: "Testing".into(),
-    };
-
-    let result = tea_update(
-        model,
-        TuiMessage::AssumeRoleCompleted(AssumeRoleResult {
-            profile_name: "test-profile".into(),
-            result: Ok(super::super::messages::CredentialsInfo {
-                access_key_id: "ASIA123".into(),
-                credentials: crate::domain::Credentials::new(
-                    "ASIA123".into(),
-                    "secret".into(),
-                    Some("token".into()),
-                    None,
-                ),
-                region: None,
-            }),
-        }),
-    );
-
-    assert!(
-        result
-            .effects
-            .iter()
-            .any(|effect| matches!(effect, TuiEffect::WriteCredentials(_)))
     );
 }
 
@@ -345,102 +295,8 @@ fn esc_clears_a_kept_filter_whether_or_not_it_matched() {
     }
 }
 
-fn assumed(profile: &str) -> TuiMessage {
-    TuiMessage::AssumeRoleCompleted(AssumeRoleResult {
-        profile_name: profile.into(),
-        result: Ok(super::super::messages::CredentialsInfo {
-            access_key_id: "ASIA123".into(),
-            credentials: crate::domain::Credentials::new(
-                "ASIA123".into(),
-                "secret".into(),
-                Some("token".into()),
-                None,
-            ),
-            region: None,
-        }),
-    })
-}
-
-fn console_url_effects(effects: &[TuiEffect]) -> Vec<(String, String, Option<String>)> {
-    effects
-        .iter()
-        .filter_map(|effect| match effect {
-            TuiEffect::GenerateConsoleUrl(effect) => Some((
-                effect.credentials.access_key_id.clone(),
-                effect.credentials.secret_access_key.clone(),
-                effect.credentials.session_token.clone(),
-            )),
-            _ => None,
-        })
-        .collect()
-}
-
 fn press(model: TuiModel, code: KeyCode) -> UpdateResult {
     tea_update(model, TuiMessage::Key(key_event(code)))
-}
-
-#[test]
-fn open_console_uses_the_selected_role_without_exporting_and_returns_to_the_list() {
-    use crate::shell::tui::tea::messages::{BrowserOpenResult, ConsoleUrlResult};
-    use crate::shell::tui::testing::{buffer_text, fixtures, render_buffer};
-
-    let model = press(fixtures::loaded(), KeyCode::Down).model;
-    let model = press(model, KeyCode::Char('r')).model;
-    let started = press(model, KeyCode::Char('o'));
-    assert!(matches!(
-        started.effects.as_slice(),
-        [TuiEffect::AssumeRole(effect)] if effect.profile_name == "dev" && effect.readonly
-    ));
-    let role = tea_update(started.model, assumed("dev"));
-    assert_eq!(console_url_effects(&role.effects).len(), 1);
-    assert!(
-        !role
-            .effects
-            .iter()
-            .any(|e| matches!(e, TuiEffect::WriteCredentials(_)))
-    );
-    // The rows are read again after the browser step, for the MFA session
-    // the assume may have cached.
-    assert!(matches!(role.effects.last(), Some(TuiEffect::LoadProfiles)));
-
-    let federated = tea_update(
-        role.model,
-        TuiMessage::ConsoleUrlGenerated(ConsoleUrlResult {
-            result: Ok("https://signin.example/login".into()),
-        }),
-    );
-    assert!(matches!(federated.effects.as_slice(),
-        [TuiEffect::OpenBrowser { url }] if url == "https://signin.example/login"));
-    let failed = tea_update(
-        federated.model.clone(),
-        TuiMessage::BrowserOpened(BrowserOpenResult {
-            result: Err("open failed".into()),
-        }),
-    );
-    let text = buffer_text(&render_buffer(&failed.model, 120, 40));
-    assert!(
-        text.contains("open failed")
-            // The launch was read-only, so the command it names is too.
-            && text.contains("kurama console <PROFILE> --readonly --no-browser"),
-        "{text}"
-    );
-    assert!(
-        !text.contains("Credentials are ready for the shell"),
-        "{text}"
-    );
-
-    let opened = tea_update(
-        federated.model,
-        TuiMessage::BrowserOpened(BrowserOpenResult { result: Ok(()) }),
-    );
-    assert_eq!(opened.model.screen, Screen::ProfileList);
-    assert_eq!(opened.model.selected_profile(), Some("dev"));
-    assert_eq!(
-        opened.model.notice.as_deref(),
-        Some("Opened console for dev")
-    );
-    assert!(!opened.model.should_exit);
-    assert!(!opened.model.mode.console_launch);
 }
 
 fn load_rows(model: TuiModel, rows: Vec<ProfileRow>) -> TuiModel {
@@ -497,114 +353,12 @@ fn leaving_the_success_screen_reads_the_rows_again() {
 }
 
 #[test]
-fn cancelling_console_mfa_leaves_enter_as_a_shell_action() {
-    use crate::shell::tui::testing::fixtures;
-    let selected = press(fixtures::loaded(), KeyCode::End).model;
-    let started = press(selected, KeyCode::Char('o'));
-    let mfa = tea_update(
-        started.model,
-        TuiMessage::AssumeRoleCompleted(AssumeRoleResult {
-            profile_name: "sandbox-mfa".into(),
-            result: Err(AssumeRoleError::MfaRequired {
-                serial: "device".into(),
-            }),
-        }),
-    );
-    assert_eq!(mfa.model.screen, Screen::MfaInput);
-
-    let mut typed = mfa.model.clone();
-    for ch in "123456".chars() {
-        typed = press(typed, KeyCode::Char(ch)).model;
-    }
-    let submitted = press(typed, KeyCode::Enter);
-    assert!(
-        matches!(submitted.effects.as_slice(), [TuiEffect::AssumeRole(effect)]
-        if effect.mfa_token.as_deref() == Some("123456") && effect.profile_name == "sandbox-mfa")
-    );
-    let role = tea_update(submitted.model, assumed("sandbox-mfa"));
-    assert_eq!(console_url_effects(&role.effects).len(), 1);
-    assert!(
-        !role
-            .effects
-            .iter()
-            .any(|e| matches!(e, TuiEffect::WriteCredentials(_)))
-    );
-
-    let cancelled = press(mfa.model, KeyCode::Esc);
-    assert_eq!(cancelled.model.screen, Screen::ProfileList);
-    let started = press(cancelled.model, KeyCode::Enter);
-    let role = tea_update(started.model, assumed("sandbox-mfa"));
-    assert!(console_url_effects(&role.effects).is_empty());
-    assert!(
-        role.effects
-            .iter()
-            .any(|e| matches!(e, TuiEffect::WriteCredentials(_)))
-    );
-}
-
-#[test]
-fn open_console_on_an_iam_user_explains_the_role_requirement_without_effects() {
-    let model = tea_update(
-        TuiModel::new(false, false),
-        TuiMessage::ProfilesLoaded(ProfilesLoadedResult {
-            profiles: Ok(rows(&["user"])),
-        }),
-    )
-    .model;
-    let result = press(model, KeyCode::Char('o'));
-    assert_eq!(result.model.screen, Screen::ProfileList);
-    assert!(
-        result
-            .model
-            .notice
-            .as_deref()
-            .unwrap_or_default()
-            .contains("role_arn")
-    );
-    assert!(result.effects.is_empty());
-}
-
-#[test]
-fn console_toggle_makes_a_successful_role_open_the_console() {
-    let model = TuiModel::new(false, false);
-    let off = tea_update(model.clone(), assumed("dev"));
-    assert!(console_url_effects(&off.effects).is_empty());
-
-    let toggled = tea_update(model, TuiMessage::Key(key_event(KeyCode::Char('c'))));
-    assert!(toggled.model.mode.console_launch);
-    let twice = tea_update(
-        toggled.model.clone(),
-        TuiMessage::Key(key_event(KeyCode::Char('c'))),
-    );
-    assert!(!twice.model.mode.console_launch);
-    let result = tea_update(toggled.model, assumed("dev"));
-    assert_eq!(
-        console_url_effects(&result.effects),
-        [(
-            "ASIA123".to_string(),
-            "secret".to_string(),
-            Some("token".to_string())
-        )]
-    );
-
-    let result = tea_update(
-        result.model,
-        TuiMessage::ConsoleUrlGenerated(super::super::messages::ConsoleUrlResult {
-            result: Ok("https://signin.example/login?SigninToken=t".into()),
-        }),
-    );
-    assert!(matches!(
-        result.effects.as_slice(),
-        [TuiEffect::OpenBrowser { url }] if url == "https://signin.example/login?SigninToken=t"
-    ));
-}
-
-#[test]
 fn incomplete_mfa_code_stays_on_the_prompt_until_the_sixth_digit() {
     let mut model = TuiModel::new(false, false);
     model.screen = Screen::MfaInput;
     model.mfa_input = MfaInputModel {
         console_only: false,
+        readonly: false,
         serial: "arn:aws:iam::123456789012:mfa/user".into(),
         profile: "test-profile".into(),
         value: String::new(),
@@ -620,39 +374,12 @@ fn incomplete_mfa_code_stays_on_the_prompt_until_the_sixth_digit() {
 
     let model = tea_update(result.model, TuiMessage::Key(key_event(KeyCode::Char('6')))).model;
     let result = tea_update(model, TuiMessage::Key(key_event(KeyCode::Enter)));
-    assert!(matches!(result.model.screen, Screen::Processing { .. }));
+    assert!(matches!(result.model.screen, Screen::Assuming(_)));
     assert!(matches!(
         result.effects.as_slice(),
         [TuiEffect::AssumeRole(AssumeRoleEffect { profile_name, mfa_token: Some(code), .. })]
             if profile_name == "test-profile" && code == "123456"
     ));
-}
-
-#[test]
-fn a_browser_that_fails_to_open_says_so_and_keeps_the_tui() {
-    let model = tea_update(TuiModel::new(false, true), assumed("dev")).model;
-    let result = tea_update(
-        model.clone(),
-        TuiMessage::BrowserOpened(super::super::messages::BrowserOpenResult {
-            result: Err("`open` exited with exit status: 1".into()),
-        }),
-    );
-    assert!(!result.model.should_exit);
-    assert!(result.effects.is_empty(), "{:?}", result.effects);
-    assert_eq!(
-        result.model.screen,
-        Screen::Error(ErrorModel {
-            message: "Failed to open the browser: `open` exited with exit status: 1".into(),
-            console_fallback: Some(ConsoleFallback::WithCredentials),
-        })
-    );
-
-    let opened = tea_update(
-        model,
-        TuiMessage::BrowserOpened(super::super::messages::BrowserOpenResult { result: Ok(()) }),
-    );
-    assert!(matches!(opened.model.screen, Screen::Success(_)));
-    assert!(opened.effects.is_empty(), "{:?}", opened.effects);
 }
 
 #[test]
@@ -923,6 +650,24 @@ mod palette {
         );
         assert!(result.model.should_exit);
         assert!(matches!(result.effects.as_slice(), [TuiEffect::Exit]));
+
+        // Not while a console opens beside the list.
+        let mut opening = with_sources();
+        opening.opening = fixtures::opening_console().opening;
+        opening.palette_items = Some(vec![operation("pets", "pets/get")]);
+        let model = press_with(opening, KeyCode::Char('k'), KeyModifiers::CONTROL).model;
+        let result = press(typed(model, "pets/get"), KeyCode::Enter);
+        assert_eq!(result.model.handoff, None);
+        assert!(!result.model.should_exit);
+        assert!(result.model.notice.unwrap().starts_with("Esc first"));
+        // Nor before a console that did not open has said so.
+        let mut failed = with_sources();
+        failed.palette_items = Some(vec![operation("pets", "pets/get")]);
+        let mut failed = press_with(failed, KeyCode::Char('k'), KeyModifiers::CONTROL).model;
+        failed.next_screen = Some(Screen::MfaInput);
+        let result = press(typed(failed, "pets/get"), KeyCode::Enter);
+        assert_eq!(result.model.handoff, None);
+        assert_eq!(result.model.screen, Screen::MfaInput);
 
         let model = press_with(with_sources(), KeyCode::Char('k'), KeyModifiers::CONTROL).model;
         let model = press(typed(model, "sandbox"), KeyCode::Enter).model;

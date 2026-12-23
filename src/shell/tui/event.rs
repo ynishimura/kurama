@@ -17,6 +17,8 @@ pub enum Event {
     Resize,
     /// Tick event for periodic updates
     Tick,
+    /// Work done off the event loop has its answer
+    Answered,
 }
 
 /// Event handler for the TUI
@@ -131,7 +133,7 @@ impl EventHandler {
         while self.rx.try_recv().is_ok() {}
     }
 
-    /// A sender for work done off the event loop: a `Tick` sent through it
+    /// A sender for work done off the event loop: `Answered` sent through it
     /// wakes the loop at once instead of at the next tick.
     pub fn waker(&self) -> mpsc::Sender<Event> {
         self._tx.clone()

@@ -13,8 +13,9 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::sources::{SourceList, Tab};
-use super::update::{ConsoleFallback, MFA_CODE_LEN, Screen, TuiModel};
+use super::update::{MFA_CODE_LEN, Screen, TuiModel};
 use crate::domain::functions::profile_status::describe_time_left;
+use crate::domain::types::Timestamp;
 use crate::shell::tui::components::{
     Badge, DetailPane, Header, KeyHints, KeyValues, Modal, PROFILE_COLUMNS, ProfileTable, TableRow,
     Tabs, fit,
@@ -98,7 +99,23 @@ const MFA_HINTS: [(&str, &str); 3] = [("digits", "code"), ("Enter", "submit"), (
 const HELP_HINTS: [(&str, &str); 1] = [("Esc", "close")];
 const ERROR_HINTS: [(&str, &str); 1] = [("Enter", "back")];
 const SUCCESS_HINTS: [(&str, &str); 2] = [("Enter", "exit"), ("Esc", "back")];
-const PROCESSING_HINTS: [(&str, &str); 0] = [];
+const ASSUMING_HINTS: [(&str, &str); 1] = [("Esc", "stop")];
+/// While a console opens beside the list.
+const OPENING_SOURCE_HINTS: [(&str, &str); 5] = [
+    ("Esc", "stop"),
+    ("↑↓", "move"),
+    ("Tab", "next tab"),
+    ("^K", "go to"),
+    ("q", "quit"),
+];
+const OPENING_HINTS: [(&str, &str); 6] = [
+    ("Esc", "stop"),
+    ("↑↓", "move"),
+    ("/", "search"),
+    ("Tab", "next tab"),
+    ("^K", "go to"),
+    ("q", "quit"),
+];
 
 /// Render the current model without reading external state or changing it.
 pub fn render(frame: &mut Frame, model: &TuiModel) {
@@ -229,6 +246,8 @@ pub fn hints(model: &TuiModel) -> &'static [(&'static str, &'static str)] {
     }
     match model.screen {
         Screen::ProfileList if model.searching => &SEARCH_HINTS,
+        Screen::ProfileList if model.opening.is_some() && model.tab == Tab::Aws => &OPENING_HINTS,
+        Screen::ProfileList if model.opening.is_some() => &OPENING_SOURCE_HINTS,
         Screen::ProfileList if model.tab == Tab::Aws && !model.search_query.is_empty() => {
             &FILTERED_HINTS
         }
@@ -242,10 +261,18 @@ pub fn hints(model: &TuiModel) -> &'static [(&'static str, &'static str)] {
             Tab::S3 => &S3_HINTS,
         },
         Screen::MfaInput => &MFA_HINTS,
-        Screen::Processing { .. } | Screen::OpeningConsole { .. } => &PROCESSING_HINTS,
+        Screen::Assuming(_) => &ASSUMING_HINTS,
         Screen::Success(_) => &SUCCESS_HINTS,
         Screen::Error(_) => &ERROR_HINTS,
         Screen::Help => &HELP_HINTS,
+    }
+}
+
+/// How long a request has run, once that is a second or more.
+fn waited(started: Timestamp, now: Timestamp) -> String {
+    match (now - started).num_seconds() {
+        seconds @ 1.. => format!(" {seconds} s"),
+        _ => String::new(),
     }
 }
 
@@ -266,7 +293,22 @@ fn header(model: &TuiModel) -> Header<'static> {
         .filter(|_| model.tab == Tab::Aws)
         .and_then(|row| row.session_expires_at)
         .map(|expires_at| describe_time_left("MFA", expires_at, model.now));
-    let subtitle = model.notice.clone().unwrap_or(APP_SUBTITLE.to_string());
+    let ended = model.next_screen.as_ref().map(|screen| match screen {
+        Screen::MfaInput => "The console needs an MFA code".to_owned(),
+        _ => "Failed: Esc shows why".to_owned(),
+    });
+    let subtitle = model.notice.clone().or(ended).unwrap_or_else(|| {
+        model.opening.as_ref().map_or_else(
+            || APP_SUBTITLE.to_string(),
+            |opening| {
+                format!(
+                    "Opening console…{}  {}",
+                    waited(opening.started, model.now),
+                    opening.profile
+                )
+            },
+        )
+    });
     Header::new(APP_TITLE, subtitle)
         .time_left(time_left)
         .badges([
@@ -335,15 +377,19 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
                 ],
             }
         }
-        Screen::Processing { message } => Modal {
-            title: "Processing",
+        Screen::Assuming(assuming) => Modal {
+            title: "Assuming role",
             tone: Tone::Info,
-            body: vec![Line::from(message.clone())],
-        },
-        Screen::OpeningConsole { profile } => Modal {
-            title: "Opening console",
-            tone: Tone::Info,
-            body: vec![entry("Profile", profile.clone())],
+            body: vec![Line::from(format!(
+                "{} {}…{}",
+                if assuming.granted.is_some() {
+                    "Opening the console for"
+                } else {
+                    "Assuming the role of"
+                },
+                assuming.profile,
+                waited(assuming.started, model.now)
+            ))],
         },
         Screen::Success(success) => Modal {
             title: "Success",
@@ -361,14 +407,13 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
                 body.extend([
                     Line::default(),
                     Line::from("For a URL to open yourself, run in a terminal:"),
-                    // The same permissions as the launch that failed.
-                    Line::from(if model.mode.readonly {
+                    Line::from(if fallback.readonly {
                         "kurama console <PROFILE> --readonly --no-browser"
                     } else {
                         "kurama console <PROFILE> --no-browser"
                     }),
                 ]);
-                if fallback == ConsoleFallback::WithCredentials {
+                if fallback.exported {
                     body.push(Line::from("Credentials are ready for the shell."));
                 }
             }
@@ -411,6 +456,24 @@ fn entry(label: &'static str, value: String) -> Line<'static> {
         Span::styled(format!("{label:<12}"), theme::label()),
         Span::raw(value),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::types::TimeDelta;
+
+    /// Not the difference of two clock readings cut to seconds: that says
+    /// `1 s` a moment after a request that started just before the second.
+    #[test]
+    fn a_request_has_waited_a_second_once_a_whole_one_has_passed() {
+        let started = Timestamp::from_timestamp(100, 900_000_000).unwrap();
+        let after =
+            |millis: i64| waited(started, started + TimeDelta::microseconds(millis * 1_000));
+        assert_eq!(after(999), "");
+        assert_eq!(after(1_000), " 1 s");
+        assert_eq!(after(61_500), " 61 s");
+    }
 }
 
 #[cfg(test)]
