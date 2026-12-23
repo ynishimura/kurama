@@ -48,7 +48,7 @@ async fn tea_cache_hit_skips_manual_mfa_screen() {
     let result = assume_role_with_profile(&rt, profile(), effect())
         .await
         .unwrap();
-    assert_eq!(result.access_key_id, "role-key");
+    assert_eq!(result.credentials.access_key_id(), "role-key");
 }
 
 #[tokio::test]

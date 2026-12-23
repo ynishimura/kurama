@@ -265,8 +265,7 @@ fn modal_title(model: &TuiModel) -> Option<(&'static str, Tone)> {
     match model.screen {
         Screen::ProfileList => None,
         Screen::MfaInput => Some(("MFA code", Tone::Warning)),
-        Screen::Processing { .. } => Some(("Processing", Tone::Info)),
-        Screen::OpeningConsole { .. } => Some(("Opening console", Tone::Info)),
+        Screen::Assuming(_) => Some(("Assuming role", Tone::Info)),
         Screen::Success(_) => Some(("Success", Tone::Success)),
         Screen::Error(_) => Some(("Error", Tone::Danger)),
         Screen::Help => Some(("Help", Tone::Info)),
@@ -313,6 +312,7 @@ pub mod fixtures {
     use super::*;
     use crate::domain::types::{TimeDelta, Timestamp};
     use crate::shell::tui::tea::messages::{ProfileRow, TuiMessage};
+    use crate::shell::tui::tea::requests::{Assuming, Opening};
     use crate::shell::tui::tea::sources::Sources;
     use crate::shell::tui::tea::update::tea_update;
 
@@ -481,21 +481,26 @@ pub mod fixtures {
         model
     }
 
-    pub fn processing() -> TuiModel {
+    /// STS has not answered for three seconds.
+    pub fn assuming() -> TuiModel {
         let mut model = loaded();
         model.profiles.selected_index = 1;
-        model.screen = Screen::Processing {
-            message: "Assuming role for profile: dev".into(),
-        };
+        model.screen = Screen::Assuming(Assuming {
+            profile: "dev".into(),
+            started: model.now - TimeDelta::seconds(3),
+            granted: None,
+        });
         model
     }
 
+    /// The console of `dev` opens while another row is selected.
     pub fn opening_console() -> TuiModel {
         let mut model = loaded();
-        model.profiles.selected_index = 1;
-        model.screen = Screen::OpeningConsole {
+        model.profiles.selected_index = 2;
+        model.opening = Some(Opening {
             profile: "dev".into(),
-        };
+            started: model.now - TimeDelta::seconds(3),
+        });
         model
     }
 
@@ -776,7 +781,7 @@ pub mod fixtures {
             ("browser_failed", browser_failed()),
             ("mfa", mfa()),
             ("help", help()),
-            ("processing", processing()),
+            ("assuming", assuming()),
             ("opening_console", opening_console()),
             ("success", success()),
             ("session_soon", session_soon()),

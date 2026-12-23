@@ -20,6 +20,9 @@ skips it.
   JSONL and Parquet files of the current directory, opens a SQLite file in the
   database explorer, and starts on the first tab that has a row. An empty tab
   names the command to run.
+- The home screen stays live while a role is assumed or a console opens. It shows
+  the seconds waited, `Esc` stops the request and exports nothing, and the list
+  can be moved, searched and left for another tab while a console opens.
 - Developers can skip DuckDB with `--no-default-features` or use
   `scripts/dev-analytics.sh` to link a prebuilt library. Standard builds
   still include file analytics.

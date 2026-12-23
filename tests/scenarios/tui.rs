@@ -1174,3 +1174,74 @@ client_secret = "op://Agent/Service/client_secret"
         .expect_token_grants(&[]);
     v.finish();
 }
+
+#[test]
+fn tui_esc_stops_a_running_assume_role() {
+    // The screen stays live while STS is slow, and `Esc` is final: the answer
+    // that arrives later opens nothing and exports nothing.
+    let mut t = tui::launch(
+        Scenario::tui("tui_esc_stops_a_running_assume_role")
+            .sts(StsFake::Slow(3))
+            .with_env_script(),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (3)")
+        .key(Key::Down)
+        .expect_row_with(&["▸", "aws", "dev"])
+        .key(Key::Enter)
+        .wait_for("Assuming the role of dev")
+        .expect_footer_contains("Esc stop")
+        .wait_for("1 s")
+        .resize(tui::SMALL)
+        .wait_for("Assuming the role of dev")
+        .snapshot("running")
+        .key(Key::Esc)
+        .wait_until("the list is back", |screen| !screen.contains("Assuming"))
+        .key(Key::Down)
+        .expect_row_with(&["▸", "aws", "ops-mfa"]);
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    t.expect_no_text("Success").expect_no_text("Error");
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_sts_actions(&["AssumeRole"]);
+    v.check(
+        "the stopped request exports nothing",
+        v.observed.env_script.is_none(),
+        format!("{:?}", v.observed.env_script.is_some()),
+    );
+    v.finish();
+}
+
+#[test]
+// The federation endpoint is the fake only in a `test-fakes` build.
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_browsing_continues_while_a_console_opens() {
+    let mut t = tui::launch(
+        Scenario::tui("tui_browsing_continues_while_a_console_opens")
+            .sts(StsFake::Slow(4))
+            .with_fake_browser(),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (3)")
+        .key(Key::Down)
+        .key(Key::Char('o'))
+        .wait_for("Opening console for dev")
+        .expect_footer_contains("Esc stop")
+        .key(Key::Down)
+        .expect_row_with(&["▸", "aws", "ops-mfa"])
+        .snapshot("browsing")
+        .key(Key::Char('2'))
+        .wait_for("Auth sources (0)")
+        .expect_text("Opening console for dev")
+        .key(Key::Char('1'))
+        // One request at a time: this one waits for a person's decision.
+        .key(Key::Enter)
+        .wait_for("Esc stops it first")
+        .wait_for("Opened console for dev")
+        .expect_row_with(&["▸", "aws", "ops-mfa"]);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&["AssumeRole"])
+        .expect_federation_calls(&[("getSigninToken", RESULT_ACCESS_KEY)])
+        .expect_open_calls_containing(&[&["Action=login"]]);
+    v.finish();
+}
