@@ -35,146 +35,95 @@ pub enum StsErrorKind {
 // Pure Functions
 // ============================================================================
 
-/// Classify an error message into STS error kind
-///
-/// # Arguments
-/// * `error_msg` - Error message to classify
-///
-/// # Returns
-/// The classified error kind
+/// What a refusal by STS means, by its error code. `AccessDenied` alone is
+/// also the answer to an MFA code, which its message tells: AWS starts it with
+/// what failed. Any other message quotes names (a user, a role, a policy) that
+/// can hold every word.
 ///
 /// # Example
 /// ```
 /// use kurama::domain::functions::error_mapping::{classify_sts_error, StsErrorKind};
 ///
-/// assert_eq!(classify_sts_error("MFA token required"), StsErrorKind::MfaRequired);
-/// assert_eq!(classify_sts_error("Invalid MFA token"), StsErrorKind::InvalidMfaToken);
-/// assert_eq!(classify_sts_error("AccessDenied"), StsErrorKind::AccessDenied);
+/// let denied = "User: arn:aws:iam::123456789012:user/me is not authorized";
+/// assert_eq!(classify_sts_error("AccessDenied", denied), StsErrorKind::AccessDenied);
+/// assert_eq!(classify_sts_error("NoSuchEntity", ""), StsErrorKind::RoleNotFound);
 /// ```
-pub fn classify_sts_error(error_msg: &str) -> StsErrorKind {
-    // Check for MFA-related errors first
-    if error_msg.contains("MFA") || error_msg.contains("mfa") {
-        if error_msg.contains("required") {
-            return StsErrorKind::MfaRequired;
+pub fn classify_sts_error(code: &str, message: &str) -> StsErrorKind {
+    // The SDK's own errors spell the codes of STS with the suffix.
+    match code.strip_suffix("Exception").unwrap_or(code) {
+        "AccessDenied" => classify_denial(message),
+        // IAM Identity Center; AssumeRoleWithWebIdentity, of the token and of
+        // what it claims
+        "Forbidden" | "Unauthorized" | "InvalidIdentityToken" | "IDPRejectedClaim" => {
+            StsErrorKind::AccessDenied
         }
-        if error_msg.contains("invalid") || error_msg.contains("Invalid") {
-            return StsErrorKind::InvalidMfaToken;
+        "NoSuchEntity" => StsErrorKind::RoleNotFound,
+        "InvalidClientTokenId" | "SignatureDoesNotMatch" | "ExpiredToken" => {
+            StsErrorKind::InvalidCredentials
         }
+        _ => StsErrorKind::ServiceError,
     }
+}
 
-    // Check for access denied
-    let denials = [
-        "Access denied",
-        "AccessDenied",
-        // IAM Identity Center
-        "ForbiddenException",
-        // AssumeRoleWithWebIdentity, of the token and of what it claims
-        "InvalidIdentityToken",
-        "IDPRejectedClaim",
-    ];
-    if denials.iter().any(|denied| error_msg.contains(denied)) {
-        return StsErrorKind::AccessDenied;
+fn classify_denial(message: &str) -> StsErrorKind {
+    let is_about_mfa = ["MultiFactorAuthentication ", "MFA "]
+        .iter()
+        .any(|start| message.starts_with(start));
+    if is_about_mfa && message.contains("required") {
+        StsErrorKind::MfaRequired
+    } else if is_about_mfa && message.contains("invalid") {
+        StsErrorKind::InvalidMfaToken
+    } else {
+        StsErrorKind::AccessDenied
     }
-
-    // Check for role not found
-    if error_msg.contains("not found") || error_msg.contains("NoSuchEntity") {
-        return StsErrorKind::RoleNotFound;
-    }
-
-    // Check for invalid credentials
-    if error_msg.contains("InvalidClientTokenId") || error_msg.contains("SignatureDoesNotMatch") {
-        return StsErrorKind::InvalidCredentials;
-    }
-
-    // Check for expired token
-    if error_msg.contains("ExpiredToken") || error_msg.contains("expired") {
-        return StsErrorKind::InvalidCredentials;
-    }
-
-    StsErrorKind::ServiceError
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    mod classify_sts_error_tests {
-        use super::*;
-
-        #[test]
-        fn classifies_mfa_required() {
-            assert_eq!(
-                classify_sts_error("MFA authentication required"),
-                StsErrorKind::MfaRequired
-            );
-            assert_eq!(
-                classify_sts_error("mfa token required"),
-                StsErrorKind::MfaRequired
-            );
+    #[test]
+    fn a_refusal_is_told_by_its_code() {
+        for (code, expected) in [
+            ("AccessDenied", StsErrorKind::AccessDenied),
+            ("ForbiddenException", StsErrorKind::AccessDenied),
+            ("UnauthorizedException", StsErrorKind::AccessDenied),
+            ("InvalidIdentityToken", StsErrorKind::AccessDenied),
+            ("IDPRejectedClaim", StsErrorKind::AccessDenied),
+            ("NoSuchEntity", StsErrorKind::RoleNotFound),
+            ("InvalidClientTokenId", StsErrorKind::InvalidCredentials),
+            ("SignatureDoesNotMatch", StsErrorKind::InvalidCredentials),
+            ("ExpiredToken", StsErrorKind::InvalidCredentials),
+            ("ExpiredTokenException", StsErrorKind::InvalidCredentials),
+            ("Throttling", StsErrorKind::ServiceError),
+        ] {
+            // Every word a message could have been read for, in a name.
+            let message = "arn:aws:iam::123456789012:role/mfa-required-invalid-expired: not found";
+            assert_eq!(classify_sts_error(code, message), expected, "{code}");
         }
+    }
 
-        #[test]
-        fn classifies_invalid_mfa_token() {
-            assert_eq!(
-                classify_sts_error("Invalid MFA token"),
-                StsErrorKind::InvalidMfaToken
-            );
-            assert_eq!(
-                classify_sts_error("mfa code invalid"),
-                StsErrorKind::InvalidMfaToken
-            );
-        }
-
-        #[test]
-        fn classifies_access_denied() {
-            assert_eq!(
-                classify_sts_error("AccessDenied: User is not authorized"),
-                StsErrorKind::AccessDenied
-            );
-            assert_eq!(
-                classify_sts_error("Access denied for user"),
-                StsErrorKind::AccessDenied
-            );
-        }
-
-        #[test]
-        fn classifies_role_not_found() {
-            assert_eq!(
-                classify_sts_error("Role not found: TestRole"),
-                StsErrorKind::RoleNotFound
-            );
-            assert_eq!(
-                classify_sts_error("NoSuchEntity: Role does not exist"),
-                StsErrorKind::RoleNotFound
-            );
-        }
-
-        #[test]
-        fn classifies_invalid_credentials() {
-            assert_eq!(
-                classify_sts_error("InvalidClientTokenId: The security token is invalid"),
-                StsErrorKind::InvalidCredentials
-            );
-            assert_eq!(
-                classify_sts_error("SignatureDoesNotMatch: Credential mismatch"),
-                StsErrorKind::InvalidCredentials
-            );
-            assert_eq!(
-                classify_sts_error("ExpiredToken: Token has expired"),
-                StsErrorKind::InvalidCredentials
-            );
-        }
-
-        #[test]
-        fn classifies_generic_error() {
-            assert_eq!(
-                classify_sts_error("Something went wrong"),
-                StsErrorKind::ServiceError
-            );
-            assert_eq!(
-                classify_sts_error("Unknown error"),
-                StsErrorKind::ServiceError
-            );
+    #[test]
+    fn a_denial_is_about_the_code_when_its_sentence_starts_so() {
+        for (message, expected) in [
+            (
+                "MultiFactorAuthentication failed with invalid MFA one time pass code. ",
+                StsErrorKind::InvalidMfaToken,
+            ),
+            (
+                "MFA authentication is required to assume this role",
+                StsErrorKind::MfaRequired,
+            ),
+            (
+                "User: arn:aws:iam::123456789012:user/MFA is required to be invalid",
+                StsErrorKind::AccessDenied,
+            ),
+            (
+                "MultiFactorAuthentication failed, unable to validate MFA code. Please verify your MFA serial number is valid and associated with this user.",
+                StsErrorKind::AccessDenied,
+            ),
+        ] {
+            assert_eq!(classify_sts_error("AccessDenied", message), expected);
         }
     }
 }

@@ -84,6 +84,9 @@ skips it.
 ### Fixed
 
 - The home screen no longer loses the first key pressed after an explorer ends.
+- A refusal by STS is told by its error code. A denied role or user whose name
+  holds `mfa` and `required` was reported as `STS_MFA_REQUIRED`, and asked for a
+  code that changed nothing.
 - An MFA profile whose long-term access key AWS rejects fails as
   `STS_INVALID_CREDENTIALS`. It was called a rejected MFA code, and waited for
   the next code to try again.
