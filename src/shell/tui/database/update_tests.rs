@@ -263,6 +263,20 @@ fn db_tui_a_statement_is_typed_while_a_preview_runs() {
     assert!(!model.should_exit);
     assert_eq!(model.sql.as_str(), "select 1 q");
 
+    // A failure is a line under the tabs, so the next letter is not lost.
+    let mut failed = fixtures::loaded();
+    let effects = key(&mut failed, KeyCode::Char('p'));
+    let preview = asked(&effects).unwrap().clone();
+    key(&mut failed, KeyCode::Char('s'));
+    let failure = Failure {
+        message: "DATA_TIMEOUT: the read took over 1 s\nhint: raise --timeout".into(),
+        stopped: false,
+    };
+    answer(&mut failed, preview, Err(failure));
+    assert!(failed.modal.is_none());
+    let line = failed.last_stop.as_deref().unwrap();
+    assert_eq!(line, "DATA_TIMEOUT: the read took over 1 s");
+
     // The statement on the tab is waited for; one changed since is not.
     for (edit, tab) in [(false, Tab::Result), (true, Tab::Sql)] {
         let mut model = fixtures::sql();

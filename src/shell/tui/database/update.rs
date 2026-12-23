@@ -64,11 +64,16 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
         outcome,
         elapsed_ms,
     } = answer;
+    // What is being typed is not interrupted, unless it is what was asked for.
+    let awaited = matches!(&ask, DbAsk::Query { sql } if sql == model.sql.as_str());
+    let typing = model.types_sql() && !awaited;
     match outcome {
         Err(Failure { message, stopped }) => {
             if stopped {
                 // The SQL and the last result stay; the stop is the answer.
                 model.last_stop = Some(message);
+            } else if typing {
+                model.last_stop = message.lines().next().map(str::to_owned);
             } else {
                 model.modal = Some(DbModal::Error(message));
             }
@@ -104,9 +109,6 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
                 DbAsk::Preview { .. } => Tab::Preview,
                 DbAsk::Query { .. } | DbAsk::Tables { .. } => Tab::Result,
             };
-            // What is being typed is not interrupted: the rows wait on their tab.
-            let awaited = matches!(&ask, DbAsk::Query { sql } if sql == model.sql.as_str());
-            let typing = model.types_sql() && !awaited;
             let grid = Some(Grid {
                 ask,
                 result,
@@ -120,7 +122,7 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
                 Tab::Result | Tab::Sql => model.result = grid,
             }
             if typing {
-                model.notice = Some(format!("{} is ready; Tab goes there", tab.title()));
+                model.notice = Some(format!("{} is ready on its tab", tab.title()));
             } else {
                 model.tab = tab;
                 model.focus = Focus::Detail;
