@@ -973,7 +973,8 @@ fn tui_palette_finds_an_operation_and_opens_its_form() {
         .snapshot("back-home")
         // The request that was just sent is one to go back to.
         .key(Key::Ctrl('k'))
-        .wait_for("┏ Go to or run ")
+        .wait_for("the last used first")
+        .expect_row_with(&["history", "pets/get", "petId=p1"])
         .type_text("petId=p1")
         .wait_for("history  pets/get")
         .key(Key::Esc);

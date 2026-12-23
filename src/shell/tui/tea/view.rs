@@ -399,13 +399,14 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
             title: "Assuming role",
             tone: Tone::Info,
             body: vec![Line::from(format!(
-                "{} {}…{}",
+                "{} {}{}…{}",
                 if assuming.granted.is_some() {
                     "Opening the console for"
                 } else {
                     "Assuming the role of"
                 },
                 assuming.profile,
+                if assuming.readonly { ", read-only" } else { "" },
                 waited(assuming.started, model.now)
             ))],
         },
