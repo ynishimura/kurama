@@ -563,7 +563,10 @@ pub mod fixtures {
             next: next.into(),
             enter,
         };
-        let list = |rows| SourceList { rows, selected: 0 };
+        let list = |rows| SourceList {
+            rows,
+            ..SourceList::default()
+        };
         Sources {
             auth: list(vec![
                 SourceRow {
@@ -675,6 +678,7 @@ pub mod fixtures {
                 file("q4 orders.csv", 1_048_576),
             ],
             selected: 1,
+            more: true,
         };
         model.tab = Tab::Data;
         model

@@ -95,6 +95,8 @@ pub struct SourceRow {
 pub struct SourceList {
     pub rows: Vec<SourceRow>,
     pub selected: usize,
+    /// The current directory has more files than the ones listed.
+    pub more: bool,
 }
 
 /// Every source tab's rows.

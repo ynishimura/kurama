@@ -959,20 +959,6 @@ fn tui_activity_shows_audit_entries_as_they_are_appended() {
     v.finish();
 }
 
-/// Files `kurama db` and `kurama data` open without a configuration, next to
-/// ones they do not.
-fn with_files_here(scenario: Scenario) -> Scenario {
-    scenario
-        .with_home_bytes(
-            "app.sqlite3",
-            include_bytes!("../fixtures/db/app.sqlite3").as_slice(),
-        )
-        .with_home_file("orders.csv", "id,total\n1,20\n")
-        .with_home_file("q4 events.jsonl", "{\"id\":1}\n")
-        .with_home_file("notes.txt", "not a table\n")
-        .with_home_file("nested/deep.csv", "id\n1\n")
-}
-
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_without_configuration_lists_the_files_found_here() {
@@ -980,11 +966,10 @@ fn tui_without_configuration_lists_the_files_found_here() {
     // has something, and finding it reads names only -- no STS, 1Password,
     // token endpoint or API call, and nothing written.
     let mut t = tui::launch(
-        with_files_here(
-            Scenario::tui("tui_without_configuration_lists_the_files_found_here")
-                .without_aws_files()
-                .with_config("[onepassword]\nenabled = false\n"),
-        ),
+        Scenario::tui("tui_without_configuration_lists_the_files_found_here")
+            .with_files_here()
+            .without_aws_files()
+            .with_config("[onepassword]\nenabled = false\n"),
         tui::SMALL,
     );
     t.wait_for("Databases (1)")
@@ -1021,11 +1006,10 @@ fn tui_without_configuration_lists_the_files_found_here() {
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_opens_a_found_sqlite_file_in_the_explorer() {
     let mut t = tui::launch(
-        with_files_here(
-            Scenario::tui("tui_opens_a_found_sqlite_file_in_the_explorer")
-                .without_aws_files()
-                .with_config("[onepassword]\nenabled = false\n"),
-        ),
+        Scenario::tui("tui_opens_a_found_sqlite_file_in_the_explorer")
+            .with_files_here()
+            .without_aws_files()
+            .with_config("[onepassword]\nenabled = false\n"),
         tui::STANDARD,
     );
     t.wait_for("Databases (1)")
@@ -1083,16 +1067,36 @@ fn tui_keeps_the_default_row_a_credentials_file_backs() {
     // exported, so its row stays, and the screen opens on it although a
     // data file is here too.
     let mut t = tui::launch(
-        with_files_here(
-            Scenario::tui("tui_keeps_the_default_row_a_credentials_file_backs")
-                .with_aws_config("")
-                .with_config("[onepassword]\nenabled = false\n"),
-        ),
+        Scenario::tui("tui_keeps_the_default_row_a_credentials_file_backs")
+            .with_files_here()
+            .with_aws_config("")
+            .with_config("[onepassword]\nenabled = false\n"),
         tui::SMALL,
     );
     t.wait_for("Profiles (1)")
         .expect_row_with(&["▸", "aws", "default"]);
     let mut v = t.quit();
     v.expect_exit_code(0).expect_sts_actions(&[]);
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_keeps_the_default_row_1password_has_keys_for() {
+    // No AWS file at all: the row stays because the settings name an item,
+    // and 1Password itself is not asked before Enter.
+    let mut t = tui::launch(
+        Scenario::tui("tui_keeps_the_default_row_1password_has_keys_for")
+            .with_files_here()
+            .without_aws_files()
+            .onepassword(OnePassword::Enabled),
+        tui::SMALL,
+    );
+    t.wait_for("Profiles (1)")
+        .expect_row_with(&["▸", "aws", "default"]);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0);
     v.finish();
 }

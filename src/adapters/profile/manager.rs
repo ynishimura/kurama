@@ -72,14 +72,14 @@ pub async fn load_profiles() -> Result<Vec<Profile>> {
 }
 
 /// The profiles to offer a person: `load_profiles` without its `default`
-/// stand-in, unless a shared credentials file or 1Password has keys for it.
+/// stand-in, unless the shared credentials file or 1Password has keys for it.
 pub async fn load_offered_profiles(onepassword: &OnePasswordConfig) -> Result<Vec<Profile>> {
     let profiles = load_configured_profiles().await?;
     let stand_in = create_default_profile();
     let has_keys = || -> Result<bool> {
         let in_onepassword =
             onepassword.enabled && onepassword.get_item_for_key(stand_in.name()).is_some();
-        Ok(in_onepassword || AwsConfigLoader::new()?.has_credentials_file())
+        Ok(in_onepassword || AwsConfigLoader::new()?.has_default_credentials())
     };
     if profiles.is_empty() && has_keys()? {
         return Ok(vec![stand_in]);
