@@ -15,7 +15,7 @@ pub mod args;
 pub mod arguments;
 pub mod bootstrap;
 pub mod client;
-mod client_error;
+pub(crate) mod client_error;
 pub mod command;
 pub mod commands;
 mod completion;

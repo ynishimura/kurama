@@ -62,6 +62,9 @@ impl TeaRuntime {
     pub fn take_handoff(&mut self) -> Option<Handoff> {
         let handoff = self.model.handoff.take()?;
         self.model.should_exit = false;
+        // The command may add what the palette lists: a sent request, or a
+        // description it fetched.
+        self.model.palette_items = None;
         Some(handoff)
     }
 
@@ -381,6 +384,23 @@ mod tests {
         assert!(output.contains("export AWS_SECRET_ACCESS_KEY='secret'"));
         assert!(output.contains("export AWS_REGION='ap-northeast-1'"));
         assert!(output.contains("export AWS_READONLY_SESSION='true'"));
+    }
+
+    #[tokio::test]
+    async fn a_handoff_keeps_the_modes_and_reads_the_palette_again() {
+        let mut runtime = TeaRuntime::with_config(Config::default());
+        runtime
+            .dispatch(TuiMessage::Key(key(crossterm::event::KeyCode::Char('r'))))
+            .await
+            .unwrap();
+        runtime.model.palette_items = Some(Vec::new());
+        runtime.model.handoff = Some(Handoff::Run(vec!["login".into()]));
+        runtime.model.should_exit = true;
+
+        assert!(runtime.take_handoff().is_some());
+        assert!(!runtime.should_exit());
+        assert!(runtime.model.mode.readonly);
+        assert!(runtime.model.palette_items.is_none());
     }
 }
 

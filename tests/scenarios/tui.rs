@@ -875,7 +875,13 @@ fn tui_palette_finds_an_operation_and_opens_its_form() {
         .expect_text("\"path\": \"/api/pets/p1\"")
         .key(Key::Char('q'))
         .wait_for("APIs (2)")
-        .snapshot("back-home");
+        .snapshot("back-home")
+        // The request that was just sent is one to go back to.
+        .key(Key::Ctrl('k'))
+        .wait_for("┏ Go to ")
+        .type_text("petId=p1")
+        .wait_for("history pets/get")
+        .key(Key::Esc);
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_sts_actions(&[])
@@ -1132,7 +1138,8 @@ fn tui_missing_credentials_show_a_cause_and_a_next_step() {
 fn tui_a_failed_handoff_returns_to_its_tab() {
     // Two commands the home screen runs for a row fail: a login whose secret
     // is in a locked 1Password (a person has to act) and an explorer on a
-    // file that is not a database. Both used to end kurama.
+    // file that is not a database. Both used to end kurama. The search and
+    // the row of the AWS tab, and the read-only mode, are still set after.
     let mut t = tui::launch(
         Scenario::tui("tui_a_failed_handoff_returns_to_its_tab")
             .with_home_file("broken.sqlite3", "not a database, only its name")
@@ -1151,6 +1158,11 @@ client_secret = "op://Agent/Service/client_secret"
         tui::STANDARD,
     );
     t.wait_for("Profiles (3)")
+        .key(Key::Char('r'))
+        .key(Key::Char('/'))
+        .type_text("ops")
+        .key(Key::Enter)
+        .wait_for("Profiles 1/3  /ops")
         .key(Key::Char('2'))
         .wait_for("Auth sources (1)")
         .key(Key::Enter)
@@ -1167,7 +1179,10 @@ client_secret = "op://Agent/Service/client_secret"
         .expect_text("Databases (1)")
         .snapshot("explorer")
         .key(Key::Esc)
-        .expect_row_with(&["▸", "db", "broken.sqlite3"]);
+        .expect_row_with(&["▸", "db", "broken.sqlite3"])
+        .key(Key::Char('1'))
+        .wait_for("Profiles 1/3  /ops")
+        .expect_row_with(&["▸", "aws", "ops-mfa"]);
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_sts_actions(&[])
