@@ -18,6 +18,7 @@ use aws_sdk_sts::{
     Client as StsClient,
     error::{ErrorMetadata, ProvideErrorMetadata, SdkError},
     operation::assume_role::AssumeRoleError,
+    operation::assume_role_with_web_identity::AssumeRoleWithWebIdentityError,
     types::{Credentials as SdkCredentials, PolicyDescriptorType},
 };
 use aws_smithy_runtime_api::client::result::ConnectorError;
@@ -53,23 +54,32 @@ fn map_answer(error: &impl ProvideErrorMetadata, resource: &str, operation: &str
         error_message = ?error.message(),
         "AWS STS service error"
     );
-    let answer = format!(
-        "{}: {}",
-        error.code().unwrap_or("Unknown"),
-        error.message().unwrap_or("No error message")
-    );
-    let text = CoreError::aws_sdk(format!("Failed to {operation} '{resource}': {answer}"));
+    let answer = code_and_message(error);
+    let text = refusal(error, resource, operation);
     match classify_sts_error(&answer) {
         StsErrorKind::MfaRequired => StsError::MfaRequired,
         StsErrorKind::InvalidMfaToken => StsError::InvalidMfaToken,
-        StsErrorKind::AccessDenied => StsError::AccessDenied(text.to_string()),
-        StsErrorKind::RoleNotFound => StsError::RoleNotFound(text.to_string()),
+        StsErrorKind::AccessDenied => StsError::AccessDenied(text),
+        StsErrorKind::RoleNotFound => StsError::RoleNotFound(text),
         StsErrorKind::InvalidCredentials => StsError::InvalidCredentials,
         // `unsigned` tells the last two by their type: STS never saw them.
         StsErrorKind::ServiceError
         | StsErrorKind::CredentialsMissing
-        | StsErrorKind::KeysUnreadable => StsError::ServiceError(text.to_string()),
+        | StsErrorKind::KeysUnreadable => StsError::ServiceError(text),
     }
+}
+
+fn code_and_message(error: &impl ProvideErrorMetadata) -> String {
+    format!(
+        "{}: {}",
+        error.code().unwrap_or("Unknown"),
+        error.message().unwrap_or("No error message")
+    )
+}
+
+fn refusal(error: &impl ProvideErrorMetadata, resource: &str, operation: &str) -> String {
+    let answer = code_and_message(error);
+    CoreError::aws_sdk(format!("Failed to {operation} '{resource}': {answer}")).to_string()
 }
 
 /// Why there were no keys of the profile `signer` to sign the request with,
@@ -99,7 +109,15 @@ fn unsigned(error: &(dyn std::error::Error + 'static), signer: &str) -> Option<S
         return None;
     }
     if let Some(answer) = below.iter().find_map(|cause| answer_of(*cause)) {
-        return Some(map_answer(answer, signer, "get the AWS keys of"));
+        let operation = "get the AWS keys of";
+        return Some(match map_answer(answer, signer, operation) {
+            // No code kurama sent was part of that request: a verdict on one
+            // would have it wait for the next code and send that.
+            StsError::MfaRequired | StsError::InvalidMfaToken => {
+                StsError::AccessDenied(refusal(answer, signer, operation))
+            }
+            told => told,
+        });
     }
     debug!(error = %causes(error), "no keys to sign the request with");
     let secret = below
@@ -117,6 +135,11 @@ fn answer_of<'a>(cause: &'a (dyn std::error::Error + 'static)) -> Option<&'a Err
     cause
         .downcast_ref::<AssumeRoleError>()
         .map(ProvideErrorMetadata::meta)
+        .or_else(|| {
+            cause
+                .downcast_ref::<AssumeRoleWithWebIdentityError>()
+                .map(ProvideErrorMetadata::meta)
+        })
         .or_else(|| cause.downcast_ref::<ErrorMetadata>())
 }
 
@@ -228,6 +251,8 @@ impl StsService {
         );
         let signer = match profile.source_profile() {
             Some(source) if !kurama_config.onepassword.enabled => source,
+            // The builder was given no profile above, so the SDK takes this.
+            None if !kurama_config.onepassword.enabled && profile.can_assume_role() => "default",
             _ => profile.name(),
         };
         Self::from_sdk_config(&config, signer, kurama_config.aws.sts_proxy.clone())

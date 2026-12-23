@@ -63,7 +63,11 @@ pub fn classify_sts_error(error_msg: &str) -> StsErrorKind {
     }
 
     // Check for access denied
-    if error_msg.contains("Access denied") || error_msg.contains("AccessDenied") {
+    // IAM Identity Center calls it `ForbiddenException`.
+    if ["Access denied", "AccessDenied", "ForbiddenException"]
+        .iter()
+        .any(|denied| error_msg.contains(denied))
+    {
         return StsErrorKind::AccessDenied;
     }
 
