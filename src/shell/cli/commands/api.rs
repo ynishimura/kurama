@@ -267,6 +267,11 @@ async fn execute_target(
         .await;
     }
 
+    if let Some(pages) = pages
+        && !output_options.dry_run
+    {
+        return fetch_pages(runtime, api, output_options, pages, policy, request).await;
+    }
     execute_request(runtime, api, output_options, request, pages, graphql).await
 }
 
@@ -364,9 +369,6 @@ async fn execute_request(
             progress!("{}", dry_run_note(pages));
         }
         return Ok(());
-    }
-    if let Some(pages) = pages {
-        return fetch_pages(runtime, api, options, pages, request).await;
     }
     let response = send_request(runtime, api, options.verbose, request).await?;
     // A GraphQL server answers a failed operation with 200 and `errors`.
