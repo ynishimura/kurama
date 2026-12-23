@@ -25,6 +25,7 @@ openapi = "https://api.example.com/openapi.json"
 json_error = { code = "CONFIG_INVALID", exit = 2 }
 stderr_lines = 1
 stdout_json = { "/openapi/0/state" = "invalid", "/openapi/0/path" = { contains = ".cache/kurama/openapi/1b2b05bdb639d126.body" }, "/diagnostics" = { length = 1 }, "/diagnostics/0/severity" = "error", "/diagnostics/0/code" = "API_SPEC_INVALID", "/diagnostics/0/section" = "api.remote", "/diagnostics/0/message" = { contains = ".cache/kurama/openapi/1b2b05bdb639d126.body" } }
+stdout_excludes = ["https://api.example.com/openapi.json"]
 sts_actions = []
 op_calls = 0
 no_files_written = true

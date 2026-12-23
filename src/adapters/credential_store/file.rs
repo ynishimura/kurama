@@ -17,15 +17,17 @@ use crate::ports::StoreError;
 
 pub struct FileStore {
     pub stands_for: Box<Store>,
-    /// `fails` or `fails-to-read` where `secret-tool` does.
-    tool: Option<String>,
+    /// `fails` or `fails-to-read` where `secret-tool` does, and `full` where
+    /// the kernel has no room.
+    state: Option<String>,
 }
 
 /// The store of a run with `KURAMA_TEST_SESSION_CACHE_FILE` or
 /// `KURAMA_TEST_TOKEN_STORE_FILE`. It stands for the keychain, or with
-/// `KURAMA_TEST_SECRET_TOOL` for what a Linux machine with a terminal on
-/// stdin would choose, where the tool `works`, is `missing`, `fails`, or
-/// `fails-to-read` (the keyring was unlocked too late for that).
+/// `KURAMA_TEST_LINUX_STORE` for what a Linux machine with a terminal on
+/// stdin would choose, where it `works`, is `missing` (no `secret-tool`, or a
+/// kernel that refuses), `fails`, `fails-to-read` (the keyring was unlocked
+/// too late for that) or is `full`.
 #[cfg(feature = "test-fakes")]
 pub fn choose_fake() -> Option<Result<Store, NotKept>> {
     [
@@ -34,17 +36,22 @@ pub fn choose_fake() -> Option<Result<Store, NotKept>> {
     ]
     .iter()
     .find_map(std::env::var_os)?;
-    let tool = std::env::var("KURAMA_TEST_SECRET_TOOL").ok();
+    let state = std::env::var("KURAMA_TEST_LINUX_STORE").ok();
     let stands_for = decide_store(&Run {
-        os: if tool.is_some() { "linux" } else { "macos" },
+        os: if state.is_some() { "linux" } else { "macos" },
         stdin_is_a_terminal: true,
         var: &|name| std::env::var_os(name),
-        has_file: &|_| tool.as_deref() != Some("missing"),
+        has_file: &|_| state.as_deref() != Some("missing"),
+        open_kernel_keyring: &|| match state.as_deref() {
+            Some("missing") => Err(NotKept::KernelRefused),
+            Some("full") => Err(NotKept::KernelKeyringFull),
+            _ => Ok(()),
+        },
     });
     Some(stands_for.map(|store| {
         Store::File(FileStore {
             stands_for: Box::new(store),
-            tool,
+            state,
         })
     }))
 }
@@ -61,7 +68,7 @@ impl FileStore {
     }
 
     fn read(&self, service: &str) -> Result<BTreeMap<String, Value>, StoreError> {
-        if self.tool.as_deref() == Some("fails") {
+        if self.state.as_deref() == Some("fails") {
             return Err(NotKept::NoUnlockedKeyring.into());
         }
         match std::fs::read_to_string(Self::path(service)?) {
@@ -85,7 +92,7 @@ impl FileStore {
         if let Some(denied) = fake_denial() {
             return Err(StoreError::Denied(denied));
         }
-        if self.tool.as_deref() == Some("fails-to-read") {
+        if self.state.as_deref() == Some("fails-to-read") {
             return Err(NotKept::NoUnlockedKeyring.into());
         }
         let entry = self.read(service)?.remove(key);
@@ -100,6 +107,9 @@ impl FileStore {
         key: &str,
         value: &T,
     ) -> Result<(), StoreError> {
+        if self.state.as_deref() == Some("full") {
+            return Err(NotKept::KernelKeyringFull.into());
+        }
         let value = serde_json::to_value(value).map_err(|_| StoreError::InvalidData)?;
         let mut entries = self.read(service)?;
         entries.insert(key.to_owned(), value);

@@ -14,6 +14,7 @@
 //! - `session_cache/` - MFA session cache, in that store
 //! - `token_store/` - OAuth token store, in that store
 //! - `keychain` - the entries of the macOS keychain
+//! - `kernel_keyring` - the entries of the keyring the Linux kernel holds for a user
 //! - `secret_service` - the entries of a Linux desktop keyring
 //! - `http` - the reqwest HTTP client
 //! - `oauth/` - the loopback listener of the authorization code grant
@@ -50,6 +51,7 @@ pub mod env_script;
 pub mod error;
 pub mod http;
 pub mod jq;
+pub mod kernel_keyring;
 pub mod keychain;
 pub mod mcp_http;
 pub mod oauth;

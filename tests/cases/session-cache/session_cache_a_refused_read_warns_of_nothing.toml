@@ -26,7 +26,7 @@ client_id = "svc-client"
 [fakes]
 op = "enabled"
 token_store = true
-secret_tool = "fails-to-read"
+linux_store = "fails-to-read"
 
 [expect]
 exit_code = 0

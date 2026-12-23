@@ -93,8 +93,18 @@ skips it.
   workflow. `[agent.step_functions]` binds the caller and role to the target.
   A failed read returns `DIAGNOSIS_FAILED` (exit 1).
 
-- On Linux desktops, `KURAMA_SECRET_SERVICE=1` opts into Secret Service
-  storage for MFA sessions and OAuth tokens.
+- On Linux, `KURAMA_SESSION_STORE=kernel` keeps MFA sessions and OAuth tokens
+  in the persistent keyring the kernel holds for your user: without a desktop,
+  over SSH and for an agent. Each ends when it expires, a token with a refresh
+  token at `kurama logout`, and all of them at a reboot or after three days
+  without kurama. Every program of the same user can read them, and so can a container
+  with the same user id that may use the keyring, which Docker's default seccomp
+  profile refuses. `kurama login` and `status --ready` name the setting where
+  nothing is kept.
+- On Linux desktops, `KURAMA_SESSION_STORE=secret-service` (or
+  `KURAMA_SECRET_SERVICE=1`) opts into Secret Service storage for MFA sessions
+  and OAuth tokens. Any other name is `ARGUMENT_INVALID` (exit code 2). macOS
+  ignores the variable.
 
 ### Changed
 
@@ -153,6 +163,9 @@ skips it.
   `config add`, `config set` and `preset setup` with one hint, which names
   `--auth-as`. `preset setup --auth-as default` blamed `--set` where only 1Password
   has a `default`.
+- `kurama config check` prints the origin of a description URL (`openapi`,
+  `discovery`, `graphql`), as `location` in `--json` too: its path and query can
+  be an access link. The errors that refuse such a setting no longer repeat it.
 - API audit records omit concrete paths. OpenAPI operations can record an
   unexpanded `route`. Old `path` fields are ignored on read. Request previews,
   pagination summaries and API and OAuth errors no longer echo payloads or
@@ -170,8 +183,8 @@ skips it.
   exits 0. `kurama status` shows `not kept` with the reason, and as JSON
   `"session"` / `"token": "not_kept"` with `not_kept_because`. `status --ready`
   and the hint of `OAUTH_LOGIN_REQUIRED` no longer ask for a `kurama login`
-  whose session or token the next run would not find, and the hints of
-  `SESSION_CACHE_ERROR` and `TOKEN_STORE_ERROR` name the Linux desktop keyring
+  alone where the next run would not find what it gets, and the hints of
+  `SESSION_CACHE_ERROR` and `TOKEN_STORE_ERROR` name the Linux keyring in use
   instead of the macOS keychain. After `KURAMA_SECRET_SERVICE=1`, a keyring
   that is locked, not running or not installed still makes `kurama login` exit
   3, and the reason is said; over SSH, for an agent and without a desktop it
@@ -180,7 +193,7 @@ skips it.
   would read, and the home screen offers no login whose token is not kept.
 - `status --ready` no longer names `kurama env <profile>` as a next action of
   an `[api.*]` or `[db.*]` that goes through the profile, with the session
-  cache off or, on Linux, where no session is kept: kurama does not read the
+  cache off or where the Linux kernel refuses its keyring: kurama does not read the
   exported credentials back.
 - On Linux, a token over the 8192 bytes `secret-tool` reads was cut and kept
   as one nothing could read; it is refused now. Reading a locked keyring opened

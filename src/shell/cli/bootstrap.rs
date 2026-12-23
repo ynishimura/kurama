@@ -9,11 +9,13 @@ use tracing::debug;
 
 use super::log_subscriber::{LogFilter, LogFormat, LogSubscriber};
 use crate::adapters::config::Config;
+use crate::adapters::credential_store;
 
 pub async fn bootstrap() -> Result<Config> {
     let config = Config::load().await?;
     init_tracing(&config);
     debug!("Starting kurama v{}", env!("CARGO_PKG_VERSION"));
+    credential_store::refuse_an_unknown_name()?;
     Ok(config)
 }
 

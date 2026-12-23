@@ -98,9 +98,9 @@ below).
    in a terminal (there, `--no-browser` prints the URL instead of opening
    the browser; the login still waits in that terminal for the callback or
    the code). Without a terminal, `login`, `token`, `env`, `exec` and `api`
-   on that source exit 3 with that hint and print no URL. On Linux you do
-   not find the token of that login (`not_kept`, Status chapter): the
-   person runs the command itself.
+   on that source exit 3 with that hint and print no URL. On Linux you find
+   the token of that login only with `KURAMA_SESSION_STORE=kernel` in both
+   environments (`not_kept`, Status chapter).
 5. Verify. `kurama api <name> /path --dry-run` prints the request without
    sending it; `kurama api <name> /path` sends it. With `openapi`,
    `kurama api <name> --ops` lists the operations (with `openapi_auth`,
@@ -238,8 +238,9 @@ what to run next (`next`). Run it again after any stop: it resumes.
 2. `check`: config.toml is read again and the `[api.*]` typed.
 3. `credential`: whether the API can be used now, from what `status` reads --
    whether it is configured is not whether it can connect; a login a person
-   must run is `needs_action` with the `kurama login <source>` to run, or
-   with none where no token is kept (`not_kept`, Status chapter).
+   must run is `needs_action` with the `kurama login <source>` to run. Where
+   no token is kept (`not_kept`, Status chapter) the `export` that keeps one
+   comes before it, or there is no command at all.
 4. `agent`: kurama's Agent Skill written to `~/.claude/skills/kurama/SKILL.md`
    (`kurama agent install` adds one per `[api.*]` with a description).
 5. `first_read`: the preset's example (`/user` for GitHub) as one GET -- the
@@ -427,8 +428,8 @@ and `exists`; an absent default file is the default configuration),
 `aws_config` (`path`, `source` -- `AWS_CONFIG_FILE` or `default` -- and
 `exists`; without the file `aws_profile` values are not checked),
 `verification` (`network`: `not_contacted`, `credentials`:
-`not_resolved`), `openapi` (each `[api.*]` with one: `api`, `location`,
-`state` -- `read` for a file that normalized, `cached` for a URL whose cached
+`not_resolved`), `openapi` (each `[api.*]` with one: `api`, `location` -- the
+file, or of a URL the origin alone --, `state` -- `read` for a file that normalized, `cached` for a URL whose cached
 copy did, with `fetched_at`, `not_cached` for a URL never fetched, which is
 unverified, `invalid` with a diagnostic -- and `path`, the file read) and
 `diagnostics`, ordered by line: `severity` (`error` or `warning`), `code`

@@ -206,7 +206,7 @@ pub async fn handle_status_command(
     }
     if !json && let Some(reason) = rows.iter().find_map(find_not_kept) {
         let what = "MFA sessions and tokens are not kept between runs";
-        report_not_kept(what, reason);
+        report_not_kept(what, reason, "<profile>");
     }
     Ok(())
 }
