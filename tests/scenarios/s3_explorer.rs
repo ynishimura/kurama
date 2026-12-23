@@ -443,8 +443,9 @@ fn tui_s3_reports_a_renewal_that_needs_an_mfa_code() {
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_s3_leaving_during_a_renewal_asks_nothing() {
     // `h` lists the buckets, which needs another code as the role is about
-    // to end, and `q` leaves before the renewal gets that far. The restored
-    // terminal belongs to the shell: kurama exits without a question there.
+    // to end, and Ctrl-C, which leaves an open dialog too, follows at once.
+    // The restored terminal belongs to the shell: kurama exits without a
+    // question there.
     let mut t = tui::launch_command(
         scenario("tui_s3_leaving_during_a_renewal_asks_nothing").sts(StsFake::ExpiresIn(30)),
         tui::STANDARD,
@@ -458,7 +459,8 @@ fn tui_s3_leaving_during_a_renewal_asks_nothing() {
         .wait_until("the error box is closed", |screen| {
             !screen.contains("┏ Error ")
         })
-        .type_text("hq");
+        .type_text("h")
+        .key(Key::Ctrl('c'));
     let mut v = t.exit();
     v.expect_exit_code(0)
         .expect_sts_actions(&["AssumeRole"])
