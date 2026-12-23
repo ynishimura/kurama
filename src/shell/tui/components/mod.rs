@@ -70,6 +70,23 @@ pub fn fit(text: &str, width: usize) -> String {
     format!("{}…", take_width(text, width - 1))
 }
 
+/// `text` cut to `width` columns in its middle, for names that start alike
+/// and are told apart by their ends.
+pub fn fit_middle(text: &str, width: usize) -> String {
+    if text.width() <= width {
+        return text.to_string();
+    }
+    let head = take_width(text, width.saturating_sub(1).div_ceil(2));
+    let room = width.saturating_sub(head.width() + 1);
+    let mut tail = text;
+    while tail.width() > room {
+        let mut chars = tail.chars();
+        chars.next();
+        tail = chars.as_str();
+    }
+    fit(&format!("{head}…{tail}"), width)
+}
+
 /// Greedy word wrap by display width; a word wider than a line is cut.
 pub fn wrap(text: &str, width: usize) -> Vec<String> {
     let mut lines: Vec<String> = vec![String::new()];
@@ -156,5 +173,17 @@ mod tests {
         assert_eq!(take_width("本番環境", 5), "本番");
         assert_eq!(take_width("本番環境", 1), "");
         assert_eq!(take_width("abc", 10), "abc");
+    }
+
+    #[test]
+    fn a_name_cut_in_its_middle_keeps_both_ends_and_the_width() {
+        assert_eq!(fit_middle("acme-admin-eu", 13), "acme-admin-eu");
+        assert_eq!(fit_middle("acme-admin-eu", 8), "acme…-eu");
+        assert_eq!(fit_middle("本番環境の管理者", 8), "本番…者");
+        for width in 0..12 {
+            for name in ["acme-admin-eu", "本番環境の管理者"] {
+                assert!(fit_middle(name, width).width() <= width, "{name} {width}");
+            }
+        }
     }
 }

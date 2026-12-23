@@ -43,7 +43,9 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/shell/tui/tea/update.rs` | State and transitions of the home screen, pure. |
 | `src/shell/tui/tea/sources.rs` | The Auth / API / DB / Data tabs: rows from the facts `kurama status` reports, and their keys. Enter hands off to `kurama login`, `kurama api <API>` or `kurama db <DB>`, which `tui/mod.rs` runs after leaving the screen before opening it again. |
 | `src/shell/tui/tea/source_loader.rs` | Gathers those rows: the configuration, the token store, and the files of the current directory (`adapters/working_directory.rs`, names and sizes only). Not pure. |
-| `src/shell/tui/tea/palette.rs`, `palette_view.rs` | The command palette (`Ctrl-K` / `:`): candidates from the model plus the operations and history the runtime reads from disk, ranked by `domain/functions/fuzzy_match.rs` (at most `MAX_MATCHES`), and where Enter goes -- a tab's row, or a typed `Handoff::Explore` that `tui/mod.rs` opens as the explorer on that form. Pure. |
+| `src/shell/tui/tea/palette.rs`, `palette_view.rs` | The command palette (`Ctrl-K` / `:`): its candidates, ranked by `domain/functions/fuzzy_match.rs` (at most `MAX_MATCHES`), or by last use without a query. Pure. |
+| `src/shell/tui/tea/palette_items.rs` | What it offers of the model: a place for each row and an action for each key. Enter on an action shows its row and passes the key to `update_key`, so there is one code path; an operation is a `Handoff::Explore` that `tui/mod.rs` opens as the explorer on that form. Pure. |
+| `src/shell/tui/tea/palette_loader.rs` | Reads the rest from the files kurama keeps: the descriptions, the explorer's history, and a person's entries of the audit log. |
 | `src/shell/tui/tea/view.rs` | What to show for a home model: composes layout and components. Pure. |
 | `src/shell/tui/tea/requests.rs`, `request_thread.rs` | What Enter and `o` ask AWS for, one request at a time: the pure transitions, and the thread each request runs on beside the event loop. `Esc` drops it. |
 | `src/shell/tui/tea/runtime.rs` | Effects and the event loop: draws once after every event and once more after its effects, never while idle. |
@@ -91,7 +93,7 @@ console on), `scrolled` (selection below the first page), `searching`,
 `assuming`, `opening_console`, `success`, `session_soon` and `session_expired` (the
 selected profile's MFA session in the header, under 15 minutes and gone),
 `auth_tab`, `api_tab` (a notice in the header), `db_tab`, `data_tab` (no
-section), `palette` (operations and rows, `get` typed), `palette_no_match`, `long_text`, `unicode`, `unicode_help` (a modal over
+section), `palette` (operations and rows, `get` typed), `palette_no_match`, `palette_recent` (nothing typed, two uses), `long_text`, `unicode`, `unicode_help` (a modal over
 full-width names).
 
 The explorer (`src/shell/tui/explorer/view_snapshot_tests.rs`,

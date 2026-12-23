@@ -34,10 +34,11 @@ const SOURCE_COLUMNS: [&str; 2] = ["NAME", "STATE"];
 const SOURCE_LABEL_WIDTH: usize = 12;
 
 // Priority order: a narrow terminal drops the last hints first.
-const HOME_HINTS: [(&str, &str); 10] = [
+const HOME_HINTS: [(&str, &str); 11] = [
     ("↑↓", "move"),
     ("Enter", "assume"),
     ("o", "console"),
+    ("s", "S3"),
     ("q", "quit"),
     ("/", "search"),
     ("^K", "go to"),
@@ -48,12 +49,13 @@ const HOME_HINTS: [(&str, &str); 10] = [
 ];
 // A search Enter kept: clearing and editing it come before the rest, so a
 // compact terminal still shows them.
-const FILTERED_HINTS: [(&str, &str); 11] = [
+const FILTERED_HINTS: [(&str, &str); 12] = [
     ("↑↓", "move"),
     ("Enter", "assume"),
     ("Esc", "clear"),
     ("/", "edit"),
     ("o", "console"),
+    ("s", "S3"),
     ("q", "quit"),
     ("^K", "go to"),
     ("?", "help"),
@@ -61,10 +63,10 @@ const FILTERED_HINTS: [(&str, &str); 11] = [
     ("c", "auto-open"),
     ("Tab", "next tab"),
 ];
-const AUTH_HINTS: [(&str, &str); 5] = source_hints("login");
-const API_HINTS: [(&str, &str); 5] = source_hints("explore");
+const AUTH_HINTS: [(&str, &str); 5] = source_hints(Tab::Auth.enter_verb());
+const API_HINTS: [(&str, &str); 5] = source_hints(Tab::Api.enter_verb());
 /// A database, a data file and a bucket open in an explorer.
-const OPEN_HINTS: [(&str, &str); 5] = source_hints("open");
+const OPEN_HINTS: [(&str, &str); 5] = source_hints(Tab::Db.enter_verb());
 
 const fn source_hints(enter: &'static str) -> [(&'static str, &'static str); 5] {
     [
@@ -84,7 +86,7 @@ const EMPTY_TAB_HINTS: [(&str, &str); 4] = [
 ];
 const PALETTE_HINTS: [(&str, &str); 4] = [
     ("type", "search"),
-    ("Enter", "go"),
+    ("Enter", "go or run"),
     ("Esc", "close"),
     ("↑↓", "select"),
 ];
@@ -132,7 +134,7 @@ pub fn render(frame: &mut Frame, model: &TuiModel) {
         modal.render(frame, frame.area());
     }
     if let Some(palette) = &model.palette {
-        super::palette_view::modal(palette, frame.area()).render(frame, frame.area());
+        super::palette_view::render(frame, palette);
     }
 }
 
@@ -183,8 +185,8 @@ fn render_sources(frame: &mut Frame, model: &TuiModel, list: &SourceList, layout
         ),
         Tab::S3 => (
             "S3 connections",
-            "No S3 connections yet. To add one, in ~/.config/kurama/config.toml:\n\n  \
-             [s3.logs]\n  aws_profile = \"dev\"",
+            "No S3 connections yet. On the AWS tab, s opens S3 with the selected profile, \
+             or:\n\n  kurama s3 --aws-profile PROFILE s3://bucket",
         ),
         Tab::Aws | Tab::Data => (
             "Data",
@@ -378,13 +380,14 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
             title: "Assuming role",
             tone: Tone::Info,
             body: vec![Line::from(format!(
-                "{} {}…{}",
+                "{} {}{}…{}",
                 if assuming.granted.is_some() {
                     "Opening the console for"
                 } else {
                     "Assuming the role of"
                 },
                 assuming.profile,
+                if assuming.readonly { ", read-only" } else { "" },
                 waited(assuming.started, model.now)
             ))],
         },
@@ -428,9 +431,10 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
                 ("Enter", "assume the selected role"),
                 ("/", "search profiles"),
                 ("1-6 or Tab", "switch tabs: AWS Auth API DB Data S3"),
-                ("Ctrl-K or :", "go to a profile, API or operation"),
+                ("Ctrl-K or :", "find and run anything: console dev"),
                 ("r", "toggle readonly mode"),
                 ("o", "open console and keep browsing"),
+                ("s", "browse S3 as the selected profile"),
                 ("c", "toggle console launch on Enter"),
                 ("? or F1", "show this help"),
                 ("q or Ctrl-C", "quit"),

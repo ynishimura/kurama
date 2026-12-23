@@ -8,9 +8,10 @@
 
 use super::effects::TuiEffect;
 use super::messages::{ProfileRow, ProfilesLoadedResult, TuiMessage};
-use super::palette::{Palette, PaletteItem, model_items, update_palette_key};
+use super::palette::{Palette, PaletteFiles, update_palette_key};
+use super::palette_items::{PaletteTarget, model_items};
 use super::requests::{
-    Assuming, Opening, request_role, start_profile_action, stop_request,
+    Assuming, Opening, browse_s3, request_role, start_profile_action, stop_request,
     update_assume_role_completed, update_browser_opened, update_console_url_generated,
 };
 use super::sources::{Sources, Tab, update_source_key};
@@ -52,9 +53,10 @@ pub struct TuiModel {
     pub handoff: Option<Handoff>,
     /// The command palette, while it is open.
     pub palette: Option<Palette>,
-    /// The operations and history the runtime read for the palette; `None`
-    /// until the palette is first opened.
-    pub palette_items: Option<Vec<PaletteItem>>,
+    /// What the runtime read for the palette; `None` until it is first opened.
+    pub palette_files: Option<PaletteFiles>,
+    /// What was started since kurama is open, newest first.
+    pub used: Vec<PaletteTarget>,
     /// The console being opened beside the list.
     pub opening: Option<Opening>,
     /// What the console that was opening ended in, until the list is back:
@@ -177,7 +179,8 @@ impl TuiModel {
             notice: None,
             handoff: None,
             palette: None,
-            palette_items: None,
+            palette_files: None,
+            used: Vec::new(),
             opening: None,
             next_screen: None,
         }
@@ -186,6 +189,12 @@ impl TuiModel {
     /// The list, with nothing being typed into it.
     fn shows_the_list(&self) -> bool {
         self.screen == Screen::ProfileList && !self.searching && self.palette.is_none()
+    }
+
+    /// Put `action` first among what the palette offers without a query.
+    pub fn remember(&mut self, action: PaletteTarget) {
+        self.used.retain(|used| *used != action);
+        self.used.insert(0, action);
     }
 
     pub fn selected_row(&self) -> Option<&ProfileRow> {
@@ -276,12 +285,12 @@ fn apply(model: TuiModel, msg: TuiMessage) -> UpdateResult {
             }
             UpdateResult::no_effect(model)
         }
-        TuiMessage::PaletteItemsLoaded(items) => {
+        TuiMessage::PaletteFilesRead(files) => {
             let mut model = model;
             if let Some(palette) = &mut model.palette {
-                palette.extend(items.clone());
+                palette.add(files.clone());
             }
-            model.palette_items = Some(items);
+            model.palette_files = Some(files);
             UpdateResult::no_effect(model)
         }
     }
@@ -294,18 +303,13 @@ fn update_quit(mut model: TuiModel) -> UpdateResult {
 }
 
 /// Handle key events based on current screen
-fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> UpdateResult {
+pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> UpdateResult {
     model.notice = None;
     if model.palette.is_some() {
         if (key.code, key.modifiers) == (KeyCode::Char('c'), KeyModifiers::CONTROL) {
             return update_quit(model);
         }
-        let (model, left) = update_palette_key(model, key);
-        return if left && model.should_exit {
-            UpdateResult::with_effect(model, TuiEffect::Exit)
-        } else {
-            UpdateResult::no_effect(model)
-        };
+        return update_palette_key(model, key);
     }
     let palette_key = matches!(
         (key.code, key.modifiers),
@@ -344,16 +348,17 @@ fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> UpdateRes
     }
 }
 
-/// Open the palette on what the model holds; the operations and history
-/// are read once, the first time.
+/// Open the palette on what the model holds; the files are read once, the
+/// first time.
 fn open_palette(mut model: TuiModel) -> UpdateResult {
-    let mut items = model_items(&model);
-    items.extend(model.palette_items.clone().unwrap_or_default());
-    model.palette = Some(Palette::new(items));
-    if model.palette_items.is_none() {
-        UpdateResult::with_effect(model, TuiEffect::LoadPaletteItems)
-    } else {
-        UpdateResult::no_effect(model)
+    let mut palette = Palette::new(model_items(&model), model.used.clone());
+    let read = model.palette_files.clone();
+    let effect = read.is_none().then_some(TuiEffect::ReadPaletteFiles);
+    palette.add(read.unwrap_or_default());
+    model.palette = Some(palette);
+    UpdateResult {
+        model,
+        effects: effect.into_iter().collect(),
     }
 }
 
@@ -377,6 +382,7 @@ fn update_profile_list_key(mut model: TuiModel, key: crossterm::event::KeyEvent)
         KeyCode::Char('o') if key.modifiers == KeyModifiers::NONE => {
             start_profile_action(model, true)
         }
+        KeyCode::Char('s') if key.modifiers == KeyModifiers::NONE => browse_s3(model),
 
         // Help
         KeyCode::F(1) | KeyCode::Char('?') => {
