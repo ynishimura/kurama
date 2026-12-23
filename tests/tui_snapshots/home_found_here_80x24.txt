@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter copy  q quit  Tab next tab  ? help
+ ↑↓ move  Enter open  q quit  Tab next tab  ? help

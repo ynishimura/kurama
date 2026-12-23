@@ -339,7 +339,7 @@ profile's region and in another one (`cargo xtask verify --layer throwaway
 local-analytics`). It does not establish SSE-KMS behavior, release
 compatibility on the other targets, a 10-million-row performance budget, or
 real spill performance.
-Those and the TUI remain follow-up acceptance items for the complete issue.
+Those remain follow-up acceptance items for the complete issue.
 
 Primary references: [DuckDB Rust client](https://duckdb.org/docs/current/clients/rust/overview),
 [JSON loading](https://duckdb.org/docs/current/data/json/loading_json),

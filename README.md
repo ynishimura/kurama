@@ -442,11 +442,10 @@ sizes are read, subdirectories are not searched, and each tab lists the first
 screen opens on the first tab that has a row. Enter acts on the selected row:
 
 - on an Auth source, it runs `kurama login`;
-- on an API, a database or an S3 connection, it opens that explorer, and
-  quitting the explorer returns to the tab;
-- on a Data workspace, it copies `kurama data <workspace> --tables`;
-- on a file found here, it opens the database explorer for SQLite, and copies
-  `kurama data ./<file>` for the others.
+- on an API, a database, a Data workspace or an S3 connection, it opens that
+  explorer, and quitting the explorer returns to the tab;
+- on a file found here, it opens the database explorer for SQLite, and the data
+  explorer on the first rows of the others.
 
 A command that fails leaves its error and hint on the screen, and dismissing
 them returns to the row, search and modes you left.
@@ -475,6 +474,7 @@ for states.
 | <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | Go to any profile, source, API, operation, database or bucket |
 | <kbd>Enter</kbd> | Assume the selected role |
 | <kbd>r</kbd> | Toggle read-only mode |
+| <kbd>Esc</kbd> | Stop a role that is being assumed or a console that is opening. Nothing of it reaches the shell |
 | <kbd>o</kbd> | Open the selected role’s AWS Console and keep browsing profiles. Select another role and press <kbd>o</kbd> again to open it too. A role in another AWS account opens only when multi-session support is turned on in the AWS Console. |
 | <kbd>c</kbd> | Toggle opening the console when <kbd>Enter</kbd> assumes a role for the shell |
 | <kbd>?</kbd> / <kbd>F1</kbd> | Show help |
@@ -1389,9 +1389,24 @@ terminal, the elapsed seconds are shown while the engine runs, and a
 timeout names the columns the query referenced. An export writes the full
 result and refuses to overwrite an existing file.
 
-`kurama data` has no screen of its own. The home screen's Data tab copies
-its command, and `d` in the S3 explorer shows the request that opens an
-object. See [configuration, limits and verification](docs/development/data.md).
+On a terminal, `kurama data <WORKSPACE>` opens the data explorer, and so does
+`--explore` after a path or an S3 URL:
+
+```bash
+kurama data lake                         # the sources of [data.lake]
+kurama data ./orders.csv --explore       # one file, starting on its first rows
+```
+
+It works like the database explorer: Enter shows the columns of a source, `p`
+its first rows, and `s` takes one read-only SELECT, which Enter runs. `/` finds
+a column of a result by a part of its name and `n` goes to the next one. `y`
+copies a cell and `Y` a row. `c` copies the `kurama data` command that prints
+what is shown. `Esc` stops a scan. Every request has the limits of the command
+line, and a result they cut says so.
+
+On the home screen, the Data tab opens the explorer. In the S3 explorer, `d`
+shows the request that opens an object. See
+[configuration, limits and verification](docs/development/data.md).
 
 ## S3 browsing
 
@@ -1465,7 +1480,9 @@ explorer:
 - The right pane shows the columns (`Enter`), the first rows (`p`), or the
   result of one statement you type after `s` (or edit in `$EDITOR` with `e`).
 - Results scroll cell by cell. `Enter` shows a whole cell, and `y` / `Y`
-  copies a cell or a row.
+  copies a cell or a row. `/` finds a column by a part of its name, and `n`
+  goes to the next one.
+- `c` copies the `kurama db` command that prints what is shown.
 
 The secrets, the tunnel and the connection are opened once, before the
 screen appears, and kept until it closes. Every request runs in its own

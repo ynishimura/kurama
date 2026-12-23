@@ -1,12 +1,11 @@
 //! Resolve workspace and request precedence into one validated analysis plan.
-use super::data_command::DataCommand;
 use crate::{
     adapters::{aws::s3_data, config::Config},
     domain::types::dataset::{DataError, DataLimits, DataRequest, DataSource, InvalidInput},
 };
 use std::path::Path;
 
-pub(super) struct Plan {
+pub(crate) struct Plan {
     pub sources: Vec<DataSource>,
     pub limits: DataLimits,
     pub aws_profile: Option<String>,
@@ -16,19 +15,21 @@ pub(super) struct Plan {
     pub region: Option<String>,
 }
 
-pub(super) fn plan(
-    command: &DataCommand,
+/// `workspace` is the `[data.*]` section that is read, unless the request
+/// names an input.
+pub(crate) fn plan(
+    workspace: Option<&str>,
     request: &DataRequest,
     url_region: Option<String>,
     config: &Config,
 ) -> Result<Plan, DataError> {
     request.validate()?;
     let a = request.args();
-    if command.workspace.is_some() == a.from.is_some() {
+    if workspace.is_some() == a.from.is_some() {
         return Err(DataError::Invalid(InvalidInput::WorkspaceOrInput));
     }
     let (mut sources, mut limits, root, aws_profile, s3_source, region) =
-        if let Some(name) = &command.workspace {
+        if let Some(name) = workspace {
             let w = config
                 .data
                 .get(name)
@@ -184,9 +185,9 @@ path = "s3://bucket/orders.csv"
         let matches = super::super::data_command::command()
             .try_get_matches_from(args)
             .unwrap();
-        let command = DataCommand::parse(&matches);
+        let command = super::super::data_command::DataCommand::parse(&matches);
         let (request, url_region) = command.read_request()?;
-        plan(&command, &request, url_region, config)
+        plan(command.workspace.as_deref(), &request, url_region, config)
     }
 
     #[test]

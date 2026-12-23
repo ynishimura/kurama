@@ -1,12 +1,13 @@
-//! The database explorer's event loop and the task that holds the
-//! connection.
+//! The table explorer's event loop, and the task that reads the tables:
+//! `serve` in front of a [`Tables`], which is a database connection here and
+//! the file engine in `tui::data`.
 //!
 //! Unlike the API explorer, a request does not hold the screen: the task
 //! runs it while keys keep arriving, so `Esc` can stop it. The screen sends
 //! one request at a time over a channel and reads the answer on the next
 //! event (a key, or the tick that also redraws the elapsed seconds).
 //!
-//! The task keeps one connection for the whole session and, before every
+//! [`Connected`] keeps one connection for the whole session and, before every
 //! request, forgets an earlier stop; after it, the session ends the request
 //! (a server's read guard is rolled back, and the next read opens it again).
 //! A connection that was lost, or whose statement nobody could stop, is
@@ -42,7 +43,7 @@ pub struct DbRuntime {
     started: Option<Instant>,
 }
 
-/// The ends of the channels the connection's task holds.
+/// The ends of the channels the task that reads the tables holds.
 pub struct WorkerChannels {
     pub asks: mpsc::UnboundedReceiver<DbAsk>,
     pub stops: mpsc::UnboundedReceiver<()>,
@@ -179,53 +180,64 @@ impl TuiApplication for DbRuntime {
         match event {
             Event::Key(key) => self.handle(DbMessage::Key(key), terminal, events).await,
             Event::Resize => self.handle(DbMessage::Resize, terminal, events).await,
-            Event::Tick => Ok(()),
+            Event::Tick | Event::Answered => Ok(()),
         }
     }
 }
 
-/// The task that holds the connection: one request at a time, each under
-/// the deadline of the database and stopped by `Esc`.
-pub struct Worker {
+/// What the screen's requests are read from.
+#[async_trait::async_trait]
+pub trait Tables: Send {
+    /// Run one request under the bounds of the CLI. A message on `stops`,
+    /// or its end (the screen going away), stops it.
+    async fn answer(
+        &mut self,
+        ask: &DbAsk,
+        stops: &mut mpsc::UnboundedReceiver<()>,
+    ) -> anyhow::Result<Answered>;
+
+    /// Whether `answer` failed because it was stopped.
+    fn was_stopped(&self, error: &anyhow::Error) -> bool;
+
+    async fn close(self);
+}
+
+/// Answer requests, one at a time, until the screen closes.
+pub async fn serve(mut tables: impl Tables, mut channels: WorkerChannels) {
+    while let Some(ask) = channels.asks.recv().await {
+        let started = Instant::now();
+        // A stop that arrived after the previous answer was meant for it.
+        while channels.stops.try_recv().is_ok() {}
+        let outcome = tables.answer(&ask, &mut channels.stops).await;
+        let answer = Answer {
+            ask,
+            outcome: outcome.map_err(|error| Failure {
+                stopped: tables.was_stopped(&error),
+                message: describe(&error),
+            }),
+            elapsed_ms: started.elapsed().as_millis() as u64,
+        };
+        if channels.answers.send(answer).is_err() {
+            break;
+        }
+    }
+    tables.close().await;
+}
+
+/// A database: one connection, each request under its deadline.
+pub struct Connected {
     pub target: DbTarget,
     pub session: Option<DbSession>,
     pub limits: DbLimits,
 }
 
-impl Worker {
-    /// Answer requests until the screen closes, then close the connection.
-    pub async fn serve(mut self, mut channels: WorkerChannels) {
-        while let Some(ask) = channels.asks.recv().await {
-            let answer = self.answer(ask, &mut channels.stops).await;
-            if channels.answers.send(answer).is_err() {
-                break;
-            }
-        }
-        if let Some(session) = self.session.take() {
-            session.close().await;
-        }
-    }
-
-    async fn answer(&mut self, ask: DbAsk, stops: &mut mpsc::UnboundedReceiver<()>) -> Answer {
-        let started = Instant::now();
-        // A stop that arrived after the previous answer was meant for it.
-        while stops.try_recv().is_ok() {}
-        let outcome = self.run(&ask, stops).await.map_err(|error| Failure {
-            stopped: matches!(error, DbError::Failed(DbFailure::Interrupted { .. })),
-            message: describe(&error.into()),
-        });
-        Answer {
-            ask,
-            outcome,
-            elapsed_ms: started.elapsed().as_millis() as u64,
-        }
-    }
-
-    async fn run(
+#[async_trait::async_trait]
+impl Tables for Connected {
+    async fn answer(
         &mut self,
         ask: &DbAsk,
         stops: &mut mpsc::UnboundedReceiver<()>,
-    ) -> Result<Answered, DbError> {
+    ) -> anyhow::Result<Answered> {
         if self.session.is_none() {
             self.session = Some(DbSession::open(self.target.clone(), false).await?);
         }
@@ -237,7 +249,6 @@ impl Worker {
             &cancel,
             self.limits.query_timeout_secs,
             async {
-                // A closed channel is the screen going away: stop too.
                 let _ = stops.recv().await;
             },
             false,
@@ -251,7 +262,20 @@ impl Worker {
         } else if session.end_request().await.is_err() {
             self.session = None;
         }
-        outcome
+        Ok(outcome?)
+    }
+
+    fn was_stopped(&self, error: &anyhow::Error) -> bool {
+        matches!(
+            error.downcast_ref(),
+            Some(DbError::Failed(DbFailure::Interrupted { .. }))
+        )
+    }
+
+    async fn close(mut self) {
+        if let Some(session) = self.session.take() {
+            session.close().await;
+        }
     }
 }
 
