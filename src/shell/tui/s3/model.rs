@@ -1,4 +1,4 @@
-//! The S3 explorer's model: where it is (the bucket list, a level, a key or content search), the rows that arrived, the local filter, the search form, the preview, the running request, and what the view reads off them. No I/O, no clock.
+//! The S3 explorer's model: where it is (the bucket list, a level, a key or content search), the rows that arrived, the local filter, the open dialog, the preview, the running request, and what the view reads off them. No I/O, no clock.
 
 use super::effects::S3Ask;
 use crate::domain::types::s3_browse::{
@@ -13,6 +13,8 @@ pub struct S3Summary {
     pub aws_profile: String,
     /// Where the first request is signed; a bucket elsewhere is followed.
     pub region: String,
+    /// `--region`, which a command that repeats the read has to name too.
+    pub region_given: Option<String>,
     /// Keys a listing page asks for.
     pub page_size: u32,
 }
@@ -98,8 +100,28 @@ impl Listing {
     }
 }
 
-/// The form a key or content search starts from: nothing is read until
-/// Enter confirms it.
+/// A dialog that takes text: nothing is read until Enter confirms it.
+pub enum Form {
+    Search(SearchForm),
+    Location(LocationForm),
+}
+
+impl Form {
+    pub fn error(&self) -> Option<&str> {
+        match self {
+            Self::Search(form) => form.error.as_deref(),
+            Self::Location(form) => form.error.as_deref(),
+        }
+    }
+}
+
+/// The bucket or prefix to go to.
+pub struct LocationForm {
+    pub uri: LineInput,
+    pub error: Option<String>,
+}
+
+/// What a key or content search looks for, where, and its bound.
 pub struct SearchForm {
     /// A content search when true, a key search otherwise.
     pub content: bool,
@@ -150,7 +172,7 @@ pub struct S3Model {
     pub selected: usize,
     pub filter: LineInput,
     pub filtering: bool,
-    pub form: Option<SearchForm>,
+    pub form: Option<Form>,
     pub preview: Option<PreviewPane>,
     pub focus: Focus,
     pub running: Option<Running>,

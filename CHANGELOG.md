@@ -28,6 +28,8 @@ skips it.
   `kurama s3 --aws-profile PROFILE [TARGET]` does so from the command line,
   without an `[s3.*]` section. The result's `s3` is `null` then. An agent's run
   still needs a section.
+- `b` in the S3 explorer goes to a bucket or prefix by its name, and a role that
+  may not list the buckets is asked for one.
 - The home screen stays live while a role is assumed or a console opens. It shows
   the seconds waited, `Esc` stops the request, closes a 1Password prompt it waits
   for and exports nothing, and the list can be moved, searched and left for

@@ -1,6 +1,7 @@
 use super::*;
-use crate::domain::types::s3_browse::{S3Source, S3StopReason};
-use crate::shell::tui::s3::model::End;
+use crate::domain::types::limits::S3_READ;
+use crate::domain::types::s3_browse::{DEFAULT_SEARCH_OBJECTS, S3Source, S3StopReason};
+use crate::shell::tui::s3::model::{End, Form, S3Model};
 use crate::shell::tui::s3::testing::{answer, asked, fixtures, key, send};
 
 #[test]
@@ -95,21 +96,11 @@ fn s3_a_search_starts_only_from_a_confirmed_form() {
     // An empty text or a bound out of range is refused in the form.
     send(&mut model, key(KeyCode::Char('g')));
     assert!(send(&mut model, key(KeyCode::Enter)).is_empty());
-    assert!(model.form.as_ref().unwrap().error.is_some());
+    assert!(model.form.as_ref().unwrap().error().is_some());
     let model = fixtures::form();
     assert!(model.running.is_none());
-    assert!(
-        model
-            .form
-            .as_ref()
-            .unwrap()
-            .error
-            .as_deref()
-            .unwrap()
-            .contains("1 to 100000"),
-        "{:?}",
-        model.form.as_ref().unwrap().error
-    );
+    let error = model.form.as_ref().unwrap().error().unwrap();
+    assert!(error.contains("1 to 100000"), "{error}");
     let mut model = fixtures::loaded();
     send(&mut model, key(KeyCode::Char('g')));
     for c in "id".chars() {
@@ -168,6 +159,52 @@ fn s3_a_search_that_hits_its_bound_says_so() {
     );
     assert_eq!((model.listing.read, model.listing.skipped), (2, 1));
     assert!(matches!(model.listing.rows[0], Row::Match(_)));
+}
+
+fn type_text(model: &mut S3Model, text: &str) {
+    for c in text.chars() {
+        assert!(send(model, key(KeyCode::Char(c))).is_empty());
+    }
+}
+
+/// `b` names a bucket or a prefix, from the place the list is at.
+#[test]
+fn s3_b_goes_to_a_named_bucket_or_prefix() {
+    let mut model = fixtures::loaded();
+    send(&mut model, key(KeyCode::Char('b')));
+    type_text(&mut model, "2024/");
+    let effects = send(&mut model, key(KeyCode::Enter));
+    assert_eq!(
+        asked(&effects),
+        Some(S3Ask::Level {
+            location: fixtures::at("reports/2024/"),
+            start: S3Position::default(),
+        })
+    );
+    assert!(model.form.is_none());
+    let model = fixtures::location_form();
+    assert!(model.running.is_none());
+    assert!(model.form.as_ref().unwrap().error().is_some());
+}
+
+/// A role that may not list the buckets is asked for one under the error.
+#[test]
+fn s3_denied_buckets_ask_for_the_name_of_one() {
+    let mut model = fixtures::buckets_denied();
+    assert!(matches!(model.modal, Some(S3Modal::Error(_))));
+    send(&mut model, key(KeyCode::Esc));
+    assert!(matches!(model.form, Some(Form::Location(_))));
+    type_text(&mut model, "example-assets");
+    let effects = send(&mut model, key(KeyCode::Enter));
+    assert_eq!(
+        asked(&effects),
+        Some(S3Ask::Level {
+            location: fixtures::at(""),
+            start: S3Position::default(),
+        })
+    );
+    // A level refused is no missing name.
+    assert!(fixtures::error().form.is_none());
 }
 
 #[test]

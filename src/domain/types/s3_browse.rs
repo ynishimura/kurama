@@ -289,6 +289,8 @@ pub enum S3Invalid {
     OperationRequired,
     #[error("--list and --search need a bucket")]
     BucketRequired,
+    #[error("--buckets lists every bucket and takes no TARGET")]
+    BucketsTarget,
     #[error("the region is unknown")]
     RegionRequired,
     #[error("TARGET must be s3://bucket or s3://bucket/prefix")]
@@ -317,10 +319,13 @@ impl S3Invalid {
                 "`kurama status --kind s3 --json` lists the sections; a person adds one, with aws_profile, to config.toml"
             }
             Self::OperationRequired => {
-                "for example: kurama s3 <S3> --list, kurama s3 <S3> s3://bucket/prefix/ --search TEXT, kurama s3 <S3> --buckets"
+                "for example: kurama s3 <S3> --list, kurama s3 <S3> s3://bucket/prefix/ --search TEXT, kurama s3 <S3> --buckets; --aws-profile PROFILE goes in the place of <S3>"
             }
             Self::BucketRequired => {
-                "pass s3://bucket/prefix as TARGET, or set bucket in the [s3.*]; --buckets lists what the role may see"
+                "pass s3://bucket/prefix as TARGET, which the bucket of an [s3.*] stands for; --buckets lists what the role may see"
+            }
+            Self::BucketsTarget => {
+                "drop TARGET, or list it with --list; after --aws-profile the first argument is TARGET, not an [s3.*]"
             }
             Self::RegionRequired => {
                 "pass --region, or set region in the [s3.*] or in the AWS profile"

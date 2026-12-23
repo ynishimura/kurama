@@ -48,7 +48,7 @@ kurama agent
 | Browse a bucket | `kurama` then `s` | [S3 browsing](#s3-browsing) |
 | List tables in a database | `kurama db app --tables` | [SQLite, PostgreSQL, MySQL, Aurora DSQL](#databases) |
 
-Replace `dev`, `github`, `assets`, and `app` with your configured names.
+Replace `dev`, `github`, and `app` with your configured names.
 Run `kurama status` to see them. For a local query, use the path to your own file.
 
 <details>
@@ -1453,6 +1453,8 @@ level a page at a time. It previews the first 64 KiB of an object, and `n`
 reads the next range.
 
 - `/` filters the rows already listed.
+- `b` goes to a bucket or prefix by its name. When the role may not list the
+  buckets, the explorer asks for one.
 - `s` searches every key under the prefix, and `g` searches the lines of
   the objects. Both start from a form that names the prefix and the bound,
   show results as they arrive, and stop at `Esc`, keeping what they found.

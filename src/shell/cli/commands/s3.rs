@@ -169,7 +169,7 @@ pub async fn run(command: S3Command, config: Config) -> anyhow::Result<()> {
             last_modified: object.last_modified.as_deref(),
         };
         result.next_actions = Some(
-            data_handoff(&command.source, &observed)
+            data_handoff(&command.source, command.region.as_deref(), &observed)
                 .into_iter()
                 .collect(),
         );
@@ -258,6 +258,7 @@ async fn explore(
         source: command.source.clone(),
         aws_profile: connection.aws_profile.clone(),
         region,
+        region_given: command.region.clone(),
         page_size: connection.page_size.unwrap_or(DEFAULT_PAGE_SIZE),
     };
     crate::shell::tui::s3::handle_s3_explorer(summary, start, clients, role).await
@@ -321,6 +322,10 @@ fn plan(command: &S3Command, connection: &S3Connection) -> Result<Plan, S3Invali
     }
     let mut page_size = connection.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
     if operation == S3Operation::Buckets {
+        // clap knows TARGET only after a section.
+        if command.target.is_some() {
+            return Err(S3Invalid::BucketsTarget);
+        }
         return Ok(Plan {
             operation,
             location: None,
