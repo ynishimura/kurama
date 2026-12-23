@@ -121,7 +121,14 @@ kurama data 's3://my-bucket/orders/2026-08.parquet' --aws-profile ops --query 'S
 
 kurama は macOS と zsh（macOS の既定のシェル）を対象にしています。MFA セッションキャッシュと OAuth トークンの保存先は、ログインキーチェーンです。
 
-Linux（`x86_64` と `aarch64`、glibc）でもビルドと実行ができます。既定では MFA セッションと OAuth トークンを毎回取得します。信頼できるデスクトップでは `libsecret-tools` と GNU coreutils を導入し、Secret Service の既定のコレクションを解錠して `export KURAMA_SECRET_SERVICE=1` を設定すると保存できます。同じコレクションにアクセスできる他のアプリからも読み取れる場合があります。削除は設定を有効にしたまま `kurama logout` で行います。設定の解除だけでは削除されません。SSH、エージェント、標準入力が端末でない場合には利用しません。保存できなくても平文のキャッシュは作成しません。その場合も `kurama login` はログインできることを確認して終了コード 0 で終わり、セッションやトークンがそのコマンドの間だけ有効であること、その理由と対処を表示します。設定を有効にした後で保存に失敗した場合（ロック中、サービスが動いていない、未導入、8192 バイトを超えるトークン）、`kurama login` は終了コード 3 で終わります。`kurama status` は同じ理由とともに `not kept` と表示します。また 1Password のサービスアカウントトークンは `OP_SERVICE_ACCOUNT_TOKEN` から渡す必要があります。
+Linux（`x86_64` と `aarch64`、glibc）でもビルドと実行ができます。既定では MFA セッションと OAuth トークンを毎回取得します。`KURAMA_SESSION_STORE` で保存先を指定すると、次の実行でも使えます。
+
+- `export KURAMA_SESSION_STORE=kernel`: Linux カーネルのメモリ（ユーザーごとの永続キーリング）に保存します。デスクトップもパッケージも不要で、SSH やエージェントからも使えます。同じユーザーのプログラムはどれも中身を読み取れます。各エントリーは認証情報の期限とともに消え、再起動するか、kurama を 3 日間使わないとすべて消えます。Docker の既定の seccomp プロファイルでは使えません。コンテナに使用を許可すると、ホストや他のコンテナの同じユーザー ID とキーリングを共有します。
+- `export KURAMA_SESSION_STORE=secret-service`（または `KURAMA_SECRET_SERVICE=1`）: 信頼できるデスクトップのキーリングに保存します。`libsecret-tools` と GNU coreutils を導入し、Secret Service の既定のコレクションを解錠してください。同じコレクションにアクセスできる他のアプリからも読み取れる場合があります。SSH、エージェント、標準入力が端末でない場合には利用しません。
+
+`kurama login` が保存したものを `kurama logout` で削除できるように、シェルの設定ファイルに書いておきます。設定の解除だけでは削除されません。macOS ではこの変数は無視されます。
+
+保存しない場合も、平文のキャッシュは作成しません。`kurama login` はログインできることを確認して終了コード 0 で終わり、セッションやトークンがそのコマンドの間だけ有効であること、その理由と対処を表示します。指定した保存先が使えない場合（ロック中、未導入、カーネルの拒否、容量不足、デスクトップで 8192 バイト、カーネルで 32767 バイトを超えるトークン）、`kurama login` は終了コード 3 で終わります。`kurama status` は同じ理由とともに `not kept` と表示します。また 1Password のサービスアカウントトークンは `OP_SERVICE_ACCOUNT_TOKEN` から渡す必要があります。
 
 [Linux のスモークテスト](.github/workflows/linux-smoke.yml) はリリース処理の成功後または手動実行時に、両アーキテクチャの最新安定版でローカル SQL、エージェント用 JSON、端末なしの起動、zsh の補完登録を検証します。Bash、jq、coreutils、zsh がある Linux では、リポジトリのルートから `bash .github/scripts/linux-smoke.sh /path/to/kurama` で再現できます。
 

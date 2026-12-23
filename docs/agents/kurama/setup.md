@@ -98,9 +98,9 @@ below).
    in a terminal (there, `--no-browser` prints the URL instead of opening
    the browser; the login still waits in that terminal for the callback or
    the code). Without a terminal, `login`, `token`, `env`, `exec` and `api`
-   on that source exit 3 with that hint and print no URL. On Linux you do
-   not find the token of that login (`not_kept`, Status chapter): the
-   person runs the command itself.
+   on that source exit 3 with that hint and print no URL. On Linux you find
+   the token of that login only with `KURAMA_SESSION_STORE=kernel` in both
+   environments (`not_kept`, Status chapter).
 5. Verify. `kurama api <name> /path --dry-run` prints the request without
    sending it; `kurama api <name> /path` sends it. With `openapi`,
    `kurama api <name> --ops` lists the operations (with `openapi_auth`,
