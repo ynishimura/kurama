@@ -1746,8 +1746,8 @@ After cloning, run `mise trust` and `mise run setup` once to install the
 development tools and Git hooks. Before each push, Lefthook runs
 `cargo xtask branch-check` (`cargo xtask check` on `main`) and
 blocks the push if a check fails. On GitHub, every pull request runs
-formatting, clippy and the unit tests on Ubuntu, and both are required
-before a merge; the full gate runs on manual dispatch, where you choose
+formatting, clippy, the unit tests and the architecture rules on Ubuntu,
+all required before a merge; the full gate runs on manual dispatch, where you choose
 Ubuntu, macOS or both, and optionally coverage. See the
 [setup guide](docs/development/setup.md#local-checks-before-push) for
 details.
