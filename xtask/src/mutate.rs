@@ -1014,7 +1014,7 @@ mod tests {
 
     /// Each group runs the tests of the features that own its files; two
     /// files of one feature are one run, a file two features share runs
-    /// both's tests, and a file nobody owns runs what the caller chose.
+    /// both's tests, and a file nobody owns runs every test (no filter).
     #[test]
     fn changed_files_are_grouped_by_their_owners_with_their_tests() {
         let run = Run {
