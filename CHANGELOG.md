@@ -90,6 +90,14 @@ skips it.
 - Updated `aws-smithy-http` to 0.64.3 and `aws-smithy-runtime` to 1.17.1.
   The AWS SDK dependency tree no longer includes `pin-utils`.
 
+### Security
+
+- A path in an OpenAPI description that does not start with `/`, such as
+  `@other.example/x`, continued the host of a `base_url` without a path of its
+  own. `kurama api` then sent the request, its token included, to that other
+  host. Such a path now stays below `base_url`. Affects 0.1.0 to 0.4.0 for a
+  description that someone else can write.
+
 ### Fixed
 
 - The home screen no longer loses the first key pressed after an explorer ends.
