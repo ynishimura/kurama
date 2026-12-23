@@ -129,7 +129,8 @@ gets a new MFA session or OAuth token on every run, until
 - `export KURAMA_SESSION_STORE=kernel`: the memory of the Linux kernel, in the
   persistent keyring of your user. It needs no desktop and no package, and
   serves SSH sessions and agents. Every program of the same user can read what
-  is in it. An entry ends with its credential, and all of them end at a reboot,
+  is in it. An MFA session and a token end when they expire. A token that came
+  with a refresh token stays until `kurama logout`. All of them end at a reboot,
   or when kurama did not run for three days. Docker's default seccomp profile
   refuses this keyring. A container that is allowed to use it shares it with
   the same user id on the host and in other containers.
@@ -1726,8 +1727,8 @@ command.
 Set `[aws.session_cache] enabled = false` to call AssumeRole with MFA
 directly every time; `kurama login` then has nothing to keep and refuses. A
 missing entry or a keychain error gets a fresh MFA session, and a failed cache
-write does not stop the role assumption. Linux persistence requires the desktop
-opt-in described above.
+write does not stop the role assumption. On Linux, sessions are cached only with
+`KURAMA_SESSION_STORE` ([Requirements](#requirements)).
 
 A cached session that STS rejects is refreshed once. When AWS denies the role to
 it, a new session is tried once too, as a role may ask for a recent one; the

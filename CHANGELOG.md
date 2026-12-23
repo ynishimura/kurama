@@ -95,8 +95,9 @@ skips it.
 
 - On Linux, `KURAMA_SESSION_STORE=kernel` keeps MFA sessions and OAuth tokens
   in the persistent keyring the kernel holds for your user: without a desktop,
-  over SSH and for an agent. Each ends with its credential, and all of them at a
-  reboot. Every program of the same user can read them, and so can a container
+  over SSH and for an agent. Each ends when it expires, a token with a refresh
+  token at `kurama logout`, and all of them at a reboot or after three days
+  without kurama. Every program of the same user can read them, and so can a container
   with the same user id that may use the keyring, which Docker's default seccomp
   profile refuses. `kurama login` and `status --ready` name the setting where
   nothing is kept.

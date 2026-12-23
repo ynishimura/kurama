@@ -34,7 +34,7 @@ sts_actions = ["GetSessionToken"]
 stdout = "empty"
 stderr_contains = [
   "it lasts for this command only (SSH_CONNECTION is set; the Linux desktop keyring is only for a terminal on the desktop)",
-  "# Next: export KURAMA_SESSION_STORE=kernel and run `kurama login`: the kernel keeps logins until a reboot, and every program of this user can read them",
+  "# Next: export KURAMA_SESSION_STORE=kernel and run `kurama login ops-mfa`: the kernel keeps logins until a reboot, and every program of this user can read them",
   "# Or `kurama env ops-mfa`, which asks once: other programs in this shell then have the credentials until they expire",
 ]
 stderr_excludes = ["Logged in", "KURAMA_SECRET_SERVICE"]
@@ -46,7 +46,7 @@ sts_actions = []
 op_calls = 0
 stdout = { line_containing = [["aws", "ops-mfa", "not kept"]] }
 stderr_lines = 2
-stderr_contains = ["# MFA sessions and tokens are not kept between runs (SSH_CONNECTION is set; the Linux desktop keyring is only for a terminal on the desktop)", "# Next: export KURAMA_SESSION_STORE=kernel and run `kurama login`: the kernel keeps logins until a reboot, and every program of this user can read them"]
+stderr_contains = ["# MFA sessions and tokens are not kept between runs (SSH_CONNECTION is set; the Linux desktop keyring is only for a terminal on the desktop)", "# Next: export KURAMA_SESSION_STORE=kernel and run `kurama login <profile>`: the kernel keeps logins until a reboot, and every program of this user can read them"]
 
 [[expect.runs]]
 run = 2

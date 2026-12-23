@@ -35,7 +35,7 @@ stdout = "empty"
 stderr_lines = 2
 stderr_contains = [
   "# Login works, but the token for 'svc' is not kept: it lasts for this command only (neither DISPLAY nor WAYLAND_DISPLAY is set; the Linux desktop keyring is only for a terminal on the desktop)",
-  "# Next: export KURAMA_SESSION_STORE=kernel and run `kurama login`: the kernel keeps logins until a reboot, and every program of this user can read them",
+  "# Next: export KURAMA_SESSION_STORE=kernel and run `kurama login svc`: the kernel keeps logins until a reboot, and every program of this user can read them",
 ]
 stderr_excludes = ["Logged in", "kurama env"]
 token_store = []

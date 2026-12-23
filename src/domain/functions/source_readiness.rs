@@ -127,9 +127,9 @@ fn authenticate(status: &ProfileStatus) -> Vec<String> {
 }
 
 /// The end of a reason that waits for a person: what `not_kept` asks of them.
-fn next_step(not_kept: Option<NotKept>) -> String {
+fn next_step(not_kept: Option<NotKept>, name: &str) -> String {
     not_kept
-        .map(|reason| format!("; {}", reason.next_step()))
+        .map(|reason| format!("; {}", reason.next_step(&shell_quote(name))))
         .unwrap_or_default()
 }
 
@@ -147,7 +147,7 @@ pub fn aws_readiness(
         }
         _ => ("no MFA session is cached".into(), None),
     };
-    let next = next_step(not_kept);
+    let next = next_step(not_kept, name);
     let (condition, expires_at) = match &status.session {
         SessionState::NotRequired => (
             Condition::ready(match status.auth() {
@@ -279,7 +279,7 @@ pub fn auth_readiness(
                     reason: format!(
                         "{why}; the {} grant needs a person to log in{}",
                         client.grant_type.as_str(),
-                        next_step(not_kept)
+                        next_step(not_kept, name)
                     ),
                     next_actions: match not_kept {
                         Some(reason) => reason.next_actions(&shell_quote(name)),
@@ -573,7 +573,10 @@ mod tests {
             ] {
                 assert_eq!(row.state, state, "{row:?}");
                 assert!(row.reason.contains(&reason.to_string()), "{row:?}");
-                assert!(row.reason.ends_with(reason.next_step()), "{row:?}");
+                assert!(
+                    row.reason.ends_with(&reason.next_step(&row.name)),
+                    "{row:?}"
+                );
                 assert_eq!(row.next_actions, reason.next_actions(&row.name));
             }
             for row in [

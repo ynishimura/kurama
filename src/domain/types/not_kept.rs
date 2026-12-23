@@ -20,7 +20,7 @@ pub enum NotKept {
         "the kernel refuses its keyring, as in a container with Docker's default seccomp profile"
     )]
     KernelRefused,
-    #[error("the kernel keyring of this user is full (kernel.keys.maxbytes)")]
+    #[error("the kernel keyring of this user is full (kernel.keys.maxbytes, kernel.keys.maxkeys)")]
     KernelKeyringFull,
     /// The one reason that ends the run, as a usage error.
     #[error("KURAMA_SESSION_STORE is neither `kernel` nor `secret-service`")]
@@ -54,14 +54,17 @@ impl NotKept {
         }
     }
 
-    /// What to do about it.
-    pub fn next_step(self) -> &'static str {
-        match self {
+    /// What to do about it, for the login of the source `name`: what a shell
+    /// reads as its name, or `<profile>`.
+    pub fn next_step(self, name: &str) -> String {
+        let text = match self {
             Self::NotOptedIn => {
                 "install libsecret-tools, unlock the Linux desktop keyring (Secret Service), export KURAMA_SESSION_STORE=secret-service and retry"
             }
             Self::OutOfReach(_) => {
-                "export KURAMA_SESSION_STORE=kernel and run `kurama login`: the kernel keeps logins until a reboot, and every program of this user can read them"
+                return format!(
+                    "export KURAMA_SESSION_STORE=kernel and run `kurama login {name}`: the kernel keeps logins until a reboot, and every program of this user can read them"
+                );
             }
             Self::ToolMissing(_) => "install libsecret-tools and GNU coreutils and retry",
             Self::NoUnlockedKeyring => {
@@ -71,10 +74,11 @@ impl NotKept {
                 "unset KURAMA_SESSION_STORE and run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in"
             }
             Self::KernelKeyringFull => {
-                "run `kurama logout` for a login you do not need, or raise the sysctl kernel.keys.maxbytes, and retry"
+                "run `kurama logout <profile>` for a login you do not need, or raise the sysctls kernel.keys.maxbytes and kernel.keys.maxkeys, and retry"
             }
             Self::UnknownStore => "set it to one of them, or unset it",
-        }
+        };
+        text.into()
     }
 
     /// The commands after which a run finds the login of the source `name`,
@@ -112,8 +116,13 @@ mod tests {
             REASONS.iter().map(ToString::to_string).collect();
         assert_eq!(texts.len(), REASONS.len());
         for reason in REASONS {
-            for text in [&reason.to_string(), reason.next_step()] {
+            for text in [reason.to_string(), reason.next_step("ops")] {
                 assert!(!text.contains('\n') && !text.contains("keychain"), "{text}");
+                // A login or a logout as written would be a usage error.
+                assert!(
+                    !text.contains("login`") && !text.contains("logout`"),
+                    "{text}"
+                );
             }
         }
     }

@@ -432,7 +432,7 @@ impl ErrorCode {
                     .chain()
                     .find_map(|cause| cause.downcast_ref::<NotKept>()) =>
             {
-                return Hint::derived(reason.next_step().to_owned());
+                return Hint::derived(reason.next_step("<profile>"));
             }
             Self::ConfigInvalid => {
                 let fix = format!(
@@ -461,7 +461,7 @@ impl ErrorCode {
                     ),
                     Err(reason) => format!(
                         "no MFA session is kept ({reason}): {}, or set up [onepassword] in {path}",
-                        reason.next_step()
+                        reason.next_step("<profile>")
                     ),
                 });
             }
@@ -481,12 +481,9 @@ impl ErrorCode {
                         "ask for fewer scopes, which shortens the token; until then no `kurama login` is needed, as each command gets a token of its own".into()
                     }
                     (Some(StoreError::NotKept(reason)), _) | (_, Err(reason)) => {
-                        reason.next_step().into()
+                        reason.next_step("<profile>")
                     }
-                    (_, Ok(store)) => format!(
-                        "unlock the {}, or run `kurama logout --all` and retry",
-                        store.name()
-                    ),
+                    (_, Ok(store)) => store.next_step(),
                 });
             }
             Self::OAuthLoginRequired => {
@@ -501,10 +498,11 @@ impl ErrorCode {
                         | OAuthError::UnexpectedState(_) => None,
                     })
                     .unwrap_or("<profile>");
+                let profile = shell_quote(profile);
                 return Hint::derived(match choose_store() {
-                    Ok(_) => format!("run `kurama login {}` in a terminal", shell_quote(profile)),
+                    Ok(_) => format!("run `kurama login {profile}` in a terminal"),
                     // This run would not find what a login got.
-                    Err(reason) => format!("{reason}; {}", reason.next_step()),
+                    Err(reason) => format!("{reason}; {}", reason.next_step(&profile)),
                 });
             }
             Self::SecretUnavailable => {

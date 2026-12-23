@@ -32,7 +32,7 @@ linux_store = "works"
 [expect]
 exit_code = 0
 sts_actions = []
-stdout_json = { "/sources/2/name" = "ops-mfa", "/sources/2/next_actions" = ["export KURAMA_SESSION_STORE=kernel", "kurama login ops-mfa"], "/sources/3/name" = "github", "/sources/3/state" = "needs_human", "/sources/3/reason" = { contains = ["no token is kept (SSH_CONNECTION is set; the Linux desktop keyring is only for a terminal on the desktop)", "; export KURAMA_SESSION_STORE=kernel and run `kurama login`: the kernel keeps logins until a reboot, and every program of this user can read them"] }, "/sources/3/next_actions" = ["export KURAMA_SESSION_STORE=kernel", "kurama login github"] }
+stdout_json = { "/sources/2/name" = "ops-mfa", "/sources/2/next_actions" = ["export KURAMA_SESSION_STORE=kernel", "kurama login ops-mfa"], "/sources/3/name" = "github", "/sources/3/state" = "needs_human", "/sources/3/reason" = { contains = ["no token is kept (SSH_CONNECTION is set; the Linux desktop keyring is only for a terminal on the desktop)", "; export KURAMA_SESSION_STORE=kernel and run `kurama login github`: the kernel keeps logins until a reboot, and every program of this user can read them"] }, "/sources/3/next_actions" = ["export KURAMA_SESSION_STORE=kernel", "kurama login github"] }
 
 [[expect.runs]]
 run = 0
@@ -41,6 +41,6 @@ sts_actions = ["GetSessionToken"]
 stdout = "empty"
 stderr_contains = [
   "# Login works, but the MFA session for arn:aws:iam::123456789012:mfa/agent is not kept: it lasts for this command only (SSH_CONNECTION is set; the Linux desktop keyring is only for a terminal on the desktop)",
-  "# Next: export KURAMA_SESSION_STORE=kernel and run `kurama login`: the kernel keeps logins until a reboot, and every program of this user can read them",
+  "# Next: export KURAMA_SESSION_STORE=kernel and run `kurama login ops-mfa`: the kernel keeps logins until a reboot, and every program of this user can read them",
   "# Or `kurama env ops-mfa`, which asks once: other programs in this shell then have the credentials until they expire",
 ]
