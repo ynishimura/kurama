@@ -23,6 +23,7 @@
 //! └─────────────────────────────────────────────────────────────┘
 //! ```
 
+use crate::adapters::config::OnePasswordConfig;
 use crate::adapters::profile::loader::AwsConfigLoader;
 use crate::domain::Profile;
 use anyhow::Result;
@@ -62,19 +63,38 @@ pub fn create_default_profile() -> Profile {
 /// * `Ok(profiles)` - Vector of loaded profiles
 /// * `Err(error)` - Failed to load profiles
 pub async fn load_profiles() -> Result<Vec<Profile>> {
+    let profiles = load_configured_profiles().await?;
+    if profiles.is_empty() {
+        debug!("No profiles found, returning default profile");
+        return Ok(vec![create_default_profile()]);
+    }
+    Ok(profiles)
+}
+
+/// The profiles to offer a person: `load_profiles` without its `default`
+/// stand-in, unless the shared credentials file or 1Password has keys for it.
+pub async fn load_offered_profiles(onepassword: &OnePasswordConfig) -> Result<Vec<Profile>> {
+    let profiles = load_configured_profiles().await?;
+    let stand_in = create_default_profile();
+    let has_keys = || -> Result<bool> {
+        let in_onepassword =
+            onepassword.enabled && onepassword.get_item_for_key(stand_in.name()).is_some();
+        Ok(in_onepassword || AwsConfigLoader::new()?.has_default_credentials())
+    };
+    if profiles.is_empty() && has_keys()? {
+        return Ok(vec![stand_in]);
+    }
+    Ok(profiles)
+}
+
+/// The profiles `~/.aws/config` names, which may be none.
+async fn load_configured_profiles() -> Result<Vec<Profile>> {
     // The loader reads the file AWS_CONFIG_FILE names, wherever it is, and
     // finds nothing when there is no file: ~/.aws is not asked about.
     let loader = AwsConfigLoader::new()?;
     let profiles_map = loader.load_profiles().await?;
-    let profiles: Vec<Profile> = profiles_map.into_values().collect();
-
-    if profiles.is_empty() {
-        debug!("No profiles found, returning default profile");
-        Ok(vec![create_default_profile()])
-    } else {
-        debug!("Loaded {} profiles", profiles.len());
-        Ok(profiles)
-    }
+    debug!("Loaded {} profiles", profiles_map.len());
+    Ok(profiles_map.into_values().collect())
 }
 
 #[cfg(test)]

@@ -16,6 +16,10 @@ skips it.
 
 ### Added
 
+- The home screen works without a configuration: it lists the SQLite, CSV,
+  JSONL and Parquet files of the current directory, opens a SQLite file in the
+  database explorer, and starts on the first tab that has a row. An empty tab
+  says how to fill it.
 - Developers can skip DuckDB with `--no-default-features` or use
   `scripts/dev-analytics.sh` to link a prebuilt library. Standard builds
   still include file analytics.
@@ -43,6 +47,8 @@ skips it.
 
 ### Changed
 
+- The home screen no longer lists a `default` profile when `~/.aws/config` has
+  no profile and neither `~/.aws/credentials` nor 1Password has keys for it.
 - API audit records omit concrete paths. OpenAPI operations can record an
   unexpanded `route`. Old `path` fields are ignored on read. Request previews,
   pagination summaries and API and OAuth errors no longer echo payloads or
@@ -55,6 +61,10 @@ skips it.
 
 ### Fixed
 
+- A section of `~/.aws/config` with a comment after its header
+  (`[profile prod] # live`), or with a header kurama cannot read
+  (`[profile prod`), no longer gives its `role_arn` to the profile above it,
+  whose name then assumed the other role.
 - `[aws] sts_proxy` accepts internationalized and percent-encoded proxy
   host names with `socks5://` and `socks5h://` as it does with HTTP.
 

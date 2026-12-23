@@ -31,7 +31,7 @@ use tracing::debug;
 /// This struct handles file I/O operations only.
 /// Parsing logic is delegated to pure functions in the `parser` module.
 ///
-/// Note: ~/.aws/credentials is NOT used - credentials are retrieved from 1Password
+/// Keys are read by the AWS SDK or from 1Password, never here.
 pub struct AwsConfigLoader {
     aws_dir: PathBuf,
 }
@@ -82,6 +82,20 @@ impl AwsConfigLoader {
         }
 
         Ok(profiles)
+    }
+
+    /// Whether the shared credentials file the AWS SDK reads has a
+    /// `[default]` section.
+    pub fn has_default_credentials(&self) -> bool {
+        let path = match std::env::var("AWS_SHARED_CREDENTIALS_FILE") {
+            // The SDK expands a `~` the shell left alone.
+            Ok(path) => match path.strip_prefix("~/") {
+                Some(rest) => self.aws_dir.with_file_name(rest),
+                None => PathBuf::from(path),
+            },
+            Err(_) => self.aws_dir.join("credentials"),
+        };
+        std::fs::read_to_string(path).is_ok_and(|content| parser::has_section(&content, "default"))
     }
 
     // =========================================================================
@@ -141,6 +155,31 @@ mod tests {
         let path = loader.resolve_config_path();
         assert_eq!(path, PathBuf::from("/home/user/.aws/config"));
         assert!(!loader.config_source().1);
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn default_keys_are_looked_for_in_the_file_the_sdk_reads() {
+        let home = tempfile::tempdir().unwrap();
+        let aws_dir = home.path().join(".aws");
+        std::fs::create_dir(&aws_dir).unwrap();
+        let keys = "aws_access_key_id = a\naws_secret_access_key = b\n";
+        std::fs::write(aws_dir.join("credentials"), format!("[work]\n{keys}")).unwrap();
+        std::fs::write(aws_dir.join("alt"), format!("[default]\n{keys}")).unwrap();
+        let loader = AwsConfigLoader::with_dir(aws_dir.clone());
+        let previous = std::env::var_os("AWS_SHARED_CREDENTIALS_FILE");
+        let found = |file: Option<&str>| {
+            test_env::set_or_remove("AWS_SHARED_CREDENTIALS_FILE", file);
+            loader.has_default_credentials()
+        };
+        let results = [
+            found(None),
+            found(aws_dir.join("alt").to_str()),
+            found(Some("~/.aws/alt")),
+            found(Some("~/.aws/gone")),
+        ];
+        test_env::set_or_remove("AWS_SHARED_CREDENTIALS_FILE", previous);
+        assert_eq!(results, [false, true, true, false]);
     }
 
     #[test]

@@ -563,7 +563,10 @@ pub mod fixtures {
             next: next.into(),
             enter,
         };
-        let list = |rows| SourceList { rows, selected: 0 };
+        let list = |rows| SourceList {
+            rows,
+            ..SourceList::default()
+        };
         Sources {
             auth: list(vec![
                 SourceRow {
@@ -652,6 +655,33 @@ pub mod fixtures {
     /// No `[data.*]` section.
     pub fn data_tab() -> TuiModel {
         on_tab(Tab::Data)
+    }
+
+    /// Nothing configured: the files of the current directory, the second
+    /// one selected, its name in need of quoting.
+    pub fn found_here() -> TuiModel {
+        use crate::adapters::working_directory::FoundFile;
+        use crate::domain::functions::found_file::found_kind;
+        use crate::shell::tui::tea::sources::{SourceList, SourceRow};
+        let file = |name: &str, size| {
+            SourceRow::from_found(&FoundFile {
+                name: name.into(),
+                path: format!("/Users/me/work/{name}").into(),
+                size,
+                kind: found_kind(name).unwrap(),
+            })
+        };
+        let mut model = with_rows(Vec::new());
+        model.sources.data = SourceList {
+            rows: vec![
+                file("events.jsonl", 9_412),
+                file("q4 orders.csv", 1_048_576),
+            ],
+            selected: 1,
+            more: true,
+        };
+        model.tab = Tab::Data;
+        model
     }
 
     /// Two connections, one that starts from the bucket list.
@@ -762,6 +792,7 @@ pub mod fixtures {
             ("api_tab", api_tab()),
             ("db_tab", db_tab()),
             ("data_tab", data_tab()),
+            ("found_here", found_here()),
             ("s3_tab", s3_tab()),
         ]
     }

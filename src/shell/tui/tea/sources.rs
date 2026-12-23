@@ -10,7 +10,11 @@ use crossterm::event::{KeyCode, KeyEvent};
 use super::effects::TuiEffect;
 use super::update::{Handoff, Screen, TuiModel, UpdateResult};
 use crate::adapters::config::{ApiProfile, SpecSource};
+use crate::adapters::working_directory::FoundFile;
 use crate::domain::functions::auth_status::{AuthDetail, AuthStatus, TokenState, describe_token};
+use crate::domain::functions::found_file::FoundKind;
+use crate::domain::functions::operation_command::shell_quote;
+use crate::domain::types::dataset::DataFormat;
 use crate::shell::cli::commands::data_contract::DataStatusRow;
 use crate::shell::cli::commands::db_contract::DbStatusRow;
 use crate::shell::cli::commands::s3_status::S3StatusRow;
@@ -91,6 +95,8 @@ pub struct SourceRow {
 pub struct SourceList {
     pub rows: Vec<SourceRow>,
     pub selected: usize,
+    /// The current directory has more files than the ones listed.
+    pub more: bool,
 }
 
 /// Every source tab's rows.
@@ -124,6 +130,15 @@ impl Sources {
             Tab::Data => Some(&mut self.data),
             Tab::S3 => Some(&mut self.s3),
         }
+    }
+
+    /// The first tab with a row, for a screen that has no AWS profile to
+    /// open on.
+    pub(super) fn first_with_rows(&self) -> Option<Tab> {
+        Tab::VARIANTS
+            .iter()
+            .copied()
+            .find(|tab| self.list(*tab).is_some_and(|list| !list.rows.is_empty()))
     }
 
     /// A reload builds every list with its first row selected: select again
@@ -281,6 +296,48 @@ impl SourceRow {
             ],
             next: format!("Enter copies {example}"),
             enter: Enter::Copy(example),
+        }
+    }
+
+    /// A file of the current directory that no section names, opened by its
+    /// path.
+    pub fn from_found(file: &FoundFile) -> Self {
+        // `./` keeps a name that starts with `-` from reading as an option.
+        let path = format!("./{}", file.name);
+        let (kind, format, next, enter) = match file.kind {
+            FoundKind::Sqlite => (
+                "db",
+                "sqlite",
+                "Enter opens the database explorer".to_string(),
+                Enter::Run(vec!["db".into(), path]),
+            ),
+            FoundKind::Data(format) => {
+                let command = format!("kurama data {}", shell_quote(&path));
+                (
+                    "data",
+                    match format {
+                        DataFormat::Csv => "csv",
+                        DataFormat::Jsonl => "jsonl",
+                        DataFormat::Parquet => "parquet",
+                    },
+                    format!("Enter copies {command}"),
+                    Enter::Copy(command),
+                )
+            }
+        };
+        Self {
+            name: file.name.clone(),
+            kind,
+            state: "found here".into(),
+            active: false,
+            details: vec![
+                ("File", file.path.display().to_string()),
+                ("Format", format.into()),
+                ("Size", format!("{} bytes", file.size)),
+                ("Access", "read only, no section needed".into()),
+            ],
+            next,
+            enter,
         }
     }
 

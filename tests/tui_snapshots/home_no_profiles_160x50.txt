@@ -1,16 +1,16 @@
  鞍馬 kurama  AWS credential switcher                                                                                                     readonly   auto-open
   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ Profiles (0) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ No profiles in ~/.aws/config. Add a [profile <name>] section with a role_arn.                ┃┃ No profile selected.                                         ┃
+┃ No AWS profiles yet. The API, DB and Data tabs work without one. To add one, store your      ┃┃ No profile selected.                                         ┃
+┃ access keys:                                                                                 ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
+┃   aws configure                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
+┃ and name the role to assume in ~/.aws/config:                                                ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
+┃   [profile dev]                                                                              ┃┃                                                              ┃
+┃   role_arn = arn:aws:iam::<account>:role/<role>                                              ┃┃                                                              ┃
+┃   source_profile = default                                                                   ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
@@ -47,4 +47,4 @@
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter assume  o console  q quit  / search  ^K go to  ? help  r readonly  c auto-open  Tab next tab
+ Tab next tab  ^K go to  ? help  q quit

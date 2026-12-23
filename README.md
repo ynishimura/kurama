@@ -434,12 +434,19 @@ the selected profile's MFA session has left, with a warning under 15 minutes.
 
 Tabs under the header switch between AWS, Auth, API, DB, Data and S3 (keys
 `1`-`6`, or `Tab`). Each tab shows the rows and details `kurama status`
-reports, and switching tabs calls nothing. Enter acts on the selected row:
+reports, and switching tabs calls nothing. Nothing has to be configured first:
+the DB tab also lists the SQLite files of the current directory, and the Data
+tab its CSV, JSONL and Parquet files, marked `found here`. Only their names and
+sizes are read, subdirectories are not searched, and each tab lists the first
+1,000 files. Without an AWS profile the
+screen opens on the first tab that has a row. Enter acts on the selected row:
 
 - on an Auth source, it runs `kurama login`;
 - on an API, a database or an S3 connection, it opens that explorer, and
   quitting the explorer returns to the tab;
-- on a Data workspace, it copies `kurama data <workspace> --tables`.
+- on a Data workspace, it copies `kurama data <workspace> --tables`;
+- on a file found here, it opens the database explorer for SQLite, and copies
+  `kurama data ./<file>` for the others.
 
 Set `NO_COLOR=1` to use the home screen and the explorers without colors.
 Selections and enabled badges stay bold. An empty `NO_COLOR` keeps the normal
@@ -1276,13 +1283,13 @@ supported: the operation says so, and a call to it is refused.
 
 On the home screen, `Ctrl-K` (or `:`) opens a palette that searches by any
 part of the name. It finds AWS profiles, `[auth.*]`, `[api.*]`, `[db.*]`
-and `[data.*]` sections, requests from the explorer's history, and
-operations of descriptions already on disk (a file, or the cached copy of a
-URL; nothing is fetched). Enter selects a profile, or a row on its tab. On
-an API it opens the explorer, and on an operation or a request it opens the
-explorer on that form. Leaving the explorer returns to the home screen. The
-palette ranks at most 200 matches per keystroke, over at most 20000
-candidates.
+and `[data.*]` sections, the files listed as `found here`, requests from the
+explorer's history, and operations of descriptions already on disk (a file,
+or the cached copy of a URL; nothing is fetched). Enter selects a profile, or
+a row on its tab. On an API it opens the explorer, and on an operation or a
+request it opens the explorer on that form. Leaving the explorer returns to
+the home screen. The palette ranks at most 200 matches per keystroke, over at
+most 20000 candidates.
 
 The explorer opens on a terminal. In it you can:
 

@@ -6,6 +6,8 @@ files = [
   "src/shell/tui/",
   "src/shell/tui/components/line_input.rs",
   "src/domain/functions/fuzzy_match.rs",
+  "src/domain/functions/found_file.rs",
+  "src/adapters/working_directory.rs",
   "tests/tui_snapshots/",
 ]
 tests = ["tui"]
@@ -36,6 +38,11 @@ scenarios = [
   "cli_without_arguments_opens_tui_in_terminal",
   "cli_non_interactive_on_a_pty_exits_2_instead_of_opening_the_tui",
   "tui_activity_shows_audit_entries_as_they_are_appended",
+  "tui_without_configuration_lists_the_files_found_here",
+  "tui_opens_a_found_sqlite_file_in_the_explorer",
+  "tui_without_profiles_offers_no_default_row",
+  "tui_keeps_the_default_row_a_credentials_file_backs",
+  "tui_keeps_the_default_row_1password_has_keys_for",
 ]
 notes = "Render regression: src/shell/tui/tea/view_snapshot_tests.rs draws every fixture state at 80x24, 100x30, 120x40 and 160x50 with ratatui's TestBackend, compares with tests/tui_snapshots/ and checks the UI contract, text and styles (src/shell/tui/testing.rs); tests/architecture/ keeps view, update, layout, theme and components free of I/O. Runtime: the tui_* scenarios drive the real binary on a pseudo terminal (tests/support/tui.rs) with keys, resizes, the readonly toggle and inherited AWS_* variables, and write screen.txt / screen.ansi / screen.png under target/agent/tui/ (checked for secrets). The console launch (c) through federation to the browser has its own PTY scenario, and one where the URL opener fails and the TUI stays up. The console shortcut (o) has one that opens two roles without a shell export; two more check that the SESSION column shows a newly cached MFA session, after o and after Esc on the success screen, because returning to the list reads the rows again;1Password TOTP through the TUI is covered by the CLI scenarios of the shared executor only"
 

@@ -158,7 +158,7 @@ fn tui_home_switches_between_the_source_tabs() {
         .expect_row_with(&["▸", "db", "app", "unknown"])
         .snapshot("db")
         .key(Key::Char('5'))
-        .wait_for("Data workspaces (1)")
+        .wait_for("Data (1)")
         .expect_row_with(&["▸", "data", "events", "not_checked"])
         .expect_footer_contains("Enter copy")
         .snapshot("data")
@@ -168,7 +168,7 @@ fn tui_home_switches_between_the_source_tabs() {
         .snapshot("data-detail")
         .key(Key::Char('\t'))
         .wait_for("S3 connections (0)")
-        .expect_text("No [s3.<name>] section in config.toml.")
+        .expect_text("No S3 connections yet.")
         .key(Key::Char('\t'))
         .wait_for("Profiles (3)")
         .expect_row_with(&["▸", "aws", "default"]);
@@ -956,5 +956,147 @@ fn tui_activity_shows_audit_entries_as_they_are_appended() {
         copied.is_empty(),
         format!("{copied:?}"),
     );
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_without_configuration_lists_the_files_found_here() {
+    // No AWS profile and no section: the screen opens on the first tab that
+    // has something, and finding it reads names only -- no STS, 1Password,
+    // token endpoint or API call, and nothing written.
+    let mut t = tui::launch(
+        Scenario::tui("tui_without_configuration_lists_the_files_found_here")
+            .with_files_here()
+            .without_aws_files()
+            .with_config("[onepassword]\nenabled = false\n"),
+        tui::SMALL,
+    );
+    t.wait_for("Databases (1)")
+        .expect_row_with(&["▸", "db", "app.sqlite3", "found here"])
+        .expect_footer_contains("Enter open")
+        .snapshot("db")
+        .key(Key::Char('5'))
+        .wait_for("Data (2)")
+        .expect_row_with(&["▸", "data", "orders.csv", "found here"])
+        .expect_row_with(&["data", "q4 events.jsonl", "found here"])
+        .snapshot("data")
+        .resize(tui::STANDARD)
+        .wait_for("Next        Enter copies kurama data ./orders.csv")
+        .key(Key::Down)
+        .wait_for("Enter copies kurama data './q4")
+        .snapshot("data-detail");
+    let screen = t.screen_text();
+    t.check(
+        "no other file and no file of a subdirectory is listed",
+        !screen.contains("notes.txt") && !screen.contains("deep.csv"),
+        screen,
+    );
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0)
+        .expect_token_grants(&[]);
+    let calls = v.observed.last().api_calls.len();
+    v.check("no API call", calls == 0, format!("{calls} calls"));
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_opens_a_found_sqlite_file_in_the_explorer() {
+    let mut t = tui::launch(
+        Scenario::tui("tui_opens_a_found_sqlite_file_in_the_explorer")
+            .with_files_here()
+            .without_aws_files()
+            .with_config("[onepassword]\nenabled = false\n"),
+        tui::STANDARD,
+    );
+    t.wait_for("Databases (1)")
+        .key(Key::Enter)
+        .wait_for("kurama db")
+        .wait_for("Tables")
+        .expect_text("app.sqlite3")
+        .snapshot("explorer")
+        .key(Key::Char('q'))
+        .wait_for("Databases (1)")
+        .expect_row_with(&["▸", "db", "app.sqlite3", "found here"]);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0);
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_without_profiles_offers_no_default_row() {
+    // `kurama env default` works on a machine whose keys come from elsewhere,
+    // but a row nothing backs is a dead end: Enter had nothing to assume.
+    let mut t = tui::launch(
+        Scenario::tui("tui_without_profiles_offers_no_default_row")
+            .without_aws_files()
+            .with_config("[onepassword]\nenabled = false\n"),
+        tui::SMALL,
+    );
+    t.wait_for("Profiles (0)")
+        .expect_text("No AWS profiles yet.")
+        .expect_footer_contains("Tab next tab")
+        .snapshot("aws")
+        .key(Key::Enter)
+        .expect_text("Profiles (0)")
+        .key(Key::Char('4'))
+        .wait_for("Databases (0)")
+        .expect_text("kurama db ./app.sqlite")
+        .snapshot("db")
+        .key(Key::Char('2'))
+        .wait_for("Auth sources (0)")
+        .expect_text("kurama preset")
+        .snapshot("auth");
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0);
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_keeps_the_default_row_a_credentials_file_backs() {
+    // Keys in ~/.aws/credentials and no ~/.aws/config: `default` can be
+    // exported, so its row stays, and the screen opens on it although a
+    // data file is here too.
+    let mut t = tui::launch(
+        Scenario::tui("tui_keeps_the_default_row_a_credentials_file_backs")
+            .with_files_here()
+            .with_aws_config("")
+            .with_config("[onepassword]\nenabled = false\n"),
+        tui::SMALL,
+    );
+    t.wait_for("Profiles (1)")
+        .expect_row_with(&["▸", "aws", "default"]);
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_sts_actions(&[]);
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_keeps_the_default_row_1password_has_keys_for() {
+    // No AWS file at all: the row stays because the settings name an item,
+    // and 1Password itself is not asked before Enter.
+    let mut t = tui::launch(
+        Scenario::tui("tui_keeps_the_default_row_1password_has_keys_for")
+            .with_files_here()
+            .without_aws_files()
+            .onepassword(OnePassword::Enabled),
+        tui::SMALL,
+    );
+    t.wait_for("Profiles (1)")
+        .expect_row_with(&["▸", "aws", "default"]);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0);
     v.finish();
 }
