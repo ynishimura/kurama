@@ -171,12 +171,14 @@ cargo xtask install-signed        # -> ~/.cargo/bin/kurama
 installs it. It then asks once for your login keychain password, so that this
 build can read the keychain entries kurama uses. After that, a rebuild does
 not bring the dialog back. `docs/development/setup.md` covers the one-time
-certificate setup. `cargo install --locked --path .` also works, but it
-replaces the signature, so the keychain asks again.
+certificate setup. `cargo install --locked --path . --features bundled-duckdb`
+also works, but it replaces the signature, so the keychain asks again.
 
-For development, `cargo build --locked --no-default-features` skips DuckDB
-and the httpfs download. It keeps AWS, API, database, S3 and terminal
-workflows. To try `kurama data` with a prebuilt library, see
+For development, a default `cargo build` links a pinned official DuckDB
+library, which `mise run setup` downloads and verifies, instead of compiling
+DuckDB; `--features bundled-duckdb` compiles it, as releases do.
+`--no-default-features` leaves out DuckDB and the httpfs download and keeps
+AWS, API, database, S3 and terminal workflows. See
 [development builds](docs/development/setup.md#development-builds).
 
 In Bash, add `eval "$(kurama init bash)"` to `~/.bashrc`. This enables
@@ -1689,7 +1691,7 @@ details.
 cargo xtask doctor          # toolchain and fake environment are ready
 cargo xtask map             # where each feature lives and how it is verified
 cargo xtask conflicts 12 34 # whether issues 12 and 34 can be implemented at the same time
-scripts/dev-analytics.sh test --features test-fakes # unit, integration, architecture and scenario tests
+cargo test --features test-fakes # unit, integration, architecture and scenario tests
 cargo xtask verify all      # run the binary against fake STS, OAuth, API and 1Password
 cargo xtask tui-check       # TUI: render snapshots, PTY scenarios, screen artifacts
 cargo xtask check           # the gate: fmt, clippy -D warnings, every test; then caps target/ at 12GB

@@ -24,7 +24,8 @@ You need:
   and `clippy` components;
 - [mise](https://mise.jdx.dev);
 - a C and C++ compiler (the Xcode Command Line Tools on macOS, `gcc` and `g++`
-  on Linux), because DuckDB is compiled from source;
+  on Linux), for kurama's DuckDB type bridge and, in the build that ships,
+  DuckDB itself;
 - `git`, `curl` and network access for the first build, which downloads
   DuckDB's `httpfs` extension and checks its SHA-256 (set
   `KURAMA_HTTPFS_ARCHIVE` to a downloaded archive to build offline);
@@ -35,14 +36,17 @@ Then, once per clone:
 
 ```bash
 mise trust
-mise run setup          # pinned Lefthook, cargo-machete, cargo-sweep; installs the pre-push hook
+mise run setup          # pinned Lefthook, cargo-machete, cargo-sweep; the pre-push hook; the DuckDB library
 cargo xtask doctor      # toolchain, metadata and the fake environment are ready
 ```
 
-The first `cargo xtask` compiles for a couple of minutes. The gates and the
-test commands below link a pinned official DuckDB library, which
-`scripts/dev-analytics.sh` downloads once and verifies; `cargo build` and
-`cargo xtask check` compile DuckDB from source, which takes longer. Nothing here needs AWS,
+The first `cargo xtask` compiles for a couple of minutes. A default build
+(`cargo build`, `cargo test`, rust-analyzer, the `cargo xtask` gates) links a
+pinned official DuckDB library, which `mise run setup` downloads once and
+verifies; `scripts/dev-analytics.sh env` fetches it again after a DuckDB
+upgrade or `cargo clean`. What ships compiles DuckDB from source
+(`--features bundled-duckdb`: `cargo xtask check`, `cargo xtask
+install-signed`, releases), which takes longer. Nothing here needs AWS,
 1Password or a real keychain: the tests run the real binary against fake STS,
 OAuth, API and 1Password endpoints (`--features test-fakes`).
 
@@ -59,12 +63,11 @@ version:
 3. **Write the failing test first.** A unit test next to the code, and a
    runtime scenario (`tests/cases/<feature>/<id>.toml`, or
    `tests/scenarios/<feature>.rs` for what data cannot say) whenever
-   user-visible behavior changes. `scripts/dev-analytics.sh test --features
-   test-fakes --test cases <id>` runs a case file as soon as it is saved.
+   user-visible behavior changes. `cargo test --features test-fakes --test
+   cases <id>` runs a case file as soon as it is saved.
 4. **Implement,** then run
-   `scripts/dev-analytics.sh test --features test-fakes -- <filters>` and
-   `cargo xtask verify affected`. The script is cargo linking the pinned
-   DuckDB library, as the `cargo xtask` gates build.
+   `cargo test --features test-fakes -- <filters>` and
+   `cargo xtask verify affected`.
 5. **Update the feature map** in `.agent/features/` when you add files or
    scenarios; `cargo xtask doctor` and the architecture tests name what is
    missing.

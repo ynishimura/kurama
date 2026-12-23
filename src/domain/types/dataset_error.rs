@@ -212,9 +212,9 @@ impl InvalidInput {
                 Some("use a standard kurama release or rebuild with cargo build --locked")
             }
             #[cfg(all(feature = "analytics", not(feature = "bundled-duckdb")))]
-            Self::DuckDbVersion(_) => {
-                Some("run with scripts/dev-analytics.sh or rebuild with cargo build --locked")
-            }
+            Self::DuckDbVersion(_) => Some(
+                "run scripts/dev-analytics.sh env for the pinned library, or rebuild with --features bundled-duckdb",
+            ),
             Self::CredentialSourceConflict => {
                 Some("pass only one of --aws-profile and --s3-source")
             }

@@ -110,9 +110,14 @@ rustix = { version = "1.1.6", features = ["process"] }
 security-framework = "3.7.0"
 
 [features]
-default = ["bundled-duckdb"]
-# Without the bundle, analytics links an explicitly supplied DuckDB library.
+# A development build links the official DuckDB library that
+# scripts/dev-analytics.sh downloads and verifies (`.cargo/config.toml` points
+# at it), so no build compiles DuckDB's C++ unless it is to be shipped.
+default = ["analytics"]
 analytics = ["dep:libduckdb-sys", "dep:ryu", "dep:cc", "dep:sha2"]
+# What ships: DuckDB compiled from source into the binary. dist
+# (dist-workspace.toml), `cargo xtask install-signed`, `cargo xtask check` and
+# the required PR checks build with it; so must `cargo install --path .`.
 bundled-duckdb = [
     "analytics",
     "libduckdb-sys/default",

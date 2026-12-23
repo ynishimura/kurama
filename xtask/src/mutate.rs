@@ -888,14 +888,7 @@ mod tests {
             Package::Xtask.arguments(),
             ["--package", "xtask", "--copy-vcs", "true"]
         );
-        assert_eq!(
-            Package::Kurama.arguments(),
-            [
-                "--no-default-features",
-                "--features",
-                "analytics,test-fakes"
-            ]
-        );
+        assert_eq!(Package::Kurama.arguments(), ["--features", "test-fakes"]);
         assert_eq!(Package::Xtask.sources(), "xtask/src/*.rs");
         assert_eq!(Package::Kurama.sources(), "src/*.rs");
     }

@@ -91,5 +91,5 @@ databases are up:
   postgres 17  127.0.0.1:$PG17_PORT   ca $tls/ca.pem
   postgres 18  127.0.0.1:$PG18_PORT   ca $tls/ca.pem
   mysql 8.4    127.0.0.1:$MYSQL_PORT  ca $tls/mysql-ca.pem
-run the tests with: KURAMA_TEST_DB=1 scripts/dev-analytics.sh test --features test-fakes --test real_db
+run the tests with: KURAMA_TEST_DB=1 cargo test --features test-fakes --test real_db
 EOF

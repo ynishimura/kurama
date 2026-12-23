@@ -114,13 +114,10 @@ pub(crate) fn map(feature: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
-/// The tests of `filters`, built as the gates build them: with the pinned
-/// DuckDB library, so a hand run reuses their binaries.
+/// The tests of `filters`: plain cargo links the pinned DuckDB library, as
+/// the gates do, so a hand run reuses their binaries.
 pub(crate) fn test_command(filters: &[String]) -> String {
-    format!(
-        "scripts/dev-analytics.sh test --features test-fakes -- {}",
-        filters.join(" ")
-    )
+    format!("cargo test --features test-fakes -- {}", filters.join(" "))
 }
 
 #[derive(Debug)]
@@ -217,6 +214,16 @@ fn declaration(line: &str) -> Option<(&'static str, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A hand run is plain cargo: the default build links the library the
+    /// gates link, so it reuses their test binaries.
+    #[test]
+    fn the_test_command_is_plain_cargo_with_the_fakes() {
+        assert_eq!(
+            test_command(&["oauth_".to_string(), "token::".to_string()]),
+            "cargo test --features test-fakes -- oauth_ token::"
+        );
+    }
 
     #[test]
     fn declaration_recognizes_public_items() {

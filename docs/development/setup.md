@@ -30,9 +30,9 @@ use every day, never needed to contribute).
 ```bash
 cargo xtask doctor                        # toolchain, metadata, fake environment
 cargo xtask map [feature]                 # files, test filter, scenarios per feature
-scripts/dev-analytics.sh run -- <args>   # kurama, built as the gates build it
-scripts/dev-analytics.sh test --features test-fakes
-scripts/dev-analytics.sh test --features test-fakes -- <filters>   # the `tests` value from `map`
+cargo run -- <args>                       # kurama, linking the pinned DuckDB library
+cargo test --features test-fakes
+cargo test --features test-fakes -- <filters>   # the `tests` value from `map`
 cargo xtask verify all                    # runtime scenarios (fake STS, fake op)
 cargo xtask tui-check                     # TUI: snapshots, UI contract, PTY scenarios, screens
 cargo xtask check                         # fmt --check, clippy -D warnings, machete, then all tests
@@ -43,7 +43,8 @@ cargo llvm-cov --locked --all-features    # coverage
 
 `cargo xtask check` is the integration gate: the pre-push hook runs it for a push
 from `main`, and manual CI on a chosen platform. It builds what ships, DuckDB
-compiled from source; the other commands link the pinned library (see
+compiled from source (`--features bundled-duckdb`); the other commands, and
+every default build, link the pinned library (see
 [Development builds](#development-builds)).
 `cargo xtask` is a small workspace crate in `xtask/`; it is never installed.
 
@@ -202,22 +203,25 @@ for a code that no scenario expects).
 ## Development builds
 
 Choose the smallest build that exercises the change. Run commands from the
-repository root. Standard releases and `cargo xtask check` keep the bundled
-engine. The other `cargo xtask` commands that build (the pre-push
-`branch-check --quick`, `verify`, `tui-check`, `map`, `doctor` and `mutate`)
-link the prebuilt library, and so do the test commands AGENTS.md gives: a
-`target/` then holds one build of each test binary, and a new worktree
-compiles no DuckDB. `verify --layer` and the `verify-real` probes build what
-ships, since their runs are evidence about it.
+repository root. A default build (`cargo build`, `cargo test`, `cargo run`,
+rust-analyzer) links the pinned official DuckDB library, and so do the
+`cargo xtask` commands that build (the pre-push `branch-check --quick`,
+`verify`, `tui-check`, `map`, `doctor` and `mutate`): a `target/` holds one
+build of each test binary, and a new worktree compiles no DuckDB. What
+ships compiles DuckDB from source with `--features bundled-duckdb`:
+releases (`dist-workspace.toml`), `cargo xtask install-signed`,
+`cargo xtask check`, the required pull request checks, and
+`verify --layer` and the `verify-real` probes, since their runs are
+evidence about it. ARCH-049 holds the release configuration to it.
 
 | Task | Command | DuckDB |
 | --- | --- | --- |
 | AWS, OAuth, API, shell, TUI, database or S3 work | `cargo build --locked --no-default-features` | None |
 | Unit tests without file analysis | `cargo test --locked --no-default-features --lib` | None |
-| Query a fixture | `scripts/dev-analytics.sh run -- data tests/fixtures/data/orders.csv --preview --max-rows 2` | Shared |
-| Test the file engine | `scripts/dev-analytics.sh test --lib data_engine_` | Shared |
-| Tests and scenarios, as the gates build them | `scripts/dev-analytics.sh test --features test-fakes -- <filters>` | Shared |
-| Standard build or release verification | `cargo build --locked` or `cargo xtask check` | Bundled |
+| Query a fixture | `cargo run -- data tests/fixtures/data/orders.csv --preview --max-rows 2` | Shared |
+| Test the file engine | `cargo test --lib data_engine_` | Shared |
+| Tests and scenarios, as the gates build them | `cargo test --features test-fakes -- <filters>` | Shared |
+| Release verification | `cargo build --locked --features bundled-duckdb` or `cargo xtask check` | Bundled |
 
 The lightweight executable omits `data` from help and the agent catalog.
 Direct requests return `DATA_INVALID` (exit 2) before reading configuration
@@ -231,9 +235,9 @@ What each mode costs from an empty `target/`, measured on an Apple M2 Max
 
 | Mode | First `cargo build` | `target/` afterwards |
 | --- | --- | --- |
-| Bundled (default) | 154 s | 3.4 GB |
+| `--features bundled-duckdb` | 154 s | 3.4 GB |
 | `--no-default-features` | 75 s | 1.8 GB |
-| `scripts/dev-analytics.sh build` | 81 s | 2.1 GB, archive included |
+| Default, the prebuilt library | 81 s | 2.1 GB, archive included |
 
 What a gate builds, from an empty `target/` on the same machine: clippy over
 every target, then every test binary (`cargo test --workspace --no-run`), with
@@ -252,18 +256,25 @@ build). The `Development builds on Linux` pull request job prints its build
 times and `target/` sizes, but it builds the prebuilt mode on top of the
 lightweight one in a cached `target/`, so they are increments, not these.
 
-For native development with file analytics, run the script with Bash, curl,
-tar, a SHA-256 utility and a C++ compiler. It verifies the official shared
-library archive, cached under `target/dev-duckdb`, and supplies its headers
-and library to Cargo. The build still verifies and embeds httpfs, and its
-binaries point at the library under `target/dev-duckdb`, so they run only
-on this machine. This build is for development only. Rebuild with default features before
-distributing a binary. A DuckDB upgrade must also update the archive pins
-in the script and the version and httpfs digests in `build.rs`.
+`scripts/dev-analytics.sh env` (which `mise run setup` runs, with Bash,
+curl, tar and a SHA-256 utility) downloads the official shared library
+archive for this host, verifies it against the digest pinned in the script,
+unpacks it under `target/dev-duckdb/<version>/` and points
+`target/dev-duckdb/<version>/current` at it; `.cargo/config.toml` names that
+path as `DUCKDB_LIB_DIR` and `DUCKDB_INCLUDE_DIR`. Without it a default build
+stops at once and says to run the script: after `cargo clean`, and after a
+DuckDB upgrade, whose new version is a new path. The build still verifies
+and embeds httpfs, and its binaries point at the library under
+`target/dev-duckdb`, so they run only on this machine and only while that
+directory is there. Build with `--features bundled-duckdb` before
+distributing a binary. A DuckDB upgrade updates the archive pins and version
+in the script, the path in `.cargo/config.toml` and the version and httpfs
+digests in `build.rs` (ARCH-049 compares the first two with
+`libduckdb-sys`).
 
 For an existing DuckDB installation set `DUCKDB_LIB_DIR` and
-`DUCKDB_INCLUDE_DIR` to the library and header directories and run
-`cargo build --locked --no-default-features --features analytics`. The
+`DUCKDB_INCLUDE_DIR` to the library and header directories, which take
+precedence over `.cargo/config.toml`, and run `cargo build --locked`. The
 library must match the pinned engine version and include JSON and Parquet.
 The build records `DUCKDB_LIB_DIR` in every binary it links (an rpath), so a
 binary finds the library however it is started, through `/bin/zsh` too, which
@@ -274,9 +285,9 @@ On musl use dynamic linking as described below.
 The `Development builds on Linux` pull request job, which is not a required
 check, builds without DuckDB, runs that executable without configuration or
 credentials, queries a SQLite file, runs clippy with warnings denied and the
-unit tests, then builds against the prebuilt library and runs its file
-engine tests and every `data_` case. The standard build's checks are
-unchanged.
+unit tests, then fetches the prebuilt library as `mise run setup` does and
+runs plain `cargo build` and `cargo test` against it: the file engine tests
+and every `data_` case. The required checks build what ships.
 
 ## Build artifacts and disk space
 

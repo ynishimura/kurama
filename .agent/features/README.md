@@ -15,7 +15,7 @@ two files declare the same feature.
 #   entry      the file to read first
 #   docs       documents that narrate the feature's flow; `map` prints them first
 #   files      files or directory prefixes (ending in "/") that implement it
-#   tests      substring filters: scripts/dev-analytics.sh test --features test-fakes -- <filters>
+#   tests      substring filters: cargo test --features test-fakes -- <filters>
 #   scenarios  test names under tests/scenarios/ (runtime verification)
 #   notes      what runtime verification does not cover yet
 #

@@ -31,14 +31,17 @@ fn build_analytics() {
     #[cfg(not(feature = "bundled-duckdb"))]
     {
         println!("cargo:rerun-if-env-changed=DUCKDB_LIB_DIR");
-        if let Some(dir) = env::var_os("DUCKDB_LIB_DIR") {
-            println!(
-                "cargo:rustc-link-arg=-Wl,-rpath,{}",
-                Path::new(&dir).display()
-            );
-        }
+        let dir = PathBuf::from(env::var_os("DUCKDB_LIB_DIR").unwrap_or_default());
+        // Said here, before the C++ below fails on a header it cannot find.
+        assert!(
+            dir.join("duckdb.h").is_file(),
+            "no DuckDB library at {:?}: run `scripts/dev-analytics.sh env` (or `mise run setup`) once, \
+             which downloads and verifies it, or build what ships with --features bundled-duckdb",
+            dir
+        );
+        println!("cargo:rustc-link-arg=-Wl,-rpath,{}", dir.display());
     }
-    let include = PathBuf::from(env::var_os("DEP_DUCKDB_INCLUDE").expect("DuckDB headers required: set DUCKDB_LIB_DIR and DUCKDB_INCLUDE_DIR or use the default bundled build"));
+    let include = PathBuf::from(env::var_os("DEP_DUCKDB_INCLUDE").expect("DuckDB headers required: run scripts/dev-analytics.sh env (or `mise run setup`) for the prebuilt library, or build with --features bundled-duckdb"));
     cc::Build::new()
         .cpp(true)
         .std("c++11")

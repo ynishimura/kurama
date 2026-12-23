@@ -311,7 +311,7 @@ and committed exactly those three rows on the second.
 
 `cargo xtask db-up` starts PostgreSQL 17, PostgreSQL 18 and MySQL 8.4 in
 Docker with TLS on and loads `tests/db/*.sql`;
-`KURAMA_TEST_DB=1 scripts/dev-analytics.sh test --features test-fakes --test real_db` then runs
+`KURAMA_TEST_DB=1 cargo test --features test-fakes --test real_db` then runs
 `tests/real_db.rs` against all three. Without the variable each test says it
 did not run and returns, so the gate never needs Docker. `cargo xtask db-down`
 removes them.

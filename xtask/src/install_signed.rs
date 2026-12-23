@@ -37,6 +37,14 @@ and a changed requirement makes macOS ask for every keychain entry again.
 const DEFAULT_IDENTITY: &str = "kurama-dev";
 const DEFAULT_IDENTIFIER: &str = "dev.kurama.cli";
 const DEFAULT_NAME: &str = "kurama";
+/// The build it signs: the one that ships, with DuckDB compiled in.
+const BUILD: [&str; 5] = [
+    "build",
+    "--release",
+    "--locked",
+    "--features",
+    "bundled-duckdb",
+];
 
 #[derive(Debug, PartialEq)]
 enum Request {
@@ -72,12 +80,7 @@ pub fn install_signed(args: &[String]) -> Result<(), String> {
     require_identity(&identity)?;
 
     let binary = release_binary();
-    run(
-        "build",
-        crate::cargo()
-            .args(["build", "--release", "--locked"])
-            .current_dir(root()),
-    )?;
+    run("build", crate::cargo().args(BUILD).current_dir(root()))?;
     run(
         "sign",
         Command::new("codesign")
@@ -275,6 +278,17 @@ fn command_line(command: &Command) -> String {
 mod tests {
     use super::*;
     use crate::args;
+
+    /// The daily binary is what ships: DuckDB compiled in. The default build
+    /// links the development library under this checkout's target/, which a
+    /// `cargo clean` or a removed worktree would take away from it.
+    #[test]
+    fn the_installed_binary_compiles_duckdb_in() {
+        assert_eq!(
+            BUILD.join(" "),
+            "build --release --locked --features bundled-duckdb"
+        );
+    }
 
     #[test]
     fn signing_defaults_to_the_stable_identity_and_identifier() {

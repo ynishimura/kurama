@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# Native development only. Keep the normal cargo build self-contained.
+# The DuckDB library a development build links: the official release for this
+# host, downloaded once, verified against the digest pinned here, unpacked
+# under target/dev-duckdb/<version>/<platform> and pointed at by
+# target/dev-duckdb/<version>/current, which `.cargo/config.toml` hands to
+# cargo (a new version is a new path, so no build links the old library).
 # `env` prints the variables it would set for cargo, one NAME=value a line:
-# cargo xtask sets them on the builds it starts.
+# cargo xtask sets them on the builds it starts. The other actions run cargo
+# with them (and, on musl, the flags a dynamic DuckDB needs).
 set -euo pipefail
 case "${1:-}" in
     run|test|build|check|clippy|env) action=$1; shift ;;
@@ -32,7 +37,7 @@ case "$host" in
     *) echo "No pinned DuckDB library for $host" >&2; exit 1 ;;
 esac
 
-cache="${CARGO_TARGET_DIR:-target}/dev-duckdb/$version"
+cache="target/dev-duckdb/$version"
 mkdir -p "$cache"
 cache=$(cd "$cache" && pwd -P)
 name="duckdb-shared-libs-$platform.tar.gz"
@@ -54,20 +59,28 @@ if [[ ! -f $archive ]]; then
 else
     verify "$archive"
 fi
-export DUCKDB_LIB_DIR="$cache/$platform"
-export DUCKDB_INCLUDE_DIR="$DUCKDB_LIB_DIR"
-exported=(DUCKDB_LIB_DIR DUCKDB_INCLUDE_DIR)
+unpacked_dir="$cache/$platform"
 unset DUCKDB_STATIC
 # Unpacked once, whole, then renamed into place: the binaries built against
 # the library load it from there, so a later run must not rewrite it.
-if [[ ! -d $DUCKDB_LIB_DIR ]]; then
+if [[ ! -d $unpacked_dir ]]; then
     unpacked=$(mktemp -d "$cache/.unpack.XXXXXXXX")
     trap 'rm -rf -- "$unpacked"' EXIT
     tar -xzf "$archive" -C "$unpacked"
-    mv "$unpacked" "$DUCKDB_LIB_DIR"
+    mv "$unpacked" "$unpacked_dir"
     # When another run renamed its copy first, mv put this one inside it.
-    rm -rf -- "${DUCKDB_LIB_DIR:?}/${unpacked##*/}"
+    rm -rf -- "${unpacked_dir:?}/${unpacked##*/}"
 fi
+# The one path every build names, plain cargo (through .cargo/config.toml)
+# and this script alike: a different value would rerun DuckDB's build script
+# and relink every binary each time a build switched between them.
+current="$cache/current"
+if [[ $(readlink "$current" 2>/dev/null) != "$platform" ]]; then
+    ln -sfn "$platform" "$current"
+fi
+export DUCKDB_LIB_DIR="$current"
+export DUCKDB_INCLUDE_DIR="$current"
+exported=(DUCKDB_LIB_DIR DUCKDB_INCLUDE_DIR)
 case "$host" in
     *-musl)
         export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=-crt-static"
@@ -79,4 +92,4 @@ if [[ $action == env ]]; then
     done
     exit 0
 fi
-exec cargo "$action" --locked --no-default-features --features analytics "$@"
+exec cargo "$action" --locked "$@"
