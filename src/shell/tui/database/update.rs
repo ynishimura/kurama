@@ -1,4 +1,4 @@
-//! Database explorer state and its pure transitions.
+//! Table explorer state and its pure transitions.
 //!
 //! One request runs at a time: a key that would start another while one
 //! runs says so and does nothing, and `Esc` stops the running one. The table
@@ -11,7 +11,8 @@ use serde_json::Value;
 
 use super::effects::{DbAsk, DbEffect};
 use super::messages::{Answer, Answered, DbMessage, Failure};
-use super::model::{CellDetail, DbModal, DbModel, Focus, Grid, Running, Tab, TableEntry};
+use super::model::{CellDetail, DbModal, DbModel, Focus, Grid, Reads, Running, Tab, TableEntry};
+use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::database::DbEncoding;
 use crate::shell::tui::components::line_input::typed;
 use crate::shell::tui::components::list_navigation::moved_selection;
@@ -90,16 +91,21 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
                 }
             }));
             model.apply_search();
+            // One file has no list to choose from: its rows are what it was
+            // opened for. A database is asked nothing a key did not ask.
+            if model.summary.reads == Reads::Files && model.tables.len() == 1 {
+                return preview(model);
+            }
             more_tables(model)
         }
         Ok(Answered::Rows(result)) => {
-            let (tab, source) = match &ask {
-                DbAsk::Describe { table, .. } => (Tab::Columns, table.clone()),
-                DbAsk::Preview { table, .. } => (Tab::Preview, table.clone()),
-                DbAsk::Query { .. } | DbAsk::Tables { .. } => (Tab::Result, "query".to_owned()),
+            let tab = match &ask {
+                DbAsk::Describe { .. } => Tab::Columns,
+                DbAsk::Preview { .. } => Tab::Preview,
+                DbAsk::Query { .. } | DbAsk::Tables { .. } => Tab::Result,
             };
             let grid = Some(Grid {
-                source,
+                ask,
                 result,
                 elapsed_ms,
                 row: 0,
@@ -177,6 +183,9 @@ fn on_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
     if model.searching {
         return on_search_key(model, key);
     }
+    if model.finding {
+        return on_find_key(model, key);
+    }
     // While a statement runs the SQL tab is not typed into, so q still quits.
     if model.focus == Focus::Detail && model.tab == Tab::Sql && model.running.is_none() {
         return on_sql_key(model, key);
@@ -189,6 +198,7 @@ fn on_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
             return Vec::new();
         }
         KeyCode::Char('p') => return preview(model),
+        KeyCode::Char('c') => return copy_command(model),
         KeyCode::Char('s') => {
             model.tab = Tab::Sql;
             model.focus = Focus::Detail;
@@ -253,6 +263,52 @@ fn on_search_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
     Vec::new()
 }
 
+/// Typing moves the selection to the first column whose name has the text;
+/// `Enter` keeps it there, `n` goes on to the next one.
+fn on_find_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
+    match key.code {
+        KeyCode::Esc => {
+            model.finding = false;
+            model.find.clear();
+        }
+        KeyCode::Enter => model.finding = false,
+        _ if (typed(key) || !matches!(key.code, KeyCode::Char(_)))
+            && model.find.handle_key(key) =>
+        {
+            if let Some(first) = model.found_columns().first() {
+                select_column(model, *first);
+            }
+        }
+        _ => {}
+    }
+    Vec::new()
+}
+
+fn select_next_found(model: &mut DbModel) {
+    let found = model.found_columns();
+    let selected = match model.grid() {
+        Some(grid) if model.tab == Tab::Columns => grid.row,
+        Some(grid) => grid.column,
+        None => return,
+    };
+    let next = found.iter().find(|index| **index > selected);
+    if let Some(index) = next.or(found.first()) {
+        select_column(model, *index);
+    }
+}
+
+/// A column is a row of the Columns tab and a column of the others.
+fn select_column(model: &mut DbModel, index: usize) {
+    let is_row = model.tab == Tab::Columns;
+    if let Some(grid) = model.grid_mut() {
+        if is_row {
+            grid.row = index;
+        } else {
+            grid.column = index;
+        }
+    }
+}
+
 /// The SQL tab takes letters as text, so its own keys are Enter, F5, ^E
 /// and Esc.
 fn on_sql_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
@@ -292,6 +348,15 @@ fn on_grid_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
         }
         KeyCode::BackTab => {
             model.tab = model.tab.previous();
+            return Vec::new();
+        }
+        KeyCode::Char('/') if model.grid().is_some() => {
+            model.finding = true;
+            model.find.clear();
+            return Vec::new();
+        }
+        KeyCode::Char('n') => {
+            select_next_found(model);
             return Vec::new();
         }
         _ => {}
@@ -358,6 +423,23 @@ fn preview(model: &mut DbModel) -> Vec<DbEffect> {
         table: table.name.clone(),
     };
     ask(model, request)
+}
+
+/// Copy the command that prints what has the keys: the answer on the tab, or
+/// the list.
+fn copy_command(model: &DbModel) -> Vec<DbEffect> {
+    let ask = match model.focus {
+        Focus::Detail => model.grid().map(|grid| grid.ask.options()),
+        Focus::Tables => None,
+    }
+    .unwrap_or_else(|| DbAsk::Tables { after: None }.options());
+    let words = model.summary.command.iter().chain(&ask);
+    vec![DbEffect::CopyToClipboard {
+        text: words
+            .map(|word| shell_quote(word))
+            .collect::<Vec<_>>()
+            .join(" "),
+    }]
 }
 
 fn run_sql(model: &mut DbModel) -> Vec<DbEffect> {

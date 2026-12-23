@@ -207,7 +207,7 @@ pub enum DataRequest {
     Query(DataArgs),
 }
 
-#[derive(Clone, Default, Deserialize, JsonSchema)]
+#[derive(Clone, Default, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DataArgs {
     pub from: Option<String>,

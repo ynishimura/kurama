@@ -86,7 +86,9 @@ fn find_unnamed_files(config: &Config) -> WorkingDirectory {
     // Not before a file asks for it: the configured paths may be on a disk
     // that is slow to answer.
     let configured = LazyCell::new(|| ConfiguredFiles::of(config));
-    find_files(|kind, path| configured.contains(kind, path))
+    // A build without DuckDB opens none of the data files.
+    let opens = |kind| kind == FoundKind::Sqlite || cfg!(feature = "analytics");
+    find_files(|kind, path| !opens(kind) || configured.contains(kind, path))
 }
 
 /// What the `[db.*]` and `[data.*]` sections read, as patterns.

@@ -79,13 +79,13 @@ pub fn item_field_value(reference: &ItemField, item_json: &str) -> Result<Secret
 }
 
 pub struct OnePasswordSecrets {
-    op: std::sync::Arc<OpCli>,
+    op: OpCli,
 }
 
 impl OnePasswordSecrets {
     pub fn new(config: &OnePasswordConfig) -> Self {
         Self {
-            op: std::sync::Arc::new(OpCli::from_config(config)),
+            op: OpCli::from_config(config),
         }
     }
 
@@ -115,20 +115,19 @@ impl OnePasswordSecrets {
     /// stdout of one `op` run. Every failure here needs a person: signing
     /// in, approving the prompt, or fixing the reference.
     async fn run(&self, args: Vec<String>, what: &str) -> Result<String, SecretError> {
-        let output = tokio::task::spawn_blocking({
-            let op = self.op.clone();
-            move || op.run(&args.iter().map(String::as_str).collect::<Vec<_>>())
-        })
-        .await
-        .map_err(|error| SecretError::needs_a_person(error.to_string()))?
-        .map_err(|error| match error.kind() {
-            // The deadline message already says what to do about it.
-            std::io::ErrorKind::TimedOut => SecretError::needs_a_person(error.to_string()),
-            _ => SecretError::needs_a_person(format!(
-                "could not run the 1Password CLI ({}): {error}",
-                self.op.cli_path
-            )),
-        })?;
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let output = self
+            .op
+            .run(&args)
+            .await
+            .map_err(|error| match error.kind() {
+                // The deadline message already says what to do about it.
+                std::io::ErrorKind::TimedOut => SecretError::needs_a_person(error.to_string()),
+                _ => SecretError::needs_a_person(format!(
+                    "could not run the 1Password CLI ({}): {error}",
+                    self.op.cli_path
+                )),
+            })?;
         if !output.status.success() {
             return Err(SecretError::needs_a_person(format!(
                 "{what} failed: {}",

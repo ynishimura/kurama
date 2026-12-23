@@ -160,11 +160,11 @@ fn tui_home_switches_between_the_source_tabs() {
         .key(Key::Char('5'))
         .wait_for("Data (1)")
         .expect_row_with(&["▸", "data", "events", "not_checked"])
-        .expect_footer_contains("Enter copy")
+        .expect_footer_contains("Enter open")
         .snapshot("data")
         .resize(tui::STANDARD)
         .wait_for("┏ Details ")
-        .expect_text("Next        Enter copies kurama data events")
+        .expect_text("Next        Enter opens the data explorer")
         .snapshot("data-detail")
         .key(Key::Char('\t'))
         .wait_for("S3 connections (0)")
@@ -988,9 +988,9 @@ fn tui_without_configuration_lists_the_files_found_here() {
         .expect_row_with(&["data", "q4 events.jsonl", "found here"])
         .snapshot("data")
         .resize(tui::STANDARD)
-        .wait_for("Next        Enter copies kurama data ./orders.csv")
+        .wait_for("Next        Enter opens the data explorer")
         .key(Key::Down)
-        .wait_for("Enter copies kurama data './q4")
+        .expect_row_with(&["▸", "data", "q4 events.jsonl"])
         .snapshot("data-detail");
     let screen = t.screen_text();
     t.check(
@@ -1174,6 +1174,77 @@ client_secret = "op://Agent/Service/client_secret"
 }
 
 #[test]
+fn tui_esc_stops_a_running_assume_role() {
+    // The screen stays live while STS is slow, and `Esc` is final: the answer
+    // that arrives later opens nothing and exports nothing.
+    let mut t = tui::launch(
+        Scenario::tui("tui_esc_stops_a_running_assume_role")
+            .sts(StsFake::Slow(3))
+            .with_env_script(),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (3)")
+        .key(Key::Down)
+        .expect_row_with(&["▸", "aws", "dev"])
+        .key(Key::Enter)
+        .wait_for("Assuming the role of dev")
+        .expect_footer_contains("Esc stop")
+        .wait_for("1 s")
+        .resize(tui::SMALL)
+        .wait_for("Assuming the role of dev")
+        .snapshot("running")
+        .key(Key::Esc)
+        .wait_until("the list is back", |screen| !screen.contains("Assuming"))
+        .key(Key::Down)
+        .expect_row_with(&["▸", "aws", "ops-mfa"]);
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    t.expect_no_text("Success").expect_no_text("Error");
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_sts_actions(&["AssumeRole"]);
+    v.check(
+        "the stopped request exports nothing",
+        v.observed.env_script.is_none(),
+        format!("{:?}", v.observed.env_script.is_some()),
+    );
+    v.finish();
+}
+
+#[test]
+// The federation endpoint is the fake only in a `test-fakes` build.
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_browsing_continues_while_a_console_opens() {
+    let mut t = tui::launch(
+        Scenario::tui("tui_browsing_continues_while_a_console_opens")
+            .sts(StsFake::Slow(4))
+            .with_fake_browser(),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (3)")
+        .key(Key::Down)
+        .key(Key::Char('o'))
+        .wait_for("Opening console…")
+        .expect_footer_contains("Esc stop")
+        .key(Key::Down)
+        .expect_row_with(&["▸", "aws", "ops-mfa"])
+        .snapshot("browsing")
+        .key(Key::Char('2'))
+        .wait_for("Auth sources (0)")
+        .expect_text("Opening console…")
+        .key(Key::Char('1'))
+        // One request at a time: this one waits for a person's decision.
+        .key(Key::Enter)
+        .wait_for("Esc first: the console for dev is opening")
+        .wait_for("Opened console for dev")
+        .expect_row_with(&["▸", "aws", "ops-mfa"]);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&["AssumeRole"])
+        .expect_federation_calls(&[("getSigninToken", RESULT_ACCESS_KEY)])
+        .expect_open_calls_containing(&[&["Action=login"]]);
+    v.finish();
+}
+
+#[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_keeps_the_default_row_1password_has_keys_for() {
     // No AWS file at all: the row stays because the settings name an item,
@@ -1191,5 +1262,95 @@ fn tui_keeps_the_default_row_1password_has_keys_for() {
     v.expect_exit_code(0)
         .expect_sts_actions(&[])
         .expect_op_calls(0);
+    v.finish();
+}
+
+#[test]
+// The federation endpoint is the fake only in a `test-fakes` build.
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_esc_while_the_browser_starts_exports_nothing() {
+    // The role is there and the browser takes its time: `Esc` still means
+    // that the shell gets nothing.
+    let mut t = tui::launch(
+        Scenario::tui("tui_esc_while_the_browser_starts_exports_nothing")
+            .with_env_script()
+            .with_fake_browser()
+            .with_env("KURAMA_FAKE_OPEN_DELAY", "3"),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (3)")
+        .key(Key::Down)
+        .key(Key::Char('c'))
+        .key(Key::Enter)
+        .wait_for("Opening the console for dev")
+        .wait_for("2 s")
+        .key(Key::Esc)
+        .wait_for("Stopped: dev was not assumed")
+        .snapshot("stopped");
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_sts_actions(&["AssumeRole"]);
+    v.check(
+        "the role that was there is not exported",
+        v.observed.env_script.is_none(),
+        format!("{:?}", v.observed.env_script.is_some()),
+    );
+    v.finish();
+}
+
+#[test]
+fn tui_esc_takes_the_1password_prompt_with_it() {
+    // Nobody answers the prompt. `Esc` ends the `op` that waits for them, so
+    // no second read follows it and the next request starts at once.
+    let mut t = tui::launch(
+        Scenario::tui("tui_esc_takes_the_1password_prompt_with_it")
+            .with_aws_config(
+                "[profile src]\nregion = ap-northeast-1\n\n\
+                 [profile ops]\nrole_arn = arn:aws:iam::123456789012:role/Ops\n\
+                 source_profile = src\nmfa_serial = arn:aws:iam::123456789012:mfa/agent\n",
+            )
+            .onepassword(OnePassword::Hangs)
+            .with_env_script(),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (2)")
+        .expect_row_with(&["▸", "aws", "ops"]);
+    for asked in 1..=2 {
+        t.key(Key::Enter)
+            .wait_for("Assuming the role of ops")
+            .wait_for_op_calls("--otp", asked)
+            .key(Key::Esc)
+            .wait_for("Stopped: ops was not assumed");
+    }
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls_containing("--otp", 2)
+        .expect_op_calls_containing("--format json", 0);
+    v.finish();
+}
+
+#[test]
+fn tui_the_first_key_after_an_explorer_reaches_the_home_screen() {
+    // The explorer's keyboard thread must be gone before the home screen is
+    // back, or it takes the next key. Several rounds: it was a race.
+    let mut t = tui::launch(
+        Scenario::tui("tui_the_first_key_after_an_explorer_reaches_the_home_screen")
+            .with_files_here(),
+        tui::SMALL,
+    );
+    t.wait_for("Profiles (3)").key(Key::Char('4'));
+    for _ in 0..8 {
+        t.wait_for("Databases (1)")
+            .key(Key::Enter)
+            .wait_for("Tables (")
+            .key(Key::Char('q'))
+            .wait_for("Databases (1)")
+            .key(Key::Char('5'))
+            .wait_for("Data (2)")
+            .key(Key::Char('4'));
+    }
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_sts_actions(&[]);
     v.finish();
 }

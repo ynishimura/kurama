@@ -99,7 +99,7 @@ impl TuiApplication for ActivityRuntime {
         match event {
             Event::Key(key) => self.handle(ActivityMessage::Key(key), terminal),
             Event::Resize => self.draw(terminal),
-            Event::Tick => match self.read_if_changed() {
+            Event::Tick | Event::Answered => match self.read_if_changed() {
                 Some(message) => self.handle(message, terminal),
                 None => Ok(()),
             },

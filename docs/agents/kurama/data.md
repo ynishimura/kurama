@@ -25,7 +25,9 @@ not enumerate or read inputs, acquire credentials, or start DuckDB.
 
 Paths/globs and S3 URIs/HTTPS object URLs also work as the positional input.
 Ad-hoc input without an operation defaults to preview (at most 100 rows).
-Workspace names still need an operation. `--describe`, `--preview` and
+A workspace without an operation, and `--explore` after any input, open an
+explorer for a person, only on a terminal: elsewhere it is `DATA_INVALID` and
+exit 2. An agent names an operation. `--describe`, `--preview` and
 `--summary` may omit TABLE when exactly one source exists. `--jq FILTER`
 implies JSON mode and projects the envelope to one JSON value; always check
 the exit code because truncation still fails. Use `[.rows[] | ...]` for multiple
@@ -78,5 +80,4 @@ infer a continuation cursor. Explicit export writes the full result atomically,
 refuses existing files, and removes incomplete output on failure. JSON mode
 emits one structured error on stderr; use its code, exit_code, retry and
 next_actions. Engine diagnostics, SQL and cell contents are not echoed in errors.
-The data TUI and S3 explorer are not available in this version.
 
