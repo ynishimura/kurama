@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use super::api_command::ApiPages;
 use super::api_pages::follow_text;
 use super::api_spec::source_json;
+use crate::adapters::credential_store::choose_store;
 use crate::domain::functions::agent_policy::diagnostic_method;
 use crate::domain::functions::api_pages::PageStyle;
 use crate::domain::functions::api_request::diagnostic_origin;
@@ -272,15 +273,19 @@ fn credential_effects(credential: &ApiCredential, reference: Option<&Profile>) -
         ApiCredential::None => Vec::new(),
         ApiCredential::OAuth(client) => {
             let interactive = client.grant_type != GrantType::ClientCredentials;
-            let mut effects = vec![Effect::on_run(
-                "token_store",
-                false,
-                When::Always,
-                format!(
-                    "read the stored token of [auth.{}] (keychain); a new token is stored there",
-                    client.name
-                ),
-            )];
+            let mut effects = Vec::new();
+            if let Ok(store) = choose_store() {
+                effects.push(Effect::on_run(
+                    "token_store",
+                    false,
+                    When::Always,
+                    format!(
+                        "read the stored token of [auth.{}] ({}); a new token is stored there",
+                        client.name,
+                        store.as_str()
+                    ),
+                ));
+            }
             let server = Effect::on_run(
                 "authorization_server",
                 true,
@@ -363,12 +368,16 @@ fn aws_profile_effects(profile: &Profile, when: When) -> Vec<Effect> {
     let name = profile.name();
     let mut effects = Vec::new();
     if profile.requires_mfa() {
-        effects.push(Effect::on_run(
-            "keychain",
-            false,
-            when,
-            format!("read the cached MFA session of AWS profile {name}; a new one is stored there"),
-        ));
+        if let Ok(store) = choose_store() {
+            effects.push(Effect::on_run(
+                store.as_str(),
+                false,
+                when,
+                format!(
+                    "read the cached MFA session of AWS profile {name}; a new one is stored there"
+                ),
+            ));
+        }
         effects.push(Effect::on_run(
             "1password",
             false,
