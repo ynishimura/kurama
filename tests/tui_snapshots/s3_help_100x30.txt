@@ -4,8 +4,7 @@
 ┃   2025/                                            ┃┃                                            ┃
 ┃   orders.csv                                    20 ┃┃ Next        Enter opens it                 ┃
 ┃   summary.json                                  33 ┃┃                                            ┃
-┃   events.parquet                           1048576 ┃┃                                            ┃
-┃                   ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                   ┃
+┃   events.parquet  ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                   ┃
 ┃                   ┃                                                          ┃                   ┃
 ┃                   ┃  ↑↓ or j/k    move; the next page loads at the end       ┃                   ┃
 ┃                   ┃  Enter        open a bucket or prefix; preview an        ┃                   ┃
@@ -19,9 +18,10 @@
 ┃                   ┃  d            the kurama data request for an object      ┃                   ┃
 ┃                   ┃  Esc          stop what runs; the rows so far stay       ┃                   ┃
 ┃                   ┃  q or Ctrl-C  quit                                       ┃                   ┃
+┃                   ┃  wheel, click move, select ([tui] mouse = false: off)    ┃                   ┃
+┃                   ┃  Shift-drag   select text (iTerm2 Option, Terminal Fn)   ┃                   ┃
 ┃                   ┃                                                          ┃                   ┃
 ┃                   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃
-┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃

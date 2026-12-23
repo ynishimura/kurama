@@ -1,15 +1,18 @@
 //! Bounded jq input, candidate/example choices and preview rendering.
 
-use ratatui::layout::Rect;
+use ratatui::Frame;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::jq_input::{JqInputModel, JqPanel, Preview};
+use crate::shell::tui::clicks::ListRows;
 use crate::shell::tui::components::{Modal, fit};
-use crate::shell::tui::layout::{jq_choice_name_width, jq_modal_rows};
+use crate::shell::tui::layout::{below, jq_choice_name_width, jq_modal_rows};
 use crate::shell::tui::theme::{self, Tone};
 
-pub fn modal(input: &JqInputModel, area: Rect) -> Modal<'static> {
+/// Draw the filter over the result; says where the choices under it are.
+pub fn render(input: &JqInputModel, frame: &mut Frame) -> ListRows {
+    let area = frame.area();
     let width = Modal::content_width(area);
     let rows = jq_modal_rows(area.height);
     let label = format!("{:<8}", "Filter");
@@ -35,6 +38,8 @@ pub fn modal(input: &JqInputModel, area: Rect) -> Modal<'static> {
         ),
         JqPanel::None => ("", 0, Vec::new()),
     };
+    let mut shown = 0..0;
+    let mut first_line = 0;
     if !choices.is_empty() && rows.choices > 0 {
         body.push(Line::from(Span::styled(
             format!("{title} ({}/{})", selected + 1, choices.len()),
@@ -43,6 +48,8 @@ pub fn modal(input: &JqInputModel, area: Rect) -> Modal<'static> {
         let start = selected
             .saturating_sub(rows.choices / 2)
             .min(choices.len().saturating_sub(rows.choices));
+        shown = start..(start + rows.choices).min(choices.len());
+        first_line = body.len() as u16;
         for (index, (value, description)) in
             choices.iter().enumerate().skip(start).take(rows.choices)
         {
@@ -99,9 +106,14 @@ pub fn modal(input: &JqInputModel, area: Rect) -> Modal<'static> {
         fit("Empty filter restores the response body.", width),
         theme::hint(),
     )));
-    Modal {
+    let text = Modal {
         title: "jq filter",
         tone: Tone::Info,
         body,
+    }
+    .render(frame, area);
+    ListRows {
+        area: below(text, first_line),
+        rows: shown,
     }
 }

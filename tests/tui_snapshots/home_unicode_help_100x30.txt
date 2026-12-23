@@ -5,22 +5,22 @@
 ┃   * aws  本番環境-管理者           valid (1h 30m)  ┃┃ Kind    aws                                ┃
 ┃     aws  開発環境                  -               ┃┃ Role    arn:aws:iam::123456789012:role/ス  ┃
 ┃ ▸   aws  ステージング-読み取り専用 none            ┃┃         テージング-読み取り専用            ┃
-┃     aws  naïve-café                -               ┃┃ Region  ap-northeast-1                     ┃
-┃                   ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓456789012:mfa/agen ┃
-┃                   ┃                                                          ┃                   ┃
+┃     aws  naïve-caf┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                   ┃
+┃                   ┃                                                          ┃456789012:mfa/agen ┃
 ┃                   ┃  ↑↓ or j/k    move through profiles                      ┃                   ┃
 ┃                   ┃  Enter        assume the selected role                   ┃                   ┃
 ┃                   ┃  /            search profiles                            ┃                   ┃
-┃                   ┃  1-6 or Tab   switch tabs: AWS Auth API DB Data S3       ┃he MFA code (no    ┃
-┃                   ┃  Ctrl-K or :  go to a profile, API or operation          ┃red)               ┃
-┃                   ┃  r            toggle readonly mode                       ┃                   ┃
+┃                   ┃  1-6 or Tab   switch tabs: AWS Auth API DB Data S3       ┃                   ┃
+┃                   ┃  Ctrl-K or :  go to a profile, API or operation          ┃he MFA code (no    ┃
+┃                   ┃  r            toggle readonly mode                       ┃red)               ┃
 ┃                   ┃  o            open console and keep browsing             ┃                   ┃
 ┃                   ┃  c            toggle console launch on Enter             ┃                   ┃
 ┃                   ┃  ? or F1      show this help                             ┃                   ┃
 ┃                   ┃  q or Ctrl-C  quit                                       ┃                   ┃
+┃                   ┃  wheel, click move, select ([tui] mouse = false: off)    ┃                   ┃
+┃                   ┃  Shift-drag   select text (iTerm2 Option, Terminal Fn)   ┃                   ┃
 ┃                   ┃                                                          ┃                   ┃
 ┃                   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃
-┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃

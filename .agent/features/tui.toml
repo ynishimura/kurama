@@ -56,6 +56,14 @@ scenarios = [
   "tui_keys_typed_while_the_terminal_answers_are_kept",
   "tui_a_late_color_answer_is_applied_and_typed_nowhere",
   "tui_every_frame_is_one_synchronized_update",
+  "tui_mouse_selects_a_row_and_a_tab",
+  "tui_mouse_false_leaves_the_mouse_to_the_terminal",
+  "tui_mouse_is_released_while_the_editor_is_open",
+  "tui_a_panic_gives_the_terminal_back",
+  "tui_a_failed_start_gives_the_mouse_back",
+  "tui_mouse_selects_a_table_a_cell_and_a_tab",
+  "tui_mouse_on_s3_rows_sends_no_request",
+  "tui_mouse_selects_a_call_of_the_activity",
 ]
 notes = "Render regression: src/shell/tui/tea/view_snapshot_tests.rs draws every fixture state at 80x24, 100x30, 120x40 and 160x50 with ratatui's TestBackend, compares with tests/tui_snapshots/ and checks the UI contract, text and styles (src/shell/tui/testing.rs); tests/architecture/ keeps view, update, layout, theme and components free of I/O. Runtime: the tui_* scenarios drive the real binary on a pseudo terminal (tests/support/tui.rs) with keys, resizes, the readonly toggle and inherited AWS_* variables, and write screen.txt / screen.ansi / screen.png under target/agent/tui/ (checked for secrets). The console launch (c) through federation to the browser has its own PTY scenario, and one where the URL opener fails and the TUI stays up. The console shortcut (o) has one that opens two roles without a shell export; two more check that the SESSION column shows a newly cached MFA session, after o and after Esc on the success screen, because returning to the list reads the rows again;1Password TOTP through the TUI is covered by the CLI scenarios of the shared executor only"
 

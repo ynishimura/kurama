@@ -214,6 +214,7 @@ async fn explore(
             prefix: connection.prefix.clone().unwrap_or_default(),
         }),
     };
+    let screen = config.tui.clone();
     let (auth, profile, region) = signing(command, connection, config).await?;
     let roles: Arc<dyn AwsProfileCredentials> = Arc::new(AssumedRoles::new(Arc::new(auth)));
     let credentials = roles.assume_role(&profile).await?;
@@ -231,7 +232,7 @@ async fn explore(
         region,
         page_size: connection.page_size.unwrap_or(DEFAULT_PAGE_SIZE),
     };
-    crate::shell::tui::s3::handle_s3_explorer(summary, start, clients, role).await
+    crate::shell::tui::s3::handle_s3_explorer(summary, start, clients, role, &screen).await
 }
 
 /// List from the plan's start to its bound, keeping what `keep` accepts.

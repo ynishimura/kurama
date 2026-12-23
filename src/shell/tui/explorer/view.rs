@@ -17,8 +17,9 @@ use super::model::{
 };
 use crate::domain::functions::spec_output::first_paragraph;
 use crate::domain::types::api_spec::{Operation, Parameter, RequestBody, Response};
+use crate::shell::tui::clicks::{ClickMap, ListRows};
 use crate::shell::tui::components::{
-    Badge, Form, FormBody, FormField, Header, KeyHints, KeyValues, Modal, OperationRow,
+    Badge, Form, FormBody, FormField, Header, KeyHints, KeyValues, MOUSE_HELP, Modal, OperationRow,
     OperationTable, TextView, fit,
 };
 use crate::shell::tui::failure;
@@ -108,14 +109,16 @@ const JQ_CHOICE_HINTS: [(&str, &str); 4] = [
     ("Tab", "complete"),
 ];
 
-pub fn render(frame: &mut Frame, model: &ExplorerModel) {
+/// Draw the model; says what a click on the frame selects.
+pub fn render(frame: &mut Frame, model: &ExplorerModel) -> ClickMap {
+    let mut clicks = ClickMap::default();
     let layout = home_layout(frame.area());
     frame.render_widget(header(model), layout.header);
     match &model.screen {
         Screen::List => {
             let title = operations_title(model, layout.list.width as usize);
             let empty_message = empty_message(model);
-            OperationTable {
+            let operations = OperationTable {
                 title: &title,
                 rows: model
                     .filtered
@@ -128,10 +131,12 @@ pub fn render(frame: &mut Frame, model: &ExplorerModel) {
                     })
                     .collect(),
                 selected: model.selected,
+                first: model.first,
                 loading: model.loading,
                 empty_message: &empty_message,
             }
             .render(frame, layout.list);
+            clicks.add_rows(operations);
             if let Some(area) = layout.detail {
                 KeyValues {
                     title: DETAIL_TITLE,
@@ -146,19 +151,21 @@ pub fn render(frame: &mut Frame, model: &ExplorerModel) {
         }
         Screen::Form(form) => {
             if let Some(operation) = model.operation(form.operation) {
-                render_form(frame, main_area(&layout), operation, form);
+                clicks.add_rows(render_form(frame, main_area(&layout), operation, form));
             }
         }
         Screen::Result(result) => {
             if let Some(operation) = model.operation(result.form.operation) {
-                render_result(frame, main_area(&layout), operation, result);
+                clicks.add_rows(render_result(frame, main_area(&layout), operation, result));
             }
         }
     }
     frame.render_widget(KeyHints::new(hints(model)), layout.footer);
-    if let Some(modal) = modal(model, frame.area()) {
-        modal.render(frame, frame.area());
+    if let Some(modal) = &model.modal {
+        clicks = ClickMap::default();
+        clicks.add_rows(render_modal(frame, modal));
     }
+    clicks
 }
 
 /// The list and the detail region together: the form and the result use
@@ -420,7 +427,7 @@ fn panel_title(text: String, area: Rect) -> String {
     fit(&text, (area.width as usize).saturating_sub(4))
 }
 
-fn render_form(frame: &mut Frame, area: Rect, operation: &Operation, form: &FormModel) {
+fn render_form(frame: &mut Frame, area: Rect, operation: &Operation, form: &FormModel) -> ListRows {
     let title = panel_title(format!("{}  {}", operation.id, operation.label()), area);
     Form {
         title: &title,
@@ -454,10 +461,16 @@ fn render_form(frame: &mut Frame, area: Rect, operation: &Operation, form: &Form
         error: form.error.as_deref(),
         empty_message: "No parameters; Enter sends the request.",
     }
-    .render(frame, area);
+    .render(frame, area)
 }
 
-fn render_result(frame: &mut Frame, area: Rect, operation: &Operation, result: &ResultModel) {
+/// The response; as a tree it is a list of nodes to select.
+fn render_result(
+    frame: &mut Frame,
+    area: Rect,
+    operation: &Operation,
+    result: &ResultModel,
+) -> ListRows {
     let mut title = format!(
         "{}  {}  {} ms",
         operation.id,
@@ -481,15 +494,14 @@ fn render_result(frame: &mut Frame, area: Rect, operation: &Operation, result: &
                 format!("{}{marker}{}", "  ".repeat(row.depth), row.text)
             })
             .collect();
-        TextView {
+        return TextView {
             title: &title,
             title_style: theme::status_style(result.status),
             lines: &lines,
-            scroll: 0,
+            scroll: tree.first,
             selected: Some(tree.selected.min(lines.len().saturating_sub(1))),
         }
         .render(frame, area);
-        return;
     }
     let title = panel_title(title, area);
     let lines = result_lines(result);
@@ -501,10 +513,12 @@ fn render_result(frame: &mut Frame, area: Rect, operation: &Operation, result: &
         selected: None,
     }
     .render(frame, area);
+    ListRows::default()
 }
 
-fn modal(model: &ExplorerModel, area: Rect) -> Option<Modal<'static>> {
-    let modal = match model.modal.as_ref()? {
+/// Draw the modal; says where the rows of one that lists something are.
+fn render_modal(frame: &mut Frame, modal: &ExplorerModal) -> ListRows {
+    let modal = match modal {
         ExplorerModal::Help => Modal {
             title: "Help",
             tone: Tone::Info,
@@ -526,6 +540,7 @@ fn modal(model: &ExplorerModel, area: Rect) -> Option<Modal<'static>> {
                 ("q or Ctrl-C", "quit (Ctrl-C in the form)"),
             ]
             .into_iter()
+            .chain(MOUSE_HELP)
             .map(|(key, action)| {
                 Line::from(vec![
                     Span::styled(format!("{key:<13}"), theme::key()),
@@ -544,10 +559,11 @@ fn modal(model: &ExplorerModel, area: Rect) -> Option<Modal<'static>> {
             tone: Tone::Info,
             body: vec![Line::from(message.clone())],
         },
-        ExplorerModal::JqInput(input) => super::jq_view::modal(input, area),
-        ExplorerModal::History(history) => super::history_view::modal(history, area),
+        ExplorerModal::JqInput(input) => return super::jq_view::render(input, frame),
+        ExplorerModal::History(history) => return super::history_view::render(history, frame),
     };
-    Some(modal)
+    modal.render(frame, frame.area());
+    ListRows::default()
 }
 
 #[cfg(test)]

@@ -10,8 +10,7 @@
 ┃                                                               ┃┃ Session none                                        ┃
 ┃                                                               ┃┃ Shell   not active                                  ┃
 ┃                                                               ┃┃                                                     ┃
-┃                                                               ┃┃ Next    Enter asks for the MFA code (no provider    ┃
-┃                             ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃                             ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓the MFA code (no provider    ┃
 ┃                             ┃                                                          ┃                             ┃
 ┃                             ┃  ↑↓ or j/k    move through profiles                      ┃                             ┃
 ┃                             ┃  Enter        assume the selected role                   ┃                             ┃
@@ -23,9 +22,10 @@
 ┃                             ┃  c            toggle console launch on Enter             ┃                             ┃
 ┃                             ┃  ? or F1      show this help                             ┃                             ┃
 ┃                             ┃  q or Ctrl-C  quit                                       ┃                             ┃
+┃                             ┃  wheel, click move, select ([tui] mouse = false: off)    ┃                             ┃
+┃                             ┃  Shift-drag   select text (iTerm2 Option, Terminal Fn)   ┃                             ┃
 ┃                             ┃                                                          ┃                             ┃
 ┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
-┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃

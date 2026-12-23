@@ -38,6 +38,8 @@ pub struct ExplorerModel {
     pub filtered: Vec<usize>,
     /// Index into `filtered`.
     pub selected: usize,
+    /// The row at the top when the list was last clicked.
+    pub first: usize,
     pub search_query: LineInput,
     pub searching: bool,
     pub screen: Screen,
@@ -119,6 +121,7 @@ impl ExplorerModel {
             loading: true,
             filtered: Vec::new(),
             selected: 0,
+            first: 0,
             search_query: LineInput::default(),
             searching: false,
             screen: Screen::List,

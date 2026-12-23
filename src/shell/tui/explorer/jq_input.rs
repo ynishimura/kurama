@@ -57,6 +57,13 @@ impl JqPanel {
         self.choice_count() > 0
     }
 
+    /// Select a choice that is on screen.
+    pub fn select(&mut self, index: usize) {
+        if let Some(selected) = self.selected_mut() {
+            *selected = index;
+        }
+    }
+
     fn selected_mut(&mut self) -> Option<&mut usize> {
         match self {
             Self::None => None,

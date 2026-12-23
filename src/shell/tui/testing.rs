@@ -25,14 +25,18 @@ use super::theme::{self, Tone};
 pub const SIZES: [(u16, u16); 4] = [(80, 24), (100, 30), (120, 40), (160, 50)];
 
 /// Draw with `draw` on a `width` x `height` test terminal.
-pub fn render_frame(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> Buffer {
+pub fn render_frame<R>(width: u16, height: u16, draw: impl FnOnce(&mut Frame) -> R) -> Buffer {
     let mut terminal = ratatui::Terminal::new(TestBackend::new(width, height)).unwrap();
-    terminal.draw(draw).unwrap();
+    terminal
+        .draw(|frame| {
+            draw(frame);
+        })
+        .unwrap();
     terminal.backend().buffer().clone()
 }
 
 /// The screen `draw` produces, as lines of text (see `buffer_lines`).
-pub fn render_lines(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> Vec<String> {
+pub fn render_lines<R>(width: u16, height: u16, draw: impl FnOnce(&mut Frame) -> R) -> Vec<String> {
     buffer_lines(&render_frame(width, height, draw))
 }
 

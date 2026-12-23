@@ -3,8 +3,7 @@
 ┃ ▸ aws_accounts               ┃┃ Enter on a table shows its columns.                              ┃
 ┃   aws_account_addresses      ┃┃                                                                  ┃
 ┃   projects                   ┃┃                                                                  ┃
-┃   open_projects (view)       ┃┃                                                                  ┃
-┃                   ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                   ┃
+┃   open_projects (v┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                   ┃
 ┃                   ┃                                                          ┃                   ┃
 ┃                   ┃  ↑↓ or j/k    move through the tables or the rows        ┃                   ┃
 ┃                   ┃  /            filter the tables fetched so far           ┃                   ┃
@@ -19,9 +18,10 @@
 ┃                   ┃  c            copy the kurama command of what is shown   ┃                   ┃
 ┃                   ┃  Esc          stop what runs; back to the tables         ┃                   ┃
 ┃                   ┃  q or Ctrl-C  quit (Ctrl-C while typing SQL)             ┃                   ┃
+┃                   ┃  wheel, click move, select ([tui] mouse = false: off)    ┃                   ┃
+┃                   ┃  Shift-drag   select text (iTerm2 Option, Terminal Fn)   ┃                   ┃
 ┃                   ┃                                                          ┃                   ┃
 ┃                   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃
-┃                              ┃┃                                                                  ┃
 ┃                              ┃┃                                                                  ┃
 ┃                              ┃┃                                                                  ┃
 ┃                              ┃┃                                                                  ┃

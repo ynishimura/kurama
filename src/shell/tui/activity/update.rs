@@ -4,6 +4,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::audit::AuditEntry;
+use crate::shell::tui::clicks::ClickTarget;
 use crate::shell::tui::components::list_navigation::moved_selection;
 
 /// Which side has the keys; on a compact terminal it is the side on screen.
@@ -21,6 +22,8 @@ pub struct ActivityModel {
     /// The selected entry. At 0 it follows the newest one as calls arrive;
     /// anywhere else it stays on the entry it selects.
     pub selected: usize,
+    /// The row at the top when the list was last clicked.
+    pub first: usize,
     /// The log has been read once.
     pub loaded: bool,
     /// Why the last read failed; the entries of the read before stay.
@@ -34,6 +37,7 @@ pub struct ActivityModel {
 #[derive(Debug)]
 pub enum ActivityMessage {
     Key(KeyEvent),
+    Clicked(ClickTarget),
     /// The log as read, oldest first.
     Read(Result<Vec<AuditEntry>, String>),
     /// The command copied, or why it was not.
@@ -84,6 +88,14 @@ pub fn rerun_command(entry: &AuditEntry) -> Option<String> {
 pub fn update(model: &mut ActivityModel, message: ActivityMessage) -> Vec<ActivityEffect> {
     match message {
         ActivityMessage::Key(key) => update_key(model, key),
+        ActivityMessage::Clicked(target) => {
+            if let ClickTarget::Row { row, first } = target {
+                model.notice = None;
+                (model.selected, model.first) = (row, first);
+                model.focus = Focus::List;
+            }
+            Vec::new()
+        }
         ActivityMessage::Read(Ok(mut entries)) => {
             entries.reverse();
             let kept = model.selected_entry().filter(|_| model.selected > 0);

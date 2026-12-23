@@ -2,8 +2,8 @@
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::text::{Line, Span};
-use ratatui::widgets::{Paragraph, Widget};
+use ratatui::widgets::Widget;
+use unicode_width::UnicodeWidthStr;
 
 use crate::shell::tui::theme;
 
@@ -16,21 +16,35 @@ impl<'a> Tabs<'a> {
     pub fn new(labels: &'a [&'a str], selected: usize) -> Self {
         Self { labels, selected }
     }
+
+    /// Where each tab is drawn in `area`: one column apart.
+    pub fn areas(&self, area: Rect) -> Vec<Rect> {
+        let mut x = area.x + 1;
+        (0..self.labels.len())
+            .map(|index| {
+                let width = self.text(index).width() as u16;
+                let tab = Rect::new(x, area.y, width, 1);
+                x += width + 1;
+                tab.intersection(area)
+            })
+            .collect()
+    }
+
+    fn text(&self, index: usize) -> String {
+        format!(" {} {} ", index + 1, self.labels[index])
+    }
 }
 
 impl Widget for Tabs<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        let mut spans = vec![Span::raw(" ")];
-        for (index, label) in self.labels.iter().enumerate() {
-            let text = format!(" {} {label} ", index + 1);
-            spans.push(if index == self.selected {
-                Span::styled(text, theme::selection())
+        for (index, tab) in self.areas(area).into_iter().enumerate() {
+            let style = if index == self.selected {
+                theme::selection()
             } else {
-                Span::styled(text, theme::hint())
-            });
-            spans.push(Span::raw(" "));
+                theme::hint()
+            };
+            buf.set_stringn(tab.x, tab.y, self.text(index), tab.width.into(), style);
         }
-        Paragraph::new(Line::from(spans)).render(area, buf);
     }
 }
 

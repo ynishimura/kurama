@@ -4,7 +4,7 @@ The TUI's layers (theme, layout, components, pure view/update) and the runtime o
 
 TUI (`src/shell/tui`): `theme.rs` (colors, styles, borders), `layout.rs`
 (breakpoints compact `< 100` / normal / wide `>= 140` columns, regions,
-modal placement), `components/` (Header, KeyHints, Tabs, panel, ProfileTable,
+modal placement, the first row a list shows), `components/` (Header, KeyHints, Tabs, panel, ProfileTable,
 DetailPane, KeyValues, OperationTable, Form, LineInput, TextView, Modal,
 ResultTable), `tea/view.rs` (what to show; pure) and `tea/update.rs`
 (state; pure) for the home screen, `explorer/view.rs` and
@@ -48,3 +48,14 @@ SSH link) reaches the reader as keys; `AnswerFilter` takes it out of them,
 and the next frame is painted for it.
 Each frame is one synchronized update (mode 2026), which a terminal shows
 whole.
+The mouse is captured unless `[tui] mouse = false` (buttons and wheel only,
+modes 1000 and 1006), and released by `Terminal::restore`, so on exit, on a
+panic and on a failed start, and by `suspend` while `$EDITOR` is open.
+`event.rs` turns the wheel into the arrow key of its direction. A click is
+looked up in the `ClickMap` (`clicks.rs`) of the frame on screen: `render`
+returns it, filled by the views and components from the areas they draw into,
+so no geometry is written twice, and a modal replaces the map of the screen
+under it. What the click selects reaches the pure update as `Clicked(target)`,
+which returns no effect: Enter and the letters act. A target carries the row at
+the top of its list, which the model keeps (`first`), so the list stays where it
+is under the pointer.

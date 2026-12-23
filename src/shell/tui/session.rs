@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use crate::adapters::config::tui::TuiConfig;
 use crate::adapters::error::CoreError;
 use crate::shell::tui::event::{Event, EventHandler};
 use crate::shell::tui::terminal::Terminal;
@@ -58,9 +59,9 @@ pub struct TuiSession {
 }
 
 impl TuiSession {
-    pub fn new() -> Result<Self, CoreError> {
+    pub fn new(config: &TuiConfig) -> Result<Self, CoreError> {
         let held_output = crate::console::hold();
-        let mut terminal = Terminal::new()?;
+        let mut terminal = Terminal::new(config.mouse)?;
         // Before the event reader, which would take the answer for keys.
         let early = terminal.ask_for_ground()?;
         Ok(Self {

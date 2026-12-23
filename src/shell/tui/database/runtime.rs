@@ -179,6 +179,13 @@ impl TuiApplication for DbRuntime {
         }
         match event {
             Event::Key(key) => self.handle(DbMessage::Key(key), terminal, events).await,
+            Event::Pressed(at) => match terminal.target_at(at) {
+                Some(target) => {
+                    self.handle(DbMessage::Clicked(target), terminal, events)
+                        .await
+                }
+                None => Ok(()),
+            },
             Event::Resize => self.handle(DbMessage::Resize, terminal, events).await,
             Event::Tick | Event::Answered => Ok(()),
         }

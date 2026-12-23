@@ -116,7 +116,7 @@ fn data_tty_reports_elapsed_seconds_while_the_engine_runs() {
 }
 
 /// A workspace of two sources.
-const LAKE_CONFIG: &str = concat!(
+pub(super) const LAKE_CONFIG: &str = concat!(
     "[data.lake]\nroot_dir = \"",
     env!("CARGO_MANIFEST_DIR"),
     "/tests/fixtures/data\"\n",

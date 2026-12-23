@@ -131,6 +131,10 @@ pub struct DbModel {
     pub filtered: Vec<usize>,
     /// Index into `filtered`.
     pub selected: usize,
+    /// The row at the top when the list was last clicked.
+    pub first: usize,
+    /// The row and column of a result when a cell was last clicked.
+    pub first_cell: (usize, usize),
     pub search: LineInput,
     pub searching: bool,
     /// The column looked for in the grid that is shown.
@@ -160,6 +164,8 @@ impl DbModel {
             tables_loaded: false,
             filtered: Vec::new(),
             selected: 0,
+            first: 0,
+            first_cell: (0, 0),
             search: LineInput::default(),
             searching: false,
             find: LineInput::default(),

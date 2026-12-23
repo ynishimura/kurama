@@ -8,12 +8,14 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
+use strum::VariantArray;
 
 use super::effects::{DbAsk, DbEffect};
 use super::messages::{Answer, Answered, DbMessage, Failure};
 use super::model::{CellDetail, DbModal, DbModel, Focus, Grid, Reads, Running, Tab, TableEntry};
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::database::DbEncoding;
+use crate::shell::tui::clicks::ClickTarget;
 use crate::shell::tui::components::line_input::typed;
 use crate::shell::tui::components::list_navigation::moved_selection;
 
@@ -23,6 +25,10 @@ pub const BUSY: &str = "a request is running; Esc stops it";
 pub fn update(model: &mut DbModel, message: DbMessage) -> Vec<DbEffect> {
     match message {
         DbMessage::Key(key) => on_key(model, key),
+        DbMessage::Clicked(target) => {
+            on_click(model, target);
+            Vec::new()
+        }
         DbMessage::Resize => Vec::new(),
         DbMessage::Elapsed(seconds) => {
             if let Some(running) = &mut model.running {
@@ -215,6 +221,31 @@ fn on_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
     match model.focus {
         Focus::Tables => on_tables_key(model, key),
         Focus::Detail => on_grid_key(model, key),
+    }
+}
+
+/// Select what was clicked. Unlike a key, a click on the last table fetches
+/// no more of them: it asks the database for nothing.
+fn on_click(model: &mut DbModel, target: ClickTarget) {
+    model.notice = None;
+    model.searching = false;
+    model.finding = false;
+    match target {
+        ClickTarget::Tab(index) => {
+            model.tab = Tab::VARIANTS[index];
+            model.focus = Focus::Detail;
+        }
+        ClickTarget::Row { row, first } => {
+            (model.selected, model.first) = (row, first);
+            model.focus = Focus::Tables;
+        }
+        ClickTarget::Cell { row, column, first } => {
+            model.focus = Focus::Detail;
+            model.first_cell = first;
+            if let Some(grid) = model.grid_mut() {
+                (grid.row, grid.column) = (row, column);
+            }
+        }
     }
 }
 

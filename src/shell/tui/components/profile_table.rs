@@ -9,6 +9,8 @@ use ratatui::widgets::{Cell, Paragraph, Row, Table, TableState, Wrap};
 use unicode_width::UnicodeWidthStr;
 
 use super::{fit, panel};
+use crate::shell::tui::clicks::ListRows;
+use crate::shell::tui::layout::{below, first_shown};
 use crate::shell::tui::tea::messages::ProfileRow;
 use crate::shell::tui::theme;
 
@@ -48,6 +50,8 @@ pub struct ProfileTable<'a> {
     pub columns: [&'a str; 2],
     pub rows: Vec<TableRow<'a>>,
     pub selected: usize,
+    /// See `first_shown`.
+    pub first: usize,
     pub loading: bool,
     /// Shown instead of the table when `rows` is empty and not loading. An
     /// indented line is something to type, and stands out as a key does.
@@ -55,7 +59,8 @@ pub struct ProfileTable<'a> {
 }
 
 impl ProfileTable<'_> {
-    pub fn render(self, frame: &mut Frame, area: Rect) {
+    /// Draw the table; says where its rows are.
+    pub fn render(self, frame: &mut Frame, area: Rect) -> ListRows {
         let block = panel(self.title);
         let inner = block.inner(area);
         frame.render_widget(block, area);
@@ -64,7 +69,7 @@ impl ProfileTable<'_> {
                 Paragraph::new(Span::styled("Loading…", theme::hint())),
                 inner,
             );
-            return;
+            return ListRows::default();
         }
         if self.rows.is_empty() {
             let lines: Vec<Line> = self
@@ -80,7 +85,7 @@ impl ProfileTable<'_> {
                 })
                 .collect();
             frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
-            return;
+            return ListRows::default();
         }
 
         let marker_width = theme::SELECTION_MARKER.width() as u16;
@@ -119,9 +124,17 @@ impl ProfileTable<'_> {
         )
         .row_highlight_style(theme::selection())
         .highlight_symbol(theme::SELECTION_MARKER);
-        let mut state = TableState::default();
-        state.select(Some(self.selected));
+        let count = self.rows.len();
+        let rows = below(inner, 1);
+        let first = first_shown(self.first, self.selected, count, rows.height as usize);
+        let mut state = TableState::default()
+            .with_offset(first)
+            .with_selected(self.selected);
         frame.render_stateful_widget(table, inner, &mut state);
+        ListRows {
+            area: rows,
+            rows: first..count,
+        }
     }
 }
 
@@ -160,6 +173,7 @@ mod tests {
                 columns: PROFILE_COLUMNS,
                 rows: rows.iter().map(TableRow::from).collect(),
                 selected: 0,
+                first: 0,
                 loading: false,
                 empty_message: "",
             },
@@ -181,6 +195,7 @@ mod tests {
                 columns: PROFILE_COLUMNS,
                 rows: rows.iter().map(TableRow::from).collect(),
                 selected: 19,
+                first: 0,
                 loading: false,
                 empty_message: "",
             },

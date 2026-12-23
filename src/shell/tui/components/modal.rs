@@ -18,6 +18,13 @@ const VERTICAL_PADDING: u16 = 1;
 /// Columns the terminal keeps free on each side of the box.
 const MARGIN: u16 = 2;
 
+/// What a help modal says about the mouse. The key that hands a drag back to
+/// the terminal is the terminal's choice.
+pub const MOUSE_HELP: [(&str, &str); 2] = [
+    ("wheel, click", "move, select ([tui] mouse = false: off)"),
+    ("Shift-drag", "select text (iTerm2 Option, Terminal Fn)"),
+];
+
 pub struct Modal<'a> {
     pub title: &'a str,
     pub tone: Tone,
@@ -31,7 +38,8 @@ impl Modal<'_> {
         width.saturating_sub(2 + 2 * HORIZONTAL_PADDING).max(1) as usize
     }
 
-    pub fn render(self, frame: &mut Frame, area: Rect) {
+    /// Draw the box over `area`; says where its text is.
+    pub fn render(self, frame: &mut Frame, area: Rect) -> Rect {
         let width = DEFAULT_WIDTH.min(area.width.saturating_sub(2 * MARGIN));
         let inner_width = Self::content_width(area) as u16;
         // The paragraph wraps the body; asking it for the row count keeps the
@@ -67,7 +75,9 @@ impl Modal<'_> {
                 VERTICAL_PADDING,
                 VERTICAL_PADDING,
             ));
+        let text = block.inner(rect);
         frame.render_widget(paragraph.block(block), rect);
+        text
     }
 }
 

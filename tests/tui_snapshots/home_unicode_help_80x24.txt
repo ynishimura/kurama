@@ -2,11 +2,10 @@
   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ Profiles (4) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND PROFILE                   SESSION                                   ┃
-┃   * aws  本番環境-管理者           valid (1h 30m)                            ┃
-┃     aws ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
-┃ ▸   aws ┃                                                          ┃         ┃
-┃     aws ┃  ↑↓ or j/k    move through profiles                      ┃         ┃
-┃         ┃  Enter        assume the selected role                   ┃         ┃
+┃   * aws ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃     aws ┃                                                          ┃         ┃
+┃ ▸   aws ┃  ↑↓ or j/k    move through profiles                      ┃         ┃
+┃     aws ┃  Enter        assume the selected role                   ┃         ┃
 ┃         ┃  /            search profiles                            ┃         ┃
 ┃         ┃  1-6 or Tab   switch tabs: AWS Auth API DB Data S3       ┃         ┃
 ┃         ┃  Ctrl-K or :  go to a profile, API or operation          ┃         ┃
@@ -15,9 +14,10 @@
 ┃         ┃  c            toggle console launch on Enter             ┃         ┃
 ┃         ┃  ? or F1      show this help                             ┃         ┃
 ┃         ┃  q or Ctrl-C  quit                                       ┃         ┃
+┃         ┃  wheel, click move, select ([tui] mouse = false: off)    ┃         ┃
+┃         ┃  Shift-drag   select text (iTerm2 Option, Terminal Fn)   ┃         ┃
 ┃         ┃                                                          ┃         ┃
 ┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
-┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛

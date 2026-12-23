@@ -450,6 +450,16 @@ screen opens on the first tab that has a row. Enter acts on the selected row:
 A command that fails leaves its error and hint on the screen, and dismissing
 them returns to the row, search and modes you left.
 
+The mouse works in every screen. The wheel moves what the arrow keys move, and
+a click selects a row, a cell or a tab. A click never starts anything: Enter
+does. To select text with the mouse, hold Shift while you drag (Option in
+iTerm2, Fn in Terminal.app), or leave the mouse to the terminal:
+
+```toml
+[tui]
+mouse = false
+```
+
 Set `NO_COLOR=1` to use the home screen and the explorers without colors.
 Selections and enabled badges stay bold. An empty `NO_COLOR` keeps the normal
 palette. With `TERM=dumb`, or in a `KURAMA_AGENT` run, every TUI entry point
@@ -464,7 +474,9 @@ use `kurama status`, `kurama env <profile>`, `kurama api <API> --ops` or
 The screens use 24-bit color from a traditional Japanese palette: lapis
 (ruri) for the title and the selection, dayflower blue (tsuyukusa) frames,
 pale green-blue (asagi) keys and titles, and young bamboo, kerria and crimson
-for states.
+for states. On a light background they use darker shades of the same colors:
+kurama asks the terminal for its background as a screen opens, and a terminal
+that does not answer gets the colors for a dark one.
 
 | Key | Action |
 | --- | --- |
@@ -490,7 +502,8 @@ another file. Every key is optional. The file has these sections:
 - `[onepassword]`: the 1Password CLI;
 - `[auth.<name>]`: credential sources that are not AWS profiles, such as
   OAuth clients and API keys issued elsewhere;
-- `[api.<name>]`: the APIs those sources are used with.
+- `[api.<name>]`: the APIs those sources are used with;
+- `[tui]`: whether the screens [take the mouse](#interactive-tui-mode).
 
 An unknown key stops kurama with `error[CONFIG_INVALID]`, naming the key and
 its line. A `KURAMA_CONFIG_PATH` that points to a missing file fails the same

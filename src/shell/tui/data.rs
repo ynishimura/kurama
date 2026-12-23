@@ -62,7 +62,8 @@ pub async fn handle_data_explorer(command: DataCommand, config: Config) -> Resul
             .map(|profile| format!("as {profile}")),
         command: files.command(),
     };
-    browse(summary, Files { sources, ..files }).await
+    let screen = files.config.tui.clone();
+    browse(summary, Files { sources, ..files }, &screen).await
 }
 
 /// The inputs of the command that opened the explorer.

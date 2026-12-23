@@ -8,6 +8,8 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::{fit, panel_styled};
+use crate::shell::tui::clicks::ListRows;
+use crate::shell::tui::layout::first_shown;
 use crate::shell::tui::theme;
 
 pub struct TextView<'a, S: AsRef<str>> {
@@ -15,20 +17,20 @@ pub struct TextView<'a, S: AsRef<str>> {
     pub title_style: Style,
     pub lines: &'a [S],
     /// First visible line; the model clamps it to the last line, the view
-    /// only keeps it inside the text.
+    /// only keeps it inside the text, or by the selected line.
     pub scroll: usize,
-    /// A line drawn in the selection style; the view scrolls to keep it on
-    /// screen and `scroll` is not read.
+    /// A line drawn in the selection style, and kept on screen.
     pub selected: Option<usize>,
 }
 
 impl<S: AsRef<str>> TextView<'_, S> {
-    pub fn render(self, frame: &mut Frame, area: Rect) {
+    /// Draw the text; says where its lines are.
+    pub fn render(self, frame: &mut Frame, area: Rect) -> ListRows {
         let height = panel_styled(self.title, self.title_style)
             .inner(area)
             .height as usize;
         let scroll = match self.selected {
-            Some(selected) => (selected + 1).saturating_sub(height),
+            Some(selected) => first_shown(self.scroll, selected, self.lines.len(), height),
             None => self.scroll,
         }
         .min(self.lines.len().saturating_sub(1));
@@ -62,6 +64,10 @@ impl<S: AsRef<str>> TextView<'_, S> {
             })
             .collect();
         frame.render_widget(Paragraph::new(visible), inner);
+        ListRows {
+            area: inner,
+            rows: scroll..self.lines.len(),
+        }
     }
 }
 

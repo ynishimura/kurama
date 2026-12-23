@@ -5,9 +5,11 @@
 
 use vt100::Color::{Default as TerminalOwn, Rgb};
 
-use crate::support::Scenario;
+use super::api_explorer::PETSTORE_FILE_CONFIG;
+use super::local_analytics::LAKE_CONFIG;
 use crate::support::terminal_replies::TerminalKind;
-use crate::support::tui::{self, Key};
+use crate::support::tui::{self, Key, Mouse};
+use crate::support::{FAKE_EDITOR, Scenario, s3_browse};
 
 /// Panel titles and keys (asagi) on a dark ground, and their counterpart.
 const HIGHLIGHT: vt100::Color = Rgb(0x00, 0xA3, 0xAF);
@@ -146,5 +148,211 @@ fn tui_every_frame_is_one_synchronized_update() {
     );
     let mut v = t.quit();
     v.expect_exit_code(0).expect_sts_actions(&[]);
+    v.finish();
+}
+
+/// The wheel and a click move the selection and the tab, and nothing more:
+/// the profile clicked twice is not assumed.
+#[test]
+fn tui_mouse_selects_a_row_and_a_tab() {
+    let mut t = tui::launch(
+        Scenario::tui("tui_mouse_selects_a_row_and_a_tab"),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (3)")
+        .mouse(Mouse::Click, "ops-mfa")
+        .expect_row_with(&["▸", "aws", "ops-mfa"])
+        .mouse(Mouse::Click, "ops-mfa")
+        .expect_text("Profiles (3)")
+        .snapshot("row")
+        .mouse(Mouse::WheelUp, "Profiles")
+        .expect_row_with(&["▸", "aws", "dev"])
+        .mouse(Mouse::WheelDown, "Profiles")
+        .expect_row_with(&["▸", "aws", "ops-mfa"])
+        .mouse(Mouse::Click, " 2 Auth ")
+        .wait_for("Auth sources")
+        .snapshot("tab")
+        // A click beside every row and tab selects nothing.
+        .mouse(Mouse::Click, "鞍馬")
+        .expect_text("Auth sources")
+        .mouse(Mouse::Click, " 1 AWS ")
+        .wait_for("Profiles (3)")
+        .key(Key::Char('?'))
+        .wait_for("Shift-drag")
+        // The list under the help is out of reach.
+        .mouse(Mouse::Click, "default")
+        .expect_text("Shift-drag")
+        .snapshot("help")
+        .key(Key::Esc)
+        .expect_row_with(&["▸", "aws", "ops-mfa"])
+        .expect_mouse_captures(&[true]);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0)
+        .expect_no_files_written();
+    v.finish();
+}
+
+#[test]
+fn tui_mouse_false_leaves_the_mouse_to_the_terminal() {
+    let mut t = tui::launch(
+        Scenario::tui("tui_mouse_false_leaves_the_mouse_to_the_terminal")
+            .with_extra_config("\n[tui]\nmouse = false\n"),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (3)")
+        .mouse(Mouse::Click, "ops-mfa")
+        .expect_row_with(&["▸", "aws", "default"])
+        .expect_mouse_captures(&[])
+        .snapshot("home");
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_sts_actions(&[]);
+    v.finish();
+}
+
+/// `$EDITOR` gets the terminal as the shell would give it.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_mouse_is_released_while_the_editor_is_open() {
+    let mut t = tui::launch_command(
+        Scenario::tui("tui_mouse_is_released_while_the_editor_is_open")
+            .with_env("EDITOR", FAKE_EDITOR)
+            .with_extra_config(PETSTORE_FILE_CONFIG),
+        tui::STANDARD,
+        &["api", "pets"],
+    );
+    t.wait_for("Operations (5)")
+        .mouse(Mouse::Click, "pets/create")
+        .expect_row_with(&["▸", "POST", "pets/create"])
+        .key(Key::Enter)
+        .wait_for("┏ pets/create  POST /pets ")
+        .expect_mouse_captures(&[true])
+        .key(Key::Ctrl('e'))
+        .wait_for("body updated")
+        .expect_mouse_captures(&[true, false, true])
+        .snapshot("edited")
+        .key(Key::Esc)
+        .wait_for("Operations (5)");
+    let mut v = t.quit();
+    v.expect_exit_code(0);
+    let sent = v.observed.last().api_calls.len();
+    v.check("no click sent a request", sent == 0, format!("{sent}"));
+    v.finish();
+}
+
+/// The panic is in the middle of a frame.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_a_panic_gives_the_terminal_back() {
+    let mut t = tui::launch(
+        Scenario::tui("tui_a_panic_gives_the_terminal_back")
+            .with_env("KURAMA_TEST_TERMINAL_FAILS_AT", "draw"),
+        tui::STANDARD,
+    );
+    t.wait_for_exit()
+        .expect_mouse_captures(&[true, false])
+        .expect_restored_terminal()
+        .snapshot("panicked");
+    let mut v = t.exit();
+    v.expect_exit_code(101)
+        .expect_sts_actions(&[])
+        .expect_no_files_written();
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_a_failed_start_gives_the_mouse_back() {
+    let mut t = tui::launch(
+        Scenario::tui("tui_a_failed_start_gives_the_mouse_back")
+            .with_env("KURAMA_TEST_TERMINAL_FAILS_AT", "mouse"),
+        tui::STANDARD,
+    );
+    t.wait_for("error[")
+        .expect_text("injected failure at mouse")
+        .expect_mouse_captures(&[true, false])
+        .expect_restored_terminal()
+        .snapshot("failed");
+    let mut v = t.exit();
+    v.expect_exit_code(1).expect_sts_actions(&[]);
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_mouse_selects_a_table_a_cell_and_a_tab() {
+    let mut t = tui::launch_command(
+        Scenario::tui("tui_mouse_selects_a_table_a_cell_and_a_tab").with_extra_config(LAKE_CONFIG),
+        tui::STANDARD,
+        &["data", "lake"],
+    );
+    t.wait_for("Tables (2)")
+        .mouse(Mouse::Click, "events (jsonl)")
+        .expect_row_with(&["▸", "events (jsonl)"])
+        .key(Key::Char('p'))
+        .wait_for("[Preview]")
+        .expect_text("3 rows")
+        .mouse(Mouse::Click, "購入")
+        .key(Key::Enter)
+        .wait_for("┏ Cell ")
+        .expect_text("column    event")
+        .key(Key::Esc)
+        .mouse(Mouse::Click, "SQL")
+        .expect_text("[SQL]")
+        .snapshot("sql")
+        .mouse(Mouse::Click, "orders (parquet)")
+        .expect_row_with(&["▸", "orders (parquet)"]);
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_sts_actions(&[]);
+    v.finish();
+}
+
+/// The down key lists the next page from the last row; a click there does
+/// not ask S3 for anything.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_mouse_on_s3_rows_sends_no_request() {
+    let mut t = tui::launch_command(
+        s3_browse::explorer_scenario("tui_mouse_on_s3_rows_sends_no_request"),
+        tui::STANDARD,
+        &["s3", "walk"],
+    );
+    t.wait_for("List (2)")
+        .mouse(Mouse::Click, "reports/")
+        .expect_row_with(&["▸", "reports/"])
+        .mouse(Mouse::Click, "other/")
+        .expect_row_with(&["▸", "other/"])
+        .snapshot("list");
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_sts_actions(&["AssumeRole"]);
+    let calls = &v.observed.last().api_calls;
+    let (lists, reads) = (s3_browse::listings(calls), s3_browse::gets(calls));
+    v.check(
+        "one listing, and nothing for the clicks",
+        (lists, reads) == (1, 0),
+        format!("{lists} listings, {reads} GETs"),
+    );
+    v.finish();
+}
+
+#[test]
+fn tui_mouse_selects_a_call_of_the_activity() {
+    let mut t = tui::launch_command_for_a_person(
+        Scenario::tui("tui_mouse_selects_a_call_of_the_activity")
+            .with_extra_config("[api.public]\nbase_url = \"{server}/api\"\n")
+            .with_env("KURAMA_AGENT", "1")
+            .then_run(&["api", "public", "/user"])
+            .then_run(&["api", "public", "/items", "-d", "{\"name\":\"x\"}"]),
+        tui::STANDARD,
+        &["audit", "--watch"],
+    );
+    t.wait_for("Calls (2)")
+        .expect_row_with(&["▸", "POST"])
+        .mouse(Mouse::Click, "200")
+        .expect_row_with(&["▸", "GET", "200"])
+        .snapshot("calls");
+    let mut v = t.quit();
+    v.keyed_run(2, "the screen quits cleanly", |v| v.expect_exit_code(0));
     v.finish();
 }

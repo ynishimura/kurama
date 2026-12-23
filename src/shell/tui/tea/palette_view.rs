@@ -1,20 +1,23 @@
 //! The command palette's modal: the query, the matches (kind, name, where
 //! it goes) with the selected one marked, and how many there are.
 
-use ratatui::layout::Rect;
+use ratatui::Frame;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::palette::{MAX_MATCHES, Palette};
+use crate::shell::tui::clicks::ListRows;
 use crate::shell::tui::components::{Modal, fit};
-use crate::shell::tui::layout::palette_rows;
+use crate::shell::tui::layout::{below, palette_rows};
 use crate::shell::tui::theme::{self, Tone};
 
 pub const TITLE: &str = "Go to";
 /// Width of the kind column (`history`).
 const KIND_WIDTH: usize = 8;
 
-pub fn modal(palette: &Palette, area: Rect) -> Modal<'static> {
+/// Draw the palette over the screen; says where its matches are.
+pub fn render(palette: &Palette, frame: &mut Frame) -> ListRows {
+    let area = frame.area();
     let width = Modal::content_width(area);
     let rows = palette_rows(area.height);
     let label = "> ";
@@ -28,6 +31,8 @@ pub fn modal(palette: &Palette, area: Rect) -> Modal<'static> {
         .selected
         .saturating_sub(rows / 2)
         .min(palette.matches.len().saturating_sub(rows));
+    let first_line = body.len() as u16;
+    let shown = start..(start + rows).min(palette.matches.len());
     for (position, index) in palette.matches.iter().enumerate().skip(start).take(rows) {
         let item = &palette.items[*index];
         let selected = position == palette.selected;
@@ -53,21 +58,26 @@ pub fn modal(palette: &Palette, area: Rect) -> Modal<'static> {
         )));
     }
     body.push(Line::default());
-    let shown = if palette.matches.len() == MAX_MATCHES {
+    let count = if palette.matches.len() == MAX_MATCHES {
         format!("{}+", MAX_MATCHES)
     } else {
         palette.matches.len().to_string()
     };
     body.push(Line::from(Span::styled(
         fit(
-            &format!("{shown} of {} · Enter goes there", palette.items.len()),
+            &format!("{count} of {} · Enter goes there", palette.items.len()),
             width,
         ),
         theme::hint(),
     )));
-    Modal {
+    let text = Modal {
         title: TITLE,
         tone: Tone::Info,
         body,
+    }
+    .render(frame, area);
+    ListRows {
+        area: below(text, first_line),
+        rows: shown,
     }
 }

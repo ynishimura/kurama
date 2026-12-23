@@ -147,6 +147,8 @@ pub struct S3Model {
     pub filtered: Vec<usize>,
     /// Index into `filtered`.
     pub selected: usize,
+    /// The row at the top when the list was last clicked.
+    pub first: usize,
     pub filter: LineInput,
     pub filtering: bool,
     pub form: Option<SearchForm>,
@@ -172,6 +174,7 @@ impl S3Model {
             listing: Listing::new(view, location),
             filtered: Vec::new(),
             selected: 0,
+            first: 0,
             filter: LineInput::default(),
             filtering: false,
             form: None,

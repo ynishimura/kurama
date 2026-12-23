@@ -37,6 +37,7 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | --- | --- |
 | `src/shell/tui/theme.rs` | Colors, text styles, border set, markers, and the `Palette` a finished frame is painted with (dark, light, none). The only place a color is chosen. |
 | `src/shell/tui/ground_query.rs` | Asks the terminal for its background color before the event reader starts, and keeps the answer, on time or late, out of the keys. |
+| `src/shell/tui/clicks.rs` | What a click on the frame on screen selects: every `render` returns the map, filled from the areas it draws into. Pure. |
 | `src/shell/tui/layout.rs` | Breakpoints and regions: `home_layout(area)` returns header, list, detail, footer rectangles; `modal_area` centers and clamps a box. Pure, tested as rectangles. |
 | `src/shell/tui/components/` | `Header` (title, subtitle, badges), `KeyHints` (one row, drops trailing hints instead of wrapping), `panel` (bordered block), `ProfileTable` (selection, loading and empty states, name truncation with `…`), `DetailPane` (label/value rows, values wrap under the label), `Modal` (centered box sized to its wrapped body). |
 | `src/shell/tui/components/` (explorer) | `KeyValues` (label/value rows for anything), `OperationTable` (method and id, dimmed when deprecated), `Form` (parameter fields with a cursor on the focused one, the body below, the last error), `TextView` (a scrollable text, the visible range in the title). |
@@ -64,6 +65,7 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/shell/tui/components/result_table.rs` | Rows and columns of a result: widths from the content, sideways scrolling to the selected cell, `∅` for NULL, `…` for a cell cut to fit. |
 | `src/console.rs` | Progress lines and log records; held in memory while the TUI owns the terminal and printed after it is restored. |
 | `tests/support/tui.rs` | PTY harness: launch the binary, keys, resize, wait for text, checks, screen capture. |
+| `tests/support/tui/mouse.rs` | `t.mouse(Mouse::Click, "text")` and the wheel, reported only while the program asks for it, and the check of when it asked. |
 | `tests/support/terminal_replies.rs` | What the emulated terminal answers about itself: dark, light, late, or nothing (`Scenario::in_terminal`). |
 | `tests/support/png.rs` | `screen.png` from the emulated screen with an embedded bitmap font. |
 
@@ -157,6 +159,12 @@ palette and `#EEEEEE` for the light one, each a hard case of its kind. A new
 color needs a light counterpart and a fixture that shows it. The PTY harness
 answers the color query as a dark terminal; `Scenario::in_terminal(..)` picks
 a light one, one that does not answer, or one that answers late.
+
+`clicks_tests.rs` clicks everything the fixtures of each screen offer, at
+every size: what was clicked is then drawn as selected, still under the pointer,
+and no click returns an effect. A new list adds its rows to the `ClickMap` and
+its fixture to that test. Every PTY scenario fails when its run leaves the mouse
+captured.
 
 `NO_COLOR` is also exercised through the real backend: both screens have
 PTY scenarios checking default colors and bold selection at 80x24, 120x40

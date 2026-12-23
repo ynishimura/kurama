@@ -22,6 +22,9 @@ skips it.
 - The screens fit a light terminal background: they ask the terminal for its
   color and use darker shades of the same palette. A terminal that does not
   answer gets the colors as before.
+- The mouse works in every screen: the wheel moves the selection, and a click
+  selects a row, a cell or a tab and starts nothing. `[tui] mouse = false` leaves
+  the mouse to the terminal; the help says how to select text while it is on.
 - `kurama data <WORKSPACE>` on a terminal, and `--explore` after a path or an S3
   URL, open an explorer: columns, first rows and one read-only SELECT at a time,
   with the limits of the command line. The home screen's Data tab opens it.

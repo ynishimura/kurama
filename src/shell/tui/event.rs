@@ -3,7 +3,11 @@
 use crate::adapters::config::constants;
 use crate::adapters::error::CoreError;
 use crate::shell::tui::ground_query::EarlyInput;
-use crossterm::event::{self, Event as CrosstermEvent, KeyEvent};
+use crossterm::event::{
+    self, Event as CrosstermEvent, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent,
+    MouseEventKind,
+};
+use ratatui::layout::Position;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread;
@@ -15,8 +19,11 @@ const LONGEST_POLL: Duration = Duration::from_millis(20);
 /// TUI event types
 #[derive(Debug, Clone)]
 pub enum Event {
-    /// Key press event
+    /// Key press event; the mouse wheel is the arrow key of its direction
     Key(KeyEvent),
+    /// The left mouse button went down there: `Terminal::target_at` says on
+    /// what
+    Pressed(Position),
     /// The frame has to be drawn again: the terminal was resized, or its
     /// background color became known
     Resize,
@@ -91,6 +98,7 @@ impl EventHandler {
                 {
                     let events = match event {
                         CrosstermEvent::Key(key) => filter.pass(key),
+                        CrosstermEvent::Mouse(mouse) => mouse_event(mouse).into_iter().collect(),
                         CrosstermEvent::Resize(_, _) => vec![Event::Resize],
                         _ => continue,
                     };
@@ -159,6 +167,18 @@ impl EventHandler {
                 "Event handler disconnected".to_string(),
             )),
         }
+    }
+}
+
+fn mouse_event(mouse: MouseEvent) -> Option<Event> {
+    let arrow = |code| Some(Event::Key(KeyEvent::new(code, KeyModifiers::NONE)));
+    match mouse.kind {
+        MouseEventKind::ScrollUp => arrow(KeyCode::Up),
+        MouseEventKind::ScrollDown => arrow(KeyCode::Down),
+        MouseEventKind::Down(MouseButton::Left) => {
+            Some(Event::Pressed(Position::new(mouse.column, mouse.row)))
+        }
+        _ => None,
     }
 }
 

@@ -11,6 +11,8 @@ use serde_json::Value;
 use unicode_width::UnicodeWidthStr;
 
 use super::fit;
+use crate::shell::tui::clicks::{ClickMap, ClickTarget};
+use crate::shell::tui::layout::first_shown;
 use crate::shell::tui::theme;
 
 /// How a NULL is drawn: one glyph no value is printed as, so it cannot be
@@ -29,6 +31,8 @@ pub struct ResultTable<'a> {
     pub rows: &'a [Vec<Value>],
     pub selected_row: usize,
     pub selected_column: usize,
+    /// The row and column it was last clicked with in its top left corner.
+    pub first: (usize, usize),
     /// Whether the selected cell is drawn as selected: only while the pane
     /// has the keys.
     pub focused: bool,
@@ -45,15 +49,22 @@ pub fn cell_text(value: &Value) -> String {
 }
 
 impl ResultTable<'_> {
-    /// Draw the table; says whether any visible cell was cut to fit, which
-    /// is a display matter and not a cut in the result.
-    pub fn render(self, frame: &mut Frame, area: Rect) -> bool {
+    /// Draw the table and note where its cells are; says whether any visible
+    /// cell was cut to fit, which is a display matter and not a cut in the
+    /// result.
+    pub fn render(self, frame: &mut Frame, area: Rect, clicks: &mut ClickMap) -> bool {
         let widths = self.column_widths();
         let marker = theme::SELECTION_MARKER.width();
         let available = (area.width as usize).saturating_sub(marker);
-        let first = first_visible_column(&widths, self.selected_column, available);
+        let first = first_visible_column(&widths, self.selected_column, available)
+            .max(self.first.1.min(self.selected_column));
         let visible_rows = (area.height as usize).saturating_sub(1);
-        let first_row = (self.selected_row + 1).saturating_sub(visible_rows.max(1));
+        let first_row = first_shown(
+            self.first.0,
+            self.selected_row,
+            self.rows.len(),
+            visible_rows,
+        );
 
         let mut cut = false;
         let mut lines = Vec::with_capacity(area.height as usize);
@@ -75,7 +86,18 @@ impl ResultTable<'_> {
             } else {
                 Span::raw(" ".repeat(marker))
             }];
+            let mut cell = Rect::new(area.x + marker as u16, area.y + lines.len() as u16, 0, 1);
             for (index, width) in visible(&widths, first, available) {
+                cell.width = width as u16;
+                clicks.add(
+                    cell,
+                    ClickTarget::Cell {
+                        row: row_index,
+                        column: index,
+                        first: (first_row, first),
+                    },
+                );
+                cell.x += cell.width;
                 let value = row.get(index).unwrap_or(&Value::Null);
                 let text = cell_text(value);
                 cut |= text.width() > width.saturating_sub(GAP);
@@ -153,13 +175,14 @@ fn pad(text: &str, width: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shell::tui::testing::render_frame;
+    use crate::shell::tui::testing::{column_of, render_frame, render_lines};
+    use ratatui::layout::Position;
     use serde_json::json;
 
     fn render(table: ResultTable, width: u16, height: u16) -> (Vec<String>, bool) {
         let mut cut = false;
         let buffer = render_frame(width, height, |frame| {
-            cut = table.render(frame, frame.area());
+            cut = table.render(frame, frame.area(), &mut ClickMap::default());
         });
         (crate::shell::tui::testing::buffer_lines(&buffer), cut)
     }
@@ -180,6 +203,7 @@ mod tests {
                 rows: &rows,
                 selected_row: 1,
                 selected_column: 0,
+                first: (0, 0),
                 focused: true,
             },
             30,
@@ -205,6 +229,7 @@ mod tests {
                     rows: &rows,
                     selected_row: 0,
                     selected_column,
+                    first: (0, 0),
                     focused: true,
                 },
                 20,
@@ -225,6 +250,7 @@ mod tests {
                 rows: &rows,
                 selected_row: 15,
                 selected_column: 0,
+                first: (0, 0),
                 focused: false,
             },
             12,
@@ -240,11 +266,51 @@ mod tests {
         assert_eq!(cell_text(&json!(12)), "12");
     }
 
+    /// Scrolled both ways, a click selects the cell drawn under it.
+    #[test]
+    fn a_click_selects_the_cell_drawn_there() {
+        let rows: Vec<Vec<Value>> = (0..20)
+            .map(|row| {
+                (0..4)
+                    .map(|column| json!(format!("r{row}c{column}")))
+                    .collect()
+            })
+            .collect();
+        let mut clicks = ClickMap::default();
+        let lines = render_lines(16, 5, |frame| {
+            ResultTable {
+                columns: vec!["a", "b", "c", "d"],
+                rows: &rows,
+                selected_row: 15,
+                selected_column: 3,
+                first: (0, 0),
+                focused: true,
+            }
+            .render(frame, frame.area(), &mut clicks)
+        });
+        for (row, column) in [(12, 2), (15, 3)] {
+            let text = format!("r{row}c{column}");
+            let y = lines.iter().position(|line| line.contains(&text)).unwrap();
+            let x = column_of(&lines[y], &text).unwrap();
+            assert_eq!(
+                clicks.at(Position::new(x as u16, y as u16)),
+                Some(ClickTarget::Cell {
+                    row,
+                    column,
+                    first: (12, 2)
+                }),
+                "{lines:?}"
+            );
+        }
+        assert_eq!(clicks.at(Position::new(4, 0)), None, "the header");
+        assert_eq!(clicks.at(Position::new(0, 1)), None, "the marker");
+    }
+
     /// Only the selected cell of a focused table carries the selection
     /// style; the rest of its row, and an unfocused table, do not.
     #[test]
     fn only_the_selected_cell_of_a_focused_table_is_highlighted() {
-        use crate::shell::tui::testing::{column_of, has_style};
+        use crate::shell::tui::testing::has_style;
         let rows = vec![
             vec![json!("aa"), json!("bb")],
             vec![json!("cc"), json!("dd")],
@@ -256,9 +322,10 @@ mod tests {
                     rows: &rows,
                     selected_row: 1,
                     selected_column: 1,
+                    first: (0, 0),
                     focused,
                 }
-                .render(frame, frame.area());
+                .render(frame, frame.area(), &mut ClickMap::default());
             });
             let lines = crate::shell::tui::testing::buffer_lines(&buffer);
             let at = |needle: &str| {
@@ -287,6 +354,7 @@ mod tests {
                 rows: &[],
                 selected_row: 0,
                 selected_column: 0,
+                first: (0, 0),
                 focused: true,
             },
             20,

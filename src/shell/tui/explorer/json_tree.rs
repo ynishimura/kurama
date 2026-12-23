@@ -22,6 +22,8 @@ pub const MAX_CHILDREN: usize = 500;
 pub struct TreeState {
     pub expanded: BTreeSet<String>,
     pub selected: usize,
+    /// The row at the top when the tree was last clicked.
+    pub first: usize,
 }
 
 impl Default for TreeState {
@@ -30,6 +32,7 @@ impl Default for TreeState {
         Self {
             expanded: BTreeSet::from([".".to_string()]),
             selected: 0,
+            first: 0,
         }
     }
 }

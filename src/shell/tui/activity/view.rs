@@ -15,8 +15,9 @@ use super::update::{ActivityModel, Focus};
 use crate::domain::functions::audit::{duration_text, outcome, outcome_text, request_text};
 use crate::domain::types::audit::AuditEntry;
 use crate::shell::cli::client::safe_text;
+use crate::shell::tui::clicks::{ClickMap, ListRows};
 use crate::shell::tui::components::{Header, KeyHints, KeyValues, fit, panel};
-use crate::shell::tui::layout::home_layout;
+use crate::shell::tui::layout::{below, first_shown, home_layout};
 use crate::shell::tui::theme;
 
 pub const APP_TITLE: &str = "鞍馬 kurama audit";
@@ -50,7 +51,9 @@ const DETAIL_HINTS: [(&str, &str); 4] = [
 ];
 const EMPTY_HINTS: [(&str, &str); 1] = [("q", "quit")];
 
-pub fn render(frame: &mut Frame, model: &ActivityModel) {
+/// Draw the model; says what a click on the frame selects.
+pub fn render(frame: &mut Frame, model: &ActivityModel) -> ClickMap {
+    let mut clicks = ClickMap::default();
     let layout = home_layout(frame.area());
     let subtitle = match (&model.notice, &model.read_error) {
         (Some(notice), _) => safe_text(notice),
@@ -60,15 +63,16 @@ pub fn render(frame: &mut Frame, model: &ActivityModel) {
     frame.render_widget(Header::new(APP_TITLE, subtitle), layout.header);
     match layout.detail {
         Some(detail) => {
-            render_list(frame, layout.list, model);
+            clicks.add_rows(render_list(frame, layout.list, model));
             render_detail(frame, detail, model);
         }
         None => match model.focus {
-            Focus::List => render_list(frame, layout.list, model),
+            Focus::List => clicks.add_rows(render_list(frame, layout.list, model)),
             Focus::Detail => render_detail(frame, layout.list, model),
         },
     }
     frame.render_widget(KeyHints::new(hints(model)), layout.footer);
+    clicks
 }
 
 /// Key hints for the current state, most important first.
@@ -80,7 +84,7 @@ pub fn hints(model: &ActivityModel) -> &'static [(&'static str, &'static str)] {
     }
 }
 
-fn render_list(frame: &mut Frame, area: Rect, model: &ActivityModel) {
+fn render_list(frame: &mut Frame, area: Rect, model: &ActivityModel) -> ListRows {
     let title = format!("{LIST_TITLE} ({})", model.entries.len());
     let block = panel(&title);
     let inner = block.inner(area);
@@ -101,7 +105,7 @@ fn render_list(frame: &mut Frame, area: Rect, model: &ActivityModel) {
                 .wrap(Wrap { trim: true }),
             inner,
         );
-        return;
+        return ListRows::default();
     }
     let marker = theme::SELECTION_MARKER.width() as u16;
     let fixed = marker + TIME_WIDTH + COMMAND_WIDTH + STATUS_WIDTH + DURATION_WIDTH + 5;
@@ -141,9 +145,17 @@ fn render_list(frame: &mut Frame, area: Rect, model: &ActivityModel) {
     .header(Row::new(COLUMNS).style(theme::table_header()))
     .row_highlight_style(theme::selection())
     .highlight_symbol(theme::SELECTION_MARKER);
-    let mut state = TableState::default();
-    state.select(Some(model.selected));
+    let rows = below(inner, 1);
+    let count = model.entries.len();
+    let first = first_shown(model.first, model.selected, count, rows.height as usize);
+    let mut state = TableState::default()
+        .with_offset(first)
+        .with_selected(model.selected);
     frame.render_stateful_widget(table, inner, &mut state);
+    ListRows {
+        area: rows,
+        rows: first..count,
+    }
 }
 
 fn render_detail(frame: &mut Frame, area: Rect, model: &ActivityModel) {

@@ -21,6 +21,7 @@ use crate::domain::types::s3_browse::{
 };
 use crate::domain::types::s3_object::S3PreviewKind;
 use crate::shell::cli::client::safe_text;
+use crate::shell::tui::clicks::ClickTarget;
 use crate::shell::tui::components::line_input::typed;
 use crate::shell::tui::components::list_navigation::{PAGE, moved_selection};
 
@@ -30,6 +31,10 @@ pub const BUSY: &str = "a request is running; Esc stops it";
 pub fn update(model: &mut S3Model, message: S3Message) -> Vec<S3Effect> {
     match message {
         S3Message::Key(key) => on_key(model, key),
+        S3Message::Clicked(target) => {
+            on_click(model, target);
+            Vec::new()
+        }
         S3Message::Resize => Vec::new(),
         S3Message::Elapsed(seconds) => {
             if let Some(running) = &mut model.running {
@@ -297,6 +302,17 @@ fn on_key(model: &mut S3Model, key: KeyEvent) -> Vec<S3Effect> {
     match model.focus {
         Focus::List => on_list_key(model, key),
         Focus::Preview => on_preview_key(model, key),
+    }
+}
+
+/// Select the clicked row. Unlike a key, a click on the last one lists no
+/// further page: it sends no request.
+fn on_click(model: &mut S3Model, target: ClickTarget) {
+    if let ClickTarget::Row { row, first } = target {
+        model.notice = None;
+        model.filtering = false;
+        (model.selected, model.first) = (row, first);
+        model.focus = Focus::List;
     }
 }
 

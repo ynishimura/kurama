@@ -16,15 +16,17 @@ use unicode_width::UnicodeWidthStr;
 
 use super::model::{DbModal, DbModel, Focus, Grid, Reads, Tab, result_status};
 use crate::shell::cli::client::safe_text;
+use crate::shell::tui::clicks::{ClickMap, ClickTarget, ListRows};
 use crate::shell::tui::components::{
-    Badge, Header, KeyHints, Modal, ResultTable, fit, panel, wrap,
+    Badge, Header, KeyHints, MOUSE_HELP, Modal, ResultTable, fit, panel, title_area, wrap,
 };
 use crate::shell::tui::failure;
-use crate::shell::tui::layout::db_layout;
+use crate::shell::tui::layout::{db_layout, first_shown};
 use crate::shell::tui::theme::{self, Tone};
 
 pub const READ_ONLY_BADGE: &str = "READ ONLY";
 const TABLES_TITLE: &str = "Tables";
+const TAB_GAP: &str = "  ";
 
 // Priority order: a narrow terminal drops the last hints first.
 const TABLES_HINTS: [(&str, &str); 8] = [
@@ -75,23 +77,27 @@ const EMPTY_TAB_HINTS: [(&str, &str); 4] = [
 const RUNNING_HINTS: [(&str, &str); 2] = [("Esc", "stop"), ("q", "quit")];
 const MODAL_HINTS: [(&str, &str); 1] = [("Esc", "close")];
 
-pub fn render(frame: &mut Frame, model: &DbModel) {
+/// Draw the model; says what a click on the frame selects.
+pub fn render(frame: &mut Frame, model: &DbModel) -> ClickMap {
+    let mut clicks = ClickMap::default();
     let layout = db_layout(frame.area());
     frame.render_widget(header(model), layout.header);
     match layout.detail {
         Some(detail) => {
-            render_tables(frame, layout.list, model);
-            render_detail(frame, detail, model);
+            render_tables(frame, layout.list, model, &mut clicks);
+            render_detail(frame, detail, model, &mut clicks);
         }
         None => match model.focus {
-            Focus::Tables => render_tables(frame, layout.list, model),
-            Focus::Detail => render_detail(frame, layout.list, model),
+            Focus::Tables => render_tables(frame, layout.list, model, &mut clicks),
+            Focus::Detail => render_detail(frame, layout.list, model, &mut clicks),
         },
     }
     frame.render_widget(KeyHints::new(hints(model)), layout.footer);
     if let Some(modal) = modal(model) {
         modal.render(frame, frame.area());
+        return ClickMap::default();
     }
+    clicks
 }
 
 /// Key hints for the current state, most important first.
@@ -167,7 +173,7 @@ fn tables_title(model: &DbModel, width: usize) -> String {
     }
 }
 
-fn render_tables(frame: &mut Frame, area: Rect, model: &DbModel) {
+fn render_tables(frame: &mut Frame, area: Rect, model: &DbModel, clicks: &mut ClickMap) {
     let title = tables_title(model, area.width as usize);
     let block = panel(&title);
     let inner = block.inner(area);
@@ -195,7 +201,11 @@ fn render_tables(frame: &mut Frame, area: Rect, model: &DbModel) {
         return;
     }
     let height = inner.height as usize;
-    let first = (model.selected + 1).saturating_sub(height.max(1));
+    let first = first_shown(model.first, model.selected, model.filtered.len(), height);
+    clicks.add_rows(ListRows {
+        area: inner,
+        rows: first..model.filtered.len(),
+    });
     let marker = theme::SELECTION_MARKER.width();
     let width = (inner.width as usize).saturating_sub(marker);
     let lines: Vec<Line> = model
@@ -229,8 +239,8 @@ fn render_tables(frame: &mut Frame, area: Rect, model: &DbModel) {
 }
 
 /// The tab bar, the current tab written in brackets.
-fn tab_bar(model: &DbModel) -> String {
-    Tab::VARIANTS
+fn tab_bar(area: Rect, model: &DbModel, clicks: &mut ClickMap) -> String {
+    let labels: Vec<String> = Tab::VARIANTS
         .iter()
         .map(|tab| {
             if *tab == model.tab {
@@ -239,12 +249,20 @@ fn tab_bar(model: &DbModel) -> String {
                 tab.title().to_owned()
             }
         })
-        .collect::<Vec<_>>()
-        .join("  ")
+        .collect();
+    let bar = title_area(area);
+    let mut x = bar.x;
+    for (index, label) in labels.iter().enumerate() {
+        let width = label.width() as u16;
+        let tab = Rect::new(x, bar.y, width, 1).intersection(bar);
+        clicks.add(tab, ClickTarget::Tab(index));
+        x += width + TAB_GAP.len() as u16;
+    }
+    labels.join(TAB_GAP)
 }
 
-fn render_detail(frame: &mut Frame, area: Rect, model: &DbModel) {
-    let mut title = tab_bar(model);
+fn render_detail(frame: &mut Frame, area: Rect, model: &DbModel, clicks: &mut ClickMap) {
+    let mut title = tab_bar(area, model, clicks);
     if let Some(grid) = model.grid() {
         title.push_str(&format!("  {}", safe_text(grid.ask.source())));
     }
@@ -257,7 +275,7 @@ fn render_detail(frame: &mut Frame, area: Rect, model: &DbModel) {
     let mut cut = false;
     match (model.tab, model.grid()) {
         (Tab::Sql, _) => render_sql(frame, body, model),
-        (_, Some(grid)) => cut = render_grid(frame, body, model, grid),
+        (_, Some(grid)) => cut = render_grid(frame, body, model, grid, clicks),
         (tab, None) => {
             let message = match tab {
                 Tab::Columns => "Enter on a table shows its columns.",
@@ -276,7 +294,13 @@ fn render_detail(frame: &mut Frame, area: Rect, model: &DbModel) {
     );
 }
 
-fn render_grid(frame: &mut Frame, area: Rect, model: &DbModel, grid: &Grid) -> bool {
+fn render_grid(
+    frame: &mut Frame,
+    area: Rect,
+    model: &DbModel,
+    grid: &Grid,
+    clicks: &mut ClickMap,
+) -> bool {
     if grid.result.columns.is_empty() {
         return false;
     }
@@ -291,9 +315,10 @@ fn render_grid(frame: &mut Frame, area: Rect, model: &DbModel, grid: &Grid) -> b
         rows: &grid.result.rows,
         selected_row: grid.row,
         selected_column: grid.column,
+        first: model.first_cell,
         focused: model.focus == Focus::Detail,
     }
-    .render(frame, area)
+    .render(frame, area, clicks)
 }
 
 fn render_sql(frame: &mut Frame, area: Rect, model: &DbModel) {
@@ -412,6 +437,7 @@ fn modal(model: &DbModel) -> Option<Modal<'static>> {
                 ("q or Ctrl-C", "quit (Ctrl-C while typing SQL)"),
             ]
             .into_iter()
+            .chain(MOUSE_HELP)
             .map(|(key, action)| {
                 Line::from(vec![
                     Span::styled(format!("{key:<13}"), theme::key()),

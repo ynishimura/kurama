@@ -2,6 +2,7 @@
 
 use crate::adapters::error::CoreError;
 use crate::shell::agent_policy::is_agent_run;
+use crate::shell::tui::clicks::{ClickMap, ClickTarget};
 use crate::shell::tui::ground_query::{self, EarlyInput, Ground};
 use crate::shell::tui::theme::Palette;
 use crossterm::{
@@ -70,6 +71,11 @@ fn colors_are_off() -> bool {
     std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty())
 }
 
+/// Report the buttons and the wheel (1000), in the form without a column
+/// limit (1006). `EnableMouseCapture` would also report every movement.
+const CAPTURE_MOUSE: Print<&str> = Print("\x1b[?1000h\x1b[?1006h");
+const RELEASE_MOUSE: Print<&str> = Print("\x1b[?1006l\x1b[?1000l");
+
 /// Terminal wrapper for the TUI
 pub struct Terminal {
     terminal: ratatui::Terminal<CrosstermBackend<Stdout>>,
@@ -77,11 +83,16 @@ pub struct Terminal {
     /// NO_COLOR: the background is not asked for and nothing is colored.
     monochrome: bool,
     ground: Ground,
+    /// `[tui] mouse`: clicks and the wheel come here instead of selecting
+    /// text.
+    mouse: bool,
+    /// What a click on the last frame selects.
+    clicks: ClickMap,
 }
 
 impl Terminal {
     /// Create a new terminal
-    pub fn new() -> Result<Self, CoreError> {
+    pub fn new(mouse: bool) -> Result<Self, CoreError> {
         enable_raw_mode().map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
         // Until the terminal exists its `Drop` cannot run: this undoes the
         // steps taken so far when a later one fails.
@@ -101,12 +112,38 @@ impl Terminal {
             .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
         std::mem::forget(partial);
 
-        Ok(Self {
+        let mut terminal = Self {
             terminal,
             restored: false,
             monochrome: colors_are_off(),
             ground: Ground::default(),
-        })
+            mouse,
+            clicks: ClickMap::default(),
+        };
+        terminal.capture_mouse()?;
+        injected_failure("mouse")?;
+        Ok(terminal)
+    }
+
+    fn capture_mouse(&mut self) -> Result<(), CoreError> {
+        if self.mouse {
+            execute!(self.terminal.backend_mut(), CAPTURE_MOUSE)
+                .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
+        }
+        Ok(())
+    }
+
+    fn release_mouse(&mut self) -> Result<(), CoreError> {
+        if self.mouse {
+            execute!(self.terminal.backend_mut(), RELEASE_MOUSE)
+                .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
+        }
+        Ok(())
+    }
+
+    /// What a click there selects on the frame on screen.
+    pub fn target_at(&self, position: Position) -> Option<ClickTarget> {
+        self.clicks.at(position)
     }
 
     /// Ask the terminal for its background color, which every frame from the
@@ -133,13 +170,14 @@ impl Terminal {
     /// that does not know synchronized updates ignores the two marks.
     pub fn draw<F>(&mut self, f: F) -> Result<(), CoreError>
     where
-        F: FnOnce(&mut Frame),
+        F: FnOnce(&mut Frame) -> ClickMap,
     {
         let palette = self.palette();
         let drawn = queue!(self.terminal.backend_mut(), BeginSynchronizedUpdate).and_then(|()| {
             self.terminal.draw(|frame| {
-                f(frame);
+                self.clicks = f(frame);
                 palette.apply(frame.buffer_mut());
+                injected_failure("draw").expect("a frame can be drawn");
             })?;
             Ok(())
         });
@@ -152,6 +190,7 @@ impl Terminal {
     /// Give the terminal to another program (`$EDITOR`): leave the
     /// alternate screen and raw mode until `resume`.
     pub fn suspend(&mut self) -> Result<(), CoreError> {
+        self.release_mouse()?;
         execute!(self.terminal.backend_mut(), LeaveAlternateScreen)
             .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
         disable_raw_mode().map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
@@ -169,6 +208,7 @@ impl Terminal {
             Clear(ClearType::All)
         )
         .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
+        self.capture_mouse()?;
         // Both buffers blank: the next draw diffs against an empty screen
         // and repaints everything. (`Terminal::clear` would ask the terminal
         // for the cursor position and wait for an answer.)
@@ -183,6 +223,7 @@ impl Terminal {
             return Ok(());
         }
 
+        self.release_mouse()?;
         // A panic while a frame was drawn left the update open.
         execute!(
             self.terminal.backend_mut(),
@@ -220,8 +261,9 @@ impl Drop for PartialSetup {
     }
 }
 
-/// A scenario makes the initialization step `KURAMA_TEST_TERMINAL_FAILS_AT`
-/// names fail, since a real terminal cannot be made to.
+/// A scenario makes the step `KURAMA_TEST_TERMINAL_FAILS_AT` names fail,
+/// since a real terminal cannot be made to: one of the initialization, or
+/// `draw`, which panics.
 #[cfg(feature = "test-fakes")]
 fn injected_failure(step: &str) -> Result<(), CoreError> {
     if std::env::var("KURAMA_TEST_TERMINAL_FAILS_AT").is_ok_and(|failing| failing == step) {

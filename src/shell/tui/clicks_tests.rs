@@ -1,0 +1,208 @@
+//! Every click a screen offers selects what is drawn under it, and does
+//! nothing else.
+
+use ratatui::Frame;
+use ratatui::buffer::Buffer;
+
+use super::*;
+use crate::shell::tui::testing::{SIZES, buffer_lines, column_of, has_style, render_frame};
+use crate::shell::tui::theme;
+use crate::shell::tui::{activity, database, explorer, s3, tea, testing as home};
+
+#[test]
+fn a_click_selects_the_row_on_its_line_and_nothing_beside_the_list() {
+    let mut clicks = ClickMap::default();
+    clicks.add_rows(ListRows {
+        area: Rect::new(2, 5, 10, 3),
+        rows: 7..100,
+    });
+    clicks.add_rows(ListRows {
+        area: Rect::new(20, 0, 10, 5),
+        rows: 0..2,
+    });
+    clicks.add(Rect::new(1, 1, 4, 1), ClickTarget::Tab(2));
+    let at = |x, y| clicks.at(Position::new(x, y));
+    assert_eq!(at(2, 5), Some(ClickTarget::Row { row: 7, first: 7 }));
+    assert_eq!(at(11, 7), Some(ClickTarget::Row { row: 9, first: 7 }));
+    assert_eq!(at(2, 8), None, "below the area");
+    assert_eq!(at(12, 5), None, "right of it");
+    assert_eq!(at(20, 1), Some(ClickTarget::Row { row: 1, first: 0 }));
+    assert_eq!(at(20, 2), None, "under the last row");
+    assert_eq!(at(4, 1), Some(ClickTarget::Tab(2)));
+    assert_eq!(at(5, 1), None);
+}
+
+type Render<M> = fn(&mut Frame, &M) -> ClickMap;
+
+fn draw<M>(model: &M, (width, height): (u16, u16), render: Render<M>) -> (Buffer, ClickMap) {
+    let mut clicks = ClickMap::default();
+    let buffer = render_frame(width, height, |frame| clicks = render(frame, model));
+    (buffer, clicks)
+}
+
+/// Click everything each fixture offers at every size, each time on a fresh
+/// model. What was clicked is then drawn as selected, and still under the
+/// pointer, but for a cell cut at the edge, which is then shown whole.
+fn check_clicks<M>(fixtures: &[fn() -> M], render: Render<M>, click: fn(M, ClickTarget) -> M) {
+    for (index, fixture) in fixtures.iter().enumerate() {
+        for size in SIZES {
+            let (_, clicks) = draw(&fixture(), size, render);
+            let offered: Vec<_> = clicks.0.iter().filter(|(a, _)| !a.is_empty()).collect();
+            assert!(
+                !offered.is_empty(),
+                "fixture {index} {size:?} offers no click"
+            );
+            for (area, target) in offered {
+                let (buffer, clicks) = draw(&click(fixture(), *target), size, render);
+                let context = format!(
+                    "fixture {index} {size:?} {target:?}\n{}",
+                    buffer_lines(&buffer).join("\n")
+                );
+                let now = if clicks.at(area.as_position()) == Some(*target) {
+                    *area
+                } else {
+                    let ClickTarget::Cell { row, column, .. } = *target else {
+                        panic!("moved: {context}");
+                    };
+                    let is_it = |at: &ClickTarget| matches!(at, ClickTarget::Cell { row: r, column: c, .. } if (*r, *c) == (row, column));
+                    clicks.0.iter().find(|(_, at)| is_it(at)).expect(&context).0
+                };
+                let selected = now
+                    .positions()
+                    .any(|at| has_style(&buffer[at], theme::selection()));
+                assert!(selected, "{context}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_click_on_the_home_screen_selects_the_tab_or_the_row_under_it() {
+    use home::fixtures;
+    check_clicks(
+        &[
+            fixtures::loaded,
+            fixtures::searching,
+            fixtures::scrolled,
+            fixtures::auth_tab,
+            fixtures::found_here,
+            fixtures::palette,
+        ],
+        tea::view::render,
+        |model, target| {
+            let result = tea::update::tea_update(model, tea::messages::TuiMessage::Clicked(target));
+            assert!(result.effects.is_empty() && !result.model.searching);
+            result.model
+        },
+    );
+}
+
+#[test]
+fn a_click_in_the_api_explorer_selects_the_row_under_it() {
+    use explorer::testing::fixtures;
+    check_clicks(
+        &[
+            fixtures::loaded,
+            fixtures::searching,
+            fixtures::form_body,
+            fixtures::form_error,
+            fixtures::result_tree,
+            fixtures::result_tree_large,
+            fixtures::jq_input_completing,
+            fixtures::jq_input_examples,
+            fixtures::history,
+        ],
+        explorer::view::render,
+        |model, target| {
+            let message = explorer::messages::ExplorerMessage::Clicked(target);
+            let (model, effects) = explorer::update::update(model, message);
+            assert!(effects.is_empty());
+            model
+        },
+    );
+}
+
+#[test]
+fn a_click_in_the_database_explorer_selects_the_table_or_the_cell_under_it() {
+    use database::testing::fixtures;
+    fn click(mut model: database::model::DbModel, target: ClickTarget) -> database::model::DbModel {
+        let effects =
+            database::update::update(&mut model, database::messages::DbMessage::Clicked(target));
+        assert!(effects.is_empty() && !model.searching && !model.finding);
+        model
+    }
+    // The tabs are drawn in the title of a panel, without a selection style.
+    fn render(frame: &mut Frame, model: &database::model::DbModel) -> ClickMap {
+        let mut clicks = database::view::render(frame, model);
+        clicks
+            .0
+            .retain(|(_, target)| !matches!(target, ClickTarget::Tab(_)));
+        clicks
+    }
+    check_clicks(
+        &[
+            fixtures::loaded,
+            fixtures::searching,
+            fixtures::preview,
+            fixtures::finding,
+            fixtures::result,
+            fixtures::files,
+        ],
+        render,
+        click,
+    );
+
+    let wide = (160, 50);
+    for (index, title) in ["Columns", "Preview", "SQL", "Result"].iter().enumerate() {
+        let (buffer, clicks) = draw(&fixtures::preview(), wide, database::view::render);
+        let lines = buffer_lines(&buffer);
+        let (y, x) = lines
+            .iter()
+            .enumerate()
+            .find_map(|(y, line)| Some((y as u16, column_of(line, title)? as u16)))
+            .unwrap();
+        let target = clicks.at(Position::new(x, y)).unwrap();
+        assert_eq!(target, ClickTarget::Tab(index));
+        let (buffer, _) = draw(
+            &click(fixtures::preview(), target),
+            wide,
+            database::view::render,
+        );
+        let frame = buffer_lines(&buffer).join("\n");
+        assert!(frame.contains(&format!("[{title}]")), "{frame}");
+    }
+}
+
+#[test]
+fn a_click_in_the_s3_explorer_selects_the_row_under_it() {
+    use s3::testing::fixtures;
+    check_clicks(
+        &[
+            fixtures::loaded,
+            fixtures::selected,
+            fixtures::buckets,
+            fixtures::filtering,
+            fixtures::content_search,
+        ],
+        s3::view::render,
+        |mut model, target| {
+            let effects = s3::update::update(&mut model, s3::messages::S3Message::Clicked(target));
+            assert!(effects.is_empty() && !model.filtering);
+            model
+        },
+    );
+}
+
+#[test]
+fn a_click_on_the_audit_log_selects_the_call_under_it() {
+    use activity::testing::fixtures;
+    check_clicks(
+        &[fixtures::loaded, fixtures::long_text],
+        activity::view::render,
+        |mut model, target| {
+            let message = activity::update::ActivityMessage::Clicked(target);
+            assert!(activity::update::update(&mut model, message).is_empty());
+            model
+        },
+    );
+}

@@ -24,6 +24,9 @@ use super::{
     Scenario, ScreenRecord, Verification, agent_dir, is_error_line, png,
 };
 
+mod mouse;
+pub use mouse::Mouse;
+
 /// Terminal size in columns and rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Size {
@@ -470,6 +473,18 @@ impl Tui {
         self
     }
 
+    /// Wait until the process has ended on its own, for a check of what it
+    /// left behind; `exit` still collects its result.
+    pub fn wait_for_exit(&mut self) -> &mut Self {
+        let limit = deadline_of(EXIT_TIMEOUT);
+        let child = &mut self.child.0;
+        if !poll_until(limit, || matches!(child.try_wait(), Ok(Some(_)))) {
+            self.fail(&format!("the process did not end within {limit:?}"));
+        }
+        self.quiet();
+        self
+    }
+
     /// Press one key and wait for the screen to react.
     pub fn key(&mut self, key: Key) -> &mut Self {
         self.write_keys(&key.bytes());
@@ -784,6 +799,12 @@ impl Tui {
             ));
         }
         self.quiet();
+        let captured = self.reports_the_mouse();
+        self.check(
+            "the mouse is the terminal's again after the exit",
+            !captured,
+            "",
+        );
         let terminal = self.screen_text();
         let command = self.command.clone();
         // A PTY merges both streams. Attribute a failed command's terminal

@@ -332,6 +332,10 @@ impl TuiApplication for ExplorerRuntime {
         }
         let message = match event {
             Event::Key(key) => ExplorerMessage::Key(key),
+            Event::Pressed(at) => match terminal.target_at(at) {
+                Some(target) => ExplorerMessage::Clicked(target),
+                None => return Ok(()),
+            },
             Event::Resize => ExplorerMessage::Resize,
             Event::Tick | Event::Answered => ExplorerMessage::Tick(crate::adapters::clock::now()),
         };

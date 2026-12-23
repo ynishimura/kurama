@@ -15,7 +15,6 @@
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
 ┃                                                 ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                                 ┃
 ┃                                                 ┃                                                          ┃                                                 ┃
 ┃                                                 ┃  ↑↓ or j/k    move through profiles                      ┃                                                 ┃
@@ -28,9 +27,10 @@
 ┃                                                 ┃  c            toggle console launch on Enter             ┃                                                 ┃
 ┃                                                 ┃  ? or F1      show this help                             ┃                                                 ┃
 ┃                                                 ┃  q or Ctrl-C  quit                                       ┃                                                 ┃
+┃                                                 ┃  wheel, click move, select ([tui] mouse = false: off)    ┃                                                 ┃
+┃                                                 ┃  Shift-drag   select text (iTerm2 Option, Terminal Fn)   ┃                                                 ┃
 ┃                                                 ┃                                                          ┃                                                 ┃
 ┃                                                 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                                                 ┃
-┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃

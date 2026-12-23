@@ -1,18 +1,21 @@
 //! The history modal: favorites and sent requests, one row each, the
 //! selected one marked, and the name being typed for a favorite.
 
-use ratatui::layout::Rect;
+use ratatui::Frame;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::history::{HistoryEntry, HistoryModal};
+use crate::shell::tui::clicks::ListRows;
 use crate::shell::tui::components::{Modal, fit};
 use crate::shell::tui::layout::history_modal_rows;
 use crate::shell::tui::theme::{self, Tone};
 
 pub const TITLE: &str = "History";
 
-pub fn modal(history: &HistoryModal, area: Rect) -> Modal<'static> {
+/// Draw the history over the screen; says where its entries are.
+pub fn render(history: &HistoryModal, frame: &mut Frame) -> ListRows {
+    let area = frame.area();
     let width = Modal::content_width(area);
     let rows = history_modal_rows(area.height);
     let mut body = Vec::new();
@@ -21,11 +24,13 @@ pub fn modal(history: &HistoryModal, area: Rect) -> Modal<'static> {
             "Nothing sent yet: a request sent from a form is listed here.",
             theme::hint(),
         )));
-        return Modal {
+        Modal {
             title: TITLE,
             tone: Tone::Info,
             body,
-        };
+        }
+        .render(frame, area);
+        return ListRows::default();
     }
     let start = history
         .selected
@@ -61,10 +66,15 @@ pub fn modal(history: &HistoryModal, area: Rect) -> Modal<'static> {
             theme::hint(),
         )),
     });
-    Modal {
+    let text = Modal {
         title: TITLE,
         tone: Tone::Info,
         body,
+    }
+    .render(frame, area);
+    ListRows {
+        area: text,
+        rows: start..(start + rows).min(history.entries.len()),
     }
 }
 
