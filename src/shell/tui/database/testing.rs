@@ -219,6 +219,7 @@ pub mod fixtures {
             elapsed_ms: 4,
             row: 0,
             column: 0,
+            first: (0, 0),
             view: GridView::Table,
         });
         model.tab = Tab::Columns;
@@ -284,6 +285,7 @@ pub mod fixtures {
             elapsed_ms: 12,
             row: 1,
             column: 3,
+            first: (0, 0),
             view: GridView::Table,
         });
         model.tab = Tab::Preview;
@@ -326,6 +328,7 @@ pub mod fixtures {
             elapsed_ms: 2,
             row: 0,
             column: 1,
+            first: (0, 0),
             view: GridView::Table,
         });
         model.tab = Tab::Result;

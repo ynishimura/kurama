@@ -98,6 +98,10 @@ impl TuiApplication for ActivityRuntime {
     ) -> Result<(), CoreError> {
         match event {
             Event::Key(key) => self.handle(ActivityMessage::Key(key), terminal),
+            Event::Mouse(mouse) => match terminal.target_of(mouse) {
+                Some(target) => self.handle(ActivityMessage::Clicked(target), terminal),
+                None => Ok(()),
+            },
             Event::Resize => self.draw(terminal),
             Event::Tick | Event::Answered => match self.read_if_changed() {
                 Some(message) => self.handle(message, terminal),

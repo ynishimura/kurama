@@ -44,9 +44,10 @@ pub async fn handle_explorer_command(
     // of prompting under the alternate screen.
     runtime.set_interactive(false);
 
+    let config = runtime.tui_config().clone();
     let mut app = runtime::ExplorerRuntime::new(api, runtime, verbose);
     app.open_on(start);
-    let mut session = TuiSession::new()?;
+    let mut session = TuiSession::new(&config)?;
     session.run(&mut app).await?;
     Ok(())
 }

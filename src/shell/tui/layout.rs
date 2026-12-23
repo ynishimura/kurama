@@ -92,19 +92,34 @@ pub fn home_layout(area: Rect) -> HomeLayout {
 /// The home screen with a row of tabs under the header: the tab row, and
 /// the regions of `home_layout` in the rest.
 pub fn home_tabs_layout(area: Rect) -> (Rect, HomeLayout) {
-    let tab_row = area.height.min(1);
-    let below = Rect {
-        y: area.y + tab_row,
-        height: area.height - tab_row,
-        ..area
-    };
-    let layout = home_layout(below);
+    let layout = home_layout(below(area, 1));
     let header = Rect {
         height: area.height.min(1),
         ..area
     };
     // The header of the region below is the tab row.
     (layout.header, HomeLayout { header, ..layout })
+}
+
+/// What `area` leaves under its first `lines` lines.
+pub fn below(area: Rect, lines: u16) -> Rect {
+    let lines = lines.min(area.height);
+    Rect {
+        y: area.y + lines,
+        height: area.height - lines,
+        ..area
+    }
+}
+
+/// The first row a list of `count` rows shows in `height` lines: the row it
+/// was last clicked with at its top, unless the selected one is elsewhere.
+/// A model keeps that row beside the selection as `first`, and takes it up
+/// with the selection: what the selection passed is on screen again.
+pub fn first_shown(clicked_first: usize, selected: usize, count: usize, height: usize) -> usize {
+    let height = height.max(1);
+    clicked_first
+        .min(count.saturating_sub(height))
+        .clamp((selected + 1).saturating_sub(height), selected)
 }
 
 /// Width of the table list of the database explorer beside its result.
@@ -196,6 +211,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_list_stays_where_it_was_clicked_while_the_selection_is_on_screen() {
+        assert_eq!(first_shown(10, 15, 100, 20), 10);
+        assert_eq!(first_shown(10, 30, 100, 20), 11, "moved below it");
+        assert_eq!(first_shown(10, 4, 100, 20), 4, "moved above it");
+        assert_eq!(first_shown(10, 4, 5, 20), 0, "a filter left five rows");
+        assert_eq!(first_shown(10, 0, 0, 20), 0, "and now none");
+    }
+
+    #[test]
     fn the_shape_budget_shrinks_with_the_pane_and_never_fills_it() {
         // 30 rows is the shortest screen that shows the detail pane at all;
         // the rest of the detail plus the marker has to fit after the shape.
@@ -204,6 +228,15 @@ mod tests {
         assert_eq!(detail_shape_rows(50), 12, "a tall pane still stops at 12");
         assert_eq!(detail_shape_rows(21), 3, "never less than a useful glimpse");
         assert_eq!(detail_shape_rows(0), 3);
+    }
+
+    /// A squeezed tmux pane has one row.
+    #[test]
+    fn every_screen_is_drawn_at_any_size() {
+        use crate::shell::tui::testing::every_frame;
+        for height in [0, 1, 2, 3, 6, 23] {
+            every_frame(&[0, 1, 2, 10, 40, 79].map(|width| (width, height)));
+        }
     }
 
     fn contains(outer: Rect, inner: Rect) -> bool {

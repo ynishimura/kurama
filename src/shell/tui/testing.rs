@@ -25,14 +25,18 @@ use super::theme::{self, Tone};
 pub const SIZES: [(u16, u16); 4] = [(80, 24), (100, 30), (120, 40), (160, 50)];
 
 /// Draw with `draw` on a `width` x `height` test terminal.
-pub fn render_frame(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> Buffer {
+pub fn render_frame<R>(width: u16, height: u16, draw: impl FnOnce(&mut Frame) -> R) -> Buffer {
     let mut terminal = ratatui::Terminal::new(TestBackend::new(width, height)).unwrap();
-    terminal.draw(draw).unwrap();
+    terminal
+        .draw(|frame| {
+            draw(frame);
+        })
+        .unwrap();
     terminal.backend().buffer().clone()
 }
 
 /// The screen `draw` produces, as lines of text (see `buffer_lines`).
-pub fn render_lines(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> Vec<String> {
+pub fn render_lines<R>(width: u16, height: u16, draw: impl FnOnce(&mut Frame) -> R) -> Vec<String> {
     buffer_lines(&render_frame(width, height, draw))
 }
 
@@ -305,6 +309,48 @@ pub fn modal_violations(buffer: &Buffer, lines: &[String], title: &str, tone: To
         )];
     }
     Vec::new()
+}
+
+/// Every fixture of every screen, at every one of `sizes`.
+pub fn every_frame(sizes: &[(u16, u16)]) -> Vec<Buffer> {
+    use crate::shell::tui::{activity, database, explorer, s3};
+
+    fn draw<M>(
+        fixtures: Vec<(&'static str, M)>,
+        sizes: &[(u16, u16)],
+        render: fn(&M, u16, u16) -> Buffer,
+    ) -> Vec<Buffer> {
+        let frames = fixtures.iter().flat_map(|(_, model)| {
+            sizes
+                .iter()
+                .map(move |&(width, height)| render(model, width, height))
+        });
+        frames.collect()
+    }
+    [
+        draw(fixtures::all(), sizes, render_buffer),
+        draw(
+            explorer::testing::fixtures::all(),
+            sizes,
+            explorer::testing::render_buffer,
+        ),
+        draw(
+            database::testing::fixtures::all(),
+            sizes,
+            database::testing::render_buffer,
+        ),
+        draw(
+            s3::testing::fixtures::all(),
+            sizes,
+            s3::testing::render_buffer,
+        ),
+        draw(
+            activity::testing::fixtures::all(),
+            sizes,
+            activity::testing::render_buffer,
+        ),
+    ]
+    .concat()
 }
 
 /// Every home screen state the view is verified in.
@@ -698,6 +744,7 @@ pub mod fixtures {
                 found_file("q4 orders.csv", 1_048_576),
             ],
             selected: 1,
+            first: 0,
             more: true,
         };
         model.tab = Tab::Data;
@@ -800,6 +847,12 @@ pub mod fixtures {
         ])
     }
 
+    /// More matches than any size lists, the selection past the first ones.
+    pub fn palette_scrolled() -> TuiModel {
+        let down = || TuiMessage::Key(KeyEvent::from(KeyCode::Down));
+        (0..15).fold(palette_recent(), |model, _| tea_update(model, down()).model)
+    }
+
     /// `get` typed.
     pub fn palette() -> TuiModel {
         let mut model = open_palette(Vec::new());
@@ -854,6 +907,7 @@ pub mod fixtures {
             ("palette_long_names", palette_long_names()),
             ("palette_no_match", palette_no_match()),
             ("palette_recent", palette_recent()),
+            ("palette_scrolled", palette_scrolled()),
             ("loading", loading()),
             ("loaded", loaded()),
             ("selected", selected()),

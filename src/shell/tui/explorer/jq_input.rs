@@ -37,10 +37,13 @@ pub enum JqPanel {
     Candidates {
         items: Vec<Candidate>,
         selected: usize,
+        /// See `layout::first_shown`.
+        first: usize,
     },
     Examples {
         items: Vec<Example>,
         selected: usize,
+        first: usize,
     },
 }
 
@@ -57,10 +60,30 @@ impl JqPanel {
         self.choice_count() > 0
     }
 
-    fn selected_mut(&mut self) -> Option<&mut usize> {
+    /// Select a choice that is on screen, with the choice `top` above it.
+    pub fn select(&mut self, index: usize, top: usize) {
+        if let Some((selected, first)) = self.position_mut() {
+            (*selected, *first) = (index, top);
+        }
+    }
+
+    /// See `layout::first_shown`.
+    pub fn follow_selection(&mut self) {
+        if let Some((selected, first)) = self.position_mut() {
+            *first = (*first).min(*selected);
+        }
+    }
+
+    /// The selected choice, and the first one shown.
+    fn position_mut(&mut self) -> Option<(&mut usize, &mut usize)> {
         match self {
             Self::None => None,
-            Self::Candidates { selected, .. } | Self::Examples { selected, .. } => Some(selected),
+            Self::Candidates {
+                selected, first, ..
+            }
+            | Self::Examples {
+                selected, first, ..
+            } => Some((selected, first)),
         }
     }
 }
@@ -133,7 +156,10 @@ impl JqInputModel {
             KeyCode::Esc if self.panel.is_open() => self.panel = JqPanel::None,
             KeyCode::Esc => return InputAction::Close,
             KeyCode::Tab => {
-                if let JqPanel::Candidates { items, selected } = &mut self.panel {
+                if let JqPanel::Candidates {
+                    items, selected, ..
+                } = &mut self.panel
+                {
                     *selected = (*selected + 1) % items.len();
                 } else {
                     let items =
@@ -146,7 +172,11 @@ impl JqInputModel {
                     self.panel = if items.is_empty() {
                         JqPanel::None
                     } else {
-                        JqPanel::Candidates { items, selected: 0 }
+                        JqPanel::Candidates {
+                            items,
+                            selected: 0,
+                            first: 0,
+                        }
                     };
                 }
             }
@@ -154,18 +184,23 @@ impl JqInputModel {
                 self.panel = JqPanel::Examples {
                     items: jq_completion::examples(&self.shape),
                     selected: 0,
+                    first: 0,
                 };
             }
             KeyCode::Up | KeyCode::Down if self.panel.is_open() => {
                 let count = self.panel.choice_count();
-                if let Some(selected) = self.panel.selected_mut() {
+                if let Some((selected, _)) = self.panel.position_mut() {
                     *selected = move_selection(*selected, count, key.code);
                 }
             }
             KeyCode::Enter => match std::mem::take(&mut self.panel) {
                 JqPanel::None => return InputAction::Apply(self.as_str().trim().into()),
-                JqPanel::Candidates { items, selected } => return self.insert(&items[selected]),
-                JqPanel::Examples { items, selected } => {
+                JqPanel::Candidates {
+                    items, selected, ..
+                } => return self.insert(&items[selected]),
+                JqPanel::Examples {
+                    items, selected, ..
+                } => {
                     self.input = items[selected].filter.clone().into();
                     return self.changed();
                 }

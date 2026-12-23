@@ -10,38 +10,117 @@ use ratatui::symbols::border;
 use crate::domain::functions::audit::AuditOutcome;
 use crate::domain::functions::profile_status::Expiry;
 
-/// Apply NO_COLOR before the backend diffs the frame. Suppressing backend
-/// color commands this way preserves bold and other non-color attributes.
-pub fn remove_colors(buffer: &mut ratatui::buffer::Buffer) {
-    for cell in &mut buffer.content {
-        cell.set_fg(Color::Reset).set_bg(Color::Reset);
+/// What the finished frame is painted with. Screens and components always
+/// draw in the dark tokens below; `apply` rewrites them before the backend
+/// diffs the frame, so no screen knows the ground it is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Palette {
+    /// The tokens as they are: a dark ground, or one nobody could tell.
+    Dark,
+    /// Each token in its `light_counterpart`.
+    Light,
+    /// NO_COLOR: no color at all. Bold and the other attributes stay.
+    Monochrome,
+}
+
+impl Palette {
+    /// The palette that reads on `ground`: the light one where black text
+    /// would contrast better than white.
+    pub fn for_ground(ground: Rgb) -> Self {
+        if contrast(ground, [0; 3]) > contrast(ground, [0xFF; 3]) {
+            Self::Light
+        } else {
+            Self::Dark
+        }
     }
+
+    pub fn apply(self, buffer: &mut ratatui::buffer::Buffer) {
+        let repaint: fn(Color) -> Color = match self {
+            Self::Dark => return,
+            Self::Light => light_counterpart,
+            Self::Monochrome => |_| Color::Reset,
+        };
+        for cell in &mut buffer.content {
+            cell.fg = repaint(cell.fg);
+            cell.bg = repaint(cell.bg);
+        }
+    }
+}
+
+/// A 24-bit color, as the terminal reports its ground.
+pub type Rgb = [u8; 3];
+
+/// WCAG 2 contrast ratio of two colors, from 1 to 21.
+fn contrast(one: Rgb, other: Rgb) -> f64 {
+    let (one, other) = (luminance(one), luminance(other));
+    (one.max(other) + 0.05) / (one.min(other) + 0.05)
+}
+
+/// WCAG 2 relative luminance: 0 for black, 1 for white.
+fn luminance(color: Rgb) -> f64 {
+    let [red, green, blue] = color.map(|channel| {
+        let channel = f64::from(channel) / 255.0;
+        if channel <= 0.04045 {
+            channel / 12.92
+        } else {
+            ((channel + 0.055) / 1.055).powf(2.4)
+        }
+    });
+    0.2126 * red + 0.7152 * green + 0.0722 * blue
 }
 
 // A cool Japanese palette on the terminal's own background: lapis (ruri)
 // for the title seal and the selection, dayflower blue (tsuyukusa) frames,
 // pale green-blue (asagi) keys and titles, moon white (geppaku) on blue, and
-// the traditional colors below for states. Colors are 24-bit; NO_COLOR
-// removes every one of them (`remove_colors`).
+// the traditional colors below for states. Four of them are a shade lighter
+// than the traditional color, so that they read on the blue grays of One Dark
+// and Nord too. Colors are 24-bit; NO_COLOR removes every one of them
+// (`Palette::Monochrome`).
 
-/// Dayflower blue (tsuyukusa-iro): panel frames, the cursor, information.
-pub const ACCENT: Color = Color::Rgb(0x38, 0xA1, 0xDB);
+/// The color that says on a light ground what a token says on a dark one:
+/// the same family, darker. The lapis ground and the moon white on it carry
+/// their own contrast and stay.
+fn light_counterpart(token: Color) -> Color {
+    match token {
+        // Indigo (ai-iro).
+        ACCENT => Color::Rgb(0x16, 0x5E, 0x83),
+        // Asagi deepened until it reads on white.
+        HIGHLIGHT => Color::Rgb(0x00, 0x68, 0x7C),
+        // Moon white: the ground under it is dark here.
+        INK => ON_ACCENT,
+        // Mouse gray (dobu-nezumi).
+        MUTED => Color::Rgb(0x59, 0x54, 0x55),
+        // Evergreen (tokiwa-iro).
+        SUCCESS => Color::Rgb(0x00, 0x7B, 0x43),
+        // Brown (kasshoku).
+        WARNING => Color::Rgb(0x8A, 0x3B, 0x00),
+        // Safflower red (kurenai).
+        DANGER => Color::Rgb(0xD7, 0x00, 0x3A),
+        kept => kept,
+    }
+}
+
+/// Dayflower blue (tsuyukusa-iro), lightened: panel frames, the cursor,
+/// information.
+pub const ACCENT: Color = Color::Rgb(0x3E, 0xA6, 0xDF);
 /// Lapis (ruri-iro): the ground of the title seal and the selection.
 pub const SEAL: Color = Color::Rgb(0x1E, 0x50, 0xA2);
-/// Pale green-blue (asagi-iro): key labels, panel titles, badges that are on.
-pub const HIGHLIGHT: Color = Color::Rgb(0x00, 0xA3, 0xAF);
+/// Pale green-blue (asagi-iro), lightened: key labels, panel titles, badges
+/// that are on.
+pub const HIGHLIGHT: Color = Color::Rgb(0x00, 0xAE, 0xBA);
 /// Moon white (geppaku): text on a lapis ground.
 pub const ON_ACCENT: Color = Color::Rgb(0xEA, 0xF4, 0xFC);
 /// Ink (sumi-iro): text on a pale green-blue ground.
 pub const INK: Color = Color::Rgb(0x1C, 0x1C, 0x1C);
-/// Secondary text (nibi-iro): hints, separators, values that are absent.
-pub const MUTED: Color = Color::Rgb(0x8C, 0x8C, 0x8C);
+/// Secondary text (nibi-iro), lightened: hints, separators, values that are
+/// absent.
+pub const MUTED: Color = Color::Rgb(0x9E, 0x9E, 0x9E);
 /// Young bamboo (wakatake-iro).
 pub const SUCCESS: Color = Color::Rgb(0x68, 0xBE, 0x8D);
 /// Kerria yellow (yamabuki-iro).
 pub const WARNING: Color = Color::Rgb(0xF8, 0xB5, 0x00);
-/// Crimson (karakurenai): the only red on the screen.
-pub const DANGER: Color = Color::Rgb(0xE9, 0x54, 0x64);
+/// Crimson (karakurenai), lightened: the only red on the screen.
+pub const DANGER: Color = Color::Rgb(0xF1, 0x7B, 0x87);
 
 /// Border set used by every panel and modal: heavy lines, like a torii's
 /// beams.
@@ -217,6 +296,8 @@ pub fn outcome_style(outcome: AuditOutcome) -> Style {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shell::tui::testing::{SIZES, every_frame};
+    use ratatui::buffer::Buffer;
 
     #[test]
     fn a_refused_call_is_colored_apart_from_a_failed_one() {
@@ -235,26 +316,98 @@ mod tests {
 
     #[test]
     fn monochrome_frames_preserve_text_and_emphasis_at_every_size() {
-        use crate::shell::tui::{explorer::testing as explorer, testing as home};
+        for original in every_frame(&SIZES) {
+            let mut monochrome = original.clone();
+            Palette::Monochrome.apply(&mut monochrome);
+            for (before, after) in original.content.iter().zip(&monochrome.content) {
+                assert_eq!(after.fg, Color::Reset);
+                assert_eq!(after.bg, Color::Reset);
+                assert_eq!(after.symbol(), before.symbol());
+                assert_eq!(after.modifier, before.modifier);
+            }
+        }
+    }
 
-        for (width, height) in home::SIZES {
-            let home_buffers = home::fixtures::all()
-                .into_iter()
-                .map(|(_, model)| home::render_buffer(&model, width, height));
-            let explorer_buffers = explorer::fixtures::all()
-                .into_iter()
-                .map(|(_, model)| explorer::render_buffer(&model, width, height));
-            for original in home_buffers.chain(explorer_buffers) {
-                let mut monochrome = original.clone();
-                remove_colors(&mut monochrome);
-                for (before, after) in original.content.iter().zip(&monochrome.content) {
-                    assert_eq!(after.fg, Color::Reset);
-                    assert_eq!(after.bg, Color::Reset);
-                    assert_eq!(after.symbol(), before.symbol());
-                    assert_eq!(after.modifier, before.modifier);
+    /// The grounds each palette is checked on. The tokens read worst on the
+    /// lightest dark one, Nord's, before it One Dark's and a plain dark gray;
+    /// their counterparts read worse on a light gray than on white.
+    const GROUNDS: [(Palette, Rgb); 4] = [
+        (Palette::Dark, [0x1E, 0x1E, 0x1E]),
+        (Palette::Dark, [0x28, 0x2C, 0x34]),
+        (Palette::Dark, [0x2E, 0x34, 0x40]),
+        (Palette::Light, [0xEE, 0xEE, 0xEE]),
+    ];
+
+    /// The text and ground pairs `palette` leaves on the frames. Text on
+    /// the terminal's own ground in its own color is the terminal's choice.
+    fn painted_pairs(palette: Palette, frames: &[Buffer]) -> Vec<(Color, Color)> {
+        let mut pairs = Vec::new();
+        for frame in frames {
+            let mut frame = frame.clone();
+            palette.apply(&mut frame);
+            for cell in &frame.content {
+                let pair = (cell.fg, cell.bg);
+                if pair != (Color::Reset, Color::Reset) && !pairs.contains(&pair) {
+                    pairs.push(pair);
                 }
             }
         }
+        pairs
+    }
+
+    #[test]
+    fn every_text_and_ground_pair_reads_at_4_5_to_1_in_both_palettes() {
+        let rgb = |color: Color| match color {
+            Color::Rgb(red, green, blue) => [red, green, blue],
+            other => panic!("{other:?} depends on the terminal"),
+        };
+        let frames = every_frame(&SIZES);
+        for (palette, ground) in GROUNDS {
+            assert_eq!(Palette::for_ground(ground), palette);
+            let pairs = painted_pairs(palette, &frames);
+            for (text, on) in &pairs {
+                let behind = if *on == Color::Reset {
+                    ground
+                } else {
+                    rgb(*on)
+                };
+                let ratio = contrast(rgb(*text), behind);
+                assert!(
+                    ratio >= 4.5,
+                    "{palette:?}: {text} on {behind:02X?} is {ratio:.2}:1"
+                );
+            }
+            // No token escapes the check for want of a fixture.
+            for token in [
+                ACCENT, SEAL, HIGHLIGHT, ON_ACCENT, INK, MUTED, SUCCESS, WARNING, DANGER,
+            ] {
+                let painted = match palette {
+                    Palette::Light => light_counterpart(token),
+                    _ => token,
+                };
+                assert!(
+                    pairs
+                        .iter()
+                        .any(|(text, on)| [*text, *on].contains(&painted)),
+                    "{palette:?}: no fixture shows {painted}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_ground_is_light_where_black_reads_better_than_white() {
+        for (ground, palette) in [
+            ([0x00; 3], Palette::Dark),
+            ([0x28, 0x2C, 0x34], Palette::Dark),
+            // Solarized, dark and light.
+            ([0x00, 0x2B, 0x36], Palette::Dark),
+            ([0xFD, 0xF6, 0xE3], Palette::Light),
+            ([0xFF; 3], Palette::Light),
+        ] {
+            assert_eq!(Palette::for_ground(ground), palette, "{ground:02X?}");
+        }
+        assert!((contrast([0x00; 3], [0xFF; 3]) - 21.0).abs() < 1e-9);
     }
 
     #[test]

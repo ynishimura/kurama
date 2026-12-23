@@ -7,9 +7,11 @@ use crossterm::event::KeyEvent;
 use super::effects::DbAsk;
 use crate::domain::types::database::DbResult;
 use crate::domain::types::dataset::SqlFault;
+use crate::shell::tui::clicks::ClickTarget;
 
 pub enum DbMessage {
     Key(KeyEvent),
+    Clicked(ClickTarget),
     Resize,
     /// Whole seconds the running request has taken; sent once a second
     /// while one runs.

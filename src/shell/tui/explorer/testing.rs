@@ -358,6 +358,17 @@ pub mod fixtures {
         )
     }
 
+    /// More keys than the modal lists, the selection past the first ones.
+    pub fn jq_input_scrolled() -> ExplorerModel {
+        let record: serde_json::Map<String, serde_json::Value> = (1..=20)
+            .map(|index| (format!("field_{index:02}"), index.into()))
+            .collect();
+        let body = serde_json::Value::from(record).to_string();
+        let model = response(processing(), 200, &body);
+        let model = type_text(key(model, KeyCode::Char('j')), ".");
+        keys(model, &[KeyCode::Tab; 12])
+    }
+
     pub fn jq_input_preview() -> ExplorerModel {
         let model = type_text(key(result(), KeyCode::Char('j')), ".tags[]");
         update(
@@ -519,6 +530,19 @@ pub mod fixtures {
         keys(model, &[KeyCode::Char('h'), KeyCode::Down])
     }
 
+    /// More requests than the modal lists, the selection past the first ones.
+    pub fn history_scrolled() -> ExplorerModel {
+        use crate::domain::types::request_history::HistoryEntry;
+        let sent = (1..=30).map(|index| HistoryEntry {
+            operation: "pets/get".into(),
+            params: vec![("petId".into(), format!("p{index}"))],
+            name: None,
+        });
+        let model = update(loaded(), ExplorerMessage::HistoryLoaded(sent.collect())).0;
+        let model = key(model, KeyCode::Char('h'));
+        keys(model, &[KeyCode::PageDown, KeyCode::PageDown])
+    }
+
     /// `s` on the selected entry: its name being typed.
     pub fn history_naming() -> ExplorerModel {
         type_text(key(history(), KeyCode::Char('s')), "new pet")
@@ -594,6 +618,7 @@ pub mod fixtures {
             ("result_scrolled", result_scrolled()),
             ("jq_input", jq_input()),
             ("jq_input_completing", jq_input_completing()),
+            ("jq_input_scrolled", jq_input_scrolled()),
             ("jq_input_preview", jq_input_preview()),
             ("jq_input_examples", jq_input_examples()),
             ("jq_input_error", jq_input_error()),
@@ -610,6 +635,7 @@ pub mod fixtures {
             ("result_tree", result_tree()),
             ("result_tree_large", result_tree_large()),
             ("history", history()),
+            ("history_scrolled", history_scrolled()),
             ("history_naming", history_naming()),
             ("history_empty", history_empty()),
             ("file", file()),

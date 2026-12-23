@@ -9,9 +9,8 @@
 ┃                                                               ┃┃ MFA     arn:aws:iam::123456789012:mfa/agent         ┃
 ┃                                                               ┃┃ Session none                                        ┃
 ┃                                                               ┃┃ Shell   not active                                  ┃
-┃                                                               ┃┃                                                     ┃
-┃                             ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓the MFA code (not in         ┃
-┃                             ┃                                                          ┃                             ┃
+┃                             ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃                             ┃                                                          ┃the MFA code (not in         ┃
 ┃                             ┃  ↑↓ or j/k    move through profiles                      ┃                             ┃
 ┃                             ┃  Enter        assume the selected role                   ┃                             ┃
 ┃                             ┃  /            search profiles                            ┃                             ┃
@@ -23,9 +22,10 @@
 ┃                             ┃  c            toggle console launch on Enter             ┃                             ┃
 ┃                             ┃  ? or F1      show this help                             ┃                             ┃
 ┃                             ┃  q or Ctrl-C  quit                                       ┃                             ┃
+┃                             ┃  wheel, click move, select ([tui] mouse = false: off)    ┃                             ┃
+┃                             ┃  Shift-drag   select text (iTerm2 Option, Terminal Fn)   ┃                             ┃
 ┃                             ┃                                                          ┃                             ┃
 ┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
-┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃

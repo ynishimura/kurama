@@ -8,6 +8,7 @@
 //! by the view tests.
 
 pub mod activity;
+pub mod clicks;
 pub mod components;
 #[cfg(feature = "analytics")]
 pub mod data;
@@ -18,8 +19,10 @@ pub mod failure;
 pub mod layout;
 pub mod s3;
 pub mod session;
+pub mod signals;
 pub mod tea;
 pub mod terminal;
+pub mod terminal_query;
 #[cfg(test)]
 pub mod testing;
 pub mod theme;
@@ -41,7 +44,7 @@ pub async fn handle_tui_command(config: Config) -> Result<()> {
     // correct.
     let mut app = tea::TeaRuntime::with_config(config.clone());
     loop {
-        TuiSession::new()?.run(&mut app).await?;
+        TuiSession::new(&config.tui)?.run(&mut app).await?;
 
         // stdout or KURAMA_ENV_SCRIPT must be written after leaving the
         // alternate screen so shell output is not hidden by terminal

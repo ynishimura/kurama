@@ -2,8 +2,10 @@
 
 use std::time::Duration;
 
+use crate::adapters::config::tui::TuiConfig;
 use crate::adapters::error::CoreError;
 use crate::shell::tui::event::{Event, EventHandler};
+use crate::shell::tui::signals::exit_on_signals;
 use crate::shell::tui::terminal::Terminal;
 
 /// A screen that participates in the shared TUI lifecycle.
@@ -58,9 +60,11 @@ pub struct TuiSession {
 }
 
 impl TuiSession {
-    pub fn new() -> Result<Self, CoreError> {
+    pub fn new(config: &TuiConfig) -> Result<Self, CoreError> {
+        exit_on_signals()
+            .map_err(|error| CoreError::Other(format!("Terminal I/O error: {error}")))?;
         let held_output = crate::console::hold();
-        let terminal = Terminal::new()?;
+        let terminal = Terminal::new(config.mouse)?;
         Ok(Self {
             held_output: Some(held_output),
             terminal,
