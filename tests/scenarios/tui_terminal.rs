@@ -322,7 +322,7 @@ fn tui_a_panic_gives_the_terminal_back() {
         .expect_mouse_captures(&[true, false])
         .expect_restored_terminal()
         .expect_text("injected failure at draw")
-        .expect_text("This is a bug in kurama: report the lines above at https://")
+        .expect_text("This is a bug in kurama. Report the lines above, less anything private, at")
         .snapshot("panicked");
     let mut v = t.exit();
     v.expect_exit_code(101)

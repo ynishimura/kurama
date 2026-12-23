@@ -239,9 +239,9 @@ skips it.
 - A screen ended by SIGTERM, SIGINT or SIGHUP leaves the terminal as it found it.
 - After a crash inside a screen the shell shows what happened and where to report it.
   The message was lost with the screen, and only exit code 101 was left.
-- The last row of a screen keeps `? help` on a narrow terminal and drops another key
-  instead. On 80 columns a data file, a database table and an S3 listing did not
-  name it.
+- Every screen that has a help names its key on the last row. On a narrow terminal
+  another key gives way: on 80 columns a data file, a database table and an S3
+  listing did not name it, and the answer of an API call did at no width.
 - `q` and `Ctrl-C` end every screen within a second. A slow name lookup held
   the process until the system gave up on it, and the API explorer read no key
   while it loaded the description or sent a request.

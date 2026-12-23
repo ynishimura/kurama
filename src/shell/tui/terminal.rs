@@ -119,8 +119,10 @@ fn report_panics_below_the_screen() {
             }
             report(panic);
             if ends_the_screen {
-                eprintln!(
-                    "This is a bug in kurama: report the lines above at {}/issues",
+                // Not eprintln: a panic in here aborts.
+                let _ = writeln!(
+                    io::stderr(),
+                    "This is a bug in kurama. Report the lines above, less anything private, at {}/issues",
                     env!("CARGO_PKG_REPOSITORY")
                 );
             }
