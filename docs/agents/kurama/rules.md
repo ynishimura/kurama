@@ -99,11 +99,12 @@
   that `exec` is refused. `db --commit` is refused whatever `allow_write` says.
   `console --no-browser` is refused: its URL signs a person in. A refused call is
   `AGENT_POLICY_DENIED` (exit code 3), decided before any credential is
-  read, so nothing was sent. An `operationId` is looked up in the cached
-  description; with none cached and one that takes the API's credential
-  (`openapi_auth`, `graphql`), it is refused with a hint: ask the person to run
-  the `kurama api <API> --refresh-spec` it names, then run your command again,
-  or give the target as `METHOD /path/{param}`. For another refusal
+  read, so nothing was sent; an operation that has moved since its description
+  was cached is refused after that was fetched again, and is not sent either.
+  An `operationId` that no cached description has, where fetching one takes the
+  API's credential (`openapi_auth`), is refused with its own hint: run the
+  `kurama api <API> --refresh-spec` it names yourself, then your command again,
+  or give the target as `METHOD /path/{param}`. For every other refusal
   ask the person; when they agree, rerun the same
   command with `--confirm` (`api`, `exec`, `db --commit`). Never add
   `--confirm` on your own. A `--dry-run` sends nothing and is never refused.

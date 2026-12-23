@@ -10,17 +10,19 @@ permissions as `AGENT_POLICY_DENIED` before any credential is read, unless
 `--confirm`; `console --no-browser`, whose URL signs its holder in to the
 console, is refused whatever the policy says.
 
-An operation target is held to the policy twice, by the same functions
+An operation target is held to the policy twice
 (`src/shell/cli/commands/api_target.rs`). `spec_loader` asks
 `check_before_fetch` when it is about to fetch the description
 (`SpecAccess::Checked`), and hands it the cached copy, however old, also with
-`--refresh-spec`. `build_target_request` makes the request from the copy, or
-without one from the target: its `METHOD /path/{param}` with the `-P` values, or
-a POST of the endpoint on GraphQL. An `operationId` without a copy says neither,
-so it is refused (`ApiError::OperationUndecided`) when the fetch takes the
-credential, and a public description is fetched to find out. Once the
-description is loaded the final request is checked, as the document may have
-changed.
+`--refresh-spec`. `foresee_request` reads the method and the path from the copy,
+else from the target: its `METHOD /path/{param}` with the `-P` values, or a POST
+of the endpoint on GraphQL. It has no errors to report: the copy may be older
+than the input, so whether that fits is for the fetched description to say. An
+`operationId` the copy does not have says neither, so it is refused
+(`ApiError::OperationUndecided`) when the fetch takes the credential, and a
+public description is fetched to find out. The request built from the loaded
+description is checked again: an operation that has moved to a denied path is
+refused then, after the fetch and before anything is sent.
 
 `src/shell/cli/mod.rs` opens one audit entry per `api`,
 `exec`, `db` and `data` run (`src/shell/audit.rs`), the commands note the

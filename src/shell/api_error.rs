@@ -59,10 +59,10 @@ pub enum ApiError {
         "the API description {location} is fetched with the API's credential (openapi_auth) and a dry run uses none; no copy is cached"
     )]
     SpecNeedsCredential { api: String, location: String },
-    /// An agent's operation the policy cannot be asked about: its method and
-    /// path are in a description that is not cached and takes the credential.
+    /// An agent's operation the policy cannot be asked about: only a
+    /// description fetched with the credential says its method and path.
     #[error(
-        "the [agent] policy refuses an operation it cannot look up: no copy of the API description is cached, and fetching it takes the API's credential"
+        "the [agent] policy refuses an operation it cannot look up: it is in no cached API description, and fetching one takes the API's credential"
     )]
     OperationUndecided { api: String },
     /// The description parsed or normalized with an error.

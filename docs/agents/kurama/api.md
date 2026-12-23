@@ -55,8 +55,8 @@ its `/` and `!` as they are. The document-level parameters (`fields`,
 (`kurama api sheets '/v4/spreadsheets/<id>?fields=properties.title'`).
 A GraphQL API names its endpoint instead: `graphql = "/graphql"` (the path
 under `base_url`; exclusive with `openapi` and `discovery`). Its schema is
-introspected -- one POST of the introspection query, always with the API's
-credential -- and cached like a description (a POST has no validators, so an
+introspected -- one POST of the introspection query, with the API's
+credential when it has one -- and cached like a description (a POST has no validators, so an
 expired copy is introspected again). Every field of the Query and Mutation
 types is an operation `query.<field>` / `mutation.<field>`, `POST
 <endpoint>`; `--describe` gives its arguments as the `request_body` (the

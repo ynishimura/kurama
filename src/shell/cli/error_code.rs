@@ -702,7 +702,7 @@ impl ErrorCode {
                 if let Some(ApiError::OperationUndecided { api }) = error.downcast_ref() {
                     let api = shell_quote(api);
                     return Hint::derived(format!(
-                        "ask a person to run `kurama api {api} --refresh-spec`, which caches the description, then run this command again"
+                        "run `kurama api {api} --refresh-spec`, which fetches the description with the API's credential, then run this command again, or give the target as `METHOD /path`"
                     ));
                 }
                 // `console --no-browser` has no --confirm and no key that

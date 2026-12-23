@@ -10,7 +10,8 @@ use super::api_spec::{not_found, refresh_spec};
 use crate::adapters::config::{ApiDescription, ApiProfile};
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_request::{
-    TargetLocation, parse_target, resolve_url, with_default_headers, with_headers,
+    ApiTarget, TargetLocation, join_base_path, parse_target, resolve_url, with_default_headers,
+    with_headers,
 };
 use crate::domain::functions::graphql_call::build_graphql_request;
 use crate::domain::functions::operation_lookup::{
@@ -57,7 +58,7 @@ pub struct SpecLoad<'a> {
 enum TargetKind {
     /// `/path`, a URL, or `METHOD /path` without a description: the request
     /// is built from the arguments alone.
-    Plain,
+    Plain(ApiTarget),
     /// The description decides: an operationId, or `METHOD /path` that the
     /// description knows.
     Operation,
@@ -78,9 +79,9 @@ fn target_kind(api: &ApiProfile, target: &str) -> TargetKind {
                     format: SpecFormat::GraphQl(_),
                     ..
                 }),
-            ) => TargetKind::Plain,
+            ) => TargetKind::Plain(parsed),
             (TargetLocation::Path(_), true, Some(_)) => TargetKind::Operation,
-            _ => TargetKind::Plain,
+            _ => TargetKind::Plain(parsed),
         },
         Err(_) => TargetKind::Operation,
     }
@@ -106,69 +107,113 @@ pub async fn load_target_description(
             .into());
         }
         TargetKind::Operation => (load.refresh, format!("the target {target:?}")),
-        TargetKind::Plain if !input.params.is_empty() => {
+        TargetKind::Plain(_) if !input.params.is_empty() => {
             return Err(ApiError::ArgumentInvalid(
                 "-P applies to an operation of the API description; TARGET is a plain request"
                     .to_owned(),
             )
             .into());
         }
-        TargetKind::Plain if input.options.select.is_some() => {
+        TargetKind::Plain(_) if input.options.select.is_some() => {
             return Err(select_needs_graphql(target).into());
         }
-        TargetKind::Plain if load.refresh => {
+        TargetKind::Plain(_) if load.refresh => {
             return refresh_spec(runtime, api, load.access).await.map(Some);
         }
         // The file named is read even where `--base-url` makes it needless,
         // so that a mistyped path sends nothing.
-        TargetKind::Plain if !api.base_url.is_configured() => (false, target.to_owned()),
-        TargetKind::Plain => return Ok(None),
+        TargetKind::Plain(_) if !api.base_url.is_configured() => (false, target.to_owned()),
+        TargetKind::Plain(_) => return Ok(None),
     };
     load_spec_verbose(runtime, api, refresh, &needed, load.access, load.verbose)
         .await
         .map(Some)
 }
 
-/// Hold an agent's target to the policy before its description is fetched,
-/// going by the `copy` on disk or by what the target says itself: a refused
-/// call reads no secret and sends nothing. The request built from the fetched
-/// description is checked again.
+/// Hold an agent's target to the policy before its description is fetched, so
+/// that a refused call reads no secret and sends nothing. Its method and its
+/// path are all this looks at: whether the input fits is for the description
+/// that is fetched to say, and the request built from that is checked again.
 pub fn check_before_fetch(
     api: &ApiProfile,
     input: &TargetInput<'_>,
     policy: Option<&AgentPolicy>,
     copy: Option<&ApiSpec>,
 ) -> Result<()> {
-    let is_public = api.spec.as_ref().is_none_or(|spec| spec.account.is_none());
-    match build_target_request(api, input, copy) {
-        Ok(call) => Ok(check_target_request(&call, policy)?),
+    if let Some((request, route)) = foresee_request(api, input, copy) {
+        return Ok(check_request(&request, route, policy)?);
+    }
+    match &api.spec {
+        Some(spec) if spec.account.is_some() => Err(ApiError::OperationUndecided {
+            api: api.name.clone(),
+        }
+        .into()),
         // Fetching a public description takes no credential, and it tells.
-        Err(_) if is_public => Ok(()),
-        Err(error) => Err(error.into()),
+        _ => Ok(()),
     }
 }
 
-/// Hold a call to the policy, once the audit log has what it is.
-pub fn check_target_request(
-    call: &TargetRequest,
+/// Hold a request to the policy, once the audit log has what it is.
+pub fn check_request(
+    request: &HttpRequest,
+    route: Option<&str>,
     policy: Option<&AgentPolicy>,
 ) -> Result<(), AgentPolicyDenied> {
-    crate::shell::audit::note_request(&call.request.method, call.route.as_deref());
-    check_api_request(policy, &call.request)
+    crate::shell::audit::note_request(&request.method, route);
+    check_api_request(policy, request)
+}
+
+/// The method and the URL the target comes to, with the path template when the
+/// `copy` has the operation: as the copy says, else as the target says itself.
+/// `None` for an operationId the copy does not have.
+fn foresee_request<'a>(
+    api: &ApiProfile,
+    input: &TargetInput<'_>,
+    copy: Option<&'a ApiSpec>,
+) -> Option<(HttpRequest, Option<&'a str>)> {
+    let base_url = request_base_url(api, None).ok()?;
+    let format = api.spec.as_ref().map(|spec| &spec.format);
+    let mut route = None;
+    let (method, url) = match (target_kind(api, input.target), format) {
+        (TargetKind::Plain(target), _) => {
+            let url = match target.location {
+                TargetLocation::Path(path) => join_base_path(&base_url, &path),
+                TargetLocation::Url(url) => url,
+            };
+            (method_or_default(target.method, input.body.is_some()), url)
+        }
+        (TargetKind::Operation, Some(SpecFormat::GraphQl(endpoint))) => {
+            ("POST".to_owned(), join_base_path(&base_url, &endpoint.path))
+        }
+        (TargetKind::Operation, _) => {
+            let operation = copy.and_then(|spec| find_operation(spec, input.target));
+            let (method, template) = match (operation, parse_operation_target(input.target)) {
+                (Some(operation), _) => (operation.method.clone(), operation.path.clone()),
+                (None, OperationTarget::MethodPath { method, path }) => (method, path),
+                (None, OperationTarget::Id(_)) => return None,
+            };
+            route = operation.map(|operation| operation.path.as_str());
+            let path = input.params.iter().fold(template, |path, (name, value)| {
+                fill_path_parameter(&path, name, value)
+            });
+            (method, join_base_path(&base_url, &path))
+        }
+    };
+    let method = input.options.method.clone().unwrap_or(method);
+    Some((HttpRequest::new(method, url), route))
 }
 
 /// The request of the target, an operation looked up in `spec`: the `-P`
 /// parameters checked and placed, the body attached; a GraphQL operation is
 /// its query document with `--select` as the selection. A `METHOD /path` the
 /// description does not know is a plain request when no `-P` was given.
-/// Without a `spec` an operation is the method and the path its target says.
 pub fn build_target_request(
     api: &ApiProfile,
     input: &TargetInput<'_>,
     spec: Option<&ApiSpec>,
 ) -> Result<TargetRequest, ApiError> {
     let (target, params, select) = (input.target, input.params, input.options.select.as_deref());
-    let send = |target: &str| {
+    let plain = || {
         let body = input.body.clone();
         Ok(TargetRequest {
             request: build_request(api, spec, input.options, target, body)?,
@@ -176,10 +221,8 @@ pub fn build_target_request(
             graphql: false,
         })
     };
-    let spec = match (target_kind(api, target), spec) {
-        (TargetKind::Plain, _) => return send(target),
-        (TargetKind::Operation, None) => return send(&read_method_and_path(api, input)?),
-        (TargetKind::Operation, Some(spec)) => spec,
+    let (TargetKind::Operation, Some(spec)) = (target_kind(api, target), spec) else {
+        return plain();
     };
     let Some(operation) = find_operation(spec, target) else {
         let is_concrete_path = matches!(
@@ -187,7 +230,7 @@ pub fn build_target_request(
             OperationTarget::MethodPath { path, .. } if !path.contains('{')
         );
         if is_concrete_path && params.is_empty() && select.is_none() {
-            return send(target);
+            return plain();
         }
         return Err(not_found(api, spec, target));
     };
@@ -211,25 +254,6 @@ pub fn build_target_request(
     })
 }
 
-/// The `METHOD /path` an operation target says without the description: its
-/// own with the `-P` values in the template, and the endpoint's on GraphQL.
-fn read_method_and_path(api: &ApiProfile, input: &TargetInput<'_>) -> Result<String, ApiError> {
-    if let Some(SpecFormat::GraphQl(endpoint)) = api.spec.as_ref().map(|spec| &spec.format) {
-        return Ok(format!("POST {}", endpoint.path));
-    }
-    match parse_operation_target(input.target) {
-        OperationTarget::MethodPath { method, path } => {
-            let path = input.params.iter().fold(path, |path, (name, value)| {
-                fill_path_parameter(&path, name, value)
-            });
-            Ok(format!("{method} {path}"))
-        }
-        OperationTarget::Id(_) => Err(ApiError::OperationUndecided {
-            api: api.name.clone(),
-        }),
-    }
-}
-
 /// The request from the profile, the TARGET and the options; `-X` wins over
 /// a method in the TARGET, and a body makes the default method POST.
 /// `spec` is the description, when it was read.
@@ -243,14 +267,17 @@ fn build_request(
     let target = parse_target(target).map_err(ApiError::ArgumentInvalid)?;
     let base_url = request_base_url(api, spec)?;
     let url = resolve_url(&base_url, &target.location).map_err(ApiError::ArgumentInvalid)?;
-    let method = target
-        .method
-        .unwrap_or_else(|| if body.is_some() { "POST" } else { "GET" }.to_string());
+    let method = method_or_default(target.method, body.is_some());
     let mut request = HttpRequest::new(method, url);
     if let Some(body) = body {
         request = request.with_body(body);
     }
     apply_options(request, api, options)
+}
+
+/// The method a plain target names; a body makes the default one POST.
+fn method_or_default(method: Option<String>, has_body: bool) -> String {
+    method.unwrap_or_else(|| if has_body { "POST" } else { "GET" }.to_owned())
 }
 
 /// `-X`, `-H`, the API's `headers` and the defaults on a request: the

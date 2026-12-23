@@ -57,7 +57,7 @@ pub use expect_detail::ApiCallExpect;
 // the constants declared here are, so a scenario file has one import path.
 pub use configs::*;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
@@ -289,6 +289,9 @@ pub enum SpecFake {
     /// 200 with the fixture, an `ETag` and a `Last-Modified`; 304 when the
     /// request carries the `ETag` back.
     Etag,
+    /// As `Etag`, but the document changes once a URL was fetched: `<name>.json`
+    /// the first time, `<name>.revised.json` from then on.
+    Revised,
     /// 503 always: the server is down.
     Down,
 }
@@ -4031,6 +4034,7 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
         .respond_with(SpecEndpoint {
             fake: scenario.spec,
             statuses: spec_statuses,
+            fetched: Mutex::default(),
         })
         .mount(&server)
         .await;
@@ -4139,6 +4143,8 @@ fn secret_id(body: &serde_json::Value) -> Option<String> {
 struct SpecEndpoint {
     fake: SpecFake,
     statuses: Arc<Mutex<Vec<u16>>>,
+    /// The URLs, queries included, that were asked for.
+    fetched: Mutex<BTreeSet<String>>,
 }
 
 impl Respond for SpecEndpoint {
@@ -4157,7 +4163,11 @@ impl SpecEndpoint {
                 ResponseTemplate::new(503).set_body_string("spec server down"),
             );
         }
-        let name = request.url.path().trim_start_matches("/spec/").to_string();
+        let mut name = request.url.path().trim_start_matches("/spec/").to_string();
+        let is_first = self.fetched.lock().unwrap().insert(request.url.to_string());
+        if self.fake == SpecFake::Revised && !is_first {
+            name = name.replace(".json", ".revised.json");
+        }
         let Ok(body) = std::fs::read(fixtures_dir().join(&name)) else {
             return (
                 404,

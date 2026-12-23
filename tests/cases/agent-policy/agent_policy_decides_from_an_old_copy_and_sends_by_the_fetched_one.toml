@@ -1,0 +1,121 @@
+# The copy of a description behind openapi_auth is old, and the document has
+# changed since. Before it is fetched again only the method and the path are
+# held to the policy, from the copy or else from the target: what the copy does
+# not know of the input is no error, as it is none in a person's run. An
+# operation neither names is refused with the command that fetches the
+# description, which an agent may run. An operation that has moved to a denied
+# path is refused once the new document says so, and is not sent.
+id = "agent_policy_decides_from_an_old_copy_and_sends_by_the_fetched_one"
+feature = "agent-policy"
+
+[combination]
+command = "api"
+source = "token"
+secret = "op"
+openapi = "url"
+openapi_auth = "true"
+agent = "path-rules"
+target = "operation-method-path-and-path"
+cache = "expired"
+
+[input]
+args = ["api", "listed", "--refresh-spec"]
+then_run = [
+  ["api", "listed", "list", "-P", "limit=1"],
+  ["api", "owned", "--refresh-spec"],
+  ["api", "owned", "owner", "-P", "ownerId=1"],
+  ["api", "owned", "owner", "-P", "ownerId=1", "--refresh-spec"],
+  ["api", "owned", "GET /owners/{ownerId}", "-P", "ownerId=1"],
+  ["api", "moved", "--refresh-spec"],
+  ["api", "moved", "show", "-P", "petId=1"],
+]
+env = { KURAMA_AGENT = "1" }
+config = """
+[agent]
+deny_paths = ["/api/admin/*"]
+
+[openapi]
+revalidate_after = 0
+
+[auth.shop]
+kind = "token"
+token = "op://Agent/shop/credential"
+
+[api.listed]
+base_url = "{server}/api"
+auth = "shop"
+openapi = "{server}/spec/shop.json?listed"
+openapi_auth = true
+
+[api.owned]
+base_url = "{server}/api"
+auth = "shop"
+openapi = "{server}/spec/shop.json?owned"
+openapi_auth = true
+
+[api.moved]
+base_url = "{server}/api"
+auth = "shop"
+openapi = "{server}/spec/shop.json?moved"
+openapi_auth = true
+"""
+
+[fakes]
+op = "enabled"
+spec = "revised"
+
+[expect]
+token_grants = []
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stderr_contains = ["# listed: Shop 1 with 2 operations"]
+spec_calls = { count = 1, status = 200, authorization = "Bearer {fake_client_secret}" }
+api_calls = { count = 0 }
+
+# `limit` is new.
+[[expect.runs]]
+run = 1
+exit_code = 0
+spec_calls = { count = 1, conditional = true, status = 200, authorization = "Bearer {fake_client_secret}" }
+api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = [{ method = "GET", path = "/api/pets?limit=1" }] }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+api_calls = { count = 0 }
+
+# `owner` is new, and its id says neither its method nor its path.
+[[expect.runs]]
+run = 3
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses an operation it cannot look up: it is in no cached API description, and fetching one takes the API's credential" }
+hint = "run `kurama api owned --refresh-spec`, which fetches the description with the API's credential, then run this command again, or give the target as `METHOD /path`"
+op_calls = 0
+spec_calls = { count = 0 }
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 4
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+op_calls = 0
+spec_calls = { count = 0 }
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 5
+exit_code = 0
+spec_calls = { count = 1, conditional = true, status = 200, authorization = "Bearer {fake_client_secret}" }
+api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = [{ method = "GET", path = "/api/owners/1" }] }
+
+[[expect.runs]]
+run = 6
+exit_code = 0
+api_calls = { count = 0 }
+
+# `show` was at /pets/{petId} and is at /admin/pets/{petId}.
+[[expect.runs]]
+run = 7
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses GET matches deny_paths" }
+spec_calls = { count = 1, conditional = true, status = 200, authorization = "Bearer {fake_client_secret}" }
+api_calls = { count = 0 }

@@ -31,11 +31,12 @@ credential its `account` (`AuthToml::account`, the `[auth.*]` section without
 its `client_secret`, or the name of the `aws_profile`), and that value alone
 says that one is sent. `SpecCache::new` takes it, so every reader, the offline
 ones too (completion, the palette, `config check`), sees that account's
-directory and nothing else; without an account it is `public/`. A copy at the
-root of the cache is from before this and is not read. Logging in to the same
-source as somebody else, or editing the role of the AWS profile in
-`~/.aws/config`, changes nothing the configuration says: the copy stays until
-its interval ends.
+directory and nothing else; without an account it is `public/`, whatever the
+format, and a dry run fetches it. A copy at the root of the cache is from before
+this: it is not read, and storing a copy of the same URL deletes it. An account
+is what the kurama configuration says, no more: a login to the same source as
+somebody else, or another `role_arn` under the same profile name in
+`~/.aws/config`, still reads the copy that is there.
 
 `kurama api <PATH>` opens a description file without a section
 (`src/shell/cli/commands/api_source.rs`, `resolve_api`): a section's name wins,

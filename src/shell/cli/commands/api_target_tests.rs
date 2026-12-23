@@ -165,7 +165,7 @@ fn paths_and_urls_are_plain_and_ids_need_the_description() {
         (&described, "issues/create", false),
     ] {
         let kind = target_kind(api, target);
-        assert_eq!(matches!(kind, TargetKind::Plain), plain, "{target}");
+        assert_eq!(matches!(kind, TargetKind::Plain(_)), plain, "{target}");
     }
 }
 
@@ -176,7 +176,7 @@ fn a_method_and_path_on_a_graphql_api_is_plain() {
     let graphql = api_with("graphql = \"/graphql\"");
     assert!(matches!(
         target_kind(&graphql, "POST /graphql"),
-        TargetKind::Plain
+        TargetKind::Plain(_)
     ));
     assert!(matches!(
         target_kind(&graphql, "query.viewer"),
@@ -184,15 +184,26 @@ fn a_method_and_path_on_a_graphql_api_is_plain() {
     ));
 }
 
-/// What the gate says of `target` with these params: `allowed`, or the
-/// error's message.
-fn gate(api: &ApiProfile, target: &str, param: Option<&str>, copy: Option<&ApiSpec>) -> String {
+const POST: &str = "the [agent] policy refuses POST is not in allow_methods";
+const PATH: &str = "the [agent] policy refuses GET matches deny_paths";
+const UNDECIDED: &str = "the [agent] policy refuses an operation it cannot look up: it is in no \
+                         cached API description, and fetching one takes the API's credential";
+
+/// What the check before the fetch says of `target`, with `id` as its
+/// `petId`: `allowed`, or the error's message. No request can be built from
+/// the rest of the input, which is not for this check to say.
+fn check(api: &ApiProfile, target: &str, id: Option<&str>, copy: Option<&ApiSpec>) -> String {
     let config = Config::parse("[agent]\ndeny_paths = [\"/v1/pets/secret*\"]\n").unwrap();
+    let mut options = options();
+    options.headers = vec!["NoColon".into()];
+    options.select = Some("no selection".into());
+    let mut params = vec![("unknown".to_owned(), "1".to_owned())];
+    params.extend(id.map(|id| ("petId".to_owned(), id.to_owned())));
     let input = TargetInput {
         target,
-        options: &options(),
-        params: &param.map_or(vec![], |id| vec![("petId".into(), id.into())]),
-        body: Some(b"{}".to_vec()),
+        options: &options,
+        params: &params,
+        body: None,
     };
     let policy = config.agent.policy_for(None);
     match check_before_fetch(api, &input, Some(&policy), copy) {
@@ -200,9 +211,6 @@ fn gate(api: &ApiProfile, target: &str, param: Option<&str>, copy: Option<&ApiSp
         Err(error) => error.to_string(),
     }
 }
-
-const POST: &str = "the [agent] policy refuses POST is not in allow_methods";
-const PATH: &str = "the [agent] policy refuses GET matches deny_paths";
 
 #[test]
 fn a_target_is_decided_by_the_copy_or_by_what_it_says_itself() {
@@ -212,63 +220,63 @@ fn a_target_is_decided_by_the_copy_or_by_what_it_says_itself() {
     );
     let document = include_bytes!("../../../../tests/fixtures/openapi/petstore.json");
     let spec = parse_spec(&public, "petstore.json", document).unwrap();
-    for api in [&public, &private] {
+    for (api, undecided) in [(&public, "allowed"), (&private, UNDECIDED)] {
         for (target, id, expected) in [
             ("pets/create", None, POST),
             ("pets/get", Some("secret"), PATH),
             ("pets/get", Some("1"), "allowed"),
+            ("pets/get", None, "allowed"),
+            ("not/described", None, undecided),
         ] {
-            assert_eq!(gate(api, target, id, Some(&spec)), expected, "{target}");
+            assert_eq!(check(api, target, id, Some(&spec)), expected, "{target}");
         }
+        // An operationId says neither its method nor its path. Fetching a
+        // public description to find out takes no credential.
+        assert_eq!(check(api, "pets/create", None, None), undecided);
         for (target, id, expected) in [
             ("post /pets", None, POST),
             ("GET /pets/{petId}", Some("secret"), PATH),
             ("GET /pets/{petId}", Some("1"), "allowed"),
+            ("GET /pets/{+petId}", Some("secret/x"), PATH),
             ("GET /pets/secret", None, PATH),
-            ("GET /not/described", None, "allowed"),
+            ("GET /not/described/{petId}", Some("1"), "allowed"),
         ] {
             for copy in [None, Some(&*spec)] {
-                assert_eq!(gate(api, target, id, copy), expected, "{target}");
+                assert_eq!(check(api, target, id, copy), expected, "{target}");
             }
         }
-        let reserved = gate(api, "GET /pets/{+petId}", Some("secret/x"), None);
-        assert_eq!(reserved, PATH);
     }
-    // An id says neither the method nor the path. Fetching a public
-    // description to find out takes no credential.
-    assert_eq!(gate(&public, "pets/create", None, None), "allowed");
-    assert_eq!(
-        gate(&private, "pets/get", Some("1"), None),
-        "the [agent] policy refuses an operation it cannot look up: no copy of the API \
-         description is cached, and fetching it takes the API's credential"
-    );
-    assert_eq!(gate(&public, "pets/unknown", None, Some(&spec)), "allowed");
-    assert_eq!(
-        gate(&private, "pets/unknown", None, Some(&spec)),
-        "operation \"pets/unknown\" is not in the API description"
-    );
 }
 
 #[test]
 fn a_graphql_operation_is_a_post_of_the_endpoint_without_its_schema() {
     let graphql = api_with("aws_profile = \"dev\"\ngraphql = \"/graphql\"");
-    assert_eq!(gate(&graphql, "query.viewer", None, None), POST);
+    assert_eq!(check(&graphql, "query.viewer", None, None), POST);
 }
 
+/// What is held to the policy before the fetch is what is sent without one.
 #[test]
-fn the_method_option_decides_over_the_target() {
-    let api = api_with("openapi = \"https://api.example.com/spec.json\"");
-    let mut options = options();
-    options.method = Some("delete".into());
-    let input = TargetInput {
-        target: "GET /pets",
-        options: &options,
-        params: &[],
-        body: None,
-    };
-    let call = build_target_request(&api, &input, None).unwrap();
-    assert_eq!(call.request.method, "DELETE");
-    assert_eq!(call.request.url, "https://api.example.com/v1/pets");
+fn a_target_that_needs_no_description_is_foreseen_as_it_is_sent() {
+    let api = api_with("");
+    for (target, method, body) in [
+        ("/pets", None, None),
+        ("/pets", None, Some(b"{}".to_vec())),
+        ("DELETE /pets/1", None, None),
+        ("https://api.example.com/other?x=1", None, None),
+        ("GET /pets", Some("PATCH"), None),
+    ] {
+        let mut options = options();
+        options.method = method.map(str::to_owned);
+        let input = TargetInput {
+            target,
+            options: &options,
+            params: &[],
+            body,
+        };
+        let sent = build_target_request(&api, &input, None).unwrap().request;
+        let (foreseen, _) = foresee_request(&api, &input, None).unwrap();
+        assert_eq!((foreseen.method, foreseen.url), (sent.method, sent.url));
+    }
 }
 
 #[test]

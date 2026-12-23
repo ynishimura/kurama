@@ -778,10 +778,13 @@ with `error[AGENT_POLICY_DENIED]` (exit code 3) before any credential is read.
 The person can let it through with `--confirm`.
 
 An `operationId` says neither its method nor its path, so kurama looks it up in
-the cached API description. When none is cached and fetching it takes the API's
-credential (`openapi_auth`, `graphql`), the call is refused too, and the hint
-names the command a person runs once: `kurama api <API> --refresh-spec`.
-`METHOD /path/{param}` needs no description to be decided.
+the cached API description. When no cached description has it and fetching one
+takes the API's credential (`openapi_auth`), the call is refused too. Run
+`kurama api <API> --refresh-spec`, which fetches the description with that
+credential and which an agent may run, then try again, or give the target as
+`METHOD /path/{param}`. An operation that has moved to a denied method or path
+since its description was cached is refused only after the description was
+fetched again; it is not sent.
 
 An agent run is also non-interactive, whatever its streams are. This matters
 for an agent whose harness gives it a pseudo terminal: no TUI opens, stdout

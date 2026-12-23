@@ -28,8 +28,8 @@ use super::api_spec::{
     describe_operation, list_operations, print_schema, print_skill, refresh_spec,
 };
 use super::api_target::{
-    SpecLoad, TargetInput, TargetRequest, build_target_request, check_before_fetch,
-    check_target_request, load_target_description, parse_params,
+    SpecLoad, TargetInput, TargetRequest, build_target_request, check_before_fetch, check_request,
+    load_target_description, parse_params,
 };
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::jq::apply_filter;
@@ -212,7 +212,7 @@ async fn execute_target(
     // Before the request's credential is read: a refused call reaches nothing.
     // A dry run sends nothing, so it shows what would be refused.
     if !output_options.dry_run {
-        check_target_request(&call, policy)?;
+        check_request(&call.request, call.route.as_deref(), policy)?;
     }
     let TargetRequest {
         request, graphql, ..
