@@ -153,6 +153,9 @@ skips it.
   `config add`, `config set` and `preset setup` with one hint, which names
   `--auth-as`. `preset setup --auth-as default` blamed `--set` where only 1Password
   has a `default`.
+- `kurama config check` prints the origin of a description URL (`openapi`,
+  `discovery`, `graphql`), as `location` in `--json` too: its path and query can
+  be an access link. The errors that refuse such a setting no longer repeat it.
 - API audit records omit concrete paths. OpenAPI operations can record an
   unexpanded `route`. Old `path` fields are ignored on read. Request previews,
   pagination summaries and API and OAuth errors no longer echo payloads or

@@ -427,8 +427,8 @@ and `exists`; an absent default file is the default configuration),
 `aws_config` (`path`, `source` -- `AWS_CONFIG_FILE` or `default` -- and
 `exists`; without the file `aws_profile` values are not checked),
 `verification` (`network`: `not_contacted`, `credentials`:
-`not_resolved`), `openapi` (each `[api.*]` with one: `api`, `location`,
-`state` -- `read` for a file that normalized, `cached` for a URL whose cached
+`not_resolved`), `openapi` (each `[api.*]` with one: `api`, `location` -- the
+file, or of a URL the origin alone --, `state` -- `read` for a file that normalized, `cached` for a URL whose cached
 copy did, with `fetched_at`, `not_cached` for a URL never fetched, which is
 unverified, `invalid` with a diagnostic -- and `path`, the file read) and
 `diagnostics`, ordered by line: `severity` (`error` or `warning`), `code`

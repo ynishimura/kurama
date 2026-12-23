@@ -19,6 +19,7 @@ use crate::adapters::config::{Config, SpecSource};
 use crate::adapters::error::CoreError;
 use crate::adapters::openapi::{SpecCache, default_cache_dir};
 use crate::adapters::profile::loader::AwsConfigLoader;
+use crate::domain::functions::api_request::diagnostic_origin;
 use crate::shell::api_error::ApiError;
 use crate::shell::cli::error_code::ErrorCode;
 use crate::shell::cli::executor::CliExecutorError;
@@ -129,6 +130,8 @@ struct AwsConfigFileState {
 #[derive(Debug, Serialize)]
 struct SpecState {
     api: String,
+    /// The path of a file; of a URL the origin alone, as it may be an access
+    /// link.
     location: String,
     /// `read` (a file, normalized), `cached` (a URL whose cached copy
     /// normalized; not revalidated), `not_cached` (a URL never fetched:
@@ -338,12 +341,13 @@ fn check_openapi(
                 error,
             ));
         };
-        let state = match &spec.source {
+        let source = &spec.source;
+        let state = match source {
             SpecSource::File(location) => match spec_loader::load_file(&api, location) {
-                Ok(loaded) => spec_state(name, location, "read", Some(loaded.origin.to_string())),
+                Ok(loaded) => spec_state(name, source, "read", Some(loaded.origin.to_string())),
                 Err(error) => {
                     problem(Severity::Error, error);
-                    spec_state(name, location, "invalid", None)
+                    spec_state(name, source, "invalid", None)
                 }
             },
             SpecSource::Url(url) => {
@@ -352,7 +356,7 @@ fn check_openapi(
                 let cached_path = Some(metadata_path.display().to_string());
                 let body_file = body_path.display().to_string();
                 match cache.read(url) {
-                    Ok(None) => spec_state(name, url, "not_cached", None),
+                    Ok(None) => spec_state(name, source, "not_cached", None),
                     // `kurama api` uses a cached body as it is, fresh or
                     // revalidated by a 304, so one that does not parse fails
                     // it: an error. Metadata it cannot read is fetched again.
@@ -360,11 +364,11 @@ fn check_openapi(
                         match spec_loader::parse_spec(&api, &body_file, &cached.body) {
                             Ok(_) => SpecState {
                                 fetched_at: Some(cached.fetched_at.to_rfc3339()),
-                                ..spec_state(name, url, "cached", cached_path)
+                                ..spec_state(name, source, "cached", cached_path)
                             },
                             Err(error) => {
                                 problem(Severity::Error, error.into());
-                                spec_state(name, url, "invalid", Some(body_file))
+                                spec_state(name, source, "invalid", Some(body_file))
                             }
                         }
                     }
@@ -372,11 +376,11 @@ fn check_openapi(
                         let error = ApiError::SpecInvalid {
                             api: name.clone(),
                             key: api.spec_key(),
-                            location: url.clone(),
+                            location: diagnostic_origin(url),
                             message,
                         };
                         problem(Severity::Warning, error.into());
-                        spec_state(name, url, "invalid", cached_path)
+                        spec_state(name, source, "invalid", cached_path)
                     }
                 }
             }
@@ -386,10 +390,18 @@ fn check_openapi(
     Ok(states)
 }
 
-fn spec_state(api: &str, location: &str, state: &'static str, path: Option<String>) -> SpecState {
+fn spec_state(
+    api: &str,
+    source: &SpecSource,
+    state: &'static str,
+    path: Option<String>,
+) -> SpecState {
     SpecState {
         api: api.to_owned(),
-        location: location.to_owned(),
+        location: match source {
+            SpecSource::File(path) => path.clone(),
+            SpecSource::Url(url) => diagnostic_origin(url),
+        },
         state,
         path,
         fetched_at: None,
@@ -492,7 +504,7 @@ mod tests {
             },
             openapi: vec![spec_state(
                 "pets",
-                "https://x/openapi.json",
+                &SpecSource::Url("https://x/openapi.json?sig=a".into()),
                 "not_cached",
                 None,
             )],
@@ -545,7 +557,7 @@ token_url = "https://example.com/token"
             [
                 "config: /c/config.toml (KURAMA_CONFIG_PATH)",
                 "aws config: /h/.aws/config (default, absent: aws_profile references are not checked)",
-                "openapi pets: https://x/openapi.json (not cached; unverified, the URL is not fetched)",
+                "openapi pets: https://x (not cached; unverified, the URL is not fetched)",
                 "error[CONFIG_INVALID] line 4: Configuration error: [api.a] boom",
             ]
         );
