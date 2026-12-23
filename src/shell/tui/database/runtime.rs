@@ -27,6 +27,7 @@ use crate::adapters::database::{DbSession, DbTarget, Page};
 use crate::adapters::editor::edit_text;
 use crate::adapters::error::CoreError;
 use crate::domain::types::database::{DbError, DbFailure, DbLimits};
+use crate::domain::types::dataset::DataError;
 use crate::domain::types::limits;
 use crate::shell::db_connection::{Waited, wait_for_statement};
 use crate::shell::tui::event::{Event, EventHandler};
@@ -214,6 +215,7 @@ pub async fn serve(mut tables: impl Tables, mut channels: WorkerChannels) {
             outcome: outcome.map_err(|error| Failure {
                 stopped: tables.was_stopped(&error),
                 message: describe(&error),
+                sql_fault: error.downcast_ref().and_then(DataError::sql_fault).cloned(),
             }),
             elapsed_ms: started.elapsed().as_millis() as u64,
         };

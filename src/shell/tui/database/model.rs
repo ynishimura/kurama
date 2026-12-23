@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use super::effects::DbAsk;
 use crate::domain::types::database::DbResult;
+use crate::domain::types::dataset::SqlFault;
 use crate::shell::tui::components::LineInput;
 
 /// What the tables are read from, where the two read differently.
@@ -146,6 +147,8 @@ pub struct DbModel {
     /// How the last request ended when it brought no result and no box says
     /// so: a stop, or a failure while a statement was typed.
     pub last_stop: Option<String>,
+    /// What was wrong with the statement that ran last, shown under it.
+    pub sql_fault: Option<SqlFault>,
     pub modal: Option<DbModal>,
     /// One line in the header until the next key.
     pub notice: Option<String>,
@@ -173,6 +176,7 @@ impl DbModel {
             sql: LineInput::default(),
             running: None,
             last_stop: None,
+            sql_fault: None,
             modal: None,
             notice: None,
             should_exit: false,
