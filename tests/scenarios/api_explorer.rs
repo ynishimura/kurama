@@ -9,7 +9,7 @@ use crate::support::{
 };
 
 /// A public API described by a local file.
-const PETSTORE_FILE_CONFIG: &str = "\
+pub(super) const PETSTORE_FILE_CONFIG: &str = "\
 [api.pets]
 base_url = \"{server}/api\"
 openapi = \"{fixtures}/petstore.json\"

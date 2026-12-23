@@ -26,6 +26,13 @@ skips it.
 - The home screen works without a configuration: it lists the SQLite, CSV,
   JSONL and Parquet files of the current directory, opens them in an explorer,
   and starts on the first tab that has a row. An empty tab says how to fill it.
+- The screens fit a light terminal background: they ask the terminal for its
+  color and use darker shades of the same palette. A terminal that does not
+  answer gets the colors for a dark one, four of them a shade lighter than
+  before, so that they read on One Dark and Nord too.
+- The mouse works in every screen: the wheel moves the pane under the pointer, and
+  a click selects a row, a cell or a tab and starts nothing. `[tui] mouse = false` leaves
+  the mouse to the terminal; the help says how to select text while it is on.
 - `kurama api ./openapi.yaml` works without a configuration: `--ops`,
   `--describe`, `--schema`, an operation, and the explorer on a terminal. The
   request goes to the first absolute server URL of the description or to the new
@@ -36,6 +43,13 @@ skips it.
 - `kurama data <WORKSPACE>` on a terminal, and `--explore` after a path or an S3
   URL, open an explorer: columns, first rows and one read-only SELECT at a time,
   with the limits of the command line. The home screen's Data tab opens it.
+- A SELECT of `kurama data` that does not run says what is wrong and where: `no
+  column "amout" here; did you mean "amount"? (line 1, column 8)`. An unknown
+  table, a syntax error and a statement that is not one SELECT have messages of
+  their own, `next_actions` names the column or table when one is close, and the
+  data explorer shows the reason under the statement with the cursor at the place.
+  The code stays `DATA_INVALID` (exit 2). S3 refusing a read while the SELECT is
+  checked is `DATA_REJECTED` (exit 4) now.
 - The database and data explorers find a column of a result with `/` and `n`, and
   `c` copies the command that prints what is shown.
 - In both explorers `v` draws the fetched rows as a chart (a line over dates,
@@ -137,6 +151,9 @@ skips it.
   `source_profile` too, as README said. Only the selected profile's own name was
   looked up.
 - The home screen no longer loses the first key pressed after an explorer ends.
+- A screen is no longer shown half drawn on a terminal with synchronized updates.
+- A screen ended by SIGTERM, SIGINT or SIGHUP leaves the terminal as it found it.
+- A dialog over full-width text keeps its left border.
 - `kurama diagnose` tells a throttled read (`DIAGNOSIS_THROTTLED`), an expired
   session (`DIAGNOSIS_SESSION_EXPIRED`) and a denied one (`DIAGNOSIS_DENIED`)
   apart, and a role that gives no session keeps its own code, such as

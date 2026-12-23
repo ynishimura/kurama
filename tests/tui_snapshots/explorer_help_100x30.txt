@@ -2,17 +2,16 @@
 ┏ Operations (5) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Operation ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃   METHOD ID                                        ┃┃ Operation pets/list                        ┃
 ┃ ▸ GET    pets/list                                 ┃┃ Request   GET /pets                        ┃
-┃   POST   pets/create                               ┃┃ Summary   List pets                        ┃
-┃   GET    pets/get ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓of the store.      ┃
-┃   DELETE DELETE /p┃                                                          ┃                   ┃
-┃   GET    owners/li┃  ↑↓ or j/k    move through operations                    ┃                   ┃
-┃                   ┃  /            search by id, path, summary or tag         ┃integer); status   ┃
-┃                   ┃  Enter        open the form; Enter again sends           ┃ble|sold)          ┃
-┃                   ┃  h            sent requests and favorites (on the list)  ┃                   ┃
+┃   POST   pets/crea┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                   ┃
+┃   GET    pets/get ┃                                                          ┃of the store.      ┃
+┃   DELETE DELETE /p┃  ↑↓ or j/k    move through operations                    ┃                   ┃
+┃   GET    owners/li┃  /            search by id, path, summary or tag         ┃                   ┃
+┃                   ┃  Enter        open the form; Enter again sends           ┃integer); status   ┃
+┃                   ┃  h            sent requests and favorites (on the list)  ┃ble|sold)          ┃
 ┃                   ┃  Tab          next field; letters go into it             ┃                   ┃
 ┃                   ┃  Ctrl-A/E     move to the start/end of input             ┃                   ┃
-┃                   ┃  e or Ctrl-E  edit the focused body row in $EDITOR       ┃e form             ┃
-┃                   ┃  c or Ctrl-Y  copy the CLI command (Ctrl-Y in the form)  ┃                   ┃
+┃                   ┃  e or Ctrl-E  edit the focused body row in $EDITOR       ┃                   ┃
+┃                   ┃  c or Ctrl-Y  copy the CLI command (Ctrl-Y in the form)  ┃e form             ┃
 ┃                   ┃  j            jq filter on the result                    ┃                   ┃
 ┃                   ┃  h            show the response headers                  ┃                   ┃
 ┃                   ┃  t            the response as a tree; y copies a path    ┃                   ┃
@@ -20,9 +19,10 @@
 ┃                   ┃  ? or F1      this help (F1 in the form)                 ┃                   ┃
 ┃                   ┃  Esc          back                                       ┃                   ┃
 ┃                   ┃  q or Ctrl-C  quit (Ctrl-C in the form)                  ┃                   ┃
+┃                   ┃  wheel, click move, select ([tui] mouse = false: off)    ┃                   ┃
+┃                   ┃  Shift-drag   select text (iTerm2 Option, Terminal Fn)   ┃                   ┃
 ┃                   ┃                                                          ┃                   ┃
 ┃                   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃
-┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃

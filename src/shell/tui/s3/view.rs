@@ -21,11 +21,12 @@ use super::model::{
 use crate::domain::functions::s3_handoff::handoff_command;
 use crate::domain::types::s3_browse::S3Source;
 use crate::shell::cli::client::safe_text;
+use crate::shell::tui::clicks::{ClickMap, ListRows, Pane};
 use crate::shell::tui::components::{
-    Badge, Header, KeyHints, KeyValues, Modal, TextView, fit, panel,
+    Badge, Header, KeyHints, KeyValues, MOUSE_HELP, Modal, TextView, fit, panel,
 };
 use crate::shell::tui::failure;
-use crate::shell::tui::layout::home_layout;
+use crate::shell::tui::layout::{first_shown, home_layout};
 use crate::shell::tui::theme::{self, Tone};
 
 pub const APP_TITLE: &str = "鞍馬 kurama s3";
@@ -60,23 +61,27 @@ const RUNNING_HINTS: [(&str, &str); 3] = [("Esc", "stop"), ("↑↓", "move"), (
 const HANDOFF_HINTS: [(&str, &str); 2] = [("y", "copy command"), ("Esc", "close")];
 const MODAL_HINTS: [(&str, &str); 1] = [("Esc", "close")];
 
-pub fn render(frame: &mut Frame, model: &S3Model) {
+/// Draw the model; says what a click on the frame selects.
+pub fn render(frame: &mut Frame, model: &S3Model) -> ClickMap {
+    let mut clicks = ClickMap::default();
     let layout = home_layout(frame.area());
     frame.render_widget(header(model), layout.header);
     match layout.detail {
         Some(detail) => {
-            render_list(frame, layout.list, model);
-            render_detail(frame, detail, model);
+            clicks.add_list(layout.list, render_list(frame, layout.list, model));
+            render_detail(frame, detail, model, &mut clicks);
         }
         None => match model.focus {
-            Focus::List => render_list(frame, layout.list, model),
-            Focus::Preview => render_detail(frame, layout.list, model),
+            Focus::List => clicks.add_list(layout.list, render_list(frame, layout.list, model)),
+            Focus::Preview => render_detail(frame, layout.list, model, &mut clicks),
         },
     }
     frame.render_widget(KeyHints::new(hints(model)), layout.footer);
     if let Some(modal) = modal(model, frame.area()) {
         modal.render(frame, frame.area());
+        return ClickMap::default();
     }
+    clicks
 }
 
 /// Key hints for the current state, most important first.
@@ -153,7 +158,7 @@ fn list_title(model: &S3Model, width: usize) -> String {
     }
 }
 
-fn render_list(frame: &mut Frame, area: Rect, model: &S3Model) {
+fn render_list(frame: &mut Frame, area: Rect, model: &S3Model) -> ListRows {
     let title = list_title(model, area.width as usize);
     let block = panel(&title);
     let inner = block.inner(area);
@@ -190,10 +195,10 @@ fn render_list(frame: &mut Frame, area: Rect, model: &S3Model) {
             Paragraph::new(Span::styled(message, theme::hint())).wrap(Wrap { trim: true }),
             body,
         );
-        return;
+        return ListRows::default();
     }
     let height = body.height as usize;
-    let first = (model.selected + 1).saturating_sub(height.max(1));
+    let first = first_shown(model.first, model.selected, model.filtered.len(), height);
     let marker = theme::SELECTION_MARKER.width();
     let width = (body.width as usize).saturating_sub(marker);
     let prefix = model
@@ -224,6 +229,10 @@ fn render_list(frame: &mut Frame, area: Rect, model: &S3Model) {
         })
         .collect();
     frame.render_widget(Paragraph::new(lines), body);
+    ListRows {
+        area: body,
+        rows: first..model.filtered.len(),
+    }
 }
 
 /// One row, cut to `width`: a name relative to the level, and what matters
@@ -285,8 +294,9 @@ fn status_line(model: &S3Model, width: usize) -> Line<'static> {
     ))
 }
 
-fn render_detail(frame: &mut Frame, area: Rect, model: &S3Model) {
+fn render_detail(frame: &mut Frame, area: Rect, model: &S3Model, clicks: &mut ClickMap) {
     if let Some(preview) = &model.preview {
+        clicks.add_pane(area, Pane::Detail);
         let object = preview.result.object.as_ref();
         let mut lines: Vec<String> = Vec::new();
         let mut field = |label: &str, value: String| {
@@ -491,6 +501,7 @@ fn modal(model: &S3Model, area: Rect) -> Option<Modal<'static>> {
                 ("q or Ctrl-C", "quit"),
             ]
             .into_iter()
+            .chain(MOUSE_HELP)
             .map(|(key, action)| {
                 Line::from(vec![
                     Span::styled(format!("{key:<13}"), theme::key()),

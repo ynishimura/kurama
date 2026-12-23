@@ -209,11 +209,9 @@ impl ExplorerRuntime {
             }
             ExplorerEffect::EditBody { text, suffix } => {
                 // The editor owns the terminal and stdin meanwhile.
-                events.pause();
                 terminal.suspend()?;
                 let edited = edit_text(&text, suffix);
                 let resumed = terminal.resume();
-                events.resume();
                 resumed?;
                 ExplorerMessage::BodyEdited(edited.map_err(|error| error.to_string()))
             }
@@ -332,6 +330,10 @@ impl TuiApplication for ExplorerRuntime {
         }
         let message = match event {
             Event::Key(key) => ExplorerMessage::Key(key),
+            Event::Mouse(mouse) => match terminal.target_of(mouse) {
+                Some(target) => ExplorerMessage::Clicked(target),
+                None => return Ok(()),
+            },
             Event::Resize => ExplorerMessage::Resize,
             Event::Tick | Event::Answered => ExplorerMessage::Tick(crate::adapters::clock::now()),
         };

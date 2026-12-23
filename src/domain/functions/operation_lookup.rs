@@ -2,6 +2,7 @@
 //! search the list, and suggest the closest ids for a target that matches
 //! nothing.
 
+use crate::domain::functions::close_names::name_distance;
 use crate::domain::types::api_spec::{ApiSpec, Operation};
 
 /// A TARGET that names an operation.
@@ -93,16 +94,13 @@ fn matches_term(operation: &Operation, term: &str) -> bool {
 /// `METHOD /path`, the operations of that method with a path that close.
 pub fn suggest_operations<'a>(spec: &'a ApiSpec, target: &str, limit: usize) -> Vec<&'a Operation> {
     let (wanted, method) = match parse_operation_target(target) {
-        OperationTarget::Id(id) => (id.to_lowercase(), None),
-        OperationTarget::MethodPath { method, path } => (path.to_lowercase(), Some(method)),
+        OperationTarget::Id(id) => (id, None),
+        OperationTarget::MethodPath { method, path } => (path, Some(method)),
     };
     if wanted.is_empty() {
         return Vec::new();
     }
-    // A few typos are tolerated; a short target only matches as a substring
-    // and a long path does not widen the net.
-    let tolerance = (wanted.chars().count() / 3).min(3);
-    let mut ranked: Vec<(usize, usize, &Operation)> = spec
+    let mut ranked: Vec<((usize, usize), &Operation)> = spec
         .operations
         .iter()
         .filter(|operation| {
@@ -112,49 +110,21 @@ pub fn suggest_operations<'a>(spec: &'a ApiSpec, target: &str, limit: usize) -> 
         })
         .filter_map(|operation| {
             let candidate = if method.is_some() {
-                operation.path.to_lowercase()
+                &operation.path
             } else {
-                operation.id.to_lowercase()
+                &operation.id
             };
-            let distance = if candidate.contains(&wanted) {
-                0
-            } else {
-                substring_distance(&wanted, &candidate)
-            };
-            (distance <= tolerance).then_some((distance, candidate.chars().count(), operation))
+            Some((name_distance(&wanted, candidate)?, operation))
         })
         .collect();
     // Closest first, then the shortest candidate: `/x/issues` over
     // `/x/issues/{n}/comments`.
-    ranked.sort_by(|a, b| {
-        a.0.cmp(&b.0)
-            .then(a.1.cmp(&b.1))
-            .then_with(|| a.2.id.cmp(&b.2.id))
-    });
+    ranked.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.id.cmp(&b.1.id)));
     ranked
         .into_iter()
         .take(limit)
-        .map(|(_, _, operation)| operation)
+        .map(|(_, operation)| operation)
         .collect()
-}
-
-/// The smallest edit distance between `query` and any substring of
-/// `candidate`.
-fn substring_distance(query: &str, candidate: &str) -> usize {
-    let query: Vec<char> = query.chars().collect();
-    let candidate: Vec<char> = candidate.chars().collect();
-    // row[j]: distance between query[..i] and candidate[..j]
-    let mut row: Vec<usize> = (0..=candidate.len()).map(|_| 0).collect();
-    for (i, q) in query.iter().enumerate() {
-        let mut previous = row.clone();
-        previous[0] = i;
-        row[0] = i + 1;
-        for j in 1..=candidate.len() {
-            let substitution = previous[j - 1] + usize::from(candidate[j - 1] != *q);
-            row[j] = (previous[j] + 1).min(row[j - 1] + 1).min(substitution);
-        }
-    }
-    row.into_iter().min().unwrap_or(query.len())
 }
 
 #[cfg(test)]
@@ -350,16 +320,6 @@ mod tests {
             .map(|o| o.id.clone())
             .collect();
         assert_eq!(ids, ["issues/list-for-repo", "issues/get"]);
-    }
-
-    #[test]
-    fn substring_distance_matches_anywhere_in_the_candidate() {
-        assert_eq!(substring_distance("issues/lst", "issues/list-for-repo"), 1);
-        assert_eq!(substring_distance("lst", "issues/list-for-repo"), 1);
-        assert_eq!(substring_distance("abc", "abc"), 0);
-        assert_eq!(substring_distance("abc", "xyz"), 3);
-        assert_eq!(substring_distance("abc", ""), 3);
-        assert_eq!(substring_distance("", "abc"), 0);
     }
 
     #[test]

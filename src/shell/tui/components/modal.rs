@@ -6,6 +6,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Padding, Paragraph, Wrap};
+use unicode_width::UnicodeWidthStr;
 
 use crate::shell::tui::layout::modal_area;
 use crate::shell::tui::theme::{self, Tone};
@@ -16,6 +17,13 @@ const HORIZONTAL_PADDING: u16 = 2;
 const VERTICAL_PADDING: u16 = 1;
 /// Columns the terminal keeps free on each side of the box.
 const MARGIN: u16 = 2;
+
+/// What a help modal says about the mouse. The key that hands a drag back to
+/// the terminal is the terminal's choice.
+pub const MOUSE_HELP: [(&str, &str); 2] = [
+    ("wheel, click", "move, select ([tui] mouse = false: off)"),
+    ("Shift-drag", "select text (iTerm2 Option, Terminal Fn)"),
+];
 
 pub struct Modal<'a> {
     pub title: &'a str,
@@ -34,37 +42,62 @@ impl Modal<'_> {
         width.saturating_sub(2 + 2 * HORIZONTAL_PADDING).max(1) as usize
     }
 
-    pub fn render(self, frame: &mut Frame, area: Rect) {
-        self.render_within(frame, area, DEFAULT_WIDTH);
+    /// Draw the box over `area`; says where its text is.
+    pub fn render(self, frame: &mut Frame, area: Rect) -> Rect {
+        let text = Paragraph::new(self.body).wrap(Wrap { trim: false });
+        draw_box(self.title, self.tone, text, frame, area, DEFAULT_WIDTH)
     }
 
-    /// A box of up to `max_width` columns, for a body that is a list.
-    pub fn render_within(self, frame: &mut Frame, area: Rect, max_width: u16) {
-        let width = max_width.min(area.width.saturating_sub(2 * MARGIN));
-        let inner_width = Self::content_width_within(area, max_width) as u16;
-        // The paragraph wraps the body; asking it for the row count keeps the
-        // box exactly as tall as the wrapped text.
-        let paragraph = Paragraph::new(self.body).wrap(Wrap { trim: false });
-        let content_rows = paragraph.line_count(inner_width) as u16;
-        let height = content_rows + 2 + 2 * VERTICAL_PADDING;
-        let rect = modal_area(area, width, height);
-
-        frame.render_widget(Clear, rect);
-        let block = Block::bordered()
-            .border_set(theme::BORDER)
-            .border_style(self.tone.style())
-            .title(Line::from(Span::styled(
-                format!(" {} ", self.title),
-                self.tone.title(),
-            )))
-            .padding(Padding::new(
-                HORIZONTAL_PADDING,
-                HORIZONTAL_PADDING,
-                VERTICAL_PADDING,
-                VERTICAL_PADDING,
-            ));
-        frame.render_widget(paragraph.block(block), rect);
+    /// A box of up to `max_width` columns for a list: a line too long for it
+    /// is cut, so that each keeps its row.
+    pub fn render_list(self, frame: &mut Frame, area: Rect, max_width: u16) -> Rect {
+        let text = Paragraph::new(self.body);
+        draw_box(self.title, self.tone, text, frame, area, max_width)
     }
+}
+
+fn draw_box(
+    title: &str,
+    tone: Tone,
+    text: Paragraph,
+    frame: &mut Frame,
+    area: Rect,
+    max_width: u16,
+) -> Rect {
+    let width = max_width.min(area.width.saturating_sub(2 * MARGIN));
+    let inner_width = Modal::content_width_within(area, max_width) as u16;
+    // The box is exactly as tall as the text, wrapped or not.
+    let content_rows = text.line_count(inner_width) as u16;
+    let height = content_rows + 2 + 2 * VERTICAL_PADDING;
+    let rect = modal_area(area, width, height);
+
+    frame.render_widget(Clear, rect);
+    // The right half of a wide glyph would cover the border.
+    let beside = Rect {
+        x: rect.x.saturating_sub(1),
+        width: 1,
+        ..rect
+    }
+    .intersection(area);
+    for position in beside.positions() {
+        let cell = &mut frame.buffer_mut()[position];
+        if cell.symbol().width() > 1 {
+            cell.set_symbol(" ");
+        }
+    }
+    let block = Block::bordered()
+        .border_set(theme::BORDER)
+        .border_style(tone.style())
+        .title(Line::from(Span::styled(format!(" {title} "), tone.title())))
+        .padding(Padding::new(
+            HORIZONTAL_PADDING,
+            HORIZONTAL_PADDING,
+            VERTICAL_PADDING,
+            VERTICAL_PADDING,
+        ));
+    let inner = block.inner(rect);
+    frame.render_widget(text.block(block), rect);
+    inner
 }
 
 #[cfg(test)]
@@ -104,6 +137,22 @@ mod tests {
         assert!(lines[8].starts_with("xxxxxxxxxx┗"), "{}", lines[8]);
         assert_eq!(lines[2].trim_matches('x'), "");
         assert_eq!(lines[9].trim_matches('x'), "");
+    }
+
+    #[test]
+    fn a_wide_glyph_the_box_cuts_leaves_the_border_whole() {
+        let lines = render_lines(40, 5, |frame| {
+            let fill = vec![Line::from(format!(" {}", "日".repeat(19))); 5];
+            frame.render_widget(Paragraph::new(fill), frame.area());
+            Modal {
+                title: "Help",
+                tone: Tone::Info,
+                body: vec![Line::from("quit")],
+            }
+            .render(frame, frame.area());
+        });
+        assert!(lines[0].starts_with("  ┏ Help ━"), "{lines:#?}");
+        assert!(lines[2].starts_with("  ┃  quit"), "{lines:#?}");
     }
 
     #[test]

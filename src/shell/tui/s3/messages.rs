@@ -5,9 +5,11 @@ use crossterm::event::KeyEvent;
 use super::effects::S3Ask;
 use crate::domain::types::s3_browse::{S3Bucket, S3Object, S3Position, S3Result, S3StopReason};
 use crate::domain::types::s3_object::S3Match;
+use crate::shell::tui::clicks::ClickTarget;
 
 pub enum S3Message {
     Key(KeyEvent),
+    Clicked(ClickTarget),
     Resize,
     /// Whole seconds the running request has taken.
     Elapsed(u64),

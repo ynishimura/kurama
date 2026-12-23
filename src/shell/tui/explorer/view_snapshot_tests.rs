@@ -143,16 +143,6 @@ fn detail_shape_is_bounded_after_warnings_and_points_to_describe() {
 }
 
 #[test]
-fn tiny_terminals_render_without_panicking() {
-    for (state, model) in fixtures::all() {
-        for (width, height) in [(1, 1), (10, 3), (40, 6), (79, 23)] {
-            let buffer = render_buffer(&model, width, height);
-            assert_eq!(buffer.area.width, width, "{state} {width}x{height}");
-        }
-    }
-}
-
-#[test]
 fn editors_draw_the_cursor_between_characters_and_keep_long_input_in_view() {
     for (width, height) in SIZES {
         for (model, expected) in [

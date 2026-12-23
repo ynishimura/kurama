@@ -8,7 +8,6 @@
 ┃                              ┃┃                                                                                      ┃
 ┃                              ┃┃                                                                                      ┃
 ┃                              ┃┃                                                                                      ┃
-┃                              ┃┃                                                                                      ┃
 ┃                             ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
 ┃                             ┃                                                          ┃                             ┃
 ┃                             ┃  ↑↓ or j/k    move through the tables or the rows        ┃                             ┃
@@ -25,9 +24,10 @@
 ┃                             ┃  c            copy the kurama command of what is shown   ┃                             ┃
 ┃                             ┃  Esc          stop what runs; close a chart; the tables  ┃                             ┃
 ┃                             ┃  q or Ctrl-C  quit (Ctrl-C while typing SQL)             ┃                             ┃
+┃                             ┃  wheel, click move, select ([tui] mouse = false: off)    ┃                             ┃
+┃                             ┃  Shift-drag   select text (iTerm2 Option, Terminal Fn)   ┃                             ┃
 ┃                             ┃                                                          ┃                             ┃
 ┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
-┃                              ┃┃                                                                                      ┃
 ┃                              ┃┃                                                                                      ┃
 ┃                              ┃┃                                                                                      ┃
 ┃                              ┃┃                                                                                      ┃

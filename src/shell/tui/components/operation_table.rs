@@ -8,6 +8,8 @@ use ratatui::widgets::{Cell, Paragraph, Row, Table, TableState, Wrap};
 use unicode_width::UnicodeWidthStr;
 
 use super::{fit, panel};
+use crate::shell::tui::clicks::ListRows;
+use crate::shell::tui::layout::{below, first_shown};
 use crate::shell::tui::theme;
 
 /// `DELETE` and the `METHOD` header both fit.
@@ -23,13 +25,16 @@ pub struct OperationTable<'a> {
     pub title: &'a str,
     pub rows: Vec<OperationRow<'a>>,
     pub selected: usize,
+    /// See `first_shown`.
+    pub first: usize,
     pub loading: bool,
     /// Shown instead of the table when `rows` is empty and not loading.
     pub empty_message: &'a str,
 }
 
 impl OperationTable<'_> {
-    pub fn render(self, frame: &mut Frame, area: Rect) {
+    /// Draw the table; says where its rows are.
+    pub fn render(self, frame: &mut Frame, area: Rect) -> ListRows {
         let block = panel(self.title);
         let inner = block.inner(area);
         frame.render_widget(block, area);
@@ -38,7 +43,7 @@ impl OperationTable<'_> {
                 Paragraph::new(Span::styled("Loading the API description…", theme::hint())),
                 inner,
             );
-            return;
+            return ListRows::default();
         }
         if self.rows.is_empty() {
             frame.render_widget(
@@ -46,7 +51,7 @@ impl OperationTable<'_> {
                     .wrap(Wrap { trim: true }),
                 inner,
             );
-            return;
+            return ListRows::default();
         }
 
         let marker_width = theme::SELECTION_MARKER.width() as u16;
@@ -69,9 +74,17 @@ impl OperationTable<'_> {
             .header(Row::new(["METHOD", "ID"]).style(theme::table_header()))
             .row_highlight_style(theme::selection())
             .highlight_symbol(theme::SELECTION_MARKER);
-        let mut state = TableState::default();
-        state.select(Some(self.selected));
+        let count = self.rows.len();
+        let rows = below(inner, 1);
+        let first = first_shown(self.first, self.selected, count, rows.height as usize);
+        let mut state = TableState::default()
+            .with_offset(first)
+            .with_selected(self.selected);
         frame.render_stateful_widget(table, inner, &mut state);
+        ListRows {
+            area: rows,
+            rows: first..count,
+        }
     }
 }
 
@@ -102,6 +115,7 @@ mod tests {
                     },
                 ],
                 selected: 1,
+                first: 0,
                 loading: false,
                 empty_message: "",
             },
@@ -121,6 +135,7 @@ mod tests {
                 title: "Operations",
                 rows: vec![],
                 selected: 0,
+                first: 0,
                 loading: true,
                 empty_message: "",
             },
@@ -133,6 +148,7 @@ mod tests {
                 title: "Operations",
                 rows: vec![],
                 selected: 0,
+                first: 0,
                 loading: false,
                 empty_message: "No operation matches \"zzz\".",
             },

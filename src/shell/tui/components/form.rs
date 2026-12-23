@@ -8,6 +8,8 @@ use ratatui::widgets::Paragraph;
 use unicode_width::UnicodeWidthStr;
 
 use super::{LineInput, fit, panel};
+use crate::shell::tui::clicks::ListRows;
+use crate::shell::tui::layout::below;
 use crate::shell::tui::theme::{self, Tone};
 
 /// Columns between the label, the hint and the value.
@@ -39,7 +41,8 @@ pub struct Form<'a> {
 }
 
 impl Form<'_> {
-    pub fn render(self, frame: &mut Frame, area: Rect) {
+    /// Draw the form; says where its fields are, the body after them.
+    pub fn render(self, frame: &mut Frame, area: Rect) -> ListRows {
         let block = panel(self.title);
         let inner = block.inner(area);
         frame.render_widget(block, area);
@@ -74,6 +77,10 @@ impl Form<'_> {
             )));
             lines.push(Line::default());
         }
+        let fields = ListRows {
+            area: below(inner, lines.len() as u16),
+            rows: 0..self.fields.len() + usize::from(self.body.is_some()),
+        };
         for field in &self.fields {
             let (marker, label_style) = if field.focused {
                 (theme::SELECTION_MARKER, theme::selection())
@@ -135,6 +142,7 @@ impl Form<'_> {
             lines.push(Line::from(Span::styled(self.empty_message, theme::hint())));
         }
         frame.render_widget(Paragraph::new(lines), inner);
+        fields
     }
 }
 

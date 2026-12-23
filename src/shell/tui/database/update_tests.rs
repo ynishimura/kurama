@@ -2,6 +2,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::json;
 
 use super::*;
+use crate::domain::types::dataset::{SqlFault, SqlFaultKind, SqlPosition};
 use crate::shell::tui::database::model::DbModel;
 use crate::shell::tui::database::testing::fixtures;
 
@@ -137,6 +138,7 @@ fn db_tui_esc_stops_the_running_statement_and_keeps_the_sql_and_the_last_result(
         Err(Failure {
             message: "DB_FAILED: the statement was interrupted".into(),
             stopped: true,
+            sql_fault: None,
         }),
     );
     assert!(model.running.is_none());
@@ -147,6 +149,46 @@ fn db_tui_esc_stops_the_running_statement_and_keeps_the_sql_and_the_last_result(
     let effects = key(&mut model, KeyCode::F(5));
     assert!(matches!(asked(&effects), Some(DbAsk::Query { .. })));
     assert!(model.last_stop.is_none());
+}
+
+/// A statement over files that does not run stays as typed, with the cursor
+/// where it is wrong and no box over it; one changed since keeps its cursor.
+#[test]
+fn data_tui_a_wrong_statement_gets_the_cursor_where_it_is_wrong() {
+    let sql = "SELECT '日本語',\n  amout FROM orders";
+    let offset = sql.find("amout").unwrap();
+    for edited in [false, true] {
+        let mut model = fixtures::files_sql();
+        update(&mut model, DbMessage::SqlEdited(Ok(sql.into())));
+        let effects = key(&mut model, KeyCode::Enter);
+        let query = asked(&effects).unwrap().clone();
+        if edited {
+            key(&mut model, KeyCode::Char('x'));
+        }
+        let fault = SqlFault {
+            kind: SqlFaultKind::Unexplained,
+            at: SqlPosition::of(sql, offset),
+        };
+        let failure = Failure {
+            message: "DATA_INVALID: the message".into(),
+            stopped: false,
+            sql_fault: Some(fault.clone()),
+        };
+        answer(&mut model, query, Err(failure));
+        assert!(model.modal.is_none());
+        if edited {
+            assert_eq!(model.sql.cursor(), model.sql.as_str().len());
+            assert_eq!(model.sql_fault, None);
+            assert!(model.last_stop.is_some());
+        } else {
+            assert_eq!(model.sql.as_str(), sql);
+            assert_eq!(model.sql.cursor(), offset);
+            assert_eq!(model.sql_fault, Some(fault));
+            assert_eq!((model.tab, model.focus), (Tab::Sql, Focus::Detail));
+            key(&mut model, KeyCode::Enter);
+            assert_eq!(model.sql_fault, None, "the next run starts clean");
+        }
+    }
 }
 
 /// A failure nobody asked for is an error box; the connection is the
@@ -162,6 +204,7 @@ fn db_tui_a_failed_request_shows_the_error_and_the_next_one_still_goes() {
         Err(Failure {
             message: "DB_UNREACHABLE: the connection to the database was lost".into(),
             stopped: false,
+            sql_fault: None,
         }),
     );
     assert!(matches!(model.modal, Some(DbModal::Error(_))));
@@ -271,6 +314,7 @@ fn db_tui_a_statement_is_typed_while_a_preview_runs() {
     let failure = Failure {
         message: "DATA_TIMEOUT: the read took over 1 s\nhint: raise --timeout".into(),
         stopped: false,
+        sql_fault: None,
     };
     answer(&mut failed, preview, Err(failure));
     assert!(failed.modal.is_none());
@@ -490,4 +534,27 @@ fn db_tui_the_command_of_what_is_shown_is_copied() {
     );
     key(&mut model, KeyCode::Esc);
     assert!(copied(&mut model).ends_with("--tables"), "back on the list");
+}
+
+#[test]
+fn db_tui_a_new_result_is_shown_from_its_first_cell() {
+    let mut model = fixtures::result();
+    let target = ClickTarget::Cell {
+        row: 0,
+        column: 1,
+        first: (0, 1),
+    };
+    update(&mut model, DbMessage::Clicked(target));
+    assert_eq!(model.grid().unwrap().first, (0, 1));
+    key(&mut model, KeyCode::Left);
+    assert_eq!(model.grid().unwrap().first, (0, 0), "it follows the cell");
+
+    update(&mut model, DbMessage::Clicked(target));
+    answer(
+        &mut model,
+        DbAsk::Query { sql: "x".into() },
+        Ok(Answered::Rows(fixtures::rows(&["a", "b", "c"], Vec::new()))),
+    );
+    key(&mut model, KeyCode::Right);
+    assert_eq!(model.grid().unwrap().first, (0, 0));
 }
