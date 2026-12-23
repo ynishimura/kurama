@@ -8,7 +8,10 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use tokio::sync::oneshot;
+
 use crate::adapters::aws::s3_data;
+use crate::adapters::closing::finish_before_exit;
 use crate::adapters::config::Config;
 use crate::adapters::data_inputs;
 use crate::adapters::duckdb::connection::Cancellation;
@@ -217,7 +220,14 @@ impl PlannedAnalysis {
             s3,
         };
         let worker_scanned = scanned.clone();
+        let _stop_when_dropped = StopOnDrop(cancel.clone());
+        let (running, ended) = oneshot::channel::<()>();
+        // The worker removes a partial export and the engine's directory.
+        finish_before_exit(async {
+            let _ = ended.await;
+        });
         let mut worker = tokio::task::spawn_blocking(move || {
+            let _running = running;
             duckdb::execute(analysis, worker_cancel, &worker_scanned)
         });
         let scan = Instant::now();
@@ -250,6 +260,15 @@ impl PlannedAnalysis {
             incomplete,
             export: completed.export,
         })
+    }
+}
+
+/// Stops the statement of an analysis nobody waits for any more.
+struct StopOnDrop(Arc<Cancellation>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.cancel();
     }
 }
 

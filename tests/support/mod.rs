@@ -71,6 +71,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use aws_sigv4::http_request::{SignableBody, SignableRequest, SigningSettings, sign};
 use aws_sigv4::sign::v4;
+use rustix::process::{Pid, Signal, kill_process};
 use sha2::{Digest, Sha256};
 use wiremock::matchers::{body_string_contains, method, path, path_regex};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
@@ -218,6 +219,8 @@ pub enum OAuthFake {
     /// Every grant gets `GRANTED_ACCESS_TOKEN`, a refresh
     /// `REFRESHED_ACCESS_TOKEN`; the device flow is pending on its first poll.
     Success,
+    /// As `Success`, with a moment before a refresh is answered.
+    SlowRefresh,
     /// Every token request fails with this OAuth error.
     Rejected { error: &'static str },
     /// The server answers 500.
@@ -971,6 +974,9 @@ fn decode_sigv4(request: &Request) -> Option<Sigv4Signature> {
 pub struct Run {
     pub command: Vec<String>,
     pub exit_code: Option<i32>,
+    /// Of `run_cli_signalled`: the signal the process died of. `exit_code` is
+    /// then 128 + it, which a process can also exit with.
+    pub killed_by: Option<i32>,
     pub timed_out: bool,
     /// For a TUI run: what the terminal showed after the TUI exited.
     #[serde(skip)]
@@ -1655,16 +1661,46 @@ impl Sandbox {
         std::fs::read_to_string(&self.op_log).is_ok_and(|calls| calls.contains(needle))
     }
 
+    /// Whether the token store holds anything.
+    pub fn stores_a_token(&self) -> bool {
+        stored_sources(&self.token_store_file).is_some_and(|sources| !sources.is_empty())
+    }
+
+    /// Whether the fake server got a request for `path`.
+    pub fn received(&self, path: &str) -> bool {
+        let received = self.runtime.block_on(self.server.received_requests());
+        let mut paths = received.iter().flatten().map(|request| request.url.path());
+        paths.any(|received| received == path)
+    }
+
     /// Send SIGINT to kurama, and to nothing it started, once `reached`: that
     /// observes how far the run is instead of guessing a delay.
     pub fn run_cli_interrupted(&mut self, args: &[&str], reached: impl Fn(&Self) -> bool) -> Run {
-        let output = run_with_interrupt(
+        self.run_cli_signalled(args, Signal::INT, reached, |_| ())
+    }
+
+    /// The same with any signal; `sent` runs once kurama has got it.
+    pub fn run_cli_signalled(
+        &mut self,
+        args: &[&str],
+        signal: Signal,
+        reached: impl Fn(&Self) -> bool,
+        sent: impl Fn(&Self),
+    ) -> Run {
+        let output = run_with_signal(
             self.create_cli_command(args),
             self.stdin.as_deref(),
-            Some(&|| reached(self)),
+            Some(&|pid| {
+                let reached = reached(self);
+                if reached {
+                    kill_process(pid, signal).expect("kurama is running");
+                    sent(self);
+                }
+                reached
+            }),
             RUN_TIMEOUT,
         );
-        self.record_run(
+        let mut run = self.record_run(
             std::iter::once("kurama")
                 .chain(args.iter().copied())
                 .map(str::to_string)
@@ -1673,7 +1709,9 @@ impl Sandbox {
             output.timed_out,
             output.stdout,
             output.stderr,
-        )
+        );
+        run.killed_by = output.killed_by;
+        run
     }
 
     /// Start `count` processes with `args` at once, wait for all of them and
@@ -1894,6 +1932,7 @@ impl Sandbox {
         Run {
             command,
             exit_code,
+            killed_by: None,
             timed_out,
             stdout,
             stderr,
@@ -2230,7 +2269,8 @@ impl Sandbox {
                 code.as_deref() != Some("INTERNAL"),
                 format!("reported code: {code:?}"),
             );
-            if json && run.exit_code != Some(0) {
+            // A process that a signal ended says nothing.
+            if json && run.exit_code != Some(0) && run.killed_by.is_none() {
                 let document = serde_json::from_str::<serde_json::Value>(&run.stderr);
                 let valid = document.as_ref().is_ok_and(|document| {
                     let error = &document["error"];
@@ -2449,6 +2489,7 @@ pub fn run(scenario: Scenario) -> Verification {
 
 pub(crate) struct ProcessOutput {
     pub(crate) exit_code: Option<i32>,
+    killed_by: Option<i32>,
     pub(crate) timed_out: bool,
     stdout: String,
     stderr: String,
@@ -2465,13 +2506,14 @@ pub(crate) fn run_with_deadline(
     input: Option<&str>,
     limit: Duration,
 ) -> ProcessOutput {
-    run_with_interrupt(command, input, None, limit)
+    run_with_signal(command, input, None, limit)
 }
 
-fn run_with_interrupt(
+/// `signalled` is asked until it says that it has sent its signal.
+fn run_with_signal(
     mut command: Command,
     input: Option<&str>,
-    reached: Option<&dyn Fn() -> bool>,
+    signalled: Option<&dyn Fn(Pid) -> bool>,
     limit: Duration,
 ) -> ProcessOutput {
     let mut child = command
@@ -2497,25 +2539,13 @@ fn run_with_interrupt(
             let _ = stdin.write_all(input.as_bytes());
         })
     });
-    let mut interrupted = false;
-    let (exit_code, timed_out) = loop {
-        if !interrupted && reached.is_some_and(|reached| reached()) {
-            assert!(
-                Command::new("/bin/kill")
-                    .args(["-INT", &child.id().to_string()])
-                    .status()
-                    .unwrap()
-                    .success(),
-                "send SIGINT"
-            );
-            interrupted = true;
+    let mut sent = false;
+    let (status, timed_out) = loop {
+        if !sent && let Some(signalled) = signalled {
+            sent = signalled(Pid::from_child(&child));
         }
         match child.try_wait().expect("wait for kurama") {
-            // A death by signal is 128 + its number, as a shell has it.
-            Some(status) => {
-                let code = status.code().or(status.signal().map(|signal| 128 + signal));
-                break (code, false);
-            }
+            Some(status) => break (Some(status), false),
             None if started.elapsed() > limit => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -2524,16 +2554,22 @@ fn run_with_interrupt(
             None => std::thread::sleep(Duration::from_millis(20)),
         }
     };
+    let killed_by = status.and_then(|status| status.signal());
+    // A death by signal is 128 + its number, as a shell has it.
+    let exit_code = status
+        .and_then(|status| status.code())
+        .or(killed_by.map(|signal| 128 + signal));
     if let Some(writer) = writer {
         writer.join().unwrap();
     }
     let (stdout, stderr) = (stdout.join().unwrap(), stderr.join().unwrap());
     assert!(
-        reached.is_none() || interrupted,
-        "kurama ended before it was interrupted: {stderr}"
+        signalled.is_none() || sent,
+        "kurama ended before it was signalled: {stderr}"
     );
     ProcessOutput {
         exit_code,
+        killed_by,
         timed_out,
         stdout,
         stderr,
@@ -3682,7 +3718,7 @@ impl Respond for TokenEndpoint {
             OAuthFake::Rejected { error } => ResponseTemplate::new(400).set_body_json(
                 serde_json::json!({"error": error, "error_description": "rejected by the fake"}),
             ),
-            OAuthFake::Success => {
+            OAuthFake::Success | OAuthFake::SlowRefresh => {
                 let grant = params.get("grant_type").map(String::as_str).unwrap_or("");
                 if grant.ends_with(":device_code")
                     && self.device_polls.fetch_add(1, Ordering::SeqCst) == 0
@@ -3706,13 +3742,21 @@ impl Respond for TokenEndpoint {
                 } else {
                     (GRANTED_ACCESS_TOKEN, FAKE_REFRESH_TOKEN)
                 };
-                ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                let answer = ResponseTemplate::new(200).set_body_json(serde_json::json!({
                     "access_token": access_token,
                     "token_type": "bearer",
                     "expires_in": 3600,
                     "refresh_token": refresh_token,
                     "scope": params.get("scope"),
-                }))
+                }));
+                match self.fake {
+                    // Long enough to be stopped in, and short beside the 700 ms
+                    // in which a stopped kurama still takes it.
+                    OAuthFake::SlowRefresh if refreshing => {
+                        answer.set_delay(Duration::from_millis(150))
+                    }
+                    _ => answer,
+                }
             }
         }
     }

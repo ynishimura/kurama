@@ -40,15 +40,7 @@ pub async fn handle_db_explorer(
     config: &Config,
 ) -> Result<()> {
     let (target, tunnel) = open_target(&connection, config).await?;
-    let session = match DbSession::open(target.clone(), false).await {
-        Ok(session) => session,
-        Err(error) => {
-            if let Some(tunnel) = tunnel {
-                tunnel.close().await;
-            }
-            return Err(error.into());
-        }
-    };
+    let session = DbSession::open(target.clone(), false).await?;
     let engine = session.engine();
     let summary = DbSummary {
         reads: Reads::Database,

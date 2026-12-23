@@ -95,16 +95,7 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
     // prompt that nobody answers cannot be mistaken for an unreachable server.
     let (opened, tunnel) = open_target(&connection, &config).await?;
     output.meta.tunnel = tunnel.as_ref().map(OpenTunnel::reported);
-    let mut session = match DbSession::open(opened, operation.writes()).await {
-        Ok(session) => session,
-        Err(error) => {
-            // A tunnel that opened must be closed even when nothing used it.
-            if let Some(tunnel) = tunnel {
-                tunnel.close().await;
-            }
-            return Err(error.into());
-        }
-    };
+    let mut session = DbSession::open(opened, operation.writes()).await?;
     output.meta.engine = session.engine();
     output.meta.transaction = session.transaction();
     let cancel = session.cancellation();
@@ -132,9 +123,7 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
     } else {
         session.close().await;
     }
-    if let Some(tunnel) = tunnel {
-        tunnel.close().await;
-    }
+    drop(tunnel);
     let run = match outcome {
         Ok(run) => run,
         Err(error) => {

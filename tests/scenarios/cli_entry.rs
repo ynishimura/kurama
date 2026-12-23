@@ -1,8 +1,9 @@
 //! Runtime verification scenarios of the `cli-entry` feature that a TOML case
 //! cannot state: the binary started with no arguments on a terminal.
 
-use crate::support::Scenario;
 use crate::support::tui;
+use crate::support::{Sandbox, Scenario};
+use rustix::process::Signal;
 
 #[test]
 fn cli_without_arguments_opens_tui_in_terminal() {
@@ -108,5 +109,54 @@ fn exec_command_gets_its_signals_as_kurama_got_them() {
     v.expect_exit_code(0)
         .expect_sts_actions(&["AssumeRole", "AssumeRole"])
         .expect_no_files_written();
+    v.finish();
+}
+
+/// A signal that comes after kurama last waited for anything still ends it: the
+/// command does not start. The audit log is a pipe nobody reads, which holds
+/// kurama in the last step before exec(2) until the signal is there.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn exec_starts_no_command_after_a_signal() {
+    let scenario = Scenario::new("exec_starts_no_command_after_a_signal", "exec", &[])
+        .with_token_store()
+        .with_extra_config(
+            "[audit]\nenabled = true\n\n[auth.svc]\nkind = \"oauth\"\n\
+             grant_type = \"client_credentials\"\ntoken_url = \"{server}/oauth/token\"\n\
+             client_id = \"svc-client\"\n",
+        );
+    let mut sandbox = Sandbox::create(&scenario);
+    let audit = sandbox.home.join(".local/state/kurama/audit.jsonl");
+    std::fs::create_dir_all(audit.parent().unwrap()).unwrap();
+    let made = std::process::Command::new("/usr/bin/mkfifo")
+        .arg(&audit)
+        .status();
+    assert!(made.expect("mkfifo runs").success());
+    let entry = std::cell::OnceCell::new();
+    let run = sandbox.run_cli_signalled(
+        &["exec", "svc", "--", "/bin/echo", "the command ran"],
+        Signal::TERM,
+        |sandbox| {
+            let stored = sandbox.stores_a_token();
+            if stored {
+                // From here to the pipe it takes no time worth waiting for.
+                // Too short a pause shows less, and fails nothing.
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            stored
+        },
+        |_| entry.set(std::fs::read_to_string(&audit).unwrap()).unwrap(),
+    );
+    std::fs::remove_file(&audit).unwrap();
+    let mut v = sandbox.finish(scenario.id, scenario.feature, vec![run], vec![]);
+    v.expect_exit_code(143)
+        .expect_stdout_empty()
+        .expect_token_grants(&["client_credentials"]);
+    let entry = entry.into_inner().unwrap();
+    v.check(
+        "the run has its audit entry",
+        entry.contains(r#""command":"exec""#),
+        entry,
+    );
     v.finish();
 }

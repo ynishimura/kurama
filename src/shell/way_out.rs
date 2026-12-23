@@ -9,11 +9,11 @@
 //!
 //! A stopped process then dies of the signal, which also ends the loop of a
 //! shell that ran it. A command `exec` runs has replaced kurama and is out of
-//! all this.
+//! all this, once `give_signals_back` has seen that none came before it.
 
 use std::mem::MaybeUninit;
 use std::process::ExitCode;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::time::Duration;
 
 use crossterm::terminal::{disable_raw_mode, is_raw_mode_enabled};
@@ -32,6 +32,10 @@ const DROPPING: Duration = Duration::from_millis(200);
 /// A command that blocks its thread, on stdin or in a system dialog, cannot
 /// be dropped and is ended where it is.
 const BLOCKED: Duration = Duration::from_secs(1);
+
+/// The number of the last signal that came, 0 for none. The handler stores it
+/// at once; the runtime hears of a signal when it next looks.
+static ARRIVED: AtomicI32 = AtomicI32::new(0);
 
 /// A statement is running that has to be stopped where it runs.
 static CAUGHT: AtomicBool = AtomicBool::new(false);
@@ -63,16 +67,48 @@ pub fn catch_interrupts() -> impl Future<Output = ()> {
     INTERRUPTED.notified()
 }
 
-/// The first signal that ends the process, from now on.
-fn listen_for_signals() -> mpsc::UnboundedReceiver<SignalKind> {
-    let (sender, signals) = mpsc::unbounded_channel();
-    for kind in [
+/// For exec(2), which no listener outlives: a signal from now on ends the
+/// process by itself, and one that came before ends it here.
+pub fn give_signals_back() {
+    for kind in ending_signals() {
+        // SAFETY: a valid signal number and its default action.
+        unsafe { libc::signal(kind.as_raw_value(), libc::SIG_DFL) };
+    }
+    die_if_signalled();
+}
+
+fn die_if_signalled() {
+    match ARRIVED.load(Ordering::SeqCst) {
+        0 => {}
+        signal => die_of(SignalKind::from_raw(signal)),
+    }
+}
+
+/// Runs in the signal handler, where storing a number is allowed.
+extern "C" fn note_arrival(signal: libc::c_int) {
+    ARRIVED.store(signal, Ordering::SeqCst);
+}
+
+/// What ends kurama, but for what its caller had ignored.
+fn ending_signals() -> impl Iterator<Item = SignalKind> {
+    [
         SignalKind::interrupt(),
         SignalKind::terminate(),
         SignalKind::hangup(),
-    ] {
-        if is_ignored(kind) {
-            continue;
+    ]
+    .into_iter()
+    .filter(|kind| !is_ignored(*kind))
+}
+
+/// The first signal that ends the process, from now on.
+fn listen_for_signals() -> mpsc::UnboundedReceiver<SignalKind> {
+    let (sender, signals) = mpsc::unbounded_channel();
+    for kind in ending_signals() {
+        // SAFETY: the handler only stores to an atomic. The one tokio installs
+        // over it calls it first.
+        unsafe {
+            let note_arrival = note_arrival as extern "C" fn(libc::c_int);
+            libc::signal(kind.as_raw_value(), note_arrival as libc::sighandler_t);
         }
         let mut arriving = signal(kind).expect("a listener can be installed");
         let sender = sender.clone();
@@ -95,6 +131,8 @@ fn listen_for_signals() -> mpsc::UnboundedReceiver<SignalKind> {
             die_of(kind);
         });
     }
+    // One that came before tokio listened for it.
+    die_if_signalled();
     signals
 }
 

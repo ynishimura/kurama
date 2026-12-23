@@ -281,9 +281,7 @@ impl Tables for Connected {
         if let Some(session) = self.session.take() {
             session.close().await;
         }
-        if let Some(tunnel) = self.tunnel.take() {
-            tunnel.close().await;
-        }
+        drop(self.tunnel);
     }
 }
 

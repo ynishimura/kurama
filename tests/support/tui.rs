@@ -496,6 +496,15 @@ impl Tui {
         self
     }
 
+    /// Wait until the fake server got a request for `path`.
+    pub fn wait_for_request(&mut self, path: &str) -> &mut Self {
+        let limit = deadline_of(WAIT_TIMEOUT);
+        if !poll_until(limit, || self.sandbox.received(path)) {
+            self.fail(&format!("no request for {path} within {limit:?}"));
+        }
+        self
+    }
+
     /// Wait until 1Password was asked `count` times with `needle` in the call.
     pub fn wait_for_op_calls(&mut self, needle: &str, count: usize) -> &mut Self {
         let calls = || std::fs::read_to_string(&self.sandbox.op_log).unwrap_or_default();

@@ -12,7 +12,9 @@ static CLOSING: Mutex<Vec<JoinHandle<()>>> = Mutex::new(Vec::new());
 /// Run `work` beside whatever comes next.
 pub fn finish_before_exit(work: impl Future<Output = ()> + Send + 'static) {
     let task = tokio::spawn(work);
-    CLOSING.lock().expect("nothing panics here").push(task);
+    let mut closing = CLOSING.lock().expect("nothing panics here");
+    closing.retain(|task| !task.is_finished());
+    closing.push(task);
 }
 
 /// Wait at most `limit` for all of it, and for what that leaves in turn.

@@ -50,24 +50,17 @@ pub struct TunnelRequest<'a> {
 /// cannot work is a prompt nobody should have answered.
 pub struct PluginReady(());
 
-/// An open tunnel. `close` ends it and waits until AWS knows; dropping it
-/// leaves that to `adapters::closing`.
+/// An open tunnel. Dropping it ends it: the plugin first, because it is the
+/// process that would outlive this one, then the session, so AWS does not
+/// keep it open.
 pub struct OpenTunnel {
     pub local_port: u16,
     pub instance_id: String,
     pub region: String,
-    plugin: Child,
-    session: Session,
-    /// The plugin keeps talking for as long as it runs. Nothing wants to read
-    /// it, but closing its stdout ends it with a broken pipe and leaving the
-    /// pipe unread eventually blocks it, so one task reads and discards.
-    output: tokio::task::JoinHandle<()>,
-    /// The same for its stderr, which is where it says what went wrong. Both
-    /// pipes belong to the tunnel, so both end when it does.
-    errors: tokio::task::JoinHandle<()>,
-    /// The plugin's `$TMPDIR`, removed with its socket after the plugin ends:
-    /// declared after `plugin`, so a dropped tunnel kills first.
-    plugin_tmp: tempfile::TempDir,
+    _plugin: Child,
+    _session: Session,
+    /// The plugin's `$TMPDIR`. A killed plugin leaves its socket there.
+    _plugin_tmp: tempfile::TempDir,
 }
 
 impl OpenTunnel {
@@ -108,6 +101,7 @@ impl OpenTunnel {
             .send()
             .await
             .map_err(|error| aws_failure("StartSession", error))?;
+        // From here on it ends wherever the call gives up.
         let session = Session {
             client,
             id: started.session_id().map(str::to_owned),
@@ -148,17 +142,8 @@ impl OpenTunnel {
             .stderr(Stdio::piped())
             .kill_on_drop(true)
             .spawn();
-        let mut plugin = match spawned {
-            Ok(plugin) => plugin,
-            Err(_) => {
-                // The session exists in AWS from `StartSession` on, and no
-                // `OpenTunnel` was built to close it. The plugin was there at
-                // `require_usable_plugin` and is not now: whatever took it,
-                // the session is not left open for the idle timeout.
-                session.terminate().await;
-                return Err(InvalidDb::PluginUnavailable.into());
-            }
-        };
+        // It was there at `require_usable_plugin` and is not now.
+        let mut plugin = spawned.map_err(|_| InvalidDb::PluginUnavailable)?;
         let stdout = plugin.stdout.take().expect("stdout is a pipe");
         let stderr = plugin.stderr.take().expect("stderr is a pipe");
         // Its stderr is read alongside, into a bounded buffer: the plugin says
@@ -167,7 +152,7 @@ impl OpenTunnel {
         // whether or not the tunnel opens.
         let said = Arc::new(Mutex::new(LastLines::default()));
         let (drained, stderr_drained) = tokio::sync::watch::channel(false);
-        let collecting = tokio::spawn({
+        tokio::spawn({
             let said = Arc::clone(&said);
             async move {
                 let mut lines = BufReader::new(stderr).lines();
@@ -182,85 +167,44 @@ impl OpenTunnel {
             read_local_port(stdout, &mut plugin, &said, stderr_drained),
         )
         .await;
-        let (opened, rest) = match opened {
-            Ok(Ok((port, rest))) => (Ok(port), Some(rest)),
-            Ok(Err(error)) => (Err(error), None),
-            Err(elapsed) => (
-                Err(DbError::tunnel_unavailable(format!(
-                    "the tunnel to {instance_id} did not open within {}s ({elapsed})",
-                    request.connect_timeout_secs
-                ))),
-                None,
-            ),
-        };
-        let output = tokio::spawn(async move {
-            let Some(mut rest) = rest else { return };
-            while matches!(rest.next_line().await, Ok(Some(_))) {}
-        });
-        let tunnel = Self {
-            local_port: 0,
-            instance_id: instance_id.clone(),
-            region: request.region.clone(),
-            plugin,
-            session,
-            output,
-            errors: collecting,
-            plugin_tmp,
-        };
-        match opened {
-            Ok(local_port) => Ok(Self {
-                local_port,
-                ..tunnel
-            }),
-            Err(error) => {
-                tunnel.close().await;
-                Err(error)
-            }
-        }
-    }
-
-    /// End the tunnel: the plugin first, because it is the process that would
-    /// outlive this one, then the session, so AWS does not keep it open.
-    pub async fn close(mut self) {
-        self.output.abort();
-        self.errors.abort();
-        let _ = self.plugin.kill().await;
-        let _ = self.plugin.wait().await;
-        // The killed plugin left its socket; its directory goes with it.
-        let _ = self.plugin_tmp.close();
-        self.session.terminate().await;
+        let (local_port, mut rest) = opened.map_err(|elapsed| {
+            DbError::tunnel_unavailable(format!(
+                "the tunnel to {instance_id} did not open within {}s ({elapsed})",
+                request.connect_timeout_secs
+            ))
+        })??;
+        // The plugin keeps talking for as long as it runs. Nothing wants to
+        // read it, but closing its stdout ends it with a broken pipe and
+        // leaving the pipe unread eventually blocks it.
+        tokio::spawn(async move { while matches!(rest.next_line().await, Ok(Some(_))) {} });
+        Ok(Self {
+            local_port,
+            instance_id,
+            region: request.region,
+            _plugin: plugin,
+            _session: session,
+            _plugin_tmp: plugin_tmp,
+        })
     }
 }
 
-/// A Session Manager session, which ends wherever the call gives up: also
-/// when it is stopped while it waits for something else.
+/// A Session Manager session. Dropping it ends it; nothing depends on the
+/// answer, as it otherwise ends at its own idle timeout.
 struct Session {
     client: Client,
-    /// `None` once it has ended.
     id: Option<String>,
-}
-
-impl Session {
-    async fn terminate(mut self) {
-        if let Some(id) = self.id.clone() {
-            terminate_session(self.client.clone(), id).await;
-            self.id = None;
-        }
-    }
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
-        if let Some(id) = self.id.take() {
-            finish_before_exit(terminate_session(self.client.clone(), id));
-        }
+        let ending = self
+            .client
+            .terminate_session()
+            .set_session_id(self.id.take());
+        finish_before_exit(async {
+            let _ = ending.send().await;
+        });
     }
-}
-
-/// Nothing depends on the answer: the session either ends here or at its own
-/// idle timeout.
-async fn terminate_session(client: Client, id: String) {
-    let _ = client.terminate_session().session_id(id).send().await;
 }
 
 /// The last few lines a child process wrote, for an error that has to say why

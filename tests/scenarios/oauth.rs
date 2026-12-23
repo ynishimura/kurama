@@ -3,10 +3,10 @@
 //! `tests/cases/oauth/`. `tests/scenarios/main.rs` holds the naming rule and
 //! what each scenario writes.
 
-use crate::support::tui::{self};
+use crate::support::tui::{self, Key};
 use crate::support::{
     AUTH_CODE_CONFIG, FAKE_AUTH_CODE, FAKE_USER_CODE, GRANTED_ACCESS_TOKEN, OAuthFake,
-    REFRESHED_ACCESS_TOKEN, Scenario, run, stored_token_json,
+    REFRESHED_ACCESS_TOKEN, Sandbox, Scenario, run, stored_token_json,
 };
 
 /// Endpoints from OpenID Connect discovery, device code grant.
@@ -246,6 +246,57 @@ fn oauth_refresh_replaces_an_expired_token_once_across_parallel_calls() {
         format!("stdout {:?}", runs[1].stdout),
     );
     v.finish();
+}
+/// The server has taken the old refresh token back when it answers: a run that
+/// is stopped before the answer stores the new one all the same, or the next
+/// one asks for a login.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn oauth_refresh_on_its_way_is_stored_when_the_run_is_stopped() {
+    let id = "oauth_refresh_on_its_way_is_stored_when_the_run_is_stopped";
+    let expired = stored_token_json("stale-token", -60, true);
+    let next: &[&str] = &["api", "github", "/user", "--jq", ".login"];
+
+    let scenario = Scenario::new(id, "oauth", &[])
+        .with_extra_config(AUTH_CODE_CONFIG)
+        .with_stored_token("github", &expired)
+        .oauth(OAuthFake::SlowRefresh);
+    let mut sandbox = Sandbox::create(&scenario);
+    let stopped = sandbox.run_cli_interrupted(next, |sandbox| sandbox.received("/oauth/token"));
+    let runs = vec![stopped, sandbox.run_cli(next)];
+    let cli = sandbox.finish(id, "oauth", runs, vec![]);
+
+    let mut t = tui::launch_command(
+        Scenario::tui(id)
+            .for_feature("oauth")
+            .with_extra_config(&format!(
+                "{AUTH_CODE_CONFIG}openapi = \"{{fixtures}}/petstore.json\"\n"
+            ))
+            .with_stored_token("github", &expired)
+            .oauth(OAuthFake::SlowRefresh),
+        tui::STANDARD,
+        &["api", "github"],
+    );
+    t.wait_for("Petstore 1.2.0")
+        .key(Key::Enter)
+        .key(Key::Enter)
+        .wait_for_request("/oauth/token")
+        .key(Key::Char('q'));
+    let explorer = t.exit_then_run(&[next]);
+
+    for (mut v, code) in [(cli, 130), (explorer, 0)] {
+        v.expect_run_token_grants(0, &["refresh_token"])
+            .expect_run_token_grants(1, &[])
+            .expect_exit_code(0)
+            .expect_api_calls(1, Some(&format!("Bearer {REFRESHED_ACCESS_TOKEN}")));
+        let first = v.observed.runs[0].exit_code;
+        v.check(
+            "run 0 was stopped",
+            first == Some(code),
+            format!("{first:?}"),
+        );
+        v.finish();
+    }
 }
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]

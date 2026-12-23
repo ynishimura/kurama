@@ -286,6 +286,13 @@ fn db_sigint_ends_the_wait_for_1password() {
             audited.contains(r#""exit_code":130"#),
             audited,
         );
+    // A shell shows 130 for both, and only a death ends the loop around it.
+    let killed_by = v.observed.last().killed_by;
+    v.check(
+        "the process died of SIGINT, not with the exit code 130",
+        killed_by == Some(2),
+        format!("{killed_by:?}"),
+    );
     v.finish();
 }
 
