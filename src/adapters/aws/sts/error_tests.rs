@@ -148,13 +148,13 @@ fn an_answer_to_the_provider_is_an_answer() {
             CredentialsError::provider_error(AssumeRoleError::ExpiredTokenException(
                 expired.clone(),
             )),
-            "Invalid credentials",
+            "Access denied: AWS SDK error: Failed to get the AWS keys of 'default': ExpiredTokenException: Token expired",
         ),
         (
             CredentialsError::provider_error(
                 AssumeRoleWithWebIdentityError::ExpiredTokenException(expired),
             ),
-            "Invalid credentials",
+            "Access denied: AWS SDK error: Failed to get the AWS keys of 'default': ExpiredTokenException: Token expired",
         ),
         // Nothing here is about the code kurama sent: another one would be
         // waited for and refused the same way.
@@ -175,6 +175,21 @@ fn an_answer_to_the_provider_is_an_answer() {
         (
             sts("AccessDenied", "User is not authorized"),
             "Access denied: AWS SDK error: Failed to get the AWS keys of 'default': AccessDenied: User is not authorized",
+        ),
+        (
+            sts(
+                "InvalidClientTokenId",
+                "The security token included in the request is invalid.",
+            ),
+            "Access denied: AWS SDK error: Failed to get the AWS keys of 'default': InvalidClientTokenId: The security token included in the request is invalid.",
+        ),
+        (
+            sts("InvalidIdentityToken", "Incorrect token audience"),
+            "Access denied: AWS SDK error: Failed to get the AWS keys of 'default': InvalidIdentityToken: Incorrect token audience",
+        ),
+        (
+            sts("IDPRejectedClaim", "claim rejected"),
+            "Access denied: AWS SDK error: Failed to get the AWS keys of 'default': IDPRejectedClaim: claim rejected",
         ),
         (
             sts("Throttling", "Rate exceeded"),
