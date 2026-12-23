@@ -237,6 +237,11 @@ skips it.
 - The home screen no longer loses the first key pressed after an explorer ends.
 - A screen is no longer shown half drawn on a terminal with synchronized updates.
 - A screen ended by SIGTERM, SIGINT or SIGHUP leaves the terminal as it found it.
+- After a crash inside a screen the shell shows what happened and where to report it.
+  The message was lost with the screen, and only exit code 101 was left.
+- The last row of a screen keeps `? help` on a narrow terminal and drops another key
+  instead. On 80 columns a data file, a database table and an S3 listing did not
+  name it.
 - `q` and `Ctrl-C` end every screen within a second. A slow name lookup held
   the process until the system gave up on it, and the API explorer read no key
   while it loaded the description or sent a request.
