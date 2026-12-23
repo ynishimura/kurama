@@ -24,8 +24,107 @@ fn data_shorthand_accepts_paths_and_optional_table_names() {
         assert_eq!(command.workspace.as_deref(), Some("lake"));
         assert!(command.read_request().unwrap().0.args().table.is_none());
     }
-    let matches = command().try_get_matches_from(["data", "lake"]).unwrap();
-    assert!(DataCommand::parse(&matches).read_request().is_err());
+}
+
+fn parsed(words: &[&str]) -> DataCommand {
+    let words = std::iter::once(&"data").chain(words);
+    DataCommand::parse(&command().try_get_matches_from(words).unwrap())
+}
+
+/// A name alone is for a person: a caller that asked for JSON, or a run
+/// without a terminal, has to say what it wants.
+#[test]
+fn data_opens_the_explorer_for_a_workspace_without_an_operation() {
+    let bare = parsed(&["lake", "--max-rows", "5"]);
+    assert!(bare.explore == Explore::OnTerminal);
+    let (request, _) = bare.read_request().unwrap();
+    assert!(matches!(request, DataRequest::Tables(_)));
+    assert_eq!(request.args().max_rows, Some(5));
+
+    assert!(parsed(&["./orders.csv", "--explore"]).explore == Explore::Asked);
+    assert!(parsed(&["lake", "--explore"]).explore == Explore::Asked);
+    for words in [
+        vec!["./orders.csv"],
+        vec!["lake", "--tables"],
+        vec!["lake", "--query", "SELECT 1"],
+    ] {
+        assert!(parsed(&words).explore == Explore::No, "{words:?}");
+    }
+    for words in [vec!["lake", "--json"], vec!["lake", "--jq", "."]] {
+        let command = parsed(&words);
+        assert!(command.explore == Explore::No, "{words:?}");
+        assert!(command.read_request().is_err(), "{words:?}");
+    }
+    for words in [
+        vec!["data", "./a.csv", "--explore", "--json"],
+        vec!["data", "./a.csv", "--explore", "--preview"],
+        vec!["data", "./a.csv", "--explore", "--export", "out.csv"],
+        vec!["data", "--request", "-", "--explore"],
+    ] {
+        assert!(command().try_get_matches_from(&words).is_err(), "{words:?}");
+    }
+}
+
+/// The command the explorer copies reads what the explorer reads.
+#[test]
+fn data_input_words_parse_back_to_the_same_inputs() {
+    for words in [
+        vec!["lake"],
+        vec!["./orders.csv"],
+        vec!["--from", "orders"],
+        vec!["--from=-orders.csv", "--date-format=-%d"],
+        vec![
+            "s3://bucket/events/*.csv",
+            "--aws-profile",
+            "dev",
+            "--region",
+            "us-west-2",
+            "--type",
+            "id=VARCHAR",
+            "--delimiter",
+            ";",
+            "--header",
+            "false",
+            "--date-format",
+            "%d.%m.%Y",
+            "--timestamp-format",
+            "%s",
+            "--memory-limit",
+            "512MB",
+            "--threads",
+            "2",
+            "--timeout",
+            "9",
+            "--max-rows",
+            "7",
+            "--max-result-bytes",
+            "4096",
+            "--max-temp-directory-size",
+            "1GB",
+            "--allow-spill",
+            "true",
+            "--max-source-objects",
+            "3",
+            "--max-source-bytes",
+            "1000",
+        ],
+    ] {
+        let mut asked = words.clone();
+        asked.push("--tables");
+        let command = parsed(&asked);
+        let (request, _) = command.read_request().unwrap();
+        let mut copied = input_words(command.workspace.as_deref(), request.args());
+        assert_eq!(copied[..2], ["kurama", "data"]);
+        copied.push("--tables".into());
+        let copied: Vec<&str> = copied[2..].iter().map(String::as_str).collect();
+        let again = parsed(&copied);
+        assert_eq!(again.workspace, command.workspace, "{words:?}");
+        // No `Debug`: the arguments hold SQL.
+        assert!(
+            again.read_request().unwrap().0.args() == request.args(),
+            "{words:?}"
+        );
+    }
 }
 
 #[test]

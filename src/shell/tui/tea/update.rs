@@ -284,14 +284,6 @@ fn apply(model: TuiModel, msg: TuiMessage) -> UpdateResult {
             model.palette_items = Some(items);
             UpdateResult::no_effect(model)
         }
-        TuiMessage::Copied(result) => {
-            let mut model = model;
-            model.notice = Some(match result {
-                Ok(()) => "command copied to the clipboard".into(),
-                Err(error) => format!("copy failed: {error}"),
-            });
-            UpdateResult::no_effect(model)
-        }
     }
 }
 

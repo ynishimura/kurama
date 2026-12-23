@@ -19,7 +19,6 @@ use super::source_loader::load_sources;
 use super::update::{ErrorModel, Handoff, Screen, TuiModel, tea_update};
 use crate::adapters::aws::federation::FederationService;
 use crate::adapters::browser::open_url;
-use crate::adapters::clipboard::copy_to_clipboard;
 use crate::adapters::config::Config;
 use crate::adapters::env_script::output_shell_script;
 use crate::adapters::error::CoreError;
@@ -196,11 +195,6 @@ impl TeaRuntime {
                     TuiMessage::BrowserOpened(super::messages::BrowserOpenResult { result })
                 });
                 Ok(())
-            }
-
-            TuiEffect::CopyToClipboard { text } => {
-                let result = copy_to_clipboard(&text).map_err(|error| error.to_string());
-                Box::pin(self.dispatch(TuiMessage::Copied(result))).await
             }
 
             TuiEffect::LoadPaletteItems => {

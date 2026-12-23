@@ -14,7 +14,6 @@
 ┃                              ┃┃                                                                                                                              ┃
 ┃                              ┃┃                                                                                                                              ┃
 ┃                              ┃┃                                                                                                                              ┃
-┃                              ┃┃                                                                                                                              ┃
 ┃                              ┃┃                 ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                                 ┃
 ┃                              ┃┃                 ┃                                                          ┃                                                 ┃
 ┃                              ┃┃                 ┃  ↑↓ or j/k    move through the tables or the rows        ┃                                                 ┃
@@ -23,14 +22,15 @@
 ┃                              ┃┃                 ┃  p            first rows of the table                    ┃                                                 ┃
 ┃                              ┃┃                 ┃  s            type one statement; Enter or F5 runs it    ┃                                                 ┃
 ┃                              ┃┃                 ┃  e or Ctrl-E  edit the statement in $EDITOR              ┃                                                 ┃
+┃                              ┃┃                 ┃  / then n     find a column of a result, then the next   ┃                                                 ┃
 ┃                              ┃┃                 ┃  Tab          the result side, then the next tab         ┃                                                 ┃
 ┃                              ┃┃                 ┃  ←→           move through the columns of a result       ┃                                                 ┃
 ┃                              ┃┃                 ┃  y / Y        copy the cell / the row as TSV             ┃                                                 ┃
+┃                              ┃┃                 ┃  c            copy the kurama command of what is shown   ┃                                                 ┃
 ┃                              ┃┃                 ┃  Esc          stop what runs; back to the tables         ┃                                                 ┃
 ┃                              ┃┃                 ┃  q or Ctrl-C  quit (Ctrl-C while typing SQL)             ┃                                                 ┃
 ┃                              ┃┃                 ┃                                                          ┃                                                 ┃
 ┃                              ┃┃                 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                                                 ┃
-┃                              ┃┃                                                                                                                              ┃
 ┃                              ┃┃                                                                                                                              ┃
 ┃                              ┃┃                                                                                                                              ┃
 ┃                              ┃┃                                                                                                                              ┃

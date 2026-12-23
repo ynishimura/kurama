@@ -27,7 +27,7 @@ pub mod data;
 pub mod data_command;
 pub mod data_contract;
 #[cfg(feature = "analytics")]
-mod data_plan;
+pub(crate) mod data_plan;
 #[cfg(feature = "analytics")]
 mod data_render;
 pub mod db;

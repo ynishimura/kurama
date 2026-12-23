@@ -1,5 +1,5 @@
 [local-analytics]
-summary = "Embedded DuckDB CLI for local/S3 CSV, JSONL and Parquet: schema, preview, SQL/JOIN, bounded JSON and atomic local export; no data TUI"
+summary = "Embedded DuckDB CLI for local/S3 CSV, JSONL and Parquet: schema, preview, SQL/JOIN, bounded JSON, atomic local export, and an explorer on the terminal"
 entry = "src/shell/cli/commands/data.rs"
 docs = ["docs/development/flows/local-analytics.md", "docs/development/data.md"]
 files = [
@@ -10,6 +10,8 @@ files = [
   "src/shell/cli/commands/data_command_tests.rs",
   "src/shell/cli/commands/data_contract.rs",
   "src/shell/cli/commands/data_contract_tests.rs",
+  "src/shell/data_analysis.rs",
+  "src/shell/tui/data.rs",
   "src/domain/types/dataset.rs",
   "src/domain/types/dataset_error.rs",
   "src/domain/types/dataset_output.rs",
@@ -29,8 +31,13 @@ scenarios = [
   "data_tty_reports_elapsed_seconds_while_the_engine_runs",
   "cli_non_interactive_never_rewrites_a_progress_line",
   "data_sigint_interrupts_worker_and_removes_export",
+  "tui_data_opens_a_found_file_on_its_rows",
+  "tui_data_browses_a_workspace_and_finds_a_column",
+  "tui_data_esc_stops_a_scan_and_only_reads_run",
+  "tui_data_reads_an_s3_object_with_one_role",
+  "tui_data_a_missing_file_exits_without_opening_the_screen",
 ]
-notes = "Native DuckDB tests and a signed local S3/STS fake. The httpfs extension of the bundled engine's version is embedded at build time with per-platform SHA-256 checks and DuckDB signature verification. Real S3 is read by the two data_throwaway_s3_* cases (cargo xtask verify --layer throwaway local-analytics); no data TUI or multi-platform release verification yet."
+notes = "Native DuckDB tests and a signed local S3/STS fake. The httpfs extension of the bundled engine's version is embedded at build time with per-platform SHA-256 checks and DuckDB signature verification. Real S3 is read by the two data_throwaway_s3_* cases (cargo xtask verify --layer throwaway local-analytics); no multi-platform release verification yet. The explorer (src/shell/tui/data.rs) is the database explorer over DuckDB: it draws, moves and searches with src/shell/tui/database/ and asks src/shell/data_analysis.rs."
 
 [local-analytics.real]
 pending = "reads real S3 through DuckDB; the fake S3 endpoint stands in (DuckDB itself runs for real)"

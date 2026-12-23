@@ -17,9 +17,15 @@ skips it.
 ### Added
 
 - The home screen works without a configuration: it lists the SQLite, CSV,
-  JSONL and Parquet files of the current directory, opens a SQLite file in the
-  database explorer, and starts on the first tab that has a row. An empty tab
-  says how to fill it.
+  JSONL and Parquet files of the current directory, opens them in an explorer,
+  and starts on the first tab that has a row. An empty tab says how to fill it.
+- `kurama data <WORKSPACE>` on a terminal, and `--explore` after a path or an S3
+  URL, open an explorer: columns, first rows and one read-only SELECT at a time,
+  with the limits of the command line. The home screen's Data tab opens it.
+- The database and data explorers find a column of a result with `/` and `n`, and
+  `c` copies the command that prints what is shown.
+- In the database and data explorers the next statement can be typed while a request
+  runs. Its rows wait on their tab.
 - The home screen stays live while a role is assumed or a console opens. It shows
   the seconds waited, `Esc` stops the request, closes a 1Password prompt it waits
   for and exports nothing, and the list can be moved, searched and left for
@@ -77,6 +83,7 @@ skips it.
 
 ### Fixed
 
+- The home screen no longer loses the first key pressed after an explorer ends.
 - An MFA profile whose long-term access key AWS rejects fails as
   `STS_INVALID_CREDENTIALS`. It was called a rejected MFA code, and waited for
   the next code to try again.

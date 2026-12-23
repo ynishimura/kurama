@@ -1,4 +1,4 @@
-//! Pure rendering of the database explorer.
+//! Pure rendering of the table explorer.
 //!
 //! The table list on the left and the tabs on the right (on terminals at
 //! least 100 columns wide; a compact one shows the side that has the keys).
@@ -14,7 +14,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 use unicode_width::UnicodeWidthStr;
 
-use super::model::{DbModal, DbModel, Focus, Grid, Tab, result_status};
+use super::model::{DbModal, DbModel, Focus, Grid, Reads, Tab, result_status};
 use crate::shell::cli::client::safe_text;
 use crate::shell::tui::components::{
     Badge, Header, KeyHints, Modal, ResultTable, fit, panel, wrap,
@@ -23,7 +23,6 @@ use crate::shell::tui::failure;
 use crate::shell::tui::layout::db_layout;
 use crate::shell::tui::theme::{self, Tone};
 
-pub const APP_TITLE: &str = "鞍馬 kurama db";
 pub const READ_ONLY_BADGE: &str = "READ ONLY";
 const TABLES_TITLE: &str = "Tables";
 
@@ -38,13 +37,15 @@ const TABLES_HINTS: [(&str, &str); 8] = [
     ("Tab", "tabs"),
     ("?", "help"),
 ];
-const GRID_HINTS: [(&str, &str); 8] = [
+const GRID_HINTS: [(&str, &str); 10] = [
     ("↑↓←→", "cell"),
-    ("Enter", "cell detail"),
-    ("y", "copy cell"),
-    ("Y", "copy row"),
-    ("Tab", "next tab"),
+    ("Enter", "detail"),
     ("Esc", "tables"),
+    ("Tab", "next"),
+    ("/", "find"),
+    ("y", "copy"),
+    ("s", "SQL"),
+    ("c", "command"),
     ("q", "quit"),
     ("?", "help"),
 ];
@@ -58,6 +59,11 @@ const SQL_HINTS: [(&str, &str); 4] = [
 // Nothing is selected: the keys that act on a table are left out.
 const NO_TABLE_HINTS: [(&str, &str); 4] =
     [("s", "SQL"), ("/", "filter"), ("q", "quit"), ("?", "help")];
+const FIND_HINTS: [(&str, &str); 3] = [
+    ("type", "find a column"),
+    ("Enter", "keep"),
+    ("Esc", "clear"),
+];
 const SEARCH_HINTS: [(&str, &str); 3] = [("type", "filter"), ("Enter", "keep"), ("Esc", "clear")];
 // A tab with nothing to select in it.
 const EMPTY_TAB_HINTS: [(&str, &str); 4] = [
@@ -67,6 +73,8 @@ const EMPTY_TAB_HINTS: [(&str, &str); 4] = [
     ("?", "help"),
 ];
 const RUNNING_HINTS: [(&str, &str); 2] = [("Esc", "stop"), ("q", "quit")];
+// The next statement can be typed meanwhile, q included.
+const RUNNING_SQL_HINTS: [(&str, &str); 3] = [("Esc", "stop"), ("Tab", "result"), ("^C", "quit")];
 const MODAL_HINTS: [(&str, &str); 1] = [("Esc", "close")];
 
 pub fn render(frame: &mut Frame, model: &DbModel) {
@@ -94,10 +102,17 @@ pub fn hints(model: &DbModel) -> &'static [(&'static str, &'static str)] {
         return &MODAL_HINTS;
     }
     if model.running.is_some() {
-        return &RUNNING_HINTS;
+        return if model.types_sql() {
+            &RUNNING_SQL_HINTS
+        } else {
+            &RUNNING_HINTS
+        };
     }
     if model.searching {
         return &SEARCH_HINTS;
+    }
+    if model.finding {
+        return &FIND_HINTS;
     }
     match (model.focus, model.tab) {
         (Focus::Tables, _) if model.selected_table().is_none() => &NO_TABLE_HINTS,
@@ -114,16 +129,27 @@ pub fn hints(model: &DbModel) -> &'static [(&'static str, &'static str)] {
     }
 }
 
+pub fn app_title(reads: Reads) -> &'static str {
+    match reads {
+        Reads::Database => "鞍馬 kurama db",
+        Reads::Files => "鞍馬 kurama data",
+    }
+}
+
 fn header(model: &DbModel) -> Header<'_> {
     let summary = &model.summary;
     let subtitle = model.notice.clone().unwrap_or_else(|| {
-        let mut text = format!("{}  {}  {}", summary.name, summary.engine, summary.database);
-        if let Some(tunnel) = &summary.tunnel {
-            text.push_str(&format!("  {tunnel}"));
-        }
-        text
+        // A file opened by its path is its own name.
+        let database = Some(&summary.database).filter(|database| **database != summary.name);
+        [Some(&summary.name), Some(&summary.engine), database]
+            .into_iter()
+            .chain([summary.access.as_ref()])
+            .flatten()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join("  ")
     });
-    Header::new(APP_TITLE, subtitle).badges([Badge {
+    Header::new(app_title(summary.reads), subtitle).badges([Badge {
         label: READ_ONLY_BADGE,
         on: true,
     }])
@@ -187,10 +213,9 @@ fn render_tables(frame: &mut Frame, area: Rect, model: &DbModel) {
         .filter_map(|(position, index)| {
             let table = model.tables.get(*index)?;
             let selected = position == model.selected;
-            let name = if table.kind == "view" {
-                format!("{} (view)", table.name)
-            } else {
-                table.name.clone()
+            let name = match table.kind.as_str() {
+                "table" => table.name.clone(),
+                kind => format!("{} ({kind})", table.name),
             };
             let text = fit(&safe_text(&name), width);
             Some(if selected {
@@ -227,7 +252,7 @@ fn tab_bar(model: &DbModel) -> String {
 fn render_detail(frame: &mut Frame, area: Rect, model: &DbModel) {
     let mut title = tab_bar(model);
     if let Some(grid) = model.grid() {
-        title.push_str(&format!("  {}", safe_text(&grid.source)));
+        title.push_str(&format!("  {}", safe_text(grid.ask.source())));
     }
     let title = fit(&title, (area.width as usize).saturating_sub(4));
     let block = panel(&title);
@@ -279,7 +304,7 @@ fn render_grid(frame: &mut Frame, area: Rect, model: &DbModel, grid: &Grid) -> b
 
 fn render_sql(frame: &mut Frame, area: Rect, model: &DbModel) {
     let width = area.width as usize;
-    let typing = model.focus == Focus::Detail && model.running.is_none();
+    let typing = model.types_sql();
     let mut lines: Vec<Line> = Vec::new();
     if model.sql.as_str().contains('\n') {
         // A statement from the editor keeps its lines; typing still edits
@@ -302,10 +327,26 @@ fn render_sql(frame: &mut Frame, area: Rect, model: &DbModel) {
         lines.push(Line::from(fit(&safe_text(model.sql.as_str()), width)));
     }
     lines.push(Line::from(""));
-    for note in [
-        "Enter or F5 runs it in a read-only transaction; one statement a run.",
-        "^E (or e from the list) opens it in $EDITOR for several lines.",
-    ] {
+    let guard = match model.summary.reads {
+        Reads::Database => "Enter or F5 runs it in a read-only transaction; one statement a run.",
+        Reads::Files => "Enter or F5 runs one read-only SELECT over the tables.",
+    };
+    let example = model.selected_table().map(|table| {
+        // Quoted, any name a workspace gives a file works; `data` is a path's.
+        let name = match (model.summary.reads, table.name.as_str()) {
+            (Reads::Files, name) if name != "data" => {
+                format!("\"{}\"", name.replace('"', "\"\""))
+            }
+            (_, name) => name.to_owned(),
+        };
+        format!("For example: SELECT * FROM {} LIMIT 10", safe_text(&name))
+    });
+    let notes = [
+        Some(guard.to_owned()),
+        Some("^E (or e from the list) opens it in $EDITOR for several lines.".to_owned()),
+        example.filter(|_| model.sql.is_empty()),
+    ];
+    for note in notes.iter().flatten() {
         for piece in wrap(note, width) {
             lines.push(Line::from(Span::styled(piece, theme::hint())));
         }
@@ -327,6 +368,22 @@ fn status_line(model: &DbModel, cut: bool, width: usize) -> Line<'static> {
             )
         };
         return Line::from(Span::styled(fit(&text, width), Tone::Info.style()));
+    }
+    if model.finding {
+        let found = model.found_columns().len();
+        let count = match found {
+            0 if model.find.is_empty() => String::new(),
+            0 => "  no column matches".to_owned(),
+            1 => "  1 column matches".to_owned(),
+            _ => format!("  {found} columns match, n goes to the next"),
+        };
+        let (before, after) = model
+            .find
+            .visible_parts(width.saturating_sub(count.width() + 2));
+        return Line::from(Span::styled(
+            format!("/{before}_{after}{count}"),
+            Tone::Info.style(),
+        ));
     }
     if let Some(stop) = &model.last_stop {
         return Line::from(Span::styled(fit(stop, width), Tone::Warning.style()));
@@ -358,9 +415,11 @@ fn modal(model: &DbModel) -> Option<Modal<'static>> {
                 ("p", "first rows of the table"),
                 ("s", "type one statement; Enter or F5 runs it"),
                 ("e or Ctrl-E", "edit the statement in $EDITOR"),
+                ("/ then n", "find a column of a result, then the next"),
                 ("Tab", "the result side, then the next tab"),
                 ("←→", "move through the columns of a result"),
                 ("y / Y", "copy the cell / the row as TSV"),
+                ("c", "copy the kurama command of what is shown"),
                 ("Esc", "stop what runs; back to the tables"),
                 ("q or Ctrl-C", "quit (Ctrl-C while typing SQL)"),
             ]
