@@ -1,0 +1,85 @@
+# No login is kept for `corp`, so no request of `signed` or `voices` can be
+# sent: the dry run stops like the run, as text and as a document. An MFA
+# session (`mfa`) or an OAuth token (`oauth`) may be cached from before.
+id = "api_dry_run_stops_where_no_run_gets_aws_keys"
+feature = "api-client"
+
+[combination]
+command = "api"
+mode = "dry-run"
+source = "aws-profile"
+
+[input]
+args = ["api", "signed", "/items", "--dry-run"]
+then_run = [
+  ["api", "voices", "/voices", "--dry-run", "--json"],
+  ["api", "mfa", "/items", "--dry-run", "--json"],
+  ["api", "oauth", "/user", "--dry-run", "--json"],
+]
+aws_config = """
+[profile corp]
+sso_start_url = https://corp.example.com/start
+sso_region = eu-west-1
+sso_account_id = 111122223333
+sso_role_name = Reader
+
+[profile ops]
+role_arn = arn:aws:iam::123456789012:role/Ops
+source_profile = corp
+mfa_serial = arn:aws:iam::123456789012:mfa/alice
+"""
+config = """
+[api.signed]
+base_url = "{server}/api"
+aws_profile = "corp"
+service = "execute-api"
+region = "us-east-1"
+
+[auth.voices]
+kind = "token"
+token = "aws-ssm://corp/kurama/api-key"
+header = "X-Api-Key"
+format = "{token}"
+
+[api.voices]
+base_url = "{server}/api"
+
+[api.mfa]
+base_url = "{server}/api"
+aws_profile = "ops"
+service = "execute-api"
+region = "us-east-1"
+
+[auth.oauth]
+kind = "oauth"
+grant_type = "client_credentials"
+token_url = "{server}/oauth/token"
+client_id = "client"
+client_secret = "aws-ssm://corp/kurama/client-secret"
+env_var = "OAUTH_TOKEN"
+
+[api.oauth]
+base_url = "{server}/api"
+"""
+
+[expect]
+exit_code = 0
+sts_actions = []
+stdout_json = { "/schema_version" = 1 }
+
+[[expect.runs]]
+run = 0
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "profile corp is not logged in to IAM Identity Center" }
+hint = "run `aws sso login --profile corp`"
+stdout_lines = 0
+
+[[expect.runs]]
+run = 1
+exit_code = 3
+stderr_contains = ["AWS_CREDENTIALS_MISSING", "aws sso login --profile corp"]
+stdout_lines = 0
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout_json = { "/schema_version" = 1 }

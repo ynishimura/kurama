@@ -319,8 +319,10 @@ and again after the description changes.
   stored: an `authorization_server` effect with `when: "if_needed"` and
   `may_require_human: true` can end the run in `OAUTH_LOGIN_REQUIRED`
   (exit 3) without a terminal. A setting the run would stop on (an unknown
-  AWS profile, an undecidable SigV4 target, a missing parameter) fails the
-  plan with the same `code` and `hint`.
+  AWS profile, an SSO login that has ended, a token file that is not there, an
+  undecidable SigV4 target, a missing parameter) fails the plan with the same
+  `code` and `hint`. A profile with an `mfa_serial` gets its plan, as a cached
+  session may do without the login or the file.
 - An operation target is refused before any request when a required
   parameter or the body is missing (`error[API_PARAMETER_MISSING]`, exit 2,
   the missing names listed), when a value does not fit its type or enum, or

@@ -22,7 +22,7 @@ use super::api_command::{
     ApiCommand, ApiConnectionOptions, ApiOutputOptions, ApiPages, ApiRequestOptions, ApiSpecOptions,
 };
 use super::api_pages::{dry_run_note, fetch_pages};
-use super::api_plan::DryRunPlan;
+use super::api_plan::{AwsProfile, DryRunPlan};
 use super::api_source::{check_sender, request_base_url, resolve_api};
 use super::api_spec::{
     OperationInput, SpecLoad, TargetKind, describe_operation, list_operations, operation_request,
@@ -41,10 +41,12 @@ use crate::domain::functions::graphql_call::graphql_error_line;
 use crate::domain::functions::signing_target::SigningHint;
 use crate::domain::types::SecretRef;
 use crate::domain::types::request_history::HistoryEntry;
+use crate::ports::sts::StsError;
 use crate::ports::{HttpRequest, HttpResponse};
 use crate::shell::agent_policy::{api_policy, check_api_request, is_agent_run};
 use crate::shell::api_error::ApiError;
 use crate::shell::api_runtime::{ApiCredential, ApiRuntime, ApiRuntimeOptions};
+use crate::shell::executor::ExecutorError;
 use crate::shell::spec_loader::{LoadedSpec, SpecAccess, SpecOrigin, load_spec_verbose};
 use crate::shell::tui::explorer::handle_explorer_command;
 
@@ -301,15 +303,7 @@ async fn print_plan(
     request: HttpRequest,
 ) -> Result<()> {
     let credential = runtime.credential(api, &request).await?;
-    let aws_profile = match (&credential, reference_aws_profile(&credential)) {
-        (ApiCredential::SigV4 { profile, .. }, _) => Some(profile.clone()),
-        (_, Some(name)) => Some(runtime.load_aws_profile(name).await?),
-        (_, None) => None,
-    };
-    let aws_profile = match &aws_profile {
-        Some(profile) => Some((profile, runtime.find_signing_keys(profile).await)),
-        None => None,
-    };
+    let aws_profile = find_aws_profile(runtime, &credential).await?;
     let shown = ApiRuntime::preview(&credential, request)?;
     if options.verbose {
         progress!("# dry run: nothing is sent");
@@ -341,6 +335,28 @@ async fn print_plan(
     Ok(())
 }
 
+/// The AWS profile the credential comes from, and where the keys are that sign
+/// for it. What stops every run stops the dry run too: not a cached MFA session
+/// or OAuth token, for which nothing has to sign.
+async fn find_aws_profile(
+    runtime: &ApiRuntime,
+    credential: &ApiCredential,
+) -> Result<Option<AwsProfile>> {
+    let profile = match (credential, reference_aws_profile(credential)) {
+        (ApiCredential::SigV4 { profile, .. }, _) => profile.clone(),
+        (_, Some(name)) => runtime.load_aws_profile(name).await?,
+        (_, None) => return Ok(None),
+    };
+    let keys = runtime.find_signing_keys(&profile).await;
+    let may_be_cached = profile.requires_mfa() || matches!(credential, ApiCredential::OAuth(_));
+    match keys.certain_lack() {
+        Some(lack) if !may_be_cached => {
+            Err(ExecutorError::from(StsError::KeysLacking(lack)).into())
+        }
+        _ => Ok(Some((profile, keys))),
+    }
+}
+
 /// The AWS profile an `aws-*://` reference of the credential is read with.
 fn reference_aws_profile(credential: &ApiCredential) -> Option<&str> {
     let secret = match credential {
@@ -364,6 +380,7 @@ async fn execute_request(
 ) -> Result<()> {
     if options.dry_run {
         let credential = runtime.credential(api, &request).await?;
+        find_aws_profile(runtime, &credential).await?;
         let shown = ApiRuntime::preview(&credential, request)?;
         // The header a `kind = "token"` source names is masked too: the
         // fixed list of credential headers cannot know what it is called.

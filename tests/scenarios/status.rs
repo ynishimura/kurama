@@ -83,6 +83,17 @@ const SETUPS: &[Setup] = &[
         "role_arn = {role}\nsource_profile = env",
         Lack::Setting("the environment"),
     ),
+    // Its source is in ~/.aws/credentials.
+    setup(
+        "split",
+        "role_arn = {role}",
+        Lack::Setting("the environment"),
+    ),
+    setup(
+        "to-split",
+        "role_arn = {role}\nsource_profile = split",
+        Lack::Setting("the environment"),
+    ),
     setup(
         "login",
         "login_session = arn",
@@ -122,6 +133,16 @@ const SETUPS: &[Setup] = &[
         "offset",
         "sso_session = offset\n{sso}",
         Lack::Login("offset"),
+    ),
+    setup(
+        "null-token",
+        "sso_session = null-token\n{sso}",
+        Lack::Login("null-token"),
+    ),
+    setup(
+        "registered-offset",
+        "sso_session = registered-offset\n{sso}",
+        Lack::Login("registered-offset"),
     ),
     setup(
         "session-region",
@@ -170,11 +191,12 @@ const fn setup(name: &'static str, settings: &'static str, lack: Lack) -> Setup 
     }
 }
 
-/// For each profile `status`, `status --ready`, `login` and `exec` read the
-/// same decision: who is needed, why, and what they run.
+/// For each profile `status`, `status --ready`, `login`, `api --dry-run` and
+/// `exec` read the same decision: who is needed, why, and what they run.
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn status_ready_login_and_the_run_agree_on_every_profile() {
+    let mut apis = String::new();
     let mut config = "[sso-session half]\nsso_start_url = https://half\n".to_owned();
     for name in [
         "valid",
@@ -183,6 +205,8 @@ fn status_ready_login_and_the_run_agree_on_every_profile() {
         "ended",
         "no-access-token",
         "offset",
+        "null-token",
+        "registered-offset",
     ] {
         config += &format!(
             "[sso-session {name}]\nsso_start_url = https://{name}\nsso_region = eu-west-1\n"
@@ -196,6 +220,10 @@ fn status_ready_login_and_the_run_agree_on_every_profile() {
                 "sso_account_id = 111122223333\nsso_role_name = Reader",
             );
         config += &format!("[profile {name}]\nregion = us-east-1\n{settings}\n");
+        apis += &format!(
+            "[api.to-{name}]\nbase_url = \"https://example.com\"\naws_profile = \"{name}\"\n\
+             service = \"execute-api\"\n"
+        );
     }
     // Where `aws sso login` keeps the login to a session or a start URL.
     let login_path = |login: &str| -> &'static str {
@@ -213,7 +241,13 @@ fn status_ready_login_and_the_run_agree_on_every_profile() {
         &[],
     )
     .with_aws_config(config.leak())
-    .with_home_file("token", "a-web-token");
+    .with_extra_config(&apis)
+    .with_home_file("token", "a-web-token")
+    .with_home_file(
+        ".aws/credentials",
+        "[default]\naws_access_key_id = AKIADEFAULT\naws_secret_access_key = b\n\
+         [split]\ncredential_source = Environment\n",
+    );
     let scenario = [
         ("valid", until("2099-01-01T00:00:00Z")),
         ("https://valid", until("2099-01-01T00:00:00Z")),
@@ -222,6 +256,16 @@ fn status_ready_login_and_the_run_agree_on_every_profile() {
         ("https://ended", until(ended)),
         ("offset", until("2099-01-01T00:00:00+00:00")),
         ("no-access-token", r#"{"expiresAt":"2099-01-01T00:00:00Z"}"#.into()),
+        (
+            "null-token",
+            r#"{"accessToken":null,"expiresAt":"2099-01-01T00:00:00Z"}"#.into(),
+        ),
+        (
+            "registered-offset",
+            format!(
+                r#"{{"accessToken":"{SSO_TOKEN}","expiresAt":"2099-01-01T00:00:00Z","registrationExpiresAt":"2099-01-01T00:00:00+00:00"}}"#
+            ),
+        ),
         (
             "renewed",
             format!(
@@ -254,6 +298,8 @@ fn status_ready_login_and_the_run_agree_on_every_profile() {
         let (status, ready) = (find(&status_rows), find(&ready_rows));
         // A login that is renewed is written back: `exec` comes last.
         let login = sandbox.run_cli(&["login", name]);
+        let plan = ["api", &format!("to-{name}"), "/", "--dry-run", "--json"];
+        let plan = sandbox.run_cli(&plan);
         let exec = sandbox.run_cli(&["exec", name, "--", "/usr/bin/true"]);
 
         let (state, exit) = match lack {
@@ -265,22 +311,28 @@ fn status_ready_login_and_the_run_agree_on_every_profile() {
         let mut check = |what: &str, holds: bool| {
             if !holds {
                 wrong.push(format!(
-                    "{name}: {what}\n  status {status}\n  ready {ready}\n  login {:?} {}\n  exec {:?} {}",
-                    login.exit_code, login.stderr, exec.exit_code, exec.stderr
+                    "{name}: {what}\n  status {status}\n  ready {ready}\n  login {:?} {}\n  plan {:?} {}\n  exec {:?} {}",
+                    login.exit_code, login.stderr, plan.exit_code, plan.stderr, exec.exit_code, exec.stderr
                 ));
             }
         };
         check("status", status["needs_human"] == (exit == 3));
         check("--ready", ready["state"] == state);
         check("exec", exec.exit_code == Some(exit));
-        check(
-            "login",
-            login.exit_code == Some(if *lack == Lack::Keys { 0 } else { exit }),
-        );
+        // Neither knows whether an instance has keys.
+        let known = Some(if *lack == Lack::Keys { 0 } else { exit });
+        check("login", login.exit_code == known);
+        check("api --dry-run", plan.exit_code == known);
         let told = |run: &Run, hint: &str| {
             run.stderr.contains(&format!(
                 "error[AWS_CREDENTIALS_MISSING]: {reason}\nhint: {hint}"
             ))
+        };
+        let plan_told = |hint: &str| {
+            let document: Value = serde_json::from_str(&plan.stderr).unwrap_or_default();
+            let error = &document["error"];
+            let begins = |text: &str| text.starts_with(hint);
+            error["message"] == reason && error["hint"].as_str().is_some_and(begins)
         };
         match lack {
             Lack::Nothing => {}
@@ -297,14 +349,16 @@ fn status_ready_login_and_the_run_agree_on_every_profile() {
                 check("command", command == Some(&login_command));
                 let hint = format!("run `{login_command}`");
                 check("the same reason", told(&login, &hint) && told(&exec, &hint));
+                check("the plan's reason", plan_told(&hint));
             }
             Lack::Setting(part) => {
                 check("no command", command.is_none() && reason.contains(part));
                 let hint = "correct ";
                 check("the same reason", told(&login, hint) && told(&exec, hint));
+                check("the plan's reason", plan_told(hint));
             }
         }
-        runs.extend([login, exec]);
+        runs.extend([login, plan, exec]);
     }
     let mut v = sandbox.finish(scenario.id, scenario.feature, runs, Vec::new());
     v.check("the commands agree", wrong.is_empty(), wrong.join("\n"));

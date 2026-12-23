@@ -39,7 +39,7 @@ pub(crate) struct DryRunPlan<'a> {
     pub credential: &'a ApiCredential,
     /// The AWS profile the request is signed with, or that an `aws-secrets://` /
     /// `aws-ssm://` reference of the credential names, and where its keys are.
-    pub aws_profile: Option<(&'a Profile, SigningKeys)>,
+    pub aws_profile: Option<AwsProfile>,
     /// Where the OpenAPI description came from, when the target needed it.
     pub description: Option<&'a SpecOrigin>,
     /// `--refresh-spec`: the run fetches the description again.
@@ -364,7 +364,7 @@ fn secret_effects(
     }
 }
 
-type AwsProfile<'a> = (&'a Profile, SigningKeys);
+pub(crate) type AwsProfile = (Profile, SigningKeys);
 
 /// Getting the credentials of an AWS profile: with MFA, the cached session or
 /// a new one from GetSessionToken with the code from 1Password; with a login to
@@ -539,7 +539,7 @@ mod tests {
             api: "svc",
             request,
             credential,
-            aws_profile: reference.map(|profile| (profile, SigningKeys::Sdk)),
+            aws_profile: reference.map(|profile| (profile.clone(), SigningKeys::Sdk)),
             description,
             refresh,
             body_file: None,
@@ -804,9 +804,10 @@ mod tests {
         ] {
             let mut profile = Profile::new("dev");
             profile.set_auth(auth);
-            let effects = aws_profile_effects(Some(&(&profile, keys)), When::Always);
+            let aws = (profile, keys);
+            let effects = aws_profile_effects(Some(&aws), When::Always);
             let names: Vec<_> = effects.iter().map(|effect| effect.effect).collect();
-            assert_eq!(names, expected, "{profile:?}");
+            assert_eq!(names, expected, "{aws:?}");
         }
     }
 
