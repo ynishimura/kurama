@@ -6,8 +6,11 @@ Data analysis: `dispatch.rs` -> `commands/data.rs`, with typed plans and
 output in `data_plan.rs` / `data_render.rs`, bounded local/S3 enumeration
 in `adapters/data_inputs.rs` / `adapters/aws/s3_data.rs`, and ephemeral
 execution in `adapters/duckdb/`. SQL validation preserves CTE scope and
-declaration order; results are read from the engine's vectors through
-reviewed entry points and a small exception-catching bridge. Each bucket is read where it lives: a
+declaration order, and a statement it refuses becomes a `SqlFault`
+(`duckdb/refusal.rs`, `domain/types/sql_fault.rs`): the message, its place and
+the next action, which the command line, the explorer and MCP only show; results
+are read from the engine's vectors through reviewed entry points and a small
+exception-catching bridge. Each bucket is read where it lives: a
 region the request names (`--region`, the workspace, `[s3.*]`, a regional
 S3 URL host) is used as it is, and otherwise the AWS profile's region only
 signs the first request, which S3 corrects once through
@@ -27,6 +30,8 @@ most one request at a time. Each request is one `kurama data` request, run by
 `src/shell/data_analysis.rs` as the command line runs it, so the limits, the
 read-only check and the check for changed inputs are the same code. The inputs
 are resolved before the screen opens, one role serves the whole screen, and
-`Esc` interrupts the engine.
+`Esc` interrupts the engine. A `SqlFault` of the statement on the SQL tab is
+drawn under it with the cursor at its place (`tui/database/statement.rs`); every
+other failure is the error box.
 
 Files: `cargo xtask map local-analytics`.

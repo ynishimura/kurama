@@ -1445,6 +1445,17 @@ terminal, the elapsed seconds are shown while the engine runs, and a
 timeout names the columns the query referenced. An export writes the full
 result and refuses to overwrite an existing file.
 
+A SELECT that does not run says why, and where, before a row is read:
+
+```text
+error[DATA_INVALID]: no column "amout" here; did you mean "amount"? (line 1, column 8)
+```
+
+An unknown table, a syntax error and a statement that is not one SELECT each have
+their own message. It repeats only names made of letters, digits, `_`, `-` and
+spaces, so a URL in quotes never shows. The names of a CSV without a header are the
+values of its first row, as `--describe` lists them.
+
 On a terminal, `kurama data <WORKSPACE>` opens the data explorer, and so does
 `--explore` after a path or an S3 URL:
 
@@ -1458,7 +1469,9 @@ its first rows, and `s` takes one read-only SELECT, which Enter runs. `/` finds
 a column of a result by a part of its name and `n` goes to the next one. `v`
 draws the rows on screen as a chart, then as a summary of each column, without
 reading the source again. `y` copies a cell and `Y` a row. `c` copies the
-`kurama data` command that prints what is shown. `Esc` stops a scan. Every
+`kurama data` command that prints what is shown. A statement that does not run
+stays as you typed it, with the reason under it and the cursor where it is
+wrong. `Esc` stops a scan. Every
 request has the limits of the command line, and a result they cut says so.
 
 On the home screen, the Data tab opens the explorer. In the S3 explorer, `d`

@@ -3,7 +3,8 @@
 # file a database, a data source or an API description was read from stays
 # on the machine, a failure is kurama's error and nothing else of stderr,
 # and a query cut at a limit answers the rows it had together with the
-# error. `kurama db --json` on the command line prints what it always did.
+# error. A SELECT over files that does not run says why, as `kurama data`
+# does. `kurama db --json` on the command line prints what it always did.
 id = "mcp_tool_results_follow_the_output_policy"
 feature = "mcp"
 
@@ -21,6 +22,7 @@ stdin = """
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"describe_operation","arguments":{"api":"store","operation":"no/such"}}}
 {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"query_db","arguments":{"database":"app","request":{"operation":"query","args":{"sql":"SELECT id FROM orders ORDER BY id","max_rows":2}}}}}
 {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"nowhere","target":"/x"}}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"query_data","arguments":{"workspace":"lake","request":{"operation":"query","args":{"sql":"SELECT idd FROM ids"}}}}}
 """
 then_run = [["db", "app", "--query", "SELECT count(*) AS n FROM orders", "--json"]]
 config = """
@@ -46,13 +48,14 @@ exit_code = 0
 run = 0
 stderr_empty = true
 api_calls = { count = 0 }
-stdout = { line_count = 6, line_containing = [
+stdout = { line_count = 7, line_containing = [
   ["\"id\":1", "\"isError\":false", "\"rows\":[[\"4\"]]", "\"target\":\"app\"", "\"limits\":{"],
   ["\"id\":2", "\"isError\":false", "\"sources\":[{\"name\":\"ids\",\"format\":\"csv\"}]", "\"column_name\""],
   ["\"id\":3", "\"isError\":false", "\"title\":\"Petstore\"", "\"operations\":["],
   ["\"id\":4", "\"isError\":true", "\"structuredContent\":{\"error\":{\"code\":\"API_OPERATION_NOT_FOUND\"", "\"hint\":\"run `kurama api store --ops [QUERY]`"],
   ["\"id\":5", "\"isError\":true", "\"rows\":[[\"1\"],[\"2\"]]", "\"truncated\":true", "\"error\":{\"code\":\"DB_FAILED\""],
   ["\"id\":6", "\"isError\":true", "\"code\":\"API_NOT_FOUND\""],
+  ["\"id\":7", "\"isError\":true", "\"code\":\"DATA_INVALID\"", "\"message\":\"no column \\\"idd\\\" here; did you mean \\\"id\\\"? (line 1, column 8)\"", "\"message\":\"Use the column \\\"id\\\"; --describe"],
 ] }
 # The files behind the database, the workspace and the description.
 stdout_excludes = ["tests/fixtures/db", "tests/fixtures/data", "tests/fixtures/openapi", "\"database\":", "\"uri\":"]

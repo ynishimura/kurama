@@ -43,6 +43,13 @@ skips it.
 - `kurama data <WORKSPACE>` on a terminal, and `--explore` after a path or an S3
   URL, open an explorer: columns, first rows and one read-only SELECT at a time,
   with the limits of the command line. The home screen's Data tab opens it.
+- A SELECT of `kurama data` that does not run says what is wrong and where: `no
+  column "amout" here; did you mean "amount"? (line 1, column 8)`. An unknown
+  table, a syntax error and a statement that is not one SELECT have messages of
+  their own, `next_actions` names the column or table when one is close, and the
+  data explorer shows the reason under the statement with the cursor at the place.
+  The code stays `DATA_INVALID` (exit 2). S3 refusing a read while the SELECT is
+  checked is `DATA_REJECTED` (exit 4) now.
 - The database and data explorers find a column of a result with `/` and `n`, and
   `c` copies the command that prints what is shown.
 - In both explorers `v` draws the fetched rows as a chart (a line over dates,

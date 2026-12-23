@@ -20,6 +20,7 @@ pub(crate) const RUST_ENTRY_POINTS: &[&str] = &[
     "duckdb_extract_statements",
     "duckdb_destroy_extracted",
     "duckdb_prepare_extracted_statement",
+    "duckdb_prepare_error",
     "duckdb_destroy_prepare",
     "duckdb_prepared_statement_type",
     "duckdb_execute_prepared_streaming",

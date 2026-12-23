@@ -6,6 +6,7 @@ use crossterm::event::KeyEvent;
 
 use super::effects::DbAsk;
 use crate::domain::types::database::DbResult;
+use crate::domain::types::dataset::SqlFault;
 use crate::shell::tui::clicks::ClickTarget;
 
 pub enum DbMessage {
@@ -44,4 +45,6 @@ pub struct Failure {
     /// The person asked for the stop (`Esc`): the failure is what they
     /// wanted, so it is a line under the result and not an error box.
     pub stopped: bool,
+    /// What is wrong with the statement and where, when files were read.
+    pub sql_fault: Option<SqlFault>,
 }
