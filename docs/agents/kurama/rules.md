@@ -77,8 +77,10 @@
   is held to the `[agent]` policy; a person's run never is. `api` sends only
   the methods in `allow_methods` (default `GET`, `HEAD`), to paths no
   `deny_paths` pattern matches and, when `allow_paths` is set, one of its
-  patterns does (`*` is any run of characters; the query is never matched, an
-  encoded path is decoded first); each page of `--pages` is held to them;
+  patterns does (`*` is any run of characters; the query is never matched).
+  A path counts as it is sent and as a server may decode it: `deny_paths`
+  refuses either, `allow_paths` needs both. Each page of `--pages` is held to
+  the rules;
   `[api.<name>.agent]` replaces those keys for one API. `exec` on an AWS
   profile attaches ReadOnlyAccess (`exec_readonly`, default true); a profile
   without `role_arn` (an IAM user) has no role session to attach it to, so

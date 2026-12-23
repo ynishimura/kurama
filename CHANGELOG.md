@@ -98,8 +98,9 @@ skips it.
   host. Such a path now stays on the host of `base_url`. Affects 0.1.0 to 0.4.0
   for a description that someone else can write.
 - The `[agent]` rules for paths hold for every page of `kurama api --pages`; a
-  response could name a next page they refuse. They also see through another
-  spelling of a path, such as `/%61dmin` for `/admin`.
+  response could name a next page they refuse. They also hold for another
+  spelling of a path that a server may route to the same place: `/%61dmin`,
+  `//admin`, `/Admin`, `/admin;x` or an encoded `..`.
 - `o` in the API explorer opens a documentation link only when it is an http(s)
   URL. A description could name a program or a file for `open` to start.
 

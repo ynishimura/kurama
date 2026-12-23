@@ -769,6 +769,12 @@ base_url = "https://api.github.com"
 allow_methods = ["GET", "POST"]
 ```
 
+A path is held to the rules as it is sent and as a server may read it, decoded
+and without `..`, `//` and `;x`: `deny_paths` refuses either reading, and
+`allow_paths` needs both. kurama cannot know every way a server routes, so
+prefer `allow_paths` to `deny_paths`, and give an agent a token that cannot do
+what you deny.
+
 In an agent run, `db --execute --commit` needs `--confirm` whatever
 `allow_write` says. `--rollback` and every `--dry-run` need nothing. An
 `exec` on a profile without `role_arn` (an IAM user) has no role session to

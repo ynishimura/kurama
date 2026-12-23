@@ -43,19 +43,17 @@ impl AgentPolicy {
             return Err(Refusal::Method);
         }
         let served = served_path(path);
-        let matches_served = |pattern: &str| path_matches(&served_path(pattern), &served);
         if let Some(pattern) = self
             .deny_paths
             .iter()
-            .find(|pattern| path_matches(pattern, path) || matches_served(pattern))
+            .find(|pattern| path_matches(pattern, path) || denies_served(pattern, &served))
         {
             return Err(Refusal::DeniedPath(pattern.clone()));
         }
         if !self.allow_paths.is_empty()
-            && !self
-                .allow_paths
-                .iter()
-                .any(|pattern| path_matches(pattern, path) && matches_served(pattern))
+            && !self.allow_paths.iter().any(|pattern| {
+                path_matches(pattern, path) && path_matches(&served_path(pattern), &served)
+            })
         {
             return Err(Refusal::PathNotAllowed);
         }
@@ -81,26 +79,38 @@ pub fn describe_refusal(refusal: &Refusal, method: &str) -> String {
     }
 }
 
+/// Whether a server that minds neither case nor a final slash may route
+/// `served` to what `pattern` names.
+fn denies_served(pattern: &str, served: &str) -> bool {
+    let pattern = served_path(pattern).to_lowercase();
+    let served = served.to_lowercase();
+    path_matches(&pattern, &served) || path_matches(&pattern, served.trim_end_matches('/'))
+}
+
 /// The path a server routes when it decodes the one it was sent, merges its
-/// slashes and resolves its `.` and `..`. Not every server does, so the rules
-/// look at both.
+/// slashes, drops the `;` parameters of its segments and resolves its `.` and
+/// `..`. Not every server does, so the rules look at both.
 fn served_path(path: &str) -> String {
     let decoded = percent_decode_str(path).decode_utf8_lossy();
     let mut segments = Vec::new();
+    let mut end = "";
     for segment in decoded.split('/') {
-        match segment {
+        // A path that ends in a slash or a dot segment names a directory.
+        end = "/";
+        match segment.split(';').next().unwrap_or_default() {
             "" | "." => {}
             ".." => {
                 segments.pop();
             }
-            segment => segments.push(segment),
+            name => {
+                segments.push(name);
+                end = "";
+            }
         }
     }
-    let end = if decoded.ends_with('/') && !segments.is_empty() {
-        "/"
-    } else {
-        ""
-    };
+    if segments.is_empty() {
+        end = "";
+    }
     format!("/{}{end}", segments.join("/"))
 }
 
@@ -189,26 +199,38 @@ mod tests {
         assert!(policy.check("GET", "/admin/users").is_err());
     }
 
-    /// Servers decode a path, merge its slashes and resolve its dots before
-    /// they route it: another spelling reaches the same resource.
+    /// Servers decode a path, merge its slashes, drop its `;` parameters and
+    /// resolve its dots before they route it, some without minding the case:
+    /// another spelling reaches the same resource.
+    #[rstest::rstest]
+    #[case("/admin/*", "/%61dmin/users")]
+    #[case("/admin/*", "//admin/users")]
+    #[case("/admin/*", "/x%2F..%2Fadmin%2Fusers")]
+    #[case("/admin/*", "/x/%2E%2E%2fadmin/")]
+    #[case("/admin/*", "/admin%2F.")]
+    #[case("/admin/*", "/admin%2Fusers%2F..")]
+    #[case("/admin/*", "/admin;x/users")]
+    #[case("/admin/*", "/Admin/users")]
+    #[case("/admin", "/admin/")]
+    fn another_spelling_does_not_escape_deny_paths(#[case] pattern: &str, #[case] path: &str) {
+        let denied = policy(&["GET"], &[], &[pattern]);
+        assert!(denied.check("GET", path).is_err(), "{pattern} ~ {path}");
+    }
+
     #[test]
-    fn another_spelling_of_a_path_does_not_escape_the_rules() {
-        let denied = policy(&["GET"], &[], &["/admin*"]);
-        for path in [
-            "/%61dmin/users",
-            "//admin/users",
-            "/x%2F..%2Fadmin",
-            "/x/%2E%2E%2fadmin",
-        ] {
-            assert!(denied.check("GET", path).is_err(), "{path}");
-        }
+    fn an_allowed_path_fits_as_it_is_sent_and_as_it_is_served() {
         let allowed = policy(&["GET"], &["/v1/items*"], &[]);
-        for path in ["/v1/items%2F..%2F..%2Fadmin", "/v1/items/..%2Fkeys"] {
+        for path in [
+            "/v1/items%2F..%2F..%2Fadmin",
+            "/v1/items/..;/..;/admin",
+            "/admin/..%2Fv1%2Fitems",
+            "/v1/Items",
+        ] {
             assert!(allowed.check("GET", path).is_err(), "{path}");
         }
-        // Read literally it is another resource, so both readings have to fit.
-        assert!(allowed.check("GET", "/admin/..%2Fv1%2Fitems").is_err());
-        assert_eq!(allowed.check("GET", "/v1/items/a%20b/"), Ok(()));
+        for path in ["/v1/items", "/v1/items/a%20b/", "/v1/items/7;v=2"] {
+            assert_eq!(allowed.check("GET", path), Ok(()), "{path}");
+        }
     }
 
     /// GitLab names a project by its path, with the slash encoded.
