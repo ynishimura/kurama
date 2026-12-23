@@ -146,16 +146,16 @@ impl DataMeta {
         self.join_notes(of_source)
     }
 
-    /// What begins a comment in which source, and so is missing from the result.
-    pub fn comments_not_read(&self) -> Option<String> {
+    /// What the engine took for the start of a comment in which source.
+    pub fn guessed_comments(&self) -> Option<String> {
         let of_source = |source: &DataSource| {
-            let (comment, name) = (source.comment.as_ref()?, &source.name);
+            let (comment, name) = (source.guessed_comment.as_ref()?, &source.name);
             let place = match source.file_count {
                 1 => name.clone(),
                 files => format!("the first of {files} files of {name}, and perhaps in the others"),
             };
             Some(format!(
-                "\"{comment}\" begins a comment in {place}: lines that start with it are not read, and values end before it"
+                "\"{comment}\" begins a comment in {place}: rows can be missing and values cut"
             ))
         };
         self.join_notes(of_source)

@@ -20,6 +20,9 @@ pub struct DataSource {
     pub types: BTreeMap<String, String>,
     pub header: Option<bool>,
     pub delimiter: Option<String>,
+    /// The character that begins a comment in a CSV; empty for a file without
+    /// comments. Left out, the engine guesses.
+    pub comment: Option<String>,
     pub date_format: Option<String>,
     pub timestamp_format: Option<String>,
     #[serde(default)]
@@ -33,12 +36,12 @@ pub struct DataSource {
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     #[schemars(!skip_deserializing)]
     pub skipped_lines: Option<u64>,
-    /// The character that begins a comment in its first CSV file, as the engine
-    /// takes it: from there to the end of a line nothing is read, so rows can be
-    /// missing and values cut. Absent when there is none, and with `delimiter`.
+    /// The character that begins a comment in its first CSV file, where `comment`
+    /// is not set and the engine guessed one: rows can be missing and values cut.
+    /// Its other files may have comments too.
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     #[schemars(!skip_deserializing)]
-    pub comment: Option<String>,
+    pub guessed_comment: Option<String>,
     /// How many files there are where the first one is not read whole.
     #[serde(skip)]
     pub file_count: usize,
@@ -242,6 +245,9 @@ pub struct DataArgs {
     #[serde(default)]
     pub types: BTreeMap<String, String>,
     pub delimiter: Option<String>,
+    /// The character that begins a comment in a CSV; empty for a file without
+    /// comments. Left out, the engine guesses.
+    pub comment: Option<String>,
     pub header: Option<bool>,
     pub date_format: Option<String>,
     pub timestamp_format: Option<String>,

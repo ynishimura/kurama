@@ -35,8 +35,10 @@ pub(super) fn note_unread(
         return Err(DataError::LeadingLines { source_name });
     }
     source.skipped_lines = (skipped > 0).then_some(skipped);
-    let comment = answer.get(1).and_then(Value::as_str);
-    source.comment = comment.filter(|text| *text != "(empty)").map(Into::into);
+    if source.comment.is_none() {
+        let guess = answer.get(1).and_then(Value::as_str);
+        source.guessed_comment = guess.filter(|text| *text != "(empty)").map(Into::into);
+    }
     source.file_count = files.len();
     Ok(())
 }

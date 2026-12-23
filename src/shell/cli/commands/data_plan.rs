@@ -37,6 +37,7 @@ pub(crate) fn plan(
             if !a.types.is_empty()
                 || a.header.is_some()
                 || a.delimiter.is_some()
+                || a.comment.is_some()
                 || a.date_format.is_some()
                 || a.timestamp_format.is_some()
             {
@@ -66,12 +67,13 @@ pub(crate) fn plan(
                 types: a.types.clone(),
                 header: a.header,
                 delimiter: a.delimiter.clone(),
+                comment: a.comment.clone(),
                 date_format: a.date_format.clone(),
                 timestamp_format: a.timestamp_format.clone(),
                 union_by_name: false,
                 hive_partitioning: false,
                 skipped_lines: None,
-                comment: None,
+                guessed_comment: None,
                 file_count: 0,
             };
             (
@@ -281,6 +283,7 @@ path = "s3://bucket/orders.csv"
         let config = config();
         for args in [
             vec!["data", "lake", "--tables", "--delimiter", "|"],
+            vec!["data", "lake", "--tables", "--comment", ""],
             vec!["data", "lake", "--preview", "missing"],
             vec!["data", "lake", "--tables", "--s3-source", "missing"],
         ] {

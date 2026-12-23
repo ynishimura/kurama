@@ -80,7 +80,7 @@ fn data_result_schema_comes_from_the_same_type_as_the_output() {
 /// The two fields of a source that are an answer and no option.
 #[test]
 fn data_what_is_not_read_is_in_the_result_schema_and_not_in_a_configuration() {
-    for answer in ["skipped_lines", "comment"] {
+    for answer in ["skipped_lines", "guessed_comment"] {
         let written = json!({"name": "a", "path": "a.csv", answer: null});
         let refused = serde_json::from_value::<DataSource>(written).unwrap_err();
         assert!(
@@ -94,9 +94,9 @@ fn data_what_is_not_read_is_in_the_result_schema_and_not_in_a_configuration() {
     let mut source: DataSource = serde_json::from_value(configured).unwrap();
     let properties = &result_schema()["$defs"]["DataSource"]["properties"];
     let value = serde_json::to_value(&source).unwrap();
-    assert!(value.get("skipped_lines").is_none() && value.get("comment").is_none());
+    assert!(value.get("skipped_lines").is_none() && value.get("guessed_comment").is_none());
     (source.skipped_lines, source.file_count) = (Some(2), 12);
-    source.comment = Some("#".into());
+    source.guessed_comment = Some("#".into());
     for key in serde_json::to_value(&source)
         .unwrap()
         .as_object()
@@ -113,23 +113,21 @@ fn data_what_is_not_read_is_in_the_result_schema_and_not_in_a_configuration() {
     let limits = DataLimits::default;
     let whole = DataMeta::planned(vec![], limits(), None, None);
     assert_eq!(
-        (whole.lines_not_read(), whole.comments_not_read()),
+        (whole.lines_not_read(), whole.guessed_comments()),
         (None, None)
     );
     let commented = DataMeta::planned(vec![third], limits(), None, None);
     assert_eq!(commented.lines_not_read(), None);
     assert_eq!(
-        commented.comments_not_read().as_deref(),
-        Some(
-            "\"#\" begins a comment in c: lines that start with it are not read, and values end before it"
-        )
+        commented.guessed_comments().as_deref(),
+        Some("\"#\" begins a comment in c: rows can be missing and values cut")
     );
-    other.comment = None;
+    other.guessed_comment = None;
     let short = DataMeta::planned(vec![source, other], limits(), None, None);
     assert_eq!(
-        short.comments_not_read().as_deref(),
+        short.guessed_comments().as_deref(),
         Some(
-            "\"#\" begins a comment in the first of 12 files of a, and perhaps in the others: lines that start with it are not read, and values end before it"
+            "\"#\" begins a comment in the first of 12 files of a, and perhaps in the others: rows can be missing and values cut"
         )
     );
     assert_eq!(

@@ -162,10 +162,10 @@ impl Tables for Files {
         let finished = self.run(self.request(ask), stop).await?;
         let meta = &finished.output.meta;
         let lines = meta.lines_not_read();
-        let comments = meta.comments_not_read();
+        let comments = meta.guessed_comments();
         let notes: Vec<_> = [
             lines.map(|note| format!("{note}; set header to refuse it")),
-            comments.map(|note| format!("{note}; set delimiter to read everything")),
+            comments.map(|note| format!("{note}; set comment to \"\" to read them")),
         ]
         .into_iter()
         .flatten()

@@ -40,6 +40,7 @@ fn local(sql: &str) -> Analysis {
         hive_partitioning: false,
         skipped_lines: None,
         comment: None,
+        guessed_comment: None,
         file_count: 0,
     };
     Analysis {
@@ -561,6 +562,7 @@ fn parquet_analysis(directory: &Path, rows: &[usize]) -> Analysis {
         hive_partitioning: false,
         skipped_lines: None,
         comment: None,
+        guessed_comment: None,
         file_count: 0,
     };
     Analysis {

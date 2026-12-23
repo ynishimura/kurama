@@ -211,12 +211,15 @@ fn data_leading_lines_of_a_glob_are_those_of_its_first_file() {
     }
 }
 
-/// Where `#` begins a comment the engine loses lines, and what follows it in a
-/// value. With the delimiter given, everything is a row or an error.
+/// Where the engine takes `#` for the start of a comment it loses whole rows and
+/// the ends of values. It says so unless the source names the character, and with
+/// an empty one everything is a row or an error.
 #[test]
-fn data_comments_are_named_and_a_delimiter_reads_them() {
-    let rows = |lines: &[&str]| Some(lines.iter().map(|line| line.to_string()).collect());
-    for (text, comment, guessed, given) in [
+fn data_a_guessed_comment_is_named_and_an_empty_one_reads_everything() {
+    let rows = |lines: &[&str]| -> Option<Vec<String>> {
+        Some(lines.iter().map(|line| line.to_string()).collect())
+    };
+    for (text, guessed, commented, whole) in [
         (
             WHOLE,
             false,
@@ -230,47 +233,43 @@ fn data_comments_are_named_and_a_delimiter_reads_them() {
             rows(&["1,10", "#2,20", "3,30"]),
         ),
         (
-            "id,color\n1,red\n#2,blue\n3,c#d\n",
+            "id,color\n1,red\n#2,blue\n3,c#d\n4, #e\n",
             true,
             rows(&["1,red", "3,c"]),
-            rows(&["1,red", "#2,blue", "3,c#d"]),
+            rows(&["1,red", "#2,blue", "3,c#d", "4, #e"]),
         ),
-        // A line that is no row fails the request once it is not a comment.
-        (
-            "id,amount\n1,10\n#2\n3,30\n",
-            true,
-            rows(&["1,10", "3,30"]),
-            None,
-        ),
-        // `#` in a value, or in every row, begins no comment.
-        (
-            "id,tag\n1,#a\n2,b\n",
-            false,
-            rows(&["1,#a", "2,b"]),
-            rows(&["1,#a", "2,b"]),
-        ),
-        (
-            "id,n\n#1,3\n#2,4\n",
-            false,
-            rows(&["#1,3", "#2,4"]),
-            rows(&["#1,3", "#2,4"]),
-        ),
+        ("id,tag\n1,#a\n2,b\n", false, None, rows(&["1,#a", "2,b"])),
+        ("id,n\n#1,3\n#2,4\n", false, None, rows(&["#1,3", "#2,4"])),
     ] {
-        for (delimiter, expected) in [(None, guessed), (Some(","), given)] {
-            let mut lake = Lake::of(&[text]).format(None, delimiter);
+        for (comment, expected) in [
+            (None, if guessed { &commented } else { &whole }),
+            (Some("#"), &commented),
+            (Some(""), &whole),
+        ] {
+            let Some(expected) = expected else { continue };
+            let mut lake = Lake::of(&[text]);
+            lake.analysis.sources[0].comment = comment.map(Into::into);
             lake.analysis.request = query("SELECT * FROM data");
-            let done = execute(lake.analysis, Arc::default(), &ScannedColumns::default());
-            let read = done.as_ref().ok();
-            let named = read.and_then(|done| done.sources[0].comment.as_deref());
+            let done = execute(lake.analysis, Arc::default(), &ScannedColumns::default()).unwrap();
+            let named = done.sources[0].guessed_comment.as_deref();
             assert_eq!(
                 named,
-                (comment && delimiter.is_none()).then_some("#"),
+                (guessed && comment.is_none()).then_some("#"),
                 "{text}"
             );
-            let result = read.map(|done| read_lines(done.result.result.as_ref().unwrap()));
-            assert_eq!(result, expected, "{delimiter:?} {text}");
+            let read = read_lines(done.result.result.as_ref().unwrap());
+            assert_eq!(&read, expected, "{comment:?} {text}");
         }
     }
+}
+
+/// The engine guesses no delimiter but the usual ones, so a file with another
+/// one keeps its comments where only the delimiter is given.
+#[test]
+fn data_a_delimiter_changes_nothing_about_comments() {
+    let lake = Lake::of(&["id~amount\n1~10\n# note\n3~30\n"]).format(None, Some("~"));
+    let (result, _) = lake.query("SELECT * FROM data").unwrap();
+    assert_eq!(read_lines(&result), ["1,10", "3,30"]);
 }
 
 /// The first file need not have a column that the source gives a type.

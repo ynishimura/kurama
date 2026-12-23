@@ -18,9 +18,9 @@ pub(super) fn print_result(output: &DataOutput, json: bool) {
             safe_text(&note)
         );
     }
-    if let Some(note) = output.meta.comments_not_read() {
+    if let Some(note) = output.meta.guessed_comments() {
         crate::console::progress!(
-            "# {}. --delimiter (delimiter in [data.*]) reads everything.",
+            "# {}. --comment '' reads them; naming the character keeps it and ends this note (comment in [data.*]).",
             safe_text(&note)
         );
     }

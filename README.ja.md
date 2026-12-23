@@ -931,7 +931,7 @@ JSON の結果では、`t` でツリー表示に切り替わります。矢印�
 jq の入力欄では、Tab で実際のレスポンスからフィールド名を補完します。ネストしたオブジェクトや配列の要素も対象です。Enter を押すと、フィルターを適用する前に選択中の候補を挿入します。F1 で実行可能な例を開けます。選択肢の一覧が開いていないときは、Up/Down でこのセッションで適用したフィルターを呼び出せます。Esc はパネルを 1 つずつ閉じます。ライブプレビューには、CLI と同じ jq エンジンで最初のいくつかの出力か、インラインのエラーが表示されます。1 MiB を超えるレスポンスや JSON でないレスポンスにはプレビューが出ませんが、Enter でフィルターを適用することはできます。コピーされる CLI コマンドには、補完後のフィルターが入ります。
 
 ## ファイルの分析
-<!-- en: dc9041aafd57 -->
+<!-- en: f43486a2b291 -->
 
 `kurama data` は、ローカルまたは S3 上の CSV、JSONL/NDJSON（gzip を含む）、Parquet のファイルを、組み込みの DuckDB でクエリします。スキーマの確認、行のプレビュー、列の要約、JOIN を含む読み取り専用 SQL の実行、ローカルの CSV や Parquet への結果のエクスポートができます。S3 へのアクセスには既存の AWS プロファイルを使い、kurama のほかの機能と同じ AssumeRole の流れを通ります。DuckDB の CLI や拡張機能をインストールする必要はありません。
 
@@ -963,11 +963,13 @@ CSV の先頭にある、列に合わない行 (ヘッダーの上の表題な�
 
 `--json` では、`meta.sources` の各ソースの `skipped_lines` がその行数です。glob では最初のファイルの行数だけを示します。その場合は、ほかのファイルでも行が読まれていない可能性があることを併せて表示します。
 
-DuckDB は `#` をコメントの始まりと見なすことがあります。そのときは、`#` で始まる行が読まれず、ほかの値も `#` の手前で切れます。結果にはその旨が示されます (`meta.sources` の各ソースの `comment`)。`--delimiter ,` を付けると、すべて読みます。
+DuckDB は `#` をコメントの始まりと見なすことがあります。そのときは、`a # b` が `a ` と読まれ、`#` で始まる行は読まれません。結果にはその旨が示されます (`meta.sources` の各ソースの `guessed_comment`)。
 
 ```text
-# "#" begins a comment in data: lines that start with it are not read, and values end before it. --delimiter (delimiter in [data.*]) reads everything.
+# "#" begins a comment in data: rows can be missing and values cut. --comment '' reads them; naming the character keeps it and ends this note (comment in [data.*]).
 ```
+
+`--comment '#'` はコメントとして扱うこと、`--comment ''` はコメントのないファイルであることを指定します。`--comment ''` では、行の形になっていない行があるとクエリが失敗します。
 
 実行できない SELECT は、行を読む前に、何がどこで間違っているかを示して終わります。
 

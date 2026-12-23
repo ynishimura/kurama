@@ -75,7 +75,7 @@ JSONL inputs contain one JSON object per line. Extensions `.jsonl`, `.ndjson`,
 `format = "jsonl"` for other filenames. DuckDB infers columns and nested
 structures; missing fields become NULL. Use field access such as `event.name`
 and SQL casts for conversions. CSV reader options (`types`, `header`,
-`delimiter`, `date_format`, `timestamp_format`) apply only to CSV. Malformed
+`delimiter`, `comment`, `date_format`, `timestamp_format`) apply only to CSV. Malformed
 JSONL rows fail the query. Export formats remain CSV and Parquet.
 
 A malformed CSV row fails the query too, but DuckDB leaves out the leading lines
@@ -90,12 +90,13 @@ Only the `types` are left out of the question, which it would refuse where the
 first file lacks the column; they do not change which lines are read.
 
 The same answer names the character that begins a comment (`Comment`), which is
-`meta.sources[].comment` and a note of its own. DuckDB settles on `#` where a line
-that begins with it fits badly, in the middle of a file too. It then leaves out
-such lines and cuts every other value at its first `#`. With `delimiter` set the
-file is read with `comment=''`: each line is a row, or fails the request. `header`
-alone does not do that, because DuckDB would look for a delimiter that fits the
-commented lines too, and find a wrong one.
+`meta.sources[].guessed_comment` and a note of its own. DuckDB settles on `#` where
+a line that begins with it fits badly, in the middle of a file too. Such lines are
+gone then, unquoted values end at their first `#`, and a row whose last value would
+be empty before the `#` is gone whole. `comment` of the source (`--comment`)
+decides it instead: `#` keeps the comments without a note, and an empty one has
+none, so each line is a row or fails the request. Without a `delimiter`, DuckDB may
+then settle on one that fits such lines too, and read a single column.
 
 The number is about the first file alone, and a note about several files says that
 the others may lose lines too. kurama does not change how DuckDB reads a glob, and

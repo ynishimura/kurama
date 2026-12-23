@@ -1487,13 +1487,16 @@ header, are not read, and the result says how many there were:
 glob, the number is about the first file only. The note then says so, and that the
 others may lose lines too.
 
-DuckDB may also take `#` for the start of a comment. It then leaves out the lines
-that start with it and cuts other values there. The result says so (`comment` of
-the source in `meta.sources`), and `--delimiter ,` reads everything:
+DuckDB may also take `#` for the start of a comment: `a # b` is then read as `a `,
+and a line that starts with `#` is gone. The result says so (`guessed_comment` of
+the source in `meta.sources`):
 
 ```text
-# "#" begins a comment in data: lines that start with it are not read, and values end before it. --delimiter (delimiter in [data.*]) reads everything.
+# "#" begins a comment in data: rows can be missing and values cut. --comment '' reads them; naming the character keeps it and ends this note (comment in [data.*]).
 ```
+
+`--comment '#'` says that these are comments, and `--comment ''` that the file has
+none. A line that is no row then fails the query.
 
 A SELECT that does not run says why, and where, before a row is read:
 

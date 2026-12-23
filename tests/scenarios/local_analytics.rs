@@ -291,7 +291,7 @@ fn tui_data_says_what_is_missing_from_a_csv() {
         .type_text("SELECT count(*) AS colors FROM orders")
         .key(Key::Enter)
         .wait_for("begins a comment in orders")
-        .expect_text("set delimiter to read everything")
+        .expect_text("rows can be missing and values cut; set comment to")
         .expect_no_text("events not read")
         .key(Key::Char('s'))
         .key(Key::Ctrl('u'))
