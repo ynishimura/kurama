@@ -25,7 +25,8 @@ entry is an explicitly selected stdio tool. Both paths call the same CLI.
 profile with the configured machine and execution ARN. Only an authorized
 request can reach `adapters/aws/step_functions.rs`. It assumes that role,
 checks the description, and reads one reverse-ordered page without execution
-data. Only the typed projection reaches the command. By default each
+data. `classify_refusal` reads the type of a refused read and drops its text.
+Only the typed projection reaches the command. By default each
 decision is audited with a caller UID and request ID. No raw ARN is logged.
 
 To reproduce a trace without AWS, run

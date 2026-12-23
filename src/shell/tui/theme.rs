@@ -108,6 +108,11 @@ pub const fn absent() -> Style {
     Style::new().fg(MUTED)
 }
 
+/// The bars, the line and the spread of a chart.
+pub const fn chart_mark() -> Style {
+    Style::new().fg(ACCENT)
+}
+
 /// A mode badge that is switched on: ink on pale green-blue.
 pub const fn badge_on() -> Style {
     Style::new()

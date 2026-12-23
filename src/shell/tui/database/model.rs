@@ -5,6 +5,7 @@
 use serde_json::Value;
 
 use super::effects::DbAsk;
+use super::grid_view::GridView;
 use crate::domain::types::database::DbResult;
 use crate::domain::types::dataset::SqlFault;
 use crate::shell::tui::components::LineInput;
@@ -96,6 +97,8 @@ pub struct Grid {
     pub elapsed_ms: u64,
     pub row: usize,
     pub column: usize,
+    /// What it is shown as.
+    pub view: GridView,
 }
 
 /// The request that is running.

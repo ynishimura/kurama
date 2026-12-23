@@ -1,0 +1,49 @@
+# A description that names no absolute server URL -- none, or a relative one,
+# as many repositories write -- can be read; a request needs --base-url, for an operation and for a plain path, and a dry run too,
+# because there is no URL to show.
+id = "api_a_description_file_without_a_server_needs_base_url"
+feature = "api-client"
+
+[combination]
+command = "api"
+openapi = "path"
+description = "minimal"
+target = "operation"
+
+[input]
+args = ["api", "{home}/openapi.yaml", "listPets"]
+then_run = [
+  ["api", "{repo}/tests/fixtures/openapi/minimal.yaml", "/api/v2/issues", "--dry-run"],
+  ["api", "{repo}/tests/fixtures/openapi/minimal.yaml", "users/myself", "--base-url", "{server}/api", "--jq", ".path"],
+  ["api", "{repo}/tests/fixtures/openapi/minimal.yaml", "users/myself", "--json"],
+]
+
+[input.home_files]
+"openapi.yaml" = """
+openapi: 3.0.3
+info: { title: Pets, version: '1' }
+servers: [{ url: /api/v3 }]
+paths: { /pets: { get: { operationId: listPets } } }
+"""
+
+[expect]
+json_error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+error = { code = "API_ARGUMENT_INVALID", exit = 2, message = "the API description names no absolute server URL to send the request to" }
+hint = "pass --base-url URL, the address the paths of the description are under"
+stdout_lines = 0
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 1
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { equals = "/api/api/v2/users/myself\n" }
+api_calls = { count = 1, calls = [{ method = "GET", path = "/api/api/v2/users/myself", no_authorization = true }] }

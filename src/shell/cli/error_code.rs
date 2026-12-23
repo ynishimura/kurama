@@ -17,8 +17,10 @@ use crate::adapters::config::input::InputError;
 use crate::adapters::config::writer::WriteError;
 use crate::adapters::error::CoreError;
 use crate::domain::functions::error_mapping::StsErrorKind;
+use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::operation_request::OperationRequestError;
 use crate::domain::functions::preset_render::PresetError;
+use crate::domain::functions::step_functions::RoleUnavailable;
 use crate::domain::types::SecretFailure;
 use crate::domain::types::dataset::DataError;
 use crate::domain::types::s3_browse::{S3Error, S3Invalid};
@@ -95,6 +97,9 @@ pub enum ErrorCode {
     ObsidianFailed,
     DiagnosisFailed,
     AwsCredentialsMissing,
+    DiagnosisThrottled,
+    DiagnosisSessionExpired,
+    DiagnosisDenied,
 }
 
 /// A hint and what kind it is. The distinction is the point: text that is the
@@ -201,6 +206,9 @@ impl ErrorCode {
             Self::ObsidianFailed => "OBSIDIAN_FAILED",
             Self::DiagnosisFailed => "DIAGNOSIS_FAILED",
             Self::AwsCredentialsMissing => "AWS_CREDENTIALS_MISSING",
+            Self::DiagnosisThrottled => "DIAGNOSIS_THROTTLED",
+            Self::DiagnosisSessionExpired => "DIAGNOSIS_SESSION_EXPIRED",
+            Self::DiagnosisDenied => "DIAGNOSIS_DENIED",
         }
     }
 
@@ -249,7 +257,9 @@ impl ErrorCode {
             | Self::DbRejected
             | Self::S3Rejected
             | Self::ApiIntrospectionRefused
-            | Self::ApiGraphqlError => 4,
+            | Self::ApiGraphqlError
+            | Self::DiagnosisSessionExpired
+            | Self::DiagnosisDenied => 4,
             Self::StsServiceError
             | Self::OAuthFailed
             | Self::ApiRequestFailed
@@ -266,6 +276,7 @@ impl ErrorCode {
             | Self::McpListenFailed
             | Self::ObsidianFailed
             | Self::DiagnosisFailed
+            | Self::DiagnosisThrottled
             | Self::BrowserFailed
             | Self::S3Failed => 1,
         }
@@ -297,6 +308,12 @@ impl ErrorCode {
         use crate::domain::types::dataset::DataError;
         if let Some(hint) = error.chain().find_map(s3_hint) {
             return Hint::derived(hint.to_owned());
+        }
+        if let Some(role) = error.downcast_ref::<RoleUnavailable>() {
+            return Hint::derived(format!(
+                "a person runs `kurama exec {} -- true`, which shows why",
+                shell_quote(&role.profile)
+            ));
         }
         match error
             .chain()
@@ -531,17 +548,18 @@ impl ErrorCode {
                     else {
                         return None;
                     };
-                    Some((*key, location.starts_with("http")))
+                    Some((*key, location.contains("://")))
                 }) else {
                     return Hint::Derived(None);
                 };
                 let api = api_named(error);
-                return Hint::derived(if from_url {
-                    format!(
+                return Hint::derived(match (key, from_url) {
+                    (Some(key), true) => format!(
                         "check the {key} URL under [api.{api}]; `kurama api {api} --refresh-spec` fetches it again"
-                    )
-                } else {
-                    format!("check the {key} file under [api.{api}]")
+                    ),
+                    (Some(key), false) => format!("check the {key} file under [api.{api}]"),
+                    (None, true) => "only a file is opened by its path: download the description, or name its URL in openapi under an [api.<name>] of config.toml".to_owned(),
+                    (None, false) => "check that the path names a file you can read".to_owned(),
                 });
             }
             Self::ApiSpecInvalid => {
@@ -555,27 +573,30 @@ impl ErrorCode {
                     return Hint::Derived(None);
                 };
                 let api = api_named(error);
-                // A match on the configured key's text, not on a variant.
                 return Hint::derived(match key {
-                    "graphql" | "graphql_schema" => format!(
-                        "the graphql schema of [api.{api}] must be a GraphQL introspection result: JSON with a __schema"
-                    ),
-                    "discovery" => format!(
-                        "the discovery document under [api.{api}] must be a Google Discovery Document (discovery#restDescription) as JSON"
-                    ),
-                    _ => format!(
-                        "the openapi document under [api.{api}] must be OpenAPI 3.0 / 3.1 or Swagger 2.0, as JSON or YAML"
-                    ),
+                    None => "the file must be OpenAPI 3.0 / 3.1 or Swagger 2.0, as JSON or YAML, or a Google Discovery Document".to_owned(),
+                    // A match on the configured key's text, not on a variant.
+                    Some(key) => match key {
+                        "graphql" | "graphql_schema" => format!(
+                            "the graphql schema of [api.{api}] must be a GraphQL introspection result: JSON with a __schema"
+                        ),
+                        "discovery" => format!(
+                            "the discovery document under [api.{api}] must be a Google Discovery Document (discovery#restDescription) as JSON"
+                        ),
+                        _ => format!(
+                            "the openapi document under [api.{api}] must be OpenAPI 3.0 / 3.1 or Swagger 2.0, as JSON or YAML"
+                        ),
+                    },
                 });
             }
             Self::ApiOperationNotFound => {
-                let api = api_named(error);
+                let api = shell_quote(api_named(error));
                 return Hint::derived(format!(
                     "run `kurama api {api} --ops [QUERY]` to list the operations"
                 ));
             }
             Self::ApiParameterMissing => {
-                let api = api_named(error);
+                let api = shell_quote(api_named(error));
                 return Hint::derived(format!(
                     "run `kurama api {api} --describe <OP>` to see the parameters and the body"
                 ));
@@ -638,7 +659,14 @@ impl ErrorCode {
                 return Hint::derived(refused.hint());
             }
             Self::DiagnosisFailed => {
-                "check the role session, states read permissions and execution status in the Step Functions console"
+                "check the execution ARN and status in the Step Functions console, and the network"
+            }
+            Self::DiagnosisThrottled => "wait a minute, then run the same command once more",
+            Self::DiagnosisSessionExpired => {
+                "run the same command once more, which asks for a new session; when it happens again, check this machine's clock and that the region is enabled for the account"
+            }
+            Self::DiagnosisDenied => {
+                "allow states:DescribeExecution and states:GetExecutionHistory on the executions of the state machine, and kms:Decrypt on its key when it has one, for the role in [agent.step_functions]"
             }
             Self::AgentPolicyDenied => {
                 if error.is::<crate::domain::functions::step_functions::Denied>() {
@@ -661,6 +689,16 @@ impl ErrorCode {
             Self::AwsCredentialsMissing => {
                 "run `aws configure` to store access keys or `aws sso login` to sign in, for this profile or for the one its source_profile names"
             }
+            Self::ApiArgumentInvalid => {
+                return Hint::Derived(error.chain().find_map(|cause| {
+                    Some(
+                        cause
+                            .downcast_ref::<ApiError>()?
+                            .argument_hint()?
+                            .to_owned(),
+                    )
+                }));
+            }
             // The message already says what to do: the remote side's answer,
             // the argument that was wrong, or the STS refusal as AWS named it.
             Self::ProfileInvalid
@@ -675,7 +713,6 @@ impl ErrorCode {
             | Self::OAuthRejected
             | Self::OAuthFailed
             | Self::ArgumentInvalid
-            | Self::ApiArgumentInvalid
             | Self::ApiHttpError
             | Self::ApiRequestFailed
             | Self::JqError
@@ -798,7 +835,9 @@ impl ErrorCode {
                 return match error {
                     ApiError::NotFound(_) => Self::ApiNotFound,
                     ApiError::TargetRequired => Self::ApiTargetRequired,
-                    ApiError::ArgumentInvalid(_) => Self::ApiArgumentInvalid,
+                    ApiError::ArgumentInvalid(_)
+                    | ApiError::BaseUrlRequired
+                    | ApiError::SectionRequired => Self::ApiArgumentInvalid,
                     ApiError::HttpStatus { .. } => Self::ApiHttpError,
                     ApiError::RequestFailed(_) => Self::ApiRequestFailed,
                     ApiError::Jq(_) => Self::JqError,
@@ -904,8 +943,17 @@ impl ErrorCode {
         if error.is::<crate::domain::functions::step_functions::Denied>() {
             return Self::AgentPolicyDenied;
         }
-        if error.is::<crate::domain::functions::step_functions::ReadFailed>() {
-            return Self::DiagnosisFailed;
+        if let Some(role) = error.downcast_ref::<RoleUnavailable>() {
+            return Self::from_sts_kind(&role.kind);
+        }
+        if let Some(failed) = error.downcast_ref() {
+            use crate::domain::functions::step_functions::ReadFailed;
+            return match failed {
+                ReadFailed::Throttled => Self::DiagnosisThrottled,
+                ReadFailed::Expired => Self::DiagnosisSessionExpired,
+                ReadFailed::Denied => Self::DiagnosisDenied,
+                ReadFailed::Unverified => Self::DiagnosisFailed,
+            };
         }
         Self::Internal
     }
@@ -972,8 +1020,8 @@ impl std::fmt::Display for ErrorCode {
     }
 }
 
-/// The `[api.*]` section a failure of `kurama api` is about, for a hint that
-/// names it.
+/// The `[api.*]` section or the description file a failure of `kurama api`
+/// is about, for a hint that names it.
 fn api_named(error: &anyhow::Error) -> &str {
     error
         .chain()
@@ -1340,7 +1388,7 @@ mod tests {
             (
                 ApiError::SpecUnavailable {
                     api: "gh".into(),
-                    key: "openapi",
+                    key: Some("openapi"),
                     location: "https://x".into(),
                     message: "refused".into(),
                 }
@@ -1351,7 +1399,7 @@ mod tests {
             (
                 ApiError::SpecInvalid {
                     api: "gh".into(),
-                    key: "openapi",
+                    key: Some("openapi"),
                     location: "https://x".into(),
                     message: "no paths".into(),
                 }
@@ -1390,6 +1438,16 @@ mod tests {
                     },
                 }
                 .into(),
+                ErrorCode::ApiArgumentInvalid,
+                2,
+            ),
+            (
+                ApiError::BaseUrlRequired.into(),
+                ErrorCode::ApiArgumentInvalid,
+                2,
+            ),
+            (
+                ApiError::SectionRequired.into(),
                 ErrorCode::ApiArgumentInvalid,
                 2,
             ),
@@ -1453,7 +1511,7 @@ mod tests {
         );
         let from_file: anyhow::Error = ApiError::SpecUnavailable {
             api: "internal".into(),
-            key: "openapi",
+            key: Some("openapi"),
             location: "/home/me/specs/x.yaml".into(),
             message: "No such file".into(),
         }
@@ -1464,7 +1522,7 @@ mod tests {
         );
         let from_url: anyhow::Error = ApiError::SpecUnavailable {
             api: "gh".into(),
-            key: "openapi",
+            key: Some("openapi"),
             location: "https://x/openapi.json".into(),
             message: "refused".into(),
         }
@@ -1478,7 +1536,7 @@ mod tests {
         // The hints name the key the description is configured under.
         let discovery: anyhow::Error = ApiError::SpecUnavailable {
             api: "sheets".into(),
-            key: "discovery",
+            key: Some("discovery"),
             location: "/home/me/sheets.json".into(),
             message: "No such file".into(),
         }
@@ -1489,7 +1547,7 @@ mod tests {
         );
         let discovery: anyhow::Error = ApiError::SpecInvalid {
             api: "sheets".into(),
-            key: "discovery",
+            key: Some("discovery"),
             location: "/home/me/sheets.json".into(),
             message: "not a Google Discovery Document".into(),
         }
@@ -1500,6 +1558,38 @@ mod tests {
                 "the discovery document under [api.sheets] must be a Google Discovery Document (discovery#restDescription) as JSON"
             )
         );
+    }
+
+    #[test]
+    fn the_hints_of_a_description_file_name_its_path_and_no_section() {
+        let hint = |error: ApiError| {
+            let error: anyhow::Error = error.into();
+            ErrorCode::classify(&error).hint(&error).unwrap_or_default()
+        };
+        let unavailable = |location: &str| {
+            hint(ApiError::SpecUnavailable {
+                api: location.into(),
+                key: None,
+                location: location.into(),
+                message: "No such file".into(),
+            })
+        };
+        assert_eq!(
+            unavailable("./http.yaml"),
+            "check that the path names a file you can read"
+        );
+        assert!(unavailable("https://x/openapi.json").starts_with("only a file is opened"));
+        assert_eq!(
+            hint(ApiError::OperationNotFound {
+                api: "./my api.yaml".into(),
+                target: "x".into(),
+                candidates: vec![],
+            }),
+            "run `kurama api './my api.yaml' --ops [QUERY]` to list the operations"
+        );
+        assert!(hint(ApiError::BaseUrlRequired).contains("--base-url URL"));
+        assert!(hint(ApiError::SectionRequired).contains("a person adds one"));
+        assert_eq!(hint(ApiError::ArgumentInvalid("x".into())), "");
     }
 
     #[test]

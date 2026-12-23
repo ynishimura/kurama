@@ -18,7 +18,10 @@ use super::api_spec::ListingFormat;
 /// Everything `kurama api` was told on the command line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ApiCommand {
+    /// The name of an `[api.*]` section, or the path of a description file.
     pub(crate) api: String,
+    /// `--base-url`: where the requests of a description file go.
+    pub(crate) base_url: Option<String>,
     pub(crate) target: Option<String>,
     pub(crate) request: ApiRequestOptions,
     pub(crate) output: ApiOutputOptions,
@@ -128,6 +131,7 @@ impl ApiCommand {
                 .get_one::<String>("api")
                 .expect("clap requires API")
                 .clone(),
+            base_url: api.get_one::<String>("base-url").cloned(),
             target: api.get_one::<String>("target").cloned(),
             request: ApiRequestOptions {
                 method: api.get_one::<String>("method").cloned(),
@@ -206,6 +210,10 @@ pub(crate) fn command() -> Command {
              into an Agent Skill, SKILL.md); the\n\
              description comes from `openapi` under [api.<name>] (a URL, cached under\n\
              ~/.cache/kurama/openapi/, or a file) and --refresh-spec fetches it again.\n\n\
+             API may also be the path of a description file (./openapi.yaml), which needs no\n\
+             section: --ops, --describe, --schema and the explorer read it, and a request goes\n\
+             to --base-url or the first absolute server URL the file names, with no configured\n\
+             credential or header. An agent's run (KURAMA_AGENT) sends to a section only.\n\n\
              The body goes to stdout, or with --output PATH to a file that is replaced (not\n\
              written through) only after a 2xx body was written whole; a status outside 2xx is error[API_HTTP_ERROR] with exit\n\
              code 4. A bearer-token 401 gets a new token and retries once. Accept defaults to\n\
@@ -228,7 +236,8 @@ pub(crate) fn command() -> Command {
             Arg::new("api")
                 .add(ArgValueCandidates::new(completion::apis))
                 .value_name("API")
-                .help("[api.*] profile in config.toml")
+                .value_hint(clap::ValueHint::AnyPath)
+                .help("[api.*] profile in config.toml, or the path of an OpenAPI, Swagger or Google Discovery file (./openapi.yaml), whose requests carry no configured credential")
                 .required(true),
         )
         .arg(
@@ -436,6 +445,13 @@ pub(crate) fn command() -> Command {
                 .requires("target")
                 .conflicts_with_all(["ops", "describe", "schema", "skill"])
                 .help("The selection set of a GraphQL operation target, without its braces ('nodes { id title }'); without it, the scalar and enum fields of the return type"),
+        )
+        .arg(
+            Arg::new("base-url")
+                .long("base-url")
+                .value_name("URL")
+                .value_hint(clap::ValueHint::Url)
+                .help("Where the requests of a description file go, over the first absolute server URL it names; not with an [api.*] profile, which has its own"),
         )
 }
 

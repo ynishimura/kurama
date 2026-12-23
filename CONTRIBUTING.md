@@ -96,8 +96,8 @@ a pull request. The pull request's `branch gate` check writes
 says what you ran and links there rather than pasting it.
 
 The pre-push hook runs `cargo xtask branch-check --quick` on a feature
-branch: the static checks and the tests of the features you changed. The pull
-request then runs the whole `branch-check` (the scenarios of the features
+branch: the static checks, the architecture rules and the tests of the
+features you changed. The pull request then runs the whole `branch-check` (the scenarios of the features
 you changed), which is not a required check. Two things may come up:
 
 - **Real-environment evidence.** A feature that talks to a real service
@@ -121,10 +121,10 @@ fail is in [docs/development/prevention-layers.md](docs/development/prevention-l
 
 CI runs in two parts. Every pull request, forks included, and every push to
 `main` runs `.github/workflows/pr.yml`: `cargo fmt --check`, clippy with
-`-D warnings` and the unit tests (the library and xtask), on Ubuntu. The
-`main` ruleset requires both of its jobs, so they have to pass before a
-merge. They are a subset of the local gate, not a replacement: the scenarios,
-the TUI checks and the architecture rules run only there and in the full
+`-D warnings`, the unit tests (the library and xtask) and the architecture
+rules, on Ubuntu. The `main` ruleset requires both of its jobs, so they have
+to pass before a merge. They are a subset of the local gate, not a
+replacement: the scenarios and the TUI checks run only there and in the full
 gate, and the `verification-report.md` in the `branch gate` job summary is
 still what a reviewer reads first.
 

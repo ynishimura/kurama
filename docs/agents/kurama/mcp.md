@@ -43,7 +43,8 @@ configuration is read at start, so an invalid one stops `kurama mcp` with
 `CONFIG_INVALID`. Once a list is written, `list_apis` and `ready` list its
 sections only, and a call that names another one is a refused tool result
 (`... is not one [mcp] apis names`), the same whether or not that section
-exists. With `databases`, a SQLite file named by its path is refused; with
+exists. With `apis`, a description file named by its path is refused, and with
+`databases` a SQLite file; with
 `workspaces`, `query_data` needs `workspace` and takes only the `args` that
 say what to read and how much (`table`, `columns`, `sql`, `explain`,
 `max_rows`, `max_result_bytes`, `query_timeout_secs`): another input
@@ -185,8 +186,17 @@ UID and the one role and machine in `[agent.step_functions]`. Only the ARN
 is accepted. The tool must be named in `[mcp] tools` and is unavailable to
 `--listen`. All clients running as the same OS user share that authority.
 A denied request ends with `AGENT_POLICY_DENIED` before credential access.
-There is no confirmation override. If a failed execution cannot be verified,
-`DIAGNOSIS_FAILED` omits upstream error text.
+There is no confirmation override. No failure holds text that AWS or a
+`credential_process` wrote:
+
+| Code | Do this |
+| --- | --- |
+| `DIAGNOSIS_THROTTLED` | wait a minute, then call once more |
+| `DIAGNOSIS_SESSION_EXPIRED` | call once more: every call asks for its own session |
+| `MFA_TOKEN_UNAVAILABLE`, `MFA_PROVIDER_FAILED` | ask a person for an MFA code or a 1Password sign-in, as the hint says |
+| `DIAGNOSIS_DENIED` | stop, and give the person the permissions the hint names |
+| `STS_*`, `AWS_CREDENTIALS_MISSING`, `SECRET_UNAVAILABLE` | the role gave no session; ask a person to run the command in the hint, which shows why |
+| `DIAGNOSIS_FAILED` | check the ARN and that the execution failed; it could not be verified |
 
 For a synthetic `arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed`,
 a linked `Charge` task can give `event_ids` of `[6,5,4,3,2]` and

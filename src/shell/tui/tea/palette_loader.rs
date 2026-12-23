@@ -9,6 +9,7 @@ use crate::adapters::audit_log::{audit_file, read_entries};
 use crate::adapters::config::Config;
 use crate::adapters::openapi::read_offline_spec;
 use crate::adapters::request_history::{history_file, read_history};
+use crate::domain::functions::found_file::is_description_path;
 use crate::domain::types::Timestamp;
 use crate::domain::types::audit::AuditEntry;
 use crate::domain::types::request_history::HistoryEntry;
@@ -94,7 +95,7 @@ fn audited_place(entry: &AuditEntry) -> Option<PaletteTarget> {
     let target = &entry.target;
     let (tab, is_path) = match entry.command.as_str() {
         "exec" => return Some(PaletteTarget::Show(Place::Profile(target.clone()))),
-        "api" => (Tab::Api, false),
+        "api" => (Tab::Api, is_description_path(target)),
         "db" => (Tab::Db, is_sqlite_file(target)),
         "data" => (Tab::Data, is_input(target)),
         _ => return None,
@@ -157,6 +158,7 @@ mod tests {
             ("db", "app", Some(row(Tab::Db, "app"))),
             ("db", "./app.sqlite", Some(row(Tab::Db, "./app.sqlite"))),
             ("db", "app.sqlite", Some(row(Tab::Db, "./app.sqlite"))),
+            ("api", "openapi.yaml", Some(row(Tab::Api, "./openapi.yaml"))),
             ("data", "orders.csv", Some(row(Tab::Data, "./orders.csv"))),
             ("data", "lake", Some(row(Tab::Data, "lake"))),
             ("mcp", "github", None),

@@ -438,7 +438,7 @@ async fn first_read(
         );
     }
     let request = with_default_headers(with_headers(
-        HttpRequest::new("GET", join_base_path(&api.base_url, path)),
+        HttpRequest::new("GET", join_base_path(&api.base_url.to_string(), path)),
         api.headers.iter(),
     ));
     let policy = api_policy(&config, &api.name, is_agent_run(), false);

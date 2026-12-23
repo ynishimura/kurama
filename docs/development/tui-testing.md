@@ -63,6 +63,8 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/shell/tui/activity/update.rs`, `view.rs` | The activity monitor (`kurama audit --watch`): the audit log's calls newest first, the selection following the newest until it is moved, a refused call in its own color and word, the selected call's details and the command that makes it again (`y` copies it). Pure. |
 | `src/shell/tui/activity/runtime.rs` | Reads the log again on the tick after its length or modification time changed (so a call is on screen within 250 ms of its end), never writes it, and runs the clipboard. |
 | `src/shell/tui/components/result_table.rs` | Rows and columns of a result: widths from the content, sideways scrolling to the selected cell, `∅` for NULL, `…` for a cell cut to fit. |
+| `src/shell/tui/components/bar_list.rs`, `line_plot.rs`, `summary_table.rs` | The same rows as bars from zero, as a number over a date, and as one line per column. Every number printed is the engine's text; floating point only places a mark. |
+| `src/shell/tui/database/grid_view.rs`, `grid_render.rs` | What `v` shows of a result: the rows, a chart or a summary. The chart's columns come from `domain/functions/result_chart.rs` and the summary from `column_summary.rs`, computed when the view opens or its column changes, never while drawing. Pure. |
 | `src/console.rs` | Progress lines and log records; held in memory while the TUI owns the terminal and printed after it is restored. |
 | `tests/support/tui.rs` | PTY harness: launch the binary, keys, resize, wait for text, checks, screen capture. |
 | `tests/support/png.rs` | `screen.png` from the emulated screen with an embedded bitmap font. |
@@ -113,8 +115,11 @@ The database explorer (`src/shell/tui/database/view_snapshot_tests.rs`,
 cell, full-width text, a control character, a big integer and a DECIMAL, a
 base64 column, JSON, cut at `max_rows`), `sql`, `running`, `result`,
 `stopped` (an `Esc` kept the SQL and the last result), `no_rows`, `cell`,
-`binary_cell`, `error`, `help`, `searching` and `no_match`. Its contract adds
-the `READ ONLY` badge in its on style.
+`binary_cell`, `error`, `help`, `searching`, `no_match`, `chart` (bars on both
+sides of zero, NULL, an infinity, a full-width name, a control character),
+`chart_counts` (rows per value, cut at `max_rows`), `chart_line` (a point
+selected, a row without a number), `chart_nothing` and `summary` (the columns
+of `preview`). Its contract adds the `READ ONLY` badge in its on style.
 
 The S3 explorer (`src/shell/tui/s3/view_snapshot_tests.rs`,
 `tests/tui_snapshots/s3_<state>_<size>.txt`) renders `loading`, `loaded`,

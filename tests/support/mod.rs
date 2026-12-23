@@ -552,7 +552,8 @@ impl Scenario {
         self
     }
 
-    /// Seed a relative HOME path before the file-write baseline is captured.
+    /// Seed a relative HOME path before the file-write baseline is captured;
+    /// `{server}` in it is the fake server URI.
     pub fn with_home_file(mut self, path: &'static str, content: &'static str) -> Self {
         self.home_files.push((path, content.as_bytes()));
         self
@@ -1280,6 +1281,10 @@ impl Sandbox {
         for (path, content) in &scenario.home_files {
             let path = home.join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let content = match std::str::from_utf8(content) {
+                Ok(text) => text.replace("{server}", &server.uri()).into_bytes(),
+                Err(_) => content.to_vec(),
+            };
             std::fs::write(path, content).unwrap();
         }
         if let Some(mode) = scenario.existing_env_script_mode {
@@ -2176,8 +2181,12 @@ impl Sandbox {
                             !message.is_empty() && !message.contains(['\n', '\r'])
                         })
                         && error["retry"].as_str().is_some_and(|value| {
-                            // Only `db` knows a read that sent nothing.
-                            (subcommand == "db" && value == "read_only_retry")
+                            // `db` knows a read that sent nothing, and a
+                            // diagnosis two that can be repeated.
+                            let is_repeatable = subcommand == "db"
+                                || ["DIAGNOSIS_THROTTLED", "DIAGNOSIS_SESSION_EXPIRED"]
+                                    .contains(&error["code"].as_str().unwrap_or_default());
+                            (is_repeatable && value == "read_only_retry")
                                 || (["never", "after_human"].contains(&value)
                                     && retry.is_none_or(|expected| expected == value))
                         })
@@ -3638,6 +3647,12 @@ fn states_reply(request: &Request) -> ResponseTemplate {
             if case == "rejected" {
                 return ResponseTemplate::new(403).set_body_json(json!({"message":"PRIVATE_SDK"}));
             }
+            // `refused-ThrottlingException`: the answer AWS gives for the type.
+            if let Some(kind) = case.strip_prefix("refused-") {
+                let kind = format!("com.amazon.coral.service#{kind}");
+                let body = json!({"__type": kind, "message": "PRIVATE_SDK"});
+                return ResponseTemplate::new(400).set_body_json(body);
+            }
             ResponseTemplate::new(200).set_body_json(json!({
                 "executionArn": arn,
                 "stateMachineArn": path.replace(":execution:", ":stateMachine:"),
@@ -3792,7 +3807,8 @@ fn paged_response(request: &Request) -> ResponseTemplate {
                     .clear()
                     .extend_pairs(kept)
                     .append_pair("page", &page.to_string());
-                format!("{}?{}", url.path(), url.query().unwrap_or_default())
+                let path = query.get("next_path").map_or(url.path(), String::as_str);
+                format!("{path}?{}", url.query().unwrap_or_default())
             };
             let mut links = Vec::new();
             if page > 1 {

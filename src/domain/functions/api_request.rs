@@ -66,9 +66,11 @@ pub fn resolve_url(base_url: &str, location: &TargetLocation) -> Result<String, 
     Ok(url)
 }
 
-/// Join an API base URL and an OpenAPI path without doubling a slash.
+/// Join an API base URL and an OpenAPI path with exactly one slash. A path
+/// without one of its own would continue the host: `@other/x` names another.
 pub fn join_base_path(base_url: &str, path: &str) -> String {
-    format!("{}{path}", base_url.trim_end_matches('/'))
+    let slash = if path.starts_with('/') { "" } else { "/" };
+    format!("{}{slash}{path}", base_url.trim_end_matches('/'))
 }
 
 /// `headers` on `request`, each in place of any header of the same name
@@ -542,6 +544,27 @@ mod tests {
             "https://x/v1/items"
         );
         assert_eq!(join_base_path("https://x", "/items"), "https://x/items");
+    }
+
+    /// The path of an operation is the description's, which someone else may
+    /// write: it must not reach into the host of the base URL.
+    #[test]
+    fn a_path_cannot_change_the_host() {
+        for path in [
+            "@other/a",
+            ".other/a",
+            ":81/a",
+            "other/a",
+            "\\other/a",
+            "?a",
+            "#a",
+        ] {
+            let url = join_base_path("https://api.example", path);
+            let url = url::Url::parse(&url).unwrap();
+            assert_eq!(url.host_str(), Some("api.example"), "{path}");
+            assert_eq!(url.port_or_known_default(), Some(443), "{path}");
+            assert_eq!(url.username(), "", "{path}");
+        }
     }
 
     fn indented(body: &str) -> Option<String> {

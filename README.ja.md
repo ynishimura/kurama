@@ -229,7 +229,7 @@ brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 </details>
 
 ## 使い方
-<!-- en: ac34a192b19a -->
+<!-- en: e72d69c6340b -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
@@ -264,6 +264,7 @@ kurama api github /user --jq .login          # one request with the bearer token
 kurama api github "POST /repos/o/r/issues" -d '{"title":"x"}' --json
 kurama api apigw-dev /items                  # SigV4-signed with the aws_profile's role credentials
 kurama api github            # the OpenAPI explorer (needs openapi under [api.github])
+kurama api ./openapi.yaml    # the same for a description file, without a section or a credential
 kurama api github --ops issues               # operations of the description matching "issues"
 kurama api github --describe issues/create   # parameters, request/response shapes, scopes, example command
 kurama api github --schema issues/create     # the JSON contract an agent builds calls from
@@ -325,7 +326,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 `exec` は起動したコマンド自身の終了コードを返します。`KURAMA_LOG_FORMAT=json` を設定すると、stderr のログが 1 行 1 つの JSON オブジェクトになります。`RUST_LOG` には `target=level` の指定をカンマ区切りで書きます（`kurama=debug,hyper=trace`）。レベルだけを書くと全ターゲットに適用され、ターゲットだけを書くとそのターゲットのすべてのログが出ます。レベルとして読めない指定は stderr に示したうえで無視します。stdout に出るのはデータだけです。エクスポート用のスクリプト、JSON、ステータスの表、または `exec` で実行したコマンドの出力です。
 
 ### TUI モード
-<!-- en: 6e307948d874 -->
+<!-- en: 95bfee4067fc -->
 
 コマンドを付けずに `kurama` を実行すると、ホーム画面が開きます。表示されるものは次のとおりです。
 
@@ -336,11 +337,11 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 
 Enter を押すと、`kurama env` と同じように選択中のプロファイルをエクスポートします。MFA プロバイダーが設定されていない場合は、ダイアログで MFA コードを尋ねます。ヘッダーには選択中のプロファイルの MFA セッションの残り時間も表示され、15 分を切ると警告が出ます。
 
-ヘッダーの下のタブで AWS、Auth、API、DB、Data、S3 を切り替えます（キーは `1`-`6` または `Tab`）。各タブには `kurama status` が報告する行と詳細が表示され、タブを切り替えても何も呼び出しません。設定がなくても使えます。DB タブには現在のディレクトリにある SQLite ファイル、Data タブには CSV、JSONL、Parquet ファイルも `found here` と表示して並べます。読むのはファイル名とサイズだけで、サブディレクトリは探しません。各タブに並べるのは最初の 1,000 ファイルまでです。AWS プロファイルがないときは、行のある最初のタブを開きます。Enter は選択中の行に対して動作します。
+ヘッダーの下のタブで AWS、Auth、API、DB、Data、S3 を切り替えます（キーは `1`-`6` または `Tab`）。各タブには `kurama status` が報告する行と詳細が表示され、タブを切り替えても何も呼び出しません。設定がなくても使えます。DB タブには現在のディレクトリにある SQLite ファイル、Data タブには CSV、JSONL、Parquet ファイル、API タブには `openapi.*` と `swagger.*`（JSON か YAML）のファイルも `found here` と表示して並べます。読むのはファイル名とサイズだけで、サブディレクトリは探しません。各タブに並べるのは最初の 1,000 ファイルまでです。AWS プロファイルがないときは、行のある最初のタブを開きます。Enter は選択中の行に対して動作します。
 
 - Auth ソースでは `kurama login` を実行します。
 - API、データベース、Data ワークスペース、S3 接続では、それぞれのエクスプローラーを開きます。エクスプローラーを終了するとタブに戻ります。
-- `found here` のファイルでは、SQLite ならデータベースエクスプローラーを開き、それ以外ならデータエクスプローラーを開いて先頭の行を表示します。
+- `found here` のファイルでは、SQLite ならデータベースエクスプローラー、API の定義なら OpenAPI エクスプローラーを開き、それ以外ならデータエクスプローラーを開いて先頭の行を表示します。
 
 失敗したコマンドは、エラーと hint を画面に残します。閉じると、元の行、検索、モードのまま続けられます。
 
@@ -557,7 +558,7 @@ OpenID Connect Discovery を使う場合は、パスや末尾のスラッシュ�
 `kurama exec` は親プロセスの `OP_SERVICE_ACCOUNT_TOKEN` を除いてから、選択したソースの変数を設定します。ソース側で同名の変数を明示的に指定することはできます。ほかの環境変数は引き継がれる場合があり、実行したコマンドは受け取った値を出力できます。自律型エージェントには専用の OS アカウントを用意し、ロールと保管庫へのアクセスを必要最小限に絞ってください。重要な操作には、エージェントから独立した承認手続きを設けてください。
 
 ### エージェント向けのガードレール（`[agent]`）
-<!-- en: c40c0381dd81 -->
+<!-- en: a6bc080fafef -->
 
 環境変数 `KURAMA_AGENT` が空でも `0` でもない値に設定された実行は、エージェントによる実行として扱われます。たとえばエージェント自身の設定で指定してください。エージェントの実行には `[agent]` ポリシーが適用され、人の実行には適用されません。拒否された呼び出しは、認証情報を読む前に `error[AGENT_POLICY_DENIED]`（終了コード 3）で終わります。人が `--confirm` を付ければ通せます。
 
@@ -577,10 +578,12 @@ base_url = "https://api.github.com"
 allow_methods = ["GET", "POST"]
 ```
 
+パスは、送信するままの形と、サーバーが読み取りうる形（デコードし、`//` と `;x` を取り除いたもの）の両方でルールと照合します。`deny_paths` はどちらか一方でも一致すれば拒否し、`allow_paths` は両方の一致を必要とします。エンコードされた `..` は、どちらのルールがある場合も拒否します。サーバーがパスをどう振り分けるかを kurama がすべて知ることはできないので、`deny_paths` より `allow_paths` を優先し、エージェントには、拒否したい操作がそもそもできないトークンを渡してください。
+
 エージェントの実行では、`allow_write` の値にかかわらず `db --execute --commit` に `--confirm` が必要です。`--rollback` とすべての `--dry-run` には何も要りません。`role_arn` のないプロファイル（IAM ユーザー）への `exec` には ReadOnlyAccess を付けるロールセッションがないため、`exec_readonly` のもとでは拒否され、やはり `--confirm` が必要です。
 
 ### Step Functions の実行失敗を調べる
-<!-- en: 77f553db93eb -->
+<!-- en: ba9475dd63ea -->
 
 まずはオフラインで試せます。設定や認証情報を読まず、通信も監査ログへの書き込みも行いません。実行 ARN は指定できません。
 
@@ -610,7 +613,7 @@ kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:fail
 
 設定がない場合や、実行ユーザー、ロール、アカウント、リージョン、ステートマシンが一致しない場合は、認証情報を取得する前に拒否します。`--confirm` での解除はできません。UID が同じクライアントは権限を共有します。起動方法と設定を信頼できる環境で使ってください。同じユーザーのシェルを操作できる場合、認証情報を子プロセスに渡す `exec` なども実行できます。
 
-たとえば失敗イベントから ID `[6,5,4,3,2]` を順にたどって `Charge` を特定できても、根本原因は未確定です。履歴に証拠がない場合、取得範囲が足りない場合、表示が許可されていない場合はステート名を返しません。取得は直近100イベントの1ページ、各応答は1 MiB、認可後の処理は合計30秒が上限です。入出力や原因の原文、上流のエラー本文は返しません。Lambda やログの追加検索もしません。
+たとえば失敗イベントから ID `[6,5,4,3,2]` を順にたどって `Charge` を特定できても、根本原因は未確定です。履歴に証拠がない場合、取得範囲が足りない場合、表示が許可されていない場合はステート名を返しません。取得は直近100イベントの1ページ、各応答は1 MiB、認可後の処理は合計30秒が上限です。入出力や原因の原文、上流のエラー本文は返しません。Lambda やログの追加検索もしません。読み取りが拒否されたときは、待つ（`DIAGNOSIS_THROTTLED`）、もう一度実行する（`DIAGNOSIS_SESSION_EXPIRED`）、ロールの権限を見直す（`DIAGNOSIS_DENIED`）のどれが必要かをコードで示します。
 
 対象は `arn:aws:states` の通常の実行 ARN で、ステートマシン名と実行名には半角英数字、ハイフン、アンダースコアを使えます。単純な Task、Lambda、Fail の履歴をたどれる場合のみステートを表示します。
 
@@ -760,7 +763,7 @@ aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
 
 `kurama status`、`--dry-run`、シェル補完では何も解決しません。解決した値をファイル、ログ、エラーメッセージに書き込むこともありません。
 ## OAuth ソースと `kurama api`
-<!-- en: 2f81422da5f1 -->
+<!-- en: c79051a0f5c8 -->
 
 `kurama login <source>` はソースのグラントを実行し、取得したトークンをログインキーチェーンのサービス `kurama-token` に保存します。グラントごとに動作が違います。
 
@@ -788,7 +791,7 @@ aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
 - `limit`: N ページを取得した。次ページの URL は表示せず、`pages.next` は null です。
 - `last`: 次のページを示さないページに達した。
 - `unsupported`: 最初のページにたどる目印がなかった、または次のページが取得済みの目印を繰り返した。
-- `refused`: 次のページが API のオリジンの外にある。
+- `refused`: 次のページが API のオリジンの外にある、または `[agent]` のルールがそのパスをエージェントに許していない。
 
 `--json` / `--jq` を付けると、この行は JSON ドキュメントになります。kurama は `has_more` のようなフラグを読まないので、最後のページにもカーソルを残す API ではリクエストが 1 回余計にかかります。`--pages` は GET にしか使えず、`--output` とは併用できません。途中のページで失敗すると、単発のリクエストと同じエラーに `page N:` を前置して報告します。それより前のページはすでに stdout に出ています。
 
@@ -821,7 +824,7 @@ kurama api custom-domain /items --service execute-api --region ap-northeast-1
 ```
 
 ## OpenAPI エクスプローラー
-<!-- en: 4f754594812a -->
+<!-- en: 1d497e3c3a0a -->
 
 `[api.<name>]` の `openapi` には、API の OpenAPI 3.0 / 3.1 または Swagger 2.0 の定義を指定します。URL か、ローカルの JSON / YAML ファイル（絶対パス、または `~` で始まるパス）のどちらかです。ローカルファイルは使うたびに読み直します。
 
@@ -847,6 +850,21 @@ kurama api github issues/list-for-repo -P owner=o -P repo=r -P state=open --jq '
 kurama api github "POST /repos/{owner}/{repo}/issues" -P owner=o -P repo=r -d '{"title":"x"}'
 kurama api github --refresh-spec
 ```
+
+定義ファイルは、設定がなくても開けます。API の名前の代わりにパスを指定してください。`/` を含む値か、`.json`、`.yaml`、`.yml` で終わる値がパスになります。同じ名前のセクションがあれば、そちらを優先します。
+
+```bash
+kurama api ./openapi.yaml                        # the explorer, on a terminal
+kurama api ./openapi.yaml --ops pets
+kurama api ./openapi.yaml getPet -P petId=7
+kurama api ./openapi.yaml getPet -P petId=7 --base-url http://localhost:8080
+```
+
+- リクエストは、定義にある最初の絶対 URL（`http` か `https`）のサーバーか、`--base-url URL` に送ります。どちらもない場合、定義を読むだけの操作はすべて使えますが、送信は hint を出して拒否します（終了コード 2）。
+- 設定にある認証情報や `[api.*]` のヘッダーは送りません。同じベース URL のセクションがあっても同じです。ヘッダーが必要なら `-H` で指定してください。
+- エクスプローラーは履歴ファイルを作りません。`h` には、終了するまでに送ったものが並びます。
+- `KURAMA_AGENT` の実行では、定義を読めますが、リクエストを送るには `[api.*]` セクションが必要です。`--confirm` を付けても変わりません。
+- `--skill` にもセクションが必要です。エージェントに渡すスキルには、セクションの名前を書くためです。
 
 TARGET が `operationId`、または定義のパステンプレートどおりに書いた `METHOD /path/{param}` の場合は、オペレーションの呼び出しになります。
 
@@ -895,7 +913,7 @@ JSON の結果では、`t` でツリー表示に切り替わります。矢印�
 jq の入力欄では、Tab で実際のレスポンスからフィールド名を補完します。ネストしたオブジェクトや配列の要素も対象です。Enter を押すと、フィルターを適用する前に選択中の候補を挿入します。F1 で実行可能な例を開けます。選択肢の一覧が開いていないときは、Up/Down でこのセッションで適用したフィルターを呼び出せます。Esc はパネルを 1 つずつ閉じます。ライブプレビューには、CLI と同じ jq エンジンで最初のいくつかの出力か、インラインのエラーが表示されます。1 MiB を超えるレスポンスや JSON でないレスポンスにはプレビューが出ませんが、Enter でフィルターを適用することはできます。コピーされる CLI コマンドには、補完後のフィルターが入ります。
 
 ## ファイルの分析
-<!-- en: 2adf454b6159 -->
+<!-- en: 2c55c4857391 -->
 
 `kurama data` は、ローカルまたは S3 上の CSV、JSONL/NDJSON（gzip を含む）、Parquet のファイルを、組み込みの DuckDB でクエリします。スキーマの確認、行のプレビュー、列の要約、JOIN を含む読み取り専用 SQL の実行、ローカルの CSV や Parquet への結果のエクスポートができます。S3 へのアクセスには既存の AWS プロファイルを使い、kurama のほかの機能と同じ AssumeRole の流れを通ります。DuckDB の CLI や拡張機能をインストールする必要はありません。
 
@@ -934,7 +952,7 @@ kurama data lake                         # the sources of [data.lake]
 kurama data ./orders.csv --explore       # one file, starting on its first rows
 ```
 
-操作はデータベースエクスプローラーと同じです。Enter でソースの列、`p` で先頭の行を表示し、`s` で読み取り専用の SELECT を 1 つ入力して Enter で実行します。`/` は結果の列を名前の一部で探し、`n` で次の列に移ります。`y` でセル、`Y` で行、`c` で表示中の内容を出力する `kurama data` コマンドをコピーします。実行できない文は入力したまま残り、その下に理由が出て、カーソルが間違いのある位置に移ります。`Esc` で実行中のスキャンを止めます。どのリクエストにもコマンドラインと同じ上限があり、上限で切り詰めた結果にはその旨が出ます。
+操作はデータベースエクスプローラーと同じです。Enter でソースの列、`p` で先頭の行を表示し、`s` で読み取り専用の SELECT を 1 つ入力して Enter で実行します。`/` は結果の列を名前の一部で探し、`n` で次の列に移ります。`v` で画面にある行をグラフに、もう一度押すと列ごとの要約にします。ソースは読み直しません。`y` でセル、`Y` で行、`c` で表示中の内容を出力する `kurama data` コマンドをコピーします。実行できない文は入力したまま残り、その下に理由が出て、カーソルが間違いのある位置に移ります。`Esc` で実行中のスキャンを止めます。どのリクエストにもコマンドラインと同じ上限があり、上限で切り詰めた結果にはその旨が出ます。
 
 ホーム画面では Data タブからエクスプローラーを開きます。S3 エクスプローラーでは、`d` でオブジェクトを開くリクエストを表示します。詳しくは [configuration, limits and verification](docs/development/data.md) を参照してください。
 
@@ -976,7 +994,7 @@ kurama status --kind s3 --json    # the [s3.*] connections, nothing reached
 
 ロールは画面を開く前に引き受け、認証情報の残り時間が 1 分を切ったときだけ引き受け直します。
 ## データベース
-<!-- en: 5d4f2799ba73 -->
+<!-- en: 4f1727f960e0 -->
 
 `kurama db` は、設定したデータベースか、パスで指定した SQLite ファイルを読みます。DSN を組み立てたり、パスワードを探したり、`mysql` のコマンドラインを手で書いたりする必要はありません。
 
@@ -995,6 +1013,7 @@ kurama db app                     # the database explorer, on a terminal
 - 左ペインにはテーブルとビューが 1 ページずつ並びます。`/` で取得済みの項目を絞り込めます。
 - 右ペインには、カラム（`Enter`）、先頭の行（`p`）、`s` の後に入力した 1 文の結果（`e` で `$EDITOR` を開いて編集することもできます）を表示します。
 - 結果はセル単位でスクロールします。`Enter` でセル全体を表示し、`y` / `Y` でセルまたは行をコピーします。`/` は列を名前の一部で探し、`n` で次の列に移ります。
+- `v` で、画面にある行をグラフにします。日付に対する数値は折れ線、名前ごとの数値は棒、繰り返し現れるテキストは値ごとの件数です。選択中の列で描くものが決まり、`←→` でグラフのある次の列に移ります。数値の列が 1 つだけのときとバイナリの列には、グラフがありません。もう一度 `v` を押すと列ごとの要約（NULL の数、異なる値の数、最小値、最大値、分布）になり、さらに押すと行の表示に戻ります。異なる値の数は、照合順序にかかわらず、表示が異なるものを別の値として数えます。テキストは文字の順に、SQLite の列は保存されている値の種類に従って並べます。期間、配列、enum や、SQLite で数値とテキストが混ざった列のように、並び順がわからない列では、最小値と最大値が `-` になります。リクエストは送りません。途中で切り詰めた結果のグラフには、何行から描いたかが出ます。
 - `c` で、表示中の内容を出力する `kurama db` コマンドをコピーします。
 
 シークレット、トンネル、接続は画面が表示される前に一度だけ開き、画面を閉じるまで保持します。リクエストはそれぞれ独立した読み取り専用トランザクションで、`query_timeout_secs` の制限のもとで実行します。`Esc` を押すと実行中の文を止めますが、SQL と直前の結果は残ります。ターミナルがない場合、同じ呼び出しは終了コード 2（`DB_INVALID`）で終わります。
@@ -1135,7 +1154,7 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
 
 開発の流れ（ビルド、テスト、開発版ビルドを自分のシェルで試す方法、キーチェーンのプロンプト）は [docs/development/setup.md](docs/development/setup.md) で説明しています。アーキテクチャのメモは [docs/development/fp-architecture.md](docs/development/fp-architecture.md) にあります。
 
-クローンしたら、一度だけ `mise trust` と `mise run setup` を実行して、開発ツールと Git フックをインストールします。push のたびに Lefthook が `cargo xtask branch-check`（`main` では `cargo xtask check`）を実行し、チェックが失敗すると push を止めます。GitHub では、すべてのプルリクエストで Ubuntu 上のフォーマット、clippy、ユニットテストが動き、どちらもマージの必須条件です。ゲート全体は手動実行で動き、実行時に Ubuntu、macOS、またはその両方を選び、必要ならカバレッジも選べます。詳しくは [セットアップガイド](docs/development/setup.md#local-checks-before-push) を参照してください。
+クローンしたら、一度だけ `mise trust` と `mise run setup` を実行して、開発ツールと Git フックをインストールします。push のたびに Lefthook が `cargo xtask branch-check`（`main` では `cargo xtask check`）を実行し、チェックが失敗すると push を止めます。GitHub では、すべてのプルリクエストで Ubuntu 上のフォーマット、clippy、ユニットテスト、アーキテクチャ規則の検査が動き、いずれもマージの必須条件です。ゲート全体は手動実行で動き、実行時に Ubuntu、macOS、またはその両方を選び、必要ならカバレッジも選べます。詳しくは [セットアップガイド](docs/development/setup.md#local-checks-before-push) を参照してください。
 
 ```bash
 cargo xtask doctor          # toolchain and fake environment are ready

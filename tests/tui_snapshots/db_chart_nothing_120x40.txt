@@ -1,0 +1,40 @@
+ 鞍馬 kurama db  cmp-dev  mysql 8.4.3  portnoy  via ssm i-0abc1234def567890                                  READ ONLY
+┏ Tables (4+) ━━━━━━━━━━━━━━━━━┓┏ Columns  Preview  SQL  [Result]  query  chart ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ▸ aws_accounts               ┃┃ Nothing to chart in these columns. v shows a summary of each.                        ┃
+┃   aws_account_addresses      ┃┃                                                                                      ┃
+┃   projects                   ┃┃                                                                                      ┃
+┃   open_projects (view)       ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃ 2 rows  2 ms                                                                         ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ v summary  Esc rows  Tab next  q quit  ? help

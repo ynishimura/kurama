@@ -65,8 +65,8 @@ The gate has two stages. A `git push` from `main` runs
 `cargo xtask check` and then `mise run sweep`: formatting, clippy, all tests
 (including runtime and TUI scenarios), unused dependencies, and the 12GB
 `target/` cap. A push from a feature branch runs
-`cargo xtask branch-check --quick` instead -- the static checks and the tests
-of the affected features, nothing outside the machine -- so parallel branches
+`cargo xtask branch-check --quick` instead -- the static checks, the
+architecture rules and the tests of the affected features, nothing outside the machine -- so parallel branches
 do not each pay for the full gate. The rest of `branch-check`
 (`cargo xtask verify affected`) runs in the PR checks on macOS, where it
 blocks no push and is not a required check. Mutation testing
@@ -100,8 +100,8 @@ mise exec -- lefthook run pre-push
 ### Manual GitHub Actions
 
 Every pull request and every push to `main` runs `.github/workflows/pr.yml`
-(rustfmt, clippy and the unit tests on Ubuntu; the `main` ruleset requires
-both jobs). The full gate below is manual. For another OS, the minimum
+(rustfmt, clippy, the unit tests and the architecture rules on Ubuntu; the
+`main` ruleset requires both jobs). The full gate below is manual. For another OS, the minimum
 Rust version, or coverage, open **Actions > CI > Run workflow**, select the branch,
 and choose `ubuntu`, `macos`, or `all`. Ubuntu alone is the default. Enable the
 coverage checkbox only when needed; it runs an additional Ubuntu job.

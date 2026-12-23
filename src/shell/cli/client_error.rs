@@ -116,6 +116,14 @@ pub(super) fn document(
                 // Only a failure whose type says nothing was sent, or nothing
                 // was written, invites the caller to read again.
                 Some(error) if error.read_only_retry() => Retry::ReadOnly,
+                // Both reads of a diagnosis change nothing on AWS.
+                _ if matches!(
+                    code,
+                    ErrorCode::DiagnosisThrottled | ErrorCode::DiagnosisSessionExpired
+                ) =>
+                {
+                    Retry::ReadOnly
+                }
                 _ if exit == 3 => Retry::AfterHuman,
                 _ => Retry::Never,
             },

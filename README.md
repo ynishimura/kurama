@@ -325,6 +325,7 @@ kurama api github /user --jq .login          # one request with the bearer token
 kurama api github "POST /repos/o/r/issues" -d '{"title":"x"}' --json
 kurama api apigw-dev /items                  # SigV4-signed with the aws_profile's role credentials
 kurama api github            # the OpenAPI explorer (needs openapi under [api.github])
+kurama api ./openapi.yaml    # the same for a description file, without a section or a credential
 kurama api github --ops issues               # operations of the description matching "issues"
 kurama api github --describe issues/create   # parameters, request/response shapes, scopes, example command
 kurama api github --schema issues/create     # the JSON contract an agent builds calls from
@@ -435,8 +436,9 @@ the selected profile's MFA session has left, with a warning under 15 minutes.
 Tabs under the header switch between AWS, Auth, API, DB, Data and S3 (keys
 `1`-`6`, or `Tab`). Each tab shows the rows and details `kurama status`
 reports, and switching tabs calls nothing. Nothing has to be configured first:
-the DB tab also lists the SQLite files of the current directory, and the Data
-tab its CSV, JSONL and Parquet files, marked `found here`. Only their names and
+the DB tab also lists the SQLite files of the current directory, the Data tab
+its CSV, JSONL and Parquet files, and the API tab its `openapi.*` and
+`swagger.*` files (JSON or YAML), marked `found here`. Only their names and
 sizes are read, subdirectories are not searched, and each tab lists the first
 1,000 files. Without an AWS profile the
 screen opens on the first tab that has a row. Enter acts on the selected row:
@@ -444,8 +446,9 @@ screen opens on the first tab that has a row. Enter acts on the selected row:
 - on an Auth source, it runs `kurama login`;
 - on an API, a database, a Data workspace or an S3 connection, it opens that
   explorer, and quitting the explorer returns to the tab;
-- on a file found here, it opens the database explorer for SQLite, and the data
-  explorer on the first rows of the others.
+- on a file found here, it opens the database explorer for SQLite, the OpenAPI
+  explorer for an API description, and the data explorer on the first rows of the
+  others.
 
 A command that fails leaves its error and hint on the screen, and dismissing
 them returns to the row, search and modes you left.
@@ -769,6 +772,12 @@ base_url = "https://api.github.com"
 allow_methods = ["GET", "POST"]
 ```
 
+A path is held to the rules as it is sent and as a server may read it, decoded
+and without `//` and `;x`: `deny_paths` refuses either reading, and
+`allow_paths` needs both. An encoded `..` is refused under either rule. kurama cannot know every way a server routes, so
+prefer `allow_paths` to `deny_paths`, and give an agent a token that cannot do
+what you deny.
+
 In an agent run, `db --execute --commit` needs `--confirm` whatever
 `allow_write` says. `--rollback` and every `--dry-run` need nothing. An
 `exec` on a profile without `role_arn` (an IAM user) has no role session to
@@ -826,6 +835,8 @@ cause. Evidence may instead be missing, incomplete, or withheld by the state
 allowlist. The diagnostic reads at most 100 recent events, one page, 1 MiB
 per reply and 30 seconds overall after authorization. It returns no execution
 payload, cause or upstream error text. It does not search Lambda or logs.
+A refused read says what to do next: wait (`DIAGNOSIS_THROTTLED`), run it again
+(`DIAGNOSIS_SESSION_EXPIRED`) or change the role (`DIAGNOSIS_DENIED`).
 
 The pilot accepts unqualified `arn:aws:states` executions with ASCII letters,
 digits, hyphens and underscores in machine and execution names. It follows
@@ -1122,7 +1133,8 @@ why paging stopped:
 - `last`: a page named no next page.
 - `unsupported`: the first page had no marker to follow, or the next page
   repeated one already fetched.
-- `refused`: the next page is off the API's origin.
+- `refused`: the next page is off the API's origin, or the `[agent]` rules
+  refuse its path to an agent.
 
 With `--json` / `--jq` that line is a JSON document. kurama does not read
 flags such as `has_more`, so an API that keeps its cursor on the last page
@@ -1233,6 +1245,28 @@ kurama api github issues/list-for-repo -P owner=o -P repo=r -P state=open --jq '
 kurama api github "POST /repos/{owner}/{repo}/issues" -P owner=o -P repo=r -d '{"title":"x"}'
 kurama api github --refresh-spec
 ```
+
+A description file opens without a configuration. In place of the API's name,
+give a path: a value with a `/`, or one that ends in `.json`, `.yaml` or
+`.yml`. A section with that name comes first.
+
+```bash
+kurama api ./openapi.yaml                        # the explorer, on a terminal
+kurama api ./openapi.yaml --ops pets
+kurama api ./openapi.yaml getPet -P petId=7
+kurama api ./openapi.yaml getPet -P petId=7 --base-url http://localhost:8080
+```
+
+- The request goes to the first absolute `http` or `https` server URL of the
+  description, or to `--base-url URL`. Without either, everything that reads the
+  description works, and sending is refused with a hint (exit code 2).
+- No configured credential or `[api.*]` header is sent, even when a section has
+  the same base URL. Pass a header yourself with `-H`.
+- The explorer keeps no history file for it. `h` lists what you sent until you
+  quit.
+- A `KURAMA_AGENT` run can read the description. To send a request it needs an
+  `[api.*]` section, and `--confirm` does not change that.
+- `--skill` needs a section too, because the skill an agent gets has to name one.
 
 A TARGET that is an `operationId`, or `METHOD /path/{param}` written with
 the description's path template, is an operation call:
@@ -1414,10 +1448,12 @@ kurama data ./orders.csv --explore       # one file, starting on its first rows
 
 It works like the database explorer: Enter shows the columns of a source, `p`
 its first rows, and `s` takes one read-only SELECT, which Enter runs. `/` finds
-a column of a result by a part of its name and `n` goes to the next one. `y`
-copies a cell and `Y` a row. `c` copies the `kurama data` command that prints
-what is shown. A statement that does not run stays as you typed it, with the
-reason under it and the cursor where it is wrong. `Esc` stops a scan. Every
+a column of a result by a part of its name and `n` goes to the next one. `v`
+draws the rows on screen as a chart, then as a summary of each column, without
+reading the source again. `y` copies a cell and `Y` a row. `c` copies the
+`kurama data` command that prints what is shown. A statement that does not run
+stays as you typed it, with the reason under it and the cursor where it is
+wrong. `Esc` stops a scan. Every
 request has the limits of the command line, and a result they cut says so.
 
 On the home screen, the Data tab opens the explorer. In the S3 explorer, `d`
@@ -1506,6 +1542,17 @@ explorer:
 - Results scroll cell by cell. `Enter` shows a whole cell, and `y` / `Y`
   copies a cell or a row. `/` finds a column by a part of its name, and `n`
   goes to the next one.
+- `v` draws the rows on screen as a chart: a number over a date is a line, a
+  number per name is bars, and a text that repeats is counted per value. The
+  selected column decides, and `←→` moves to the next one that has a chart; a
+  number on its own and binary data have none. A second `v` sums up each column
+  (NULLs, distinct values, minimum, maximum and spread), a third returns to the
+  rows. Two values are distinct when they are shown differently, whatever the
+  collation says. Text is ordered by its characters, and a SQLite column by what
+  it stores. A column whose order is not known, such as intervals, arrays, an
+  enum, or numbers and texts mixed in SQLite, has `-` for its minimum and
+  maximum. Nothing is sent, and a chart of a cut result says how many rows it
+  was drawn from.
 - `c` copies the `kurama db` command that prints what is shown.
 
 The secrets, the tunnel and the connection are opened once, before the
@@ -1732,8 +1779,8 @@ After cloning, run `mise trust` and `mise run setup` once to install the
 development tools and Git hooks. Before each push, Lefthook runs
 `cargo xtask branch-check` (`cargo xtask check` on `main`) and
 blocks the push if a check fails. On GitHub, every pull request runs
-formatting, clippy and the unit tests on Ubuntu, and both are required
-before a merge; the full gate runs on manual dispatch, where you choose
+formatting, clippy, the unit tests and the architecture rules on Ubuntu,
+all required before a merge; the full gate runs on manual dispatch, where you choose
 Ubuntu, macOS or both, and optionally coverage. See the
 [setup guide](docs/development/setup.md#local-checks-before-push) for
 details.

@@ -13,6 +13,7 @@
 pub mod api_spec;
 pub mod audit;
 pub mod auth_source;
+pub mod base_url;
 pub mod credentials;
 pub mod database;
 mod database_error;

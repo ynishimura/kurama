@@ -157,6 +157,7 @@ mod tests {
             version: "1".into(),
             description: None,
             server: None,
+            base_url: None,
             operations: vec![
                 operation(
                     "issues/list",

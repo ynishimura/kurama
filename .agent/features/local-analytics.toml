@@ -39,6 +39,7 @@ scenarios = [
   "tui_data_a_failed_statement_puts_the_cursor_on_the_error",
   "tui_data_reads_an_s3_object_with_one_role",
   "tui_data_a_missing_file_exits_without_opening_the_screen",
+  "tui_charts_a_grouped_result_without_a_request",
 ]
 notes = "Native DuckDB tests and a signed local S3/STS fake. The httpfs extension of the bundled engine's version is embedded at build time with per-platform SHA-256 checks and DuckDB signature verification. Real S3 is read by the two data_throwaway_s3_* cases (cargo xtask verify --layer throwaway local-analytics); no multi-platform release verification yet. The explorer (src/shell/tui/data.rs) is the database explorer over DuckDB: it draws, moves and searches with src/shell/tui/database/ and asks src/shell/data_analysis.rs."
 
