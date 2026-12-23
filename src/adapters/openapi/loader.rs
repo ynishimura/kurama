@@ -1,7 +1,9 @@
 //! Local API description files, the default cache location, and document normalization.
 //! These operations have no HTTP client or credential dependencies.
 
-use std::path::PathBuf;
+use std::fs::File;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use thiserror::Error;
@@ -27,15 +29,31 @@ pub enum FileReadError {
     },
 }
 
+/// Several times the largest published description. A path is a person's or
+/// an agent's to type, and a device or a log does not end.
+const MAX_FILE_BYTES: u64 = 128 * 1024 * 1024;
+
 /// Read a local description, expanding `~` before opening the file.
 /// Returning the expanded path lets the caller identify the actual source.
 pub fn read_file(location: &str) -> Result<(PathBuf, Vec<u8>), FileReadError> {
     let expanded = expand_home(location)?;
-    let bytes = std::fs::read(&expanded).map_err(|source| FileReadError::Read {
+    let bytes = read_up_to(&expanded, MAX_FILE_BYTES).map_err(|source| FileReadError::Read {
         path: expanded.clone(),
         source,
     })?;
     Ok((expanded, bytes))
+}
+
+fn read_up_to(path: &Path, limit: u64) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let read = File::open(path)?.take(limit + 1).read_to_end(&mut bytes)?;
+    if read as u64 > limit {
+        return Err(std::io::Error::other(format!(
+            "it is longer than {} MB",
+            limit / 1024 / 1024
+        )));
+    }
+    Ok(bytes)
 }
 
 /// One conversion for files, cached documents, and downloaded bytes, by the
@@ -114,6 +132,8 @@ mod tests {
             assert_eq!(spec.title, title);
             assert_eq!(spec.operations.len(), count);
         }
+        let zero = read_up_to(Path::new("/dev/zero"), 1024 * 1024).unwrap_err();
+        assert_eq!(zero.to_string(), "it is longer than 1 MB");
         let missing = dir.path().join("missing.json");
         let error = read_file(missing.to_str().unwrap()).unwrap_err();
         assert!(matches!(error, FileReadError::Read { path, source }

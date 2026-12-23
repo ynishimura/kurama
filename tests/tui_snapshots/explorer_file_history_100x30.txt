@@ -1,4 +1,4 @@
- 鞍馬 kurama api  ./openapi.yaml  Petstore 1.2.0  https://petstore.example.com/v1   bearer   sigv4
+ 鞍馬 kurama api  https://petstore.example.com/v1  ./openapi.yaml  Petstore 1.2.0   bearer   sigv4
 ┏ Operations (5) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Operation ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃   METHOD ID                                        ┃┃ Operation pets/list                        ┃
 ┃ ▸ GET    pets/list                                 ┃┃ Request   GET /pets                        ┃

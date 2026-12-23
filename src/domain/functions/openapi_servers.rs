@@ -53,7 +53,13 @@ pub(super) fn swagger_servers(root: &Map<String, Value>) -> Servers {
         .into_iter()
         .find(|scheme| schemes.contains(scheme))
         .unwrap_or(first);
-    let url = |scheme: &str| sanitize_text(&format!("{scheme}://{host}{base_path}"));
+    // `host` ends before a slash, whatever `basePath` starts with.
+    let slash = if base_path.is_empty() || base_path.starts_with('/') {
+        ""
+    } else {
+        "/"
+    };
+    let url = |scheme: &str| sanitize_text(&format!("{scheme}://{host}{slash}{base_path}"));
     Servers {
         first: Some(url(first)),
         base_url: Some(url(sent)).filter(|url| is_usable(url)),
@@ -136,6 +142,11 @@ mod tests {
             (
                 json!({"host": "a.example", "basePath": "/v1"}),
                 Some("https://a.example/v1"),
+            ),
+            // Without its slash it would continue the host.
+            (
+                json!({"host": "a.example.co", "basePath": "m/v1"}),
+                Some("https://a.example.co/m/v1"),
             ),
             (
                 json!({"host": "a.example:8080", "schemes": ["http"]}),

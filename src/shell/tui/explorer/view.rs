@@ -210,9 +210,10 @@ fn header(model: &ExplorerModel) -> Header<'_> {
             if model.api.base_url.is_configured() {
                 about.to_owned()
             } else {
-                // No section says it, so the screen does.
-                let url = model.base_url();
-                format!("{about}  {}", url.unwrap_or("no server URL"))
+                // No section says where a request goes, so the screen does,
+                // and first: a long title is cut, or names another host.
+                let url = model.base_url().unwrap_or("no server URL");
+                format!("{url}  {about}")
             }
         }
         None if model.loading => format!("{}  loading the description…", model.api.name),

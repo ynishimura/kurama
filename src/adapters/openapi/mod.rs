@@ -22,6 +22,8 @@ pub fn parse_document(bytes: &[u8]) -> Result<serde_json::Value, String> {
     // Trusted API descriptions may be large: no node or event budget.
     let mut options = serde_saphyr::Options::default();
     options.budget = None;
+    // The lines around the fault may hold a credential: any file can be named.
+    options.with_snippet = false;
     let yaml_error =
         match serde_saphyr::from_slice_with_options::<serde_json::Value>(bytes, options) {
             Ok(document) => return Ok(document),
@@ -70,6 +72,23 @@ mod tests {
         assert_eq!(document["limit"], 20);
         assert_eq!(document["ratio"], 0.5);
         assert_eq!(document["name"], "x");
+    }
+
+    /// Any path may be opened as a description, a file of credentials too.
+    #[test]
+    fn an_error_quotes_nothing_of_the_file() {
+        for text in [
+            "# work\n[default]\naws_access_key_id = PRIVATE_ID\naws_secret_access_key = PRIVATE_KEY\n",
+            "machine: x\n  login: PRIVATE_USER\n password: PRIVATE_WORD\n",
+            "token: *PRIVATE_ALIAS\n",
+            "token: 'PRIVATE_OPEN\n",
+            "a: PRIVATE_ONE: PRIVATE_TWO\n",
+            "{\"token\": \"PRIVATE_JSON\" oops}",
+        ] {
+            let error = parse_document(text.as_bytes()).unwrap_err();
+            assert!(!error.contains("PRIVATE"), "{error}");
+            assert!(error.contains("line"), "{error}");
+        }
     }
 
     #[test]

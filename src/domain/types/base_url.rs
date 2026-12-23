@@ -48,15 +48,18 @@ impl std::fmt::Display for BaseUrl {
 }
 
 /// `value` is a URL requests may go to without a section saying so: http(s),
-/// and no user name or password, which would be sent as a credential.
+/// no user name or password, which would be sent as a credential, and
+/// nothing a path cannot follow.
 pub fn check_base_url(key: &str, value: &str) -> Result<(), String> {
     check_http_url(key, value)?;
     let url = url::Url::parse(value).expect("check_http_url parsed it");
-    if url.username().is_empty() && url.password().is_none() {
-        Ok(())
-    } else {
-        Err(format!("{key} must hold no user name or password"))
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(format!("{key} must hold no user name or password"));
     }
+    if url.query().is_some() || url.fragment().is_some() {
+        return Err(format!("{key} must hold no query or fragment"));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -77,6 +80,8 @@ mod tests {
             ("ftp://x.example", "got scheme 'ftp'"),
             ("https://me@x.example", "no user name or password"),
             ("https://:pw@x.example", "no user name or password"),
+            ("https://x.example/v1?t=1", "no query or fragment"),
+            ("https://x.example/v1#pets", "no query or fragment"),
         ] {
             let error = check_base_url("--base-url", url).unwrap_err();
             assert!(error.contains(reason), "{url}: {error}");

@@ -40,7 +40,6 @@ use crate::domain::functions::api_request::{
 use crate::domain::functions::graphql_call::graphql_error_line;
 use crate::domain::functions::signing_target::SigningHint;
 use crate::domain::types::SecretRef;
-use crate::domain::types::base_url::BaseUrl;
 use crate::domain::types::request_history::HistoryEntry;
 use crate::ports::{HttpRequest, HttpResponse};
 use crate::shell::agent_policy::{api_policy, check_api_request, is_agent_run};
@@ -227,7 +226,9 @@ async fn execute_target(
         TargetKind::Plain => {
             let loaded = if spec_options.refresh {
                 Some(refresh_spec(runtime, api, access).await?)
-            } else if api.base_url == BaseUrl::OfDescription {
+            } else if !api.base_url.is_configured() {
+                // The file named is read even where `--base-url` makes it
+                // needless, so that a mistyped path sends nothing.
                 let verbose = output_options.verbose;
                 Some(load_spec_verbose(runtime, api, false, target, access, verbose).await?)
             } else {
@@ -651,6 +652,7 @@ pub(super) fn result_lines(
 mod tests {
     use super::*;
     use crate::domain::types::ApiHeaders;
+    use crate::domain::types::base_url::BaseUrl;
 
     fn command(target: Option<&str>) -> ApiCommand {
         ApiCommand {

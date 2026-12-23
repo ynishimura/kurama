@@ -534,6 +534,14 @@ pub mod fixtures {
         opened_file(Some("https://petstore.example.com/v1"))
     }
 
+    /// The title of the file names a host that its requests do not go to.
+    pub fn file_titled(title: &str) -> ExplorerModel {
+        let mut spec = (*file().spec.unwrap()).clone();
+        spec.title = title.to_owned();
+        let model = ExplorerModel::new(file().api);
+        update(model, ExplorerMessage::SpecLoaded(Ok(Arc::new(spec)))).0
+    }
+
     fn opened_file(server: Option<&str>) -> ExplorerModel {
         let mut spec = (*spec()).clone();
         spec.base_url = server.map(str::to_owned);

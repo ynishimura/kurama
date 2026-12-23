@@ -1562,7 +1562,7 @@ fn tui_explorer_opens_a_description_found_here_and_sends_a_request() {
         .expect_row_with(&["▸", "./openapi.yaml"])
         .key(Key::Enter)
         .wait_for("Operations (2)")
-        .expect_text("./openapi.yaml  Pet shop 7  http://")
+        .expect_row_with(&["kurama api  http://", "/api  ./openapi.yaml  Pet shop 7"])
         .snapshot("explorer")
         .key(Key::Enter)
         .wait_for("┏ getPet  GET /pets/{petId} ")
