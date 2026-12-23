@@ -17,6 +17,7 @@ use unicode_width::UnicodeWidthStr;
 use super::grid_render::render_grid;
 use super::grid_view::GridView;
 use super::model::{DbModal, DbModel, Focus, Reads, Tab, result_status};
+use super::statement::statement_lines;
 use crate::shell::cli::client::safe_text;
 use crate::shell::tui::components::{Badge, Header, KeyHints, Modal, fit, panel, wrap};
 use crate::shell::tui::failure;
@@ -335,29 +336,7 @@ fn render_detail(frame: &mut Frame, area: Rect, model: &DbModel) {
 
 fn render_sql(frame: &mut Frame, area: Rect, model: &DbModel) {
     let width = area.width as usize;
-    let typing = model.types_sql();
-    let mut lines: Vec<Line> = Vec::new();
-    if model.sql.as_str().contains('\n') {
-        // A statement from the editor keeps its lines; typing still edits
-        // it, and the cursor is where the last key left it.
-        lines.extend(
-            model
-                .sql
-                .as_str()
-                .lines()
-                .map(|line| Line::from(fit(&safe_text(line), width))),
-        );
-    } else if typing {
-        lines.push(model.sql.line(width));
-    } else if model.sql.is_empty() {
-        lines.push(Line::from(Span::styled(
-            "s, then type one statement",
-            theme::hint(),
-        )));
-    } else {
-        lines.push(Line::from(fit(&safe_text(model.sql.as_str()), width)));
-    }
-    lines.push(Line::from(""));
+    let mut lines = statement_lines(model, width, area.height as usize);
     let guard = match model.summary.reads {
         Reads::Database => "Enter or F5 runs it in a read-only transaction; one statement a run.",
         Reads::Files => "Enter or F5 runs one read-only SELECT over the tables.",

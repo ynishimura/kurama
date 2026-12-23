@@ -77,38 +77,45 @@ pub(super) fn query_sql(request: &DataRequest) -> String {
 /// is what "as far as the parser shows" means.
 pub(super) fn referenced_columns(statement: &Value) -> Vec<String> {
     let mut names = BTreeSet::new();
-    collect_columns(statement, &mut names);
+    visit_nodes(statement, &mut |node| {
+        if node["class"] == "COLUMN_REF"
+            && let Some(name) = node["column_names"]
+                .as_array()
+                .and_then(|parts| parts.last())
+        {
+            names.extend(name.as_str().map(str::to_owned));
+        }
+    });
     names.into_iter().collect()
 }
 
-fn collect_columns(value: &Value, names: &mut BTreeSet<String>) {
+pub(super) fn visit_nodes(value: &Value, visit: &mut impl FnMut(&Value)) {
+    visit(value);
     match value {
-        Value::Object(map) => {
-            if map.get("class").and_then(Value::as_str) == Some("COLUMN_REF")
-                && let Some(name) = map
-                    .get("column_names")
-                    .and_then(Value::as_array)
-                    .and_then(|parts| parts.last())
-                    .and_then(Value::as_str)
-            {
-                names.insert(name.to_owned());
-            }
-            for child in map.values() {
-                collect_columns(child, names);
-            }
-        }
-        Value::Array(array) => array.iter().for_each(|child| collect_columns(child, names)),
+        Value::Object(map) => map.values().for_each(|child| visit_nodes(child, visit)),
+        Value::Array(array) => array.iter().for_each(|child| visit_nodes(child, visit)),
         _ => {}
     }
 }
 
+/// The first part of the tree that reads something other than `registered`
+/// tables, CTEs and row generators, when there is one. Names are compared as
+/// the engine does, which folds the case of ASCII letters only.
+///
 /// CTE declarations become visible in order, only inside their declaring node.
 /// A recursive CTE exposes its own name to the recursive right branch only.
-pub(super) fn allowed_tables(value: &Value, registered: &BTreeSet<String>) -> bool {
-    scoped_tables(value, registered, &BTreeSet::new())
+pub(super) fn check_tables<'a>(
+    value: &'a Value,
+    registered: &BTreeSet<String>,
+) -> Result<(), &'a Value> {
+    check_scope(value, registered, &BTreeSet::new())
 }
 
-fn scoped_tables(value: &Value, registered: &BTreeSet<String>, ctes: &BTreeSet<String>) -> bool {
+fn check_scope<'a>(
+    value: &'a Value,
+    registered: &BTreeSet<String>,
+    ctes: &BTreeSet<String>,
+) -> Result<(), &'a Value> {
     let mut scope = ctes.clone();
     if let Some(entries) = value
         .get("cte_map")
@@ -116,39 +123,32 @@ fn scoped_tables(value: &Value, registered: &BTreeSet<String>, ctes: &BTreeSet<S
         .and_then(Value::as_array)
     {
         for entry in entries {
-            if !scoped_tables(&entry["value"], registered, &scope) {
-                return false;
-            }
-            let Some(name) = entry["key"].as_str() else {
-                return false;
-            };
-            scope.insert(name.to_lowercase());
+            check_scope(&entry["value"], registered, &scope)?;
+            let name = entry["key"].as_str().ok_or(entry)?;
+            scope.insert(name.to_ascii_lowercase());
         }
     }
     if !allowed_reference(value, registered, &scope) {
-        return false;
+        return Err(value);
     }
     match value {
         Value::Object(map) => {
-            map.iter()
-                .filter(|(key, _)| key.as_str() != "cte_map")
-                .all(|(key, child)| {
-                    if value["type"] == "RECURSIVE_CTE_NODE" && key == "right" {
-                        let Some(name) = value["cte_name"].as_str() else {
-                            return false;
-                        };
-                        let mut recursive = scope.clone();
-                        recursive.insert(name.to_lowercase());
-                        scoped_tables(child, registered, &recursive)
-                    } else {
-                        scoped_tables(child, registered, &scope)
-                    }
-                })
+            for (key, child) in map.iter().filter(|(key, _)| key.as_str() != "cte_map") {
+                if value["type"] == "RECURSIVE_CTE_NODE" && key == "right" {
+                    let name = value["cte_name"].as_str().ok_or(value)?;
+                    let mut recursive = scope.clone();
+                    recursive.insert(name.to_ascii_lowercase());
+                    check_scope(child, registered, &recursive)?;
+                } else {
+                    check_scope(child, registered, &scope)?;
+                }
+            }
+            Ok(())
         }
         Value::Array(array) => array
             .iter()
-            .all(|child| scoped_tables(child, registered, &scope)),
-        _ => true,
+            .try_for_each(|child| check_scope(child, registered, &scope)),
+        _ => Ok(()),
     }
 }
 
@@ -167,7 +167,7 @@ fn allowed_reference(
             let Some(name) = value["table_name"].as_str() else {
                 return false;
             };
-            let name = name.to_lowercase();
+            let name = name.to_ascii_lowercase();
             let schema = value["schema_name"].as_str().unwrap_or("");
             // DuckDB never resolves a schema-qualified name to a CTE. Keep
             // registered views separate so a CTE cannot authorize main.system_view.
@@ -230,10 +230,13 @@ mod tests {
     #[test]
     fn data_sql_unknown_table_reference_kind_fails_closed() {
         let unknown = json!({"type":"FUTURE_REF", "alias":"", "sample":null});
-        assert!(!allowed_tables(&unknown, &BTreeSet::new()));
-        assert!(allowed_tables(
-            &json!({"type":"EMPTY", "alias":"", "sample":null}),
-            &BTreeSet::new()
-        ));
+        assert_eq!(check_tables(&unknown, &BTreeSet::new()), Err(&unknown));
+        assert!(
+            check_tables(
+                &json!({"type":"EMPTY", "alias":"", "sample":null}),
+                &BTreeSet::new()
+            )
+            .is_ok()
+        );
     }
 }

@@ -13,6 +13,8 @@ use super::model::{
 };
 use super::view::{READ_ONLY_BADGE, app_title, hints, render};
 use crate::domain::types::database::{DbColumn, DbEncoding, DbResult, DbStopReason};
+use crate::domain::types::dataset::{PlainName, SqlFault, SqlFaultKind, SqlPosition};
+use crate::shell::tui::components::LineInput;
 use crate::shell::tui::testing::{
     buffer_lines, cell, column_of, has_style, modal_violations, render_frame,
 };
@@ -437,6 +439,22 @@ pub mod fixtures {
         model
     }
 
+    /// A statement over files that names a column they do not have.
+    pub fn files_sql_failed() -> DbModel {
+        let mut model = files_sql();
+        let sql = "SELECT customer_id,\n  '日本語' AS label, amout\nFROM orders";
+        let offset = sql.find("amout").unwrap();
+        model.sql = LineInput::with_cursor(sql.into(), offset);
+        model.sql_fault = Some(SqlFault {
+            kind: SqlFaultKind::UnknownColumn {
+                name: PlainName::of(&["amout"]),
+                closest: PlainName::of(&["amount"]),
+            },
+            at: SqlPosition::of(sql, offset),
+        });
+        model
+    }
+
     pub fn all() -> Vec<(&'static str, DbModel)> {
         vec![
             ("loading", loading()),
@@ -457,6 +475,7 @@ pub mod fixtures {
             ("finding", finding()),
             ("files", files()),
             ("files_sql", files_sql()),
+            ("files_sql_failed", files_sql_failed()),
         ]
         .into_iter()
         .chain(chart_fixtures::all())

@@ -1,0 +1,40 @@
+ 鞍馬 kurama data  lake  duckdb v2.0.1  2 sources  as dev                                                    READ ONLY
+┏ Tables (2) ━━━━━━━━━━━━━━━━━━┓┏ Columns  Preview  [SQL]  Result ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ▸ orders (parquet)           ┃┃ SELECT customer_id,                                                                  ┃
+┃   events (jsonl)             ┃┃   '日本語' AS label, ▏amout                                                          ┃
+┃                              ┃┃ FROM orders                                                                          ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃ no column "amout" here; did you mean "amount"? (line 2, column 19)                   ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃ Enter or F5 runs one read-only SELECT over the tables.                               ┃
+┃                              ┃┃ ^E (or e from the list) opens it in $EDITOR for several lines.                       ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter run  ^E $EDITOR  Tab result  Esc tables

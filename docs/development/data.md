@@ -127,6 +127,18 @@ export and view creation use separate paths. Only the resolved exact input
 files and an export's temporary file are allowed external paths. This is not
 an OS sandbox for hostile SQL or hostile file formats.
 
+A statement refused before a row is read says why: an unknown column or table, a
+column that cannot be used where it stands, a syntax error, or a statement that is
+not one SELECT, each with its line and column (in characters, over the statement
+as it was typed) when DuckDB knows the place. `adapters/duckdb/refusal.rs` rebuilds
+the reason from the type, subtype, position, name and candidates of DuckDB's
+structured error (`errors_as_json`) and from the parsed tree; its text is never
+passed on, as it can quote a cell, a path or a literal. A name is repeated only when
+it is letters, digits, `_`, `-` and spaces (`PlainName`): any other one can be a
+signed URL. The names are the ones `--describe` lists, so for a CSV without a header
+they are the values of its first row. A reason kurama does not read keeps the
+general message, and S3 refusing the reads of the check stays an S3 error.
+
 Result columns remain ordered, including duplicate names. Numeric values are
 strings to preserve integer and DECIMAL precision; null is JSON null, booleans
 are booleans, binary is base64, and nested values are JSON strings with numeric
@@ -223,7 +235,7 @@ The input/query deadline starts after MFA and AssumeRole complete, so
 authentication keeps its own timeout and error category. Ctrl+C and timeout interrupt the engine, and the worker is joined before exit.
 No query is automatically retried. A late fetch error is checked separately from
 end-of-results. Driver error strings are not exposed because they can contain
-SQL, cells or credentials.
+SQL, cells or credentials; what a refused statement says instead is above.
 
 JSON mode emits at most one stdout result and one stderr error document, with
 no progress/log lines. Existing commands retain their text error format. Data

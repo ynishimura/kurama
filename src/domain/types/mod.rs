@@ -37,6 +37,7 @@ pub mod secret;
 pub mod secret_ref;
 pub mod secrets_source;
 pub mod session_duration;
+mod sql_fault;
 pub mod timestamp;
 pub mod token_source;
 
