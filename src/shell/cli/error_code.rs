@@ -470,7 +470,10 @@ impl ErrorCode {
                         | OAuthError::UnexpectedState(_) => None,
                     })
                     .unwrap_or("<profile>");
-                return Hint::derived(format!("run `kurama login {profile}` in a terminal"));
+                return Hint::derived(format!(
+                    "run `kurama login {}` in a terminal",
+                    shell_quote(profile)
+                ));
             }
             Self::SecretUnavailable => {
                 "run `op signin`, or export OP_SERVICE_ACCOUNT_TOKEN (or set [onepassword] service_account_keychain) for an unattended run; check the op:// reference"

@@ -175,6 +175,8 @@ pub enum StsFake {
     /// As `Success`, but a request with this MFA code fails the way AWS
     /// fails a wrong or used one.
     RejectsCode(&'static str),
+    /// As `Success`, but AssumeRole is refused whoever asks.
+    DeniesRole,
 }
 
 /// How the fake 1Password CLI behaves.
@@ -3847,6 +3849,17 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
     if scenario.feature == "s3-explorer" {
         s3_browse::mount(&server, scenario.lists_buckets).await;
     }
+    if matches!(scenario.sts, StsFake::DeniesRole) {
+        Mock::given(method("POST"))
+            .and(path("/"))
+            .and(body_string_contains("Action=AssumeRole"))
+            .respond_with(ResponseTemplate::new(403).set_body_string(error_xml(
+                "AccessDenied",
+                "User is not authorized to perform: sts:AssumeRole",
+            )))
+            .mount(&server)
+            .await;
+    }
     if let StsFake::RejectsCode(code) = scenario.sts {
         Mock::given(method("POST"))
             .and(path("/"))
@@ -3859,7 +3872,11 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
             .await;
     }
     match scenario.sts {
-        StsFake::Success | StsFake::ExpiresIn(_) | StsFake::Slow(_) | StsFake::RejectsCode(_) => {
+        StsFake::Success
+        | StsFake::ExpiresIn(_)
+        | StsFake::Slow(_)
+        | StsFake::RejectsCode(_)
+        | StsFake::DeniesRole => {
             let (lifetime, delay) = match scenario.sts {
                 StsFake::ExpiresIn(seconds) => (Some(seconds), 0),
                 StsFake::Slow(seconds) => (None, seconds),

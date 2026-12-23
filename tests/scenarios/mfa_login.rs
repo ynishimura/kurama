@@ -327,3 +327,41 @@ fn mfa_keys_are_read_once_and_before_the_question() {
         .expect_op_calls(2);
     v.finish();
 }
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn mfa_a_denied_role_keeps_the_session_and_its_error() {
+    // The role may ask for a newer session, so a code is asked for. Without
+    // one, on the terminal or away from it, the answer is what AWS said of
+    // the role, and the session stays for the roles it opens.
+    let mut t = tui::launch_shell(
+        Scenario::tui("mfa_a_denied_role_keeps_the_session_and_its_error")
+            .for_feature("mfa-login")
+            .with_session_cache()
+            .sts(StsFake::DeniesRole),
+        UNWRAPPED,
+        "\"$KURAMA\" login ops-mfa && \"$KURAMA\" env ops-mfa",
+    );
+    t.wait_for(QUESTION.trim_end())
+        .type_text("839205")
+        .key(Key::Enter)
+        .wait_for("AWS denied the role to the cached MFA session")
+        .wait_until("a code is asked for again", |screen| {
+            screen.matches(QUESTION.trim_end()).count() == 2
+        })
+        .key(Key::Enter)
+        .wait_for("error[STS_ACCESS_DENIED]: ");
+    let mut v = t.exit_then_run(&[&["env", "ops-mfa"]]);
+    v.expect_run_sts_actions(0, &["GetSessionToken", "AssumeRole"])
+        .expect_run_sts_actions(1, &["AssumeRole"])
+        .expect_op_calls(0)
+        .expect_files_written(&["session-cache.json"]);
+    let away = &v.observed.runs[1];
+    let (exit_code, stderr) = (away.exit_code, away.stderr.clone());
+    v.check(
+        "a run away from a terminal reports the denial too",
+        exit_code == Some(4) && stderr.contains("error[STS_ACCESS_DENIED]: "),
+        stderr,
+    );
+    v.finish();
+}

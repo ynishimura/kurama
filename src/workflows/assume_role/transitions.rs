@@ -75,7 +75,12 @@ pub fn step(
             ),
             None => wait_for_mfa(input, 0),
         },
-        (State::WaitingForMfa { input, rejected }, Event::MfaTokenReceived { token, source }) => {
+        (
+            State::WaitingForMfa {
+                input, rejected, ..
+            },
+            Event::MfaTokenReceived { token, source },
+        ) => {
             let code = SentCode {
                 source,
                 rejected_before: rejected,
@@ -160,7 +165,7 @@ pub fn step(
                 ..
             },
             Event::AssumeRoleFailed {
-                kind: StsErrorKind::InvalidCredentials | StsErrorKind::AccessDenied,
+                kind: StsErrorKind::InvalidCredentials,
                 ..
             },
         ) => {
@@ -177,6 +182,37 @@ pub fn step(
                 },
             );
             (state, effects)
+        }
+        // The role may ask for a newer session than this one, which stays for
+        // the roles it opens; a fresh one replaces it.
+        (
+            State::Assuming {
+                input,
+                source: CredentialSource::Session { fresh: false, .. },
+                ..
+            },
+            Event::AssumeRoleFailed {
+                kind: StsErrorKind::AccessDenied,
+                error,
+            },
+        ) => {
+            let mfa_serial = serial(&input);
+            (
+                State::WaitingForMfa {
+                    input,
+                    rejected: 0,
+                    denied: Some(error),
+                },
+                vec![
+                    AssumeRoleEffect::Log {
+                        level: LogLevel::Warn,
+                        message:
+                            "# AWS denied the role to the cached MFA session, trying a new one"
+                                .into(),
+                    },
+                    AssumeRoleEffect::GetMfaToken { mfa_serial },
+                ],
+            )
         }
         (State::Assuming { .. }, Event::AssumeRoleFailed { error, kind }) => {
             failed(error, FailureKind::Sts(kind))
@@ -197,7 +233,11 @@ fn serial(input: &AssumeRoleInput) -> String {
 fn wait_for_mfa(input: AssumeRoleInput, rejected: u8) -> (AssumeRoleState, Vec<AssumeRoleEffect>) {
     let mfa_serial = serial(&input);
     (
-        AssumeRoleState::WaitingForMfa { input, rejected },
+        AssumeRoleState::WaitingForMfa {
+            input,
+            rejected,
+            denied: None,
+        },
         vec![AssumeRoleEffect::GetMfaToken { mfa_serial }],
     )
 }

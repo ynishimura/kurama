@@ -90,9 +90,12 @@ impl Profile {
         self.role_arn.as_deref()
     }
 
-    /// Get the source profile name
+    /// The profile whose keys assume the role. A profile without a role has
+    /// keys of its own, whatever its `source_profile` says.
     pub fn source_profile(&self) -> Option<&str> {
-        self.source_profile.as_deref()
+        self.source_profile
+            .as_deref()
+            .filter(|_| self.can_assume_role())
     }
 
     /// Get the raw MFA serial string
@@ -297,6 +300,9 @@ mod tests {
         assert!(profile.can_assume_role());
         assert!(profile.requires_mfa());
         assert_eq!(profile.source_profile(), Some("default"));
+        let mut own_keys = Profile::new("own");
+        own_keys.set_source_profile("default");
+        assert_eq!(own_keys.source_profile(), None);
         assert_eq!(profile.region_raw(), Some("us-east-1"));
         assert_eq!(profile.duration_seconds(), Some(7200));
     }

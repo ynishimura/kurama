@@ -702,6 +702,7 @@ mod tests {
             let profile = |name: &str, source: &str| {
                 let mut profile = Profile::new(name);
                 profile.set_source_profile(source);
+                profile.set_role_arn("arn:aws:iam::123456789012:role/Ops");
                 profile
             };
             let alice = "arn:aws:iam::123456789012:mfa/alice";

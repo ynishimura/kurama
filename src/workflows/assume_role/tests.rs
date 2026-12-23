@@ -161,6 +161,7 @@ fn received_mfa_routes_to_sts_operation(#[case] cache: bool) {
         AssumeRoleState::WaitingForMfa {
             input: input(true, cache),
             rejected: 1,
+            denied: None,
         },
         AssumeRoleEvent::MfaTokenReceived {
             token: "654321".into(),
@@ -312,7 +313,7 @@ fn session_source(fresh: bool) -> CredentialSource {
 #[case(CredentialSource::Code(FIRST), StsErrorKind::AccessDenied, "fail")]
 #[case(CredentialSource::Default, StsErrorKind::InvalidMfaToken, "fail")]
 #[case(session_source(false), StsErrorKind::InvalidCredentials, "refresh")]
-#[case(session_source(false), StsErrorKind::AccessDenied, "refresh")]
+#[case(session_source(false), StsErrorKind::AccessDenied, "second look")]
 #[case(session_source(false), StsErrorKind::ServiceError, "fail")]
 #[case(session_source(false), StsErrorKind::InvalidMfaToken, "fail")]
 #[case(session_source(true), StsErrorKind::InvalidCredentials, "fail")]
@@ -338,6 +339,19 @@ fn assume_failure_is_bounded(
     match action {
         "retry" => assert_retry(state, &effects),
         "ask" => assert_asked_again(state, &effects),
+        "second look" => {
+            assert!(matches!(
+                state,
+                AssumeRoleState::WaitingForMfa { rejected: 0, denied: Some(error), .. } if error == "last STS error"
+            ));
+            assert!(matches!(
+                effects.as_slice(),
+                [
+                    AssumeRoleEffect::Log { .. },
+                    AssumeRoleEffect::GetMfaToken { .. }
+                ]
+            ));
+        }
         "refresh" => {
             assert!(matches!(
                 state,
@@ -380,6 +394,7 @@ fn mfa_provider_failure_is_terminal() {
         AssumeRoleState::WaitingForMfa {
             input: input(true, true),
             rejected: 0,
+            denied: None,
         },
         AssumeRoleEvent::MfaTokenFailed {
             error: "provider unavailable".into(),
@@ -519,6 +534,7 @@ fn an_iam_user_with_mfa_gets_a_session_token_and_stores_it_only_with_the_cache(
         AssumeRoleState::WaitingForMfa {
             input: iam_user(true, cache),
             rejected: 0,
+            denied: None,
         },
         AssumeRoleEvent::MfaTokenReceived {
             token: "123456".into(),

@@ -16,6 +16,7 @@
 //! - Easy mocking of external dependencies
 
 use crate::domain::Credentials;
+use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::workflows::assume_role::{
     AssumeRoleEffect, AssumeRoleEvent, AssumeRoleInput, AssumeRoleOutput, AssumeRoleState, step,
 };
@@ -53,10 +54,7 @@ pub enum ExecutorError {
 
     /// STS rejected the request; `kind` selects the error code.
     #[error("{message}")]
-    StsFailed {
-        kind: crate::domain::functions::error_mapping::StsErrorKind,
-        message: String,
-    },
+    StsFailed { kind: StsErrorKind, message: String },
 
     #[error("Unexpected state: {0}")]
     UnexpectedState(String),
@@ -252,7 +250,11 @@ pub async fn execute_assume_role(
             AssumeRoleState::Failed { error, kind } => {
                 return Err(ExecutorError::from_failure(kind, error));
             }
-            AssumeRoleState::WaitingForMfa { input, rejected } => {
+            AssumeRoleState::WaitingForMfa {
+                input,
+                rejected,
+                denied,
+            } => {
                 // Get MFA serial and fetch token
                 let mfa_serial = input
                     .profile
@@ -263,8 +265,14 @@ pub async fn execute_assume_role(
                         AssumeRoleEvent::MfaTokenReceived { token, source }
                     }
                     Ok(None) => {
-                        return Err(ExecutorError::MfaRequired {
-                            serial: mfa_serial.to_string(),
+                        return Err(match denied {
+                            Some(message) => ExecutorError::StsFailed {
+                                kind: StsErrorKind::AccessDenied,
+                                message: message.clone(),
+                            },
+                            None => ExecutorError::MfaRequired {
+                                serial: mfa_serial.to_string(),
+                            },
                         });
                     }
                     Err(MfaError::SigningKeys(error)) => return Err(error.into()),
@@ -301,14 +309,7 @@ pub(crate) async fn request_session_token(
     mfa_serial: String,
     token: String,
     duration_seconds: u64,
-) -> Result<
-    crate::domain::types::CachedSession,
-    (
-        crate::domain::functions::error_mapping::StsErrorKind,
-        String,
-    ),
-> {
-    use crate::domain::functions::error_mapping::StsErrorKind;
+) -> Result<crate::domain::types::CachedSession, (StsErrorKind, String)> {
     let response = runtime
         .sts
         .get_session_token(crate::ports::sts::GetSessionTokenRequest {
@@ -341,10 +342,7 @@ pub(crate) async fn wait_for_next_totp_window() {
     tokio::time::sleep(std::time::Duration::from_secs(seconds)).await;
 }
 
-pub(crate) fn sts_error_kind(
-    error: &StsError,
-) -> crate::domain::functions::error_mapping::StsErrorKind {
-    use crate::domain::functions::error_mapping::StsErrorKind;
+pub(crate) fn sts_error_kind(error: &StsError) -> StsErrorKind {
     match error {
         StsError::InvalidCredentials => StsErrorKind::InvalidCredentials,
         StsError::AccessDenied(_) => StsErrorKind::AccessDenied,

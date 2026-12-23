@@ -331,10 +331,13 @@ async fn second_invalid_totp_is_reported_without_third_attempt() {
 }
 
 #[rstest::rstest]
-#[case(StsError::InvalidCredentials)]
-#[case(StsError::AccessDenied("age condition".into()))]
+#[case(StsError::InvalidCredentials, 1)]
+#[case(StsError::AccessDenied("age condition".into()), 0)]
 #[tokio::test]
-async fn cached_session_rejection_refreshes_even_if_removal_fails(#[case] error: StsError) {
+async fn a_refused_cached_session_gives_way_to_a_new_one_even_if_removal_fails(
+    #[case] error: StsError,
+    #[case] removals: usize,
+) {
     let mut sequence = Sequence::new();
     let mut cache = MockSessionCache::new();
     cache.expect_load().returning(|_| Ok(Some(session(3600))));
@@ -345,8 +348,7 @@ async fn cached_session_rejection_refreshes_even_if_removal_fails(#[case] error:
         .returning(move |_| Err(error.clone()));
     cache
         .expect_remove()
-        .times(1)
-        .in_sequence(&mut sequence)
+        .times(removals)
         .returning(|_| Err(SessionCacheError::Backend("locked".into())));
     let mut mfa = MockMfaProvider::new();
     mfa.expect_get_token()

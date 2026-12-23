@@ -233,6 +233,9 @@ pub enum AssumeRoleState {
         input: AssumeRoleInput,
         /// How many codes AWS rejected so far.
         rejected: u8,
+        /// Why AWS denied the role to the cached session, when it did: the
+        /// answer of a run that gets no code to try again with.
+        denied: Option<String>,
     },
     GettingSessionToken {
         input: AssumeRoleInput,

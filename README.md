@@ -686,8 +686,8 @@ aws_profile = "dev"            # exclusive with auth
 # region = "ap-northeast-1"    # --service / --region on the command line win
 ```
 
-STS requests are signed for the selected profile's region, else for that of its
-`source_profile`. The role session duration comes from `duration_seconds` in
+STS requests are signed for the region the selected profile gets, its own or
+that of `[default]`, and without either for that of its `source_profile`. The role session duration comes from `duration_seconds` in
 `~/.aws/config` (3600 seconds when absent). Read-only mode attaches
 `arn:aws:iam::aws:policy/ReadOnlyAccess`.
 
@@ -1641,8 +1641,10 @@ missing entry or a keychain error gets a fresh MFA session, and a failed cache
 write does not stop the role assumption. Linux persistence requires the desktop
 opt-in described above.
 
-A cached session that STS rejects (invalid credentials or access denied) is
-refreshed once. If STS rejects a code from 1Password on either path, kurama
+A cached session that STS rejects is refreshed once. When AWS denies the role to
+it, a new session is tried once too, as a role may ask for a recent one; the
+cached one stays for other roles until a new one replaces it, and without a
+code the error is the denial. If STS rejects a code from 1Password on either path, kurama
 waits for the next 30-second window (plus one second of slack), fetches a new
 code and retries once. A code you typed is asked for again at once, and the
 question says that AWS did not accept it, up to three codes in all; AWS takes

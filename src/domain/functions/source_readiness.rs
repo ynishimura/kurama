@@ -1,5 +1,6 @@
 //! Whether each configured source can be used right now without a person, from what `status` already read; no I/O.
 use crate::domain::functions::auth_status::{AuthStatus, TokenState};
+use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::profile_status::{ProfileStatus, SessionState, describe_remaining};
 use crate::domain::types::Timestamp;
 use crate::domain::types::{AuthSource, ProfileAuth, SecretRef};
@@ -102,14 +103,14 @@ impl Condition {
 }
 
 fn login(name: &str) -> Vec<String> {
-    vec![format!("kurama login {name}")]
+    vec![format!("kurama login {}", shell_quote(name))]
 }
 
 /// `kurama login` keeps the MFA session for the runs after it. With no cache
 /// to keep it in it refuses, and `kurama env` gives a shell the credentials.
 fn authenticate(status: &ProfileStatus) -> Vec<String> {
     match status.session {
-        SessionState::CacheDisabled => vec![format!("kurama env {}", status.name)],
+        SessionState::CacheDisabled => vec![format!("kurama env {}", shell_quote(&status.name))],
         _ => login(&status.name),
     }
 }
@@ -316,6 +317,23 @@ mod tests {
 
     const HEADLESS: OnePassword = OnePassword { headless: true };
     const PROMPTING: OnePassword = OnePassword { headless: false };
+
+    /// An agent hands the command to a person, who runs it as it is.
+    #[test]
+    fn a_next_action_quotes_a_name_that_holds_a_space() {
+        for (session, command) in [
+            (SessionState::Missing, "kurama login 'dev team'"),
+            (SessionState::CacheDisabled, "kurama env 'dev team'"),
+        ] {
+            let status = ProfileStatus {
+                name: "dev team".into(),
+                needs_human: true,
+                ..profile(session)
+            };
+            let readiness = aws_readiness(&status, PROMPTING, now());
+            assert_eq!(readiness.next_actions, [command]);
+        }
+    }
 
     /// Without MFA, the reason says what is handed out: a role session, or
     /// the IAM user's own keys when the profile has no `role_arn`.

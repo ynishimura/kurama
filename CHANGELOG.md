@@ -18,8 +18,8 @@ skips it.
 
 - Commands run in a terminal ask for the MFA code when 1Password has none:
   `MFA code for arn:aws:iam::123456789012:mfa/me:` on stderr. This covers
-  `login`, `env`, `exec`, `console`, `token`, `s3`, `db`, `data`, and `api` with
-  a request on the command line; it was `MFA_TOKEN_UNAVAILABLE` everywhere but
+  `login`, `env`, `exec`, `console`, `token`, `s3`, `db`, `data`, `diagnose`, and
+  `api` with a request on the command line; it was `MFA_TOKEN_UNAVAILABLE` everywhere but
   on the home screen. A code AWS rejects is asked for again, up to three codes.
   Without a terminal, in an agent's run and once an explorer was opened, nothing
   is asked and the exit code is still 3.
@@ -82,9 +82,15 @@ skips it.
   item has. It looked only at whether 1Password was on, which it is without a
   configuration, and said `will_prompt` in `--ready`. With the session cache off,
   `next_actions` is `kurama env <profile>`; `kurama login` refuses there.
-- With 1Password off too, STS requests are signed for the region of the selected
-  profile, and for that of its `source_profile` only when it has none. The
-  `source_profile` came first.
+- With 1Password off too, STS requests are signed for the region the selected
+  profile gets, its own or that of `[default]`, and for that of its
+  `source_profile` only without either. The `source_profile` came first.
+- A profile that has a `source_profile` and no `role_arn` signs with its own
+  keys, as in the AWS CLI. With 1Password off it signed with those of the other
+  profile.
+- A role that AWS denies no longer costs the cached MFA session, which other
+  roles still use. kurama tries once more with a new session and, when nothing
+  gives a code for it, reports the denial instead of the missing code.
 - AWS access keys that are missing or cannot be read (a half-filled credentials
   file, an expired SSO sign-in, a `credential_process` that failed) fail as
   `AWS_CREDENTIALS_MISSING` (exit 3) with the profile whose keys they are, the
