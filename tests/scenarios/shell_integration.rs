@@ -234,8 +234,8 @@ fn completion_invalid_config_and_missing_aws_file_are_silent() {
         .map(|run| run.stdout.clone())
         .collect();
     v.check(
-        "every malformed/missing-source completion has zero candidates",
-        outputs.iter().all(String::is_empty),
+        "no name is offered, and an API may still be a file, which the shell completes",
+        outputs == ["", "\tfiles", "", ""],
         format!("{outputs:?}"),
     );
     v.finish();
@@ -455,6 +455,83 @@ fn completion_zsh_preserves_data_file_and_directory_completion() {
         files.is_empty(),
         format!("{files:?}"),
     );
+    v.finish();
+}
+/// A name that begins with the word comes before any file, for every argument
+/// that takes either.
+#[test]
+fn completion_offers_a_configured_name_before_files() {
+    let mut v = run(Scenario::completion(
+        "completion_offers_a_configured_name_before_files",
+        &["--", "kurama", "data", ""],
+        "2",
+    )
+    .with_config(
+        "[[data.sales.sources]]\nname = \"orders\"\npath = \"/data/orders.csv\"\n\
+         [[data.sales.sources]]\nname = \"customers\"\npath = \"/data/customers.csv\"\n\
+         [db.shop]\nengine = \"sqlite\"\npath = \"/data/shop.db\"\n",
+    )
+    .with_home_file("sales.csv", "id\n1\n")
+    .then_run(&["--", "kurama", "data", "./sal"])
+    .then_run(&["--", "kurama", "db", "sh"])
+    .then_run(&["--", "kurama", "db", "sa"]));
+    let runs = v.observed.runs.clone();
+    let offered: Vec<_> = runs.iter().map(|run| run.stdout.as_str()).collect();
+    v.check(
+        "names first, else the shell completes a file",
+        offered
+            == [
+                "sales:orders, customers",
+                "\tfiles",
+                "shop:sqlite /data/shop.db",
+                "\tfiles",
+            ],
+        format!("{offered:?}"),
+    );
+    v.finish();
+}
+/// Nothing is configured, so a file is all there is to start from.
+#[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "real zsh on macOS")]
+fn completion_offers_files_where_a_command_opens_one() {
+    let id = "completion_offers_files_where_a_command_opens_one";
+    let mut t = tui::launch_zsh(
+        Scenario::tui(id)
+            .for_feature("shell-integration")
+            .with_home_file("specs/open api.yaml", "openapi: 3.0.0\n")
+            .with_home_file("my dir/app.db", ""),
+        tui::STANDARD,
+    );
+    for (word, completed) in [
+        ("kurama api ./spe", "kurama api ./specs/"),
+        ("kurama api specs/o", "kurama api specs/open\\ api.yaml "),
+        ("kurama db my", "kurama db my\\ dir/"),
+        ("kurama db my\\ dir/a", "kurama db my\\ dir/app.db "),
+        ("kurama data \"my dir/a", "kurama data \"my dir/app.db\" "),
+        ("kurama data ~/my", "kurama data ~/my\\ dir/"),
+        ("kurama data --export=spe", "kurama data --export=specs/"),
+        ("kurama api x y -o./spe", "kurama api x y -o./specs/"),
+        (
+            "kurama agent install --dir=spe",
+            "kurama agent install --dir=specs/",
+        ),
+        (
+            "kurama agent install --dir specs/o",
+            "kurama agent install --dir specs/o",
+        ),
+        ("kurama login spe", "kurama login spe"),
+    ] {
+        t.key(Key::Ctrl('u'))
+            .type_text(word)
+            .key(Key::Tab)
+            .expect_command_line(completed);
+    }
+    t.snapshot("no-file");
+    let mut v = t.exit_zsh();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0)
+        .expect_api_calls(0, None);
     v.finish();
 }
 #[test]

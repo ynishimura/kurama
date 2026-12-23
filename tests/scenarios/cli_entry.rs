@@ -1,8 +1,11 @@
 //! Runtime verification scenarios of the `cli-entry` feature that a TOML case
 //! cannot state: the binary started with no arguments on a terminal.
 
-use crate::support::Scenario;
+use std::io::{BufRead, BufReader, Write};
+
 use crate::support::tui;
+use crate::support::{Sandbox, Scenario};
+use rustix::process::Signal;
 
 #[test]
 fn cli_without_arguments_opens_tui_in_terminal() {
@@ -85,6 +88,86 @@ fn cli_non_interactive_never_rewrites_a_progress_line() {
         "no progress line and no carriage return of kurama's own",
         !raw.contains("# scanning") && !rewritten,
         raw,
+    );
+    v.finish();
+}
+
+/// kurama listens for the signals that end it; the command `exec` turns it
+/// into gets them as kurama was started with them, the ones `nohup` or a
+/// script had ignored too.
+#[test]
+fn exec_command_gets_its_signals_as_kurama_got_them() {
+    let mut t = tui::launch_shell(
+        Scenario::tui("exec_command_gets_its_signals_as_kurama_got_them").for_feature("exec"),
+        tui::STANDARD,
+        r#"
+        "$KURAMA" exec dev -- /bin/sh -c 'kill -TERM $$'; echo "ended=$?"
+        trap '' TERM
+        "$KURAMA" exec dev -- /bin/sh -c 'kill -TERM $$; echo went on'
+        "#,
+    );
+    t.wait_for("ended=143").wait_for("went on");
+    let mut v = t.exit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&["AssumeRole", "AssumeRole"])
+        .expect_no_files_written();
+    v.finish();
+}
+
+/// A signal that comes after kurama last waited for anything still ends it: the
+/// command does not start. The audit log is a pipe nobody reads, which holds
+/// kurama in the last step before exec(2) until the signal is there.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn exec_starts_no_command_after_a_signal() {
+    let scenario = Scenario::new("exec_starts_no_command_after_a_signal", "exec", &[])
+        .with_token_store()
+        .with_extra_config(
+            "[audit]\nenabled = true\n\n[auth.svc]\nkind = \"oauth\"\n\
+             grant_type = \"client_credentials\"\ntoken_url = \"{server}/oauth/token\"\n\
+             client_id = \"svc-client\"\n",
+        );
+    let mut sandbox = Sandbox::create(&scenario);
+    let audit = sandbox.home.join(".local/state/kurama/audit.jsonl");
+    std::fs::create_dir_all(audit.parent().unwrap()).unwrap();
+    let made = std::process::Command::new("/usr/bin/mkfifo")
+        .arg(&audit)
+        .status();
+    assert!(made.expect("mkfifo runs").success());
+    let pipe = std::cell::OnceCell::new();
+    let run = sandbox.run_cli_signalled(
+        &["exec", "svc", "--", "/bin/echo", "the command ran"],
+        Signal::TERM,
+        |sandbox| {
+            let stored = sandbox.stores_a_token();
+            if stored {
+                // From here to the pipe it takes no time worth waiting for.
+                // Too short a pause shows less, and fails nothing.
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            stored
+        },
+        // Open for both ends it waits for nobody, and keeps what kurama writes
+        // until the run has ended.
+        |_| {
+            let mut both_ends = std::fs::OpenOptions::new();
+            pipe.set(both_ends.read(true).write(true).open(&audit).unwrap())
+                .unwrap();
+        },
+    );
+    let mut pipe = pipe.into_inner().unwrap();
+    pipe.write_all(b"\n").unwrap();
+    let mut entry = String::new();
+    BufReader::new(pipe).read_line(&mut entry).unwrap();
+    std::fs::remove_file(&audit).unwrap();
+    let mut v = sandbox.finish(scenario.id, scenario.feature, vec![run], vec![]);
+    v.expect_exit_code(143)
+        .expect_stdout_empty()
+        .expect_token_grants(&["client_credentials"]);
+    v.check(
+        "the run has its audit entry",
+        entry.contains(r#""command":"exec""#),
+        entry,
     );
     v.finish();
 }

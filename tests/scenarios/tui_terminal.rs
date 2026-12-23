@@ -61,6 +61,66 @@ fn tui_a_terminal_that_answers_nothing_keeps_the_dark_palette() {
     v.finish();
 }
 
+/// The system's resolver answers when it likes, and holds a thread of kurama
+/// until then: neither key that quits waits for it.
+#[test]
+fn tui_quits_while_a_host_name_is_looked_up() {
+    let id = "tui_quits_while_a_host_name_is_looked_up";
+    let home = |key| {
+        let mut t = tui::launch(
+            Scenario::tui(id)
+                .with_hanging_lookups()
+                .with_env("AWS_ENDPOINT_URL_STS", "https://sts.example.com"),
+            tui::STANDARD,
+        );
+        t.wait_for("Profiles (3)")
+            .key(Key::Down)
+            .key(Key::Enter)
+            .wait_for("Assuming the role of dev")
+            .wait_for_lookup("sts.example.com")
+            .key(key);
+        t
+    };
+    let explorer = |config, waiting, keys: &[Key], quit| {
+        let mut t = tui::launch_command(
+            Scenario::tui(id)
+                .with_hanging_lookups()
+                .with_extra_config(config),
+            tui::STANDARD,
+            &["api", "pets"],
+        );
+        for key in keys {
+            t.wait_for("Petstore 1.2.0").key(*key);
+        }
+        t.wait_for(waiting)
+            .wait_for_lookup("api.example.com")
+            .key(quit);
+        t
+    };
+    let description = "[api.pets]\nbase_url = \"https://api.example.com\"\n\
+                       openapi = \"https://api.example.com/openapi.json\"\n";
+    let request = "[api.pets]\nbase_url = \"https://api.example.com\"\n\
+                   openapi = \"{fixtures}/petstore.json\"\n";
+    let send = [Key::Enter, Key::Enter];
+    let history: &[&str] = &["home/.local/state/kurama/history/pets.jsonl"];
+    for (mut t, written) in [
+        (home(Key::Char('q')), &[][..]),
+        (home(Key::Ctrl('c')), &[]),
+        (
+            explorer(description, "Loading the API", &[], Key::Char('q')),
+            &[],
+        ),
+        (explorer(request, "Sending", &send, Key::Ctrl('c')), history),
+    ] {
+        t.wait_for_exit().expect_restored_terminal();
+        let mut v = t.exit();
+        v.expect_exit_code(0)
+            .expect_sts_actions(&[])
+            .expect_files_written(written);
+        v.finish();
+    }
+}
+
 /// The reports of a finger still gliding when kurama ends are not typed into
 /// the shell that follows.
 #[test]

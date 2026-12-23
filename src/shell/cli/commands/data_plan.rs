@@ -70,6 +70,8 @@ pub(crate) fn plan(
                 timestamp_format: a.timestamp_format.clone(),
                 union_by_name: false,
                 hive_partitioning: false,
+                skipped_lines: None,
+                file_count: 0,
             };
             (
                 vec![source],

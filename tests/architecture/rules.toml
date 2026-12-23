@@ -400,18 +400,12 @@ exemptions = []
 
 [[rule]]
 id = "ARCH-043"
-summary = "A SIGINT listener is registered before the work it stops: tokio::signal::ctrl_c() only where it is polled in the same select! as that work"
-checks = ["tests/architecture/layers.rs::a_sigint_listener_is_registered_before_the_work_it_stops"]
-violating_fixtures = [
-  "tests/architecture/layers.rs::a_ctrl_c_in_code_is_found",
-  "tests/architecture/layers.rs::a_ctrl_c_listener_polled_after_the_work_started_is_found",
-]
-passing_fixtures = [
-  "tests/architecture/layers.rs::a_ctrl_c_named_in_a_comment_beside_an_eager_listener_is_not",
-  "tests/architecture/layers.rs::a_ctrl_c_listener_first_polled_with_the_work_is_not",
-]
-docs = []
-exemptions = ["tests/architecture/layers.rs::FILES_THAT_WAIT_ON_CTRL_C"]
+summary = "Only src/shell/way_out.rs listens for a signal or ends the process"
+checks = ["tests/architecture/layers.rs::only_the_way_out_ends_the_process"]
+violating_fixtures = ["tests/architecture/layers.rs::a_signal_listener_or_an_exit_in_code_is_found"]
+passing_fixtures = ["tests/architecture/layers.rs::an_exit_code_or_a_signal_named_in_a_comment_is_not_an_exit"]
+docs = ["docs/development/flows/cli.md"]
+exemptions = ["tests/architecture/layers.rs::FILES_THAT_END_THE_PROCESS"]
 
 [[rule]]
 id = "ARCH-044"

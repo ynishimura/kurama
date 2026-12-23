@@ -38,6 +38,8 @@ scenarios = [
   "completion_describe_uses_operation_candidates",
   "completion_zsh_api_and_operation_names_bypass_the_wrapper",
   "completion_zsh_preserves_data_file_and_directory_completion",
+  "completion_offers_files_where_a_command_opens_one",
+  "completion_offers_a_configured_name_before_files",
   "completion_zsh_completes_a_subcommand",
   "completion_zsh_lists_flags_with_their_descriptions",
   "completion_zsh_completes_the_shell_name",

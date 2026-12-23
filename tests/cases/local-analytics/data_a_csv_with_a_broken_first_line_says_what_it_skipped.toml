@@ -1,0 +1,88 @@
+# DuckDB leaves out leading lines that do not fit the columns it settles on.
+# Every answer read from such a file says how many, never what they hold. With
+# the format given nothing is left out, so the line fails the request. In a glob
+# the count is of the first file: DuckDB reads untitled.csv as that one, so its
+# header is lost too and its first row is taken for one.
+id = "data_a_csv_with_a_broken_first_line_says_what_it_skipped"
+feature = "local-analytics"
+
+[combination]
+command = "data"
+client = "data"
+data_op = "query"
+data_source = "local"
+format = "csv"
+
+[input]
+args = ["data", "{repo}/tests/fixtures/data/titled.csv", "--query", "SELECT sum(amount) AS total FROM data"]
+then_run = [
+  ["data", "{repo}/tests/fixtures/data/titled.csv", "--describe"],
+  ["data", "{repo}/tests/fixtures/data/titled.csv", "--preview"],
+  ["data", "{repo}/tests/fixtures/data/titled.csv", "--query", "SELECT sum(amount) AS total FROM data", "--json"],
+  ["data", "{repo}/tests/fixtures/data/titled.csv", "--query", "SELECT sum(amount) AS total FROM data", "--header", "true"],
+  ["data", "{repo}/tests/fixtures/data/titled.csv", "--query", "SELECT sum(amount) AS total FROM data", "--delimiter", ","],
+  ["data", "{repo}/tests/fixtures/data/ids.csv", "--query", "SELECT count(*) AS total FROM data"],
+  ["data", "{repo}/tests/fixtures/data/*titled.csv", "--query", "SELECT sum(amount) AS total FROM data"],
+  ["data", "{repo}/tests/fixtures/data/ids.csv", "--query", "SELECT count(*) AS total FROM data", "--json"],
+]
+
+[expect]
+exit_code = 0
+stderr_empty = true
+stdout_json = { "/meta/sources/0/name" = "data", "/meta/sources/0/skipped_lines" = "<null>", "/rows" = [["120"]] }
+sts_actions = []
+op_calls = 0
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { equals = "total\n50\n" }
+stderr_contains = ["# 1 leading line of data not read: the rows that fit the columns start below. --header or --delimiter (header or delimiter in [data.*]) makes this an error."]
+stderr_excludes = ["SYNTHETIC"]
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout_excludes = ["SYNTHETIC"]
+stderr_contains = ["# 1 leading line of data not read"]
+stderr_excludes = ["SYNTHETIC"]
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { equals = "id\tamount\n1\t20\n2\t30\n" }
+stderr_contains = ["# 1 leading line of data not read"]
+stderr_excludes = ["SYNTHETIC"]
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout_json = { "/rows" = [["50"]], "/meta/sources/0/skipped_lines" = 1 }
+stdout_excludes = ["SYNTHETIC"]
+stderr_empty = true
+
+[[expect.runs]]
+run = 4
+error = { code = "DATA_FAILED", exit = 1, message = "data starts with lines that do not fit its columns, and its format is given" }
+stderr_contains = ["hint: without --header and --delimiter (header and delimiter in [data.*]) it is read without those lines, and a note counts them"]
+stderr_excludes = ["SYNTHETIC"]
+
+[[expect.runs]]
+run = 5
+error = { code = "DATA_FAILED", exit = 1, message = "data starts with lines that do not fit its columns, and its format is given" }
+stderr_contains = ["hint: without --header and --delimiter (header and delimiter in [data.*]) it is read without those lines, and a note counts them"]
+stderr_excludes = ["SYNTHETIC"]
+
+[[expect.runs]]
+run = 6
+exit_code = 0
+stdout = { equals = "total\n120\n" }
+stderr_empty = true
+
+[[expect.runs]]
+run = 7
+exit_code = 0
+stdout = { equals = "total\n110\n" }
+stderr_contains = ["# 1 leading line of the first of 2 files of data not read, and the others may lose lines too: the rows that fit the columns start below."]
+stderr_excludes = ["SYNTHETIC"]

@@ -5,7 +5,6 @@ use std::time::Duration;
 use crate::adapters::config::tui::TuiConfig;
 use crate::adapters::error::CoreError;
 use crate::shell::tui::event::{Event, EventHandler};
-use crate::shell::tui::signals::exit_on_signals;
 use crate::shell::tui::terminal::Terminal;
 
 /// A screen that participates in the shared TUI lifecycle.
@@ -54,21 +53,20 @@ pub async fn run_application<A: TuiApplication + ?Sized>(
 /// The session restores the terminal before releasing output when `run`
 /// finishes, including when the screen returns an error.
 pub struct TuiSession {
-    held_output: Option<crate::console::Hold>,
     terminal: Terminal,
     events: EventHandler,
+    /// After `terminal`, so a dropped session shows it on the shell's screen.
+    held_output: Option<crate::console::Hold>,
 }
 
 impl TuiSession {
     pub fn new(config: &TuiConfig) -> Result<Self, CoreError> {
-        exit_on_signals()
-            .map_err(|error| CoreError::Other(format!("Terminal I/O error: {error}")))?;
         let held_output = crate::console::hold();
         let terminal = Terminal::new(config.mouse)?;
         Ok(Self {
-            held_output: Some(held_output),
             terminal,
             events: EventHandler::new(),
+            held_output: Some(held_output),
         })
     }
 

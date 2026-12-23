@@ -132,10 +132,14 @@ impl Files {
         stop: impl Future<Output = ()> + Send,
     ) -> Result<FinishedAnalysis> {
         let (workspace, region) = (self.workspace.as_deref(), self.url_region.clone());
-        PlannedAnalysis::new(workspace, request, region, &self.config, &self.roles)
-            .await?
-            .run(&self.roles, stop, |_| ())
-            .await
+        let planned =
+            PlannedAnalysis::new(workspace, request, region, &self.config, &self.roles).await?;
+        let mut stop = std::pin::pin!(stop);
+        let credentials = tokio::select! {
+            credentials = planned.assume_role(&self.roles) => credentials?,
+            () = &mut stop => return Err(planned.interrupted()),
+        };
+        planned.run(credentials, stop, |_| ()).await
     }
 }
 
@@ -156,9 +160,11 @@ impl Tables for Files {
             let _ = stops.recv().await;
         };
         let finished = self.run(self.request(ask), stop).await?;
+        let note = finished.output.meta.lines_not_read();
         let result = finished.output.payload.and_then(|payload| payload.result);
         Ok(Answered::Rows(
             result.map_or_else(|| listing(&[]), into_table),
+            note.map(|note| format!("{note}; set header to refuse it")),
         ))
     }
 

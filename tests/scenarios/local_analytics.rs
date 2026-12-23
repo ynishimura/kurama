@@ -5,20 +5,20 @@
 use crate::support;
 use crate::support::Scenario;
 use crate::support::tui::{self, Key};
+use rustix::process::Signal;
 
+/// Ctrl-C stops the statement and reports it; SIGTERM ends the run. Neither
+/// leaves the partial export or the engine's own directory.
 #[test]
-fn data_sigint_interrupts_worker_and_removes_export() {
-    let scenario = support::Scenario::new(
-        "data_sigint_interrupts_worker_and_removes_export",
-        "local-analytics",
-        &[],
-    );
-    let mut sandbox = support::Sandbox::create(&scenario);
-    let directory = sandbox.home.join("interrupted-export");
-    std::fs::create_dir(&directory).unwrap();
-    let export = directory.join("result.csv");
-    let run = sandbox.run_cli_interrupted(
-        &[
+fn data_signals_stop_the_worker_and_remove_the_export() {
+    let id = "data_signals_stop_the_worker_and_remove_the_export";
+    for signal in [Signal::INT, Signal::TERM] {
+        let scenario = support::Scenario::new(id, "local-analytics", &[]);
+        let mut sandbox = support::Sandbox::create(&scenario);
+        let directory = sandbox.home.join("interrupted-export");
+        std::fs::create_dir(&directory).unwrap();
+        let export = directory.join("result.csv");
+        let args = [
             "data",
             "--from",
             concat!(
@@ -29,24 +29,23 @@ fn data_sigint_interrupts_worker_and_removes_export() {
             "SELECT sum(a.i*b.i) FROM range(100000000) a(i), range(100000000) b(i)",
             "--export",
             export.to_str().unwrap(),
-            "--json",
-        ],
-        &directory,
-    );
-    let export_cleaned =
-        !export.exists() && std::fs::read_dir(&directory).unwrap().next().is_none();
-    let mut v = sandbox.finish(scenario.id, scenario.feature, vec![run], vec![]);
-    v.expect_json_error("DATA_FAILED", 1)
-        .expect_sts_actions(&[])
-        .expect_op_calls(0)
-        .expect_no_files_written();
-    let error = v.observed.last().stderr.clone();
-    v.check(
-        "SIGINT is reported distinctly and leaves no export artifacts",
-        error.contains("interrupted") && export_cleaned,
-        error,
-    );
-    v.finish();
+        ];
+        // The worker has made its temporary export.
+        let reached =
+            |_: &support::Sandbox| std::fs::read_dir(&directory).unwrap().next().is_some();
+        let run = sandbox.run_cli_signalled(&args, signal, reached, |_| ());
+        let mut v = sandbox.finish(scenario.id, scenario.feature, vec![run], vec![]);
+        if signal == Signal::INT {
+            v.expect_error("DATA_FAILED", 1)
+                .expect_stderr_contains("interrupted");
+        } else {
+            v.expect_exit_code(143).expect_stderr_excludes("error[");
+        }
+        v.expect_sts_actions(&[])
+            .expect_op_calls(0)
+            .expect_no_files_written();
+        v.finish();
+    }
 }
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
@@ -251,6 +250,52 @@ fn tui_data_browses_a_workspace_and_finds_a_column() {
         .expect_sts_actions(&[])
         .expect_op_calls(0)
         .expect_no_files_written();
+    v.finish();
+}
+
+/// A file whose first line does not fit is short of it on every tab, which the
+/// line under the rows says; a file that fits has nothing there.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_data_says_how_many_leading_lines_are_missing() {
+    let id = "tui_data_says_how_many_leading_lines_are_missing";
+    let config = LAKE_CONFIG
+        .replace("events.jsonl", "titled.csv")
+        .replace("orders.parquet", "customers.csv");
+    let mut t = tui::launch_command(
+        Scenario::tui(id)
+            .for_feature("local-analytics")
+            .with_extra_config(&config),
+        tui::STANDARD,
+        &["data", "lake"],
+    );
+    let missing = "1 leading line of events not read; set header to refuse it";
+    t.wait_for("Tables (2)")
+        .key(Key::Down)
+        .key(Key::Enter)
+        .wait_for("column_type")
+        .expect_text(missing)
+        .expect_row_with(&["amount", "BIGINT"])
+        .snapshot("columns")
+        .key(Key::Char('p'))
+        .wait_for("[Preview]")
+        .expect_text(missing)
+        .key(Key::Char('s'))
+        .type_text("SELECT sum(amount) AS total FROM events")
+        .key(Key::Enter)
+        .wait_for("[Result]")
+        .expect_row_with(&["50"])
+        .expect_text(missing)
+        .key(Key::Char('s'))
+        .key(Key::Ctrl('u'))
+        .type_text("SELECT count(*) AS customers FROM orders")
+        .key(Key::Enter)
+        .wait_for("[Result]")
+        .expect_text("1 row")
+        .expect_no_text("not read")
+        .expect_no_text("SYNTHETIC");
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_no_files_written();
     v.finish();
 }
 

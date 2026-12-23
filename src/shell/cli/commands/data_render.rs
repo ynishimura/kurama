@@ -12,6 +12,12 @@ pub(super) fn print_result(output: &DataOutput, json: bool) {
         return;
     }
     print!("{}", render_text_result(output));
+    if let Some(note) = output.meta.lines_not_read() {
+        crate::console::progress!(
+            "# {}: the rows that fit the columns start below. --header or --delimiter (header or delimiter in [data.*]) makes this an error.",
+            safe_text(&note)
+        );
+    }
     if let Some(result) = output.payload.as_ref().and_then(|p| p.result.as_ref())
         && result.truncated
         && output.operation != DataOperation::Preview

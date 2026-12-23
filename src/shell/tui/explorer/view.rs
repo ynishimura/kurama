@@ -94,7 +94,7 @@ const HISTORY_HINTS: [(&str, &str); 4] = [
 ];
 const NAMING_HINTS: [(&str, &str); 2] = [("Enter", "save"), ("Esc", "cancel")];
 const ERROR_HINTS: [(&str, &str); 1] = [("Enter", "back")];
-const PROCESSING_HINTS: [(&str, &str); 0] = [];
+const PROCESSING_HINTS: [(&str, &str); 1] = [("q", "quit")];
 const JQ_HINTS: [(&str, &str); 5] = [
     ("Tab", "complete"),
     ("Enter", "apply"),

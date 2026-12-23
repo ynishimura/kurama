@@ -37,7 +37,6 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | --- | --- |
 | `src/shell/tui/theme.rs` | Colors, text styles, border set, markers, and the `Palette` a finished frame is painted with (dark, light, none). The only place a color is chosen. |
 | `src/shell/tui/terminal_query.rs` | Asks the terminal a question and reads stdin until it has answered: its background color as the first screen opens, and only its status as one is left, to drop the mouse reports still on their way. |
-| `src/shell/tui/signals.rs` | Gives the terminal back on SIGTERM, SIGINT and SIGHUP and exits with 128 + the signal, from the first screen to the end of the process. |
 | `src/shell/tui/clicks.rs` | What a click on the frame on screen selects and which pane the wheel moves: every `render` returns the map, filled from the areas it draws into. Pure. |
 | `src/shell/tui/layout.rs` | Breakpoints and regions: `home_layout(area)` returns header, list, detail, footer rectangles; `modal_area` centers and clamps a box. Pure, tested as rectangles. |
 | `src/shell/tui/components/` | `Header` (title, subtitle, badges), `KeyHints` (one row, drops trailing hints instead of wrapping), `panel` (bordered block), `ProfileTable` (selection, loading and empty states, name truncation with `…`), `DetailPane` (label/value rows, values wrap under the label), `Modal` (centered box sized to its wrapped body). |
@@ -71,7 +70,8 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/console.rs` | Progress lines and log records; held in memory while the TUI owns the terminal and printed after it is restored. |
 | `tests/support/tui.rs` | PTY harness: launch the binary, keys, resize, wait for text, checks, screen capture. |
 | `tests/support/tui/mouse.rs` | `t.mouse(Mouse::Click, "text")` and the wheel, reported only while the program asks for it, and the check of when it asked. |
-| `tests/support/tui/signals.rs` | `t.end_by_sigterm()`: the screen is left and the exit code is the signal's. |
+| `tests/support/tui/signals.rs` | `t.end_by_sigterm()`: the screen is left and the exit code is the signal's, as a shell has it. |
+| `tests/support/hanging_lookup.rs` | `Scenario::with_hanging_lookups()`: a C library in front of the system's name lookup, which writes the name down and never answers. |
 | `tests/support/terminal_replies.rs` | What the emulated terminal answers about itself: dark, light, nothing, or dark with mouse reports sent until the release (`Scenario::in_terminal`). |
 | `tests/support/png.rs` | `screen.png` from the emulated screen with an embedded bitmap font. |
 

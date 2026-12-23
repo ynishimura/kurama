@@ -134,7 +134,7 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
             }
             more_tables(model)
         }
-        Ok(Answered::Rows(result)) => {
+        Ok(Answered::Rows(result, note)) => {
             let tab = match &ask {
                 DbAsk::Describe { .. } => Tab::Columns,
                 DbAsk::Preview { .. } => Tab::Preview,
@@ -143,6 +143,7 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
             let grid = Some(Grid {
                 ask,
                 result,
+                note,
                 elapsed_ms,
                 row: 0,
                 column: 0,

@@ -19,7 +19,6 @@ pub mod failure;
 pub mod layout;
 pub mod s3;
 pub mod session;
-pub mod signals;
 pub mod tea;
 pub mod terminal;
 pub mod terminal_query;
