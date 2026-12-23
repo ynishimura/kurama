@@ -7,7 +7,7 @@
 
 use std::collections::HashSet;
 
-use super::cell_key::{ColumnKind, place_cell, read_column, read_order, share_of_span};
+use super::cell_key::{CellKey, place_cell, read_column, read_order, share_of_span};
 use crate::domain::types::database::DbResult;
 
 /// Parts the span between the smallest and the largest value is cut into.
@@ -22,9 +22,8 @@ pub struct ColumnSummary {
     /// `None` when the order of the column is not known.
     pub minimum: Option<String>,
     pub maximum: Option<String>,
-    /// How many values lie in each part of the span; `None` for a column
-    /// without ends, of neither numbers nor dates, or of dates kept as texts
-    /// in another order than theirs.
+    /// How many values lie in each part of the span; `None` unless every
+    /// value is a number or every value is a date, in the order of the ends.
     pub spread: Option<[usize; SPREAD_PARTS]>,
 }
 
@@ -48,10 +47,14 @@ fn summarize_column(result: &DbResult, index: usize) -> ColumnSummary {
     }
     let end = |row: Option<&usize>| row.and_then(|row| text(*row)).map(str::to_owned);
     let cells = read_column(result, index);
-    let keys = rows.iter().filter_map(|row| cells.keys[*row].as_ref());
-    let places: Vec<f64> = keys.filter_map(place_cell).collect();
-    let has_spread = !rows.is_empty()
-        && matches!(cells.kind, ColumnKind::Number | ColumnKind::Time)
+    let keys: Vec<_> = rows
+        .iter()
+        .filter_map(|row| cells.keys[*row].as_ref())
+        .collect();
+    let places: Vec<f64> = keys.iter().copied().filter_map(place_cell).collect();
+    // A stray text may be one of the ends, which the spread would not reach.
+    let has_spread = !keys.is_empty()
+        && !keys.iter().any(|key| matches!(key, CellKey::Text(_)))
         && places.is_sorted();
     ColumnSummary {
         nulls,
@@ -250,6 +253,9 @@ mod tests {
         assert_eq!(summary.spread, None);
         let summary = dates(&["2024-03-01T10:00:00+09:00", "2024-03-01T09:00:00+00:00"]);
         assert_eq!(ends(&summary).1, Some("2024-03-01T10:00:00+09:00"));
+        assert_eq!(summary.spread, None);
+        let summary = dates(&["2024-03-01", "2024-03-09", "03/15/2020"]);
+        assert_eq!(ends(&summary).0, Some("03/15/2020"));
         assert_eq!(summary.spread, None);
         let summary = dates(&["2024-03-02", "2024-03-01", "2024-03-01"]);
         assert_eq!(ends(&summary), (Some("2024-03-01"), Some("2024-03-02")));
