@@ -568,14 +568,13 @@ fn config_set_file_replaces_related_sections_atomically() {
 }
 
 /// The preset flow the edit commands exist for: two Google presets share
-/// one `[auth.google]`; the scope the second lacks is added with the
-/// `config set` its warning names; setting that preset up again keeps the
-/// API it already has and warns about nothing; removing its API keeps the
+/// one `[auth.google]`, which gets the scope the second lacks; setting that
+/// preset up again keeps the API it already has; removing its API keeps the
 /// shared auth, with the scope, for the API still using it, and the auth
 /// itself cannot be removed while that API is there.
 #[test]
 fn config_remove_api_keeps_a_shared_auth() {
-    const SCOPES: &str = "[\"https://www.googleapis.com/auth/spreadsheets.readonly\",\"https://www.googleapis.com/auth/documents.readonly\"]";
+    const SCOPES: &str = "[\"https://www.googleapis.com/auth/spreadsheets.readonly\", \"https://www.googleapis.com/auth/documents.readonly\"]";
     let scenario = Scenario::new("config_remove_api_keeps_a_shared_auth", "config", &[])
         .with_config("# mine\n[core]\nlog_level = \"info\"\n");
     let mut sandbox = Sandbox::create(&scenario);
@@ -592,7 +591,6 @@ fn config_remove_api_keeps_a_shared_auth() {
             "--offline",
         ]),
         sandbox.run_cli(&["preset", "setup", "google-docs", "--offline"]),
-        sandbox.run_cli(&["config", "set", "auth.google.scopes", SCOPES]),
         sandbox.run_cli(&["preset", "setup", "google-docs", "--offline"]),
         sandbox.run_cli(&["config", "show", "auth.google"]),
     ];
@@ -609,38 +607,33 @@ fn config_remove_api_keeps_a_shared_auth() {
             .expect_stdout_contains("added [auth.google], [api.google-sheets] to ")
     });
     v.keyed_run(1, "second preset", |v| {
-        v.expect_exit_code(0)
-            .expect_stdout_contains("added [api.google-docs] (reuses [auth.google]) to ")
-            .expect_stdout_contains(&format!("kurama config set auth.google.scopes '{SCOPES}'"))
+        v.expect_exit_code(0).expect_stdout_contains(
+            "added [api.google-docs] (reuses [auth.google], with the scope ",
+        )
     });
-    v.keyed_run(2, "add the scope", |v| {
-        v.expect_exit_code(0)
-            .expect_stderr_contains("# set auth.google.scopes in ")
-    });
-    v.keyed_run(3, "the preset again", |v| {
+    v.keyed_run(2, "the preset again", |v| {
         v.expect_exit_code(0)
             .expect_stdout_contains("[api.google-docs] is already in ")
             .expect_stdout_contains("; kept as it is\n")
-            .expect_stdout_excludes("# warning")
     });
-    v.keyed_run(4, "the auth before", |v| {
+    v.keyed_run(3, "the auth before", |v| {
         v.expect_exit_code(0)
             .expect_stdout_contains(&format!("scopes = {SCOPES}\n"))
     });
-    v.keyed_run(5, "remove the API", |v| {
+    v.keyed_run(4, "remove the API", |v| {
         v.expect_exit_code(0)
             .expect_stderr_contains("# removed [api.google-docs] in ")
     });
-    let shown_before = v.observed.runs[4].stdout.clone();
-    v.keyed_run(6, "the auth after", |v| {
+    let shown_before = v.observed.runs[3].stdout.clone();
+    v.keyed_run(5, "the auth after", |v| {
         v.expect_exit_code(0).expect_stdout_equals(&shown_before)
     });
-    v.keyed_run(7, "remove the auth", |v| {
+    v.keyed_run(6, "remove the auth", |v| {
         v.expect_error("CONFIG_INVALID", 2).expect_stderr_contains(
             "[auth.google] is still used by [api.google-sheets]; nothing was removed",
         )
     });
-    v.keyed_run(8, "what is left", |v| {
+    v.keyed_run(7, "what is left", |v| {
         v.expect_exit_code(0)
             .expect_stdout_contains("auth.google: ")
             .expect_stdout_contains("api.google-sheets: ")

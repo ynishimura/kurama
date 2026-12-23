@@ -14,7 +14,7 @@ use crate::adapters::error::CoreError;
 use crate::domain::functions::preset_render::{
     ANY_VAULT, AuthAction, PresetError, PresetPlan, PresetRequest,
 };
-use crate::domain::types::preset::{Preset, SecretInput};
+use crate::domain::types::preset::{Preset, ReferenceInput};
 use crate::shell::cli::commands::preset::{check_plan, plan_against_file};
 use crate::shell::tui::failure::describe;
 
@@ -100,11 +100,11 @@ fn lines_of(texts: &[String]) -> Vec<String> {
 fn secret_help(
     preset: &Preset,
     plan: &PresetPlan,
-    secret: &SecretInput,
+    secret: &ReferenceInput,
     config: &Config,
     aws_profile: Option<&str>,
 ) -> Vec<String> {
-    let SecretInput { noun, field } = secret;
+    let ReferenceInput { noun, field } = secret;
     let item = preset.auth.item();
     let onepassword = &config.onepassword;
     let mut texts = Vec::new();

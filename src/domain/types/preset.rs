@@ -125,15 +125,6 @@ impl PresetSpec {
             Self::OpenApi(value) | Self::Discovery(value) | Self::GraphQl(value) => value,
         }
     }
-
-    /// The value when it is a URL of its own; a GraphQL path is under
-    /// `base_url`.
-    pub fn url(self) -> Option<&'static str> {
-        match self {
-            Self::OpenApi(url) | Self::Discovery(url) => Some(url),
-            Self::GraphQl(_) => None,
-        }
-    }
 }
 
 /// A value the person gives with `--set <key>=<value>`.
@@ -142,11 +133,11 @@ pub struct Input {
     pub key: &'static str,
     pub help: &'static str,
     /// A secret input only takes a reference.
-    pub secret: Option<SecretInput>,
+    pub secret: Option<ReferenceInput>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct SecretInput {
+pub struct ReferenceInput {
     /// What a person calls it.
     pub noun: &'static str,
     /// The 1Password field the setup stores it in, so the suggested reference
@@ -212,7 +203,7 @@ const STORE_CLIENT: &str = "In 1Password, add an API Credential named {item}, ad
 const SECRET: Input = Input {
     key: "secret",
     help: "reference to the token, such as op://<vault>/<item>/credential",
-    secret: Some(SecretInput {
+    secret: Some(ReferenceInput {
         noun: "token",
         field: "credential",
     }),
@@ -227,7 +218,7 @@ const CLIENT_ID: Input = Input {
 const CLIENT_SECRET: Input = Input {
     key: "client_secret",
     help: "reference to the OAuth client secret, such as op://<vault>/<item>/client_secret",
-    secret: Some(SecretInput {
+    secret: Some(ReferenceInput {
         noun: "client secret",
         field: "client_secret",
     }),

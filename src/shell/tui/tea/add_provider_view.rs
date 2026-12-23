@@ -6,7 +6,7 @@ use ratatui::Frame;
 use ratatui::text::{Line, Span};
 
 use super::add_provider::{AddProvider, Asked, Question, Step};
-use crate::domain::types::preset::{Preset, SecretInput};
+use crate::domain::types::preset::{Preset, ReferenceInput};
 use crate::shell::tui::clicks::{ClickMap, Pane};
 use crate::shell::tui::components::{Modal, wrap};
 use crate::shell::tui::failure;
@@ -92,7 +92,7 @@ fn question_body(preset: &Preset, question: &Question, width: usize) -> Vec<Line
     let another = |name| format!("Pick another name for this credential, such as {name}-work");
     let asks = match question.asked {
         Asked::Input(input) => match &input.secret {
-            Some(SecretInput { noun, .. }) => {
+            Some(ReferenceInput { noun, .. }) => {
                 format!("Where is the {noun} kept? Type a reference to it, not the {noun}.")
             }
             None => format!("{}: {}", input.key, input.help),

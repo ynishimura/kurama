@@ -90,7 +90,9 @@ fn preset_ids_are_unique_and_found() {
 fn every_url_is_https() {
     for preset in PRESETS {
         let mut urls = vec![preset.docs_url, preset.api.base_url];
-        urls.extend(preset.api.spec.and_then(PresetSpec::url));
+        // The path of a GraphQL endpoint is under `base_url`.
+        let spec = preset.api.spec.map(PresetSpec::value);
+        urls.extend(spec.filter(|value| !value.starts_with('/')));
         urls.extend(auth_templates(&preset.auth.kind).filter(|value| value.contains("://")));
         let auth_steps = [Some(preset.auth.create), preset.auth.store];
         for step in preset.setup.iter().chain(auth_steps.iter().flatten()) {
