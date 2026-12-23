@@ -14,7 +14,7 @@ use super::completion;
 const AFTER_HELP: &str = "\
 Without a command, kurama opens the TUI; it needs a terminal.
 
-PROFILE is an AWS profile in ~/.aws/config or an [auth.*] source in
+PROFILE is an AWS profile in ~/.aws or an [auth.*] source in
 ~/.config/kurama/config.toml; API is an [api.*] profile there.";
 
 const AGENTS_HELP: &str = "\
@@ -63,7 +63,7 @@ pub fn build_command() -> Command {
         .subcommand(super::commands::diagnose::command())
 }
 
-const SOURCE_HELP: &str = "AWS profile in ~/.aws/config, or an [auth.*] source in config.toml";
+const SOURCE_HELP: &str = "AWS profile in ~/.aws, or an [auth.*] source in config.toml";
 
 fn profile_arg(help: &'static str, scope: ProfileScope) -> Arg {
     Arg::new("profile")
@@ -206,7 +206,7 @@ fn build_console_command() -> Command {
              opening it; an agent's run (KURAMA_AGENT) is refused that.",
         )
         .arg(profile_arg(
-            "AWS profile in ~/.aws/config",
+            "AWS profile in ~/.aws",
             ProfileScope::Aws,
         ))
         .arg(readonly_arg())
@@ -268,7 +268,7 @@ fn build_logout_command() -> Command {
         .arg(
             Arg::new("profile")
                 .value_name("PROFILE")
-                .help("AWS profile in ~/.aws/config, or an [auth.*] source in config.toml")
+                .help("AWS profile in ~/.aws, or an [auth.*] source in config.toml")
                 .add(ArgValueCandidates::new(|| {
                     completion::profiles(ProfileScope::All)
                 }))

@@ -1,5 +1,5 @@
 //! Credential sources share one namespace: the AWS profiles in
-//! `~/.aws/config` and the `[auth.*]` sections of `config.toml`. Every verb
+//! `~/.aws` and the `[auth.*]` sections of `config.toml`. Every verb
 //! that takes a `<PROFILE>` resolves it here; a name present in both places
 //! is a `CONFIG_INVALID` error, never a silent choice.
 
@@ -9,7 +9,7 @@ use anyhow::{Context, Result};
 
 use crate::adapters::config::Config;
 use crate::adapters::config::references::name_collisions;
-use crate::adapters::profile::{find_profile, load_profiles};
+use crate::adapters::profile::{find_profile, list_profiles};
 use crate::domain::Profile;
 use crate::domain::types::{
     AuthSource, OAuthClientConfig, RequestAuth, Secret, SecretsSourceConfig, SourceCredential,
@@ -25,7 +25,7 @@ pub enum CredentialSource {
 
 /// Resolve `name` among the AWS profiles and the `[auth.*]` sources.
 pub async fn resolve_source(config: &Config, name: &str) -> Result<CredentialSource> {
-    let profiles = load_profiles().await?;
+    let profiles = list_profiles(config)?;
     check_name_collisions(&profiles, config)?;
     if let Some(source) = config.auth_source(name).cloned() {
         return Ok(CredentialSource::Auth(source));
@@ -108,7 +108,7 @@ mod tests {
         let error = check_name_collisions(&profiles, &config_with_auth("github")).unwrap_err();
         assert!(matches!(
             error.downcast_ref::<CoreError>(),
-            Some(CoreError::Configuration(message)) if message.contains("[auth.github]")
+            Some(CoreError::AuthNamedLikeAwsProfile(name)) if name == "github"
         ));
         assert!(check_name_collisions(&profiles, &config_with_auth("svc")).is_ok());
         assert!(check_name_collisions(&profiles, &Config::default()).is_ok());

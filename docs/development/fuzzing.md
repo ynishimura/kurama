@@ -9,7 +9,7 @@ a hang is a finding.
 | --- | --- | --- |
 | `openapi_spec` | `adapters::openapi::parse_spec`, as OpenAPI and as a Discovery document | a description fetched from a URL is whatever the server sent |
 | `oauth_answers` | `parse_token_response` and `parse_callback_query` | an authorization server's answer and the redirect a browser brings back |
-| `aws_config` | `adapters::profile::parser::parse_aws_config` | `~/.aws/config` is written by other tools and read at every `status` and completion |
+| `aws_config` | `adapters::profile::parser::parse_aws_profiles` | `~/.aws/config` and `~/.aws/credentials` are written by other tools and read at every `status` and completion |
 | `secret_ref` | `SecretRef::parse` | every configured secret goes through it when the configuration loads |
 
 ## Running

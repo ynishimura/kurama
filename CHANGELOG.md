@@ -129,8 +129,30 @@ skips it.
 - A command the home screen runs for a row (a login, an explorer) no longer ends
   kurama when it fails: its error and hint are shown on the tab it was run from.
   The home screen keeps the selected row, the search and the modes across it.
-- The home screen no longer lists a `default` profile when `~/.aws/config` has
-  no profile and neither `~/.aws/credentials` nor 1Password has keys for it.
+- A name only `~/.aws/credentials` has is an AWS profile, where it was
+  `PROFILE_NOT_FOUND`: an IAM user that signs with its own keys, never with a
+  1Password item, in the region of its section. An `[auth.*]` of the same name goes
+  first, and the profile is then not listed. `default` still signs with the item of
+  `[onepassword]`, whichever file has it; its region there counts for every profile
+  without one. A credentials file that cannot be read is a warning.
+- `~/.aws/config` is read as the AWS CLI reads it: `[profile "work"]` in quotes is
+  `work`, a key counts in any letter case, and of `[default]` and
+  `[profile default]` the last one counts. It was one or the other by chance.
+- The home screen, `kurama status` and tab completion agree on the profiles, and
+  list `default` only when an AWS file has it or, where they name no profile,
+  1Password has keys for it. Commands still take the name `default` on such a
+  machine, but `kurama status default` is `PROFILE_NOT_FOUND`, and an
+  `[auth.default]` is no longer refused there.
+- `kurama status --ready` answers `ready: false` where nothing is configured, with
+  a `hint` that says what to do first; `kurama status` says it on stderr. An AWS
+  profile the AWS SDK finds no keys for, at the end of its `source_profile`s, is
+  `needs_human` with `aws configure` or the reason, and one whose keys 1Password
+  asks a person for is `will_prompt`. All were `ready`. For an `aws_profile` that
+  names no profile the next action is `kurama status`, not `kurama config check`.
+- An `[auth.*]` named like an AWS profile is refused with one message, and by
+  `config add`, `config set` and `preset setup` with one hint, which names
+  `--auth-as`. `preset setup --auth-as default` blamed `--set` where only 1Password
+  has a `default`.
 - API audit records omit concrete paths. OpenAPI operations can record an
   unexpanded `route`. Old `path` fields are ignored on read. Request previews,
   pagination summaries and API and OAuth errors no longer echo payloads or
