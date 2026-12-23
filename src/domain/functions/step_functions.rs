@@ -1,5 +1,6 @@
 //! Authorize one Standard execution and project its terminal event chain onto safe fields.
 
+use super::error_mapping::StsErrorKind;
 use crate::domain::types::Profile;
 use serde::{Deserialize, Serialize};
 
@@ -19,9 +20,49 @@ pub struct Policy {
 #[error("the local user, role profile and execution must match [agent.step_functions]")]
 pub struct Denied;
 
+/// The role of the policy gave no session. The words of AWS or of a credential
+/// helper stay out; the hint names a run that shows them.
 #[derive(Debug, thiserror::Error)]
-#[error("could not verify a failed Standard execution within the diagnostic limits")]
-pub struct ReadFailed;
+#[error("no session for the role of [agent.step_functions]")]
+pub struct RoleUnavailable {
+    pub kind: StsErrorKind,
+    pub profile: String,
+}
+
+/// Why an authorized execution was not diagnosed: whether to wait, to run
+/// again, or to stop. None holds what AWS wrote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum ReadFailed {
+    #[error("AWS Step Functions is throttling the reads of this account")]
+    Throttled,
+    #[error("AWS no longer accepts the role session of this run")]
+    Expired,
+    #[error("the role of [agent.step_functions] may not read this execution")]
+    Denied,
+    #[error("could not verify a failed Standard execution within the diagnostic limits")]
+    Unverified,
+}
+
+/// What a refused read means, by its status and the `__type` of its body
+/// (`com.amazonaws.swf.service.v2.model#ThrottlingException`).
+pub fn classify_refusal(status: u16, body: &[u8]) -> ReadFailed {
+    #[derive(Deserialize)]
+    struct Refusal {
+        #[serde(rename = "__type")]
+        kind: String,
+    }
+    let refusal = serde_json::from_slice::<Refusal>(body);
+    let kind = refusal.as_ref().map_or("", |refusal| &refusal.kind);
+    let kind = kind.rsplit('#').next().unwrap_or_default();
+    // The key of an encrypted state machine refuses in its own name.
+    match kind.strip_prefix("Kms").unwrap_or(kind) {
+        "ThrottlingException" => ReadFailed::Throttled,
+        "ExpiredTokenException" | "UnrecognizedClientException" => ReadFailed::Expired,
+        "AccessDeniedException" => ReadFailed::Denied,
+        _ if status == 429 => ReadFailed::Throttled,
+        _ => ReadFailed::Unverified,
+    }
+}
 
 /// The only input the reader accepts. No caller can swap in a new profile or ARN.
 pub struct Authorized<'a> {
@@ -166,7 +207,7 @@ impl<'a> Authorized<'a> {
             || description.state_machine_arn != self.policy.state_machine_arn
             || description.status != "FAILED"
         {
-            return Err(ReadFailed);
+            return Err(ReadFailed::Unverified);
         }
         Ok(())
     }
@@ -174,7 +215,7 @@ impl<'a> Authorized<'a> {
     pub fn diagnose(&self, history: History) -> Result<Diagnostic<'a>, ReadFailed> {
         let History { events, next_token } = history;
         if events.len() > EVENT_LIMIT {
-            return Err(ReadFailed);
+            return Err(ReadFailed::Unverified);
         }
         let truncated = next_token.is_some();
         let mut answer = Diagnostic {
@@ -256,6 +297,40 @@ impl<'a> Authorized<'a> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_refused_read_is_told_by_its_type_and_not_by_its_message() {
+        let model = "com.amazonaws.swf.service.v2.model";
+        for (status, kind, expected) in [
+            (
+                400,
+                format!("{model}#ThrottlingException"),
+                ReadFailed::Throttled,
+            ),
+            (400, "ExpiredTokenException".into(), ReadFailed::Expired),
+            (
+                400,
+                "UnrecognizedClientException".into(),
+                ReadFailed::Expired,
+            ),
+            (400, "AccessDeniedException".into(), ReadFailed::Denied),
+            (400, "KmsAccessDeniedException".into(), ReadFailed::Denied),
+            (400, "KmsThrottlingException".into(), ReadFailed::Throttled),
+            (
+                400,
+                format!("{model}#ExecutionDoesNotExist"),
+                ReadFailed::Unverified,
+            ),
+            (429, "Unknown".into(), ReadFailed::Throttled),
+            (500, "InternalFailure".into(), ReadFailed::Unverified),
+        ] {
+            let body = json!({"__type": kind, "message": "AccessDeniedException expired"});
+            let failed = classify_refusal(status, body.to_string().as_bytes());
+            assert_eq!(failed, expected, "{status} {kind}");
+        }
+        assert_eq!(classify_refusal(403, b"<html>"), ReadFailed::Unverified);
+    }
+
     const ARN: &str = "arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed";
 
     fn policy() -> Policy {

@@ -580,7 +580,7 @@ allow_methods = ["GET", "POST"]
 エージェントの実行では、`allow_write` の値にかかわらず `db --execute --commit` に `--confirm` が必要です。`--rollback` とすべての `--dry-run` には何も要りません。`role_arn` のないプロファイル（IAM ユーザー）への `exec` には ReadOnlyAccess を付けるロールセッションがないため、`exec_readonly` のもとでは拒否され、やはり `--confirm` が必要です。
 
 ### Step Functions の実行失敗を調べる
-<!-- en: 77f553db93eb -->
+<!-- en: ba9475dd63ea -->
 
 まずはオフラインで試せます。設定や認証情報を読まず、通信も監査ログへの書き込みも行いません。実行 ARN は指定できません。
 
@@ -610,7 +610,7 @@ kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:fail
 
 設定がない場合や、実行ユーザー、ロール、アカウント、リージョン、ステートマシンが一致しない場合は、認証情報を取得する前に拒否します。`--confirm` での解除はできません。UID が同じクライアントは権限を共有します。起動方法と設定を信頼できる環境で使ってください。同じユーザーのシェルを操作できる場合、認証情報を子プロセスに渡す `exec` なども実行できます。
 
-たとえば失敗イベントから ID `[6,5,4,3,2]` を順にたどって `Charge` を特定できても、根本原因は未確定です。履歴に証拠がない場合、取得範囲が足りない場合、表示が許可されていない場合はステート名を返しません。取得は直近100イベントの1ページ、各応答は1 MiB、認可後の処理は合計30秒が上限です。入出力や原因の原文、上流のエラー本文は返しません。Lambda やログの追加検索もしません。
+たとえば失敗イベントから ID `[6,5,4,3,2]` を順にたどって `Charge` を特定できても、根本原因は未確定です。履歴に証拠がない場合、取得範囲が足りない場合、表示が許可されていない場合はステート名を返しません。取得は直近100イベントの1ページ、各応答は1 MiB、認可後の処理は合計30秒が上限です。入出力や原因の原文、上流のエラー本文は返しません。Lambda やログの追加検索もしません。読み取りが拒否されたときは、待つ（`DIAGNOSIS_THROTTLED`）、もう一度実行する（`DIAGNOSIS_SESSION_EXPIRED`）、ロールの権限を見直す（`DIAGNOSIS_DENIED`）のどれが必要かをコードで示します。
 
 対象は `arn:aws:states` の通常の実行 ARN で、ステートマシン名と実行名には半角英数字、ハイフン、アンダースコアを使えます。単純な Task、Lambda、Fail の履歴をたどれる場合のみステートを表示します。
 
@@ -1127,7 +1127,7 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
 
 開発の流れ（ビルド、テスト、開発版ビルドを自分のシェルで試す方法、キーチェーンのプロンプト）は [docs/development/setup.md](docs/development/setup.md) で説明しています。アーキテクチャのメモは [docs/development/fp-architecture.md](docs/development/fp-architecture.md) にあります。
 
-クローンしたら、一度だけ `mise trust` と `mise run setup` を実行して、開発ツールと Git フックをインストールします。push のたびに Lefthook が `cargo xtask branch-check`（`main` では `cargo xtask check`）を実行し、チェックが失敗すると push を止めます。GitHub では、すべてのプルリクエストで Ubuntu 上のフォーマット、clippy、ユニットテストが動き、どちらもマージの必須条件です。ゲート全体は手動実行で動き、実行時に Ubuntu、macOS、またはその両方を選び、必要ならカバレッジも選べます。詳しくは [セットアップガイド](docs/development/setup.md#local-checks-before-push) を参照してください。
+クローンしたら、一度だけ `mise trust` と `mise run setup` を実行して、開発ツールと Git フックをインストールします。push のたびに Lefthook が `cargo xtask branch-check`（`main` では `cargo xtask check`）を実行し、チェックが失敗すると push を止めます。GitHub では、すべてのプルリクエストで Ubuntu 上のフォーマット、clippy、ユニットテスト、アーキテクチャ規則の検査が動き、いずれもマージの必須条件です。ゲート全体は手動実行で動き、実行時に Ubuntu、macOS、またはその両方を選び、必要ならカバレッジも選べます。詳しくは [セットアップガイド](docs/development/setup.md#local-checks-before-push) を参照してください。
 
 ```bash
 cargo xtask doctor          # toolchain and fake environment are ready
