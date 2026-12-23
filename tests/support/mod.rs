@@ -191,6 +191,9 @@ pub enum OnePassword {
     VersionHangs,
     /// Only `op item get --otp` fails, so the TOTP comes from the item's JSON.
     OtpFails,
+    /// An item is read once a person approved it, after longer than the AWS
+    /// SDK waits for a credentials provider.
+    SlowItem,
 }
 
 /// What the fake authorization server (`/oauth/token`) answers.
@@ -1431,6 +1434,9 @@ impl Sandbox {
         }
         if self.onepassword == OnePassword::OtpFails {
             env.push(("KURAMA_FAKE_OP_MODE".into(), "otp-fails".into()));
+        }
+        if self.onepassword == OnePassword::SlowItem {
+            env.push(("KURAMA_FAKE_OP_MODE".into(), "slow-item".into()));
         }
         if self.session_cache {
             env.push((

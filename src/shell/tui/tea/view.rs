@@ -292,7 +292,7 @@ fn header(model: &TuiModel) -> Header<'static> {
         .map(|expires_at| describe_time_left("MFA", expires_at, model.now));
     let ended = model.next_screen.as_ref().map(|screen| match screen {
         Screen::MfaInput => "The console needs an MFA code".to_owned(),
-        _ => "The console did not open".to_owned(),
+        _ => "Failed: Esc shows why".to_owned(),
     });
     let subtitle = model.notice.clone().or(ended).unwrap_or_else(|| {
         model.opening.as_ref().map_or_else(
