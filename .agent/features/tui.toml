@@ -48,7 +48,7 @@ scenarios = [
   "tui_esc_stops_a_running_assume_role",
   "tui_browsing_continues_while_a_console_opens",
   "tui_esc_while_the_browser_starts_exports_nothing",
-  "tui_esc_takes_the_1password_prompt_with_it",
+  "tui_esc_ends_the_wait_for_1password_at_once",
   "tui_keeps_the_default_row_1password_has_keys_for",
   "tui_light_background_uses_the_light_palette",
   "tui_a_terminal_without_a_color_answer_keeps_the_dark_palette",

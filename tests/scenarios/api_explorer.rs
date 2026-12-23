@@ -1205,6 +1205,8 @@ fn tui_explorer_jq_preview_limits_outputs_before_evaluation() {
         .wait_for("HTTP 200 OK")
         .key(Key::Char('j'))
         .type_text(r#"range(0; 6) | if . < 4 then . else error("past preview limit") end"#)
+        // `range(0; 6)` alone has the same preview on the way there.
+        .wait_for("end▏")
         .wait_for("preview (3 shown)")
         .expect_row_with(&["┃  0"])
         .expect_row_with(&["┃  1"])

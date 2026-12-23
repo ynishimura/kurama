@@ -1,0 +1,29 @@
+# The access keys come from an item a person approves after 7 seconds. The AWS
+# SDK gives a credentials provider 5; kurama waits as long as `op` does.
+id = "aws_keys_a_person_approves_late_still_sign"
+feature = "onepassword-mfa"
+
+[combination]
+command = "env"
+source = "aws-profile"
+role = "assume-role"
+onepassword = "enabled"
+
+[input]
+args = ["env", "dev"]
+aws_config = """
+[default]
+region = us-east-1
+
+[profile dev]
+role_arn = arn:aws:iam::123456789012:role/Dev
+region = us-east-1
+"""
+
+[fakes]
+op = "slow-item"
+
+[expect]
+exit_code = 0
+sts_actions = ["AssumeRole"]
+no_files_written = true

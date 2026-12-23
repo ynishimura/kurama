@@ -4,7 +4,7 @@
 ┃                                                                              ┃
 ┃ Enter or F5 runs one read-only SELECT over the tables.                       ┃
 ┃ ^E (or e from the list) opens it in $EDITOR for several lines.               ┃
-┃ For example: SELECT * FROM orders LIMIT 10                                   ┃
+┃ For example: SELECT * FROM "orders" LIMIT 10                                 ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃

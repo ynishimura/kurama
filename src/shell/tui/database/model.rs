@@ -147,7 +147,8 @@ pub struct DbModel {
     pub result: Option<Grid>,
     pub sql: LineInput,
     pub running: Option<Running>,
-    /// How the last request ended when it did not bring a result: a stop.
+    /// How the last request ended when it brought no result and no box says
+    /// so: a stop, or a failure while a statement was typed.
     pub last_stop: Option<String>,
     pub modal: Option<DbModal>,
     /// One line in the header until the next key.
@@ -186,6 +187,11 @@ impl DbModel {
 
     pub fn selected_table(&self) -> Option<&TableEntry> {
         self.tables.get(*self.filtered.get(self.selected)?)
+    }
+
+    /// Whether keys are typed into the statement, also while a request runs.
+    pub fn types_sql(&self) -> bool {
+        self.focus == Focus::Detail && self.tab == Tab::Sql
     }
 
     /// The grid of the current tab; the SQL tab has none.

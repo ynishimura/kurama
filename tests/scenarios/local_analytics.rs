@@ -274,6 +274,9 @@ fn tui_data_esc_stops_a_scan_and_only_reads_run() {
         .key(Key::Enter)
         .wait_for("running the statement… 1 s")
         .expect_footer_contains("Esc stop")
+        // Still a text field: `q` is a letter, not the key that quits.
+        .type_text(" -- q")
+        .wait_for("b(i) -- q")
         .key(Key::Esc)
         .wait_for("data operation was interrupted")
         .snapshot("stopped")
