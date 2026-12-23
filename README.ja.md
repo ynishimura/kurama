@@ -117,7 +117,7 @@ kurama data 's3://my-bucket/orders/2026-08.parquet' --aws-profile ops --query 'S
 - **ローカルデータ** — [手元のファイルに SQL を実行](#ファイルの分析)できます。クラウドの設定は不要です。
 
 ### 動作環境
-<!-- en: 4030bd13853c -->
+<!-- en: 172e9bd5f9b2 -->
 
 kurama は macOS と zsh（macOS の既定のシェル）を対象にしています。MFA セッションキャッシュと OAuth トークンの保存先は、ログインキーチェーンです。
 
