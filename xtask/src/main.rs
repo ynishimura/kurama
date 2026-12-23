@@ -106,9 +106,10 @@ cargo xtask <command>
                         integration-side one; at most KURAMA_XTASK_GATE_SLOTS
                         (default 2) run at once, the others wait for a slot
                         [--base REF]
-  worktree <SUB>        add <ISSUE> [SLUG] | list | remove <ISSUE>: one worktree per
-                        issue for parallel work, branched from main, its target/
-                        cloned from the main checkout's, with the size of every target/
+  worktree <SUB>        add <ISSUE> [SLUG] | add <BRANCH> | list | remove <ISSUE|BRANCH>:
+                        every session's own checkout, branched from the fetched
+                        main, its target/ cloned from the main checkout's, with
+                        the size of every target/
   issue-check <FILE|-|ISSUE>
                         the Affects: line of an issue body, before it is posted;
                         a file or stdin reads nothing from GitHub

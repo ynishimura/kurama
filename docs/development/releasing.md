@@ -70,7 +70,10 @@ These happen once, when the repository is public:
 
 ## Cutting a release
 
-1. On a clean, current `main`, run `cargo xtask release <version>`. It refuses
+1. In the main checkout, on a clean, current `main` (`git pull` there), run
+   `cargo xtask release <version>`. Its branch is the one branch made in the
+   main checkout rather than a worktree: `release` runs on `main` only, and
+   `main` cannot be checked out twice. Step 3 switches it back. It refuses
    when `CHANGELOG.md` has nothing under `Unreleased`, when the version is not
    later than the current one, or when `cargo xtask verify-real --check` finds
    stale evidence. Otherwise it commits, on a new branch

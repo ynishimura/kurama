@@ -73,8 +73,9 @@ version:
    request that changes a command, an option or a configuration key without
    one; the label `no-changelog` skips it when no user sees the change.
 
-A plain branch is enough to contribute; `cargo xtask worktree add` is for
-working on several issues at once. Neither do you need `cargo xtask install-signed` or its signing certificate
+A plain branch is enough to contribute from a checkout of your own; agents,
+and anyone working on several things at once, use `cargo xtask worktree add`,
+since a branch switched in a shared checkout moves everyone in it. Neither do you need `cargo xtask install-signed` or its signing certificate
 to contribute: that only keeps keychain grants across rebuilds of the binary
 you use every day.
 

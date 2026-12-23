@@ -308,7 +308,8 @@ read looks fresh. `target/agent` is left alone either way.
 `cargo clean` also deletes `target/agent`, where the verification reports a
 pull request description quotes live, so remove `debug` and `release` by hand
 instead. Remove a worktree once its branch is merged
-(`git worktree remove <path>`) rather than leaving its copy behind.
+(`cargo xtask worktree remove <ISSUE|BRANCH>`) rather than leaving its copy
+behind.
 
 ### Several worktrees at once
 
@@ -326,7 +327,10 @@ Measured on 2026-09-23 (M-series Mac), one worktree per issue with its own
 So each worktree costs about 5 min and 5 GB before its first gate, 7 GB once
 it has run one, and 2 GB more with `--install`. With the main checkout capped
 at 12 GB, three worktrees in parallel come to about 35 GB, 40 GB with their
-own `kurama-<ISSUE>`. `cargo xtask worktree list` prints the sum.
+own `kurama-<ISSUE>`. `cargo xtask worktree list` prints the sum. Those
+numbers predate the gates' prebuilt DuckDB library: a worktree's first gate
+now compiles no DuckDB, and its `target/` comes to about 4 GB (the table under
+Development builds).
 
 What was chosen, and why:
 
@@ -565,7 +569,8 @@ they stay approved across rebuilds from then on.
 
 ## Branches and releases
 
-Feature work branches from `main` and merges back via PR. A `v*` tag on
+Feature work branches from `main`, in a worktree of its own, and merges back
+via PR. A `v*` tag on
 `main`, put on a state worth installing, builds the
 prebuilt archives, the shell installer and the Homebrew formula
 ([releasing.md](releasing.md)). Installing from source means building `main`
