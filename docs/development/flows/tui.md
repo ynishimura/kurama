@@ -56,8 +56,9 @@ alternate screen and raw mode: from `Terminal::restore`, so on exit, on a panic
 and on a failed start, from `suspend` while `$EDITOR` is open, and from
 `signals.rs` on SIGTERM, SIGINT and SIGHUP, which then exits with 128 + the
 signal. That listener starts with the first screen and stays for the rest of the
-process: tokio never brings the default action back. A terminal that reads nothing
-any more is given up on after two seconds.
+process: tokio never brings the default action back. It holds stdout until the
+exit, and a screen takes stdout to turn raw mode on, so none opens meanwhile. A
+terminal that reads nothing any more is given up on after two seconds.
 Whoever gets the terminal next, the shell or `$EDITOR`, would read as typed text
 the mouse reports sent before the terminal knew of the release. So `leave_screen`
 stops the event reader first and asks for the status last. With `mouse = false`
