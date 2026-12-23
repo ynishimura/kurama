@@ -41,12 +41,13 @@ light one, no color with `NO_COLOR`. Screens and components name the tokens
 only; keep environment reads out of views.
 `terminal_query.rs` is the one place that asks the terminal something and reads
 its answer from stdin: a question with a status request (DSR 5) behind it, read
-up to the answer to the latter, which practically every terminal gives, or for a
-second. It is used twice, never while the event reader polls. The first screen of
-a process asks for the background (OSC 11) before the reader exists and before the
-mouse is captured; keys typed until the answer are dropped, and an answer later
-than a second arrives as keys. Leaving a screen asks nothing but the status and
-drops what comes back.
+up to the answer to the latter, which practically every terminal gives, or for two
+seconds; a signal does not end the wait. It is used twice, never while the event
+reader polls. The first screen of a process asks for the background (OSC 11)
+before the reader exists and before the mouse is captured; keys typed until the
+answer are dropped, and an answer later than two seconds arrives as keys. Leaving
+a screen that captured the mouse asks nothing but the status and drops what comes
+back.
 Each frame is one synchronized update (mode 2026), which a terminal shows
 whole.
 The mouse is captured unless `[tui] mouse = false` (buttons and wheel only,
@@ -56,18 +57,20 @@ and on a failed start, from `suspend` while `$EDITOR` is open, and from
 `signals.rs` on SIGTERM, SIGINT and SIGHUP, which then exits with 128 + the
 signal. That listener starts with the first screen and stays for the rest of the
 process: tokio never brings the default action back. A terminal that reads nothing
-any more is given up on after a second.
+any more is given up on after two seconds.
 Whoever gets the terminal next, the shell or `$EDITOR`, would read as typed text
 the mouse reports sent before the terminal knew of the release. So `leave_screen`
-stops the event reader first and asks for the status last.
-`event.rs` turns the wheel into the arrow key of its direction. A click is
-looked up in the `ClickMap` (`clicks.rs`) of the frame on screen: `render`
-returns it, filled by the views and components from the areas they draw into,
-so no geometry is written twice, and a modal replaces the map of the screen
-under it. A chart and a summary offer no click. What the click selects reaches
-the pure update as `Clicked(target)`, which returns no effect: Enter and the
-letters act. A target carries the row at the top of its list, which the model
-keeps beside the selection (`first`), so the list, a modal's too, stays where it
-is under the pointer. The end of each update takes `first` up with the
-selection, so rows it passed are on screen again; a new result starts at its
-first cell.
+stops the event reader first and asks for the status last. With `mouse = false`
+there are no reports, and nothing is asked.
+The mouse is looked up in the `ClickMap` (`clicks.rs`) of the frame on screen:
+`render` returns it, filled by the views and components from the areas they draw
+into, so no geometry is written twice, and a modal replaces the map of the screen
+under it. What it finds reaches the pure update as `Clicked(target)`. The wheel is
+on a `Pane`: the update gives it the keys, as a click there does, and then the
+arrow key of the wheel's direction, which may read more rows as the key does. Only
+what scrolls is added as a pane. A click returns no effect: Enter and the letters
+act. A chart and a summary offer none. A target carries the row at the top of its
+list, which the model keeps beside the selection (`first`), so the list, a modal's
+too, stays where it is under the pointer. The end of each update takes `first` up
+with the selection, so rows it passed are on screen again; a new result starts at
+its first cell.

@@ -95,6 +95,10 @@ pub fn update(model: &mut ActivityModel, message: ActivityMessage) -> Vec<Activi
 fn apply(model: &mut ActivityModel, message: ActivityMessage) -> Vec<ActivityEffect> {
     match message {
         ActivityMessage::Key(key) => update_key(model, key),
+        ActivityMessage::Clicked(ClickTarget::Wheel { arrow, .. }) => {
+            model.focus = Focus::List;
+            update_key(model, arrow.into())
+        }
         ActivityMessage::Clicked(target) => {
             if let ClickTarget::Row { row, first } = target {
                 model.notice = None;

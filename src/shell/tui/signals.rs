@@ -44,7 +44,7 @@ fn leave_and_exit(status: i32) {
     let mut stdout = io::stdout().lock();
     if is_raw_mode_enabled().unwrap_or(false) {
         // After a hangup nobody is there to see it.
-        let _ = leave_screen(&mut stdout, true);
+        let _ = leave_screen(&mut stdout);
     }
     std::process::exit(status);
 }

@@ -134,10 +134,11 @@ pub fn render(frame: &mut Frame, model: &TuiModel) -> ClickMap {
         clicks.add(tab, ClickTarget::Tab(index));
     }
     frame.render_widget(tab_row, tabs);
-    clicks.add_rows(match model.sources.list(model.tab) {
+    let rows = match model.sources.list(model.tab) {
         None => render_profiles(frame, model, &layout),
         Some(list) => render_sources(frame, model, list, &layout),
-    });
+    };
+    clicks.add_list(layout.list, rows);
     frame.render_widget(KeyHints::new(hints(model)), layout.footer);
     if let Some(modal) = modal(model) {
         modal.render(frame, frame.area());
@@ -145,7 +146,8 @@ pub fn render(frame: &mut Frame, model: &TuiModel) -> ClickMap {
     }
     if let Some(palette) = &model.palette {
         clicks = ClickMap::default();
-        clicks.add_rows(super::palette_view::render(frame, palette));
+        let rows = super::palette_view::render(frame, palette);
+        clicks.add_list(rows.area, rows);
     }
     clicks
 }

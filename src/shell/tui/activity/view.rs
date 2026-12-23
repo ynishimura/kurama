@@ -63,11 +63,11 @@ pub fn render(frame: &mut Frame, model: &ActivityModel) -> ClickMap {
     frame.render_widget(Header::new(APP_TITLE, subtitle), layout.header);
     match layout.detail {
         Some(detail) => {
-            clicks.add_rows(render_list(frame, layout.list, model));
+            clicks.add_list(layout.list, render_list(frame, layout.list, model));
             render_detail(frame, detail, model);
         }
         None => match model.focus {
-            Focus::List => clicks.add_rows(render_list(frame, layout.list, model)),
+            Focus::List => clicks.add_list(layout.list, render_list(frame, layout.list, model)),
             Focus::Detail => render_detail(frame, layout.list, model),
         },
     }

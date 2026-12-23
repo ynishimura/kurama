@@ -153,6 +153,9 @@ fn tui_mouse_selects_a_row_and_a_tab() {
         .snapshot("row")
         .mouse(Mouse::WheelUp, "Profiles")
         .expect_row_with(&["▸", "aws", "dev"])
+        // The details do not scroll.
+        .mouse(Mouse::WheelUp, "Details")
+        .expect_row_with(&["▸", "aws", "dev"])
         .mouse(Mouse::WheelDown, "Profiles")
         .expect_row_with(&["▸", "aws", "ops-mfa"])
         .mouse(Mouse::Click, " 2 Auth ")
@@ -191,8 +194,19 @@ fn tui_mouse_false_leaves_the_mouse_to_the_terminal() {
         .mouse(Mouse::Click, "ops-mfa")
         .expect_row_with(&["▸", "aws", "default"])
         .expect_mouse_captures(&[])
-        .snapshot("home");
-    let mut v = t.quit();
+        .snapshot("home")
+        .key(Key::Char('q'))
+        .wait_for_exit();
+    // No report of the mouse is on its way: only the start asks something.
+    let questions = String::from_utf8_lossy(&t.raw_output())
+        .matches("\x1b[5n")
+        .count();
+    t.check(
+        "leaving asks nothing",
+        questions == 1,
+        questions.to_string(),
+    );
+    let mut v = t.exit();
     v.expect_exit_code(0).expect_sts_actions(&[]);
     v.finish();
 }
@@ -286,6 +300,12 @@ fn tui_mouse_selects_a_table_a_cell_and_a_tab() {
         .key(Key::Char('p'))
         .wait_for("[Preview]")
         .expect_text("3 rows")
+        // The rows have the keys, and then the tables.
+        .mouse(Mouse::WheelUp, "events (jsonl)")
+        .expect_row_with(&["▸", "orders (parquet)"])
+        .mouse(Mouse::WheelDown, "購入")
+        .expect_row_with(&["▸", "orders (parquet)"])
+        .expect_row_with(&["▸", "002"])
         .mouse(Mouse::Click, "購入")
         .key(Key::Enter)
         .wait_for("┏ Cell ")

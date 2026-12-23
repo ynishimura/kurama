@@ -2,11 +2,7 @@
 
 use crate::adapters::config::constants;
 use crate::adapters::error::CoreError;
-use crossterm::event::{
-    self, Event as CrosstermEvent, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent,
-    MouseEventKind,
-};
-use ratatui::layout::Position;
+use crossterm::event::{self, Event as CrosstermEvent, KeyEvent, MouseEvent};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
@@ -36,11 +32,10 @@ pub fn start_reading() {
 /// TUI event types
 #[derive(Debug, Clone)]
 pub enum Event {
-    /// Key press event; the mouse wheel is the arrow key of its direction
+    /// Key press event
     Key(KeyEvent),
-    /// The left mouse button went down there: `Terminal::target_at` says on
-    /// what
-    Pressed(Position),
+    /// A mouse button or the wheel: `Terminal::target_of` says what it is on
+    Mouse(MouseEvent),
     /// Terminal resize event
     Resize,
     /// Tick event for periodic updates
@@ -153,20 +148,8 @@ fn read_event(limit: Duration) -> Option<Event> {
     }
     match event::read().ok()? {
         CrosstermEvent::Key(key) => Some(Event::Key(key)),
-        CrosstermEvent::Mouse(mouse) => mouse_event(mouse),
+        CrosstermEvent::Mouse(mouse) => Some(Event::Mouse(mouse)),
         CrosstermEvent::Resize(_, _) => Some(Event::Resize),
-        _ => None,
-    }
-}
-
-fn mouse_event(mouse: MouseEvent) -> Option<Event> {
-    let arrow = |code| Some(Event::Key(KeyEvent::new(code, KeyModifiers::NONE)));
-    match mouse.kind {
-        MouseEventKind::ScrollUp => arrow(KeyCode::Up),
-        MouseEventKind::ScrollDown => arrow(KeyCode::Down),
-        MouseEventKind::Down(MouseButton::Left) => {
-            Some(Event::Pressed(Position::new(mouse.column, mouse.row)))
-        }
         _ => None,
     }
 }

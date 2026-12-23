@@ -18,7 +18,7 @@ use super::grid_render::render_grid;
 use super::grid_view::GridView;
 use super::model::{DbModal, DbModel, Focus, Reads, Tab, result_status};
 use crate::shell::cli::client::safe_text;
-use crate::shell::tui::clicks::{ClickMap, ClickTarget, ListRows};
+use crate::shell::tui::clicks::{ClickMap, ClickTarget, ListRows, Pane};
 use crate::shell::tui::components::{
     Badge, Header, KeyHints, MOUSE_HELP, Modal, fit, panel, title_area, wrap,
 };
@@ -253,10 +253,8 @@ fn render_tables(frame: &mut Frame, area: Rect, model: &DbModel, clicks: &mut Cl
     }
     let height = inner.height as usize;
     let first = first_shown(model.first, model.selected, model.filtered.len(), height);
-    clicks.add_rows(ListRows {
-        area: inner,
-        rows: first..model.filtered.len(),
-    });
+    let rows = first..model.filtered.len();
+    clicks.add_list(area, ListRows { area: inner, rows });
     let marker = theme::SELECTION_MARKER.width();
     let width = (inner.width as usize).saturating_sub(marker);
     let lines: Vec<Line> = model
@@ -333,6 +331,7 @@ fn render_detail(frame: &mut Frame, area: Rect, model: &DbModel, clicks: &mut Cl
         (Tab::Sql, _) => render_sql(frame, body, model),
         (_, Some(grid)) if grid.result.columns.is_empty() => {}
         (_, Some(grid)) => {
+            clicks.add_pane(area, Pane::Detail);
             cut = render_grid(frame, body, grid, model.focus == Focus::Detail, clicks);
         }
         (tab, None) => {

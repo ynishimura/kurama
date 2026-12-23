@@ -30,8 +30,8 @@ skips it.
   color and use darker shades of the same palette. A terminal that does not
   answer gets the colors for a dark one, four of them a shade lighter than
   before, so that they read on One Dark and Nord too.
-- The mouse works in every screen: the wheel moves the selection, and a click
-  selects a row, a cell or a tab and starts nothing. `[tui] mouse = false` leaves
+- The mouse works in every screen: the wheel moves the pane under the pointer, and
+  a click selects a row, a cell or a tab and starts nothing. `[tui] mouse = false` leaves
   the mouse to the terminal; the help says how to select text while it is on.
 - `kurama api ./openapi.yaml` works without a configuration: `--ops`,
   `--describe`, `--schema`, an operation, and the explorer on a terminal. The

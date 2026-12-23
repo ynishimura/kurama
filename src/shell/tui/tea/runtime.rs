@@ -290,7 +290,7 @@ impl TuiApplication for TeaRuntime {
     ) -> Result<(), CoreError> {
         let message = match event {
             Event::Key(key) => TuiMessage::Key(key),
-            Event::Pressed(at) => match terminal.target_at(at) {
+            Event::Mouse(mouse) => match terminal.target_of(mouse) {
                 Some(target) => TuiMessage::Clicked(target),
                 None => return Ok(()),
             },

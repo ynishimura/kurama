@@ -330,7 +330,7 @@ impl TuiApplication for ExplorerRuntime {
         }
         let message = match event {
             Event::Key(key) => ExplorerMessage::Key(key),
-            Event::Pressed(at) => match terminal.target_at(at) {
+            Event::Mouse(mouse) => match terminal.target_of(mouse) {
                 Some(target) => ExplorerMessage::Clicked(target),
                 None => return Ok(()),
             },

@@ -136,7 +136,7 @@ pub fn render(frame: &mut Frame, model: &ExplorerModel) -> ClickMap {
                 empty_message: &empty_message,
             }
             .render(frame, layout.list);
-            clicks.add_rows(operations);
+            clicks.add_list(layout.list, operations);
             if let Some(area) = layout.detail {
                 KeyValues {
                     title: DETAIL_TITLE,
@@ -151,19 +151,22 @@ pub fn render(frame: &mut Frame, model: &ExplorerModel) -> ClickMap {
         }
         Screen::Form(form) => {
             if let Some(operation) = model.operation(form.operation) {
-                clicks.add_rows(render_form(frame, main_area(&layout), operation, form));
+                let area = main_area(&layout);
+                clicks.add_list(area, render_form(frame, area, operation, form));
             }
         }
         Screen::Result(result) => {
             if let Some(operation) = model.operation(result.form.operation) {
-                clicks.add_rows(render_result(frame, main_area(&layout), operation, result));
+                let area = main_area(&layout);
+                clicks.add_list(area, render_result(frame, area, operation, result));
             }
         }
     }
     frame.render_widget(KeyHints::new(hints(model)), layout.footer);
     if let Some(modal) = &model.modal {
         clicks = ClickMap::default();
-        clicks.add_rows(render_modal(frame, model, modal));
+        let rows = render_modal(frame, model, modal);
+        clicks.add_list(rows.area, rows);
     }
     clicks
 }

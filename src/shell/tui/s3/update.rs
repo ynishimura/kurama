@@ -21,7 +21,7 @@ use crate::domain::functions::s3_handoff::{
 use crate::domain::types::s3_browse::{S3Location, S3Position, S3Result};
 use crate::domain::types::s3_object::S3PreviewKind;
 use crate::shell::cli::client::safe_text;
-use crate::shell::tui::clicks::ClickTarget;
+use crate::shell::tui::clicks::{ClickTarget, Pane};
 use crate::shell::tui::components::line_input::typed;
 use crate::shell::tui::components::list_navigation::{PAGE, moved_selection};
 
@@ -38,6 +38,7 @@ pub fn update(model: &mut S3Model, message: S3Message) -> Vec<S3Effect> {
 fn apply(model: &mut S3Model, message: S3Message) -> Vec<S3Effect> {
     match message {
         S3Message::Key(key) => on_key(model, key),
+        S3Message::Clicked(ClickTarget::Wheel { pane, arrow }) => on_wheel(model, pane, arrow),
         S3Message::Clicked(target) => {
             on_click(model, target);
             Vec::new()
@@ -343,6 +344,18 @@ fn on_click(model: &mut S3Model, target: ClickTarget) {
         (model.selected, model.first) = (row, first);
         model.focus = Focus::List;
     }
+}
+
+/// A filter being typed goes on over the list, where the arrow keys move too.
+fn on_wheel(model: &mut S3Model, pane: Pane, arrow: KeyCode) -> Vec<S3Effect> {
+    model.focus = match pane {
+        Pane::List => Focus::List,
+        Pane::Detail => {
+            model.filtering = false;
+            Focus::Preview
+        }
+    };
+    on_key(model, arrow.into())
 }
 
 fn on_list_key(model: &mut S3Model, key: KeyEvent) -> Vec<S3Effect> {

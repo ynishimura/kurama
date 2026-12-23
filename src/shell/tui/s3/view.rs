@@ -21,7 +21,7 @@ use super::model::{
 use crate::domain::functions::s3_handoff::handoff_command;
 use crate::domain::types::s3_browse::S3Source;
 use crate::shell::cli::client::safe_text;
-use crate::shell::tui::clicks::{ClickMap, ListRows};
+use crate::shell::tui::clicks::{ClickMap, ListRows, Pane};
 use crate::shell::tui::components::{
     Badge, Header, KeyHints, KeyValues, MOUSE_HELP, Modal, TextView, fit, panel,
 };
@@ -68,12 +68,12 @@ pub fn render(frame: &mut Frame, model: &S3Model) -> ClickMap {
     frame.render_widget(header(model), layout.header);
     match layout.detail {
         Some(detail) => {
-            clicks.add_rows(render_list(frame, layout.list, model));
-            render_detail(frame, detail, model);
+            clicks.add_list(layout.list, render_list(frame, layout.list, model));
+            render_detail(frame, detail, model, &mut clicks);
         }
         None => match model.focus {
-            Focus::List => clicks.add_rows(render_list(frame, layout.list, model)),
-            Focus::Preview => render_detail(frame, layout.list, model),
+            Focus::List => clicks.add_list(layout.list, render_list(frame, layout.list, model)),
+            Focus::Preview => render_detail(frame, layout.list, model, &mut clicks),
         },
     }
     frame.render_widget(KeyHints::new(hints(model)), layout.footer);
@@ -294,8 +294,9 @@ fn status_line(model: &S3Model, width: usize) -> Line<'static> {
     ))
 }
 
-fn render_detail(frame: &mut Frame, area: Rect, model: &S3Model) {
+fn render_detail(frame: &mut Frame, area: Rect, model: &S3Model, clicks: &mut ClickMap) {
     if let Some(preview) = &model.preview {
+        clicks.add_pane(area, Pane::Detail);
         let object = preview.result.object.as_ref();
         let mut lines: Vec<String> = Vec::new();
         let mut field = |label: &str, value: String| {

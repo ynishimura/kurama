@@ -10,14 +10,16 @@ use std::os::fd::AsFd;
 use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::io::Errno;
 
 use super::theme::Rgb;
 
 const STATUS_REQUEST: &str = "\x1b[5n";
 const STATUS_REPORT: &[u8] = b"\x1b[0n";
 
-/// Only a terminal that answers nothing is waited for this long.
-pub const DEADLINE: Duration = Duration::from_secs(1);
+/// Only a terminal that answers nothing is waited for this long. An answer
+/// that comes later is read as keys, so it leaves time for a slow line.
+pub const DEADLINE: Duration = Duration::from_secs(2);
 
 /// Write `question` and return what arrives on stdin, in raw mode, until the
 /// terminal has read it. Nothing else may read stdin meanwhile.
@@ -42,11 +44,12 @@ fn read_answer(input: impl AsFd) -> Vec<u8> {
     {
         let timeout = Timespec::try_from(left).expect("the deadline is short");
         let mut byte = [0];
-        let arrived = poll(&mut [PollFd::new(&input, PollFlags::IN)], Some(&timeout));
-        if arrived != Ok(1) || rustix::io::read(&input, &mut byte) != Ok(1) {
-            break;
+        match poll(&mut [PollFd::new(&input, PollFlags::IN)], Some(&timeout)) {
+            // By a signal, such as that of a resize.
+            Err(Errno::INTR) => {}
+            Ok(1) if rustix::io::read(&input, &mut byte) == Ok(1) => answer.push(byte[0]),
+            _ => break,
         }
-        answer.push(byte[0]);
     }
     answer
 }
@@ -66,6 +69,7 @@ fn parse_ground(answer: &[u8]) -> Option<Rgb> {
 mod tests {
     use super::*;
     use std::io::Read;
+    use std::os::unix::thread::JoinHandleExt;
 
     #[test]
     fn what_comes_before_the_status_report_is_the_answer_and_the_rest_stays() {
@@ -76,6 +80,24 @@ mod tests {
         let mut left = String::new();
         input.read_to_string(&mut left).unwrap();
         assert_eq!(left, "ls\r");
+    }
+
+    /// A signal such as SIGWINCH interrupts `poll`, and a slow line takes
+    /// its time.
+    #[test]
+    fn neither_a_resize_nor_a_slow_line_ends_the_wait() {
+        extern "C" fn ignore(_: libc::c_int) {}
+        let (input, mut terminal) = io::pipe().unwrap();
+        // SAFETY: the handler does nothing.
+        unsafe { libc::signal(libc::SIGWINCH, ignore as *const () as libc::sighandler_t) };
+        let waiting = std::thread::spawn(move || read_answer(&input));
+        std::thread::sleep(Duration::from_millis(100));
+        // SAFETY: the thread is joined below, so its id is valid.
+        unsafe { libc::pthread_kill(waiting.as_pthread_t(), libc::SIGWINCH) };
+        std::thread::sleep(Duration::from_millis(1400));
+        // Fails when nobody reads any more, as the answer then shows.
+        let _ = terminal.write_all(STATUS_REPORT);
+        assert_eq!(waiting.join().unwrap(), STATUS_REPORT);
     }
 
     #[test]

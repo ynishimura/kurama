@@ -276,6 +276,7 @@ pub fn tea_update(model: TuiModel, msg: TuiMessage) -> UpdateResult {
 fn apply(model: TuiModel, msg: TuiMessage) -> UpdateResult {
     match msg {
         TuiMessage::Key(key) => update_key(model, key),
+        TuiMessage::Clicked(ClickTarget::Wheel { arrow, .. }) => update_key(model, arrow.into()),
         TuiMessage::Clicked(target) => {
             let mut model = model;
             update_click(&mut model, target);
@@ -385,7 +386,7 @@ fn update_click(model: &mut TuiModel, target: ClickTarget) {
                 None => (model.profiles.selected_index, model.profiles.first) = (row, first),
             }
         }
-        ClickTarget::Cell { .. } => {}
+        ClickTarget::Cell { .. } | ClickTarget::Wheel { .. } => {}
     }
 }
 

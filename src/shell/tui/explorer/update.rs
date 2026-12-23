@@ -58,6 +58,9 @@ pub fn update(
 ) -> (ExplorerModel, Vec<ExplorerEffect>) {
     let effects = match message {
         ExplorerMessage::Key(key) => on_key(&mut model, key),
+        ExplorerMessage::Clicked(ClickTarget::Wheel { arrow, .. }) => {
+            on_key(&mut model, arrow.into())
+        }
         ExplorerMessage::Clicked(target) => {
             on_click(&mut model, target);
             Vec::new()

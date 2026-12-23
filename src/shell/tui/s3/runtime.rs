@@ -156,7 +156,7 @@ impl TuiApplication for S3Runtime {
         }
         match event {
             Event::Key(key) => self.handle(S3Message::Key(key), terminal),
-            Event::Pressed(at) => match terminal.target_at(at) {
+            Event::Mouse(mouse) => match terminal.target_of(mouse) {
                 Some(target) => self.handle(S3Message::Clicked(target), terminal),
                 None => Ok(()),
             },

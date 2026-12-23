@@ -1,7 +1,7 @@
 //! Every click a screen offers selects what is drawn under it, and does
 //! nothing else.
 
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 
@@ -13,14 +13,12 @@ use crate::shell::tui::{activity, database, explorer, s3, tea, testing as home};
 #[test]
 fn a_click_selects_the_row_on_its_line_and_nothing_beside_the_list() {
     let mut clicks = ClickMap::default();
-    clicks.add_rows(ListRows {
-        area: Rect::new(2, 5, 10, 3),
-        rows: 7..100,
-    });
-    clicks.add_rows(ListRows {
-        area: Rect::new(20, 0, 10, 5),
-        rows: 0..2,
-    });
+    for (area, rows) in [
+        (Rect::new(2, 5, 10, 3), 7..100),
+        (Rect::new(20, 0, 10, 5), 0..2),
+    ] {
+        clicks.add_list(area, ListRows { area, rows });
+    }
     clicks.add(Rect::new(1, 1, 4, 1), ClickTarget::Tab(2));
     let at = |x, y| clicks.at(Position::new(x, y));
     assert_eq!(at(2, 5), Some(ClickTarget::Row { row: 7, first: 7 }));
@@ -51,7 +49,11 @@ fn check_clicks<M>(fixtures: &[fn() -> M], render: Render<M>, click: fn(M, Click
     for (index, fixture) in fixtures.iter().enumerate() {
         for size in SIZES.into_iter().chain(NARROW) {
             let (_, clicks) = draw(&fixture(), size, render);
-            let offered: Vec<_> = clicks.0.iter().filter(|(a, _)| !a.is_empty()).collect();
+            let offered: Vec<_> = clicks
+                .targets
+                .iter()
+                .filter(|(a, _)| !a.is_empty())
+                .collect();
             assert!(
                 !offered.is_empty(),
                 "fixture {index} {size:?} offers no click"
@@ -69,7 +71,12 @@ fn check_clicks<M>(fixtures: &[fn() -> M], render: Render<M>, click: fn(M, Click
                         panic!("moved: {context}");
                     };
                     let is_it = |at: &ClickTarget| matches!(at, ClickTarget::Cell { row: r, column: c, .. } if (*r, *c) == (row, column));
-                    clicks.0.iter().find(|(_, at)| is_it(at)).expect(&context).0
+                    clicks
+                        .targets
+                        .iter()
+                        .find(|(_, at)| is_it(at))
+                        .expect(&context)
+                        .0
                 };
                 let selected = now
                     .positions()
@@ -145,7 +152,7 @@ fn a_click_in_the_database_explorer_selects_the_table_or_the_cell_under_it() {
     fn render(frame: &mut Frame, model: &database::model::DbModel) -> ClickMap {
         let mut clicks = database::view::render(frame, model);
         clicks
-            .0
+            .targets
             .retain(|(_, target)| !matches!(target, ClickTarget::Tab(_)));
         clicks
     }
@@ -188,7 +195,7 @@ fn a_click_in_the_database_explorer_selects_the_table_or_the_cell_under_it() {
         database::update::update(&mut chart, key);
         let (_, clicks) = draw(&chart, wide, database::view::render);
         let is_cell = |(_, target): &(_, _)| matches!(target, ClickTarget::Cell { .. });
-        assert!(!clicks.0.iter().any(is_cell), "a {view} has no cells");
+        assert!(!clicks.targets.iter().any(is_cell), "a {view} has no cells");
     }
 }
 
@@ -226,6 +233,75 @@ fn a_click_on_the_audit_log_selects_the_call_under_it() {
     );
 }
 
+/// Turn the wheel down over the first `text` of the frame.
+fn turn<M>(mut model: M, text: &str, render: Render<M>, update: fn(&mut M, ClickTarget)) -> M {
+    let (buffer, clicks) = draw(&model, (160, 50), render);
+    let lines = buffer_lines(&buffer);
+    let row = lines.iter().position(|line| line.contains(text));
+    let row = row.expect(text);
+    let turned = MouseEvent {
+        kind: MouseEventKind::ScrollDown,
+        column: column_of(&lines[row], text).unwrap() as u16,
+        row: row as u16,
+        modifiers: KeyModifiers::NONE,
+    };
+    if let Some(target) = clicks.target_of(turned) {
+        update(&mut model, target);
+    }
+    model
+}
+
+/// Whatever has the keys; a pane that does not scroll leaves them where they
+/// are.
+#[test]
+fn the_wheel_moves_the_pane_under_it() {
+    use database::model::{DbModel, Focus};
+    use database::testing::fixtures;
+    let over = |model, text| {
+        turn(model, text, database::view::render, |model, target| {
+            database::update::update(model, database::messages::DbMessage::Clicked(target));
+        })
+    };
+    let state = |model: &DbModel| {
+        let row = model.preview.as_ref().unwrap().row;
+        (model.focus == Focus::Detail, model.selected, row)
+    };
+    let model = fixtures::preview();
+    assert_eq!(state(&model), (true, 0, 1));
+    let model = over(model, "Tables");
+    assert_eq!(state(&model), (false, 1, 1));
+    let model = over(model, "Preview");
+    assert_eq!(state(&model), (true, 1, 2));
+    let mut model = over(model, "Tables");
+    model.tab = database::model::Tab::Sql;
+    let model = over(model, "read-only transaction");
+    assert_eq!(state(&model), (false, 2, 2), "the SQL does not scroll");
+
+    let model = over(fixtures::finding(), "Preview");
+    assert_eq!((state(&model), model.finding), ((true, 0, 2), false));
+    let model = over(fixtures::searching(), "Tables");
+    assert_eq!((model.selected, model.searching), (1, true));
+
+    use s3::{model::Focus as S3Focus, testing::fixtures as s3_fixtures};
+    let over = |model, text| {
+        turn(model, text, s3::view::render, |model, target| {
+            s3::update::update(model, s3::messages::S3Message::Clicked(target));
+        })
+    };
+    let state = |model: &s3::model::S3Model| {
+        let scroll = model.preview.as_ref().map(|preview| preview.scroll);
+        (model.focus == S3Focus::Preview, model.selected, scroll)
+    };
+    let model = s3_fixtures::preview();
+    let (_, row, _) = state(&model);
+    let model = over(model, "List");
+    assert_eq!(state(&model), (false, row + 1, Some(0)));
+    let model = over(model, "Preview");
+    assert_eq!(state(&model), (true, row + 1, Some(1)));
+    let model = over(s3_fixtures::filtering(), "Details");
+    assert_eq!((state(&model), model.filtering), ((false, 0, None), true));
+}
+
 /// Click in the list scrolled to its end, go up to its first row and down
 /// again: the rows the selection passed are on screen, whatever was clicked.
 fn check_top_comes_back<M>(
@@ -240,7 +316,7 @@ fn check_top_comes_back<M>(
     let first_row = |model: &M| {
         let (buffer, clicks) = draw(model, size, render);
         let row = clicks
-            .0
+            .targets
             .iter()
             .find(|(_, target)| matches!(target, ClickTarget::Row { .. }));
         (row.expect("a list").1, buffer_lines(&buffer).join("\n"))

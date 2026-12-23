@@ -175,7 +175,7 @@ impl TuiApplication for DbRuntime {
         }
         match event {
             Event::Key(key) => self.handle(DbMessage::Key(key), terminal).await,
-            Event::Pressed(at) => match terminal.target_at(at) {
+            Event::Mouse(mouse) => match terminal.target_of(mouse) {
                 Some(target) => self.handle(DbMessage::Clicked(target), terminal).await,
                 None => Ok(()),
             },

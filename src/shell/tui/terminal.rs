@@ -8,6 +8,7 @@ use crate::shell::tui::terminal_query::{ask, ask_ground};
 use crate::shell::tui::theme::Palette;
 use crossterm::{
     cursor::Show,
+    event::MouseEvent,
     execute, queue,
     style::Print,
     terminal::{
@@ -18,6 +19,7 @@ use crossterm::{
 use ratatui::prelude::*;
 use std::io::{self, IsTerminal, Stdout, Write};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 // Whether a run is interactive is decided here and nowhere else
 // (`tests/architecture/`): a stream that is a terminal counts only when the
@@ -82,21 +84,23 @@ fn colors_are_off() -> bool {
 /// Report the buttons and the wheel (1000), in the form without a column
 /// limit (1006). `EnableMouseCapture` would also report every movement.
 const CAPTURE_MOUSE: Print<&str> = Print("\x1b[?1000h\x1b[?1006h");
-const RELEASE_MOUSE: Print<&str> = Print("\x1b[?1006l\x1b[?1000l");
+const RELEASE_MOUSE: &str = "\x1b[?1006l\x1b[?1000l";
+
+/// A screen of this process has captured the mouse.
+static MOUSE_CAPTURED: AtomicBool = AtomicBool::new(false);
 
 /// Leave the terminal to the shell or another program as it was before the
-/// screen: the mouse released if it was `captured`, the alternate screen left,
-/// the cursor shown, nothing on its way to stdin, raw mode off.
-pub fn leave_screen(output: &mut impl Write, captured: bool) -> io::Result<()> {
+/// screen: the alternate screen left, the cursor shown, the mouse released and
+/// none of its reports on the way to stdin, raw mode off.
+pub fn leave_screen(output: &mut impl Write) -> io::Result<()> {
     stop_reading();
-    if captured {
-        queue!(output, RELEASE_MOUSE)?;
-    }
     // Leaving in the middle of a frame would leave its update open.
-    queue!(output, EndSynchronizedUpdate, LeaveAlternateScreen, Show)?;
-    // Mouse reports sent until the terminal has read this would be typed into
-    // what comes next.
-    ask(output, "")?;
+    execute!(output, EndSynchronizedUpdate, LeaveAlternateScreen, Show)?;
+    if MOUSE_CAPTURED.load(Ordering::SeqCst) {
+        // What the terminal reports until it has read this would be typed into
+        // what comes next.
+        ask(output, RELEASE_MOUSE)?;
+    }
     disable_raw_mode()
 }
 
@@ -160,15 +164,16 @@ impl Terminal {
 
     fn capture_mouse(&mut self) -> Result<(), CoreError> {
         if self.mouse {
+            MOUSE_CAPTURED.store(true, Ordering::SeqCst);
             execute!(self.terminal.backend_mut(), CAPTURE_MOUSE)
                 .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
         }
         Ok(())
     }
 
-    /// What a click there selects on the frame on screen.
-    pub fn target_at(&self, position: Position) -> Option<ClickTarget> {
-        self.clicks.at(position)
+    /// What the mouse asks of the frame on screen.
+    pub fn target_of(&self, mouse: MouseEvent) -> Option<ClickTarget> {
+        self.clicks.target_of(mouse)
     }
 
     /// Draw to the terminal, which shows the frame once it is whole: one
@@ -195,7 +200,7 @@ impl Terminal {
     /// Give the terminal to another program (`$EDITOR`): leave the
     /// alternate screen and raw mode until `resume`.
     pub fn suspend(&mut self) -> Result<(), CoreError> {
-        leave_screen(self.terminal.backend_mut(), self.mouse)
+        leave_screen(self.terminal.backend_mut())
             .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))
     }
 
@@ -224,7 +229,7 @@ impl Terminal {
             return Ok(());
         }
 
-        leave_screen(self.terminal.backend_mut(), self.mouse)
+        leave_screen(self.terminal.backend_mut())
             .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
         self.restored = true;
         Ok(())

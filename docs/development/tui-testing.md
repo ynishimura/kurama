@@ -38,7 +38,7 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/shell/tui/theme.rs` | Colors, text styles, border set, markers, and the `Palette` a finished frame is painted with (dark, light, none). The only place a color is chosen. |
 | `src/shell/tui/terminal_query.rs` | Asks the terminal a question and reads stdin until it has answered: its background color as the first screen opens, and only its status as one is left, to drop the mouse reports still on their way. |
 | `src/shell/tui/signals.rs` | Gives the terminal back on SIGTERM, SIGINT and SIGHUP and exits with 128 + the signal, from the first screen to the end of the process. |
-| `src/shell/tui/clicks.rs` | What a click on the frame on screen selects: every `render` returns the map, filled from the areas it draws into. Pure. |
+| `src/shell/tui/clicks.rs` | What a click on the frame on screen selects and which pane the wheel moves: every `render` returns the map, filled from the areas it draws into. Pure. |
 | `src/shell/tui/layout.rs` | Breakpoints and regions: `home_layout(area)` returns header, list, detail, footer rectangles; `modal_area` centers and clamps a box. Pure, tested as rectangles. |
 | `src/shell/tui/components/` | `Header` (title, subtitle, badges), `KeyHints` (one row, drops trailing hints instead of wrapping), `panel` (bordered block), `ProfileTable` (selection, loading and empty states, name truncation with `…`), `DetailPane` (label/value rows, values wrap under the label), `Modal` (centered box sized to its wrapped body). |
 | `src/shell/tui/components/` (explorer) | `KeyValues` (label/value rows for anything), `OperationTable` (method and id, dimmed when deprecated), `Form` (parameter fields with a cursor on the focused one, the body below, the last error), `TextView` (a scrollable text, the visible range in the title). |
@@ -177,8 +177,9 @@ mouse is released.
 every size and two narrower ones: what was clicked is then drawn as selected,
 still under the pointer, and no click returns an effect. A second test clicks in
 a scrolled list and goes back to its top. A new list adds its rows to the
-`ClickMap`, and a fixture with more rows than it shows to both tests. Every PTY scenario fails when its run leaves the mouse
-captured.
+`ClickMap`, and a fixture with more rows than it shows to both tests. A third
+turns the wheel over each pane of the screens that have two. Every PTY scenario
+fails when its run leaves the mouse captured.
 
 `NO_COLOR` is also exercised through the real backend: both screens have
 PTY scenarios checking default colors and bold selection at 80x24, 120x40

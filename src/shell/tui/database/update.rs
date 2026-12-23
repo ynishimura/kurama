@@ -16,7 +16,7 @@ use super::messages::{Answer, Answered, DbMessage, Failure};
 use super::model::{CellDetail, DbModal, DbModel, Focus, Grid, Reads, Running, Tab, TableEntry};
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::database::DbEncoding;
-use crate::shell::tui::clicks::ClickTarget;
+use crate::shell::tui::clicks::{ClickTarget, Pane};
 use crate::shell::tui::components::line_input::typed;
 use crate::shell::tui::components::list_navigation::moved_selection;
 
@@ -36,6 +36,7 @@ pub fn update(model: &mut DbModel, message: DbMessage) -> Vec<DbEffect> {
 fn apply(model: &mut DbModel, message: DbMessage) -> Vec<DbEffect> {
     match message {
         DbMessage::Key(key) => on_key(model, key),
+        DbMessage::Clicked(ClickTarget::Wheel { pane, arrow }) => on_wheel(model, pane, arrow),
         DbMessage::Clicked(target) => {
             on_click(model, target);
             Vec::new()
@@ -266,7 +267,22 @@ fn on_click(model: &mut DbModel, target: ClickTarget) {
                 (grid.row, grid.column, grid.first) = (row, column, first);
             }
         }
+        ClickTarget::Wheel { .. } => {}
     }
+}
+
+/// A filter being typed goes on over the tables, where the arrow keys move
+/// too.
+fn on_wheel(model: &mut DbModel, pane: Pane, arrow: KeyCode) -> Vec<DbEffect> {
+    model.finding = false;
+    model.focus = match pane {
+        Pane::List => Focus::Tables,
+        Pane::Detail => {
+            model.searching = false;
+            Focus::Detail
+        }
+    };
+    on_key(model, arrow.into())
 }
 
 fn on_tables_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {

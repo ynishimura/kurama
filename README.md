@@ -454,9 +454,9 @@ screen opens on the first tab that has a row. Enter acts on the selected row:
 A command that fails leaves its error and hint on the screen, and dismissing
 them returns to the row, search and modes you left.
 
-The mouse works in every screen. The wheel moves what the arrow keys move, and
-a click selects a row, a cell or a tab. A click never starts anything: Enter
-does. To select text with the mouse, hold Shift while you drag (Option in
+The mouse works in every screen. The wheel moves the list, the result or the
+text under the pointer, and a click selects a row, a cell or a tab. A click
+never starts anything: Enter does. To select text with the mouse, hold Shift while you drag (Option in
 iTerm2, Fn in Terminal.app), or leave the mouse to the terminal:
 
 ```toml
