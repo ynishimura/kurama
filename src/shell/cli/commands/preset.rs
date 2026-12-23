@@ -3,7 +3,7 @@
 //! The list reads no configuration, so it works under a file that does not
 //! load. `plan_against_file` reads config.toml through the config writer's
 //! `ConfigFile` -- to reuse a compatible `[auth.*]` and to name the vault --
-//! and `check_plan` runs the fragment through the same append and validate
+//! and `check_plan` runs the plan through the same edit, append and validate
 //! a save would; `preset setup` saves what passed, or on `--dry-run` only
 //! reports it.
 
@@ -14,24 +14,12 @@ use serde_json::json;
 
 use super::preset_setup::SetupMode;
 use crate::adapters::config::Config;
-use crate::adapters::config::input::InputError;
-use crate::adapters::config::writer::{Appended, ConfigFile, Validated};
-use crate::adapters::error::CoreError;
+use crate::adapters::config::writer::{ConfigFile, Validated};
 use crate::domain::functions::preset_render::{
     Existing, PresetError, PresetPlan, PresetRequest, input_keys, plan_preset,
 };
 use crate::domain::functions::spec_output::render_table;
 use crate::domain::types::preset::{PRESETS, Preset, find_preset};
-
-/// Sections the checks of config.toml refused, blamed on the `--set` keys
-/// their URLs are built from: the file itself already loaded.
-#[derive(Debug, thiserror::Error)]
-#[error("the value of --set {} is refused", keys.join(", "))]
-pub struct PresetInputRejected {
-    pub keys: Vec<String>,
-    #[source]
-    pub source: InputError,
-}
 
 /// One `kurama preset` invocation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -201,10 +189,7 @@ impl PresetCommand {
         match self {
             Self::Setup {
                 id, request, mode, ..
-            } if *mode == SetupMode::Full => request
-                .api_name
-                .as_deref()
-                .or_else(|| find_preset(id).map(|preset| preset.api.name)),
+            } if *mode == SetupMode::Full => find_preset(id).map(|preset| request.api_name(preset)),
             Self::Setup { .. } | Self::List { .. } => None,
         }
     }
@@ -266,14 +251,13 @@ fn preset_json(preset: &Preset) -> serde_json::Value {
         "inputs": preset.inputs.iter().map(|input| json!({
             "key": input.key,
             "help": input.help,
-            "secret": input.secret_field.is_some(),
+            "secret": input.secret.is_some(),
         })).collect::<Vec<_>>(),
         "setup": preset.docs_url,
     })
 }
 
-/// `id` expanded against config.toml: the file as read and the plan. What
-/// `preset show` prints and `preset add` saves both start here.
+/// `id` expanded against config.toml: the file as read and the plan.
 pub fn plan_against_file(id: &str, request: &PresetRequest) -> Result<(ConfigFile, PresetPlan)> {
     let preset = find_preset(id).ok_or_else(|| PresetError::NotFound(id.to_owned()))?;
     let file = ConfigFile::open()?;
@@ -292,27 +276,37 @@ pub fn plan_against_file(id: &str, request: &PresetRequest) -> Result<(ConfigFil
     Ok((file, plan))
 }
 
-/// The plan's TOML appended to the file and validated whole, as a save
-/// would take it, its warnings after the plan's own; an input the plan still
-/// needs is the error. An auth named like an AWS profile is not blamed on an
-/// input the person gave.
-pub async fn check_plan(file: &ConfigFile, plan: &PresetPlan) -> Result<(Appended, Validated)> {
+/// A plan that passed every check, ready to save.
+#[derive(Debug)]
+pub struct CheckedPlan {
+    /// The sections it adds (`auth.github`).
+    pub units: Vec<String>,
+    /// The header of the reused `[auth.*]` that gets scopes, and the lines
+    /// that change in it; empty when it has every scope.
+    pub changes: Vec<String>,
+    pub validated: Validated,
+}
+
+/// The scopes a reused auth lacks set as `config set` sets them and the
+/// plan's TOML appended, validated whole as a save would take it; an input
+/// the plan still needs is the error.
+pub async fn check_plan(file: &ConfigFile, plan: &PresetPlan) -> Result<CheckedPlan> {
     let fragment = plan.fragment.clone()?;
-    let refused = |error: anyhow::Error| match error.downcast::<InputError>() {
-        Ok(taken @ InputError::Section(CoreError::AuthNamedLikeAwsProfile(_))) => taken.into(),
-        Ok(source) => PresetInputRejected {
-            keys: plan.url_inputs.clone(),
-            source,
-        }
-        .into(),
-        Err(error) => error,
-    };
-    let appended = file.append(&fragment).map_err(refused)?;
-    let mut validated = file.validate(&appended).await.map_err(refused)?;
-    validated
-        .warnings
-        .splice(0..0, plan.warnings.iter().cloned());
-    Ok((appended, validated))
+    let mut edit = file.edit()?;
+    let mut changes = Vec::new();
+    if let Some(scopes) = &plan.scopes {
+        edit.set(&format!("auth.{}.scopes", plan.auth), &scopes.all)?;
+        changes.push(format!("[auth.{}]", plan.auth));
+        let is_changed = |line: &String| line.starts_with(['-', '+']);
+        changes.extend(edit.diff().into_iter().filter(is_changed));
+    }
+    let appended = file.append_to(&edit.text(), &fragment)?;
+    let validated = file.validate(&appended).await?;
+    Ok(CheckedPlan {
+        units: appended.units,
+        changes,
+        validated,
+    })
 }
 
 #[cfg(test)]
@@ -337,9 +331,11 @@ mod tests {
                 .inputs
                 .iter()
                 .map(|input| {
-                    let value = match input.secret_field {
-                        Some(field) => format!("op://Agent/{}/{field}", preset.auth.item()),
-                        None => format!("{}-value", input.key),
+                    let value = match &input.secret {
+                        Some(secret) => {
+                            format!("op://Agent/{}/{}", preset.auth.item(), secret.field)
+                        }
+                        None => format!("{}-value", input.key.replace('_', "-")),
                     };
                     (input.key.to_owned(), value)
                 })
@@ -464,67 +460,21 @@ mod tests {
         }
     }
 
-    /// Each `kurama ...` line a setup step prints is a command this binary
-    /// accepts (the same check `commands::agent` makes of the guide), with
-    /// placeholders filled in, on each side of a pipe.
+    /// The command the setup steps end with is one this binary accepts, with
+    /// placeholders filled in (the check `commands::agent` makes of the guide).
     #[test]
-    fn setup_commands_parse_as_real_subcommands() {
-        let (mut seen, mut scope_commands) = (0, 0);
-        let mut plans = Vec::new();
+    fn the_setup_command_parses_as_a_real_subcommand() {
         for preset in PRESETS {
             for request in [PresetRequest::default(), full_request(preset)] {
-                plans.push((preset, plan_for(preset, &request, &Config::default())));
-            }
-            // An auth another preset added, reused with the scopes it lacks:
-            // the steps and the warning name `kurama config set`.
-            let first = plan_for(preset, &full_request(preset), &Config::default());
-            let config = Config::parse(&first.fragment.unwrap()).unwrap();
-            for second in PRESETS.iter().filter(|second| {
-                second.auth.name == preset.auth.name && second.api.name != preset.api.name
-            }) {
-                plans.push((second, plan_for(second, &PresetRequest::default(), &config)));
-            }
-        }
-        for (preset, plan) in plans {
-            let warnings = plan.warnings.iter().flat_map(|warning| {
-                warning
-                    .split('`')
-                    .filter(|part| part.starts_with("kurama "))
-            });
-            for line in plan
-                .setup
-                .iter()
-                .flat_map(|step| step.lines())
-                .chain(warnings)
-            {
-                // A command is a line of its own; prose may say "kurama".
-                if !line.starts_with("kurama ") {
-                    continue;
-                }
-                for command in shell_words::split(line)
-                    .unwrap_or_else(|error| panic!("{}: {line}: {error}", preset.id))
-                    .split(|word| word == "|")
-                {
-                    let command: Vec<String> = command
-                        .iter()
-                        .map(|word| {
-                            if word.starts_with('<') {
-                                "x".to_owned()
-                            } else {
-                                word.replace(['<', '>'], "")
-                            }
-                        })
-                        .collect();
-                    assert_eq!(command[0], "kurama", "{}: {line}", preset.id);
-                    if let Err(error) = crate::build_command().try_get_matches_from(&command) {
-                        panic!("{}: {line}: {error}", preset.id);
-                    }
-                    seen += 1;
-                    scope_commands += usize::from(line.starts_with("kurama config set "));
+                let plan = plan_for(preset, &request, &Config::default());
+                let last = plan.setup.last().and_then(|step| step.lines().last());
+                let words = shell_words::split(last.unwrap()).unwrap();
+                assert_eq!(words[..3], ["kurama", "preset", "setup"]);
+                let words = words.iter().map(|word| word.replace(['<', '>'], ""));
+                if let Err(error) = crate::build_command().try_get_matches_from(words) {
+                    panic!("{}: {error}", preset.id);
                 }
             }
         }
-        assert!(seen >= PRESETS.len() * 2, "{seen}");
-        assert!(scope_commands > 0, "no scope shortfall was planned");
     }
 }

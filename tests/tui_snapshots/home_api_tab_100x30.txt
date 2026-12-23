@@ -1,4 +1,4 @@
- 鞍馬 kurama  Call it: kurama api internal /<path> (it has no description t…  readonly   auto-open
+ 鞍馬 kurama  AWS credential switcher                                         readonly   auto-open
   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ APIs (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME     STATE                            ┃┃ API         internal                       ┃
@@ -27,4 +27,4 @@
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter explore  a add provider  q quit  Tab next tab  ? help
+ ↑↓ move  Enter how to call it  a add provider  q quit  Tab next tab  ? help

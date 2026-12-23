@@ -48,7 +48,7 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/shell/tui/tea/palette.rs`, `palette_view.rs` | The command palette (`Ctrl-K` / `:`): its candidates, ranked by `domain/functions/fuzzy_match.rs` (at most `MAX_MATCHES`), or by last use without a query. Pure. |
 | `src/shell/tui/tea/palette_items.rs` | What it offers of the model: a place for each row and an action for each key. Enter on an action shows its row and passes the key to `update_key`, so there is one code path; an operation is a `Handoff::Explore` that `tui/mod.rs` opens as the explorer on that form. Pure. |
 | `src/shell/tui/tea/palette_loader.rs` | Reads the rest from the files kurama keeps: the descriptions, the explorer's history, and a person's entries of the audit log. |
-| `src/shell/tui/tea/provider_offers.rs` | The presets as rows of an Auth or API tab with nothing of its own, and as `add <PRESET>` in the palette, from the catalog alone. Pure. |
+| `src/shell/tui/tea/provider_offers.rs` | The presets as rows of an Auth or API tab with nothing of its own, and as `add <PRESET>` in the palette (`a` types the `add`), from the catalog alone. Pure. |
 | `src/shell/tui/tea/add_provider.rs`, `add_provider_view.rs` | The dialog that adds one: its step (a question, the preview, a failure) and the answers before it. Pure. |
 | `src/shell/tui/tea/provider_writer.rs` | What the dialog asks after every answer, with the plan and the checks of `kurama preset setup`: the next question, the answer to change, or the TOML; and the save of the sections it showed. |
 | `src/shell/tui/tea/view.rs` | What to show for a home model: composes layout and components. Pure. |
@@ -101,7 +101,7 @@ console on), `scrolled` (selection below the first page), `searching`,
 (the console URL opener failed), `mfa`, `help`,
 `assuming`, `opening_console`, `success`, `session_soon` and `session_expired` (the
 selected profile's MFA session in the header, under 15 minutes and gone),
-`auth_tab`, `api_tab` (a notice in the header), `db_tab`, `data_tab` (no
+`auth_tab`, `api_tab` (an API without a description), `explanation` (Enter on it), `db_tab`, `data_tab` (no
 section), `provider_offers` (an API tab without an API), `provider_palette` (`a`), `add_provider_secret` (the
 question with the longest help), `add_provider_refused`, `add_provider_name_taken`, `add_provider_preview` (longer
 than 80x24 shows), `add_provider_failed`, `palette` (operations and rows, `get` typed), `palette_no_match`, `palette_recent` (nothing typed, two uses), `palette_scrolled` (more matches than rows), `long_text`, `unicode`, `unicode_help` (a modal over

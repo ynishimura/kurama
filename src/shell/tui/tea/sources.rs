@@ -10,9 +10,8 @@ use crossterm::event::{KeyCode, KeyEvent};
 
 use super::add_provider::start_adding;
 use super::palette_items::{PaletteTarget, Place};
-use super::provider_offers::choose_provider;
 use super::requests::leave_to;
-use super::update::{Handoff, Screen, TuiModel, UpdateResult};
+use super::update::{Handoff, Screen, TuiModel, UpdateResult, open_palette};
 use crate::adapters::config::{ApiProfile, SpecSource};
 use crate::adapters::working_directory::FoundFile;
 use crate::domain::functions::auth_status::{AuthDetail, AuthStatus, TokenState, describe_token};
@@ -81,7 +80,7 @@ impl Tab {
 pub enum Enter {
     /// Leave the screen and run the `kurama` arguments, then come back.
     Run(Vec<String>),
-    /// Nothing to do; the notice says why.
+    /// Nothing to do; `Screen::Explanation` says why.
     Explain(String),
     /// Set the provider up: the row is an offer, see `provider_offers`.
     Add(&'static Preset),
@@ -291,7 +290,6 @@ impl SourceRow {
                 "Enter opens the explorer".to_string(),
             )
         } else {
-            // The command first: the header has room for no more.
             let why = format!(
                 "Call it: kurama api {} /<path> (it has no description to explore)",
                 shell_quote(&profile.name)
@@ -458,13 +456,13 @@ pub fn update_source_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
                     leave_to(model, open, Handoff::Run(args))
                 }
                 Enter::Explain(why) => {
-                    model.notice = Some(why);
+                    model.screen = Screen::Explanation(why);
                     UpdateResult::no_effect(model)
                 }
                 Enter::Add(preset) => start_adding(model, preset),
             }
         }
-        KeyCode::Char('a') if matches!(tab, Tab::Auth | Tab::Api) => choose_provider(model),
+        KeyCode::Char('a') if matches!(tab, Tab::Auth | Tab::Api) => open_palette(model, "add "),
         KeyCode::F(1) | KeyCode::Char('?') => {
             model.screen = Screen::Help;
             UpdateResult::no_effect(model)

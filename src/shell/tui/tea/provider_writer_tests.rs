@@ -4,10 +4,10 @@ use std::path::PathBuf;
 
 use super::*;
 use crate::adapters::utils::test_env;
-use crate::domain::types::preset::{PRESETS, find_preset};
+use crate::domain::types::preset::{Input, PRESETS, find_preset};
 use crate::shell::tui::components::Modal;
 use crate::shell::tui::layout::dialog_rows;
-use crate::shell::tui::tea::add_provider::{Question, Step};
+use crate::shell::tui::tea::add_provider::{Question, Step, literal_refusal};
 use crate::shell::tui::tea::add_provider_view::body;
 use crate::shell::tui::tea::messages::TuiMessage;
 use crate::shell::tui::tea::update::{Screen, TuiModel, tea_update};
@@ -120,17 +120,22 @@ async fn every_preset_can_be_answered_on_a_small_terminal() {
             let Step::Ask(question) = &dialog.step else {
                 break;
             };
-            // As it is after an answer was refused.
+            // As it is asked, and after an answer was refused.
             let mut refused = dialog.clone();
             refused.step = Step::Ask(Question {
-                refusal: Some(format!("{} {LITERAL_SECRET}", preset.inputs[0].key)),
+                refusal: Some(literal_refusal("client secret")),
                 ..question.clone()
             });
-            let lines = body(&refused, width, dialog_rows(24)).0.len();
-            assert!(lines <= dialog_rows(24), "{}: {lines} lines", preset.id);
+            for dialog in [dialog, &refused] {
+                let lines = body(dialog, width, dialog_rows(24)).0.len();
+                assert!(lines <= dialog_rows(24), "{}: {lines} lines", preset.id);
+            }
             let answer = match question.asked {
-                asked if asked.is_secret() => "op://V/i/f",
-                _ => "example.com",
+                Asked::Input(Input {
+                    secret: Some(_), ..
+                }) => "op://V/i/f",
+                Asked::Input(input) if input.key == "host" => "acme.example.com",
+                _ => "acme",
             };
             for c in answer.chars() {
                 let key = TuiMessage::Key(KeyEvent::from(KeyCode::Char(c)));
@@ -158,10 +163,10 @@ async fn each_step_by_hand_is_said_where_it_is_needed() {
     let first = help(planned("google-sheets", &request(&[])).await);
     assert!(first.contains("https://console.cloud.google.com/apis/credentials"));
     assert!(first.contains("Enable the Google Sheets API"), "{first}");
-    assert!(!first.contains("op item create"), "{first}");
+    assert!(!first.contains("In 1Password"), "{first}");
     let second = help(planned("google-sheets", &request(&[("client_id", "x")])).await);
     assert!(!second.contains("https://"), "{second}");
-    assert!(second.contains("op item create"), "{second}");
+    assert!(second.contains("In 1Password, add"), "{second}");
     assert!(
         second.contains("\n  op://Agent/kurama-google/client_secret"),
         "{second}"
@@ -188,13 +193,13 @@ async fn the_references_shown_are_the_ones_this_machine_can_read() {
         "{aws}"
     );
     assert!(
-        !aws.contains("op://") && !aws.contains("op item create"),
+        !aws.contains("op://") && !aws.contains("1Password"),
         "{aws}"
     );
     let none = shown(&without_op(), None).await;
-    assert!(none.contains("needs the 1Password CLI (op)"), "{none}");
-    assert!(none.contains("an AWS profile"), "{none}");
-    assert!(!none.contains("\n  "), "{none}");
+    assert!(none.contains("never stores the token"), "{none}");
+    assert!(none.contains("https://developer.1password.com/docs/cli"));
+    assert!(none.contains("op://<vault>/kurama-github/credential"));
 }
 
 #[tokio::test]
@@ -208,7 +213,11 @@ async fn a_refusal_names_the_answer_it_is_about() {
     let literal = request(&[("secret", "ghp_literal")]);
     let (asked, why) = refusal(planned("openai", &literal).await);
     assert_eq!(asked, input("openai", "secret"));
-    assert_eq!(why, format!("secret {LITERAL_SECRET}"));
+    assert_eq!(why, literal_refusal("token"));
+    let incomplete = request(&[("secret", "op://Private/kurama-openai")]);
+    let (asked, why) = refusal(planned("openai", &incomplete).await);
+    assert_eq!(asked, input("openai", "secret"));
+    assert!(why.starts_with("an op:// reference names a vault"), "{why}");
 
     let (asked, why) = refusal(planned("github", &request(&[])).await);
     assert_eq!(asked, Asked::ApiName);
@@ -216,10 +225,13 @@ async fn a_refusal_names_the_answer_it_is_about() {
 
     let (asked, why) = refusal(planned("linear-oauth", &request(&[])).await);
     assert_eq!(asked, Asked::AuthName);
-    assert!(why.contains("cannot be reused"), "{why}");
+    assert!(
+        why.ends_with("it holds a token, and this provider signs in through the browser"),
+        "{why}"
+    );
 
     // Named like an AWS profile, which the whole file is checked for.
-    let mut jira = request(&[
+    let jira = request(&[
         ("secret", "op://a/b/c"),
         ("site", "acme"),
         ("email", "me@example.com"),
@@ -227,11 +239,10 @@ async fn a_refusal_names_the_answer_it_is_about() {
     let (asked, why) = refusal(planned("jira", &jira).await);
     assert_eq!(asked, Asked::AuthName);
     assert!(why.contains("the AWS profile 'jira'"), "{why}");
-    jira.auth_name = Some("jira-token".into());
-    jira.inputs.insert("site".into(), "my site".into());
-    let (asked, why) = refusal(planned("jira", &jira).await);
+    let site = request(&[("site", "https://acme.atlassian.net/")]);
+    let (asked, why) = refusal(planned("jira", &site).await);
     assert_eq!(asked, input("jira", "site"));
-    assert!(why.contains("base_url is not a URL"), "{why}");
+    assert!(why.contains("such as acme for"), "{why}");
     assert_eq!(machine.config(), taken);
 }
 
@@ -267,10 +278,11 @@ async fn the_sections_shown_are_the_ones_written_and_only_to_the_file_they_were_
     assert_eq!(added.trim_end(), shown[toml.unwrap()..].join("\n"));
 }
 
-/// A second provider of one auth asks nothing and warns of what it lacks.
+/// A second provider of one auth asks nothing, and says first whose
+/// credential it uses and what changes in it.
 #[tokio::test]
 #[serial_test::serial]
-async fn a_reused_auth_goes_straight_to_a_preview_with_its_warning() {
+async fn a_reused_auth_goes_straight_to_a_preview_that_says_so() {
     let _machine = Machine::new(
         "[auth.google]\nkind = \"oauth\"\ngrant_type = \"authorization_code\"\n\
          issuer = \"https://accounts.google.com\"\nclient_id = \"x\"\n\
@@ -280,9 +292,19 @@ async fn a_reused_auth_goes_straight_to_a_preview_with_its_warning() {
     let PlannedProvider::Previews(lines) = planned("google-docs", &request(&[])).await else {
         panic!("it asks for something");
     };
+    assert_eq!(
+        lines[0],
+        "It signs in with the [auth.google] this file already has."
+    );
     let text = lines.join("\n");
     assert!(text.contains("Enable the Google Docs API"), "{text}");
-    assert!(text.contains("lacks the scope"), "{text}");
+    assert!(
+        text.contains(
+            "[auth.google]\n-scopes = [\"openid\"]\n+scopes = [\"openid\", \
+             \"https://www.googleapis.com/auth/documents.readonly\"]\n"
+        ),
+        "{text}"
+    );
     assert!(
         text.contains("[api.google-docs]") && !text.contains("[auth.google]\nkind"),
         "{text}"

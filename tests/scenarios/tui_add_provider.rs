@@ -14,10 +14,14 @@ const NOTHING_CONFIGURED: &str = "# my own note\n[onepassword]\nenabled = false\
 
 const GITHUB_REFERENCE: &str = "aws-secrets://dev/kurama-github/credential";
 
-/// An API of the person's own under the name the preset would take.
+/// GitHub with the account of the person's own.
 const TAKEN_CONFIG: &str = "\
 [onepassword]
 enabled = false
+
+[auth.github]
+kind = \"token\"
+token = \"op://Agent/kurama-github/credential\"
 
 [api.github]
 base_url = \"{server}/api\"
@@ -50,17 +54,17 @@ fn tui_adds_a_provider_from_a_preset() {
         .wait_for("Add github")
         .expect_text("https://github.com/settings/personal-access-tokens/new")
         // Neither store is there to give an example of.
-        .expect_text("needs the 1Password CLI (op)")
-        .expect_no_text("op item create")
+        .expect_text("Install the 1Password CLI")
+        .expect_text("You can save now and install it")
         .expect_footer_contains("Enter continue  Esc back")
         .snapshot("question")
         .type_text(GITHUB_REFERENCE)
         .expect_text(GITHUB_REFERENCE)
         .key(Key::Enter)
-        .wait_for("Enter adds this to")
+        .wait_for("Ctrl-S writes this to")
         .expect_text("[auth.github]")
         .expect_text(&format!("token = \"{GITHUB_REFERENCE}\""))
-        .expect_footer_contains("Enter write it  Esc back")
+        .expect_footer_contains("^S write it  Esc back")
         .snapshot("preview");
     let before = t.config_file();
     t.check(
@@ -68,7 +72,7 @@ fn tui_adds_a_provider_from_a_preset() {
         before == NOTHING_CONFIGURED,
         "",
     )
-    .key(Key::Enter)
+    .key(Key::Ctrl('s'))
     .wait_for("Added. Enter opens the explorer")
     .wait_for("APIs (1)")
     .expect_row_with(&["▸", "api", "github", "not_checked"])
@@ -115,7 +119,8 @@ fn tui_adding_an_oauth_provider_ends_on_its_login() {
         .wait_for("APIs (1)")
         .expect_footer_contains("a add provider")
         .key(Key::Char('a'))
-        .wait_for("Add a provider")
+        .wait_for("Go to or run")
+        .expect_text("> add ")
         .type_text("sheets")
         .wait_for("add google-sheets")
         .snapshot("choose")
@@ -128,17 +133,17 @@ fn tui_adding_an_oauth_provider_ends_on_its_login() {
         // Typed like any other character, not a command of the screen.
         .type_text("q:id")
         .key(Key::Enter)
-        .wait_for("client_secret: where it is kept")
-        .expect_text("op item create")
+        .wait_for("Where is the client secret kept?")
+        .expect_text("add an API Credential named kurama-google")
         .expect_text("op://<vault>/kurama-google/client_secret")
         .expect_text("aws-ssm://default/kurama-google/client_secret")
         .snapshot("client_secret")
         .type_text("op://Agent/kurama-google/client_secret")
         .key(Key::Enter)
-        .wait_for("Enter adds this to")
+        .wait_for("Ctrl-S writes this to")
         .expect_text("client_id = \"q:id\"")
         .snapshot("preview")
-        .key(Key::Enter)
+        .key(Key::Ctrl('s'))
         .wait_for("Added. Enter runs kurama login google")
         .expect_row_with(&["▸", "auth", "google", "none"])
         .snapshot("added")
@@ -168,16 +173,21 @@ fn tui_a_cancelled_provider_setup_writes_nothing() {
         .type_text("add jira")
         .wait_for("▸ kurama   add jira")
         .key(Key::Enter)
-        .wait_for("secret: where it is kept")
+        .wait_for("Where is the token kept?")
         .type_text("aws-ssm://dev/jira")
         .key(Key::Enter)
         .wait_for("site: ")
+        .type_text("https://acme.atlassian.net/")
+        .key(Key::Enter)
+        .wait_for("site takes letters, digits and - only")
+        .expect_text("the site name, such as acme")
+        .key(Key::Ctrl('u'))
         .type_text("acme")
         .key(Key::Enter)
         .wait_for("email: ")
         .type_text("me@example.com")
         .key(Key::Enter)
-        .wait_for("Enter adds this to")
+        .wait_for("Ctrl-S writes this to")
         .expect_text("https://acme.atlassian.net")
         .key(Key::Esc)
         .wait_for("email: ")
@@ -186,7 +196,7 @@ fn tui_a_cancelled_provider_setup_writes_nothing() {
         .wait_for("site: ")
         .expect_text("> acme")
         .key(Key::Esc)
-        .wait_for("secret: where it is kept")
+        .wait_for("Where is the token kept?")
         .expect_text("> aws-ssm://dev/jira")
         .key(Key::Esc)
         .wait_for("Go to or run")
@@ -218,18 +228,23 @@ fn tui_adding_a_provider_refuses_a_literal_secret() {
         .key(Key::Char('2'))
         .wait_for("Providers you can connect")
         .key(Key::Enter)
-        .wait_for("secret: where it is kept")
+        .wait_for("Where is the token kept?")
         .type_text(LITERAL)
         .key(Key::Enter)
-        .wait_for("must be a secret reference, not the value itself")
+        .wait_for("This is not a reference, so it was discarded")
+        .expect_text("it was visible here while you typed")
         .expect_no_text(LITERAL)
         .snapshot("refused")
         .key(Key::Esc)
         .wait_for("Providers you can connect")
         .key(Key::Enter)
-        .wait_for("secret: where it is kept")
+        .wait_for("Where is the token kept?")
         .expect_no_text(LITERAL)
-        .expect_no_text("must be a secret reference");
+        .expect_no_text("This is not a reference")
+        // A scheme kurama does not know is named: it is no secret.
+        .type_text("aws-secret://dev/github")
+        .key(Key::Enter)
+        .wait_for("unknown secret reference scheme \"aws-secret://\"");
     t.key(Key::Esc);
     let mut v = t.quit();
     // The logs the screen held back come out here.
@@ -257,6 +272,7 @@ fn tui_adding_a_provider_asks_for_another_name_for_a_taken_one() {
         .wait_for("▸ kurama   add github ")
         .key(Key::Enter)
         .wait_for("[api.github] is already in")
+        .expect_text("Pick another name for this credential, such as github-work")
         .expect_text("> github")
         .snapshot("taken")
         .type_text(" 2")
@@ -266,19 +282,23 @@ fn tui_adding_a_provider_asks_for_another_name_for_a_taken_one() {
         .key(Key::Backspace)
         .type_text("-work")
         .key(Key::Enter)
-        .wait_for("secret: where it is kept")
-        .type_text("op://Agent/kurama-github/credential")
+        .wait_for("Where is the token kept?")
+        .type_text("op://Agent/kurama-github-work/credential")
         .key(Key::Enter)
-        .wait_for("Enter adds this to")
-        .key(Key::Enter)
+        .wait_for("Ctrl-S writes this to")
+        .key(Key::Ctrl('s'))
         .wait_for("Added. ")
         .expect_row_with(&["api", "github-work"]);
     let config = t.config_file();
     t.check(
-        "the section that was there stays and the new one has the other name",
+        "the new API has a credential of its own, not the one of the account that was there",
         config.matches("[api.github]\n").count() == 1
+            && config.contains(
+                "[auth.github-work]\nkind = \"token\"\n\
+                 token = \"op://Agent/kurama-github-work/credential\"\n",
+            )
             && config.contains("[api.github-work]\n")
-            && config.contains("[auth.github]\n"),
+            && config.contains("auth = \"github-work\"\n"),
         config.clone(),
     );
     let mut v = t.quit();
@@ -302,15 +322,15 @@ fn tui_adding_a_provider_survives_an_unwritable_configuration() {
         .key(Key::Char('2'))
         .wait_for("Providers you can connect")
         .key(Key::Enter)
-        .wait_for("secret: where it is kept")
+        .wait_for("Where is the token kept?")
         .type_text(GITHUB_REFERENCE)
         .key(Key::Enter)
-        .wait_for("Enter adds this to");
+        .wait_for("Ctrl-S writes this to");
     let directory = t.config_path().parent().unwrap().to_path_buf();
     let set_mode =
         |mode| std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(mode)).unwrap();
     set_mode(0o500);
-    t.key(Key::Enter)
+    t.key(Key::Ctrl('s'))
         .wait_for("CONFIG_WRITE_FAILED")
         .expect_text("Permission denied")
         .expect_footer_contains("Enter try again  Esc back")
@@ -319,9 +339,176 @@ fn tui_adding_a_provider_survives_an_unwritable_configuration() {
     let unchanged = t.config_file() == NOTHING_CONFIGURED;
     t.check("the failed save changed nothing", unchanged, "")
         .key(Key::Enter)
-        .wait_for("Enter adds this to")
-        .key(Key::Enter)
+        .wait_for("Ctrl-S writes this to")
+        .key(Key::Ctrl('s'))
         .wait_for("Added. Enter opens the explorer");
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_op_calls(0)
+        .expect_files_written(&["kurama-config.toml"]);
+    v.finish();
+}
+
+/// Enter pressed twice, held, or in a paste gets no further than the preview.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_only_ctrl_s_writes_what_the_preview_shows() {
+    let mut t = tui::launch(
+        Scenario::tui("tui_only_ctrl_s_writes_what_the_preview_shows")
+            .without_aws_files()
+            .with_config(NOTHING_CONFIGURED),
+        tui::SMALL,
+    );
+    t.wait_for("No AWS profiles yet.")
+        .key(Key::Char('2'))
+        .wait_for("Providers you can connect")
+        .key(Key::Enter)
+        .wait_for("Where is the token kept?")
+        .type_text("op://Private/kurama-github")
+        .key(Key::Enter)
+        .wait_for("names a vault, an item and a field")
+        // Pasted with a line break in it: neither half is a reference.
+        .type_text("op://Private/kurama-")
+        .key(Key::Enter)
+        .type_text("github/credential")
+        .key(Key::Enter)
+        .wait_for("This is not a reference, so it was discarded")
+        .expect_footer_contains("Enter continue")
+        .type_text(GITHUB_REFERENCE)
+        .key(Key::Enter)
+        .key(Key::Enter)
+        .wait_for("Ctrl-S writes this to")
+        .key(Key::Enter)
+        // Drawn after the last Enter was read.
+        .key(Key::Down)
+        .wait_until("the preview scrolled", |screen| {
+            !screen.contains("Ctrl-S writes this to")
+        })
+        .expect_text("[auth.github]");
+    let unchanged = t.config_file() == NOTHING_CONFIGURED;
+    t.check("nothing was written", unchanged, "")
+        .key(Key::Esc)
+        .key(Key::Esc);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_op_calls(0)
+        .expect_no_files_written();
+    v.finish();
+}
+
+/// The second API of a provider signs in with the credential of the first,
+/// which gets the scope it lacks in the same save; the grant stored for the
+/// old scopes is not enough, so the login comes next.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_a_second_google_api_adds_its_scope_and_ends_on_the_login() {
+    const SHEETS: &str = "https://www.googleapis.com/auth/spreadsheets.readonly";
+    const DOCS: &str = "https://www.googleapis.com/auth/documents.readonly";
+    let config = format!(
+        "[onepassword]\nenabled = false\n\n\
+         [auth.google]\nkind = \"oauth\"\ngrant_type = \"authorization_code\"\n\
+         issuer = \"https://accounts.google.com\"\nclient_id = \"id-1\"\n\
+         client_secret = \"op://Agent/kurama-google/client_secret\"\n\
+         scopes = [\"{SHEETS}\"] # mine\nredirect_port = 8080\n\n\
+         [api.google-sheets]\nbase_url = \"https://sheets.googleapis.com\"\nauth = \"google\"\n"
+    );
+    let mut t = tui::launch(
+        Scenario::tui("tui_a_second_google_api_adds_its_scope_and_ends_on_the_login")
+            .with_config(&config)
+            .with_token_store()
+            .with_stored_token(
+                "google",
+                r#"{"access_token":"ya29.old","token_type":"Bearer","refresh_token":null,"expires_at":"2099-01-01T00:00:00Z","scope":null}"#,
+            ),
+        tui::SMALL,
+    );
+    t.wait_for("Profiles (3)")
+        .key(Key::Char('2'))
+        .wait_for("Auth sources (1)")
+        .expect_row_with(&["auth", "google", "valid"])
+        .key(Key::Char('a'))
+        .wait_for("Go to or run")
+        .type_text("google-docs")
+        .wait_for("▸ kurama   add google-docs");
+    // Held.
+    for _ in 0..5 {
+        t.key(Key::Enter);
+    }
+    t.wait_for("Ctrl-S writes this to")
+        .expect_text("It signs in with the [auth.google] this file already has.")
+        .expect_text(&format!("-scopes = [\"{SHEETS}\"]"))
+        .expect_text(&format!("+scopes = [\"{SHEETS}\","))
+        .snapshot("preview");
+    for _ in 0..6 {
+        t.key(Key::Down);
+    }
+    t.wait_for("[api.google-docs]");
+    let unchanged = t.config_file() == config;
+    t.check("a held Enter wrote nothing", unchanged, "")
+        .key(Key::Home)
+        .wait_for("Ctrl-S writes this to")
+        .key(Key::Ctrl('s'))
+        .wait_for("Added. Enter runs kurama login google")
+        .expect_row_with(&["▸", "auth", "google", "other"])
+        .snapshot("added");
+    let written = t.config_file();
+    t.check(
+        "the scope is added in place and the rest of the section stays",
+        written.starts_with(&config.replace(
+            &format!("scopes = [\"{SHEETS}\"] # mine"),
+            &format!("scopes = [\"{SHEETS}\", \"{DOCS}\"] # mine"),
+        )) && written.contains("\n[api.google-docs]\n"),
+        written.clone(),
+    );
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_op_calls(0)
+        .expect_token_grants(&[])
+        .expect_files_written(&["kurama-config.toml"]);
+    v.finish();
+}
+
+/// An API without a description has nothing for Enter to open: how to call
+/// it is on screen whole until the person closes it, and can be asked again.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_an_api_without_a_description_says_how_to_call_it() {
+    let mut t = tui::launch(
+        Scenario::tui("tui_an_api_without_a_description_says_how_to_call_it")
+            .with_config(NOTHING_CONFIGURED),
+        tui::SMALL,
+    );
+    t.wait_for("Profiles (3)")
+        .key(Key::Char('3'))
+        .wait_for("Providers you can connect")
+        .key(Key::Char('a'))
+        .type_text("backlog")
+        .wait_for("▸ kurama   add backlog")
+        .key(Key::Enter)
+        .wait_for("Where is the token kept?")
+        // As it is copied from a file, in quotation marks.
+        .type_text("\"op://Agent/kurama-backlog/credential\"")
+        .key(Key::Enter)
+        .wait_for("host: ")
+        .type_text("acme.backlog.com")
+        .key(Key::Enter)
+        .wait_for("Ctrl-S writes this to")
+        .expect_text("token = \"op://Agent/kurama-backlog/credential\"")
+        .key(Key::Ctrl('s'))
+        .wait_for("kurama api backlog /users/myself")
+        .expect_footer_contains("Enter close")
+        .snapshot("added")
+        // Any other key leaves it there.
+        .key(Key::Down)
+        .key(Key::Char('3'))
+        .expect_text("kurama api backlog /users/myself")
+        .key(Key::Enter)
+        .wait_for("APIs (1)")
+        .expect_row_with(&["▸", "api", "backlog"])
+        .expect_footer_contains("Enter how to call it")
+        .key(Key::Enter)
+        .wait_for("kurama api backlog /<path>")
+        .key(Key::Esc);
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_op_calls(0)

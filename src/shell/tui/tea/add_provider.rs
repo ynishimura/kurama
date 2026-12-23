@@ -4,7 +4,7 @@
 //! the command line's own plan (`provider_writer`), asked for after every
 //! answer.
 
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::effects::TuiEffect;
 use super::palette::Palette;
@@ -52,7 +52,8 @@ pub struct Question {
     pub help: Vec<String>,
 }
 
-/// What a question is about: one `--set`, `--as` or `--auth-as`.
+/// What a question is about: one `--set`, the name of a second account (its
+/// `--as`, and `--auth-as` for a credential of its own) or `--auth-as` alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Asked {
     Input(&'static Input),
@@ -94,8 +95,16 @@ impl Asked {
     /// The value is a secret's reference: one that is refused may be the
     /// secret itself.
     pub fn is_secret(self) -> bool {
-        matches!(self, Self::Input(input) if input.secret_field.is_some())
+        matches!(self, Self::Input(input) if input.secret.is_some())
     }
+}
+
+/// What a secret typed in place of its reference leads to.
+pub fn literal_refusal(noun: &str) -> String {
+    format!(
+        "This is not a reference, so it was discarded: not saved, not logged, not sent. If it \
+         was a real {noun}, it was visible here while you typed."
+    )
 }
 
 impl Question {
@@ -131,7 +140,10 @@ impl AddProvider {
         for question in self.answered.iter().chain(current) {
             let answer = question.answer().to_owned();
             match question.asked {
-                Asked::ApiName => request.api_name = Some(answer),
+                Asked::ApiName => {
+                    request.auth_name = Some(answer.clone());
+                    request.api_name = Some(answer);
+                }
                 Asked::AuthName => request.auth_name = Some(answer),
                 Asked::Input(input) => {
                     request.inputs.insert(input.key.to_owned(), answer);
@@ -142,8 +154,7 @@ impl AddProvider {
     }
 
     fn api_name(&self) -> String {
-        let name = self.request().api_name;
-        name.unwrap_or_else(|| self.preset.api.name.to_owned())
+        self.request().api_name(self.preset).to_owned()
     }
 
     fn auth_name(&self) -> String {
@@ -228,7 +239,12 @@ pub fn update_add_provider_key(mut model: TuiModel, key: KeyEvent) -> UpdateResu
             question.input.handle_key(key);
             None
         }
-        Step::Preview { .. } if key.code == KeyCode::Enter => Some(TuiEffect::SaveProvider),
+        // Not Enter: the one that gave the last answer may be held.
+        Step::Preview { .. }
+            if (key.code, key.modifiers) == (KeyCode::Char('s'), KeyModifiers::CONTROL) =>
+        {
+            Some(TuiEffect::SaveProvider)
+        }
         Step::Preview { lines, scroll } => {
             if let Some(line) = moved_selection(key.code, *scroll, lines.len()) {
                 *scroll = line;
@@ -292,7 +308,10 @@ pub fn update_provider_saved(mut model: TuiModel, saved: Result<(), String>) -> 
         return UpdateResult::no_effect(model);
     }
     let (api, auth) = (dialog.api_name(), dialog.auth_name());
-    let call = format!("Try kurama api {api} {}", dialog.preset.api.example);
+    let call = format!(
+        "Added. Call it from a shell:\n\n  kurama api {api} {}",
+        dialog.preset.api.example
+    );
     model.screen = Screen::ProfileList;
     // The new API may have a description on disk.
     model.palette_files = None;
@@ -305,11 +324,12 @@ pub fn update_provider_saved(mut model: TuiModel, saved: Result<(), String>) -> 
         show(&mut model, &place(Tab::Auth, auth));
     }
     let list = model.sources.list(model.tab);
-    let next = match list.and_then(|list| list.rows.get(list.selected)) {
-        Some(row) if matches!(row.enter, Enter::Run(_)) => row.next.clone(),
-        _ => call,
-    };
-    model.notice = Some(format!("Added. {next}"));
+    match list.and_then(|list| list.rows.get(list.selected)) {
+        Some(row) if matches!(row.enter, Enter::Run(_)) => {
+            model.notice = Some(format!("Added. {}", row.next));
+        }
+        _ => model.screen = Screen::Explanation(call),
+    }
     UpdateResult::no_effect(model)
 }
 

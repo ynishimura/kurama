@@ -8,7 +8,7 @@ use ratatui::Frame;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::palette::{MAX_MATCHES, Palette, PaletteItem, PaletteScope};
+use super::palette::{MAX_MATCHES, Palette, PaletteItem};
 use super::palette_items::PaletteTarget;
 use crate::shell::tui::clicks::ListRows;
 use crate::shell::tui::components::{Modal, fit, fit_middle};
@@ -23,20 +23,9 @@ const KEY_WIDTH: usize = 9;
 /// The matches start below the query and a blank line.
 const FIRST_MATCH: u16 = 2;
 
-pub const fn title(scope: PaletteScope) -> &'static str {
-    match scope {
-        PaletteScope::Everything => "Go to or run",
-        PaletteScope::Providers => "Add a provider",
-    }
-}
-
+pub const TITLE: &str = "Go to or run";
 /// Shown until something is typed.
-const fn examples(scope: PaletteScope) -> &'static str {
-    match scope {
-        PaletteScope::Everything => " a name or an action: console dev, login github",
-        PaletteScope::Providers => " a provider's name: github, google-sheets",
-    }
-}
+const EXAMPLES: &str = " a name or an action: console dev, login github";
 
 /// Draw the palette over the screen; says where its matches are.
 pub fn render(frame: &mut Frame, palette: &Palette) -> ListRows {
@@ -44,7 +33,7 @@ pub fn render(frame: &mut Frame, palette: &Palette) -> ListRows {
     let width = Modal::content_width_within(area, MAX_WIDTH);
     let (body, matches) = body(palette, width, palette_rows(area.height));
     let modal = Modal {
-        title: title(palette.scope),
+        title: TITLE,
         tone: Tone::Info,
         body,
     };
@@ -62,10 +51,7 @@ fn body(palette: &Palette, width: usize, rows: usize) -> (Vec<Line<'static>>, Ra
     query.spans.insert(0, Span::styled(label, theme::key()));
     if palette.input.is_empty() {
         let room = width.saturating_sub(query.width());
-        query.push_span(Span::styled(
-            fit(examples(palette.scope), room),
-            theme::hint(),
-        ));
+        query.push_span(Span::styled(fit(EXAMPLES, room), theme::hint()));
     }
     let mut body = vec![query, Line::default()];
     if palette.matches.is_empty() {

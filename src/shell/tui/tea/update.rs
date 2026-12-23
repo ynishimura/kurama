@@ -11,7 +11,7 @@ use super::add_provider::{
 };
 use super::effects::TuiEffect;
 use super::messages::{CodeAsked, ProfileRow, ProfilesLoadedResult, TuiMessage};
-use super::palette::{Palette, PaletteFiles, PaletteScope, update_palette_key};
+use super::palette::{Palette, PaletteFiles, update_palette_key};
 use super::palette_items::{PaletteTarget, model_items};
 use super::requests::{
     Assuming, Opening, browse_s3, request_role, start_profile_action, stop_request,
@@ -87,6 +87,8 @@ pub enum Screen {
     Success(SuccessModel),
     Error(ErrorModel),
     Help,
+    /// What to know of a row Enter has nothing to run for, until it is closed.
+    Explanation(String),
     AddProvider(AddProvider),
 }
 
@@ -343,7 +345,7 @@ pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
         (KeyCode::Char('k'), KeyModifiers::CONTROL) | (KeyCode::Char(':'), _)
     );
     if palette_key && model.screen == Screen::ProfileList && !model.searching {
-        return open_palette(model);
+        return open_palette(model, "");
     }
     let typing = match model.screen {
         Screen::ProfileList => model.searching,
@@ -370,6 +372,12 @@ pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
         Screen::ProfileList => update_profile_list_key(model, key),
         Screen::MfaInput => update_mfa_input_key(model, key),
         Screen::Help => update_help_key(model, key),
+        Screen::Explanation(_) => {
+            if matches!(key.code, KeyCode::Enter | KeyCode::Esc) {
+                model.screen = Screen::ProfileList;
+            }
+            UpdateResult::no_effect(model)
+        }
         Screen::Error(_) => update_error_key(model, key),
         Screen::Success(_) => update_success_key(model, key),
         Screen::Assuming(_) if key.code == KeyCode::Esc => stop_request(model),
@@ -399,11 +407,10 @@ fn update_click(model: &mut TuiModel, target: ClickTarget) {
     }
 }
 
-/// Open the palette on what the model holds; the files are read once, the
-/// first time.
-fn open_palette(mut model: TuiModel) -> UpdateResult {
-    let items = model_items(&model);
-    let mut palette = Palette::new(PaletteScope::Everything, items, model.used.clone());
+/// Open the palette on what the model holds, with `query` typed; the files are
+/// read once, the first time.
+pub(super) fn open_palette(mut model: TuiModel, query: &str) -> UpdateResult {
+    let mut palette = Palette::new(model_items(&model), query, model.used.clone());
     let read = model.palette_files.clone();
     let effect = read.is_none().then_some(TuiEffect::ReadPaletteFiles);
     palette.add(read.unwrap_or_default());

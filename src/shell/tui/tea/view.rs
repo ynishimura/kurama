@@ -14,9 +14,8 @@ use unicode_width::UnicodeWidthStr;
 
 use super::add_provider_view;
 use super::messages::CodeAsked;
-use super::palette::PaletteScope;
 use super::provider_offers::OFFER_VERB;
-use super::sources::{SourceList, Tab};
+use super::sources::{Enter, SourceList, Tab};
 use super::update::{MFA_CODE_LEN, Screen, TuiModel};
 use crate::domain::functions::profile_status::describe_time_left;
 use crate::domain::types::Timestamp;
@@ -72,6 +71,9 @@ const FILTERED_HINTS: [(&str, &str); 12] = [
 ];
 const AUTH_HINTS: [(&str, &str); 6] = provider_hints(Tab::Auth.enter_verb());
 const API_HINTS: [(&str, &str); 6] = provider_hints(Tab::Api.enter_verb());
+// A row Enter has nothing to run for.
+const NO_LOGIN_HINTS: [(&str, &str); 6] = provider_hints("why no login");
+const NO_EXPLORER_HINTS: [(&str, &str); 6] = provider_hints("how to call it");
 const OFFER_HINTS: [(&str, &str); 5] = source_hints(OFFER_VERB);
 /// A database, a data file and a bucket open in an explorer.
 const OPEN_HINTS: [(&str, &str); 5] = source_hints(Tab::Db.enter_verb());
@@ -103,12 +105,6 @@ const PALETTE_HINTS: [(&str, &str); 4] = [
     ("Esc", "close"),
     ("↑↓", "select"),
 ];
-const PROVIDER_PALETTE_HINTS: [(&str, &str); 4] = [
-    ("type", "search"),
-    ("Enter", OFFER_VERB),
-    ("Esc", "close"),
-    ("↑↓", "select"),
-];
 const SEARCH_HINTS: [(&str, &str); 4] = [
     ("type", "filter"),
     ("Enter", "keep"),
@@ -117,6 +113,7 @@ const SEARCH_HINTS: [(&str, &str); 4] = [
 ];
 const MFA_HINTS: [(&str, &str); 3] = [("digits", "code"), ("Enter", "submit"), ("Esc", "cancel")];
 const HELP_HINTS: [(&str, &str); 1] = [("Esc", "close")];
+const EXPLANATION_HINTS: [(&str, &str); 2] = [("Enter", "close"), ("Esc", "close")];
 const ERROR_HINTS: [(&str, &str); 1] = [("Enter", "back")];
 const SUCCESS_HINTS: [(&str, &str); 2] = [("Enter", "exit"), ("Esc", "back")];
 const ASSUMING_HINTS: [(&str, &str); 1] = [("Esc", "stop")];
@@ -284,11 +281,8 @@ fn render_sources(
 
 /// Key hints for the current screen, most important first.
 pub fn hints(model: &TuiModel) -> &'static [(&'static str, &'static str)] {
-    if let Some(palette) = &model.palette {
-        return match palette.scope {
-            PaletteScope::Everything => &PALETTE_HINTS,
-            PaletteScope::Providers => &PROVIDER_PALETTE_HINTS,
-        };
+    if model.palette.is_some() {
+        return &PALETTE_HINTS;
     }
     match model.screen {
         Screen::ProfileList if model.searching => &SEARCH_HINTS,
@@ -298,25 +292,28 @@ pub fn hints(model: &TuiModel) -> &'static [(&'static str, &'static str)] {
             &FILTERED_HINTS
         }
         Screen::ProfileList if tab_is_empty(model) => &EMPTY_TAB_HINTS,
-        Screen::ProfileList if offers_providers(model) => &OFFER_HINTS,
-        Screen::ProfileList => match model.tab {
-            Tab::Aws => &HOME_HINTS,
-            Tab::Auth => &AUTH_HINTS,
-            Tab::Api => &API_HINTS,
-            Tab::Db | Tab::Data | Tab::S3 => &OPEN_HINTS,
+        Screen::ProfileList => match (model.tab, selected_enter(model)) {
+            (Tab::Aws, _) => &HOME_HINTS,
+            (_, Some(Enter::Add(_))) => &OFFER_HINTS,
+            (Tab::Auth, Some(Enter::Explain(_))) => &NO_LOGIN_HINTS,
+            (Tab::Auth, _) => &AUTH_HINTS,
+            (Tab::Api, Some(Enter::Explain(_))) => &NO_EXPLORER_HINTS,
+            (Tab::Api, _) => &API_HINTS,
+            (Tab::Db | Tab::Data | Tab::S3, _) => &OPEN_HINTS,
         },
         Screen::MfaInput => &MFA_HINTS,
         Screen::Assuming(_) => &ASSUMING_HINTS,
         Screen::Success(_) => &SUCCESS_HINTS,
         Screen::Error(_) => &ERROR_HINTS,
         Screen::Help => &HELP_HINTS,
+        Screen::Explanation(_) => &EXPLANATION_HINTS,
         Screen::AddProvider(ref dialog) => add_provider_view::hints(dialog),
     }
 }
 
-fn offers_providers(model: &TuiModel) -> bool {
-    let list = model.sources.list(model.tab);
-    list.is_some_and(SourceList::offers_providers)
+fn selected_enter(model: &TuiModel) -> Option<&Enter> {
+    let list = model.sources.list(model.tab)?;
+    Some(&list.rows.get(list.selected)?.enter)
 }
 
 /// How long a request has run, once that is a second or more.
@@ -484,6 +481,14 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
                 body,
             }
         }
+        Screen::Explanation(why) => Modal {
+            title: "Next",
+            tone: Tone::Info,
+            body: why
+                .lines()
+                .map(|line| Line::from(line.to_owned()))
+                .collect(),
+        },
         Screen::Help => Modal {
             title: "Help",
             tone: Tone::Info,

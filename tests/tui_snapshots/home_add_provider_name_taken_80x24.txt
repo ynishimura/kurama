@@ -9,7 +9,7 @@
 ┃ ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┃  [api.github] is already in /home/me/.config/kurama/config.toml          ┃ ┃
-┃ ┃  name: what to call the new [api.*] section instead                      ┃ ┃
+┃ ┃  Pick another name for this credential, such as github-work              ┃ ┃
 ┃ ┃  > github▏                                                               ┃ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃

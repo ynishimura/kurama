@@ -130,18 +130,9 @@ fn exactness(query: &str, verb: &str, subject: &str) -> i64 {
     (2 * grade(subject)).max(2 * without_dot - 1)
 }
 
-/// What the palette was opened to find.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PaletteScope {
-    Everything,
-    /// The providers kurama can set up, and nothing else.
-    Providers,
-}
-
 /// The open palette: its candidates, the query, the ranked matches.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Palette {
-    pub scope: PaletteScope,
     pub items: Vec<PaletteItem>,
     pub input: LineInput,
     /// Indices into `items`, best first.
@@ -156,11 +147,11 @@ pub struct Palette {
 }
 
 impl Palette {
-    pub fn new(scope: PaletteScope, items: Vec<PaletteItem>, used: Vec<PaletteTarget>) -> Self {
+    /// Open with `query` typed.
+    pub fn new(items: Vec<PaletteItem>, query: &str, used: Vec<PaletteTarget>) -> Self {
         let mut palette = Self {
-            scope,
             items,
-            input: LineInput::default(),
+            input: query.into(),
             matches: Vec::new(),
             selected: 0,
             first: 0,

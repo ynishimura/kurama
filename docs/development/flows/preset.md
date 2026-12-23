@@ -9,9 +9,13 @@ that uses a preset. Its `configure` step expands it through
 `domain/functions/preset_render.rs`: `plan_preset` decides the names
 (`--as` renames the `[api.*]` only), whether an existing `[auth.*]` is
 reused (its contract must be the preset's; references are compared as
-written, never resolved), the missing inputs, the setup steps and the
-TOML. `plan_against_file` and `check_plan` run it against config.toml
-through the config writer's `append` and `validate`, and `ConfigFile::save`
+written, never resolved), the scopes that auth gets, the missing inputs, the
+setup steps and the TOML. `domain/functions/preset_inputs.rs` checks the inputs
+first: a secret is a whole reference, and what goes into a URL is a host name, so
+that the credential is sent to no other host. `plan_against_file` and
+`check_plan` run the plan against config.toml through the config writer: the
+scopes with `Edit::set`, as `config set` writes them, then the TOML with
+`append_to` and `validate`, and `ConfigFile::save`
 writes what passed -- except on `--dry-run`, which reports the TOML and
 stops. An `[api.*]` the file already has is kept, so a rerun resumes. The
 later steps reuse other features rather than copy them: `check` types the
@@ -25,6 +29,5 @@ never read at runtime: what it writes is ordinary configuration.
 The home screen runs the `configure` step without the options, with the same
 `plan_against_file`, `check_plan` and `ConfigFile::save`; see
 `docs/development/flows/tui.md`. `PresetPlan::at_provider` and `store` are the
-setup steps it shows beside its questions, and `domain/functions/secret_examples.rs`
-the references it gives as examples.
+setup steps it shows beside its questions.
 Files: `cargo xtask map preset`.

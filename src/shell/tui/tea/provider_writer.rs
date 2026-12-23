@@ -5,18 +5,17 @@
 
 use anyhow::Result;
 
-use super::add_provider::{Asked, PlannedProvider};
+use super::add_provider::{Asked, PlannedProvider, literal_refusal};
 use crate::adapters::auth::op_cli::is_installed;
 use crate::adapters::config::Config;
 use crate::adapters::config::input::InputError;
 use crate::adapters::config::writer::{ConfigFile, Validated};
 use crate::adapters::error::CoreError;
 use crate::domain::functions::preset_render::{
-    ANY_VAULT, LITERAL_SECRET, PresetError, PresetPlan, PresetRequest,
+    ANY_VAULT, AuthAction, PresetError, PresetPlan, PresetRequest,
 };
-use crate::domain::functions::secret_examples::{SecretStores, example_references};
-use crate::domain::types::preset::{Input, Preset};
-use crate::shell::cli::commands::preset::{PresetInputRejected, check_plan, plan_against_file};
+use crate::domain::types::preset::{Preset, SecretInput};
+use crate::shell::cli::commands::preset::{check_plan, plan_against_file};
 use crate::shell::tui::failure::describe;
 
 /// Sections that passed every check, and the file they passed them with.
@@ -41,13 +40,7 @@ pub async fn plan_provider(
     config: &Config,
     aws_profile: Option<&str>,
 ) -> (PlannedProvider, Option<CheckedSections>) {
-    let onepassword = &config.onepassword;
-    let vault = onepassword.vault.as_deref().unwrap_or(ANY_VAULT);
-    let stores = SecretStores {
-        vault: is_installed(&onepassword.cli_path).then_some(vault),
-        aws_profile,
-    };
-    match plan(preset, request, stores).await {
+    match plan(preset, request, config, aws_profile).await {
         Ok(planned) => planned,
         Err(error) => {
             let refusal = refused_answer(preset, &error);
@@ -60,7 +53,8 @@ pub async fn plan_provider(
 async fn plan(
     preset: &'static Preset,
     request: &PresetRequest,
-    stores: SecretStores<'_>,
+    config: &Config,
+    aws_profile: Option<&str>,
 ) -> Result<(PlannedProvider, Option<CheckedSections>)> {
     let (file, plan) = plan_against_file(preset.id, request)?;
     let mut texts = Vec::new();
@@ -72,15 +66,26 @@ async fn plan(
         let input = preset
             .input(&keys[0])
             .expect("a missing input is a declared one");
-        if let Some(field) = input.secret_field {
-            texts.extend(secret_help(preset, &plan, field, stores));
+        if let Some(secret) = &input.secret {
+            texts.extend(secret_help(preset, &plan, secret, config, aws_profile));
         }
         let help = lines_of(&texts);
         return Ok((PlannedProvider::Asks { input, help }, None));
     }
-    let (_, validated) = check_plan(&file, &plan).await?;
+    let checked = check_plan(&file, &plan).await?;
+    let validated = checked.validated;
+    if plan.auth_action == AuthAction::Reuse {
+        let name = &plan.auth;
+        texts.insert(
+            0,
+            format!("It signs in with the [auth.{name}] this file already has."),
+        );
+    }
     texts.extend(validated.warnings.iter().cloned());
-    texts.push(format!("Enter adds this to {}:", file.path().display()));
+    texts.push(format!("Ctrl-S writes this to {}:", file.path().display()));
+    if !checked.changes.is_empty() {
+        texts.push(checked.changes.join("\n"));
+    }
     texts.push(plan.fragment?);
     let preview = PlannedProvider::Previews(lines_of(&texts));
     Ok((preview, Some(CheckedSections { file, validated })))
@@ -91,58 +96,61 @@ fn lines_of(texts: &[String]) -> Vec<String> {
     texts.join("\n\n").lines().map(str::to_owned).collect()
 }
 
-/// How to keep a secret where kurama reads it on this machine.
+/// How to keep `secret` where kurama reads it on this machine.
 fn secret_help(
     preset: &Preset,
     plan: &PresetPlan,
-    field: &str,
-    stores: SecretStores,
+    secret: &SecretInput,
+    config: &Config,
+    aws_profile: Option<&str>,
 ) -> Vec<String> {
-    let examples = example_references(&preset.auth.item(), field, stores);
-    if examples.is_empty() {
-        return vec![
-            "kurama reads the secret from where it is kept, and nothing is set up here for that \
-             yet: an op:// reference needs the 1Password CLI (op), an aws-secrets:// or \
-             aws-ssm:// one an AWS profile."
-                .to_owned(),
-        ];
+    let SecretInput { noun, field } = secret;
+    let item = preset.auth.item();
+    let onepassword = &config.onepassword;
+    let mut texts = Vec::new();
+    let mut examples = Vec::new();
+    if is_installed(&onepassword.cli_path) {
+        texts.extend(plan.store.clone());
+        let vault = onepassword.vault.as_deref().unwrap_or(ANY_VAULT);
+        examples.push(format!("op://{vault}/{item}/{field}"));
     }
-    let store = plan.store.clone().filter(|_| stores.vault.is_some());
-    let accepted = format!(
-        "References kurama can read here look like:\n  {}",
-        examples.join("\n  ")
-    );
-    store.into_iter().chain([accepted]).collect()
+    if let Some(profile) = aws_profile {
+        let example = |scheme| format!("{scheme}://{profile}/{item}/{field}");
+        examples.extend(["aws-secrets", "aws-ssm"].map(example));
+    }
+    texts.push(if examples.is_empty() {
+        format!(
+            "kurama never stores the {noun}; it reads it from 1Password or AWS. Install the \
+             1Password CLI (https://developer.1password.com/docs/cli), keep the {noun} there, \
+             and type its reference: op://{ANY_VAULT}/{item}/{field}. You can save now and \
+             install it later."
+        )
+    } else {
+        let examples = examples.join("\n  ");
+        format!("References kurama can read here look like:\n  {examples}")
+    });
+    texts
 }
 
 /// The answer `error` is about, with the reason the command line gives, less
 /// the options a screen does not have. `None` for a failure of anything else.
 fn refused_answer(preset: &'static Preset, error: &anyhow::Error) -> Option<PlannedProvider> {
-    let input = |keys: &[String]| -> Option<&'static Input> { preset.input(keys.first()?) };
-    let (asked, why) = if let Some(refused) = error.downcast_ref::<PresetError>() {
-        match refused {
-            PresetError::LiteralSecret { keys } => {
-                let input = input(keys)?;
-                (
-                    Asked::Input(input),
-                    format!("{} {LITERAL_SECRET}", input.key),
-                )
-            }
-            PresetError::ApiTaken { .. } => (Asked::ApiName, refused.to_string()),
-            PresetError::AuthIncompatible { .. } => (Asked::AuthName, refused.to_string()),
-            _ => return None,
+    let input = |key: &str| preset.input(key).map(Asked::Input);
+    let (asked, why) = match error.downcast_ref::<PresetError>() {
+        Some(PresetError::LiteralSecret { key }) => {
+            let secret = preset.input(key)?.secret.as_ref()?;
+            (input(key)?, literal_refusal(secret.noun))
         }
-    } else if let Some(rejected) = error.downcast_ref::<PresetInputRejected>() {
-        (
-            Asked::Input(input(&rejected.keys)?),
-            rejected.source.to_string(),
-        )
-    } else if let Some(InputError::Section(taken @ CoreError::AuthNamedLikeAwsProfile(_))) =
-        error.downcast_ref::<InputError>()
-    {
-        (Asked::AuthName, taken.to_string())
-    } else {
-        return None;
+        Some(PresetError::InputRefused { key, why }) => (input(key)?, why.clone()),
+        Some(taken @ PresetError::ApiTaken { .. }) => (Asked::ApiName, taken.to_string()),
+        Some(taken @ PresetError::AuthIncompatible { .. }) => (Asked::AuthName, taken.to_string()),
+        Some(_) => return None,
+        None => match error.downcast_ref::<InputError>() {
+            Some(InputError::Section(taken @ CoreError::AuthNamedLikeAwsProfile(_))) => {
+                (Asked::AuthName, taken.to_string())
+            }
+            _ => return None,
+        },
     };
     Some(PlannedProvider::Refuses { asked, why })
 }

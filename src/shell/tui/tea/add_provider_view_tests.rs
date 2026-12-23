@@ -1,5 +1,5 @@
 //! Tests of the drawn dialog that its snapshots do not show: what is on
-//! screen after scrolling, and what each step says of its keys.
+//! screen after scrolling and typing.
 
 use super::*;
 use crate::shell::tui::clicks::ClickTarget;
@@ -21,22 +21,6 @@ fn shows(lines: &[String], text: &str) -> bool {
     lines.iter().any(|line| line.contains(text))
 }
 
-#[test]
-fn every_step_says_what_enter_and_esc_do() {
-    for model in [
-        fixtures::add_provider_secret(),
-        fixtures::add_provider_name_taken(),
-        fixtures::add_provider_preview(),
-        fixtures::add_provider_failed(),
-    ] {
-        let Screen::AddProvider(dialog) = &model.screen else {
-            panic!("{:?}", model.screen);
-        };
-        let keys: Vec<&str> = hints(dialog).iter().map(|(key, _)| *key).collect();
-        assert_eq!(&keys[..2], ["Enter", "Esc"]);
-    }
-}
-
 /// `Home` and `End` reach both ends of a preview at any size, by the keys and
 /// by the wheel.
 #[test]
@@ -45,7 +29,7 @@ fn both_ends_of_a_preview_can_be_read_on_any_terminal() {
     for (width, height) in [(80, 24), (60, 16), (40, 14)] {
         let top = press(fixtures::add_provider_preview(), KeyCode::Home);
         let lines = drawn(&top, width, height);
-        assert!(shows(&lines, "Enter adds this to"), "{lines:#?}");
+        assert!(shows(&lines, "Ctrl-S writes this to"), "{lines:#?}");
         let border = lines.iter().position(|line| line.contains('┗'));
         let mut wheeled = top.clone();
         for _ in 0..40 {

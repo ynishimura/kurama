@@ -2,10 +2,9 @@
 //! rows of an Auth or API tab with nothing of its own, and `add <PRESET>` in
 //! the palette. Every preset of the catalog is offered. Pure.
 
-use super::palette::{Palette, PaletteItem, PaletteScope};
+use super::palette::PaletteItem;
 use super::palette_items::PaletteTarget;
 use super::sources::{Enter, SourceList, SourceRow};
-use super::update::{TuiModel, UpdateResult};
 use crate::domain::functions::preset_render::input_keys;
 use crate::domain::types::preset::{PRESETS, Preset};
 
@@ -25,7 +24,7 @@ fn offer(kind: &'static str, preset: &'static Preset) -> SourceRow {
         active: false,
         details: vec![
             ("Provider", preset.title.to_owned()),
-            ("Signs in by", preset.auth.kind.summary()),
+            ("Signs in", preset.auth.kind.sign_in().to_owned()),
             ("Base URL", preset.api.base_url.to_owned()),
             ("Asks for", input_keys(preset).join(", ")),
             ("Page", preset.docs_url.to_owned()),
@@ -49,11 +48,4 @@ pub fn offer_items() -> impl Iterator<Item = PaletteItem> {
         let add = PaletteTarget::Add(preset);
         PaletteItem::new("kurama", "add", preset.id, preset.title, add)
     })
-}
-
-/// `a`: choose a provider in the palette, which then lists nothing else.
-pub fn choose_provider(mut model: TuiModel) -> UpdateResult {
-    let items = offer_items().collect();
-    model.palette = Some(Palette::new(PaletteScope::Providers, items, Vec::new()));
-    UpdateResult::no_effect(model)
 }

@@ -1,6 +1,6 @@
 # An [auth.google] with the preset's contract is reused: the TOML adds only
-# the API, and the scope the auth lacks is a warning that says how to add it
-# and log in again. An [auth.github] of another kind, and an [auth.google]
+# the API, and the dry run shows the line of the auth that gets the scope it
+# lacks. An [auth.github] of another kind, and an [auth.google]
 # holding another client_id than the one given, are refused, and `--as` is
 # not offered as the fix.
 id = "preset_setup_reuses_only_a_compatible_auth"
@@ -40,7 +40,7 @@ client_id = "Iv1.x"
 
 [expect]
 error = { code = "ARGUMENT_INVALID", exit = 2 }
-stderr_contains = ["[auth.google] in ", "cannot be reused by preset google-drive: the client_id given with --set is not the one it holds"]
+stderr_contains = ["[auth.google] in ", "cannot be reused by preset google-drive: the client_id given is not the one it holds"]
 stderr_excludes = ["--as"]
 stdout = { contains = ["configure    failed        error[ARGUMENT_INVALID]\n"] }
 stdout_excludes = ["--as", "# would append"]
@@ -52,13 +52,13 @@ no_files_written = true
 run = 0
 exit_code = 0
 stderr_empty = true
-stdout = { starts_with = "# kurama preset setup google-docs ([api.google-docs])\nconfigure    planned       would add [api.google-docs] (reuses [auth.google]) to ", contains = ["kurama-config.toml:\n# kurama preset: google-docs (kurama ", "[api.google-docs]\ndescription = \"Google Docs API v1\"\nbase_url = \"https://docs.googleapis.com\"\nauth = \"google\"\ndiscovery = \"https://docs.googleapis.com/$discovery/rest?version=v1\"\n", "# warning: [auth.google] lacks the scope https://www.googleapis.com/auth/documents.readonly: add it with `kurama config set auth.google.scopes '[\"https://www.googleapis.com/auth/spreadsheets.readonly\",\"https://www.googleapis.com/auth/documents.readonly\"]'`, then run `kurama login --force google`\n"] }
-stdout_excludes = ["[auth.google]\n", "op item create"]
+stdout = { starts_with = "# kurama preset setup google-docs ([api.google-docs])\nconfigure    planned       would add [api.google-docs] (reuses [auth.google], with the scope https://www.googleapis.com/auth/documents.readonly added) to ", contains = ["kurama-config.toml:\n# kurama preset: google-docs (kurama ", "[api.google-docs]\ndescription = \"Google Docs API v1\"\nbase_url = \"https://docs.googleapis.com\"\nauth = \"google\"\ndiscovery = \"https://docs.googleapis.com/$discovery/rest?version=v1\"\n", "# would change in ", "kurama-config.toml:\n[auth.google]\n-scopes = [\"https://www.googleapis.com/auth/spreadsheets.readonly\"]\n+scopes = [\"https://www.googleapis.com/auth/spreadsheets.readonly\", \"https://www.googleapis.com/auth/documents.readonly\"]\n"] }
+stdout_excludes = ["# warning"]
 
 [[expect.runs]]
 run = 1
 error = { code = "ARGUMENT_INVALID", exit = 2 }
-stderr_contains = ["cannot be reused by preset github: it is kind = \"oauth\", the preset token"]
+stderr_contains = ["cannot be reused by preset github: it holds an OAuth client, and this provider signs in with a token"]
 stderr_excludes = ["--as"]
 stdout = { contains = ["configure    failed        error[ARGUMENT_INVALID]\n"] }
 stdout_excludes = ["--as", "# would append"]

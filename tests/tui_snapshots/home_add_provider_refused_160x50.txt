@@ -2,7 +2,7 @@
   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ Providers you can connect (15) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND PROVIDER      CONNECTS                                                              ┃┃ Provider    Google Sheets API v4 (read-only scope)           ┃
-┃     api  github        GitHub REST API with a personal access token                          ┃┃ Signs in by oauth authorization_code                         ┃
+┃     api  github        GitHub REST API with a personal access token                          ┃┃ Signs in    through the browser                              ┃
 ┃     api  github-oauth  GitHub REST API through an OAuth app (device flow)                    ┃┃ Base URL    https://sheets.googleapis.com                    ┃
 ┃ ▸   api  google-sheets Google Sheets API v4 (read-only scope)                                ┃┃ Asks for    client_id, client_secret                         ┃
 ┃     api  google-docs   Google Docs API v1 (read-only scope)                                  ┃┃ Page        https://console.cloud.google.com/apis/credential ┃
@@ -16,15 +16,15 @@
 ┃     api  fireworks     Fireworks AI inference API with an API key                            ┃┃                                                              ┃
 ┃     api  jira          Jira ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
 ┃     api  zendesk       Zende┃                                                                                                  ┃                             ┃
-┃     api  backlog       Backl┃  secret must be a secret reference, not the value itself; the value is not shown                 ┃                             ┃
+┃     api  backlog       Backl┃  This is not a reference, so it was discarded: not saved, not logged, not sent. If it was a      ┃                             ┃
+┃                             ┃  real token, it was visible here while you typed.                                                ┃                             ┃
 ┃                             ┃  > ▏                                                                                             ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
 ┃                             ┃  Create a fine-grained personal access token with read access to what you will call:             ┃                             ┃
 ┃                             ┃  https://github.com/settings/personal-access-tokens/new                                          ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
-┃                             ┃  Store it in 1Password, no parentheses or spaces in its title:                                   ┃                             ┃
-┃                             ┃  op item create --category='API Credential' --vault '<vault>' --title kurama-github              ┃                             ┃
-┃                             ┃  'credential=<token>'                                                                            ┃                             ┃
+┃                             ┃  In 1Password, add an API Credential named kurama-github and paste the token into its            ┃                             ┃
+┃                             ┃  credential field.                                                                               ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
 ┃                             ┃  References kurama can read here look like:                                                      ┃                             ┃
 ┃                             ┃    op://<vault>/kurama-github/credential                                                         ┃                             ┃

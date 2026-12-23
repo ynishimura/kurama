@@ -2,7 +2,7 @@
   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ Providers you can connect (15) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND PROVIDER      CONNECTS                                                              ┃┃ Provider    Google Sheets API v4 (read-only scope)           ┃
-┃     api  github        GitHub REST API with a personal access token                          ┃┃ Signs in by oauth authorization_code                         ┃
+┃     api  github        GitHub REST API with a personal access token                          ┃┃ Signs in    through the browser                              ┃
 ┃     api  github-oauth  GitHub REST API through an OAuth app (device flow)                    ┃┃ Base URL    https://sheets.googleapis.com                    ┃
 ┃ ▸   api  google-sheets Google Sheets API v4 (read-only scope)                                ┃┃ Asks for    client_id, client_secret                         ┃
 ┃     api  google-docs   Google Docs API v1 (read-only scope)                                  ┃┃ Page        https://console.cloud.google.com/apis/credential ┃
@@ -14,7 +14,7 @@
 ┃     api  slack         Slack Web API with a bot token                                        ┃┃                                                              ┃
 ┃     api  contentful    Conte┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
 ┃     api  fireworks     Firew┃                                                                                                  ┃                             ┃
-┃     api  jira          Jira ┃  Enter adds this to /home/me/.config/kurama/config.toml:                                         ┃                             ┃
+┃     api  jira          Jira ┃  Ctrl-S writes this to /home/me/.config/kurama/config.toml:                                      ┃                             ┃
 ┃     api  zendesk       Zende┃                                                                                                  ┃                             ┃
 ┃     api  backlog       Backl┃  # kurama preset: github (kurama 0.0.0, 2026-12-24)                                              ┃                             ┃
 ┃                             ┃  # setup: https://github.com/settings/personal-access-tokens/new                                 ┃                             ┃
@@ -47,4 +47,4 @@
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Enter write it  Esc back  ↑↓ scroll
+ ^S write it  Esc back  ↑↓ scroll

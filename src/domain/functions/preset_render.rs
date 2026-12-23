@@ -1,4 +1,4 @@
-//! A preset expanded against the configuration: the names, whether an existing `[auth.*]` is reused, the TOML to append, the setup steps and the warnings, for `preset setup`.
+//! A preset expanded against the configuration: the names, whether an existing `[auth.*]` is reused, the scopes it gets and the TOML to append, or the steps to what is still missing, for `preset setup`.
 //!
 //! [`plan_preset`] decides everything from the preset, what was given with
 //! `--as` / `--auth-as` / `--set` and what the configuration already has,
@@ -7,17 +7,16 @@
 //! only when its contract is the preset's --
 //! kind, grant, issuer or endpoints, token header and format -- and a
 //! `client_id` or secret reference given with `--set` is the one it holds;
-//! references are compared as written. Scopes it lacks are a warning. A
-//! value a setup command carries from `--set`, `--as` or the vault is one
-//! shell word, quoted when it needs to be.
+//! references are compared as written. It gets the scopes it lacks. A value
+//! the setup command carries from `--set`, `--as` or the vault is one shell
+//! word, quoted when it needs to be.
 
 use std::collections::BTreeMap;
 
 use super::oauth::redirect_uri;
 use super::operation_command::shell_quote;
-use crate::domain::types::preset::{
-    AuthPresetKind, Preset, PresetEndpoints, PresetPlacement, PresetSpec,
-};
+use super::preset_inputs::check_inputs;
+use crate::domain::types::preset::{AuthPresetKind, Preset, PresetEndpoints, PresetPlacement};
 use crate::domain::types::{
     AuthSource, DEFAULT_TOKEN_FORMAT, DEFAULT_TOKEN_HEADER, EndpointSource, SecretRef,
     TokenPlacement,
@@ -69,10 +68,12 @@ pub enum PresetError {
     },
     #[error("preset {id} needs {}; give each with --set <key>=<value>", keys.join(", "))]
     MissingInputs { id: String, keys: Vec<String> },
-    /// Secret inputs given as the value itself, by their `--set` key. The
-    /// value is never kept.
-    #[error("--set {} {LITERAL_SECRET}", keys.join(", "))]
-    LiteralSecret { keys: Vec<String> },
+    /// A secret input given as the value itself, which is never kept.
+    #[error("--set {key} {LITERAL_SECRET}")]
+    LiteralSecret { key: String },
+    /// See `preset_inputs`.
+    #[error("--set {key} is refused: {why}")]
+    InputRefused { key: String, why: String },
     #[error("[api.{name}] is already in {path}")]
     ApiTaken { name: String, path: String },
     #[error("[auth.{name}] in {path} cannot be reused by preset {id}: {reason}")]
@@ -94,6 +95,7 @@ impl PresetError {
             Self::LiteralSecret { .. } => {
                 "give op://<vault>/<item>/<field>, aws-secrets://<aws-profile>/<secret-id> or aws-ssm://<aws-profile>/<parameter-name>, or leave the secret out when the file's [auth.*] is reused; the file was not changed"
             }
+            Self::InputRefused { .. } => "fix the input; the file was not changed",
             Self::ApiTaken { .. } => "give the new API another name with --as <name>",
             Self::AuthIncompatible { .. } => {
                 "give the auth another name with --auth-as <name>, replace that [auth.*] with `kurama config set --file`, or remove it with `kurama config remove`"
@@ -131,21 +133,22 @@ pub struct PresetPlan {
     /// How to keep the credential's secret in 1Password, when there is one
     /// to keep.
     pub store: Option<String>,
-    /// Numbered in the text output; a step may span lines. It starts with
-    /// the steps done by hand.
+    /// What is done by hand, then the command to run with every input; a step
+    /// may span lines.
     pub setup: Vec<String>,
-    /// Where the steps after appending the sections start: what is left to
-    /// do once `preset setup` saved them.
-    pub after_append: usize,
-    /// Scopes a reused auth lacks.
-    pub warnings: Vec<String>,
-    /// The inputs a URL of the sections is built from: the only values the
-    /// checks of config.toml can refuse (a secret is a reference already,
-    /// the rest are TOML strings).
-    pub url_inputs: Vec<String>,
+    /// The scopes a reused auth gets in the same save.
+    pub scopes: Option<AddedScopes>,
     /// The TOML to append: provenance comment, then the sections. The
     /// inputs it still needs when some were not given.
     pub fragment: Result<String, PresetError>,
+}
+
+/// Scopes the preset asks for that a reused auth lacks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddedScopes {
+    pub new: Vec<&'static str>,
+    /// The ones it holds, then the new ones: its `scopes` as TOML.
+    pub all: String,
 }
 
 /// Expand `preset` for `request` against `existing`. `today` is the date the
@@ -156,35 +159,11 @@ pub fn plan_preset(
     existing: &Existing,
     today: &str,
 ) -> Result<PresetPlan, PresetError> {
-    if let Some(key) = request
-        .inputs
-        .keys()
-        .find(|key| preset.input(key).is_none())
-    {
-        return Err(PresetError::UnknownInput {
-            id: preset.id.to_owned(),
-            key: key.clone(),
-            accepted: input_keys(preset).join(", "),
-        });
-    }
-    let literal: Vec<String> = request
-        .inputs
-        .iter()
-        .filter(|(key, value)| {
-            preset
-                .input(key)
-                .is_some_and(|input| input.secret_field.is_some())
-                && !is_reference(value)
-        })
-        .map(|(key, _)| key.clone())
-        .collect();
-    if !literal.is_empty() {
-        return Err(PresetError::LiteralSecret { keys: literal });
-    }
-    let api = request
-        .api_name
-        .clone()
-        .unwrap_or_else(|| preset.api.name.to_owned());
+    let request = &PresetRequest {
+        inputs: check_inputs(preset, &request.inputs)?,
+        ..request.clone()
+    };
+    let api = request.api_name(preset).to_owned();
     let auth = request.auth_name(preset).to_owned();
     if existing.apis.contains(&api) {
         return Err(PresetError::ApiTaken {
@@ -192,8 +171,8 @@ pub fn plan_preset(
             path: existing.config_path.to_owned(),
         });
     }
-    let (auth_action, missing) = match existing.auth {
-        None => (AuthAction::Add, Vec::new()),
+    let (auth_action, scopes) = match existing.auth {
+        None => (AuthAction::Add, None),
         Some(source) => {
             let reason = incompatibility(preset, &request.inputs, source);
             if let Some(reason) = reason {
@@ -204,38 +183,30 @@ pub fn plan_preset(
                     reason,
                 });
             }
-            (AuthAction::Reuse, missing_scopes(preset, source))
+            (AuthAction::Reuse, added_scopes(preset, source))
         }
     };
-    let scope_command = (!missing.is_empty()).then(|| scopes_command(&auth, existing, &missing));
-    let warnings = scope_warnings(&auth, &missing, scope_command.as_deref());
-    let names = Names {
-        api: &api,
-        renamed: request.api_name.is_some(),
-        auth: &auth,
-        auth_renamed: request.auth_name.is_some(),
-        auth_action,
-        missing_scopes: missing,
-        scope_command,
-    };
-    let by_hand = steps_by_hand(preset, existing.vault, auth_action);
-    let (setup, after_append) = setup_steps(preset, request, existing, &names, &by_hand);
+    let by_hand = steps_by_hand(preset, auth_action);
+    let setup = setup_steps(preset, request, existing, auth_action, &by_hand);
     Ok(PresetPlan {
         id: preset.id,
-        api: api.clone(),
-        auth: auth.clone(),
+        api,
+        auth,
         auth_action,
         at_provider: by_hand.create.into_iter().chain(by_hand.api).collect(),
         store: by_hand.store,
         setup,
-        after_append,
-        warnings,
-        url_inputs: url_inputs(preset),
-        fragment: fragment(preset, &request.inputs, &names, today),
+        scopes,
+        fragment: fragment(preset, request, auth_action, today),
     })
 }
 
 impl PresetRequest {
+    /// The `[api.*]` name the plan uses: `--as`, else the preset's.
+    pub fn api_name<'a>(&'a self, preset: &'a Preset) -> &'a str {
+        self.api_name.as_deref().unwrap_or(preset.api.name)
+    }
+
     /// The `[auth.*]` name the plan uses: `--auth-as`, else the preset's.
     pub fn auth_name<'a>(&'a self, preset: &'a Preset) -> &'a str {
         self.auth_name.as_deref().unwrap_or(preset.auth.name)
@@ -247,18 +218,6 @@ pub fn input_keys(preset: &Preset) -> Vec<&'static str> {
     preset.inputs.iter().map(|input| input.key).collect()
 }
 
-struct Names<'a> {
-    api: &'a str,
-    renamed: bool,
-    auth: &'a str,
-    auth_renamed: bool,
-    auth_action: AuthAction,
-    /// Scopes a reused auth lacks: a step adds them before the login.
-    missing_scopes: Vec<&'static str>,
-    /// The `kurama config set` that adds them, when there are any.
-    scope_command: Option<String>,
-}
-
 /// Why `source` is not the auth `preset` needs, or `None` when it is.
 fn incompatibility(
     preset: &Preset,
@@ -266,7 +225,7 @@ fn incompatibility(
     source: &AuthSource,
 ) -> Option<String> {
     let given = |template: &str| template_value(template, inputs);
-    let differs = |key: &str| format!("the {key} given with --set is not the one it holds");
+    let differs = |key: &str| format!("the {key} given is not the one it holds");
     match (&preset.auth.kind, source) {
         (
             AuthPresetKind::OAuth {
@@ -307,9 +266,13 @@ fn incompatibility(
             None
         }
         (kind, source) => Some(format!(
-            "it is kind = \"{}\", the preset {}",
-            source.kind().as_str(),
-            kind.summary()
+            "it holds {}, and this provider signs in {}",
+            match source {
+                AuthSource::Token(_) => "a token",
+                AuthSource::OAuth(_) => "an OAuth client",
+                AuthSource::Secrets(_) => "secrets for a command",
+            },
+            kind.sign_in()
         )),
     }
 }
@@ -338,7 +301,7 @@ fn placement_difference(
         (PresetPlacement::Basic { username }, TokenPlacement::Basic { username: held }) => {
             template_value(username, inputs)
                 .is_some_and(|value| value != *held)
-                .then(|| "the username given with --set is not the one it holds".to_owned())
+                .then(|| "the username given is not the one it holds".to_owned())
         }
         (PresetPlacement::Query { param }, TokenPlacement::Query { param: held })
             if param == held =>
@@ -360,11 +323,6 @@ fn template_value(template: &str, inputs: &BTreeMap<String, String>) -> Option<S
         .iter()
         .all(|name| inputs.contains_key(name))
         .then(|| fill(template, |name| inputs.get(name).cloned()))
-}
-
-/// `value` is a secret reference (`op://`, `aws-secrets://`, `aws-ssm://`).
-fn is_reference(value: &str) -> bool {
-    SecretRef::parse(value).is_ok_and(|secret| secret.is_reference())
 }
 
 /// The two references are the same as written; nothing is resolved.
@@ -403,50 +361,17 @@ fn same_endpoints(
 
 /// The scopes the preset asks for that a reused OAuth auth lacks; none for
 /// a token auth.
-fn missing_scopes(preset: &Preset, source: &AuthSource) -> Vec<&'static str> {
+fn added_scopes(preset: &Preset, source: &AuthSource) -> Option<AddedScopes> {
     let (AuthPresetKind::OAuth { scopes, .. }, AuthSource::OAuth(client)) =
         (&preset.auth.kind, source)
     else {
-        return Vec::new();
+        return None;
     };
-    scopes
-        .iter()
-        .copied()
-        .filter(|scope| !client.scopes.iter().any(|held| held == scope))
-        .collect()
-}
-
-/// The `kurama config set` that gives the reused auth every scope it holds
-/// and the ones it lacks: an array is replaced whole.
-fn scopes_command(auth: &str, existing: &Existing, missing: &[&str]) -> String {
-    let held = match existing.auth {
-        Some(AuthSource::OAuth(client)) => client.scopes.clone(),
-        _ => Vec::new(),
-    };
-    let scopes: Vec<String> = held
-        .into_iter()
-        .chain(missing.iter().map(|scope| (*scope).to_owned()))
-        .collect();
-    // A JSON array of strings is a TOML array.
-    let list = serde_json::to_string(&scopes).expect("strings serialize");
-    format!(
-        "kurama config set auth.{auth}.scopes {}",
-        shell_quote(&list)
-    )
-}
-
-/// The missing scopes as one warning.
-fn scope_warnings(auth: &str, missing: &[&str], command: Option<&str>) -> Vec<String> {
-    let Some(command) = command else {
-        return Vec::new();
-    };
-    vec![format!(
-        "[auth.{name}] lacks the scope{s} {list}: add {them} with `{command}`, then run `kurama login --force {name}`",
-        name = auth,
-        s = if missing.len() == 1 { "" } else { "s" },
-        list = missing.join(", "),
-        them = if missing.len() == 1 { "it" } else { "them" },
-    )]
+    let held = |scope: &&str| client.scopes.iter().any(|held| held == scope);
+    let new: Vec<&str> = scopes.iter().copied().filter(|s| !held(s)).collect();
+    let all = client.scopes.iter().map(String::as_str).chain(new.clone());
+    let all = quote_list(all);
+    (!new.is_empty()).then_some(AddedScopes { new, all })
 }
 
 /// The steps before the sections can be written, in their order.
@@ -457,7 +382,7 @@ struct ByHand {
 }
 
 /// The preset's own steps, filled in. A reused auth has its credential.
-fn steps_by_hand(preset: &Preset, vault: Option<&str>, auth_action: AuthAction) -> ByHand {
+fn steps_by_hand(preset: &Preset, auth_action: AuthAction) -> ByHand {
     let redirect = match &preset.auth.kind {
         AuthPresetKind::OAuth { redirect_port, .. } => {
             redirect_port.map(redirect_uri).unwrap_or_default()
@@ -469,8 +394,6 @@ fn steps_by_hand(preset: &Preset, vault: Option<&str>, auth_action: AuthAction) 
             Some(match name {
                 "docs_url" => preset.docs_url.to_owned(),
                 "redirect_uri" => redirect.clone(),
-                // Only the store command names the vault: a shell word there.
-                "vault" => shell_quote(vault.unwrap_or(ANY_VAULT)),
                 "item" => preset.auth.item(),
                 _ => return None,
             })
@@ -484,36 +407,32 @@ fn steps_by_hand(preset: &Preset, vault: Option<&str>, auth_action: AuthAction) 
     }
 }
 
-/// The numbered steps: the ones done by hand, appending the TOML, logging in
-/// and a first call; and where the steps after the append start.
+/// The steps done by hand, then the command that appends the TOML.
 fn setup_steps(
     preset: &Preset,
     request: &PresetRequest,
     existing: &Existing,
-    names: &Names,
+    auth_action: AuthAction,
     by_hand: &ByHand,
-) -> (Vec<String>, usize) {
+) -> Vec<String> {
     let vault = existing.vault.unwrap_or(ANY_VAULT);
     let item = preset.auth.item();
     let credential = by_hand.create.iter().chain(&by_hand.store);
     let mut steps: Vec<String> = credential.chain(&by_hand.api).cloned().collect();
     let mut command = format!("kurama preset setup {}", preset.id);
-    if names.renamed {
-        command.push_str(&format!(" --as {}", shell_quote(names.api)));
+    if let Some(name) = &request.api_name {
+        command.push_str(&format!(" --as {}", shell_quote(name)));
     }
-    if names.auth_renamed {
-        command.push_str(&format!(" --auth-as {}", shell_quote(names.auth)));
+    if let Some(name) = &request.auth_name {
+        command.push_str(&format!(" --auth-as {}", shell_quote(name)));
     }
-    for key in needed_inputs(preset, names.auth_action) {
+    for key in needed_inputs(preset, auth_action) {
         let input = preset
             .input(key)
             .expect("a template names a declared input");
-        // A secret given as a value is never echoed: the step shows the
-        // reference to store it under instead.
-        let given = request.inputs.get(key);
-        let value = match (given, input.secret_field) {
+        let value = match (request.inputs.get(key), &input.secret) {
             (Some(value), _) => value.clone(),
-            (None, Some(field)) => format!("op://{vault}/{item}/{field}"),
+            (None, Some(secret)) => format!("op://{vault}/{item}/{}", secret.field),
             (None, None) => format!("<{}>", key.replace('_', "-")),
         };
         command.push_str(&format!(
@@ -525,36 +444,7 @@ fn setup_steps(
         "Set it up -- append the sections to {}, check them and try the credential:\n{command}",
         existing.config_path
     ));
-    let after_append = steps.len();
-    let scopes_short = !names.missing_scopes.is_empty();
-    if let Some(command) = &names.scope_command {
-        steps.push(format!(
-            "Add {} to the scopes of [auth.{}]:\n{command}",
-            names.missing_scopes.join(", "),
-            names.auth,
-        ));
-    }
-    // A client credentials grant needs no person, so the first call gets its
-    // token; only a token stored before the scopes grew has to be replaced.
-    let first_login = match preset.auth.kind {
-        AuthPresetKind::OAuth { grant_type, .. } => grant_type.needs_human(),
-        AuthPresetKind::Token { .. } => false,
-    };
-    if matches!(preset.auth.kind, AuthPresetKind::OAuth { .. })
-        && ((first_login && names.auth_action == AuthAction::Add) || scopes_short)
-    {
-        let force = if scopes_short { " --force" } else { "" };
-        steps.push(format!(
-            "Authorize kurama:\nkurama login{force} {}",
-            shell_quote(names.auth)
-        ));
-    }
-    steps.push(format!(
-        "Call the API:\nkurama api {} {}",
-        shell_quote(names.api),
-        preset.api.example
-    ));
-    (steps, after_append)
+    steps
 }
 
 /// The inputs the sections a plan writes name, in declaration order.
@@ -569,19 +459,6 @@ fn needed_inputs(preset: &Preset, auth_action: AuthAction) -> Vec<&'static str> 
     input_keys(preset)
         .into_iter()
         .filter(|key| named.iter().any(|name| name == key))
-        .collect()
-}
-
-/// The inputs the API's URLs are built from, in declaration order. No
-/// preset builds an auth URL from an input.
-fn url_inputs(preset: &Preset) -> Vec<String> {
-    let mut urls = vec![preset.api.base_url];
-    urls.extend(preset.api.spec.and_then(PresetSpec::url));
-    let named: Vec<String> = urls.into_iter().flat_map(template_variables).collect();
-    input_keys(preset)
-        .into_iter()
-        .filter(|key| named.iter().any(|name| name == key))
-        .map(str::to_owned)
         .collect()
 }
 
@@ -621,11 +498,12 @@ pub fn auth_templates(kind: &AuthPresetKind) -> impl Iterator<Item = &'static st
 /// The TOML to append, or the inputs it still needs.
 fn fragment(
     preset: &Preset,
-    inputs: &BTreeMap<String, String>,
-    names: &Names,
+    request: &PresetRequest,
+    auth_action: AuthAction,
     today: &str,
 ) -> Result<String, PresetError> {
-    let missing: Vec<String> = needed_inputs(preset, names.auth_action)
+    let inputs = &request.inputs;
+    let missing: Vec<String> = needed_inputs(preset, auth_action)
         .into_iter()
         .filter(|key| !inputs.contains_key(*key))
         .map(str::to_owned)
@@ -643,9 +521,9 @@ fn fragment(
         env!("CARGO_PKG_VERSION"),
         preset.docs_url
     );
-    if names.auth_action == AuthAction::Add {
+    if auth_action == AuthAction::Add {
         let auth = &preset.auth;
-        out.push_str(&format!("[auth.{}]\n", names.auth));
+        out.push_str(&format!("[auth.{}]\n", request.auth_name(preset)));
         match &auth.kind {
             AuthPresetKind::OAuth {
                 grant_type,
@@ -679,8 +557,8 @@ fn fragment(
                 if let Some(secret) = client_secret {
                     out.push_str(&format!("client_secret = {}\n", value(secret)));
                 }
-                let scopes: Vec<String> = scopes.iter().map(|scope| quote(scope)).collect();
-                out.push_str(&format!("scopes = [{}]\n", scopes.join(", ")));
+                let scopes = quote_list(scopes.iter().copied());
+                out.push_str(&format!("scopes = {scopes}\n"));
                 if let Some(port) = redirect_port {
                     out.push_str(&format!("redirect_port = {port}\n"));
                 }
@@ -712,10 +590,10 @@ fn fragment(
         out.push('\n');
     }
     let api = &preset.api;
-    out.push_str(&format!("[api.{}]\n", names.api));
+    out.push_str(&format!("[api.{}]\n", request.api_name(preset)));
     out.push_str(&format!("description = {}\n", quote(api.description)));
     out.push_str(&format!("base_url = {}\n", value(api.base_url)));
-    out.push_str(&format!("auth = {}\n", quote(names.auth)));
+    out.push_str(&format!("auth = {}\n", quote(request.auth_name(preset))));
     if let Some(spec) = api.spec {
         out.push_str(&format!("{} = {}\n", spec.key(), value(spec.value())));
     }
@@ -757,6 +635,12 @@ fn fill(template: &str, value: impl Fn(&str) -> Option<String>) -> String {
         }
     }
     out
+}
+
+/// A TOML array of strings.
+fn quote_list<'a>(values: impl Iterator<Item = &'a str>) -> String {
+    let quoted: Vec<String> = values.map(quote).collect();
+    format!("[{}]", quoted.join(", "))
 }
 
 /// A TOML basic string.

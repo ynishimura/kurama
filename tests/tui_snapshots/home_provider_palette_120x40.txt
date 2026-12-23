@@ -7,9 +7,9 @@
 ┃                                                               ┃┃ Env var     KURAMA_TOKEN                            ┃
 ┃                                                               ┃┃ Token       valid (59m)                             ┃
 ┃                                                               ┃┃ Expires     2027-01-15T09:30:00Z                    ┃
-┃         ┏ Add a provider ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃         ┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
 ┃         ┃                                                                                                  ┃         ┃
-┃         ┃  > ▏ a provider's name: github, google-sheets                                                    ┃         ┃
+┃         ┃  > add ▏                                                                                         ┃         ┃
 ┃         ┃                                                                                                  ┃         ┃
 ┃         ┃  ▸ kurama   add github         GitHub REST API with a personal access token                      ┃         ┃
 ┃         ┃    kurama   add github-oauth   GitHub REST API through an OAuth app (device flow)                ┃         ┃
@@ -26,7 +26,7 @@
 ┃         ┃    kurama   add jira           Jira Cloud REST API with an API token                             ┃         ┃
 ┃         ┃    kurama   add zendesk        Zendesk Support API with an OAuth client credentials g…           ┃         ┃
 ┃         ┃                                                                                                  ┃         ┃
-┃         ┃  15 of 15 · Enter sets it up                                                                     ┃         ┃
+┃         ┃  26 of 55 · Enter sets it up                                                                     ┃         ┃
 ┃         ┃                                                                                                  ┃         ┃
 ┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
 ┃                                                               ┃┃                                                     ┃
@@ -37,4 +37,4 @@
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- type search  Enter set up  Esc close  ↑↓ select
+ type search  Enter go or run  Esc close  ↑↓ select

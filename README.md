@@ -481,18 +481,21 @@ screen opens on the first tab that has a row of yours. Enter acts on the selecte
 
 An Auth or API tab with nothing configured lists the providers `kurama preset`
 ships sections for. With something configured, `a` on these tabs offers the same
-list, and the palette has each as `add github`. Enter on one sets it up as
-`kurama preset setup` does, without the options:
+list in the palette, where each is `add github`. Enter on one writes the sections
+`kurama preset setup` writes, without the options. It stops there: it does not send
+a first request, and it does not install the Agent Skill for Claude Code.
 
 1. It asks for what the preset needs, one question at a time, with the
    provider's page to create a token or an OAuth client. A secret is given as a
    reference, with an example for each store this machine can read; a literal one
-   is refused and not shown again. A name that is taken is asked for first.
-2. It shows the TOML it would add. Nothing is written until you press Enter, and
-   no secret is read. <kbd>Esc</kbd> goes one step back, and out of the first one
-   without a change.
+   is refused and not shown again. When the API's name is taken, it asks for another
+   one first, which also names a credential of its own for the second account.
+2. It shows the TOML it would add, and the scopes an `[auth.*]` it signs in with
+   would get. Nothing is written until you press <kbd>Ctrl-S</kbd>; Enter does nothing
+   there, and no secret is read. <kbd>Esc</kbd> goes one step back, and out of the
+   first one without a change.
 3. It writes the sections and selects the new row: the Auth source when it needs
-   a login, else the API.
+   a login, else the API. For an API without a description it says how to call it.
 
 A command that fails leaves its error and hint on the screen, and dismissing
 them returns to the row, search and modes you left.
@@ -617,8 +620,8 @@ nothing to a first answer and reports each step as `done`, `planned`,
    The TOML is expanded in full, with a comment naming the preset, so the
    file itself shows every URL a credential is sent to. The file's bytes and
    comments are kept, an `[auth.*]` the file already has is reused only when
-   its contract matches the preset's (scopes it lacks are a warning and a
-   step), `--as` renames the API and `--auth-as` the auth, and the result is
+   its contract matches the preset's (scopes it lacks are added to it in the
+   same save), `--as` renames the API and `--auth-as` the auth, and the result is
    checked whole before the one write. An `[api.*]` that is already there is
    kept as it is, so a second run resumes where the first stopped.
 2. It reads config.toml back and says whether the credential can be used

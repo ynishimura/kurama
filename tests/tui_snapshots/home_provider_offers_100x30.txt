@@ -3,7 +3,7 @@
 ┏ Providers you can connect (15) ━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND PROVIDER      CONNECTS                    ┃┃ Provider    Google Sheets API v4           ┃
 ┃     api  github        GitHub REST API with a pers ┃┃             (read-only scope)              ┃
-┃     api  github-oauth  GitHub REST API through an  ┃┃ Signs in by oauth authorization_code       ┃
+┃     api  github-oauth  GitHub REST API through an  ┃┃ Signs in    through the browser            ┃
 ┃ ▸   api  google-sheets Google Sheets API v4 (read- ┃┃ Base URL    https://sheets.googleapis.com  ┃
 ┃     api  google-docs   Google Docs API v1 (read-on ┃┃ Asks for    client_id, client_secret       ┃
 ┃     api  google-drive  Google Drive API v3 (read-o ┃┃ Page        https://console.cloud.google.c ┃

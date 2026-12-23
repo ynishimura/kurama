@@ -26,8 +26,9 @@ a preset needs no code here. `tea/provider_offers.rs` lists the catalog, and
 `tea/add_provider.rs` is the dialog: after every answer it asks
 `tea/provider_writer.rs` for a plan of all of them (`plan_against_file`,
 `check_plan`), which is the next question, an answer to change, or the TOML. The
-runtime holds the checked sections until Enter saves them, and `ConfigFile::save`
-refuses a file that changed since. The configuration is then read again, and with
+runtime holds the checked sections until `Ctrl-S` saves them (not Enter: the one that
+gave the last answer may be held or come twice), and `ConfigFile::save` refuses a
+file that changed since. The configuration is then read again, and with
 it the rows. The plan reads config.toml, looks for `op` on `PATH` and starts
 nothing. What is typed may be a secret by mistake: the `Debug` of the question
 and of the effect leave it out, and a refusal clears it.

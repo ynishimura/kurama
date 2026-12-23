@@ -6,6 +6,7 @@ use ratatui::Frame;
 use ratatui::text::{Line, Span};
 
 use super::add_provider::{AddProvider, Asked, Question, Step};
+use crate::domain::types::preset::{Preset, SecretInput};
 use crate::shell::tui::clicks::{ClickMap, Pane};
 use crate::shell::tui::components::{Modal, wrap};
 use crate::shell::tui::failure;
@@ -33,7 +34,7 @@ pub fn hints(dialog: &AddProvider) -> &'static [(&'static str, &'static str)] {
     match dialog.step {
         Step::Reading => &[("Esc", "cancel")],
         Step::Ask(_) => &[("Enter", "continue"), ("Esc", "back"), ("^C", "quit")],
-        Step::Preview { .. } => &[("Enter", "write it"), ("Esc", "back"), ("↑↓", "scroll")],
+        Step::Preview { .. } => &[("^S", "write it"), ("Esc", "back"), ("↑↓", "scroll")],
         Step::Failed(_) => &[("Enter", "try again"), ("Esc", "back")],
     }
 }
@@ -76,7 +77,7 @@ pub fn render(frame: &mut Frame, dialog: &AddProvider) -> ClickMap {
 pub(super) fn body(dialog: &AddProvider, width: usize, rows: usize) -> (Vec<Line<'static>>, usize) {
     match &dialog.step {
         Step::Reading => (vec![Line::from("Reading the configuration…")], 0),
-        Step::Ask(question) => (question_body(question, width), 0),
+        Step::Ask(question) => (question_body(dialog.preset, question, width), 0),
         Step::Preview { lines, scroll } => {
             let before = wrapped(&lines[..*scroll], width).len();
             let body = wrapped(lines, width);
@@ -87,17 +88,17 @@ pub(super) fn body(dialog: &AddProvider, width: usize, rows: usize) -> (Vec<Line
     }
 }
 
-fn question_body(question: &Question, width: usize) -> Vec<Line<'static>> {
+fn question_body(preset: &Preset, question: &Question, width: usize) -> Vec<Line<'static>> {
+    let another = |name| format!("Pick another name for this credential, such as {name}-work");
     let asks = match question.asked {
-        Asked::Input(input) => {
-            let meaning = match input.secret_field {
-                Some(_) => "where it is kept, as a reference, never the secret",
-                None => input.help,
-            };
-            format!("{}: {meaning}", input.key)
-        }
-        Asked::ApiName => "name: what to call the new [api.*] section instead".to_owned(),
-        Asked::AuthName => "name: what to call the new [auth.*] section instead".to_owned(),
+        Asked::Input(input) => match &input.secret {
+            Some(SecretInput { noun, .. }) => {
+                format!("Where is the {noun} kept? Type a reference to it, not the {noun}.")
+            }
+            None => format!("{}: {}", input.key, input.help),
+        },
+        Asked::ApiName => another(preset.api.name),
+        Asked::AuthName => another(preset.auth.name),
     };
     let mut input = question.input.line(width.saturating_sub(PROMPT.len()));
     input.spans.insert(0, Span::styled(PROMPT, theme::key()));
@@ -106,8 +107,8 @@ fn question_body(question: &Question, width: usize) -> Vec<Line<'static>> {
         let lines = wrap(refusal, width).into_iter();
         body.extend(lines.map(|line| Line::styled(line, Tone::Danger.title())));
     }
-    // What it says of a secret is what a refused one was refused for.
-    if question.refusal.is_none() || !question.asked.is_secret() {
+    // Why an input was refused says what to type.
+    if question.refusal.is_none() || !matches!(question.asked, Asked::Input(_)) {
         body.extend(wrapped(&[asks], width));
     }
     body.push(input);

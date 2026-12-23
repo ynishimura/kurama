@@ -26,10 +26,13 @@ skips it.
 - The home screen works without a configuration: it lists the SQLite, CSV,
   JSONL and Parquet files of the current directory, opens them in an explorer,
   and starts on the first tab that has a row. An empty tab says how to fill it.
-- The home screen adds a provider as `kurama preset setup` does. An Auth or API tab
+- The home screen adds a provider: it writes the sections `kurama preset setup`
+  writes, and sends no request and installs no Agent Skill. An Auth or API tab
   with nothing configured lists the providers; elsewhere `a` on these tabs and
   `add github` in the `Ctrl-K` palette do. It asks for what the preset needs, shows
-  the TOML, writes it on Enter and selects the new row.
+  the TOML, writes it on `Ctrl-S` and selects the new row.
+- Enter on an API without a description, or on a source without a login, opens a
+  box that says what to do instead of one line that the next key cleared.
 - The screens fit a light terminal background: they ask the terminal for its
   color and use darker shades of the same palette. A terminal that does not
   answer gets the colors for a dark one, four of them a shade lighter than
@@ -118,6 +121,15 @@ skips it.
 
 ### Changed
 
+- `kurama preset setup` adds the scopes an `[auth.*]` it reuses lacks, in the same save.
+  A second Google API needed a `kurama config set` of its own first. `--json` shows the
+  line before and after in `changes`, a new field, and log in once more afterwards.
+- `kurama preset setup` refuses (`ARGUMENT_INVALID`, exit 2) an input that would send the
+  credential to another host, such as `site=https://acme.atlassian.net/` or
+  `subdomain=acme.zendesk.com`, and a reference that is not whole, such as
+  `op://<vault>/item/field` or `op://Private/item`. It wrote them.
+- `kurama preset` tells you to paste a secret into 1Password. The `op item create` command
+  it printed put the secret into the shell history and the process list.
 - `kurama data` with `--header` or `--delimiter`, or a workspace source with
   `header` or `delimiter`, fails as `DATA_FAILED` (exit 1) when a leading line of
   the CSV (the first file of a glob) does not fit its columns, as it does for any

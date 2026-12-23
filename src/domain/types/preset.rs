@@ -9,8 +9,8 @@
 //! `client_secret`, the endpoints, `base_url` and the description URL is an input, given
 //! with `--set <key>=<value>`; each preset declares exactly the inputs its
 //! templates name. The setup steps take their own variables, filled in by
-//! `domain::functions::preset_render`: `{docs_url}`, `{redirect_uri}`,
-//! `{vault}` and `{item}`.
+//! `domain::functions::preset_render`: `{docs_url}`, `{redirect_uri}` and
+//! `{item}`.
 
 use super::{DEFAULT_TOKEN_HEADER, GrantType};
 
@@ -141,10 +141,17 @@ impl PresetSpec {
 pub struct Input {
     pub key: &'static str,
     pub help: &'static str,
-    /// For a secret: the 1Password field the setup stores it in, so the
-    /// suggested reference is `op://<vault>/<item>/<field>`. A secret input
-    /// only takes a reference.
-    pub secret_field: Option<&'static str>,
+    /// A secret input only takes a reference.
+    pub secret: Option<SecretInput>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct SecretInput {
+    /// What a person calls it.
+    pub noun: &'static str,
+    /// The 1Password field the setup stores it in, so the suggested reference
+    /// is `op://<vault>/<item>/<field>`.
+    pub field: &'static str,
 }
 
 impl Preset {
@@ -169,6 +176,15 @@ impl AuthPresetKind {
             Self::Token { .. } => "token".to_owned(),
         }
     }
+
+    /// How a person signs in with it, after "signs in".
+    pub fn sign_in(&self) -> &'static str {
+        match self {
+            Self::Token { .. } => "with a token",
+            Self::OAuth { grant_type, .. } if grant_type.needs_human() => "through the browser",
+            Self::OAuth { .. } => "with an OAuth client",
+        }
+    }
 }
 
 impl PresetPlacement {
@@ -187,34 +203,40 @@ pub fn find_preset(id: &str) -> Option<&'static Preset> {
     PRESETS.iter().find(|preset| preset.id == id)
 }
 
-const STORE_TOKEN: &str = "Store it in 1Password, no parentheses or spaces in its title:\n\
-     op item create --category='API Credential' --vault {vault} --title {item} 'credential=<token>'";
+// Nothing to type in a shell: a secret on a command line stays in its history
+// and is in the process list.
+const STORE_TOKEN: &str = "In 1Password, add an API Credential named {item} and paste the token into its credential field.";
 
-const STORE_CLIENT: &str = "Store the client in 1Password, no parentheses or spaces in its title:\n\
-     op item create --category='API Credential' --vault {vault} --title {item} 'client_id=<client-id>' 'client_secret[password]=<client-secret>'";
+const STORE_CLIENT: &str = "In 1Password, add an API Credential named {item}, add a password field named client_secret to it and paste the client secret there.";
 
 const SECRET: Input = Input {
     key: "secret",
     help: "reference to the token, such as op://<vault>/<item>/credential",
-    secret_field: Some("credential"),
+    secret: Some(SecretInput {
+        noun: "token",
+        field: "credential",
+    }),
 };
 
 const CLIENT_ID: Input = Input {
     key: "client_id",
     help: "the OAuth client ID",
-    secret_field: None,
+    secret: None,
 };
 
 const CLIENT_SECRET: Input = Input {
     key: "client_secret",
     help: "reference to the OAuth client secret, such as op://<vault>/<item>/client_secret",
-    secret_field: Some("client_secret"),
+    secret: Some(SecretInput {
+        noun: "client secret",
+        field: "client_secret",
+    }),
 };
 
 const EMAIL: Input = Input {
     key: "email",
     help: "the email address of the account the token belongs to",
-    secret_field: None,
+    secret: None,
 };
 
 const GITHUB_HEADERS: &[(&str, &str)] = &[
@@ -239,7 +261,7 @@ const GITHUB_API: ApiPreset = ApiPreset {
 const GOOGLE_CREDENTIALS: &str = "https://console.cloud.google.com/apis/credentials";
 
 /// Shared by the Google presets: the second one reuses the first's
-/// `[auth.google]` and warns about the scopes it lacks.
+/// `[auth.google]` and adds the scopes it lacks.
 const fn google_auth(scopes: &'static [&'static str]) -> AuthPreset {
     AuthPreset {
         name: "google",
@@ -605,8 +627,8 @@ pub static PRESETS: &[Preset] = &[
             SECRET,
             Input {
                 key: "site",
-                help: "the site name, as in <site>.atlassian.net",
-                secret_field: None,
+                help: "the site name, such as acme for https://acme.atlassian.net",
+                secret: None,
             },
             EMAIL,
         ],
@@ -653,8 +675,8 @@ pub static PRESETS: &[Preset] = &[
             CLIENT_SECRET,
             Input {
                 key: "subdomain",
-                help: "the account's subdomain, as in <subdomain>.zendesk.com",
-                secret_field: None,
+                help: "the account's subdomain, such as acme for https://acme.zendesk.com",
+                secret: None,
             },
         ],
         setup: &[],
@@ -686,7 +708,7 @@ pub static PRESETS: &[Preset] = &[
             Input {
                 key: "host",
                 help: "the space's host, such as example.backlog.com or example.backlog.jp",
-                secret_field: None,
+                secret: None,
             },
         ],
         setup: &[],

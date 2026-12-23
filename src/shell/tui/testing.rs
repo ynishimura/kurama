@@ -264,8 +264,8 @@ pub fn selection_violations(buffer: &Buffer, lines: &[String], name: &str) -> Ve
 /// Title and tone of the modal the screen shows, if any.
 fn modal_title(model: &TuiModel) -> Option<(String, Tone)> {
     use crate::shell::tui::tea::{add_provider_view, palette_view};
-    if let Some(palette) = &model.palette {
-        return Some((palette_view::title(palette.scope).into(), Tone::Info));
+    if model.palette.is_some() {
+        return Some((palette_view::TITLE.into(), Tone::Info));
     }
     let (title, tone) = match &model.screen {
         Screen::ProfileList => return None,
@@ -278,6 +278,7 @@ fn modal_title(model: &TuiModel) -> Option<(String, Tone)> {
         Screen::Success(_) => ("Success", Tone::Success),
         Screen::Error(_) => ("Error", Tone::Danger),
         Screen::Help => ("Help", Tone::Info),
+        Screen::Explanation(_) => ("Next", Tone::Info),
     };
     Some((title.into(), tone))
 }
@@ -362,11 +363,12 @@ pub fn every_frame(sizes: &[(u16, u16)]) -> Vec<Buffer> {
 /// Every home screen state the view is verified in.
 pub mod fixtures {
     use super::*;
-    use crate::domain::functions::preset_render::LITERAL_SECRET;
     use crate::domain::types::preset::find_preset;
     use crate::domain::types::request_history::HistoryEntry;
     use crate::domain::types::{TimeDelta, Timestamp};
-    use crate::shell::tui::tea::add_provider::{Asked, PlannedProvider, start_adding};
+    use crate::shell::tui::tea::add_provider::{
+        Asked, PlannedProvider, literal_refusal, start_adding,
+    };
     use crate::shell::tui::tea::messages::{CodeAsked, ProfileRow, TuiMessage};
     use crate::shell::tui::tea::palette::{PaletteFiles, PaletteItem};
     use crate::shell::tui::tea::palette_items::{PaletteTarget, Place};
@@ -729,12 +731,17 @@ pub mod fixtures {
         on_tab(Tab::Auth)
     }
 
-    /// The second API selected: it has no description, and Enter said so.
+    /// The second API selected: it has no description.
     pub fn api_tab() -> TuiModel {
         let mut model = on_tab(Tab::Api);
         model.sources.api.selected = 1;
-        model.notice = Some(CALL_INTERNAL.into());
         model
+    }
+
+    /// Enter on it.
+    pub fn explanation() -> TuiModel {
+        let key = TuiMessage::Key(KeyEvent::from(KeyCode::Enter));
+        tea_update(api_tab(), key).model
     }
 
     pub fn db_tab() -> TuiModel {
@@ -813,9 +820,8 @@ pub mod fixtures {
             help: lines(
                 "Create a fine-grained personal access token with read access to what you will \
                  call: https://github.com/settings/personal-access-tokens/new\n\n\
-                 Store it in 1Password, no parentheses or spaces in its title:\n\
-                 op item create --category='API Credential' --vault '<vault>' --title \
-                 kurama-github 'credential=<token>'\n\n\
+                 In 1Password, add an API Credential named kurama-github and paste the token \
+                 into its credential field.\n\n\
                  References kurama can read here look like:\n\
                  \u{20} op://<vault>/kurama-github/credential\n\
                  \u{20} aws-secrets://dev/kurama-github/credential\n\
@@ -837,7 +843,7 @@ pub mod fixtures {
             asks_for_the_secret(),
             PlannedProvider::Refuses {
                 asked: Asked::Input(secret),
-                why: format!("secret {LITERAL_SECRET}"),
+                why: literal_refusal("token"),
             },
         ])
     }
@@ -851,7 +857,7 @@ pub mod fixtures {
 
     /// Longer than 80x24 shows at once, scrolled by a line.
     pub fn add_provider_preview() -> TuiModel {
-        let sections = "Enter adds this to /home/me/.config/kurama/config.toml:\n\n\
+        let sections = "Ctrl-S writes this to /home/me/.config/kurama/config.toml:\n\n\
              # kurama preset: github (kurama 0.0.0, 2026-12-24)\n\
              # setup: https://github.com/settings/personal-access-tokens/new\n\
              [auth.github]\nkind = \"token\"\n\
@@ -1040,6 +1046,7 @@ pub mod fixtures {
             ("unicode_help", unicode_help()),
             ("auth_tab", auth_tab()),
             ("api_tab", api_tab()),
+            ("explanation", explanation()),
             ("db_tab", db_tab()),
             ("data_tab", data_tab()),
             ("found_here", found_here()),

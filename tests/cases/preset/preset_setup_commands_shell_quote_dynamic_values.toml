@@ -1,7 +1,8 @@
-# The setup commands carry `--set` values and the vault as one shell word
+# The setup command carries `--set` values and the vault as one shell word
 # each: a value with `;` or a space, pasted into a shell, stays the value and
 # runs nothing, and the `<vault>` placeholder is not a redirection. The
-# commands are the `next` of a `configure` that still needs the secret; with
+# command is the `next` of a `configure` that still needs the secret, after
+# the steps done by hand, none of which puts the secret on a command line; with
 # it, the value is the TOML string as given. A vault name with a space is the
 # unit test of the same name (the harness owns the `[onepassword]` section).
 id = "preset_setup_commands_shell_quote_dynamic_values"
@@ -27,4 +28,4 @@ no_files_written = true
 [[expect.runs]]
 run = 0
 error = { code = "ARGUMENT_INVALID", exit = 2 }
-stdout = { contains = ["--vault '<vault>' --title kurama-jira ", "kurama preset setup jira --set 'secret=op://<vault>/kurama-jira/credential' --set site=example --set 'email=me; touch /tmp/pwned'\n"] }
+stdout = { contains = ["next: In 1Password, add an API Credential named kurama-jira ", "kurama preset setup jira --set 'secret=op://<vault>/kurama-jira/credential' --set site=example --set 'email=me; touch /tmp/pwned'\n"] }

@@ -53,6 +53,12 @@ fn press(model: TuiModel, code: KeyCode) -> UpdateResult {
     tea_update(model, TuiMessage::Key(KeyEvent::from(code)))
 }
 
+/// `Ctrl-S`.
+fn saves(model: TuiModel) -> UpdateResult {
+    let key = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
+    tea_update(model, TuiMessage::Key(key))
+}
+
 fn typed(model: TuiModel, text: &str) -> TuiModel {
     text.chars()
         .fold(model, |model, c| press(model, KeyCode::Char(c)).model)
@@ -116,9 +122,11 @@ fn each_answer_asks_for_a_plan_with_the_ones_before_it() {
     );
 
     let model = tell(result.model, previews());
-    let result = press(model, KeyCode::Enter);
+    // The Enter that gave the last answer may come twice.
+    let again = press(model, KeyCode::Enter);
+    assert!(again.effects.is_empty(), "{:?}", again.effects);
     assert!(matches!(
-        result.effects.as_slice(),
+        saves(again.model).effects.as_slice(),
         [TuiEffect::SaveProvider]
     ));
 }
@@ -147,7 +155,7 @@ fn esc_goes_one_step_back_and_then_out_of_the_dialog() {
     }
     // The palette is open again on the provider it was chosen from.
     let palette = back.model.palette.as_ref().unwrap();
-    assert_eq!(palette.input.as_str(), "linear-oauth");
+    assert_eq!(palette.input.as_str(), "add linear-oauth");
     assert_eq!(back.model.screen, Screen::ProfileList);
     let model = press(back.model, KeyCode::Esc).model;
     assert!(model.palette.is_none());
@@ -201,14 +209,16 @@ fn a_taken_name_is_asked_for_before_anything_else() {
     let model = typed(press(refused.model, KeyCode::Backspace).model, "-work");
     let result = press(model, KeyCode::Enter);
     let request = planned_request(&result);
+    // A second account signs in with a credential of its own.
     assert_eq!(request.api_name.as_deref(), Some("github-work"));
+    assert_eq!(request.auth_name.as_deref(), Some("github-work"));
 
-    // The auth can be taken as well.
+    // That name can be taken as well.
     let model = tell(result.model, refuses(Asked::AuthName, "so is this"));
-    assert_eq!(question(&model).input.as_str(), "github");
+    assert_eq!(question(&model).input.as_str(), "github-work");
     let request = planned_request(&press(typed(model, "2"), KeyCode::Enter));
     assert_eq!(request.api_name.as_deref(), Some("github-work"));
-    assert_eq!(request.auth_name.as_deref(), Some("github2"));
+    assert_eq!(request.auth_name.as_deref(), Some("github-work2"));
 }
 
 /// The checks of the whole file name an answer given two questions before.
@@ -249,7 +259,7 @@ fn the_preview_scrolls_to_its_last_line_and_back() {
 fn a_save_that_failed_is_planned_again_or_left() {
     let model = tell(chosen("github"), asks("github", "secret"));
     let model = press(typed(model, "op://V/i/f"), KeyCode::Enter).model;
-    let model = press(tell(model, previews()), KeyCode::Enter).model;
+    let model = saves(tell(model, previews())).model;
     let model = tell(model, TuiMessage::ProviderSaved(Err("no room".into())));
     assert_eq!(dialog(&model).step, Step::Failed("no room".into()));
 
@@ -272,14 +282,14 @@ fn the_new_row_with_the_first_thing_to_do_is_on_screen() {
         model.sources.auth.rows = vec![own(), auth];
         model.palette_files = Some(Default::default());
         let model = tell(model, TuiMessage::ProviderSaved(Ok(())));
-        assert_eq!(model.screen, Screen::ProfileList);
         assert!(model.palette.is_none() && model.palette_files.is_none());
         assert_eq!(model.sources.api.selected, 1);
-        (
-            model.tab,
-            model.notice.unwrap(),
-            model.sources.auth.selected,
-        )
+        let said = match model.screen {
+            Screen::ProfileList => model.notice.unwrap(),
+            Screen::Explanation(why) => why,
+            other => panic!("{other:?}"),
+        };
+        (model.tab, said, model.sources.auth.selected)
     };
     let api = |enter| row("google-sheets", "none", enter);
     let does_it = "Added. Enter does it".to_owned();
@@ -304,7 +314,7 @@ fn the_new_row_with_the_first_thing_to_do_is_on_screen() {
     assert_eq!(added("github", github, token()), (Tab::Api, does_it, 0));
     // Without a description Enter has nothing to open.
     let slack = row("slack", "not_checked", explain());
-    let call = "Added. Try kurama api slack /auth.test".to_owned();
+    let call = "Added. Call it from a shell:\n\n  kurama api slack /auth.test".to_owned();
     assert_eq!(added("slack", slack, token()), (Tab::Api, call, 0));
 }
 
@@ -324,45 +334,27 @@ fn an_offered_provider_is_set_up_with_enter() {
     assert!(model.palette.is_none());
 }
 
+/// `a` is the palette with the action typed: it lists every provider, and
+/// taking the word away everything else.
 #[test]
 fn a_offers_every_provider_on_the_tabs_they_are_added_to() {
     use crate::domain::types::preset::PRESETS;
-    let ids: Vec<String> = PRESETS.iter().map(|preset| preset.id.to_owned()).collect();
-    let rows: Vec<String> = offer_rows("auth").into_iter().map(|row| row.name).collect();
-    assert_eq!(rows, ids);
     for tab in [Tab::Aws, Tab::Auth, Tab::Api, Tab::Db, Tab::Data, Tab::S3] {
         let mut model = home();
         model.tab = tab;
+        model.sources.auth.rows = offer_rows("auth");
         let palette = press(model, KeyCode::Char('a')).model.palette;
         if matches!(tab, Tab::Auth | Tab::Api) {
-            let items = palette.unwrap().items;
-            let names: Vec<String> = items.into_iter().map(|item| item.name).collect();
-            let adds: Vec<String> = ids.iter().map(|id| format!("add {id}")).collect();
-            assert_eq!(names, adds);
+            let palette = palette.unwrap();
+            assert_eq!(palette.input.as_str(), "add ");
+            let listed = palette.matches.iter().map(|index| &palette.items[*index]);
+            let names: Vec<&str> = listed.map(|item| item.name.as_str()).collect();
+            let adds = PRESETS.iter().map(|preset| format!("add {}", preset.id));
+            assert_eq!(names[..PRESETS.len()], adds.collect::<Vec<_>>());
         } else {
             assert!(palette.is_none(), "{tab:?}");
         }
     }
-}
-
-/// The palette offers each provider once, as an action of its own, and none
-/// of them as a login or an API that is there.
-#[test]
-fn the_palette_adds_a_provider_by_its_name() {
-    let mut model = home();
-    model.sources.api.rows = offer_rows("api");
-    model.sources.auth.rows = offer_rows("auth");
-    let ctrl_k = KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL);
-    let model = tea_update(model, TuiMessage::Key(ctrl_k)).model;
-    let items = &model.palette.as_ref().unwrap().items;
-    let named: Vec<&str> = items
-        .iter()
-        .map(|item| item.name.as_str())
-        .filter(|name| name.ends_with(" github") || *name == "github")
-        .collect();
-    assert_eq!(named, ["add github"]);
-    let result = press(typed(model, "add github"), KeyCode::Enter);
-    assert_eq!(dialog(&result.model).preset.id, "github");
 }
 
 /// What could be connected is not a reason to open on its tab.

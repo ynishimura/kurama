@@ -4,7 +4,7 @@
 ┃     KIND PROVIDER      CONNECTS                    ┃┃ Provider    Google Sheets API v4           ┃
 ┃ ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
 ┃ ┃                                                                                              ┃ ┃
-┃ ┃  Enter adds this to /home/me/.config/kurama/config.toml:                                     ┃ ┃
+┃ ┃  Ctrl-S writes this to /home/me/.config/kurama/config.toml:                                  ┃ ┃
 ┃ ┃                                                                                              ┃ ┃
 ┃ ┃  # kurama preset: github (kurama 0.0.0, 2026-12-24)                                          ┃ ┃
 ┃ ┃  # setup: https://github.com/settings/personal-access-tokens/new                             ┃ ┃
@@ -27,4 +27,4 @@
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Enter write it  Esc back  ↑↓ scroll
+ ^S write it  Esc back  ↑↓ scroll

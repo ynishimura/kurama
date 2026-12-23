@@ -23,7 +23,7 @@ op = "enabled"
 [expect]
 exit_code = 0
 stderr_empty = true
-stdout_json = { "" = { length = 11 }, "/schema_version" = 1, "/kind" = "preset_setup", "/preset" = "github", "/path" = { contains = "/kurama-config.toml" }, "/api" = "github", "/auth" = { name = "github", action = "add" }, "/dry_run" = true, "/complete" = false, "/steps" = { length = 5 }, "/steps/0/step" = "configure", "/steps/0/state" = "planned", "/toml" = { contains = ["# kurama preset: github (kurama ", "\n# setup: https://github.com/settings/personal-access-tokens/new\n[auth.github]\nkind = \"token\"\ntoken = \"op://Agent/kurama-github/credential\"\nenv_var = \"GITHUB_TOKEN\"\n\n[api.github]\ndescription = \"GitHub REST API\"\nbase_url = \"https://api.github.com\"\nauth = \"github\"\n"] }, "/warnings" = [] }
+stdout_json = { "" = { length = 12 }, "/schema_version" = 1, "/kind" = "preset_setup", "/preset" = "github", "/path" = { contains = "/kurama-config.toml" }, "/api" = "github", "/auth" = { name = "github", action = "add" }, "/dry_run" = true, "/complete" = false, "/steps" = { length = 5 }, "/steps/0/step" = "configure", "/steps/0/state" = "planned", "/toml" = { contains = ["# kurama preset: github (kurama ", "\n# setup: https://github.com/settings/personal-access-tokens/new\n[auth.github]\nkind = \"token\"\ntoken = \"op://Agent/kurama-github/credential\"\nenv_var = \"GITHUB_TOKEN\"\n\n[api.github]\ndescription = \"GitHub REST API\"\nbase_url = \"https://api.github.com\"\nauth = \"github\"\n"] }, "/warnings" = [] }
 sts_actions = []
 op_calls = 0
 secret_reads = []
