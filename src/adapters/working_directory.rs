@@ -63,8 +63,8 @@ fn find_files_in(
     }
 }
 
-/// The first `limit` files by name. No name after them is asked for its size,
-/// however many the directory has.
+/// The first `limit` files by name, and whether there is one more. The names
+/// after that one are not looked at, however many the directory has.
 fn first_files(
     directory: &Path,
     mut names: Vec<(FoundKind, String)>,

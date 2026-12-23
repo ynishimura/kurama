@@ -77,14 +77,14 @@ pub fn parse_ini_content(content: &str) -> IniSections {
             continue;
         }
 
-        // Section header: [section_name]
-        if let Some(section_name) = parse_section_header(line) {
-            // Save previous section
+        // Section header: [section_name]. One that cannot be read ends the
+        // section above it too, or that one would take over its keys.
+        if line.starts_with('[') {
+            let properties = std::mem::take(&mut current_properties);
             if !current_section.is_empty() {
-                sections.insert(current_section, current_properties);
-                current_properties = HashMap::new();
+                sections.insert(current_section, properties);
             }
-            current_section = section_name;
+            current_section = parse_section_header(line).unwrap_or_default();
             continue;
         }
 
@@ -116,13 +116,12 @@ pub fn has_section(content: &str, name: &str) -> bool {
 /// # Returns
 /// `Some(section_name)` if valid section header, `None` otherwise
 fn parse_section_header(line: &str) -> Option<String> {
-    // A comment may follow the header, as the AWS SDK reads it.
-    let line = line.split(['#', ';']).next()?.trim_end();
-    if line.starts_with('[') && line.ends_with(']') && line.len() > 2 {
-        Some(line[1..line.len() - 1].to_string())
-    } else {
-        None
-    }
+    let (name, rest) = line.strip_prefix('[')?.split_once(']')?;
+    // A comment may follow the header. Inside it, `#` and `;` are part of the
+    // name, as the AWS CLI reads them.
+    let rest = rest.trim_start();
+    let is_header = !name.is_empty() && (rest.is_empty() || rest.starts_with(['#', ';']));
+    is_header.then(|| name.to_string())
 }
 
 /// Parse a key-value line like `key = value`
@@ -319,6 +318,30 @@ mod tests {
             assert!(!has_section("[work] # [default]\n#[default]\n", "default"));
             let sections = parse_ini_content("[profile dev] # daily\nregion = us-east-1\n");
             assert_eq!(sections["profile dev"]["region"], "us-east-1");
+        }
+
+        /// The role of another account must never end up in the profile above
+        /// it: `kurama env dev` would assume it.
+        #[test]
+        fn a_header_never_leaves_its_keys_to_the_section_above() {
+            for (header, name) in [
+                ("[profile team#prod]", Some("profile team#prod")),
+                ("[profile team;prod]", Some("profile team;prod")),
+                ("[profile team#prod] # live", Some("profile team#prod")),
+                ("[profile prod] # was [prod]", Some("profile prod")),
+                // Not a header kurama can name: its keys belong to nobody.
+                ("[profile prod", None),
+                ("[profile prod] live", None),
+                ("[]", None),
+            ] {
+                let content = format!("[profile dev]\nrole_arn = Dev\n{header}\nrole_arn = Prod\n");
+                let sections = parse_ini_content(&content);
+                assert_eq!(sections["profile dev"]["role_arn"], "Dev", "{header}");
+                assert_eq!(sections.len(), 1 + usize::from(name.is_some()), "{header}");
+                if let Some(name) = name {
+                    assert_eq!(sections[name]["role_arn"], "Prod", "{header}");
+                }
+            }
         }
 
         #[test]

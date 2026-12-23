@@ -61,6 +61,10 @@ skips it.
 
 ### Fixed
 
+- A section of `~/.aws/config` with a comment after its header
+  (`[profile prod] # live`), or with a header kurama cannot read
+  (`[profile prod`), no longer gives its `role_arn` to the profile above it,
+  whose name then assumed the other role.
 - `[aws] sts_proxy` accepts internationalized and percent-encoded proxy
   host names with `socks5://` and `socks5h://` as it does with HTTP.
 
