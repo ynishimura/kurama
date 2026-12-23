@@ -12,7 +12,7 @@ Every crate is under a permissive license; none is copyleft-only.
 
 | License expression (as declared) | Crates |
 | --- | --- |
-| MIT and/or Apache-2.0 (any spelling) | about 460 |
+| MIT and/or Apache-2.0 (any spelling) | about 460, and `linux-keyutils` in the Linux builds |
 | Unicode-3.0 / Unicode-DFS-2016 | the ICU4X crates (`icu_*`, `zerovec`, `yoke`, `tinystr`, ...), `unicode-ident`, `finl_unicode`, `wezterm-bidi` |
 | ISC, BSD-3-Clause | `ring`, `aws-lc-rs`, `aws-lc-sys` (TLS), `subtle`, `encoding_rs` |
 | Zlib | `foldhash`, `zlib-rs` |

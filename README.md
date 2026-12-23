@@ -122,21 +122,36 @@ After installation, choose the workflow you need.
 kurama targets macOS and zsh (the default macOS shell). The MFA session cache
 and the OAuth token store live in the login keychain.
 
-kurama also builds and runs on Linux (`x86_64` and `aarch64`, glibc). Linux
-fetches MFA sessions and OAuth tokens on every run by default. To cache
-them on a trusted desktop, install `libsecret-tools` and GNU coreutils,
-unlock the default Secret Service collection and export
-`KURAMA_SECRET_SERVICE=1`. Keep it enabled for `kurama logout` to remove
-those entries. Unsetting it disables access without deleting entries.
-Other applications with access to that collection may read them.
-SSH, agents and commands without terminal input skip the desktop store.
-If storage is unavailable, no plaintext cache is created. `kurama login` then
-still checks that the login works and exits 0; it says that the session or token
-lasts for that command only, why, and what to do. After the opt-in a store that
-fails (locked, not running, not installed, a token over 8192 bytes) ends
-`kurama login` with exit code 3 instead. `kurama status` shows `not kept` with
-the same reason. Supply the 1Password service account token via
-`OP_SERVICE_ACCOUNT_TOKEN`. The [Linux smoke test](.github/workflows/linux-smoke.yml)
+kurama also builds and runs on Linux (`x86_64` and `aarch64`, glibc). There it
+gets a new MFA session or OAuth token on every run, until
+`KURAMA_SESSION_STORE` names a place to keep them:
+
+- `export KURAMA_SESSION_STORE=kernel`: the memory of the Linux kernel, in the
+  persistent keyring of your user. It needs no desktop and no package, and
+  serves SSH sessions and agents. Every program of the same user can read what
+  is in it. An MFA session and a token end when they expire. A token that came
+  with a refresh token stays until `kurama logout`. All of them end at a reboot,
+  or when kurama did not run for three days. Docker's default seccomp profile
+  refuses this keyring. A container that is allowed to use it shares it with
+  the same user id on the host and in other containers.
+- `export KURAMA_SESSION_STORE=secret-service` (or `KURAMA_SECRET_SERVICE=1`):
+  the keyring of a desktop you trust. Install `libsecret-tools` and GNU
+  coreutils and unlock the default Secret Service collection. Other
+  applications with access to that collection may read the entries. SSH, agents
+  and commands without terminal input skip it.
+
+Set it in your shell profile, so that `kurama logout` finds what `kurama login`
+kept: unsetting it deletes nothing. macOS ignores the variable.
+
+Where nothing is kept, no plaintext cache is created. `kurama login` then still
+checks that the login works and exits 0; it says that the session or token lasts
+for that command only, why, and what to do. A store you asked for that fails
+(locked, not installed, refused by the kernel, full, or a token over its limit
+of 8192 bytes on a desktop and 32767 in the kernel) ends `kurama login` with
+exit code 3 instead. `kurama status` shows `not kept` with the same reason.
+Supply the 1Password service account token via `OP_SERVICE_ACCOUNT_TOKEN`.
+
+The [Linux smoke test](.github/workflows/linux-smoke.yml)
 checks the latest stable release on both architectures after the release workflow
 and on manual dispatch. To repeat it on Linux with Bash, jq, coreutils and zsh,
 run `bash .github/scripts/linux-smoke.sh /path/to/kurama` from a checkout.
@@ -1715,8 +1730,8 @@ command.
 Set `[aws.session_cache] enabled = false` to call AssumeRole with MFA
 directly every time; `kurama login` then has nothing to keep and refuses. A
 missing entry or a keychain error gets a fresh MFA session, and a failed cache
-write does not stop the role assumption. Linux persistence requires the desktop
-opt-in described above.
+write does not stop the role assumption. On Linux, sessions are cached only with
+`KURAMA_SESSION_STORE` ([Requirements](#requirements)).
 
 A cached session that STS rejects is refreshed once. When AWS denies the role to
 it, a new session is tried once too, as a role may ask for a recent one; the

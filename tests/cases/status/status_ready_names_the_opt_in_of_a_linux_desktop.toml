@@ -13,9 +13,9 @@ args = ["status", "--ready", "--json"]
 env = { DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
 
 [fakes]
-secret_tool = "works"
+linux_store = "works"
 
 [expect]
 exit_code = 0
 sts_actions = []
-stdout_json = { "/sources/2/name" = "ops-mfa", "/sources/2/state" = "needs_human", "/sources/2/reason" = { contains = "no MFA session is kept (kurama uses the Linux desktop keyring only with KURAMA_SECRET_SERVICE=1)" }, "/sources/2/next_actions" = ["export KURAMA_SECRET_SERVICE=1", "kurama login ops-mfa"] }
+stdout_json = { "/sources/2/name" = "ops-mfa", "/sources/2/state" = "needs_human", "/sources/2/reason" = { contains = "no MFA session is kept (kurama uses the Linux desktop keyring only with KURAMA_SESSION_STORE=secret-service)" }, "/sources/2/next_actions" = ["export KURAMA_SESSION_STORE=secret-service", "kurama login ops-mfa"] }

@@ -12,7 +12,7 @@ token_store = "secret-service"
 [input]
 args = ["api", "svc", "/items", "--dry-run", "--json"]
 then_run = [["api", "apigw", "/items", "--dry-run", "--json"]]
-env = { KURAMA_SECRET_SERVICE = "1", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+env = { KURAMA_SESSION_STORE = "secret-service", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
 config = """
 [auth.svc]
 kind = "oauth"
@@ -31,7 +31,7 @@ region = "ap-northeast-1"
 """
 
 [fakes]
-secret_tool = "works"
+linux_store = "works"
 
 [expect]
 exit_code = 0

@@ -28,7 +28,7 @@ base_url = "{server}/api"
 [fakes]
 api = "unauthorized-once"
 token_store = true
-secret_tool = "fails"
+linux_store = "fails"
 
 [expect]
 exit_code = 0

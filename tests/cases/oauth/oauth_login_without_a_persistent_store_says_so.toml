@@ -26,7 +26,7 @@ client_secret = "op://Agent/Service/client_secret"
 [fakes]
 op = "enabled"
 token_store = true
-secret_tool = "works"
+linux_store = "works"
 
 [expect]
 exit_code = 0
@@ -34,8 +34,8 @@ token_grants = ["client_credentials"]
 stdout = "empty"
 stderr_lines = 2
 stderr_contains = [
-  "# Login works, but the token for 'svc' is not kept: it lasts for this command only (neither DISPLAY nor WAYLAND_DISPLAY is set; kurama keeps logins only from a terminal on a Linux desktop, in its keyring)",
-  "# Next: run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in",
+  "# Login works, but the token for 'svc' is not kept: it lasts for this command only (neither DISPLAY nor WAYLAND_DISPLAY is set; the Linux desktop keyring is only for a terminal on the desktop)",
+  "# Next: export KURAMA_SESSION_STORE=kernel and run `kurama login svc`: the kernel keeps logins until a reboot, and every program of this user can read them",
 ]
 stderr_excludes = ["Logged in", "kurama env"]
 token_store = []
