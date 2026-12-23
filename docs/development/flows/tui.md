@@ -6,8 +6,8 @@ TUI (`src/shell/tui`): `theme.rs` (colors, styles, borders), `layout.rs`
 (breakpoints compact `< 100` / normal / wide `>= 140` columns, regions,
 modal placement, the first row a list shows), `components/` (Header, KeyHints, Tabs, panel, ProfileTable,
 DetailPane, KeyValues, OperationTable, Form, LineInput, TextView, Modal,
-ResultTable), `tea/view.rs` (what to show; pure) and `tea/update.rs`
-(state; pure) for the home screen, `explorer/view.rs` and
+ResultTable, BarList, LinePlot, SummaryTable), `tea/view.rs` (what to show;
+pure) and `tea/update.rs` (state; pure) for the home screen, `explorer/view.rs` and
 `explorer/update.rs` for `kurama api <API>`, `database/view.rs` and
 `database/update.rs` for `kurama db <DB>`, `s3/view.rs` and `s3/update.rs`
 for `kurama s3 <S3>`. A screen never picks a color or a magic width itself;

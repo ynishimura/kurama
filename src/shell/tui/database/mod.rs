@@ -9,7 +9,11 @@
 //! alternate screen. The connection and the tunnel are closed however the
 //! screen ends.
 
+#[cfg(test)]
+pub mod chart_fixtures;
 pub mod effects;
+pub mod grid_render;
+pub mod grid_view;
 pub mod messages;
 pub mod model;
 pub mod runtime;

@@ -5,7 +5,9 @@
 use ratatui::buffer::Buffer;
 use serde_json::{Value, json};
 
+use super::chart_fixtures;
 use super::effects::DbAsk;
+use super::grid_view::GridView;
 use super::model::{
     CellDetail, DbModal, DbModel, DbSummary, Focus, Grid, Reads, Running, Tab, TableEntry,
 };
@@ -92,6 +94,7 @@ pub mod fixtures {
             name: name.into(),
             data_type: Some(data_type.into()),
             encoding: DbEncoding::Text,
+            storage: None,
         }
     }
 
@@ -215,6 +218,7 @@ pub mod fixtures {
             row: 0,
             column: 0,
             first: (0, 0),
+            view: GridView::Table,
         });
         model.tab = Tab::Columns;
         model
@@ -280,6 +284,7 @@ pub mod fixtures {
             row: 1,
             column: 3,
             first: (0, 0),
+            view: GridView::Table,
         });
         model.tab = Tab::Preview;
         model.focus = Focus::Detail;
@@ -322,6 +327,7 @@ pub mod fixtures {
             row: 0,
             column: 1,
             first: (0, 0),
+            view: GridView::Table,
         });
         model.tab = Tab::Result;
         model
@@ -455,5 +461,8 @@ pub mod fixtures {
             ("files", files()),
             ("files_sql", files_sql()),
         ]
+        .into_iter()
+        .chain(chart_fixtures::all())
+        .collect()
     }
 }

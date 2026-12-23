@@ -179,6 +179,15 @@ fn a_click_in_the_database_explorer_selects_the_table_or_the_cell_under_it() {
         let frame = buffer_lines(&buffer).join("\n");
         assert!(frame.contains(&format!("[{title}]")), "{frame}");
     }
+
+    let mut chart = fixtures::preview();
+    for view in ["chart", "summary"] {
+        let key = database::messages::DbMessage::Key(KeyEvent::from(KeyCode::Char('v')));
+        database::update::update(&mut chart, key);
+        let (_, clicks) = draw(&chart, wide, database::view::render);
+        let is_cell = |(_, target): &(_, _)| matches!(target, ClickTarget::Cell { .. });
+        assert!(!clicks.0.iter().any(is_cell), "a {view} has no cells");
+    }
 }
 
 #[test]

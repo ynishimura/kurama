@@ -5,7 +5,7 @@ pub use super::database_error::{DbError, DbFailure, InvalidDb, ServerError, Stat
 pub use super::database_output::DbConsistency;
 pub use super::database_output::{
     DbColumn, DbEncoding, DbEngineInfo, DbKind, DbMeta, DbNextAction, DbOutcome, DbOutput,
-    DbResult, DbStatementResult, DbStopReason, DbTransaction, DbTunnelInfo,
+    DbResult, DbStatementResult, DbStopReason, DbStorage, DbTransaction, DbTunnelInfo,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

@@ -11,6 +11,7 @@ use serde_json::Value;
 use strum::VariantArray;
 
 use super::effects::{DbAsk, DbEffect};
+use super::grid_view::GridView;
 use super::messages::{Answer, Answered, DbMessage, Failure};
 use super::model::{CellDetail, DbModal, DbModel, Focus, Grid, Reads, Running, Tab, TableEntry};
 use crate::domain::functions::operation_command::shell_quote;
@@ -132,6 +133,7 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
                 row: 0,
                 column: 0,
                 first: (0, 0),
+                view: GridView::Table,
             });
             match tab {
                 Tab::Columns => model.columns = grid,
@@ -353,7 +355,7 @@ fn select_column(model: &mut DbModel, index: usize) {
         if is_row {
             grid.row = index;
         } else {
-            grid.column = index;
+            grid.select_column(index);
         }
     }
 }
@@ -386,9 +388,23 @@ fn on_sql_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
 }
 
 fn on_grid_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
+    let has_views = matches!(model.tab, Tab::Preview | Tab::Result);
     match key.code {
+        KeyCode::Char('v') if has_views => {
+            let grid = model.grid_mut();
+            if let Some(grid) = grid.filter(|grid| !grid.result.rows.is_empty()) {
+                grid.show_next_view();
+            }
+            return Vec::new();
+        }
         KeyCode::Esc => {
-            model.focus = Focus::Tables;
+            // A chart and a summary close first; the table is under them.
+            match model.grid_mut() {
+                Some(grid) if !matches!(grid.view, GridView::Table) => {
+                    grid.view = GridView::Table;
+                }
+                _ => model.focus = Focus::Tables,
+            }
             return Vec::new();
         }
         KeyCode::Tab => {
@@ -413,6 +429,9 @@ fn on_grid_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
     let Some(grid) = model.grid_mut() else {
         return Vec::new();
     };
+    if grid.move_in_view(key.code) {
+        return Vec::new();
+    }
     let columns = grid.result.columns.len();
     match key.code {
         KeyCode::Left | KeyCode::Char('h') => grid.column = grid.column.saturating_sub(1),

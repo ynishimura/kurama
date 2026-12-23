@@ -679,6 +679,13 @@ impl Tui {
         std::fs::read_to_string(self.sandbox.home.join(relative)).unwrap_or_default()
     }
 
+    /// Take away a file the screen was opened on: from here on, whatever
+    /// reads it again fails where the scenario can see it.
+    pub fn remove_home_file(&mut self, relative: &str) -> &mut Self {
+        std::fs::remove_file(self.sandbox.home.join(relative)).expect("the file is there");
+        self
+    }
+
     /// A rejected dumb terminal must receive no alternate-screen or style codes.
     pub fn expect_plain_output(&mut self) -> &mut Self {
         let plain = !self.raw_output.lock().unwrap().contains(&0x1b);

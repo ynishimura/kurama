@@ -782,6 +782,12 @@ base_url = "https://api.github.com"
 allow_methods = ["GET", "POST"]
 ```
 
+A path is held to the rules as it is sent and as a server may read it, decoded
+and without `//` and `;x`: `deny_paths` refuses either reading, and
+`allow_paths` needs both. An encoded `..` is refused under either rule. kurama cannot know every way a server routes, so
+prefer `allow_paths` to `deny_paths`, and give an agent a token that cannot do
+what you deny.
+
 In an agent run, `db --execute --commit` needs `--confirm` whatever
 `allow_write` says. `--rollback` and every `--dry-run` need nothing. An
 `exec` on a profile without `role_arn` (an IAM user) has no role session to
@@ -1137,7 +1143,8 @@ why paging stopped:
 - `last`: a page named no next page.
 - `unsupported`: the first page had no marker to follow, or the next page
   repeated one already fetched.
-- `refused`: the next page is off the API's origin.
+- `refused`: the next page is off the API's origin, or the `[agent]` rules
+  refuse its path to an agent.
 
 With `--json` / `--jq` that line is a JSON document. kurama does not read
 flags such as `has_more`, so an API that keeps its cursor on the last page
@@ -1419,10 +1426,11 @@ kurama data ./orders.csv --explore       # one file, starting on its first rows
 
 It works like the database explorer: Enter shows the columns of a source, `p`
 its first rows, and `s` takes one read-only SELECT, which Enter runs. `/` finds
-a column of a result by a part of its name and `n` goes to the next one. `y`
-copies a cell and `Y` a row. `c` copies the `kurama data` command that prints
-what is shown. `Esc` stops a scan. Every request has the limits of the command
-line, and a result they cut says so.
+a column of a result by a part of its name and `n` goes to the next one. `v`
+draws the rows on screen as a chart, then as a summary of each column, without
+reading the source again. `y` copies a cell and `Y` a row. `c` copies the
+`kurama data` command that prints what is shown. `Esc` stops a scan. Every
+request has the limits of the command line, and a result they cut says so.
 
 On the home screen, the Data tab opens the explorer. In the S3 explorer, `d`
 shows the request that opens an object. See
@@ -1510,6 +1518,17 @@ explorer:
 - Results scroll cell by cell. `Enter` shows a whole cell, and `y` / `Y`
   copies a cell or a row. `/` finds a column by a part of its name, and `n`
   goes to the next one.
+- `v` draws the rows on screen as a chart: a number over a date is a line, a
+  number per name is bars, and a text that repeats is counted per value. The
+  selected column decides, and `←→` moves to the next one that has a chart; a
+  number on its own and binary data have none. A second `v` sums up each column
+  (NULLs, distinct values, minimum, maximum and spread), a third returns to the
+  rows. Two values are distinct when they are shown differently, whatever the
+  collation says. Text is ordered by its characters, and a SQLite column by what
+  it stores. A column whose order is not known, such as intervals, arrays, an
+  enum, or numbers and texts mixed in SQLite, has `-` for its minimum and
+  maximum. Nothing is sent, and a chart of a cut result says how many rows it
+  was drawn from.
 - `c` copies the `kurama db` command that prints what is shown.
 
 The secrets, the tunnel and the connection are opened once, before the
