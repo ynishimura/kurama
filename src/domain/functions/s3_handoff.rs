@@ -114,6 +114,19 @@ mod tests {
         assert!(action.message.contains(&handoff_command(&action)));
     }
 
+    /// `data` follows a bucket into its region only when nothing names one.
+    #[test]
+    fn s3_handoff_names_the_region_data_would_not_read_in() {
+        for (given, source_region, named) in [
+            (true, None, Some("eu-west-1")),
+            (false, Some("us-east-1"), Some("eu-west-1")),
+            (false, Some("eu-west-1"), None),
+            (false, None, None),
+        ] {
+            assert_eq!(region_to_name(given, source_region, "eu-west-1"), named);
+        }
+    }
+
     #[test]
     fn s3_handoff_names_the_profile_when_no_section_signs() {
         let dev = S3Source::Profile("dev".into());
