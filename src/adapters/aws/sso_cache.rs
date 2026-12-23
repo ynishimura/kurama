@@ -18,12 +18,12 @@ pub enum LoginName<'a> {
     StartUrl(&'a str),
 }
 
-/// What of the file tells its state. The token is there, but not kept.
+/// What of the file tells its state. Of the token only that it is there.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LoginFile {
     #[serde(rename = "accessToken")]
-    _access_token: IgnoredAny,
+    _access_token: String,
     expires_at: String,
     refresh_token: Option<IgnoredAny>,
     client_id: Option<IgnoredAny>,
@@ -64,17 +64,19 @@ fn parse_time(text: &str) -> Option<Timestamp> {
 /// that.
 fn judge(file: &LoginFile, name: LoginName, now: Timestamp) -> Option<SsoLogin> {
     let expires_at = parse_time(&file.expires_at)?;
+    // One the SDK cannot read has it refuse the file, whatever else it says.
+    let registered_until = match &file.registration_expires_at {
+        Some(text) => Some(parse_time(text)?),
+        None => None,
+    };
     if expires_at > now {
         return Some(SsoLogin::Valid { expires_at });
     }
-    let registered_until = file.registration_expires_at.as_deref();
     let renewable = matches!(name, LoginName::Session(_))
         && [&file.refresh_token, &file.client_id, &file.client_secret]
             .iter()
             .all(|value| value.is_some())
-        && registered_until
-            .and_then(parse_time)
-            .is_some_and(|until| until > now);
+        && registered_until.is_some_and(|until| until > now);
     Some(SsoLogin::Expired { renewable })
 }
 
@@ -116,17 +118,18 @@ mod tests {
 
     #[test]
     fn a_file_the_sdk_cannot_read_is_no_login() {
+        const FILE: &str = r#"{"accessToken":"t","expiresAt":"2026-01-01T00:00:01Z","registrationExpiresAt":"2025-12-31T00:00:00Z"}"#;
         let state = |file: &str| state(LoginName::StartUrl("u"), file);
-        let until = |time: &str| state(&format!(r#"{{"accessToken":"t","expiresAt":"{time}"}}"#));
-        assert!(matches!(
-            until("2026-01-01T00:00:01Z"),
-            SsoLogin::Valid { .. }
-        ));
-        assert_eq!(until("2026-01-01T00:00:01+00:00"), SsoLogin::Missing);
-        assert_eq!(until("soon"), SsoLogin::Missing);
-        assert_eq!(
-            state(r#"{"expiresAt":"2026-01-01T00:00:01Z"}"#),
-            SsoLogin::Missing
-        );
+        assert!(matches!(state(FILE), SsoLogin::Valid { .. }));
+        for (part, other) in [
+            ("accessToken", "_"),
+            (r#""t""#, "null"),
+            ("00:00:01Z", "00:00:01+00:00"),
+            ("2026-01-01T00:00:01Z", "soon"),
+            ("00:00:00Z", "00:00:00+00:00"),
+        ] {
+            let file = FILE.replace(part, other);
+            assert_eq!(state(&file), SsoLogin::Missing, "{file}");
+        }
     }
 }
