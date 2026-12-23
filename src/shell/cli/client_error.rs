@@ -53,8 +53,8 @@ enum Category {
 enum Retry {
     Never,
     AfterHuman,
-    /// The failure happened before anything was sent, so repeating the same
-    /// read changes nothing that the caller did.
+    /// The failure happened before anything was sent, or AWS asked for fewer
+    /// reads: repeating the same read changes nothing that the caller did.
     #[serde(rename = "read_only_retry")]
     ReadOnly,
 }
@@ -108,6 +108,7 @@ pub(super) fn document(
                 // Only a failure whose type says nothing was sent, or nothing
                 // was written, invites the caller to read again.
                 Some(error) if error.read_only_retry() => Retry::ReadOnly,
+                _ if matches!(code, ErrorCode::DiagnosisThrottled) => Retry::ReadOnly,
                 _ if exit == 3 => Retry::AfterHuman,
                 _ => Retry::Never,
             },

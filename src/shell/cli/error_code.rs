@@ -95,6 +95,9 @@ pub enum ErrorCode {
     ObsidianFailed,
     DiagnosisFailed,
     AwsCredentialsMissing,
+    DiagnosisThrottled,
+    DiagnosisSessionExpired,
+    DiagnosisDenied,
 }
 
 /// A hint and what kind it is. The distinction is the point: text that is the
@@ -201,6 +204,9 @@ impl ErrorCode {
             Self::ObsidianFailed => "OBSIDIAN_FAILED",
             Self::DiagnosisFailed => "DIAGNOSIS_FAILED",
             Self::AwsCredentialsMissing => "AWS_CREDENTIALS_MISSING",
+            Self::DiagnosisThrottled => "DIAGNOSIS_THROTTLED",
+            Self::DiagnosisSessionExpired => "DIAGNOSIS_SESSION_EXPIRED",
+            Self::DiagnosisDenied => "DIAGNOSIS_DENIED",
         }
     }
 
@@ -235,7 +241,8 @@ impl ErrorCode {
             | Self::SecretUnavailable
             | Self::AgentPolicyDenied
             | Self::ObsidianUnavailable
-            | Self::AwsCredentialsMissing => 3,
+            | Self::AwsCredentialsMissing
+            | Self::DiagnosisSessionExpired => 3,
             Self::StsAccessDenied
             | Self::StsInvalidMfaToken
             | Self::StsInvalidCredentials
@@ -249,7 +256,8 @@ impl ErrorCode {
             | Self::DbRejected
             | Self::S3Rejected
             | Self::ApiIntrospectionRefused
-            | Self::ApiGraphqlError => 4,
+            | Self::ApiGraphqlError
+            | Self::DiagnosisDenied => 4,
             Self::StsServiceError
             | Self::OAuthFailed
             | Self::ApiRequestFailed
@@ -266,6 +274,7 @@ impl ErrorCode {
             | Self::McpListenFailed
             | Self::ObsidianFailed
             | Self::DiagnosisFailed
+            | Self::DiagnosisThrottled
             | Self::BrowserFailed
             | Self::S3Failed => 1,
         }
@@ -638,7 +647,14 @@ impl ErrorCode {
                 return Hint::derived(refused.hint());
             }
             Self::DiagnosisFailed => {
-                "check the role session, states read permissions and execution status in the Step Functions console"
+                "check the execution ARN and status in the Step Functions console, and the network"
+            }
+            Self::DiagnosisThrottled => "wait a minute, then run the same command once more",
+            Self::DiagnosisSessionExpired => {
+                "a person runs `kurama login` for the profile in [agent.step_functions]; check this machine's clock when it happens again"
+            }
+            Self::DiagnosisDenied => {
+                "allow states:DescribeExecution and states:GetExecutionHistory on the executions of the state machine for the role in [agent.step_functions]"
             }
             Self::AgentPolicyDenied => {
                 if error.is::<crate::domain::functions::step_functions::Denied>() {
@@ -904,8 +920,14 @@ impl ErrorCode {
         if error.is::<crate::domain::functions::step_functions::Denied>() {
             return Self::AgentPolicyDenied;
         }
-        if error.is::<crate::domain::functions::step_functions::ReadFailed>() {
-            return Self::DiagnosisFailed;
+        if let Some(failed) = error.downcast_ref() {
+            use crate::domain::functions::step_functions::ReadFailed;
+            return match failed {
+                ReadFailed::Throttled => Self::DiagnosisThrottled,
+                ReadFailed::Expired => Self::DiagnosisSessionExpired,
+                ReadFailed::Denied => Self::DiagnosisDenied,
+                ReadFailed::Unverified => Self::DiagnosisFailed,
+            };
         }
         Self::Internal
     }

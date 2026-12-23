@@ -185,8 +185,14 @@ UID and the one role and machine in `[agent.step_functions]`. Only the ARN
 is accepted. The tool must be named in `[mcp] tools` and is unavailable to
 `--listen`. All clients running as the same OS user share that authority.
 A denied request ends with `AGENT_POLICY_DENIED` before credential access.
-There is no confirmation override. If a failed execution cannot be verified,
-`DIAGNOSIS_FAILED` omits upstream error text.
+There is no confirmation override. No failure holds text that AWS wrote:
+
+| Code | Do this |
+| --- | --- |
+| `DIAGNOSIS_THROTTLED` | wait a minute, then call once more |
+| `DIAGNOSIS_SESSION_EXPIRED`, `MFA_TOKEN_UNAVAILABLE` | ask a person for `kurama login` |
+| `DIAGNOSIS_DENIED`, `STS_ACCESS_DENIED` | stop, and tell the person which permission is missing |
+| `DIAGNOSIS_FAILED` | check the ARN and that the execution failed; it could not be verified |
 
 For a synthetic `arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed`,
 a linked `Charge` task can give `event_ids` of `[6,5,4,3,2]` and
