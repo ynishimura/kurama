@@ -428,6 +428,19 @@ impl Tui {
         self
     }
 
+    /// Wait until 1Password was asked `count` times with `needle` in the call.
+    pub fn wait_for_op_calls(&mut self, needle: &str, count: usize) -> &mut Self {
+        let calls = || std::fs::read_to_string(&self.sandbox.op_log).unwrap_or_default();
+        let limit = deadline_of(WAIT_TIMEOUT);
+        if !poll_until(limit, || calls().matches(needle).count() >= count) {
+            self.fail(&format!(
+                "{count} 1Password call(s) with {needle:?}: not within {limit:?}: {}",
+                calls()
+            ));
+        }
+        self
+    }
+
     /// Press one key and wait for the screen to react.
     pub fn key(&mut self, key: Key) -> &mut Self {
         self.write_keys(&key.bytes());

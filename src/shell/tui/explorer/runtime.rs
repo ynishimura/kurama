@@ -66,7 +66,7 @@ impl PendingJq {
             };
             // The receiver is gone once the deadline passed.
             let _ = sender.send(lines);
-            let _ = wake.send(Event::Tick);
+            let _ = wake.send(Event::Answered);
         });
         Self {
             result,
@@ -333,7 +333,7 @@ impl TuiApplication for ExplorerRuntime {
         let message = match event {
             Event::Key(key) => ExplorerMessage::Key(key),
             Event::Resize => ExplorerMessage::Resize,
-            Event::Tick => ExplorerMessage::Tick(crate::adapters::clock::now()),
+            Event::Tick | Event::Answered => ExplorerMessage::Tick(crate::adapters::clock::now()),
         };
         self.handle(message, terminal, events).await
     }
@@ -376,7 +376,7 @@ mod tests {
         // The loop is woken once the lines are there.
         assert!(matches!(
             woken.recv_timeout(Duration::from_secs(10)),
-            Ok(Event::Tick)
+            Ok(Event::Answered)
         ));
         assert_eq!(jq.poll(Instant::now()), Some(Ok(vec!["1".to_string()])));
     }

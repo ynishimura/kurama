@@ -180,7 +180,7 @@ impl TuiApplication for DbRuntime {
         match event {
             Event::Key(key) => self.handle(DbMessage::Key(key), terminal, events).await,
             Event::Resize => self.handle(DbMessage::Resize, terminal, events).await,
-            Event::Tick => Ok(()),
+            Event::Tick | Event::Answered => Ok(()),
         }
     }
 }

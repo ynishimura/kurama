@@ -562,10 +562,10 @@ fn update_profiles_loaded(mut model: TuiModel, result: ProfilesLoadedResult) -> 
             )
         }
         Err(err) => {
-            model.screen = Screen::Error(ErrorModel {
+            model.next_screen = Some(Screen::Error(ErrorModel {
                 message: err,
                 console_fallback: None,
-            });
+            }));
             UpdateResult::no_effect(model)
         }
     }

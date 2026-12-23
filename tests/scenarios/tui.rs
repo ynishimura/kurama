@@ -1298,34 +1298,34 @@ fn tui_esc_while_the_browser_starts_exports_nothing() {
 }
 
 #[test]
-fn tui_a_stopped_request_asks_1password_once() {
-    // The MFA code and the source keys are both in 1Password. `Esc` comes
-    // while the first is asked for: a person must not be asked for the
-    // second, and the request after it waits for the first dialog to close.
+fn tui_esc_takes_the_1password_prompt_with_it() {
+    // Nobody answers the prompt. `Esc` ends the `op` that waits for them, so
+    // no second read follows it and the next request starts at once.
     let mut t = tui::launch(
-        Scenario::tui("tui_a_stopped_request_asks_1password_once")
+        Scenario::tui("tui_esc_takes_the_1password_prompt_with_it")
             .with_aws_config(
                 "[profile src]\nregion = ap-northeast-1\n\n\
                  [profile ops]\nrole_arn = arn:aws:iam::123456789012:role/Ops\n\
                  source_profile = src\nmfa_serial = arn:aws:iam::123456789012:mfa/agent\n",
             )
-            .onepassword(OnePassword::Enabled)
-            .with_env("KURAMA_FAKE_OP_DELAY", "2")
+            .onepassword(OnePassword::Hangs)
             .with_env_script(),
         tui::STANDARD,
     );
     t.wait_for("Profiles (2)")
-        .expect_row_with(&["▸", "aws", "ops"])
-        .key(Key::Enter)
-        .wait_for("Assuming the role of ops")
-        .wait_for("1 s")
-        .key(Key::Esc)
-        .wait_for("Stopped: ops was not assumed");
-    std::thread::sleep(std::time::Duration::from_secs(3));
+        .expect_row_with(&["▸", "aws", "ops"]);
+    for asked in 1..=2 {
+        t.key(Key::Enter)
+            .wait_for("Assuming the role of ops")
+            .wait_for_op_calls("--otp", asked)
+            .key(Key::Esc)
+            .wait_for("Stopped: ops was not assumed");
+    }
+    std::thread::sleep(std::time::Duration::from_secs(1));
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_sts_actions(&[])
-        .expect_op_calls_containing("--otp", 1)
+        .expect_op_calls_containing("--otp", 2)
         .expect_op_calls_containing("--format json", 0);
     v.finish();
 }

@@ -21,8 +21,9 @@ skips it.
   database explorer, and starts on the first tab that has a row. An empty tab
   says how to fill it.
 - The home screen stays live while a role is assumed or a console opens. It shows
-  the seconds waited, `Esc` stops the request and exports nothing, and the list
-  can be moved, searched and left for another tab while a console opens.
+  the seconds waited, `Esc` stops the request, closes a 1Password prompt it waits
+  for and exports nothing, and the list can be moved, searched and left for
+  another tab while a console opens.
 - Developers can skip DuckDB with `--no-default-features` or use
   `scripts/dev-analytics.sh` to link a prebuilt library. Standard builds
   still include file analytics.
@@ -55,7 +56,8 @@ skips it.
   `AWS_CREDENTIALS_MISSING` (exit 3) with the profile whose keys they are, the
   reason and the commands to run. It
   was `STS_SERVICE_ERROR` (exit 1), carried the AWS SDK's Debug text, and was
-  called a network error for a profile with a role.
+  called a network error for a profile with a role. A source role that AWS
+  refuses is `STS_ACCESS_DENIED` (exit 4) with the answer.
 - AWS access keys that 1Password does not give fail as `SECRET_UNAVAILABLE`
   (exit 3) and say why. It was `STS_SERVICE_ERROR` (exit 1) without the reason.
 - A command the home screen runs for a row (a login, an explorer) no longer ends

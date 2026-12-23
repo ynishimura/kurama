@@ -4,8 +4,13 @@ use crate::adapters::auth::OnePasswordCredentialsProvider;
 use crate::adapters::config::OnePasswordConfig;
 use crate::console::progress;
 use crate::domain::functions::export::AWS_ENV_VARS;
+use aws_config::identity::IdentityCache;
 use aws_config::{BehaviorVersion, Region, SdkConfig};
+use std::time::Duration;
 use tracing::{debug, info};
+
+/// Longer than anyone leaves a 1Password prompt open.
+const A_PERSON: Duration = Duration::from_secs(60 * 60);
 
 pub struct AwsConfigBuilder {
     profile: Option<String>,
@@ -114,7 +119,11 @@ impl AwsConfigBuilder {
                     profile_name = %profile_name,
                     "Using 1Password credentials provider"
                 );
-                loader = loader.credentials_provider(provider);
+                // The SDK gives a provider seconds; a person takes longer
+                // to approve a read, and `op` has a deadline of its own.
+                loader = loader
+                    .credentials_provider(provider)
+                    .identity_cache(IdentityCache::lazy().load_timeout(A_PERSON).build());
             } else {
                 debug!(
                     profile_name = %profile_name,
