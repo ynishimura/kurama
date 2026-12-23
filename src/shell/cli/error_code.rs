@@ -17,8 +17,10 @@ use crate::adapters::config::input::InputError;
 use crate::adapters::config::writer::WriteError;
 use crate::adapters::error::CoreError;
 use crate::domain::functions::error_mapping::StsErrorKind;
+use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::operation_request::OperationRequestError;
 use crate::domain::functions::preset_render::PresetError;
+use crate::domain::functions::step_functions::RoleUnavailable;
 use crate::domain::types::SecretFailure;
 use crate::domain::types::dataset::DataError;
 use crate::domain::types::s3_browse::{S3Error, S3Invalid};
@@ -241,8 +243,7 @@ impl ErrorCode {
             | Self::SecretUnavailable
             | Self::AgentPolicyDenied
             | Self::ObsidianUnavailable
-            | Self::AwsCredentialsMissing
-            | Self::DiagnosisSessionExpired => 3,
+            | Self::AwsCredentialsMissing => 3,
             Self::StsAccessDenied
             | Self::StsInvalidMfaToken
             | Self::StsInvalidCredentials
@@ -257,6 +258,7 @@ impl ErrorCode {
             | Self::S3Rejected
             | Self::ApiIntrospectionRefused
             | Self::ApiGraphqlError
+            | Self::DiagnosisSessionExpired
             | Self::DiagnosisDenied => 4,
             Self::StsServiceError
             | Self::OAuthFailed
@@ -306,6 +308,12 @@ impl ErrorCode {
         use crate::domain::types::dataset::DataError;
         if let Some(hint) = error.chain().find_map(s3_hint) {
             return Hint::derived(hint.to_owned());
+        }
+        if let Some(role) = error.downcast_ref::<RoleUnavailable>() {
+            return Hint::derived(format!(
+                "a person runs `kurama exec {} -- true`, which shows why",
+                shell_quote(&role.profile)
+            ));
         }
         match error
             .chain()
@@ -651,10 +659,10 @@ impl ErrorCode {
             }
             Self::DiagnosisThrottled => "wait a minute, then run the same command once more",
             Self::DiagnosisSessionExpired => {
-                "a person runs `kurama login` for the profile in [agent.step_functions]; check this machine's clock when it happens again"
+                "run the same command once more, which asks for a new session; check this machine's clock when it happens again"
             }
             Self::DiagnosisDenied => {
-                "allow states:DescribeExecution and states:GetExecutionHistory on the executions of the state machine for the role in [agent.step_functions]"
+                "allow states:DescribeExecution and states:GetExecutionHistory on the executions of the state machine, and kms:Decrypt on its key when it has one, for the role in [agent.step_functions]"
             }
             Self::AgentPolicyDenied => {
                 if error.is::<crate::domain::functions::step_functions::Denied>() {
@@ -919,6 +927,9 @@ impl ErrorCode {
         }
         if error.is::<crate::domain::functions::step_functions::Denied>() {
             return Self::AgentPolicyDenied;
+        }
+        if let Some(role) = error.downcast_ref::<RoleUnavailable>() {
+            return Self::from_sts_kind(&role.kind);
         }
         if let Some(failed) = error.downcast_ref() {
             use crate::domain::functions::step_functions::ReadFailed;

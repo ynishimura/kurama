@@ -96,7 +96,8 @@ skips it.
 - `kurama diagnose` tells a throttled read (`DIAGNOSIS_THROTTLED`), an expired
   session (`DIAGNOSIS_SESSION_EXPIRED`) and a denied one (`DIAGNOSIS_DENIED`)
   apart, and a role that gives no session keeps its own code, such as
-  `MFA_TOKEN_UNAVAILABLE`. All of them were `DIAGNOSIS_FAILED`.
+  `MFA_TOKEN_UNAVAILABLE` or `STS_ACCESS_DENIED`. All of them were
+  `DIAGNOSIS_FAILED`.
 - A refusal by STS is told by its error code. A denied role or user whose name
   holds `mfa` and `required` was reported as `STS_MFA_REQUIRED`, and asked for a
   code that changed nothing.

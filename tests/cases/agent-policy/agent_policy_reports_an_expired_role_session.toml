@@ -1,4 +1,4 @@
-# The keys of the role are no longer valid: a person logs in.
+# AWS no longer accepts the keys of the role: the next run gets new ones.
 id = "agent_policy_reports_an_expired_role_session"
 feature = "agent-policy"
 
@@ -19,21 +19,21 @@ states = ["Charge"]
 """
 
 [expect]
-exit_code = 3
+exit_code = 4
 stdout = "empty"
 stderr_excludes = ["PRIVATE_"]
 files_written = ["home/.local/state/kurama/audit.jsonl"]
 
 [[expect.runs]]
 run = 0
-error = { code = "DIAGNOSIS_SESSION_EXPIRED", exit = 3 }
-hint = "a person runs `kurama login` for the profile in [agent.step_functions]; check this machine's clock when it happens again"
+error = { code = "DIAGNOSIS_SESSION_EXPIRED", exit = 4 }
+hint = "run the same command once more, which asks for a new session; check this machine's clock when it happens again"
 sts_actions = ["AssumeRole"]
 api_calls = { count = 1, sigv4 = { service = "states", region = "ap-northeast-1" } }
 
 [[expect.runs]]
 run = 1
-exit_code = 3
-stderr_json = { "/error/code" = "DIAGNOSIS_SESSION_EXPIRED", "/error/category" = "human", "/error/retry" = "after_human" }
+exit_code = 4
+stderr_json = { "/error/code" = "DIAGNOSIS_SESSION_EXPIRED", "/error/category" = "remote", "/error/retry" = "read_only_retry" }
 sts_actions = ["AssumeRole"]
 api_calls = { count = 1, sigv4 = { service = "states", region = "ap-northeast-1" } }

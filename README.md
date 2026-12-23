@@ -826,7 +826,7 @@ cause. Evidence may instead be missing, incomplete, or withheld by the state
 allowlist. The diagnostic reads at most 100 recent events, one page, 1 MiB
 per reply and 30 seconds overall after authorization. It returns no execution
 payload, cause or upstream error text. It does not search Lambda or logs.
-A refused read says what to do next: wait (`DIAGNOSIS_THROTTLED`), log in
+A refused read says what to do next: wait (`DIAGNOSIS_THROTTLED`), run it again
 (`DIAGNOSIS_SESSION_EXPIRED`) or change the role (`DIAGNOSIS_DENIED`).
 
 The pilot accepts unqualified `arn:aws:states` executions with ASCII letters,

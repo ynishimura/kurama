@@ -2177,9 +2177,10 @@ impl Sandbox {
                         })
                         && error["retry"].as_str().is_some_and(|value| {
                             // `db` knows a read that sent nothing, and a
-                            // throttled diagnosis one that can be repeated.
-                            let is_repeatable =
-                                subcommand == "db" || error["code"] == "DIAGNOSIS_THROTTLED";
+                            // diagnosis two that can be repeated.
+                            let is_repeatable = subcommand == "db"
+                                || ["DIAGNOSIS_THROTTLED", "DIAGNOSIS_SESSION_EXPIRED"]
+                                    .contains(&error["code"].as_str().unwrap_or_default());
                             (is_repeatable && value == "read_only_retry")
                                 || (["never", "after_human"].contains(&value)
                                     && retry.is_none_or(|expected| expected == value))

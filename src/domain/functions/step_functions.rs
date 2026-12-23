@@ -1,5 +1,6 @@
 //! Authorize one Standard execution and project its terminal event chain onto safe fields.
 
+use super::error_mapping::StsErrorKind;
 use crate::domain::types::Profile;
 use serde::{Deserialize, Serialize};
 
@@ -19,13 +20,22 @@ pub struct Policy {
 #[error("the local user, role profile and execution must match [agent.step_functions]")]
 pub struct Denied;
 
-/// Why an authorized execution was not diagnosed: whether to wait, to ask a
-/// person for a login, or to stop. None holds what AWS wrote.
+/// The role of the policy gave no session. The words of AWS or of a credential
+/// helper stay out; the hint names a run that shows them.
+#[derive(Debug, thiserror::Error)]
+#[error("no session for the role of [agent.step_functions]")]
+pub struct RoleUnavailable {
+    pub kind: StsErrorKind,
+    pub profile: String,
+}
+
+/// Why an authorized execution was not diagnosed: whether to wait, to run
+/// again, or to stop. None holds what AWS wrote.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ReadFailed {
     #[error("AWS Step Functions is throttling the reads of this account")]
     Throttled,
-    #[error("the role session for the diagnosis has expired")]
+    #[error("AWS no longer accepts the role session of this run")]
     Expired,
     #[error("the role of [agent.step_functions] may not read this execution")]
     Denied,
@@ -43,9 +53,11 @@ pub fn classify_refusal(status: u16, body: &[u8]) -> ReadFailed {
     }
     let refusal = serde_json::from_slice::<Refusal>(body);
     let kind = refusal.as_ref().map_or("", |refusal| &refusal.kind);
-    match kind.rsplit('#').next().unwrap_or_default() {
+    let kind = kind.rsplit('#').next().unwrap_or_default();
+    // The key of an encrypted state machine refuses in its own name.
+    match kind.strip_prefix("Kms").unwrap_or(kind) {
         "ThrottlingException" => ReadFailed::Throttled,
-        "ExpiredTokenException" => ReadFailed::Expired,
+        "ExpiredTokenException" | "UnrecognizedClientException" => ReadFailed::Expired,
         "AccessDeniedException" => ReadFailed::Denied,
         _ if status == 429 => ReadFailed::Throttled,
         _ => ReadFailed::Unverified,
@@ -296,7 +308,14 @@ mod tests {
                 ReadFailed::Throttled,
             ),
             (400, "ExpiredTokenException".into(), ReadFailed::Expired),
+            (
+                400,
+                "UnrecognizedClientException".into(),
+                ReadFailed::Expired,
+            ),
             (400, "AccessDeniedException".into(), ReadFailed::Denied),
+            (400, "KmsAccessDeniedException".into(), ReadFailed::Denied),
+            (400, "KmsThrottlingException".into(), ReadFailed::Throttled),
             (
                 400,
                 format!("{model}#ExecutionDoesNotExist"),

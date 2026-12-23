@@ -5,8 +5,7 @@ use std::time::Duration;
 
 use crate::adapters::aws::step_functions::read_failure;
 use crate::adapters::config::Config;
-use crate::domain::functions::error_mapping::StsErrorKind;
-use crate::domain::functions::step_functions::{Denied, Policy, ReadFailed};
+use crate::domain::functions::step_functions::{Denied, Policy, ReadFailed, RoleUnavailable};
 use crate::domain::types::{Profile, Secret};
 use crate::ports::AwsProfileCredentials;
 use crate::shell::audit;
@@ -61,7 +60,7 @@ pub async fn run(arn: Secret, config: Config) -> anyhow::Result<()> {
         let credentials = roles
             .assume_role(approved.profile())
             .await
-            .map_err(drop_aws_text)?;
+            .map_err(|error| drop_foreign_text(error, approved.profile().name()))?;
         anyhow::Ok(read_failure(&approved, &credentials).await?)
     })
     .await
@@ -72,23 +71,15 @@ pub async fn run(arn: Secret, config: Config) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The same failure without what STS wrote, which names users, roles and
-/// policies. Its kind still selects the error code and the hint.
-fn drop_aws_text(error: anyhow::Error) -> anyhow::Error {
-    let refused = error.chain().find_map(|cause| match cause.downcast_ref()? {
-        // Known before anything was sent; the text is kurama's own.
-        ExecutorError::StsFailed {
-            kind: StsErrorKind::CredentialsMissing | StsErrorKind::KeysUnreadable,
-            ..
-        } => None,
+/// A refused or failed session by its kind alone. An MFA code that is missing
+/// keeps its own error: its hint names the login.
+fn drop_foreign_text(error: anyhow::Error, profile: &str) -> anyhow::Error {
+    let kind = error.chain().find_map(|cause| match cause.downcast_ref()? {
         ExecutorError::StsFailed { kind, .. } => Some(kind.clone()),
         _ => None,
     });
-    let Some(kind) = refused else {
-        return error;
-    };
-    let message = "AWS STS gave no session for the role of [agent.step_functions]".into();
-    ExecutorError::StsFailed { kind, message }.into()
+    let profile = profile.to_owned();
+    kind.map_or(error, |kind| RoleUnavailable { kind, profile }.into())
 }
 
 /// Exercise the same policy and projection as a live read, with no runtime,

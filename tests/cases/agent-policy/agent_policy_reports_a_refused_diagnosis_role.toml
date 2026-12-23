@@ -30,13 +30,14 @@ files_written = ["home/.local/state/kurama/audit.jsonl"]
 [[expect.runs]]
 run = 0
 error = { code = "STS_ACCESS_DENIED", exit = 4 }
-stderr_contains = ["AWS STS gave no session for the role of [agent.step_functions]"]
+hint = "a person runs `kurama exec dev -- true`, which shows why"
+stderr_contains = ["no session for the role of [agent.step_functions]"]
 sts_actions = ["AssumeRole"]
 api_calls = { count = 0 }
 
 [[expect.runs]]
 run = 1
 exit_code = 4
-stderr_json = { "/error/code" = "STS_ACCESS_DENIED" }
+stderr_json = { "/error/code" = "STS_ACCESS_DENIED", "/error/hint" = "a person runs `kurama exec dev -- true`, which shows why" }
 sts_actions = ["AssumeRole"]
 api_calls = { count = 0 }

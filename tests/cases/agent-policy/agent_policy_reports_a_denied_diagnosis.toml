@@ -27,7 +27,7 @@ files_written = ["home/.local/state/kurama/audit.jsonl"]
 [[expect.runs]]
 run = 0
 error = { code = "DIAGNOSIS_DENIED", exit = 4 }
-hint = "allow states:DescribeExecution and states:GetExecutionHistory on the executions of the state machine for the role in [agent.step_functions]"
+hint = "allow states:DescribeExecution and states:GetExecutionHistory on the executions of the state machine, and kms:Decrypt on its key when it has one, for the role in [agent.step_functions]"
 sts_actions = ["AssumeRole"]
 api_calls = { count = 1, sigv4 = { service = "states", region = "ap-northeast-1" } }
 
