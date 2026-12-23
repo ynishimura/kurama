@@ -13,6 +13,17 @@ pub struct Observed<'a> {
     pub last_modified: Option<&'a str>,
 }
 
+/// The region a `kurama data` that repeats a read has to be told: it reads in
+/// `--region` or the `[s3.*]`'s own, and follows the bucket only without either.
+pub fn region_to_name<'a>(
+    given: bool,
+    source_region: Option<&str>,
+    read_in: &'a str,
+) -> Option<&'a str> {
+    let elsewhere = source_region.is_some_and(|region| region != read_in);
+    (given || elsewhere).then_some(read_in)
+}
+
 /// The `kurama data --describe` of an object whose name is a format `data`
 /// reads (CSV, JSONL, Parquet, gzip included); `None` for any other.
 pub fn data_handoff(

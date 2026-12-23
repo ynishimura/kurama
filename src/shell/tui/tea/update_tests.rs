@@ -751,9 +751,24 @@ mod palette {
             .iter()
             .position(|row| row.name == "openai")
             .unwrap();
-        let result = choose(model, "login");
+        for query in ["login", "logi"] {
+            let result = choose(model.clone(), query);
+            assert_eq!(result.model.handoff, None);
+            assert!(result.model.notice.unwrap().starts_with("openai"));
+        }
+    }
+
+    /// A bare name goes to its row: a row that another tab has selected runs
+    /// nothing for it.
+    #[test]
+    fn a_name_alone_selects_and_runs_nothing() {
+        let mut model = with_sources();
+        model.sources.db.rows[0].name = "dev".into();
+        model.sources.db.selected = 0;
+        let result = choose(model, "dev");
+        assert!(result.effects.is_empty(), "{:?}", result.effects);
         assert_eq!(result.model.handoff, None);
-        assert!(result.model.notice.unwrap().starts_with("openai"));
+        assert_eq!(result.model.selected_profile(), Some("dev"));
     }
 
     /// The rows are read again while the palette is open: what it offered of a

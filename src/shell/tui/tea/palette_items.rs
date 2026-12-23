@@ -58,7 +58,8 @@ pub enum Place {
 
 /// The profiles, the tabs' rows and what their keys do. Every row has every
 /// action of its tab: one it cannot do says why, as the key does, and leaves
-/// the query to no other row. The row on screen that is selected comes first.
+/// the query to no other row. The selected rows come first, the one on screen
+/// before those of the other tabs.
 pub fn model_items(model: &TuiModel) -> Vec<PaletteItem> {
     let mut items: Vec<PaletteItem> = Vec::new();
     for profile in &model.profiles.all_profiles {
@@ -95,7 +96,10 @@ pub fn model_items(model: &TuiModel) -> Vec<PaletteItem> {
             .is_some_and(|place| selected.contains(place));
     }
     let on_screen = selected_place(model, model.tab);
-    items.sort_by_key(|item| item.target.place() != on_screen.as_ref());
+    items.sort_by_key(|item| {
+        let is_on_screen = item.of_selected_row && item.target.place() == on_screen.as_ref();
+        (!is_on_screen, !item.of_selected_row)
+    });
     items
 }
 
@@ -131,7 +135,7 @@ fn profile_items(name: &str, role_arn: Option<&str>, readonly: bool) -> Vec<Pale
         item(
             "assume",
             if readonly {
-                "credentials that can only read"
+                with_role("credentials that can only read")
             } else {
                 "credentials for this shell"
             },

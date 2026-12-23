@@ -48,11 +48,11 @@ pub struct PaletteItem {
 /// What a word found within the name alone adds: the name is what was asked
 /// for, the detail only narrows it.
 const NAME_BONUS: i64 = 1_000;
-/// What a query that spells the subject out adds, over any number of words:
+/// What each step of [`exactness`] adds, over any number of words:
 /// `console prod` is prod's, whatever is selected and however close.
 const EXACT_BONUS: i64 = 1_000_000;
 /// What a query that is only the verb adds on the selected row.
-const VERB_ALONE_BONUS: i64 = 2 * EXACT_BONUS;
+const VERB_ALONE_BONUS: i64 = 10 * EXACT_BONUS;
 
 impl PaletteItem {
     /// `verb` is empty for a place.
@@ -101,29 +101,33 @@ impl PaletteItem {
         }
         if self.of_selected_row && query == verb.trim_end() {
             score += VERB_ALONE_BONUS;
-        } else if names(query, verb.trim_end(), subject) {
-            score += EXACT_BONUS;
+        } else {
+            score += EXACT_BONUS * exactness(query, verb.trim_end(), subject);
         }
         Some(score)
     }
 }
 
-/// Whether `query` is the whole subject, alone or with (the start of) the
-/// verb before or after it.
-fn names(query: &str, verb: &str, subject: &str) -> bool {
-    let without_verb = |parts: Option<(&str, &str)>, verb_first: bool| {
-        parts.is_some_and(|(left, right)| {
-            let (word, rest) = if verb_first {
-                (left, right)
-            } else {
-                (right, left)
-            };
-            verb.starts_with(word) && rest.trim() == subject
-        })
+/// How plainly `query` spells the subject out, 0 for not at all: the name as
+/// it is listed, the subject alone, then with (the start of) the verb before
+/// or after it. The `./` of a file found here can be left out.
+fn exactness(query: &str, verb: &str, subject: &str) -> i64 {
+    let grade = |subject: &str| {
+        let is_with_verb = |parts: Option<(&str, &str)>| {
+            parts.is_some_and(|(word, rest)| verb.starts_with(word) && rest.trim() == subject)
+        };
+        let verb_first = query.split_once(' ');
+        let verb_last = query.rsplit_once(' ').map(|(rest, word)| (word, rest));
+        if query == subject {
+            if verb.is_empty() { 4 } else { 3 }
+        } else if is_with_verb(verb_first) {
+            if query.starts_with(verb) { 4 } else { 2 }
+        } else {
+            i64::from(is_with_verb(verb_last))
+        }
     };
-    query == subject
-        || without_verb(query.split_once(' '), true)
-        || without_verb(query.rsplit_once(' '), false)
+    let without_dot = subject.strip_prefix("./").map_or(0, grade);
+    (2 * grade(subject)).max(2 * without_dot - 1)
 }
 
 /// The open palette: its candidates, the query, the ranked matches.
@@ -325,6 +329,37 @@ mod tests {
         assert_eq!(first("console"), "console prod-eu");
         assert_eq!(first("s3"), "s3 prod-eu");
         assert_eq!(first("tab s3"), "tab s3");
+    }
+
+    /// Names that hold a verb, or differ from another by a `./` or an ending.
+    #[test]
+    fn the_plainest_spelling_of_a_name_wins() {
+        let first = |names: &[(&str, &str)], query: &str| {
+            let place = PaletteTarget::Show(Place::Profile(String::new()));
+            let items: Vec<_> = names
+                .iter()
+                .map(|(verb, subject)| PaletteItem::new("", verb, subject, "", place.clone()))
+                .collect();
+            items[rank(&items, query)[0]].name.clone()
+        };
+        let profiles = [
+            ("assume", "dev"),
+            ("", "a dev"),
+            ("s3", "console"),
+            ("console", "s3"),
+        ];
+        assert_eq!(first(&profiles, "a dev"), "a dev");
+        assert_eq!(first(&profiles, "assume dev"), "assume dev");
+        assert_eq!(first(&profiles, "console s3"), "console s3");
+        let files = [
+            ("open", "./app.sqlite3"),
+            ("open", "./app.sqlite"),
+            ("open", "app.sqlite"),
+        ];
+        assert_eq!(first(&files[..2], "open app.sqlite"), "open ./app.sqlite");
+        assert_eq!(first(&files[..2], "app.sqlite"), "open ./app.sqlite");
+        assert_eq!(first(&files, "open app.sqlite"), "open app.sqlite");
+        assert_eq!(first(&files, "open ./app.sqlite"), "open ./app.sqlite");
     }
 
     /// Thousands of operations: one keystroke ranks them all. The bound is

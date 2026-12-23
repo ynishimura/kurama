@@ -13,8 +13,10 @@ pub struct S3Summary {
     pub aws_profile: String,
     /// Where the first request is signed; a bucket elsewhere is followed.
     pub region: String,
-    /// `--region` named it: a command that repeats a read names one too.
+    /// `--region` named it.
     pub region_given: bool,
+    /// The region of the `[s3.*]`.
+    pub source_region: Option<String>,
     /// Keys a listing page asks for.
     pub page_size: u32,
 }
@@ -111,6 +113,13 @@ impl Form {
         match self {
             Self::Search(form) => form.error.as_deref(),
             Self::Location(form) => form.error.as_deref(),
+        }
+    }
+
+    pub fn show_error(&mut self, error: String) {
+        match self {
+            Self::Search(form) => form.error = Some(error),
+            Self::Location(form) => form.error = Some(error),
         }
     }
 }

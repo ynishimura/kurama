@@ -15,7 +15,9 @@ use super::messages::{Answer, Answered, Failure, Found, S3Message};
 use super::model::{
     End, Focus, Listing, PreviewPane, Row, Running, S3Modal, S3Model, View, parent,
 };
-use crate::domain::functions::s3_handoff::{Observed, data_handoff, handoff_command};
+use crate::domain::functions::s3_handoff::{
+    Observed, data_handoff, handoff_command, region_to_name,
+};
 use crate::domain::types::s3_browse::{S3Location, S3Position, S3Result};
 use crate::domain::types::s3_object::S3PreviewKind;
 use crate::shell::cli::client::safe_text;
@@ -139,9 +141,14 @@ fn on_answer(model: &mut S3Model, answer: Answer) -> Vec<S3Effect> {
                 if lists {
                     model.listing.end = Some(End::Failed);
                 }
+                if let Some(form) = &mut model.form {
+                    // A box would take the keys of whoever is typing.
+                    form.show_error(message.lines().next().unwrap_or_default().to_owned());
+                    return Vec::new();
+                }
                 model.modal = Some(S3Modal::Error(message));
                 // The next step is under the error: name the bucket.
-                if ask == S3Ask::Buckets && model.form.is_none() {
+                if ask == S3Ask::Buckets {
                     open_location_form(model);
                 }
             }
@@ -500,11 +507,13 @@ fn open_as_data(model: &mut S3Model) -> Vec<S3Effect> {
         model.notice = Some("d opens an object as data: select or preview one".into());
         return Vec::new();
     };
-    match data_handoff(
-        &model.summary.source,
-        model.summary.region_given.then(|| model.region()),
-        &observed,
-    ) {
+    let summary = &model.summary;
+    let region = region_to_name(
+        summary.region_given,
+        summary.source_region.as_deref(),
+        model.region(),
+    );
+    match data_handoff(&summary.source, region, &observed) {
         Some(action) => model.modal = Some(S3Modal::Handoff(action)),
         None => {
             model.notice = Some(format!(
