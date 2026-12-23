@@ -69,6 +69,8 @@ pub(crate) const RAW_TYPES_AND_CONSTANTS: &[&str] = &[
     "duckdb_statement_type_DUCKDB_STATEMENT_TYPE_SELECT",
     "duckdb_error_type_DUCKDB_ERROR_PARSER",
     "duckdb_error_type_DUCKDB_ERROR_BINDER",
+    "duckdb_error_type_DUCKDB_ERROR_CATALOG",
+    "duckdb_error_type_DUCKDB_ERROR_INVALID_INPUT",
     "duckdb_error_type_DUCKDB_ERROR_INTERRUPT",
     "duckdb_error_type_DUCKDB_ERROR_HTTP",
 ];
