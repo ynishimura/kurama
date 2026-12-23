@@ -20,6 +20,7 @@ use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::operation_request::OperationRequestError;
 use crate::domain::functions::preset_render::PresetError;
+use crate::domain::functions::step_functions::RoleUnavailable;
 use crate::domain::types::SecretFailure;
 use crate::domain::types::dataset::DataError;
 use crate::domain::types::s3_browse::{S3Error, S3Invalid};
@@ -96,6 +97,9 @@ pub enum ErrorCode {
     ObsidianFailed,
     DiagnosisFailed,
     AwsCredentialsMissing,
+    DiagnosisThrottled,
+    DiagnosisSessionExpired,
+    DiagnosisDenied,
 }
 
 /// A hint and what kind it is. The distinction is the point: text that is the
@@ -202,6 +206,9 @@ impl ErrorCode {
             Self::ObsidianFailed => "OBSIDIAN_FAILED",
             Self::DiagnosisFailed => "DIAGNOSIS_FAILED",
             Self::AwsCredentialsMissing => "AWS_CREDENTIALS_MISSING",
+            Self::DiagnosisThrottled => "DIAGNOSIS_THROTTLED",
+            Self::DiagnosisSessionExpired => "DIAGNOSIS_SESSION_EXPIRED",
+            Self::DiagnosisDenied => "DIAGNOSIS_DENIED",
         }
     }
 
@@ -250,7 +257,9 @@ impl ErrorCode {
             | Self::DbRejected
             | Self::S3Rejected
             | Self::ApiIntrospectionRefused
-            | Self::ApiGraphqlError => 4,
+            | Self::ApiGraphqlError
+            | Self::DiagnosisSessionExpired
+            | Self::DiagnosisDenied => 4,
             Self::StsServiceError
             | Self::OAuthFailed
             | Self::ApiRequestFailed
@@ -267,6 +276,7 @@ impl ErrorCode {
             | Self::McpListenFailed
             | Self::ObsidianFailed
             | Self::DiagnosisFailed
+            | Self::DiagnosisThrottled
             | Self::BrowserFailed
             | Self::S3Failed => 1,
         }
@@ -298,6 +308,12 @@ impl ErrorCode {
         use crate::domain::types::dataset::DataError;
         if let Some(hint) = error.chain().find_map(s3_hint) {
             return Hint::derived(hint.to_owned());
+        }
+        if let Some(role) = error.downcast_ref::<RoleUnavailable>() {
+            return Hint::derived(format!(
+                "a person runs `kurama exec {} -- true`, which shows why",
+                shell_quote(&role.profile)
+            ));
         }
         match error
             .chain()
@@ -643,7 +659,14 @@ impl ErrorCode {
                 return Hint::derived(refused.hint());
             }
             Self::DiagnosisFailed => {
-                "check the role session, states read permissions and execution status in the Step Functions console"
+                "check the execution ARN and status in the Step Functions console, and the network"
+            }
+            Self::DiagnosisThrottled => "wait a minute, then run the same command once more",
+            Self::DiagnosisSessionExpired => {
+                "run the same command once more, which asks for a new session; when it happens again, check this machine's clock and that the region is enabled for the account"
+            }
+            Self::DiagnosisDenied => {
+                "allow states:DescribeExecution and states:GetExecutionHistory on the executions of the state machine, and kms:Decrypt on its key when it has one, for the role in [agent.step_functions]"
             }
             Self::AgentPolicyDenied => {
                 if error.is::<crate::domain::functions::step_functions::Denied>() {
@@ -920,8 +943,17 @@ impl ErrorCode {
         if error.is::<crate::domain::functions::step_functions::Denied>() {
             return Self::AgentPolicyDenied;
         }
-        if error.is::<crate::domain::functions::step_functions::ReadFailed>() {
-            return Self::DiagnosisFailed;
+        if let Some(role) = error.downcast_ref::<RoleUnavailable>() {
+            return Self::from_sts_kind(&role.kind);
+        }
+        if let Some(failed) = error.downcast_ref() {
+            use crate::domain::functions::step_functions::ReadFailed;
+            return match failed {
+                ReadFailed::Throttled => Self::DiagnosisThrottled,
+                ReadFailed::Expired => Self::DiagnosisSessionExpired,
+                ReadFailed::Denied => Self::DiagnosisDenied,
+                ReadFailed::Unverified => Self::DiagnosisFailed,
+            };
         }
         Self::Internal
     }

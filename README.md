@@ -772,6 +772,12 @@ base_url = "https://api.github.com"
 allow_methods = ["GET", "POST"]
 ```
 
+A path is held to the rules as it is sent and as a server may read it, decoded
+and without `//` and `;x`: `deny_paths` refuses either reading, and
+`allow_paths` needs both. An encoded `..` is refused under either rule. kurama cannot know every way a server routes, so
+prefer `allow_paths` to `deny_paths`, and give an agent a token that cannot do
+what you deny.
+
 In an agent run, `db --execute --commit` needs `--confirm` whatever
 `allow_write` says. `--rollback` and every `--dry-run` need nothing. An
 `exec` on a profile without `role_arn` (an IAM user) has no role session to
@@ -829,6 +835,8 @@ cause. Evidence may instead be missing, incomplete, or withheld by the state
 allowlist. The diagnostic reads at most 100 recent events, one page, 1 MiB
 per reply and 30 seconds overall after authorization. It returns no execution
 payload, cause or upstream error text. It does not search Lambda or logs.
+A refused read says what to do next: wait (`DIAGNOSIS_THROTTLED`), run it again
+(`DIAGNOSIS_SESSION_EXPIRED`) or change the role (`DIAGNOSIS_DENIED`).
 
 The pilot accepts unqualified `arn:aws:states` executions with ASCII letters,
 digits, hyphens and underscores in machine and execution names. It follows
@@ -1125,7 +1133,8 @@ why paging stopped:
 - `last`: a page named no next page.
 - `unsupported`: the first page had no marker to follow, or the next page
   repeated one already fetched.
-- `refused`: the next page is off the API's origin.
+- `refused`: the next page is off the API's origin, or the `[agent]` rules
+  refuse its path to an agent.
 
 With `--json` / `--jq` that line is a JSON document. kurama does not read
 flags such as `has_more`, so an API that keeps its cursor on the last page

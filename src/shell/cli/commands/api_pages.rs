@@ -19,9 +19,11 @@ use super::api::{fitted, http_error, result_lines, send_request};
 use super::api_command::{ApiOutputOptions, ApiPages};
 use crate::adapters::config::ApiProfile;
 use crate::console::progress;
+use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_pages::{NextPage, PageStyle, StopReason, next_page};
 use crate::domain::functions::api_request::response_envelope;
 use crate::ports::{HttpRequest, HttpResponse};
+use crate::shell::agent_policy::check_api_request;
 use crate::shell::api_runtime::ApiRuntime;
 
 /// The version of the stop report's shape.
@@ -32,6 +34,7 @@ pub(super) async fn fetch_pages(
     api: &ApiProfile,
     options: &ApiOutputOptions,
     pages: &ApiPages,
+    policy: Option<&AgentPolicy>,
     mut request: HttpRequest,
 ) -> Result<()> {
     let first_url = request.url.clone();
@@ -58,7 +61,11 @@ pub(super) async fn fetch_pages(
             NextPage::Url(url) if fetched < pages.limit => {
                 requested.push(url.clone());
                 request.url = url;
-                continue;
+                // The response chose this path, not the call that was allowed.
+                match check_api_request(policy, &request) {
+                    Ok(()) => continue,
+                    Err(denied) => (StopReason::Refused, Some(denied.to_string())),
+                }
             }
             NextPage::Url(_) => (StopReason::Limit, None),
             NextPage::Last => (StopReason::Last, None),

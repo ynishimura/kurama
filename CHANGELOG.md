@@ -100,6 +100,14 @@ skips it.
 ### Fixed
 
 - The home screen no longer loses the first key pressed after an explorer ends.
+- `kurama diagnose` tells a throttled read (`DIAGNOSIS_THROTTLED`), an expired
+  session (`DIAGNOSIS_SESSION_EXPIRED`) and a denied one (`DIAGNOSIS_DENIED`)
+  apart, and a role that gives no session keeps its own code, such as
+  `MFA_TOKEN_UNAVAILABLE` or `STS_ACCESS_DENIED`. All of them were
+  `DIAGNOSIS_FAILED`.
+- A refusal by STS is told by its error code. A denied role or user whose name
+  holds `mfa` and `required` was reported as `STS_MFA_REQUIRED`, and asked for a
+  code that changed nothing.
 - An MFA profile whose long-term access key AWS rejects fails as
   `STS_INVALID_CREDENTIALS`. It was called a rejected MFA code, and waited for
   the next code to try again.
@@ -109,6 +117,22 @@ skips it.
   whose name then assumed the other role.
 - `[aws] sts_proxy` accepts internationalized and percent-encoded proxy
   host names with `socks5://` and `socks5h://` as it does with HTTP.
+
+## 0.4.1 - 2026-12-24
+
+### Security
+
+- A path in an OpenAPI description that does not start with `/`, such as
+  `@other.example/x`, continued the host of a `base_url` without a path of its
+  own. `kurama api` then sent the request, its token included, to that other
+  host. Such a path now stays on the host of `base_url`. Affects 0.1.0 to 0.4.0
+  for a description that someone else can write.
+- The `[agent]` rules for paths hold for every page of `kurama api --pages`; a
+  response could name a next page they refuse. They also hold for another
+  spelling of a path that a server may route to the same place: `/%61dmin`,
+  `//admin`, `/Admin`, `/admin;x` or an encoded `..`.
+- `o` in the API explorer opens a documentation link only when it is an http(s)
+  URL. A description could name a program or a file for `open` to start.
 
 ## 0.4.0 - 2026-12-20
 
