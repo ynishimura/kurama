@@ -1,0 +1,30 @@
+ 鞍馬 kurama db  cmp-dev  mysql 8.4.3  portnoy  via ssm i-0abc1234def567890              READ ONLY
+┏ Tables (4+) ━━━━━━━━━━━━━━━━━┓┏ Columns  [Preview]  SQL  Result  aws_accounts  summary ━━━━━━━━━━┓
+┃ ▸ aws_accounts               ┃┃ Partial: only the first 3 rows were read; more rows exist.       ┃
+┃   aws_account_addresses      ┃┃   column    nulls  distinct  minimum      maximum      spread    ┃
+┃   projects                   ┃┃   id            0         3  1            9223372036…  █      ▄  ┃
+┃   open_projects (view)       ┃┃   id            0         3  10           12           █   █  █  ┃
+┃                              ┃┃   note          1         2  (empty)      a very lon…            ┃
+┃                              ┃┃   name          0         3  ACME         日本語の名…            ┃
+┃                              ┃┃ ▸ amount        1         2  0.00000000…  1234567890…  █      █  ┃
+┃                              ┃┃   payload       1         2  -            -                      ┃
+┃                              ┃┃   settings      0         3  []           {}                     ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃   type      decimal(30,10)                                       ┃
+┃                              ┃┃   minimum   0.0000000001                                         ┃
+┃                              ┃┃   maximum   12345678901234567890.1234567890                      ┃
+┃                              ┃┃ 3 rows  12 ms  truncated at max_rows, more rows exist            ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ ↑↓ column  Enter chart  v rows  Tab next  c command  q quit  ? help

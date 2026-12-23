@@ -15,6 +15,9 @@
 //! - [`TextView`]: a scrollable text (the response of a call)
 //! - [`ResultTable`]: the rows and columns of a database result
 //! - [`Tabs`]: one row of numbered tabs
+//! - [`BarList`]: a bar per row, or per value, of a result
+//! - [`LinePlot`]: a number of a result over a date
+//! - [`SummaryTable`]: what each column of a result holds
 
 pub mod detail_pane;
 pub mod form;
@@ -31,6 +34,10 @@ pub mod result_table;
 pub mod tabs;
 pub mod text_view;
 
+pub mod bar_list;
+pub mod line_plot;
+pub mod summary_table;
+
 pub use detail_pane::DetailPane;
 pub use form::{Form, FormBody, FormField};
 pub use header::{Badge, Header};
@@ -44,6 +51,10 @@ pub use profile_table::{PROFILE_COLUMNS, ProfileTable, TableRow};
 pub use result_table::ResultTable;
 pub use tabs::Tabs;
 pub use text_view::TextView;
+
+pub use bar_list::BarList;
+pub use line_plot::LinePlot;
+pub use summary_table::SummaryTable;
 
 use unicode_width::UnicodeWidthStr;
 

@@ -265,7 +265,7 @@ fn db_tui_every_hinted_key_acts() {
         let state_hints = hints(&model);
         for (key_name, action) in state_hints {
             let codes: Vec<KeyEvent> = match *key_name {
-                "↑↓" | "↑↓←→" | "type" => continue,
+                "↑↓" | "←→" | "↑↓←→" | "type" => continue,
                 "Enter" => vec![KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)],
                 "Esc" => vec![KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)],
                 "Tab" => vec![KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)],
@@ -295,7 +295,7 @@ fn db_tui_every_hinted_key_acts() {
 /// What a key can change, enough to tell that it changed something.
 fn fingerprint(model: &DbModel) -> String {
     format!(
-        "{:?} {:?} {} {} {} {} {} {} {} {:?} {:?}",
+        "{:?} {:?} {} {} {} {} {} {} {} {:?} {:?} {:?}",
         model.focus,
         model.tab,
         model.searching,
@@ -307,6 +307,7 @@ fn fingerprint(model: &DbModel) -> String {
         model.modal.is_some(),
         model.notice,
         model.grid().map(|grid| (grid.row, grid.column)),
+        model.grid().map(|grid| std::mem::discriminant(&grid.view)),
     )
 }
 
