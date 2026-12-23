@@ -75,12 +75,12 @@ JSONL inputs contain one JSON object per line. Extensions `.jsonl`, `.ndjson`,
 `format = "jsonl"` for other filenames. DuckDB infers columns and nested
 structures; missing fields become NULL. Use field access such as `event.name`
 and SQL casts for conversions. CSV reader options (`types`, `header`,
-`delimiter`, `date_format`, `timestamp_format`) apply only to CSV. Malformed
+`delimiter`, `comment`, `date_format`, `timestamp_format`) apply only to CSV. Malformed
 JSONL rows fail the query. Export formats remain CSV and Parquet.
 
 A malformed CSV row fails the query too, but DuckDB leaves out the leading lines
 that do not fit the columns it settles on, and tells only `sniff_csv`
-(`SkipRows`). `adapters/duckdb/leading_lines.rs` asks it once for each CSV source
+(`SkipRows`). `adapters/duckdb/unread_text.rs` asks it once for each CSV source
 that the request reads rows or columns of, with the options of the read
 (`csv_options` in `duckdb/sql.rs`), about its first file.
 `meta.sources[].skipped_lines` is the answer, absent when it is 0, and the text
@@ -88,6 +88,15 @@ output and the explorer say the same. No answer holds a skipped line. With `head
 or `delimiter` set, a line that would be counted fails the request instead.
 Only the `types` are left out of the question, which it would refuse where the
 first file lacks the column; they do not change which lines are read.
+
+The same answer names the character that begins a comment (`Comment`), which is
+`meta.sources[].guessed_comment` and a note of its own. DuckDB settles on `#` where
+a line that begins with it fits badly, in the middle of a file too. Such lines are
+gone then, unquoted values end at their first `#`, and a row whose last value would
+be empty before the `#` is gone whole. `comment` of the source (`--comment`)
+decides it instead: `#` keeps the comments without a note, and an empty one has
+none, so each line is a row or fails the request. Without a `delimiter`, DuckDB may
+then settle on one that fits such lines too, and read a single column.
 
 The number is about the first file alone, and a note about several files says that
 the others may lose lines too. kurama does not change how DuckDB reads a glob, and

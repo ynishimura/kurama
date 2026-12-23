@@ -18,6 +18,12 @@ pub(super) fn print_result(output: &DataOutput, json: bool) {
             safe_text(&note)
         );
     }
+    if let Some(note) = output.meta.guessed_comments() {
+        crate::console::progress!(
+            "# {}. --comment '' reads them; naming the character keeps it and ends this note (comment in [data.*]).",
+            safe_text(&note)
+        );
+    }
     if let Some(result) = output.payload.as_ref().and_then(|p| p.result.as_ref())
         && result.truncated
         && output.operation != DataOperation::Preview
