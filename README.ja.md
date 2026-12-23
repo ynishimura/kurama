@@ -375,7 +375,7 @@ mouse = false
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了 |
 
 ## 設定
-<!-- en: 8a7fe88c93f3 -->
+<!-- en: e73f2de45ea3 -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -545,6 +545,8 @@ aws_profile = "dev"            # exclusive with auth
 
 STS へのリクエストは、選んだプロファイルが得るリージョン（自身のもの、なければ `[default]` のもの）で署名します。どちらもなければ `source_profile` のリージョンを使います。ロールのセッション期間は `~/.aws/config` の `duration_seconds` から取ります（ない場合は 3600 秒）。読み取り専用モードでは `arn:aws:iam::aws:policy/ReadOnlyAccess` を付与します。
 
+認証情報の取得元を自分で指定しているプロファイル（`web_identity_token_file`、`credential_source`）のロールは、AWS SDK が引き受けます。1Password のアイテムやほかのプロファイルのキーでは署名しません。`source_profile` をたどった先がこのようなプロファイルになるロールも同じです。SDK は `role_session_name` と `external_id` を送りますが、`duration_seconds`（セッションは 1 時間）とポリシーは送らないため、`--readonly` は拒否されます（`PROFILE_INVALID`）。
+
 AWS プロファイルは `~/.aws/config` にあるものです。`~/.aws/credentials` にだけある名前も、そのセクションのキーとリージョンで署名する IAM ユーザーのプロファイルになります。`role_arn` のないプロファイルは IAM ユーザーとして使います。AssumeRole はせず、そのプロファイルが署名に使う長期キー（`[onepassword]` / `[onepassword.mappings]` の 1Password アイテム、なければ `~/.aws/credentials` にあるそのプロファイル自身のエントリ）を、セッショントークンなしで `env` がエクスポートし、`exec` が渡します。`mfa_serial` があれば代わりに MFA セッション（MFA コードで GetSessionToken）を取得し、ほかの MFA セッションと同じくキャッシュして再利用します。このようなプロファイルには絞り込む対象のロールセッションも、コンソールにサインインするためのロールセッションもないため、`--readonly` は拒否され（`PROFILE_INVALID`）、`console` も拒否されます（`KIND_UNSUPPORTED`）。`kurama status` では `"auth": "iam_user"` として表示されます。
 
 `issuer` は `auth_url` / `token_url` / `device_auth_url` の明示的な指定と同時には使えず、`auth` は `aws_profile` と同時には使えません。これらの URL と、ディスカバリードキュメントが示す各エンドポイントは、`https://` でなければなりません。`http://` は `localhost` かループバックアドレスに限って受け付けます。それ以外では、グラントの認証情報（クライアントシークレット、コード、リフレッシュトークン、デバイスコード）が平文でネットワークを流れてしまうためです。ソースが受け付けるキーは `kind` で決まり、もう一方の種類に属するキーは行番号付きで拒否されます。
@@ -568,7 +570,7 @@ OpenID Connect Discovery を使う場合は、パスや末尾のスラッシュ�
 `kurama exec` は親プロセスの `OP_SERVICE_ACCOUNT_TOKEN` を除いてから、選択したソースの変数を設定します。ソース側で同名の変数を明示的に指定することはできます。ほかの環境変数は引き継がれる場合があり、実行したコマンドは受け取った値を出力できます。自律型エージェントには専用の OS アカウントを用意し、ロールと保管庫へのアクセスを必要最小限に絞ってください。重要な操作には、エージェントから独立した承認手続きを設けてください。
 
 ### エージェント向けのガードレール（`[agent]`）
-<!-- en: 4e1dad29925d -->
+<!-- en: f9f945684567 -->
 
 環境変数 `KURAMA_AGENT` が空でも `0` でもない値に設定された実行は、エージェントによる実行として扱われます。たとえばエージェント自身の設定で指定してください。エージェントの実行には `[agent]` ポリシーが適用され、人の実行には適用されません。拒否された呼び出しは、認証情報を読む前に `error[AGENT_POLICY_DENIED]`（終了コード 3）で終わります。人が `--confirm` を付ければ通せます。
 
@@ -590,7 +592,7 @@ allow_methods = ["GET", "POST"]
 
 パスは、送信するままの形と、サーバーが読み取りうる形（デコードし、`//` と `;x` を取り除いたもの）の両方でルールと照合します。`deny_paths` はどちらか一方でも一致すれば拒否し、`allow_paths` は両方の一致を必要とします。エンコードされた `..` は、どちらのルールがある場合も拒否します。サーバーがパスをどう振り分けるかを kurama がすべて知ることはできないので、`deny_paths` より `allow_paths` を優先し、エージェントには、拒否したい操作がそもそもできないトークンを渡してください。
 
-エージェントの実行では、`allow_write` の値にかかわらず `db --execute --commit` に `--confirm` が必要です。`--rollback` とすべての `--dry-run` には何も要りません。`role_arn` のないプロファイル（IAM ユーザー）への `exec` には ReadOnlyAccess を付けるロールセッションがないため、`exec_readonly` のもとでは拒否され、やはり `--confirm` が必要です。
+エージェントの実行では、`allow_write` の値にかかわらず `db --execute --commit` に `--confirm` が必要です。`--rollback` とすべての `--dry-run` には何も要りません。`role_arn` のないプロファイル（IAM ユーザー）や、認証情報の取得元を自分で指定しているプロファイルへの `exec` には、kurama が ReadOnlyAccess を付けられるロールセッションがないため、`exec_readonly` のもとでは拒否され、やはり `--confirm` が必要です。
 
 ### Step Functions の実行失敗を調べる
 <!-- en: ba9475dd63ea -->
@@ -1131,7 +1133,7 @@ macOS は、あるバイナリが初めてエントリを読むときにキー�
 </details>
 
 ## プロキシ経由の STS
-<!-- en: d142ad66e1b2 -->
+<!-- en: 8161a7c8dcfe -->
 
 IAM ポリシーによっては、許可された IP アドレス（`aws:SourceIp`）以外から来たリクエストについて、ソースのキーのあらゆる操作を拒否します。そのアドレスから外に出るプロキシを指定すると、kurama 自身が送る STS リクエストはすべてそのプロキシを通ります。
 
@@ -1140,7 +1142,7 @@ IAM ポリシーによっては、許可された IP アドレス（`aws:SourceI
 sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
 ```
 
-- 対象のリクエスト: GetSessionToken と、長期キーと MFA セッションのどちらで署名した AssumeRole も含みます。その後ロールの認証情報で行う操作は、こうしたポリシーの制限を受けません。kurama はこれ以外のものをプロキシに通しません。S3、Systems Manager、Secrets Manager、コンソールのフェデレーション、OAuth、`[api.*]`、1Password、データベースはこれまでどおり接続し、`kurama exec` が起動するコマンドにもプロキシの環境変数は渡りません。
+- 対象のリクエスト: GetSessionToken と、長期キーと MFA セッションのどちらで署名した AssumeRole も含みます。その後ロールの認証情報で行う操作は、こうしたポリシーの制限を受けません。kurama はこれ以外のものをプロキシに通しません。AWS SDK が自分で引き受けるロールは直接要求し、S3、Systems Manager、Secrets Manager、コンソールのフェデレーション、OAuth、`[api.*]`、1Password、データベースはこれまでどおり接続し、`kurama exec` が起動するコマンドにもプロキシの環境変数は渡りません。
 - スキーム: `http://` と `https://` は HTTP プロキシを指し、kurama は CONNECT を依頼します。`socks5h://` は STS のホスト名をプロキシ側で名前解決する SOCKS5 プロキシ、`socks5://` は kurama が名前解決したアドレスを渡す SOCKS5 プロキシです。ポートを書かない SOCKS の URL は 1080 番を使います。
 - どのスキームでも、プロキシのホスト名にはパーセントエンコードと国際化ドメイン名（IDNA）を使えます。
 - 値は config.toml を読むときに検証します。ホストと省略可能なポートだけからなる URL で、ポートの後ろには末尾の `/` 以外に何も続かず、ユーザー名やパスワードを含まないことが条件です。秘密情報はこのファイルに置かず、kurama はプロキシの認証情報を送りません。埋め忘れた `{host}` のようにアドレスとして使えないホスト名を含め、それ以外の値はその行を示す `CONFIG_INVALID`（終了コード 2）になり、`kurama config check` にも表示されます。検証の時点ではプロキシに接続しません。

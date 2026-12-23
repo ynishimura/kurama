@@ -113,10 +113,10 @@ pub enum Signer<'a> {
 impl OnePasswordConfig {
     /// Whose keys sign for `profile`: those of its 1Password item, else of
     /// its `source_profile`. The SDK is not handed the profile itself then,
-    /// as it would assume the role on its own before kurama does. An IAM user
-    /// (no `role_arn`) signs with its own keys, and a role that names no
-    /// `source_profile` leaves them to the SDK (`credential_source`,
-    /// `web_identity_token_file`).
+    /// as it would assume the role on its own before kurama does. It is where
+    /// that is all there is to do: for an IAM user (no `role_arn`) and for a
+    /// profile with a source of its own (`web_identity_token_file`,
+    /// `credential_source`), which no other keys sign for.
     pub fn signer<'a>(&'a self, profile: &'a Profile) -> Signer<'a> {
         if let Some(item) = self.keys_item(profile) {
             return Signer::Item(item);
@@ -133,10 +133,11 @@ impl OnePasswordConfig {
     /// The item that holds the AWS keys that sign for `profile`: a mapping of
     /// the profile's name, then of its `source_profile`, then `item_name`.
     /// `None` when 1Password is off or names no item: `~/.aws` has the keys,
-    /// as it always has those of a profile only the credentials file names.
+    /// as it always has those of a profile only the credentials file names or
+    /// of one with a source of its own.
     pub fn keys_item(&self, profile: &Profile) -> Option<&str> {
         self.item([Some(profile.name()), profile.source_profile()])
-            .filter(|_| !profile.is_credentials_only())
+            .filter(|_| !profile.is_credentials_only() && !profile.is_signed_by_own_source())
     }
 
     /// The item that holds the one-time password of an MFA device: a mapping

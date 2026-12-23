@@ -129,8 +129,8 @@ person can be asked before the first exit code 3:
 - Keys are judged by the AWS files as the AWS SDK reads them, along
   `source_profile` to the last one: the role of a container is seen by its
   variables (`AWS_CONTAINER_CREDENTIALS_*`), that of an EC2 instance is not.
-  An SSO session that ended, a `credential_process` that fails and a
-  `credential_source` that is not there are still `ready`.
+  A `web_identity_token_file` that cannot be read is `needs_human`. An SSO
+  session that ended and a `credential_process` that fails are still `ready`.
 - An `[api.*]` or `[db.*]` is as ready as the least ready of what it goes
   through: its `[auth.*]`, its `aws_profile`, the references of its
   username and password, its IAM or tunnel profile.

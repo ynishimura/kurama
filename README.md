@@ -711,6 +711,13 @@ that of `[default]`, and without either for that of its `source_profile`. The ro
 `~/.aws/config` (3600 seconds when absent). Read-only mode attaches
 `arn:aws:iam::aws:policy/ReadOnlyAccess`.
 
+The AWS SDK assumes the role of a profile that says itself where its
+credentials come from (`web_identity_token_file`, `credential_source`). No
+1Password item and no other profile's keys sign for it, nor for a role whose
+`source_profile` leads to it. The SDK sends `role_session_name` and
+`external_id`, but no `duration_seconds` (the session lasts an hour) and no
+policy, so `--readonly` is refused (`PROFILE_INVALID`).
+
 The AWS profiles are those of `~/.aws/config`. A name only
 `~/.aws/credentials` has is one too: an IAM user that signs with its own keys,
 in the region of its section.
@@ -804,9 +811,9 @@ what you deny.
 
 In an agent run, `db --execute --commit` needs `--confirm` whatever
 `allow_write` says. `--rollback` and every `--dry-run` need nothing. An
-`exec` on a profile without `role_arn` (an IAM user) has no role session to
-attach ReadOnlyAccess to, so with `exec_readonly` it is refused and needs
-`--confirm` too.
+`exec` on a profile without `role_arn` (an IAM user) or with a source of its
+own has no role session kurama could attach ReadOnlyAccess to, so with
+`exec_readonly` it is refused and needs `--confirm` too.
 
 ### Diagnose a failed Step Functions execution
 
@@ -1770,7 +1777,7 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
 - Which requests: GetSessionToken, and AssumeRole signed with either the
   long-term keys or the MFA session. What the role credentials do afterwards
   is not restricted by such a policy, and kurama sends nothing else through
-  the proxy: S3, Systems Manager, Secrets Manager, console federation, OAuth,
+  the proxy: the AWS SDK asks for a role it assumes itself directly, and S3, Systems Manager, Secrets Manager, console federation, OAuth,
   `[api.*]`, 1Password and databases connect as before, and the command
   `kurama exec` starts gets no proxy variable.
 - Schemes: `http://` and `https://` name an HTTP proxy, which kurama asks to

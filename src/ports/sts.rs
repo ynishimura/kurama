@@ -189,9 +189,9 @@ pub trait StsOperations: Send + Sync {
     /// * `Err(error)` - STS error
     async fn assume_role(&self, request: AssumeRoleRequest) -> Result<StsCredentials, StsError>;
 
-    /// The keys STS calls are signed with (1Password, or the profile's own
-    /// entry in the shared credentials file), read without calling STS: an
-    /// IAM user profile without MFA hands them out as they are.
+    /// The keys STS calls are signed with (1Password, or what the AWS SDK gets
+    /// for the profile). A profile kurama assumes no role for hands them out
+    /// as they are; those of an IAM user are read without calling STS.
     async fn read_signing_keys(&self) -> Result<crate::domain::Credentials, StsError>;
 }
 

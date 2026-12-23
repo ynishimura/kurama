@@ -68,6 +68,14 @@ pub struct Profile {
 
     /// A name only `~/.aws/credentials` has
     credentials_only: bool,
+
+    /// It says itself where its credentials come from
+    /// (`web_identity_token_file`, `credential_source`)
+    own_source: bool,
+
+    /// Its own source signs for it, or that of the profile its
+    /// `source_profile` leads to
+    signed_by_own_source: bool,
 }
 
 impl Profile {
@@ -112,9 +120,10 @@ impl Profile {
             .filter(|_| self.can_assume_role())
     }
 
-    /// Get the raw MFA serial string
+    /// The MFA device a code is asked for. One belongs to an IAM user, whom a
+    /// source of the profile's own is not.
     pub fn mfa_serial_raw(&self) -> Option<&str> {
-        self.mfa_serial.as_deref()
+        self.mfa_serial.as_deref().filter(|_| !self.own_source)
     }
 
     /// Get the raw region string
@@ -139,12 +148,45 @@ impl Profile {
 
     /// Check if profile requires MFA
     pub fn requires_mfa(&self) -> bool {
-        self.mfa_serial.is_some()
+        self.mfa_serial_raw().is_some()
     }
 
-    /// Check if profile can assume a role
+    /// Whether kurama assumes the role of the profile. One with its own source
+    /// the AWS SDK assumes: it alone gets at the keys or the token.
     pub fn can_assume_role(&self) -> bool {
-        self.role_arn.is_some()
+        self.role_arn.is_some() && !self.own_source
+    }
+
+    /// How the profile turns into credentials
+    pub fn auth(&self) -> ProfileAuth {
+        match self.role_arn {
+            Some(_) => ProfileAuth::Role,
+            None => ProfileAuth::IamUser,
+        }
+    }
+
+    /// What of a profile kurama assumes no role for leaves nothing to attach
+    /// ReadOnlyAccess to; it follows the profile's name.
+    pub fn why_not_read_only(&self) -> &'static str {
+        match self.auth() {
+            ProfileAuth::Role => {
+                "names its own source of credentials, for which the AWS SDK assumes the role and takes no session policy"
+            }
+            ProfileAuth::IamUser => {
+                "has no role_arn, and an IAM user's long-term keys take no session policy"
+            }
+        }
+    }
+
+    /// Check if the profile says itself where its credentials come from
+    pub fn has_own_source(&self) -> bool {
+        self.own_source
+    }
+
+    /// Whether a source only the AWS SDK reaches signs for the profile, and so
+    /// no 1Password item
+    pub fn is_signed_by_own_source(&self) -> bool {
+        self.signed_by_own_source
     }
 
     /// Whether only the profile's own keys in `~/.aws/credentials` sign for it
@@ -228,6 +270,17 @@ impl Profile {
     /// Set region (mutable, for config parsing)
     pub fn set_region(&mut self, region: impl Into<String>) {
         self.region = Some(region.into());
+    }
+
+    /// Say that the profile names its own source (mutable, for config parsing)
+    pub fn set_own_source(&mut self) {
+        self.own_source = true;
+    }
+
+    /// Say that such a source signs for the profile (mutable, for config
+    /// parsing)
+    pub fn set_signed_by_own_source(&mut self) {
+        self.signed_by_own_source = true;
     }
 
     /// Set role session name (mutable, for config parsing)

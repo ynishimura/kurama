@@ -1178,7 +1178,10 @@ impl Sandbox {
             std::fs::create_dir_all(directory).unwrap();
         }
         if !scenario.no_aws_files {
-            std::fs::write(aws_dir.join("config"), scenario.aws_config).unwrap();
+            let config = scenario
+                .aws_config
+                .replace("{home}", home.to_str().unwrap());
+            std::fs::write(aws_dir.join("config"), config).unwrap();
             std::fs::write(
                 aws_dir.join("credentials"),
                 format!(
@@ -3898,6 +3901,15 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
                 StsFake::Slow(seconds) => (None, seconds),
                 _ => (None, 0),
             };
+            Mock::given(method("POST"))
+                .and(path("/"))
+                .and(body_string_contains("Action=AssumeRoleWithWebIdentity"))
+                .respond_with(ResponseTemplate::new(200).set_body_string(response_xml(
+                    "AssumeRoleWithWebIdentity",
+                    &credentials_xml(RESULT_ACCESS_KEY, RESULT_SECRET, RESULT_TOKEN),
+                )))
+                .mount(&server)
+                .await;
             Mock::given(method("POST"))
                 .and(path("/"))
                 .and(body_string_contains("Action=AssumeRole"))

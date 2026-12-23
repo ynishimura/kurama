@@ -124,6 +124,15 @@ skips it.
   the AWS SDK's Debug text, and was called a network error for a profile with a
   role. When AWS refuses to give the keys of a source role, the error is
   `STS_ACCESS_DENIED` (exit 4) with the answer.
+- A role with a `web_identity_token_file` or a `credential_source` gets its
+  credentials from that source alone, in one request of the AWS SDK. With
+  1Password off it signed with the keys of `[default]`, with an item with those of
+  1Password, and otherwise the role was assumed twice. The same holds for a role
+  whose `source_profile` leads to such a profile. Its session lasts an hour,
+  whatever `duration_seconds` says, `--readonly` is refused with the reason
+  (`PROFILE_INVALID`, exit 2), and an agent's `exec` needs `--confirm`.
+  `status --ready` is `needs_human` for a token file that cannot be read and for
+  a container's `credential_source` outside one.
 - AWS access keys that 1Password does not give fail as `SECRET_UNAVAILABLE`
   (exit 3) and say why. It was `STS_SERVICE_ERROR` (exit 1) without the reason.
 - A command the home screen runs for a row (a login, an explorer) no longer ends

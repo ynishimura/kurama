@@ -83,7 +83,9 @@ shared credentials file) with no session token, or, with `mfa_serial`, the
 MFA session GetSessionToken gives them, cached like any other MFA session
 (`kurama login` gets it up front). Nothing narrows an IAM user's keys, so
 `--readonly` on it is `PROFILE_INVALID` and `console` is `KIND_UNSUPPORTED`,
-both before any credential is read.
+both before any credential is read. `--readonly` is `PROFILE_INVALID` too on a
+role with a `web_identity_token_file` or a `credential_source`: the AWS SDK
+assumes it, for an hour and without a session policy.
 
 The home screen and API explorer also require `TERM` other than `dumb`;
 otherwise they exit 2 with a hint. `status`, `api --ops`, `--describe`, `--schema`, `--skill` and

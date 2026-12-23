@@ -18,9 +18,8 @@
 //! `{session_access_key}`,
 //! `{second_session_access_key}`, `{op_access_key}`, `{op_totp}`,
 //! `{op_json_totp}`, `{signin_token}`) and `{sha256:<text>}` are replaced in
-//! the whole file before it is read; `{home}` in an argument, stdin or an `env`
-//! value is the
-//! sandbox HOME, `{server}` in an argument the fake server, `{server_port}` in
+//! the whole file before it is read; `{home}` in an argument, stdin, the
+//! `aws_config` or an `env` value is the sandbox HOME, `{server}` in an argument the fake server, `{server_port}` in
 //! an `env` value its port and `{proxy}` in the config the fake proxy's
 //! `host:port`, which the harness fills in once they exist.
 //! `[expect]` speaks of the last run; `[[expect.runs]]` with `run = N` says

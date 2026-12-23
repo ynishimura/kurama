@@ -48,21 +48,32 @@ fn find_keys(profiles: &ProfileSet, first: &str, in_container: bool) -> SigningK
     while let Some(profile) = profiles.get_profile(last) {
         let has = |key: &str| profile.get(key).is_some();
         let has_keys = has("aws_access_key_id") && has("aws_secret_access_key");
-        let is_role = has("role_arn");
-        if (has_keys && last != first) || (is_role && has("web_identity_token_file")) {
+        if has_keys && last != first {
             return SigningKeys::Sdk;
         }
-        if is_role {
+        if has("role_arn") {
+            if let Some(token) = profile.get("web_identity_token_file") {
+                return match std::fs::File::open(token) {
+                    Ok(_) => SigningKeys::Sdk,
+                    Err(error) => SigningKeys::Unusable(format!(
+                        "the web_identity_token_file of {last} cannot be read: {error}"
+                    )),
+                };
+            }
             match (
                 profile.get("source_profile"),
                 profile.get("credential_source"),
             ) {
-                (None, Some("Environment")) => {
+                (None, Some(source)) => {
+                    let why = match source.to_ascii_lowercase().as_str() {
+                        "environment" => "the environment, whose AWS keys kurama clears",
+                        "ecscontainer" if !in_container => "a container, and kurama runs in none",
+                        _ => return SigningKeys::Sdk,
+                    };
                     return SigningKeys::Unusable(format!(
-                        "the credential_source of {last} is the environment, whose AWS keys kurama clears"
+                        "the credential_source of {last} is {why}"
                     ));
                 }
-                (None, Some(_)) => return SigningKeys::Sdk,
                 // Its own keys sign for its role.
                 (Some(source), None) if source == last => {}
                 (Some(source), None) if !followed.contains(&source) => {
@@ -129,8 +140,10 @@ mod tests {
              [profile back]\nrole_arn = r\nsource_profile = there\n\
              [profile alone]\nrole_arn = r\n\
              [profile to-alone]\nrole_arn = r\nsource_profile = alone\n\
-             [profile token]\nrole_arn = r\nweb_identity_token_file = /token\n\
-             [profile instance]\nrole_arn = r\ncredential_source = EcsContainer\n\
+             [profile token]\nrole_arn = r\nweb_identity_token_file = /dev/null\n\
+             [profile no-token]\nrole_arn = r\nweb_identity_token_file = /nonexistent\n\
+             [profile instance]\nrole_arn = r\ncredential_source = Ec2InstanceMetadata\n\
+             [profile box]\nrole_arn = r\ncredential_source = EcsContainer\n\
              [profile helper]\ncredential_process = /helper\n\
              [sso-session s]\n\
              [profile sso]\nsso_session = s\nsso_account_id = 1\nsso_role_name = r\n\
@@ -157,6 +170,8 @@ mod tests {
         for first in "user role chained token instance helper sso to-login".split(' ') {
             assert_eq!(find(first, false), "Sdk", "{first}");
         }
+        assert!(find("box", false).contains("a container"));
+        assert_eq!(find("box", true), "Sdk");
         for (first, why) in [
             ("alone", "role of alone"),
             ("to-alone", "role of alone"),
@@ -164,6 +179,7 @@ mod tests {
             ("login", "login_session"),
             ("sso-gone", "sso_session"),
             ("env", "credential_source"),
+            ("no-token", "web_identity_token_file"),
         ] {
             assert!(find(first, true).contains(why), "{first}");
         }

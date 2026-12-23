@@ -481,6 +481,33 @@ fn an_iam_user_without_mfa_reads_its_keys_and_calls_no_sts() {
     );
 }
 
+/// The AWS SDK assumes the role of a profile with its own source: kurama takes
+/// what it gets, asks for no MFA code and attaches no policy.
+#[test]
+fn a_role_with_its_own_source_is_not_assumed_again() {
+    let mut role = input(true, true);
+    role.profile.set_own_source();
+    let (state, effects) = step(
+        AssumeRoleState::Initial,
+        AssumeRoleEvent::Start {
+            input: role.clone(),
+        },
+    );
+    let AssumeRoleState::Failed { error, kind } = state else {
+        panic!("{state:?} {effects:?}");
+    };
+    assert_eq!(kind, FailureKind::InvalidProfile);
+    assert!(error.contains("names its own source"), "{error}");
+
+    role.readonly = false;
+    let (state, effects) = step(
+        AssumeRoleState::Initial,
+        AssumeRoleEvent::Start { input: role },
+    );
+    assert!(matches!(state, AssumeRoleState::ReadingKeys { .. }));
+    assert!(matches!(effects[..], [AssumeRoleEffect::ReadProfileKeys]));
+}
+
 #[test]
 fn an_iam_user_whose_keys_cannot_be_read_fails_with_the_sts_kind() {
     let (state, _) = step(

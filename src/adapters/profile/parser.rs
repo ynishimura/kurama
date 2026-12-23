@@ -2,7 +2,7 @@
 
 use crate::domain::Profile;
 use crate::domain::types::SessionDuration;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 // ============================================================================
 // Types
@@ -119,6 +119,15 @@ pub fn parse_aws_profiles(config: &str, credentials: &str) -> HashMap<String, Pr
         }
     }
 
+    let signed: HashSet<String> = profiles
+        .values()
+        .filter(|profile| leads_to_own_source(&profiles, profile))
+        .map(|profile| profile.name().to_owned())
+        .collect();
+    for profile in profiles.values_mut().filter(|p| signed.contains(p.name())) {
+        profile.set_signed_by_own_source();
+    }
+
     let default_region = profiles.get("default").and_then(Profile::region_raw);
     if let Some(region) = default_region.map(str::to_owned) {
         for profile in profiles.values_mut().filter(|p| !p.has_region()) {
@@ -126,6 +135,14 @@ pub fn parse_aws_profiles(config: &str, credentials: &str) -> HashMap<String, Pr
         }
     }
     profiles
+}
+
+/// Whether `first` or the profile its `source_profile` leads to has a source of
+/// its own. Profiles that name each other end the search after one round.
+fn leads_to_own_source(profiles: &HashMap<String, Profile>, first: &Profile) -> bool {
+    std::iter::successors(Some(first), |last| profiles.get(last.source_profile()?))
+        .take(profiles.len())
+        .any(Profile::has_own_source)
 }
 
 /// The profile a section of `~/.aws/config` is of, without the quotes the AWS
@@ -154,6 +171,7 @@ fn apply_profile_property(profile: &mut Profile, key: &str, value: &str) {
         "source_profile" => profile.set_source_profile(value),
         "mfa_serial" => profile.set_mfa_serial(value),
         "region" => profile.set_region(value),
+        "web_identity_token_file" | "credential_source" => profile.set_own_source(),
         "role_session_name" => profile.set_role_session_name(value),
         "duration_seconds" => {
             if let Some(duration) = parse_duration_seconds(value) {

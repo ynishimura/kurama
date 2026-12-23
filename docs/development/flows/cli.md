@@ -20,7 +20,11 @@ A profile without `role_arn` (`ProfileAuth::IamUser`) goes through the same
 workflow and ends before AssumeRole: with `mfa_serial` its MFA session (cached
 or fresh) is the credential, without it `ReadProfileKeys` reads the keys the
 STS client signs with (`StsOperations::read_signing_keys`, no request).
-`dispatch.rs` refuses what needs a role first: an agent's read-only `exec`
+A profile with a source of its own (`Profile::has_own_source`:
+`web_identity_token_file`, `credential_source`) takes the same way: the SDK is
+handed the profile and assumes the role itself, so `ReadProfileKeys` reads what
+it got.
+`dispatch.rs` refuses what needs a role of kurama's first: an agent's read-only `exec`
 (`apply_agent_policy`, which also refuses an agent `console --no-browser`
 on any profile) and `console` (`check_iam_user_profile`); the workflow
 refuses `--readonly`.

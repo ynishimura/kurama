@@ -1,0 +1,59 @@
+# `web` names the file of an identity token, as a CI job or a pod has one. STS
+# gives the role for that token: neither the keys of the 1Password item nor
+# those of `[default]` sign, and no second AssumeRole follows. The console takes
+# the same session, and `status --ready` says no person is needed.
+id = "assume_role_a_web_identity_role_uses_its_token"
+feature = "assume-role"
+
+[combination]
+command = "exec"
+source = "aws-profile"
+role = "web-identity"
+onepassword = "enabled"
+
+[input]
+args = ["exec", "web", "--", "/bin/sh", "-c", "printf '%s\\n' \"$AWS_ACCESS_KEY_ID\""]
+then_run = [["console", "web", "--no-browser"], ["status", "web", "--json"], ["status", "--ready", "--json"]]
+aws_config = """
+[default]
+region = us-east-1
+
+[profile web]
+role_arn = arn:aws:iam::123456789012:role/Web
+web_identity_token_file = {home}/web-token
+region = ap-northeast-1
+"""
+home_files = { "web-token" = "fake-web-token", ".aws/credentials" = """
+[default]
+aws_access_key_id = AKIADEFAULTKEY000001
+aws_secret_access_key = default-secret-key
+""" }
+
+[fakes]
+op = "enabled"
+
+[expect]
+exit_code = 0
+sts_actions = []
+op_calls = 0
+stdout_json = { "/sources/1/name" = "web", "/sources/1/state" = "ready" }
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+op_calls = 0
+stdout = { equals = "{result_access_key}\n" }
+sts_calls = [{ action = "AssumeRoleWithWebIdentity", role_arn = "arn:aws:iam::123456789012:role/Web", signing_access_key = "<none>" }]
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+op_calls = 0
+sts_actions = ["AssumeRoleWithWebIdentity"]
+federation_calls = [{ action = "getSigninToken", session_access_key = "{result_access_key}" }]
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout_json = { "/0/auth" = "role", "/0/session" = "not_required" }
