@@ -98,12 +98,22 @@ pub struct CredentialsInfo {
     pub region: Option<String>,
 }
 
+/// Why a person has to type a code.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CodeAsked {
+    #[default]
+    NoSession,
+    /// AWS did not accept the code typed before.
+    CodeRejected,
+    /// AWS denied the role to the cached session.
+    RoleDenied,
+}
+
 /// Assume role error types
 #[derive(Debug, Clone)]
 pub enum AssumeRoleError {
-    /// A person has to type a code; `rejected` when AWS did not accept the
-    /// one they typed.
-    MfaRequired { serial: String, rejected: bool },
+    /// A person has to type a code.
+    MfaRequired { serial: String, why: CodeAsked },
     /// Generic error
     Failed { message: String },
 }

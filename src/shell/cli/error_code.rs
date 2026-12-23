@@ -310,6 +310,11 @@ impl ErrorCode {
         if let Some(hint) = error.chain().find_map(s3_hint) {
             return Hint::derived(hint.to_owned());
         }
+        if let Some(ExecutorError::SessionDenied { .. }) = error.downcast_ref() {
+            return Hint::Fixed(
+                "a role may ask for a newer MFA session than the cached one: `kurama login --force <profile>` starts one",
+            );
+        }
         if let Some(role) = error.downcast_ref::<RoleUnavailable>() {
             return Hint::derived(format!(
                 "a person runs `kurama exec {} -- true`, which shows why",
@@ -883,6 +888,7 @@ impl ErrorCode {
             if let Some(error) = cause.downcast_ref::<ExecutorError>() {
                 return match error {
                     ExecutorError::MfaRequired { .. } => Self::MfaTokenUnavailable,
+                    ExecutorError::SessionDenied { .. } => Self::StsAccessDenied,
                     ExecutorError::MfaFailed(_) => Self::MfaProviderFailed,
                     ExecutorError::InvalidProfile(_) => Self::ProfileInvalid,
                     ExecutorError::StsFailed { kind, .. } => Self::from_sts_kind(kind),

@@ -100,8 +100,9 @@ skips it.
   keys, as in the AWS CLI. With 1Password off it signed with those of the other
   profile.
 - A role that AWS denies no longer costs the cached MFA session, which other
-  roles still use. kurama tries once more with a new session and, when nothing
-  gives a code for it, reports the denial instead of the missing code.
+  roles still use. A code is asked for once, as the role may want a newer
+  session (the dialog of the home screen says why), and without one the error is
+  the denial, with `kurama login --force <profile>` as its hint.
 - AWS access keys that are missing or cannot be read (a half-filled credentials
   file, an expired SSO sign-in, a `credential_process` that failed) fail as
   `AWS_CREDENTIALS_MISSING` (exit 3) with the profile whose keys they are, the

@@ -360,8 +360,49 @@ fn mfa_a_denied_role_keeps_the_session_and_its_error() {
     let (exit_code, stderr) = (away.exit_code, away.stderr.clone());
     v.check(
         "a run away from a terminal reports the denial too",
-        exit_code == Some(4) && stderr.contains("error[STS_ACCESS_DENIED]: "),
+        exit_code == Some(4)
+            && stderr.contains("error[STS_ACCESS_DENIED]: ")
+            && stderr.contains("`kurama login --force <profile>`"),
         stderr,
     );
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn mfa_dialog_of_the_home_screen_offers_a_newer_session_for_a_denied_role() {
+    // The session `login` cached is the one AWS denies. The dialog says so,
+    // and a code that changes nothing ends in what AWS said.
+    let mut t = tui::launch_shell(
+        Scenario::tui("mfa_dialog_of_the_home_screen_offers_a_newer_session_for_a_denied_role")
+            .for_feature("mfa-login")
+            .with_session_cache()
+            .sts(StsFake::DeniesRole),
+        tui::STANDARD,
+        "\"$KURAMA\" login ops-mfa && exec \"$KURAMA\"",
+    );
+    t.wait_for(QUESTION.trim_end())
+        .type_text("839205")
+        .key(Key::Enter)
+        .wait_for("Profiles (3)")
+        .key(Key::End)
+        .expect_row_with(&["▸", "aws", "ops-mfa"])
+        .key(Key::Enter)
+        .wait_for("AWS denied this role to the cached MFA session.")
+        .snapshot("denied")
+        .type_text("604172")
+        .key(Key::Enter)
+        .wait_for("STS_ACCESS_DENIED")
+        .key(Key::Esc)
+        .key(Key::Char('q'));
+    let mut v = t.exit();
+    v.expect_sts_actions(&[
+        "GetSessionToken",
+        "AssumeRole",
+        "GetSessionToken",
+        "AssumeRole",
+    ])
+    .expect_op_calls(0)
+    .expect_files_written(&["session-cache.json"]);
     v.finish();
 }
