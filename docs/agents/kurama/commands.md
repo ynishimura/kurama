@@ -79,7 +79,8 @@ code is the command's.
 An SSO profile (`"auth":"sso"` in `status --json`) gets its role from IAM
 Identity Center with the login of `aws sso login --profile <profile>`, which
 only a person can run; without one the run is `AWS_CREDENTIALS_MISSING` (exit
-code 3) with that command as its hint.
+code 3) with that command as its hint. `kurama login <profile>` opens no
+login: it says until when the one there is valid, or fails the same way.
 
 Any other profile without `role_arn` is an IAM user (`"auth":"iam_user"` in
 `status --json`): `exec` / `env` hand out the keys it signs with (its

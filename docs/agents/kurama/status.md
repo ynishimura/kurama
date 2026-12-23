@@ -81,7 +81,7 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   as usual.
 - `needs_human: true` means `exec`, `env`, `token` and `api` will stop your
   run with exit code 3. For an `sso` profile: ask a person to run
-  `aws sso login --profile <profile>`; kurama has no login for it. For another
+  `aws sso login --profile <profile>`, not `kurama login`. For another
   AWS profile: MFA is required, no cached session is
   valid and no 1Password item has the code; ask a person to run
   `kurama login <profile>` in a terminal, which asks for the code, or to set up

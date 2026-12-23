@@ -3,8 +3,10 @@
 //!
 //! An AWS profile gets an MFA session for its MFA device, stored in the
 //! session cache; a profile without `mfa_serial` has nothing to log in to
-//! and succeeds, and an SSO profile names the AWS CLI's login. Without the session cache the session would be thrown
-//! away, so that configuration is an error instead of a silent no-op.
+//! and succeeds. The login of an SSO profile is `aws sso login`'s: one that
+//! is there succeeds, and without one this fails as every run does. Without
+//! the session cache the session would be thrown away, so that
+//! configuration is an error instead of a silent no-op.
 //!
 //! A Linux run that keeps nothing, and was not asked to, still logs in, which
 //! proves that the login works, and succeeds; it says that what it got ends
@@ -23,17 +25,20 @@
 use anyhow::{Context, Result};
 
 use super::source::{CredentialSource, ensure_source_token, resolve_source};
+use crate::adapters::aws::sdk_files::read_sdk_files;
 use crate::adapters::config::Config;
 use crate::adapters::credential_store::choose_store;
 use crate::adapters::error::CoreError;
 use crate::console::progress;
 use crate::domain::Profile;
 use crate::domain::functions::operation_command::shell_quote;
-use crate::domain::functions::profile_status::describe_remaining;
-use crate::domain::functions::source_readiness::sso_login_command;
+use crate::domain::functions::profile_status::{SsoLogin, describe_remaining};
+use crate::domain::functions::source_readiness::SigningKeys;
 use crate::domain::types::{AuthSource, OAuthClientConfig};
+use crate::ports::sts::StsError;
 use crate::ports::{StoreError, TokenStoreError};
 use crate::shell::api_runtime::ApiRuntimeOptions;
+use crate::shell::executor::ExecutorError;
 use crate::shell::mfa_login_executor::execute_mfa_login;
 use crate::shell::not_kept::{leave_a_failure_to_the_error, report_not_kept};
 use crate::shell::runtime::Runtime;
@@ -72,15 +77,14 @@ fn login_read_each_time(name: &str, what: &str) {
 
 async fn login_aws(profile: &Profile, force: bool, config: Config) -> Result<()> {
     let profile_name = profile.name();
-    if profile.sso().is_some() {
-        progress!(
-            "# Profile '{profile_name}' has its login from the AWS CLI: run `{}`",
-            sso_login_command(profile_name)
-        );
-        return Ok(());
-    }
     let Some(mfa_serial) = profile.mfa_serial_raw().map(str::to_string) else {
-        progress!("# Profile '{profile_name}' has no mfa_serial; nothing to log in to");
+        match read_sdk_files().await?(profile_name) {
+            SigningKeys::Sso { profile, login } => return check_sso_login(profile, login),
+            SigningKeys::Unusable(why) if profile.sso().is_some() => {
+                return Err(ExecutorError::from(StsError::CredentialsMissing(why)).into());
+            }
+            _ => progress!("# Profile '{profile_name}' has no mfa_serial; nothing to log in to"),
+        }
         return Ok(());
     };
     if !config.aws.session_cache.enabled {
@@ -117,6 +121,26 @@ async fn login_aws(profile: &Profile, force: bool, config: Config) -> Result<()>
         );
     } else {
         progress!("# Logged in: MFA session for {mfa_serial} is valid for {remaining}");
+    }
+    Ok(())
+}
+
+/// Say how long the login of the SSO profile `profile` lasts. One that is
+/// missing or has ended is the failure of every run that needs it.
+fn check_sso_login(profile: String, login: SsoLogin) -> Result<()> {
+    match login {
+        SsoLogin::Valid { expires_at } => progress!(
+            "# Logged in: the IAM Identity Center login of profile '{profile}' is valid until {} ({} left)",
+            expires_at.utc_seconds(),
+            describe_remaining(expires_at, crate::adapters::clock::now())
+        ),
+        SsoLogin::Expired { renewable: true } => progress!(
+            "# The IAM Identity Center login of profile '{profile}' has ended; the next run renews it"
+        ),
+        SsoLogin::Expired { renewable: false } | SsoLogin::Missing => {
+            let why = login.describe_lack(&profile);
+            return Err(ExecutorError::from(StsError::SsoLoginNeeded { profile, why }).into());
+        }
     }
     Ok(())
 }

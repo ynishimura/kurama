@@ -100,7 +100,9 @@ skips it.
   home screen shows the same. A login that is missing or has ended is
   `needs_human`, and a run that needs it still fails as `AWS_CREDENTIALS_MISSING`
   (exit 3); both name `aws sso login --profile NAME`, also for a role whose
-  `source_profile` is an SSO profile.
+  `source_profile` is an SSO profile. `kurama login` says until when the login is
+  valid and fails the same way without one, where it said that there was nothing
+  to log in to.
 - On Linux, `KURAMA_SESSION_STORE=kernel` keeps MFA sessions and OAuth tokens
   in the persistent keyring the kernel holds for your user: without a desktop,
   over SSH and for an agent. Each ends when it expires, a token with a refresh
@@ -148,7 +150,9 @@ skips it.
   1Password, and otherwise the role was assumed twice. The same holds for a role
   whose `source_profile` leads to such a profile. Its session lasts an hour,
   whatever `duration_seconds` says, `--readonly` is refused with the reason
-  (`PROFILE_INVALID`, exit 2), and an agent's `exec` needs `--confirm`.
+  (`PROFILE_INVALID`, exit 2), and an agent's `exec` needs `--confirm`. The
+  request no longer goes through `[aws] sts_proxy`, which carried the AssumeRole
+  kurama sent, so a policy that allows only the proxy's address refuses it.
   `status --ready` is `needs_human` for a token file that cannot be read and for
   a container's `credential_source` outside one.
 - No 1Password item signs for an SSO profile, or for a role that goes through

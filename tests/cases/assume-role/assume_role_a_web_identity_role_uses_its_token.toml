@@ -1,7 +1,8 @@
 # `web` names the file of an identity token, as a CI job or a pod has one. STS
 # gives the role for that token: neither the keys of the 1Password item nor
 # those of `[default]` sign, and no second AssumeRole follows. The console takes
-# the same session, and `status --ready` says no person is needed.
+# the same session, and `status --ready` says no person is needed. The AWS SDK
+# sends the request, which goes past `[aws] sts_proxy`.
 id = "assume_role_a_web_identity_role_uses_its_token"
 feature = "assume-role"
 
@@ -22,6 +23,10 @@ region = us-east-1
 role_arn = arn:aws:iam::123456789012:role/Web
 web_identity_token_file = {home}/web-token
 region = ap-northeast-1
+"""
+config = """
+[aws]
+sts_proxy = "http://{proxy}"
 """
 home_files = { "web-token" = "fake-web-token", ".aws/credentials" = """
 [default]
@@ -44,6 +49,7 @@ run = 0
 exit_code = 0
 op_calls = 0
 stdout = { equals = "{result_access_key}\n" }
+proxy_targets = []
 sts_calls = [{ action = "AssumeRoleWithWebIdentity", role_arn = "arn:aws:iam::123456789012:role/Web", signing_access_key = "<none>" }]
 
 [[expect.runs]]

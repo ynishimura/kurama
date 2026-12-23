@@ -738,7 +738,8 @@ A profile with `sso_account_id` and `sso_role_name` gets its role from IAM
 Identity Center, with an `sso_session` or with an `sso_start_url` of its own.
 kurama uses the login the AWS CLI keeps in `~/.aws/sso/cache`: `kurama status`
 shows the account, the role and how long the login lasts, and names
-`aws sso login --profile NAME` where a person has to sign in. Nothing else signs
+`aws sso login --profile NAME` where a person has to sign in. `kurama login NAME`
+says until when the login is valid and exits 3 without one. Nothing else signs
 for such a profile, and nothing narrows its role: `--readonly` is refused here too.
 
 The AWS profiles are those of `~/.aws/config`. A name only
@@ -1800,9 +1801,14 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
 - Which requests: GetSessionToken, and AssumeRole signed with either the
   long-term keys or the MFA session. What the role credentials do afterwards
   is not restricted by such a policy, and kurama sends nothing else through
-  the proxy: the AWS SDK asks for a role it assumes itself directly, and S3, Systems Manager, Secrets Manager, console federation, OAuth,
+  the proxy: S3, Systems Manager, Secrets Manager, console federation, OAuth,
   `[api.*]`, 1Password and databases connect as before, and the command
   `kurama exec` starts gets no proxy variable.
+- Not the requests of the AWS SDK: it assumes the role of a profile with a
+  `web_identity_token_file` or a `credential_source` itself, from this
+  machine's own address, so a trust policy that allows only the proxy's address
+  refuses it. IAM Identity Center is asked for the role of an SSO profile
+  directly too.
 - Schemes: `http://` and `https://` name an HTTP proxy, which kurama asks to
   CONNECT. `socks5h://` names a SOCKS5 proxy that resolves the STS host name
   itself; `socks5://` one that is handed the address kurama resolved. A SOCKS
