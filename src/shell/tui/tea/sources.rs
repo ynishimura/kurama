@@ -345,7 +345,7 @@ impl SourceRow {
                 "db",
                 "sqlite",
                 "Enter opens the database explorer".to_string(),
-                Enter::Run(vec!["db".into(), path]),
+                Enter::Run(vec!["db".into(), path.clone()]),
             ),
             FoundKind::Data(format) => (
                 "data",
@@ -355,11 +355,12 @@ impl SourceRow {
                     DataFormat::Parquet => "parquet",
                 },
                 "Enter opens the data explorer".to_string(),
-                Enter::Run(vec!["data".into(), path, "--explore".into()]),
+                Enter::Run(vec!["data".into(), path.clone(), "--explore".into()]),
             ),
         };
         Self {
-            name: file.name.clone(),
+            // Told from a section, which can have the file's name.
+            name: path.clone(),
             kind,
             state: "found here".into(),
             active: false,

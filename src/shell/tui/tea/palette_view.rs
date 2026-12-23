@@ -8,7 +8,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::palette::{MAX_MATCHES, Palette, PaletteItem};
 use super::palette_items::PaletteTarget;
-use crate::shell::tui::components::{Modal, fit};
+use crate::shell::tui::components::{Modal, fit, fit_middle};
 use crate::shell::tui::layout::palette_rows;
 use crate::shell::tui::theme::{self, Tone};
 
@@ -57,7 +57,10 @@ fn body(palette: &Palette, width: usize, rows: usize) -> Vec<Line<'static>> {
     for (position, item) in (start..).zip(&shown) {
         let cells = [
             (pad(item.kind, KIND_WIDTH), theme::label()),
-            (pad(&item.name, name_width), theme::plain()),
+            (
+                pad(&fit_middle(&item.name, name_width), name_width),
+                theme::plain(),
+            ),
             (
                 format!("  {}", pad(&item.detail, detail_width)),
                 theme::hint(),

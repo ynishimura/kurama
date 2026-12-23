@@ -731,8 +731,71 @@ mod palette {
         let mut model = with_sources();
         model.profiles.selected_index = 2;
         let selected = model.selected_profile().unwrap().to_owned();
-        let result = choose(model, "console");
+        let result = choose(model.clone(), "console");
         assert_eq!(result.model.opening.unwrap().profile, selected);
+        // A row that cannot do it says so; another one is not used instead.
+        model.profiles.selected_index = 0;
+        assert_eq!(model.selected_profile(), Some("default"));
+        model.profiles.all_profiles[0].role_arn = None;
+        model.profiles.filtered_profiles[0].role_arn = None;
+        for query in ["console", "console default"] {
+            let result = choose(model.clone(), query);
+            assert!(result.effects.is_empty(), "{query}: {:?}", result.effects);
+            assert_eq!(result.model.selected_profile(), Some("default"));
+            assert!(result.model.notice.unwrap().contains("role_arn"));
+        }
+        // From another tab, the one selected on the tab that has the action.
+        let auth = &mut model.sources.auth;
+        auth.selected = auth
+            .rows
+            .iter()
+            .position(|row| row.name == "openai")
+            .unwrap();
+        let result = choose(model, "login");
+        assert_eq!(result.model.handoff, None);
+        assert!(result.model.notice.unwrap().starts_with("openai"));
+    }
+
+    /// The rows are read again while the palette is open: what it offered of a
+    /// row that is gone is done to no other.
+    #[test]
+    fn an_action_on_a_row_that_is_gone_does_nothing() {
+        for (query, gone) in [
+            ("console dev", "dev"),
+            ("readonly dev", "dev"),
+            ("open app", "app"),
+        ] {
+            let mut model =
+                press_with(with_sources(), KeyCode::Char('k'), KeyModifiers::CONTROL).model;
+            for c in query.chars() {
+                model = press(model, KeyCode::Char(c)).model;
+            }
+            model.profiles.all_profiles.retain(|row| row.name != gone);
+            model.sources.db.rows.retain(|row| row.name != gone);
+            let before = state(&model);
+            let result = press(model, KeyCode::Enter);
+            assert!(result.effects.is_empty(), "{query}: {:?}", result.effects);
+            let notice = result.model.notice.clone().unwrap();
+            assert!(notice.starts_with(gone), "{notice}");
+            let after = TuiModel {
+                notice: None,
+                ..result.model
+            };
+            assert_eq!(state(&after), before, "{query}");
+        }
+    }
+
+    /// While the mode is on, Enter alone asks for readonly credentials.
+    #[test]
+    fn the_keys_shown_for_readonly_follow_the_mode() {
+        for (mode, keys) in [(false, "r Enter"), (true, "Enter")] {
+            let mut model = with_sources();
+            model.mode.readonly = mode;
+            let model = press_with(model, KeyCode::Char('k'), KeyModifiers::CONTROL).model;
+            let items = model.palette.unwrap().items;
+            let item = items.iter().find(|item| item.name == "readonly dev");
+            assert_eq!(item.unwrap().key, keys);
+        }
     }
 
     /// Readonly credentials without the mode: the mode is as it was, and what

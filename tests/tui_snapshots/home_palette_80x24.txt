@@ -3,17 +3,17 @@
 ┏ Profiles (4) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND PROFILE     SESSION                                                 ┃
 ┃ ▸   aws  default     -                                                       ┃
-┃     aws  dev         -                                                       ┃
 ┃ ┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┃  > get▏                                                                  ┃ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┃    op       pets/get              pets  GET /pets/{petId}                ┃ ┃
 ┃ ┃  ▸ op       repos/get             github  GET /repos/{owner}/…           ┃ ┃
+┃ ┃    auth     login openai          openai uses a credential is…    Enter  ┃ ┃
 ┃ ┃    op       issues/list-for-repo  github  GET /repos/{owner}/…           ┃ ┃
 ┃ ┃    db       open app              postgres  db.internal:5432      Enter  ┃ ┃
 ┃ ┃                                                                          ┃ ┃
-┃ ┃  4 of 42 · Enter runs it                                                 ┃ ┃
+┃ ┃  5 of 43 · Enter runs it                                                 ┃ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
 ┃                                                                              ┃

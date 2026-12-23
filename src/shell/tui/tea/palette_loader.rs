@@ -12,6 +12,8 @@ use crate::adapters::request_history::{history_file, read_history};
 use crate::domain::types::Timestamp;
 use crate::domain::types::audit::AuditEntry;
 use crate::domain::types::request_history::HistoryEntry;
+use crate::shell::cli::commands::data_command::is_input;
+use crate::shell::cli::commands::db_command::is_sqlite_file;
 use crate::shell::tui::explorer::history::listed;
 
 /// What was used before this run, at most.
@@ -24,9 +26,7 @@ const MAX_USED_OF_AN_API: usize = 3;
 /// `MAX_ITEMS`, and what a person used last.
 pub fn read_palette_files(config: &Config) -> PaletteFiles {
     let mut items = Vec::new();
-    let mut used: Vec<(Timestamp, PaletteTarget)> = audit_file()
-        .and_then(|file| Ok(read_entries(&file)?))
-        .unwrap_or_default()
+    let mut used: Vec<(Timestamp, PaletteTarget)> = audited_calls(config)
         .iter()
         .filter_map(|entry| Some((entry.time, audited_place(entry)?)))
         .collect();
@@ -74,25 +74,38 @@ pub fn read_palette_files(config: &Config) -> PaletteFiles {
     }
 }
 
+/// The audit log while it records a person's calls: one that was turned off
+/// is not looked back into.
+fn audited_calls(config: &Config) -> Vec<AuditEntry> {
+    if config.audit.enabled != Some(true) {
+        return Vec::new();
+    }
+    audit_file()
+        .and_then(|file| Ok(read_entries(&file)?))
+        .unwrap_or_default()
+}
+
 /// Where a person's audited call was made. An agent's calls are not what the
 /// person at the screen used.
 fn audited_place(entry: &AuditEntry) -> Option<PaletteTarget> {
     if entry.agent {
         return None;
     }
-    let tab = match entry.command.as_str() {
-        "exec" => return Some(PaletteTarget::Show(Place::Profile(entry.target.clone()))),
-        "api" => Tab::Api,
-        "db" => Tab::Db,
-        "data" => Tab::Data,
+    let target = &entry.target;
+    let (tab, is_path) = match entry.command.as_str() {
+        "exec" => return Some(PaletteTarget::Show(Place::Profile(target.clone()))),
+        "api" => (Tab::Api, false),
+        "db" => (Tab::Db, is_sqlite_file(target)),
+        "data" => (Tab::Data, is_input(target)),
         _ => return None,
     };
-    // A file of the current directory is listed without the `./`.
-    let name = entry.target.strip_prefix("./").unwrap_or(&entry.target);
-    Some(PaletteTarget::Show(Place::Row {
-        tab,
-        name: name.to_owned(),
-    }))
+    // A file of the current directory is listed with the `./`.
+    let name = if is_path && !target.contains('/') {
+        format!("./{target}")
+    } else {
+        target.clone()
+    };
+    Some(PaletteTarget::Show(Place::Row { tab, name }))
 }
 
 fn newest_first(mut used: Vec<(Timestamp, PaletteTarget)>) -> Vec<PaletteTarget> {
@@ -142,8 +155,10 @@ mod tests {
             ),
             ("api", "github", Some(row(Tab::Api, "github"))),
             ("db", "app", Some(row(Tab::Db, "app"))),
-            ("db", "./app.sqlite", Some(row(Tab::Db, "app.sqlite"))),
-            ("data", "orders.csv", Some(row(Tab::Data, "orders.csv"))),
+            ("db", "./app.sqlite", Some(row(Tab::Db, "./app.sqlite"))),
+            ("db", "app.sqlite", Some(row(Tab::Db, "./app.sqlite"))),
+            ("data", "orders.csv", Some(row(Tab::Data, "./orders.csv"))),
+            ("data", "lake", Some(row(Tab::Data, "lake"))),
             ("mcp", "github", None),
         ] {
             assert_eq!(audited_place(&call(command, target)), place, "{command}");
