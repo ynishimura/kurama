@@ -103,6 +103,8 @@ pub struct SourceRow {
 pub struct SourceList {
     pub rows: Vec<SourceRow>,
     pub selected: usize,
+    /// See `layout::first_shown`.
+    pub first: usize,
     /// The current directory has more files than the ones listed.
     pub more: bool,
 }
@@ -158,7 +160,7 @@ impl Sources {
             };
             let name = before.rows.get(before.selected).map(|row| &row.name);
             if let Some(index) = list.rows.iter().position(|row| Some(&row.name) == name) {
-                list.selected = index;
+                (list.selected, list.first) = (index, before.first);
             }
         }
     }

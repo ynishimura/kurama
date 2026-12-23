@@ -46,8 +46,6 @@ pub struct TuiModel {
     /// The clock as of the last tick, for the time a session has left.
     pub now: Timestamp,
     /// The tab on screen.
-    /// The row at the top when a list was last clicked.
-    pub first: usize,
     pub tab: Tab,
     /// The rows of every tab but AWS.
     pub sources: Sources,
@@ -97,6 +95,8 @@ pub struct ProfileListModel {
     pub filtered_profiles: Vec<ProfileRow>,
     /// Currently selected index
     pub selected_index: usize,
+    /// See `layout::first_shown`.
+    pub first: usize,
     /// Loading state
     pub loading: bool,
 }
@@ -178,7 +178,6 @@ impl TuiModel {
             searching: false,
             should_exit: false,
             now: Timestamp::UNIX_EPOCH,
-            first: 0,
             tab: Tab::Aws,
             sources: Sources::default(),
             notice: None,
@@ -259,6 +258,15 @@ pub fn tea_update(model: TuiModel, msg: TuiMessage) -> UpdateResult {
     let is_free = model.shows_the_list() || matches!(model.screen, Screen::Assuming(_));
     if let Some(screen) = model.next_screen.take_if(|_| is_free) {
         model.screen = screen;
+    }
+    // See `layout::first_shown`.
+    let profiles = &mut model.profiles;
+    profiles.first = profiles.first.min(profiles.selected_index);
+    if let Some(list) = model.sources.list_mut(model.tab) {
+        list.first = list.first.min(list.selected);
+    }
+    if let Some(palette) = &mut model.palette {
+        palette.first = palette.first.min(palette.selected);
     }
     result
 }
@@ -367,13 +375,12 @@ fn update_click(model: &mut TuiModel, target: ClickTarget) {
         ClickTarget::Tab(index) => model.tab = Tab::VARIANTS[index],
         ClickTarget::Row { row, first } => {
             if let Some(palette) = &mut model.palette {
-                palette.selected = row;
+                (palette.selected, palette.first) = (row, first);
                 return;
             }
-            model.first = first;
             match model.sources.list_mut(model.tab) {
-                Some(list) => list.selected = row,
-                None => model.profiles.selected_index = row,
+                Some(list) => (list.selected, list.first) = (row, first),
+                None => (model.profiles.selected_index, model.profiles.first) = (row, first),
             }
         }
         ClickTarget::Cell { .. } => {}

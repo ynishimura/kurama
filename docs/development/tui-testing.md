@@ -95,7 +95,7 @@ console on), `scrolled` (selection below the first page), `searching`,
 `assuming`, `opening_console`, `success`, `session_soon` and `session_expired` (the
 selected profile's MFA session in the header, under 15 minutes and gone),
 `auth_tab`, `api_tab` (a notice in the header), `db_tab`, `data_tab` (no
-section), `palette` (operations and rows, `get` typed), `palette_no_match`, `palette_recent` (nothing typed, two uses), `long_text`, `unicode`, `unicode_help` (a modal over
+section), `palette` (operations and rows, `get` typed), `palette_no_match`, `palette_recent` (nothing typed, two uses), `palette_scrolled` (more matches than rows), `long_text`, `unicode`, `unicode_help` (a modal over
 full-width names).
 
 The explorer (`src/shell/tui/explorer/view_snapshot_tests.rs`,
@@ -106,8 +106,10 @@ The explorer (`src/shell/tui/explorer/view_snapshot_tests.rs`,
 `form_no_inputs`, `processing`, `result`, `result_headers`,
 `result_tree` (a node open, a leaf selected), `result_tree_large` (600
 items cut at 500, selected past the page),
-`history` (a favorite, a body, values), `history_naming`, `history_empty`,
-`result_scrolled` (a 404 with a long body), `jq_input`, `result_jq`,
+`history` (a favorite, a body, values), `history_scrolled` (more requests
+than rows), `history_naming`, `history_empty`,
+`result_scrolled` (a 404 with a long body), `jq_input`, `jq_input_scrolled` (more keys
+than rows), `result_jq`,
 `result_jq_error`, `help`, `long_text`, `long_text_form`, `unicode` and
 `notice`.
 
@@ -163,9 +165,10 @@ answers the color query as a dark terminal; `Scenario::in_terminal(..)` picks
 a light one, one that does not answer, or one that answers late.
 
 `clicks_tests.rs` clicks everything the fixtures of each screen offer, at
-every size: what was clicked is then drawn as selected, still under the pointer,
-and no click returns an effect. A new list adds its rows to the `ClickMap` and
-its fixture to that test. Every PTY scenario fails when its run leaves the mouse
+every size and two narrower ones: what was clicked is then drawn as selected,
+still under the pointer, and no click returns an effect. A second test clicks in
+a scrolled list and goes back to its top. A new list adds its rows to the
+`ClickMap`, and a fixture with more rows than it shows to both tests. Every PTY scenario fails when its run leaves the mouse
 captured.
 
 `NO_COLOR` is also exercised through the real backend: both screens have
@@ -196,7 +199,8 @@ verify the stream separation.
   drawn in the modal's tone
 
 `layout.rs` tests add: regions never overlap, the footer is the last row,
-the list and the detail pane fill the width, tiny terminals do not panic.
+the list and the detail pane fill the width, and every fixture of every screen
+is drawn at any size, without a row or a column too.
 `testing.rs` corrupts one cell (the marker's style, a modal corner's color, a
 badge) and expects the contract to report it, so the checks are known to
 bite. `tests/architecture/` keeps `view.rs`, `update.rs`, `layout.rs`,

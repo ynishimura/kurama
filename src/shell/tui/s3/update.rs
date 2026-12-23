@@ -29,6 +29,13 @@ use crate::shell::tui::components::list_navigation::{PAGE, moved_selection};
 pub const BUSY: &str = "a request is running; Esc stops it";
 
 pub fn update(model: &mut S3Model, message: S3Message) -> Vec<S3Effect> {
+    let effects = apply(model, message);
+    // See `layout::first_shown`.
+    model.first = model.first.min(model.selected);
+    effects
+}
+
+fn apply(model: &mut S3Model, message: S3Message) -> Vec<S3Effect> {
     match message {
         S3Message::Key(key) => on_key(model, key),
         S3Message::Clicked(target) => {

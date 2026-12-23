@@ -490,3 +490,26 @@ fn db_tui_the_command_of_what_is_shown_is_copied() {
     key(&mut model, KeyCode::Esc);
     assert!(copied(&mut model).ends_with("--tables"), "back on the list");
 }
+
+#[test]
+fn db_tui_a_new_result_is_shown_from_its_first_cell() {
+    let mut model = fixtures::result();
+    let target = ClickTarget::Cell {
+        row: 0,
+        column: 1,
+        first: (0, 1),
+    };
+    update(&mut model, DbMessage::Clicked(target));
+    assert_eq!(model.grid().unwrap().first, (0, 1));
+    key(&mut model, KeyCode::Left);
+    assert_eq!(model.grid().unwrap().first, (0, 0), "it follows the cell");
+
+    update(&mut model, DbMessage::Clicked(target));
+    answer(
+        &mut model,
+        DbAsk::Query { sql: "x".into() },
+        Ok(Answered::Rows(fixtures::rows(&["a", "b", "c"], Vec::new()))),
+    );
+    key(&mut model, KeyCode::Right);
+    assert_eq!(model.grid().unwrap().first, (0, 0));
+}

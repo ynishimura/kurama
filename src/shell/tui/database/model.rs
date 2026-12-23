@@ -95,6 +95,8 @@ pub struct Grid {
     pub elapsed_ms: u64,
     pub row: usize,
     pub column: usize,
+    /// See `layout::first_shown`: of the rows, and of the columns.
+    pub first: (usize, usize),
 }
 
 /// The request that is running.
@@ -131,10 +133,8 @@ pub struct DbModel {
     pub filtered: Vec<usize>,
     /// Index into `filtered`.
     pub selected: usize,
-    /// The row at the top when the list was last clicked.
+    /// See `layout::first_shown`.
     pub first: usize,
-    /// The row and column of a result when a cell was last clicked.
-    pub first_cell: (usize, usize),
     pub search: LineInput,
     pub searching: bool,
     /// The column looked for in the grid that is shown.
@@ -166,7 +166,6 @@ impl DbModel {
             filtered: Vec::new(),
             selected: 0,
             first: 0,
-            first_cell: (0, 0),
             search: LineInput::default(),
             searching: false,
             find: LineInput::default(),

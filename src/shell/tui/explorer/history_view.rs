@@ -8,7 +8,7 @@ use unicode_width::UnicodeWidthStr;
 use super::history::{HistoryEntry, HistoryModal};
 use crate::shell::tui::clicks::ListRows;
 use crate::shell::tui::components::{Modal, fit};
-use crate::shell::tui::layout::history_modal_rows;
+use crate::shell::tui::layout::{first_shown, history_modal_rows};
 use crate::shell::tui::theme::{self, Tone};
 
 pub const TITLE: &str = "History";
@@ -32,10 +32,7 @@ pub fn render(history: &HistoryModal, frame: &mut Frame) -> ListRows {
         .render(frame, area);
         return ListRows::default();
     }
-    let start = history
-        .selected
-        .saturating_sub(rows / 2)
-        .min(history.entries.len().saturating_sub(rows));
+    let start = first_shown(history.first, history.selected, history.entries.len(), rows);
     for (index, entry) in history.entries.iter().enumerate().skip(start).take(rows) {
         let marker = if index == history.selected {
             theme::SELECTION_MARKER

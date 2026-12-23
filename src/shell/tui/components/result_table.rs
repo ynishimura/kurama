@@ -31,7 +31,8 @@ pub struct ResultTable<'a> {
     pub rows: &'a [Vec<Value>],
     pub selected_row: usize,
     pub selected_column: usize,
-    /// The row and column it was last clicked with in its top left corner.
+    /// The row and column it was last clicked with in its top left corner:
+    /// see `first_shown`.
     pub first: (usize, usize),
     /// Whether the selected cell is drawn as selected: only while the pane
     /// has the keys.
@@ -56,8 +57,10 @@ impl ResultTable<'_> {
         let widths = self.column_widths();
         let marker = theme::SELECTION_MARKER.width();
         let available = (area.width as usize).saturating_sub(marker);
-        let first = first_visible_column(&widths, self.selected_column, available)
-            .max(self.first.1.min(self.selected_column));
+        let leftmost = |shown| first_visible_column(&widths, shown, available);
+        let first = (self.first.1)
+            .min(leftmost(widths.len()))
+            .max(leftmost(self.selected_column));
         let visible_rows = (area.height as usize).saturating_sub(1);
         let first_row = first_shown(
             self.first.0,
@@ -264,6 +267,25 @@ mod tests {
         assert_eq!(cell_text(&json!("a\u{1b}[31mb\nc")), "a\\u{1b}[31mb\\nc");
         assert_eq!(cell_text(&Value::Null), NULL_TEXT);
         assert_eq!(cell_text(&json!(12)), "12");
+    }
+
+    /// Where it was clicked hides no column that has room.
+    #[test]
+    fn columns_that_all_fit_are_drawn_from_the_first() {
+        let rows = vec![vec![json!("a"), json!("b"), json!("c")]];
+        let (lines, _) = render(
+            ResultTable {
+                columns: vec!["id", "name", "note"],
+                rows: &rows,
+                selected_row: 0,
+                selected_column: 1,
+                first: (0, 1),
+                focused: true,
+            },
+            40,
+            3,
+        );
+        assert!(lines[0].starts_with("  id    name  note"), "{lines:?}");
     }
 
     /// Scrolled both ways, a click selects the cell drawn under it.

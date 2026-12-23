@@ -44,51 +44,60 @@ impl Modal<'_> {
 
     /// Draw the box over `area`; says where its text is.
     pub fn render(self, frame: &mut Frame, area: Rect) -> Rect {
-        self.render_within(frame, area, DEFAULT_WIDTH)
+        let text = Paragraph::new(self.body).wrap(Wrap { trim: false });
+        draw_box(self.title, self.tone, text, frame, area, DEFAULT_WIDTH)
     }
 
-    /// A box of up to `max_width` columns, for a body that is a list.
-    pub fn render_within(self, frame: &mut Frame, area: Rect, max_width: u16) -> Rect {
-        let width = max_width.min(area.width.saturating_sub(2 * MARGIN));
-        let inner_width = Self::content_width_within(area, max_width) as u16;
-        // The paragraph wraps the body; asking it for the row count keeps the
-        // box exactly as tall as the wrapped text.
-        let paragraph = Paragraph::new(self.body).wrap(Wrap { trim: false });
-        let content_rows = paragraph.line_count(inner_width) as u16;
-        let height = content_rows + 2 + 2 * VERTICAL_PADDING;
-        let rect = modal_area(area, width, height);
-
-        frame.render_widget(Clear, rect);
-        // The right half of a wide glyph would cover the border.
-        let beside = Rect {
-            x: rect.x.saturating_sub(1),
-            width: 1,
-            ..rect
-        }
-        .intersection(area);
-        for position in beside.positions() {
-            let cell = &mut frame.buffer_mut()[position];
-            if cell.symbol().width() > 1 {
-                cell.set_symbol(" ");
-            }
-        }
-        let block = Block::bordered()
-            .border_set(theme::BORDER)
-            .border_style(self.tone.style())
-            .title(Line::from(Span::styled(
-                format!(" {} ", self.title),
-                self.tone.title(),
-            )))
-            .padding(Padding::new(
-                HORIZONTAL_PADDING,
-                HORIZONTAL_PADDING,
-                VERTICAL_PADDING,
-                VERTICAL_PADDING,
-            ));
-        let text = block.inner(rect);
-        frame.render_widget(paragraph.block(block), rect);
-        text
+    /// A box of up to `max_width` columns for a list: a line too long for it
+    /// is cut, so that each keeps its row.
+    pub fn render_list(self, frame: &mut Frame, area: Rect, max_width: u16) -> Rect {
+        let text = Paragraph::new(self.body);
+        draw_box(self.title, self.tone, text, frame, area, max_width)
     }
+}
+
+fn draw_box(
+    title: &str,
+    tone: Tone,
+    text: Paragraph,
+    frame: &mut Frame,
+    area: Rect,
+    max_width: u16,
+) -> Rect {
+    let width = max_width.min(area.width.saturating_sub(2 * MARGIN));
+    let inner_width = Modal::content_width_within(area, max_width) as u16;
+    // The box is exactly as tall as the text, wrapped or not.
+    let content_rows = text.line_count(inner_width) as u16;
+    let height = content_rows + 2 + 2 * VERTICAL_PADDING;
+    let rect = modal_area(area, width, height);
+
+    frame.render_widget(Clear, rect);
+    // The right half of a wide glyph would cover the border.
+    let beside = Rect {
+        x: rect.x.saturating_sub(1),
+        width: 1,
+        ..rect
+    }
+    .intersection(area);
+    for position in beside.positions() {
+        let cell = &mut frame.buffer_mut()[position];
+        if cell.symbol().width() > 1 {
+            cell.set_symbol(" ");
+        }
+    }
+    let block = Block::bordered()
+        .border_set(theme::BORDER)
+        .border_style(tone.style())
+        .title(Line::from(Span::styled(format!(" {title} "), tone.title())))
+        .padding(Padding::new(
+            HORIZONTAL_PADDING,
+            HORIZONTAL_PADDING,
+            VERTICAL_PADDING,
+            VERTICAL_PADDING,
+        ));
+    let inner = block.inner(rect);
+    frame.render_widget(text.block(block), rect);
+    inner
 }
 
 #[cfg(test)]

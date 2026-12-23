@@ -22,7 +22,7 @@ pub struct ActivityModel {
     /// The selected entry. At 0 it follows the newest one as calls arrive;
     /// anywhere else it stays on the entry it selects.
     pub selected: usize,
-    /// The row at the top when the list was last clicked.
+    /// See `layout::first_shown`.
     pub first: usize,
     /// The log has been read once.
     pub loaded: bool,
@@ -86,6 +86,13 @@ pub fn rerun_command(entry: &AuditEntry) -> Option<String> {
 }
 
 pub fn update(model: &mut ActivityModel, message: ActivityMessage) -> Vec<ActivityEffect> {
+    let effects = apply(model, message);
+    // See `layout::first_shown`.
+    model.first = model.first.min(model.selected);
+    effects
+}
+
+fn apply(model: &mut ActivityModel, message: ActivityMessage) -> Vec<ActivityEffect> {
     match message {
         ActivityMessage::Key(key) => update_key(model, key),
         ActivityMessage::Clicked(target) => {

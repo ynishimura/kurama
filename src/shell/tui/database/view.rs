@@ -321,7 +321,7 @@ fn render_grid(
         rows: &grid.result.rows,
         selected_row: grid.row,
         selected_column: grid.column,
-        first: model.first_cell,
+        first: grid.first,
         focused: model.focus == Focus::Detail,
     }
     .render(frame, area, clicks)

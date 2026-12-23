@@ -182,7 +182,7 @@ pub struct S3Model {
     pub filtered: Vec<usize>,
     /// Index into `filtered`.
     pub selected: usize,
-    /// The row at the top when the list was last clicked.
+    /// See `layout::first_shown`.
     pub first: usize,
     pub filter: LineInput,
     pub filtering: bool,

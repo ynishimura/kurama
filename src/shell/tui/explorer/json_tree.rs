@@ -22,7 +22,7 @@ pub const MAX_CHILDREN: usize = 500;
 pub struct TreeState {
     pub expanded: BTreeSet<String>,
     pub selected: usize,
-    /// The row at the top when the tree was last clicked.
+    /// See `layout::first_shown`.
     pub first: usize,
 }
 

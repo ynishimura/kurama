@@ -23,6 +23,16 @@ use crate::shell::tui::components::list_navigation::moved_selection;
 pub const BUSY: &str = "a request is running; Esc stops it";
 
 pub fn update(model: &mut DbModel, message: DbMessage) -> Vec<DbEffect> {
+    let effects = apply(model, message);
+    // See `layout::first_shown`.
+    model.first = model.first.min(model.selected);
+    if let Some(grid) = model.grid_mut() {
+        grid.first = (grid.first.0.min(grid.row), grid.first.1.min(grid.column));
+    }
+    effects
+}
+
+fn apply(model: &mut DbModel, message: DbMessage) -> Vec<DbEffect> {
     match message {
         DbMessage::Key(key) => on_key(model, key),
         DbMessage::Clicked(target) => {
@@ -121,6 +131,7 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
                 elapsed_ms,
                 row: 0,
                 column: 0,
+                first: (0, 0),
             });
             match tab {
                 Tab::Columns => model.columns = grid,
@@ -249,9 +260,8 @@ fn on_click(model: &mut DbModel, target: ClickTarget) {
         }
         ClickTarget::Cell { row, column, first } => {
             model.focus = Focus::Detail;
-            model.first_cell = first;
             if let Some(grid) = model.grid_mut() {
-                (grid.row, grid.column) = (row, column);
+                (grid.row, grid.column, grid.first) = (row, column, first);
             }
         }
     }

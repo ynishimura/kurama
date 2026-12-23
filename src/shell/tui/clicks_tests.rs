@@ -1,6 +1,7 @@
 //! Every click a screen offers selects what is drawn under it, and does
 //! nothing else.
 
+use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 
@@ -40,12 +41,15 @@ fn draw<M>(model: &M, (width, height): (u16, u16), render: Render<M>) -> (Buffer
     (buffer, clicks)
 }
 
+/// Narrower than any text of a modal.
+const NARROW: [(u16, u16); 2] = [(56, 24), (30, 24)];
+
 /// Click everything each fixture offers at every size, each time on a fresh
 /// model. What was clicked is then drawn as selected, and still under the
 /// pointer, but for a cell cut at the edge, which is then shown whole.
 fn check_clicks<M>(fixtures: &[fn() -> M], render: Render<M>, click: fn(M, ClickTarget) -> M) {
     for (index, fixture) in fixtures.iter().enumerate() {
-        for size in SIZES {
+        for size in SIZES.into_iter().chain(NARROW) {
             let (_, clicks) = draw(&fixture(), size, render);
             let offered: Vec<_> = clicks.0.iter().filter(|(a, _)| !a.is_empty()).collect();
             assert!(
@@ -87,6 +91,8 @@ fn a_click_on_the_home_screen_selects_the_tab_or_the_row_under_it() {
             fixtures::auth_tab,
             fixtures::found_here,
             fixtures::palette,
+            fixtures::palette_recent,
+            fixtures::palette_scrolled,
         ],
         tea::view::render,
         |model, target| {
@@ -110,7 +116,9 @@ fn a_click_in_the_api_explorer_selects_the_row_under_it() {
             fixtures::result_tree_large,
             fixtures::jq_input_completing,
             fixtures::jq_input_examples,
+            fixtures::jq_input_scrolled,
             fixtures::history,
+            fixtures::history_scrolled,
         ],
         explorer::view::render,
         |model, target| {
@@ -202,6 +210,118 @@ fn a_click_on_the_audit_log_selects_the_call_under_it() {
         |mut model, target| {
             let message = activity::update::ActivityMessage::Clicked(target);
             assert!(activity::update::update(&mut model, message).is_empty());
+            model
+        },
+    );
+}
+
+/// Click in the list scrolled to its end, go up to its first row and down
+/// again: the rows the selection passed are on screen, whatever was clicked.
+fn check_top_comes_back<M>(
+    fixture: fn() -> M,
+    size: (u16, u16),
+    render: Render<M>,
+    click: fn(M, ClickTarget) -> M,
+    press: fn(M, KeyEvent) -> M,
+) {
+    let press_all =
+        |model, code, count| (0..count).fold(model, |model, _| press(model, KeyEvent::from(code)));
+    let first_row = |model: &M| {
+        let (buffer, clicks) = draw(model, size, render);
+        let row = clicks
+            .0
+            .iter()
+            .find(|(_, target)| matches!(target, ClickTarget::Row { .. }));
+        (row.expect("a list").1, buffer_lines(&buffer).join("\n"))
+    };
+    let model = press_all(fixture(), KeyCode::Down, 60);
+    let (top, frame) = first_row(&model);
+    assert!(
+        !matches!(top, ClickTarget::Row { row: 0, .. }),
+        "the list is not scrolled\n{frame}"
+    );
+    let model = press_all(click(model, top), KeyCode::Up, 60);
+    let model = press_all(model, KeyCode::Down, 1);
+    let (top, frame) = first_row(&model);
+    assert_eq!(top, ClickTarget::Row { row: 0, first: 0 }, "{frame}");
+}
+
+#[test]
+fn a_clicked_list_shows_its_first_rows_again_once_the_selection_was_there() {
+    let small = (80, 7);
+    let click = |model, target| {
+        tea::update::tea_update(model, tea::messages::TuiMessage::Clicked(target)).model
+    };
+    let press =
+        |model, key| tea::update::tea_update(model, tea::messages::TuiMessage::Key(key)).model;
+    let long_auth = || {
+        let mut model = home::fixtures::auth_tab();
+        let rows = &mut model.sources.auth.rows;
+        *rows = rows.iter().cycle().take(8).cloned().collect();
+        model
+    };
+    for (fixture, size) in [
+        (home::fixtures::scrolled as fn() -> _, (80, 24)),
+        (long_auth, (80, 9)),
+        (home::fixtures::palette_recent, (80, 24)),
+    ] {
+        check_top_comes_back(fixture, size, tea::view::render, click, press);
+    }
+
+    let click = |model, target| {
+        explorer::update::update(model, explorer::messages::ExplorerMessage::Clicked(target)).0
+    };
+    let press = |model, key| {
+        explorer::update::update(model, explorer::messages::ExplorerMessage::Key(key)).0
+    };
+    for (fixture, size) in [
+        (explorer::testing::fixtures::loaded as fn() -> _, small),
+        (explorer::testing::fixtures::result_tree, small),
+        (explorer::testing::fixtures::history_scrolled, (80, 24)),
+        (explorer::testing::fixtures::jq_input_scrolled, (80, 24)),
+    ] {
+        check_top_comes_back(fixture, size, explorer::view::render, click, press);
+    }
+
+    check_top_comes_back(
+        database::testing::fixtures::loaded,
+        small,
+        database::view::render,
+        |mut model, target| {
+            database::update::update(&mut model, database::messages::DbMessage::Clicked(target));
+            model
+        },
+        |mut model, key| {
+            database::update::update(&mut model, database::messages::DbMessage::Key(key));
+            model
+        },
+    );
+    check_top_comes_back(
+        s3::testing::fixtures::loaded,
+        small,
+        s3::view::render,
+        |mut model, target| {
+            s3::update::update(&mut model, s3::messages::S3Message::Clicked(target));
+            model
+        },
+        |mut model, key| {
+            s3::update::update(&mut model, s3::messages::S3Message::Key(key));
+            model
+        },
+    );
+    check_top_comes_back(
+        activity::testing::fixtures::loaded,
+        small,
+        activity::view::render,
+        |mut model, target| {
+            activity::update::update(
+                &mut model,
+                activity::update::ActivityMessage::Clicked(target),
+            );
+            model
+        },
+        |mut model, key| {
+            activity::update::update(&mut model, activity::update::ActivityMessage::Key(key));
             model
         },
     );

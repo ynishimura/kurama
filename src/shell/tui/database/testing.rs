@@ -214,6 +214,7 @@ pub mod fixtures {
             elapsed_ms: 4,
             row: 0,
             column: 0,
+            first: (0, 0),
         });
         model.tab = Tab::Columns;
         model
@@ -278,6 +279,7 @@ pub mod fixtures {
             elapsed_ms: 12,
             row: 1,
             column: 3,
+            first: (0, 0),
         });
         model.tab = Tab::Preview;
         model.focus = Focus::Detail;
@@ -319,6 +321,7 @@ pub mod fixtures {
             elapsed_ms: 2,
             row: 0,
             column: 1,
+            first: (0, 0),
         });
         model.tab = Tab::Result;
         model

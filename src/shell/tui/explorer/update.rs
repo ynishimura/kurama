@@ -147,7 +147,25 @@ pub fn update(
             Vec::new()
         }
     };
+    follow_selections(&mut model);
     (model, effects)
+}
+
+/// See `layout::first_shown`.
+fn follow_selections(model: &mut ExplorerModel) {
+    model.first = model.first.min(model.selected);
+    if let Screen::Result(result) = &mut model.screen
+        && let Some(tree) = &mut result.tree
+    {
+        tree.first = tree.first.min(tree.selected);
+    }
+    match &mut model.modal {
+        Some(ExplorerModal::History(history)) => {
+            history.first = history.first.min(history.selected);
+        }
+        Some(ExplorerModal::JqInput(input)) => input.panel.follow_selection(),
+        _ => {}
+    }
 }
 
 fn on_response(model: &mut ExplorerModel, info: ResponseInfo) {
@@ -205,9 +223,9 @@ fn on_click(model: &mut ExplorerModel, target: ClickTarget) {
     match (&mut model.modal, &mut model.screen) {
         // The name being typed belongs to the entry selected before.
         (Some(ExplorerModal::History(history)), _) if history.naming.is_none() => {
-            history.selected = row;
+            (history.selected, history.first) = (row, first);
         }
-        (Some(ExplorerModal::JqInput(input)), _) => input.panel.select(row),
+        (Some(ExplorerModal::JqInput(input)), _) => input.panel.select(row, first),
         (Some(_), _) => {}
         (None, Screen::List) => {
             (model.selected, model.first) = (row, first);

@@ -57,5 +57,7 @@ returns it, filled by the views and components from the areas they draw into,
 so no geometry is written twice, and a modal replaces the map of the screen
 under it. What the click selects reaches the pure update as `Clicked(target)`,
 which returns no effect: Enter and the letters act. A target carries the row at
-the top of its list, which the model keeps (`first`), so the list stays where it
-is under the pointer.
+the top of its list, which the model keeps beside the selection (`first`), so the
+list, a modal's too, stays where it is under the pointer. The end of each update
+takes `first` up with the selection, so rows it passed are on screen again; a new
+result starts at its first cell.

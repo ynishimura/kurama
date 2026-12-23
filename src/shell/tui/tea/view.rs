@@ -161,7 +161,7 @@ fn render_profiles(frame: &mut Frame, model: &TuiModel, layout: &HomeLayout) -> 
             .map(TableRow::from)
             .collect(),
         selected: model.profiles.selected_index,
-        first: model.first,
+        first: model.profiles.first,
         loading: model.profiles.loading,
         empty_message: &empty_message,
     }
@@ -227,7 +227,7 @@ fn render_sources(
             })
             .collect(),
         selected: list.selected,
-        first: model.first,
+        first: list.first,
         loading: model.profiles.loading,
         empty_message,
     }

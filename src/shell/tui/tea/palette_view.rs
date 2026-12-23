@@ -12,7 +12,7 @@ use super::palette::{MAX_MATCHES, Palette, PaletteItem};
 use super::palette_items::PaletteTarget;
 use crate::shell::tui::clicks::ListRows;
 use crate::shell::tui::components::{Modal, fit, fit_middle};
-use crate::shell::tui::layout::{below, palette_rows};
+use crate::shell::tui::layout::{below, first_shown, palette_rows};
 use crate::shell::tui::theme::{self, Tone};
 
 pub const TITLE: &str = "Go to or run";
@@ -36,7 +36,7 @@ pub fn render(frame: &mut Frame, palette: &Palette) -> ListRows {
         tone: Tone::Info,
         body,
     };
-    let text = modal.render_within(frame, area, MAX_WIDTH);
+    let text = modal.render_list(frame, area, MAX_WIDTH);
     ListRows {
         area: below(text, FIRST_MATCH),
         rows: matches,
@@ -49,16 +49,14 @@ fn body(palette: &Palette, width: usize, rows: usize) -> (Vec<Line<'static>>, Ra
     let mut query = palette.input.line(width.saturating_sub(label.width()));
     query.spans.insert(0, Span::styled(label, theme::key()));
     if palette.input.is_empty() {
-        query.push_span(Span::styled(EXAMPLES, theme::hint()));
+        let room = width.saturating_sub(query.width());
+        query.push_span(Span::styled(fit(EXAMPLES, room), theme::hint()));
     }
     let mut body = vec![query, Line::default()];
     if palette.matches.is_empty() {
         body.push(Line::from(Span::styled("Nothing matches.", theme::hint())));
     }
-    let start = palette
-        .selected
-        .saturating_sub(rows / 2)
-        .min(palette.matches.len().saturating_sub(rows));
+    let start = first_shown(palette.first, palette.selected, palette.matches.len(), rows);
     let matches = start..palette.matches.len().min(start + rows);
     let shown: Vec<&PaletteItem> = palette.matches[matches.clone()]
         .iter()

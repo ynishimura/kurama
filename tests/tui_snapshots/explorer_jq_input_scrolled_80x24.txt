@@ -1,0 +1,24 @@
+ 鞍馬 kurama api  pets  Petstore 1.2.0                          bearer   sigv4
+┏ pets/get  HTTP 200 OK  42 ms  1-20/22 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ {       ┏ jq filter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃   "field┃                                                          ┃         ┃
+┃   "field┃  Filter  .▏                                              ┃         ┃
+┃   "field┃                                                          ┃         ┃
+┃   "field┃  Complete (12/20)                                        ┃         ┃
+┃   "field┃    field_05  integer  5                                  ┃         ┃
+┃   "field┃    field_06  integer  6                                  ┃         ┃
+┃   "field┃    field_07  integer  7                                  ┃         ┃
+┃   "field┃    field_08  integer  8                                  ┃         ┃
+┃   "field┃    field_09  integer  9                                  ┃         ┃
+┃   "field┃    field_10  integer  10                                 ┃         ┃
+┃   "field┃    field_11  integer  11                                 ┃         ┃
+┃   "field┃  ▸ field_12  integer  12                                 ┃         ┃
+┃   "field┃                                                          ┃         ┃
+┃   "field┃  preview: calculating…                                   ┃         ┃
+┃   "field┃                                                          ┃         ┃
+┃   "field┃  Empty filter restores the response body.                ┃         ┃
+┃   "field┃                                                          ┃         ┃
+┃   "field┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
+┃   "field_19": 19,                                                            ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ ↑↓ select  Enter insert  Esc back  Tab complete

@@ -113,6 +113,8 @@ pub fn below(area: Rect, lines: u16) -> Rect {
 
 /// The first row a list of `count` rows shows in `height` lines: the row it
 /// was last clicked with at its top, unless the selected one is elsewhere.
+/// A model keeps that row beside the selection as `first`, and takes it up
+/// with the selection: what the selection passed is on screen again.
 pub fn first_shown(clicked_first: usize, selected: usize, count: usize, height: usize) -> usize {
     let height = height.max(1);
     clicked_first

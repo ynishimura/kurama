@@ -737,6 +737,7 @@ pub mod fixtures {
                 file("q4 orders.csv", 1_048_576),
             ],
             selected: 1,
+            first: 0,
             more: true,
         };
         model.tab = Tab::Data;
@@ -809,6 +810,12 @@ pub mod fixtures {
         ])
     }
 
+    /// More matches than any size lists, the selection past the first ones.
+    pub fn palette_scrolled() -> TuiModel {
+        let down = || TuiMessage::Key(KeyEvent::from(KeyCode::Down));
+        (0..15).fold(palette_recent(), |model, _| tea_update(model, down()).model)
+    }
+
     /// `get` typed.
     pub fn palette() -> TuiModel {
         let mut model = open_palette(Vec::new());
@@ -863,6 +870,7 @@ pub mod fixtures {
             ("palette_long_names", palette_long_names()),
             ("palette_no_match", palette_no_match()),
             ("palette_recent", palette_recent()),
+            ("palette_scrolled", palette_scrolled()),
             ("loading", loading()),
             ("loaded", loaded()),
             ("selected", selected()),

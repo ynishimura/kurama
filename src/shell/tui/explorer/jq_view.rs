@@ -7,7 +7,7 @@ use unicode_width::UnicodeWidthStr;
 use super::jq_input::{JqInputModel, JqPanel, Preview};
 use crate::shell::tui::clicks::ListRows;
 use crate::shell::tui::components::{Modal, fit};
-use crate::shell::tui::layout::{below, jq_choice_name_width, jq_modal_rows};
+use crate::shell::tui::layout::{below, first_shown, jq_choice_name_width, jq_modal_rows};
 use crate::shell::tui::theme::{self, Tone};
 
 /// Draw the filter over the result; says where the choices under it are.
@@ -19,24 +19,34 @@ pub fn render(input: &JqInputModel, frame: &mut Frame) -> ListRows {
     let mut filter = input.input.line(width.saturating_sub(label.width()));
     filter.spans.insert(0, Span::styled(label, theme::label()));
     let mut body = vec![filter, Line::default()];
-    let (title, selected, choices): (_, _, Vec<_>) = match &input.panel {
-        JqPanel::Candidates { items, selected } => (
+    let (title, selected, first, choices): (_, _, _, Vec<_>) = match &input.panel {
+        JqPanel::Candidates {
+            items,
+            selected,
+            first,
+        } => (
             "Complete",
             *selected,
+            *first,
             items
                 .iter()
                 .map(|candidate| (&candidate.label, &candidate.description))
                 .collect(),
         ),
-        JqPanel::Examples { items, selected } => (
+        JqPanel::Examples {
+            items,
+            selected,
+            first,
+        } => (
             "Examples",
             *selected,
+            *first,
             items
                 .iter()
                 .map(|example| (&example.filter, &example.description))
                 .collect(),
         ),
-        JqPanel::None => ("", 0, Vec::new()),
+        JqPanel::None => ("", 0, 0, Vec::new()),
     };
     let mut shown = 0..0;
     let mut first_line = 0;
@@ -45,9 +55,7 @@ pub fn render(input: &JqInputModel, frame: &mut Frame) -> ListRows {
             format!("{title} ({}/{})", selected + 1, choices.len()),
             theme::label(),
         )));
-        let start = selected
-            .saturating_sub(rows.choices / 2)
-            .min(choices.len().saturating_sub(rows.choices));
+        let start = first_shown(first, selected, choices.len(), rows.choices);
         shown = start..(start + rows.choices).min(choices.len());
         first_line = body.len() as u16;
         for (index, (value, description)) in

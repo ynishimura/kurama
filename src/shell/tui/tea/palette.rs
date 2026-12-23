@@ -138,6 +138,8 @@ pub struct Palette {
     /// Indices into `items`, best first.
     pub matches: Vec<usize>,
     pub selected: usize,
+    /// See `layout::first_shown`.
+    pub first: usize,
     /// Indices into `items` of what was used, newest first.
     pub recent: Vec<usize>,
     /// What was used since kurama started, newest first.
@@ -151,6 +153,7 @@ impl Palette {
             input: LineInput::default(),
             matches: Vec::new(),
             selected: 0,
+            first: 0,
             recent: Vec::new(),
             used,
         };
