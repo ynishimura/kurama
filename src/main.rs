@@ -2,7 +2,7 @@
 
 use std::process::ExitCode;
 
-use kurama::{ErrorCode, ZshCompletion, build_command, classify_invocation, run};
+use kurama::{ErrorCode, ZshCompletion, build_command, classify_invocation, run, run_to_the_end};
 
 fn main() -> ExitCode {
     if std::env::var_os("COMPLETE").is_some() {
@@ -20,8 +20,7 @@ fn main() -> ExitCode {
     run_command()
 }
 
-#[tokio::main]
-async fn run_command() -> ExitCode {
+fn run_command() -> ExitCode {
     // Parse first so `--help`, argument errors and shell integration output
     // never depend on configuration or the AWS environment.
     let args: Vec<_> = std::env::args_os().collect();
@@ -47,21 +46,23 @@ async fn run_command() -> ExitCode {
         Err(error) => error.exit(),
     };
 
-    match run(&matches).await {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            // One greppable line per failure: `error[CODE]: outer: inner: root`.
-            let code = ErrorCode::classify(&error);
-            if client_json {
-                eprintln!("{}", code.json_error_with_context(&error));
-                return ExitCode::from(code.exit_code());
+    run_to_the_end(async {
+        match run(&matches).await {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                // One greppable line per failure: `error[CODE]: outer: inner: root`.
+                let code = ErrorCode::classify(&error);
+                if client_json {
+                    eprintln!("{}", code.json_error_with_context(&error));
+                    return ExitCode::from(code.exit_code());
+                }
+                let message = format!("{error:#}").replace(['\r', '\n'], " ");
+                eprintln!("error[{code}]: {message}");
+                if let Some(hint) = code.hint(&error) {
+                    eprintln!("hint: {hint}");
+                }
+                ExitCode::from(code.exit_code())
             }
-            let message = format!("{error:#}").replace(['\r', '\n'], " ");
-            eprintln!("error[{code}]: {message}");
-            if let Some(hint) = code.hint(&error) {
-                eprintln!("hint: {hint}");
-            }
-            ExitCode::from(code.exit_code())
         }
-    }
+    })
 }

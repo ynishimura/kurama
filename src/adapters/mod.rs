@@ -37,6 +37,7 @@ pub mod aws;
 pub mod browser;
 pub mod clipboard;
 pub mod clock;
+pub mod closing;
 pub mod completion;
 pub mod completion_protocol;
 pub mod config;

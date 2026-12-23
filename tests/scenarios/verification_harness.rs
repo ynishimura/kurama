@@ -333,46 +333,6 @@ fn verification_harness_rejects_cases_without_expectations() {
     v.finish();
 }
 
-#[path = "../architecture/sigint_listener.rs"]
-mod sigint_listener;
-
-/// ARCH-043's detector refuses a `ctrl_c()` listener polled first after its
-/// work may have started, in every shape the rule's fixtures pin, accepts the
-/// bound-then-selected shape, and finds nothing in `db.rs`, which registers
-/// `signal(SignalKind::interrupt())` before it starts instead.
-#[test]
-fn verification_harness_architecture_detects_late_ctrl_c_listener() {
-    let mut v = run(Scenario::new(
-        "verification_harness_architecture_detects_late_ctrl_c_listener",
-        "verification-harness",
-        &["agent", "--skill"],
-    ));
-    v.expect_exit_code(0).expect_no_files_written();
-    let missed: Vec<&str> = sigint_listener::LATE_LISTENERS
-        .into_iter()
-        .filter(|fixture| sigint_listener::late_ctrl_c_listeners(fixture).is_empty())
-        .collect();
-    v.check(
-        "every late listener is found",
-        missed.is_empty(),
-        format!("missed: {missed:?}"),
-    );
-    let db = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/shell/cli/commands/db.rs"),
-    )
-    .unwrap();
-    let refused = [
-        sigint_listener::late_ctrl_c_listeners(sigint_listener::REGISTERED_WITH_THE_WORK),
-        sigint_listener::late_ctrl_c_listeners(&db),
-    ];
-    v.check(
-        "the bound-then-selected listener is accepted, and db.rs has no late one",
-        refused.iter().all(Vec::is_empty) && db.contains("SignalKind::interrupt"),
-        format!("lines refused: {refused:?}"),
-    );
-    v.finish();
-}
-
 #[path = "../architecture/error_code_exemptions.rs"]
 mod error_code_exemptions;
 

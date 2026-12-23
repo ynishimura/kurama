@@ -166,17 +166,18 @@ impl ExplorerRuntime {
     ) -> Result<Option<ExplorerMessage>, CoreError> {
         let message = match effect {
             ExplorerEffect::LoadSpec => {
-                let result = load_spec_verbose(
+                let loading = load_spec_verbose(
                     &self.runtime,
                     &self.api,
                     false,
                     "the explorer",
                     crate::shell::spec_loader::SpecAccess::WithCredential,
                     self.verbose,
-                )
-                .await;
-                // Keys typed while loading were meant for the loading screen.
-                events.drain();
+                );
+                let Some(result) = events.unless_quit(loading).await else {
+                    self.model.should_exit = true;
+                    return Ok(None);
+                };
                 ExplorerMessage::SpecLoaded(
                     result
                         .map(|loaded| {
@@ -192,10 +193,11 @@ impl ExplorerRuntime {
             }
             ExplorerEffect::SendRequest(request) => {
                 let started = Instant::now();
-                let result = self.runtime.call(&self.api, request).await;
-                // The Sending modal ignores keys; the ones typed meanwhile
-                // must not act on the result.
-                events.drain();
+                let sending = self.runtime.call(&self.api, request);
+                let Some(result) = events.unless_quit(sending).await else {
+                    self.model.should_exit = true;
+                    return Ok(None);
+                };
                 ExplorerMessage::ResponseReceived(
                     result
                         .map(|response| ResponseInfo {

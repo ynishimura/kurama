@@ -32,7 +32,7 @@ tests = ["data_"]
 scenarios = [
   "data_tty_reports_elapsed_seconds_while_the_engine_runs",
   "cli_non_interactive_never_rewrites_a_progress_line",
-  "data_sigint_interrupts_worker_and_removes_export",
+  "data_signals_stop_the_worker_and_remove_the_export",
   "tui_data_opens_a_found_file_on_its_rows",
   "tui_data_browses_a_workspace_and_finds_a_column",
   "tui_data_esc_stops_a_scan_and_only_reads_run",
