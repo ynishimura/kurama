@@ -17,6 +17,7 @@ pub mod grid_view;
 pub mod messages;
 pub mod model;
 pub mod runtime;
+mod statement;
 #[cfg(test)]
 pub mod testing;
 pub mod update;

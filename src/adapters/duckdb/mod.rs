@@ -4,6 +4,7 @@ pub mod connection;
 mod engine_type;
 mod handles;
 mod parquet_summary;
+mod refusal;
 mod result;
 mod sql;
 mod transfer;
@@ -399,3 +400,11 @@ mod tests;
 #[cfg(test)]
 #[path = "engine_types_tests.rs"]
 mod engine_types_tests;
+
+#[cfg(test)]
+#[path = "refusal_tests.rs"]
+mod refusal_tests;
+
+#[cfg(all(test, feature = "test-fakes"))]
+#[path = "s3_errors_tests.rs"]
+mod s3_errors_tests;

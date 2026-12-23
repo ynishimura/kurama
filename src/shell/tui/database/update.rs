@@ -15,6 +15,7 @@ use super::messages::{Answer, Answered, DbMessage, Failure};
 use super::model::{CellDetail, DbModal, DbModel, Focus, Grid, Reads, Running, Tab, TableEntry};
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::database::DbEncoding;
+use crate::shell::tui::components::LineInput;
 use crate::shell::tui::components::line_input::typed;
 use crate::shell::tui::components::list_navigation::moved_selection;
 
@@ -69,10 +70,22 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
     let awaited = matches!(&ask, DbAsk::Query { sql } if sql == model.sql.as_str());
     let typing = model.types_sql() && !awaited;
     match outcome {
-        Err(Failure { message, stopped }) => {
+        Err(Failure {
+            message,
+            stopped,
+            sql_fault,
+        }) => {
             if stopped {
                 // The SQL and the last result stay; the stop is the answer.
                 model.last_stop = Some(message);
+            } else if let Some(fault) = sql_fault.filter(|_| awaited) {
+                if let Some(at) = fault.at {
+                    let sql = model.sql.as_str().to_owned();
+                    model.sql = LineInput::with_cursor(sql, at.offset);
+                }
+                model.sql_fault = Some(fault);
+                model.tab = Tab::Sql;
+                model.focus = Focus::Detail;
             } else if typing {
                 model.last_stop = message.lines().next().map(str::to_owned);
             } else {
@@ -141,6 +154,7 @@ fn ask(model: &mut DbModel, ask: DbAsk) -> Vec<DbEffect> {
         return Vec::new();
     }
     model.last_stop = None;
+    model.sql_fault = None;
     model.running = Some(Running {
         ask: ask.clone(),
         elapsed_secs: 0,
