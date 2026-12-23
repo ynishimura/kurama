@@ -325,6 +325,7 @@ kurama api github /user --jq .login          # one request with the bearer token
 kurama api github "POST /repos/o/r/issues" -d '{"title":"x"}' --json
 kurama api apigw-dev /items                  # SigV4-signed with the aws_profile's role credentials
 kurama api github            # the OpenAPI explorer (needs openapi under [api.github])
+kurama api ./openapi.yaml    # the same for a description file, without a section or a credential
 kurama api github --ops issues               # operations of the description matching "issues"
 kurama api github --describe issues/create   # parameters, request/response shapes, scopes, example command
 kurama api github --schema issues/create     # the JSON contract an agent builds calls from
@@ -435,8 +436,9 @@ the selected profile's MFA session has left, with a warning under 15 minutes.
 Tabs under the header switch between AWS, Auth, API, DB, Data and S3 (keys
 `1`-`6`, or `Tab`). Each tab shows the rows and details `kurama status`
 reports, and switching tabs calls nothing. Nothing has to be configured first:
-the DB tab also lists the SQLite files of the current directory, and the Data
-tab its CSV, JSONL and Parquet files, marked `found here`. Only their names and
+the DB tab also lists the SQLite files of the current directory, the Data tab
+its CSV, JSONL and Parquet files, and the API tab its `openapi.*` and
+`swagger.*` files (JSON or YAML), marked `found here`. Only their names and
 sizes are read, subdirectories are not searched, and each tab lists the first
 1,000 files. Without an AWS profile the
 screen opens on the first tab that has a row. Enter acts on the selected row:
@@ -444,8 +446,9 @@ screen opens on the first tab that has a row. Enter acts on the selected row:
 - on an Auth source, it runs `kurama login`;
 - on an API, a database, a Data workspace or an S3 connection, it opens that
   explorer, and quitting the explorer returns to the tab;
-- on a file found here, it opens the database explorer for SQLite, and the data
-  explorer on the first rows of the others.
+- on a file found here, it opens the database explorer for SQLite, the OpenAPI
+  explorer for an API description, and the data explorer on the first rows of the
+  others.
 
 A command that fails leaves its error and hint on the screen, and dismissing
 them returns to the row, search and modes you left.
@@ -1233,6 +1236,28 @@ kurama api github issues/list-for-repo -P owner=o -P repo=r -P state=open --jq '
 kurama api github "POST /repos/{owner}/{repo}/issues" -P owner=o -P repo=r -d '{"title":"x"}'
 kurama api github --refresh-spec
 ```
+
+A description file opens without a configuration. In place of the API's name,
+give a path: a value with a `/`, or one that ends in `.json`, `.yaml` or
+`.yml`. A section with that name comes first.
+
+```bash
+kurama api ./openapi.yaml                        # the explorer, on a terminal
+kurama api ./openapi.yaml --ops pets
+kurama api ./openapi.yaml getPet -P petId=7
+kurama api ./openapi.yaml getPet -P petId=7 --base-url http://localhost:8080
+```
+
+- The request goes to the first absolute `http` or `https` server URL of the
+  description, or to `--base-url URL`. Without either, everything that reads the
+  description works, and sending is refused with a hint (exit code 2).
+- No configured credential or `[api.*]` header is sent, even when a section has
+  the same base URL. Pass a header yourself with `-H`.
+- The explorer keeps no history file for it. `h` lists what you sent until you
+  quit.
+- A `KURAMA_AGENT` run can read the description. To send a request it needs an
+  `[api.*]` section, and `--confirm` does not change that.
+- `--skill` needs a section too, because the skill an agent gets has to name one.
 
 A TARGET that is an `operationId`, or `METHOD /path/{param}` written with
 the description's path template, is an operation call:

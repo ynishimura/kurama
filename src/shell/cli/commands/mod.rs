@@ -15,6 +15,7 @@ pub mod api;
 pub(crate) mod api_command;
 pub(crate) mod api_pages;
 pub(crate) mod api_plan;
+pub(crate) mod api_source;
 pub mod api_spec;
 pub mod audit;
 pub mod config;

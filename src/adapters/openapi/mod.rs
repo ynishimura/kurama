@@ -7,7 +7,8 @@ mod loader;
 
 pub use cache::{CachedSpec, SpecCache};
 pub use loader::{
-    FileReadError, default_cache_dir, parse_spec, read_file, read_offline, read_offline_spec,
+    FileReadError, default_cache_dir, expand_home, parse_spec, read_file, read_offline,
+    read_offline_spec,
 };
 
 /// The document as JSON: parsed as JSON first, as YAML when that fails.

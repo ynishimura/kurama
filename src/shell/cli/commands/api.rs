@@ -23,6 +23,7 @@ use super::api_command::{
 };
 use super::api_pages::{dry_run_note, fetch_pages};
 use super::api_plan::DryRunPlan;
+use super::api_source::{check_sender, request_base_url, resolve_api};
 use super::api_spec::{
     OperationInput, SpecLoad, TargetKind, describe_operation, list_operations, operation_request,
     parse_params, print_schema, print_skill, refresh_spec, select_needs_graphql, target_kind,
@@ -39,16 +40,17 @@ use crate::domain::functions::api_request::{
 use crate::domain::functions::graphql_call::graphql_error_line;
 use crate::domain::functions::signing_target::SigningHint;
 use crate::domain::types::SecretRef;
+use crate::domain::types::base_url::BaseUrl;
 use crate::domain::types::request_history::HistoryEntry;
 use crate::ports::{HttpRequest, HttpResponse};
 use crate::shell::agent_policy::{api_policy, check_api_request, is_agent_run};
 use crate::shell::api_error::ApiError;
 use crate::shell::api_runtime::{ApiCredential, ApiRuntime, ApiRuntimeOptions};
-use crate::shell::spec_loader::{SpecAccess, SpecOrigin};
+use crate::shell::spec_loader::{LoadedSpec, SpecAccess, SpecOrigin, load_spec_verbose};
 use crate::shell::tui::explorer::handle_explorer_command;
 
 pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<()> {
-    let api = resolve_api(&config, &command.api)?;
+    let api = resolve_api(&config, &command.api, command.base_url.as_deref())?;
     let api = apply_signing_options(api, &command.signing)?;
     // Stop before even loading an operation description over unverified TLS.
     if command.connection.insecure && (api.auth.is_some() || api.aws_profile.is_some()) {
@@ -94,19 +96,19 @@ pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<(
         .await;
     }
     if command.spec.skill {
+        if !api.base_url.is_configured() {
+            return Err(ApiError::ArgumentInvalid(
+                "--skill writes a Skill that calls an [api.*] section; a description file has none"
+                    .to_owned(),
+            )
+            .into());
+        }
         return print_skill(&runtime, &api, command.spec.refresh, command.output.verbose).await;
     }
     let Some(target) = command.target.as_deref() else {
         return handle_missing_target(&command.spec, api, runtime, command.output.verbose).await;
     };
     execute_target(&runtime, &api, &command, target, &params, policy.as_ref()).await
-}
-
-fn resolve_api(config: &Config, name: &str) -> Result<ApiProfile> {
-    config
-        .api_profile(name)
-        .cloned()
-        .ok_or_else(|| ApiError::NotFound(name.to_string()).into())
 }
 
 fn create_runtime(
@@ -152,7 +154,7 @@ pub async fn handle_explorer_at(name: &str, start: HistoryEntry, config: Config)
     else {
         unreachable!("`kurama api <API>` parses as the api command");
     };
-    let api = resolve_api(&config, &command.api)?;
+    let api = resolve_api(&config, &command.api, None)?;
     let api = apply_signing_options(api, &command.signing)?;
     let runtime = create_runtime(config, &command.connection, command.output.verbose)?;
     handle_explorer_command(api, runtime, command.output.verbose, Some(start)).await
@@ -170,6 +172,9 @@ async fn execute_target(
         (&command.request, &command.output, &command.spec);
     let pages = command.pages.as_ref();
     output_options.check_output()?;
+    if !output_options.dry_run {
+        check_sender(api, is_agent_run())?;
+    }
     if let Some(path) = &output_options.output {
         check_output_path(path)?;
     }
@@ -205,9 +210,9 @@ async fn execute_target(
             graphql = call.graphql;
             let request = match call.request {
                 Some(request) => apply_options(request, api, request_options)?,
-                None => build_request(api, request_options, target, body)?,
+                None => build_request(api, Some(&call.loaded), request_options, target, body)?,
             };
-            (request, Some(call.origin))
+            (request, Some(call.loaded.origin))
         }
         TargetKind::Plain if !params.is_empty() => {
             return Err(ApiError::ArgumentInvalid(
@@ -220,14 +225,17 @@ async fn execute_target(
             return Err(select_needs_graphql(target).into());
         }
         TargetKind::Plain => {
-            let description = if spec_options.refresh {
-                Some(refresh_spec(runtime, api, access).await?.origin)
+            let loaded = if spec_options.refresh {
+                Some(refresh_spec(runtime, api, access).await?)
+            } else if api.base_url == BaseUrl::OfDescription {
+                let verbose = output_options.verbose;
+                Some(load_spec_verbose(runtime, api, false, target, access, verbose).await?)
             } else {
                 None
             };
             (
-                build_request(api, request_options, target, body)?,
-                description,
+                build_request(api, loaded.as_ref(), request_options, target, body)?,
+                loaded.map(|loaded| loaded.origin),
             )
         }
     };
@@ -417,14 +425,17 @@ pub(super) async fn send_request(
 
 /// The request from the profile, the TARGET and the options; `-X` wins over
 /// a method in the TARGET, and a body makes the default method POST.
+/// `loaded` is the description, when it was read.
 fn build_request(
     api: &ApiProfile,
+    loaded: Option<&LoadedSpec>,
     options: &ApiRequestOptions,
     target: &str,
     body: Option<Vec<u8>>,
 ) -> Result<HttpRequest, ApiError> {
     let target = parse_target(target).map_err(ApiError::ArgumentInvalid)?;
-    let url = resolve_url(&api.base_url, &target.location).map_err(ApiError::ArgumentInvalid)?;
+    let base_url = request_base_url(api, loaded.map(|loaded| &*loaded.spec))?;
+    let url = resolve_url(&base_url, &target.location).map_err(ApiError::ArgumentInvalid)?;
     let method = target
         .method
         .unwrap_or_else(|| if body.is_some() { "POST" } else { "GET" }.to_string());
@@ -473,9 +484,12 @@ fn apply_signing_options(
         return Ok(api);
     }
     if api.aws_profile.is_none() {
+        let name = match api.base_url.is_configured() {
+            true => format!("[api.{}]", api.name),
+            false => api.name,
+        };
         return Err(ApiError::ArgumentInvalid(format!(
-            "--service and --region apply to an API with aws_profile; [api.{}] has none",
-            api.name
+            "--service and --region apply to an API with aws_profile; {name} has none"
         )));
     }
     api.signing = options.clone().or(api.signing);
@@ -641,6 +655,7 @@ mod tests {
     fn command(target: Option<&str>) -> ApiCommand {
         ApiCommand {
             api: "svc".into(),
+            base_url: None,
             target: target.map(str::to_string),
             request: ApiRequestOptions {
                 method: None,
@@ -678,7 +693,7 @@ mod tests {
         ApiProfile {
             name: "svc".into(),
             description: None,
-            base_url: "https://api.example.com/v1/".into(),
+            base_url: BaseUrl::Configured("https://api.example.com/v1/".into()),
             auth: Some("svc".into()),
             aws_profile: None,
             signing: SigningHint::default(),
@@ -692,7 +707,7 @@ mod tests {
         ApiProfile {
             name: "apigw".into(),
             description: None,
-            base_url: "https://api.example.com".into(),
+            base_url: BaseUrl::Configured("https://api.example.com".into()),
             auth: None,
             aws_profile: Some("dev".into()),
             signing: SigningHint {
@@ -740,7 +755,7 @@ mod tests {
     #[test]
     fn a_path_becomes_a_get_under_the_base_url_with_json_accept() {
         let command = command(None);
-        let request = build_request(&api(), &command.request, "/items", None).unwrap();
+        let request = build_request(&api(), None, &command.request, "/items", None).unwrap();
         assert_eq!(request.method, "GET");
         assert_eq!(request.url, "https://api.example.com/v1/items");
         assert_eq!(request.header("accept"), Some("application/json"));
@@ -751,8 +766,14 @@ mod tests {
     fn a_body_defaults_to_post_and_json_and_explicit_options_win() {
         let mut with_body = command(None);
         with_body.request.headers = vec!["X-Trace: 1".into(), "accept: text/plain".into()];
-        let request =
-            build_request(&api(), &with_body.request, "/items", Some(b"{}".to_vec())).unwrap();
+        let request = build_request(
+            &api(),
+            None,
+            &with_body.request,
+            "/items",
+            Some(b"{}".to_vec()),
+        )
+        .unwrap();
         assert_eq!(request.method, "POST");
         assert_eq!(request.header("content-type"), Some("application/json"));
         assert_eq!(request.header("accept"), Some("text/plain"));
@@ -760,10 +781,12 @@ mod tests {
 
         let mut explicit = command(None);
         explicit.request.method = Some("patch".into());
-        let request = build_request(&api(), &explicit.request, "DELETE /items/1", None).unwrap();
+        let request =
+            build_request(&api(), None, &explicit.request, "DELETE /items/1", None).unwrap();
         assert_eq!(request.method, "PATCH");
         let command = command(None);
-        let request = build_request(&api(), &command.request, "DELETE /items/1", None).unwrap();
+        let request =
+            build_request(&api(), None, &command.request, "DELETE /items/1", None).unwrap();
         assert_eq!(request.method, "DELETE");
     }
 
@@ -783,7 +806,8 @@ mod tests {
             .into(),
         )
         .unwrap();
-        let request = build_request(&configured, &command(None).request, "/items", None).unwrap();
+        let request =
+            build_request(&configured, None, &command(None).request, "/items", None).unwrap();
         assert_eq!(
             request.header("accept"),
             Some("application/vnd.github+json")
@@ -841,6 +865,7 @@ mod tests {
         assert!(matches!(
             build_request(
                 &api(),
+                None,
                 &command(None).request,
                 "items",
                 None
@@ -851,7 +876,7 @@ mod tests {
         let mut bad_header = command(None);
         bad_header.request.headers = vec!["NoColon".into()];
         assert!(matches!(
-            build_request(&api(), &bad_header.request, "/x", None).unwrap_err(),
+            build_request(&api(), None, &bad_header.request, "/x", None).unwrap_err(),
             ApiError::ArgumentInvalid(message) if message.contains("Name: value") && !message.contains("NoColon")
         ));
     }

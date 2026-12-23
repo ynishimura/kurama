@@ -29,6 +29,7 @@ pub const METHODS: [&str; 8] = [
 use crate::domain::types::limits::SHAPE;
 
 use super::openapi_schema::Document;
+use super::openapi_servers::{Servers, openapi_servers, swagger_servers};
 
 pub(super) const MAX_SCHEMA_DEPTH: usize = SHAPE.depth;
 
@@ -107,28 +108,10 @@ impl DocumentFormat {
         }
     }
 
-    /// The first server URL (OpenAPI 3), or `scheme://host/basePath`
-    /// (Swagger 2).
-    fn server(self, root: &Map<String, Value>) -> Option<String> {
+    fn servers(self, root: &Map<String, Value>) -> Servers {
         match self {
-            Self::OpenApi3 => root
-                .get("servers")
-                .and_then(Value::as_array)
-                .and_then(|servers| servers.first())
-                .and_then(|server| server.get("url"))
-                .and_then(Value::as_str)
-                .map(sanitize_text),
-            Self::Swagger2 => {
-                let host = root.get("host").and_then(Value::as_str)?;
-                let scheme = root
-                    .get("schemes")
-                    .and_then(Value::as_array)
-                    .and_then(|schemes| schemes.first())
-                    .and_then(Value::as_str)
-                    .unwrap_or("https");
-                let base_path = root.get("basePath").and_then(Value::as_str).unwrap_or("");
-                Some(sanitize_text(&format!("{scheme}://{host}{base_path}")))
-            }
+            Self::OpenApi3 => openapi_servers(root),
+            Self::Swagger2 => swagger_servers(root),
         }
     }
 }
@@ -143,6 +126,7 @@ pub fn normalize_spec(document: &Value) -> Result<ApiSpec, String> {
         format,
     };
     let operations = normalizer.operations(root)?;
+    let servers = format.servers(root);
     let info = root.get("info").and_then(Value::as_object);
     let text = |key: &str| {
         info.and_then(|info| info.get(key))
@@ -156,7 +140,8 @@ pub fn normalize_spec(document: &Value) -> Result<ApiSpec, String> {
             .map(|value| sanitize_text(&scalar_text(value)))
             .unwrap_or_default(),
         description: info.and_then(description),
-        server: format.server(root),
+        server: servers.first,
+        base_url: servers.base_url,
         operations,
         warnings: normalizer.document.warnings,
     })

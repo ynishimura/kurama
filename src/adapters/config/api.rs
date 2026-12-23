@@ -37,8 +37,10 @@ use serde::{Deserialize, Serialize};
 
 use super::AuthToml;
 use crate::domain::functions::api_request::join_base_path;
+use crate::domain::functions::operation_command::ApiArgument;
 use crate::domain::functions::signing_target::SigningHint;
 use crate::domain::types::api_spec::{GraphQlEndpoint, SpecFormat};
+use crate::domain::types::base_url::{BaseUrl, check_base_url};
 use crate::domain::types::oauth_client::{check_credential_url, check_http_url};
 use crate::domain::types::{ApiHeaders, AuthKind};
 
@@ -93,12 +95,13 @@ pub struct ApiToml {
     pub agent: Option<super::agent::ApiAgentToml>,
 }
 
-/// A validated `[api.<name>]`.
+/// A validated `[api.<name>]`, or a description file opened by its path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApiProfile {
+    /// The section's name, or the path as it was typed.
     pub name: String,
     pub description: Option<String>,
-    pub base_url: String,
+    pub base_url: BaseUrl,
     pub auth: Option<String>,
     pub aws_profile: Option<String>,
     /// `service` / `region` from the profile; `kurama api` puts
@@ -111,16 +114,54 @@ pub struct ApiProfile {
 }
 
 impl ApiProfile {
+    /// The description file at `path`, which no section names: whatever the
+    /// configuration says, no credential and no header goes with its
+    /// requests. `base_url` is `--base-url`.
+    pub fn of_file(path: &str, base_url: Option<&str>) -> Result<Self, String> {
+        let base_url = match base_url {
+            Some(url) => {
+                check_base_url("--base-url", url)?;
+                BaseUrl::Given(url.to_owned())
+            }
+            None => BaseUrl::OfDescription,
+        };
+        Ok(Self {
+            name: path.to_owned(),
+            description: None,
+            base_url,
+            auth: None,
+            aws_profile: None,
+            signing: SigningHint::default(),
+            spec: Some(ApiDescription {
+                format: SpecFormat::ByContent,
+                source: SpecSource::File(path.to_owned()),
+            }),
+            openapi_auth: false,
+            headers: ApiHeaders::default(),
+        })
+    }
+
+    /// What names it on the command line of a repeated call.
+    pub fn argument(&self) -> ApiArgument<'_> {
+        ApiArgument {
+            name: &self.name,
+            base_url: self.base_url.option(),
+        }
+    }
+
     /// The key the description is configured under, for messages; `openapi`
-    /// when there is none, which is what a person adds first.
-    pub fn spec_key(&self) -> &'static str {
-        match &self.spec {
-            Some(ApiDescription {
-                format: SpecFormat::GraphQl(_),
-                source: SpecSource::File(_),
-            }) => "graphql_schema",
-            Some(spec) => spec.format.key(),
-            None => SpecFormat::OpenApi.key(),
+    /// when there is none, which is what a person adds first, and `None` for
+    /// a file opened by its path.
+    pub fn spec_key(&self) -> Option<&'static str> {
+        let Some(ApiDescription { format, source }) = &self.spec else {
+            return Some("openapi");
+        };
+        match (format, source) {
+            (SpecFormat::OpenApi, _) => Some("openapi"),
+            (SpecFormat::Discovery, _) => Some("discovery"),
+            (SpecFormat::GraphQl(_), SpecSource::File(_)) => Some("graphql_schema"),
+            (SpecFormat::GraphQl(_), SpecSource::Url(_)) => Some("graphql"),
+            (SpecFormat::ByContent, _) => None,
         }
     }
 }
@@ -219,12 +260,12 @@ impl ApiToml {
                 source,
             }));
         }
-        let (format, text) = match (&self.openapi, &self.discovery) {
-            (Some(text), _) => (SpecFormat::OpenApi, text),
-            (None, Some(text)) => (SpecFormat::Discovery, text),
+        let (key, format, text) = match (&self.openapi, &self.discovery) {
+            (Some(text), _) => ("openapi", SpecFormat::OpenApi, text),
+            (None, Some(text)) => ("discovery", SpecFormat::Discovery, text),
             (None, None) => return Ok(None),
         };
-        let source = SpecSource::parse(format.key(), text)?;
+        let source = SpecSource::parse(key, text)?;
         Ok(Some(ApiDescription { format, source }))
     }
 
@@ -320,7 +361,7 @@ impl ApiToml {
         Ok(ApiProfile {
             name: name.to_string(),
             description: self.description.clone(),
-            base_url: self.base_url.clone(),
+            base_url: BaseUrl::Configured(self.base_url.clone()),
             auth,
             aws_profile: self.aws_profile.clone(),
             signing: SigningHint {
@@ -593,7 +634,7 @@ mod tests {
                 source: SpecSource::File("~/linear.json".into()),
             })
         );
-        assert_eq!(profile.spec_key(), "graphql_schema");
+        assert_eq!(profile.spec_key(), Some("graphql_schema"));
         for (toml, expected) in [
             (
                 "base_url = \"https://x\"\nopenapi = \"/a.json\"\ngraphql = \"/graphql\"\n",

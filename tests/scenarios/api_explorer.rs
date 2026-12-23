@@ -1506,3 +1506,110 @@ graphql = \"/spec/graphql-uncached.json\"
         .expect_op_calls(0);
     v.finish();
 }
+
+/// An API description as a repository keeps one: the fake server is the one
+/// it names.
+const OPENAPI_HERE: &str = "\
+openapi: 3.1.0
+info: { title: Pet shop, version: '7' }
+servers:
+  - url: /relative
+  - url: '{server}/{stage}'
+    variables: { stage: { default: api } }
+paths:
+  /pets/{petId}:
+    get: { operationId: getPet, summary: Get a pet }
+  /pets:
+    get: { operationId: listPets, summary: List pets }
+";
+
+/// Nothing is configured: the home screen lists the description of the
+/// current directory, Enter explores one, Ctrl-K finds it, and a form sends
+/// the request to the server the file names, with no credential.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_explorer_opens_a_description_found_here_and_sends_a_request() {
+    let mut t = tui::launch(
+        Scenario::tui("tui_explorer_opens_a_description_found_here_and_sends_a_request")
+            .for_feature("api-explorer")
+            .with_fake_tools()
+            .with_home_file("openapi.yaml", OPENAPI_HERE)
+            // Listed by its name alone: it is not a description.
+            .with_home_file("swagger.json", "not JSON")
+            .with_home_file("package.json", "{}")
+            .without_aws_files()
+            .with_config("[onepassword]\nenabled = false\n"),
+        tui::STANDARD,
+    );
+    t.wait_for("APIs (2)")
+        .expect_row_with(&["▸", "api", "openapi.yaml", "found here"])
+        .expect_row_with(&["api", "swagger.json", "found here"])
+        .expect_no_text("package.json")
+        .expect_text("no configured credential is sent")
+        .expect_footer_contains("Enter explore")
+        .snapshot("home")
+        .key(Key::Down)
+        .key(Key::Enter)
+        .wait_for("API_SPEC_INVALID")
+        .snapshot("not-a-description")
+        .key(Key::Esc)
+        .key(Key::Char('q'))
+        .wait_for("APIs (2)")
+        .key(Key::Ctrl('k'))
+        .type_text("openapi.y")
+        .expect_row_with(&["▸", "openapi.yaml"])
+        .key(Key::Enter)
+        .wait_for("Operations (2)")
+        .expect_text("./openapi.yaml  Pet shop 7  http://")
+        .snapshot("explorer")
+        .key(Key::Enter)
+        .wait_for("┏ getPet  GET /pets/{petId} ")
+        .type_text("7")
+        .key(Key::Ctrl('y'))
+        .wait_for("command copied to the clipboard")
+        .key(Key::Enter)
+        .wait_for("HTTP 200 OK")
+        .expect_text("\"path\": \"/api/pets/7\"")
+        .snapshot("result")
+        .key(Key::Esc)
+        .wait_for("┏ getPet  GET /pets/{petId} ")
+        .key(Key::Esc)
+        .wait_for("Operations (2)")
+        .key(Key::Char('h'))
+        .wait_for("┏ History ")
+        .expect_row_with(&["▸ getPet", "petId=7"])
+        .expect_text("Kept until you quit; an [api.*] section keeps them.")
+        .snapshot("history")
+        .key(Key::Esc)
+        .wait_until("the history closes", |screen| {
+            !screen.contains("┏ History ")
+        })
+        .key(Key::Char('q'))
+        .wait_for("APIs (2)");
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_api_calls(1, None)
+        .expect_sts_actions(&[])
+        .expect_token_grants(&[])
+        .expect_op_calls(0);
+    let run = v.observed.last().clone();
+    v.check(
+        "the request went to the first absolute server the file names",
+        run.api_calls[0].method == "GET" && run.api_calls[0].path == "/api/pets/7",
+        format!("{:?}", run.api_calls),
+    );
+    v.check(
+        "the copied command names the file",
+        run.clipboard_calls == ["kurama api ./openapi.yaml getPet -P petId=7"],
+        format!("{:?}", run.clipboard_calls),
+    );
+    v.check(
+        "no history is written for a file",
+        !v.observed
+            .files_written
+            .iter()
+            .any(|path| path.contains("history")),
+        format!("{:?}", v.observed.files_written),
+    );
+    v.finish();
+}

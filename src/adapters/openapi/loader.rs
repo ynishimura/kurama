@@ -10,7 +10,7 @@ use super::SpecCache;
 use super::parse_document;
 use crate::adapters::config::{ApiDescription, SpecSource};
 use crate::adapters::utils::path;
-use crate::domain::functions::discovery::normalize_discovery;
+use crate::domain::functions::discovery::{is_discovery, normalize_discovery};
 use crate::domain::functions::graphql::normalize_graphql;
 use crate::domain::functions::openapi::normalize_spec;
 use crate::domain::types::api_spec::{ApiSpec, SpecFormat};
@@ -39,13 +39,16 @@ pub fn read_file(location: &str) -> Result<(PathBuf, Vec<u8>), FileReadError> {
 }
 
 /// One conversion for files, cached documents, and downloaded bytes, by the
-/// format the configuration names.
+/// format the configuration names, or by the content of a file opened by its
+/// path.
 pub fn parse_spec(format: &SpecFormat, bytes: &[u8]) -> Result<ApiSpec, String> {
     let document = parse_document(bytes)?;
     match format {
         SpecFormat::OpenApi => normalize_spec(&document),
         SpecFormat::Discovery => normalize_discovery(&document),
         SpecFormat::GraphQl(endpoint) => normalize_graphql(&document, &endpoint.path),
+        SpecFormat::ByContent if is_discovery(&document) => normalize_discovery(&document),
+        SpecFormat::ByContent => normalize_spec(&document),
     }
 }
 
@@ -72,7 +75,7 @@ pub fn default_cache_dir() -> Result<PathBuf> {
 }
 
 /// `~` and `~/...` under the home directory.
-fn expand_home(location: &str) -> Result<PathBuf> {
+pub fn expand_home(location: &str) -> Result<PathBuf> {
     if location == "~" {
         return Ok(path::get_home_dir()?);
     }

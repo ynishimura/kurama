@@ -1,0 +1,24 @@
+ 鞍馬 kurama api  ./openapi.yaml  Petstore 1.2.0  https://pet…  bearer   sigv4
+┏ Operations (5) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃   METHOD ID                                                                  ┃
+┃ ▸ GET    pets/list                                                           ┃
+┃   POST   pets/create                                                         ┃
+┃   GET    pets/get                                                            ┃
+┃   DELETE DELETE /pets/{petId}                                                ┃
+┃   GET    owners/list-pets                                                    ┃
+┃         ┏ History ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃         ┃                                                          ┃         ┃
+┃         ┃  ▸ pets/list                                             ┃         ┃
+┃         ┃                                                          ┃         ┃
+┃         ┃  1/1  Enter opens the form, s saves as a favorite        ┃         ┃
+┃         ┃  Kept until you quit; an [api.*] section keeps them.     ┃         ┃
+┃         ┃                                                          ┃         ┃
+┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ ↑↓ select  Enter open  s save  Esc close

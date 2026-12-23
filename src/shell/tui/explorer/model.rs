@@ -11,21 +11,33 @@ use super::history::{HistoryEntry, HistoryModal};
 use super::jq_input::JqInputModel;
 use super::json_tree::TreeState;
 use crate::domain::functions::api_request::reason_phrase;
-use crate::domain::functions::operation_command::{cli_command, is_json};
+use crate::domain::functions::operation_command::{ApiArgument, cli_command, is_json};
 use crate::domain::functions::operation_lookup::search_operation_indices;
 use crate::domain::types::ApiHeaders;
 use crate::domain::types::api_spec::{ApiSpec, Operation};
+use crate::domain::types::base_url::BaseUrl;
 use crate::shell::tui::components::LineInput;
 
-/// What the explorer knows about the `[api.*]` profile it is on.
+/// What the explorer knows about the `[api.*]` profile or the description
+/// file it is on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApiSummary {
     pub name: String,
-    pub base_url: String,
+    pub base_url: BaseUrl,
     pub auth: Option<String>,
     pub aws_profile: Option<String>,
     /// `[api.*] headers`, sent with every request over the operation's own.
     pub headers: ApiHeaders,
+}
+
+impl ApiSummary {
+    /// What names it in a copied command.
+    pub fn argument(&self) -> ApiArgument<'_> {
+        ApiArgument {
+            name: &self.name,
+            base_url: self.base_url.option(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -47,7 +59,7 @@ pub struct ExplorerModel {
     pub should_exit: bool,
     pub jq_history: Vec<String>,
     /// The request history of this API as read at start, oldest first, plus
-    /// what was sent or saved since.
+    /// what was sent or saved since. A description file has only the latter.
     pub history: Vec<HistoryEntry>,
     /// The form to open once the description is loaded (from the home
     /// screen's palette).
@@ -137,6 +149,12 @@ impl ExplorerModel {
         self.spec.as_ref()?.operations.get(index)
     }
 
+    /// Where the requests go; `None` for a description file that names no
+    /// server, opened without `--base-url`.
+    pub fn base_url(&self) -> Option<&str> {
+        self.api.base_url.resolve(self.spec.as_deref())
+    }
+
     /// The operation under the cursor of the list.
     pub fn selected_operation(&self) -> Option<&Operation> {
         self.operation(*self.filtered.get(self.selected)?)
@@ -211,7 +229,11 @@ pub(super) fn form_body(form: &FormModel) -> Option<&str> {
 }
 
 /// The CLI command that repeats the result's call.
-pub fn result_command(api: &str, operation: &Operation, result: &ResultModel) -> String {
+pub fn result_command<'a>(
+    api: impl Into<ApiArgument<'a>>,
+    operation: &Operation,
+    result: &ResultModel,
+) -> String {
     cli_command(
         api,
         operation,

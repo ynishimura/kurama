@@ -2,9 +2,11 @@
 
 use super::*;
 use crate::domain::types::ApiHeaders;
+use crate::domain::types::base_url::BaseUrl;
 use crate::shell::tui::components::LineInput;
+use crate::shell::tui::explorer::model::ApiSummary;
 use crate::shell::tui::explorer::model::status_text;
-use crate::shell::tui::explorer::testing::fixtures::{api, spec};
+use crate::shell::tui::explorer::testing::fixtures::{api, file_without_a_server, spec};
 use crossterm::event::{KeyEventKind, KeyEventState};
 
 fn key(code: KeyCode) -> ExplorerMessage {
@@ -973,4 +975,61 @@ fn a_start_entry_opens_its_form_once_the_description_is_loaded() {
         gone.notice.as_deref(),
         Some("gone/away is no longer in the description")
     );
+}
+
+/// A description file has no name of its own on this machine: nothing about
+/// it is written, and what was sent is listed until the explorer ends.
+#[test]
+fn a_description_file_reads_and_writes_no_history() {
+    let summary = |base_url| ApiSummary {
+        name: "./openapi.yaml".into(),
+        base_url,
+        auth: None,
+        ..api()
+    };
+    let open = |base_url| {
+        update(
+            ExplorerModel::new(summary(base_url)),
+            ExplorerMessage::SpecLoaded(Ok(spec())),
+        )
+    };
+    let (model, effects) = open(BaseUrl::OfDescription);
+    assert!(effects.is_empty(), "{effects:?}");
+    let (model, _) = press(model, KeyCode::Enter);
+    let (model, effects) = press(model, KeyCode::Enter);
+    let [ExplorerEffect::SendRequest(request)] = &effects[..] else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(request.url, "https://petstore.example.com/v1/pets");
+    assert_eq!(model.history.len(), 1);
+    let (model, _) = update(
+        model,
+        ExplorerMessage::ResponseReceived(Err("refused".into())),
+    );
+    let (model, _) = press(model, KeyCode::Esc);
+    let (model, _) = press(model, KeyCode::Esc);
+    let (model, _) = press(model, KeyCode::Char('h'));
+    let (model, _) = press(model, KeyCode::Char('s'));
+    let (model, effects) = press(type_text(model, "mine"), KeyCode::Enter);
+    assert!(effects.is_empty(), "{effects:?}");
+    assert_eq!(model.history.len(), 2);
+
+    let (model, _) = open(BaseUrl::Given("https://x.example".into()));
+    let (_, effects) = press(model, KeyCode::Char('c'));
+    assert_eq!(
+        effects,
+        [ExplorerEffect::CopyToClipboard {
+            text: "kurama api ./openapi.yaml pets/list --base-url https://x.example".into()
+        }]
+    );
+}
+
+#[test]
+fn a_form_of_a_description_without_a_server_sends_nothing() {
+    let model = file_without_a_server();
+    let Screen::Form(form) = &model.screen else {
+        panic!("{:?}", model.screen);
+    };
+    assert_eq!(form.error.as_deref(), Some(NO_SERVER_URL));
+    assert!(model.modal.is_none() && model.history.is_empty());
 }

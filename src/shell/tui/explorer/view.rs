@@ -204,9 +204,17 @@ pub fn hints(model: &ExplorerModel) -> &'static [(&'static str, &'static str)] {
 
 fn header(model: &ExplorerModel) -> Header<'_> {
     let subtitle = model.notice.clone().unwrap_or_else(|| match &model.spec {
-        Some(spec) => format!("{}  {} {}", model.api.name, spec.title, spec.version)
-            .trim_end()
-            .to_string(),
+        Some(spec) => {
+            let about = format!("{}  {} {}", model.api.name, spec.title, spec.version);
+            let about = about.trim_end();
+            if model.api.base_url.is_configured() {
+                about.to_owned()
+            } else {
+                // No section says it, so the screen does.
+                let url = model.base_url();
+                format!("{about}  {}", url.unwrap_or("no server URL"))
+            }
+        }
         None if model.loading => format!("{}  loading the description…", model.api.name),
         None => format!("{}  no description", model.api.name),
     });
@@ -545,7 +553,9 @@ fn modal(model: &ExplorerModel, area: Rect) -> Option<Modal<'static>> {
             body: vec![Line::from(message.clone())],
         },
         ExplorerModal::JqInput(input) => super::jq_view::modal(input, area),
-        ExplorerModal::History(history) => super::history_view::modal(history, area),
+        ExplorerModal::History(history) => {
+            super::history_view::modal(history, model.api.base_url.is_configured(), area)
+        }
     };
     Some(modal)
 }
