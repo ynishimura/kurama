@@ -7,7 +7,7 @@
 use std::time::Duration;
 
 use anyhow::Result;
-use tracing::warn;
+use tracing::{debug, warn};
 
 use super::api_runtime::ApiRuntime;
 use super::executor::emit_log;
@@ -81,8 +81,10 @@ pub async fn execute_token_workflow(
                             log_denied(&format!("token of [auth.{key}]"), denied);
                             None
                         }
+                        // Keeping the new one may still work, and says it
+                        // when it does not.
                         Err(TokenStoreError(StoreError::NotKept(reason))) => {
-                            log_not_kept(reason);
+                            debug!("no stored token is read: {reason}");
                             None
                         }
                         Err(error) => {

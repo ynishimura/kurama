@@ -103,8 +103,9 @@ pub(crate) async fn load_usable_session(
             crate::adapters::keychain::log_denied(&format!("MFA session {mfa_serial}"), denied);
             None
         }
+        // Keeping the new one may still work, and says it when it does not.
         Err(SessionCacheError(StoreError::NotKept(reason))) => {
-            super::not_kept::log_not_kept(reason);
+            debug!("no MFA session is read: {reason}");
             None
         }
         Err(error) => {

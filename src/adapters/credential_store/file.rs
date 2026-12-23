@@ -17,14 +17,15 @@ use crate::ports::StoreError;
 
 pub struct FileStore {
     pub stands_for: Box<Store>,
-    /// `fails` where `secret-tool` does.
+    /// `fails` or `fails-to-read` where `secret-tool` does.
     tool: Option<String>,
 }
 
 /// The store of a run with `KURAMA_TEST_SESSION_CACHE_FILE` or
 /// `KURAMA_TEST_TOKEN_STORE_FILE`. It stands for the keychain, or with
 /// `KURAMA_TEST_SECRET_TOOL` for what a Linux machine with a terminal on
-/// stdin would choose, where the tool `works`, is `missing` or `fails`.
+/// stdin would choose, where the tool `works`, is `missing`, `fails`, or
+/// `fails-to-read` (the keyring was unlocked too late for that).
 #[cfg(feature = "test-fakes")]
 pub fn choose_fake() -> Option<Result<Store, NotKept>> {
     [
@@ -83,6 +84,9 @@ impl FileStore {
     ) -> Result<Option<T>, StoreError> {
         if let Some(denied) = fake_denial() {
             return Err(StoreError::Denied(denied));
+        }
+        if self.tool.as_deref() == Some("fails-to-read") {
+            return Err(NotKept::NoUnlockedKeyring.into());
         }
         let entry = self.read(service)?.remove(key);
         entry
