@@ -127,9 +127,9 @@ jobs:
     - name: Clippy
       run: cargo clippy --locked --workspace --all-targets --features bundled-duckdb,test-fakes -- -D warnings
 
-    - name: Unit tests
+    - name: Unit tests and architecture rules
       run: |
-        cargo test --locked --features bundled-duckdb,test-fakes --lib
+        cargo test --locked --features bundled-duckdb,test-fakes --lib --test architecture
         cargo test --locked -p xtask --bin xtask
 
     - name: Linux runtime scenarios

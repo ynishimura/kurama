@@ -4,9 +4,10 @@
 //! The heavy gate (`cargo xtask check`) compiles the workspace, runs every test
 //! and sweeps `target/`. Charging it to every push means N parallel branches
 //! pay for the same answer N times, on one CPU and one disk. What a branch can
-//! answer alone is smaller: the tests of the features it changed and the
-//! scenarios `impact` selects. That is `branch-check`. `lefthook.yml` runs its
-//! first two steps (`--quick`) for a push from any branch but `main`, and the
+//! answer alone is smaller: the architecture rules, the tests of the features
+//! it changed and the scenarios `impact` selects. That is `branch-check`.
+//! `lefthook.yml` runs all but the scenarios (`--quick`) for a push from any
+//! branch but `main`, and the
 //! PR checks run all of it, where the scenarios block no push. Mutation
 //! testing is `cargo xtask mutate`, run when asked for (the `mutants` label
 //! on a pull request), not part of any gate. The full gate
@@ -32,11 +33,13 @@ The gate a feature branch runs, in this order, stopping at the first failure:
      evidence of every changed feature with a probe is read too, and stale
      evidence only warns: it is taken against real services, which a push
      may not reach
-  2. cargo test --locked --workspace --features test-fakes -- <filters>,
+  2. cargo test --locked --workspace --features test-fakes --test architecture,
+     every rule: no filter selects one, whatever feature broke it
+  3. cargo test --locked --workspace --features test-fakes -- <filters>,
      linking the DuckDB library scripts/dev-analytics.sh pins
-  3. cargo xtask verify affected
+  4. cargo xtask verify affected
 
---quick stops after step 2. The pre-push hook (`lefthook.yml`) runs that for a
+--quick stops after step 3. The pre-push hook (`lefthook.yml`) runs that for a
 push from any branch but `main`; the PR checks run every step. Mutation
 testing is `cargo xtask mutate`, which no gate runs: the `mutants` label on a
 pull request runs it in CI.
@@ -115,14 +118,25 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
     }
     gates.push(real_evidence_gate(real));
 
-    // 2. The unit and integration tests of every affected feature.
+    // 2. The architecture rules. They read the whole tree, so no feature's
+    //    filters name them.
+    let args = test_args(&["--test", "architecture"], &[]);
+    eprintln!("==> architecture: cargo {}", args.join(" "));
+    let ok = run_cargo(&args)?;
+    gates.push(Gate {
+        name: "architecture".into(),
+        ok,
+        detail: "every rule of tests/architecture".into(),
+    });
+
+    // 3. The unit and integration tests of every affected feature.
     if impact.test_filters.is_empty() {
         gates.push(Gate::not_run(
             "tests",
             "no feature owns a changed file, so no filter selects a test",
         ));
     } else {
-        let args = test_args(&impact.test_filters);
+        let args = test_args(&[], &impact.test_filters);
         eprintln!("==> tests: cargo {}", args.join(" "));
         let ok = run_cargo(&args)?;
         gates.push(Gate {
@@ -136,7 +150,7 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
         return finish(&gates);
     }
 
-    // 3. The runtime scenarios `impact` selects.
+    // 4. The runtime scenarios `impact` selects.
     if gates.iter().all(|gate| gate.ok) {
         let result = crate::verify_against(Some("affected"), &base);
         gates.push(Gate {
@@ -224,8 +238,8 @@ fn parse(args: &[String]) -> Result<Request, String> {
 
 /// `--workspace`: some of the filters a feature declares name tests of the
 /// xtask package (`conflicts::`, `impact_`), which the default package
-/// selection leaves out.
-fn test_args(filters: &[String]) -> Vec<String> {
+/// selection leaves out. `target` limits the run to one test binary.
+fn test_args(target: &[&str], filters: &[String]) -> Vec<String> {
     let mut args: Vec<String> = ["test", "--locked", "--workspace"]
         .iter()
         .map(|arg| arg.to_string())
@@ -234,6 +248,7 @@ fn test_args(filters: &[String]) -> Vec<String> {
         DuckDb::Prebuilt
             .test_features()
             .iter()
+            .chain(target)
             .map(|arg| arg.to_string()),
     );
     args.push("--".to_string());
@@ -525,7 +540,7 @@ mod tests {
     /// the default package selection never runs those.
     #[test]
     fn the_test_step_runs_the_whole_workspace_with_the_impact_filters() {
-        let args = test_args(&["conflicts::".to_string(), "impact_".to_string()]);
+        let args = test_args(&[], &["conflicts::".to_string(), "impact_".to_string()]);
 
         assert_eq!(
             args,
@@ -540,6 +555,17 @@ mod tests {
                 "impact_",
             ]
         );
+    }
+
+    /// A rule that only `check` ran was broken on `main` for a day: nothing a
+    /// pull request passes had named it.
+    #[test]
+    fn the_architecture_step_runs_every_rule() {
+        let args = test_args(&["--test", "architecture"], &[]);
+
+        let (flags, filters) = args.split_at(args.iter().position(|arg| arg == "--").unwrap());
+        assert!(flags.ends_with(&["--test".into(), "architecture".into()]));
+        assert_eq!(filters, ["--"]);
     }
 
     #[test]
