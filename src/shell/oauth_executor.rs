@@ -7,10 +7,11 @@
 use std::time::Duration;
 
 use anyhow::Result;
-use tracing::warn;
+use tracing::{debug, warn};
 
 use super::api_runtime::ApiRuntime;
 use super::executor::emit_log;
+use super::not_kept::log_not_kept;
 use crate::adapters::browser::open_url;
 use crate::adapters::config::constants::oauth::AUTHORIZATION_TIMEOUT_SECS;
 use crate::adapters::keychain::log_denied;
@@ -18,7 +19,7 @@ use crate::adapters::oauth::CallbackListener;
 use crate::console::progress;
 use crate::domain::functions::oauth::encode_form;
 use crate::domain::types::SecretFailure;
-use crate::ports::{HttpRequest, TokenStoreError};
+use crate::ports::{HttpRequest, StoreError, TokenStoreError};
 use crate::workflows::oauth_token::{
     TokenEffect, TokenEvent, TokenFailure, TokenInput, TokenOutput, TokenState, step,
 };
@@ -64,7 +65,7 @@ pub async fn execute_token_workflow(
     let mut state = TokenState::Initial;
     let mut event = TokenEvent::Start { input };
     let mut listener: Option<CallbackListener> = None;
-    let mut cache_error: Option<String> = None;
+    let mut cache_error: Option<TokenStoreError> = None;
 
     loop {
         let (next_state, effects) = step(state, event);
@@ -76,8 +77,14 @@ pub async fn execute_token_workflow(
                 TokenEffect::LoadToken { key } => {
                     let token = match runtime.token_store.load(&key).await {
                         Ok(token) => token,
-                        Err(TokenStoreError::Denied(denied)) => {
+                        Err(TokenStoreError(StoreError::Denied(denied))) => {
                             log_denied(&format!("token of [auth.{key}]"), denied);
+                            None
+                        }
+                        // Keeping the new one may still work, and says it
+                        // when it does not.
+                        Err(TokenStoreError(StoreError::NotKept(reason))) => {
+                            debug!("no stored token is read: {reason}");
                             None
                         }
                         Err(error) => {
@@ -183,14 +190,23 @@ pub async fn execute_token_workflow(
                     // earlier one made; failing here would throw away a token
                     // that is already valid. `login` still reports it, because
                     // filling the cache is the whole point of that command.
-                    if let Err(error) = runtime.token_store.store(&key, &token).await {
-                        warn!(
-                            profile = %profile,
-                            %error,
-                            "the token could not be cached; it is used for this run only"
-                        );
-                        cache_error = Some(error.to_string());
-                    }
+                    cache_error = match runtime.token_store.store(&key, &token).await {
+                        Ok(()) => None,
+                        Err(TokenStoreError(StoreError::NotKept(reason))) => {
+                            log_not_kept(reason);
+                            reason
+                                .is_failure()
+                                .then_some(TokenStoreError(reason.into()))
+                        }
+                        Err(error) => {
+                            warn!(
+                                profile = %profile,
+                                %error,
+                                "the token could not be cached; it is used for this run only"
+                            );
+                            Some(error)
+                        }
+                    };
                 }
             }
         }
@@ -395,7 +411,7 @@ mod tests {
         let mut store = MockTokenStore::new();
         store
             .expect_load()
-            .returning(|_| Err(TokenStoreError::Backend("locked".into())));
+            .returning(|_| Err(TokenStoreError(StoreError::Backend("locked".into()))));
         let error = execute_token_workflow(
             &runtime(
                 MockHttpClient::new(),
@@ -474,7 +490,7 @@ mod tests {
         store.expect_load().returning(|_| Ok(None));
         store
             .expect_store()
-            .returning(|_, _| Err(TokenStoreError::Backend("locked".into())));
+            .returning(|_, _| Err(TokenStoreError(StoreError::Backend("locked".into()))));
         let mut secrets = MockSecretResolver::new();
         secrets.expect_resolve().returning(|_| Ok("s".into()));
         let output = execute_token_workflow(

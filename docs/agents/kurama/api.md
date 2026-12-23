@@ -309,7 +309,8 @@ and again after the description changes.
   did (`description_fetch`, `filesystem`); `performed: false` with `when:
   "always" | "if_needed" | "on_success" | "on_next_page"` is what the run would do (`api_request`,
   `description_fetch`, `token_store`, `authorization_server`, `browser`,
-  `1password`, `keychain`, `sts`, `aws_secret_store`, and `file_write` for
+  `1password`, `keychain` (`secret_service` on a Linux desktop, and neither
+  it nor `token_store` where nothing is kept), `sts`, `aws_secret_store`, and `file_write` for
   `--output PATH`, after a 2xx only). `filesystem` is only ever a read
   the dry run did (`-d @file`).
   `may_require_human: true` marks a browser or a grant a person answers.

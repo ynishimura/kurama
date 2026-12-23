@@ -68,13 +68,36 @@ Secret Service attributes (service and account names) are metadata. Only the
 password field carries the credential. The 1Password service account token
 continues to come from the environment on Linux.
 
-To test the adapter on a Linux desktop with a **disposable**, unlocked
-collection, from an interactive terminal with libsecret-tools installed, run:
+`choose_store()` in `src/adapters/credential_store/` decides once per process
+which store keeps sessions and tokens, or why none does (`NotKept`). The reason
+owns its words: what a person reads, the next step, the commands an agent hands
+over, and whether it is a failure (exit 3 for `login`) or how the run is meant
+to be. `login`, `logout`, `status`, the home screen, `api --dry-run` and the
+hints only ask. A new store is a variant of `Store`, an adapter file, and its
+own reasons.
+
+`decide_store` takes its arguments, so it runs on every system. A scenario with
+`[fakes] secret_tool = "works"` gets the answer of a Linux machine for its own
+environment; `"missing"` and `"fails"` are a tool that is not there and one
+that does not work, `"fails-to-read"` one whose keyring was unlocked late.
+
+`secret-tool` exits 1 whatever failed, and kurama does not match its English
+text: no bus, no keyring service, no collection and a locked one are one reason
+(`NoUnlockedKeyring`). `lookup` and `clear` also exit 1, without a word, both
+for no entry and for a locked one, after a dialog. kurama reads with `search`
+instead, which opens none and prints a locked entry without its value.
+
+To test the adapter against the real tool, on Linux with `libsecret-tools`,
+`gnome-keyring` and `dbus`, start a **disposable** keyring on a bus of its own:
 
 ```sh
-KURAMA_SECRET_SERVICE=1 cargo test --locked --lib secret_service_round_trip -- --ignored
+d=$(mktemp -d)
+XDG_DATA_HOME=$d XDG_RUNTIME_DIR=$d dbus-run-session -- sh -c '
+  printf disposable | gnome-keyring-daemon --unlock --components=secrets
+  cargo test --locked --lib secret_service_round_trip -- --ignored'
 ```
 
 This uses test entries only. It exercises lookup, replacement, isolation of
-the two services, deletion and repeated deletion. The default unit suite
-checks availability and malformed data without contacting a session bus.
+the two services, deletion, repeated deletion and each of them on the keyring
+it locks at the end. The default unit suite checks availability and malformed
+data without contacting a session bus.

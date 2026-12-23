@@ -2,6 +2,7 @@ use super::*;
 use crate::domain::types::TimeDelta;
 use crate::domain::{Profile, types::CachedSession};
 use crate::ports::{
+    StoreError,
     mfa::MockMfaProvider,
     session_cache::{MockSessionCache, SessionCacheError},
     sts::{MockStsOperations, StsCredentials, StsError},
@@ -87,7 +88,7 @@ async fn cache_miss_obtains_and_stores_session(#[case] scenario: &'static str) {
         .returning(move |_| match scenario {
             "expired" => Ok(Some(session(-1))),
             "margin" => Ok(Some(session(30))),
-            "backend-error" => Err(SessionCacheError::Backend("locked".into())),
+            "backend-error" => Err(SessionCacheError(StoreError::Backend("locked".into()))),
             _ => Ok(None),
         });
     let mut sequence = Sequence::new();
@@ -130,7 +131,7 @@ async fn cache_store_error_still_uses_fresh_session() {
     cache
         .expect_store()
         .times(1)
-        .returning(|_, _| Err(SessionCacheError::Backend("locked".into())));
+        .returning(|_, _| Err(SessionCacheError(StoreError::Backend("locked".into()))));
     let mut mfa = MockMfaProvider::new();
     mfa.expect_get_token()
         .returning(|_, _| Ok(Some("123456".into())));
@@ -349,7 +350,7 @@ async fn a_refused_cached_session_gives_way_to_a_new_one_even_if_removal_fails(
     cache
         .expect_remove()
         .times(removals)
-        .returning(|_| Err(SessionCacheError::Backend("locked".into())));
+        .returning(|_| Err(SessionCacheError(StoreError::Backend("locked".into()))));
     let mut mfa = MockMfaProvider::new();
     mfa.expect_get_token()
         .times(1)

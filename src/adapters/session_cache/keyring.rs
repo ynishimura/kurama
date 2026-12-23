@@ -1,7 +1,7 @@
-//! Session cache in the platform keyring, service `kurama-session`, keyed by
+//! Session cache in the chosen credential store, service `kurama-session`, keyed by
 //! the MFA device ARN.
 
-use crate::adapters::keychain::{self, KeychainError};
+use crate::adapters::credential_store;
 use crate::domain::types::CachedSession;
 use crate::ports::session_cache::{SessionCache, SessionCacheError};
 
@@ -12,28 +12,21 @@ pub struct KeyringSessionCache;
 #[async_trait::async_trait]
 impl SessionCache for KeyringSessionCache {
     async fn load(&self, key: &str) -> Result<Option<CachedSession>, SessionCacheError> {
-        keychain::load_json(SERVICE, key).map_err(convert)
+        credential_store::load_json(SERVICE, key).map_err(SessionCacheError)
     }
     async fn store(&self, key: &str, session: &CachedSession) -> Result<(), SessionCacheError> {
-        keychain::store_json(SERVICE, key, session).map_err(convert)
+        credential_store::store_json(SERVICE, key, session).map_err(SessionCacheError)
     }
     async fn remove(&self, key: &str) -> Result<(), SessionCacheError> {
-        keychain::remove(SERVICE, key).map_err(convert)
-    }
-}
-
-fn convert(error: KeychainError) -> SessionCacheError {
-    match error {
-        KeychainError::Backend(message) => SessionCacheError::Backend(message),
-        #[cfg(target_os = "macos")]
-        KeychainError::Denied(denied) => SessionCacheError::Denied(denied),
-        KeychainError::InvalidData => SessionCacheError::InvalidData,
+        credential_store::remove(SERVICE, key).map_err(SessionCacheError)
     }
 }
 
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
+    use crate::adapters::keychain;
+    use crate::ports::StoreError;
 
     fn session() -> CachedSession {
         CachedSession {
@@ -86,7 +79,7 @@ mod tests {
         keychain::store_text(SERVICE, &key, "not-json").unwrap();
         assert!(matches!(
             cache.load(&key).await,
-            Err(SessionCacheError::InvalidData)
+            Err(SessionCacheError(StoreError::InvalidData))
         ));
         cache.remove(&key).await.unwrap();
         assert!(cache.load(&key).await.unwrap().is_none());

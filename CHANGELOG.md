@@ -143,6 +143,28 @@ skips it.
 
 ### Fixed
 
+- On Linux, `kurama login` says when the session or token it got is not kept
+  after the command, why, and what to do, instead of `Logged in`; it still
+  exits 0. `kurama status` shows `not kept` with the reason, and as JSON
+  `"session"` / `"token": "not_kept"` with `not_kept_because`. `status --ready`
+  and the hint of `OAUTH_LOGIN_REQUIRED` no longer ask for a `kurama login`
+  whose session or token the next run would not find, and the hints of
+  `SESSION_CACHE_ERROR` and `TOKEN_STORE_ERROR` name the Linux desktop keyring
+  instead of the macOS keychain. After `KURAMA_SECRET_SERVICE=1`, a keyring
+  that is locked, not running or not installed still makes `kurama login` exit
+  3, and the reason is said; over SSH, for an agent and without a desktop it
+  exits 0 now. `kurama logout` no longer says `Cleared` where there is no store
+  or the keyring stayed locked, `api --dry-run --json` names the store the run
+  would read, and the home screen offers no login whose token is not kept.
+- `status --ready` no longer names `kurama env <profile>` as a next action of
+  an `[api.*]` or `[db.*]` that goes through the profile, with the session
+  cache off or, on Linux, where no session is kept: kurama does not read the
+  exported credentials back.
+- On Linux, a token over the 8192 bytes `secret-tool` reads was cut and kept
+  as one nothing could read; it is refused now. Reading a locked keyring opened
+  an unlock dialog for 3 seconds for each entry, and one that was dismissed
+  read as no session or token; it fails at once now. `KURAMA_AGENT=0` no longer
+  counts as an agent's run for the keyring.
 - Without an item in `[onepassword]` (no configuration at all, for one), an
   MFA profile signs with the keys of its `source_profile`. The AWS SDK assumed
   the role on its own first, without a code, and the missing item was reported

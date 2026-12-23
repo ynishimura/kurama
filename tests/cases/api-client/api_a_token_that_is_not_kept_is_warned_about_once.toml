@@ -1,0 +1,37 @@
+# The keyring fails, so every token of this run is a new one that the next run
+# has to get again. One call fails to keep two (the 401 brings the second)
+# and says it once.
+id = "api_a_token_that_is_not_kept_is_warned_about_once"
+feature = "api-client"
+
+[combination]
+command = "api"
+source = "oauth"
+grant = "client_credentials"
+token_store = "no-unlocked-keyring"
+api_response = "unauthorized-once"
+
+[input]
+args = ["api", "svc", "/items"]
+env = { KURAMA_SECRET_SERVICE = "1", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+config = """
+[auth.svc]
+kind = "oauth"
+grant_type = "client_credentials"
+token_url = "{server}/oauth/token"
+client_id = "svc-client"
+
+[api.svc]
+base_url = "{server}/api"
+"""
+
+[fakes]
+api = "unauthorized-once"
+token_store = true
+secret_tool = "fails"
+
+[expect]
+exit_code = 0
+token_grants = ["client_credentials", "client_credentials"]
+stderr_lines_containing = { "sessions and tokens are used for this run only: no unlocked Linux desktop keyring (Secret Service) answers" = 1, "WARN" = 1 }
+token_store = []

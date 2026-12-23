@@ -10,9 +10,11 @@
 //! - `config/` - Configuration loaders
 //! - `profile/` - Profile management
 //! - `env_script` - Export script hand-off to the shell wrapper
-//! - `session_cache/` - MFA session cache (macOS keychain)
-//! - `token_store/` - OAuth token store (macOS keychain)
-//! - `keychain` - the keychain entry helper both stores share
+//! - `credential_store/` - the store this run keeps sessions and tokens in, or why none
+//! - `session_cache/` - MFA session cache, in that store
+//! - `token_store/` - OAuth token store, in that store
+//! - `keychain` - the entries of the macOS keychain
+//! - `secret_service` - the entries of a Linux desktop keyring
 //! - `http` - the reqwest HTTP client
 //! - `oauth/` - the loopback listener of the authorization code grant
 //! - `profile_lock` - per-profile lock across processes
@@ -37,6 +39,7 @@ pub mod clock;
 pub mod completion;
 pub mod completion_protocol;
 pub mod config;
+pub mod credential_store;
 pub mod data_inputs;
 pub mod database;
 #[cfg(feature = "analytics")]
@@ -56,7 +59,6 @@ pub mod profile;
 pub mod profile_lock;
 pub mod request_history;
 pub mod secret_resolver;
-#[cfg(target_os = "linux")]
 mod secret_service;
 pub mod sigv4;
 pub mod token_store;

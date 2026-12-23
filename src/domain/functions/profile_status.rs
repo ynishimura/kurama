@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use crate::domain::types::{TimeDelta, Timestamp};
 
 use super::session_cache::SESSION_REUSE_MARGIN;
-use crate::domain::types::{Profile, ProfileAuth};
+use crate::domain::types::{NotKept, Profile, ProfileAuth};
 
 /// What the session cache returned for one MFA device.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,6 +16,8 @@ pub enum SessionLookup {
     Cached { expires_at: Timestamp },
     /// The cache could not be read (for example a locked keychain).
     Unreadable,
+    /// The cache keeps nothing in this run.
+    NotKept(NotKept),
 }
 
 /// MFA session state of one profile.
@@ -25,6 +27,8 @@ pub enum SessionState {
     NotRequired,
     /// `[aws.session_cache] enabled = false`.
     CacheDisabled,
+    /// No session is kept between runs, so a login would not change it.
+    NotKept(NotKept),
     /// The cache could not be read.
     Unreadable,
     /// No usable session is cached for the profile's MFA device.
@@ -39,6 +43,7 @@ impl SessionState {
         match self {
             Self::NotRequired => "not_required",
             Self::CacheDisabled => "cache_disabled",
+            Self::NotKept(_) => "not_kept",
             Self::Unreadable => "unreadable",
             Self::Missing => "missing",
             Self::Valid { .. } => "valid",
@@ -97,6 +102,7 @@ pub fn profile_status(profile: &Profile, inputs: &StatusInputs) -> ProfileStatus
                 }
             }
             Some(SessionLookup::Unreadable) => SessionState::Unreadable,
+            Some(SessionLookup::NotKept(reason)) => SessionState::NotKept(*reason),
             _ => SessionState::Missing,
         },
     };
@@ -124,6 +130,7 @@ pub fn describe_session(session: &SessionState, now: Timestamp) -> String {
     match session {
         SessionState::NotRequired => "-".to_string(),
         SessionState::CacheDisabled => "cache disabled".to_string(),
+        SessionState::NotKept(_) => "not kept".to_string(),
         SessionState::Unreadable => "unreadable".to_string(),
         SessionState::Missing => "none".to_string(),
         SessionState::Valid { expires_at } => {
@@ -289,6 +296,11 @@ mod tests {
     #[case(None, true, SessionState::Missing)]
     #[case(Some(SessionLookup::Unreadable), true, SessionState::Unreadable)]
     #[case(None, false, SessionState::CacheDisabled)]
+    #[case(
+        Some(SessionLookup::NotKept(NotKept::NotOptedIn)),
+        true,
+        SessionState::NotKept(NotKept::NotOptedIn)
+    )]
     fn without_a_usable_session_a_person_acts_only_when_no_item_has_the_code(
         #[case] lookup: Option<SessionLookup>,
         #[case] cache_enabled: bool,
@@ -304,6 +316,7 @@ mod tests {
     #[rstest::rstest]
     #[case(SessionState::NotRequired, "-")]
     #[case(SessionState::CacheDisabled, "cache disabled")]
+    #[case(SessionState::NotKept(NotKept::NotOptedIn), "not kept")]
     #[case(SessionState::Unreadable, "unreadable")]
     #[case(SessionState::Missing, "none")]
     #[case(SessionState::Valid { expires_at: now() + TimeDelta::minutes(719) }, "valid (11h 59m)")]

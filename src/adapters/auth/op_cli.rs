@@ -145,7 +145,7 @@ fn read_service_account_token(service: &str) -> Option<Zeroizing<String>> {
             None
         }
         #[cfg(target_os = "macos")]
-        Err(keychain::KeychainError::Denied(denied)) => {
+        Err(crate::ports::StoreError::Denied(denied)) => {
             keychain::log_denied(
                 &format!("1Password service account token ({service}, account {user})"),
                 denied,
