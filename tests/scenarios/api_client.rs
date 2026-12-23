@@ -358,3 +358,25 @@ fn api_non_interactive_on_a_pty_prints_the_same_bytes_as_a_pipe() {
         .expect_token_grants(&[]);
     v.finish();
 }
+
+/// A read of stdin holds the thread the command runs on, so there is nothing
+/// to put in order: Ctrl-C ends kurama all the same.
+#[test]
+fn api_ctrl_c_ends_the_read_of_a_body() {
+    let mut t = tui::launch_command(
+        Scenario::tui("api_ctrl_c_ends_the_read_of_a_body")
+            .for_feature("api-client")
+            .with_extra_config(PUBLIC_API_CONFIG)
+            .with_env("RUST_LOG", "kurama=debug"),
+        tui::STANDARD,
+        &["api", "public", "/user", "-d", "@-"],
+    );
+    t.wait_for("Parsed command")
+        .key(tui::Key::Ctrl('c'))
+        .wait_for_exit();
+    let mut v = t.exit();
+    v.expect_exit_code(130)
+        .expect_api_calls(0, None)
+        .expect_no_files_written();
+    v.finish();
+}

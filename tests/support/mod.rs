@@ -44,6 +44,7 @@ pub mod cases;
 pub mod configs;
 pub mod data;
 pub mod expect_detail;
+pub mod hanging_lookup;
 pub mod mcp_http;
 pub mod png;
 pub mod proxy;
@@ -61,6 +62,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -69,6 +71,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use aws_sigv4::http_request::{SignableBody, SignableRequest, SigningSettings, sign};
 use aws_sigv4::sign::v4;
+use rustix::process::{Pid, Signal, kill_process};
 use sha2::{Digest, Sha256};
 use wiremock::matchers::{body_string_contains, method, path, path_regex};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
@@ -192,6 +195,9 @@ pub enum OnePassword {
     /// The fake blocks the way the real CLI does while a person is asked to
     /// approve the read.
     Hangs,
+    /// Only the read of a secret an `op://` reference names blocks, for
+    /// longer than any scenario waits: AWS keys and codes are served.
+    SecretHangs,
     /// Only `op --version` blocks: the availability probe, which every other
     /// mode leaves alone.
     VersionHangs,
@@ -213,6 +219,8 @@ pub enum OAuthFake {
     /// Every grant gets `GRANTED_ACCESS_TOKEN`, a refresh
     /// `REFRESHED_ACCESS_TOKEN`; the device flow is pending on its first poll.
     Success,
+    /// As `Success`, with a moment before a refresh is answered.
+    SlowRefresh,
     /// Every token request fails with this OAuth error.
     Rejected { error: &'static str },
     /// The server answers 500.
@@ -571,6 +579,12 @@ impl Scenario {
         }
         self.env.push((name, value));
         self
+    }
+
+    /// Every name lookup of kurama hangs (`hanging_lookup.rs`).
+    pub fn with_hanging_lookups(self) -> Self {
+        let (variable, library) = hanging_lookup::preload();
+        self.with_env(variable, library)
     }
 
     /// Seed a relative HOME path before the file-write baseline is captured;
@@ -961,6 +975,9 @@ fn decode_sigv4(request: &Request) -> Option<Sigv4Signature> {
 pub struct Run {
     pub command: Vec<String>,
     pub exit_code: Option<i32>,
+    /// Of `run_cli_signalled`: the signal the process died of. `exit_code` is
+    /// then 128 + it, which a process can also exit with.
+    pub killed_by: Option<i32>,
     pub timed_out: bool,
     /// For a TUI run: what the terminal showed after the TUI exited.
     #[serde(skip)]
@@ -993,6 +1010,9 @@ pub struct Run {
     /// For a server that listened: whether it was still serving when the
     /// harness stopped it after the last answer.
     pub stopped_while_serving: Option<bool>,
+    /// The `op` and the `session-manager-plugin` of the run that were still
+    /// there a while after it had ended.
+    pub programs_left: Vec<String>,
 }
 
 /// One read of a secret AWS holds: which store, and which secret.
@@ -1102,8 +1122,10 @@ pub struct Verification {
 
 /// Files the harness itself owns: their writes are the record, not a leak.
 /// `completion-stderr.log` has its own check, which prints what landed in it.
-const FAKE_LOGS: [&str; 6] = [
+const FAKE_LOGS: [&str; 8] = [
     "op.log",
+    "pids.log",
+    "lookup.log",
     "open.log",
     "obsidian.log",
     "pbcopy.log",
@@ -1128,6 +1150,9 @@ pub struct Sandbox {
     tmp: PathBuf,
     kurama_config: PathBuf,
     op_log: PathBuf,
+    /// The processes of the fakes that can outlive kurama.
+    pid_log: PathBuf,
+    lookup_log: PathBuf,
     open_log: PathBuf,
     obsidian_log: PathBuf,
     pbcopy_log: PathBuf,
@@ -1159,6 +1184,7 @@ pub struct Sandbox {
     proxy_asked: proxy::Asked,
     seen_proxy: usize,
     seen_op: usize,
+    seen_pids: usize,
     seen_open: usize,
     seen_obsidian: usize,
     seen_pbcopy: usize,
@@ -1324,6 +1350,8 @@ impl Sandbox {
 
         Self {
             op_log: dir.path().join("op.log"),
+            pid_log: dir.path().join("pids.log"),
+            lookup_log: dir.path().join("lookup.log"),
             open_log: dir.path().join("open.log"),
             obsidian_log: dir.path().join("obsidian.log"),
             pbcopy_log: dir.path().join("pbcopy.log"),
@@ -1356,6 +1384,7 @@ impl Sandbox {
             proxy_asked,
             seen_proxy: 0,
             seen_op: 0,
+            seen_pids: 0,
             seen_open: 0,
             seen_obsidian: 0,
             seen_pbcopy: 0,
@@ -1439,6 +1468,11 @@ impl Sandbox {
                 self.completion_stderr.clone().into(),
             ),
             ("KURAMA_FAKE_OP_LOG".into(), self.op_log.clone().into()),
+            ("KURAMA_FAKE_PID_LOG".into(), self.pid_log.clone().into()),
+            (
+                "KURAMA_FAKE_LOOKUP_LOG".into(),
+                self.lookup_log.clone().into(),
+            ),
             ("KURAMA_FAKE_OPEN_LOG".into(), self.open_log.clone().into()),
             (
                 "KURAMA_FAKE_OBSIDIAN_LOG".into(),
@@ -1460,6 +1494,9 @@ impl Sandbox {
         }
         if self.onepassword == OnePassword::Hangs {
             env.push(("KURAMA_FAKE_OP_MODE".into(), "hang".into()));
+        }
+        if self.onepassword == OnePassword::SecretHangs {
+            env.push(("KURAMA_FAKE_OP_MODE".into(), "hang-secret".into()));
         }
         if self.onepassword == OnePassword::VersionHangs {
             env.push(("KURAMA_FAKE_OP_MODE".into(), "hang-version".into()));
@@ -1620,16 +1657,51 @@ impl Sandbox {
         )
     }
 
-    /// Interrupt only after an export has created its temporary output. This
-    /// observes that the worker started instead of guessing a startup delay.
-    pub fn run_cli_interrupted(&mut self, args: &[&str], export_directory: &Path) -> Run {
-        let output = run_with_interrupt(
+    /// Whether 1Password was asked with `needle` in the call.
+    pub fn asked_op_for(&self, needle: &str) -> bool {
+        std::fs::read_to_string(&self.op_log).is_ok_and(|calls| calls.contains(needle))
+    }
+
+    /// Whether the token store holds anything.
+    pub fn stores_a_token(&self) -> bool {
+        stored_sources(&self.token_store_file).is_some_and(|sources| !sources.is_empty())
+    }
+
+    /// Whether the fake server got a request for `path`.
+    pub fn received(&self, path: &str) -> bool {
+        let received = self.runtime.block_on(self.server.received_requests());
+        let mut paths = received.iter().flatten().map(|request| request.url.path());
+        paths.any(|received| received == path)
+    }
+
+    /// Send SIGINT to kurama, and to nothing it started, once `reached`: that
+    /// observes how far the run is instead of guessing a delay.
+    pub fn run_cli_interrupted(&mut self, args: &[&str], reached: impl Fn(&Self) -> bool) -> Run {
+        self.run_cli_signalled(args, Signal::INT, reached, |_| ())
+    }
+
+    /// The same with any signal; `sent` runs once kurama has got it.
+    pub fn run_cli_signalled(
+        &mut self,
+        args: &[&str],
+        signal: Signal,
+        reached: impl Fn(&Self) -> bool,
+        sent: impl Fn(&Self),
+    ) -> Run {
+        let output = run_with_signal(
             self.create_cli_command(args),
             self.stdin.as_deref(),
-            Some(export_directory),
+            Some(&|pid| {
+                let reached = reached(self);
+                if reached {
+                    kill_process(pid, signal).expect("kurama is running");
+                    sent(self);
+                }
+                reached
+            }),
             RUN_TIMEOUT,
         );
-        self.record_run(
+        let mut run = self.record_run(
             std::iter::once("kurama")
                 .chain(args.iter().copied())
                 .map(str::to_string)
@@ -1638,7 +1710,9 @@ impl Sandbox {
             output.timed_out,
             output.stdout,
             output.stderr,
-        )
+        );
+        run.killed_by = output.killed_by;
+        run
     }
 
     /// Start `count` processes with `args` at once, wait for all of them and
@@ -1842,6 +1916,7 @@ impl Sandbox {
             .collect();
         self.seen_spec += spec_calls.len();
         let op_calls = new_lines(&self.op_log, &mut self.seen_op);
+        let programs_left = still_running(new_lines(&self.pid_log, &mut self.seen_pids));
         let clipboard_calls = new_lines(&self.pbcopy_log, &mut self.seen_pbcopy);
         let editor_calls = new_lines(&self.editor_log, &mut self.seen_editor);
         if self.browser {
@@ -1858,6 +1933,7 @@ impl Sandbox {
         Run {
             command,
             exit_code,
+            killed_by: None,
             timed_out,
             stdout,
             stderr,
@@ -1877,6 +1953,7 @@ impl Sandbox {
             exported_variables,
             http_responses: Vec::new(),
             stopped_while_serving: None,
+            programs_left,
         }
     }
 
@@ -1962,6 +2039,18 @@ impl Sandbox {
             .filter(|(_, run)| run.stopped_while_serving == Some(false))
             .map(|(index, _)| index)
             .collect();
+        let programs_left: Vec<&String> = verification
+            .observed
+            .runs
+            .iter()
+            .flat_map(|run| &run.programs_left)
+            .collect();
+        let detail = format!("process ids: {programs_left:?}");
+        verification.check(
+            "no op and no session-manager-plugin outlives its run",
+            programs_left.is_empty(),
+            detail,
+        );
         verification.check(
             "every server was still serving when the harness stopped it",
             ended_early.is_empty(),
@@ -2181,7 +2270,8 @@ impl Sandbox {
                 code.as_deref() != Some("INTERNAL"),
                 format!("reported code: {code:?}"),
             );
-            if json && run.exit_code != Some(0) {
+            // A process that a signal ended says nothing.
+            if json && run.exit_code != Some(0) && run.killed_by.is_none() {
                 let document = serde_json::from_str::<serde_json::Value>(&run.stderr);
                 let valid = document.as_ref().is_ok_and(|document| {
                     let error = &document["error"];
@@ -2400,6 +2490,7 @@ pub fn run(scenario: Scenario) -> Verification {
 
 pub(crate) struct ProcessOutput {
     pub(crate) exit_code: Option<i32>,
+    killed_by: Option<i32>,
     pub(crate) timed_out: bool,
     stdout: String,
     stderr: String,
@@ -2416,13 +2507,14 @@ pub(crate) fn run_with_deadline(
     input: Option<&str>,
     limit: Duration,
 ) -> ProcessOutput {
-    run_with_interrupt(command, input, None, limit)
+    run_with_signal(command, input, None, limit)
 }
 
-fn run_with_interrupt(
+/// `signalled` is asked until it says that it has sent its signal.
+fn run_with_signal(
     mut command: Command,
     input: Option<&str>,
-    export_directory: Option<&Path>,
+    signalled: Option<&dyn Fn(Pid) -> bool>,
     limit: Duration,
 ) -> ProcessOutput {
     let mut child = command
@@ -2448,24 +2540,13 @@ fn run_with_interrupt(
             let _ = stdin.write_all(input.as_bytes());
         })
     });
-    let mut interrupted = false;
-    let (exit_code, timed_out) = loop {
-        if !interrupted
-            && export_directory
-                .is_some_and(|path| std::fs::read_dir(path).unwrap().next().is_some())
-        {
-            assert!(
-                Command::new("/bin/kill")
-                    .args(["-INT", &child.id().to_string()])
-                    .status()
-                    .unwrap()
-                    .success(),
-                "signal the data worker"
-            );
-            interrupted = true;
+    let mut sent = false;
+    let (status, timed_out) = loop {
+        if !sent && let Some(signalled) = signalled {
+            sent = signalled(Pid::from_child(&child));
         }
         match child.try_wait().expect("wait for kurama") {
-            Some(status) => break (status.code(), false),
+            Some(status) => break (Some(status), false),
             None if started.elapsed() > limit => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -2474,18 +2555,25 @@ fn run_with_interrupt(
             None => std::thread::sleep(Duration::from_millis(20)),
         }
     };
-    assert!(
-        export_directory.is_none() || interrupted,
-        "data worker never created a temporary export before exiting"
-    );
+    let killed_by = status.and_then(|status| status.signal());
+    // A death by signal is 128 + its number, as a shell has it.
+    let exit_code = status
+        .and_then(|status| status.code())
+        .or(killed_by.map(|signal| 128 + signal));
     if let Some(writer) = writer {
         writer.join().unwrap();
     }
+    let (stdout, stderr) = (stdout.join().unwrap(), stderr.join().unwrap());
+    assert!(
+        signalled.is_none() || sent,
+        "kurama ended before it was signalled: {stderr}"
+    );
     ProcessOutput {
         exit_code,
+        killed_by,
         timed_out,
-        stdout: stdout.join().unwrap(),
-        stderr: stderr.join().unwrap(),
+        stdout,
+        stderr,
     }
 }
 
@@ -2495,6 +2583,22 @@ fn drain(mut pipe: impl Read + Send + 'static) -> std::thread::JoinHandle<String
         pipe.read_to_end(&mut bytes).unwrap();
         String::from_utf8_lossy(&bytes).into_owned()
     })
+}
+
+/// The processes `pids` names that are there after a while: one that was
+/// killed is gone once the system has reaped it.
+fn still_running(mut pids: Vec<String>) -> Vec<String> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        pids.retain(|pid| {
+            let pid = pid.parse().ok().and_then(rustix::process::Pid::from_raw);
+            rustix::process::test_kill_process(pid.expect("a fake logs its process id")).is_ok()
+        });
+        if pids.is_empty() || Instant::now() > deadline {
+            return pids;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 fn count_lines(log: &Path) -> usize {
@@ -3615,7 +3719,7 @@ impl Respond for TokenEndpoint {
             OAuthFake::Rejected { error } => ResponseTemplate::new(400).set_body_json(
                 serde_json::json!({"error": error, "error_description": "rejected by the fake"}),
             ),
-            OAuthFake::Success => {
+            OAuthFake::Success | OAuthFake::SlowRefresh => {
                 let grant = params.get("grant_type").map(String::as_str).unwrap_or("");
                 if grant.ends_with(":device_code")
                     && self.device_polls.fetch_add(1, Ordering::SeqCst) == 0
@@ -3639,13 +3743,21 @@ impl Respond for TokenEndpoint {
                 } else {
                     (GRANTED_ACCESS_TOKEN, FAKE_REFRESH_TOKEN)
                 };
-                ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                let answer = ResponseTemplate::new(200).set_body_json(serde_json::json!({
                     "access_token": access_token,
                     "token_type": "bearer",
                     "expires_in": 3600,
                     "refresh_token": refresh_token,
                     "scope": params.get("scope"),
-                }))
+                }));
+                match self.fake {
+                    // Long enough to be stopped in, and short beside the 700 ms
+                    // in which a stopped kurama still takes it.
+                    OAuthFake::SlowRefresh if refreshing => {
+                        answer.set_delay(Duration::from_millis(150))
+                    }
+                    _ => answer,
+                }
             }
         }
     }

@@ -178,26 +178,21 @@ fn mfa_nothing_is_asked_without_a_terminal_or_for_an_agent() {
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn mfa_ctrl_c_at_the_question_ends_the_run() {
-    // `exec` leaves Ctrl-C to the terminal, which ends kurama; `db` and `data`
-    // catch it for what they opened, so the question itself ends with the
-    // error of an empty line. None leaves the terminal in another mode.
-    for (args, caught) in [
-        (&["exec", "ops-mfa", "--", "true"][..], false),
-        (&["db", "signed", "--query", "select 1"], true),
-        (
-            &[
-                "data",
-                "--from",
-                "s3://bucket/orders.csv",
-                "--aws-profile",
-                "ops-mfa",
-                "--region",
-                "us-east-1",
-                "--query",
-                "select 1",
-            ],
-            true,
-        ),
+    // `db` and `data` too, which report a Ctrl-C once a statement runs.
+    for args in [
+        &["exec", "ops-mfa", "--", "true"][..],
+        &["db", "signed", "--query", "select 1"],
+        &[
+            "data",
+            "--from",
+            "s3://bucket/orders.csv",
+            "--aws-profile",
+            "ops-mfa",
+            "--region",
+            "us-east-1",
+            "--query",
+            "select 1",
+        ],
     ] {
         let mut t = tui::launch_command(
             Scenario::tui("mfa_ctrl_c_at_the_question_ends_the_run")
@@ -210,17 +205,14 @@ fn mfa_ctrl_c_at_the_question_ends_the_run() {
             UNWRAPPED,
             args,
         );
-        t.wait_for(QUESTION.trim_end()).key(Key::Ctrl('c'));
-        if caught {
-            t.wait_until("the error has a line of its own", |screen| {
-                screen
-                    .lines()
-                    .any(|line| line.starts_with("error[MFA_TOKEN_UNAVAILABLE]: "))
-            });
-        }
-        t.expect_restored_terminal();
+        t.wait_for(QUESTION.trim_end())
+            .key(Key::Ctrl('c'))
+            .wait_for_exit()
+            .expect_no_text("error[")
+            .expect_restored_terminal();
         let mut v = t.exit();
-        v.expect_sts_actions(&[])
+        v.expect_exit_code(130)
+            .expect_sts_actions(&[])
             .expect_op_calls(0)
             .expect_no_files_written();
         v.finish();

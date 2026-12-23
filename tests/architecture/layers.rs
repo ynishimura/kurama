@@ -2,7 +2,6 @@
 //! which files may spawn, sign, rewrite a line, take the blocking lock, or
 //! print a progress line.
 
-use crate::sigint_listener::{LATE_LISTENERS, REGISTERED_WITH_THE_WORK, late_ctrl_c_listeners};
 use crate::support::*;
 
 const PURE_LAYERS: [&str; 2] = ["src/domain", "src/workflows"];
@@ -426,90 +425,70 @@ fn the_blocking_lock_is_taken_only_behind_an_async_entry_point() {
     );
 }
 
-/// `tokio::signal::ctrl_c()` registers its listener when it is first polled,
-/// and a SIGINT reaches only the listeners that exist when it arrives. A
-/// command that starts its work and polls `ctrl_c()` later loses a SIGINT
-/// sent in between: `kurama data` ran a scan on until it was killed.
-/// A command registers `signal(SignalKind::interrupt())` before it starts
-/// anything; `ctrl_c()` stays only in the files listed here, and there only
-/// in the shape `sigint_listener.rs` accepts: bound, then first polled by the
-/// `select!` that polls the work.
-pub(crate) const FILES_THAT_WAIT_ON_CTRL_C: [Allowed; 0] = [];
+/// Whatever ends a run, `way_out.rs` puts the terminal, the files and the
+/// started programs in order first. A second listener would take a signal from
+/// it for good, as tokio never brings the default action back, and an exit
+/// elsewhere would skip it.
+pub(crate) const FILES_THAT_END_THE_PROCESS: [Allowed; 1] = [(
+    "src/shell/way_out.rs",
+    "the one way out, which also hands SIGINT to a running statement",
+    "db_sigint_ends_the_wait_for_1password",
+)];
 
-/// Whether production code waits on `tokio::signal::ctrl_c`.
-pub(crate) fn waits_on_ctrl_c(source: &str) -> bool {
+/// Whether a source listens for a signal or exits.
+pub(crate) fn ends_the_process(source: &str) -> bool {
     source
         .lines()
         .filter(|line| !line.trim_start().starts_with("//"))
-        .any(|line| line.contains("signal::ctrl_c"))
+        .any(|line| {
+            ["signal::ctrl_c", "SignalKind::", "process::exit("]
+                .iter()
+                .any(|call| line.contains(call))
+        })
 }
 
 #[test]
-fn a_sigint_listener_is_registered_before_the_work_it_stops() {
-    let mut found = Vec::new();
-    for path in rust_files(&root().join("src")) {
-        let source = std::fs::read_to_string(&path).unwrap();
-        if !waits_on_ctrl_c(&source) {
-            continue;
-        }
-        let relative = path
-            .strip_prefix(root())
-            .unwrap()
-            .to_string_lossy()
-            .replace('\\', "/");
-        if !allows(&FILES_THAT_WAIT_ON_CTRL_C, &relative) {
-            found.push(format!("{relative}: not in FILES_THAT_WAIT_ON_CTRL_C"));
-        }
-        for line in late_ctrl_c_listeners(&source) {
-            found.push(format!(
-                "{relative}:{line}: polled first after the work may have started"
-            ));
-        }
-    }
+fn only_the_way_out_ends_the_process() {
+    let found: Vec<String> = rust_files(&root().join("src"))
+        .into_iter()
+        .filter(|path| ends_the_process(&std::fs::read_to_string(path).unwrap()))
+        .map(|path| {
+            path.strip_prefix(root())
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .filter(|path| !allows(&FILES_THAT_END_THE_PROCESS, path))
+        .collect();
     assert!(
         found.is_empty(),
-        "ARCH-043: `ctrl_c()` registers only when first polled, so a SIGINT sent before \
-         then is lost; register `tokio::signal::unix::signal(SignalKind::interrupt())` \
-         before the work starts:\n{}",
+        "ARCH-043: a signal is listened for, or the process ended, outside \
+         `src/shell/way_out.rs`; return an error to end a run, and call \
+         `catch_interrupts` for work that has to be stopped where it runs:\n{}",
         found.join("\n")
     );
 }
 
 #[test]
-fn a_ctrl_c_in_code_is_found() {
-    assert_detected(
-        "ARCH-043",
-        waits_on_ctrl_c("    _ = tokio::signal::ctrl_c() => stop(),\n"),
-        "a select! arm on ctrl_c()",
-    );
-}
-
-#[test]
-fn a_ctrl_c_named_in_a_comment_beside_an_eager_listener_is_not() {
-    assert_allowed(
-        "ARCH-043",
-        !waits_on_ctrl_c(
-            "    // `tokio::signal::ctrl_c()` registers late\n    let mut interrupt = signal(SignalKind::interrupt())?;\n",
-        ),
-        "a comment naming ctrl_c() and an eager listener",
-    );
-}
-
-#[test]
-fn a_ctrl_c_listener_polled_after_the_work_started_is_found() {
-    for fixture in LATE_LISTENERS {
-        assert_detected(
-            "ARCH-043",
-            !late_ctrl_c_listeners(fixture).is_empty(),
-            fixture,
-        );
+fn a_signal_listener_or_an_exit_in_code_is_found() {
+    for source in [
+        "    _ = tokio::signal::ctrl_c() => stop(),\n",
+        "    let mut interrupt = signal(SignalKind::interrupt())?;\n",
+        "    std::process::exit(1);\n",
+    ] {
+        assert_detected("ARCH-043", ends_the_process(source), source);
     }
 }
 
 #[test]
-fn a_ctrl_c_listener_first_polled_with_the_work_is_not() {
-    let found = late_ctrl_c_listeners(REGISTERED_WITH_THE_WORK);
-    assert_allowed("ARCH-043", found.is_empty(), &format!("{found:?}"));
+fn an_exit_code_or_a_signal_named_in_a_comment_is_not_an_exit() {
+    for source in [
+        "    // `tokio::signal::ctrl_c()` registers late\n",
+        "use std::process::{ExitCode, ExitStatus};\n",
+        "    let interrupt = catch_interrupts();\n",
+    ] {
+        assert_allowed("ARCH-043", !ends_the_process(source), source);
+    }
 }
 
 /// Only `console.rs` rewrites a line in place. A carriage return is cursor

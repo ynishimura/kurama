@@ -50,6 +50,7 @@ scenarios = [
   "tui_db_runs_a_statement_and_scrolls_the_result_with_a_cell_detail",
   "tui_db_esc_stops_a_running_statement_and_the_next_one_still_runs",
   "tui_db_an_unreachable_database_exits_without_opening_the_screen",
+  "db_sigint_ends_the_wait_for_1password",
   "tui_db_no_color_keeps_the_selection_and_the_read_only_badge",
   "tui_db_a_summary_orders_a_sqlite_column_by_what_it_stores",
   "tui_db_dumb_terminal_exits_2_without_control_sequences",

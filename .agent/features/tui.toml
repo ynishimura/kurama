@@ -55,6 +55,7 @@ scenarios = [
   "tui_light_background_uses_the_light_palette",
   "tui_a_terminal_that_answers_nothing_keeps_the_dark_palette",
   "tui_leaving_while_the_wheel_turns_types_nothing_into_the_shell",
+  "tui_quits_while_a_host_name_is_looked_up",
   "tui_sigterm_gives_the_terminal_back",
   "tui_every_frame_is_one_synchronized_update",
   "tui_mouse_selects_a_row_and_a_tab",

@@ -10,7 +10,6 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::oneshot;
 
 use crate::console::{ask, may_ask};
@@ -75,11 +74,8 @@ fn parse_answer(line: Option<&str>) -> Answer {
     }
 }
 
-/// The line the person types; `None` when they end the input, press Ctrl-C
-/// in a command that catches it, or the terminal cannot be read.
-///
-/// The read has a thread of its own. `spawn_blocking` would keep a run that
-/// stopped waiting from exiting until Enter is pressed.
+/// The line the person types; `None` when they end the input or the terminal
+/// cannot be read. The read has a thread of its own, so Ctrl-C ends the run.
 async fn read_answer() -> Option<String> {
     let (sender, answer) = oneshot::channel();
     std::thread::spawn(move || {
@@ -87,40 +83,12 @@ async fn read_answer() -> Option<String> {
         let ended = std::io::stdin().read_line(&mut line).is_ok() && line.ends_with('\n');
         let _ = sender.send(ended.then_some(line));
     });
-    let line = tokio::select! {
-        line = answer => line.expect("the thread sends what it read"),
-        () = caught_interrupt() => None,
-    };
+    let line = answer.await.expect("the thread sends what it read");
     if line.is_none() {
         // No Enter ended the question's line.
         ask("\n");
     }
     line
-}
-
-/// Returns on Ctrl-C in a command that catches it (`db`, `data`), so it can
-/// close what it opened. In every other command Ctrl-C ends kurama itself,
-/// and listening here would take that away from the rest of the run.
-async fn caught_interrupt() {
-    if !catches_interrupts() {
-        return std::future::pending().await;
-    }
-    if let Ok(mut interrupt) = signal(SignalKind::interrupt()) {
-        interrupt.recv().await;
-    }
-}
-
-fn catches_interrupts() -> bool {
-    let mut action = std::mem::MaybeUninit::<libc::sigaction>::uninit();
-    // SAFETY: with no new action given, sigaction only writes the current one
-    // to the pointer, which is valid for the call.
-    let read = unsafe { libc::sigaction(libc::SIGINT, std::ptr::null(), action.as_mut_ptr()) };
-    // SAFETY: sigaction succeeded, so it initialized the action.
-    read == 0
-        && !matches!(
-            unsafe { action.assume_init() }.sa_sigaction,
-            libc::SIG_DFL | libc::SIG_IGN
-        )
 }
 
 #[cfg(test)]
