@@ -7,8 +7,9 @@ use strum::VariantArray;
 use crate::domain::types::Timestamp;
 use crossterm::event::{KeyCode, KeyEvent};
 
-use super::requests::leave_to_run;
-use super::update::{Screen, TuiModel, UpdateResult};
+use super::palette_items::{PaletteTarget, Place};
+use super::requests::leave_to;
+use super::update::{Handoff, Screen, TuiModel, UpdateResult};
 use crate::adapters::config::{ApiProfile, SpecSource};
 use crate::adapters::working_directory::FoundFile;
 use crate::domain::functions::auth_status::{AuthDetail, AuthStatus, TokenState, describe_token};
@@ -41,6 +42,16 @@ impl Tab {
             Tab::Db => "DB",
             Tab::Data => "Data",
             Tab::S3 => "S3",
+        }
+    }
+
+    /// What Enter does to a row, in one word.
+    pub const fn enter_verb(self) -> &'static str {
+        match self {
+            Tab::Aws => "assume",
+            Tab::Auth => "login",
+            Tab::Api => "explore",
+            Tab::Db | Tab::Data | Tab::S3 => "open",
         }
     }
 
@@ -166,7 +177,36 @@ fn describe_expiry(token: &TokenState) -> String {
     }
 }
 
+/// The details that tell a row from others of its kind.
+const TELLING: [&str; 11] = [
+    "Kind",
+    "Base URL",
+    "About",
+    "Token",
+    "Engine",
+    "Host",
+    "Format",
+    "Size",
+    "Start",
+    "AWS profile",
+    "Session",
+];
+
 impl SourceRow {
+    /// One line for the palette, which finds the row by it too: why it cannot
+    /// be opened, or what it is.
+    pub fn summary(&self) -> String {
+        if let Enter::Explain(why) = &self.enter {
+            return why.clone();
+        }
+        let telling = self
+            .details
+            .iter()
+            .filter(|(label, value)| TELLING.contains(label) && value != "-");
+        let values: Vec<&str> = telling.map(|(_, value)| value.as_str()).collect();
+        values.join("  ")
+    }
+
     pub fn from_auth(status: &AuthStatus, now: Timestamp) -> Self {
         let read_each_time =
             |what: &str| format!("{} uses {what}; there is nothing to log in to", status.name);
@@ -377,7 +417,11 @@ pub fn update_source_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
                 return UpdateResult::no_effect(model);
             };
             match row.enter.clone() {
-                Enter::Run(args) => leave_to_run(model, args),
+                Enter::Run(args) => {
+                    let name = row.name.clone();
+                    let open = PaletteTarget::press(Place::Row { tab, name }, KeyCode::Enter);
+                    leave_to(model, open, Handoff::Run(args))
+                }
                 Enter::Explain(why) => {
                     model.notice = Some(why);
                     UpdateResult::no_effect(model)

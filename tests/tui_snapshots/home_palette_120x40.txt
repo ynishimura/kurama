@@ -11,19 +11,19 @@
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃ Next    Enter assumes the role                      ┃
 ┃                                                               ┃┃                                                     ┃
-┃                             ┏ Go to ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
-┃                             ┃                                                          ┃                             ┃
-┃                             ┃  > get▏                                                  ┃                             ┃
-┃                             ┃                                                          ┃                             ┃
-┃                             ┃    op      pets/get  pets  GET /pets/{petId}             ┃                             ┃
-┃                             ┃  ▸ op      repos/get  github  GET /repos/{owner}/{repo}  ┃                             ┃
-┃                             ┃    auth    github  Enter runs kurama login github        ┃                             ┃
-┃                             ┃    api     github  Enter opens the explorer              ┃                             ┃
-┃                             ┃    op      issues/list-for-repo  github  GET /repos/{o…  ┃                             ┃
-┃                             ┃                                                          ┃                             ┃
-┃                             ┃  5 of 14 · Enter goes there                              ┃                             ┃
-┃                             ┃                                                          ┃                             ┃
-┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
+┃                                                               ┃┃                                                     ┃
+┃         ┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃         ┃                                                                                                  ┃         ┃
+┃         ┃  > get▏                                                                                          ┃         ┃
+┃         ┃                                                                                                  ┃         ┃
+┃         ┃    op       pets/get              pets  GET /pets/{petId}                                        ┃         ┃
+┃         ┃  ▸ op       repos/get             github  GET /repos/{owner}/{repo}                              ┃         ┃
+┃         ┃    op       issues/list-for-repo  github  GET /repos/{owner}/{repo}/issues                       ┃         ┃
+┃         ┃    db       open app              postgres  db.internal:5432                              Enter  ┃         ┃
+┃         ┃                                                                                                  ┃         ┃
+┃         ┃  4 of 42 · Enter runs it                                                                         ┃         ┃
+┃         ┃                                                                                                  ┃         ┃
+┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
@@ -37,4 +37,4 @@
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- type search  Enter go  Esc close  ↑↓ select
+ type search  Enter go or run  Esc close  ↑↓ select

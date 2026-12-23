@@ -842,6 +842,95 @@ fn tui_inherited_aws_env_never_paints_the_screen() {
     v.finish();
 }
 
+/// An action typed in the palette, its words in any order, does what its key
+/// does: from another tab, `dev console` is `o` on the dev row, and readonly
+/// credentials need no mode.
+#[test]
+// The federation endpoint is the fake only in a `test-fakes` build.
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_palette_runs_an_action_on_a_profile() {
+    let mut t = tui::launch(
+        Scenario::tui("tui_palette_runs_an_action_on_a_profile")
+            .with_env_script()
+            .with_fake_browser(),
+        tui::SMALL,
+    );
+    t.wait_for("Profiles (3)")
+        .key(Key::Char('2'))
+        .wait_for("Auth sources (0)")
+        .key(Key::Ctrl('k'))
+        .wait_for("┏ Go to or run ")
+        .type_text("dev console")
+        .expect_row_with(&["▸ aws", "console dev", " o  ┃"])
+        .snapshot("console")
+        .key(Key::Enter)
+        .wait_for("Opened console for dev")
+        .expect_row_with(&["▸", "aws", "dev"])
+        .key(Key::Ctrl('k'))
+        .wait_for("┏ Go to or run ")
+        .type_text("readonly dev")
+        .expect_row_with(&["▸ aws", "readonly dev", "r Enter  ┃"])
+        .key(Key::Enter)
+        .wait_for("┏ Success ")
+        .key(Key::Enter);
+    let mut v = t.exit();
+    let assume = StsCallExpect {
+        action: Some("AssumeRole".into()),
+        role_arn: Some("arn:aws:iam::123456789012:role/Dev".into()),
+        policy_arns: Some(Vec::new()),
+        ..Default::default()
+    };
+    let assume_readonly = StsCallExpect {
+        policy_arns: Some(vec!["arn:aws:iam::aws:policy/ReadOnlyAccess".into()]),
+        ..assume.clone()
+    };
+    v.expect_exit_code(0)
+        .expect_sts_calls(&[assume, assume_readonly])
+        .expect_federation_calls(&[("getSigninToken", RESULT_ACCESS_KEY)]);
+    v.finish();
+}
+
+/// Without a query the palette starts with what was used last: here the
+/// explorer that was just open, then what the audit log says a person ran
+/// before. The files it reads are the ones kurama keeps anyway.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_palette_lists_recent_items_first() {
+    let mut t = tui::launch(
+        Scenario::tui("tui_palette_lists_recent_items_first")
+            .with_extra_config(
+                "[audit]\nenabled = true\n\n\
+                 [api.pets]\nbase_url = \"{server}/api\"\nopenapi = \"{fixtures}/petstore.json\"\n",
+            )
+            .with_fake_tools()
+            .then_run(&["exec", "dev", "--", "aws", "s3", "ls"]),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (3)")
+        .expect_row_with(&["▸", "aws", "default"])
+        .key(Key::Ctrl('k'))
+        .wait_for("the last used first")
+        .expect_row_with(&["▸ aws", "dev", "role/Dev"])
+        .key(Key::Enter)
+        .expect_row_with(&["▸", "aws", "dev"])
+        .key(Key::Char('3'))
+        .wait_for("APIs (1)")
+        .key(Key::Enter)
+        .wait_for("鞍馬 kurama api")
+        .key(Key::Char('q'))
+        .wait_for("APIs (1)")
+        .key(Key::Ctrl('k'))
+        .wait_for("the last used first")
+        .expect_row_with(&["▸ api", "explore pets", "Enter  ┃"])
+        .key(Key::Down)
+        .expect_row_with(&["▸ aws", "dev", "role/Dev"])
+        .snapshot("recent")
+        .key(Key::Esc);
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_op_calls(0);
+    v.finish();
+}
+
 /// `Ctrl-K` finds an operation of a description on disk by part of its
 /// name and opens its form in the explorer; a URL description that is not
 /// cached lists nothing and is not fetched. Leaving the explorer comes back
@@ -859,9 +948,9 @@ fn tui_palette_finds_an_operation_and_opens_its_form() {
     t.wait_for("Profiles (3)")
         .expect_footer_contains("^K go to")
         .key(Key::Ctrl('k'))
-        .wait_for("┏ Go to ")
-        .wait_for("op      pets/get")
+        .wait_for("┏ Go to or run ")
         .type_text("petget")
+        .wait_for("op       pets/get")
         .expect_row_with(&["▸ op", "pets/get", "pets  GET /pets/{petId}"])
         .expect_no_text("remote  GET")
         .snapshot("palette")
@@ -878,9 +967,9 @@ fn tui_palette_finds_an_operation_and_opens_its_form() {
         .snapshot("back-home")
         // The request that was just sent is one to go back to.
         .key(Key::Ctrl('k'))
-        .wait_for("┏ Go to ")
+        .wait_for("┏ Go to or run ")
         .type_text("petId=p1")
-        .wait_for("history pets/get")
+        .wait_for("history  pets/get")
         .key(Key::Esc);
     let mut v = t.quit();
     v.expect_exit_code(0)

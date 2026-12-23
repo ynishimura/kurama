@@ -32,6 +32,9 @@ skips it.
   the seconds waited, `Esc` stops the request, closes a 1Password prompt it waits
   for and exports nothing, and the list can be moved, searched and left for
   another tab while a console opens.
+- `Ctrl-K` on the home screen runs actions as well as going to places: `console
+  dev`, `readonly dev`, `login github`, `open app.sqlite`, each with the key that
+  does the same. Without a query it lists what was used last.
 - Developers can skip DuckDB with `--no-default-features` or use
   `scripts/dev-analytics.sh` to link a prebuilt library. Standard builds
   still include file analytics.

@@ -471,7 +471,7 @@ for states.
 | <kbd>↑</kbd> <kbd>↓</kbd> / <kbd>j</kbd> <kbd>k</kbd> | Move; <kbd>Home</kbd> <kbd>End</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> jump |
 | <kbd>/</kbd> | Search profiles; type to filter, Backspace to edit, Esc to clear. <kbd>Enter</kbd> keeps the filter: <kbd>/</kbd> edits it again and <kbd>Esc</kbd> clears it |
 | <kbd>1</kbd>-<kbd>6</kbd> / <kbd>Tab</kbd> | Switch to the AWS, Auth, API, DB, Data or S3 tab |
-| <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | Go to any profile, source, API, operation, database or bucket |
+| <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | Go to any profile, source, API, operation, database or bucket, or run an action by name: `console dev`, `login github` |
 | <kbd>Enter</kbd> | Assume the selected role |
 | <kbd>r</kbd> | Toggle read-only mode |
 | <kbd>Esc</kbd> | Stop a role that is being assumed or a console that is opening. Nothing of it reaches the shell |
@@ -1285,14 +1285,19 @@ empty object, and `oneOf` / `anyOf` show their first branch only.
 supported: the operation says so, and a call to it is refused.
 
 On the home screen, `Ctrl-K` (or `:`) opens a palette that searches by any
-part of the name. It finds AWS profiles, `[auth.*]`, `[api.*]`, `[db.*]`
-and `[data.*]` sections, the files listed as `found here`, requests from the
-explorer's history, and operations of descriptions already on disk (a file,
-or the cached copy of a URL; nothing is fetched). Enter selects a profile, or
-a row on its tab. On an API it opens the explorer, and on an operation or a
-request it opens the explorer on that form. Leaving the explorer returns to
-the home screen. The palette ranks at most 200 matches per keystroke, over at
-most 20000 candidates.
+part of the name, its words in any order. It finds AWS profiles and what
+every tab lists, requests from the explorer's history, and operations of
+descriptions already on disk (a file, or the cached copy of a URL; nothing is
+fetched). It also finds what the keys do: `console dev`, `readonly dev`,
+`login github`, `open app.sqlite`. An action without a name is for the
+selected row. Enter does it as its key would, and the key is shown at the end
+of the line. An operation or a request opens the explorer on that form, and
+leaving it returns to the home screen.
+
+Before anything is typed, the palette lists what was used last: in this run,
+in the explorer's history, and in the audit log when it records your own
+calls (`[audit] enabled = true`). It writes nothing for this. It ranks at most
+200 matches per keystroke, over at most 20000 candidates.
 
 The explorer opens on a terminal. In it you can:
 

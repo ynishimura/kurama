@@ -1,16 +1,13 @@
-//! The home screen's command palette (`Ctrl-K` or `:`): every AWS profile,
-//! `[auth.*]`, `[api.*]`, `[db.*]` and `[data.*]` row, the operations of the
-//! descriptions already on disk and the explorer's history, found by a fuzzy
-//! query, and where choosing one goes. Pure: the runtime reads the
-//! descriptions and the history files, and fetches nothing.
+//! The home screen's command palette (`Ctrl-K` or `:`): the places and actions
+//! of `palette_items`, the operations of the descriptions already on disk and
+//! the explorer's history, found by a fuzzy query. Pure: the runtime reads the
+//! descriptions, the history files and the audit log, and fetches nothing.
 
 use crossterm::event::{KeyCode, KeyEvent};
 
-use super::requests::refuse_while_opening;
-use super::sources::{Enter, Tab};
-use super::update::{Handoff, TuiModel};
+use super::palette_items::{PaletteTarget, is_use_of, run_target};
+use super::update::{TuiModel, UpdateResult};
 use crate::domain::functions::fuzzy_match::fuzzy_score;
-use crate::domain::types::request_history::HistoryEntry;
 use crate::shell::tui::components::LineInput;
 use crate::shell::tui::components::list_navigation::moved_selection;
 
@@ -19,51 +16,87 @@ pub const MAX_ITEMS: usize = 20_000;
 /// Matches ranked and kept for one query.
 pub const MAX_MATCHES: usize = 200;
 
-/// Where a candidate goes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PaletteTarget {
-    /// Select the profile on the AWS tab.
-    Profile(String),
-    /// Select the row of this name on a source tab.
-    Row { tab: Tab, name: String },
-    /// Open the API explorer, on this entry's form when there is one.
-    Explore {
-        api: String,
-        entry: Option<HistoryEntry>,
-    },
+/// What the runtime read for the palette.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PaletteFiles {
+    /// Operations and history entries.
+    pub items: Vec<PaletteItem>,
+    /// What was used before this run, newest first.
+    pub used: Vec<PaletteTarget>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PaletteItem {
-    /// `aws`, `auth`, `api`, `db`, `data`, `op`, `history`.
+    /// `aws`, `auth`, `api`, `db`, `data`, `s3`, `op`, `history`, `kurama`.
     pub kind: &'static str,
+    /// `console dev`, or `dev` for the place itself.
     pub name: String,
     pub detail: String,
+    /// The key that does the same without the palette, or nothing.
+    pub key: &'static str,
     pub target: PaletteTarget,
     /// What the query is matched against, in lower case: the name, then
     /// the detail.
     haystack: String,
-    /// Bytes of `haystack` that are the name.
+    /// Bytes of `haystack` before the subject (`dev`), and before the detail.
+    subject_at: usize,
     name_len: usize,
 }
 
-/// What a match within the name alone adds: the name is what was asked for,
-/// the detail only narrows it.
+/// What a word found within the name alone adds: the name is what was asked
+/// for, the detail only narrows it.
 const NAME_BONUS: i64 = 1_000;
+/// What a query that is the whole subject adds.
+const EXACT_BONUS: i64 = 100;
 
 impl PaletteItem {
-    pub fn new(kind: &'static str, name: String, detail: String, target: PaletteTarget) -> Self {
-        let lower_name = name.to_lowercase();
-        let name_len = lower_name.len();
-        let haystack = format!("{lower_name} {}", detail.to_lowercase());
+    /// `verb` is empty for a place.
+    pub fn new(
+        kind: &'static str,
+        verb: &str,
+        subject: &str,
+        detail: &str,
+        target: PaletteTarget,
+    ) -> Self {
+        let lead = if verb.is_empty() {
+            String::new()
+        } else {
+            format!("{verb} ")
+        };
+        let lower_name = format!("{lead}{}", subject.to_lowercase());
         Self {
             kind,
-            name,
-            detail,
+            name: format!("{lead}{subject}"),
+            detail: detail.to_owned(),
+            key: "",
             target,
-            haystack,
-            name_len,
+            haystack: format!("{lower_name} {}", detail.to_lowercase()),
+            subject_at: lead.len(),
+            name_len: lower_name.len(),
         }
+    }
+
+    pub fn with_key(mut self, key: &'static str) -> Self {
+        self.key = key;
+        self
+    }
+
+    /// How well the words of a query match, in any order: `dev console` finds
+    /// `console dev`. `None` when one of them does not.
+    fn score(&self, query: &str) -> Option<i64> {
+        let name = &self.haystack[..self.name_len];
+        let subject = &name[self.subject_at..];
+        let mut score = 0;
+        for word in query.split_whitespace() {
+            score += fuzzy_score(word, name)
+                .max(fuzzy_score(word, subject))
+                .map(|score| score + NAME_BONUS)
+                .or_else(|| fuzzy_score(word, &self.haystack))?;
+        }
+        if query == subject {
+            score += EXACT_BONUS;
+        }
+        Some(score)
     }
 }
 
@@ -75,28 +108,55 @@ pub struct Palette {
     /// Indices into `items`, best first.
     pub matches: Vec<usize>,
     pub selected: usize,
+    /// Indices into `items` of what was used, newest first.
+    pub recent: Vec<usize>,
+    /// What was used since kurama started, newest first.
+    used: Vec<PaletteTarget>,
 }
 
 impl Palette {
-    pub fn new(items: Vec<PaletteItem>) -> Self {
+    pub fn new(items: Vec<PaletteItem>, used: Vec<PaletteTarget>) -> Self {
         let mut palette = Self {
             items,
             input: LineInput::default(),
             matches: Vec::new(),
             selected: 0,
+            recent: Vec::new(),
+            used,
         };
-        palette.rank();
+        palette.add(PaletteFiles::default());
         palette
     }
 
-    /// Candidates that arrived after the palette opened.
-    pub fn extend(&mut self, items: Vec<PaletteItem>) {
-        self.items.extend(items);
+    /// Add what was read from disk.
+    pub fn add(&mut self, files: PaletteFiles) {
+        self.items.extend(files.items);
+        self.used.extend(files.used);
+        self.recent.clear();
+        for used in &self.used {
+            let found = self
+                .items
+                .iter()
+                .position(|item| is_use_of(&item.target, used));
+            if let Some(index) = found
+                && !self.recent.contains(&index)
+            {
+                self.recent.push(index);
+            }
+        }
         self.rank();
     }
 
+    /// Without a query: what was used before, then everything in its order.
     fn rank(&mut self) {
-        self.matches = rank(&self.items, self.input.as_str());
+        let query = self.input.as_str().trim().to_lowercase();
+        self.matches = if query.is_empty() {
+            let rest = (0..self.items.len()).filter(|index| !self.recent.contains(index));
+            let recent = self.recent.iter().copied();
+            recent.chain(rest).take(MAX_MATCHES).collect()
+        } else {
+            rank(&self.items, &query)
+        };
         self.selected = 0;
     }
 
@@ -105,59 +165,23 @@ impl Palette {
     }
 }
 
-/// The best [`MAX_MATCHES`] items for `query`, best first; ties keep the
-/// items' order.
+/// The best [`MAX_MATCHES`] items for a query in lower case, best first; ties
+/// keep the items' order.
 pub fn rank(items: &[PaletteItem], query: &str) -> Vec<usize> {
     let mut scored: Vec<(i64, usize)> = items
         .iter()
         .enumerate()
-        .filter_map(|(index, item)| {
-            let score = fuzzy_score(query, &item.haystack[..item.name_len])
-                .map(|score| score + NAME_BONUS)
-                .or_else(|| fuzzy_score(query, &item.haystack))?;
-            Some((score, index))
-        })
+        .filter_map(|(index, item)| Some((item.score(query)?, index)))
         .collect();
     scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
     scored.truncate(MAX_MATCHES);
     scored.into_iter().map(|(_, index)| index).collect()
 }
 
-/// The candidates the model already holds: profiles and the tabs' rows.
-pub fn model_items(model: &TuiModel) -> Vec<PaletteItem> {
-    let profiles = model.profiles.all_profiles.iter().map(|row| {
-        PaletteItem::new(
-            "aws",
-            row.name.clone(),
-            row.role_arn.clone().unwrap_or_default(),
-            PaletteTarget::Profile(row.name.clone()),
-        )
-    });
-    let rows = [Tab::Auth, Tab::Api, Tab::Db, Tab::Data, Tab::S3]
-        .into_iter()
-        .flat_map(|tab| {
-            let list = model.sources.list(tab).map(|list| list.rows.as_slice());
-            list.unwrap_or_default().iter().map(move |row| {
-                let target = match (&row.enter, tab) {
-                    (Enter::Run(_), Tab::Api) => PaletteTarget::Explore {
-                        api: row.name.clone(),
-                        entry: None,
-                    },
-                    _ => PaletteTarget::Row {
-                        tab,
-                        name: row.name.clone(),
-                    },
-                };
-                PaletteItem::new(row.kind, row.name.clone(), row.next.clone(), target)
-            })
-        });
-    profiles.chain(rows).collect()
-}
-
 /// A key on the open palette.
-pub fn update_palette_key(mut model: TuiModel, key: KeyEvent) -> (TuiModel, bool) {
+pub fn update_palette_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
     let Some(palette) = model.palette.as_mut() else {
-        return (model, false);
+        return UpdateResult::no_effect(model);
     };
     match key.code {
         KeyCode::Esc => model.palette = None,
@@ -165,7 +189,7 @@ pub fn update_palette_key(mut model: TuiModel, key: KeyEvent) -> (TuiModel, bool
             if let Some(item) = palette.selected_item() {
                 let target = item.target.clone();
                 model.palette = None;
-                return (go_to(model, target), true);
+                return run_target(model, target);
             }
         }
         KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown => {
@@ -180,62 +204,22 @@ pub fn update_palette_key(mut model: TuiModel, key: KeyEvent) -> (TuiModel, bool
             }
         }
     }
-    (model, false)
-}
-
-/// Show what `target` names; `model.handoff` is set for the explorer.
-fn go_to(mut model: TuiModel, target: PaletteTarget) -> TuiModel {
-    match target {
-        PaletteTarget::Profile(name) => {
-            model.tab = Tab::Aws;
-            model.searching = false;
-            model.search_query.clear();
-            model.profiles.filtered_profiles = model.profiles.all_profiles.clone();
-            model.profiles.selected_index = model
-                .profiles
-                .filtered_profiles
-                .iter()
-                .position(|row| row.name == name)
-                .unwrap_or(0);
-        }
-        PaletteTarget::Row { tab, name } => {
-            model.tab = tab;
-            if let Some(list) = model.sources.list_mut(tab)
-                && let Some(index) = list.rows.iter().position(|row| row.name == name)
-            {
-                list.selected = index;
-            }
-        }
-        PaletteTarget::Explore { api, entry } => {
-            if let Some(notice) = refuse_while_opening(&model) {
-                model.notice = Some(notice);
-                return model;
-            }
-            model.tab = Tab::Api;
-            model.handoff = Some(match entry {
-                Some(entry) => Handoff::Explore { api, entry },
-                None => Handoff::Run(vec!["api".into(), api]),
-            });
-            model.should_exit = true;
-        }
-    }
-    model
+    UpdateResult::no_effect(model)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shell::tui::tea::palette_items::Place;
+    use crate::shell::tui::tea::sources::Tab;
 
     fn op(api: &str, id: &str) -> PaletteItem {
-        PaletteItem::new(
-            "op",
-            id.into(),
-            format!("{api}  GET /{id}"),
-            PaletteTarget::Explore {
-                api: api.into(),
-                entry: None,
-            },
-        )
+        let row = Place::Row {
+            tab: Tab::Api,
+            name: id.into(),
+        };
+        let detail = format!("{api}  GET /{id}");
+        PaletteItem::new("op", "", id, &detail, PaletteTarget::Show(row))
     }
 
     #[test]
@@ -249,7 +233,6 @@ mod tests {
         };
         assert_eq!(names("pets/get"), ["pets/get"]);
         assert_eq!(names("pg"), ["pets/get", "owners/list-pets"]);
-        assert_eq!(names(""), ["owners/list-pets", "pets/get"]);
         assert!(names("zzz").is_empty());
         // Both have p-e-t-g-e-t, but only one in its name.
         let items = vec![op("pets", "pets/list"), op("pets", "pets/get")];
@@ -259,6 +242,33 @@ mod tests {
             .map(|index| op("pets", &format!("op{index}")))
             .collect();
         assert_eq!(rank(&many, "op").len(), MAX_MATCHES);
+    }
+
+    /// The words come in any order, and an action is found by its verb or by
+    /// what it is done to.
+    #[test]
+    fn words_match_in_any_order_and_the_whole_subject_wins() {
+        let item = |verb, subject| {
+            let place = PaletteTarget::Show(Place::Profile(String::new()));
+            PaletteItem::new("aws", verb, subject, "in the browser", place)
+        };
+        let items = [
+            item("", "dev-tools"),
+            item("console", "dev-tools"),
+            item("", "dev"),
+            item("console", "dev"),
+        ];
+        let first = |query| {
+            let ranked = rank(&items, query);
+            (items[ranked[0]].name.as_str(), ranked.len())
+        };
+        assert_eq!(first("dev"), ("dev", 4));
+        assert_eq!(first("dev-tools"), ("dev-tools", 2));
+        assert_eq!(first("console dev"), first("dev console"));
+        assert_eq!(first("console dev-t").0, "console dev-tools");
+        // One word in the detail does not hide the name in the other.
+        assert_eq!(first("browser tools").1, 2);
+        assert!(rank(&items, "console prod").is_empty());
     }
 
     /// Thousands of operations: one keystroke ranks them all. The bound is
