@@ -145,7 +145,6 @@ The quota of a user is 20000 bytes and 200 keys (`kernel.keys.maxbytes`,
 `kernel.keys.maxkeys`), for the keys of every program together. A value that
 does not fit is not kept, and neither is the one it was to replace: that is out
 of date, and a spent refresh token would be sent again. Opening the keyring
-takes nine bytes of the quota, so an entry fits only if it leaves 64; else no
-later `logout` could make room. Where other programs take those too, every
-command that opens the keyring reads `kernel_keyring_full`, `logout` included,
-until they free some or root raises the limit.
+takes nine bytes of the quota: with fewer left every command reads
+`kernel_keyring_full`, `logout` included, until another program frees some or
+root raises the limit.

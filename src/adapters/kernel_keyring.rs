@@ -29,14 +29,9 @@ use crate::ports::StoreError;
 /// unless root raised it, usually ends first.
 const MAX_VALUE_BYTES: usize = 32767;
 
-/// What a new entry leaves of the quota. A run needs nine bytes of it to open
-/// the keyring, for the one of its thread and the link in it. Without them
-/// `logout` could not make room either.
-const ROOM_TO_OPEN: usize = 64;
-
 /// The keyring of this user. A container's seccomp profile answers EPERM, a
-/// kernel without it ENOSYS or EOPNOTSUPP. The link takes a little of the
-/// quota, see `ROOM_TO_OPEN`.
+/// kernel without it ENOSYS or EOPNOTSUPP. Linking it takes nine bytes of the
+/// quota.
 pub fn open_keyring() -> Result<KeyRing, NotKept> {
     KeyRing::get_persistent(KeyRingIdentifier::Thread).map_err(|error| match error {
         KeyError::QuotaExceeded => NotKept::KernelKeyringFull,
@@ -87,14 +82,8 @@ fn replace<T: Kept>(service: &str, key: &str, value: &T) -> Result<(), StoreErro
     if json.len() > MAX_VALUE_BYTES {
         return Err(StoreError::TooLong(MAX_VALUE_BYTES));
     }
-    let keyring = open_keyring()?;
-    let name = describe(service, key);
-    // Blanks after a JSON text take the room, and the second call gives it back.
-    let with_room = Zeroizing::new([json.as_slice(), &[b' '; ROOM_TO_OPEN]].concat());
-    let with_room = &with_room[..with_room.len().min(MAX_VALUE_BYTES)];
-    keyring.add_key(&name, with_room).map_err(call_failed)?;
-    let stored = keyring
-        .add_key(&name, json.as_slice())
+    let stored = open_keyring()?
+        .add_key(&describe(service, key), json.as_slice())
         .map_err(call_failed)?;
     let possessor_only = KeyPermissionsBuilder::builder().posessor(Permission::ALL);
     stored
@@ -186,9 +175,9 @@ mod tests {
         // What does not fit, over the default quota of a user or over what a
         // key holds, takes the value it was to replace with it: that one is
         // out of date, a spent refresh token for one.
-        let full = StoreError::from(NotKept::KernelKeyringFull);
+        let full = Err(NotKept::KernelKeyringFull.into());
         let quota = store(&id, &"x".repeat(MAX_VALUE_BYTES - 2), None);
-        assert_eq!(quota, Err(full.clone()), "as root, or with a raised quota?");
+        assert_eq!(quota, full, "as root, or with a raised quota?");
         assert_eq!(load(&id), Ok(None));
         store(&id, "short", None).unwrap();
         let oversized = store(&id, &"x".repeat(MAX_VALUE_BYTES - 1), None);
@@ -205,38 +194,6 @@ mod tests {
         remove(SERVICE, &id).unwrap();
         remove(SERVICE, &id).unwrap();
         assert_eq!(read_in_a_second_process(&id), "Ok(None)");
-
-        // The next run finds room to open the keyring, whatever this one keeps.
-        let filler = format!("{id}-filler");
-        let around = describe(SERVICE, &filler).len() + "\0\"\"".len();
-        let quota = store(&filler, &"x".repeat(unused_bytes() - around), Some(60));
-        assert_eq!(quota, Err(full.clone()));
-        let value = "x".repeat(unused_bytes() - around - ROOM_TO_OPEN);
-        store(&filler, &value, Some(60)).unwrap();
-        let read = read_in_a_second_process(&filler);
-        assert_eq!(read, format!("Ok(Some({value:?}))"));
-
-        // Where another program takes that room too, the keyring is full and
-        // not refused.
-        let rest = "x".repeat(unused_bytes() - "rest\0".len());
-        let rest = open_keyring().unwrap().add_key("rest", &rest).unwrap();
-        let read = read_in_a_second_process(&filler);
-        rest.invalidate().unwrap();
-        assert_eq!(read, "Err(NotKept(KernelKeyringFull))");
-        remove(SERVICE, &filler).unwrap();
-    }
-
-    /// What the quota of this user leaves once the kernel has collected what
-    /// was removed, from the last field of the line
-    /// `1000: 5 5/5 4/200 174/20000`.
-    fn unused_bytes() -> usize {
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        let uid = rustix::process::getuid().as_raw();
-        let users = std::fs::read_to_string("/proc/key-users").unwrap();
-        let mut lines = users.lines().map(|line| line.split_once(':').unwrap());
-        let (_, counts) = lines.find(|(id, _)| id.trim() == uid.to_string()).unwrap();
-        let (used, limit) = counts.rsplit(' ').next().unwrap().split_once('/').unwrap();
-        limit.parse::<usize>().unwrap() - used.parse::<usize>().unwrap()
     }
 
     fn read_in_a_second_process(id: &str) -> String {
