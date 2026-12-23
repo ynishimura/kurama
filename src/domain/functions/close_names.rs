@@ -16,11 +16,14 @@ pub fn name_distance(wanted: &str, candidate: &str) -> Option<(usize, usize)> {
     (distance <= tolerance).then_some((distance, candidate.chars().count()))
 }
 
-/// The name closest to `wanted`, when one is close enough to suggest.
+/// The name closest to `wanted`, when one is close enough to suggest: one more
+/// than twice as long only has `wanted` in it, as `note` has `n`.
 pub fn closest_name<'a>(wanted: &str, names: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
+    let longest = 2 * wanted.chars().count();
     names
         .into_iter()
         .filter_map(|name| Some((name_distance(wanted, name)?, name)))
+        .filter(|((_, length), _)| *length <= longest)
         .min()
         .map(|(_, name)| name)
 }
@@ -56,6 +59,9 @@ mod tests {
         assert_eq!(closest_name("strasse", columns), Some("Straße"));
         assert_eq!(closest_name("customer", columns), Some("customer_id"));
         assert_eq!(closest_name("region", columns), None);
+        // In `amount` and `customer_id`, but close to neither.
+        assert_eq!(closest_name("a", columns), None);
+        assert_eq!(closest_name("tom", columns), None);
     }
 
     #[test]
