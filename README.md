@@ -1283,8 +1283,8 @@ supported: the operation says so, and a call to it is refused.
 
 On the home screen, `Ctrl-K` (or `:`) opens a palette that searches by any
 part of the name. It finds AWS profiles, `[auth.*]`, `[api.*]`, `[db.*]`
-and `[data.*]` sections, requests from the explorer's history, and
-operations of descriptions already on disk (a file, or the cached copy of a
+and `[data.*]` sections, the files listed as `found here`, requests from the
+explorer's history, and operations of descriptions already on disk (a file, or the cached copy of a
 URL; nothing is fetched). Enter selects a profile, or a row on its tab. On
 an API it opens the explorer, and on an operation or a request it opens the
 explorer on that form. Leaving the explorer returns to the home screen. The

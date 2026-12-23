@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::domain::functions::found_file::{FoundKind, found_kind};
+use crate::domain::functions::found_file::{FoundKind, found_kind, is_pattern};
 
 /// Files of one kind listed at most. A directory with more is not one a
 /// person picks a file from by reading a list.
@@ -21,7 +21,7 @@ pub struct FoundFile {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FoundFiles {
     pub files: Vec<FoundFile>,
-    /// There are more names than `MAX_FILES`; the rest was not looked at.
+    /// There are more files than the ones listed.
     pub more: bool,
 }
 
@@ -31,14 +31,23 @@ pub struct WorkingDirectory {
     pub data: FoundFiles,
 }
 
-/// The current directory's files. A directory that cannot be read has none:
-/// the list is an offer, not a request that can fail.
-pub fn find_files() -> WorkingDirectory {
-    find_files_in(Path::new("."), MAX_FILES)
+/// The current directory's files, without the ones `is_known` says are listed
+/// already: it is asked about the path a file has here and, for a link, about
+/// the one it leads to. A directory that cannot be read has none: the list is
+/// an offer, not a request that can fail.
+pub fn find_files(is_known: impl Fn(FoundKind, &Path) -> bool) -> WorkingDirectory {
+    find_files_in(Path::new("."), MAX_FILES, is_known)
 }
 
-fn find_files_in(directory: &Path, limit: usize) -> WorkingDirectory {
-    let (databases, data) = std::fs::read_dir(directory)
+fn find_files_in(
+    directory: &Path,
+    limit: usize,
+    is_known: impl Fn(FoundKind, &Path) -> bool,
+) -> WorkingDirectory {
+    let Ok(directory) = directory.canonicalize() else {
+        return WorkingDirectory::default();
+    };
+    let (databases, data) = std::fs::read_dir(&directory)
         .into_iter()
         .flatten()
         .flatten()
@@ -47,32 +56,50 @@ fn find_files_in(directory: &Path, limit: usize) -> WorkingDirectory {
             Some((found_kind(&name)?, name))
         })
         .partition(|(kind, _)| *kind == FoundKind::Sqlite);
+    let first = |names| first_files(&directory, names, limit, &is_known);
     WorkingDirectory {
-        databases: first_files(directory, databases, limit),
-        data: first_files(directory, data, limit),
+        databases: first(databases),
+        data: first(data),
     }
 }
 
-/// The first `limit` names, without the ones that are not a file. Only these
-/// are asked for their size, however many the directory has.
-fn first_files(directory: &Path, mut names: Vec<(FoundKind, String)>, limit: usize) -> FoundFiles {
+/// The first `limit` files by name. No name after them is asked for its size,
+/// however many the directory has.
+fn first_files(
+    directory: &Path,
+    mut names: Vec<(FoundKind, String)>,
+    limit: usize,
+    is_known: &impl Fn(FoundKind, &Path) -> bool,
+) -> FoundFiles {
     names.sort_by(|(_, a), (_, b)| a.cmp(b));
-    let more = names.len() > limit;
-    let files = names
-        .into_iter()
-        .take(limit)
-        .filter_map(|(kind, name)| {
-            let path = directory.join(&name).canonicalize().ok()?;
-            let metadata = path.metadata().ok()?;
-            metadata.is_file().then_some(FoundFile {
-                name,
-                path,
-                size: metadata.len(),
-                kind,
-            })
+    let mut found = names.into_iter().filter_map(|(kind, name)| {
+        let here = directory.join(&name);
+        if is_known(kind, &here) {
+            return None;
+        }
+        let path = here.canonicalize().ok()?;
+        if path != here && is_known(kind, &path) {
+            return None;
+        }
+        // `kurama data` refuses both, whichever directory holds the glob
+        // character.
+        let opens = |path: &Path| path.to_str().is_some_and(|path| !is_pattern(path));
+        if kind != FoundKind::Sqlite && !(opens(&here) && opens(&path)) {
+            return None;
+        }
+        let metadata = path.metadata().ok()?;
+        metadata.is_file().then_some(FoundFile {
+            name,
+            path,
+            size: metadata.len(),
+            kind,
         })
-        .collect();
-    FoundFiles { files, more }
+    });
+    let files = found.by_ref().take(limit).collect();
+    FoundFiles {
+        files,
+        more: found.next().is_some(),
+    }
 }
 
 #[cfg(test)]
@@ -92,13 +119,13 @@ mod tests {
         std::os::unix::fs::symlink(at("gone.csv"), at("dangling.csv")).unwrap();
         std::os::unix::fs::symlink(at("b.csv"), at("link.csv")).unwrap();
 
-        let found = find_files_in(directory.path(), 10);
+        let found = find_files_in(directory.path(), 10, |_, _| false);
         assert_eq!(listed(&found.databases), [("a.sqlite", 0)]);
         assert_eq!(listed(&found.data), [("b.csv", 5), ("link.csv", 5)]);
         assert_eq!(found.data.files[0].path, found.data.files[1].path);
         assert!(!found.data.more);
         assert_eq!(
-            find_files_in(&at("nowhere"), 10),
+            find_files_in(&at("nowhere"), 10, |_, _| false),
             WorkingDirectory::default()
         );
     }
@@ -109,11 +136,53 @@ mod tests {
         for name in ["c.csv", "a.csv", "b.csv", "z.sqlite"] {
             std::fs::write(directory.path().join(name), "").unwrap();
         }
-        let found = find_files_in(directory.path(), 2);
+        let find = |limit| find_files_in(directory.path(), limit, |_, _| false);
+        let found = find(2);
         assert_eq!(listed(&found.data), [("a.csv", 0), ("b.csv", 0)]);
         assert!(found.data.more);
         assert_eq!(listed(&found.databases), [("z.sqlite", 0)]);
         assert!(!found.databases.more);
+        assert!(!find(3).data.more);
+    }
+
+    /// What is not listed takes no place of what is.
+    #[test]
+    fn only_listed_files_count_towards_the_cut() {
+        let directory = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let at = |name: &str| directory.path().join(name);
+        let store = elsewhere.path().canonicalize().unwrap().join("store");
+        std::fs::write(&store, "").unwrap();
+        std::fs::create_dir(at("a.csv")).unwrap();
+        for name in ["log-1.csv", "log-2.csv", "z.csv"] {
+            std::fs::write(at(name), "").unwrap();
+        }
+        std::os::unix::fs::symlink(&store, at("linked.csv")).unwrap();
+
+        let found = find_files_in(directory.path(), 1, |kind, path| {
+            assert_ne!(kind, FoundKind::Sqlite);
+            path == store || path.to_string_lossy().contains("/log-")
+        });
+        assert_eq!(listed(&found.data), [("z.csv", 0)]);
+        assert!(!found.data.more);
+    }
+
+    /// `kurama data` reads the directory as a part of the pattern, `kurama db`
+    /// opens the path as it is.
+    #[test]
+    fn a_directory_named_like_a_pattern_offers_no_data_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let odd = directory.path().join("app [slug]");
+        std::fs::create_dir(&odd).unwrap();
+        for name in ["a.csv", "a.db"] {
+            std::fs::write(odd.join(name), "").unwrap();
+        }
+        std::fs::write(directory.path().join("plain.csv"), "").unwrap();
+        std::os::unix::fs::symlink(directory.path().join("plain.csv"), odd.join("link.csv"))
+            .unwrap();
+        let found = find_files_in(&odd, 10, |_, _| false);
+        assert_eq!(listed(&found.data), []);
+        assert_eq!(listed(&found.databases), [("a.db", 0)]);
     }
 
     fn listed(found: &FoundFiles) -> Vec<(&str, u64)> {

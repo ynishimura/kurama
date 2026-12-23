@@ -116,6 +116,8 @@ pub fn has_section(content: &str, name: &str) -> bool {
 /// # Returns
 /// `Some(section_name)` if valid section header, `None` otherwise
 fn parse_section_header(line: &str) -> Option<String> {
+    // A comment may follow the header, as the AWS SDK reads it.
+    let line = line.split(['#', ';']).next()?.trim_end();
     if line.starts_with('[') && line.ends_with(']') && line.len() > 2 {
         Some(line[1..line.len() - 1].to_string())
     } else {
@@ -302,6 +304,22 @@ mod tests {
 
     mod parse_ini_content_tests {
         use super::*;
+
+        #[test]
+        fn a_comment_after_a_section_header_is_not_part_of_it() {
+            for header in [
+                "[default] # personal",
+                "[default];x",
+                "[ default ]",
+                "[default]",
+            ] {
+                let content = format!("# [default]\n[work]\na = b\n{header}\nregion = us-east-1\n");
+                assert!(has_section(&content, "default"), "{header}");
+            }
+            assert!(!has_section("[work] # [default]\n#[default]\n", "default"));
+            let sections = parse_ini_content("[profile dev] # daily\nregion = us-east-1\n");
+            assert_eq!(sections["profile dev"]["region"], "us-east-1");
+        }
 
         #[test]
         fn empty_content() {
