@@ -13,7 +13,7 @@ use super::model::{
 };
 use super::view::{READ_ONLY_BADGE, app_title, hints, render};
 use crate::domain::types::database::{DbColumn, DbEncoding, DbResult, DbStopReason};
-use crate::domain::types::dataset::{SqlFault, SqlFaultKind, SqlPosition};
+use crate::domain::types::dataset::{PlainName, SqlFault, SqlFaultKind, SqlPosition};
 use crate::shell::tui::components::LineInput;
 use crate::shell::tui::testing::{
     buffer_lines, cell, column_of, has_style, modal_violations, render_frame,
@@ -447,8 +447,8 @@ pub mod fixtures {
         model.sql = LineInput::with_cursor(sql.into(), offset);
         model.sql_fault = Some(SqlFault {
             kind: SqlFaultKind::UnknownColumn {
-                name: "amout".into(),
-                closest: Some("amount".into()),
+                name: PlainName::of(&["amout"]),
+                closest: PlainName::of(&["amount"]),
             },
             at: SqlPosition::of(sql, offset),
         });

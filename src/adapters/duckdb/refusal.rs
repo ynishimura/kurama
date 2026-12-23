@@ -5,28 +5,18 @@
 //! the structured error (`errors_as_json`), and from the parsed tree.
 use super::sql;
 use crate::domain::functions::close_names::closest_name;
-use crate::domain::types::dataset::{SqlFault, SqlFaultKind, SqlPosition};
+use crate::domain::types::dataset::{PlainName, SqlFault, SqlFaultKind, SqlPosition};
 use serde_json::Value;
-
-/// A column of a source: the name of the source, then its own.
-pub(super) type SourceColumn = (String, String);
-
-/// The error in an engine text such as `Binder Error: {...}`.
-pub(super) fn parse_error(text: &str) -> Value {
-    text.find('{')
-        .and_then(|start| serde_json::from_str(&text[start..]).ok())
-        .unwrap_or_default()
-}
 
 /// A statement `json_serialize_sql` could not write as a tree.
 pub(super) fn explain_parse(sql: &str, error: &Value) -> SqlFault {
-    let kind = match error["error_type"].as_str() {
-        Some("parser") => SqlFaultKind::Syntax {
-            near: error_words(sql, error).map(|word| word.trim_matches('"').to_owned()),
-        },
-        // It writes a SELECT and nothing else.
-        Some("not implemented") => SqlFaultKind::NotSelect,
-        _ => SqlFaultKind::Unexplained,
+    let kind = if error["error_subtype"] == "SYNTAX_ERROR" {
+        SqlFaultKind::Syntax
+    } else if error["error_type"] == "not implemented" {
+        // It writes one SELECT and nothing else.
+        SqlFaultKind::NotOneSelect
+    } else {
+        SqlFaultKind::Unexplained
     };
     SqlFault {
         kind,
@@ -36,84 +26,73 @@ pub(super) fn explain_parse(sql: &str, error: &Value) -> SqlFault {
 
 /// A table reference of the tree that names none of `sources`.
 pub(super) fn explain_reference(sql: &str, reference: &Value, sources: &[String]) -> SqlFault {
-    let at = place(sql, &reference["query_location"]);
     let kind = if reference["type"] == "BASE_TABLE" {
-        let length = reference["query_location_length"].as_u64();
-        let written = at
-            .zip(length)
-            .and_then(|(at, length)| words(sql, at.offset, length as usize));
-        let parts = reference["qualified_name"]["path"].as_array();
+        let table = reference["table_name"].as_str().unwrap_or_default();
+        let closest = closest_name(table, sources.iter().map(String::as_str));
         SqlFaultKind::UnknownTable {
-            name: written.and(parts).map(|parts| {
-                let parts: Vec<_> = parts.iter().filter_map(Value::as_str).collect();
-                parts.join(".")
-            }),
-            closest: closest_source(reference, sources),
+            name: written_name(&reference["qualified_name"]["path"]),
+            closest: closest.and_then(|name| PlainName::of(&[name])),
         }
     } else {
         SqlFaultKind::Unexplained
     };
-    SqlFault { kind, at }
-}
-
-/// The only source there is, or the one with a name close to the reference's.
-fn closest_source(reference: &Value, sources: &[String]) -> Option<String> {
-    if let [only] = sources {
-        return Some(only.clone());
+    SqlFault {
+        kind,
+        at: place(sql, &reference["query_location"]),
     }
-    closest_name(
-        reference["table_name"].as_str()?,
-        sources.iter().map(String::as_str),
-    )
-    .map(Into::into)
 }
 
 /// A statement that parsed and names known tables, but did not bind.
-pub(super) fn explain_binding(
-    sql: &str,
-    tree: &Value,
-    error: &Value,
-    columns: &[SourceColumn],
-) -> SqlFault {
+pub(super) fn explain_binding(sql: &str, tree: &Value, error: &Value) -> SqlFault {
+    // Another type can come from reading a source again: its place is one in
+    // kurama's own CREATE VIEW.
+    if !matches!(
+        error["exception_type"].as_str(),
+        Some("Binder" | "Catalog" | "Parser")
+    ) {
+        return SqlFault::unexplained();
+    }
+    let kind = if error["error_subtype"] == "COLUMN_NOT_FOUND" {
+        SqlFaultKind::UnknownColumn {
+            name: error["name"]
+                .as_str()
+                .and_then(|name| PlainName::of(&[name])),
+            closest: closest_column(error),
+        }
+    } else {
+        column_at(tree, error).map_or(SqlFaultKind::Unexplained, SqlFaultKind::RefusedColumn)
+    };
     SqlFault {
-        kind: missing_column(error).map_or(SqlFaultKind::Unexplained, |name| {
-            explain_column(name, tree, columns)
-        }),
+        kind,
         at: error_position(sql, error),
     }
 }
 
-/// The column the engine did not find. It gives the name on its own for a
-/// bare column, and only inside its sentence for one behind an alias:
-/// `Values list "o" does not have a column named "amout"`.
-fn missing_column(error: &Value) -> Option<String> {
-    if error["error_subtype"] == "COLUMN_NOT_FOUND" {
-        return error["name"].as_str().map(Into::into);
-    }
-    let (_, name) = error["exception_message"]
-        .as_str()?
-        .split_once(" does not have a column named \"")?;
-    Some(name.strip_suffix('"')?.replace("\"\"", "\""))
+/// The engine joins its candidates with commas, which a header can hold as
+/// well: a whole name is in quotes on the line of the message that lists them.
+fn closest_column(error: &Value) -> Option<PlainName> {
+    let (_, listed) = error["exception_message"].as_str()?.split_once('\n')?;
+    let names = error["candidates"].as_str()?.split(',');
+    let whole = names.filter(|name| listed.contains(&format!("\"{name}\"")));
+    PlainName::of(&[closest_name(error["name"].as_str()?, whole)?])
 }
 
-fn explain_column(name: String, tree: &Value, columns: &[SourceColumn]) -> SqlFaultKind {
-    // The engine folds the case of ASCII letters only.
-    let same = |(_, column): &&SourceColumn| column.eq_ignore_ascii_case(&name);
-    if let Some((source, _)) = columns.iter().find(same) {
-        return SqlFaultKind::ColumnElsewhere {
-            source: source.clone(),
-            name,
-        };
-    }
-    let read = sql::referenced_tables(tree);
-    let readable = columns
-        .iter()
-        .filter(|(source, _)| read.contains(&source.to_ascii_lowercase()))
-        .map(|(_, column)| column.as_str());
-    SqlFaultKind::UnknownColumn {
-        closest: closest_name(&name, readable).map(Into::into),
-        name,
-    }
+/// The column the statement has at the place of the error, which is all the
+/// engine says of one that is missing behind an alias, ambiguous or not grouped.
+fn column_at(tree: &Value, error: &Value) -> Option<PlainName> {
+    let mut name = None;
+    sql::visit_nodes(tree, &mut |node| {
+        let (start, length) = (&node["query_location"], &node["query_location_length"]);
+        if node["class"] == "COLUMN_REF" && error["location"] == format!("[{start},{length}]") {
+            name = written_name(&node["column_names"]);
+        }
+    });
+    name
+}
+
+fn written_name(parts: &Value) -> Option<PlainName> {
+    let parts: Vec<_> = parts.as_array()?.iter().filter_map(Value::as_str).collect();
+    PlainName::of(&parts)
 }
 
 fn error_position(sql: &str, error: &Value) -> Option<SqlPosition> {
@@ -123,16 +102,4 @@ fn error_position(sql: &str, error: &Value) -> Option<SqlPosition> {
 
 fn place(sql: &str, offset: &Value) -> Option<SqlPosition> {
     SqlPosition::of(sql, usize::try_from(offset.as_u64()?).ok()?)
-}
-
-fn error_words<'a>(sql: &'a str, error: &Value) -> Option<&'a str> {
-    let (start, length) = serde_json::from_str(error["location"].as_str()?).ok()?;
-    words(sql, start, length)
-}
-
-/// What the statement says there, unless a literal is part of it.
-fn words(sql: &str, start: usize, length: usize) -> Option<&str> {
-    sql.get(start..)?
-        .get(..length)
-        .filter(|words| !words.is_empty() && !words.contains(['\'', '$']))
 }

@@ -89,19 +89,7 @@ pub(super) fn referenced_columns(statement: &Value) -> Vec<String> {
     names.into_iter().collect()
 }
 
-/// The names behind the table references of a serialized statement, in lower
-/// case.
-pub(super) fn referenced_tables(statement: &Value) -> BTreeSet<String> {
-    let mut names = BTreeSet::new();
-    visit_nodes(statement, &mut |node| {
-        if node["type"] == "BASE_TABLE" {
-            names.extend(node["table_name"].as_str().map(str::to_ascii_lowercase));
-        }
-    });
-    names
-}
-
-fn visit_nodes(value: &Value, visit: &mut impl FnMut(&Value)) {
+pub(super) fn visit_nodes(value: &Value, visit: &mut impl FnMut(&Value)) {
     visit(value);
     match value {
         Value::Object(map) => map.values().for_each(|child| visit_nodes(child, visit)),

@@ -283,7 +283,7 @@ fn tui_data_esc_stops_a_scan_and_only_reads_run() {
         .key(Key::Ctrl('u'))
         .type_text("COPY orders TO 'stolen.csv'")
         .key(Key::Enter)
-        .wait_for("the statement is not a SELECT")
+        .wait_for("only one read-only SELECT runs here")
         .expect_text("COPY orders TO 'stolen.csv'")
         .snapshot("refused")
         .key(Key::Ctrl('u'))
@@ -316,7 +316,7 @@ fn tui_data_a_failed_statement_puts_the_cursor_on_the_error() {
         .key(Key::Char('s'))
         .type_text("SELECT '注文' AS kind, amout FROM orders")
         .key(Key::Enter)
-        .wait_for("no column \"amout\" in the sources; did you mean \"amount\"?")
+        .wait_for("no column \"amout\" here; did you mean \"amount\"?")
         .expect_text("SELECT '注文' AS kind, ▏amout FROM orders")
         .expect_text("column 22)")
         .snapshot("failed");

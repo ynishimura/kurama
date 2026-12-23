@@ -55,7 +55,7 @@ stdout = { line_count = 7, line_containing = [
   ["\"id\":4", "\"isError\":true", "\"structuredContent\":{\"error\":{\"code\":\"API_OPERATION_NOT_FOUND\"", "\"hint\":\"run `kurama api store --ops [QUERY]`"],
   ["\"id\":5", "\"isError\":true", "\"rows\":[[\"1\"],[\"2\"]]", "\"truncated\":true", "\"error\":{\"code\":\"DB_FAILED\""],
   ["\"id\":6", "\"isError\":true", "\"code\":\"API_NOT_FOUND\""],
-  ["\"id\":7", "\"isError\":true", "\"code\":\"DATA_INVALID\"", "\"message\":\"no column \\\"idd\\\" in the sources; did you mean \\\"id\\\"? (line 1, column 8)\"", "\"message\":\"Use the column \\\"id\\\" instead of"],
+  ["\"id\":7", "\"isError\":true", "\"code\":\"DATA_INVALID\"", "\"message\":\"no column \\\"idd\\\" here; did you mean \\\"id\\\"? (line 1, column 8)\"", "\"message\":\"Use the column \\\"id\\\"; --describe"],
 ] }
 # The files behind the database, the workspace and the description.
 stdout_excludes = ["tests/fixtures/db", "tests/fixtures/data", "tests/fixtures/openapi", "\"database\":", "\"uri\":"]

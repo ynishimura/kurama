@@ -1,6 +1,5 @@
 //! What is wrong with a SELECT over files and where: names and words, never
 //! the text of the engine.
-use super::dataset::sql_identifier;
 use std::fmt;
 
 /// A place in a statement.
@@ -29,36 +28,74 @@ impl SqlPosition {
 
 /// Why a statement did not run, found before a row was read.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{kind}{}", place(.at))]
 pub struct SqlFault {
     pub kind: SqlFaultKind,
     pub at: Option<SqlPosition>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// `name` is absent when it is no plain one.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum SqlFaultKind {
+    #[error("no {} here{}", named("column", .name), guess(.closest))]
     UnknownColumn {
-        name: String,
-        closest: Option<String>,
+        name: Option<PlainName>,
+        closest: Option<PlainName>,
     },
-    /// The column is one of `source`, which this place cannot read.
-    ColumnElsewhere {
-        name: String,
-        source: String,
-    },
-    /// `name` is absent for a table written as a literal, which can be a
-    /// signed URL.
+    /// Missing behind an alias, ambiguous or not grouped: the engine says only
+    /// that it refuses the column there.
+    #[error("the column {0} cannot be used here; check it with --describe")]
+    RefusedColumn(PlainName),
+    #[error("no {} in the sources{}", named("table", .name), guess(.closest))]
     UnknownTable {
-        name: Option<String>,
-        closest: Option<String>,
+        name: Option<PlainName>,
+        closest: Option<PlainName>,
     },
-    /// `near` is a word of the statement, absent for a literal: it can be a
-    /// secret.
-    Syntax {
-        near: Option<String>,
-    },
-    NotSelect,
+    #[error("syntax error in the statement")]
+    Syntax,
+    #[error("only one read-only SELECT runs here; a PIVOT in it must list its values with IN")]
+    NotOneSelect,
     /// The engine gave a reason kurama does not read.
+    #[error("SQL must be one read-only SELECT; check syntax and column names with --describe")]
     Unexplained,
+}
+
+fn named(what: &str, name: &Option<PlainName>) -> String {
+    match name {
+        Some(name) => format!("{what} {name}"),
+        None => format!("such {what}"),
+    }
+}
+
+fn guess(closest: &Option<PlainName>) -> String {
+    let guess = |name| format!("; did you mean {name}?");
+    closest.as_ref().map(guess).unwrap_or_default()
+}
+
+fn place(at: &Option<SqlPosition>) -> String {
+    let place = |at: &SqlPosition| format!(" (line {}, column {})", at.line, at.column);
+    at.as_ref().map(place).unwrap_or_default()
+}
+
+/// A name a message can repeat: letters of any script, digits, `_`, `-` and
+/// spaces. Any other one can be a signed URL, or change how the message reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlainName(String);
+
+impl PlainName {
+    /// `parts` are a table and its column, for example.
+    pub fn of(parts: &[&str]) -> Option<Self> {
+        let plain = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | ' ');
+        let name = parts.join(".");
+        (parts.iter().all(|part| part.chars().all(plain)) && name.chars().count() <= 64)
+            .then_some(Self(name))
+    }
+}
+
+impl fmt::Display for PlainName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "\"{}\"", self.0)
+    }
 }
 
 impl SqlFault {
@@ -72,92 +109,20 @@ impl SqlFault {
     /// The correction to make, when the sources have a name for it.
     pub fn next_action(&self) -> Option<String> {
         match &self.kind {
-            SqlFaultKind::UnknownColumn {
-                name,
-                closest: Some(closest),
-            } => Some(format!(
-                "Use the column {} instead of {}; --describe lists the columns.",
-                shown(closest),
-                shown(name)
-            )),
-            SqlFaultKind::ColumnElsewhere { name, source } => Some(format!(
-                "Read {} from the source {}; --describe lists the columns.",
-                shown(name),
-                shown(source)
-            )),
-            SqlFaultKind::UnknownTable {
-                closest: Some(closest),
-                ..
-            } => Some(format!(
-                "Read the table {}; --tables lists the sources.",
-                shown(closest)
-            )),
+            SqlFaultKind::UnknownColumn { closest, .. } => closest
+                .as_ref()
+                .map(|name| format!("Use the column {name}; --describe lists the columns.")),
+            SqlFaultKind::UnknownTable { closest, .. } => closest
+                .as_ref()
+                .map(|name| format!("Read the table {name}; --tables lists the sources.")),
             _ => None,
         }
     }
 }
 
-impl fmt::Display for SqlFault {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let closest = match &self.kind {
-            SqlFaultKind::UnknownColumn { name, closest } => {
-                write!(f, "no column {} in the sources", shown(name))?;
-                closest.as_ref()
-            }
-            SqlFaultKind::ColumnElsewhere { name, source } => {
-                let (name, source) = (shown(name), shown(source));
-                write!(f, "no column {name} here; the source {source} has one")?;
-                None
-            }
-            SqlFaultKind::UnknownTable { name, closest } => {
-                match name {
-                    Some(name) => write!(f, "no table {} in the sources", shown(name))?,
-                    None => f.write_str("no such table in the sources")?,
-                }
-                closest.as_ref()
-            }
-            SqlFaultKind::Syntax { near } => {
-                match near {
-                    Some(word) => write!(f, "syntax error near {}", shown(word))?,
-                    None => f.write_str("syntax error in the statement")?,
-                }
-                None
-            }
-            SqlFaultKind::NotSelect => {
-                f.write_str("the statement is not a SELECT; only one read-only SELECT runs here")?;
-                None
-            }
-            SqlFaultKind::Unexplained => {
-                f.write_str(
-                    "SQL must be one read-only SELECT; check syntax and column names with --describe",
-                )?;
-                None
-            }
-        };
-        if let Some(closest) = closest {
-            write!(f, "; did you mean {}?", shown(closest))?;
-        }
-        if let Some(at) = self.at {
-            write!(f, " (line {}, column {})", at.line, at.column)?;
-        }
-        Ok(())
-    }
-}
-
-/// A name as SQL quotes it, on one line: a header of a file can hold any
-/// character.
-fn shown(name: &str) -> String {
-    sql_identifier(name).replace(char::is_control, " ")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn message(kind: SqlFaultKind, sql: &str, offset: usize) -> String {
-        let at = SqlPosition::of(sql, offset);
-        SqlFault { kind, at }.to_string()
-    }
 
     #[test]
     fn data_sql_position_counts_characters_over_lines() {
@@ -173,60 +138,41 @@ mod tests {
     }
 
     #[test]
-    fn data_sql_fault_says_the_name_the_closest_one_and_the_place() {
-        let unknown = |closest: Option<&str>| SqlFaultKind::UnknownColumn {
-            name: "amout".into(),
-            closest: closest.map(Into::into),
-        };
-        assert_eq!(
-            message(unknown(Some("amount")), "SELECT o.x, amout", 12),
-            "no column \"amout\" in the sources; did you mean \"amount\"? (line 1, column 13)"
-        );
-        assert_eq!(
-            message(unknown(None), "SELECT amout", usize::MAX),
-            "no column \"amout\" in the sources"
-        );
-        let table = |name: Option<&str>| SqlFaultKind::UnknownTable {
-            name: name.map(Into::into),
-            closest: Some("orders".into()),
-        };
-        assert_eq!(
-            message(table(Some("ordrs")), "FROM ordrs", 5),
-            "no table \"ordrs\" in the sources; did you mean \"orders\"? (line 1, column 6)"
-        );
-        assert_eq!(
-            message(table(None), "FROM 's3://b/k'", 5),
-            "no such table in the sources; did you mean \"orders\"? (line 1, column 6)"
-        );
-    }
-
-    #[test]
-    fn data_sql_fault_keeps_a_name_from_a_file_on_one_line() {
-        let fault = SqlFault {
-            kind: SqlFaultKind::UnknownColumn {
-                name: "a\"b".into(),
-                closest: Some("a\r\n\u{1b}[31mb".into()),
-            },
-            at: None,
-        };
-        assert_eq!(
-            fault.to_string(),
-            "no column \"a\"\"b\" in the sources; did you mean \"a   [31mb\"?"
-        );
-        assert_eq!(
-            fault.next_action().unwrap(),
-            "Use the column \"a   [31mb\" instead of \"a\"\"b\"; --describe lists the columns."
-        );
-    }
-
-    #[test]
-    fn data_sql_fault_names_no_action_without_a_name_to_use() {
-        for kind in [
-            SqlFaultKind::Syntax { near: None },
-            SqlFaultKind::NotSelect,
-            SqlFaultKind::Unexplained,
-        ] {
-            assert_eq!(SqlFault { kind, at: None }.next_action(), None);
+    fn data_sql_fault_repeats_plain_names_only() {
+        let shown = |parts: &[&str]| PlainName::of(parts).map(|name| name.to_string());
+        for name in ["amount", "net-amount 2026", "売上_合計", "Größe", "العدد"] {
+            assert_eq!(shown(&[name]), Some(format!("\"{name}\"")));
         }
+        assert_eq!(shown(&["o", "id"]).as_deref(), Some("\"o.id\""));
+        assert!(shown(&["x".repeat(64).as_str()]).is_some());
+        for name in [
+            "https://user:PW@host/x",
+            "s3://b/k?X-Amz-Signature=0a",
+            "a\nb",
+            "a\u{1b}[31mb",
+            "a\u{202e}b",
+            "a\"b",
+            "a'b",
+            "o.id",
+            "x".repeat(65).as_str(),
+        ] {
+            assert_eq!(shown(&["o", name]), None, "{name:?}");
+        }
+    }
+
+    #[test]
+    fn data_sql_fault_names_a_correction_only_for_a_close_name() {
+        let correct = |closest| {
+            let kind = SqlFaultKind::UnknownTable {
+                name: None,
+                closest,
+            };
+            SqlFault { kind, at: None }.next_action()
+        };
+        assert_eq!(
+            correct(PlainName::of(&["orders"])).unwrap(),
+            "Read the table \"orders\"; --tables lists the sources."
+        );
+        assert_eq!(correct(None), None);
     }
 }

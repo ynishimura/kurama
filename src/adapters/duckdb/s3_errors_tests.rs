@@ -3,12 +3,23 @@
 
 use super::*;
 use crate::domain::types::dataset::DataArgs;
-use wiremock::{Mock, MockServer, ResponseTemplate, matchers::any};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use wiremock::{Mock, MockServer, Request, ResponseTemplate, matchers::any};
 
-async fn read_object(status: u16, body: &str) -> String {
+/// The outcome when S3 answers the first `served` requests and refuses the
+/// rest.
+async fn read_object(served: usize, status: u16, body: &str) -> String {
     let server = MockServer::start().await;
-    let answer = ResponseTemplate::new(status).set_body_string(body);
-    Mock::given(any()).respond_with(answer).mount(&server).await;
+    let refusal = ResponseTemplate::new(status).set_body_string(body);
+    let asked = AtomicUsize::new(0);
+    let bucket = move |_: &Request| {
+        if asked.fetch_add(1, Ordering::SeqCst) < served {
+            ResponseTemplate::new(200).set_body_string("id\n1\n")
+        } else {
+            refusal.clone()
+        }
+    };
+    Mock::given(any()).respond_with(bucket).mount(&server).await;
     let source: DataSource = serde_json::from_value(
         serde_json::json!({"name": "data", "path": "s3://bucket/rows.csv", "format": "csv"}),
     )
@@ -56,6 +67,26 @@ async fn data_s3_a_refused_read_is_named_by_its_status_not_by_the_answer() {
         ),
         (501, "HTTP 403 AccessDenied (404)", "S3 data request failed"),
     ] {
-        assert_eq!(read_object(status, body).await, expected, "{status}");
+        assert_eq!(read_object(0, status, body).await, expected, "{status}");
     }
+}
+
+/// The engine asks S3 again when it binds the SELECT: no refusal is the fault
+/// of the statement.
+#[tokio::test]
+async fn data_s3_a_read_refused_at_any_request_stays_an_s3_error() {
+    let mut outcomes = Vec::new();
+    while outcomes.last().is_none_or(|outcome| outcome != "read") {
+        outcomes.push(read_object(outcomes.len(), 403, "").await);
+    }
+    outcomes.pop();
+    assert!(
+        outcomes.len() > 5,
+        "the SELECT was never bound: {outcomes:#?}"
+    );
+    let refused = "S3 rejected the data operation (AccessDenied or expired credentials)";
+    assert!(
+        outcomes.iter().all(|outcome| outcome == refused),
+        "{outcomes:#?}"
+    );
 }

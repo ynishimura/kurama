@@ -4,7 +4,7 @@
 ┃   '日本語' AS label, ▏amout                                                  ┃
 ┃ FROM orders                                                                  ┃
 ┃                                                                              ┃
-┃ no column "amout" in the sources; did you mean "amount"? (line 2, column 19) ┃
+┃ no column "amout" here; did you mean "amount"? (line 2, column 19)           ┃
 ┃                                                                              ┃
 ┃ Enter or F5 runs one read-only SELECT over the tables.                       ┃
 ┃ ^E (or e from the list) opens it in $EDITOR for several lines.               ┃

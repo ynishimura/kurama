@@ -4,7 +4,7 @@ pub use super::dataset_output::{
     DataKind, DataMeta, DataOutput, DataPayload, EngineInfo, ExportInfo, NextAction, ParquetColumn,
     ParquetSummary, RegionSource,
 };
-pub use super::sql_fault::{SqlFault, SqlFaultKind, SqlPosition};
+pub use super::sql_fault::{PlainName, SqlFault, SqlFaultKind, SqlPosition};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
