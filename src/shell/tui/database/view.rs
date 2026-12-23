@@ -325,8 +325,17 @@ fn render_detail(frame: &mut Frame, area: Rect, model: &DbModel, clicks: &mut Cl
     let block = panel(&title);
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    let [body, status_area] =
-        Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(inner);
+    let note = model.grid().and_then(|grid| grid.note.as_deref());
+    let [body, note_area, status_area] = Layout::vertical([
+        Constraint::Min(0),
+        Constraint::Length(note.is_some().into()),
+        Constraint::Length(1),
+    ])
+    .areas(inner);
+    if let Some(note) = note {
+        let text = fit(&safe_text(note), note_area.width as usize);
+        frame.render_widget(Span::styled(text, Tone::Warning.style()), note_area);
+    }
     let mut cut = false;
     match (model.tab, model.grid()) {
         (Tab::Sql, _) => render_sql(frame, body, model),

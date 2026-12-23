@@ -302,11 +302,14 @@ async fn perform(
         DbAsk::Describe { schema, table } => session
             .describe(Some(schema), table)
             .await
-            .map(Answered::Rows),
+            .map(|rows| Answered::Rows(rows, None)),
         DbAsk::Preview { schema, table } => session
             .preview(Some(schema), table, &[], limits)
             .await
-            .map(Answered::Rows),
-        DbAsk::Query { sql } => session.query(sql, &[], limits).await.map(Answered::Rows),
+            .map(|rows| Answered::Rows(rows, None)),
+        DbAsk::Query { sql } => session
+            .query(sql, &[], limits)
+            .await
+            .map(|rows| Answered::Rows(rows, None)),
     }
 }
