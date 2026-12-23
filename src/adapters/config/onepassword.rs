@@ -110,7 +110,14 @@ impl OnePasswordConfig {
     /// 1. mappings[key] - 直接マッチ
     /// 2. mappings[username] - MFA serialからユーザー名を抽出してマッチ
     /// 3. item_name - デフォルトアイテム
+    ///
+    /// `None` when 1Password is off or no item covers the key: another source
+    /// has to give the keys or the code.
     pub fn get_item_for_key(&self, key: &str) -> Option<String> {
+        if !self.enabled {
+            return None;
+        }
+
         // 1. 直接マッピングを確認
         if let Some(item_name) = self.mappings.get(key) {
             return Some(item_name.clone());

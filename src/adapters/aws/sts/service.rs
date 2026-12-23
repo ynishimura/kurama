@@ -221,8 +221,8 @@ pub struct StsService {
 
 impl StsService {
     /// An STS client for the SDK configuration of the selected `profile`: the
-    /// 1Password credentials provider for it when the configuration enables
-    /// it, and otherwise its `source_profile`, whose keys and region sign.
+    /// 1Password credentials provider for it when an item holds its keys, and
+    /// otherwise its `source_profile`, whose keys and region sign.
     /// The selected profile itself is not handed to the SDK without 1Password:
     /// the SDK would assume its role on its own before kurama does. A
     /// profile with no `role_arn` (an IAM user) has no role for the SDK to
@@ -231,7 +231,11 @@ impl StsService {
     /// name holds a space.
     pub async fn from_config(kurama_config: &Config, profile: &Profile) -> Self {
         let mut builder = AwsConfigBuilder::new();
-        if kurama_config.onepassword.enabled {
+        let onepassword = kurama_config
+            .onepassword
+            .get_item_for_key(profile.name())
+            .is_some();
+        if onepassword {
             builder = builder
                 .with_onepassword(kurama_config.onepassword.clone())
                 .with_profile(profile.name())
@@ -247,13 +251,13 @@ impl StsService {
         debug!(
             region = ?config.region().map(|r| r.as_ref()),
             endpoint_url = ?config.endpoint_url(),
-            onepassword = kurama_config.onepassword.enabled,
+            onepassword,
             "STS client configured"
         );
         let signer = match profile.source_profile() {
-            Some(source) if !kurama_config.onepassword.enabled => source,
+            Some(source) if !onepassword => source,
             // The builder was given no profile above, so the SDK takes this.
-            None if !kurama_config.onepassword.enabled && profile.can_assume_role() => "default",
+            None if !onepassword && profile.can_assume_role() => "default",
             _ => profile.name(),
         };
         Self::from_sdk_config(&config, signer, kurama_config.aws.sts_proxy.clone())

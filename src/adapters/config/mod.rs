@@ -716,6 +716,8 @@ mod tests {
 
             let unnamed = Config::parse("[onepassword]\nitem_name = \"\"\n").unwrap();
             assert_eq!(unnamed.onepassword.get_item_for_key("prod"), None);
+            let off = Config::parse("[onepassword]\nenabled = false\nitem_name = \"shared\"\n");
+            assert_eq!(off.unwrap().onepassword.get_item_for_key("prod"), None);
         }
     }
 

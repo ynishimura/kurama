@@ -27,9 +27,6 @@ impl OnePasswordCredentialsProvider {
 
     /// Create a provider for a specific profile (source_profile name)
     pub fn for_profile(config: OnePasswordConfig, profile_name: &str) -> Option<Self> {
-        if !config.enabled {
-            return None;
-        }
         let item_name = config.get_item_for_key(profile_name)?;
         Some(Self::new(config, item_name))
     }
