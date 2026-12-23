@@ -6,6 +6,10 @@
 //! source of kind `oauth` drops its token from the token store. A source of
 //! kind `token` stored nothing, so there is nothing to remove and `--all`
 //! does not name it.
+//!
+//! A run that keeps nothing has nothing to remove, and says so. A store the
+//! person opted in to may still hold what another run kept, so there it is an
+//! error.
 
 use std::collections::BTreeSet;
 
@@ -13,6 +17,7 @@ use anyhow::Result;
 
 use super::source::check_name_collisions;
 use crate::adapters::config::Config;
+use crate::adapters::credential_store::choose_store;
 use crate::adapters::profile::{find_profile, load_profiles};
 use crate::adapters::session_cache::create_session_cache;
 use crate::adapters::token_store::create_token_store;
@@ -53,6 +58,14 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
             vec![],
         ),
     };
+    if let Err(reason) = choose_store()
+        && !reason.may_hide_entries()
+    {
+        progress!(
+            "# Nothing was cleared: this run keeps no session or token ({reason}); what a run with KURAMA_SECRET_SERVICE=1 kept is still there"
+        );
+        return Ok(());
+    }
     // Removing must work even when caching is disabled in configuration.
     let cache = create_session_cache(true);
     let mut removed = clear_sessions(&aws_profiles, cache.as_ref()).await?;

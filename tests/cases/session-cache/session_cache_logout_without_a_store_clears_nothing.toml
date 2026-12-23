@@ -1,0 +1,24 @@
+# Where nothing is kept, `logout` removed nothing and does not say it did.
+# Another run of the same person may have kept a session, so it says where
+# that one would be; nothing failed.
+id = "session_cache_logout_without_a_store_clears_nothing"
+feature = "session-cache"
+
+[combination]
+command = "logout"
+source = "aws-profile"
+session_cache = "not-opted-in"
+
+[input]
+args = ["logout", "ops-mfa"]
+env = { DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+
+[fakes]
+secret_tool = "works"
+
+[expect]
+exit_code = 0
+stdout = "empty"
+stderr_lines = 1
+stderr_contains = ["# Nothing was cleared: this run keeps no session or token (KURAMA_SECRET_SERVICE is not 1); what a run with KURAMA_SECRET_SERVICE=1 kept is still there"]
+no_files_written = true
