@@ -95,6 +95,9 @@ impl InputError {
             Self::StillReferenced { .. } => {
                 "remove those APIs in the same `kurama config remove`, or give them another auth with `kurama config set` first; the file was not changed"
             }
+            Self::Section(CoreError::AuthNamedLikeAwsProfile(_)) => {
+                "give the auth another name (`kurama preset setup` takes --auth-as <name>), or rename the AWS profile; the file was not changed"
+            }
             _ => "fix the input; the file was not changed",
         }
     }

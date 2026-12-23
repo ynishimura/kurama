@@ -1,99 +1,72 @@
-//! Profile manager - Functional profile loading
-//!
-//! This module provides profile management functionality following functional programming principles:
-//! - Pure functions for profile operations
-//! - No mutable state
-//! - Separation of I/O from pure logic
-//!
-//! ## Architecture
-//!
-//! ```text
-//! ┌─────────────────────────────────────────────────────────────┐
-//! │                    Pure Functions                            │
-//! │                                                              │
-//! │  find_profile(profiles, name) -> Option<Profile>             │
-//! └─────────────────────────────────────────────────────────────┘
-//!                           ▲
-//!                           │
-//! ┌─────────────────────────────────────────────────────────────┐
-//! │                    I/O Functions                             │
-//! │                                                              │
-//! │  load_profiles() -> Result<Vec<Profile>>                     │
-//! │  (Uses AwsConfigLoader internally)                           │
-//! └─────────────────────────────────────────────────────────────┘
-//! ```
+//! Which AWS profiles there are, and one of them by name. The functions that
+//! read the AWS files say so; the others are pure.
 
-use crate::adapters::config::OnePasswordConfig;
+use crate::adapters::config::Config;
 use crate::adapters::profile::loader::AwsConfigLoader;
 use crate::domain::Profile;
 use anyhow::Result;
-use tracing::debug;
+
+/// The profile the AWS tools use when none is named.
+const DEFAULT_PROFILE: &str = "default";
 
 // =============================================================================
 // Pure Functions (No I/O, No State)
 // =============================================================================
 
-/// Find a profile by name (pure function)
-///
-/// # Arguments
-/// * `profiles` - Slice of profiles to search
-/// * `name` - Profile name to find
-///
-/// # Returns
-/// Cloned profile if found, None otherwise
-pub fn find_profile(profiles: &[Profile], name: &str) -> Option<Profile> {
-    profiles.iter().find(|p| p.name() == name).cloned()
+/// The profiles a command takes by name: those `listed`, or `default` where
+/// there is none at all. The AWS SDK can have keys for that name from where
+/// kurama does not look (a container's role), so it is taken although no list
+/// shows it.
+pub fn named_profiles(listed: &[Profile]) -> Vec<Profile> {
+    match listed {
+        [] => vec![Profile::new(DEFAULT_PROFILE)],
+        _ => listed.to_vec(),
+    }
 }
 
-/// Create a default profile (pure function)
-pub fn create_default_profile() -> Profile {
-    Profile::new("default")
+/// The profile a command is given by `name`.
+pub fn find_profile(listed: &[Profile], name: &str) -> Option<Profile> {
+    named_profiles(listed)
+        .into_iter()
+        .find(|profile| profile.name() == name)
+}
+
+/// The `profiles` of the AWS files to show, and to look a name up in that can
+/// be one of `config` too: without those only the credentials file has under
+/// the name of an `[auth.*]`. Where the files name none, `default` if
+/// 1Password has keys for it, by the settings: it is not asked.
+pub fn listed_profiles(profiles: &[Profile], config: &Config) -> Vec<Profile> {
+    let default = Profile::new(DEFAULT_PROFILE);
+    if profiles.is_empty() && config.onepassword.keys_item(&default).is_some() {
+        return vec![default];
+    }
+    profiles
+        .iter()
+        .filter(|profile| {
+            !profile.is_credentials_only() || !config.auth.contains_key(profile.name())
+        })
+        .cloned()
+        .collect()
 }
 
 // =============================================================================
 // I/O Functions (Side Effects)
 // =============================================================================
 
-/// Load all profiles from AWS config files
-///
-/// This is the main I/O function that reads from the file system.
-/// It returns an immutable collection of profiles.
-///
-/// # Returns
-/// * `Ok(profiles)` - Vector of loaded profiles
-/// * `Err(error)` - Failed to load profiles
-pub async fn load_profiles() -> Result<Vec<Profile>> {
-    let profiles = load_configured_profiles().await?;
-    if profiles.is_empty() {
-        debug!("No profiles found, returning default profile");
-        return Ok(vec![create_default_profile()]);
-    }
-    Ok(profiles)
+/// The AWS profiles `~/.aws/config` and `~/.aws/credentials` name: all that
+/// looking up an `aws_profile` needs.
+pub fn load_profiles() -> Result<Vec<Profile>> {
+    // The loader reads the files the AWS variables name, wherever they are,
+    // and finds nothing when there is no file: ~/.aws is not asked about.
+    Ok(AwsConfigLoader::new()?
+        .load_profiles()?
+        .into_values()
+        .collect())
 }
 
-/// The profiles to offer a person: `load_profiles` without its `default`
-/// stand-in, unless the shared credentials file or 1Password has keys for it.
-pub async fn load_offered_profiles(onepassword: &OnePasswordConfig) -> Result<Vec<Profile>> {
-    let profiles = load_configured_profiles().await?;
-    let stand_in = create_default_profile();
-    let has_keys = || -> Result<bool> {
-        let in_onepassword = onepassword.keys_item(&stand_in).is_some();
-        Ok(in_onepassword || AwsConfigLoader::new()?.has_default_credentials())
-    };
-    if profiles.is_empty() && has_keys()? {
-        return Ok(vec![stand_in]);
-    }
-    Ok(profiles)
-}
-
-/// The profiles `~/.aws/config` names, which may be none.
-async fn load_configured_profiles() -> Result<Vec<Profile>> {
-    // The loader reads the file AWS_CONFIG_FILE names, wherever it is, and
-    // finds nothing when there is no file: ~/.aws is not asked about.
-    let loader = AwsConfigLoader::new()?;
-    let profiles_map = loader.load_profiles().await?;
-    debug!("Loaded {} profiles", profiles_map.len());
-    Ok(profiles_map.into_values().collect())
+/// `listed_profiles` of the AWS files.
+pub fn list_profiles(config: &Config) -> Result<Vec<Profile>> {
+    Ok(listed_profiles(&load_profiles()?, config))
 }
 
 #[cfg(test)]
@@ -121,8 +94,10 @@ mod tests {
     }
 
     #[test]
-    fn test_create_default_profile() {
-        let profile = create_default_profile();
-        assert_eq!(profile.name(), "default");
+    fn default_is_found_by_name_only_where_there_is_no_profile_at_all() {
+        let found = |profiles: &[Profile], name| find_profile(profiles, name).is_some();
+        assert!(found(&[], "default"));
+        assert!(!found(&[], "dev"));
+        assert!(!found(&[Profile::new("dev")], "default"));
     }
 }

@@ -35,6 +35,12 @@ pub enum CoreError {
         key: String,
         sections: Vec<String>,
     },
+
+    /// The names of `[auth.*]` sections and AWS profiles are one namespace.
+    #[error(
+        "Configuration error: [auth.{0}] has the same name as the AWS profile '{0}'; rename one of them"
+    )]
+    AuthNamedLikeAwsProfile(String),
 }
 
 impl CoreError {

@@ -401,7 +401,7 @@ impl SourceRow {
     }
 
     /// `session` is the SESSION the AWS tab shows for the connection's
-    /// `aws_profile`, or `None` when `~/.aws/config` has no such profile.
+    /// `aws_profile`, or `None` when no AWS file has such a profile.
     pub fn from_s3(status: &S3StatusRow, session: Option<&str>) -> Self {
         let state = session.unwrap_or("unknown profile").to_string();
         Self {

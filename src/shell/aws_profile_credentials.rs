@@ -33,7 +33,7 @@ impl AssumeRoleCredentials {
 #[async_trait]
 impl AwsProfileCredentials for AssumeRoleCredentials {
     async fn load_profile(&self, name: &str) -> Result<Profile> {
-        let profiles = load_profiles().await?;
+        let profiles = load_profiles()?;
         find_profile(&profiles, name)
             .ok_or_else(|| CliExecutorError::ProfileNotFound(name.to_string()).into())
     }

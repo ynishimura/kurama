@@ -17,7 +17,9 @@ pub enum Readiness {
     /// A call goes through, but 1Password asks a person to approve a read
     /// first; without one it fails once `[onepassword] timeout` passes.
     WillPrompt,
-    /// A call stops with exit code 3 until a person runs `next_actions`.
+    /// Only a person can go on: a call without a terminal stops with exit
+    /// code 3 until one runs `next_actions`. On a terminal kurama asks for an
+    /// MFA code itself.
     NeedsHuman,
     /// The configuration names what does not exist; no call can work.
     Misconfigured,
@@ -133,8 +135,24 @@ fn next_step(not_kept: Option<NotKept>) -> String {
         .unwrap_or_default()
 }
 
+/// Where the keys are that sign for an AWS profile, from the settings alone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SigningKeys {
+    /// Where the AWS SDK gets them without a person.
+    Sdk,
+    /// In a 1Password item.
+    OnePassword,
+    /// Nowhere: neither an AWS file nor 1Password has keys for this profile.
+    Missing(String),
+    /// Out of reach, for this reason, until a person changes an AWS file.
+    Unusable(String),
+}
+
+/// What MFA takes and, unless a cached MFA session signs in their place, what
+/// the `keys` that sign for the profile take.
 pub fn aws_readiness(
     status: &ProfileStatus,
+    keys: SigningKeys,
     one_password: OnePassword,
     now: Timestamp,
 ) -> SourceReadiness {
@@ -189,6 +207,31 @@ pub fn aws_readiness(
             },
             None,
         ),
+    };
+    let condition = match keys {
+        _ if expires_at.is_some() => condition,
+        SigningKeys::Sdk => condition,
+        SigningKeys::OnePassword if one_password.headless => condition,
+        SigningKeys::OnePassword => condition.and(Condition {
+            state: Readiness::WillPrompt,
+            reason: "reading the keys from 1Password asks a person to approve".into(),
+            next_actions: vec![],
+        }),
+        SigningKeys::Missing(profile) => Condition {
+            state: Readiness::NeedsHuman,
+            reason: format!("neither the AWS files nor 1Password has keys for {profile}"),
+            next_actions: vec![match profile.as_str() {
+                "default" => "aws configure".into(),
+                _ => format!("aws configure --profile {}", shell_quote(&profile)),
+            }],
+        }
+        .and(condition),
+        // No command mends it, a login neither: it takes the keys too.
+        SigningKeys::Unusable(reason) => Condition {
+            state: Readiness::NeedsHuman,
+            reason,
+            next_actions: vec![],
+        },
     };
     condition.row(name, "aws", expires_at)
 }
@@ -322,7 +365,7 @@ pub fn named(rows: &[SourceReadiness], kind: &'static str, name: &str) -> Condit
         None => Condition {
             state: Readiness::Misconfigured,
             reason: format!("names the {kind} {name}, which is not configured"),
-            next_actions: vec!["kurama config check".into()],
+            next_actions: vec!["kurama status".into()],
         },
     }
 }
@@ -363,7 +406,7 @@ mod tests {
                 needs_human: true,
                 ..profile(session)
             };
-            let readiness = aws_readiness(&status, PROMPTING, now());
+            let readiness = aws_readiness(&status, SigningKeys::Sdk, PROMPTING, now());
             assert_eq!(readiness.next_actions, [command]);
         }
     }
@@ -376,7 +419,7 @@ mod tests {
             mfa_serial: None,
             ..profile(SessionState::NotRequired)
         };
-        let ready = aws_readiness(&user, PROMPTING, now());
+        let ready = aws_readiness(&user, SigningKeys::Sdk, PROMPTING, now());
         assert_eq!(ready.state, Readiness::Ready);
         assert_eq!(
             ready.reason,
@@ -387,7 +430,7 @@ mod tests {
             ..user
         };
         assert_eq!(
-            aws_readiness(&role, PROMPTING, now()).reason,
+            aws_readiness(&role, SigningKeys::Sdk, PROMPTING, now()).reason,
             "no MFA: the role is assumed as is"
         );
     }
@@ -398,6 +441,7 @@ mod tests {
             &profile(SessionState::Valid {
                 expires_at: now() + crate::domain::types::TimeDelta::minutes(90),
             }),
+            SigningKeys::Missing("ops".into()),
             PROMPTING,
             now(),
         );
@@ -447,12 +491,61 @@ mod tests {
                 needs_human,
                 ..profile(session)
             };
-            let row = aws_readiness(&status, one_password, now());
+            let row = aws_readiness(&status, SigningKeys::Sdk, one_password, now());
             assert_eq!(row.state, state, "{row:?}");
             assert_eq!(row.next_actions, actions);
         }
-        let without_mfa = aws_readiness(&profile(SessionState::NotRequired), PROMPTING, now());
+        let without_mfa = aws_readiness(
+            &profile(SessionState::NotRequired),
+            SigningKeys::Sdk,
+            PROMPTING,
+            now(),
+        );
         assert_eq!(without_mfa.state, Readiness::Ready);
+    }
+
+    /// The keys that sign can only make a row worse.
+    #[test]
+    fn a_profile_is_held_to_the_keys_that_sign_for_it() {
+        use Readiness::{NeedsHuman, Ready, WillPrompt};
+        let missing = |name: &str| SigningKeys::Missing(name.into());
+        let (without_mfa, mfa) = (SessionState::NotRequired, SessionState::Missing);
+        let for_both = ["aws configure --profile 'a b'", "kurama login ops"];
+        for (session, keys, one_password, state, actions) in [
+            (
+                &without_mfa,
+                SigningKeys::OnePassword,
+                HEADLESS,
+                Ready,
+                &[][..],
+            ),
+            (
+                &without_mfa,
+                SigningKeys::OnePassword,
+                PROMPTING,
+                WillPrompt,
+                &[],
+            ),
+            (
+                &without_mfa,
+                missing("default"),
+                HEADLESS,
+                NeedsHuman,
+                &["aws configure"],
+            ),
+            (&mfa, missing("a b"), PROMPTING, NeedsHuman, &for_both),
+            (
+                &mfa,
+                SigningKeys::Unusable("rename it".into()),
+                PROMPTING,
+                NeedsHuman,
+                &[],
+            ),
+        ] {
+            let row = aws_readiness(&profile(session.clone()), keys, one_password, now());
+            assert_eq!(row.state, state, "{row:?}");
+            assert_eq!(row.next_actions, actions);
+        }
     }
 
     fn oauth(grant_type: GrantType, secret: Option<SecretRef>) -> AuthSource {
@@ -558,12 +651,12 @@ mod tests {
                 |grant| auth_readiness(&oauth(grant, None), &token, HEADLESS, &no_aws, now());
             for (row, state) in [
                 (
-                    aws_readiness(&without_a_code, PROMPTING, now()),
+                    aws_readiness(&without_a_code, SigningKeys::Sdk, PROMPTING, now()),
                     Readiness::NeedsHuman,
                 ),
                 (auth(GrantType::AuthorizationCode), Readiness::NeedsHuman),
                 (
-                    aws_readiness(&session, PROMPTING, now()),
+                    aws_readiness(&session, SigningKeys::OnePassword, PROMPTING, now()),
                     Readiness::WillPrompt,
                 ),
             ] {
@@ -573,7 +666,7 @@ mod tests {
                 assert_eq!(row.next_actions, reason.next_actions(&row.name));
             }
             for row in [
-                aws_readiness(&session, HEADLESS, now()),
+                aws_readiness(&session, SigningKeys::OnePassword, HEADLESS, now()),
                 auth(GrantType::ClientCredentials),
             ] {
                 assert_eq!(row.state, Readiness::Ready, "{row:?}");
@@ -593,7 +686,7 @@ mod tests {
                 needs_human: true,
                 ..profile(session)
             };
-            let rows = [aws_readiness(&profile, PROMPTING, now())];
+            let rows = [aws_readiness(&profile, SigningKeys::Sdk, PROMPTING, now())];
             assert_eq!(rows[0].next_actions, ["kurama env ops"]);
             let api = dependent_readiness("svc", "api", vec![named(&rows, "aws", "ops")], "");
             assert_eq!(api.state, Readiness::NeedsHuman);
@@ -640,8 +733,14 @@ mod tests {
             ..profile(SessionState::Missing)
         };
         let rows = [
-            aws_readiness(&needs_human, PROMPTING, now()),
-            aws_readiness(&profile(SessionState::NotRequired), PROMPTING, now()).row_named("dev"),
+            aws_readiness(&needs_human, SigningKeys::Sdk, PROMPTING, now()),
+            aws_readiness(
+                &profile(SessionState::NotRequired),
+                SigningKeys::Sdk,
+                PROMPTING,
+                now(),
+            )
+            .row_named("dev"),
         ];
         let api = dependent_readiness(
             "svc",

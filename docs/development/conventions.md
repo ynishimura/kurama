@@ -53,7 +53,7 @@ The full text, with the reasons, of what AGENTS.md lists in one line each.
    the AWS environment: the first runs at every shell start, and the
    agent contract is what an agent reads to write or fix the configuration.
    Whether each source can be used now is `kurama status --ready`, which
-   reads what `status` reads (config.toml, `~/.aws/config`, the session
+   reads what `status` reads (config.toml, the AWS files, the session
    cache, the token store) and nothing more.
 
 ## Conventions

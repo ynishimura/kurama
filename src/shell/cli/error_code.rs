@@ -929,7 +929,6 @@ impl ErrorCode {
             if let Some(error) = cause.downcast_ref::<PresetError>() {
                 return match error {
                     PresetError::NotFound(_) => Self::PresetNotFound,
-                    PresetError::AuthNamedLikeAwsProfile(_) => Self::ConfigInvalid,
                     PresetError::UnknownInput { .. }
                     | PresetError::MissingInputs { .. }
                     | PresetError::LiteralSecret { .. }
@@ -944,7 +943,8 @@ impl ErrorCode {
                 match error {
                     CoreError::Configuration(_)
                     | CoreError::TomlParse(_)
-                    | CoreError::KeyOfAnotherSection { .. } => return Self::ConfigInvalid,
+                    | CoreError::KeyOfAnotherSection { .. }
+                    | CoreError::AuthNamedLikeAwsProfile(_) => return Self::ConfigInvalid,
                     // Untyped failures (a terminal, the home directory, an SDK
                     // call reduced to text): the chain below may still name
                     // what happened, so the walk goes on and ends `INTERNAL`.
