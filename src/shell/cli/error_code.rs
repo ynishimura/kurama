@@ -659,7 +659,7 @@ impl ErrorCode {
             }
             Self::DiagnosisThrottled => "wait a minute, then run the same command once more",
             Self::DiagnosisSessionExpired => {
-                "run the same command once more, which asks for a new session; check this machine's clock when it happens again"
+                "run the same command once more, which asks for a new session; when it happens again, check this machine's clock and that the region is enabled for the account"
             }
             Self::DiagnosisDenied => {
                 "allow states:DescribeExecution and states:GetExecutionHistory on the executions of the state machine, and kms:Decrypt on its key when it has one, for the role in [agent.step_functions]"

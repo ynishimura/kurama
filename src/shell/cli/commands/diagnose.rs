@@ -72,7 +72,7 @@ pub async fn run(arn: Secret, config: Config) -> anyhow::Result<()> {
 }
 
 /// A refused or failed session by its kind alone. An MFA code that is missing
-/// keeps its own error: its hint names the login.
+/// keeps its own error, whose hint says how to give one.
 fn drop_foreign_text(error: anyhow::Error, profile: &str) -> anyhow::Error {
     let kind = error.chain().find_map(|cause| match cause.downcast_ref()? {
         ExecutorError::StsFailed { kind, .. } => Some(kind.clone()),

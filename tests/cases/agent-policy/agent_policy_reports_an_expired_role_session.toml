@@ -27,7 +27,7 @@ files_written = ["home/.local/state/kurama/audit.jsonl"]
 [[expect.runs]]
 run = 0
 error = { code = "DIAGNOSIS_SESSION_EXPIRED", exit = 4 }
-hint = "run the same command once more, which asks for a new session; check this machine's clock when it happens again"
+hint = "run the same command once more, which asks for a new session; when it happens again, check this machine's clock and that the region is enabled for the account"
 sts_actions = ["AssumeRole"]
 api_calls = { count = 1, sigv4 = { service = "states", region = "ap-northeast-1" } }
 
