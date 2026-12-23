@@ -1497,11 +1497,14 @@ explorer:
   copies a cell or a row. `/` finds a column by a part of its name, and `n`
   goes to the next one.
 - `v` draws the rows on screen as a chart: a number over a date is a line, a
-  number per name is bars, and any other column is counted per value. The
-  selected column decides, and `←→` moves to the next one. A second `v` sums up
-  each column (NULLs, distinct values, minimum, maximum and spread), a third
-  returns to the rows. Nothing is sent, and a chart of a cut result says how
-  many rows it was drawn from.
+  number per name is bars, and a text that repeats is counted per value. The
+  selected column decides, and `←→` moves to the next one that has a chart; a
+  number on its own and binary data have none. A second `v` sums up each column
+  (NULLs, distinct values, minimum, maximum and spread), a third returns to the
+  rows. Text is ordered by its characters, and a type whose order is not known,
+  such as an interval, an array or an enum, has `-` for its minimum and maximum.
+  Nothing is sent, and a chart of a cut result says how many rows it was drawn
+  from.
 - `c` copies the `kurama db` command that prints what is shown.
 
 The secrets, the tunnel and the connection are opened once, before the
