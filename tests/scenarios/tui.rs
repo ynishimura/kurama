@@ -360,6 +360,9 @@ fn tui_resize_keeps_the_selection_and_switches_panes() {
         .expect_row_with(&["▸", "aws", "dev"])
         .expect_footer_contains("q quit")
         .snapshot("80x24")
+        // A squeezed tmux pane.
+        .resize(tui::Size { cols: 80, rows: 1 })
+        .wait_until("only the header is left", |screen| screen.contains("鞍馬"))
         .resize(tui::WIDE)
         .wait_for("┏ Details ")
         .expect_row_with(&["▸", "aws", "dev"])

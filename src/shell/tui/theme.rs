@@ -286,6 +286,7 @@ pub fn outcome_style(outcome: AuditOutcome) -> Style {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shell::tui::testing::{SIZES, every_frame};
     use ratatui::buffer::Buffer;
 
     #[test]
@@ -303,47 +304,9 @@ mod tests {
         assert_eq!(expiry_style(Expiry::Expired).fg, Some(DANGER));
     }
 
-    /// Every fixture of every screen, at every size.
-    fn every_frame() -> Vec<Buffer> {
-        use crate::shell::tui::{activity, database, explorer, s3, testing as home};
-
-        home::SIZES
-            .into_iter()
-            .flat_map(|(width, height)| {
-                let mut frames = Vec::new();
-                frames.extend(
-                    home::fixtures::all()
-                        .iter()
-                        .map(|(_, model)| home::render_buffer(model, width, height)),
-                );
-                frames.extend(
-                    explorer::testing::fixtures::all()
-                        .iter()
-                        .map(|(_, model)| explorer::testing::render_buffer(model, width, height)),
-                );
-                frames.extend(
-                    database::testing::fixtures::all()
-                        .iter()
-                        .map(|(_, model)| database::testing::render_buffer(model, width, height)),
-                );
-                frames.extend(
-                    s3::testing::fixtures::all()
-                        .iter()
-                        .map(|(_, model)| s3::testing::render_buffer(model, width, height)),
-                );
-                frames.extend(
-                    activity::testing::fixtures::all()
-                        .iter()
-                        .map(|(_, model)| activity::testing::render_buffer(model, width, height)),
-                );
-                frames
-            })
-            .collect()
-    }
-
     #[test]
     fn monochrome_frames_preserve_text_and_emphasis_at_every_size() {
-        for original in every_frame() {
+        for original in every_frame(&SIZES) {
             let mut monochrome = original.clone();
             Palette::Monochrome.apply(&mut monochrome);
             for (before, after) in original.content.iter().zip(&monochrome.content) {
@@ -385,7 +348,7 @@ mod tests {
             Color::Rgb(red, green, blue) => [red, green, blue],
             other => panic!("{other:?} depends on the terminal"),
         };
-        let frames = every_frame();
+        let frames = every_frame(&SIZES);
         for (palette, ground) in [(Palette::Dark, DARK_GROUND), (Palette::Light, LIGHT_GROUND)] {
             assert_eq!(Palette::for_ground(ground), palette);
             let pairs = painted_pairs(palette, &frames);

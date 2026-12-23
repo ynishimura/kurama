@@ -64,7 +64,8 @@ impl Modal<'_> {
             x: rect.x.saturating_sub(1),
             width: 1,
             ..rect
-        };
+        }
+        .intersection(area);
         for position in beside.positions() {
             let cell = &mut frame.buffer_mut()[position];
             if cell.symbol().width() > 1 {

@@ -228,6 +228,15 @@ mod tests {
         assert_eq!(detail_shape_rows(0), 3);
     }
 
+    /// A squeezed tmux pane has one row.
+    #[test]
+    fn every_screen_is_drawn_at_any_size() {
+        use crate::shell::tui::testing::every_frame;
+        for height in [0, 1, 2, 3, 6, 23] {
+            every_frame(&[0, 1, 2, 10, 40, 79].map(|width| (width, height)));
+        }
+    }
+
     fn contains(outer: Rect, inner: Rect) -> bool {
         inner.x >= outer.x
             && inner.y >= outer.y

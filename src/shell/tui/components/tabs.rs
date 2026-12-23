@@ -38,6 +38,11 @@ impl<'a> Tabs<'a> {
 impl Widget for Tabs<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         for (index, tab) in self.areas(area).into_iter().enumerate() {
+            // A terminal of one row has none for the tabs, and the buffer
+            // panics on a write outside of it.
+            if tab.is_empty() {
+                continue;
+            }
             let style = if index == self.selected {
                 theme::selection()
             } else {

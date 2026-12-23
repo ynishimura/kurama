@@ -108,16 +108,6 @@ fn db_explorer_tells_null_empty_a_cut_cell_and_a_cut_result_apart() {
     assert!(!text.contains("cut to fit"), "{text}");
 }
 
-#[test]
-fn db_explorer_tiny_terminals_render_without_panicking() {
-    for (state, model) in fixtures::all() {
-        for (width, height) in [(1, 1), (10, 3), (40, 6), (79, 23)] {
-            let buffer = render_buffer(&model, width, height);
-            assert_eq!(buffer.area.width, width, "{state} {width}x{height}");
-        }
-    }
-}
-
 /// The last visible row sits above the status line, never under it, and a
 /// filter title fits its panel however long the filter is.
 #[test]

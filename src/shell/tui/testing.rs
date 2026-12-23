@@ -311,6 +311,48 @@ pub fn modal_violations(buffer: &Buffer, lines: &[String], title: &str, tone: To
     Vec::new()
 }
 
+/// Every fixture of every screen, at every one of `sizes`.
+pub fn every_frame(sizes: &[(u16, u16)]) -> Vec<Buffer> {
+    use crate::shell::tui::{activity, database, explorer, s3};
+
+    fn draw<M>(
+        fixtures: Vec<(&'static str, M)>,
+        sizes: &[(u16, u16)],
+        render: fn(&M, u16, u16) -> Buffer,
+    ) -> Vec<Buffer> {
+        let frames = fixtures.iter().flat_map(|(_, model)| {
+            sizes
+                .iter()
+                .map(move |&(width, height)| render(model, width, height))
+        });
+        frames.collect()
+    }
+    [
+        draw(fixtures::all(), sizes, render_buffer),
+        draw(
+            explorer::testing::fixtures::all(),
+            sizes,
+            explorer::testing::render_buffer,
+        ),
+        draw(
+            database::testing::fixtures::all(),
+            sizes,
+            database::testing::render_buffer,
+        ),
+        draw(
+            s3::testing::fixtures::all(),
+            sizes,
+            s3::testing::render_buffer,
+        ),
+        draw(
+            activity::testing::fixtures::all(),
+            sizes,
+            activity::testing::render_buffer,
+        ),
+    ]
+    .concat()
+}
+
 /// Every home screen state the view is verified in.
 pub mod fixtures {
     use super::*;
