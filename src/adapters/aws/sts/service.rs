@@ -111,9 +111,10 @@ fn unsigned(error: &(dyn std::error::Error + 'static), signer: &str) -> Option<S
     if let Some(answer) = below.iter().find_map(|cause| answer_of(*cause)) {
         let operation = "get the AWS keys of";
         return Some(match map_answer(answer, signer, operation) {
-            // No code kurama sent was part of that request: a verdict on one
-            // would have it wait for the next code and send that.
-            StsError::MfaRequired | StsError::InvalidMfaToken => {
+            // The other verdicts are on what kurama sent, and none of it was
+            // part of that request. One on an MFA code would have it wait for
+            // the next code, and one on the keys does not say whose they are.
+            StsError::MfaRequired | StsError::InvalidMfaToken | StsError::InvalidCredentials => {
                 StsError::AccessDenied(refusal(answer, signer, operation))
             }
             told => told,

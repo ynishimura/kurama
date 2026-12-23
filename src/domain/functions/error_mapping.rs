@@ -63,11 +63,16 @@ pub fn classify_sts_error(error_msg: &str) -> StsErrorKind {
     }
 
     // Check for access denied
-    // IAM Identity Center calls it `ForbiddenException`.
-    if ["Access denied", "AccessDenied", "ForbiddenException"]
-        .iter()
-        .any(|denied| error_msg.contains(denied))
-    {
+    let denials = [
+        "Access denied",
+        "AccessDenied",
+        // IAM Identity Center
+        "ForbiddenException",
+        // AssumeRoleWithWebIdentity, of the token and of what it claims
+        "InvalidIdentityToken",
+        "IDPRejectedClaim",
+    ];
+    if denials.iter().any(|denied| error_msg.contains(denied)) {
         return StsErrorKind::AccessDenied;
     }
 
