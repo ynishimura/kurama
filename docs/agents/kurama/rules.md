@@ -9,8 +9,8 @@
   `{"schema_version": 1, "error": {"code", "category", "exit_code",
   "message", "hint", "retry", "next_actions": [{"message"}]}}`. `category`
   is `tool`, `usage`, `human` or `remote` (exit code 1 to 4); `retry` is
-  `never` or `after_human` (and `read_only_retry` for `db`). Branch on
-  `code` and `retry`, never on the message. With stderr not a terminal
+  `never` or `after_human` (and `read_only_retry` for `db` and `diagnose`).
+  Branch on `code` and `retry`, never on the message. With stderr not a terminal
   those runs print no progress line or log either, so stderr is empty or
   that one document (`api --pages` after its last page: the stop report
   `{"schema_version": 1, "pages": {...}}` instead, told apart by its
@@ -77,7 +77,11 @@
   is held to the `[agent]` policy; a person's run never is. `api` sends only
   the methods in `allow_methods` (default `GET`, `HEAD`), to paths no
   `deny_paths` pattern matches and, when `allow_paths` is set, one of its
-  patterns does (`*` is any run of characters; the query is never matched);
+  patterns does (`*` is any run of characters; the query is never matched).
+  A path counts as it is sent and as a server may decode it: `deny_paths`
+  refuses either, `allow_paths` needs both, and an encoded `..` is refused.
+  Each page of `--pages` is held to
+  the rules;
   `[api.<name>.agent]` replaces those keys for one API. `exec` on an AWS
   profile attaches ReadOnlyAccess (`exec_readonly`, default true); a profile
   without `role_arn` (an IAM user) has no role session to attach it to, so
