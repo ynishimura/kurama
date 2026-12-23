@@ -8,6 +8,10 @@ use crate::support::s3_browse::{explorer_scenario as scenario, gets, listings};
 use crate::support::tui::{self, Key};
 use crate::support::{OnePassword, Scenario, StsFake};
 
+/// A connection whose AWS profile needs an MFA code.
+const MFA_CONNECTION: &str =
+    "[s3.guarded]\naws_profile = \"ops-mfa\"\nbucket = \"browse-bucket\"\n";
+
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_s3_browses_buckets_prefixes_and_objects() {
@@ -370,6 +374,133 @@ fn tui_s3_tab_shows_the_session_of_its_aws_profile() {
     v.expect_exit_code(0)
         .expect_run_sts_actions(0, &["GetSessionToken"])
         .expect_run_sts_actions(1, &[]);
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_s3_asks_for_the_mfa_code_before_it_opens() {
+    // From the home screen, a connection whose profile needs a code nobody
+    // cached: the screen closes, the terminal asks, and the explorer opens
+    // with the role. `q` leads back to the home screen, where nothing asks.
+    let mut t = tui::launch(
+        scenario("tui_s3_asks_for_the_mfa_code_before_it_opens").with_extra_config(MFA_CONNECTION),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (")
+        .key(Key::Char('6'))
+        .wait_for("S3 connections (4)")
+        .key(Key::Down)
+        .expect_row_with(&["▸", "s3", "guarded"])
+        .key(Key::Enter)
+        .wait_for("MFA code for arn:aws:iam::123456789012:mfa/agent:")
+        .expect_restored_terminal()
+        .type_text("839205")
+        .key(Key::Enter)
+        .wait_for("鞍馬 kurama s3")
+        .wait_for("List (2)")
+        .expect_no_text("MFA code for")
+        .key(Key::Char('q'))
+        .wait_for("S3 connections (4)");
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&["AssumeRole"])
+        .expect_op_calls(0)
+        .expect_no_files_written();
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_s3_reports_a_renewal_that_needs_an_mfa_code() {
+    // The code typed before the screen opens gets a role that ends within a
+    // minute, and no session cache holds an MFA session: the first listing
+    // needs another code. The screen owns the terminal by then, so the error
+    // is in its box and no question is written over it.
+    let mut t = tui::launch_command(
+        scenario("tui_s3_reports_a_renewal_that_needs_an_mfa_code")
+            .with_extra_config(MFA_CONNECTION)
+            .sts(StsFake::ExpiresIn(30)),
+        tui::STANDARD,
+        &["s3", "guarded"],
+    );
+    t.wait_for("MFA code for arn:aws:iam::123456789012:mfa/agent:")
+        .type_text("839205")
+        .key(Key::Enter)
+        .wait_for("MFA_TOKEN_UNAVAILABLE")
+        .expect_text("鞍馬 kurama s3")
+        .expect_no_text("MFA code for")
+        .snapshot("renewal")
+        .key(Key::Esc);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&["AssumeRole"])
+        .expect_no_files_written();
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_s3_leaving_during_a_renewal_asks_nothing() {
+    // `h` lists the buckets, which needs another code as the role is about
+    // to end, and Ctrl-C, which leaves an open dialog too, follows at once.
+    // The restored terminal belongs to the shell: kurama exits without a
+    // question there.
+    let mut t = tui::launch_command(
+        scenario("tui_s3_leaving_during_a_renewal_asks_nothing").sts(StsFake::ExpiresIn(30)),
+        tui::STANDARD,
+        &["s3", "--aws-profile", "ops-mfa", "s3://browse-bucket/"],
+    );
+    t.wait_for("MFA code for arn:aws:iam::123456789012:mfa/agent:")
+        .type_text("839205")
+        .key(Key::Enter)
+        .wait_for("MFA_TOKEN_UNAVAILABLE")
+        .key(Key::Esc)
+        .wait_until("the error box is closed", |screen| {
+            !screen.contains("┏ Error ")
+        })
+        .type_text("h")
+        .key(Key::Ctrl('c'));
+    let mut v = t.exit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&["AssumeRole"])
+        .expect_no_files_written();
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn s3_json_says_in_the_question_that_a_code_was_rejected() {
+    // `--json` silences the progress lines, so the question itself says why
+    // it comes again.
+    let question = "MFA code for arn:aws:iam::123456789012:mfa/agent:";
+    let rejected = "AWS did not accept that code; each code works once.";
+    let mut t = tui::launch_command(
+        scenario("s3_json_says_in_the_question_that_a_code_was_rejected")
+            .sts(StsFake::RejectsCode("604172")),
+        tui::WIDE,
+        &[
+            "s3",
+            "--aws-profile",
+            "ops-mfa",
+            "s3://browse-bucket/reports/summary.txt",
+            "--head",
+            "--json",
+        ],
+    );
+    t.wait_for(question)
+        .expect_no_text(rejected)
+        .type_text("604172")
+        .key(Key::Enter)
+        .wait_for(&format!("{rejected} {question}"))
+        .type_text("839205")
+        .key(Key::Enter)
+        .wait_for("\"operation\":\"head\"");
+    let mut v = t.exit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&["AssumeRole", "AssumeRole"])
+        .expect_op_calls(0)
+        .expect_no_files_written();
     v.finish();
 }
 

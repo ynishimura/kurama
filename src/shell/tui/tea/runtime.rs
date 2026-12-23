@@ -10,7 +10,7 @@ use super::effects::{
     WriteCredentialsEffect,
 };
 use super::messages::{
-    AssumeRoleError, AssumeRoleResult, ConsoleUrlResult, CredentialsInfo, ProfileRow,
+    AssumeRoleError, AssumeRoleResult, CodeAsked, ConsoleUrlResult, CredentialsInfo, ProfileRow,
     ProfilesLoadedResult, TuiMessage,
 };
 use super::palette_loader::read_palette_files;
@@ -26,6 +26,7 @@ use crate::adapters::profile::{find_profile, load_offered_profiles, load_profile
 use crate::domain::functions::export::generate_export_script;
 use crate::domain::{Credentials, Profile};
 use crate::shell::cli::commands::status::gather_profile_statuses;
+use crate::shell::executor::{ExecutorError, assume_role_for_profile};
 use crate::shell::runtime::Runtime;
 use crate::shell::tui::event::{Event, EventHandler};
 use crate::shell::tui::failure::describe;
@@ -477,7 +478,6 @@ async fn assume_role_with_profile(
     profile: crate::domain::Profile,
     effect: AssumeRoleEffect,
 ) -> Result<CredentialsInfo, AssumeRoleError> {
-    use crate::shell::executor::{ExecutorError, assume_role_for_profile};
     let region = profile.region_raw().map(str::to_string);
 
     match assume_role_for_profile(runtime, profile, effect.readonly, effect.mfa_token.clone()).await
@@ -493,13 +493,32 @@ async fn assume_role_with_profile(
                 region,
             })
         }
-        Err(ExecutorError::MfaRequired { serial }) => Err(AssumeRoleError::MfaRequired { serial }),
-        Err(error) => {
-            tracing::warn!("Failed to assume role: {error}");
-            Err(AssumeRoleError::Failed {
-                message: describe(&error.into()),
-            })
+        Err(ExecutorError::MfaRequired { serial }) => {
+            let why = match effect.mfa_token {
+                Some(_) => CodeAsked::CodeRejected,
+                None => CodeAsked::NoSession,
+            };
+            Err(ask_for_code(runtime, serial, why).await)
         }
+        Err(ExecutorError::SessionDenied { serial, .. }) => {
+            Err(ask_for_code(runtime, serial, CodeAsked::RoleDenied).await)
+        }
+        Err(error) => Err(failed(error)),
+    }
+}
+
+/// The dialog asks for a code only when a request with it can be signed.
+async fn ask_for_code(runtime: &Runtime, serial: String, why: CodeAsked) -> AssumeRoleError {
+    match runtime.sts.read_signing_keys().await {
+        Ok(_) => AssumeRoleError::MfaRequired { serial, why },
+        Err(error) => failed(error.into()),
+    }
+}
+
+fn failed(error: ExecutorError) -> AssumeRoleError {
+    tracing::warn!("Failed to assume role: {error}");
+    AssumeRoleError::Failed {
+        message: describe(&error.into()),
     }
 }
 

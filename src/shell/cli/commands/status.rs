@@ -241,7 +241,7 @@ pub async fn gather_profile_statuses(
         sessions: &sessions,
         active_profile: active_profile.as_deref(),
         session_cache_enabled,
-        mfa_provider_enabled: config.onepassword.enabled,
+        has_code_item: &|serial| config.onepassword.code_item(serial).is_some(),
         now,
     };
     profiles

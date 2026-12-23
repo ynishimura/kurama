@@ -1,7 +1,7 @@
 //! Tests of what the home screen asks AWS for, and of every answer.
 
 use super::*;
-use crate::shell::tui::tea::messages::TuiMessage;
+use crate::shell::tui::tea::messages::{CodeAsked, TuiMessage};
 use crate::shell::tui::tea::update::tea_update;
 use crate::shell::tui::testing::{buffer_text, fixtures, render_buffer};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -44,6 +44,7 @@ fn needs_mfa(profile: &str) -> TuiMessage {
         profile_name: profile.into(),
         result: Err(AssumeRoleError::MfaRequired {
             serial: "device".into(),
+            why: CodeAsked::NoSession,
         }),
     })
 }

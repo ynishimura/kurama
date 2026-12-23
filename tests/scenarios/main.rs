@@ -25,6 +25,7 @@ mod config;
 mod database;
 mod local_analytics;
 mod mcp;
+mod mfa_login;
 mod oauth;
 mod preset;
 mod s3_explorer;

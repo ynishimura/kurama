@@ -225,6 +225,20 @@ pub fn launch_command_for_a_person(scenario: Scenario, size: Size, args: &[&str]
     )
 }
 
+/// Run `script` with `/bin/sh` on the terminal, `$KURAMA` naming the binary:
+/// for what a shell adds around it, such as a redirected stream or `$(...)`.
+pub fn launch_shell(scenario: Scenario, size: Size, script: &str) -> Tui {
+    let binary = Sandbox::binary();
+    launch_program(
+        scenario,
+        size,
+        "/bin/sh",
+        "sh",
+        &["-c", &format!("KURAMA='{binary}'; {script}")],
+        None,
+    )
+}
+
 /// Run an isolated real zsh; `-f` skips startup files, so source our setup explicitly.
 pub fn launch_zsh(mut scenario: Scenario, size: Size) -> Tui {
     scenario.completion_session = Some(super::CompletionSession::RealZsh);

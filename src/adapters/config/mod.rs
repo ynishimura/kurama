@@ -692,34 +692,46 @@ mod tests {
             assert_eq!(bare.onepassword.field_names.access_key_id, "access_key_id");
         }
 
-        /// The item for a profile or an MFA serial: a mapping of the key
-        /// itself, else of the user the serial names, else the default item.
+        /// The item for a profile's keys or for a device's code: a mapping of
+        /// the thing itself, then of what it goes by otherwise, then the
+        /// default item.
         #[test]
-        fn the_item_for_a_key_follows_the_mappings_then_the_default() {
+        fn an_item_follows_the_mappings_then_the_default() {
+            use crate::domain::Profile;
             let config = Config::parse(
                 "[onepassword]\nitem_name = \"shared\"\n\n[onepassword.mappings]\n\
-                 dev = \"dev-item\"\nalice = \"alice-item\"\n",
+                 dev = \"dev-item\"\nwork = \"work-item\"\nalice = \"alice-item\"\n",
             )
             .unwrap();
-            let onepassword = &config.onepassword;
+            let profile = |name: &str, source: &str| {
+                let mut profile = Profile::new(name);
+                profile.set_source_profile(source);
+                profile.set_role_arn("arn:aws:iam::123456789012:role/Ops");
+                profile
+            };
+            let alice = "arn:aws:iam::123456789012:mfa/alice";
+            let bob = "arn:aws:iam::123456789012:mfa/bob";
 
-            assert_eq!(
-                onepassword.get_item_for_key("dev").as_deref(),
-                Some("dev-item")
-            );
-            assert_eq!(
-                onepassword
-                    .get_item_for_key("arn:aws:iam::123456789012:mfa/alice")
-                    .as_deref(),
-                Some("alice-item")
-            );
-            assert_eq!(
-                onepassword.get_item_for_key("prod").as_deref(),
-                Some("shared")
-            );
+            let items = &config.onepassword;
+            assert_eq!(items.keys_item(&profile("dev", "work")), Some("dev-item"));
+            assert_eq!(items.keys_item(&profile("ops", "work")), Some("work-item"));
+            assert_eq!(items.keys_item(&profile("ops", "default")), Some("shared"));
+            assert_eq!(items.keys_item(&Profile::new("ops")), Some("shared"));
+            assert_eq!(items.code_item(alice), Some("alice-item"));
+            assert_eq!(items.code_item(bob), Some("shared"));
 
-            let unnamed = Config::parse("[onepassword]\nitem_name = \"\"\n").unwrap();
-            assert_eq!(unnamed.onepassword.get_item_for_key("prod"), None);
+            let unnamed =
+                Config::parse("[onepassword]\n\n[onepassword.mappings]\nalice = \"alice-item\"\n")
+                    .unwrap()
+                    .onepassword;
+            assert_eq!(unnamed.keys_item(&Profile::new("ops")), None);
+            assert_eq!(unnamed.code_item(alice), Some("alice-item"));
+            assert_eq!(unnamed.code_item(bob), None);
+            let off = Config::parse("[onepassword]\nenabled = false\nitem_name = \"shared\"\n")
+                .unwrap()
+                .onepassword;
+            assert_eq!(off.keys_item(&Profile::new("ops")), None);
+            assert_eq!(off.code_item(alice), None);
         }
     }
 

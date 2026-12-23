@@ -1,6 +1,8 @@
 //! `[onepassword]`: the 1Password CLI, the items that hold AWS keys and TOTP
 //! codes, and how long a prompt may wait for a person.
 
+use crate::domain::Profile;
+use crate::domain::functions::onepassword::select_item;
 use crate::domain::functions::validation::extract_mfa_username;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -100,36 +102,24 @@ fn default_secret_key_field() -> String {
 }
 
 impl OnePasswordConfig {
-    /// 指定されたキー（source_profile名またはMFA serial）に対応するアイテム名を取得
-    ///
-    /// # Arguments
-    /// * `key` - source_profile名（例: "default"）またはMFA serial ARN
-    ///
-    /// # Returns
-    /// 優先順位:
-    /// 1. mappings[key] - 直接マッチ
-    /// 2. mappings[username] - MFA serialからユーザー名を抽出してマッチ
-    /// 3. item_name - デフォルトアイテム
-    pub fn get_item_for_key(&self, key: &str) -> Option<String> {
-        // 1. 直接マッピングを確認
-        if let Some(item_name) = self.mappings.get(key) {
-            return Some(item_name.clone());
-        }
+    /// The item that holds the AWS keys that sign for `profile`: a mapping of
+    /// the profile's name, then of its `source_profile`, then `item_name`.
+    /// `None` when 1Password is off or names no item: `~/.aws` has the keys.
+    pub fn keys_item(&self, profile: &Profile) -> Option<&str> {
+        self.item([Some(profile.name()), profile.source_profile()])
+    }
 
-        // 2. MFA serialからユーザー名を抽出してマッピング確認
-        // Use domain function for MFA username extraction
-        if let Some(username) = extract_mfa_username(key)
-            && let Some(item_name) = self.mappings.get(username)
-        {
-            return Some(item_name.clone());
-        }
+    /// The item that holds the one-time password of an MFA device: a mapping
+    /// of its ARN, then of the user the ARN names, then `item_name`. `None`
+    /// when only a person has the code.
+    pub fn code_item(&self, mfa_serial: &str) -> Option<&str> {
+        self.item([Some(mfa_serial), extract_mfa_username(mfa_serial)])
+    }
 
-        // 3. デフォルトアイテム名を使用
-        if !self.item_name.is_empty() {
-            return Some(self.item_name.clone());
-        }
-
-        None
+    fn item(&self, names: [Option<&str>; 2]) -> Option<&str> {
+        self.enabled
+            .then(|| select_item(names.into_iter().flatten(), &self.mappings, &self.item_name))
+            .flatten()
     }
 }
 

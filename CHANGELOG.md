@@ -16,6 +16,13 @@ skips it.
 
 ### Added
 
+- Commands run in a terminal ask for the MFA code when 1Password has none:
+  `MFA code for arn:aws:iam::123456789012:mfa/me:` on stderr. This covers
+  `login`, `env`, `exec`, `console`, `token`, `s3`, `db`, `data`, `diagnose`, and
+  `api` with a request on the command line; it was `MFA_TOKEN_UNAVAILABLE` everywhere but
+  on the home screen. A code AWS rejects is asked for again, up to three codes.
+  Without a terminal, in an agent's run and once an explorer was opened, nothing
+  is asked and the exit code is still 3.
 - The home screen works without a configuration: it lists the SQLite, CSV,
   JSONL and Parquet files of the current directory, opens them in an explorer,
   and starts on the first tab that has a row. An empty tab says how to fill it.
@@ -84,6 +91,25 @@ skips it.
 
 ### Changed
 
+- The hint of `MFA_TOKEN_UNAVAILABLE` is `kurama login <profile>` in a
+  terminal (the command itself with the session cache off), or setting up
+  `[onepassword]`.
+- A code typed on the home screen that AWS rejects is asked for again at once,
+  and the dialog says so. It waited for the next 30-second window first.
+- `kurama status` says `needs_human` for an MFA profile whose code no 1Password
+  item has. It looked only at whether 1Password was on, which it is without a
+  configuration, and said `will_prompt` in `--ready`. With the session cache off,
+  `next_actions` is `kurama env <profile>`; `kurama login` refuses there.
+- With 1Password off too, STS requests are signed for the region the selected
+  profile gets, its own or that of `[default]`, and for that of its
+  `source_profile` only without either. The `source_profile` came first.
+- A profile that has a `source_profile` and no `role_arn` signs with its own
+  keys, as in the AWS CLI. With 1Password off it signed with those of the other
+  profile.
+- A role that AWS denies no longer costs the cached MFA session, which other
+  roles still use. A code is asked for once, as the role may want a newer
+  session (the dialog of the home screen says why), and without one the error is
+  the denial, with `kurama login --force <profile>` as its hint.
 - AWS access keys that are missing or cannot be read (a half-filled credentials
   file, an expired SSO sign-in, a `credential_process` that failed) fail as
   `AWS_CREDENTIALS_MISSING` (exit 3) with the profile whose keys they are, the
@@ -110,6 +136,13 @@ skips it.
 
 ### Fixed
 
+- Without an item in `[onepassword]` (no configuration at all, for one), an
+  MFA profile signs with the keys of its `source_profile`. The AWS SDK assumed
+  the role on its own first, without a code, and the missing item was reported
+  as `MFA_PROVIDER_FAILED`; it is `MFA_TOKEN_UNAVAILABLE` now (exit code 3).
+- `[onepassword.mappings]` finds the item of the AWS keys by the name of the
+  `source_profile` too, as README said. Only the selected profile's own name was
+  looked up.
 - The home screen no longer loses the first key pressed after an explorer ends.
 - A screen is no longer shown half drawn on a terminal with synchronized updates.
 - A screen ended by SIGTERM, SIGINT or SIGHUP leaves the terminal as it found it.

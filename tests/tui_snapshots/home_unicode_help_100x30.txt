@@ -11,8 +11,8 @@
 ┃                   ┃  /            search profiles                            ┃                   ┃
 ┃                   ┃  1-6 or Tab   switch tabs: AWS Auth API DB Data S3       ┃                   ┃
 ┃                   ┃  Ctrl-K or :  find and run anything: console dev         ┃                   ┃
-┃                   ┃  r            toggle readonly mode                       ┃he MFA code (no    ┃
-┃                   ┃  o            open console and keep browsing             ┃red)               ┃
+┃                   ┃  r            toggle readonly mode                       ┃he MFA code (not   ┃
+┃                   ┃  o            open console and keep browsing             ┃                   ┃
 ┃                   ┃  s            browse S3 as the selected profile          ┃                   ┃
 ┃                   ┃  c            toggle console launch on Enter             ┃                   ┃
 ┃                   ┃  ? or F1      show this help                             ┃                   ┃

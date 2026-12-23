@@ -131,7 +131,7 @@ api = "ok"
 exit_code = 0
 sts_actions = ["AssumeRole"]
 sts_calls = [{ action = "AssumeRole", role_arn = "arn:aws:iam::123456789012:role/Dev", serial_number = "<none>" }]
-sts_signing_region = "us-east-1"
+sts_signing_region = "ap-northeast-1"
 api_calls = { count = 1, sigv4 = { service = "execute-api", region = "ap-northeast-1" } }
 token_grants = []
 op_calls = 0
@@ -168,7 +168,7 @@ fn verification_matrix_records_profile_role_region_and_side_effects() {
         run["sts_calls"][0]["role_arn"],
         "arn:aws:iam::123456789012:role/Dev"
     );
-    assert_eq!(run["sts_calls"][0]["signing_region"], "us-east-1");
+    assert_eq!(run["sts_calls"][0]["signing_region"], "ap-northeast-1");
     assert_eq!(run["api_calls"][0]["sigv4"]["region"], "ap-northeast-1");
     assert_eq!(run["api_calls"][0]["sigv4"]["service"], "execute-api");
     assert_eq!(report["observed"]["files_written"], serde_json::json!([]));

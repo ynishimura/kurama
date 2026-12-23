@@ -358,7 +358,7 @@ pub mod fixtures {
     use super::*;
     use crate::domain::types::request_history::HistoryEntry;
     use crate::domain::types::{TimeDelta, Timestamp};
-    use crate::shell::tui::tea::messages::{ProfileRow, TuiMessage};
+    use crate::shell::tui::tea::messages::{CodeAsked, ProfileRow, TuiMessage};
     use crate::shell::tui::tea::palette::{PaletteFiles, PaletteItem};
     use crate::shell::tui::tea::palette_items::{PaletteTarget, Place};
     use crate::shell::tui::tea::requests::{Assuming, Opening};
@@ -520,10 +520,27 @@ pub mod fixtures {
         model.mfa_input = MfaInputModel {
             console_only: false,
             readonly: false,
+            why: CodeAsked::NoSession,
             value: "123".into(),
             serial: "arn:aws:iam::123456789012:mfa/agent".into(),
             profile: "ops-mfa".into(),
         };
+        model
+    }
+
+    /// The dialog again, after AWS did not accept the code.
+    pub fn mfa_rejected() -> TuiModel {
+        let mut model = mfa();
+        model.mfa_input.why = CodeAsked::CodeRejected;
+        model.mfa_input.value.clear();
+        model
+    }
+
+    /// The dialog after AWS denied the role to the cached session.
+    pub fn mfa_role_denied() -> TuiModel {
+        let mut model = mfa();
+        model.mfa_input.why = CodeAsked::RoleDenied;
+        model.mfa_input.value.clear();
         model
     }
 
@@ -904,6 +921,8 @@ pub mod fixtures {
             ("error", error()),
             ("browser_failed", browser_failed()),
             ("mfa", mfa()),
+            ("mfa_rejected", mfa_rejected()),
+            ("mfa_role_denied", mfa_role_denied()),
             ("help", help()),
             ("assuming", assuming()),
             ("opening_console", opening_console()),

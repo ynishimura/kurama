@@ -1,14 +1,27 @@
 [mfa-login]
-summary = "`kurama login` on an AWS profile: get an MFA session for its MFA device and cache it; no-op while the cached session is valid"
+summary = "`kurama login` on an AWS profile: get an MFA session for its MFA device and cache it; no-op while the cached session is valid. Also the question for an MFA code on the terminal, in every command that needs one 1Password does not give"
 entry = "src/workflows/mfa_login/transitions.rs"
 docs = ["docs/development/flows/cli.md"]
 files = [
   "src/workflows/mfa_login/",
   "src/shell/mfa_login_executor.rs",
   "src/shell/cli/commands/login.rs",
+  "src/shell/mfa_prompt.rs",
+  "tests/scenarios/mfa_login.rs",
 ]
-scenarios = []
-notes = "The invalid-TOTP retry that waits for the next 30-second window is covered by the workflow tests and by the executor test login_retries_invalid_totp_once_and_caches_session on a paused tokio clock (wait, a new code, the second GetSessionToken, the stored session), not by a runtime scenario: the binary waits on the wall clock. `login` on an [auth.*] source runs the oauth feature"
+scenarios = [
+  "mfa_code_is_asked_on_the_terminal",
+  "mfa_code_is_asked_without_a_configuration",
+  "mfa_question_stays_out_of_stdout",
+  "mfa_nothing_is_asked_without_a_terminal_or_for_an_agent",
+  "mfa_ctrl_c_at_the_question_ends_the_run",
+  "mfa_dialog_of_the_home_screen_asks_again_for_a_rejected_code",
+  "mfa_nothing_is_asked_when_the_keys_cannot_be_had",
+  "mfa_keys_are_read_once_and_before_the_question",
+  "mfa_a_denied_role_keeps_the_session_and_its_error",
+  "mfa_dialog_of_the_home_screen_offers_a_newer_session_for_a_denied_role",
+]
+notes = "The invalid-TOTP retry that waits for the next 30-second window is covered by the workflow tests and by the executor test login_retries_invalid_totp_once_and_caches_session on a paused tokio clock (wait, a new code, the second GetSessionToken, the stored session), not by a runtime scenario: the binary waits on the wall clock. `login` on an [auth.*] source runs the oauth feature. The question on the terminal is driven on a pseudo terminal by tests/scenarios/mfa_login.rs (the stdin of the exec'ed command, eval of env, no terminal or an agent, Ctrl-C); how many codes are asked for is the table test of src/workflows/common.rs"
 
 [mfa-login.real]
 pending = "calls real STS GetSessionToken; the fake STS stands in"
