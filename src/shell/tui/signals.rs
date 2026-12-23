@@ -5,7 +5,7 @@ use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crossterm::terminal::{disable_raw_mode, is_raw_mode_enabled};
-use tokio::signal::unix::{Signal, SignalKind, signal};
+use tokio::signal::unix::{SignalKind, signal};
 
 use super::terminal::leave_screen;
 use super::terminal_query::DEADLINE;
@@ -19,42 +19,24 @@ pub fn exit_on_signals() -> io::Result<()> {
     if LISTENING.swap(true, Ordering::SeqCst) {
         return Ok(());
     }
-    let mut signals = EndingSignals {
-        terminate: signal(SignalKind::terminate())?,
-        interrupt: signal(SignalKind::interrupt())?,
-        hangup: signal(SignalKind::hangup())?,
-    };
+    let mut terminate = signal(SignalKind::terminate())?;
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    let mut hangup = signal(SignalKind::hangup())?;
     tokio::spawn(async move {
-        let status = signals.next_status().await;
+        let signal = tokio::select! {
+            _ = terminate.recv() => SignalKind::terminate(),
+            _ = interrupt.recv() => SignalKind::interrupt(),
+            _ = hangup.recv() => SignalKind::hangup(),
+        };
+        let status = 128 + signal.as_raw_value();
         std::thread::spawn(move || leave_and_exit(status));
-        tokio::select! {
-            _ = signals.next_status() => {}
-            // Leaving takes longer only when the terminal reads nothing.
-            () = tokio::time::sleep(DEADLINE) => {}
-        }
-        // The one step that the terminal need not read.
+        // Leaving takes longer only when the terminal reads nothing, and raw
+        // mode ends without it.
+        tokio::time::sleep(DEADLINE).await;
         let _ = disable_raw_mode();
         std::process::exit(status);
     });
     Ok(())
-}
-
-struct EndingSignals {
-    terminate: Signal,
-    interrupt: Signal,
-    hangup: Signal,
-}
-
-impl EndingSignals {
-    /// The exit status the next signal asks for.
-    async fn next_status(&mut self) -> i32 {
-        let signal = tokio::select! {
-            _ = self.terminate.recv() => SignalKind::terminate(),
-            _ = self.interrupt.recv() => SignalKind::interrupt(),
-            _ = self.hangup.recv() => SignalKind::hangup(),
-        };
-        128 + signal.as_raw_value()
-    }
 }
 
 fn leave_and_exit(status: i32) {

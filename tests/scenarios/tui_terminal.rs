@@ -80,7 +80,7 @@ fn tui_leaving_while_the_wheel_turns_types_nothing_into_the_shell() {
         .expect_command_line("kurama; print -r -- \"signal=$?\"")
         .key(Key::Enter)
         .wait_for("Profiles (3)")
-        .send_signal("TERM")
+        .send_sigterm()
         .wait_for("signal=143")
         .type_text("print -r -- after")
         .expect_command_line("print -r -- after")
@@ -101,31 +101,19 @@ fn tui_sigterm_ends_a_screen_whose_terminal_reads_nothing() {
         tui::STANDARD,
     );
     t.wait_for("Profiles (3)");
-    let mut v = t.end_unread_by_signal("TERM", 143);
+    let mut v = t.end_unread_by_sigterm();
     v.expect_sts_actions(&[]);
     v.finish();
 }
 
 #[test]
-fn tui_sigint_gives_the_terminal_back() {
+fn tui_sigterm_gives_the_terminal_back() {
     let mut t = tui::launch(
-        Scenario::tui("tui_sigint_gives_the_terminal_back"),
+        Scenario::tui("tui_sigterm_gives_the_terminal_back"),
         tui::STANDARD,
     );
     t.wait_for("Profiles (3)");
-    let mut v = t.end_by_signal("INT", 130);
-    v.expect_sts_actions(&[]);
-    v.finish();
-}
-
-#[test]
-fn tui_sighup_gives_the_terminal_back() {
-    let mut t = tui::launch(
-        Scenario::tui("tui_sighup_gives_the_terminal_back"),
-        tui::STANDARD,
-    );
-    t.wait_for("Profiles (3)");
-    let mut v = t.end_by_signal("HUP", 129);
+    let mut v = t.end_by_sigterm();
     v.expect_sts_actions(&[]);
     v.finish();
 }

@@ -39,15 +39,14 @@ buffer before the backend diff through the pure `theme::Palette`: the
 tokens as they are on a dark ground, each in its `light_counterpart` on a
 light one, no color with `NO_COLOR`. Screens and components name the tokens
 only; keep environment reads out of views.
-`ground_query.rs` learns the ground: once raw mode is on and before the
-event reader starts, `TuiSession::new` asks for the background (OSC 11) with
-a device attributes request (DA1) behind it, which a terminal that ignores
-the first answers at once. The first frame waits 100 ms for the answer. Until
-the DA1 answer has come, or for two seconds, stdin is read as bytes by
-`PendingAnswer` instead of crossterm: a slow SSH link may cut an answer anywhere,
-and crossterm would make keys of a piece. Keys typed meanwhile become the events
-crossterm would make of them (`key_sequence.rs`), in order, and a late answer is a
-redraw. The mouse waits until then.
+`terminal_query.rs` is the one place that asks the terminal something and reads
+its answer from stdin: a question with a status request (DSR 5) behind it, read
+up to the answer to the latter, which practically every terminal gives, or for a
+second. It is used twice, never while the event reader polls. The first screen of
+a process asks for the background (OSC 11) before the reader exists and before the
+mouse is captured; keys typed until the answer are dropped, and an answer later
+than a second arrives as keys. Leaving a screen asks nothing but the status and
+drops what comes back.
 Each frame is one synchronized update (mode 2026), which a terminal shows
 whole.
 The mouse is captured unless `[tui] mouse = false` (buttons and wheel only,
@@ -56,20 +55,19 @@ alternate screen and raw mode: from `Terminal::restore`, so on exit, on a panic
 and on a failed start, from `suspend` while `$EDITOR` is open, and from
 `signals.rs` on SIGTERM, SIGINT and SIGHUP, which then exits with 128 + the
 signal. That listener starts with the first screen and stays for the rest of the
-process: tokio never brings the default action back. A second signal, or a second
-without an end because the terminal reads nothing, ends the process as it is.
+process: tokio never brings the default action back. A terminal that reads nothing
+any more is given up on after a second.
 Whoever gets the terminal next, the shell or `$EDITOR`, would read as typed text
-what is still on its way: mouse reports sent before the terminal knew of the
-release, or a late color answer. So `leave_screen` stops the event reader, asks for
-the terminal's status last, and drops stdin up to the answer
-(`input_in_flight.rs`), for half a second at most.
+the mouse reports sent before the terminal knew of the release. So `leave_screen`
+stops the event reader first and asks for the status last.
 `event.rs` turns the wheel into the arrow key of its direction. A click is
 looked up in the `ClickMap` (`clicks.rs`) of the frame on screen: `render`
 returns it, filled by the views and components from the areas they draw into,
 so no geometry is written twice, and a modal replaces the map of the screen
-under it. What the click selects reaches the pure update as `Clicked(target)`,
-which returns no effect: Enter and the letters act. A target carries the row at
-the top of its list, which the model keeps beside the selection (`first`), so the
-list, a modal's too, stays where it is under the pointer. The end of each update
-takes `first` up with the selection, so rows it passed are on screen again; a new
-result starts at its first cell.
+under it. A chart and a summary offer no click. What the click selects reaches
+the pure update as `Clicked(target)`, which returns no effect: Enter and the
+letters act. A target carries the row at the top of its list, which the model
+keeps beside the selection (`first`), so the list, a modal's too, stays where it
+is under the pointer. The end of each update takes `first` up with the
+selection, so rows it passed are on screen again; a new result starts at its
+first cell.

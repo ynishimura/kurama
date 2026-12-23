@@ -180,8 +180,12 @@ mod tests {
     fn nothing_reads_the_keyboard_once_the_handler_is_dropped() {
         let events = EventHandler::new();
         assert!(!STOPPED.load(Ordering::SeqCst));
-        drop(events);
+        let poll = READING.lock().unwrap();
+        let leaving = thread::spawn(move || drop(events));
+        thread::sleep(LONGEST_POLL);
+        assert!(!leaving.is_finished());
+        drop(poll);
+        leaving.join().unwrap();
         assert!(STOPPED.load(Ordering::SeqCst));
-        assert!(READING.try_lock().is_ok());
     }
 }

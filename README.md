@@ -475,8 +475,8 @@ The screens use 24-bit color from a traditional Japanese palette: lapis
 (ruri) for the title and the selection, dayflower blue (tsuyukusa) frames,
 pale green-blue (asagi) keys and titles, and young bamboo, kerria and crimson
 for states. On a light background they use darker shades of the same colors:
-kurama asks the terminal for its background as a screen opens, and a terminal
-that does not answer gets the colors for a dark one.
+kurama asks the terminal for its background as the first screen opens, and a
+terminal that does not answer gets the colors for a dark one.
 
 | Key | Action |
 | --- | --- |

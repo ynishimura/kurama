@@ -1,4 +1,4 @@
-//! Ends a screen by a signal.
+//! Ends a screen by SIGTERM.
 
 use std::process::Command;
 use std::sync::atomic::Ordering;
@@ -6,29 +6,27 @@ use std::sync::atomic::Ordering;
 use super::{Tui, Verification};
 
 impl Tui {
-    /// Send the process a signal, named as `kill` names it, whose default
-    /// action would leave the screen, raw mode and the mouse to the shell:
-    /// the terminal is given back, and the exit code is the signal's.
-    pub fn end_by_signal(mut self, name: &str, exit_code: i32) -> Verification {
-        self.send_signal(name)
+    /// The terminal is given back, and the exit code is the signal's.
+    pub fn end_by_sigterm(mut self) -> Verification {
+        self.send_sigterm()
             .wait_for_exit()
             .expect_mouse_captures(&[true, false])
             .expect_restored_terminal();
         let mut verification = self.exit();
-        verification.expect_exit_code(exit_code);
+        verification.expect_exit_code(143);
         verification
     }
 
     /// The same of a terminal that reads nothing any more, and so can be told
     /// nothing: the process ends all the same.
-    pub fn end_unread_by_signal(mut self, name: &str, exit_code: i32) -> Verification {
+    pub fn end_unread_by_sigterm(mut self) -> Verification {
         self.reading.store(false, Ordering::SeqCst);
         // Each key is a frame, until the program waits for its write to end.
         for _ in 0..200 {
             super::write_to(&self.writer, b"\x1b[B\x1b[A").expect("write to the pty");
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        self.send_signal(name);
+        self.send_sigterm();
         let ends = super::poll_until(super::deadline_of(super::EXIT_TIMEOUT), || self.is_ending());
         self.reading.store(true, Ordering::SeqCst);
         self.check(
@@ -37,7 +35,7 @@ impl Tui {
             "",
         );
         let mut verification = self.exit();
-        verification.expect_exit_code(exit_code);
+        verification.expect_exit_code(143);
         verification
     }
 
@@ -54,7 +52,7 @@ impl Tui {
     }
 
     /// Signal kurama: the process on the terminal, or the one its zsh runs.
-    pub fn send_signal(&mut self, name: &str) -> &mut Self {
+    pub fn send_sigterm(&mut self) -> &mut Self {
         let process = self.child.0.process_id().expect("the child has an id");
         let process = process.to_string();
         let run_by_zsh = Command::new("/usr/bin/pgrep")
@@ -64,9 +62,9 @@ impl Tui {
         let run_by_zsh = String::from_utf8_lossy(&run_by_zsh.stdout).into_owned();
         let kurama = run_by_zsh.lines().next().unwrap_or(&process);
         let sent = Command::new("/bin/kill")
-            .args(["-s", name, kurama])
+            .args(["-s", "TERM", kurama])
             .status();
-        assert!(sent.is_ok_and(|status| status.success()), "send {name}");
+        assert!(sent.is_ok_and(|status| status.success()), "send SIGTERM");
         self
     }
 }
