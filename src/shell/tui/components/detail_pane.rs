@@ -9,7 +9,7 @@ use ratatui::widgets::Paragraph;
 
 use super::key_values::entry_lines;
 use super::panel;
-use crate::domain::functions::source_readiness::sso_login_command;
+use crate::domain::types::{KeysLack, ProfileAuth};
 use crate::shell::tui::tea::messages::ProfileRow;
 use crate::shell::tui::theme::{self, Tone};
 
@@ -42,22 +42,27 @@ impl DetailPane<'_> {
         } else {
             Span::styled("not active", theme::absent())
         };
-        let next = match (row.needs_human, row.sso.is_some()) {
-            (true, true) => Span::styled(
-                format!("Run `{}`", sso_login_command(&row.name)),
+        let next = match (&row.lack, &row.auth) {
+            (Some(KeysLack { reason, command }), _) => Span::styled(
+                match command {
+                    Some(command) => format!("Run `{command}`"),
+                    None => format!("Correct ~/.aws: {reason}"),
+                },
                 Tone::Warning.style(),
             ),
-            (true, false) => Span::styled(
+            (None, _) if row.needs_code => Span::styled(
                 "Enter asks for the MFA code (not in 1Password)",
                 Tone::Warning.style(),
             ),
-            (false, true) => Span::styled("Enter gets its credentials", theme::hint()),
-            (false, false) => Span::styled("Enter assumes the role", theme::hint()),
+            (None, ProfileAuth::Sso(_)) => {
+                Span::styled("Enter gets its credentials", theme::hint())
+            }
+            (None, _) => Span::styled("Enter assumes the role", theme::hint()),
         };
         let region = ("Region".into(), value(row.region.as_deref()));
         let mut entries: Vec<(String, Span)> =
             vec![("Profile".into(), Span::raw(row.name.as_str()))];
-        entries.extend(match &row.sso {
+        entries.extend(match row.auth.sso() {
             Some(sso) => [
                 ("Kind".into(), Span::raw("aws sso")),
                 ("Account".into(), value(sso.account_id.as_deref())),
@@ -66,7 +71,7 @@ impl DetailPane<'_> {
             ],
             None => [
                 ("Kind".into(), Span::raw(row.kind)),
-                ("Role".into(), value(row.role_arn.as_deref())),
+                ("Role".into(), value(row.auth.role_arn())),
                 region,
                 ("MFA".into(), value(row.mfa_serial.as_deref())),
             ],
@@ -106,11 +111,13 @@ mod tests {
             session: "valid (1h 30m)".into(),
             session_expires_at: None,
             active: true,
-            role_arn: Some("arn:aws:iam::123456789012:role/OperationsAdministrator".into()),
-            sso: None,
+            auth: ProfileAuth::Role(
+                "arn:aws:iam::123456789012:role/OperationsAdministrator".into(),
+            ),
             region: Some("ap-northeast-1".into()),
             mfa_serial: None,
-            needs_human: false,
+            lack: None,
+            needs_code: false,
         };
         let lines = render(
             DetailPane {
@@ -128,5 +135,44 @@ mod tests {
         assert_eq!(lines[9], "┃         credentials");
         assert_eq!(lines[10], "");
         assert_eq!(lines[11], "┃ Next    Enter assumes the role");
+    }
+
+    #[test]
+    fn the_next_step_is_the_command_that_helps_or_what_to_correct() {
+        let next = |lack: Option<KeysLack>, needs_code| {
+            let row = ProfileRow {
+                auth: ProfileAuth::Sso(Default::default()),
+                lack,
+                needs_code,
+                ..crate::shell::tui::testing::fixtures::row("corp", "none", false)
+            };
+            let pane = DetailPane {
+                title: "Details",
+                row: Some(&row),
+            };
+            let lines = render(pane, 90, 12);
+            lines
+                .iter()
+                .find_map(|line| Some(line.split_once("Next    ")?.1.to_owned()))
+                .unwrap()
+        };
+        let login = KeysLack::of_login("corp", "its login has ended".into());
+        assert_eq!(
+            next(Some(login), false),
+            "Run `aws sso login --profile corp`"
+        );
+        let setting = KeysLack {
+            reason: "the SSO settings of corp have no sso_region".into(),
+            command: None,
+        };
+        assert_eq!(
+            next(Some(setting), true),
+            "Correct ~/.aws: the SSO settings of corp have no sso_region"
+        );
+        assert_eq!(
+            next(None, true),
+            "Enter asks for the MFA code (not in 1Password)"
+        );
+        assert_eq!(next(None, false), "Enter gets its credentials");
     }
 }

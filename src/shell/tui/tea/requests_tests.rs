@@ -351,7 +351,7 @@ fn cancelling_console_mfa_leaves_enter_as_a_shell_action() {
 #[test]
 fn open_console_on_an_iam_user_explains_the_role_requirement_without_effects() {
     let mut model = fixtures::loaded();
-    model.profiles.filtered_profiles[0].role_arn = None;
+    model.profiles.filtered_profiles[0].auth = Default::default();
     model.profiles.selected_index = 0;
     let result = press(model, KeyCode::Char('o'));
     assert_eq!(result.model.screen, Screen::ProfileList);

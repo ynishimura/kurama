@@ -1,11 +1,10 @@
 //! Whether each configured source can be used right now without a person, from what `status` already read; no I/O.
 use crate::domain::functions::auth_status::{AuthStatus, TokenState};
 use crate::domain::functions::operation_command::shell_quote;
-use crate::domain::functions::profile_status::{
-    ProfileStatus, SessionState, SsoLogin, describe_remaining,
+use crate::domain::functions::profile_status::{ProfileStatus, SessionState, describe_remaining};
+use crate::domain::types::{
+    AuthSource, NotKept, ProfileAuth, SecretRef, SigningKeys, SsoLogin, Timestamp,
 };
-use crate::domain::types::Timestamp;
-use crate::domain::types::{AuthSource, NotKept, ProfileAuth, SecretRef};
 use serde::Serialize;
 
 /// Whether a call through a source would go through now. Ordered from the
@@ -137,49 +136,10 @@ fn next_step(not_kept: Option<NotKept>, name: &str) -> String {
         .unwrap_or_default()
 }
 
-/// Where the keys are that sign for an AWS profile, from the settings alone.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum SigningKeys {
-    /// Where the AWS SDK gets them without a person.
-    Sdk,
-    /// In a 1Password item.
-    OnePassword,
-    /// With IAM Identity Center, which gives them for the login of `profile`:
-    /// the one that signs in, or the one its `source_profile` leads to.
-    Sso { profile: String, login: SsoLogin },
-    /// Nowhere: neither an AWS file nor 1Password has keys for this profile.
-    Missing(String),
-    /// Out of reach, for this reason, until a person changes an AWS file.
-    Unusable(String),
-}
-
-/// What makes the login of an SSO profile one that gives credentials.
-pub fn sso_login_command(profile: &str) -> String {
-    format!("aws sso login --profile {}", shell_quote(profile))
-}
-
-fn sso_condition(profile: &str, login: SsoLogin, now: Timestamp) -> Condition {
-    match login {
-        SsoLogin::Valid { expires_at } => Condition::ready(format!(
-            "IAM Identity Center login valid for {}",
-            describe_remaining(expires_at, now)
-        )),
-        SsoLogin::Expired { renewable: true } => {
-            Condition::ready("the next run renews the IAM Identity Center login, which has ended")
-        }
-        SsoLogin::Expired { renewable: false } | SsoLogin::Missing => Condition {
-            state: Readiness::NeedsHuman,
-            reason: login.describe_lack(profile),
-            next_actions: vec![sso_login_command(profile)],
-        },
-    }
-}
-
 /// What MFA takes and, unless a cached MFA session signs in their place, what
-/// the `keys` that sign for the profile take.
+/// the keys that sign for the profile take.
 pub fn aws_readiness(
     status: &ProfileStatus,
-    keys: SigningKeys,
     one_password: OnePassword,
     now: Timestamp,
 ) -> SourceReadiness {
@@ -194,10 +154,12 @@ pub fn aws_readiness(
     };
     let next = next_step(not_kept, name);
     let (condition, mut expires_at) = match &status.session {
-        SessionState::NotRequired | SessionState::Sso(_) => (
-            Condition::ready(match status.auth() {
-                ProfileAuth::Role => "no MFA: the role is assumed as is",
-                ProfileAuth::Sso => "no MFA: IAM Identity Center gives the role",
+        SessionState::NotRequired | SessionState::Sso(_) | SessionState::Unusable => (
+            Condition::ready(match status.auth {
+                ProfileAuth::Role(_) | ProfileAuth::SdkRole(_) => {
+                    "no MFA: the role is assumed as is"
+                }
+                ProfileAuth::Sso(_) => "no MFA: IAM Identity Center gives the role",
                 ProfileAuth::IamUser => {
                     "no MFA: the IAM user's long-term keys are used as they are"
                 }
@@ -211,7 +173,7 @@ pub fn aws_readiness(
             )),
             Some(expires_at.utc_seconds()),
         ),
-        _ if status.needs_human => (
+        _ if status.needs_code => (
             Condition {
                 state: Readiness::NeedsHuman,
                 reason: format!("MFA is required, {why} and only a person has the code{next}"),
@@ -236,36 +198,39 @@ pub fn aws_readiness(
             None,
         ),
     };
-    let condition = match keys {
+    let condition = match (&status.keys, status.lack()) {
         _ if expires_at.is_some() => condition,
-        SigningKeys::Sdk => condition,
-        SigningKeys::OnePassword if one_password.headless => condition,
-        SigningKeys::OnePassword => condition.and(Condition {
+        (_, Some(lack)) => {
+            let lacking = Condition {
+                state: Readiness::NeedsHuman,
+                reason: lack.reason,
+                next_actions: lack.command.into_iter().collect(),
+            };
+            // No command mends an AWS file, a login neither: it takes the keys
+            // too.
+            if lacking.next_actions.is_empty() {
+                lacking
+            } else {
+                lacking.and(condition)
+            }
+        }
+        (SigningKeys::Sso { login, .. }, None) => Condition::ready(match login {
+            SsoLogin::Valid { expires_at: ends } => {
+                expires_at = Some(ends.utc_seconds());
+                format!(
+                    "IAM Identity Center login valid for {}",
+                    describe_remaining(*ends, now)
+                )
+            }
+            _ => "the next run renews the IAM Identity Center login, which has ended".into(),
+        })
+        .and(condition),
+        (SigningKeys::OnePassword, None) if !one_password.headless => condition.and(Condition {
             state: Readiness::WillPrompt,
             reason: "reading the keys from 1Password asks a person to approve".into(),
             next_actions: vec![],
         }),
-        SigningKeys::Sso { profile, login } => {
-            if let SsoLogin::Valid { expires_at: ends } = login {
-                expires_at = Some(ends.utc_seconds());
-            }
-            sso_condition(&profile, login, now).and(condition)
-        }
-        SigningKeys::Missing(profile) => Condition {
-            state: Readiness::NeedsHuman,
-            reason: format!("neither the AWS files nor 1Password has keys for {profile}"),
-            next_actions: vec![match profile.as_str() {
-                "default" => "aws configure".into(),
-                _ => format!("aws configure --profile {}", shell_quote(&profile)),
-            }],
-        }
-        .and(condition),
-        // No command mends it, a login neither: it takes the keys too.
-        SigningKeys::Unusable(reason) => Condition {
-            state: Readiness::NeedsHuman,
-            reason,
-            next_actions: vec![],
-        },
+        _ => condition,
     };
     condition.row(name, "aws", expires_at)
 }
@@ -416,14 +381,31 @@ mod tests {
     fn profile(session: SessionState) -> ProfileStatus {
         ProfileStatus {
             name: "ops".into(),
-            role_arn: None,
-            sso: None,
+            auth: ProfileAuth::IamUser,
             region: None,
             mfa_serial: Some("arn:mfa".into()),
             active: false,
             session,
-            needs_human: false,
+            keys: SigningKeys::Sdk,
+            needs_code: false,
         }
+    }
+
+    /// Every row these tests make: `status` calls a person where it does.
+    fn row_of(
+        status: &ProfileStatus,
+        keys: SigningKeys,
+        one_password: OnePassword,
+        now: Timestamp,
+    ) -> SourceReadiness {
+        let status = ProfileStatus {
+            keys,
+            ..status.clone()
+        };
+        let row = aws_readiness(&status, one_password, now);
+        let needs_human = row.state == Readiness::NeedsHuman;
+        assert_eq!(status.needs_human(), needs_human, "{row:?}");
+        row
     }
 
     const HEADLESS: OnePassword = OnePassword { headless: true };
@@ -438,10 +420,10 @@ mod tests {
         ] {
             let status = ProfileStatus {
                 name: "dev team".into(),
-                needs_human: true,
+                needs_code: true,
                 ..profile(session)
             };
-            let readiness = aws_readiness(&status, SigningKeys::Sdk, PROMPTING, now());
+            let readiness = row_of(&status, SigningKeys::Sdk, PROMPTING, now());
             assert_eq!(readiness.next_actions, [command]);
         }
     }
@@ -454,26 +436,25 @@ mod tests {
             mfa_serial: None,
             ..profile(SessionState::NotRequired)
         };
-        let ready = aws_readiness(&user, SigningKeys::Sdk, PROMPTING, now());
+        let ready = row_of(&user, SigningKeys::Sdk, PROMPTING, now());
         assert_eq!(ready.state, Readiness::Ready);
         assert_eq!(
             ready.reason,
             "no MFA: the IAM user's long-term keys are used as they are"
         );
         let role = ProfileStatus {
-            role_arn: Some("arn:aws:iam::123456789012:role/Ops".into()),
+            auth: ProfileAuth::Role("arn:aws:iam::123456789012:role/Ops".into()),
             ..user
         };
         assert_eq!(
-            aws_readiness(&role, SigningKeys::Sdk, PROMPTING, now()).reason,
+            row_of(&role, SigningKeys::Sdk, PROMPTING, now()).reason,
             "no MFA: the role is assumed as is"
         );
     }
 
     #[test]
     fn an_sso_login_decides_for_its_profile_and_for_a_role_that_goes_through_it() {
-        let login_command = sso_login_command("corp a");
-        assert_eq!(login_command, "aws sso login --profile 'corp a'");
+        let login_command = "aws sso login --profile 'corp a'";
         let ends = now() + crate::domain::types::TimeDelta::minutes(59);
         for (login, state, reason, expires_at) in [
             (
@@ -506,10 +487,10 @@ mod tests {
                     profile: "corp a".into(),
                     login,
                 };
-                let row = aws_readiness(&profile(session), keys, PROMPTING, now());
+                let row = row_of(&profile(session), keys, PROMPTING, now());
                 assert_eq!((row.state, row.reason.as_str()), (state, reason));
                 assert_eq!(row.expires_at, expires_at);
-                let actions = (state != Readiness::Ready).then(|| login_command.clone());
+                let actions = (state != Readiness::Ready).then_some(login_command);
                 assert_eq!(row.next_actions, Vec::from_iter(actions));
             }
         }
@@ -517,7 +498,7 @@ mod tests {
 
     #[test]
     fn source_readiness_of_a_profile_follows_its_mfa_session() {
-        let valid = aws_readiness(
+        let valid = row_of(
             &profile(SessionState::Valid {
                 expires_at: now() + crate::domain::types::TimeDelta::minutes(90),
             }),
@@ -568,14 +549,14 @@ mod tests {
             ),
         ] {
             let status = ProfileStatus {
-                needs_human,
+                needs_code: needs_human,
                 ..profile(session)
             };
-            let row = aws_readiness(&status, SigningKeys::Sdk, one_password, now());
+            let row = row_of(&status, SigningKeys::Sdk, one_password, now());
             assert_eq!(row.state, state, "{row:?}");
             assert_eq!(row.next_actions, actions);
         }
-        let without_mfa = aws_readiness(
+        let without_mfa = row_of(
             &profile(SessionState::NotRequired),
             SigningKeys::Sdk,
             PROMPTING,
@@ -622,7 +603,7 @@ mod tests {
                 &[],
             ),
         ] {
-            let row = aws_readiness(&profile(session.clone()), keys, one_password, now());
+            let row = row_of(&profile(session.clone()), keys, one_password, now());
             assert_eq!(row.state, state, "{row:?}");
             assert_eq!(row.next_actions, actions);
         }
@@ -727,7 +708,7 @@ mod tests {
         ] {
             let session = profile(SessionState::NotKept(reason));
             let without_a_code = ProfileStatus {
-                needs_human: true,
+                needs_code: true,
                 ..session.clone()
             };
             let token = status(TokenState::NotKept(reason));
@@ -735,12 +716,12 @@ mod tests {
                 |grant| auth_readiness(&oauth(grant, None), &token, HEADLESS, &no_aws, now());
             for (row, state) in [
                 (
-                    aws_readiness(&without_a_code, SigningKeys::Sdk, PROMPTING, now()),
+                    row_of(&without_a_code, SigningKeys::Sdk, PROMPTING, now()),
                     Readiness::NeedsHuman,
                 ),
                 (auth(GrantType::AuthorizationCode), Readiness::NeedsHuman),
                 (
-                    aws_readiness(&session, SigningKeys::OnePassword, PROMPTING, now()),
+                    row_of(&session, SigningKeys::OnePassword, PROMPTING, now()),
                     Readiness::WillPrompt,
                 ),
             ] {
@@ -753,7 +734,7 @@ mod tests {
                 assert_eq!(row.next_actions, reason.next_actions(&row.name));
             }
             for row in [
-                aws_readiness(&session, SigningKeys::OnePassword, HEADLESS, now()),
+                row_of(&session, SigningKeys::OnePassword, HEADLESS, now()),
                 auth(GrantType::ClientCredentials),
             ] {
                 assert_eq!(row.state, Readiness::Ready, "{row:?}");
@@ -770,10 +751,10 @@ mod tests {
         let nowhere = NotKept::KernelRefused;
         for session in [SessionState::CacheDisabled, SessionState::NotKept(nowhere)] {
             let profile = ProfileStatus {
-                needs_human: true,
+                needs_code: true,
                 ..profile(session)
             };
-            let rows = [aws_readiness(&profile, SigningKeys::Sdk, PROMPTING, now())];
+            let rows = [row_of(&profile, SigningKeys::Sdk, PROMPTING, now())];
             assert_eq!(rows[0].next_actions, ["kurama env ops"]);
             let api = dependent_readiness("svc", "api", vec![named(&rows, "aws", "ops")], "");
             assert_eq!(api.state, Readiness::NeedsHuman);
@@ -816,12 +797,12 @@ mod tests {
     #[test]
     fn source_readiness_of_a_dependent_source_is_its_least_ready_need() {
         let needs_human = ProfileStatus {
-            needs_human: true,
+            needs_code: true,
             ..profile(SessionState::Missing)
         };
         let rows = [
-            aws_readiness(&needs_human, SigningKeys::Sdk, PROMPTING, now()),
-            aws_readiness(
+            row_of(&needs_human, SigningKeys::Sdk, PROMPTING, now()),
+            row_of(
                 &profile(SessionState::NotRequired),
                 SigningKeys::Sdk,
                 PROMPTING,

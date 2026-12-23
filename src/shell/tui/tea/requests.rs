@@ -14,7 +14,7 @@ use super::update::{
     ConsoleFallback, ErrorModel, Handoff, MfaInputModel, Screen, SuccessModel, TuiModel,
     UpdateResult,
 };
-use crate::domain::types::Timestamp;
+use crate::domain::types::{ProfileAuth, Timestamp};
 use crossterm::event::KeyCode;
 
 /// Enter: the credentials are for the shell, and nothing else can be asked
@@ -48,7 +48,7 @@ pub fn start_profile_action(mut model: TuiModel, console_only: bool) -> UpdateRe
     if console_only
         && model
             .selected_row()
-            .is_some_and(|row| row.role_arn.is_none() && row.sso.is_none())
+            .is_some_and(|row| row.auth == ProfileAuth::IamUser)
     {
         model.notice = Some("Choose a profile with a role_arn".into());
         return UpdateResult::no_effect(model);

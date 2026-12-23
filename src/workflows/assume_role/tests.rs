@@ -486,7 +486,8 @@ fn an_iam_user_without_mfa_reads_its_keys_and_calls_no_sts() {
 #[test]
 fn a_role_with_its_own_source_is_not_assumed_again() {
     let mut role = input(true, true);
-    role.profile.set_own_source();
+    role.profile
+        .set_auth(crate::domain::types::ProfileAuth::SdkRole("r".into()));
     let (state, effects) = step(
         AssumeRoleState::Initial,
         AssumeRoleEvent::Start {

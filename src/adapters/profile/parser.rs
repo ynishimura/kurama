@@ -1,7 +1,7 @@
 //! Parses the text of the AWS files into profiles; no I/O.
 
 use crate::domain::Profile;
-use crate::domain::types::SessionDuration;
+use crate::domain::types::{ProfileAuth, SessionDuration, SsoRole};
 use std::collections::{HashMap, HashSet};
 
 // ============================================================================
@@ -106,6 +106,7 @@ pub fn parse_aws_profiles(config: &str, credentials: &str) -> HashMap<String, Pr
     for (section, properties) in parse_ini_content(config) {
         if let Some(name) = config_profile_name(&section) {
             let mut profile = Profile::new(name);
+            profile.set_auth(read_auth(&properties));
             for (key, value) in properties {
                 apply_profile_property(&mut profile, &key, &value);
             }
@@ -142,7 +143,27 @@ pub fn parse_aws_profiles(config: &str, credentials: &str) -> HashMap<String, Pr
 fn leads_to_own_source(profiles: &HashMap<String, Profile>, first: &Profile) -> bool {
     std::iter::successors(Some(first), |last| profiles.get(last.source_profile()?))
         .take(profiles.len())
-        .any(Profile::has_own_source)
+        .any(|profile| profile.auth().has_own_source())
+}
+
+/// How a profile with these settings turns into credentials. A source of its
+/// own is that of a role: without one the profile stays an IAM user. SSO
+/// settings beside a role count only where no `source_profile` signs for it.
+fn read_auth(settings: &HashMap<String, String>) -> ProfileAuth {
+    let has = |key: &str| settings.contains_key(key);
+    let is_sso = has("sso_account_id") || has("sso_role_name");
+    let names_source = has("web_identity_token_file") || has("credential_source");
+    match settings.get("role_arn").cloned() {
+        Some(role_arn) if names_source || (is_sso && !has("source_profile")) => {
+            ProfileAuth::SdkRole(role_arn)
+        }
+        Some(role_arn) => ProfileAuth::Role(role_arn),
+        None if is_sso => ProfileAuth::Sso(SsoRole {
+            account_id: settings.get("sso_account_id").cloned(),
+            role_name: settings.get("sso_role_name").cloned(),
+        }),
+        None => ProfileAuth::IamUser,
+    }
 }
 
 /// The profile a section of `~/.aws/config` is of, without the quotes the AWS
@@ -167,13 +188,9 @@ pub fn is_sdk_name(name: &str) -> bool {
 /// Validates values where appropriate (e.g., duration_seconds).
 fn apply_profile_property(profile: &mut Profile, key: &str, value: &str) {
     match key {
-        "role_arn" => profile.set_role_arn(value),
         "source_profile" => profile.set_source_profile(value),
         "mfa_serial" => profile.set_mfa_serial(value),
         "region" => profile.set_region(value),
-        "web_identity_token_file" | "credential_source" => profile.set_own_source(),
-        "sso_account_id" => profile.set_sso_account_id(value),
-        "sso_role_name" => profile.set_sso_role_name(value),
         "role_session_name" => profile.set_role_session_name(value),
         "duration_seconds" => {
             if let Some(duration) = parse_duration_seconds(value) {
@@ -205,6 +222,31 @@ fn parse_duration_seconds(value: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A source without a role to get is none: the IAM user keeps its MFA
+    /// device and its 1Password item.
+    #[test]
+    fn a_source_of_its_own_takes_a_role() {
+        let auth = |keys: &[&str]| {
+            let settings = keys.iter().map(|key| (key.to_string(), "r".to_owned()));
+            read_auth(&settings.collect())
+        };
+        let role = |role: fn(String) -> ProfileAuth| role("r".into());
+        for source in ["credential_source", "web_identity_token_file"] {
+            assert_eq!(auth(&[source, "mfa_serial"]), ProfileAuth::IamUser);
+            assert_eq!(auth(&[source, "role_arn"]), role(ProfileAuth::SdkRole));
+        }
+        assert_eq!(auth(&["role_arn"]), role(ProfileAuth::Role));
+        assert_eq!(
+            auth(&["role_arn", "sso_account_id"]),
+            role(ProfileAuth::SdkRole)
+        );
+        assert_eq!(
+            auth(&["role_arn", "sso_account_id", "source_profile"]),
+            role(ProfileAuth::Role)
+        );
+        assert!(auth(&["sso_role_name"]).sso().is_some());
+    }
 
     mod parse_ini_content_tests {
         use super::*;

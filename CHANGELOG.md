@@ -153,8 +153,15 @@ skips it.
   (`PROFILE_INVALID`, exit 2), and an agent's `exec` needs `--confirm`. The
   request no longer goes through `[aws] sts_proxy`, which carried the AssumeRole
   kurama sent, so a policy that allows only the proxy's address refuses it.
-  `status --ready` is `needs_human` for a token file that cannot be read and for
-  a container's `credential_source` outside one.
+  Such a role with `credential_source = Environment` stops with exit 3: kurama
+  clears the AWS variables of its environment, as before. Without a
+  `role_arn` it changes nothing: the 1Password item of an IAM user signs.
+- `kurama status`, `status --ready`, `kurama login`, `api --dry-run`, the home
+  screen and the run agree on whether anything signs for an AWS profile.
+  `needs_human` of `status --json` is `true` too where neither the AWS files nor
+  1Password has keys, and where a setting gives none: a token file that cannot be
+  read, a container's `credential_source` outside one, SSO settings the AWS SDK
+  refuses. The run then sends nothing and says which setting it is.
 - No 1Password item signs for an SSO profile, or for a role that goes through
   one, and `kurama console` opens for it. It was taken for an IAM user, whose
   item came first and who has no console.

@@ -163,7 +163,7 @@ pub fn check_iam_user_profile(
     config: &ProfileCommandConfig,
     profile: &Profile,
 ) -> Result<(), CliExecutorError> {
-    if profile.auth() == ProfileAuth::IamUser
+    if *profile.auth() == ProfileAuth::IamUser
         && matches!(config.action, ProfileAction::OpenConsole(_))
     {
         return Err(CliExecutorError::KindUnsupported {

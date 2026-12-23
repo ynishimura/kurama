@@ -7,7 +7,15 @@ use aws_sdk_sts::types::error::ExpiredTokenException;
 type Failure = SdkError<GetSessionTokenError, ()>;
 
 fn reported(error: &Failure) -> StsError {
-    map_sdk_error(error, "MFA session", "get session token", "default", None)
+    reported_for(SigningKeys::Sdk, error)
+}
+
+fn reported_for(keys: SigningKeys, error: &Failure) -> StsError {
+    let signing = Signing {
+        profile: "default".into(),
+        keys,
+    };
+    map_sdk_error(error, "MFA session", "get session token", &signing, None)
 }
 
 fn answered(code: &str, message: &str) -> StsError {
@@ -195,11 +203,6 @@ fn an_answer_to_the_provider_is_an_answer() {
             sts("Throttling", "Rate exceeded"),
             "STS service error: AWS SDK error: Failed to get the AWS keys of 'default': Throttling: Rate exceeded",
         ),
-        // IAM Identity Center, whose SDK error has no type here.
-        (
-            CredentialsError::provider_error(answer("ForbiddenException", "No access")),
-            "Access denied: AWS SDK error: Failed to get the AWS keys of 'default': ForbiddenException: No access",
-        ),
     ] {
         assert_eq!(without_keys(error).to_string(), expected);
     }
@@ -222,4 +225,54 @@ fn keys_that_take_too_long_are_not_the_network() {
         error.to_string(),
         "the AWS keys of profile default could not be read: identity resolver timed out after 5s"
     );
+}
+
+/// A new login helps when IAM Identity Center did not take this one, and with
+/// nothing else: `Signing::check` found it valid.
+#[test]
+fn only_a_refused_login_asks_for_a_new_one() {
+    use aws_sdk_sso::types::error::{TooManyRequestsException, UnauthorizedException};
+    let sso = |error: CredentialsError| {
+        let keys = SigningKeys::Sso {
+            profile: "corp".into(),
+            login: crate::domain::types::SsoLogin::Expired { renewable: true },
+        };
+        reported_for(
+            keys,
+            &SdkError::dispatch_failure(ConnectorError::other(error.into(), None)),
+        )
+    };
+    let answer =
+        |code: &str, message: &str| ErrorMetadata::builder().code(code).message(message).build();
+    let answered = |error: GetRoleCredentialsError| sso(CredentialsError::provider_error(error));
+
+    let refused = answered(GetRoleCredentialsError::UnauthorizedException(
+        UnauthorizedException::builder()
+            .meta(answer("UnauthorizedException", "Session token not found"))
+            .build(),
+    ));
+    let StsError::KeysLacking(lack) = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(
+        lack.command.as_deref(),
+        Some("aws sso login --profile corp")
+    );
+    assert_eq!(
+        lack.reason,
+        "the AWS keys of profile default could not be read: UnauthorizedException: Session token not found"
+    );
+
+    let busy = GetRoleCredentialsError::TooManyRequestsException(
+        TooManyRequestsException::builder()
+            .meta(answer("TooManyRequestsException", "slow down"))
+            .build(),
+    );
+    let forbidden = GetRoleCredentialsError::generic(answer("ForbiddenException", "No access"));
+    let absent = GetRoleCredentialsError::generic(answer("ResourceNotFoundException", "No role"));
+    let late = CredentialsError::provider_timed_out(std::time::Duration::from_secs(5));
+    assert!(matches!(answered(busy), StsError::ServiceError(_)));
+    assert!(matches!(answered(forbidden), StsError::AccessDenied(_)));
+    assert!(matches!(answered(absent), StsError::RoleNotFound(_)));
+    assert!(matches!(sso(late), StsError::ServiceError(_)));
 }

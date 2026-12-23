@@ -1423,6 +1423,7 @@ impl Sandbox {
             ),
             ("AWS_ENDPOINT_URL_STS".into(), self.server.uri().into()),
             ("AWS_ENDPOINT_URL_SSO".into(), self.server.uri().into()),
+            ("AWS_ENDPOINT_URL_SSO_OIDC".into(), self.server.uri().into()),
             ("KURAMA_TEST_S3_ENDPOINT".into(), self.server.uri().into()),
             (
                 "KURAMA_TEST_STATES_ENDPOINT".into(),
@@ -4209,9 +4210,34 @@ impl SpecEndpoint {
 }
 
 /// The IAM Identity Center portal: the credentials of `Reader` in one account
-/// for `SSO_TOKEN`, and `UnauthorizedException` for all else.
+/// for `SSO_TOKEN`, a role that is not there or that waits for its turn, and
+/// `UnauthorizedException` for all else. A login that can be renewed gets
+/// `SSO_TOKEN`.
 async fn mount_sso_portal(server: &MockServer) {
     let portal = || Mock::given(method("GET")).and(path("/federation/credentials"));
+    for (role, status, code) in [
+        ("Absent", 404, "ResourceNotFoundException"),
+        ("Throttled", 429, "TooManyRequestsException"),
+    ] {
+        portal()
+            .and(wiremock::matchers::query_param("role_name", role))
+            .respond_with(
+                ResponseTemplate::new(status)
+                    .insert_header("x-amzn-ErrorType", code)
+                    .set_body_json(
+                        serde_json::json!({ "message": format!("the answer {status}") }),
+                    ),
+            )
+            .mount(server)
+            .await;
+    }
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "accessToken": SSO_TOKEN, "expiresIn": 3600, "tokenType": "Bearer",
+        })))
+        .mount(server)
+        .await;
     portal()
         .and(wiremock::matchers::header(
             "x-amz-sso_bearer_token",

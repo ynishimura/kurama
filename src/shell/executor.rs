@@ -358,7 +358,9 @@ pub(crate) fn sts_error_kind(error: &StsError) -> StsErrorKind {
         StsError::RoleNotFound(_) => StsErrorKind::RoleNotFound,
         StsError::ServiceError(_) => StsErrorKind::ServiceError,
         StsError::CredentialsMissing(_) => StsErrorKind::CredentialsMissing,
-        StsError::SsoLoginNeeded { profile, .. } => StsErrorKind::SsoLoginNeeded(profile.clone()),
+        StsError::KeysLacking(lack) => StsErrorKind::KeysLacking {
+            command: lack.command.clone(),
+        },
         StsError::KeysUnreadable(_) => StsErrorKind::KeysUnreadable,
     }
 }

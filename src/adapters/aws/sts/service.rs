@@ -6,20 +6,19 @@
 use super::signing_keys::ReadOnce;
 use crate::adapters::auth::OnePasswordCredentialsProvider;
 use crate::adapters::aws::config_builder::AwsConfigBuilder;
-use crate::adapters::aws::sdk_files::read_sdk_files;
+use crate::adapters::aws::sdk_files::read_signing_keys;
 use crate::adapters::config::aws::StsProxy;
 use crate::adapters::config::{Config, Signer};
 use crate::adapters::error::CoreError;
 use crate::adapters::utils::error_chain::causes;
 use crate::domain::functions::error_mapping::{StsErrorKind, classify_sts_error};
-use crate::domain::functions::profile_status::SsoLogin;
-use crate::domain::functions::source_readiness::SigningKeys;
-use crate::domain::types::Profile;
+use crate::domain::types::{KeysLack, Profile, SigningKeys};
 use crate::ports::secret::SecretError;
 use crate::ports::sts::{AssumeRoleRequest, StsCredentials, StsError, StsOperations};
 use async_trait::async_trait;
 use aws_credential_types::provider::SharedCredentialsProvider;
 use aws_credential_types::provider::error::CredentialsError;
+use aws_sdk_sso::operation::get_role_credentials::GetRoleCredentialsError;
 use aws_sdk_sts::{
     Client as StsClient,
     error::{ErrorMetadata, ProvideErrorMetadata, SdkError},
@@ -30,6 +29,25 @@ use aws_sdk_sts::{
 use aws_smithy_runtime_api::client::result::ConnectorError;
 use tracing::{debug, info, warn};
 
+/// Whose keys sign the requests of a client, and where they are.
+#[derive(Clone)]
+pub(super) struct Signing {
+    /// The profile, for the messages.
+    pub profile: String,
+    pub keys: SigningKeys,
+}
+
+impl Signing {
+    /// Refuse what no request is worth sending for: a broken setting, or a
+    /// login that is not there or has ended.
+    fn check(&self) -> Result<(), StsError> {
+        match self.keys.certain_lack() {
+            Some(lack) => Err(StsError::KeysLacking(lack)),
+            None => Ok(()),
+        }
+    }
+}
+
 /// The port's error for a request that failed. Only what STS answered is read
 /// for its meaning: the text of a request that got no answer holds words of a
 /// TLS library, a proxy or a credential helper ("invalid", "expired", "not
@@ -38,7 +56,7 @@ fn map_sdk_error<E, R>(
     error: &SdkError<E, R>,
     resource: &str,
     operation: &str,
-    signer: &str,
+    signing: &Signing,
     proxy: Option<&StsProxy>,
 ) -> StsError
 where
@@ -47,7 +65,7 @@ where
 {
     match error {
         SdkError::ServiceError(answer) => map_answer(answer.err(), resource, operation),
-        _ => unsigned(error, signer).unwrap_or_else(|| {
+        _ => unsigned(error, signing).unwrap_or_else(|| {
             StsError::ServiceError(describe_unanswered(error, resource, operation, proxy))
         }),
     }
@@ -73,7 +91,7 @@ fn map_answer(error: &impl ProvideErrorMetadata, resource: &str, operation: &str
         // Of the last three STS never hears: `unsigned` tells them.
         StsErrorKind::ServiceError
         | StsErrorKind::CredentialsMissing
-        | StsErrorKind::SsoLoginNeeded(_)
+        | StsErrorKind::KeysLacking { .. }
         | StsErrorKind::KeysUnreadable => StsError::ServiceError(text),
     }
 }
@@ -91,22 +109,29 @@ fn refusal(error: &impl ProvideErrorMetadata, resource: &str, operation: &str) -
     CoreError::aws_sdk(format!("Failed to {operation} '{resource}': {answer}")).to_string()
 }
 
-/// Why there were no keys of the profile `signer` to sign the request with,
-/// when that is what failed. The SDK reports it as a request it could not
+/// Why there were no keys of the profile to sign the request with, when that is what failed. The SDK reports it as a request it could not
 /// dispatch, which reads as the network: no request was sent.
 ///
 /// A provider makes requests of its own, to the STS a source role is assumed
 /// at or to IAM Identity Center. What those answered is told as an answer: the
 /// keys are there, and AWS refused them. One that could not be reached is the
 /// network.
-fn unsigned(error: &(dyn std::error::Error + 'static), signer: &str) -> Option<StsError> {
+///
+/// `Signing::check` has seen the login of an SSO profile. A failure that is not
+/// about it is no reason to log in again, nor to store keys.
+fn unsigned(error: &(dyn std::error::Error + 'static), signing: &Signing) -> Option<StsError> {
+    let signer = signing.profile.as_str();
+    let missing = |text| match signing.keys {
+        SigningKeys::Sso { .. } => StsError::ServiceError(text),
+        _ => StsError::CredentialsMissing(text),
+    };
     let chain: Vec<_> = std::iter::successors(Some(error), |error| error.source()).collect();
     // The SDK gave up on a slow provider (a `credential_process` that waits
     // for a person). Its error for that is private, so only the text tells.
     if let Some(timeout) = chain.last().map(ToString::to_string)
         && timeout.starts_with("identity resolver timed out")
     {
-        return Some(StsError::CredentialsMissing(unreadable(signer, &timeout)));
+        return Some(missing(unreadable(signer, &timeout)));
     }
     let (at, provider) = chain
         .iter()
@@ -118,6 +143,12 @@ fn unsigned(error: &(dyn std::error::Error + 'static), signer: &str) -> Option<S
         return None;
     }
     if let Some(answer) = below.iter().find_map(|cause| answer_of(*cause)) {
+        if let SigningKeys::Sso { profile, .. } = &signing.keys
+            && below.iter().any(|cause| is_login_refused(*cause))
+        {
+            let reason = unreadable(signer, &code_and_message(answer));
+            return Some(StsError::KeysLacking(KeysLack::of_login(profile, reason)));
+        }
         let operation = "get the AWS keys of";
         return Some(match map_answer(answer, signer, operation) {
             // The other verdicts are on what kurama sent, and none of it was
@@ -135,7 +166,7 @@ fn unsigned(error: &(dyn std::error::Error + 'static), signer: &str) -> Option<S
         .find_map(|cause| cause.downcast_ref::<SecretError>());
     Some(match secret {
         Some(secret) => StsError::KeysUnreadable(secret.to_string()),
-        None => StsError::CredentialsMissing(missing_reason(provider, signer)),
+        None => missing(missing_reason(provider, signer)),
     })
 }
 
@@ -150,7 +181,20 @@ fn answer_of<'a>(cause: &'a (dyn std::error::Error + 'static)) -> Option<&'a Err
                 .downcast_ref::<AssumeRoleWithWebIdentityError>()
                 .map(ProvideErrorMetadata::meta)
         })
+        .or_else(|| {
+            cause
+                .downcast_ref::<GetRoleCredentialsError>()
+                .map(ProvideErrorMetadata::meta)
+        })
         .or_else(|| cause.downcast_ref::<ErrorMetadata>())
+}
+
+/// Whether IAM Identity Center did not take the login: it was revoked, or could
+/// not be renewed.
+fn is_login_refused(cause: &(dyn std::error::Error + 'static)) -> bool {
+    cause
+        .downcast_ref::<GetRoleCredentialsError>()
+        .is_some_and(GetRoleCredentialsError::is_unauthorized_exception)
 }
 
 /// What a person can act on. When no provider had anything, that is what the
@@ -222,8 +266,7 @@ pub struct StsService {
     /// The provider the client signs with, kept to hand its keys out: the
     /// STS client's own configuration does not give it back.
     keys: Option<SharedCredentialsProvider>,
-    /// The profile those keys are of, for the message that they are missing.
-    signer: String,
+    signing: Signing,
     /// `[aws] sts_proxy`, which every request of `client` goes through.
     proxy: Option<StsProxy>,
 }
@@ -238,6 +281,7 @@ impl StsService {
     /// its `source_profile`.
     pub async fn from_config(kurama_config: &Config, profile: &Profile) -> Self {
         let onepassword = &kurama_config.onepassword;
+        let keys = read_signing_keys(onepassword).await(profile);
         let (signer, item) = match onepassword.signer(profile) {
             Signer::Item(item) => (profile.name(), Some(item)),
             Signer::Sdk(handed) => (handed, None),
@@ -259,14 +303,18 @@ impl StsService {
             onepassword = item.is_some(),
             "STS client configured"
         );
-        Self::from_sdk_config(&config, signer, kurama_config.aws.sts_proxy.clone())
+        let signing = Signing {
+            profile: signer.to_owned(),
+            keys,
+        };
+        Self::from_sdk_config(&config, signing, kurama_config.aws.sts_proxy.clone())
     }
 
     /// The STS client of `config`, sending every request through `proxy`
     /// when there is one; without one the client is the SDK's own.
     pub(super) fn from_sdk_config(
         config: &aws_config::SdkConfig,
-        signer: &str,
+        signing: Signing,
         proxy: Option<StsProxy>,
     ) -> Self {
         let mut sts = aws_sdk_sts::config::Builder::from(config);
@@ -280,26 +328,9 @@ impl StsService {
         Self {
             client: StsClient::from_conf(sts.build()),
             keys,
-            signer: signer.to_owned(),
+            signing,
             proxy,
         }
-    }
-
-    /// `error`, or the login to IAM Identity Center that is missing where only
-    /// one gives the keys. The files `kurama status` reads say which; the
-    /// SDK's error does not.
-    async fn find_sso_login(&self, error: StsError) -> StsError {
-        if let StsError::CredentialsMissing(refusal) = &error
-            && let Ok(find_keys) = read_sdk_files().await
-            && let SigningKeys::Sso { profile, login } = find_keys(&self.signer)
-        {
-            let why = match login {
-                SsoLogin::Valid { .. } => refusal.clone(),
-                _ => login.describe_lack(&profile),
-            };
-            return StsError::SsoLoginNeeded { profile, why };
-        }
-        error
     }
 
     /// Assume role using AWS STS with policy ARNs
@@ -362,7 +393,7 @@ impl StsService {
                 &e,
                 role_arn,
                 "assume role",
-                &self.signer,
+                &self.signing,
                 self.proxy.as_ref(),
             )
         })?;
@@ -393,25 +424,24 @@ impl StsOperations for StsService {
         &self,
         request: crate::ports::sts::GetSessionTokenRequest,
     ) -> Result<StsCredentials, StsError> {
-        let request = self
+        self.signing.check()?;
+        let response = self
             .client
             .get_session_token()
             .serial_number(request.mfa_serial)
             .token_code(request.mfa_token)
-            .duration_seconds(request.duration_seconds as i32);
-        let response = match request.send().await {
-            Ok(response) => response,
-            Err(error) => {
-                let error = map_sdk_error(
+            .duration_seconds(request.duration_seconds as i32)
+            .send()
+            .await
+            .map_err(|error| {
+                map_sdk_error(
                     &error,
                     "MFA session",
                     "get session token",
-                    &self.signer,
+                    &self.signing,
                     self.proxy.as_ref(),
-                );
-                return Err(self.find_sso_login(error).await);
-            }
-        };
+                )
+            })?;
         response
             .credentials()
             .map(convert_credentials)
@@ -437,16 +467,17 @@ impl StsOperations for StsService {
                         .build(),
                 ),
                 keys: None,
-                signer: self.signer.clone(),
+                signing: self.signing.clone(),
                 proxy: self.proxy.clone(),
             }
         });
         let (serial, token) = if session_service.is_some() {
             (None, None)
         } else {
+            self.signing.check()?;
             (request.mfa_serial, request.mfa_token)
         };
-        let assumed = session_service
+        session_service
             .as_ref()
             .unwrap_or(self)
             .assume_role_with_policy_arns(
@@ -457,31 +488,25 @@ impl StsOperations for StsService {
                 token,
                 request.policy_arns,
             )
-            .await;
-        match assumed {
-            Ok(credentials) => Ok(convert_credentials(&credentials)),
-            Err(error) => Err(self.find_sso_login(error).await),
-        }
+            .await
+            .map(|credentials| convert_credentials(&credentials))
     }
 
     async fn read_signing_keys(&self) -> Result<crate::domain::Credentials, StsError> {
         use aws_credential_types::provider::ProvideCredentials;
+        self.signing.check()?;
         let provider = self
             .keys
             .as_ref()
-            .ok_or_else(|| StsError::CredentialsMissing(none_found(&self.signer)))?;
-        let keys = match provider.provide_credentials().await {
-            Ok(keys) => keys,
-            Err(error) => {
-                let error = unsigned(&error, &self.signer).unwrap_or_else(|| {
-                    StsError::ServiceError(format!(
-                        "the profile's AWS credentials could not be read: {}",
-                        causes(&error)
-                    ))
-                });
-                return Err(self.find_sso_login(error).await);
-            }
-        };
+            .ok_or_else(|| StsError::CredentialsMissing(none_found(&self.signing.profile)))?;
+        let keys = provider.provide_credentials().await.map_err(|error| {
+            unsigned(&error, &self.signing).unwrap_or_else(|| {
+                StsError::ServiceError(format!(
+                    "the profile's AWS credentials could not be read: {}",
+                    causes(&error)
+                ))
+            })
+        })?;
         Ok(crate::domain::Credentials::new(
             keys.access_key_id().to_string(),
             keys.secret_access_key().to_string(),

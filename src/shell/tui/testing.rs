@@ -357,7 +357,7 @@ pub fn every_frame(sizes: &[(u16, u16)]) -> Vec<Buffer> {
 pub mod fixtures {
     use super::*;
     use crate::domain::types::request_history::HistoryEntry;
-    use crate::domain::types::{SsoRole, TimeDelta, Timestamp};
+    use crate::domain::types::{KeysLack, ProfileAuth, SsoRole, TimeDelta, Timestamp};
     use crate::shell::tui::tea::messages::{CodeAsked, ProfileRow, TuiMessage};
     use crate::shell::tui::tea::palette::{PaletteFiles, PaletteItem};
     use crate::shell::tui::tea::palette_items::{PaletteTarget, Place};
@@ -378,15 +378,15 @@ pub mod fixtures {
             session: session.to_string(),
             session_expires_at: None,
             active,
-            role_arn: Some(format!("arn:aws:iam::123456789012:role/{name}")),
-            sso: None,
+            auth: ProfileAuth::Role(format!("arn:aws:iam::123456789012:role/{name}")),
             region: Some("ap-northeast-1".into()),
             mfa_serial: if session == "-" {
                 None
             } else {
                 Some("arn:aws:iam::123456789012:mfa/agent".into())
             },
-            needs_human: session == "none",
+            lack: None,
+            needs_code: session == "none",
         }
     }
 
@@ -433,22 +433,28 @@ pub mod fixtures {
 
     /// SSO profiles: the selected one's login has ended, `corp`'s lasts.
     pub fn sso() -> TuiModel {
-        let sso_row = |name, session, needs_human| ProfileRow {
-            role_arn: None,
-            sso: Some(SsoRole {
+        let sso_row = |name, session, lack| ProfileRow {
+            auth: ProfileAuth::Sso(SsoRole {
                 account_id: Some("111122223333".into()),
                 role_name: Some("Reader".into()),
             }),
             mfa_serial: None,
-            needs_human,
+            lack,
             ..row(name, session, false)
         };
         let mut model = with_rows(vec![
             ProfileRow {
                 session_expires_at: Some(now() + TimeDelta::minutes(59)),
-                ..sso_row("corp", "valid (59m)", false)
+                ..sso_row("corp", "valid (59m)", None)
             },
-            sso_row("corp-legacy", "expired", true),
+            sso_row(
+                "corp-legacy",
+                "expired",
+                Some(KeysLack::of_login(
+                    "corp-legacy",
+                    "its login has ended".into(),
+                )),
+            ),
             row("dev", "-", false),
         ]);
         model.profiles.selected_index = 1;
@@ -614,7 +620,7 @@ pub mod fixtures {
         let mut model = with_rows(vec![
             row("dev", "-", false),
             ProfileRow {
-                role_arn: Some(
+                auth: ProfileAuth::Role(
                     "arn:aws:iam::123456789012:role/organization-wide-platform-engineering-administrator-with-a-very-long-name".into(),
                 ),
                 ..row(

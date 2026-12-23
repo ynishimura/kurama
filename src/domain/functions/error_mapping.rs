@@ -27,9 +27,9 @@ pub enum StsErrorKind {
     ServiceError,
     /// The profile has no access keys to sign a request with
     CredentialsMissing,
-    /// The IAM Identity Center login that gives the access keys is missing or
-    /// has ended; the profile to log in with
-    SsoLoginNeeded(String),
+    /// The settings of the profile or its login give no access keys; the
+    /// command that changes it, if one does
+    KeysLacking { command: Option<String> },
     /// 1Password holds the access keys and did not give them
     KeysUnreadable,
 }
@@ -60,7 +60,8 @@ pub fn classify_sts_error(code: &str, message: &str) -> StsErrorKind {
         "Forbidden" | "Unauthorized" | "InvalidIdentityToken" | "IDPRejectedClaim" => {
             StsErrorKind::AccessDenied
         }
-        "NoSuchEntity" => StsErrorKind::RoleNotFound,
+        // The second is IAM Identity Center's
+        "NoSuchEntity" | "ResourceNotFound" => StsErrorKind::RoleNotFound,
         "InvalidClientTokenId" | "SignatureDoesNotMatch" | "ExpiredToken" => {
             StsErrorKind::InvalidCredentials
         }
@@ -94,6 +95,8 @@ mod tests {
             ("InvalidIdentityToken", StsErrorKind::AccessDenied),
             ("IDPRejectedClaim", StsErrorKind::AccessDenied),
             ("NoSuchEntity", StsErrorKind::RoleNotFound),
+            ("ResourceNotFoundException", StsErrorKind::RoleNotFound),
+            ("TooManyRequestsException", StsErrorKind::ServiceError),
             ("InvalidClientTokenId", StsErrorKind::InvalidCredentials),
             ("SignatureDoesNotMatch", StsErrorKind::InvalidCredentials),
             ("ExpiredToken", StsErrorKind::InvalidCredentials),

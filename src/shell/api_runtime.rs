@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 
+use crate::adapters::aws::sdk_files::read_signing_keys;
 use crate::adapters::config::tui::TuiConfig;
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::error::CoreError;
@@ -34,7 +35,7 @@ use crate::domain::types::http::is_secret_header;
 use crate::domain::types::oauth_client::check_credential_url;
 use crate::domain::types::{
     Credentials, OAuthClientConfig, OAuthToken, Profile, RequestAuth, Secret, SecretsSourceConfig,
-    SourceCredential, TokenSourceConfig,
+    SigningKeys, SourceCredential, TokenSourceConfig,
 };
 use crate::ports::{
     AwsProfileCredentials, HttpClient, HttpError, HttpRequest, HttpResponse, SecretResolver,
@@ -289,6 +290,11 @@ impl ApiRuntime {
     /// An AWS profile from the profile file, read without any credential.
     pub(crate) async fn load_aws_profile(&self, name: &str) -> Result<Profile> {
         self.aws.load_profile(name).await
+    }
+
+    /// Where the keys of an AWS profile are, read the same way.
+    pub(crate) async fn find_signing_keys(&self, profile: &Profile) -> SigningKeys {
+        read_signing_keys(&self.config.onepassword).await(profile)
     }
 
     /// A usable credential for `source`, whichever kind it is: the OAuth

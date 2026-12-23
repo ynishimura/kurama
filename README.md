@@ -730,7 +730,8 @@ that of `[default]`, and without either for that of its `source_profile`. The ro
 The AWS SDK assumes the role of a profile that says itself where its
 credentials come from (`web_identity_token_file`, `credential_source`). No
 1Password item and no other profile's keys sign for it, nor for a role whose
-`source_profile` leads to it. The SDK sends `role_session_name` and
+`source_profile` leads to it. `credential_source = Environment` gives a role no
+keys: kurama clears the AWS variables of its environment first. The SDK sends `role_session_name` and
 `external_id`, but no `duration_seconds` (the session lasts an hour) and no
 policy, so `--readonly` is refused (`PROFILE_INVALID`).
 
@@ -739,7 +740,9 @@ Identity Center, with an `sso_session` or with an `sso_start_url` of its own.
 kurama uses the login the AWS CLI keeps in `~/.aws/sso/cache`: `kurama status`
 shows the account, the role and how long the login lasts, and names
 `aws sso login --profile NAME` where a person has to sign in. `kurama login NAME`
-says until when the login is valid and exits 3 without one. Nothing else signs
+says until when the login is valid and exits 3 without one. Settings the AWS SDK
+refuses, such as an `sso_region` beside an `sso_session`, are named with the
+reason by `kurama status --ready` and by the run. Nothing else signs
 for such a profile, and nothing narrows its role: `--readonly` is refused here too.
 
 The AWS profiles are those of `~/.aws/config`. A name only

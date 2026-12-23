@@ -40,7 +40,8 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   with `mfa_serial` its MFA session, are the credentials). `role_arn` is null
   for all but `role`.
 - `session` of an `sso` profile is the login `aws sso login` keeps: `valid`,
-  `expired` or `missing`. `expired` with `"needs_human":false` is renewed by
+  `expired` or `missing`, or `unusable` where the settings of the profile lead
+  to no login. `expired` with `"needs_human":false` is renewed by
   the next run. Its token is never shown.
 - `session` (aws) is `not_required` (no MFA), `valid`, `missing`, `unreadable`
   (keychain error), `cache_disabled` or `not_kept`. `token` (auth) is `valid`,
@@ -80,10 +81,12 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   needs nobody (`client_credentials`, 1Password with a service account) works
   as usual.
 - `needs_human: true` means `exec`, `env`, `token` and `api` will stop your
-  run with exit code 3. For an `sso` profile: ask a person to run
-  `aws sso login --profile <profile>`, not `kurama login`. For another
-  AWS profile: MFA is required, no cached session is
-  valid and no 1Password item has the code; ask a person to run
+  run with exit code 3. For an AWS profile without a valid MFA session, either
+  nothing signs for it: `status --ready` has the `reason`, and in
+  `next_actions` the command a person runs, `aws sso login --profile
+  <profile>` for a login that is missing or has ended. No command mends a
+  setting, `"session":"unusable"` among them: tell the person the `reason`.
+  Or MFA is required and no 1Password item has the code; ask a person to run
   `kurama login <profile>` in a terminal, which asks for the code, or to set up
   `[onepassword]`. With `"session":"cache_disabled"` there is no session to
   keep and `kurama login` refuses: ask them to run the command itself. For an auth source: no usable token and the grant needs a browser or a code; ask a
@@ -145,7 +148,9 @@ person can be asked before the first exit code 3:
 - Keys are judged by the AWS files as the AWS SDK reads them, along
   `source_profile` to the last one: the role of a container is seen by its
   variables (`AWS_CONTAINER_CREDENTIALS_*`), that of an EC2 instance is not.
-  A `web_identity_token_file` that cannot be read is `needs_human`. A
+  A `web_identity_token_file` that cannot be read is `needs_human`, and so are
+  a `credential_source = Environment`, whose AWS keys kurama clears, and SSO
+  settings the SDK refuses (an `sso_region` beside an `sso_session`). A
   `credential_process` that fails is still `ready`, and so is an SSO login AWS
   ended before the time its file names.
 - An `[api.*]` or `[db.*]` is as ready as the least ready of what it goes

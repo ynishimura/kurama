@@ -14,16 +14,19 @@ the names only it has, as IAM users with their own keys and region
 `load_profiles` in `src/adapters/profile/manager.rs` returns them all, for an
 `aws_profile`; `list_profiles`, for whatever shows profiles or takes a name of
 config.toml too, leaves out what an `[auth.*]` is called.
-Whose keys sign is `OnePasswordConfig::signer`, for the run and for `status
---ready`, which asks `src/adapters/aws/sdk_files.rs` whether the SDK finds them.
-That file also gives the login of an SSO profile, by the expiry
-`src/adapters/aws/sso_cache.rs` reads from the file of `aws sso login`, to
-`status`, to the home screen, and to `StsService` when a run got no keys.
+How it turns into credentials is its `ProfileAuth`, decided by `read_auth` in
+`src/adapters/profile/parser.rs`. Whose keys sign is `OnePasswordConfig::signer`,
+and whether they can be had is `read_signing_keys` in
+`src/adapters/aws/sdk_files.rs`: a `SigningKeys`, by the rules of the AWS SDK and
+by the login `src/adapters/aws/sso_cache.rs` reads from the file of `aws sso
+login`. `status`, `--ready`, the home screen, `kurama login`, `api --dry-run` and
+`StsService` all read that one answer. `SigningKeys::lack` is what a person has to
+do; `StsService` sends nothing for a certain one.
 A profile without `role_arn` (`ProfileAuth::IamUser`) goes through the same
 workflow and ends before AssumeRole: with `mfa_serial` its MFA session (cached
 or fresh) is the credential, without it `ReadProfileKeys` reads the keys the
 STS client signs with (`StsOperations::read_signing_keys`, no request).
-A profile with a source of its own (`Profile::has_own_source`:
+A profile with a source of its own (`ProfileAuth::has_own_source`:
 `web_identity_token_file`, `credential_source`, an SSO role) takes the same
 way: the SDK is handed the profile and gets the role itself, so
 `ReadProfileKeys` reads what it got.

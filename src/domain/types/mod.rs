@@ -37,6 +37,7 @@ pub mod secret;
 pub mod secret_ref;
 pub mod secrets_source;
 pub mod session_duration;
+pub mod signing_keys;
 mod sql_fault;
 pub mod timestamp;
 pub mod token_source;
@@ -56,6 +57,7 @@ pub use secret::Secret;
 pub use secret_ref::{AwsSecretRef, AwsSecretStore, SecretFailure, SecretRef};
 pub use secrets_source::SecretsSourceConfig;
 pub use session_duration::SessionDuration;
+pub use signing_keys::{KeysLack, SigningKeys, SsoLogin};
 pub use timestamp::{TimeDelta, Timestamp};
 pub use token_source::{
     DEFAULT_TOKEN_FORMAT, DEFAULT_TOKEN_HEADER, TokenPlacement, TokenSourceConfig,

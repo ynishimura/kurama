@@ -11,6 +11,7 @@ use super::palette::PaletteItem;
 use super::requests::leave_to;
 use super::sources::Tab;
 use super::update::{Handoff, TuiModel, UpdateResult, update_key};
+use crate::domain::types::ProfileAuth;
 use crate::domain::types::request_history::HistoryEntry;
 
 /// What choosing a candidate does.
@@ -121,16 +122,16 @@ fn profile_items(row: &ProfileRow, readonly: bool) -> Vec<PaletteItem> {
         PaletteItem::new("aws", verb, name, detail, target).with_key(key)
     };
     let with_role = |detail| {
-        if row.role_arn.is_some() {
+        if row.auth.role_arn().is_some() {
             detail
         } else {
             "this profile has no role_arn"
         }
     };
-    let role = match (&row.role_arn, &row.sso) {
-        (Some(role_arn), _) => role_arn.clone(),
-        (None, Some(sso)) => sso.to_string(),
-        (None, None) => "credentials of its own".to_owned(),
+    let role = match &row.auth {
+        ProfileAuth::Role(role_arn) | ProfileAuth::SdkRole(role_arn) => role_arn.clone(),
+        ProfileAuth::Sso(sso) => sso.to_string(),
+        ProfileAuth::IamUser => "credentials of its own".to_owned(),
     };
     vec![
         item("", &role, "", PaletteTarget::Show(place.clone())),
@@ -146,9 +147,9 @@ fn profile_items(row: &ProfileRow, readonly: bool) -> Vec<PaletteItem> {
         ),
         item(
             "console",
-            match row.sso {
-                Some(_) => CONSOLE,
-                None => with_role(CONSOLE),
+            match row.auth {
+                ProfileAuth::Sso(_) => CONSOLE,
+                _ => with_role(CONSOLE),
             },
             "o",
             PaletteTarget::press(place.clone(), KeyCode::Char('o')),

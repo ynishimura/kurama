@@ -16,7 +16,7 @@ use anyhow::Result;
 use tracing::warn;
 
 use super::source::check_name_collisions;
-use crate::adapters::aws::sdk_files::read_sdk_files;
+use crate::adapters::aws::sdk_files::read_signing_keys;
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::keychain::log_denied;
 use crate::adapters::profile::list_profiles;
@@ -29,11 +29,9 @@ use crate::domain::functions::auth_status::{
 };
 use crate::domain::functions::export::{ACTIVE_AUTH_VAR, ACTIVE_AWS_PROFILE_VAR};
 use crate::domain::functions::profile_status::{
-    ProfileStatus, SessionLookup, SessionState, SsoLogin, StatusInputs, describe_session,
-    profile_status,
+    ProfileStatus, SessionLookup, SessionState, StatusInputs, describe_session, profile_status,
 };
-use crate::domain::functions::source_readiness::SigningKeys;
-use crate::domain::types::{AuthSource, NotKept};
+use crate::domain::types::{AuthSource, NotKept, ProfileAuth};
 use crate::ports::{SessionCacheError, StoreError, TokenStore, TokenStoreError};
 use crate::shell::cli::executor::CliExecutorError;
 use crate::shell::not_kept::report_not_kept;
@@ -285,16 +283,13 @@ pub async fn gather_profile_statuses(
         }
     }
     let active_profile = std::env::var(ACTIVE_AWS_PROFILE_VAR).ok();
-    let find_sdk_keys = read_sdk_files().await.ok();
+    let find_keys = read_signing_keys(&config.onepassword).await;
     let inputs = StatusInputs {
         sessions: &sessions,
         active_profile: active_profile.as_deref(),
         session_cache_enabled,
         has_code_item: &|serial| config.onepassword.code_item(serial).is_some(),
-        find_sso_login: &|name| match find_sdk_keys.as_ref().map(|find| find(name)) {
-            Some(SigningKeys::Sso { login, .. }) => login,
-            _ => SsoLogin::Missing,
-        },
+        find_keys: &find_keys,
         now,
     };
     profiles
@@ -369,10 +364,10 @@ pub fn render_status_table(rows: &[StatusRow], now: Timestamp) -> String {
                         kind.clone(),
                         status.name.clone(),
                         describe_session(&status.session, now),
-                        match (&status.role_arn, &status.sso) {
-                            (Some(role_arn), _) => role_arn.clone(),
-                            (None, Some(sso)) => sso.to_string(),
-                            (None, None) => "iam user (no role_arn)".to_string(),
+                        match &status.auth {
+                            ProfileAuth::Role(arn) | ProfileAuth::SdkRole(arn) => arn.clone(),
+                            ProfileAuth::Sso(role) => role.to_string(),
+                            ProfileAuth::IamUser => "iam user (no role_arn)".to_string(),
                         },
                     ],
                 ),
@@ -523,13 +518,13 @@ pub fn render_status_json(rows: &[StatusRow]) -> String {
             let mut item = match row {
             StatusRow::Aws(status) => {
                 let expires_at = status.session.expires_at().map(Timestamp::utc_seconds);
-                let sso = status.sso.as_ref();
+                let sso = status.auth.sso();
                 serde_json::json!({
                     "name": status.name,
                     "kind": kind,
                     "active": status.active,
-                    "auth": status.auth().as_str(),
-                    "role_arn": status.role_arn,
+                    "auth": status.auth.as_str(),
+                    "role_arn": status.auth.role_arn(),
                     "sso_account_id": sso.and_then(|role| role.account_id.as_deref()),
                     "sso_role_name": sso.and_then(|role| role.role_name.as_deref()),
                     "region": status.region,
@@ -537,7 +532,7 @@ pub fn render_status_json(rows: &[StatusRow]) -> String {
                     "session": status.session.as_str(),
                     "logged_in": expires_at.is_some(),
                     "expires_at": expires_at,
-                    "needs_human": status.needs_human,
+                    "needs_human": status.needs_human(),
                 })
             }
             StatusRow::Auth(status) => {
@@ -621,6 +616,7 @@ pub fn render_status_json(rows: &[StatusRow]) -> String {
 mod tests {
     use super::*;
     use crate::domain::types::GrantType;
+    use crate::domain::types::SigningKeys;
     use crate::domain::types::TimeDelta;
     use crate::domain::types::base_url::BaseUrl;
 
@@ -632,35 +628,35 @@ mod tests {
         vec![
             StatusRow::Aws(ProfileStatus {
                 name: "dev".into(),
-                role_arn: Some("arn:aws:iam::123456789012:role/Dev".into()),
-                sso: None,
+                auth: ProfileAuth::Role("arn:aws:iam::123456789012:role/Dev".into()),
                 region: Some("ap-northeast-1".into()),
                 mfa_serial: None,
                 active: false,
                 session: SessionState::NotRequired,
-                needs_human: false,
+                keys: SigningKeys::Sdk,
+                needs_code: false,
             }),
             StatusRow::Aws(ProfileStatus {
                 name: "ops-mfa".into(),
-                role_arn: Some("arn:aws:iam::123456789012:role/Ops".into()),
-                sso: None,
+                auth: ProfileAuth::Role("arn:aws:iam::123456789012:role/Ops".into()),
                 region: None,
                 mfa_serial: Some("arn:aws:iam::123456789012:mfa/agent".into()),
                 active: true,
                 session: SessionState::Valid {
                     expires_at: now() + TimeDelta::minutes(90),
                 },
-                needs_human: false,
+                keys: SigningKeys::Sdk,
+                needs_code: false,
             }),
             StatusRow::Aws(ProfileStatus {
                 name: "default".into(),
-                role_arn: None,
-                sso: None,
+                auth: ProfileAuth::IamUser,
                 region: None,
                 mfa_serial: None,
                 active: false,
                 session: SessionState::NotRequired,
-                needs_human: false,
+                keys: SigningKeys::Sdk,
+                needs_code: false,
             }),
         ]
     }

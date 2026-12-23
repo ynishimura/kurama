@@ -316,7 +316,11 @@ fn header(model: &TuiModel) -> Header<'static> {
         .selected_row()
         .filter(|_| model.tab == Tab::Aws)
         .and_then(|row| {
-            let label = if row.sso.is_some() { "SSO" } else { "MFA" };
+            let label = if row.auth.sso().is_some() {
+                "SSO"
+            } else {
+                "MFA"
+            };
             let expires_at = row.session_expires_at?;
             Some(describe_time_left(label, expires_at, model.now))
         });

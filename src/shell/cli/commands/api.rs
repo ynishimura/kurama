@@ -301,8 +301,13 @@ async fn print_plan(
     request: HttpRequest,
 ) -> Result<()> {
     let credential = runtime.credential(api, &request).await?;
-    let reference_profile = match reference_aws_profile(&credential) {
-        Some(name) => Some(runtime.load_aws_profile(name).await?),
+    let aws_profile = match (&credential, reference_aws_profile(&credential)) {
+        (ApiCredential::SigV4 { profile, .. }, _) => Some(profile.clone()),
+        (_, Some(name)) => Some(runtime.load_aws_profile(name).await?),
+        (_, None) => None,
+    };
+    let aws_profile = match &aws_profile {
+        Some(profile) => Some((profile, runtime.find_signing_keys(profile).await)),
         None => None,
     };
     let shown = ApiRuntime::preview(&credential, request)?;
@@ -317,7 +322,7 @@ async fn print_plan(
         api: &api.name,
         request: &shown,
         credential: &credential,
-        reference_profile: reference_profile.as_ref(),
+        aws_profile,
         description: input.description,
         refresh: input.refresh,
         body_file: input.body_file,

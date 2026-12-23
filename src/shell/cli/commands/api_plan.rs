@@ -21,7 +21,9 @@ use crate::adapters::credential_store::choose_store;
 use crate::domain::functions::agent_policy::diagnostic_method;
 use crate::domain::functions::api_pages::PageStyle;
 use crate::domain::functions::api_request::diagnostic_origin;
-use crate::domain::types::{GrantType, Profile, SecretRef, TokenPlacement};
+use crate::domain::types::{
+    GrantType, Profile, ProfileAuth, SecretRef, SigningKeys, TokenPlacement,
+};
 use crate::ports::HttpRequest;
 use crate::shell::api_runtime::ApiCredential;
 use crate::shell::spec_loader::SpecOrigin;
@@ -35,9 +37,9 @@ pub(crate) struct DryRunPlan<'a> {
     /// The request as the preview built it: placeholder credentials only.
     pub request: &'a HttpRequest,
     pub credential: &'a ApiCredential,
-    /// The AWS profile an `aws-secrets://` / `aws-ssm://` reference of the
-    /// credential names, read from the profile file.
-    pub reference_profile: Option<&'a Profile>,
+    /// The AWS profile the request is signed with, or that an `aws-secrets://` /
+    /// `aws-ssm://` reference of the credential names, and where its keys are.
+    pub aws_profile: Option<(&'a Profile, SigningKeys)>,
     /// Where the OpenAPI description came from, when the target needed it.
     pub description: Option<&'a SpecOrigin>,
     /// `--refresh-spec`: the run fetches the description again.
@@ -134,7 +136,10 @@ impl DryRunPlan<'_> {
                 format!("GET {}", diagnostic_origin(url)),
             ));
         }
-        effects.extend(credential_effects(self.credential, self.reference_profile));
+        effects.extend(credential_effects(
+            self.credential,
+            self.aws_profile.as_ref(),
+        ));
         effects.push(Effect::on_run(
             "api_request",
             true,
@@ -268,7 +273,7 @@ fn auth_json(credential: &ApiCredential) -> Value {
 }
 
 /// What getting the credential would do.
-fn credential_effects(credential: &ApiCredential, reference: Option<&Profile>) -> Vec<Effect> {
+fn credential_effects(credential: &ApiCredential, aws: Option<&AwsProfile>) -> Vec<Effect> {
     match credential {
         ApiCredential::None => Vec::new(),
         ApiCredential::OAuth(client) => {
@@ -316,7 +321,7 @@ fn credential_effects(credential: &ApiCredential, reference: Option<&Profile>) -
                     secret,
                     When::IfNeeded,
                     "the client secret",
-                    reference,
+                    aws,
                 ));
             }
             effects
@@ -325,9 +330,9 @@ fn credential_effects(credential: &ApiCredential, reference: Option<&Profile>) -
             &source.token,
             When::Always,
             &format!("the credential of [auth.{}]", source.name),
-            reference,
+            aws,
         ),
-        ApiCredential::SigV4 { profile, .. } => aws_profile_effects(profile, When::Always),
+        ApiCredential::SigV4 { .. } => aws_profile_effects(aws, When::Always),
     }
 }
 
@@ -336,7 +341,7 @@ fn secret_effects(
     secret: &SecretRef,
     when: When,
     what: &str,
-    profile: Option<&Profile>,
+    aws: Option<&AwsProfile>,
 ) -> Vec<Effect> {
     match secret {
         SecretRef::OnePassword(_) => vec![Effect::on_run(
@@ -346,9 +351,7 @@ fn secret_effects(
             format!("read {what} (op read)"),
         )],
         SecretRef::Aws(reference) => {
-            let mut effects = profile
-                .map(|profile| aws_profile_effects(profile, when))
-                .unwrap_or_default();
+            let mut effects = aws_profile_effects(aws, when);
             effects.push(Effect::on_run(
                 "aws_secret_store",
                 true,
@@ -361,10 +364,16 @@ fn secret_effects(
     }
 }
 
-/// Assuming the role of an AWS profile: with MFA, the cached session or a
-/// new one from GetSessionToken with the code from 1Password, then
-/// AssumeRole. Shared by SigV4 and `aws-*://` references.
-fn aws_profile_effects(profile: &Profile, when: When) -> Vec<Effect> {
+type AwsProfile<'a> = (&'a Profile, SigningKeys);
+
+/// Getting the credentials of an AWS profile: with MFA, the cached session or
+/// a new one from GetSessionToken with the code from 1Password; with a login to
+/// IAM Identity Center, the credentials it gives; then AssumeRole where there is
+/// a role to assume. Shared by SigV4 and `aws-*://` references.
+fn aws_profile_effects(aws: Option<&AwsProfile>, when: When) -> Vec<Effect> {
+    let Some((profile, keys)) = aws else {
+        return Vec::new();
+    };
     let name = profile.name();
     let mut effects = Vec::new();
     if profile.requires_mfa() {
@@ -391,12 +400,23 @@ fn aws_profile_effects(profile: &Profile, when: When) -> Vec<Effect> {
             format!("GetSessionToken for AWS profile {name} when no MFA session is cached"),
         ));
     }
-    effects.push(Effect::on_run(
-        "sts",
-        true,
-        when,
-        format!("AssumeRole for AWS profile {name}"),
-    ));
+    if let SigningKeys::Sso { profile, .. } = keys {
+        effects.push(Effect::on_run(
+            "iam_identity_center",
+            true,
+            when,
+            format!("GetRoleCredentials with the login of AWS profile {profile}"),
+        ));
+    }
+    match profile.auth() {
+        ProfileAuth::Role(_) | ProfileAuth::SdkRole(_) => effects.push(Effect::on_run(
+            "sts",
+            true,
+            when,
+            format!("AssumeRole for AWS profile {name}"),
+        )),
+        ProfileAuth::Sso(_) | ProfileAuth::IamUser => {}
+    }
     effects
 }
 
@@ -519,7 +539,7 @@ mod tests {
             api: "svc",
             request,
             credential,
-            reference_profile: reference,
+            aws_profile: reference.map(|profile| (profile, SigningKeys::Sdk)),
             description,
             refresh,
             body_file: None,
@@ -536,7 +556,7 @@ mod tests {
             api: "svc",
             request: &request,
             credential: &ApiCredential::None,
-            reference_profile: None,
+            aws_profile: None,
             description: None,
             refresh: false,
             body_file: None,
@@ -564,7 +584,7 @@ mod tests {
                 api: "svc",
                 request: &request,
                 credential: &ApiCredential::None,
-                reference_profile: None,
+                aws_profile: None,
                 description: None,
                 refresh: false,
                 body_file: None,
@@ -634,7 +654,9 @@ mod tests {
     }
 
     fn mfa_profile() -> Profile {
-        Profile::new("ops-mfa").with_mfa_serial_raw("arn:aws:iam::123456789012:mfa/agent")
+        Profile::new("ops-mfa")
+            .with_role_arn_raw("arn:aws:iam::123456789012:role/Ops")
+            .with_mfa_serial_raw("arn:aws:iam::123456789012:mfa/agent")
     }
 
     #[test]
@@ -741,7 +763,7 @@ mod tests {
                 region: "ap-northeast-1".into(),
             },
         };
-        let signed = plan(&request, &sigv4, None, None, false);
+        let signed = plan(&request, &sigv4, Some(&mfa_profile()), None, false);
         assert_eq!(
             signed["auth"],
             json!({"mode": "sigv4", "aws_profile": "ops-mfa", "service": "execute-api", "region": "ap-northeast-1"})
@@ -757,6 +779,35 @@ mod tests {
             ),
             ["api_request"]
         );
+    }
+
+    /// STS is named for a role to assume, and IAM Identity Center where its
+    /// login gives the keys: a role can need both.
+    #[test]
+    fn the_effects_of_an_aws_profile_follow_its_kind_and_its_keys() {
+        let role = || ProfileAuth::Role("arn:aws:iam::123456789012:role/Dev".into());
+        let own = || ProfileAuth::SdkRole("arn:aws:iam::123456789012:role/Dev".into());
+        let login = || SigningKeys::Sso {
+            profile: "corp".into(),
+            login: crate::domain::types::SsoLogin::Missing,
+        };
+        for (auth, keys, expected) in [
+            (
+                ProfileAuth::Sso(Default::default()),
+                login(),
+                &["iam_identity_center"][..],
+            ),
+            (role(), login(), &["iam_identity_center", "sts"]),
+            (role(), SigningKeys::Sdk, &["sts"]),
+            (own(), SigningKeys::Sdk, &["sts"]),
+            (ProfileAuth::IamUser, SigningKeys::Sdk, &[]),
+        ] {
+            let mut profile = Profile::new("dev");
+            profile.set_auth(auth);
+            let effects = aws_profile_effects(Some(&(&profile, keys)), When::Always);
+            let names: Vec<_> = effects.iter().map(|effect| effect.effect).collect();
+            assert_eq!(names, expected, "{profile:?}");
+        }
     }
 
     #[test]

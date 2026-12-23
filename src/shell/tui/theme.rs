@@ -266,7 +266,7 @@ pub fn session_style(session: &str) -> Style {
         Style::new().fg(SUCCESS)
     } else if session == "none" || session == "expired" {
         Style::new().fg(WARNING)
-    } else if session == "unreadable" {
+    } else if session == "unreadable" || session == "unusable" {
         Style::new().fg(DANGER)
     } else {
         absent()
@@ -424,6 +424,7 @@ mod tests {
         assert_eq!(session_style("none").fg, Some(WARNING));
         assert_eq!(session_style("expired").fg, Some(WARNING));
         assert_eq!(session_style("unreadable").fg, Some(DANGER));
+        assert_eq!(session_style("unusable").fg, Some(DANGER));
         assert_eq!(session_style("-").fg, Some(MUTED));
         assert_eq!(session_style("cache disabled").fg, Some(MUTED));
     }

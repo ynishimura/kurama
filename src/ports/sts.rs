@@ -2,7 +2,7 @@
 //!
 //! Defines the interface for AWS STS operations.
 
-use crate::domain::types::Timestamp;
+use crate::domain::types::{KeysLack, Timestamp};
 use async_trait::async_trait;
 
 /// Error type for STS operations
@@ -30,9 +30,10 @@ pub enum StsError {
     #[error("{0}")]
     CredentialsMissing(String),
 
-    /// `profile` signs with IAM Identity Center and its login gives no keys.
-    #[error("{why}")]
-    SsoLoginNeeded { profile: String, why: String },
+    /// The same, where the settings of the profile tell it, or IAM Identity
+    /// Center did not take the login.
+    #[error("{}", .0.reason)]
+    KeysLacking(KeysLack),
 
     /// The store that holds the keys did not give them: a person has to
     /// unlock it. No request was sent.

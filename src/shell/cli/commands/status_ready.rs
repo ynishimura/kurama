@@ -11,14 +11,13 @@ use serde_json::Value;
 
 use super::source::check_name_collisions;
 use super::status::{first_step, gather_auth_statuses, gather_profile_statuses};
-use crate::adapters::aws::sdk_files::read_sdk_files;
-use crate::adapters::config::{Config, Signer, db::DbAuth, db::DbConnection};
+use crate::adapters::config::{Config, db::DbAuth, db::DbConnection};
 use crate::adapters::profile::{listed_profiles, load_profiles, named_profiles};
 use crate::adapters::token_store::create_token_store;
 use crate::console::progress;
 use crate::domain::functions::source_readiness::{
-    OnePassword, Readiness, SigningKeys, SourceReadiness, auth_readiness, aws_readiness,
-    dependent_readiness, named, secret_condition,
+    OnePassword, Readiness, SourceReadiness, auth_readiness, aws_readiness, dependent_readiness,
+    named, secret_condition,
 };
 use crate::shell::cli::client::{json_line, tab_separated};
 
@@ -75,18 +74,10 @@ pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadines
     // What names a profile may name one that is not listed.
     let mut profiles = named_profiles(&profiles);
     profiles.sort_by(|a, b| a.name().cmp(b.name()));
-    let find_sdk_keys = read_sdk_files().await?;
     let aws_rows: Vec<SourceReadiness> = gather_profile_statuses(&profiles, config, now)
         .await
         .iter()
-        .zip(&profiles)
-        .map(|(status, profile)| {
-            let keys = match config.onepassword.signer(profile) {
-                Signer::Item(_) => SigningKeys::OnePassword,
-                Signer::Sdk(handed) => find_sdk_keys(handed),
-            };
-            aws_readiness(status, keys, one_password, now)
-        })
+        .map(|status| aws_readiness(status, one_password, now))
         .collect();
     let aws = |name: &str| named(&aws_rows, "aws", name);
     let mut rows = aws_rows.clone();

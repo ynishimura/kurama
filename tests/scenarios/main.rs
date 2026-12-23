@@ -30,6 +30,7 @@ mod oauth;
 mod preset;
 mod s3_explorer;
 mod shell_integration;
+mod status;
 mod tui;
 mod tui_terminal;
 mod verification_harness;

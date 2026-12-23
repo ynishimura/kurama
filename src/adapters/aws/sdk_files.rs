@@ -1,13 +1,14 @@
-//! Whether the AWS SDK gets the keys that sign for a profile, from the two AWS files as it reads them and the login `aws sso login` keeps; no process, SSO or STS is asked for any.
+//! Whether the keys that sign for a profile can be had, by the rules of the AWS SDK: from the 1Password settings, the two AWS files as the SDK reads them and the login `aws sso login` keeps. No process, 1Password, SSO or STS is asked for any.
 
-use anyhow::Result;
-use aws_config::profile::{ProfileSet, load};
+use aws_config::profile::{Profile as SdkProfile, ProfileSet, load};
 
 use super::sso_cache::{LoginName, read_sso_login};
+use crate::adapters::config::{OnePasswordConfig, Signer};
 use crate::adapters::profile::loader::AwsConfigLoader;
 use crate::adapters::profile::parser::is_sdk_name;
 use crate::adapters::utils::error_chain::causes;
-use crate::domain::functions::source_readiness::SigningKeys;
+use crate::domain::Profile;
+use crate::domain::types::SigningKeys;
 
 /// By which the SDK gets the keys of a container's role.
 const CONTAINER_KEYS_VARS: [&str; 3] = [
@@ -16,27 +17,35 @@ const CONTAINER_KEYS_VARS: [&str; 3] = [
     "AWS_WEB_IDENTITY_TOKEN_FILE",
 ];
 
-/// Read the AWS files as a run does, and answer where the SDK gets keys when
-/// it is handed a profile.
-pub async fn read_sdk_files() -> Result<impl Fn(&str) -> SigningKeys> {
+/// Read the AWS files as a run does, and answer where the keys are that sign
+/// for a profile.
+pub async fn read_signing_keys(
+    onepassword: &OnePasswordConfig,
+) -> impl Fn(&Profile) -> SigningKeys + '_ {
     // The file system, the environment and the files the SDK defaults to.
     let (fs, env, files) = Default::default();
     let profiles = load(&fs, &env, &files, None).await;
     // The SDK takes one it cannot read for an empty one.
-    let unreadable = AwsConfigLoader::new()?.read_credentials_file().err();
+    let unreadable = AwsConfigLoader::new()
+        .and_then(|loader| Ok(loader.read_credentials_file()?))
+        .err();
     let in_container = CONTAINER_KEYS_VARS
         .iter()
         .any(|var| std::env::var_os(var).is_some());
-    Ok(move |first: &str| {
+    move |profile| {
+        let handed = match onepassword.signer(profile) {
+            Signer::Item(_) => return SigningKeys::OnePassword,
+            Signer::Sdk(handed) => handed,
+        };
         let keys = match &profiles {
-            Ok(profiles) => find_keys(profiles, first, in_container),
+            Ok(profiles) => find_keys(profiles, handed, in_container),
             Err(error) => SigningKeys::Unusable(causes(error).replace("\n ", "")),
         };
         match (keys, &unreadable) {
             (SigningKeys::Missing(_), Some(error)) => SigningKeys::Unusable(error.to_string()),
             (keys, _) => keys,
         }
-    })
+    }
 }
 
 /// Where the SDK gets keys from `first` on, by the rules of its profile
@@ -47,35 +56,17 @@ fn find_keys(profiles: &ProfileSet, first: &str, in_container: bool) -> SigningK
     let mut last = first;
     let mut followed = vec![];
     while let Some(profile) = profiles.get_profile(last) {
-        let has = |key: &str| profile.get(key).is_some();
-        let has_keys = has("aws_access_key_id") && has("aws_secret_access_key");
-        if has_keys && last != first {
+        if last != first && has_access_key(profile) {
             return SigningKeys::Sdk;
         }
-        if has("role_arn") {
-            if let Some(token) = profile.get("web_identity_token_file") {
-                return match std::fs::File::open(token) {
-                    Ok(_) => SigningKeys::Sdk,
-                    Err(error) => SigningKeys::Unusable(format!(
-                        "the web_identity_token_file of {last} cannot be read: {error}"
-                    )),
-                };
-            }
+        let has = |key: &str| profile.get(key).is_some();
+        if has("role_arn") && !has("web_identity_token_file") {
             match (
                 profile.get("source_profile"),
                 profile.get("credential_source"),
             ) {
-                (None, Some(source)) => {
-                    let why = match source.to_ascii_lowercase().as_str() {
-                        "environment" => "the environment, whose AWS keys kurama clears",
-                        "ecscontainer" if !in_container => "a container, and kurama runs in none",
-                        _ => return SigningKeys::Sdk,
-                    };
-                    return SigningKeys::Unusable(format!(
-                        "the credential_source of {last} is {why}"
-                    ));
-                }
-                // Its own keys sign for its role.
+                // What it has itself signs for its role.
+                (None, Some(_)) => {}
                 (Some(source), None) if source == last => {}
                 (Some(source), None) if !followed.contains(&source) => {
                     followed.push(last);
@@ -89,36 +80,10 @@ fn find_keys(profiles: &ProfileSet, first: &str, in_container: bool) -> SigningK
                 }
             }
         }
-        // Before any other keys, even where it gives none.
-        if has("sso_session") || has("sso_start_url") {
-            let login = match (profile.get("sso_session"), profile.get("sso_start_url")) {
-                (Some(session), None) if profiles.sso_session(session).is_some() => {
-                    Some(LoginName::Session(session))
-                }
-                (None, Some(url)) => Some(LoginName::StartUrl(url)),
-                _ => None,
-            };
-            let has_role = has("sso_account_id") && has("sso_role_name");
-            return match login {
-                Some(login) if has_role => SigningKeys::Sso {
-                    profile: last.to_owned(),
-                    login: read_sso_login(login, crate::adapters::clock::now()),
-                },
-                // Without a role the SDK goes on to the container's.
-                Some(_) if in_container => SigningKeys::Sdk,
-                _ => SigningKeys::Unusable(format!(
-                    "the SSO settings of {last} need an sso_account_id, an sso_role_name and either a defined sso_session or an sso_start_url"
-                )),
-            };
+        match find_own_keys(profiles, profile, in_container) {
+            Some(keys) => return keys,
+            None => break,
         }
-        // The sign-in of `aws login`: kurama's SDK is built without it.
-        if has("login_session") {
-            return SigningKeys::Unusable(format!("kurama cannot use the login_session of {last}"));
-        }
-        if has_keys || has("credential_process") {
-            return SigningKeys::Sdk;
-        }
-        break;
     }
     if in_container && (last == first || profiles.get_profile(last).is_none()) {
         SigningKeys::Sdk
@@ -128,6 +93,122 @@ fn find_keys(profiles: &ProfileSet, first: &str, in_container: bool) -> SigningK
         SigningKeys::Unusable(format!(
             "the AWS SDK drops `{last}` for its name: rename it"
         ))
+    }
+}
+
+fn has_access_key(profile: &SdkProfile) -> bool {
+    ["aws_access_key_id", "aws_secret_access_key"]
+        .iter()
+        .all(|key| profile.get(key).is_some())
+}
+
+/// The keys `profile` names itself, in the order the SDK looks for them
+/// (`base_provider` in `aws-config`): the first that is there decides, even
+/// where it gives none.
+fn find_own_keys(
+    profiles: &ProfileSet,
+    profile: &SdkProfile,
+    in_container: bool,
+) -> Option<SigningKeys> {
+    let name = profile.name();
+    let unusable = |why: String| Some(SigningKeys::Unusable(why));
+    if let Some(source) = profile.get("credential_source") {
+        return match source.to_ascii_lowercase().as_str() {
+            "ec2instancemetadata" => Some(SigningKeys::Sdk),
+            "ecscontainer" if in_container => Some(SigningKeys::Sdk),
+            "ecscontainer" => unusable(format!(
+                "the credential_source of {name} is a container, and kurama runs in none"
+            )),
+            "environment" => unusable(format!(
+                "the credential_source of {name} is the environment, whose AWS keys kurama clears"
+            )),
+            _ => unusable(format!(
+                "the credential_source of {name} is {source}, which the AWS SDK does not know"
+            )),
+        };
+    }
+    if let Some(token) = profile.get("web_identity_token_file") {
+        if profile.get("role_arn").is_none() {
+            return unusable(format!(
+                "the web_identity_token_file of {name} needs a role_arn"
+            ));
+        }
+        return match std::fs::File::open(token) {
+            Ok(_) => Some(SigningKeys::Sdk),
+            Err(error) => unusable(format!(
+                "the web_identity_token_file of {name} cannot be read: {error}"
+            )),
+        };
+    }
+    if let Some(keys) = find_sso_keys(profiles, profile, in_container) {
+        return Some(keys);
+    }
+    // The sign-in of `aws login`: kurama's SDK is built without it.
+    if profile.get("login_session").is_some() {
+        return unusable(format!("kurama cannot use the login_session of {name}"));
+    }
+    let has_keys = has_access_key(profile) || profile.get("credential_process").is_some();
+    has_keys.then_some(SigningKeys::Sdk)
+}
+
+/// The login the SSO settings of `profile` name, or what is wrong with them
+/// (`sso_from_profile` in `aws-config`); `None` where it has none.
+fn find_sso_keys(
+    profiles: &ProfileSet,
+    profile: &SdkProfile,
+    in_container: bool,
+) -> Option<SigningKeys> {
+    let name = profile.name();
+    let unusable = |why: String| Some(SigningKeys::Unusable(why));
+    let session = profile.get("sso_session");
+    let (account, role) = (profile.get("sso_account_id"), profile.get("sso_role_name"));
+    let (mut region, mut url) = (profile.get("sso_region"), profile.get("sso_start_url"));
+    if [session, account, role, region, url]
+        .iter()
+        .all(Option::is_none)
+    {
+        return None;
+    }
+    if let Some(session) = session {
+        for (key, value) in [("sso_region", region), ("sso_start_url", url)] {
+            if value.is_some() {
+                return unusable(format!(
+                    "the AWS SDK takes the {key} of {name} from [sso-session {session}] alone: remove it from the profile"
+                ));
+            }
+        }
+        let Some(section) = profiles.sso_session(session) else {
+            return unusable(format!(
+                "the sso_session of {name} names [sso-session {session}], which is not there"
+            ));
+        };
+        region = section.get("sso_region");
+        url = section.get("sso_start_url");
+    }
+    let lacking: Vec<&str> = [
+        ("sso_account_id", account),
+        ("sso_role_name", role),
+        ("sso_region", region),
+        ("sso_start_url", url),
+    ]
+    .into_iter()
+    .filter(|(_, value)| value.is_none())
+    .map(|(key, _)| key)
+    .collect();
+    match (lacking.as_slice(), url) {
+        ([], Some(url)) => Some(SigningKeys::Sso {
+            profile: name.to_owned(),
+            login: read_sso_login(
+                session.map_or(LoginName::StartUrl(url), LoginName::Session),
+                crate::adapters::clock::now(),
+            ),
+        }),
+        // Without a role the SDK goes on to the container's.
+        (["sso_account_id", "sso_role_name"], _) if in_container => Some(SigningKeys::Sdk),
+        _ => unusable(format!(
+            "the SSO settings of {name} have no {}",
+            lacking.join(" and no ")
+        )),
     }
 }
 
@@ -151,10 +232,12 @@ mod tests {
              [profile to-alone]\nrole_arn = r\nsource_profile = alone\n\
              [profile token]\nrole_arn = r\nweb_identity_token_file = /dev/null\n\
              [profile no-token]\nrole_arn = r\nweb_identity_token_file = /nonexistent\n\
+             [profile stray]\ncredential_source = Environment\naws_access_key_id = a\naws_secret_access_key = b\n\
+             [profile to-stray]\nrole_arn = r\nsource_profile = stray\n\
              [profile instance]\nrole_arn = r\ncredential_source = Ec2InstanceMetadata\n\
              [profile box]\nrole_arn = r\ncredential_source = EcsContainer\n\
              [profile helper]\ncredential_process = /helper\n\
-             [sso-session s]\n\
+             [sso-session s]\nsso_region = r\nsso_start_url = u\n\
              [profile sso]\nsso_session = s\nsso_account_id = 1\nsso_role_name = r\n\
              [profile to-sso]\nrole_arn = r\nsource_profile = sso\n\
              [profile sso-gone]\nsso_session = no\nsso_account_id = 1\nsso_role_name = r\n\
@@ -178,7 +261,7 @@ mod tests {
             keys => format!("{keys:?}"),
         };
 
-        for first in "user role chained token instance helper to-login".split(' ') {
+        for first in "user role chained token instance helper to-login to-stray".split(' ') {
             assert_eq!(find(first, false), "Sdk", "{first}");
         }
         for first in ["sso", "to-sso"] {
@@ -192,7 +275,9 @@ mod tests {
             ("there", "role of back"),
             ("login", "login_session"),
             ("sso-gone", "sso_session"),
-            ("env", "credential_source"),
+            ("env", "the environment"),
+            // First here, but after an access key further on.
+            ("stray", "the environment"),
             ("no-token", "web_identity_token_file"),
         ] {
             assert!(find(first, true).contains(why), "{first}");

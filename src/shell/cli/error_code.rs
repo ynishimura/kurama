@@ -21,7 +21,6 @@ use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::operation_request::OperationRequestError;
 use crate::domain::functions::preset_render::PresetError;
-use crate::domain::functions::source_readiness::sso_login_command;
 use crate::domain::functions::step_functions::RoleUnavailable;
 use crate::domain::types::dataset::DataError;
 use crate::domain::types::s3_browse::{S3Error, S3Invalid};
@@ -720,12 +719,15 @@ impl ErrorCode {
                 }
                 "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml"
             }
-            Self::AwsCredentialsMissing => {
-                if let Some(profile) = find_sso_profile(error) {
-                    return Hint::derived(format!("run `{}`", sso_login_command(profile)));
+            Self::AwsCredentialsMissing => match find_lacking_keys(error) {
+                Some(Some(command)) => return Hint::derived(format!("run `{command}`")),
+                Some(None) => {
+                    "correct the AWS settings the message names; `kurama status --ready` checks them without a call to AWS"
                 }
-                "run `aws configure` to store access keys or `aws sso login` to sign in, for this profile or for the one its source_profile names"
-            }
+                None => {
+                    "run `aws configure` to store access keys or `aws sso login` to sign in, for this profile or for the one its source_profile names"
+                }
+            },
             Self::ApiArgumentInvalid => {
                 return Hint::Derived(error.chain().find_map(|cause| {
                     Some(
@@ -1020,7 +1022,7 @@ impl ErrorCode {
             StsErrorKind::RoleNotFound => Self::StsRoleNotFound,
             StsErrorKind::MfaRequired => Self::StsMfaRequired,
             StsErrorKind::ServiceError => Self::StsServiceError,
-            StsErrorKind::CredentialsMissing | StsErrorKind::SsoLoginNeeded(_) => {
+            StsErrorKind::CredentialsMissing | StsErrorKind::KeysLacking { .. } => {
                 Self::AwsCredentialsMissing
             }
             StsErrorKind::KeysUnreadable => Self::SecretUnavailable,
@@ -1082,21 +1084,22 @@ fn find_store_error<'a>(cause: &'a (dyn std::error::Error + 'static)) -> Option<
     Some(error)
 }
 
-/// The SSO profile whose login is missing. A secret read with its role keeps
-/// that failure apart from the chain.
-fn find_sso_profile(error: &anyhow::Error) -> Option<&str> {
+/// Whether the settings or the login of a profile give no keys and, within,
+/// the command that changes it. A secret read with its role keeps that failure
+/// apart from the chain.
+fn find_lacking_keys(error: &anyhow::Error) -> Option<Option<&str>> {
     error.chain().find_map(|cause| {
         if let Some(secret) = cause.downcast_ref::<SecretError>() {
-            return find_sso_profile(secret.cause.as_deref()?);
+            return find_lacking_keys(secret.cause.as_deref()?);
         }
         let ExecutorError::StsFailed {
-            kind: StsErrorKind::SsoLoginNeeded(profile),
+            kind: StsErrorKind::KeysLacking { command },
             ..
         } = cause.downcast_ref()?
         else {
             return None;
         };
-        Some(profile.as_str())
+        Some(command.as_deref())
     })
 }
 

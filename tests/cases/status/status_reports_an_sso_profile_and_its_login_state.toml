@@ -75,18 +75,18 @@ exit_code = 0
 sts_actions = []
 no_files_written = true
 stdout_excludes = ["{sso_token}", "an-old-token", "a-revoked-token"]
-stdout_json = { "/sources" = { length = 8 }, "/sources/1/state" = "needs_human", "/sources/1/reason" = "the IAM Identity Center login of profile ended has ended", "/sources/1/next_actions" = ["aws sso login --profile ended"], "/sources/2/state" = "needs_human", "/sources/2/reason" = "profile never is not logged in to IAM Identity Center", "/sources/2/next_actions" = ["aws sso login --profile never"], "/sources/3/state" = "ready", "/sources/3/expires_at" = "<null>", "/sources/4/state" = "needs_human", "/sources/4/next_actions" = ["aws sso login --profile ended"], "/sources/6/state" = "needs_human", "/sources/6/next_actions" = [], "/sources/7/state" = "needs_human", "/sources/7/next_actions" = ["aws sso login --profile ended"], "/sources/5/state" = "ready", "/sources/5/expires_at" = "2099-01-01T00:00:00Z" }
+stdout_json = { "/sources" = { length = 8 }, "/sources/1/state" = "needs_human", "/sources/1/reason" = "the IAM Identity Center login of profile ended has ended", "/sources/1/next_actions" = ["aws sso login --profile ended"], "/sources/2/state" = "needs_human", "/sources/2/reason" = "profile never is not logged in to IAM Identity Center", "/sources/2/next_actions" = ["aws sso login --profile never"], "/sources/3/state" = "ready", "/sources/3/expires_at" = "<null>", "/sources/4/state" = "needs_human", "/sources/4/next_actions" = ["aws sso login --profile ended"], "/sources/6/state" = "needs_human", "/sources/6/next_actions" = [], "/sources/6/reason" = "the sso_session of wrong names [sso-session not-there], which is not there", "/sources/7/state" = "needs_human", "/sources/7/next_actions" = ["aws sso login --profile ended"], "/sources/5/state" = "ready", "/sources/5/expires_at" = "2099-01-01T00:00:00Z" }
 
 [[expect.runs]]
 run = 0
 exit_code = 0
 stdout_excludes = ["{sso_token}", "an-old-token", "a-revoked-token"]
-stdout_json = { "/1/auth" = "sso", "/1/session" = "expired", "/1/logged_in" = false, "/1/needs_human" = true, "/2/session" = "missing", "/2/needs_human" = true, "/3/session" = "expired", "/3/needs_human" = false, "/4/auth" = "role", "/4/session" = "not_required", "/5/session" = "valid", "/5/logged_in" = true, "/5/expires_at" = "2099-01-01T00:00:00Z", "/5/needs_human" = false }
+stdout_json = { "/1/auth" = "sso", "/1/session" = "expired", "/1/logged_in" = false, "/1/needs_human" = true, "/2/session" = "missing", "/2/needs_human" = true, "/3/session" = "expired", "/3/needs_human" = false, "/4/auth" = "role", "/4/session" = "not_required", "/5/session" = "valid", "/5/logged_in" = true, "/5/expires_at" = "2099-01-01T00:00:00Z", "/5/needs_human" = false, "/6/session" = "unusable", "/6/needs_human" = true }
 
 [[expect.runs]]
 run = 1
 exit_code = 0
-stdout = { line_containing = [["aws", "ended", "expired", "sso account=111122223333 role=Reader"], ["renewed", "expired (refreshable)"], ["never", "none"], ["valid", "valid ("]] }
+stdout = { line_containing = [["aws", "ended", "expired", "sso account=111122223333 role=Reader"], ["renewed", "expired (refreshable)"], ["never", "none"], ["valid", "valid ("], ["wrong", "unusable"]] }
 
 [[expect.runs]]
 run = 2
@@ -131,7 +131,9 @@ stderr_contains = ["# Logged in: the IAM Identity Center login of profile 'valid
 
 [[expect.runs]]
 run = 11
-error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "the SSO settings of wrong need an sso_account_id, an sso_role_name and either a defined sso_session or an sso_start_url" }
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "the sso_session of wrong names [sso-session not-there], which is not there" }
+stderr_contains = ["hint: correct the AWS settings the message names"]
+stderr_excludes = ["aws sso login"]
 
 [[expect.runs]]
 run = 6
