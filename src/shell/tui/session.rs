@@ -64,13 +64,11 @@ impl TuiSession {
         exit_on_signals()
             .map_err(|error| CoreError::Other(format!("Terminal I/O error: {error}")))?;
         let held_output = crate::console::hold();
-        let mut terminal = Terminal::new(config.mouse)?;
-        // Before the event reader, which would take the answer for keys.
-        let early = terminal.ask_for_ground()?;
+        let terminal = Terminal::new(config.mouse)?;
         Ok(Self {
             held_output: Some(held_output),
             terminal,
-            events: EventHandler::new(early),
+            events: EventHandler::new(),
         })
     }
 

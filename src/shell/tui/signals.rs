@@ -3,15 +3,12 @@
 
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
 use crossterm::terminal::{disable_raw_mode, is_raw_mode_enabled};
 use tokio::signal::unix::{Signal, SignalKind, signal};
 
 use super::terminal::leave_screen;
-
-/// Leaving the screen takes longer only when the terminal reads nothing.
-const LONGEST_LEAVE: Duration = Duration::from_secs(1);
+use super::terminal_query::DEADLINE;
 
 /// Give the terminal back and exit with 128 + the signal, from now until the
 /// process ends: tokio does not bring the default action back, which a
@@ -32,7 +29,8 @@ pub fn exit_on_signals() -> io::Result<()> {
         std::thread::spawn(move || leave_and_exit(status));
         tokio::select! {
             _ = signals.next_status() => {}
-            () = tokio::time::sleep(LONGEST_LEAVE) => {}
+            // Leaving takes longer only when the terminal reads nothing.
+            () = tokio::time::sleep(DEADLINE) => {}
         }
         // The one step that the terminal need not read.
         let _ = disable_raw_mode();

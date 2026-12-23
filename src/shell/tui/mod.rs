@@ -16,15 +16,13 @@ pub mod database;
 pub mod event;
 pub mod explorer;
 pub mod failure;
-pub mod ground_query;
-pub mod input_in_flight;
-pub mod key_sequence;
 pub mod layout;
 pub mod s3;
 pub mod session;
 pub mod signals;
 pub mod tea;
 pub mod terminal;
+pub mod terminal_query;
 #[cfg(test)]
 pub mod testing;
 pub mod theme;

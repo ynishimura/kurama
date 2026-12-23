@@ -43,26 +43,6 @@ fn tui_light_background_uses_the_light_palette() {
 }
 
 #[test]
-fn tui_a_terminal_without_a_color_answer_keeps_the_dark_palette() {
-    let mut t = tui::launch(
-        Scenario::tui("tui_a_terminal_without_a_color_answer_keeps_the_dark_palette")
-            .in_terminal(TerminalKind::WithoutColors),
-        tui::STANDARD,
-    );
-    // The digits of what it did answer, DA1, are no key: `6` is a tab.
-    t.wait_for("Profiles (3)")
-        .wait_for_text_colors("Profiles (3)", HIGHLIGHT, TerminalOwn)
-        .key(Key::Down)
-        .expect_row_with(&["▸", "aws", "dev"])
-        .snapshot("home");
-    let mut v = t.quit();
-    v.expect_exit_code(0)
-        .expect_sts_actions(&[])
-        .expect_no_files_written();
-    v.finish();
-}
-
-#[test]
 fn tui_a_terminal_that_answers_nothing_keeps_the_dark_palette() {
     let mut t = tui::launch(
         Scenario::tui("tui_a_terminal_that_answers_nothing_keeps_the_dark_palette")
@@ -71,8 +51,6 @@ fn tui_a_terminal_that_answers_nothing_keeps_the_dark_palette() {
     );
     t.wait_for("Profiles (3)")
         .wait_for_text_colors("Profiles (3)", HIGHLIGHT, TerminalOwn)
-        // Alt+`]` starts as an answer does, and holds back no key after it.
-        .type_text("\x1b]")
         .key(Key::Down)
         .expect_row_with(&["▸", "aws", "dev"])
         .snapshot("home");
@@ -83,85 +61,31 @@ fn tui_a_terminal_that_answers_nothing_keeps_the_dark_palette() {
     v.finish();
 }
 
-#[test]
-fn tui_keys_typed_while_the_terminal_answers_are_kept() {
-    let mut t = tui::launch(
-        Scenario::tui("tui_keys_typed_while_the_terminal_answers_are_kept")
-            .in_terminal(TerminalKind::LightWhileTyping("j", "\x1b[B")),
-        tui::STANDARD,
-    );
-    t.wait_for("Profiles (3)")
-        .wait_until("both keys moved the selection", |screen| {
-            screen
-                .lines()
-                .any(|line| line.contains('▸') && line.contains("ops-mfa"))
-        })
-        .wait_for_text_colors("Profiles (3)", LIGHT_HIGHLIGHT, TerminalOwn)
-        .snapshot("home");
-    let mut v = t.quit();
-    v.expect_exit_code(0).expect_sts_actions(&[]);
-    v.finish();
-}
-
-#[test]
-fn tui_a_late_color_answer_is_applied_and_typed_nowhere() {
-    let mut t = tui::launch(
-        Scenario::tui("tui_a_late_color_answer_is_applied_and_typed_nowhere")
-            .in_terminal(TerminalKind::DistantLight),
-        tui::STANDARD,
-    );
-    // Its `1` and `r` are the home screen's keys for a tab and the readonly
-    // mode, and its `:` opens the palette.
-    t.wait_for("Profiles (3)")
-        .wait_for_text_colors("Profiles (3)", LIGHT_HIGHLIGHT, TerminalOwn)
-        .expect_no_text("Go to")
-        .wait_for_text_colors("readonly", Rgb(0x59, 0x54, 0x55), TerminalOwn)
-        .snapshot("home");
-    let mut v = t.quit();
-    v.expect_exit_code(0).expect_sts_actions(&[]);
-    v.finish();
-}
-
-/// The answer is on its way when `q` ends kurama: it is not typed into the
-/// shell that follows.
+/// The reports of a finger still gliding when kurama ends are not typed into
+/// the shell that follows.
 #[test]
 #[cfg_attr(not(target_os = "macos"), ignore = "real zsh on macOS")]
-fn tui_quitting_before_the_color_answer_leaves_nothing_for_the_shell() {
+fn tui_leaving_while_the_wheel_turns_types_nothing_into_the_shell() {
     let mut t = tui::launch_zsh_wrapper(
-        Scenario::tui("tui_quitting_before_the_color_answer_leaves_nothing_for_the_shell")
-            .in_terminal(TerminalKind::DistantLightAfterQuit),
+        Scenario::tui("tui_leaving_while_the_wheel_turns_types_nothing_into_the_shell")
+            .in_terminal(TerminalKind::TurningWheel),
         tui::STANDARD,
     );
-    t.type_text("kurama; print -r -- \"exit=$?\"")
-        .key(Key::Enter)
-        .wait_for("exit=0")
-        .type_text("print -r -- after")
-        .expect_command_line("print -r -- after")
-        .expect_no_text("rgb:")
-        .snapshot("shell");
-    let mut v = t.exit_zsh();
-    v.expect_exit_code(0).expect_sts_actions(&[]);
-    v.finish();
-}
-
-/// The reports of a finger still gliding when `q` ends kurama are not typed
-/// into the shell that follows.
-#[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "real zsh on macOS")]
-fn tui_quitting_while_the_wheel_turns_leaves_nothing_for_the_shell() {
-    let mut t = tui::launch_zsh_wrapper(
-        Scenario::tui("tui_quitting_while_the_wheel_turns_leaves_nothing_for_the_shell")
-            .in_terminal(TerminalKind::GlidingMouse),
-        tui::STANDARD,
-    );
-    t.type_text("kurama; print -r -- \"exit=$?\"")
+    t.type_text("kurama; print -r -- \"quit=$?\"")
         .key(Key::Enter)
         .wait_for("Profiles (3)")
         .key(Key::Char('q'))
-        .wait_for("exit=0")
+        .wait_for("quit=0")
+        .type_text("kurama; print -r -- \"signal=$?\"")
+        .expect_command_line("kurama; print -r -- \"signal=$?\"")
+        .key(Key::Enter)
+        .wait_for("Profiles (3)")
+        .send_signal("TERM")
+        .wait_for("signal=143")
         .type_text("print -r -- after")
         .expect_command_line("print -r -- after")
         .expect_no_text("40;12M")
+        .expect_mouse_captures(&[true, false, true, false])
         .snapshot("shell");
     let mut v = t.exit_zsh();
     v.expect_exit_code(0).expect_sts_actions(&[]);
@@ -178,18 +102,6 @@ fn tui_sigterm_ends_a_screen_whose_terminal_reads_nothing() {
     );
     t.wait_for("Profiles (3)");
     let mut v = t.end_unread_by_signal("TERM", 143);
-    v.expect_sts_actions(&[]);
-    v.finish();
-}
-
-#[test]
-fn tui_sigterm_gives_the_terminal_back() {
-    let mut t = tui::launch(
-        Scenario::tui("tui_sigterm_gives_the_terminal_back"),
-        tui::STANDARD,
-    );
-    t.wait_for("Profiles (3)");
-    let mut v = t.end_by_signal("TERM", 143);
     v.expect_sts_actions(&[]);
     v.finish();
 }
@@ -315,9 +227,14 @@ fn tui_mouse_false_leaves_the_mouse_to_the_terminal() {
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_mouse_is_released_while_the_editor_is_open() {
+    let editor = format!(
+        "stty raw -echo min 0 time 5; (echo typed:; dd count=1 2>/dev/null) >\"$HOME/typed\"; \
+         stty sane; {FAKE_EDITOR}"
+    );
     let mut t = tui::launch_command(
         Scenario::tui("tui_mouse_is_released_while_the_editor_is_open")
-            .with_env("EDITOR", FAKE_EDITOR)
+            .in_terminal(TerminalKind::TurningWheel)
+            .with_env("EDITOR", editor.leak())
             .with_extra_config(PETSTORE_FILE_CONFIG),
         tui::STANDARD,
         &["api", "pets"],
@@ -330,7 +247,9 @@ fn tui_mouse_is_released_while_the_editor_is_open() {
         .expect_mouse_captures(&[true])
         .key(Key::Ctrl('e'))
         .wait_for("body updated")
-        .expect_mouse_captures(&[true, false, true])
+        .expect_mouse_captures(&[true, false, true]);
+    let typed = t.home_file("typed");
+    t.check("nothing is typed into it", typed == "typed:\n", typed)
         .snapshot("edited")
         .key(Key::Esc)
         .wait_for("Operations (5)");

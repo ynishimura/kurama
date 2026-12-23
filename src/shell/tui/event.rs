@@ -2,13 +2,11 @@
 
 use crate::adapters::config::constants;
 use crate::adapters::error::CoreError;
-use crate::shell::tui::ground_query::EarlyInput;
 use crossterm::event::{
     self, Event as CrosstermEvent, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent,
     MouseEventKind,
 };
 use ratatui::layout::Position;
-use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
@@ -43,8 +41,7 @@ pub enum Event {
     /// The left mouse button went down there: `Terminal::target_at` says on
     /// what
     Pressed(Position),
-    /// The frame has to be drawn again: the terminal was resized, or its
-    /// background color became known
+    /// Terminal resize event
     Resize,
     /// Tick event for periodic updates
     Tick,
@@ -69,20 +66,17 @@ impl Drop for EventHandler {
     }
 }
 
+impl Default for EventHandler {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl EventHandler {
-    /// Create a new event handler, which starts with what was typed before
-    /// it could read, and reads what the terminal still owes first.
-    pub fn new(early: EarlyInput) -> Self {
+    /// Create a new event handler
+    pub fn new() -> Self {
         let tick_rate = Duration::from_millis(constants::tui::TICK_RATE_MS);
         let (tx, rx) = mpsc::channel();
-        let EarlyInput {
-            events,
-            mut pending,
-        } = early;
-        for event in events {
-            // The receiver is right here.
-            let _ = tx.send(event);
-        }
 
         let event_tx = tx.clone();
         let closed = Arc::new(AtomicBool::new(false));
@@ -97,7 +91,6 @@ impl EventHandler {
                     .unwrap_or_else(|| Duration::from_secs(0));
 
                 // In short waits: `stop_reading` waits for the current one.
-                let limit = timeout.min(LONGEST_POLL);
                 let reading = READING.lock();
                 if closed_flag.load(Ordering::SeqCst) {
                     break;
@@ -107,16 +100,9 @@ impl EventHandler {
                     thread::sleep(LONGEST_POLL);
                     continue;
                 }
-                let events = match &mut pending {
-                    Some(answer) => answer.read(io::stdin(), limit),
-                    None => read_event(limit).into_iter().collect(),
-                };
+                let event = read_event(timeout.min(LONGEST_POLL));
                 drop(reading);
-                pending.take_if(|answer| answer.is_over());
-                if events
-                    .into_iter()
-                    .any(|event| event_tx.send(event).is_err())
-                {
+                if event.is_some_and(|event| event_tx.send(event).is_err()) {
                     break;
                 }
 
@@ -192,7 +178,7 @@ mod tests {
     /// A thread still in `poll` would take the first key of the next screen.
     #[test]
     fn nothing_reads_the_keyboard_once_the_handler_is_dropped() {
-        let events = EventHandler::new(EarlyInput::default());
+        let events = EventHandler::new();
         assert!(!STOPPED.load(Ordering::SeqCst));
         drop(events);
         assert!(STOPPED.load(Ordering::SeqCst));

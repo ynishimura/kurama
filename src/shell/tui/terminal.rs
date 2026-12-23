@@ -4,8 +4,7 @@ use crate::adapters::error::CoreError;
 use crate::shell::agent_policy::is_agent_run;
 use crate::shell::tui::clicks::{ClickMap, ClickTarget};
 use crate::shell::tui::event::{start_reading, stop_reading};
-use crate::shell::tui::ground_query::{self, EarlyInput, Ground};
-use crate::shell::tui::input_in_flight::{STATUS_REQUEST, drop_until_status_report};
+use crate::shell::tui::terminal_query::{ask, ask_ground};
 use crate::shell::tui::theme::Palette;
 use crossterm::{
     cursor::Show,
@@ -18,7 +17,7 @@ use crossterm::{
 };
 use ratatui::prelude::*;
 use std::io::{self, IsTerminal, Stdout, Write};
-use std::sync::Arc;
+use std::sync::OnceLock;
 
 // Whether a run is interactive is decided here and nowhere else
 // (`tests/architecture/`): a stream that is a terminal counts only when the
@@ -87,25 +86,30 @@ pub fn leave_screen(output: &mut impl Write, captured: bool) -> io::Result<()> {
     if captured {
         queue!(output, RELEASE_MOUSE)?;
     }
-    execute!(
-        output,
-        // Leaving in the middle of a frame would leave its update open.
-        EndSynchronizedUpdate,
-        LeaveAlternateScreen,
-        Show,
-        Print(STATUS_REQUEST)
-    )?;
-    drop_until_status_report(io::stdin());
+    // Leaving in the middle of a frame would leave its update open.
+    queue!(output, EndSynchronizedUpdate, LeaveAlternateScreen, Show)?;
+    // Mouse reports sent until the terminal has read this would be typed into
+    // what comes next.
+    ask(output, "")?;
     disable_raw_mode()
+}
+
+/// What the screens of this process are painted with. The terminal is asked
+/// for its background by the first one, before anything reads stdin; keys
+/// typed in the milliseconds until it has answered are dropped.
+fn choose_palette(output: &mut impl Write) -> Palette {
+    static PALETTE: OnceLock<Palette> = OnceLock::new();
+    if colors_are_off() {
+        return Palette::Monochrome;
+    }
+    *PALETTE.get_or_init(|| ask_ground(output).map_or(Palette::Dark, Palette::for_ground))
 }
 
 /// Terminal wrapper for the TUI
 pub struct Terminal {
     terminal: ratatui::Terminal<CrosstermBackend<Stdout>>,
     restored: bool,
-    /// NO_COLOR: the background is not asked for and nothing is colored.
-    monochrome: bool,
-    ground: Ground,
+    palette: Palette,
     /// `[tui] mouse`: clicks and the wheel come here instead of selecting
     /// text.
     mouse: bool,
@@ -128,6 +132,7 @@ impl Terminal {
         execute!(stdout, EnterAlternateScreen)
             .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
         partial.alternate_screen = true;
+        let palette = choose_palette(&mut stdout);
 
         injected_failure("terminal")?;
         let backend = CrosstermBackend::new(stdout);
@@ -138,8 +143,7 @@ impl Terminal {
         let mut terminal = Self {
             terminal,
             restored: false,
-            monochrome: colors_are_off(),
-            ground: Ground::default(),
+            palette,
             mouse,
             clicks: ClickMap::default(),
         };
@@ -161,33 +165,13 @@ impl Terminal {
         self.clicks.at(position)
     }
 
-    /// Ask the terminal for its background color, which every frame from the
-    /// answer on is painted for, and return what was typed meanwhile.
-    pub fn ask_for_ground(&mut self) -> Result<EarlyInput, CoreError> {
-        if self.monochrome {
-            return Ok(EarlyInput::default());
-        }
-        execute!(self.terminal.backend_mut(), Print(ground_query::QUESTION))
-            .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
-        Ok(EarlyInput::read(Arc::clone(&self.ground)))
-    }
-
-    fn palette(&self) -> Palette {
-        if self.monochrome {
-            return Palette::Monochrome;
-        }
-        self.ground
-            .get()
-            .map_or(Palette::Dark, |ground| Palette::for_ground(*ground))
-    }
-
     /// Draw to the terminal, which shows the frame once it is whole: one
     /// that does not know synchronized updates ignores the two marks.
     pub fn draw<F>(&mut self, f: F) -> Result<(), CoreError>
     where
         F: FnOnce(&mut Frame) -> ClickMap,
     {
-        let palette = self.palette();
+        let palette = self.palette;
         let drawn = queue!(self.terminal.backend_mut(), BeginSynchronizedUpdate).and_then(|()| {
             self.terminal.draw(|frame| {
                 self.clicks = f(frame);
