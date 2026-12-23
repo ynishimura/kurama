@@ -78,6 +78,27 @@ and SQL casts for conversions. CSV reader options (`types`, `header`,
 `delimiter`, `date_format`, `timestamp_format`) apply only to CSV. Malformed
 JSONL rows fail the query. Export formats remain CSV and Parquet.
 
+A malformed CSV row fails the query too, but DuckDB leaves out the leading lines
+that do not fit the columns it settles on, and tells only `sniff_csv`
+(`SkipRows`). `adapters/duckdb/leading_lines.rs` asks it in one statement for each
+CSV source the request reads: `meta.sources[].skipped_lines` is the sum over its
+files, absent when it is 0, and the text output and the explorer say the same.
+No answer holds a skipped line. Two rules of DuckDB shape it:
+
+- A file that loses no line takes over what the first file of its source loses.
+  The files that lose the fewest are therefore read first.
+- With a delimiter, `skip=0` makes a leading line that does not fit an error, so
+  nothing is asked. With `header` alone the same option reads each line as one
+  column; the request fails when `sniff_csv` reports a skipped line.
+
+A query, a summary and an export ask about every file; `--describe` and
+`--preview` about the first 10, which DuckDB opens anyway to settle the columns.
+A sample at the head of each file is read, which the query then finds in the
+cache: a few hundredths of a second for a local file of any size (600 MB
+measured), and one more HEAD for an S3 object. Over many S3 objects the heads come
+before the scan, two round trips each and `--threads` (2) at a time: 100 objects
+at 30 ms take about 4 s, or nothing with `--delimiter`.
+
 ```toml
 [s3.assets]
 aws_profile = "dev"

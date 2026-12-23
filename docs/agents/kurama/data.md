@@ -44,6 +44,11 @@ glob characters are unsupported. Pass a signed URL as `args.from` via
 Inputs support CSV, JSONL/NDJSON (also gzip) and Parquet. JSONL schema is
 inferred, nested fields are accessible in SQL, and missing fields become NULL.
 Malformed rows fail the query; CSV reader options apply only to CSV.
+Leading lines of a CSV that do not fit its columns (a title, a short row) are not
+read, and `meta.sources[].skipped_lines` says how many; it is absent when none
+were. A count or a sum is without them: check it, and pass `--delimiter` (or
+`--header`) to have such a line fail the query. `--describe` and `--preview` look
+into the first 10 files of a glob, a query into every file.
 
 Results keep ordered `columns` and positional `rows`, including duplicate column
 names. Numbers are strings to retain integer/decimal precision. `meta` contains
