@@ -42,6 +42,7 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/shell/tui/components/line_input.rs` | Shared single-line input for home/explorer search, parameters and jq: UTF-8 cursor boundaries, editing keys and a display-width-aware window. MFA keeps its digits-only six-character rule. |
 | `src/shell/tui/tea/update.rs` | State and transitions of the home screen, pure. |
 | `src/shell/tui/tea/sources.rs` | The Auth / API / DB / Data tabs: rows from the facts `kurama status` reports, and their keys. Enter hands off to `kurama login`, `kurama api <API>` or `kurama db <DB>`, which `tui/mod.rs` runs after leaving the screen before opening it again. |
+| `src/shell/tui/tea/source_loader.rs` | Gathers those rows: the configuration, the token store, and the files of the current directory (`adapters/working_directory.rs`, names and sizes only). Not pure. |
 | `src/shell/tui/tea/palette.rs`, `palette_view.rs` | The command palette (`Ctrl-K` / `:`): candidates from the model plus the operations and history the runtime reads from disk, ranked by `domain/functions/fuzzy_match.rs` (at most `MAX_MATCHES`), and where Enter goes -- a tab's row, or a typed `Handoff::Explore` that `tui/mod.rs` opens as the explorer on that form. Pure. |
 | `src/shell/tui/tea/view.rs` | What to show for a home model: composes layout and components. Pure. |
 | `src/shell/tui/tea/runtime.rs` | Effects and the event loop: draws once after every event and once more after its effects, never while idle. |

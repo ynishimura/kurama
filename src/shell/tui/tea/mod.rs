@@ -12,6 +12,7 @@ pub mod messages;
 pub mod palette;
 pub mod palette_view;
 pub mod runtime;
+pub mod source_loader;
 pub mod sources;
 pub mod update;
 pub mod view;

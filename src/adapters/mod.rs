@@ -61,6 +61,7 @@ mod secret_service;
 pub mod sigv4;
 pub mod token_store;
 pub mod utils;
+pub mod working_directory;
 
 // Re-export commonly used types
 
