@@ -410,7 +410,7 @@ fn load_s3(
 /// in one is not the person's SQL. Where a CSV was given options, they are named
 /// with what each of them takes.
 fn name_csv_options(error: DataError, source: &DataSource) -> DataError {
-    if !matches!(error, DataError::Sql(_) | DataError::Engine(_)) {
+    if !matches!(error, DataError::Sql(_) | DataError::Refused(_)) {
         return error;
     }
     let types: Vec<_> = source
@@ -419,8 +419,8 @@ fn name_csv_options(error: DataError, source: &DataSource) -> DataError {
         .map(|(k, v)| format!("{k}={v}"))
         .collect();
     let types = types.join(", ");
-    let options: Vec<_> = [
-        ("delimiter", source.delimiter.as_deref(), "1 to 4 bytes"),
+    let texts = [
+        ("delimiter", source.delimiter.as_deref(), "at most 4 bytes"),
         (
             "comment",
             source.comment.as_deref(),
@@ -441,12 +441,14 @@ fn name_csv_options(error: DataError, source: &DataSource) -> DataError {
             (!types.is_empty()).then_some(types.as_str()),
             "a column of the file and a DuckDB type, such as amount=DECIMAL(18,2)",
         ),
-    ]
-    .into_iter()
-    .filter_map(|(name, value, takes)| Some(format!("{name} {:?} ({takes})", value?)))
-    .collect();
+    ];
+    let header = source.header.map(|header| format!("header {header}"));
+    let texts = texts
+        .into_iter()
+        .filter_map(|(name, value, takes)| Some(format!("{name} {:?} ({takes})", value?)));
+    let options: Vec<_> = header.into_iter().chain(texts).collect();
     if options.is_empty() || source.format != Some(DataFormat::Csv) {
-        return DataError::Engine("source schema");
+        return DataError::Refused("source schema");
     }
     InvalidInput::CsvOptions {
         source_name: source.name.clone(),

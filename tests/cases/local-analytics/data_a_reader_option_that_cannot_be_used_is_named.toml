@@ -17,7 +17,7 @@ then_run = [
   ["data", "{repo}/tests/fixtures/data/orders.csv", "--tables", "--comment", "ab"],
   ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "FROM data", "--delimiter", ",", "--comment", ","],
   ["data", "{repo}/tests/fixtures/data/orders.csv", "--preview", "--date-format", "%Q", "--timestamp-format", "%Q"],
-  ["data", "{repo}/tests/fixtures/data/orders.csv", "--summary", "--type", "nope=INTEGER"],
+  ["data", "{repo}/tests/fixtures/data/orders.csv", "--summary", "--header", "true", "--type", "nope=INTEGER"],
   ["data", "{repo}/tests/fixtures/data/orders.csv", "--describe", "--type", "amount=NOPE", "--json"],
 ]
 
@@ -30,7 +30,8 @@ no_files_written = true
 
 [[expect.runs]]
 run = 0
-error = { code = "DATA_INVALID", exit = 2, message = "data cannot be read with delimiter \"abcdef\" (1 to 4 bytes)" }
+error = { code = "DATA_INVALID", exit = 2, message = "data cannot be read with delimiter \"abcdef\" (at most 4 bytes)" }
+hint = "if each of them is right, the file is at fault"
 
 [[expect.runs]]
 run = 1
@@ -38,7 +39,7 @@ error = { code = "DATA_INVALID", exit = 2, message = "data cannot be read with c
 
 [[expect.runs]]
 run = 2
-error = { code = "DATA_INVALID", exit = 2, message = "data cannot be read with delimiter \",\" (1 to 4 bytes), comment \",\" (one ASCII character that is not in the delimiter, or empty)" }
+error = { code = "DATA_INVALID", exit = 2, message = "data cannot be read with delimiter \",\" (at most 4 bytes), comment \",\" (one ASCII character that is not in the delimiter, or empty)" }
 
 [[expect.runs]]
 run = 3
@@ -46,4 +47,4 @@ error = { code = "DATA_INVALID", exit = 2, message = "data cannot be read with d
 
 [[expect.runs]]
 run = 4
-error = { code = "DATA_INVALID", exit = 2, message = "data cannot be read with types \"nope=INTEGER\" (a column of the file and a DuckDB type, such as amount=DECIMAL(18,2))" }
+error = { code = "DATA_INVALID", exit = 2, message = "data cannot be read with header true, types \"nope=INTEGER\" (a column of the file and a DuckDB type, such as amount=DECIMAL(18,2))" }

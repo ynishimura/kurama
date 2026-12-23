@@ -25,6 +25,10 @@ pub enum DataError {
     Sql(#[from] SqlFault),
     #[error("data operation failed during {0}; check input format, memory and disk limits")]
     Engine(&'static str),
+    /// The engine read the input and does not accept it: its content does not fit
+    /// the format, or a reader option cannot be used.
+    #[error("data operation failed during {0}; check the input format")]
+    Refused(&'static str),
     #[error("{source_name} starts with lines that do not fit its columns, and its format is given")]
     LeadingLines { source_name: String },
     #[error("data operation timed out; narrow the input or increase --timeout")]
@@ -153,8 +157,8 @@ pub enum InvalidInput {
     InvalidS3Uri,
     #[error("S3 input needs a nonempty bucket and key")]
     InvalidS3BucketOrKey,
-    /// The options of a CSV source, or their values, do not open it. DuckDB
-    /// does not say in a form to rely on whether an option or the file is wrong.
+    /// A CSV does not open with its options. The engine gives a wrong value and
+    /// content that does not fit the same kind of error.
     #[error("{source_name} cannot be read with {options}")]
     CsvOptions {
         source_name: String,
@@ -234,6 +238,9 @@ impl InvalidInput {
             #[cfg(all(feature = "analytics", not(feature = "bundled-duckdb")))]
             Self::DuckDbVersion(_) => Some(
                 "fetch the pinned library with scripts/dev-analytics.sh env and rebuild, or rebuild with --features bundled-duckdb",
+            ),
+            Self::CsvOptions { .. } => Some(
+                "if each of them is right, the file is at fault: it is empty or not UTF-8, or its rows differ in width",
             ),
             Self::CredentialSourceConflict => {
                 Some("pass only one of --aws-profile and --s3-source")

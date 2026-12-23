@@ -105,12 +105,13 @@ fn data_engine_jsonl_rejects_malformed_rows() {
     analysis.files = vec![crate::adapters::data_inputs::local_file("data", &path).unwrap()];
     assert!(matches!(
         execute(analysis, Arc::default()),
-        Err(DataError::Engine(_))
+        Err(DataError::Refused(_))
     ));
 }
 
-/// A file that cannot be opened is no fault of the SQL, and options are named only
-/// where they were given to a CSV: no other format reads them.
+/// A file that cannot be opened is no fault of the SQL. Options are named only
+/// where they were given to a CSV, which alone reads them, and where the engine did
+/// read the file: a corrupt one is no fault of an option.
 #[test]
 fn data_a_file_that_does_not_open_blames_only_the_options_it_was_read_with() {
     let directory = tempfile::tempdir().unwrap();
@@ -125,13 +126,19 @@ fn data_a_file_that_does_not_open_blames_only_the_options_it_was_read_with() {
         analysis.files = vec![crate::adapters::data_inputs::local_file("data", &path).unwrap()];
         execute(analysis, Arc::default()).err().unwrap().to_string()
     };
-    let schema = DataError::Engine("source schema").to_string();
-    assert_eq!(refused("x.csv.gz", "no gzip\n", None), schema);
+    for no_option in [
+        refused("x.csv.gz", "no gzip\n", Some(",")),
+        refused("x.jsonl", "{no JSON}\n", Some("abcdef")),
+    ] {
+        assert!(
+            no_option.starts_with("data operation failed"),
+            "{no_option}"
+        );
+    }
     assert_eq!(
         refused("x.csv", "1,2\n3,4,5\n6\n", Some(",")),
-        "data cannot be read with delimiter \",\" (1 to 4 bytes)"
+        "data cannot be read with header false, delimiter \",\" (at most 4 bytes)"
     );
-    assert_eq!(refused("x.jsonl", "{no JSON}\n", Some("abcdef")), schema);
 }
 
 #[test]

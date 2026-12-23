@@ -76,9 +76,11 @@ JSONL inputs contain one JSON object per line. Extensions `.jsonl`, `.ndjson`,
 structures; missing fields become NULL. Use field access such as `event.name`
 and SQL casts for conversions. CSV reader options (`types`, `header`,
 `delimiter`, `comment`, `date_format`, `timestamp_format`) apply only to CSV. A CSV
-that does not open with those it was given is `DATA_INVALID`, and the message names
-each of them with what it takes: DuckDB gives a wrong value and a wrong file the
-same kind of error, and the SQL is kurama's own (`name_csv_options`). Malformed
+that DuckDB reads and does not open with those it was given is `DATA_INVALID`, and
+the message names each of them with what it takes: a wrong value and content that
+does not fit are the same kind of error there (`DataError::Refused`), and the SQL is
+kurama's own (`name_csv_options`). A file that cannot be read and a memory limit
+stay `DATA_FAILED`. Malformed
 JSONL rows fail the query. Export formats remain CSV and Parquet.
 
 A malformed CSV row fails the query too, but DuckDB leaves out the leading lines
