@@ -3,6 +3,7 @@
 //! This module provides a simple wrapper around the AWS STS client.
 //! Implements the `StsOperations` port for dependency injection.
 
+use crate::adapters::auth::OnePasswordCredentialsProvider;
 use crate::adapters::aws::config_builder::AwsConfigBuilder;
 use crate::adapters::config::Config;
 use crate::adapters::config::aws::StsProxy;
@@ -220,46 +221,45 @@ pub struct StsService {
 }
 
 impl StsService {
-    /// An STS client for the SDK configuration of the selected `profile`: the
-    /// 1Password credentials provider for it when an item holds its keys, and
-    /// otherwise its `source_profile`, whose keys and region sign.
-    /// The selected profile itself is not handed to the SDK without 1Password:
-    /// the SDK would assume its role on its own before kurama does. A
-    /// profile with no `role_arn` (an IAM user) has no role for the SDK to
-    /// assume, so its own keys sign. Whenever the selected profile is the
-    /// SDK's, its region is the one kurama read: the SDK drops a section whose
-    /// name holds a space.
+    /// An STS client that signs for `profile`: with the keys of its 1Password
+    /// item, else with those of its `source_profile`. The SDK is not handed
+    /// the selected profile then, as it would assume the role on its own
+    /// before kurama does. An IAM user (no `role_arn`) signs with its own
+    /// keys, and a role that names no `source_profile` leaves them to the SDK
+    /// (`credential_source`, `web_identity_token_file`).
+    ///
+    /// The region is the one kurama read for the selected profile, whichever
+    /// profile is the SDK's: the SDK drops a section whose name holds a
+    /// space. Without one the SDK looks in the profile it was handed and in
+    /// its `source_profile`.
     pub async fn from_config(kurama_config: &Config, profile: &Profile) -> Self {
-        let mut builder = AwsConfigBuilder::new();
-        let onepassword = kurama_config
-            .onepassword
-            .get_item_for_key(profile.name())
-            .is_some();
-        if onepassword {
-            builder = builder
-                .with_onepassword(kurama_config.onepassword.clone())
-                .with_profile(profile.name())
-                .with_region(profile.region_raw());
-        } else if let Some(source) = profile.source_profile() {
-            builder = builder.with_profile(source);
-        } else if !profile.can_assume_role() {
-            builder = builder
-                .with_profile(profile.name())
-                .with_region(profile.region_raw());
+        let onepassword = &kurama_config.onepassword;
+        let item = onepassword.keys_item(profile);
+        let handed = match profile.source_profile() {
+            Some(source) if item.is_none() => Some(source),
+            // With 1Password off, such a role is assumed with what the SDK
+            // finds without a profile, which starts at `default`.
+            None if !onepassword.enabled && profile.can_assume_role() => None,
+            _ => Some(profile.name()),
+        };
+        let mut builder = AwsConfigBuilder::new()
+            .with_profile(handed)
+            .with_region(profile.region_raw());
+        if let Some(item) = item {
+            builder = builder.with_onepassword(OnePasswordCredentialsProvider::new(
+                onepassword.clone(),
+                item.to_owned(),
+            ));
         }
         let config = builder.build().await;
         debug!(
             region = ?config.region().map(|r| r.as_ref()),
             endpoint_url = ?config.endpoint_url(),
-            onepassword,
+            profile = ?handed,
+            onepassword = item.is_some(),
             "STS client configured"
         );
-        let signer = match profile.source_profile() {
-            Some(source) if !onepassword => source,
-            // The builder was given no profile above, so the SDK takes this.
-            None if !onepassword && profile.can_assume_role() => "default",
-            _ => profile.name(),
-        };
+        let signer = handed.unwrap_or("default");
         Self::from_sdk_config(&config, signer, kurama_config.aws.sts_proxy.clone())
     }
 

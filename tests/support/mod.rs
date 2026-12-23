@@ -200,6 +200,8 @@ pub enum OnePassword {
     /// What a run without a configuration has: 1Password on, the CLI
     /// installed, and no item named.
     NoItem,
+    /// An item is named and the CLI is not installed.
+    CliMissing,
 }
 
 /// What the fake authorization server (`/oauth/token`) answers.
@@ -3473,7 +3475,11 @@ fn kurama_config_toml(scenario: &Scenario) -> String {
     if scenario.real_aws {
         return real_aws_config_toml(scenario);
     }
-    let op_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fakes/op");
+    let op_path = if scenario.onepassword == OnePassword::CliMissing {
+        PathBuf::from("/nonexistent/op")
+    } else {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fakes/op")
+    };
     let onepassword_enabled = scenario.onepassword != OnePassword::Disabled;
     let mut config = format!(
         "[aws.session_cache]\nenabled = {}\n\n\

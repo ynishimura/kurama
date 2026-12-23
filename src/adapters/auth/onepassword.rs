@@ -201,7 +201,7 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
             "Attempting to get MFA token from 1Password"
         );
 
-        let Some(item_name) = self.config.get_item_for_key(mfa_serial) else {
+        let Some(item_name) = self.config.code_item(mfa_serial) else {
             debug!(mfa_serial = %mfa_serial, "No 1Password item is configured for the MFA serial");
             return Ok(None);
         };
@@ -221,7 +221,7 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
             "Looking up MFA token for 1Password item"
         );
         let result = self
-            .fetch_totp(&item_name)
+            .fetch_totp(item_name)
             .await
             .inspect(|_| {
                 info!(
