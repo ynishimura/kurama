@@ -128,7 +128,7 @@ jobs:
       - name: "Install cargo-about"
         run: "cargo install --locked cargo-about@0.9.2 --features cli"
       - name: "Write THIRD-PARTY-NOTICES"
-        run: "cargo about generate --locked about.hbs -o THIRD-PARTY-NOTICES"
+        run: "cargo about generate --locked --features bundled-duckdb about.hbs -o THIRD-PARTY-NOTICES"
       - name: Install dist
         run: .github/install-dist.sh
       # Get the dist-manifest

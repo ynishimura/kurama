@@ -21,20 +21,26 @@ fn every_build_that_ships_compiles_duckdb_in() {
         problems
             .push("dist-workspace.toml: [dist] needs features = [\"bundled-duckdb\"]".to_string());
     }
-    let setup = read(".github/release-build-setup.yml");
-    let about: Vec<&str> = setup
-        .lines()
-        .filter(|line| line.contains("cargo about generate"))
-        .collect();
-    if about.is_empty()
-        || about
-            .iter()
-            .any(|line| !line.contains("--features bundled-duckdb"))
-    {
-        problems.push(
-            ".github/release-build-setup.yml: `cargo about generate` needs --features bundled-duckdb"
-                .to_string(),
-        );
+    // release-build-setup.yml is what `dist generate` copies into
+    // release.yml; release.yml is what runs.
+    for path in [
+        ".github/release-build-setup.yml",
+        ".github/workflows/release.yml",
+    ] {
+        let source = read(path);
+        let about: Vec<&str> = source
+            .lines()
+            .filter(|line| line.contains("cargo about generate"))
+            .collect();
+        if about.is_empty()
+            || about
+                .iter()
+                .any(|line| !line.contains("--features bundled-duckdb"))
+        {
+            problems.push(format!(
+                "{path}: `cargo about generate` needs --features bundled-duckdb"
+            ));
+        }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
