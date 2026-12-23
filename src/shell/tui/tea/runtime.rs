@@ -15,8 +15,7 @@ use super::messages::{
 };
 use super::palette::{MAX_ITEMS, PaletteItem, PaletteTarget};
 use super::source_loader::load_sources;
-use super::sources::Tab;
-use super::update::{Handoff, TuiModel, tea_update};
+use super::update::{ErrorModel, Handoff, Screen, TuiModel, tea_update};
 use crate::adapters::aws::federation::FederationService;
 use crate::adapters::browser::open_url;
 use crate::adapters::clipboard::copy_to_clipboard;
@@ -33,6 +32,7 @@ use crate::shell::cli::commands::status::gather_profile_statuses;
 use crate::shell::runtime::Runtime;
 use crate::shell::tui::event::{Event, EventHandler};
 use crate::shell::tui::explorer::history::listed;
+use crate::shell::tui::failure::describe;
 use crate::shell::tui::session::TuiApplication;
 use crate::shell::tui::terminal::Terminal;
 
@@ -57,18 +57,20 @@ impl TeaRuntime {
         }
     }
 
-    /// Open on `tab` instead of AWS: the tab a handoff left from.
-    pub fn on_tab(mut self, tab: Tab) -> Self {
-        self.model.tab = tab;
-        self
+    /// What to run before the screen opens again; the screen is then the one
+    /// that was left: its tab, selected row, search and modes.
+    pub fn take_handoff(&mut self) -> Option<Handoff> {
+        let handoff = self.model.handoff.take()?;
+        self.model.should_exit = false;
+        Some(handoff)
     }
 
-    /// What to run before the screen opens again, and the tab to open it on.
-    pub fn handoff(&self) -> Option<(Handoff, Tab)> {
-        self.model
-            .handoff
-            .clone()
-            .map(|handoff| (handoff, self.model.tab))
+    /// Open the screen on `error`: what a handoff failed with.
+    pub fn show_failure(&mut self, error: &anyhow::Error) {
+        self.model.screen = Screen::Error(ErrorModel {
+            message: describe(error),
+            console_fallback: None,
+        });
     }
 
     /// Check if the application should exit
@@ -195,7 +197,7 @@ impl TeaRuntime {
     async fn load_profiles_impl(&self) -> Result<Vec<ProfileRow>, String> {
         let mut profiles = load_offered_profiles(&self.config.onepassword)
             .await
-            .map_err(|e| format!("Failed to load profiles: {}", e))?;
+            .map_err(|error| describe(&error.context("Failed to load profiles")))?;
         profiles.sort_by(|a, b| a.name().cmp(b.name()));
 
         let now = crate::adapters::clock::now();
@@ -235,7 +237,7 @@ impl TeaRuntime {
                 session_token,
             )
             .await
-            .map_err(|error| format!("Failed to get federation token: {error}"))
+            .map_err(|error| describe(&error.into()))
     }
 
     /// Assume role for a profile
@@ -252,9 +254,11 @@ impl TeaRuntime {
 
         // Load profiles before creating a Runtime so the selected profile can
         // provide the correct source credentials to STS.
-        let profiles = load_profiles().await.map_err(|e| AssumeRoleError::Failed {
-            message: format!("Failed to load profiles: {}", e),
-        })?;
+        let profiles = load_profiles()
+            .await
+            .map_err(|error| AssumeRoleError::Failed {
+                message: describe(&error.context("Failed to load profiles")),
+            })?;
 
         let profile = find_profile(&profiles, &effect.profile_name).ok_or_else(|| {
             AssumeRoleError::Failed {
@@ -455,7 +459,7 @@ async fn assume_role_with_profile(
         Err(error) => {
             tracing::warn!("Failed to assume role: {error}");
             Err(AssumeRoleError::Failed {
-                message: error.to_string(),
+                message: describe(&error.into()),
             })
         }
     }

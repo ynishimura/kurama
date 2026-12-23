@@ -22,6 +22,7 @@ use crate::shell::cli::client::safe_text;
 use crate::shell::tui::components::{
     Badge, Header, KeyHints, KeyValues, Modal, TextView, fit, panel,
 };
+use crate::shell::tui::failure;
 use crate::shell::tui::layout::home_layout;
 use crate::shell::tui::theme::{self, Tone};
 
@@ -474,10 +475,7 @@ fn modal(model: &S3Model, area: Rect) -> Option<Modal<'static>> {
         S3Modal::Error(message) => Modal {
             title: "Error",
             tone: Tone::Danger,
-            body: message
-                .lines()
-                .map(|line| Line::from(safe_text(line)))
-                .collect(),
+            body: failure::body(message),
         },
         S3Modal::Handoff(action) => {
             let row = |label: &str, value: String| {

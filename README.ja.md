@@ -325,7 +325,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 `exec` は起動したコマンド自身の終了コードを返します。`KURAMA_LOG_FORMAT=json` を設定すると、stderr のログが 1 行 1 つの JSON オブジェクトになります。`RUST_LOG` には `target=level` の指定をカンマ区切りで書きます（`kurama=debug,hyper=trace`）。レベルだけを書くと全ターゲットに適用され、ターゲットだけを書くとそのターゲットのすべてのログが出ます。レベルとして読めない指定は stderr に示したうえで無視します。stdout に出るのはデータだけです。エクスポート用のスクリプト、JSON、ステータスの表、または `exec` で実行したコマンドの出力です。
 
 ### TUI モード
-<!-- en: 6632fa40e0eb -->
+<!-- en: 052a2ff2b99f -->
 
 コマンドを付けずに `kurama` を実行すると、ホーム画面が開きます。表示されるものは次のとおりです。
 
@@ -342,6 +342,8 @@ Enter を押すと、`kurama env` と同じように選択中のプロファイ�
 - API、データベース、S3 接続では、それぞれのエクスプローラーを開きます。エクスプローラーを終了するとタブに戻ります。
 - Data ワークスペースでは `kurama data <workspace> --tables` をコピーします。
 - `found here` のファイルでは、SQLite ならデータベースエクスプローラーを開き、それ以外なら `kurama data ./<file>` をコピーします。
+
+失敗したコマンドは、エラーと hint を画面に残します。閉じると、元の行、検索、モードのまま続けられます。
 
 `NO_COLOR=1` を設定すると、ホーム画面とエクスプローラーを色なしで使えます。選択中の項目と有効なバッジは太字のままです。`NO_COLOR` が空の場合は通常の配色になります。`TERM=dumb` の環境や `KURAMA_AGENT` の実行では、TUI の入口はどれも端末を占有する前に hint を出して終了コード 2 で終わります。その環境では代わりに `kurama status`、`kurama env <profile>`、`kurama api <API> --ops`、`kurama db <DB> --tables` を使ってください。
 

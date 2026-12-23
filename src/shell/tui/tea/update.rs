@@ -582,7 +582,7 @@ fn update_profiles_loaded(mut model: TuiModel, result: ProfilesLoadedResult) -> 
         }
         Err(err) => {
             model.screen = Screen::Error(ErrorModel {
-                message: format!("Failed to load profiles: {}", err),
+                message: err,
                 console_fallback: None,
             });
             UpdateResult::no_effect(model)
@@ -667,7 +667,7 @@ fn update_console_url_generated(
         Ok(url) => UpdateResult::with_effect(model, TuiEffect::OpenBrowser { url }),
         Err(err) => {
             model.screen = Screen::Error(ErrorModel {
-                message: format!("Failed to generate console URL: {}", err),
+                message: err,
                 console_fallback: None,
             });
             UpdateResult::no_effect(model)

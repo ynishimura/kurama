@@ -19,6 +19,7 @@ use crate::shell::cli::client::safe_text;
 use crate::shell::tui::components::{
     Badge, Header, KeyHints, Modal, ResultTable, fit, panel, wrap,
 };
+use crate::shell::tui::failure;
 use crate::shell::tui::layout::db_layout;
 use crate::shell::tui::theme::{self, Tone};
 
@@ -415,10 +416,7 @@ fn modal(model: &DbModel) -> Option<Modal<'static>> {
         DbModal::Error(message) => Modal {
             title: "Error",
             tone: Tone::Danger,
-            body: message
-                .lines()
-                .map(|line| Line::from(safe_text(line)))
-                .collect(),
+            body: failure::body(message),
         },
     };
     Some(modal)

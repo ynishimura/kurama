@@ -19,6 +19,7 @@ use crate::shell::tui::components::{
     Badge, DetailPane, Header, KeyHints, KeyValues, Modal, PROFILE_COLUMNS, ProfileTable, TableRow,
     Tabs, fit,
 };
+use crate::shell::tui::failure;
 use crate::shell::tui::layout::{HomeLayout, home_tabs_layout};
 use crate::shell::tui::theme::{self, Tone};
 
@@ -352,7 +353,7 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
             ],
         },
         Screen::Error(error) => {
-            let mut body = vec![Line::from(error.message.clone())];
+            let mut body = failure::body(&error.message);
             if let Some(fallback) = error.console_fallback {
                 body.extend([
                     Line::default(),

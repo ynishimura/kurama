@@ -21,6 +21,7 @@ use crate::shell::tui::components::{
     Badge, Form, FormBody, FormField, Header, KeyHints, KeyValues, Modal, OperationRow,
     OperationTable, TextView, fit,
 };
+use crate::shell::tui::failure;
 use crate::shell::tui::layout::{self, HomeLayout, home_layout};
 use crate::shell::tui::theme::{self, Tone};
 
@@ -536,10 +537,7 @@ fn modal(model: &ExplorerModel, area: Rect) -> Option<Modal<'static>> {
         ExplorerModal::Error(message) => Modal {
             title: "Error",
             tone: Tone::Danger,
-            body: message
-                .lines()
-                .map(|line| Line::from(line.to_string()))
-                .collect(),
+            body: failure::body(message),
         },
         ExplorerModal::Processing(message) => Modal {
             title: "Sending",

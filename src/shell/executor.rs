@@ -325,6 +325,8 @@ pub(crate) fn sts_error_kind(
         StsError::InvalidMfaToken => StsErrorKind::InvalidMfaToken,
         StsError::RoleNotFound(_) => StsErrorKind::RoleNotFound,
         StsError::ServiceError(_) => StsErrorKind::ServiceError,
+        StsError::CredentialsMissing => StsErrorKind::CredentialsMissing,
+        StsError::KeysUnreadable(_) => StsErrorKind::KeysUnreadable,
     }
 }
 

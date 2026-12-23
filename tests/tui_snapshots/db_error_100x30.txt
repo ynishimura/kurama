@@ -8,11 +8,11 @@
 ┃                              ┃┃                                                                  ┃
 ┃                              ┃┃                                                                  ┃
 ┃                              ┃┃                                                                  ┃
-┃                              ┃┃                                                                  ┃
 ┃                   ┏ Error ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                   ┃
 ┃                   ┃                                                          ┃                   ┃
 ┃                   ┃  DB_REJECTED: the database refused the statement: no     ┃                   ┃
 ┃                   ┃  such table: order                                       ┃                   ┃
+┃                   ┃                                                          ┃                   ┃
 ┃                   ┃  hint: check the table and column names with --tables    ┃                   ┃
 ┃                   ┃  and --describe                                          ┃                   ┃
 ┃                   ┃                                                          ┃                   ┃
