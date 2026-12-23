@@ -1,22 +1,22 @@
-# A keyring the person opted in to and that no service answers for (WSL, a
-# desktop without one) is not a locked one. The row names what to start, and
-# a login after that is kept, so it is the next action.
+# A keyring the person opted in to and that does not do its part: none runs
+# (WSL, a desktop without one), or it stays locked. The row names what it
+# takes, and a login after that is kept, so it is the next action.
 id = "status_ready_names_what_a_failed_keyring_needs"
 feature = "status"
 
 [combination]
 command = "status"
 output = "json"
-session_cache = "no-keyring-service"
+session_cache = "no-unlocked-keyring"
 
 [input]
 args = ["status", "--ready", "--json"]
 env = { KURAMA_SECRET_SERVICE = "1", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
 
 [fakes]
-secret_tool = "secret-tool: The name org.freedesktop.secrets was not provided by any .service files"
+secret_tool = "fails"
 
 [expect]
 exit_code = 0
 sts_actions = []
-stdout_json = { "/sources/2/name" = "ops-mfa", "/sources/2/state" = "needs_human", "/sources/2/reason" = { contains = ["no MFA session is kept (no keyring service (Secret Service) answers on the session bus)", "; start a keyring service such as gnome-keyring and retry"] }, "/sources/2/next_actions" = ["kurama login ops-mfa"] }
+stdout_json = { "/sources/2/name" = "ops-mfa", "/sources/2/state" = "needs_human", "/sources/2/reason" = { contains = ["no MFA session is kept (no unlocked Linux desktop keyring (Secret Service) answers)", "; start a keyring service such as gnome-keyring, unlock it and retry"] }, "/sources/2/next_actions" = ["kurama login ops-mfa"] }

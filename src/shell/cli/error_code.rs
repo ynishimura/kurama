@@ -22,10 +22,10 @@ use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::operation_request::OperationRequestError;
 use crate::domain::functions::preset_render::PresetError;
 use crate::domain::functions::step_functions::RoleUnavailable;
+use crate::domain::types::SecretFailure;
 use crate::domain::types::dataset::DataError;
 use crate::domain::types::s3_browse::{S3Error, S3Invalid};
-use crate::domain::types::{NotKept, SecretFailure};
-use crate::ports::{SecretError, SessionCacheError, TokenStoreError};
+use crate::ports::{SecretError, SessionCacheError, StoreError, TokenStoreError};
 use crate::shell::api_error::ApiError;
 use crate::shell::cli::commands::preset::PresetInputRejected;
 use crate::shell::cli::executor::CliExecutorError;
@@ -467,10 +467,15 @@ impl ErrorCode {
                 "check the command name after `--`; the command inherits PATH from this shell"
             }
             Self::SessionCacheError | Self::TokenStoreError => {
-                let not_kept = error.chain().find_map(find_not_kept);
-                return Hint::derived(match (not_kept, choose_store()) {
-                    (Some(reason), _) | (None, Err(reason)) => reason.next_step("<name>"),
-                    (None, Ok(store)) => format!(
+                let failure = error.chain().find_map(find_store_error).cloned();
+                return Hint::derived(match (failure, choose_store()) {
+                    (Some(StoreError::TooLong(_)), _) => {
+                        "ask for fewer scopes, which shortens the token; until then no `kurama login` is needed, as each command gets a token of its own".into()
+                    }
+                    (Some(StoreError::NotKept(reason)), _) | (_, Err(reason)) => {
+                        reason.next_step().into()
+                    }
+                    (_, Ok(store)) => format!(
                         "unlock the {}, or run `kurama logout --all` and retry",
                         store.name()
                     ),
@@ -488,11 +493,10 @@ impl ErrorCode {
                         | OAuthError::UnexpectedState(_) => None,
                     })
                     .unwrap_or("<profile>");
-                let name = shell_quote(profile);
                 return Hint::derived(match choose_store() {
-                    Ok(_) => format!("run `kurama login {name}` in a terminal"),
+                    Ok(_) => format!("run `kurama login {}` in a terminal", shell_quote(profile)),
                     // This run would not find what a login got.
-                    Err(reason) => format!("{reason}; {}", reason.next_step(&name)),
+                    Err(reason) => format!("{reason}; {}", reason.next_step()),
                 });
             }
             Self::SecretUnavailable => {
@@ -1053,15 +1057,13 @@ fn api_named(error: &anyhow::Error) -> &str {
         .unwrap_or("<name>")
 }
 
-/// Why the credential store that failed keeps nothing, when that is why.
-fn find_not_kept(cause: &(dyn std::error::Error + 'static)) -> Option<NotKept> {
-    if let Some(SessionCacheError::NotKept(reason)) = cause.downcast_ref() {
-        return Some(*reason);
+/// Why the credential store failed, for sessions or for tokens.
+fn find_store_error<'a>(cause: &'a (dyn std::error::Error + 'static)) -> Option<&'a StoreError> {
+    if let Some(SessionCacheError(error)) = cause.downcast_ref() {
+        return Some(error);
     }
-    if let Some(TokenStoreError::NotKept(reason)) = cause.downcast_ref() {
-        return Some(*reason);
-    }
-    None
+    let TokenStoreError(error) = cause.downcast_ref()?;
+    Some(error)
 }
 
 /// What to do about a `kurama s3` failure; each variant has one fixed text.
@@ -1263,6 +1265,20 @@ mod tests {
         assert_eq!(ErrorCode::SecretRejected.hint(&unknown), None);
     }
 
+    /// To unlock the store or to log in again would end the same way.
+    #[test]
+    fn a_token_too_long_to_keep_is_not_one_to_retry() {
+        let error = anyhow::Error::new(TokenStoreError(StoreError::TooLong(8192)))
+            .context("the token for 'big' was issued but could not be stored");
+        let code = ErrorCode::classify(&error);
+        assert_eq!(code, ErrorCode::TokenStoreError);
+        let hint = code.hint(&error).unwrap();
+        assert!(
+            hint.contains("fewer scopes") && !hint.contains("retry"),
+            "{hint}"
+        );
+    }
+
     #[test]
     fn oauth_and_api_errors_map_to_their_codes_and_the_login_hint_names_the_profile() {
         let error: anyhow::Error = Err::<(), _>(OAuthError::LoginRequired {
@@ -1318,7 +1334,7 @@ mod tests {
                 1,
             ),
             (
-                TokenStoreError::Backend("locked".into()).into(),
+                TokenStoreError(StoreError::Backend("locked".into())).into(),
                 ErrorCode::TokenStoreError,
                 3,
             ),

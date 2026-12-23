@@ -4,23 +4,18 @@
 /// the hints ask it for the words. `Display` is the reason.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum NotKept {
-    #[error("KURAMA_SECRET_SERVICE is not 1")]
+    #[error("kurama uses the Linux desktop keyring only with KURAMA_SECRET_SERVICE=1")]
     NotOptedIn,
     /// Nobody could have unlocked the desktop keyring for this run, or it is
-    /// not this run's to use; `found` is what says so.
-    #[error("{found}, so this run does not use the desktop keyring")]
-    OutOfReach { found: &'static str, opted_in: bool },
+    /// not this run's to use; the text is what was found to say so.
+    #[error("{0}; kurama keeps logins only from a terminal on a Linux desktop, in its keyring")]
+    OutOfReach(&'static str),
     #[error("{0} is missing")]
     ToolMissing(&'static str),
-    #[error("no keyring service (Secret Service) answers on the session bus")]
-    NoKeyringService,
-    #[error(
-        "the Linux desktop keyring (Secret Service) is locked, refused the request or did not answer"
-    )]
-    KeyringRefused,
-    /// The credential is longer than the bytes the store takes.
-    #[error("the credential is longer than the {0} bytes the Linux desktop keyring takes")]
-    TooLong(usize),
+    /// None runs, it is locked, or nobody unlocked it in time: `secret-tool`
+    /// answers all of these with the same exit code.
+    #[error("no unlocked Linux desktop keyring (Secret Service) answers")]
+    NoUnlockedKeyring,
 }
 
 impl NotKept {
@@ -28,11 +23,9 @@ impl NotKept {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::NotOptedIn => "not_opted_in",
-            Self::OutOfReach { .. } => "keyring_out_of_reach",
+            Self::OutOfReach(_) => "keyring_out_of_reach",
             Self::ToolMissing(_) => "tool_missing",
-            Self::NoKeyringService => "no_keyring_service",
-            Self::KeyringRefused => "keyring_refused",
-            Self::TooLong(_) => "too_long",
+            Self::NoUnlockedKeyring => "no_unlocked_keyring",
         }
     }
 
@@ -40,58 +33,35 @@ impl NotKept {
     /// keeping nothing is how the run is meant to be.
     pub fn is_failure(self) -> bool {
         match self {
-            Self::NotOptedIn | Self::OutOfReach { .. } => false,
-            Self::ToolMissing(_)
-            | Self::NoKeyringService
-            | Self::KeyringRefused
-            | Self::TooLong(_) => true,
+            Self::NotOptedIn | Self::OutOfReach(_) => false,
+            Self::ToolMissing(_) | Self::NoUnlockedKeyring => true,
         }
     }
 
-    /// Whether another run of a person who opted in may have kept something.
-    pub fn may_hide_entries(self) -> bool {
-        self.is_failure() || matches!(self, Self::OutOfReach { opted_in: true, .. })
-    }
-
-    /// What to do about it, for the source `name`.
-    pub fn next_step(self, name: &str) -> String {
-        let step = match self {
+    /// What to do about it.
+    pub fn next_step(self) -> &'static str {
+        match self {
             Self::NotOptedIn => {
                 "install libsecret-tools, unlock the Linux desktop keyring (Secret Service), export KURAMA_SECRET_SERVICE=1 and retry"
             }
+            Self::OutOfReach(_) => {
+                "run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in"
+            }
             Self::ToolMissing(_) => "install libsecret-tools and GNU coreutils and retry",
-            Self::NoKeyringService => "start a keyring service such as gnome-keyring and retry",
-            Self::KeyringRefused => "unlock the Linux desktop keyring (Secret Service) and retry",
-            Self::OutOfReach { .. } => {
-                return format!(
-                    "only a terminal of the Linux desktop reaches its keyring; elsewhere {}",
-                    Self::log_in_again(name)
-                );
+            Self::NoUnlockedKeyring => {
+                "start a keyring service such as gnome-keyring, unlock it and retry"
             }
-            Self::TooLong(_) => {
-                return format!(
-                    "ask for fewer scopes; until then {}",
-                    Self::log_in_again(name)
-                );
-            }
-        };
-        step.to_owned()
+        }
     }
 
-    fn log_in_again(name: &str) -> String {
-        format!(
-            "every run logs in again: a person runs each in a terminal, or `kurama env {name}` there once for a shell that has the credentials until they expire"
-        )
-    }
-
-    /// The commands that change it for the source `name`, for an agent to
-    /// hand to a person: a login only where the next run finds what it got.
+    /// The commands after which a run finds the login of the source `name`,
+    /// for an agent to hand to a person; none where no run ever does.
     pub fn next_actions(self, name: &str) -> Vec<String> {
         let login = format!("kurama login {name}");
         match self {
             Self::NotOptedIn => vec!["export KURAMA_SECRET_SERVICE=1".into(), login],
-            Self::ToolMissing(_) | Self::NoKeyringService | Self::KeyringRefused => vec![login],
-            Self::OutOfReach { .. } | Self::TooLong(_) => vec![format!("kurama env {name}")],
+            Self::ToolMissing(_) | Self::NoUnlockedKeyring => vec![login],
+            Self::OutOfReach(_) => vec![],
         }
     }
 }
@@ -100,20 +70,11 @@ impl NotKept {
 mod tests {
     use super::*;
 
-    const REASONS: [NotKept; 7] = [
+    const REASONS: [NotKept; 4] = [
         NotKept::NotOptedIn,
-        NotKept::OutOfReach {
-            found: "SSH_CONNECTION is set",
-            opted_in: false,
-        },
-        NotKept::OutOfReach {
-            found: "KURAMA_AGENT is set",
-            opted_in: true,
-        },
+        NotKept::OutOfReach("SSH_CONNECTION is set"),
         NotKept::ToolMissing("/usr/bin/secret-tool"),
-        NotKept::NoKeyringService,
-        NotKept::KeyringRefused,
-        NotKept::TooLong(8192),
+        NotKept::NoUnlockedKeyring,
     ];
 
     /// Each is one line, and none names the macOS keychain: that store is
@@ -124,7 +85,7 @@ mod tests {
             REASONS.iter().map(ToString::to_string).collect();
         assert_eq!(texts.len(), REASONS.len());
         for reason in REASONS {
-            for text in [reason.to_string(), reason.next_step("ops")] {
+            for text in [&reason.to_string(), reason.next_step()] {
                 assert!(!text.contains('\n') && !text.contains("keychain"), "{text}");
             }
         }
@@ -134,29 +95,24 @@ mod tests {
     /// does not, the person would be sent to the same answer again.
     #[test]
     fn a_login_is_a_next_action_only_where_it_is_kept() {
-        for reason in REASONS {
-            let kept_after = !reason.next_step("ops").contains("every run logs in again");
-            let actions = reason.next_actions("ops");
-            assert_eq!(
-                actions.contains(&"kurama login ops".to_owned()),
-                kept_after,
-                "{reason}: {actions:?}"
-            );
-            assert!(!actions.is_empty(), "{reason}");
-        }
+        let actions = REASONS.map(|reason| reason.next_actions("ops"));
+        let login = "kurama login ops";
         assert_eq!(
-            NotKept::NotOptedIn.next_actions("ops"),
-            ["export KURAMA_SECRET_SERVICE=1", "kurama login ops"]
+            actions,
+            [
+                vec!["export KURAMA_SECRET_SERVICE=1", login],
+                vec![],
+                vec![login],
+                vec![login]
+            ]
         );
     }
 
     /// `login` stops a script (`kurama login x && batch`) only for a store
-    /// the person asked for, and `logout` only where something may remain.
+    /// the person asked for, and `logout` says "nothing was cleared" for the
+    /// others.
     #[test]
     fn a_reason_is_a_failure_only_of_a_store_that_was_asked_for() {
-        let failures = REASONS.map(NotKept::is_failure);
-        assert_eq!(failures, [false, false, false, true, true, true, true]);
-        let hidden = REASONS.map(NotKept::may_hide_entries);
-        assert_eq!(hidden, [false, false, true, true, true, true, true]);
+        assert_eq!(REASONS.map(NotKept::is_failure), [false, false, true, true]);
     }
 }

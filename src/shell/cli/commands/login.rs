@@ -31,7 +31,7 @@ use crate::domain::Profile;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::profile_status::describe_remaining;
 use crate::domain::types::{AuthSource, OAuthClientConfig};
-use crate::ports::TokenStoreError;
+use crate::ports::{StoreError, TokenStoreError};
 use crate::shell::api_runtime::ApiRuntimeOptions;
 use crate::shell::mfa_login_executor::execute_mfa_login;
 use crate::shell::not_kept::report_not_kept;
@@ -95,7 +95,11 @@ async fn login_aws(profile: &Profile, force: bool, config: Config) -> Result<()>
     .await
     .context("MFA login failed")?;
 
-    if report_unkept_login(&format!("MFA session for {mfa_serial}"), profile_name) {
+    if report_unkept_login(&format!("MFA session for {mfa_serial}")) {
+        progress!(
+            "# Or `kurama env {}`, which asks once: other programs in this shell then have the credentials until they expire",
+            shell_quote(profile_name)
+        );
         return Ok(());
     }
     let remaining = describe_remaining(output.expiration, crate::adapters::clock::now());
@@ -111,14 +115,13 @@ async fn login_aws(profile: &Profile, force: bool, config: Config) -> Result<()>
 
 /// Say that `credential` ends with this command, when no store was there to
 /// take it. One that failed to has failed the login by now.
-fn report_unkept_login(credential: &str, name: &str) -> bool {
+fn report_unkept_login(credential: &str) -> bool {
     let Err(reason) = choose_store() else {
         return false;
     };
     report_not_kept(
         &format!("Login works, but the {credential} is not kept: it lasts for this command only"),
         reason,
-        &shell_quote(name),
     );
     true
 }
@@ -148,12 +151,14 @@ async fn login_oauth(
         // would send the caller into a loop through the same exit code 3.
         let what = format!("the token for '{name}' was issued but could not be stored");
         return Err(match error {
-            // Kept as it is, for its hint.
-            TokenStoreError::NotKept(_) => anyhow::Error::new(error).context(what),
-            _ => TokenStoreError::Backend(format!("{what}: {error}")).into(),
+            // Kept as they are, for their hints.
+            TokenStoreError(StoreError::NotKept(_) | StoreError::TooLong(_)) => {
+                anyhow::Error::new(error).context(what)
+            }
+            _ => TokenStoreError(StoreError::Backend(format!("{what}: {error}"))).into(),
         });
     }
-    if report_unkept_login(&format!("token for '{name}'"), name) {
+    if report_unkept_login(&format!("token for '{name}'")) {
         return Ok(());
     }
     let validity = match output.token.expires_at {

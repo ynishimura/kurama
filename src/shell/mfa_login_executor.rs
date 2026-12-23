@@ -12,8 +12,8 @@ use super::executor::{
     wait_for_next_totp_window,
 };
 use super::runtime::Runtime;
-use crate::ports::SessionCacheError;
 use crate::ports::mfa::MfaError;
+use crate::ports::{SessionCacheError, StoreError};
 use crate::workflows::mfa_login::{
     LoginEffect, LoginEvent, LoginInput, LoginOutput, LoginState, step,
 };
@@ -74,7 +74,8 @@ pub async fn execute_mfa_login(runtime: &Runtime, input: LoginInput) -> Result<L
                     mfa_serial,
                     session,
                 } => match runtime.session_cache.store(&mfa_serial, &session).await {
-                    Err(SessionCacheError::NotKept(reason)) if !reason.is_failure() => {}
+                    Err(SessionCacheError(StoreError::NotKept(reason))) if !reason.is_failure() => {
+                    }
                     stored => stored?,
                 },
                 LoginEffect::WaitForNextTotpWindow => wait_for_next_totp_window().await,
@@ -260,7 +261,7 @@ mod tests {
         let mut cache = MockSessionCache::new();
         cache
             .expect_store()
-            .returning(|_, _| Err(SessionCacheError::Backend("locked".into())));
+            .returning(|_, _| Err(SessionCacheError(StoreError::Backend("locked".into()))));
         let mut mfa = MockMfaProvider::new();
         mfa.expect_get_token()
             .returning(|_, _| Ok(Some("123456".into())));
@@ -283,13 +284,13 @@ mod tests {
     async fn only_a_store_that_was_asked_for_fails_the_login() {
         for (reason, works) in [
             (NotKept::NotOptedIn, true),
-            (NotKept::KeyringRefused, false),
+            (NotKept::NoUnlockedKeyring, false),
         ] {
             let mut cache = MockSessionCache::new();
             cache
                 .expect_store()
                 .times(1)
-                .returning(move |_, _| Err(SessionCacheError::NotKept(reason)));
+                .returning(move |_, _| Err(SessionCacheError(reason.into())));
             let mut mfa = MockMfaProvider::new();
             mfa.expect_get_token()
                 .returning(|_, _| Ok(Some("123456".into())));

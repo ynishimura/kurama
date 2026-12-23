@@ -34,9 +34,9 @@ token_grants = ["client_credentials"]
 stdout = "empty"
 stderr_lines = 2
 stderr_contains = [
-  "# Login works, but the token for 'svc' is not kept: it lasts for this command only (neither DISPLAY nor WAYLAND_DISPLAY is set, so this run does not use the desktop keyring)",
-  "or `kurama env svc` there once for a shell that has the credentials until they expire",
+  "# Login works, but the token for 'svc' is not kept: it lasts for this command only (neither DISPLAY nor WAYLAND_DISPLAY is set; kurama keeps logins only from a terminal on a Linux desktop, in its keyring)",
+  "# Next: run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in",
 ]
-stderr_excludes = ["Logged in"]
+stderr_excludes = ["Logged in", "kurama env"]
 token_store = []
 files_written = ["home/.cache/kurama/locks/svc.lock"]

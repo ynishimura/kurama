@@ -17,5 +17,5 @@ secret_tool = "works"
 
 [expect]
 error = { code = "MFA_TOKEN_UNAVAILABLE", exit = 3 }
-hint = "in a terminal, run the command itself, which asks for the code (no MFA session is kept: KURAMA_AGENT is set, so this run does not use the desktop keyring), or set up [onepassword] in "
+hint = "in a terminal, run the command itself, which asks for the code (no MFA session is kept: KURAMA_AGENT is set; kurama keeps logins only from a terminal on a Linux desktop, in its keyring), or set up [onepassword] in "
 sts_actions = []

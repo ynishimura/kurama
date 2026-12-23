@@ -18,4 +18,4 @@ secret_tool = "works"
 [expect]
 exit_code = 0
 sts_actions = []
-stdout_json = { "/sources/2/name" = "ops-mfa", "/sources/2/state" = "needs_human", "/sources/2/reason" = { contains = "no MFA session is kept (KURAMA_SECRET_SERVICE is not 1)" }, "/sources/2/next_actions" = ["export KURAMA_SECRET_SERVICE=1", "kurama login ops-mfa"] }
+stdout_json = { "/sources/2/name" = "ops-mfa", "/sources/2/state" = "needs_human", "/sources/2/reason" = { contains = "no MFA session is kept (kurama uses the Linux desktop keyring only with KURAMA_SECRET_SERVICE=1)" }, "/sources/2/next_actions" = ["export KURAMA_SECRET_SERVICE=1", "kurama login ops-mfa"] }

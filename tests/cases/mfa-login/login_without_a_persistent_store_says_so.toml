@@ -26,8 +26,9 @@ exit_code = 0
 sts_actions = ["GetSessionToken"]
 stdout = "empty"
 stderr_contains = [
-  "# Login works, but the MFA session for arn:aws:iam::123456789012:mfa/agent is not kept: it lasts for this command only (KURAMA_SECRET_SERVICE is not 1)",
+  "# Login works, but the MFA session for arn:aws:iam::123456789012:mfa/agent is not kept: it lasts for this command only (kurama uses the Linux desktop keyring only with KURAMA_SECRET_SERVICE=1)",
   "# Next: install libsecret-tools, unlock the Linux desktop keyring (Secret Service), export KURAMA_SECRET_SERVICE=1 and retry",
+  "# Or `kurama env ops-mfa`, which asks once: other programs in this shell then have the credentials until they expire",
 ]
 stderr_excludes = ["Logged in", "keychain", "WARN"]
 no_files_written = true

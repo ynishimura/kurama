@@ -4,21 +4,12 @@
 
 use async_trait::async_trait;
 
-use crate::domain::types::{NotKept, OAuthToken};
-use crate::ports::session_cache::KeychainDenied;
+use crate::domain::types::OAuthToken;
+use crate::ports::session_cache::StoreError;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum TokenStoreError {
-    #[error("token store backend: {0}")]
-    Backend(String),
-    #[error("token store backend: {0}")]
-    Denied(KeychainDenied),
-    /// Nothing is kept in this run; what is asked of the store was not done.
-    #[error("the credential store cannot be used: {0}")]
-    NotKept(NotKept),
-    #[error("invalid token store data")]
-    InvalidData,
-}
+#[error("{}", .0.describe("token store", "invalid token store data"))]
+pub struct TokenStoreError(pub StoreError);
 
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]

@@ -33,8 +33,9 @@ exit_code = 0
 sts_actions = ["GetSessionToken"]
 stdout = "empty"
 stderr_contains = [
-  "it lasts for this command only (SSH_CONNECTION is set, so this run does not use the desktop keyring)",
-  "# Next: only a terminal of the Linux desktop reaches its keyring; elsewhere every run logs in again: a person runs each in a terminal, or `kurama env ops-mfa` there once",
+  "it lasts for this command only (SSH_CONNECTION is set; kurama keeps logins only from a terminal on a Linux desktop, in its keyring)",
+  "# Next: run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in",
+  "# Or `kurama env ops-mfa`, which asks once: other programs in this shell then have the credentials until they expire",
 ]
 stderr_excludes = ["Logged in", "KURAMA_SECRET_SERVICE"]
 
@@ -45,7 +46,7 @@ sts_actions = []
 op_calls = 0
 stdout = { line_containing = [["aws", "ops-mfa", "not kept"]] }
 stderr_lines = 2
-stderr_contains = ["# MFA sessions and tokens are not kept between runs (SSH_CONNECTION is set, so this run does not use the desktop keyring)", "# Next: only a terminal of the Linux desktop"]
+stderr_contains = ["# MFA sessions and tokens are not kept between runs (SSH_CONNECTION is set; kurama keeps logins only from a terminal on a Linux desktop, in its keyring)", "# Next: run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in"]
 
 [[expect.runs]]
 run = 2

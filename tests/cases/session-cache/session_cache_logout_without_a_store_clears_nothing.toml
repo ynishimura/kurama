@@ -1,17 +1,17 @@
 # Where nothing is kept, `logout` removed nothing and does not say it did.
 # Another run of the same person may have kept a session, so it says where
-# that one would be; nothing failed.
+# that one would be; nothing failed. Over SSH an opt-in changes nothing.
 id = "session_cache_logout_without_a_store_clears_nothing"
 feature = "session-cache"
 
 [combination]
 command = "logout"
 source = "aws-profile"
-session_cache = "not-opted-in"
+session_cache = "out-of-reach"
 
 [input]
 args = ["logout", "ops-mfa"]
-env = { DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+env = { KURAMA_SECRET_SERVICE = "1", SSH_CONNECTION = "192.0.2.1 50000 192.0.2.2 22", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
 
 [fakes]
 secret_tool = "works"
@@ -20,5 +20,5 @@ secret_tool = "works"
 exit_code = 0
 stdout = "empty"
 stderr_lines = 1
-stderr_contains = ["# Nothing was cleared: this run keeps no session or token (KURAMA_SECRET_SERVICE is not 1); what a run with KURAMA_SECRET_SERVICE=1 kept is still there"]
+stderr_contains = ["# Nothing was cleared: this run keeps no login (SSH_CONNECTION is set; kurama keeps logins only from a terminal on a Linux desktop, in its keyring); what another run kept in a desktop keyring is still there"]
 no_files_written = true

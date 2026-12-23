@@ -5,9 +5,9 @@
 //! tests; `credential_store` chooses it on Linux only.
 
 use super::credential_store::Run;
-use super::keychain::KeychainError;
 use crate::domain::functions::agent_policy::{AGENT_ENV, marks_an_agent};
 use crate::domain::types::NotKept;
+use crate::ports::StoreError;
 use serde::{Serialize, de::DeserializeOwned};
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -16,14 +16,13 @@ use zeroize::Zeroizing;
 const TIMEOUT: &str = "/usr/bin/timeout";
 const TOOL: &str = "/usr/bin/secret-tool";
 
-/// `secret-tool` reads this many bytes of a value, drops the rest and exits 0.
+/// `secret-tool` keeps this many bytes of a value, drops the rest and exits 0.
 const MAX_VALUE_BYTES: usize = 8192;
 
 /// The session bus the keyring of this run answers on. What keeps the run
 /// from any keyring is named before the opt-in, which would not help there.
 pub fn find_bus(run: &Run) -> Result<String, NotKept> {
-    let opted_in = run.text("KURAMA_SECRET_SERVICE").as_deref() == Some("1");
-    let out_of_reach = |found| Err(NotKept::OutOfReach { found, opted_in });
+    let out_of_reach = |found| Err(NotKept::OutOfReach(found));
     if marks_an_agent((run.var)(AGENT_ENV).as_deref()) {
         return out_of_reach("KURAMA_AGENT is set");
     }
@@ -42,7 +41,7 @@ pub fn find_bus(run: &Run) -> Result<String, NotKept> {
     else {
         return out_of_reach("DBUS_SESSION_BUS_ADDRESS names no local bus");
     };
-    if !opted_in {
+    if run.text("KURAMA_SECRET_SERVICE").as_deref() != Some("1") {
         return Err(NotKept::NotOptedIn);
     }
     let mut tools = [TOOL, TIMEOUT].into_iter();
@@ -52,37 +51,23 @@ pub fn find_bus(run: &Run) -> Result<String, NotKept> {
     }
 }
 
-/// Why `secret-tool` failed, from what it printed: no service took the
-/// request, or the one that did refused it. It runs without a locale, so
-/// the words are always these.
-pub(super) fn explain_failure(stderr: &[u8]) -> NotKept {
-    let text = String::from_utf8_lossy(stderr);
-    let nobody_answers = [
-        "was not provided by any .service files",
-        "is not activatable",
-        "Could not connect",
-    ];
-    if nobody_answers.iter().any(|words| text.contains(words)) {
-        NotKept::NoKeyringService
-    } else {
-        NotKept::KeyringRefused
-    }
-}
-
 enum Operation<'a> {
-    Lookup,
+    /// Not `lookup`: that opens an unlock dialog for a locked entry, and then
+    /// answers as if there were none, as `clear` does.
+    Search,
     Store(&'a [u8]),
     Clear,
 }
 
 // Keep the payload out of argv, the environment, diagnostics and files.
-// Never start a bus or wait for a graphical unlock dialog.
+// Never start a bus. Only a store into a locked keyring opens a dialog, which
+// the deadline ends.
 fn invoke(
     bus: &str,
     service: &str,
     key: &str,
     op: Operation<'_>,
-) -> Result<Option<Zeroizing<Vec<u8>>>, KeychainError> {
+) -> Result<Zeroizing<Vec<u8>>, StoreError> {
     let mut command = Command::new(TIMEOUT);
     command
         .env_clear()
@@ -92,7 +77,7 @@ fn invoke(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     match op {
-        Operation::Lookup => command.arg("lookup"),
+        Operation::Search => command.arg("search"),
         Operation::Clear => command.arg("clear"),
         Operation::Store(_) => command
             .args(["store", "--label=Kurama credentials"])
@@ -119,32 +104,42 @@ fn invoke(
         true
     };
     let output = child.wait_with_output().map_err(tool_failed)?;
-    let value = Zeroizing::new(output.stdout);
-    let diagnostic = Zeroizing::new(output.stderr);
-    match output.status.code() {
-        Some(0) if written => Ok(Some(value)),
-        // libsecret reports no matching item with code 1 and no diagnostic.
-        Some(1) if !matches!(op, Operation::Store(_)) && diagnostic.is_empty() => Ok(None),
-        _ => Err(explain_failure(&diagnostic).into()),
+    let printed = Zeroizing::new(output.stdout);
+    if output.status.success() && written {
+        return Ok(printed);
+    }
+    let words = String::from_utf8_lossy(&output.stderr);
+    tracing::debug!(status = %output.status, "secret-tool failed: {}", words.trim());
+    Err(NotKept::NoUnlockedKeyring.into())
+}
+
+/// The value in what `search` prints of an entry, one `name = value` a line.
+/// It prints nothing where there is none, and one in a locked keyring without
+/// its value.
+fn find_value(printed: &[u8]) -> Result<Option<&[u8]>, NotKept> {
+    let mut lines = printed.split(|byte| *byte == b'\n');
+    match lines.find_map(|line| line.strip_prefix(b"secret = ")) {
+        Some(value) => Ok(Some(value)),
+        None if printed.is_empty() => Ok(None),
+        None => Err(NotKept::NoUnlockedKeyring),
     }
 }
 
-fn tool_failed(error: std::io::Error) -> KeychainError {
-    KeychainError::Backend(format!("cannot run {TOOL}: {error}"))
+fn tool_failed(error: std::io::Error) -> StoreError {
+    StoreError::Backend(format!("cannot run {TOOL}: {error}"))
 }
 
-fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, KeychainError> {
-    serde_json::from_slice(bytes).map_err(|_| KeychainError::InvalidData)
+fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, StoreError> {
+    serde_json::from_slice(bytes).map_err(|_| StoreError::InvalidData)
 }
 
 pub fn load_json<T: DeserializeOwned>(
     bus: &str,
     service: &str,
     key: &str,
-) -> Result<Option<T>, KeychainError> {
-    invoke(bus, service, key, Operation::Lookup)?
-        .map(|bytes| decode(&bytes))
-        .transpose()
+) -> Result<Option<T>, StoreError> {
+    let printed = invoke(bus, service, key, Operation::Search)?;
+    find_value(&printed)?.map(decode).transpose()
 }
 
 pub fn store_json<T: Serialize>(
@@ -152,43 +147,34 @@ pub fn store_json<T: Serialize>(
     service: &str,
     key: &str,
     value: &T,
-) -> Result<(), KeychainError> {
-    let json = Zeroizing::new(serde_json::to_vec(value).map_err(|_| KeychainError::InvalidData)?);
+) -> Result<(), StoreError> {
+    let json = Zeroizing::new(serde_json::to_vec(value).map_err(|_| StoreError::InvalidData)?);
     if json.len() > MAX_VALUE_BYTES {
-        return Err(NotKept::TooLong(MAX_VALUE_BYTES).into());
+        return Err(StoreError::TooLong(MAX_VALUE_BYTES));
     }
     invoke(bus, service, key, Operation::Store(&json)).map(|_| ())
 }
 
-pub fn remove(bus: &str, service: &str, key: &str) -> Result<(), KeychainError> {
-    invoke(bus, service, key, Operation::Clear).map(|_| ())
+pub fn remove(bus: &str, service: &str, key: &str) -> Result<(), StoreError> {
+    let printed = invoke(bus, service, key, Operation::Search)?;
+    if find_value(&printed)?.is_some() {
+        invoke(bus, service, key, Operation::Clear)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// What libsecret and the two bus daemons print, and what a locked
-    /// collection does.
+    /// As libsecret 0.20.5 and 0.21.4 print them.
     #[test]
-    fn a_keyring_that_is_not_there_is_not_a_locked_one() {
-        for nobody in [
-            "secret-tool: The name org.freedesktop.secrets was not provided by any .service files\n",
-            "secret-tool: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable\n",
-            "secret-tool: Could not connect: No such file or directory\n",
-        ] {
-            assert_eq!(
-                explain_failure(nobody.as_bytes()),
-                NotKept::NoKeyringService
-            );
-        }
-        // Refused, and killed by the timeout without a word.
-        for refused in [
-            "secret-tool: Cannot create an item in a locked collection\n",
-            "",
-        ] {
-            assert_eq!(explain_failure(refused.as_bytes()), NotKept::KeyringRefused);
-        }
+    fn a_locked_entry_is_not_an_absent_one() {
+        let open = b"[/1]\nlabel = L\nsecret = {\"a\":\"b = c\"}\ncreated = 2026-12-23 18:05:00\n";
+        assert_eq!(find_value(open), Ok(Some(&b"{\"a\":\"b = c\"}"[..])));
+        assert_eq!(find_value(b""), Ok(None));
+        let locked = b"[/1]\nlabel = L\ncreated = 2026-12-23 18:05:00\n";
+        assert_eq!(find_value(locked), Err(NotKept::NoUnlockedKeyring));
     }
 
     /// The tool would keep a part of it and say nothing, and the next run
@@ -200,7 +186,7 @@ mod tests {
             let value = "x".repeat(length);
             store_json("unix:path=/nonexistent", "kurama-token", "x", &value)
         };
-        let too_long = Err(KeychainError::NotKept(NotKept::TooLong(MAX_VALUE_BYTES)));
+        let too_long = Err(StoreError::TooLong(MAX_VALUE_BYTES));
         assert_eq!(store(MAX_VALUE_BYTES - 1), too_long);
         assert_ne!(store(MAX_VALUE_BYTES - 2), too_long);
     }
@@ -208,9 +194,11 @@ mod tests {
     #[test]
     fn secret_service_does_not_echo_corrupt_data() {
         let err = decode::<String>(b"dummy-token").unwrap_err();
-        assert_eq!(err, KeychainError::InvalidData);
+        assert_eq!(err, StoreError::InvalidData);
     }
 
+    /// `dbus-run-session` with an unlocked gnome-keyring
+    /// (`docs/development/flows/cli.md`), which it leaves locked.
     #[test]
     #[ignore = "requires a disposable unlocked Secret Service on a private session bus"]
     fn secret_service_round_trip() {
@@ -234,6 +222,29 @@ mod tests {
             load_json::<String>(bus, token, &id).unwrap().as_deref(),
             Some("other")
         );
-        remove(bus, token, &id).unwrap();
+        lock_the_keyring(bus);
+        let locked = StoreError::NotKept(NotKept::NoUnlockedKeyring);
+        assert_eq!(load_json::<String>(bus, token, &id), Err(locked.clone()));
+        assert_eq!(store_json(bus, token, &id, &"new"), Err(locked.clone()));
+        assert_eq!(remove(bus, token, &id), Err(locked));
+        // What was never there is still simply absent.
+        assert_eq!(load_json::<String>(bus, session, &id), Ok(None));
+        assert_eq!(remove(bus, session, &id), Ok(()));
+    }
+
+    fn lock_the_keyring(bus: &str) {
+        let locked = Command::new("/usr/bin/dbus-send")
+            .env("DBUS_SESSION_BUS_ADDRESS", bus)
+            .args([
+                "--session",
+                "--print-reply",
+                "--dest=org.freedesktop.secrets",
+                "/org/freedesktop/secrets",
+                "org.freedesktop.Secret.Service.Lock",
+                "array:objpath:/org/freedesktop/secrets/aliases/default",
+            ])
+            .stdout(Stdio::null())
+            .status();
+        assert!(locked.unwrap().success());
     }
 }

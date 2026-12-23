@@ -30,12 +30,12 @@ secret_tool = "works"
 
 [expect]
 json_error = { code = "OAUTH_LOGIN_REQUIRED", exit = 3 }
-stderr_json = { "/error/retry" = "after_human", "/error/hint" = { contains = "every run logs in again: a person runs each in a terminal" } }
+stderr_json = { "/error/retry" = "after_human", "/error/hint" = { contains = "run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in" } }
 oauth_paths = []
 
 [[expect.runs]]
 run = 0
 error = { code = "OAUTH_LOGIN_REQUIRED", exit = 3 }
-hint = "KURAMA_AGENT is set, so this run does not use the desktop keyring; only a terminal of the Linux desktop reaches its keyring; elsewhere every run logs in again: a person runs each in a terminal, or `kurama env github` there once"
-stderr_excludes = ["kurama login"]
+hint = "KURAMA_AGENT is set; kurama keeps logins only from a terminal on a Linux desktop, in its keyring; run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in"
+stderr_excludes = ["kurama login", "kurama env"]
 oauth_paths = []

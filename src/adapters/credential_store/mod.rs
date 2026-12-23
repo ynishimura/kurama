@@ -11,9 +11,11 @@ use std::sync::OnceLock;
 
 use serde::{Serialize, de::DeserializeOwned};
 
-use super::keychain::{self, KeychainError};
+#[cfg(target_os = "macos")]
+use super::keychain;
 use super::secret_service;
 use crate::domain::types::NotKept;
+use crate::ports::StoreError;
 
 pub enum Store {
     /// The macOS login keychain.
@@ -95,21 +97,24 @@ impl Store {
 }
 
 /// The value of one entry; a missing entry is `None`.
-pub fn load_json<T: DeserializeOwned>(
-    service: &str,
-    key: &str,
-) -> Result<Option<T>, KeychainError> {
+pub fn load_json<T: DeserializeOwned>(service: &str, key: &str) -> Result<Option<T>, StoreError> {
     match choose_store()? {
+        #[cfg(target_os = "macos")]
         Store::Keychain => keychain::load_json(service, key),
+        #[cfg(not(target_os = "macos"))]
+        Store::Keychain => unreachable!("chosen on macOS only"),
         Store::SecretService { bus } => secret_service::load_json(bus, service, key),
         #[cfg(feature = "test-fakes")]
         Store::File(file) => file.load_json(service, key),
     }
 }
 
-pub fn store_json<T: Serialize>(service: &str, key: &str, value: &T) -> Result<(), KeychainError> {
+pub fn store_json<T: Serialize>(service: &str, key: &str, value: &T) -> Result<(), StoreError> {
     match choose_store()? {
+        #[cfg(target_os = "macos")]
         Store::Keychain => keychain::store_json(service, key, value),
+        #[cfg(not(target_os = "macos"))]
+        Store::Keychain => unreachable!("chosen on macOS only"),
         Store::SecretService { bus } => secret_service::store_json(bus, service, key, value),
         #[cfg(feature = "test-fakes")]
         Store::File(file) => file.store_json(service, key, value),
@@ -117,9 +122,12 @@ pub fn store_json<T: Serialize>(service: &str, key: &str, value: &T) -> Result<(
 }
 
 /// Removing an absent entry is not an error.
-pub fn remove(service: &str, key: &str) -> Result<(), KeychainError> {
+pub fn remove(service: &str, key: &str) -> Result<(), StoreError> {
     match choose_store()? {
+        #[cfg(target_os = "macos")]
         Store::Keychain => keychain::remove(service, key),
+        #[cfg(not(target_os = "macos"))]
+        Store::Keychain => unreachable!("chosen on macOS only"),
         Store::SecretService { bus } => secret_service::remove(bus, service, key),
         #[cfg(feature = "test-fakes")]
         Store::File(file) => file.remove(service, key),
@@ -220,14 +228,11 @@ mod tests {
                 "DBUS_SESSION_BUS_ADDRESS names no local bus",
             ),
         ] {
-            for opted_in in [true, false] {
-                let opt_in = ("KURAMA_SECRET_SERVICE", if opted_in { "1" } else { "" });
+            for opt_in in ["1", ""] {
+                let changes = [change, ("KURAMA_SECRET_SERVICE", opt_in)];
                 assert_eq!(
-                    decide("linux", stdin_is_a_terminal, &[change, opt_in], ""),
-                    Err(NotKept::OutOfReach {
-                        found: expected,
-                        opted_in
-                    })
+                    decide("linux", stdin_is_a_terminal, &changes, ""),
+                    Err(NotKept::OutOfReach(expected))
                 );
             }
         }

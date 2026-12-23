@@ -106,20 +106,26 @@ fn login(name: &str) -> Vec<String> {
     vec![format!("kurama login {}", shell_quote(name))]
 }
 
-/// `kurama login` keeps the MFA session for the runs after it. With no cache
-/// to keep it in it refuses, and `kurama env` gives a shell the credentials.
+fn env(name: &str) -> String {
+    format!("kurama env {}", shell_quote(name))
+}
+
+/// `kurama login` keeps the MFA session for the runs after it. Where nothing
+/// keeps it, `kurama env` gives a shell the credentials.
 fn authenticate(status: &ProfileStatus) -> Vec<String> {
     match status.session {
-        SessionState::CacheDisabled => vec![format!("kurama env {}", shell_quote(&status.name))],
+        SessionState::CacheDisabled | SessionState::NotKept(NotKept::OutOfReach(_)) => {
+            vec![env(&status.name)]
+        }
         SessionState::NotKept(reason) => reason.next_actions(&shell_quote(&status.name)),
         _ => login(&status.name),
     }
 }
 
 /// The end of a reason that waits for a person: what `not_kept` asks of them.
-fn next_step(not_kept: Option<NotKept>, name: &str) -> String {
+fn next_step(not_kept: Option<NotKept>) -> String {
     not_kept
-        .map(|reason| format!("; {}", reason.next_step(&shell_quote(name))))
+        .map(|reason| format!("; {}", reason.next_step()))
         .unwrap_or_default()
 }
 
@@ -137,7 +143,7 @@ pub fn aws_readiness(
         }
         _ => ("no MFA session is cached".into(), None),
     };
-    let next = next_step(not_kept, name);
+    let next = next_step(not_kept);
     let (condition, expires_at) = match &status.session {
         SessionState::NotRequired => (
             Condition::ready(match status.auth() {
@@ -269,7 +275,7 @@ pub fn auth_readiness(
                     reason: format!(
                         "{why}; the {} grant needs a person to log in{}",
                         client.grant_type.as_str(),
-                        next_step(not_kept, name)
+                        next_step(not_kept)
                     ),
                     next_actions: match not_kept {
                         Some(reason) => reason.next_actions(&shell_quote(name)),
@@ -537,7 +543,7 @@ mod tests {
     /// what gets a new credential on every call needs no store.
     #[test]
     fn source_readiness_without_a_store_says_why_and_what_changes_it() {
-        for reason in [NotKept::NotOptedIn, NotKept::KeyringRefused] {
+        for reason in [NotKept::NotOptedIn, NotKept::NoUnlockedKeyring] {
             let session = profile(SessionState::NotKept(reason));
             let without_a_code = ProfileStatus {
                 needs_human: true,
@@ -559,10 +565,7 @@ mod tests {
             ] {
                 assert_eq!(row.state, state, "{row:?}");
                 assert!(row.reason.contains(&reason.to_string()), "{row:?}");
-                assert!(
-                    row.reason.ends_with(&reason.next_step(&row.name)),
-                    "{row:?}"
-                );
+                assert!(row.reason.ends_with(reason.next_step()), "{row:?}");
                 assert_eq!(row.next_actions, reason.next_actions(&row.name));
             }
             for row in [

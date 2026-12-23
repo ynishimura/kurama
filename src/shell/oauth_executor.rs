@@ -19,7 +19,7 @@ use crate::adapters::oauth::CallbackListener;
 use crate::console::progress;
 use crate::domain::functions::oauth::encode_form;
 use crate::domain::types::SecretFailure;
-use crate::ports::{HttpRequest, TokenStoreError};
+use crate::ports::{HttpRequest, StoreError, TokenStoreError};
 use crate::workflows::oauth_token::{
     TokenEffect, TokenEvent, TokenFailure, TokenInput, TokenOutput, TokenState, step,
 };
@@ -77,11 +77,11 @@ pub async fn execute_token_workflow(
                 TokenEffect::LoadToken { key } => {
                     let token = match runtime.token_store.load(&key).await {
                         Ok(token) => token,
-                        Err(TokenStoreError::Denied(denied)) => {
+                        Err(TokenStoreError(StoreError::Denied(denied))) => {
                             log_denied(&format!("token of [auth.{key}]"), denied);
                             None
                         }
-                        Err(TokenStoreError::NotKept(reason)) => {
+                        Err(TokenStoreError(StoreError::NotKept(reason))) => {
                             log_not_kept(reason);
                             None
                         }
@@ -190,11 +190,11 @@ pub async fn execute_token_workflow(
                     // filling the cache is the whole point of that command.
                     cache_error = match runtime.token_store.store(&key, &token).await {
                         Ok(()) => None,
-                        Err(TokenStoreError::NotKept(reason)) => {
+                        Err(TokenStoreError(StoreError::NotKept(reason))) => {
                             log_not_kept(reason);
                             reason
                                 .is_failure()
-                                .then_some(TokenStoreError::NotKept(reason))
+                                .then_some(TokenStoreError(reason.into()))
                         }
                         Err(error) => {
                             warn!(
@@ -409,7 +409,7 @@ mod tests {
         let mut store = MockTokenStore::new();
         store
             .expect_load()
-            .returning(|_| Err(TokenStoreError::Backend("locked".into())));
+            .returning(|_| Err(TokenStoreError(StoreError::Backend("locked".into()))));
         let error = execute_token_workflow(
             &runtime(
                 MockHttpClient::new(),
@@ -488,7 +488,7 @@ mod tests {
         store.expect_load().returning(|_| Ok(None));
         store
             .expect_store()
-            .returning(|_, _| Err(TokenStoreError::Backend("locked".into())));
+            .returning(|_, _| Err(TokenStoreError(StoreError::Backend("locked".into()))));
         let mut secrets = MockSecretResolver::new();
         secrets.expect_resolve().returning(|_| Ok("s".into()));
         let output = execute_token_workflow(

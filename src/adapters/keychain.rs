@@ -8,54 +8,14 @@
 //! Other platforms report that native keychain reads are unavailable; the
 //! file-backed secret fake remains available for their runtime scenarios.
 
-use crate::domain::types::NotKept;
-use crate::ports::KeychainDenied;
+use crate::ports::{KeychainDenied, StoreError};
+#[cfg(target_os = "macos")]
 use serde::Serialize;
+#[cfg(target_os = "macos")]
 use serde::de::DeserializeOwned;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum KeychainError {
-    Backend(String),
-    Denied(KeychainDenied),
-    /// The store of this run is another one, or none, and did not do it.
-    NotKept(NotKept),
-    InvalidData,
-}
-
-impl From<NotKept> for KeychainError {
-    fn from(reason: NotKept) -> Self {
-        Self::NotKept(reason)
-    }
-}
-
-/// What this adapter answers where there is no keychain; `credential_store`
-/// does not choose it there.
-#[cfg(not(target_os = "macos"))]
-mod elsewhere {
-    use super::*;
-
-    const ABSENT: &str = "the keychain is only available on macOS";
-
-    pub fn load_json<T: DeserializeOwned>(_: &str, _: &str) -> Result<Option<T>, KeychainError> {
-        Err(KeychainError::Backend(ABSENT.into()))
-    }
-
-    pub fn store_json<T: Serialize>(_: &str, _: &str, _: &T) -> Result<(), KeychainError> {
-        Err(KeychainError::Backend(ABSENT.into()))
-    }
-
-    pub fn remove(_: &str, _: &str) -> Result<(), KeychainError> {
-        Err(KeychainError::Backend(ABSENT.into()))
-    }
-}
-#[cfg(not(target_os = "macos"))]
-pub use elsewhere::{load_json, remove, store_json};
-
 #[cfg(target_os = "macos")]
-pub fn load_json<T: DeserializeOwned>(
-    service: &str,
-    key: &str,
-) -> Result<Option<T>, KeychainError> {
+pub fn load_json<T: DeserializeOwned>(service: &str, key: &str) -> Result<Option<T>, StoreError> {
     with_entry(service, key, |entry| decode_found(entry.password()))
 }
 
@@ -64,7 +24,7 @@ pub fn load_json<T: DeserializeOwned>(
 pub fn load_secret(
     service: &str,
     key: &str,
-) -> Result<Option<zeroize::Zeroizing<String>>, KeychainError> {
+) -> Result<Option<zeroize::Zeroizing<String>>, StoreError> {
     #[cfg(feature = "test-fakes")]
     if let Some(dir) = std::env::var_os("KURAMA_TEST_KEYCHAIN_SECRET_DIR") {
         // Both dimensions, and no trimming: the keychain returns what was
@@ -73,7 +33,7 @@ pub fn load_secret(
         return match std::fs::read_to_string(entry) {
             Ok(value) => Ok(Some(zeroize::Zeroizing::new(value))),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(KeychainError::Backend(error.to_string())),
+            Err(error) => Err(StoreError::Backend(error.to_string())),
         };
     }
     #[cfg(target_os = "macos")]
@@ -83,7 +43,7 @@ pub fn load_secret(
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (service, key);
-        Err(KeychainError::Backend(
+        Err(StoreError::Backend(
             "the keychain is only available on macOS; export OP_SERVICE_ACCOUNT_TOKEN instead"
                 .into(),
         ))
@@ -93,7 +53,7 @@ pub fn load_secret(
 /// A password as it is given, for the test that plants a value `store_json`
 /// would never write.
 #[cfg(all(test, target_os = "macos"))]
-pub fn store_text(service: &str, key: &str, text: &str) -> Result<(), KeychainError> {
+pub fn store_text(service: &str, key: &str, text: &str) -> Result<(), StoreError> {
     with_entry(service, key, |entry| {
         entry.set_password(text).map_err(backend_error)
     })
@@ -150,10 +110,9 @@ impl Entry<'_> {
 }
 
 #[cfg(target_os = "macos")]
-pub fn store_json<T: Serialize>(service: &str, key: &str, value: &T) -> Result<(), KeychainError> {
-    let json = zeroize::Zeroizing::new(
-        serde_json::to_string(value).map_err(|_| KeychainError::InvalidData)?,
-    );
+pub fn store_json<T: Serialize>(service: &str, key: &str, value: &T) -> Result<(), StoreError> {
+    let json =
+        zeroize::Zeroizing::new(serde_json::to_string(value).map_err(|_| StoreError::InvalidData)?);
     with_entry(service, key, |entry| {
         write_replacing(|| entry.set_password(&json), || entry.delete())
     })
@@ -166,7 +125,7 @@ pub fn store_json<T: Serialize>(service: &str, key: &str, value: &T) -> Result<(
 fn write_replacing(
     set: impl Fn() -> Status<()>,
     delete: impl FnOnce() -> Status<()>,
-) -> Result<(), KeychainError> {
+) -> Result<(), StoreError> {
     match set() {
         Ok(()) => Ok(()),
         Err(error) if replaces_the_entry(&error) => {
@@ -186,12 +145,12 @@ fn replaces_the_entry(error: &security_framework::base::Error) -> bool {
 
 /// Removing an absent entry is not an error.
 #[cfg(target_os = "macos")]
-pub fn remove(service: &str, key: &str) -> Result<(), KeychainError> {
+pub fn remove(service: &str, key: &str) -> Result<(), StoreError> {
     with_entry(service, key, |entry| accept_missing(entry.delete()))
 }
 
 #[cfg(target_os = "macos")]
-fn accept_missing(deleted: Status<()>) -> Result<(), KeychainError> {
+fn accept_missing(deleted: Status<()>) -> Result<(), StoreError> {
     match deleted {
         Ok(()) => Ok(()),
         Err(error) if error.code() == ITEM_NOT_FOUND => Ok(()),
@@ -211,12 +170,12 @@ fn accept_missing(deleted: Status<()>) -> Result<(), KeychainError> {
 const ACCESS_DENIED_CODES: [i32; 2] = [-25293, -25308];
 
 #[cfg(target_os = "macos")]
-fn backend_error(error: security_framework::base::Error) -> KeychainError {
+fn backend_error(error: security_framework::base::Error) -> StoreError {
     let code = error.code();
     if ACCESS_DENIED_CODES.contains(&code) {
-        return KeychainError::Denied(KeychainDenied { code });
+        return StoreError::Denied(KeychainDenied { code });
     }
-    KeychainError::Backend(error.to_string())
+    StoreError::Backend(error.to_string())
 }
 
 /// The denial a runtime scenario asks the file-backed stores to answer with
@@ -273,14 +232,14 @@ pub fn log_denied(entry: &str, denied: KeychainDenied) {
 fn with_entry<T>(
     service: &str,
     key: &str,
-    action: impl FnOnce(Entry) -> Result<T, KeychainError>,
-) -> Result<T, KeychainError> {
+    action: impl FnOnce(Entry) -> Result<T, StoreError>,
+) -> Result<T, StoreError> {
     use security_framework::os::macos::keychain::{SecKeychain, SecPreferencesDomain};
     use std::io::IsTerminal;
     // Keychain Services reads an empty attribute as "any": an empty service
     // or account would find, overwrite or delete some other entry.
     if service.is_empty() || key.is_empty() {
-        return Err(KeychainError::Backend(
+        return Err(StoreError::Backend(
             "a keychain entry needs a service and an account, and one of them is empty".into(),
         ));
     }
@@ -289,7 +248,7 @@ fn with_entry<T>(
     } else {
         Some(
             SecKeychain::disable_user_interaction()
-                .map_err(|error| KeychainError::Backend(error.to_string()))?,
+                .map_err(|error| StoreError::Backend(error.to_string()))?,
         )
     };
     let keychain =
@@ -305,7 +264,7 @@ fn with_entry<T>(
 #[cfg(target_os = "macos")]
 fn decode_found<T: DeserializeOwned>(
     password: Status<zeroize::Zeroizing<Vec<u8>>>,
-) -> Result<Option<T>, KeychainError> {
+) -> Result<Option<T>, StoreError> {
     read_text(password)?
         .map(|password| decode(&password))
         .transpose()
@@ -315,11 +274,11 @@ fn decode_found<T: DeserializeOwned>(
 #[cfg(target_os = "macos")]
 fn read_text(
     password: Status<zeroize::Zeroizing<Vec<u8>>>,
-) -> Result<Option<zeroize::Zeroizing<String>>, KeychainError> {
+) -> Result<Option<zeroize::Zeroizing<String>>, StoreError> {
     match password {
         Ok(password) => std::str::from_utf8(&password)
             .map(|text| Some(zeroize::Zeroizing::new(text.to_owned())))
-            .map_err(|_| KeychainError::Backend("the password is not UTF-8 text".into())),
+            .map_err(|_| StoreError::Backend("the password is not UTF-8 text".into())),
         Err(error) if error.code() == ITEM_NOT_FOUND => Ok(None),
         Err(error) => Err(backend_error(error)),
     }
@@ -328,8 +287,8 @@ fn read_text(
 /// The JSON in an entry's password field; unreadable JSON is reported
 /// without echoing the value.
 #[cfg(target_os = "macos")]
-pub fn decode<T: DeserializeOwned>(password: &str) -> Result<T, KeychainError> {
-    serde_json::from_str(password).map_err(|_| KeychainError::InvalidData)
+pub fn decode<T: DeserializeOwned>(password: &str) -> Result<T, StoreError> {
+    serde_json::from_str(password).map_err(|_| StoreError::InvalidData)
 }
 
 #[cfg(all(test, target_os = "macos"))]
@@ -363,7 +322,7 @@ mod tests {
         test_env::remove("KURAMA_TEST_KEYCHAIN_SECRET_DIR");
         let result = load_secret("kurama-unused", "unused");
         test_env::set_or_remove("KURAMA_TEST_KEYCHAIN_SECRET_DIR", fake_dir);
-        let Err(KeychainError::Backend(message)) = result else {
+        let Err(StoreError::Backend(message)) = result else {
             panic!("native keychain reads must report the unsupported platform");
         };
         assert!(message.contains("only available on macOS"));

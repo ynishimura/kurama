@@ -30,7 +30,7 @@ use crate::domain::functions::profile_status::{
     ProfileStatus, SessionLookup, SessionState, StatusInputs, describe_session, profile_status,
 };
 use crate::domain::types::{AuthSource, NotKept};
-use crate::ports::{SessionCacheError, TokenStore, TokenStoreError};
+use crate::ports::{SessionCacheError, StoreError, TokenStore, TokenStoreError};
 use crate::shell::cli::executor::CliExecutorError;
 use crate::shell::not_kept::report_not_kept;
 
@@ -193,7 +193,7 @@ pub async fn handle_status_command(
     print_rows(&rows, now, json);
     if !json && let Some(reason) = rows.iter().find_map(find_not_kept) {
         let what = "MFA sessions and tokens are not kept between runs";
-        report_not_kept(what, reason, "<name>");
+        report_not_kept(what, reason);
     }
     Ok(())
 }
@@ -252,8 +252,10 @@ pub async fn gather_profile_statuses(
                     expires_at: session.expiration,
                 },
                 Ok(None) => continue,
-                Err(SessionCacheError::NotKept(reason)) => SessionLookup::NotKept(reason),
-                Err(SessionCacheError::Denied(denied)) => {
+                Err(SessionCacheError(StoreError::NotKept(reason))) => {
+                    SessionLookup::NotKept(reason)
+                }
+                Err(SessionCacheError(StoreError::Denied(denied))) => {
                     log_denied(&format!("MFA session {serial}"), denied);
                     SessionLookup::Unreadable
                 }
@@ -302,8 +304,10 @@ pub async fn gather_auth_statuses(
                     binding: token.binding.clone(),
                 }),
                 Ok(None) => None,
-                Err(TokenStoreError::NotKept(reason)) => Some(TokenLookup::NotKept(reason)),
-                Err(TokenStoreError::Denied(denied)) => {
+                Err(TokenStoreError(StoreError::NotKept(reason))) => {
+                    Some(TokenLookup::NotKept(reason))
+                }
+                Err(TokenStoreError(StoreError::Denied(denied))) => {
                     log_denied(&format!("token of [auth.{}]", client.name()), denied);
                     Some(TokenLookup::Unreadable)
                 }
@@ -984,7 +988,7 @@ mod tests {
         let mut locked = MockTokenStore::new();
         locked
             .expect_load()
-            .returning(|_| Err(TokenStoreError::Backend("locked".into())));
+            .returning(|_| Err(TokenStoreError(StoreError::Backend("locked".into()))));
         let statuses = gather_auth_statuses(&[client], &locked, now()).await;
         assert_eq!(statuses["svc"].token, TokenState::Unreadable);
     }

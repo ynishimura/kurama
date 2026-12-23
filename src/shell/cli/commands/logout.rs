@@ -8,8 +8,7 @@
 //! does not name it.
 //!
 //! A run that keeps nothing has nothing to remove, and says so. A store the
-//! person opted in to may still hold what another run kept, so there it is an
-//! error.
+//! person asked for and that failed is an error.
 
 use std::collections::BTreeSet;
 
@@ -59,10 +58,10 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
         ),
     };
     if let Err(reason) = choose_store()
-        && !reason.may_hide_entries()
+        && !reason.is_failure()
     {
         progress!(
-            "# Nothing was cleared: this run keeps no session or token ({reason}); what a run with KURAMA_SECRET_SERVICE=1 kept is still there"
+            "# Nothing was cleared: this run keeps no login ({reason}); what another run kept in a desktop keyring is still there"
         );
         return Ok(());
     }
@@ -124,6 +123,7 @@ pub async fn clear_tokens(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ports::StoreError;
     use crate::ports::session_cache::MockSessionCache;
     use crate::ports::token_store::MockTokenStore;
 
@@ -156,7 +156,7 @@ mod tests {
         let mut cache = MockSessionCache::new();
         cache
             .expect_remove()
-            .returning(|_| Err(SessionCacheError::Backend("locked".into())));
+            .returning(|_| Err(SessionCacheError(StoreError::Backend("locked".into()))));
         assert!(clear_sessions(&profiles()[..1], &cache).await.is_err());
     }
 
@@ -198,7 +198,7 @@ mod tests {
         let mut failing = MockTokenStore::new();
         failing
             .expect_remove()
-            .returning(|_| Err(TokenStoreError::Backend("locked".into())));
+            .returning(|_| Err(TokenStoreError(StoreError::Backend("locked".into()))));
         assert!(
             clear_tokens(&["github".to_string()], &failing)
                 .await

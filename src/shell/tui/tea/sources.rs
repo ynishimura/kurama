@@ -14,7 +14,6 @@ use crate::adapters::config::{ApiProfile, SpecSource};
 use crate::adapters::working_directory::FoundFile;
 use crate::domain::functions::auth_status::{AuthDetail, AuthStatus, TokenState, describe_token};
 use crate::domain::functions::found_file::FoundKind;
-use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::dataset::DataFormat;
 use crate::shell::cli::commands::data_contract::DataStatusRow;
 use crate::shell::cli::commands::db_contract::DbStatusRow;
@@ -216,10 +215,7 @@ impl SourceRow {
                 let (enter, next) = match status.token {
                     // No run after the login would find what it got.
                     TokenState::NotKept(reason) => {
-                        let why = format!(
-                            "No token is kept ({reason}); {}",
-                            reason.next_step(&shell_quote(&status.name))
-                        );
+                        let why = format!("No token is kept ({reason}); {}", reason.next_step());
                         (Enter::Explain(why.clone()), why)
                     }
                     _ => (
@@ -511,19 +507,14 @@ mod tests {
         };
         let login = Enter::Run(vec!["login".into(), "github".into()]);
         assert_eq!(row(TokenState::Missing).enter, login);
-        let unkept = row(TokenState::NotKept(NotKept::OutOfReach {
-            found: "SSH_CONNECTION is set",
-            opted_in: false,
-        }));
+        let reason = NotKept::OutOfReach("SSH_CONNECTION is set");
+        let unkept = row(TokenState::NotKept(reason));
         let Enter::Explain(why) = &unkept.enter else {
             panic!("{:?}", unkept.enter);
         };
         assert_eq!(&unkept.next, why);
         assert!(why.contains("SSH_CONNECTION is set"), "{why}");
-        assert!(
-            why.contains("kurama env github") && !why.contains("kurama login"),
-            "{why}"
-        );
+        assert!(why.ends_with(reason.next_step()), "{why}");
     }
 
     #[test]
