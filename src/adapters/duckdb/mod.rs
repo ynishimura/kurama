@@ -3,12 +3,12 @@ mod cell;
 pub mod connection;
 mod engine_type;
 mod handles;
-mod leading_lines;
 mod parquet_summary;
 mod refusal;
 mod result;
 mod sql;
 mod transfer;
+mod unread_text;
 mod value_text;
 
 use crate::domain::types::{
@@ -138,7 +138,7 @@ pub fn execute(
         cancel.check()?;
         let of_source = |file: &&InputFile| file.source == source.name;
         let files: Vec<_> = analysis.files.iter().filter(of_source).collect();
-        leading_lines::count_skipped(&connection, &analysis.request, tree, source, &files)?;
+        unread_text::note_unread(&connection, &analysis.request, tree, source, &files)?;
         connection.execute(&sql::view_sql(source, &files), "source schema")?;
     }
     if let Some((sql, tree)) = &statement {

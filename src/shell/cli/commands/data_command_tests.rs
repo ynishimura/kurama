@@ -83,6 +83,8 @@ fn data_input_words_parse_back_to_the_same_inputs() {
             "id=VARCHAR",
             "--delimiter",
             ";",
+            "--comment",
+            "",
             "--header",
             "false",
             "--date-format",

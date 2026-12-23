@@ -117,6 +117,7 @@ const QUERY: Permitted = Fields(&[
                     ("name", Whole),
                     ("format", Whole),
                     ("skipped_lines", Whole),
+                    ("guessed_comment", Whole),
                 ])),
             ),
             (

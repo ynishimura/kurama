@@ -77,23 +77,26 @@ fn data_result_schema_comes_from_the_same_type_as_the_output() {
     assert_eq!(value["operation"], "tables");
 }
 
-/// The one field of a source that is an answer and no option.
+/// The two fields of a source that are an answer and no option.
 #[test]
-fn data_skipped_lines_are_in_the_result_schema_and_not_in_a_configuration() {
-    let written = json!({"name": "a", "path": "a.csv", "skipped_lines": 2});
-    let refused = serde_json::from_value::<DataSource>(written).unwrap_err();
-    assert!(
-        refused
-            .to_string()
-            .contains("unknown field `skipped_lines`")
-    );
+fn data_what_is_not_read_is_in_the_result_schema_and_not_in_a_configuration() {
+    for answer in ["skipped_lines", "guessed_comment"] {
+        let written = json!({"name": "a", "path": "a.csv", answer: null});
+        let refused = serde_json::from_value::<DataSource>(written).unwrap_err();
+        assert!(
+            refused
+                .to_string()
+                .contains(&format!("unknown field `{answer}`"))
+        );
+    }
 
     let configured = json!({"name": "a", "path": "a.csv"});
     let mut source: DataSource = serde_json::from_value(configured).unwrap();
     let properties = &result_schema()["$defs"]["DataSource"]["properties"];
     let value = serde_json::to_value(&source).unwrap();
-    assert!(value.get("skipped_lines").is_none());
+    assert!(value.get("skipped_lines").is_none() && value.get("guessed_comment").is_none());
     (source.skipped_lines, source.file_count) = (Some(2), 12);
+    source.guessed_comment = Some("#".into());
     for key in serde_json::to_value(&source)
         .unwrap()
         .as_object()
@@ -105,10 +108,28 @@ fn data_skipped_lines_are_in_the_result_schema_and_not_in_a_configuration() {
 
     let mut other = source.clone();
     (other.name, other.skipped_lines, other.file_count) = ("b".into(), Some(1), 1);
+    let mut third = source.clone();
+    (third.name, third.skipped_lines, third.file_count) = ("c".into(), None, 1);
     let limits = DataLimits::default;
     let whole = DataMeta::planned(vec![], limits(), None, None);
-    assert_eq!(whole.lines_not_read(), None);
+    assert_eq!(
+        (whole.lines_not_read(), whole.guessed_comments()),
+        (None, None)
+    );
+    let commented = DataMeta::planned(vec![third], limits(), None, None);
+    assert_eq!(commented.lines_not_read(), None);
+    assert_eq!(
+        commented.guessed_comments().as_deref(),
+        Some("\"#\" begins a comment in c: rows can be missing and values cut")
+    );
+    other.guessed_comment = None;
     let short = DataMeta::planned(vec![source, other], limits(), None, None);
+    assert_eq!(
+        short.guessed_comments().as_deref(),
+        Some(
+            "\"#\" begins a comment in the first of 12 files of a, and perhaps in the others: rows can be missing and values cut"
+        )
+    );
     assert_eq!(
         short.lines_not_read().as_deref(),
         Some(

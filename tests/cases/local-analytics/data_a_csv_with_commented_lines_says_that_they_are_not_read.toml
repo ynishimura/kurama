@@ -1,0 +1,63 @@
+# DuckDB settles on `#` as the start of a comment where a line that begins with
+# it fits badly. Rows are gone then, and ends of values. Every answer read from
+# such a file says so, never what is missing, until the option decides it.
+id = "data_a_csv_with_commented_lines_says_that_they_are_not_read"
+feature = "local-analytics"
+
+[combination]
+command = "data"
+client = "data"
+data_op = "query"
+data_source = "local"
+format = "csv"
+
+[input]
+args = ["data", "{repo}/tests/fixtures/data/commented.csv", "--query", "SELECT count(*) AS rows FROM data"]
+then_run = [
+  ["data", "{repo}/tests/fixtures/data/commented.csv", "--describe"],
+  ["data", "{repo}/tests/fixtures/data/commented.csv", "--query", "SELECT count(*) AS rows FROM data", "--json"],
+  ["data", "{repo}/tests/fixtures/data/commented.csv", "--query", "SELECT count(*) AS rows FROM data", "--comment", ""],
+  ["data", "{repo}/tests/fixtures/data/commented.csv", "--query", "SELECT count(*) AS rows FROM data", "--comment", "#"],
+  ["data", "{repo}/tests/fixtures/data/commented.csv", "--query", "SELECT count(*) AS rows FROM data", "--comment", "", "--json"],
+]
+
+[expect]
+exit_code = 0
+stderr_empty = true
+stdout_json = { "/rows" = [["3"]], "/meta/sources/0/name" = "data", "/meta/sources/0/comment" = "", "/meta/sources/0/guessed_comment" = "<null>" }
+sts_actions = []
+op_calls = 0
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { equals = "rows\n2\n" }
+stderr_contains = ["# \"#\" begins a comment in data: rows can be missing and values cut. --comment '' reads them; naming the character keeps it and ends this note (comment in [data.*])."]
+stderr_excludes = ["SYNTHETIC"]
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout_excludes = ["SYNTHETIC"]
+stderr_contains = ["# \"#\" begins a comment in data"]
+stderr_excludes = ["SYNTHETIC"]
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout_json = { "/rows" = [["2"]], "/meta/sources/0/comment" = "<null>", "/meta/sources/0/guessed_comment" = "#" }
+stdout_excludes = ["SYNTHETIC"]
+stderr_empty = true
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout = { equals = "rows\n3\n" }
+stderr_empty = true
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+stdout = { equals = "rows\n2\n" }
+stderr_empty = true
