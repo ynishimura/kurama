@@ -21,7 +21,7 @@ const MAX_VALUE_BYTES: usize = 8192;
 
 /// The session bus the keyring of this run answers on. What keeps the run
 /// from any keyring is named before the opt-in, which would not help there.
-pub fn find_bus(run: &Run) -> Result<String, NotKept> {
+pub fn find_bus(run: &Run, opted_in: bool) -> Result<String, NotKept> {
     let out_of_reach = |found| Err(NotKept::OutOfReach(found));
     if marks_an_agent((run.var)(AGENT_ENV).as_deref()) {
         return out_of_reach("KURAMA_AGENT is set");
@@ -41,7 +41,7 @@ pub fn find_bus(run: &Run) -> Result<String, NotKept> {
     else {
         return out_of_reach("DBUS_SESSION_BUS_ADDRESS names no local bus");
     };
-    if run.text("KURAMA_SECRET_SERVICE").as_deref() != Some("1") {
+    if !opted_in {
         return Err(NotKept::NotOptedIn);
     }
     let mut tools = [TOOL, TIMEOUT].into_iter();

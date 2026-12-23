@@ -296,6 +296,9 @@ pub(crate) fn derived_filter(file: &str) -> Option<String> {
     if !source.contains("#[test]") && !source.contains("#[tokio::test]") {
         return None;
     }
+    if source.contains("#![cfg(target_os = \"linux\")]") && !cfg!(target_os = "linux") {
+        return None;
+    }
     // A test file is `#[path]`-included as the `mod tests` of another module
     // (`<name>_tests.rs`, `tests.rs`), so its tests answer to that module's
     // name and never to its own file name.
@@ -703,6 +706,11 @@ mod tests {
             Some("shell::oauth_executor::")
         );
         assert_eq!(derived_filter("src/domain/constants.rs"), None);
+        // A module of Linux has no tests elsewhere.
+        assert_eq!(
+            derived_filter("src/adapters/kernel_keyring.rs").is_some(),
+            cfg!(target_os = "linux")
+        );
         assert_eq!(
             derived_filter("tests/scenarios/api_client.rs").as_deref(),
             Some("api_client::")

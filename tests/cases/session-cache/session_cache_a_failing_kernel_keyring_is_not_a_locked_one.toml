@@ -1,0 +1,22 @@
+# Nobody locks the keyring of the kernel: where it fails for a reason of its
+# own, the hint asks nobody to unlock it.
+id = "session_cache_a_failing_kernel_keyring_is_not_a_locked_one"
+feature = "session-cache"
+
+[combination]
+command = "logout"
+session_cache = "unreadable"
+
+[input]
+args = ["logout", "--all"]
+env = { KURAMA_SESSION_STORE = "kernel" }
+
+[fakes]
+linux_store = "works"
+corrupt_session_cache = true
+
+[expect]
+error = { code = "SESSION_CACHE_ERROR", exit = 3 }
+hint = "run `kurama logout --all` and retry"
+stderr_excludes = ["unlock"]
+no_files_written = true

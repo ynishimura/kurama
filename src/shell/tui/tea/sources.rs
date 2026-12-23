@@ -4,6 +4,7 @@
 
 use strum::VariantArray;
 
+use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::Timestamp;
 use crossterm::event::{KeyCode, KeyEvent};
 
@@ -217,7 +218,8 @@ impl SourceRow {
                 let (enter, next) = match status.token {
                     // No run after the login would find what it got.
                     TokenState::NotKept(reason) => {
-                        let why = format!("No token is kept ({reason}); {}", reason.next_step());
+                        let next = reason.next_step(&shell_quote(&status.name));
+                        let why = format!("No token is kept ({reason}); {next}");
                         (Enter::Explain(why.clone()), why)
                     }
                     _ => (
@@ -516,7 +518,7 @@ mod tests {
         };
         assert_eq!(&unkept.next, why);
         assert!(why.contains("SSH_CONNECTION is set"), "{why}");
-        assert!(why.ends_with(reason.next_step()), "{why}");
+        assert!(why.ends_with(&reason.next_step("github")), "{why}");
     }
 
     #[test]

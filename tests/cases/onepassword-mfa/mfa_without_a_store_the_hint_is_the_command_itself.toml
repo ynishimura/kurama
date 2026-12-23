@@ -1,21 +1,22 @@
-# Where nothing is kept, the session of a `kurama login` a person runs is not
-# there for this run, so the hint names the command itself, and why.
+# Where the kernel refuses its keyring, the session of a `kurama login` a
+# person runs is not there for this run, so the hint names the command itself,
+# and why.
 id = "mfa_without_a_store_the_hint_is_the_command_itself"
 feature = "onepassword-mfa"
 
 [combination]
 command = "exec"
 mfa = "none"
-session_cache = "out-of-reach"
+session_cache = "kernel-refused"
 
 [input]
 args = ["exec", "ops-mfa", "--", "true"]
-env = { KURAMA_AGENT = "1" }
+env = { KURAMA_AGENT = "1", KURAMA_SESSION_STORE = "kernel" }
 
 [fakes]
-secret_tool = "works"
+linux_store = "missing"
 
 [expect]
 error = { code = "MFA_TOKEN_UNAVAILABLE", exit = 3 }
-hint = "in a terminal, run the command itself, which asks for the code (no MFA session is kept: KURAMA_AGENT is set; kurama keeps logins only from a terminal on a Linux desktop, in its keyring), or set up [onepassword] in "
+hint = "no MFA session is kept (the kernel refuses its keyring, as in a container with Docker's default seccomp profile): unset KURAMA_SESSION_STORE and run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in, or set up [onepassword] in "
 sts_actions = []

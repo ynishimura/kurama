@@ -312,7 +312,7 @@ and again after the description changes.
   did (`description_fetch`, `filesystem`); `performed: false` with `when:
   "always" | "if_needed" | "on_success" | "on_next_page"` is what the run would do (`api_request`,
   `description_fetch`, `token_store`, `authorization_server`, `browser`,
-  `1password`, `keychain` (`secret_service` on a Linux desktop, and neither
+  `1password`, `keychain` (on Linux `secret_service` or `kernel_keyring`, and neither
   it nor `token_store` where nothing is kept), `sts`, `aws_secret_store`, and `file_write` for
   `--output PATH`, after a 2xx only). `filesystem` is only ever a read
   the dry run did (`-d @file`).
