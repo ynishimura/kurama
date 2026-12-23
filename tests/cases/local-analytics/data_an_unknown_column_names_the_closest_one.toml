@@ -1,0 +1,54 @@
+# A SELECT that names what the sources do not have says the name, its place
+# counted in characters over several lines, and the closest name there is:
+# also for a column behind an alias, a name in capitals and a table. A column
+# another source has is said to be there.
+id = "data_an_unknown_column_names_the_closest_one"
+feature = "local-analytics"
+
+[combination]
+command = "data"
+client = "data"
+data_op = "query"
+data_source = "workspace"
+format = "csv"
+
+[input]
+args = ["data", "shop", "--query", "SELECT 1,\n  '日本語', o.AMOUT\nFROM orders o JOIN customers c ON o.customer_id = c.customer_id"]
+config = """
+[data.shop]
+root_dir = "{repo}/tests/fixtures/data"
+[[data.shop.sources]]
+name = "orders"
+path = "orders.csv"
+[[data.shop.sources]]
+name = "customers"
+path = "customers.csv"
+"""
+then_run = [
+  ["data", "shop", "--query", "SELECT count(*) FROM ordrs"],
+  ["data", "shop", "--query", "SELECT region FROM orders"],
+  ["data", "shop", "--query", "SELECT amout FROM orders", "--json"],
+]
+
+[expect]
+json_error = { code = "DATA_INVALID", exit = 2 }
+stdout = "empty"
+sts_actions = []
+op_calls = 0
+no_files_written = true
+
+[expect.stderr_json]
+"/error/message" = "no column \"amout\" in the sources; did you mean \"amount\"? (line 1, column 8)"
+"/error/next_actions/0/message" = "Use the column \"amount\" instead of \"amout\"; --describe lists the columns."
+
+[[expect.runs]]
+run = 0
+error = { code = "DATA_INVALID", exit = 2, message = "no column \"AMOUT\" in the sources; did you mean \"amount\"? (line 2, column 10)" }
+
+[[expect.runs]]
+run = 1
+error = { code = "DATA_INVALID", exit = 2, message = "no table \"ordrs\" in the sources; did you mean \"orders\"? (line 1, column 22)" }
+
+[[expect.runs]]
+run = 2
+error = { code = "DATA_INVALID", exit = 2, message = "no column \"region\" here; the source \"customers\" has one (line 1, column 8)" }

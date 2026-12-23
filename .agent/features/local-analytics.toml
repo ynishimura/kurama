@@ -15,6 +15,7 @@ files = [
   "src/domain/types/dataset.rs",
   "src/domain/types/dataset_error.rs",
   "src/domain/types/dataset_output.rs",
+  "src/domain/types/sql_fault.rs",
   "src/adapters/config/data.rs",
   "src/adapters/data_inputs.rs",
   "src/adapters/aws/s3_data.rs",

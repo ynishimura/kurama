@@ -1,0 +1,46 @@
+# A statement that does not parse says where and at which word, but never
+# repeats a literal: it can be a secret. One that is no SELECT says so. A
+# value that does not convert is a failure of the read, which says neither
+# the value nor its column.
+id = "data_a_syntax_error_says_where"
+feature = "local-analytics"
+
+[combination]
+command = "data"
+data_op = "query"
+data_source = "local"
+format = "csv"
+
+[input]
+args = ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "SELECT amount\nFORM data"]
+then_run = [
+  ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "SELECT 'a' 'SYNTHETIC_SECRET' FROM data"],
+  ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "SELECT * FROM 's3://bucket/key?signature=SYNTHETIC_SECRET'"],
+  ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "DELETE FROM data"],
+  ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "SELECT CAST(note AS INTEGER) FROM data"],
+]
+
+[expect]
+error = { code = "DATA_FAILED", exit = 1, message = "data operation failed during result fetch; check input format, memory and disk limits" }
+stderr_excludes = ["日本語", "first", "note"]
+sts_actions = []
+op_calls = 0
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+error = { code = "DATA_INVALID", exit = 2, message = "syntax error near \"data\" (line 2, column 6)" }
+
+[[expect.runs]]
+run = 1
+error = { code = "DATA_INVALID", exit = 2, message = "syntax error in the statement (line 1, column 12)" }
+stderr_excludes = ["SYNTHETIC_SECRET"]
+
+[[expect.runs]]
+run = 2
+error = { code = "DATA_INVALID", exit = 2, message = "no such table in the sources; did you mean \"data\"? (line 1, column 15)" }
+stderr_excludes = ["SYNTHETIC_SECRET"]
+
+[[expect.runs]]
+run = 3
+error = { code = "DATA_INVALID", exit = 2, message = "the statement is not a SELECT; only one read-only SELECT runs here" }

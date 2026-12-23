@@ -284,7 +284,7 @@ fn tui_data_esc_stops_a_scan_and_only_reads_run() {
         .type_text("COPY orders TO 'stolen.csv'")
         .key(Key::Enter)
         .wait_for("┏ Error ")
-        .expect_text("SQL must be one read-only SELECT")
+        .expect_text("the statement is not a SELECT")
         .snapshot("refused")
         .key(Key::Esc)
         .key(Key::Ctrl('u'))

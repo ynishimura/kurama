@@ -1,9 +1,10 @@
 //! Owned DuckDB C handles: single statements, true chunk streaming, checked fetch errors and interrupt.
-use super::{cell::Rows, handles::*, sql};
-use crate::domain::types::dataset::{DataError, InvalidInput, ScanContext};
+use super::{cell::Rows, handles::*, refusal, sql};
+use crate::domain::types::dataset::{DataError, InvalidInput, ScanContext, SqlFault, sql_string};
 use libduckdb_sys as ffi;
+use serde_json::Value;
 use std::{
-    ffi::CStr,
+    ffi::{CStr, c_char},
     ptr,
     sync::{
         Arc, Mutex,
@@ -64,7 +65,9 @@ impl Connection {
             if ffi::duckdb_create_config(&mut config.0) != ffi::DuckDBSuccess {
                 return Err(DataError::Engine("configuration"));
             }
-            for (key, value) in settings {
+            // `refusal` reads why a statement was refused out of these.
+            let structured_errors = [("errors_as_json", String::from("true"))];
+            for (key, value) in settings.iter().chain(&structured_errors) {
                 if ffi::duckdb_set_config(
                     config.0,
                     cstring(key)?.as_ptr().cast(),
@@ -122,7 +125,8 @@ impl Connection {
         Ok(())
     }
 
-    fn prepare(&self, sql: &str) -> Result<Statement, DataError> {
+    /// The bound statement, or the engine's error when it does not bind.
+    fn prepare(&self, sql: &str) -> Result<Result<Statement, Value>, DataError> {
         self.cancel.check()?;
         let mut extracted = Extracted(ptr::null_mut());
         // Unlike duckdb-rs prepare, do not execute preceding statements.
@@ -134,7 +138,7 @@ impl Connection {
             )
         };
         if count != 1 {
-            return Err(DataError::Sql);
+            return Err(SqlFault::unexplained().into());
         }
         let mut statement = Statement(ptr::null_mut());
         let status = unsafe {
@@ -146,61 +150,84 @@ impl Connection {
             )
         };
         if status != ffi::DuckDBSuccess {
-            // Binding failures are invalid SQL. Never read driver diagnostics:
-            // the pointer can be null, and the text can contain secrets or cells.
-            return Err(DataError::Sql);
+            // SAFETY: the text is the statement's until it is destroyed, and
+            // null without a statement, which is what an exception leaves.
+            return Ok(Err(unsafe {
+                engine_error(ffi::duckdb_prepare_error(statement.0))
+            }));
         }
-        Ok(statement)
+        Ok(Ok(statement))
     }
 
     /// The parsed statement, for the caller that wants what it references.
-    pub fn validate_select(
-        &self,
-        sql: &str,
-        tables: &[String],
-    ) -> Result<serde_json::Value, DataError> {
+    /// `sql` is what the person typed: a fault names its place there.
+    pub fn validate_select(&self, sql: &str, tables: &[String]) -> Result<Value, DataError> {
+        let tree = self.parse(sql)?;
         // Inspect DuckDB's parsed tree before binding user SQL. Only registered
         // views/CTEs and pure table generators are accepted; secret introspection,
         // query('...') and direct file readers are not analysis inputs.
-        let query = format!(
-            "SELECT json_serialize_sql({})",
-            crate::domain::types::dataset::sql_string(sql)
-        );
+        let names = tables.iter().map(|s| s.to_ascii_lowercase()).collect();
+        if let Err(reference) = sql::check_tables(&tree, &names) {
+            return Err(refusal::explain_reference(sql, reference, tables).into());
+        }
+        let statement = match self.prepare(sql)? {
+            Ok(statement) => statement,
+            Err(error) => {
+                let columns = self.source_columns()?;
+                return Err(refusal::explain_binding(sql, &tree, &error, &columns).into());
+            }
+        };
+        if unsafe { ffi::duckdb_prepared_statement_type(statement.0) }
+            != ffi::duckdb_statement_type_DUCKDB_STATEMENT_TYPE_SELECT
+        {
+            return Err(SqlFault::unexplained().into());
+        }
+        Ok(tree)
+    }
+
+    /// DuckDB's tree of one SELECT, read without binding it.
+    fn parse(&self, sql: &str) -> Result<Value, DataError> {
+        let tree = self.read_json(&format!("json_serialize_sql({})", sql_string(sql)))?;
+        if tree["error"] != false {
+            return Err(refusal::explain_parse(sql, &tree).into());
+        }
+        if tree["statements"].as_array().is_none_or(|s| s.len() != 1) {
+            return Err(SqlFault::unexplained().into());
+        }
+        Ok(tree)
+    }
+
+    /// The columns of the views, from the catalog: no file is read again.
+    fn source_columns(&self) -> Result<Vec<refusal::SourceColumn>, DataError> {
+        let columns = self.read_json(
+            "to_json((SELECT list([table_name, column_name] ORDER BY table_name, column_index) \
+             FROM duckdb_columns() WHERE NOT internal))",
+        )?;
+        Ok(serde_json::from_value(columns).unwrap_or_default())
+    }
+
+    /// The one JSON text `expression` is.
+    fn read_json(&self, expression: &str) -> Result<Value, DataError> {
         let mut result = ResultSet::new();
         if unsafe {
             ffi::duckdb_query(
                 self.connection,
-                cstring(&query)?.as_ptr().cast(),
+                cstring(&format!("SELECT {expression}"))?.as_ptr().cast(),
                 &mut result.0,
             )
         } != ffi::DuckDBSuccess
         {
-            return Err(DataError::Sql);
+            return Err(result_error(&mut result, "statement check"));
         }
-        let tree = unsafe {
+        unsafe {
             let text = ffi::duckdb_value_varchar(&mut result.0, 0, 0);
             if text.is_null() {
-                return Err(DataError::Sql);
+                return Ok(Value::Null);
             }
-            let tree = serde_json::from_slice::<serde_json::Value>(CStr::from_ptr(text).to_bytes());
+            let value = serde_json::from_slice(CStr::from_ptr(text).to_bytes());
             ffi::duckdb_free(text.cast());
-            tree.map_err(|_| DataError::Sql)?
-        };
-        if tree["error"] != false || tree["statements"].as_array().is_none_or(|s| s.len() != 1) {
-            return Err(DataError::Sql);
+            value.map_err(|_| DataError::Engine("statement check"))
         }
-        let names: std::collections::BTreeSet<String> =
-            tables.iter().map(|s| s.to_lowercase()).collect();
-        if !sql::allowed_tables(&tree, &names) {
-            return Err(DataError::Sql);
-        }
-        let statement = self.prepare(sql)?;
-        if unsafe { ffi::duckdb_prepared_statement_type(statement.0) }
-            != ffi::duckdb_statement_type_DUCKDB_STATEMENT_TYPE_SELECT
-        {
-            return Err(DataError::Sql);
-        }
-        Ok(tree)
     }
 
     /// Visit a chunk at a time; false stops fetching. An empty final fetch is
@@ -210,7 +237,7 @@ impl Connection {
         sql: &str,
         mut visit: impl FnMut(&Rows) -> Result<bool, DataError>,
     ) -> Result<Vec<Column>, DataError> {
-        let statement = self.prepare(sql)?;
+        let statement = self.prepare(sql)?.map_err(|_| SqlFault::unexplained())?;
         let mut result = ResultSet::new();
         if unsafe { ffi::duckdb_execute_prepared_streaming(statement.0, &mut result.0) }
             != ffi::DuckDBSuccess
@@ -239,25 +266,35 @@ impl Connection {
     }
 }
 
+/// The structured error behind one of the engine's error texts.
+///
+/// # Safety
+/// `text` is null or a live string of the engine.
+unsafe fn engine_error(text: *const c_char) -> Value {
+    if text.is_null() {
+        return Value::Null;
+    }
+    refusal::parse_error(&unsafe { CStr::from_ptr(text) }.to_string_lossy())
+}
+
 fn result_error(result: &mut ResultSet, stage: &'static str) -> DataError {
     match unsafe { ffi::duckdb_result_error_type(&mut result.0) } {
         ffi::duckdb_error_type_DUCKDB_ERROR_PARSER | ffi::duckdb_error_type_DUCKDB_ERROR_BINDER => {
-            DataError::Sql
+            SqlFault::unexplained().into()
         }
         ffi::duckdb_error_type_DUCKDB_ERROR_INTERRUPT => {
             DataError::Interrupted(ScanContext::default())
         }
         // A remote HTTP error could be a transport failure or a service rejection;
-        // classify a known status without returning any driver text.
+        // classify a known status without returning any driver text. The rest of
+        // the structured error holds what the service answered.
         ffi::duckdb_error_type_DUCKDB_ERROR_HTTP => {
-            let text = unsafe { ffi::duckdb_result_error(&mut result.0) };
-            if text.is_null() {
-                return DataError::S3Failed;
-            }
-            let text = unsafe { CStr::from_ptr(text) }.to_string_lossy();
-            if contains_http_status(&text, "403") {
+            // SAFETY: the result holds its error until it is destroyed.
+            let error = unsafe { engine_error(ffi::duckdb_result_error(&mut result.0)) };
+            let text = error["exception_message"].as_str().unwrap_or_default();
+            if contains_http_status(text, "403") {
                 DataError::S3Rejected("AccessDenied or expired credentials".into())
-            } else if contains_http_status(&text, "404") {
+            } else if contains_http_status(text, "404") {
                 DataError::S3Rejected("NoSuchKey".into())
             } else {
                 DataError::S3Failed

@@ -1,7 +1,11 @@
 //! The structured error contract every JSON client shares, and redacted clap
 //! usage diagnostics.
 use super::error_code::ErrorCode;
-use crate::domain::types::{database::ServerError, dataset::ScanContext, limits::INPUT_LIST};
+use crate::domain::types::{
+    database::ServerError,
+    dataset::{DataError, SqlFault},
+    limits::INPUT_LIST,
+};
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -71,11 +75,15 @@ pub(super) fn document(
     code: ErrorCode,
     message: &str,
     hint: Option<String>,
-    scan: Option<&ScanContext>,
+    data: Option<&DataError>,
     database: Option<&crate::domain::types::database::DbError>,
 ) -> serde_json::Value {
     let exit = code.exit_code();
-    let next = hint.clone().unwrap_or_else(|| match code {
+    let scan = data.and_then(DataError::scan_context);
+    let correction = data
+        .and_then(DataError::sql_fault)
+        .and_then(SqlFault::next_action);
+    let next = correction.or(hint.clone()).unwrap_or_else(|| match code {
         ErrorCode::DataInvalid => "Check the data arguments with `kurama data --help` and the source columns with --describe.",
         ErrorCode::DataFailed => "Check input availability and effective limits with --dry-run, then retry the read explicitly.",
         ErrorCode::DataRejected => "Check S3 permissions and AWS credentials, then retry explicitly.",

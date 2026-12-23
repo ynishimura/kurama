@@ -317,7 +317,7 @@ impl ErrorCode {
             }
             // The code's own hint, below, or none: the message says it.
             Some(
-                DataError::Sql
+                DataError::Sql(_)
                 | DataError::Engine(_)
                 | DataError::Timeout(_)
                 | DataError::Interrupted(_)
@@ -726,7 +726,7 @@ impl ErrorCode {
             if let Some(error) = cause.downcast_ref::<crate::domain::types::dataset::DataError>() {
                 use crate::domain::types::dataset::DataError;
                 return match error {
-                    DataError::Invalid(_) | DataError::Sql => Self::DataInvalid,
+                    DataError::Invalid(_) | DataError::Sql(_) => Self::DataInvalid,
                     DataError::S3Rejected(_)
                     | DataError::S3OtherRegion { .. }
                     | DataError::S3Redirected { .. } => Self::DataRejected,
@@ -942,12 +942,12 @@ impl ErrorCode {
     }
 
     /// Include the same typed cause chain and actionable hint as text errors,
-    /// and what the run was doing when a wait ended.
+    /// what the run was doing when a wait ended, and the correction a wrong
+    /// SELECT needs.
     pub fn json_error_with_context(self, error: &anyhow::Error) -> serde_json::Value {
-        let scan = error
+        let data = error
             .chain()
-            .find_map(|cause| cause.downcast_ref::<DataError>())
-            .and_then(DataError::scan_context);
+            .find_map(|cause| cause.downcast_ref::<DataError>());
         let database = error
             .chain()
             .find_map(|cause| cause.downcast_ref::<crate::domain::types::database::DbError>());
@@ -955,7 +955,7 @@ impl ErrorCode {
             self,
             &format!("{error:#}"),
             self.hint(error),
-            scan,
+            data,
             database,
         )
     }

@@ -131,7 +131,7 @@ fn data_engine_rejects_multiple_statements_and_writes() {
     ] {
         assert!(matches!(
             execute(local(sql), Arc::default()),
-            Err(DataError::Sql)
+            Err(DataError::Sql(_))
         ));
     }
     let output = execute(local("SELECT ';' AS x /* a ; comment */"), Arc::default())
@@ -186,7 +186,7 @@ fn data_engine_blocks_files_outside_selected_inputs() {
     );
     assert!(matches!(
         execute(local(&sql), Arc::default()),
-        Err(DataError::Sql)
+        Err(DataError::Sql(_))
     ));
 }
 
@@ -199,7 +199,7 @@ fn data_engine_cte_names_stay_in_their_declared_scope() {
         "WITH duckdb_views AS (SELECT 1) SELECT sql FROM main.duckdb_views",
     ] {
         assert!(
-            matches!(execute(local(sql), Arc::default()), Err(DataError::Sql)),
+            matches!(execute(local(sql), Arc::default()), Err(DataError::Sql(_))),
             "{sql}"
         );
     }
@@ -214,7 +214,7 @@ fn data_engine_rejects_unregistered_table_reference_kinds() {
         "SUMMARIZE data",
     ] {
         assert!(
-            matches!(execute(local(sql), Arc::default()), Err(DataError::Sql)),
+            matches!(execute(local(sql), Arc::default()), Err(DataError::Sql(_))),
             "{sql}"
         );
     }
@@ -307,7 +307,7 @@ fn data_engine_allowed_paths_admit_only_selected_inputs() {
             ),
             |_| Ok(true)
         ),
-        Err(DataError::Sql)
+        Err(DataError::Sql(_))
     ));
 }
 
@@ -362,7 +362,7 @@ fn data_engine_accepts_ctes_and_windows_but_rejects_secret_introspection() {
     ] {
         assert!(matches!(
             execute(local(sql), Arc::default()),
-            Err(DataError::Sql)
+            Err(DataError::Sql(_))
         ));
     }
 }
