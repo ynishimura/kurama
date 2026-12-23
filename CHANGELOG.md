@@ -78,15 +78,18 @@ skips it.
 - A command the home screen runs for a row (a login, an explorer) no longer ends
   kurama when it fails: its error and hint are shown on the tab it was run from.
   The home screen keeps the selected row, the search and the modes across it.
-- The home screen and `kurama status` no longer list a `default` profile when
-  `~/.aws/config` has no profile and neither `~/.aws/credentials` nor 1Password
-  has keys for it, and tab completion offers it when one of them has. Commands
-  still take the name `default` on such a machine, but `kurama status default` is
-  `PROFILE_NOT_FOUND`.
-- `kurama status --ready` answers `ready: false` where there is no source at all,
-  with a `hint` that says what to do first, and `needs_human` with `aws configure`
-  for an `[api.*]` or `[db.*]` signed with a `default` that has no keys. Both were
-  `ready`.
+- The AWS profiles are the sections of `~/.aws/config` and `~/.aws/credentials`
+  together, as `aws configure list-profiles` lists them. A profile that only the
+  credentials file has was refused as `PROFILE_NOT_FOUND`. An `[auth.*]` of the
+  same name is now refused, as it is for every profile.
+- The home screen, `kurama status` and tab completion agree on the profiles, and
+  list `default` only when an AWS file has it or, where they name no profile,
+  1Password has keys for it. Commands still take the name `default` on such a
+  machine, but `kurama status default` is `PROFILE_NOT_FOUND`.
+- `kurama status --ready` answers `ready: false` where nothing is configured, with
+  a `hint` that says what to do first. An AWS profile that no AWS file or
+  1Password item has keys for is `needs_human` with `aws configure`, and one whose
+  keys 1Password asks a person for is `will_prompt`. All were `ready`.
 - API audit records omit concrete paths. OpenAPI operations can record an
   unexpanded `route`. Old `path` fields are ignored on read. Request previews,
   pagination summaries and API and OAuth errors no longer echo payloads or

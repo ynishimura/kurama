@@ -4,7 +4,7 @@
 `[api.*]` profiles; `KURAMA_CONFIG_PATH` names another file, which must
 exist (`CONFIG_INVALID` otherwise) -- except for `kurama config add` and
 `kurama preset setup`, which create it. AWS profiles come from `~/.aws/config`
-and are not configured here. For GitHub, Google Sheets / Docs / Drive,
+and `~/.aws/credentials` and are not configured here. For GitHub, Google Sheets / Docs / Drive,
 Linear, ElevenLabs, OpenAI, Slack, Contentful, Fireworks, Jira, Zendesk and Backlog, `kurama preset setup <ID> --set <key>=<value>... --json` writes the
 sections (see **Presets** below). Otherwise add sections with
 `kurama config add` (see **Adding sections** below), change or remove them
@@ -181,7 +181,7 @@ aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
 ```
 
 `op://` is read through the 1Password CLI. The two `aws-` forms are read with
-the role of an AWS profile from `~/.aws/config`, through the same AssumeRole
+the role of an AWS profile, through the same AssumeRole
 path as `kurama env` (session cache, 1Password TOTP, STS); a tunnel, an IAM
 token and every reference that name one profile assume its role once. The
 `<secret-id>` is a name or a full ARN and may contain `/`; a parameter name
@@ -422,9 +422,8 @@ stdout is one document whatever the run found: `schema_version` (1),
 `valid`, `config` (`path`, `source` -- `KURAMA_CONFIG_PATH` or `default` --
 and `exists`; an absent default file is the default configuration),
 `aws_config` (`path`, `source` -- `AWS_CONFIG_FILE` or `default` -- and
-`exists`; without the file `aws_profile` values are not checked, and an
-`[auth.default]` still collides with the `default` profile, as `status`
-says), `verification` (`network`: `not_contacted`, `credentials`:
+`exists`; without the file `aws_profile` values are not checked),
+`verification` (`network`: `not_contacted`, `credentials`:
 `not_resolved`), `openapi` (each `[api.*]` with one: `api`, `location`,
 `state` -- `read` for a file that normalized, `cached` for a URL whose cached
 copy did, with `fetched_at`, `not_cached` for a URL never fetched, which is
@@ -432,7 +431,7 @@ unverified, `invalid` with a diagnostic -- and `path`, the file read) and
 `diagnostics`, ordered by line: `severity` (`error` or `warning`), `code`
 and `hint` (what the command that reads the setting would print:
 `CONFIG_INVALID`, `PROFILE_NOT_FOUND` for an `aws_profile` that
-`~/.aws/config` lacks, `API_SPEC_INVALID` / `API_SPEC_UNAVAILABLE` for a
+names no profile, `API_SPEC_INVALID` / `API_SPEC_UNAVAILABLE` for a
 description), `section` (`api.github`; null for the file as a whole),
 `line` (null when unknown) and `message`. A cached copy of a description
 whose body does not parse is an `error` naming the cached body: `kurama api`

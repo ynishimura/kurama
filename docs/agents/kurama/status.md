@@ -27,10 +27,10 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   "description":null,"auth":null,"auth_status":null,"aws_profile":"dev"}]
 ```
 
-- The AWS profiles are those of `~/.aws/config`. Where it has none, `default`
-  is listed if `~/.aws/credentials` or 1Password (by the settings; it is not
-  asked) has keys for it; otherwise there is no `aws` row, and
-  `kurama exec default` exits 3 (`AWS_CREDENTIALS_MISSING`).
+- The AWS profiles are the sections of `~/.aws/config` and
+  `~/.aws/credentials` together, as `aws configure list-profiles` lists them.
+  Where there is none, `default` is listed if 1Password has keys for it (by
+  the settings; it is not asked).
 - `auth` (aws) is `role` (the role is assumed) or `iam_user` (no
   `role_arn`: the IAM user's own long-term keys, or with `mfa_serial` its MFA
   session, are the credentials; `role_arn` is null).
@@ -94,15 +94,19 @@ person can be asked before the first exit code 3:
 
 - `state` is `ready` (nobody is needed), `will_prompt` (1Password asks a
   person to approve a read first: no service account is configured),
-  `needs_human` (the call exits 3 until a person runs `next_actions`; an
-  `[api.*]` signed with a `default` that has no keys names `aws configure`) or
+  `needs_human` (the call exits 3 until a person runs `next_actions`:
+  `kurama login`, or `aws configure` for an AWS profile that neither the AWS
+  files nor 1Password has keys for) or
   `misconfigured` (the configuration names an AWS profile that does not
   exist; `next_actions` is `kurama config check`). `ready` at the top is
-  `true` only when there is a source and every one is.
-- With nothing configured, `sources` is empty, `ready` is `false` and `hint`,
-  absent otherwise, says what a person does first. `[data.*]` and `[s3.*]`
-  sections are no sources here; `kurama status --json` lists them. The exit
-  code is 0 whatever `ready` says.
+  `true` only when every source is.
+- Where nothing at all is configured, `ready` is `false` and `hint`, absent
+  otherwise, says what a person does first. `[data.*]` and `[s3.*]` sections
+  are no sources here; `kurama status --json` lists them. The exit code is 0
+  whatever `ready` says.
+- Keys are judged by the settings: the role of a container is seen by its
+  variables (`AWS_CONTAINER_CREDENTIALS_*`), that of an EC2 instance is not,
+  and an SSO session that ended is still `ready`.
 - An `[api.*]` or `[db.*]` is as ready as the least ready of what it goes
   through: its `[auth.*]`, its `aws_profile`, the references of its
   username and password, its IAM or tunnel profile.

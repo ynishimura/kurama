@@ -8,10 +8,12 @@ CLI flow: `src/shell/cli/args.rs` (clap) -> `parser.rs` (`CliCommand`) ->
 (the only AssumeRole interpreter; the TUI calls it too) -> `src/adapters/*`.
 Inherited `AWS_*` credentials are cleared at the SDK boundary, in
 `src/adapters/aws/config_builder.rs`.
-Which AWS profiles there are is one rule, `load_profiles` in
-`src/adapters/profile/manager.rs`: `status`, completion, the home screen and
-every command that takes a name read it. `find_profile` looks a name up in that
-list, and takes `default` where the list is empty.
+Which AWS profiles there are is one rule, that of `aws configure
+list-profiles`: `load_profiles` in `src/adapters/profile/manager.rs` reads the
+sections of `~/.aws/config` and `~/.aws/credentials` together. `find_profile`
+looks a name up in them, and takes `default` where there is none.
+`list_profiles`, for `status`, completion and the home screen, adds the
+`default` 1Password has keys for where the files name none.
 A profile without `role_arn` (`ProfileAuth::IamUser`) goes through the same
 workflow and ends before AssumeRole: with `mfa_serial` its MFA session (cached
 or fresh) is the credential, without it `ReadProfileKeys` reads the keys the

@@ -235,7 +235,7 @@ manage `fpath` themselves.
 ### Make your first switch
 
 ```bash
-kurama status                # See the profiles available in ~/.aws/config
+kurama status                # See the profiles of ~/.aws/config and ~/.aws/credentials
 kurama env dev               # Export temporary credentials into this shell
 kurama unset                 # Clear the credentials when you are done
 ```
@@ -687,6 +687,8 @@ The role session duration comes from `duration_seconds` in `~/.aws/config`
 (3600 seconds when absent). Read-only mode attaches
 `arn:aws:iam::aws:policy/ReadOnlyAccess`.
 
+The AWS profiles are the sections of `~/.aws/config` and
+`~/.aws/credentials` together, as `aws configure list-profiles` lists them.
 A profile without `role_arn` is used as an IAM user: no AssumeRole, the
 long-term keys it signs with (its 1Password item from `[onepassword]` /
 `[onepassword.mappings]`, else its own entry in `~/.aws/credentials`) are
