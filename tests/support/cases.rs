@@ -293,6 +293,7 @@ enum Op {
     Hangs,
     VersionHangs,
     OtpFails,
+    SlowItem,
 }
 
 #[derive(Deserialize, Default)]
@@ -1205,6 +1206,7 @@ fn scenario(case: &Case, layer: Option<&Layer>) -> Scenario {
         Op::Hangs => OnePassword::Hangs,
         Op::VersionHangs => OnePassword::VersionHangs,
         Op::OtpFails => OnePassword::OtpFails,
+        Op::SlowItem => OnePassword::SlowItem,
     });
     scenario = scenario.oauth(match &fakes.oauth {
         OAuth::Success | OAuth::Plain(OAuthPlain::Success) => OAuthFake::Success,

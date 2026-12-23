@@ -1298,11 +1298,11 @@ fn tui_esc_while_the_browser_starts_exports_nothing() {
 }
 
 #[test]
-fn tui_esc_takes_the_1password_prompt_with_it() {
-    // Nobody answers the prompt. `Esc` ends the `op` that waits for them, so
-    // no second read follows it and the next request starts at once.
+fn tui_esc_ends_the_wait_for_1password_at_once() {
+    // Nobody answers the prompt. After `Esc` no second read follows it, and
+    // the next request asks at once instead of waiting for the first.
     let mut t = tui::launch(
-        Scenario::tui("tui_esc_takes_the_1password_prompt_with_it")
+        Scenario::tui("tui_esc_ends_the_wait_for_1password_at_once")
             .with_aws_config(
                 "[profile src]\nregion = ap-northeast-1\n\n\
                  [profile ops]\nrole_arn = arn:aws:iam::123456789012:role/Ops\n\

@@ -1,7 +1,9 @@
 //! Running the 1Password CLI for a caller who may be a program: the service
 //! account token from the keychain, and a deadline so an unanswered biometric
 //! prompt cannot block a headless run forever. Every `op` invocation goes
-//! through here, so none of them can skip the token or the deadline. A call
+//! through here, so none of them can skip the token or the deadline. The
+//! deadline bounds `op` itself: a descendant that inherited its pipes keeps
+//! them open, and reading them out is what the call waits on. A call
 //! nobody waits for any more (`Esc` on the home screen, the deadline) takes
 //! its `op` with it, so no prompt outlives the request that raised it.
 
@@ -11,6 +13,7 @@ use std::process::{Output, Stdio};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tracing::warn;
 use zeroize::Zeroizing;
@@ -87,13 +90,34 @@ impl OpCli {
         }
         // `op` must never read this process's terminal: headless it would block,
         // and under the TUI it would steal the keystrokes.
-        let output = command.stdin(Stdio::null()).kill_on_drop(true).output();
-        let Some(deadline) = self.deadline else {
-            return output.await;
+        let mut child = command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()?;
+        let mut stdout_pipe = child.stdout.take().expect("piped");
+        let mut stderr_pipe = child.stderr.take().expect("piped");
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let ended = async {
+            let Some(deadline) = self.deadline else {
+                return child.wait().await;
+            };
+            tokio::time::timeout(deadline, child.wait())
+                .await
+                .unwrap_or_else(|_| Err(Error::new(ErrorKind::TimedOut, timed_out(args, deadline))))
         };
-        tokio::time::timeout(deadline, output)
-            .await
-            .unwrap_or_else(|_| Err(Error::new(ErrorKind::TimedOut, timed_out(args, deadline))))
+        // The pipes are drained meanwhile: a child that fills one never ends.
+        let (status, _, _) = tokio::try_join!(
+            ended,
+            stdout_pipe.read_to_end(&mut stdout),
+            stderr_pipe.read_to_end(&mut stderr),
+        )?;
+        Ok(Output {
+            status,
+            stdout,
+            stderr,
+        })
     }
 }
 
@@ -279,6 +303,17 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(output.stdout.len(), 200_000);
+    }
+
+    /// The deadline is for a person who does not answer. This one did, and
+    /// only a descendant of `op` still holds the pipe.
+    #[tokio::test]
+    async fn an_answer_is_kept_when_a_descendant_holds_the_pipe_past_the_deadline() {
+        let output = cli(Some(Duration::from_millis(500)))
+            .run_with_token(&["-c", "sleep 1 & echo answer"], None)
+            .await
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "answer\n");
     }
 
     /// `op` inherits no terminal: a read of stdin ends at once.
