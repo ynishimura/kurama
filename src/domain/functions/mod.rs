@@ -38,6 +38,10 @@
 //! - `mcp_access` - the sections `[mcp]` lets a client name, and its query limits
 //! - `mcp_answer` - the fields of a tool's answer that reach the client
 //! - `mcp_http` - what an HTTP request to `kurama mcp --listen` is answered with
+//! - `cell_key` - the kind of a result column, and what orders and places its cells
+//! - `declared_type` - what the name of a column's type says of its values
+//! - `column_summary` - nulls, distinct values, smallest, largest and spread of each column of a result
+//! - `result_chart` - which columns of a result a chart draws, and its bars or points
 //! - `obsidian` - vault paths held to `[obsidian] allow_paths`, the Obsidian CLI argv and its answer shaped
 
 pub mod agent_policy;
@@ -89,5 +93,9 @@ pub mod validation;
 pub use assume_role::{AssumeRoleInput, build_assume_role_params};
 pub use session::{SessionNameConfig, validate_session_name_template};
 
+pub mod cell_key;
+pub mod column_summary;
+pub mod declared_type;
+pub mod result_chart;
 pub mod session_cache;
 pub mod totp_window;

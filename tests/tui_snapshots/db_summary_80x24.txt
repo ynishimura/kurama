@@ -1,0 +1,24 @@
+ 鞍馬 kurama db  cmp-dev  mysql 8.4.3  portnoy  via ssm i-0abc1234…  READ ONLY
+┏ Columns  [Preview]  SQL  Result  aws_accounts  summary ━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Partial: only the first 3 rows were read; more rows exist.                   ┃
+┃   column    type     nulls  distinct  minimum        maximum        spread   ┃
+┃   id        bigint       0         3  1              922337203685…  █      ▄ ┃
+┃   id        bigint       0         3  10             12             █   █  █ ┃
+┃   note      text         1         2  (empty)        a very long …           ┃
+┃   name      varchar      0         3  ACME           日本語の名前            ┃
+┃ ▸ amount    decimal      1         2  0.0000000001   123456789012…  █      █ ┃
+┃   payload   blob         1         2  -              -                       ┃
+┃   settings  json         0         3  -              -                       ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃   type      decimal(30,10)                                                   ┃
+┃   minimum   0.0000000001                                                     ┃
+┃   maximum   12345678901234567890.1234567890                                  ┃
+┃ 3 rows  12 ms  truncated at max_rows, more rows exist                        ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ ↑↓ column  Enter chart  v rows  Tab next  c command  q quit  ? help

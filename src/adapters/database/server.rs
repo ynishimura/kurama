@@ -566,14 +566,14 @@ fn postgres_cell(row: &PgRow, index: usize, name: &str) -> Result<Cell, DbError>
         .try_get_raw(index)
         .map_err(|error| driver_error(DbEngine::Postgresql, error))?;
     if raw.is_null() {
-        return Ok((Value::Null, DbEncoding::Text));
+        return Ok(Cell::new(Value::Null, DbEncoding::Text));
     }
     let type_name = raw.type_info().name().to_owned();
     let bytes = raw
         .as_bytes()
         .map_err(|_| DecodeError::Unreadable.named(name, &type_name))?;
     super::postgres_decode::decode(&type_name, bytes)
-        .map(|(text, encoding)| (Value::String(text), encoding))
+        .map(|(text, encoding)| Cell::new(Value::String(text), encoding))
         .map_err(|error| error.named(name, &type_name))
 }
 
@@ -582,7 +582,7 @@ fn mysql_cell(row: &MySqlRow, index: usize, name: &str) -> Result<Cell, DbError>
         .try_get_raw(index)
         .map_err(|error| driver_error(DbEngine::Mysql, error))?;
     if raw.is_null() {
-        return Ok((Value::Null, DbEncoding::Text));
+        return Ok(Cell::new(Value::Null, DbEncoding::Text));
     }
     let type_name = raw.type_info().name().to_owned();
     // The raw bytes are not a public API on MySQL, but an unchecked decode to
@@ -591,7 +591,7 @@ fn mysql_cell(row: &MySqlRow, index: usize, name: &str) -> Result<Cell, DbError>
         .try_get_unchecked(index)
         .map_err(|_| DecodeError::Unreadable.named(name, &type_name))?;
     super::mysql_decode::decode(&type_name, &bytes)
-        .map(|(text, encoding)| (Value::String(text), encoding))
+        .map(|(text, encoding)| Cell::new(Value::String(text), encoding))
         .map_err(|error| error.named(name, &type_name))
 }
 
