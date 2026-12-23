@@ -35,7 +35,7 @@ no_files_written = true
 run = 0
 exit_code = 0
 stdout = { equals = "total\n50\n" }
-stderr_contains = ["# 1 leading line of data not read: the rows that fit the columns start below. --delimiter or --header makes this an error."]
+stderr_contains = ["# 1 leading line of data not read: the rows that fit the columns start below. --header or --delimiter (header or delimiter in [data.*]) makes this an error."]
 stderr_excludes = ["SYNTHETIC"]
 
 [[expect.runs]]
@@ -61,12 +61,14 @@ stderr_empty = true
 
 [[expect.runs]]
 run = 4
-error = { code = "DATA_FAILED", exit = 1, message = "data operation failed during a read of the leading lines, which do not fit the columns; check input format, memory and disk limits" }
+error = { code = "DATA_FAILED", exit = 1, message = "data starts with lines that do not fit its columns, and its format is given" }
+stderr_contains = ["hint: without --header and --delimiter (header and delimiter in [data.*]) it is read without those lines, and a note counts them"]
 stderr_excludes = ["SYNTHETIC"]
 
 [[expect.runs]]
 run = 5
-error = { code = "DATA_FAILED", exit = 1, message = "data operation failed during source schema; check input format, memory and disk limits" }
+error = { code = "DATA_FAILED", exit = 1, message = "data starts with lines that do not fit its columns, and its format is given" }
+stderr_contains = ["hint: without --header and --delimiter (header and delimiter in [data.*]) it is read without those lines, and a note counts them"]
 stderr_excludes = ["SYNTHETIC"]
 
 [[expect.runs]]

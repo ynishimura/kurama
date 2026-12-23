@@ -4,7 +4,6 @@
 use super::{connection::Connection, result, sql};
 use crate::domain::types::dataset::{
     DataError, DataFormat, DataLimits, DataOperation, DataRequest, DataSource, InputFile,
-    sql_string,
 };
 use serde_json::Value;
 
@@ -12,46 +11,45 @@ use serde_json::Value;
 /// request then reads.
 const OPENED_FOR_COLUMNS: usize = 10;
 
-/// Count the lines of `files` that are not read into `source.skipped_lines`,
-/// and put the files in the order that loses no others: one that fits is read
-/// without as many lines as the first file loses.
+/// Count the lines of `files` that are not read into `source.skipped_lines`.
+///
+/// DuckDB reads every file as it does the first one, so where the files do not
+/// lose the same number of lines, one of them would lose too many or too few.
+/// Those are read each in its own way, `union_by_name`, if their columns are
+/// the same: one that a file lacks would be NULL without a word.
 pub(super) fn count_skipped(
     connection: &Connection,
     request: &DataRequest,
     statement: Option<&Value>,
     source: &mut DataSource,
-    files: &mut [&InputFile],
+    files: &[&InputFile],
 ) -> Result<(), DataError> {
     let checked = files_to_check(request, statement, source).min(files.len());
     if checked == 0 {
         return Ok(());
     }
-    let files = &mut files[..checked];
-    let given = files.to_vec();
-    let mut skipped = 0;
-    for (place, (lines, file)) in skipped_per_file(connection, &given)?
-        .into_iter()
-        .enumerate()
-    {
-        files[place] = given[file as usize];
-        skipped += lines;
+    let mut found = sniff(connection, source, &files[..checked])?;
+    if !found.same_lines && checked < files.len() {
+        found = sniff(connection, source, files)?;
     }
-    if skipped == 0 {
+    if found.lines == 0 {
         return Ok(());
     }
-    // A row that is not in the format given is an error, wherever it is.
-    if source.header.is_some() {
-        return Err(DataError::Engine(
-            "a read of the leading lines, which do not fit the columns",
-        ));
+    let source_name = source.name.clone();
+    // A line that is not in the format given is an error, wherever it is.
+    if source.header.is_some() || source.delimiter.is_some() {
+        return Err(DataError::LeadingLines { source_name });
     }
-    source.skipped_lines = Some(skipped);
+    if !(found.same_lines || found.same_columns || source.union_by_name) {
+        return Err(DataError::DifferentColumns { source_name });
+    }
+    source.union_by_name |= !found.same_lines;
+    source.skipped_lines = Some(found.lines);
     Ok(())
 }
 
 /// How many files of `source` to ask about: those the request reads, but for a
-/// description or a preview only the ones that are opened anyway. With a
-/// delimiter none: DuckDB is told to leave out nothing (`sql::view_sql`).
+/// description or a preview only the ones that are opened anyway.
 fn files_to_check(request: &DataRequest, statement: Option<&Value>, source: &DataSource) -> usize {
     let read = match statement {
         Some(statement) => sql::reads_table(statement, &source.name),
@@ -60,7 +58,7 @@ fn files_to_check(request: &DataRequest, statement: Option<&Value>, source: &Dat
             table.is_some_and(|table| table.eq_ignore_ascii_case(&source.name))
         }
     };
-    if !read || source.format != Some(DataFormat::Csv) || source.delimiter.is_some() {
+    if !read || source.format != Some(DataFormat::Csv) {
         return 0;
     }
     match request.operation() {
@@ -70,29 +68,40 @@ fn files_to_check(request: &DataRequest, statement: Option<&Value>, source: &Dat
     }
 }
 
-/// The lines each file loses and its index, the fewest first. They are sorted
-/// here because an ORDER BY would hold memory for every file.
-fn skipped_per_file(
+/// What DuckDB says about files of one source.
+struct Sniffed {
+    /// The leading lines that are not read, of all files.
+    lines: u64,
+    /// Every file loses the same number of them.
+    same_lines: bool,
+    /// Every file has the same columns, in any order.
+    same_columns: bool,
+}
+
+fn sniff(
     connection: &Connection,
+    source: &DataSource,
     files: &[&InputFile],
-) -> Result<Vec<(u64, u64)>, DataError> {
-    let asked = files.iter().enumerate().map(|(index, file)| {
-        let path = sql_string(&file.uri);
-        format!("SELECT SkipRows, {index} FROM sniff_csv({path})")
-    });
-    let asked = asked.collect::<Vec<_>>().join(" UNION ALL ");
-    let whole = DataLimits {
-        max_rows: files.len(),
-        max_result_bytes: usize::MAX,
-        ..DataLimits::default()
+) -> Result<Sniffed, DataError> {
+    let answer = result::collect_complete(
+        connection,
+        &sql::sniff_sql(source, files),
+        &DataLimits::default(),
+    )?;
+    let number = |column| {
+        answer
+            .first()
+            .and_then(|row| result::number(row.get(column)))
     };
-    let mut counted = result::collect_complete(connection, &asked, &whole)?
-        .iter()
-        .map(|row| result::number(row.first()).zip(result::number(row.get(1))))
-        .collect::<Option<Vec<_>>>()
-        .ok_or(DataError::Engine("source schema"))?;
-    counted.sort_unstable();
-    Ok(counted)
+    let (Some(lines), Some(line_counts), Some(column_sets)) = (number(0), number(1), number(2))
+    else {
+        return Err(DataError::Engine("source schema"));
+    };
+    Ok(Sniffed {
+        lines,
+        same_lines: line_counts == 1,
+        same_columns: column_sets == 1,
+    })
 }
 
 #[cfg(test)]

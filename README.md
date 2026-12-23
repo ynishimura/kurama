@@ -1456,11 +1456,13 @@ Leading lines of a CSV that do not fit its columns, such as a title above the
 header, are not read, and the result says how many there were:
 
 ```text
-# 1 leading line of data not read: the rows that fit the columns start below. --delimiter or --header makes this an error.
+# 1 leading line of data not read: the rows that fit the columns start below. --header or --delimiter (header or delimiter in [data.*]) makes this an error.
 ```
 
 `--json` has the number as `skipped_lines` of the source in `meta.sources`. With
-`--describe` and `--preview` it covers the first 10 files of a glob.
+`--describe` and `--preview` it covers the first 10 files of a glob. Files of a glob
+that start with different numbers of such lines are read together only if they have
+the same columns.
 
 A SELECT that does not run says why, and where, before a row is read:
 

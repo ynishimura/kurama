@@ -23,23 +23,7 @@ pub(super) fn view_sql(source: &DataSource, files: &[&InputFile]) -> String {
             "read_ndjson_auto"
         }
         DataFormat::Csv => {
-            options.push("ignore_errors=false".into());
-            if let Some(header) = source.header {
-                options.push(format!("header={header}"));
-            }
-            if let Some(delimiter) = &source.delimiter {
-                // A line that does not fit is then an error, the first one
-                // included. Without a delimiter it would be read as a column.
-                options.push(format!("delim={},skip=0", sql_string(delimiter)));
-            }
-            for (key, value) in [
-                ("dateformat", &source.date_format),
-                ("timestampformat", &source.timestamp_format),
-            ] {
-                if let Some(value) = value {
-                    options.push(format!("{key}={}", sql_string(value)));
-                }
-            }
+            options.extend(csv_options(source));
             if !source.types.is_empty() {
                 options.push(format!(
                     "types={{{}}}",
@@ -58,6 +42,44 @@ pub(super) fn view_sql(source: &DataSource, files: &[&InputFile]) -> String {
         "CREATE VIEW {} AS SELECT * FROM {reader}([{paths}], {})",
         sql_identifier(&source.name),
         options.join(",")
+    )
+}
+
+/// How the lines of a CSV source are read. The types of its columns do not
+/// belong here: they do not change which lines are read, and `sniff_csv`
+/// refuses one of a column that only another file has.
+fn csv_options(source: &DataSource) -> Vec<String> {
+    let mut options = vec!["ignore_errors=false".to_owned()];
+    if let Some(header) = source.header {
+        options.push(format!("header={header}"));
+    }
+    for (key, value) in [
+        ("delim", &source.delimiter),
+        ("dateformat", &source.date_format),
+        ("timestampformat", &source.timestamp_format),
+    ] {
+        if let Some(value) = value {
+            options.push(format!("{key}={}", sql_string(value)));
+        }
+    }
+    options
+}
+
+/// Of CSV `files`, the leading lines that the view does not read, and how many
+/// different numbers of them and lists of columns there are.
+pub(super) fn sniff_sql(source: &DataSource, files: &[&InputFile]) -> String {
+    let options = csv_options(source).join(",");
+    let asked = files.iter().map(|file| match file.size {
+        // DuckDB refuses the question if a header is given.
+        0 => "SELECT 0, []::VARCHAR[]".into(),
+        _ => format!(
+            "SELECT SkipRows, list_sort([c.name FOR c IN Columns]) FROM sniff_csv({},{options})",
+            sql_string(&file.uri)
+        ),
+    });
+    format!(
+        "SELECT sum(lines), count(DISTINCT lines), count(DISTINCT columns) FROM ({}) AS files(lines, columns)",
+        asked.collect::<Vec<_>>().join(" UNION ALL ")
     )
 }
 
@@ -227,7 +249,7 @@ mod tests {
         };
         assert_eq!(
             view_sql(&source, &[&file]),
-            "CREATE VIEW \"a\"\"b\" AS SELECT * FROM read_csv(['/tmp/it''s.csv'], union_by_name=true,hive_partitioning=true,ignore_errors=false,header=false,delim='''',skip=0,dateformat='%d/%m/%Y',timestampformat='%Y-%m-%d %H:%M:%S',types={'amount':'DECIMAL(18,2)'})"
+            "CREATE VIEW \"a\"\"b\" AS SELECT * FROM read_csv(['/tmp/it''s.csv'], union_by_name=true,hive_partitioning=true,ignore_errors=false,header=false,delim='''',dateformat='%d/%m/%Y',timestampformat='%Y-%m-%d %H:%M:%S',types={'amount':'DECIMAL(18,2)'})"
         );
     }
 

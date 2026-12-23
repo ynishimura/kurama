@@ -113,7 +113,7 @@ fn db_explorer_tells_null_empty_a_cut_cell_and_a_cut_result_apart() {
 #[test]
 fn db_explorer_says_what_is_missing_from_a_result_above_its_status() {
     let mut model = fixtures::preview();
-    let note = "1 leading line of orders not read (--delimiter refuses it)";
+    let note = "1 leading line of orders not read; set header to refuse it";
     model.preview.as_mut().unwrap().note = Some(note.into());
     for (width, height) in SIZES {
         let lines = buffer_lines(&render_buffer(&model, width, height));

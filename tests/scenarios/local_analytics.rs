@@ -270,7 +270,7 @@ fn tui_data_says_how_many_leading_lines_are_missing() {
         tui::STANDARD,
         &["data", "lake"],
     );
-    let missing = "1 leading line of events not read (--delimiter refuses it)";
+    let missing = "1 leading line of events not read; set header to refuse it";
     t.wait_for("Tables (2)")
         .key(Key::Down)
         .key(Key::Enter)

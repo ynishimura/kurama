@@ -14,7 +14,7 @@ pub(super) fn print_result(output: &DataOutput, json: bool) {
     print!("{}", render_text_result(output));
     if let Some(note) = output.meta.lines_not_read() {
         crate::console::progress!(
-            "# {}: the rows that fit the columns start below. --delimiter or --header makes this an error.",
+            "# {}: the rows that fit the columns start below. --header or --delimiter (header or delimiter in [data.*]) makes this an error.",
             safe_text(&note)
         );
     }

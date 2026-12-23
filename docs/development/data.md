@@ -83,21 +83,27 @@ that do not fit the columns it settles on, and tells only `sniff_csv`
 (`SkipRows`). `adapters/duckdb/leading_lines.rs` asks it in one statement for each
 CSV source the request reads: `meta.sources[].skipped_lines` is the sum over its
 files, absent when it is 0, and the text output and the explorer say the same.
-No answer holds a skipped line. Two rules of DuckDB shape it:
+No answer holds a skipped line. `duckdb/sql.rs` builds the options of the question
+and of the read in one function (`csv_options`); only `types` is left out of the
+question, which it would fail where one file lacks the column. With `header` or
+`delimiter` set, a source that loses a line fails.
 
-- A file that loses no line takes over what the first file of its source loses.
-  The files that lose the fewest are therefore read first.
-- With a delimiter, `skip=0` makes a leading line that does not fit an error, so
-  nothing is asked. With `header` alone the same option reads each line as one
-  column; the request fails when `sniff_csv` reports a skipped line.
+DuckDB reads every file of a source as it does the first one. That is right as long
+as each loses the same number of lines; otherwise a file loses too many, or its
+blank line and its header are read as rows. `union_by_name=true` reads each file in
+its own way, so it is set for a source whose files differ (`meta.sources` says so),
+if `sniff_csv` names the same columns for all of them. A column that a file lacks
+would be NULL without a word, so then the request fails, unless the source sets
+`union_by_name` itself.
 
 A query, a summary and an export ask about every file; `--describe` and
-`--preview` about the first 10, which DuckDB opens anyway to settle the columns.
+`--preview` about the first 10, which DuckDB opens anyway to settle the columns, and
+about the others only where those 10 differ.
 A sample at the head of each file is read, which the query then finds in the
 cache: a few hundredths of a second for a local file of any size (600 MB
 measured), and one more HEAD for an S3 object. Over many S3 objects the heads come
 before the scan, two round trips each and `--threads` (2) at a time: 100 objects
-at 30 ms take about 4 s, or nothing with `--delimiter`.
+at 30 ms take about 4 s.
 
 ```toml
 [s3.assets]

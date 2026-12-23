@@ -950,10 +950,10 @@ S3 からの読み取りでは、発行したリクエストと転送したバ�
 CSV の先頭にある、列に合わない行 (ヘッダーの上の表題など) は読まれません。結果には、その行数が示されます。
 
 ```text
-# 1 leading line of data not read: the rows that fit the columns start below. --delimiter or --header makes this an error.
+# 1 leading line of data not read: the rows that fit the columns start below. --header or --delimiter (header or delimiter in [data.*]) makes this an error.
 ```
 
-`--json` では、`meta.sources` の各ソースの `skipped_lines` がその行数です。`--describe` と `--preview` では、glob に一致した最初の 10 ファイルが対象です。
+`--json` では、`meta.sources` の各ソースの `skipped_lines` がその行数です。`--describe` と `--preview` では、glob に一致した最初の 10 ファイルが対象です。そのような行の数がファイルごとに異なる glob は、列がすべて同じ場合にだけまとめて読まれます。
 
 実行できない SELECT は、行を読む前に、何がどこで間違っているかを示して終わります。
 

@@ -1,0 +1,72 @@
+# DuckDB reads every CSV file of a source as it does the first one, which loses
+# rows where only some of them start with lines that do not fit. Such files are
+# read each in its own way, or refused if a column would silently be NULL.
+id = "data_csv_files_with_other_leading_lines_need_the_same_columns"
+feature = "local-analytics"
+
+[combination]
+command = "data"
+client = "data"
+data_op = "query"
+data_source = "workspace"
+format = "csv"
+
+[input]
+config = """
+[data.lake]
+root_dir = "{repo}/tests/fixtures/data"
+
+[[data.lake.sources]]
+name = "alike"
+path = "*titled.csv"
+
+[[data.lake.sources]]
+name = "mixed"
+path = "*.csv"
+
+[[data.lake.sources]]
+name = "filled"
+path = "*.csv"
+union_by_name = true
+
+[[data.lake.sources]]
+name = "strict"
+path = "titled.csv"
+delimiter = ","
+"""
+args = ["data", "lake", "--query", "SELECT count(*) FROM mixed"]
+then_run = [
+  ["data", "lake", "--describe", "mixed"],
+  ["data", "lake", "--query", "SELECT count(id) FROM filled"],
+  ["data", "lake", "--query", "SELECT sum(amount) FROM strict"],
+  ["data", "lake", "--query", "SELECT count(*) AS rows, sum(amount) AS total FROM alike", "--json"],
+]
+
+[expect]
+exit_code = 0
+stderr_empty = true
+stdout_json = { "/rows" = [["4", "150"]], "/meta/sources/0/union_by_name" = true, "/meta/sources/0/skipped_lines" = 1 }
+sts_actions = []
+op_calls = 0
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+error = { code = "DATA_FAILED", exit = 1, message = "files of mixed start with lines that do not fit their columns, and the columns are not the same in all files" }
+stderr_contains = ["hint: read the files one by one, or set union_by_name = true in [data.*]: a column that a file lacks is then NULL"]
+stderr_excludes = ["SYNTHETIC"]
+
+[[expect.runs]]
+run = 1
+error = { code = "DATA_FAILED", exit = 1, message = "files of mixed start with lines that do not fit their columns, and the columns are not the same in all files" }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { equals = "count(id)\n124\n" }
+stderr_contains = ["# 1 leading line of filled not read"]
+
+[[expect.runs]]
+run = 3
+error = { code = "DATA_FAILED", exit = 1, message = "strict starts with lines that do not fit its columns, and its format is given" }
+stderr_excludes = ["SYNTHETIC"]

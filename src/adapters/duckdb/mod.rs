@@ -137,8 +137,8 @@ pub fn execute(
     for source in &mut analysis.sources {
         cancel.check()?;
         let of_source = |file: &&InputFile| file.source == source.name;
-        let mut files: Vec<_> = analysis.files.iter().filter(of_source).collect();
-        leading_lines::count_skipped(&connection, &analysis.request, tree, source, &mut files)?;
+        let files: Vec<_> = analysis.files.iter().filter(of_source).collect();
+        leading_lines::count_skipped(&connection, &analysis.request, tree, source, &files)?;
         connection.execute(&sql::view_sql(source, &files), "source schema")?;
     }
     if let Some((sql, tree)) = &statement {
