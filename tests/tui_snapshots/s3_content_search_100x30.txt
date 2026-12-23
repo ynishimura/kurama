@@ -27,4 +27,4 @@
 ┃                                                    ┃┃                                            ┃
 ┃ 2 lines · 2/5 objects read · stopped at max_match… ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter open  ← up  / filter  s key search  g content search  d as data  q quit  ? help
+ ↑↓ move  Enter open  ← up  / filter  b go to  s key search  g content search  d as data  q quit

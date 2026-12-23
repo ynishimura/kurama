@@ -45,10 +45,10 @@ kurama agent
 | See your GitHub login without pasting a token | `kurama api github /user --jq .login` | [GitHub preset](#make-your-first-switch) |
 | Explore endpoints and copy a repeatable command | `kurama api github` | [OpenAPI explorer](#openapi-explorer) |
 | Count rows with embedded DuckDB | `kurama data orders.csv --query 'SELECT count(*) FROM data'` | [CSV, JSONL and Parquet](#file-analysis) |
-| Browse a bucket | `kurama s3 assets` | [S3 browsing](#s3-browsing) |
+| Browse a bucket | `kurama` then `s` | [S3 browsing](#s3-browsing) |
 | List tables in a database | `kurama db app --tables` | [SQLite, PostgreSQL, MySQL, Aurora DSQL](#databases) |
 
-Replace `dev`, `github`, `assets`, and `app` with your configured names.
+Replace `dev`, `github`, and `app` with your configured names.
 Run `kurama status` to see them. For a local query, use the path to your own file.
 
 <details>
@@ -1435,18 +1435,26 @@ prefix = "reports/"
 kurama s3 assets --list
 kurama s3 assets s3://example-assets/reports/ --search invoice --json
 kurama s3 assets                  # the S3 explorer, on a terminal
+kurama s3 --aws-profile dev       # the same without an [s3.*] section
 kurama agent --kind s3 --json     # operations and default bounds, no config read
 kurama status --kind s3 --json    # the [s3.*] connections, nothing reached
 ```
 
+`--aws-profile PROFILE` stands for a section, so no configuration is needed:
+the start is the bucket list, or the TARGET that follows. kurama never picks
+the profile, and an agent's run needs a section.
+
 On a terminal, `kurama s3 <S3>` with no operation opens the S3 explorer.
-Enter on the home screen's S3 tab opens it too; like the AWS tab, that tab
+On the home screen, `s` on the AWS tab opens it with the selected profile,
+and Enter on the S3 tab with a section; like the AWS tab, the S3 tab
 shows the MFA session of each connection's AWS profile. The explorer starts
 from the buckets, or from the `[s3.*]` bucket and prefix, and lists one
 level a page at a time. It previews the first 64 KiB of an object, and `n`
 reads the next range.
 
 - `/` filters the rows already listed.
+- `b` goes to a bucket or prefix by its name. When the role may not list the
+  buckets, the explorer asks for one.
 - `s` searches every key under the prefix, and `g` searches the lines of
   the objects. Both start from a form that names the prefix and the bound,
   show results as they arrive, and stop at `Esc`, keeping what they found.

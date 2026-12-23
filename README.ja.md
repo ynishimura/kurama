@@ -36,7 +36,7 @@ kurama agent
 *デモには架空のデータを使っています。[デモページ](https://ynishimura.github.io/kurama/?lang=ja#watch)では例を選んで、一時停止、再生、コマンドのコピーができます。*
 
 ## 機能
-<!-- en: d8e8e3ed8ac4 -->
+<!-- en: 60959a895f02 -->
 
 | やりたいこと | コマンド | 設定と使い方 |
 | --- | --- | --- |
@@ -46,10 +46,10 @@ kurama agent
 | トークンを貼らずに GitHub のユーザー名を確認する | `kurama api github /user --jq .login` | [GitHub プリセット](#最初の切り替え) |
 | API を試して再実行用のコマンドをコピーする | `kurama api github` | [OpenAPI エクスプローラー](#openapi-エクスプローラー) |
 | 内蔵の DuckDB で行数を数える | `kurama data orders.csv --query 'SELECT count(*) FROM data'` | [CSV、JSONL、Parquet](#ファイルの分析) |
-| バケットの中身を見る | `kurama s3 assets` | [S3 の閲覧](#s3-の閲覧) |
+| バケットの中身を見る | `kurama` のあと `s` | [S3 の閲覧](#s3-の閲覧) |
 | データベースのテーブルを一覧表示する | `kurama db app --tables` | [SQLite、PostgreSQL、MySQL、Aurora DSQL](#データベース) |
 
-`dev`、`github`、`assets`、`app` は設定済みの名前に読み替えてください。`kurama status` で一覧を確認できます。ローカルファイルの集計には、手元のファイルのパスを指定します。
+`dev`、`github`、`app` は設定済みの名前に読み替えてください。`kurama status` で一覧を確認できます。ローカルファイルの集計には、手元のファイルのパスを指定します。
 
 <details>
 <summary>TUI と OpenAPI エクスプローラーの操作を GIF で見る</summary>
@@ -929,7 +929,7 @@ kurama data ./orders.csv --explore       # one file, starting on its first rows
 ホーム画面では Data タブからエクスプローラーを開きます。S3 エクスプローラーでは、`d` でオブジェクトを開くリクエストを表示します。詳しくは [configuration, limits and verification](docs/development/data.md) を参照してください。
 
 ## S3 の閲覧
-<!-- en: 57704d363b25 -->
+<!-- en: dd8d5a5df77e -->
 
 `kurama s3 <S3>` は、`[s3.*]` 接続のロールでバケットをたどります。
 
@@ -950,13 +950,17 @@ prefix = "reports/"
 kurama s3 assets --list
 kurama s3 assets s3://example-assets/reports/ --search invoice --json
 kurama s3 assets                  # the S3 explorer, on a terminal
+kurama s3 --aws-profile dev       # the same without an [s3.*] section
 kurama agent --kind s3 --json     # operations and default bounds, no config read
 kurama status --kind s3 --json    # the [s3.*] connections, nothing reached
 ```
 
-端末でオペレーションを付けずに `kurama s3 <S3>` を実行すると、S3 エクスプローラーが開きます。ホーム画面の S3 タブで Enter を押しても開きます。S3 タブには、AWS タブと同じように、各接続の AWS プロファイルの MFA セッションが表示されます。エクスプローラーはバケット一覧、または `[s3.*]` のバケットとプレフィックスから始まり、1 階層ずつ 1 ページ単位で一覧表示します。オブジェクトは先頭 64 KiB をプレビューし、`n` で次の範囲を読みます。
+`--aws-profile PROFILE` をセクションの代わりに使えるので、設定ファイルがなくても動きます。バケット一覧、または続けて書いた TARGET から始まります。kurama がプロファイルを推測して選ぶことはありません。エージェントの実行にはセクションが必要です。
+
+端末でオペレーションを付けずに `kurama s3 <S3>` を実行すると、S3 エクスプローラーが開きます。ホーム画面では、AWS タブで `s` を押すと選択中のプロファイルで、S3 タブで Enter を押すとその接続で開きます。S3 タブには、AWS タブと同じように、各接続の AWS プロファイルの MFA セッションが表示されます。エクスプローラーはバケット一覧、または `[s3.*]` のバケットとプレフィックスから始まり、1 階層ずつ 1 ページ単位で一覧表示します。オブジェクトは先頭 64 KiB をプレビューし、`n` で次の範囲を読みます。
 
 - `/`: 一覧済みの行を絞り込みます。
+- `b`: 名前を指定してバケットやプレフィックスへ移動します。バケットを一覧する権限がロールにない場合は、エクスプローラーが名前を尋ねます。
 - `s`: プレフィックス以下のすべてのキーを検索します。`g`: オブジェクトの行を検索します。どちらもプレフィックスと上限を示したフォームから始まり、結果を届いた順に表示します。`Esc` で止めても、見つかった結果は残ります。
 - `d`: CSV、JSONL、Parquet のオブジェクトで、そのオブジェクトを開く `kurama data` のリクエスト（`--head --json` が返すのと同じ `next_actions`）を表示します。`y` でそのコマンドをコピーします。実行はしません。
 

@@ -1,17 +1,22 @@
-//! The S3 explorer's model: where it is (the bucket list, a level, a key or content search), the rows that arrived, the local filter, the search form, the preview, the running request, and what the view reads off them. No I/O, no clock.
+//! The S3 explorer's model: where it is (the bucket list, a level, a key or content search), the rows that arrived, the local filter, the open dialog, the preview, the running request, and what the view reads off them. No I/O, no clock.
 
 use super::effects::S3Ask;
-use crate::domain::types::s3_browse::{S3Bucket, S3Location, S3Object, S3Position, S3StopReason};
+use crate::domain::types::s3_browse::{
+    S3Bucket, S3Location, S3Object, S3Position, S3Source, S3StopReason,
+};
 use crate::domain::types::s3_object::{S3Match, S3NextAction};
 use crate::shell::tui::components::LineInput;
 
 /// What the header says about the connection.
 pub struct S3Summary {
-    /// The `[s3.*]` name.
-    pub name: String,
+    pub source: S3Source,
     pub aws_profile: String,
     /// Where the first request is signed; a bucket elsewhere is followed.
     pub region: String,
+    /// `--region` named it.
+    pub region_given: bool,
+    /// The region of the `[s3.*]`.
+    pub source_region: Option<String>,
     /// Keys a listing page asks for.
     pub page_size: u32,
 }
@@ -97,8 +102,36 @@ impl Listing {
     }
 }
 
-/// The form a key or content search starts from: nothing is read until
-/// Enter confirms it.
+/// A dialog that takes text: nothing is read until Enter confirms it.
+pub enum Form {
+    Search(SearchForm),
+    Location(LocationForm),
+}
+
+impl Form {
+    pub fn error(&self) -> Option<&str> {
+        match self {
+            Self::Search(form) => form.error.as_deref(),
+            Self::Location(form) => form.error.as_deref(),
+        }
+    }
+
+    pub fn show_error(&mut self, error: String) {
+        match self {
+            Self::Search(form) => form.error = Some(error),
+            Self::Location(form) => form.error = Some(error),
+        }
+    }
+}
+
+/// The bucket or prefix to go to.
+#[derive(Default)]
+pub struct LocationForm {
+    pub uri: LineInput,
+    pub error: Option<String>,
+}
+
+/// What a key or content search looks for, where, and its bound.
 pub struct SearchForm {
     /// A content search when true, a key search otherwise.
     pub content: bool,
@@ -142,6 +175,8 @@ pub enum S3Modal {
 
 pub struct S3Model {
     pub summary: S3Summary,
+    /// Where the bucket on screen is read, once it answered.
+    pub bucket_region: Option<String>,
     pub listing: Listing,
     /// Indices into `listing.rows` that match the filter.
     pub filtered: Vec<usize>,
@@ -149,7 +184,7 @@ pub struct S3Model {
     pub selected: usize,
     pub filter: LineInput,
     pub filtering: bool,
-    pub form: Option<SearchForm>,
+    pub form: Option<Form>,
     pub preview: Option<PreviewPane>,
     pub focus: Focus,
     pub running: Option<Running>,
@@ -169,6 +204,7 @@ impl S3Model {
         };
         Self {
             summary,
+            bucket_region: None,
             listing: Listing::new(view, location),
             filtered: Vec::new(),
             selected: 0,
@@ -182,6 +218,12 @@ impl S3Model {
             notice: None,
             should_exit: false,
         }
+    }
+
+    pub fn region(&self) -> &str {
+        self.bucket_region
+            .as_deref()
+            .unwrap_or(&self.summary.region)
     }
 
     pub fn selected_row(&self) -> Option<&Row> {

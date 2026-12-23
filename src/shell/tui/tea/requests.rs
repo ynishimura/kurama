@@ -10,7 +10,8 @@ use super::messages::{
     AssumeRoleError, AssumeRoleResult, BrowserOpenResult, ConsoleUrlResult, CredentialsInfo,
 };
 use super::update::{
-    ConsoleFallback, ErrorModel, MfaInputModel, Screen, SuccessModel, TuiModel, UpdateResult,
+    ConsoleFallback, ErrorModel, Handoff, MfaInputModel, Screen, SuccessModel, TuiModel,
+    UpdateResult,
 };
 use crate::domain::types::Timestamp;
 
@@ -53,6 +54,25 @@ pub fn start_profile_action(mut model: TuiModel, console_only: bool) -> UpdateRe
         Some(profile) => request_role(model, profile, None, console_only, readonly),
         None => UpdateResult::no_effect(model),
     }
+}
+
+/// `s`: the S3 explorer with the selected profile's role.
+pub fn browse_s3(model: TuiModel) -> UpdateResult {
+    match model.selected_profile().map(str::to_owned) {
+        Some(profile) => leave_to_run(model, vec!["s3".into(), "--aws-profile".into(), profile]),
+        None => UpdateResult::no_effect(model),
+    }
+}
+
+/// Leave the screen for `kurama <args>`; the home screen opens again after.
+pub fn leave_to_run(mut model: TuiModel, args: Vec<String>) -> UpdateResult {
+    if let Some(notice) = refuse_while_opening(&model) {
+        model.notice = Some(notice);
+        return UpdateResult::no_effect(model);
+    }
+    model.handoff = Some(Handoff::Run(args));
+    model.should_exit = true;
+    UpdateResult::with_effect(model, TuiEffect::Exit)
 }
 
 /// Why nothing else starts while a console opens, or before what it ended in

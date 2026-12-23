@@ -24,6 +24,12 @@ skips it.
   with the limits of the command line. The home screen's Data tab opens it.
 - The database and data explorers find a column of a result with `/` and `n`, and
   `c` copies the command that prints what is shown.
+- `s` on the home screen's AWS tab browses S3 with the selected profile, and
+  `kurama s3 --aws-profile PROFILE [TARGET]` does so from the command line,
+  without an `[s3.*]` section. The result's `s3` is `null` then. An agent's run
+  still needs a section.
+- `b` in the S3 explorer goes to a bucket or prefix by its name, and a role that
+  may not list the buckets is asked for one.
 - In the database and data explorers the next statement can be typed while a request
   runs. Its rows wait on their tab.
 - The home screen stays live while a role is assumed or a console opens. It shows

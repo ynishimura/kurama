@@ -5,11 +5,11 @@ use ratatui::buffer::Buffer;
 
 use super::effects::{S3Ask, S3Effect};
 use super::messages::{Answer, Answered, Failure, Found, S3Message};
-use super::model::{Focus, Row, S3Modal, S3Model, S3Summary};
+use super::model::{Focus, Form, Row, S3Modal, S3Model, S3Summary};
 use super::update::update;
 use super::view::{APP_TITLE, READ_ONLY_BADGE, hints, render};
 use crate::domain::types::s3_browse::{
-    S3Bucket, S3Location, S3Object, S3Position, S3Result, S3StopReason,
+    S3Bucket, S3Location, S3Object, S3Position, S3Result, S3Source, S3StopReason,
 };
 use crate::domain::types::s3_object::{
     S3Match, S3ObjectHead, S3Preview, S3PreviewKind, S3TextFormat,
@@ -64,8 +64,9 @@ pub fn check_contract(model: &S3Model, buffer: &Buffer) -> Vec<String> {
         (Some(S3Modal::Help), _) => Some(("Help", Tone::Info)),
         (Some(S3Modal::Error(_)), _) => Some(("Error", Tone::Danger)),
         (Some(S3Modal::Handoff(_)), _) => Some(("Open as data", Tone::Info)),
-        (None, Some(form)) if form.content => Some(("Content search", Tone::Info)),
-        (None, Some(_)) => Some(("Key search", Tone::Info)),
+        (None, Some(Form::Search(form))) if form.content => Some(("Content search", Tone::Info)),
+        (None, Some(Form::Search(_))) => Some(("Key search", Tone::Info)),
+        (None, Some(Form::Location(_))) => Some(("Go to", Tone::Info)),
         (None, None) => None,
     };
     let list_shown =
@@ -118,7 +119,13 @@ pub fn asked(effects: &[S3Effect]) -> Option<S3Ask> {
 /// Answer the running request.
 pub fn answer(model: &mut S3Model, outcome: Result<Answered, Failure>) -> Vec<S3Effect> {
     let ask = model.running.as_ref().expect("a request runs").ask.clone();
-    update(model, S3Message::Answered(Answer { ask, outcome }))
+    let region = ask.bucket().map(|_| "ap-northeast-1".to_owned());
+    let answer = Answer {
+        ask,
+        outcome,
+        region,
+    };
+    update(model, S3Message::Answered(answer))
 }
 
 pub mod fixtures {
@@ -136,9 +143,11 @@ pub mod fixtures {
 
     fn summary() -> S3Summary {
         S3Summary {
-            name: "assets".into(),
+            source: S3Source::Section("assets".into()),
             aws_profile: "dev".into(),
             region: "ap-northeast-1".into(),
+            region_given: false,
+            source_region: None,
             page_size: 200,
         }
     }
@@ -437,6 +446,31 @@ pub mod fixtures {
         model
     }
 
+    /// `b` from a level, and a name that is no bucket's.
+    pub fn location_form() -> S3Model {
+        let mut model = loaded();
+        send(&mut model, key(KeyCode::Char('b')));
+        for c in "Nobody's bucket".chars() {
+            send(&mut model, key(KeyCode::Char(c)));
+        }
+        send(&mut model, key(KeyCode::Enter));
+        model
+    }
+
+    /// The role may not list the buckets.
+    pub fn buckets_denied() -> S3Model {
+        let mut model = S3Model::new(summary(), None);
+        super::super::update::start(&mut model);
+        answer(
+            &mut model,
+            Err(Failure {
+                message: "S3_REJECTED: S3 rejected the request: AccessDenied\nhint: check that the role has s3:ListAllMyBuckets".into(),
+                stopped: false,
+            }),
+        );
+        model
+    }
+
     pub fn help() -> S3Model {
         let mut model = loaded();
         send(&mut model, key(KeyCode::Char('?')));
@@ -477,6 +511,8 @@ pub mod fixtures {
             ("filtering", filtering()),
             ("empty", empty()),
             ("form", form()),
+            ("location_form", location_form()),
+            ("buckets_denied", buckets_denied()),
             ("key_search_running", key_search_running()),
             ("stopped", stopped()),
             ("content_search", content_search()),
