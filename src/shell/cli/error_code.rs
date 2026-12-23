@@ -309,6 +309,11 @@ impl ErrorCode {
         if let Some(hint) = error.chain().find_map(s3_hint) {
             return Hint::derived(hint.to_owned());
         }
+        if let Some(ExecutorError::SessionDenied { .. }) = error.downcast_ref() {
+            return Hint::Fixed(
+                "a role may ask for a newer MFA session than the cached one: `kurama login --force <profile>` starts one",
+            );
+        }
         if let Some(role) = error.downcast_ref::<RoleUnavailable>() {
             return Hint::derived(format!(
                 "a person runs `kurama exec {} -- true`, which shows why",
@@ -443,7 +448,7 @@ impl ErrorCode {
             Self::MfaTokenUnavailable => {
                 let path = Self::config_file();
                 return Hint::derived(format!(
-                    "enable [onepassword] in {path}, or run kurama in a terminal"
+                    "in a terminal, run `kurama login <profile>` (with [aws.session_cache] off, the command itself), which asks for the code, or set up [onepassword] in {path}"
                 ));
             }
             Self::MfaProviderFailed => {
@@ -470,7 +475,10 @@ impl ErrorCode {
                         | OAuthError::UnexpectedState(_) => None,
                     })
                     .unwrap_or("<profile>");
-                return Hint::derived(format!("run `kurama login {profile}` in a terminal"));
+                return Hint::derived(format!(
+                    "run `kurama login {}` in a terminal",
+                    shell_quote(profile)
+                ));
             }
             Self::SecretUnavailable => {
                 "run `op signin`, or export OP_SERVICE_ACCOUNT_TOKEN (or set [onepassword] service_account_keychain) for an unattended run; check the op:// reference"
@@ -877,6 +885,7 @@ impl ErrorCode {
             if let Some(error) = cause.downcast_ref::<ExecutorError>() {
                 return match error {
                     ExecutorError::MfaRequired { .. } => Self::MfaTokenUnavailable,
+                    ExecutorError::SessionDenied { .. } => Self::StsAccessDenied,
                     ExecutorError::MfaFailed(_) => Self::MfaProviderFailed,
                     ExecutorError::InvalidProfile(_) => Self::ProfileInvalid,
                     ExecutorError::StsFailed { kind, .. } => Self::from_sts_kind(kind),

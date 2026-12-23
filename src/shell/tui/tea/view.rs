@@ -12,10 +12,12 @@ use ratatui::Frame;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
+use super::messages::CodeAsked;
 use super::sources::{SourceList, Tab};
 use super::update::{MFA_CODE_LEN, Screen, TuiModel};
 use crate::domain::functions::profile_status::describe_time_left;
 use crate::domain::types::Timestamp;
+use crate::shell::mfa_prompt::CODE_REJECTED;
 use crate::shell::tui::components::{
     Badge, DetailPane, Header, KeyHints, KeyValues, Modal, PROFILE_COLUMNS, ProfileTable, TableRow,
     Tabs, fit,
@@ -367,15 +369,24 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
         Screen::MfaInput => {
             let typed = model.mfa_input.value.len().min(MFA_CODE_LEN);
             let code = format!("{}{}", "*".repeat(typed), "_".repeat(MFA_CODE_LEN - typed));
+            let mut body = vec![
+                entry("Profile", model.mfa_input.profile.clone()),
+                entry("Device", model.mfa_input.serial.clone()),
+                Line::default(),
+            ];
+            match model.mfa_input.why {
+                CodeAsked::NoSession => {}
+                CodeAsked::CodeRejected => body.push(Line::from(CODE_REJECTED)),
+                CodeAsked::RoleDenied => body.extend([
+                    Line::from("AWS denied this role to the cached MFA session."),
+                    Line::from("A new session helps if the role asks for a recent one."),
+                ]),
+            }
+            body.push(entry("Code", code));
             Modal {
                 title: "MFA code",
                 tone: Tone::Warning,
-                body: vec![
-                    entry("Profile", model.mfa_input.profile.clone()),
-                    entry("Device", model.mfa_input.serial.clone()),
-                    Line::default(),
-                    entry("Code", code),
-                ],
+                body,
             }
         }
         Screen::Assuming(assuming) => Modal {

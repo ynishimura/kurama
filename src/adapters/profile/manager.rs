@@ -76,10 +76,9 @@ pub fn load_profiles() -> Result<Vec<Profile>> {
 /// 1Password is not asked: the settings say whether it has an item.
 pub fn list_profiles(onepassword: &OnePasswordConfig) -> Result<Vec<Profile>> {
     let profiles = load_profiles()?;
-    let in_onepassword =
-        onepassword.enabled && onepassword.get_item_for_key(DEFAULT_PROFILE).is_some();
-    if profiles.is_empty() && in_onepassword {
-        return Ok(vec![Profile::new(DEFAULT_PROFILE)]);
+    let default = Profile::new(DEFAULT_PROFILE);
+    if profiles.is_empty() && onepassword.keys_item(&default).is_some() {
+        return Ok(vec![default]);
     }
     Ok(profiles)
 }

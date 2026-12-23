@@ -51,6 +51,7 @@ pub async fn handle_tui_command(config: Config) -> Result<()> {
         let Some(handoff) = app.take_handoff() else {
             return Ok(());
         };
+        crate::console::allow_asking();
         let finished = match handoff {
             Handoff::Run(args) => run_handoff(&args, config.clone()).await,
             Handoff::Explore { api, entry } => {

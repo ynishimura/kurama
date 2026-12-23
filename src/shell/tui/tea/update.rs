@@ -7,7 +7,7 @@
 //! This function is completely pure - no I/O, no side effects.
 
 use super::effects::TuiEffect;
-use super::messages::{ProfileRow, ProfilesLoadedResult, TuiMessage};
+use super::messages::{CodeAsked, ProfileRow, ProfilesLoadedResult, TuiMessage};
 use super::palette::{Palette, PaletteFiles, update_palette_key};
 use super::palette_items::{PaletteTarget, model_items};
 use super::requests::{
@@ -104,6 +104,7 @@ pub struct MfaInputModel {
     pub console_only: bool,
     /// Resume it with the permissions it was asked for with.
     pub readonly: bool,
+    pub why: CodeAsked,
     /// Current MFA input value
     pub value: String,
     /// MFA serial number
@@ -118,6 +119,7 @@ impl std::fmt::Debug for MfaInputModel {
             .field("value", &(!self.value.is_empty()).then_some("[REDACTED]"))
             .field("console_only", &self.console_only)
             .field("readonly", &self.readonly)
+            .field("why", &self.why)
             .field("serial", &self.serial)
             .field("profile", &self.profile)
             .finish()

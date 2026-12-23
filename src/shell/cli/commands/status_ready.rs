@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use super::source::check_name_collisions;
 use super::status::{FIRST_STEP, gather_auth_statuses, gather_profile_statuses};
-use crate::adapters::config::{Config, OnePasswordConfig, db::DbAuth, db::DbConnection};
+use crate::adapters::config::{Config, OnePasswordConfig, Signer, db::DbAuth, db::DbConnection};
 use crate::adapters::profile::{list_profiles, named_profiles};
 use crate::adapters::token_store::create_token_store;
 use crate::console::progress;
@@ -77,7 +77,6 @@ pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadines
     let apis = config.api_profiles();
     let now = crate::adapters::clock::now();
     let one_password = OnePassword {
-        mfa_enabled: config.onepassword.enabled,
         headless: std::env::var(SERVICE_ACCOUNT_VAR).is_ok_and(|v| !v.is_empty())
             || config.onepassword.service_account_keychain.is_some(),
     };
@@ -138,23 +137,17 @@ pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadines
     Ok(rows)
 }
 
-/// Where the keys are that sign for `profile`, as `StsService::from_config`
-/// chooses them. Nothing is read to tell: an item is there, a process or an
-/// SSO session answers, as far as the settings say.
+/// Where the keys are that sign for `profile`. Nothing is read to tell: an
+/// item is there, a process or an SSO session answers, as far as the settings
+/// say.
 fn signing_keys<'a>(
     profile: &'a Profile,
     profiles: &[Profile],
-    onepassword: &OnePasswordConfig,
+    onepassword: &'a OnePasswordConfig,
 ) -> SigningKeys<'a> {
-    if onepassword.enabled && onepassword.get_item_for_key(profile.name()).is_some() {
-        return SigningKeys::OnePassword;
-    }
-    let signer = match profile.source_profile() {
-        Some(source) => source,
-        None if profile.can_assume_role() && !profile.has_keys() && !onepassword.enabled => {
-            "default"
-        }
-        None => profile.name(),
+    let signer = match onepassword.signer(profile) {
+        Signer::Item(_) => return SigningKeys::OnePassword,
+        Signer::Sdk(handed) => handed.unwrap_or("default"),
     };
     // Where the signer names a source_profile in its turn, the SDK follows it.
     let has_keys = profiles
@@ -231,7 +224,7 @@ mod tests {
             (
                 "keyless",
                 SigningKeys::Missing("bare"),
-                SigningKeys::Missing("bare"),
+                SigningKeys::OnePassword,
             ),
             (
                 "gone",

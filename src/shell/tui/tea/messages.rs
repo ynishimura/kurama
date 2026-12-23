@@ -60,7 +60,8 @@ pub struct ProfileRow {
     pub role_arn: Option<String>,
     pub region: Option<String>,
     pub mfa_serial: Option<String>,
-    /// Enter will ask for an MFA code: no usable session and no provider.
+    /// Enter will ask for an MFA code: no usable session, and 1Password has
+    /// no item for the device.
     pub needs_human: bool,
 }
 
@@ -97,11 +98,22 @@ pub struct CredentialsInfo {
     pub region: Option<String>,
 }
 
+/// Why a person has to type a code.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CodeAsked {
+    #[default]
+    NoSession,
+    /// AWS did not accept the code typed before.
+    CodeRejected,
+    /// AWS denied the role to the cached session.
+    RoleDenied,
+}
+
 /// Assume role error types
 #[derive(Debug, Clone)]
 pub enum AssumeRoleError {
-    /// MFA is required
-    MfaRequired { serial: String },
+    /// A person has to type a code.
+    MfaRequired { serial: String, why: CodeAsked },
     /// Generic error
     Failed { message: String },
 }

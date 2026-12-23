@@ -3,9 +3,11 @@
 //! This module provides a simple wrapper around the AWS STS client.
 //! Implements the `StsOperations` port for dependency injection.
 
+use super::signing_keys::ReadOnce;
+use crate::adapters::auth::OnePasswordCredentialsProvider;
 use crate::adapters::aws::config_builder::AwsConfigBuilder;
-use crate::adapters::config::Config;
 use crate::adapters::config::aws::StsProxy;
+use crate::adapters::config::{Config, Signer};
 use crate::adapters::error::CoreError;
 use crate::adapters::utils::error_chain::causes;
 use crate::domain::functions::error_mapping::{StsErrorKind, classify_sts_error};
@@ -13,6 +15,7 @@ use crate::domain::types::Profile;
 use crate::ports::secret::SecretError;
 use crate::ports::sts::{AssumeRoleRequest, StsCredentials, StsError, StsOperations};
 use async_trait::async_trait;
+use aws_credential_types::provider::SharedCredentialsProvider;
 use aws_credential_types::provider::error::CredentialsError;
 use aws_sdk_sts::{
     Client as StsClient,
@@ -214,7 +217,7 @@ pub struct StsService {
     client: StsClient,
     /// The provider the client signs with, kept to hand its keys out: the
     /// STS client's own configuration does not give it back.
-    keys: Option<aws_credential_types::provider::SharedCredentialsProvider>,
+    keys: Option<SharedCredentialsProvider>,
     /// The profile those keys are of, for the message that they are missing.
     signer: String,
     /// `[aws] sts_proxy`, which every request of `client` goes through.
@@ -222,42 +225,37 @@ pub struct StsService {
 }
 
 impl StsService {
-    /// An STS client for the SDK configuration of the selected `profile`: the
-    /// 1Password credentials provider for it when the configuration enables
-    /// it, and otherwise its `source_profile`, whose keys and region sign.
-    /// The selected profile itself is not handed to the SDK without 1Password:
-    /// the SDK would assume its role on its own before kurama does. A
-    /// profile with no `role_arn` (an IAM user) has no role for the SDK to
-    /// assume, so its own keys sign. Whenever the selected profile is the
-    /// SDK's, its region is the one kurama read: the SDK drops a section whose
-    /// name holds a space.
+    /// An STS client that signs for `profile` with the keys
+    /// `OnePasswordConfig::signer` names.
+    ///
+    /// The region is the one kurama read for the selected profile, whichever
+    /// profile is the SDK's: the SDK drops a section whose name holds a
+    /// space. Without one the SDK looks in the profile it was handed and in
+    /// its `source_profile`.
     pub async fn from_config(kurama_config: &Config, profile: &Profile) -> Self {
-        let mut builder = AwsConfigBuilder::new();
-        if kurama_config.onepassword.enabled {
-            builder = builder
-                .with_onepassword(kurama_config.onepassword.clone())
-                .with_profile(profile.name())
-                .with_region(profile.region_raw());
-        } else if let Some(source) = profile.source_profile() {
-            builder = builder.with_profile(source);
-        } else if !profile.can_assume_role() {
-            builder = builder
-                .with_profile(profile.name())
-                .with_region(profile.region_raw());
+        let onepassword = &kurama_config.onepassword;
+        let (handed, item) = match onepassword.signer(profile) {
+            Signer::Item(item) => (Some(profile.name()), Some(item)),
+            Signer::Sdk(handed) => (handed, None),
+        };
+        let mut builder = AwsConfigBuilder::new()
+            .with_profile(handed)
+            .with_region(profile.region_raw());
+        if let Some(item) = item {
+            builder = builder.with_onepassword(OnePasswordCredentialsProvider::new(
+                onepassword.clone(),
+                item.to_owned(),
+            ));
         }
         let config = builder.build().await;
         debug!(
             region = ?config.region().map(|r| r.as_ref()),
             endpoint_url = ?config.endpoint_url(),
-            onepassword = kurama_config.onepassword.enabled,
+            profile = ?handed,
+            onepassword = item.is_some(),
             "STS client configured"
         );
-        let signer = match profile.source_profile() {
-            Some(source) if !kurama_config.onepassword.enabled => source,
-            // The builder was given no profile above, so the SDK takes this.
-            None if !kurama_config.onepassword.enabled && profile.can_assume_role() => "default",
-            _ => profile.name(),
-        };
+        let signer = handed.unwrap_or("default");
         Self::from_sdk_config(&config, signer, kurama_config.aws.sts_proxy.clone())
     }
 
@@ -272,9 +270,13 @@ impl StsService {
         if let Some(proxy) = &proxy {
             sts = sts.http_client(super::proxy::build_http_client(proxy));
         }
+        let keys = config
+            .credentials_provider()
+            .map(|keys| SharedCredentialsProvider::new(ReadOnce::new(keys)));
+        sts.set_credentials_provider(keys.clone());
         Self {
             client: StsClient::from_conf(sts.build()),
-            keys: config.credentials_provider(),
+            keys,
             signer: signer.to_owned(),
             proxy,
         }

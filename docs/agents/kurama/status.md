@@ -51,11 +51,12 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   and is null for the other kinds. `env_vars` lists the variables `env` /
   `exec` set; `env_var` is the one of an `oauth` or `token` source and null
   for `secrets`, which has several.
-- `needs_human: true` means `exec`, `env`, `token` and `api` will stop with
-  exit code 3. For an AWS profile: MFA is required, no cached session is
-  valid and 1Password is not configured; ask a person to enable
-  `[onepassword]` or to run `kurama` in a terminal and type the code. For an
-  auth source: no usable token and the grant needs a browser or a code; ask a
+- `needs_human: true` means `exec`, `env`, `token` and `api` will stop your
+  run with exit code 3. For an AWS profile: MFA is required, no cached session is
+  valid and no 1Password item has the code; ask a person to run
+  `kurama login <profile>` in a terminal, which asks for the code, or to set up
+  `[onepassword]`. With `"session":"cache_disabled"` there is no session to
+  keep and `kurama login` refuses: ask them to run the command itself. For an auth source: no usable token and the grant needs a browser or a code; ask a
   person to run `kurama login <source>` in a terminal. `client_credentials`
   and `auth_kind: "token"` / `"secrets"` sources never need a person. An API with `aws_profile` follows the AWS
   profile it names: read that profile's `needs_human`.
@@ -94,9 +95,12 @@ person can be asked before the first exit code 3:
 
 - `state` is `ready` (nobody is needed), `will_prompt` (1Password asks a
   person to approve a read first: no service account is configured),
-  `needs_human` (the call exits 3 until a person runs `next_actions`:
-  `kurama login`, or `aws configure` for an AWS profile that neither the AWS
-  files nor 1Password has keys for) or
+  `needs_human` (only a person can go on: your run exits 3 until one runs
+  `next_actions`, while a command they run on a terminal asks for an MFA code
+  itself. That is `kurama login`; with the session cache off
+  `kurama env <profile>`, whose credentials only the shell it runs in has; or
+  `aws configure` for an AWS profile that neither the AWS files nor 1Password
+  has keys for) or
   `misconfigured` (the configuration names an AWS profile that does not
   exist; `next_actions` is `kurama config check`). `ready` at the top is
   `true` only when every source is.
