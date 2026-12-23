@@ -2,7 +2,8 @@
 //!
 //! It shares GetSessionToken and the TOTP-window wait with the AssumeRole
 //! interpreter in `super::executor`. Unlike AssumeRole, a failed cache write
-//! fails the login: storing the session is the whole point.
+//! fails the login: storing the session is the whole point. Where nothing is
+//! kept and nobody asked for it, the login still proves that it works.
 
 use anyhow::Result;
 
@@ -12,6 +13,7 @@ use super::executor::{
 };
 use super::runtime::Runtime;
 use crate::ports::mfa::MfaError;
+use crate::ports::{SessionCacheError, StoreError};
 use crate::workflows::mfa_login::{
     LoginEffect, LoginEvent, LoginInput, LoginOutput, LoginState, step,
 };
@@ -71,7 +73,11 @@ pub async fn execute_mfa_login(runtime: &Runtime, input: LoginInput) -> Result<L
                 LoginEffect::StoreSession {
                     mfa_serial,
                     session,
-                } => runtime.session_cache.store(&mfa_serial, &session).await?,
+                } => match runtime.session_cache.store(&mfa_serial, &session).await {
+                    Err(SessionCacheError(StoreError::NotKept(reason))) if !reason.is_failure() => {
+                    }
+                    stored => stored?,
+                },
                 LoginEffect::WaitForNextTotpWindow => wait_for_next_totp_window().await,
             }
         }
@@ -94,8 +100,8 @@ mod tests {
     use super::*;
     use crate::domain::functions::error_mapping::StsErrorKind;
     use crate::domain::types::CachedSession;
+    use crate::domain::types::NotKept;
     use crate::ports::{
-        SessionCacheError,
         mfa::MockMfaProvider,
         session_cache::MockSessionCache,
         sts::{MockStsOperations, StsCredentials, StsError},
@@ -255,7 +261,7 @@ mod tests {
         let mut cache = MockSessionCache::new();
         cache
             .expect_store()
-            .returning(|_, _| Err(SessionCacheError::Backend("locked".into())));
+            .returning(|_, _| Err(SessionCacheError(StoreError::Backend("locked".into()))));
         let mut mfa = MockMfaProvider::new();
         mfa.expect_get_token()
             .returning(|_, _| Ok(Some("123456".into())));
@@ -270,6 +276,31 @@ mod tests {
             error.downcast_ref::<SessionCacheError>().is_some(),
             "{error:#}"
         );
+    }
+
+    /// The session came from STS, so the login works; a store the person
+    /// asked for and did not get is the one that stops `login x && batch`.
+    #[tokio::test]
+    async fn only_a_store_that_was_asked_for_fails_the_login() {
+        for (reason, works) in [
+            (NotKept::NotOptedIn, true),
+            (NotKept::NoUnlockedKeyring, false),
+        ] {
+            let mut cache = MockSessionCache::new();
+            cache
+                .expect_store()
+                .times(1)
+                .returning(move |_, _| Err(SessionCacheError(reason.into())));
+            let mut mfa = MockMfaProvider::new();
+            mfa.expect_get_token()
+                .returning(|_, _| Ok(Some("123456".into())));
+            let mut sts = MockStsOperations::new();
+            sts.expect_get_session_token()
+                .times(1)
+                .returning(|_| Ok(session_credentials()));
+            let login = execute_mfa_login(&runtime(sts, mfa, cache), input(true)).await;
+            assert_eq!(login.is_ok(), works, "{login:?}");
+        }
     }
 
     #[tokio::test]

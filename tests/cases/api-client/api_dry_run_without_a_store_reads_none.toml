@@ -1,0 +1,43 @@
+# Where nothing is kept, no store is read, and the plan names none.
+id = "api_dry_run_without_a_store_reads_none"
+feature = "api-client"
+
+[combination]
+command = "api"
+mode = "dry-run"
+output = "json"
+token_store = "not-opted-in"
+
+[input]
+args = ["api", "svc", "/items", "--dry-run", "--json"]
+then_run = [["api", "apigw", "/items", "--dry-run", "--json"]]
+env = { DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+config = """
+[auth.svc]
+kind = "oauth"
+grant_type = "client_credentials"
+token_url = "{server}/oauth/token"
+client_id = "svc-client"
+
+[api.svc]
+base_url = "{server}/api"
+
+[api.apigw]
+base_url = "{server}/api"
+aws_profile = "ops-mfa"
+service = "execute-api"
+region = "ap-northeast-1"
+"""
+
+[fakes]
+secret_tool = "works"
+
+[expect]
+exit_code = 0
+stdout_json = { "/effects/0/effect" = "1password" }
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout_json = { "/effects/0/effect" = "authorization_server", "/effects" = { length = 2 } }

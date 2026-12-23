@@ -3,7 +3,7 @@ use crate::domain::functions::auth_status::{AuthStatus, TokenState};
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::profile_status::{ProfileStatus, SessionState, describe_remaining};
 use crate::domain::types::Timestamp;
-use crate::domain::types::{AuthSource, ProfileAuth, SecretRef};
+use crate::domain::types::{AuthSource, NotKept, ProfileAuth, SecretRef};
 use serde::Serialize;
 
 /// Whether a call through a source would go through now. Ordered from the
@@ -61,11 +61,15 @@ impl Condition {
         }
     }
 
+    /// What a source that goes through `row` needs. `kurama env` gives other
+    /// programs the credentials; kurama itself does not read them back.
     fn of(row: &SourceReadiness) -> Self {
+        let env = env(&row.name);
+        let next_actions = row.next_actions.iter().filter(|action| **action != env);
         Self {
             state: row.state,
             reason: format!("through {} {}: {}", row.kind, row.name, row.reason),
-            next_actions: row.next_actions.clone(),
+            next_actions: next_actions.cloned().collect(),
         }
     }
 
@@ -106,13 +110,27 @@ fn login(name: &str) -> Vec<String> {
     vec![format!("kurama login {}", shell_quote(name))]
 }
 
-/// `kurama login` keeps the MFA session for the runs after it. With no cache
-/// to keep it in it refuses, and `kurama env` gives a shell the credentials.
+fn env(name: &str) -> String {
+    format!("kurama env {}", shell_quote(name))
+}
+
+/// `kurama login` keeps the MFA session for the runs after it. Where nothing
+/// keeps it, `kurama env` gives a shell the credentials.
 fn authenticate(status: &ProfileStatus) -> Vec<String> {
     match status.session {
-        SessionState::CacheDisabled => vec![format!("kurama env {}", shell_quote(&status.name))],
+        SessionState::CacheDisabled | SessionState::NotKept(NotKept::OutOfReach(_)) => {
+            vec![env(&status.name)]
+        }
+        SessionState::NotKept(reason) => reason.next_actions(&shell_quote(&status.name)),
         _ => login(&status.name),
     }
+}
+
+/// The end of a reason that waits for a person: what `not_kept` asks of them.
+fn next_step(not_kept: Option<NotKept>) -> String {
+    not_kept
+        .map(|reason| format!("; {}", reason.next_step()))
+        .unwrap_or_default()
 }
 
 pub fn aws_readiness(
@@ -121,11 +139,15 @@ pub fn aws_readiness(
     now: Timestamp,
 ) -> SourceReadiness {
     let name = &status.name;
-    let why = match status.session {
-        SessionState::Unreadable => "the cached MFA session cannot be read",
-        SessionState::CacheDisabled => "the MFA session cache is disabled",
-        _ => "no MFA session is cached",
+    let (why, not_kept) = match status.session {
+        SessionState::Unreadable => ("the cached MFA session cannot be read".into(), None),
+        SessionState::CacheDisabled => ("the MFA session cache is disabled".into(), None),
+        SessionState::NotKept(reason) => {
+            (format!("no MFA session is kept ({reason})"), Some(reason))
+        }
+        _ => ("no MFA session is cached".into(), None),
     };
+    let next = next_step(not_kept);
     let (condition, expires_at) = match &status.session {
         SessionState::NotRequired => (
             Condition::ready(match status.auth() {
@@ -146,7 +168,7 @@ pub fn aws_readiness(
         _ if status.needs_human => (
             Condition {
                 state: Readiness::NeedsHuman,
-                reason: format!("MFA is required, {why} and only a person has the code"),
+                reason: format!("MFA is required, {why} and only a person has the code{next}"),
                 next_actions: authenticate(status),
             },
             None,
@@ -160,7 +182,9 @@ pub fn aws_readiness(
         _ => (
             Condition {
                 state: Readiness::WillPrompt,
-                reason: format!("{why}; reading the TOTP from 1Password asks a person to approve"),
+                reason: format!(
+                    "{why}; reading the TOTP from 1Password asks a person to approve{next}"
+                ),
                 next_actions: authenticate(status),
             },
             None,
@@ -236,22 +260,31 @@ pub fn auth_readiness(
             None,
         ),
         token => {
+            let not_kept = match token {
+                TokenState::NotKept(reason) => Some(*reason),
+                _ => None,
+            };
             let why = match token {
                 TokenState::Expired { .. } => "the token expired and there is no refresh token",
                 TokenState::Unreadable => "the stored token cannot be read",
                 TokenState::OtherConfiguration => {
                     "the stored token was not issued under the current configuration"
                 }
+                TokenState::NotKept(reason) => &format!("no token is kept ({reason})"),
                 _ => "no token is stored",
             };
             let condition = if client.grant_type.needs_human() {
                 Condition {
                     state: Readiness::NeedsHuman,
                     reason: format!(
-                        "{why}; the {} grant needs a person to log in",
-                        client.grant_type.as_str()
+                        "{why}; the {} grant needs a person to log in{}",
+                        client.grant_type.as_str(),
+                        next_step(not_kept)
                     ),
-                    next_actions: login(name),
+                    next_actions: match not_kept {
+                        Some(reason) => reason.next_actions(&shell_quote(name)),
+                        None => login(name),
+                    },
                 }
             } else {
                 Condition::ready(format!(
@@ -508,6 +541,69 @@ mod tests {
             now(),
         );
         assert_eq!(headless.state, Readiness::Ready);
+    }
+
+    /// Where nothing is kept, the row says why and names what does change it;
+    /// what gets a new credential on every call needs no store.
+    #[test]
+    fn source_readiness_without_a_store_says_why_and_what_changes_it() {
+        for reason in [NotKept::NotOptedIn, NotKept::NoUnlockedKeyring] {
+            let session = profile(SessionState::NotKept(reason));
+            let without_a_code = ProfileStatus {
+                needs_human: true,
+                ..session.clone()
+            };
+            let token = status(TokenState::NotKept(reason));
+            let auth =
+                |grant| auth_readiness(&oauth(grant, None), &token, HEADLESS, &no_aws, now());
+            for (row, state) in [
+                (
+                    aws_readiness(&without_a_code, PROMPTING, now()),
+                    Readiness::NeedsHuman,
+                ),
+                (auth(GrantType::AuthorizationCode), Readiness::NeedsHuman),
+                (
+                    aws_readiness(&session, PROMPTING, now()),
+                    Readiness::WillPrompt,
+                ),
+            ] {
+                assert_eq!(row.state, state, "{row:?}");
+                assert!(row.reason.contains(&reason.to_string()), "{row:?}");
+                assert!(row.reason.ends_with(reason.next_step()), "{row:?}");
+                assert_eq!(row.next_actions, reason.next_actions(&row.name));
+            }
+            for row in [
+                aws_readiness(&session, HEADLESS, now()),
+                auth(GrantType::ClientCredentials),
+            ] {
+                assert_eq!(row.state, Readiness::Ready, "{row:?}");
+                assert!(row.reason.contains(&reason.to_string()), "{row:?}");
+                assert!(row.next_actions.is_empty(), "{row:?}");
+            }
+        }
+    }
+
+    /// Where no run finds a login, `kurama env` ends somewhere for the AWS
+    /// profile alone: other programs use its credentials, kurama does not.
+    #[test]
+    fn a_shell_with_the_credentials_is_a_next_action_of_the_aws_profile_only() {
+        let nowhere = NotKept::OutOfReach("SSH_CONNECTION is set");
+        for session in [SessionState::CacheDisabled, SessionState::NotKept(nowhere)] {
+            let profile = ProfileStatus {
+                needs_human: true,
+                ..profile(session)
+            };
+            let rows = [aws_readiness(&profile, PROMPTING, now())];
+            assert_eq!(rows[0].next_actions, ["kurama env ops"]);
+            let api = dependent_readiness("svc", "api", vec![named(&rows, "aws", "ops")], "");
+            assert_eq!(api.state, Readiness::NeedsHuman);
+            assert!(api.next_actions.is_empty(), "{api:?}");
+        }
+        let grant = oauth(GrantType::AuthorizationCode, None);
+        let token = status(TokenState::NotKept(nowhere));
+        let row = auth_readiness(&grant, &token, HEADLESS, &no_aws, now());
+        assert_eq!(row.state, Readiness::NeedsHuman);
+        assert!(row.next_actions.is_empty(), "{row:?}");
     }
 
     #[test]

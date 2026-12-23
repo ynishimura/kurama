@@ -7,6 +7,7 @@ use crate::domain::types::Timestamp;
 use crate::domain::types::{
     OAuthClientConfig, OAuthEndpoints, OAuthToken, Secret, SecretFailure, SecretRef,
 };
+use crate::ports::TokenStoreError;
 use crate::workflows::common::LogLevel;
 
 /// How the stored token is treated.
@@ -54,7 +55,7 @@ pub struct TokenOutput {
     pub reused: bool,
     /// Why the token could not be cached, when it could not. The token is
     /// still usable, but `login` exists to fill the cache, so it must know.
-    pub cache_error: Option<String>,
+    pub cache_error: Option<TokenStoreError>,
 }
 
 /// Form fields that are credentials and never appear in `Debug`.

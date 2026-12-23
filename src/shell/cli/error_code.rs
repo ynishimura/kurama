@@ -15,6 +15,7 @@ use crate::adapters::browser::BrowserError;
 use crate::adapters::config::Config;
 use crate::adapters::config::input::InputError;
 use crate::adapters::config::writer::WriteError;
+use crate::adapters::credential_store::choose_store;
 use crate::adapters::error::CoreError;
 use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::operation_command::shell_quote;
@@ -24,7 +25,7 @@ use crate::domain::functions::step_functions::RoleUnavailable;
 use crate::domain::types::SecretFailure;
 use crate::domain::types::dataset::DataError;
 use crate::domain::types::s3_browse::{S3Error, S3Invalid};
-use crate::ports::{SecretError, SessionCacheError, TokenStoreError};
+use crate::ports::{SecretError, SessionCacheError, StoreError, TokenStoreError};
 use crate::shell::api_error::ApiError;
 use crate::shell::cli::commands::preset::PresetInputRejected;
 use crate::shell::cli::executor::CliExecutorError;
@@ -447,9 +448,14 @@ impl ErrorCode {
             }
             Self::MfaTokenUnavailable => {
                 let path = Self::config_file();
-                return Hint::derived(format!(
-                    "in a terminal, run `kurama login <profile>` (with [aws.session_cache] off, the command itself), which asks for the code, or set up [onepassword] in {path}"
-                ));
+                return Hint::derived(match choose_store() {
+                    Ok(_) => format!(
+                        "in a terminal, run `kurama login <profile>` (with [aws.session_cache] off, the command itself), which asks for the code, or set up [onepassword] in {path}"
+                    ),
+                    Err(reason) => format!(
+                        "in a terminal, run the command itself, which asks for the code (no MFA session is kept: {reason}), or set up [onepassword] in {path}"
+                    ),
+                });
             }
             Self::MfaProviderFailed => {
                 "run `op signin` and check that the 1Password item has a one-time password; for an unattended run export OP_SERVICE_ACCOUNT_TOKEN or set [onepassword] service_account_keychain"
@@ -461,7 +467,19 @@ impl ErrorCode {
                 "check the command name after `--`; the command inherits PATH from this shell"
             }
             Self::SessionCacheError | Self::TokenStoreError => {
-                "unlock the login keychain, or run `kurama logout --all` and retry"
+                let failure = error.chain().find_map(find_store_error).cloned();
+                return Hint::derived(match (failure, choose_store()) {
+                    (Some(StoreError::TooLong(_)), _) => {
+                        "ask for fewer scopes, which shortens the token; until then no `kurama login` is needed, as each command gets a token of its own".into()
+                    }
+                    (Some(StoreError::NotKept(reason)), _) | (_, Err(reason)) => {
+                        reason.next_step().into()
+                    }
+                    (_, Ok(store)) => format!(
+                        "unlock the {}, or run `kurama logout --all` and retry",
+                        store.name()
+                    ),
+                });
             }
             Self::OAuthLoginRequired => {
                 let profile = error
@@ -475,10 +493,11 @@ impl ErrorCode {
                         | OAuthError::UnexpectedState(_) => None,
                     })
                     .unwrap_or("<profile>");
-                return Hint::derived(format!(
-                    "run `kurama login {}` in a terminal",
-                    shell_quote(profile)
-                ));
+                return Hint::derived(match choose_store() {
+                    Ok(_) => format!("run `kurama login {}` in a terminal", shell_quote(profile)),
+                    // This run would not find what a login got.
+                    Err(reason) => format!("{reason}; {}", reason.next_step()),
+                });
             }
             Self::SecretUnavailable => {
                 "run `op signin`, or export OP_SERVICE_ACCOUNT_TOKEN (or set [onepassword] service_account_keychain) for an unattended run; check the op:// reference"
@@ -1038,6 +1057,15 @@ fn api_named(error: &anyhow::Error) -> &str {
         .unwrap_or("<name>")
 }
 
+/// Why the credential store failed, for sessions or for tokens.
+fn find_store_error<'a>(cause: &'a (dyn std::error::Error + 'static)) -> Option<&'a StoreError> {
+    if let Some(SessionCacheError(error)) = cause.downcast_ref() {
+        return Some(error);
+    }
+    let TokenStoreError(error) = cause.downcast_ref()?;
+    Some(error)
+}
+
 /// What to do about a `kurama s3` failure; each variant has one fixed text.
 fn s3_hint(cause: &(dyn std::error::Error + 'static)) -> Option<&'static str> {
     if let Some(invalid) = cause.downcast_ref::<S3Invalid>() {
@@ -1237,6 +1265,20 @@ mod tests {
         assert_eq!(ErrorCode::SecretRejected.hint(&unknown), None);
     }
 
+    /// To unlock the store or to log in again would end the same way.
+    #[test]
+    fn a_token_too_long_to_keep_is_not_one_to_retry() {
+        let error = anyhow::Error::new(TokenStoreError(StoreError::TooLong(8192)))
+            .context("the token for 'big' was issued but could not be stored");
+        let code = ErrorCode::classify(&error);
+        assert_eq!(code, ErrorCode::TokenStoreError);
+        let hint = code.hint(&error).unwrap();
+        assert!(
+            hint.contains("fewer scopes") && !hint.contains("retry"),
+            "{hint}"
+        );
+    }
+
     #[test]
     fn oauth_and_api_errors_map_to_their_codes_and_the_login_hint_names_the_profile() {
         let error: anyhow::Error = Err::<(), _>(OAuthError::LoginRequired {
@@ -1292,7 +1334,7 @@ mod tests {
                 1,
             ),
             (
-                TokenStoreError::Backend("locked".into()).into(),
+                TokenStoreError(StoreError::Backend("locked".into())).into(),
                 ErrorCode::TokenStoreError,
                 3,
             ),
