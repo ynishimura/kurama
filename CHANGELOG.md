@@ -31,6 +31,10 @@ skips it.
   with the limits of the command line. The home screen's Data tab opens it.
 - The database and data explorers find a column of a result with `/` and `n`, and
   `c` copies the command that prints what is shown.
+- In both explorers `v` draws the fetched rows as a chart (a line over dates,
+  bars per name, or counts per value, chosen from the selected column) and then
+  as a summary of each column. It sends no request, and a result cut by a limit
+  is labelled as partial.
 - `s` on the home screen's AWS tab browses S3 with the selected profile, and
   `kurama s3 --aws-profile PROFILE [TARGET]` does so from the command line,
   without an `[s3.*]` section. The result's `s3` is `null` then. An agent's run
