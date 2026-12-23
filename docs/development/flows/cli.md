@@ -48,15 +48,39 @@ once, while a person is asked again at once, for three codes in all; the
 question and the dialog say why (`CODE_REJECTED`). Before a person is asked the
 prompt reads the keys the request is signed with, so nobody types a code for a
 request nothing can sign; `StsService` reads them once for both. The
-prompt changes no terminal mode, so Ctrl-C leaves nothing to put back, and the
-terminal hands over one line per read, so the command `exec` starts finds the
-rest of stdin. It asks where `can_ask_a_person` in `src/shell/tui/terminal.rs`
+prompt changes no terminal mode, so the terminal hands over one line per read
+and the command `exec` starts finds the rest of stdin. It asks where `can_ask_a_person` in `src/shell/tui/terminal.rs`
 says so (a terminal on stdin and stderr, no agent's run) and
 `console::may_ask`: opening a screen takes the right to ask away for the rest
 of the command, also on the way out, and the home screen gives it to the next
 command it runs. The home screen has a dialog of its own (`tea/runtime.rs`
 reads the keys before it), which hands the code to the workflow as
 `input.mfa_token`.
+
+The way out: `main` runs every command through `run_to_the_end`
+(`src/shell/way_out.rs`), and nothing else ends the process but `exec`, which
+turns it into the command. The runtime hears of a signal only when it next
+waits, so a handler of kurama's own notes each one, and `give_signals_back`
+looks right before exec(2): no command starts after a signal. SIGINT, SIGTERM
+and SIGHUP drop the command's future where it waits, and that puts in order what
+it holds: a guard's `Drop` gives the terminal back, removes temporary files and
+ends `op` and `session-manager-plugin` (`kill_on_drop`); a child kurama is told
+with SIGTERM, since it has programs of its own. What takes the network or
+another thread to close goes to `finish_before_exit`
+(`src/adapters/closing.rs`): the exit waits 0.7 seconds for all of it, such as a
+Session Manager session, the task of a table screen, a scan that has a partial
+export to remove, or a token refresh that was sent. Then the runtime is left
+behind, blocking threads and all: a name lookup cannot be stopped. A stopped run
+writes its audit entry with 128 + the signal and dies of the signal, so that a
+shell loop around it ends too. A future that blocks its thread cannot be
+dropped; after a second the process ends where it is.
+
+A signal that kurama was started with as ignored (`nohup`) stays ignored, for
+the command of `exec` as well. `catch_interrupts` takes SIGINT over for a
+statement that `db` or `data` is running, which has to be stopped where it runs
+and is reported as `DB_FAILED` or `DATA_FAILED`; until then Ctrl-C ends them as
+it ends every command. New work needs nothing of this unless it holds something
+that `Drop` cannot close.
 
 JSON clients: a subcommand that answers an agent with one JSON document on
 stdout and one JSON error document on stderr is a `ClientKind`

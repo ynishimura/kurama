@@ -1,8 +1,18 @@
-//! Ends a screen by SIGTERM.
+//! Ends a screen by SIGTERM, and reads how a signal ended one.
 
 use std::process::Command;
 
 use super::{Tui, Verification};
+
+/// The exit code; 128 + the signal, as a shell has it, for a process that one
+/// ended. The PTY crate gives the signal by its name in the C library.
+pub(super) fn exit_code(status: &portable_pty::ExitStatus) -> i32 {
+    let signals = [("Hangup", 1), ("Interrupt", 2), ("Terminated", 15)];
+    status.signal().map_or(status.exit_code() as i32, |name| {
+        let known = signals.iter().find(|(known, _)| name.starts_with(known));
+        128 + known.unwrap_or_else(|| panic!("ended by {name}")).1
+    })
+}
 
 impl Tui {
     /// The terminal is given back, and the exit code is the signal's.

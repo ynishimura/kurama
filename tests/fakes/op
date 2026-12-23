@@ -14,6 +14,8 @@
 # KURAMA_FAKE_OP_MODE=hang makes them block the way the real CLI does while it
 # waits for a person to answer the biometric prompt. Both modes cover every
 # call except `--version`.
+# KURAMA_FAKE_OP_MODE=hang-secret makes only the read of a secret block: the one
+# an `op://<vault>/...` reference names, whose call says `--vault`.
 # KURAMA_FAKE_OP_MODE=otp-fails makes only `item get --otp` fail, the way the
 # real CLI does for an item whose one-time password it cannot read, so kurama
 # falls back to the item's JSON. That JSON carries a different code (654321)
@@ -24,6 +26,10 @@
 # seconds. The AWS SDK gives a credentials provider 5.
 set -euo pipefail
 
+if [ -n "${KURAMA_FAKE_PID_LOG:-}" ]; then
+  # The process kurama started, so a scenario can see that it ended.
+  printf '%s\n' "$$" >> "$KURAMA_FAKE_PID_LOG"
+fi
 if [ -n "${KURAMA_FAKE_OP_LOG:-}" ]; then
   printf '%s\n' "$*" >> "$KURAMA_FAKE_OP_LOG"
 fi
@@ -64,6 +70,7 @@ case "$*" in
     case "${KURAMA_FAKE_OP_MODE:-}" in
       not-signed-in) not_signed_in ;;
       hang) wait_for_a_person ;;
+      hang-secret) [[ "$*" != *--vault* ]] || wait_for_a_person ;;
     esac
     ;;
 esac

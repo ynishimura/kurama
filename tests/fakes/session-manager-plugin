@@ -22,6 +22,10 @@ if [ "${1:-}" = "--version" ]; then
   exit 0
 fi
 
+if [ -n "${KURAMA_FAKE_PID_LOG:-}" ]; then
+  # The process kurama started, so a scenario can see that it ended.
+  printf '%s\n' "$$" >> "$KURAMA_FAKE_PID_LOG"
+fi
 if [ -n "${KURAMA_FAKE_PLUGIN_LOG:-}" ]; then
   printf '%s\n' "$*" >> "$KURAMA_FAKE_PLUGIN_LOG"
   # Record whether the response really arrived out of band.

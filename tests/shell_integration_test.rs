@@ -42,7 +42,8 @@ fn init_zsh_defines_function_and_completion_when_evaluated() {
     let output = Command::new("zsh")
         .args([
             "-fc",
-            "autoload -Uz compinit; compinit -D; eval \"$KURAMA_INIT\"; \
+            // Some options of the person change how the script is parsed.
+            "autoload -Uz compinit; compinit -D; setopt sh_glob; eval \"$KURAMA_INIT\"; \
              whence -w kurama _kurama; print -r -- \"completer=${_comps[kurama]}\"",
         ])
         .env("KURAMA_INIT", script)
@@ -81,21 +82,61 @@ fn init_bash_completes_and_sources_exports_without_leaving_a_script() {
             r#"
             set -eu
             eval "$KURAMA_INIT"
+            # `set -e` of Bash 3.2 does not see a `[[ ]]` that fails.
             complete -p kurama
             COMP_WORDS=(kurama sta)
             COMP_CWORD=1
             _kurama
-            [[ ${COMPREPLY[0]} == status ]]
+            [[ ${COMPREPLY[0]} == status ]] || exit 1
+            compopt() { asked="$*"; }
+            COMP_WORDS=(kurama api "")
+            COMP_CWORD=2
+            _kurama
+            [[ $asked == "-o default" && ${#COMPREPLY[@]} == 0 ]] || exit 1
+            COMP_WORDS=(kurama agent install --dir = x)
+            COMP_CWORD=5
+            _kurama
+            [[ $asked == "-o dirnames" && ${#COMPREPLY[@]} == 0 ]] || exit 1
+            unset -f compopt
+            _kurama
+            COMP_CWORD=2
+            COMP_WORDS=(kurama data --que)
+            _kurama
+            [[ ${COMPREPLY[*]} == --query ]] || exit 1
             export AWS_ACCESS_KEY_ID=test
             kurama unset
-            [[ -z ${AWS_ACCESS_KEY_ID+x} ]]
+            [[ -z ${AWS_ACCESS_KEY_ID+x} ]] || exit 1
             rc=0
             kurama --unknown-option 2>/dev/null || rc=$?
-            [[ $rc == 2 ]]
+            [[ $rc == 2 ]] || exit 1
             ! compgen -G "$TMPDIR/kurama_env.*"
         "#,
         ])
         .output()
         .unwrap();
     assert!(result.status.success(), "{result:?}");
+}
+
+/// A shell that was open before an update still has the script of the older
+/// kurama, which would insert the word `directories`.
+#[test]
+fn a_script_that_knows_no_path_marker_gets_none() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir(home.path().join("docs")).unwrap();
+    let complete = |knows_paths: bool| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_kurama"));
+        command
+            .env_clear()
+            .env("HOME", home.path())
+            .current_dir(home.path())
+            .env("COMPLETE", "zsh")
+            .env("_CLAP_COMPLETE_INDEX", "4")
+            .args(["--", "kurama", "agent", "install", "--dir", ""]);
+        if knows_paths {
+            command.env("KURAMA_COMPLETION_PATHS", "shell");
+        }
+        String::from_utf8(command.output().unwrap().stdout).unwrap()
+    };
+    assert_eq!(complete(true), "\tdirectories");
+    assert_eq!(complete(false), ".\ndocs/");
 }

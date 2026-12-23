@@ -44,6 +44,7 @@ use crate::domain::functions::export::{
 };
 use crate::domain::{Credentials, OutputFormat, Profile};
 use crate::shell::runtime::Runtime;
+use crate::shell::way_out::give_signals_back;
 use anyhow::{Context, Result};
 use std::os::unix::process::CommandExt;
 use std::process::Command;
@@ -257,7 +258,9 @@ pub fn build_child_command(command: &[String], vars: Vec<(String, String)>) -> C
 pub fn exec_command(command: &[String], vars: Vec<(String, String)>) -> anyhow::Error {
     // kurama is about to become the command and never sees its exit code.
     crate::shell::audit::finish(None, None);
-    let source = build_child_command(command, vars).exec();
+    let mut child = build_child_command(command, vars);
+    give_signals_back();
+    let source = child.exec();
     CliExecutorError::ExecFailed {
         program: command[0].clone(),
         source,

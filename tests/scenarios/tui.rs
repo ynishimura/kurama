@@ -1426,7 +1426,8 @@ fn tui_esc_while_the_browser_starts_exports_nothing() {
 #[test]
 fn tui_esc_ends_the_wait_for_1password_at_once() {
     // Nobody answers the prompt. After `Esc` no second read follows it, and
-    // the next request asks at once instead of waiting for the first.
+    // the next request asks at once instead of waiting for the first. `q`
+    // takes the prompt with it as well.
     let mut t = tui::launch(
         Scenario::tui("tui_esc_ends_the_wait_for_1password_at_once")
             .with_aws_config(
@@ -1449,10 +1450,11 @@ fn tui_esc_ends_the_wait_for_1password_at_once() {
             .wait_for("Stopped: ops was not assumed");
     }
     std::thread::sleep(std::time::Duration::from_secs(1));
+    t.key(Key::Enter).wait_for_op_calls("--otp", 3);
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_sts_actions(&[])
-        .expect_op_calls_containing("--otp", 2)
+        .expect_op_calls_containing("--otp", 3)
         .expect_op_calls_containing("--format json", 0);
     v.finish();
 }

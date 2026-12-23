@@ -33,6 +33,10 @@ an earlier kurama included, is neither reused nor refreshed, and the grant
 starts over. `status` reads the same binding (`auth_status`), so it reports
 no token where a call would find none. Nothing removes such an entry but a
 new grant's store or `logout`.
+`ensure_token` runs the workflow in a task of its own, with the lock: when
+Ctrl-C or a key that leaves the screen drops the caller, the task stops where
+it waits, but a refresh that was sent is awaited and its answer stored. The
+server may have replaced the refresh token by then.
 Discovery verifies the exact configured issuer before accepting the
 endpoints and resolving secrets. API profiles with credentials require
 HTTPS outside loopback. `ApiRuntime::call` checks the final URL, TLS policy

@@ -1,10 +1,11 @@
 //! Runtime verification scenarios of the `database` feature that a TOML case
-//! cannot say: the explorer `kurama db <DB>` opens on a terminal, driven on
-//! a pseudo terminal against the SQLite fixture. `tests/scenarios/main.rs`
-//! holds the naming rule and what each scenario writes.
+//! cannot say: a run that is interrupted, and the explorer `kurama db <DB>`
+//! opens on a terminal, driven on a pseudo terminal against the SQLite
+//! fixture. `tests/scenarios/main.rs` holds the naming rule and what each
+//! scenario writes.
 
 use crate::support::tui::{self, Key};
-use crate::support::{OnePassword, Scenario};
+use crate::support::{OnePassword, Sandbox, Scenario};
 
 /// The fixture as a `[db.*]` section, and the same file with a short
 /// deadline so a statement that never ends meets it within the test.
@@ -18,6 +19,23 @@ const APP_CONFIG: &str = concat!(
 );
 /// A statement that runs until something stops it.
 const FOREVER: &str = "WITH RECURSIVE forever(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM forever) SELECT count(*) AS n FROM forever";
+
+/// A database behind a bastion, its password in 1Password.
+const REMOTE_CONFIG: &str = "\
+[db.remote]
+engine = \"postgresql\"
+host = \"rds.internal.example.com\"
+database = \"app\"
+username = \"reader\"
+password = \"op://Agent/db/password\"
+tls = \"verify-ca\"
+connect_timeout_secs = 2
+
+[db.remote.tunnel]
+kind = \"ssm\"
+aws_profile = \"dev\"
+instance_name = \"bastion\"
+";
 
 #[test]
 fn tui_db_opens_on_a_terminal_and_exits_2_without_one() {
@@ -219,20 +237,7 @@ fn tui_db_an_unreachable_database_exits_without_opening_the_screen() {
             .for_feature("database")
             .with_fake_tools()
             .onepassword(OnePassword::Enabled)
-            .with_extra_config(
-                "[db.remote]\n\
-                 engine = \"postgresql\"\n\
-                 host = \"rds.internal.example.com\"\n\
-                 database = \"app\"\n\
-                 username = \"reader\"\n\
-                 password = \"op://Agent/db/password\"\n\
-                 tls = \"verify-ca\"\n\
-                 connect_timeout_secs = 2\n\n\
-                 [db.remote.tunnel]\n\
-                 kind = \"ssm\"\n\
-                 aws_profile = \"dev\"\n\
-                 instance_name = \"bastion\"\n",
-            ),
+            .with_extra_config(REMOTE_CONFIG),
         tui::WIDE,
         &["db", "remote"],
     );
@@ -249,6 +254,45 @@ fn tui_db_an_unreachable_database_exits_without_opening_the_screen() {
         ])
         .expect_op_calls_containing("item get db --format json --vault Agent", 1)
         .expect_no_files_written();
+    v.finish();
+}
+
+/// Nobody answers the prompt. SIGINT reaches only kurama, as from a program
+/// that runs it: `op` and the tunnel end with it (`no op and no
+/// session-manager-plugin outlives its run`, which every scenario checks).
+#[test]
+fn db_sigint_ends_the_wait_for_1password() {
+    let scenario = Scenario::new("db_sigint_ends_the_wait_for_1password", "database", &[])
+        .with_fake_tools()
+        .onepassword(OnePassword::SecretHangs)
+        .with_extra_config(REMOTE_CONFIG)
+        .with_extra_config("[audit]\nenabled = true\n");
+    let mut sandbox = Sandbox::create(&scenario);
+    let run = sandbox.run_cli_interrupted(&["db", "remote", "--query", "select 1"], |sandbox| {
+        sandbox.asked_op_for("item get db")
+    });
+    let audit = sandbox.home.join(".local/state/kurama/audit.jsonl");
+    let audited = std::fs::read_to_string(audit).unwrap_or_default();
+    let mut v = sandbox.finish(scenario.id, scenario.feature, vec![run], vec![]);
+    v.expect_exit_code(130)
+        .expect_sts_actions(&["AssumeRole"])
+        .expect_ssm_calls(&[
+            "DescribeInstanceInformation",
+            "StartSession",
+            "TerminateSession",
+        ])
+        .check(
+            "the audit entry has the exit code",
+            audited.contains(r#""exit_code":130"#),
+            audited,
+        );
+    // A shell shows 130 for both, and only a death ends the loop around it.
+    let killed_by = v.observed.last().killed_by;
+    v.check(
+        "the process died of SIGINT, not with the exit code 130",
+        killed_by == Some(2),
+        format!("{killed_by:?}"),
+    );
     v.finish();
 }
 

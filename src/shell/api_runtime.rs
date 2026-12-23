@@ -17,8 +17,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
+use tokio::sync::oneshot;
 
 use crate::adapters::aws::sdk_files::read_signing_keys;
+use crate::adapters::closing::finish_before_exit;
 use crate::adapters::config::tui::TuiConfig;
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::error::CoreError;
@@ -71,6 +73,7 @@ impl Default for ApiRuntimeOptions {
     }
 }
 
+#[derive(Clone)]
 pub struct ApiRuntime {
     config: Arc<Config>,
     /// API requests: the only client `kurama api -k` applies to.
@@ -186,9 +189,16 @@ impl ApiRuntime {
             pkce_verifier: random_value(),
             state: random_value(),
         };
-        let output = execute_token_workflow(self, input).await;
-        drop(lock);
-        output
+        // In a task, which outlives a caller that is stopped or leaves: see
+        // `execute_token_workflow` for what it still finishes then.
+        let (mut answer, answered) = oneshot::channel();
+        let runtime = self.clone();
+        finish_before_exit(async move {
+            let output = execute_token_workflow(&runtime, input, answer.closed()).await;
+            drop(lock);
+            let _ = answer.send(output);
+        });
+        answered.await.context("Failed to wait for the token")?
     }
 
     /// Resolve a client secret through the runtime's secret boundary.
@@ -547,6 +557,9 @@ fn random_value() -> String {
     base64url(&bytes)
 }
 
+#[cfg(test)]
+#[path = "abandoned_token_tests.rs"]
+mod abandoned_token_tests;
 #[cfg(test)]
 #[path = "api_runtime_tests.rs"]
 mod tests;

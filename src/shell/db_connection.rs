@@ -171,12 +171,10 @@ pub async fn open_target(
         &config.onepassword,
         Arc::clone(&roles) as Arc<dyn AwsProfileCredentials>,
     );
-    let username = match secrets.resolve(&database.username).await {
-        // A user name is who connects, not a credential: the IAM token is
-        // signed for it and a refusal names it.
-        Ok(username) => username.expose().to_owned(),
-        Err(error) => return close_and_fail(tunnel, error.into()).await,
-    };
+    // A user name is who connects, not a credential: the IAM token is signed
+    // for it and a refusal names it.
+    let username = secrets.resolve(&database.username).await?;
+    let username = username.expose().to_owned();
     // A token is signed for the database's own host and port even behind a
     // tunnel, because that is the name the database checks; AWS is asked for
     // the role and for nothing else, once when the tunnel took the same one.
@@ -198,11 +196,7 @@ pub async fn open_target(
             .await
             .map(ServerPassword::Fixed)
             .map_err(Into::into),
-    };
-    let password = match password {
-        Ok(password) => password,
-        Err(error) => return close_and_fail(tunnel, error).await,
-    };
+    }?;
     // With a tunnel the TCP target is the local port the plugin took; the
     // configured host stays what the certificate is checked against, which is
     // why a tunnel cannot verify the host name.
@@ -230,14 +224,6 @@ enum PlannedAuth<'a> {
         profile: Box<Profile>,
         region: String,
     },
-}
-
-/// A tunnel that opened and then had nothing to carry is still closed.
-async fn close_and_fail<T>(tunnel: Option<OpenTunnel>, error: anyhow::Error) -> anyhow::Result<T> {
-    if let Some(tunnel) = tunnel {
-        tunnel.close().await;
-    }
-    Err(error)
 }
 
 /// The bastion, with the role credentials of the AWS profile it names.
