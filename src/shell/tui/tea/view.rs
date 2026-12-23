@@ -12,6 +12,7 @@ use ratatui::Frame;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
+use super::messages::CodeAsked;
 use super::sources::{SourceList, Tab};
 use super::update::{MFA_CODE_LEN, Screen, TuiModel};
 use crate::domain::functions::profile_status::describe_time_left;
@@ -373,8 +374,13 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
                 entry("Device", model.mfa_input.serial.clone()),
                 Line::default(),
             ];
-            if model.mfa_input.rejected {
-                body.push(Line::from(CODE_REJECTED));
+            match model.mfa_input.why {
+                CodeAsked::NoSession => {}
+                CodeAsked::CodeRejected => body.push(Line::from(CODE_REJECTED)),
+                CodeAsked::RoleDenied => body.extend([
+                    Line::from("AWS denied this role to the cached MFA session."),
+                    Line::from("A new session helps if the role asks for a recent one."),
+                ]),
             }
             body.push(entry("Code", code));
             Modal {

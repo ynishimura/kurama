@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use crate::adapters::aws::step_functions::read_failure;
 use crate::adapters::config::Config;
+use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::step_functions::{Denied, Policy, ReadFailed, RoleUnavailable};
 use crate::domain::types::{Profile, Secret};
 use crate::ports::AwsProfileCredentials;
@@ -76,6 +77,7 @@ pub async fn run(arn: Secret, config: Config) -> anyhow::Result<()> {
 fn drop_foreign_text(error: anyhow::Error, profile: &str) -> anyhow::Error {
     let kind = error.chain().find_map(|cause| match cause.downcast_ref()? {
         ExecutorError::StsFailed { kind, .. } => Some(kind.clone()),
+        ExecutorError::SessionDenied { .. } => Some(StsErrorKind::AccessDenied),
         _ => None,
     });
     let profile = profile.to_owned();
