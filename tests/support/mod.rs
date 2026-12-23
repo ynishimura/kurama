@@ -323,6 +323,8 @@ pub struct Scenario {
     /// TOML appended to the generated kurama config file (`{server}` is the
     /// fake server).
     pub extra_config: Vec<String>,
+    /// Whether the fake S3 lets the role list its buckets.
+    pub lists_buckets: bool,
     /// Replaces the sandbox `~/.aws/config`.
     pub aws_config: &'static str,
     /// Leave the sandbox `~/.aws` empty: a machine nobody set AWS up on.
@@ -401,6 +403,7 @@ impl Scenario {
             corrupt_session_cache: false,
             config_override: None,
             extra_config: Vec::new(),
+            lists_buckets: false,
             aws_config: AWS_CONFIG,
             no_aws_files: false,
             env_script: false,
@@ -564,6 +567,12 @@ impl Scenario {
     /// [`Scenario::with_home_file`] for content that is not UTF-8.
     pub fn with_home_bytes(mut self, path: &'static str, content: &'static [u8]) -> Self {
         self.home_files.push((path, content));
+        self
+    }
+
+    /// The fake S3 answers ListBuckets instead of refusing it.
+    pub fn listing_buckets(mut self) -> Self {
+        self.lists_buckets = true;
         self
     }
 
@@ -3820,7 +3829,7 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
         data::mount(&server).await;
     }
     if scenario.feature == "s3-explorer" {
-        s3_browse::mount(&server).await;
+        s3_browse::mount(&server, scenario.lists_buckets).await;
     }
     if let StsFake::RejectsCode(code) = scenario.sts {
         Mock::given(method("POST"))

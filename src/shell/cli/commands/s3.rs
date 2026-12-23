@@ -10,7 +10,7 @@ use crate::{
     },
     domain::{
         functions::{
-            s3_handoff::{Observed, data_handoff},
+            s3_handoff::{Observed, data_handoff, region_to_name},
             s3_scan::{Scan, Scanned, key_contains},
         },
         types::{
@@ -18,12 +18,13 @@ use crate::{
             s3_browse::{
                 DEFAULT_PAGE_SIZE, DEFAULT_REQUEST_TIMEOUT_SECS, DEFAULT_SEARCH_OBJECTS, S3Cursor,
                 S3Entry, S3Error, S3Invalid, S3Location, S3Operation, S3Output, S3Position,
-                S3Result, S3StopReason,
+                S3Result, S3Source, S3StopReason,
             },
         },
     },
     ports::AwsProfileCredentials,
     shell::{
+        agent_policy::is_agent_run,
         aws_profile_credentials::{AssumeRoleCredentials, AssumedRoles},
         cli::client::{json_line, tab_separated},
     },
@@ -47,11 +48,7 @@ struct Plan {
 }
 
 pub async fn run(command: S3Command, config: Config) -> anyhow::Result<()> {
-    let connection = config
-        .s3
-        .get(&command.s3)
-        .cloned()
-        .ok_or_else(|| S3Invalid::UnknownConnection(command.s3.clone()))?;
+    let connection = connection_of(&command.source, &config, is_agent_run())?;
     // An agent or a pipe gets the usage error instead of a blank screen.
     if command.operation.is_none()
         && !command.json
@@ -66,7 +63,10 @@ pub async fn run(command: S3Command, config: Config) -> anyhow::Result<()> {
         schema_version: 1,
         kind: "s3",
         operation: plan.operation,
-        s3: command.s3.clone(),
+        s3: match &command.source {
+            S3Source::Section(name) => Some(name.clone()),
+            S3Source::Profile(_) => None,
+        },
         bucket: plan.location.as_ref().map(|l| l.bucket.clone()),
         prefix: plan.location.as_ref().map(|l| l.prefix.clone()),
         recursive: plan.recursive,
@@ -160,6 +160,11 @@ pub async fn run(command: S3Command, config: Config) -> anyhow::Result<()> {
             }
         }
     };
+    if let Some(location) = &plan.location
+        && let Some(read) = clients.regions().get(&location.bucket)
+    {
+        output.region = read.clone();
+    }
     if let (Some(location), Some(object)) = (&plan.location, &result.object) {
         let observed = Observed {
             bucket: &location.bucket,
@@ -168,16 +173,45 @@ pub async fn run(command: S3Command, config: Config) -> anyhow::Result<()> {
             size: object.size,
             last_modified: object.last_modified.as_deref(),
         };
-        result.next_actions = Some(data_handoff(&command.s3, &observed).into_iter().collect());
-    }
-    if let Some(location) = &plan.location
-        && let Some(read) = clients.regions().get(&location.bucket)
-    {
-        output.region = read.clone();
+        let region = region_to_name(
+            command.region.is_some(),
+            connection.region.as_deref(),
+            &output.region,
+        );
+        result.next_actions = Some(
+            data_handoff(&command.source, region, &observed)
+                .into_iter()
+                .collect(),
+        );
     }
     output.result = Some(result);
     print_output(&output, command.json);
     Ok(())
+}
+
+/// The section named, or one a person's `--aws-profile` stands for, with
+/// every default. An agent reads through a section, which a person wrote.
+fn connection_of(
+    source: &S3Source,
+    config: &Config,
+    agent_run: bool,
+) -> Result<S3Connection, S3Invalid> {
+    match source {
+        S3Source::Section(name) => config
+            .s3
+            .get(name)
+            .cloned()
+            .ok_or_else(|| S3Invalid::UnknownConnection(name.clone())),
+        S3Source::Profile(_) if agent_run => Err(S3Invalid::SectionRequired),
+        S3Source::Profile(aws_profile) => Ok(S3Connection {
+            aws_profile: aws_profile.clone(),
+            region: None,
+            bucket: None,
+            prefix: None,
+            page_size: None,
+            request_timeout_secs: None,
+        }),
+    }
 }
 
 /// The role's profile and the region the first request is signed for:
@@ -198,7 +232,7 @@ async fn signing(
     Ok((auth, profile, region))
 }
 
-/// `kurama s3 <S3>` on a terminal with no operation: the explorer, from
+/// `kurama s3` on a terminal with no operation: the explorer, from
 /// TARGET, the `[s3.*]` bucket and prefix, or the bucket list. The role is
 /// assumed before the screen opens, so a prompt is never under it, and again
 /// by the explorer's task only when those credentials are about to end.
@@ -226,9 +260,11 @@ async fn explore(
         profile,
     };
     let summary = crate::shell::tui::s3::model::S3Summary {
-        name: command.s3.clone(),
+        source: command.source.clone(),
         aws_profile: connection.aws_profile.clone(),
         region,
+        region_given: command.region.is_some(),
+        source_region: connection.region.clone(),
         page_size: connection.page_size.unwrap_or(DEFAULT_PAGE_SIZE),
     };
     crate::shell::tui::s3::handle_s3_explorer(summary, start, clients, role).await
@@ -292,6 +328,10 @@ fn plan(command: &S3Command, connection: &S3Connection) -> Result<Plan, S3Invali
     }
     let mut page_size = connection.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
     if operation == S3Operation::Buckets {
+        // clap knows TARGET only after a section.
+        if command.target.is_some() {
+            return Err(S3Invalid::BucketsTarget);
+        }
         return Ok(Plan {
             operation,
             location: None,
@@ -440,7 +480,7 @@ mod tests {
 
     fn command(operation: Option<S3Operation>) -> S3Command {
         S3Command {
-            s3: "assets".into(),
+            source: S3Source::Section("assets".into()),
             target: None,
             operation,
             search: None,
@@ -454,6 +494,26 @@ mod tests {
             offset_bytes: None,
             if_match: None,
         }
+    }
+
+    #[test]
+    fn s3_a_profile_stands_for_a_section_unless_an_agent_runs() {
+        let config = Config::parse("[s3.assets]\naws_profile = \"ops\"\n").unwrap();
+        let section = S3Source::Section("assets".into());
+        let profile = S3Source::Profile("dev".into());
+        for agent_run in [false, true] {
+            let connection = connection_of(&section, &config, agent_run).unwrap();
+            assert_eq!(connection.aws_profile, "ops");
+        }
+        let connection = connection_of(&profile, &config, false).unwrap();
+        assert_eq!(
+            (connection.aws_profile.as_str(), connection.bucket),
+            ("dev", None)
+        );
+        assert!(matches!(
+            connection_of(&profile, &config, true),
+            Err(S3Invalid::SectionRequired)
+        ));
     }
 
     #[test]

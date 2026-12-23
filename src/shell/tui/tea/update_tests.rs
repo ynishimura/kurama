@@ -392,7 +392,7 @@ fn a_tick_moves_the_clock_the_header_reads() {
 
 mod tabs {
     use super::*;
-    use crate::shell::tui::tea::sources::{Enter, SourceRow, Tab};
+    use crate::shell::tui::tea::sources::Tab;
     use crate::shell::tui::testing::fixtures;
 
     fn press(model: TuiModel, code: KeyCode) -> UpdateResult {
@@ -524,31 +524,6 @@ mod tabs {
         // The next key clears it.
         let result = press(result.model, KeyCode::Up);
         assert_eq!(result.model.notice, None);
-    }
-
-    #[test]
-    fn enter_on_a_row_that_copies_asks_for_the_clipboard_and_reports_it() {
-        let mut model = fixtures::loaded();
-        model.tab = Tab::Data;
-        model.sources.data.rows = vec![SourceRow {
-            name: "logs".into(),
-            kind: "data",
-            state: "not_checked".into(),
-            active: false,
-            details: Vec::new(),
-            next: String::new(),
-            enter: Enter::Copy("kurama data logs --tables".into()),
-        }];
-        let result = press(model, KeyCode::Enter);
-        assert!(matches!(
-            result.effects.as_slice(),
-            [TuiEffect::CopyToClipboard { text }] if text == "kurama data logs --tables"
-        ));
-        let result = tea_update(result.model, TuiMessage::Copied(Ok(())));
-        assert_eq!(
-            result.model.notice.as_deref(),
-            Some("command copied to the clipboard")
-        );
     }
 }
 

@@ -3,6 +3,7 @@
 // `kurama data` is refused with a DATA_INVALID line.
 #![cfg_attr(not(feature = "analytics"), allow(dead_code))]
 use crate::domain::functions::completion_candidates::ProfileScope;
+use crate::domain::functions::operation_command::option_words;
 use crate::domain::types::dataset::{DataArgs, DataError, DataRequest, InvalidInput};
 use crate::shell::cli::client::{self, RequestReadFailure};
 use crate::shell::cli::completion;
@@ -30,11 +31,13 @@ const NUMBERS: &[&str] = &[
     "max-source-objects",
     "max-source-bytes",
 ];
-const OPERATIONS: &[&str] = &["tables", "describe", "preview", "summary", "query", "file"];
+const OPERATIONS: &[&str] = &[
+    "tables", "describe", "preview", "summary", "query", "file", "explore",
+];
 
 pub fn command() -> Command {
     let command = Command::new("data")
-        .about("Analyze local/S3 CSV, JSONL and Parquet using embedded DuckDB (CLI)")
+        .about("Analyze local/S3 CSV, JSONL and Parquet using embedded DuckDB")
         .arg(
             Arg::new("workspace")
                 .value_name("WORKSPACE_OR_INPUT")
@@ -49,6 +52,13 @@ pub fn command() -> Command {
     )
         .arg(Arg::new("tables").long("tables").action(ArgAction::SetTrue).help("List the registered source tables"))
         .arg(
+            Arg::new("explore")
+                .long("explore")
+                .action(ArgAction::SetTrue)
+                .help("Open the explorer on a terminal; a workspace without an operation does too")
+                .conflicts_with_all(["json", "jq", "dry-run", "columns", "export"]),
+        )
+        .arg(
             Arg::new("explain")
                 .long("explain")
                 .action(ArgAction::SetTrue)
@@ -56,7 +66,7 @@ pub fn command() -> Command {
                 .conflicts_with("export"),
         )
         .group(ArgGroup::new("operation").args(OPERATIONS))
-        .after_help("Examples:\n  kurama data ./events.jsonl\n  kurama data ./orders.parquet --describe\n  kurama data 's3://bucket/key.parquet' --aws-profile dev\n  kurama data ./events.jsonl --query 'SELECT count(*) FROM data' --jq '.rows'\n  kurama data lake --preview orders\n\nAd-hoc inputs default to a preview of at most 100 rows. Workspace names need an explicit operation.\nTABLE may be omitted when there is exactly one source. --dry-run never reads inputs.\nS3 HTTPS URLs are converted to s3://; URL credentials are discarded. An AWS profile or S3 source is still required.\nPasting a signed URL into argv can expose it in shell history; use --request - to pass it through stdin.");
+        .after_help("Examples:\n  kurama data ./events.jsonl\n  kurama data ./orders.parquet --describe\n  kurama data 's3://bucket/key.parquet' --aws-profile dev\n  kurama data ./events.jsonl --query 'SELECT count(*) FROM data' --jq '.rows'\n  kurama data lake --preview orders\n  kurama data ./orders.csv --explore\n\nAd-hoc inputs default to a preview of at most 100 rows. A workspace name without an operation opens the explorer on a terminal; elsewhere it needs one.\nTABLE may be omitted when there is exactly one source. --dry-run never reads inputs.\nS3 HTTPS URLs are converted to s3://; URL credentials are discarded. An AWS profile or S3 source is still required.\nPasting a signed URL into argv can expose it in shell history; use --request - to pass it through stdin.");
     for (name, value, help) in [
         (
             "from",
@@ -228,6 +238,7 @@ pub fn command() -> Command {
             "allow-spill",
             "type",
             "columns",
+            "explore",
         ])
         .collect();
     command
@@ -241,12 +252,24 @@ pub fn command() -> Command {
         .mut_arg("aws-profile", |arg| arg.conflicts_with("s3-source"))
 }
 
+/// Whether the command is for the explorer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Explore {
+    No,
+    /// `--explore`.
+    Asked,
+    /// Nothing but the inputs was named: the explorer for a person at a
+    /// terminal, and a missing operation for anyone else.
+    OnTerminal,
+}
+
 #[derive(Clone)]
 pub struct DataCommand {
     pub workspace: Option<String>,
     pub json: bool,
     pub jq: Option<String>,
     pub dry_run: bool,
+    pub explore: Explore,
     request_file: Option<String>,
     request: Option<DataRequest>,
     type_overrides: Vec<String>,
@@ -292,7 +315,12 @@ impl DataCommand {
             .map(|v| v.cloned().collect())
             .unwrap_or_default();
         args.sql = matches.get_one::<String>("query").cloned();
-        let request = if matches.get_flag("tables") {
+        let request_file = matches.get_one::<String>("request").cloned();
+        let mut explore = Explore::No;
+        let request = if matches.get_flag("explore") {
+            explore = Explore::Asked;
+            Some(DataRequest::Tables(args))
+        } else if matches.get_flag("tables") {
             Some(DataRequest::Tables(args))
         } else if let Some(table) = matches.get_one::<String>("describe") {
             args.table = (!table.is_empty()).then(|| table.clone());
@@ -309,15 +337,23 @@ impl DataCommand {
             Some(DataRequest::Tables(args))
         } else if args.from.is_some() {
             Some(DataRequest::Preview(args))
+        } else if workspace.is_some()
+            && request_file.is_none()
+            && !matches.get_flag("json")
+            && !matches.contains_id("jq")
+        {
+            explore = Explore::OnTerminal;
+            Some(DataRequest::Tables(args))
         } else {
             None
         };
         Self {
             workspace,
+            explore,
             json: matches.get_flag("json") || matches.contains_id("jq"),
             jq: matches.get_one::<String>("jq").cloned(),
             dry_run: matches.get_flag("dry-run"),
-            request_file: matches.get_one::<String>("request").cloned(),
+            request_file,
             request,
             type_overrides: matches
                 .get_many::<String>("type")
@@ -380,6 +416,76 @@ impl DataCommand {
         }
         Ok((request, url_region))
     }
+}
+
+/// The words of a `kurama data` that reads the same inputs under the same
+/// options, without its operation: `parse` reads them back to `args`.
+pub fn input_words(workspace: Option<&str>, args: &DataArgs) -> Vec<String> {
+    let DataArgs {
+        from,
+        aws_profile,
+        s3_source,
+        region,
+        // The operation's own.
+        table: _,
+        columns: _,
+        sql: _,
+        file: _,
+        explain: _,
+        export: _,
+        types,
+        delimiter,
+        header,
+        date_format,
+        timestamp_format,
+        memory_limit,
+        threads,
+        query_timeout_secs,
+        max_rows,
+        max_result_bytes,
+        max_temp_directory_size,
+        allow_spill,
+        max_source_objects,
+        max_source_bytes,
+    } = args;
+    let mut words = vec!["kurama".to_owned(), "data".to_owned()];
+    match (workspace, from) {
+        (Some(input), _) => words.push(input.to_owned()),
+        (None, Some(input)) if is_input(input) && !input.starts_with('-') => {
+            words.push(input.clone());
+        }
+        (None, input) => words.extend(option_words("--from", input.clone().unwrap_or_default())),
+    }
+    let mut option = |name: &str, value: Option<String>| {
+        words.extend(
+            value
+                .into_iter()
+                .flat_map(|v| option_words(&format!("--{name}"), v)),
+        );
+    };
+    let number = |value: &Option<u64>| value.map(|value| value.to_string());
+    let count = |value: &Option<usize>| value.map(|value| value.to_string());
+    let switch = |value: &Option<bool>| value.map(|value| value.to_string());
+    option("aws-profile", aws_profile.clone());
+    option("s3-source", s3_source.clone());
+    option("region", region.clone());
+    for (column, ty) in types {
+        option("type", Some(format!("{column}={ty}")));
+    }
+    option("delimiter", delimiter.clone());
+    option("header", switch(header));
+    option("date-format", date_format.clone());
+    option("timestamp-format", timestamp_format.clone());
+    option("memory-limit", memory_limit.clone());
+    option("threads", threads.map(|value| value.to_string()));
+    option("timeout", number(query_timeout_secs));
+    option("max-rows", count(max_rows));
+    option("max-result-bytes", count(max_result_bytes));
+    option("max-temp-directory-size", max_temp_directory_size.clone());
+    option("allow-spill", switch(allow_spill));
+    option("max-source-objects", count(max_source_objects));
+    option("max-source-bytes", number(max_source_bytes));
+    words
 }
 
 fn read_request_file(path: &str) -> Result<String, DataError> {

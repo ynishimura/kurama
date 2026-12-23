@@ -5,7 +5,7 @@
 ┃ are listed when kurama starts in their directory,  ┃┃                                            ┃
 ┃ or open one:                                       ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
-┃   kurama data ./orders.csv                         ┃┃                                            ┃
+┃   kurama data ./orders.csv --explore               ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃

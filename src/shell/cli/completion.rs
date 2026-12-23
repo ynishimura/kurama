@@ -30,8 +30,20 @@ pub fn databases() -> Vec<CompletionCandidate> {
     candidates(completion::databases())
 }
 
+/// The first argument of `kurama s3`. It is TARGET, which nothing completes,
+/// when `--aws-profile` names what signs.
 pub fn s3_connections() -> Vec<CompletionCandidate> {
+    if names_aws_profile(std::env::args_os()) {
+        return Vec::new();
+    }
     candidates(completion::s3_connections())
+}
+
+fn names_aws_profile(mut words: impl Iterator<Item = OsString>) -> bool {
+    words.any(|word| {
+        word.to_str()
+            .is_some_and(|word| word.split('=').next() == Some("--aws-profile"))
+    })
 }
 
 pub fn config_sections() -> Vec<CompletionCandidate> {
@@ -200,6 +212,17 @@ fn parse_completion_context(args: Vec<OsString>, index: usize) -> Option<ApiCont
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_named_aws_profile_is_seen_in_both_spellings() {
+        for (words, named) in [
+            (["s3", "--aws-profile", "dev"], true),
+            (["s3", "--aws-profile=dev", ""], true),
+            (["s3", "as", "--list"], false),
+        ] {
+            assert_eq!(names_aws_profile(words.iter().map(OsString::from)), named);
+        }
+    }
 
     #[test]
     fn completion_context_uses_clap_and_omits_the_current_word() {

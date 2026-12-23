@@ -10,7 +10,7 @@ use super::effects::TuiEffect;
 use super::messages::{ProfileRow, ProfilesLoadedResult, TuiMessage};
 use super::palette::{Palette, PaletteItem, model_items, update_palette_key};
 use super::requests::{
-    Assuming, Opening, request_role, start_profile_action, stop_request,
+    Assuming, Opening, browse_s3, request_role, start_profile_action, stop_request,
     update_assume_role_completed, update_browser_opened, update_console_url_generated,
 };
 use super::sources::{Sources, Tab, update_source_key};
@@ -284,14 +284,6 @@ fn apply(model: TuiModel, msg: TuiMessage) -> UpdateResult {
             model.palette_items = Some(items);
             UpdateResult::no_effect(model)
         }
-        TuiMessage::Copied(result) => {
-            let mut model = model;
-            model.notice = Some(match result {
-                Ok(()) => "command copied to the clipboard".into(),
-                Err(error) => format!("copy failed: {error}"),
-            });
-            UpdateResult::no_effect(model)
-        }
     }
 }
 
@@ -385,6 +377,7 @@ fn update_profile_list_key(mut model: TuiModel, key: crossterm::event::KeyEvent)
         KeyCode::Char('o') if key.modifiers == KeyModifiers::NONE => {
             start_profile_action(model, true)
         }
+        KeyCode::Char('s') if key.modifiers == KeyModifiers::NONE => browse_s3(model),
 
         // Help
         KeyCode::F(1) | KeyCode::Char('?') => {
