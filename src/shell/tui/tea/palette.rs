@@ -6,6 +6,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent};
 
+use super::requests::refuse_while_opening;
 use super::sources::{Enter, Tab};
 use super::update::{Handoff, TuiModel};
 use crate::domain::functions::fuzzy_match::fuzzy_score;
@@ -206,6 +207,10 @@ fn go_to(mut model: TuiModel, target: PaletteTarget) -> TuiModel {
             }
         }
         PaletteTarget::Explore { api, entry } => {
+            if let Some(notice) = refuse_while_opening(&model) {
+                model.notice = Some(notice);
+                return model;
+            }
             model.tab = Tab::Api;
             model.handoff = Some(match entry {
                 Some(entry) => Handoff::Explore { api, entry },

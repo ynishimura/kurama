@@ -2,12 +2,11 @@
 
 use super::*;
 use aws_sdk_sts::operation::get_session_token::GetSessionTokenError;
-use aws_smithy_types::error::ErrorMetadata;
 
 type Failure = SdkError<GetSessionTokenError, ()>;
 
 fn reported(error: &Failure) -> StsError {
-    map_sdk_error(error, "MFA session", "get session token", None)
+    map_sdk_error(error, "MFA session", "get session token", "default", None)
 }
 
 fn answered(code: &str, message: &str) -> StsError {
@@ -91,20 +90,20 @@ fn keys_that_cannot_be_had_are_reported_with_the_reason() {
     for (error, expected) in [
         (
             CredentialsError::not_loaded_no_source(),
-            "no AWS credentials were found for this profile",
+            "no AWS credentials were found for profile default",
         ),
         (
             CredentialsError::invalid_configuration("profile missing aws_secret_access_key"),
-            "this profile's AWS keys could not be read: profile missing aws_secret_access_key",
+            "the AWS keys of profile default could not be read: profile missing aws_secret_access_key",
         ),
         // Each layer of the SDK says that loading failed; the last says why.
         (
             CredentialsError::provider_error(CredentialsError::provider_error("token expired")),
-            "this profile's AWS keys could not be read: token expired",
+            "the AWS keys of profile default could not be read: token expired",
         ),
         (
             CredentialsError::provider_timed_out(std::time::Duration::from_secs(5)),
-            "this profile's AWS keys could not be read: credentials provider timed out after 5 seconds",
+            "the AWS keys of profile default could not be read: credentials provider timed out after 5 seconds",
         ),
     ] {
         let reported = without_keys(error);
@@ -126,5 +125,52 @@ fn a_provider_that_cannot_reach_its_endpoint_is_the_network() {
     assert!(
         matches!(&error, StsError::ServiceError(text) if text.contains("connection refused")),
         "{error:?}"
+    );
+}
+
+/// The keys of a source role are there and AWS refused them, or was busy:
+/// `aws configure` would change nothing.
+#[test]
+fn an_answer_to_the_provider_is_an_answer() {
+    let answer =
+        |code: &str, message: &str| ErrorMetadata::builder().code(code).message(message).build();
+    let sts = |code: &str, message: &str| {
+        let refused = AssumeRoleError::generic(answer(code, message));
+        CredentialsError::provider_error(refused)
+    };
+    for (error, expected) in [
+        (
+            sts("AccessDenied", "User is not authorized"),
+            "Access denied: AWS SDK error: Failed to get the AWS keys of 'default': AccessDenied: User is not authorized",
+        ),
+        (
+            sts("Throttling", "Rate exceeded"),
+            "STS service error: AWS SDK error: Failed to get the AWS keys of 'default': Throttling: Rate exceeded",
+        ),
+        // IAM Identity Center, whose SDK error has no type here.
+        (
+            CredentialsError::provider_error(answer("ForbiddenException", "No access")),
+            "STS service error: AWS SDK error: Failed to get the AWS keys of 'default': ForbiddenException: No access",
+        ),
+    ] {
+        assert_eq!(without_keys(error).to_string(), expected);
+    }
+}
+
+/// The SDK stops waiting for a slow `credential_process`: no request was sent,
+/// so the network is not to blame.
+#[test]
+fn keys_that_take_too_long_are_not_the_network() {
+    let error = reported(&SdkError::dispatch_failure(ConnectorError::other(
+        "identity resolver timed out after 5s".into(),
+        None,
+    )));
+    assert!(
+        matches!(error, StsError::CredentialsMissing(_)),
+        "{error:?}"
+    );
+    assert_eq!(
+        error.to_string(),
+        "the AWS keys of profile default could not be read: identity resolver timed out after 5s"
     );
 }

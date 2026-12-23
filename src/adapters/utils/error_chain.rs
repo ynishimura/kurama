@@ -1,7 +1,8 @@
 //! An error and the causes under it: where an SDK, reqwest and aws-sigv4 all
 //! keep what really happened, because their outermost `Display` does not.
 
-/// The error's own text, then every cause under it, joined with `": "`.
+/// The error's own text, then every cause under it, joined with `": "`. An
+/// SDK error prints its cause as its own text; that cause is not said twice.
 ///
 /// ```
 /// # use kurama::adapters::utils::error_chain::causes;
@@ -9,14 +10,14 @@
 /// assert_eq!(causes(&error), "connection refused");
 /// ```
 pub fn causes(error: &dyn std::error::Error) -> String {
-    let mut text = error.to_string();
+    let mut texts = vec![error.to_string()];
     let mut source = error.source();
     while let Some(cause) = source {
-        text.push_str(": ");
-        text.push_str(&cause.to_string());
+        texts.push(cause.to_string());
         source = cause.source();
     }
-    text
+    texts.dedup();
+    texts.join(": ")
 }
 
 #[cfg(test)]
@@ -51,5 +52,10 @@ mod tests {
             "dispatch failure: tcp connect error: connection refused"
         );
         assert_eq!(causes(&layer("no source", None)), "no source");
+        let repeated = layer(
+            "Unauthorized: expired",
+            Some(layer("Unauthorized: expired", None)),
+        );
+        assert_eq!(causes(&repeated), "Unauthorized: expired");
     }
 }

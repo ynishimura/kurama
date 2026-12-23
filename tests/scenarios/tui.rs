@@ -1222,18 +1222,18 @@ fn tui_browsing_continues_while_a_console_opens() {
     t.wait_for("Profiles (3)")
         .key(Key::Down)
         .key(Key::Char('o'))
-        .wait_for("Opening console for dev")
+        .wait_for("Opening console…")
         .expect_footer_contains("Esc stop")
         .key(Key::Down)
         .expect_row_with(&["▸", "aws", "ops-mfa"])
         .snapshot("browsing")
         .key(Key::Char('2'))
         .wait_for("Auth sources (0)")
-        .expect_text("Opening console for dev")
+        .expect_text("Opening console…")
         .key(Key::Char('1'))
         // One request at a time: this one waits for a person's decision.
         .key(Key::Enter)
-        .wait_for("Esc stops it first")
+        .wait_for("Esc first: the console for dev is opening")
         .wait_for("Opened console for dev")
         .expect_row_with(&["▸", "aws", "ops-mfa"]);
     let mut v = t.quit();
@@ -1245,7 +1245,6 @@ fn tui_browsing_continues_while_a_console_opens() {
 }
 
 #[test]
-#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_keeps_the_default_row_1password_has_keys_for() {
     // No AWS file at all: the row stays because the settings name an item,
@@ -1263,5 +1262,70 @@ fn tui_keeps_the_default_row_1password_has_keys_for() {
     v.expect_exit_code(0)
         .expect_sts_actions(&[])
         .expect_op_calls(0);
+    v.finish();
+}
+
+#[test]
+// The federation endpoint is the fake only in a `test-fakes` build.
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_esc_while_the_browser_starts_exports_nothing() {
+    // The role is there and the browser takes its time: `Esc` still means
+    // that the shell gets nothing.
+    let mut t = tui::launch(
+        Scenario::tui("tui_esc_while_the_browser_starts_exports_nothing")
+            .with_env_script()
+            .with_fake_browser()
+            .with_env("KURAMA_FAKE_OPEN_DELAY", "3"),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (3)")
+        .key(Key::Down)
+        .key(Key::Char('c'))
+        .key(Key::Enter)
+        .wait_for("Opening the console for dev")
+        .wait_for("2 s")
+        .key(Key::Esc)
+        .wait_for("Stopped: dev was not assumed")
+        .snapshot("stopped");
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_sts_actions(&["AssumeRole"]);
+    v.check(
+        "the role that was there is not exported",
+        v.observed.env_script.is_none(),
+        format!("{:?}", v.observed.env_script.is_some()),
+    );
+    v.finish();
+}
+
+#[test]
+fn tui_a_stopped_request_asks_1password_once() {
+    // The MFA code and the source keys are both in 1Password. `Esc` comes
+    // while the first is asked for: a person must not be asked for the
+    // second, and the request after it waits for the first dialog to close.
+    let mut t = tui::launch(
+        Scenario::tui("tui_a_stopped_request_asks_1password_once")
+            .with_aws_config(
+                "[profile src]\nregion = ap-northeast-1\n\n\
+                 [profile ops]\nrole_arn = arn:aws:iam::123456789012:role/Ops\n\
+                 source_profile = src\nmfa_serial = arn:aws:iam::123456789012:mfa/agent\n",
+            )
+            .onepassword(OnePassword::Enabled)
+            .with_env("KURAMA_FAKE_OP_DELAY", "2")
+            .with_env_script(),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (2)")
+        .expect_row_with(&["▸", "aws", "ops"])
+        .key(Key::Enter)
+        .wait_for("Assuming the role of ops")
+        .wait_for("1 s")
+        .key(Key::Esc)
+        .wait_for("Stopped: ops was not assumed");
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls_containing("--otp", 1)
+        .expect_op_calls_containing("--format json", 0);
     v.finish();
 }

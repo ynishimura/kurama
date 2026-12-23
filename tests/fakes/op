@@ -20,6 +20,8 @@
 # from `--otp` (123456), so a scenario can tell which call the code came from,
 # in the shape the real CLI prints a one-time password field: `type = "OTP"`,
 # no label, the `otpauth://` URI as its value and the current code in `totp`.
+# KURAMA_FAKE_OP_DELAY is the seconds a person takes to answer each of those
+# calls.
 set -euo pipefail
 
 if [ -n "${KURAMA_FAKE_OP_LOG:-}" ]; then
@@ -63,6 +65,7 @@ case "$*" in
       not-signed-in) not_signed_in ;;
       hang) wait_for_a_person ;;
     esac
+    sleep "${KURAMA_FAKE_OP_DELAY:-0}"
     ;;
 esac
 

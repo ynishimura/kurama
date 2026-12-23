@@ -13,7 +13,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::sources::{SourceList, Tab};
-use super::update::{ConsoleFallback, MFA_CODE_LEN, Screen, TuiModel};
+use super::update::{MFA_CODE_LEN, Screen, TuiModel};
 use crate::domain::functions::profile_status::describe_time_left;
 use crate::domain::types::Timestamp;
 use crate::shell::tui::components::{
@@ -101,6 +101,13 @@ const ERROR_HINTS: [(&str, &str); 1] = [("Enter", "back")];
 const SUCCESS_HINTS: [(&str, &str); 2] = [("Enter", "exit"), ("Esc", "back")];
 const ASSUMING_HINTS: [(&str, &str); 1] = [("Esc", "stop")];
 /// While a console opens beside the list.
+const OPENING_SOURCE_HINTS: [(&str, &str); 5] = [
+    ("Esc", "stop"),
+    ("↑↓", "move"),
+    ("Tab", "next tab"),
+    ("^K", "go to"),
+    ("q", "quit"),
+];
 const OPENING_HINTS: [(&str, &str); 6] = [
     ("Esc", "stop"),
     ("↑↓", "move"),
@@ -239,10 +246,11 @@ pub fn hints(model: &TuiModel) -> &'static [(&'static str, &'static str)] {
     }
     match model.screen {
         Screen::ProfileList if model.searching => &SEARCH_HINTS,
+        Screen::ProfileList if model.opening.is_some() && model.tab == Tab::Aws => &OPENING_HINTS,
+        Screen::ProfileList if model.opening.is_some() => &OPENING_SOURCE_HINTS,
         Screen::ProfileList if model.tab == Tab::Aws && !model.search_query.is_empty() => {
             &FILTERED_HINTS
         }
-        Screen::ProfileList if model.opening.is_some() && !model.searching => &OPENING_HINTS,
         Screen::ProfileList if tab_is_empty(model) => &EMPTY_TAB_HINTS,
         Screen::ProfileList => match model.tab {
             Tab::Aws => &HOME_HINTS,
@@ -285,14 +293,18 @@ fn header(model: &TuiModel) -> Header<'static> {
         .filter(|_| model.tab == Tab::Aws)
         .and_then(|row| row.session_expires_at)
         .map(|expires_at| describe_time_left("MFA", expires_at, model.now));
-    let subtitle = model.notice.clone().unwrap_or_else(|| {
+    let ended = model.next_screen.as_ref().map(|screen| match screen {
+        Screen::MfaInput => "The console needs an MFA code".to_owned(),
+        _ => "The console did not open".to_owned(),
+    });
+    let subtitle = model.notice.clone().or(ended).unwrap_or_else(|| {
         model.opening.as_ref().map_or_else(
             || APP_SUBTITLE.to_string(),
             |opening| {
                 format!(
-                    "Opening console for {}…{}",
-                    opening.profile,
-                    waited(opening.started, model.now)
+                    "Opening console…{}  {}",
+                    waited(opening.started, model.now),
+                    opening.profile
                 )
             },
         )
@@ -395,14 +407,13 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
                 body.extend([
                     Line::default(),
                     Line::from("For a URL to open yourself, run in a terminal:"),
-                    // The same permissions as the launch that failed.
-                    Line::from(if model.mode.readonly {
+                    Line::from(if fallback.readonly {
                         "kurama console <PROFILE> --readonly --no-browser"
                     } else {
                         "kurama console <PROFILE> --no-browser"
                     }),
                 ]);
-                if fallback == ConsoleFallback::WithCredentials {
+                if fallback.exported {
                     body.push(Line::from("Credentials are ready for the shell."));
                 }
             }

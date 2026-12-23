@@ -455,9 +455,10 @@ pub mod fixtures {
         model.mode.console_launch = true;
         model.screen = Screen::Error(ErrorModel {
             message: "Failed to open the browser: `open` exited with exit status: 1".into(),
-            console_fallback: Some(
-                crate::shell::tui::tea::update::ConsoleFallback::WithCredentials,
-            ),
+            console_fallback: Some(crate::shell::tui::tea::update::ConsoleFallback {
+                readonly: false,
+                exported: true,
+            }),
         });
         model
     }
@@ -468,6 +469,7 @@ pub mod fixtures {
         model.screen = Screen::MfaInput;
         model.mfa_input = MfaInputModel {
             console_only: false,
+            readonly: false,
             value: "123".into(),
             serial: "arn:aws:iam::123456789012:mfa/agent".into(),
             profile: "ops-mfa".into(),
@@ -500,6 +502,7 @@ pub mod fixtures {
         model.opening = Some(Opening {
             profile: "dev".into(),
             started: model.now - TimeDelta::seconds(3),
+            readonly: false,
         });
         model
     }

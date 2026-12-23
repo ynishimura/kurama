@@ -192,7 +192,7 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
         CoreError::onepassword_error(message)
     }
 
-    pub fn get_mfa_token(&self, mfa_serial: &str) -> Result<Option<String>, CoreError> {
+    pub async fn get_mfa_token(&self, mfa_serial: &str) -> Result<Option<String>, CoreError> {
         debug!(
             mfa_serial = %mfa_serial,
             cli_path = %self.config.cli_path,
@@ -208,8 +208,6 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
             return Ok(None);
         }
 
-        // Chain: get_item_name -> fetch_totp, converting errors to Ok(None)
-        // Using inspect_err to log failures with full context (including item_name)
         let item_name = match self.get_item_name(mfa_serial) {
             Ok(item_name) => item_name,
             Err(error) => {
@@ -221,31 +219,28 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
                 return Err(error);
             }
         };
-        let result = Ok(item_name)
-            .inspect(|item_name: &String| {
-                debug!(
-                    mfa_serial = %mfa_serial,
+        debug!(
+            mfa_serial = %mfa_serial,
+            item_name = %item_name,
+            "Looking up MFA token for 1Password item"
+        );
+        let result = self
+            .fetch_totp(&item_name)
+            .await
+            .inspect(|_| {
+                info!(
                     item_name = %item_name,
-                    "Looking up MFA token for 1Password item"
+                    mfa_serial = %mfa_serial,
+                    "Successfully retrieved MFA token from 1Password"
                 );
             })
-            .and_then(|item_name| {
-                self.fetch_totp(&item_name)
-                    .inspect(|_| {
-                        info!(
-                            item_name = %item_name,
-                            mfa_serial = %mfa_serial,
-                            "Successfully retrieved MFA token from 1Password"
-                        );
-                    })
-                    .inspect_err(|e| {
-                        warn!(
-                            item_name = %item_name,
-                            mfa_serial = %mfa_serial,
-                            error = %e,
-                            "Failed to retrieve MFA token from 1Password"
-                        );
-                    })
+            .inspect_err(|e| {
+                warn!(
+                    item_name = %item_name,
+                    mfa_serial = %mfa_serial,
+                    error = %e,
+                    "Failed to retrieve MFA token from 1Password"
+                );
             });
 
         // The CLI is installed and configured, so a failure here (not signed
@@ -276,7 +271,7 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
         )))
     }
 
-    fn fetch_totp(&self, item_name: &str) -> Result<String, CoreError> {
+    async fn fetch_totp(&self, item_name: &str) -> Result<String, CoreError> {
         // Try to get TOTP directly first (only if CLI execution succeeds)
         let otp_args =
             build_item_get_args(item_name, self.config.vault.as_deref(), ItemGetOutput::Otp);
@@ -301,7 +296,9 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
             return Ok(token);
         }
 
-        // Fallback: get full item and extract TOTP via JSON parsing
+        // Fallback: get full item and extract TOTP via JSON parsing. It may
+        // prompt again, which a request that was stopped must not.
+        tokio::task::yield_now().await;
         let item = self.item_json(item_name)?;
         find_otp_value(&item.fields).ok_or_else(|| {
                     CoreError::onepassword_error(format!(
@@ -325,9 +322,7 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
 #[async_trait]
 impl<C: OnePasswordCli> MfaProvider for OnePasswordManager<C> {
     async fn get_token(&self, mfa_serial: &str) -> Result<Option<String>, MfaError> {
-        // Delegate to the existing synchronous implementation
-        // Note: The underlying 1Password CLI call is blocking, but wrapped in async
-        self.get_mfa_token(mfa_serial).map_err(|e| {
+        self.get_mfa_token(mfa_serial).await.map_err(|e| {
             let error_str = e.to_string();
             if error_str.contains("not found") || error_str.contains("mapping not configured") {
                 MfaError::TokenNotFound(mfa_serial.to_string())
@@ -615,23 +610,27 @@ mod tests {
         assert!(manager.get_aws_credentials("nonexistent-item").is_err());
     }
 
-    #[test]
-    fn test_get_mfa_token_cli_unavailable() {
+    #[tokio::test]
+    async fn test_get_mfa_token_cli_unavailable() {
         let config = create_test_config();
         let manager = OnePasswordManager::with_cli(config, MockOnePasswordCli::unavailable());
 
-        let result = manager.get_mfa_token("arn:aws:iam::123456789012:mfa/test");
+        let result = manager
+            .get_mfa_token("arn:aws:iam::123456789012:mfa/test")
+            .await;
         assert!(result.is_ok());
         assert!(result.unwrap().is_none());
     }
 
-    #[test]
-    fn test_get_mfa_token_success() {
+    #[tokio::test]
+    async fn test_get_mfa_token_success() {
         let config = create_test_config();
         let mock_cli = MockOnePasswordCli::available().with_totp("654321");
         let manager = OnePasswordManager::with_cli(config, mock_cli);
 
-        let result = manager.get_mfa_token("arn:aws:iam::123456789012:mfa/test");
+        let result = manager
+            .get_mfa_token("arn:aws:iam::123456789012:mfa/test")
+            .await;
         assert!(result.is_ok());
         let token = result.unwrap().unwrap();
         assert_eq!(token, "654321");
@@ -846,8 +845,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn test_vault_flag_added_to_otp_fetch_when_configured() {
+    #[tokio::test]
+    async fn test_vault_flag_added_to_otp_fetch_when_configured() {
         let mut config = create_test_config();
         config.vault = Some("Agent".to_string());
         let cli = RecordingCli::new();
@@ -855,7 +854,9 @@ mod tests {
         let manager = OnePasswordManager::with_cli(config, cli);
 
         // Resolves to default item "aws-default"; OTP value is irrelevant here.
-        let _ = manager.get_mfa_token("arn:aws:iam::123456789012:mfa/test");
+        let _ = manager
+            .get_mfa_token("arn:aws:iam::123456789012:mfa/test")
+            .await;
 
         let calls = recorder.recorded_calls();
         assert_eq!(

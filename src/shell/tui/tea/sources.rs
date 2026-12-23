@@ -8,6 +8,7 @@ use crate::domain::types::Timestamp;
 use crossterm::event::{KeyCode, KeyEvent};
 
 use super::effects::TuiEffect;
+use super::requests::refuse_while_opening;
 use super::update::{Handoff, Screen, TuiModel, UpdateResult};
 use crate::adapters::config::{ApiProfile, SpecSource};
 use crate::adapters::working_directory::FoundFile;
@@ -366,6 +367,7 @@ impl SourceRow {
 /// Keys on a source tab: move, Enter, help. Everything else does nothing.
 pub fn update_source_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
     let tab = model.tab;
+    let refused = refuse_while_opening(&model);
     let Some(list) = model.sources.list_mut(tab) else {
         return UpdateResult::no_effect(model);
     };
@@ -379,6 +381,10 @@ pub fn update_source_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
                 return UpdateResult::no_effect(model);
             };
             match row.enter.clone() {
+                Enter::Run(_) if refused.is_some() => {
+                    model.notice = refused;
+                    UpdateResult::no_effect(model)
+                }
                 Enter::Run(args) => {
                     model.handoff = Some(Handoff::Run(args));
                     model.should_exit = true;

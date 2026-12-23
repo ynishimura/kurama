@@ -37,7 +37,11 @@ fn config(endpoint: &str) -> SdkConfig {
 }
 
 fn service(endpoint: &str, proxy: &str) -> StsService {
-    StsService::from_sdk_config(&config(endpoint), Some(StsProxy::parse(proxy).unwrap()))
+    StsService::from_sdk_config(
+        &config(endpoint),
+        "dev",
+        Some(StsProxy::parse(proxy).unwrap()),
+    )
 }
 
 /// The answer to an STS request, built from the action the request named.

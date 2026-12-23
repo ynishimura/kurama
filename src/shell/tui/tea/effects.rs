@@ -133,24 +133,16 @@ impl std::fmt::Debug for WriteCredentialsEffect {
 }
 
 /// Credentials to write
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, zeroize::Zeroize, zeroize::ZeroizeOnDrop)]
 pub struct CredentialsToWrite {
     pub access_key_id: String,
     pub secret_access_key: String,
     pub session_token: Option<String>,
+    #[zeroize(skip)]
     pub region: Option<String>,
+    #[zeroize(skip)]
     pub expiration: Option<crate::domain::types::Timestamp>,
 }
-
-impl zeroize::Zeroize for CredentialsToWrite {
-    fn zeroize(&mut self) {
-        self.access_key_id.zeroize();
-        self.secret_access_key.zeroize();
-        self.session_token.zeroize();
-    }
-}
-
-impl zeroize::ZeroizeOnDrop for CredentialsToWrite {}
 
 impl std::fmt::Debug for CredentialsToWrite {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

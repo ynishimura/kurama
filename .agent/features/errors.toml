@@ -30,6 +30,7 @@ scenarios = [
   "aws_credentials_missing_exits_3_with_a_next_step",
   "aws_credentials_missing_for_a_role_is_not_a_network_error",
   "aws_credentials_missing_names_the_source_profile_that_is_not_there",
+  "sts_a_refused_source_role_is_not_missing_credentials",
   "aws_credentials_missing_reports_what_a_credential_process_said",
   "sts_unanswered_request_is_not_a_rejected_mfa_code",
   "aws_keys_in_a_locked_1password_exit_3_with_the_reason",

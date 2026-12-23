@@ -9,7 +9,8 @@
 # kurama's loopback listener receives it while it waits.
 #
 # KURAMA_FAKE_OPEN_EXIT is the status it exits with after recording the URL
-# (default 0), so a scenario can have the launcher fail.
+# (default 0), so a scenario can have the launcher fail. KURAMA_FAKE_OPEN_DELAY
+# is the seconds it takes to return, as a browser that is not running yet does.
 set -euo pipefail
 
 if [ -n "${KURAMA_FAKE_OPEN_LOG:-}" ]; then
@@ -29,4 +30,5 @@ case "$url" in
     ;;
 esac
 
+sleep "${KURAMA_FAKE_OPEN_DELAY:-0}"
 exit "${KURAMA_FAKE_OPEN_EXIT:-0}"
