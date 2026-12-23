@@ -1,0 +1,39 @@
+# AWS asks for fewer reads: one attempt, and the caller is told to wait.
+id = "agent_policy_reports_a_throttled_diagnosis"
+feature = "agent-policy"
+
+[combination]
+command = "diagnose"
+source = "aws-profile"
+
+[input]
+args = ["diagnose", "arn:aws:states:ap-northeast-1:123456789012:execution:Orders:refused-ThrottlingException"]
+then_run = [["diagnose", "arn:aws:states:ap-northeast-1:123456789012:execution:Orders:refused-ThrottlingException", "--json"]]
+config = """
+[agent.step_functions]
+uid = {uid}
+profile = "dev"
+role_arn = "arn:aws:iam::123456789012:role/Dev"
+state_machine_arn = "arn:aws:states:ap-northeast-1:123456789012:stateMachine:Orders"
+states = ["Charge"]
+"""
+
+[expect]
+exit_code = 1
+stdout = "empty"
+stderr_excludes = ["PRIVATE_"]
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+
+[[expect.runs]]
+run = 0
+error = { code = "DIAGNOSIS_THROTTLED", exit = 1 }
+hint = "wait a minute, then run the same command once more"
+sts_actions = ["AssumeRole"]
+api_calls = { count = 1, sigv4 = { service = "states", region = "ap-northeast-1" } }
+
+[[expect.runs]]
+run = 1
+exit_code = 1
+stderr_json = { "/error/code" = "DIAGNOSIS_THROTTLED", "/error/category" = "tool", "/error/retry" = "read_only_retry" }
+sts_actions = ["AssumeRole"]
+api_calls = { count = 1, sigv4 = { service = "states", region = "ap-northeast-1" } }

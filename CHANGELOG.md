@@ -93,6 +93,14 @@ skips it.
 ### Fixed
 
 - The home screen no longer loses the first key pressed after an explorer ends.
+- `kurama diagnose` tells a throttled read (`DIAGNOSIS_THROTTLED`), an expired
+  session (`DIAGNOSIS_SESSION_EXPIRED`) and a denied one (`DIAGNOSIS_DENIED`)
+  apart, and a role that gives no session keeps its own code, such as
+  `MFA_TOKEN_UNAVAILABLE` or `STS_ACCESS_DENIED`. All of them were
+  `DIAGNOSIS_FAILED`.
+- A refusal by STS is told by its error code. A denied role or user whose name
+  holds `mfa` and `required` was reported as `STS_MFA_REQUIRED`, and asked for a
+  code that changed nothing.
 - An MFA profile whose long-term access key AWS rejects fails as
   `STS_INVALID_CREDENTIALS`. It was called a rejected MFA code, and waited for
   the next code to try again.
