@@ -21,6 +21,7 @@ use crate::domain::functions::s3_handoff::{
 use crate::domain::types::s3_browse::{S3Location, S3Position, S3Result};
 use crate::domain::types::s3_object::S3PreviewKind;
 use crate::shell::cli::client::safe_text;
+use crate::shell::tui::clicks::{ClickTarget, Pane};
 use crate::shell::tui::components::line_input::typed;
 use crate::shell::tui::components::list_navigation::{PAGE, moved_selection};
 
@@ -28,8 +29,20 @@ use crate::shell::tui::components::list_navigation::{PAGE, moved_selection};
 pub const BUSY: &str = "a request is running; Esc stops it";
 
 pub fn update(model: &mut S3Model, message: S3Message) -> Vec<S3Effect> {
+    let effects = apply(model, message);
+    // See `layout::first_shown`.
+    model.first = model.first.min(model.selected);
+    effects
+}
+
+fn apply(model: &mut S3Model, message: S3Message) -> Vec<S3Effect> {
     match message {
         S3Message::Key(key) => on_key(model, key),
+        S3Message::Clicked(ClickTarget::Wheel { pane, arrow }) => on_wheel(model, pane, arrow),
+        S3Message::Clicked(target) => {
+            on_click(model, target);
+            Vec::new()
+        }
         S3Message::Resize => Vec::new(),
         S3Message::Elapsed(seconds) => {
             if let Some(running) = &mut model.running {
@@ -320,6 +333,29 @@ fn on_key(model: &mut S3Model, key: KeyEvent) -> Vec<S3Effect> {
         Focus::List => on_list_key(model, key),
         Focus::Preview => on_preview_key(model, key),
     }
+}
+
+/// Select the clicked row. Unlike a key, a click on the last one lists no
+/// further page: it sends no request.
+fn on_click(model: &mut S3Model, target: ClickTarget) {
+    if let ClickTarget::Row { row, first } = target {
+        model.notice = None;
+        model.filtering = false;
+        (model.selected, model.first) = (row, first);
+        model.focus = Focus::List;
+    }
+}
+
+/// A filter being typed goes on over the list, where the arrow keys move too.
+fn on_wheel(model: &mut S3Model, pane: Pane, arrow: KeyCode) -> Vec<S3Effect> {
+    model.focus = match pane {
+        Pane::List => Focus::List,
+        Pane::Detail => {
+            model.filtering = false;
+            Focus::Preview
+        }
+    };
+    on_key(model, arrow.into())
 }
 
 fn on_list_key(model: &mut S3Model, key: KeyEvent) -> Vec<S3Effect> {

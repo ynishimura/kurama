@@ -18,9 +18,10 @@ use super::update::{MFA_CODE_LEN, Screen, TuiModel};
 use crate::domain::functions::profile_status::describe_time_left;
 use crate::domain::types::Timestamp;
 use crate::shell::mfa_prompt::CODE_REJECTED;
+use crate::shell::tui::clicks::{ClickMap, ClickTarget, ListRows};
 use crate::shell::tui::components::{
-    Badge, DetailPane, Header, KeyHints, KeyValues, Modal, PROFILE_COLUMNS, ProfileTable, TableRow,
-    Tabs, fit,
+    Badge, DetailPane, Header, KeyHints, KeyValues, MOUSE_HELP, Modal, PROFILE_COLUMNS,
+    ProfileTable, TableRow, Tabs, fit,
 };
 use crate::shell::tui::failure;
 use crate::shell::tui::layout::{HomeLayout, home_tabs_layout};
@@ -120,30 +121,41 @@ const OPENING_HINTS: [(&str, &str); 6] = [
     ("q", "quit"),
 ];
 
-/// Render the current model without reading external state or changing it.
-pub fn render(frame: &mut Frame, model: &TuiModel) {
+/// Render the current model without reading external state or changing it;
+/// says what a click on the frame selects.
+pub fn render(frame: &mut Frame, model: &TuiModel) -> ClickMap {
+    let mut clicks = ClickMap::default();
     let (tabs, layout) = home_tabs_layout(frame.area());
     frame.render_widget(header(model), layout.header);
     let labels: Vec<&str> = Tab::VARIANTS.iter().map(|tab| tab.label()).collect();
     let selected = Tab::VARIANTS.iter().position(|tab| *tab == model.tab);
-    frame.render_widget(Tabs::new(&labels, selected.unwrap_or(0)), tabs);
-    match model.sources.list(model.tab) {
+    let tab_row = Tabs::new(&labels, selected.unwrap_or(0));
+    for (index, tab) in tab_row.areas(tabs).into_iter().enumerate() {
+        clicks.add(tab, ClickTarget::Tab(index));
+    }
+    frame.render_widget(tab_row, tabs);
+    let rows = match model.sources.list(model.tab) {
         None => render_profiles(frame, model, &layout),
         Some(list) => render_sources(frame, model, list, &layout),
-    }
+    };
+    clicks.add_list(layout.list, rows);
     frame.render_widget(KeyHints::new(hints(model)), layout.footer);
     if let Some(modal) = modal(model) {
         modal.render(frame, frame.area());
+        clicks = ClickMap::default();
     }
     if let Some(palette) = &model.palette {
-        super::palette_view::render(frame, palette);
+        clicks = ClickMap::default();
+        let rows = super::palette_view::render(frame, palette);
+        clicks.add_list(rows.area, rows);
     }
+    clicks
 }
 
-fn render_profiles(frame: &mut Frame, model: &TuiModel, layout: &HomeLayout) {
+fn render_profiles(frame: &mut Frame, model: &TuiModel, layout: &HomeLayout) -> ListRows {
     let title = profiles_title(model, layout.list.width as usize);
     let empty_message = empty_message(model);
-    ProfileTable {
+    let rows = ProfileTable {
         title: &title,
         columns: PROFILE_COLUMNS,
         rows: model
@@ -153,6 +165,7 @@ fn render_profiles(frame: &mut Frame, model: &TuiModel, layout: &HomeLayout) {
             .map(TableRow::from)
             .collect(),
         selected: model.profiles.selected_index,
+        first: model.profiles.first,
         loading: model.profiles.loading,
         empty_message: &empty_message,
     }
@@ -164,11 +177,17 @@ fn render_profiles(frame: &mut Frame, model: &TuiModel, layout: &HomeLayout) {
         }
         .render(frame, area);
     }
+    rows
 }
 
 /// A source tab: its rows with the facts `kurama status` reports, and the
 /// selected row's details with what Enter does.
-fn render_sources(frame: &mut Frame, model: &TuiModel, list: &SourceList, layout: &HomeLayout) {
+fn render_sources(
+    frame: &mut Frame,
+    model: &TuiModel,
+    list: &SourceList,
+    layout: &HomeLayout,
+) -> ListRows {
     // An empty tab says what to do about it, never only what is missing; a
     // command has its own line, so that it is never split.
     let (title, empty_message) = match model.tab {
@@ -200,7 +219,7 @@ fn render_sources(frame: &mut Frame, model: &TuiModel, list: &SourceList, layout
     };
     let more = if list.more { "+" } else { "" };
     let title = format!("{title} ({}{more})", list.rows.len());
-    ProfileTable {
+    let rows = ProfileTable {
         title: &title,
         columns: SOURCE_COLUMNS,
         rows: list
@@ -214,12 +233,13 @@ fn render_sources(frame: &mut Frame, model: &TuiModel, list: &SourceList, layout
             })
             .collect(),
         selected: list.selected,
+        first: list.first,
         loading: model.profiles.loading,
         empty_message,
     }
     .render(frame, layout.list);
     let Some(area) = layout.detail else {
-        return;
+        return rows;
     };
     let entries = match list.rows.get(list.selected) {
         Some(row) => row
@@ -242,6 +262,7 @@ fn render_sources(frame: &mut Frame, model: &TuiModel, list: &SourceList, layout
         entries,
     }
     .render(frame, area);
+    rows
 }
 
 /// Key hints for the current screen, most important first.
@@ -453,6 +474,7 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
                 ("q or Ctrl-C", "quit"),
             ]
             .into_iter()
+            .chain(MOUSE_HELP)
             .map(|(key, action)| {
                 Line::from(vec![
                     Span::styled(format!("{key:<13}"), theme::key()),

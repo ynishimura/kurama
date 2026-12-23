@@ -58,6 +58,7 @@ pub mod onepassword;
 pub mod openapi;
 pub mod references;
 pub mod saved;
+pub mod tui;
 pub mod writer;
 
 pub use api::{ApiDescription, ApiProfile, ApiToml, SpecSource};
@@ -111,6 +112,9 @@ pub struct Config {
     /// The vault `kurama obsidian` reads, and the folders it may read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub obsidian: Option<obsidian::ObsidianConfig>,
+    /// How the screens use the terminal.
+    #[serde(default)]
+    pub tui: tui::TuiConfig,
     /// `auth`, `api` and `db` typed, the first time anything asks:
     /// `Config::parse` does, through `validate`, so a loaded configuration
     /// is typed where the file is read and never again. Whatever builds a

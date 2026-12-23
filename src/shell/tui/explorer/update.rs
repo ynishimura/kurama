@@ -24,6 +24,7 @@ use crate::domain::functions::api_request::{
 };
 use crate::domain::functions::operation_command::{cli_command, example_command, is_json};
 use crate::domain::functions::operation_request::build_operation_request;
+use crate::shell::tui::clicks::ClickTarget;
 use crate::shell::tui::components::line_input::typed;
 use crate::shell::tui::components::list_navigation::{PAGE, moved_selection};
 
@@ -57,6 +58,13 @@ pub fn update(
 ) -> (ExplorerModel, Vec<ExplorerEffect>) {
     let effects = match message {
         ExplorerMessage::Key(key) => on_key(&mut model, key),
+        ExplorerMessage::Clicked(ClickTarget::Wheel { arrow, .. }) => {
+            on_key(&mut model, arrow.into())
+        }
+        ExplorerMessage::Clicked(target) => {
+            on_click(&mut model, target);
+            Vec::new()
+        }
         ExplorerMessage::Resize => Vec::new(),
         ExplorerMessage::Tick(now) => {
             model.now = now;
@@ -158,7 +166,25 @@ pub fn update(
             Vec::new()
         }
     };
+    follow_selections(&mut model);
     (model, effects)
+}
+
+/// See `layout::first_shown`.
+fn follow_selections(model: &mut ExplorerModel) {
+    model.first = model.first.min(model.selected);
+    if let Screen::Result(result) = &mut model.screen
+        && let Some(tree) = &mut result.tree
+    {
+        tree.first = tree.first.min(tree.selected);
+    }
+    match &mut model.modal {
+        Some(ExplorerModal::History(history)) => {
+            history.first = history.first.min(history.selected);
+        }
+        Some(ExplorerModal::JqInput(input)) => input.panel.follow_selection(),
+        _ => {}
+    }
 }
 
 fn on_response(model: &mut ExplorerModel, info: ResponseInfo) {
@@ -203,6 +229,33 @@ fn on_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> {
         Screen::List => on_list_key(model, key),
         Screen::Form(_) => on_form_key(model, key),
         Screen::Result(_) => on_result_key(model, key),
+    }
+}
+
+/// Select the clicked row of the list on top: the modal's, or the screen's
+/// operations, fields or tree nodes.
+fn on_click(model: &mut ExplorerModel, target: ClickTarget) {
+    let ClickTarget::Row { row, first } = target else {
+        return;
+    };
+    model.notice = None;
+    match (&mut model.modal, &mut model.screen) {
+        // The name being typed belongs to the entry selected before.
+        (Some(ExplorerModal::History(history)), _) if history.naming.is_none() => {
+            (history.selected, history.first) = (row, first);
+        }
+        (Some(ExplorerModal::JqInput(input)), _) => input.panel.select(row, first),
+        (Some(_), _) => {}
+        (None, Screen::List) => {
+            (model.selected, model.first) = (row, first);
+            model.searching = false;
+        }
+        (None, Screen::Form(form)) => form.focus = row,
+        (None, Screen::Result(result)) => {
+            if let Some(tree) = &mut result.tree {
+                (tree.selected, tree.first) = (row, first);
+            }
+        }
     }
 }
 

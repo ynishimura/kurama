@@ -2,14 +2,17 @@
 //! it from others and the key that does it too) with the selected one marked,
 //! and how many there are.
 
+use std::ops::Range;
+
 use ratatui::Frame;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::palette::{MAX_MATCHES, Palette, PaletteItem};
 use super::palette_items::PaletteTarget;
+use crate::shell::tui::clicks::ListRows;
 use crate::shell::tui::components::{Modal, fit, fit_middle};
-use crate::shell::tui::layout::palette_rows;
+use crate::shell::tui::layout::{below, first_shown, palette_rows};
 use crate::shell::tui::theme::{self, Tone};
 
 pub const TITLE: &str = "Go to or run";
@@ -20,35 +23,45 @@ const MAX_WIDTH: u16 = 100;
 const KIND_WIDTH: usize = 9;
 /// Width of the key column (`r Enter`), and the space before it.
 const KEY_WIDTH: usize = 9;
+/// The matches start below the query and a blank line.
+const FIRST_MATCH: u16 = 2;
 
-pub fn render(frame: &mut Frame, palette: &Palette) {
+/// Draw the palette over the screen; says where its matches are.
+pub fn render(frame: &mut Frame, palette: &Palette) -> ListRows {
     let area = frame.area();
     let width = Modal::content_width_within(area, MAX_WIDTH);
+    let (body, matches) = body(palette, width, palette_rows(area.height));
     let modal = Modal {
         title: TITLE,
         tone: Tone::Info,
-        body: body(palette, width, palette_rows(area.height)),
+        body,
     };
-    modal.render_within(frame, area, MAX_WIDTH);
+    let text = modal.render_list(frame, area, MAX_WIDTH);
+    ListRows {
+        area: below(text, FIRST_MATCH),
+        rows: matches,
+    }
 }
 
-fn body(palette: &Palette, width: usize, rows: usize) -> Vec<Line<'static>> {
+/// The lines of the box, and which matches they show.
+fn body(palette: &Palette, width: usize, rows: usize) -> (Vec<Line<'static>>, Range<usize>) {
     let label = "> ";
     let mut query = palette.input.line(width.saturating_sub(label.width()));
     query.spans.insert(0, Span::styled(label, theme::key()));
     if palette.input.is_empty() {
-        query.push_span(Span::styled(EXAMPLES, theme::hint()));
+        let room = width.saturating_sub(query.width());
+        query.push_span(Span::styled(fit(EXAMPLES, room), theme::hint()));
     }
     let mut body = vec![query, Line::default()];
     if palette.matches.is_empty() {
         body.push(Line::from(Span::styled("Nothing matches.", theme::hint())));
     }
-    let start = palette
-        .selected
-        .saturating_sub(rows / 2)
-        .min(palette.matches.len().saturating_sub(rows));
-    let shown = &palette.matches[start..palette.matches.len().min(start + rows)];
-    let shown: Vec<&PaletteItem> = shown.iter().map(|index| &palette.items[*index]).collect();
+    let start = first_shown(palette.first, palette.selected, palette.matches.len(), rows);
+    let matches = start..palette.matches.len().min(start + rows);
+    let shown: Vec<&PaletteItem> = palette.matches[matches.clone()]
+        .iter()
+        .map(|index| &palette.items[*index])
+        .collect();
     // The names share a column that leaves the details at least a third.
     let columns = width.saturating_sub(theme::SELECTION_MARKER.width() + KIND_WIDTH + KEY_WIDTH);
     let widest = shown.iter().map(|item| item.name.width()).max();
@@ -87,7 +100,7 @@ fn body(palette: &Palette, width: usize, rows: usize) -> Vec<Line<'static>> {
         Some(item) => Span::styled(fit_middle(&item.name, width), theme::plain()),
         None => Span::styled(fit(&caption(palette), width), theme::hint()),
     }));
-    body
+    (body, matches)
 }
 
 fn caption(palette: &Palette) -> String {

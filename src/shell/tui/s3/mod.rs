@@ -20,6 +20,7 @@ pub mod view;
 use anyhow::Result;
 
 use crate::adapters::aws::s3_data::BucketClients;
+use crate::adapters::config::tui::TuiConfig;
 use crate::domain::types::s3_browse::S3Location;
 use crate::shell::tui::session::TuiSession;
 use model::{S3Model, S3Summary};
@@ -31,6 +32,7 @@ pub async fn handle_s3_explorer(
     start: Option<S3Location>,
     clients: BucketClients,
     role: Role,
+    config: &TuiConfig,
 ) -> Result<()> {
     let page_size = summary.page_size;
     let (mut app, channels) = S3Runtime::new(S3Model::new(summary, start));
@@ -42,7 +44,7 @@ pub async fn handle_s3_explorer(
         }
         .serve(channels),
     );
-    let shown = match TuiSession::new() {
+    let shown = match TuiSession::new(config) {
         Ok(mut screen) => screen.run(&mut app).await,
         Err(error) => Err(error),
     };

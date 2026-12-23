@@ -139,7 +139,7 @@ pub async fn execute_command(command: CliCommand, config: Config) -> Result<()> 
         CliCommand::S3(command) => super::commands::s3::run(*command, config).await,
         CliCommand::StatusReady { json } => super::commands::status_ready::run(json, &config).await,
         CliCommand::Audit { watch: true, .. } => {
-            crate::shell::tui::activity::watch_audit_log().await
+            crate::shell::tui::activity::watch_audit_log(&config.tui).await
         }
         CliCommand::Audit { since, json, .. } => super::commands::audit::run(since, json),
         CliCommand::Mcp { listen } => super::commands::mcp::run(listen, &config).await,
