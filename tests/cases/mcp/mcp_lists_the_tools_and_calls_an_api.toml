@@ -82,7 +82,7 @@ run = 0
 stderr_empty = true
 stdout = { line_count = 5, line_containing = [
   ["\"id\":3", "\"isError\":false", "\"status\":200", "\"omitted\""],
-  ["\"id\":4", "\"isError\":true", "\"code\":\"AGENT_POLICY_DENIED\"", "POST /api/v3/pet"],
+  ["\"id\":4", "\"isError\":true", "\"code\":\"AGENT_POLICY_DENIED\"", "POST is not in allow_methods"],
   ["\"id\":5", "\"isError\":false", "\"target\":\"app\""],
 ] }
 
