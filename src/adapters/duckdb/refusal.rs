@@ -74,7 +74,12 @@ fn closest_column(error: &Value) -> Option<PlainName> {
     let (_, listed) = error["exception_message"].as_str()?.split_once('\n')?;
     let names = error["candidates"].as_str()?.split(',');
     let whole = names.filter(|name| listed.contains(&format!("\"{name}\"")));
-    PlainName::of(&[closest_name(error["name"].as_str()?, whole)?])
+    // One that two tables have comes with its table, which is no part of the
+    // name the person meant.
+    let parts: Vec<Vec<&str>> = whole.map(|name| name.split('.').collect()).collect();
+    let columns = parts.iter().filter_map(|name| name.last().copied());
+    let closest = closest_name(error["name"].as_str()?, columns)?;
+    PlainName::of(parts.iter().find(|name| name.last() == Some(&closest))?)
 }
 
 /// The column the statement has at the place of the error, which is all the

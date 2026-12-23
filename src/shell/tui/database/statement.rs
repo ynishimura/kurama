@@ -43,7 +43,7 @@ fn window(model: &DbModel, width: usize, height: usize) -> Vec<Line<'static>> {
                 let cursor = before.len();
                 LineInput::with_cursor(before + &safe_text(after), cursor).line(width)
             } else {
-                Line::from(fit(&safe_text(line), width))
+                Line::from(fit(&safe_text(line.trim_end()), width))
             }
         })
         .collect()

@@ -52,6 +52,12 @@ fn data_refusal_names_the_unknown_column_and_the_closest_one() {
         ("SELECT ^n FROM orders", "n", None),
         ("SELECT ^latt FROM orders", "latt", None),
         ("SELECT ^lat FROM orders", "lat", None),
+        // Both have an `id`, so the engine offers it with its table.
+        (
+            "SELECT ^idd FROM orders, customers",
+            "idd",
+            Some("customers.id"),
+        ),
     ] {
         let guess = closest.map_or(String::new(), |name| format!("; did you mean \"{name}\"?"));
         let expected = format!("no column \"{name}\" here{guess}");
