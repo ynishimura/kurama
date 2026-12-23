@@ -227,6 +227,11 @@ skips it.
 - `kurama data --comment CHAR`, `comment` in a workspace source and in the request
   schema: the character that begins a comment in a CSV, or `''` for a file without
   comments.
+- A CSV that does not open with the options of `kurama data` names them and what
+  they take: `data cannot be read with delimiter "abcdef" (at most 4 bytes)`. It was
+  `SQL must be one read-only SELECT` for a command without SQL, or `data operation
+  failed` with exit code 1, depending on the operation; it is `DATA_INVALID` (exit
+  code 2) now. A file that cannot be read stays `DATA_FAILED`.
 - Without an item in `[onepassword]` (no configuration at all, for one), an
   MFA profile signs with the keys of its `source_profile`. The AWS SDK assumed
   the role on its own first, without a code, and the missing item was reported
