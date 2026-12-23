@@ -2,6 +2,7 @@
 
 use super::*;
 use aws_sdk_sts::operation::get_session_token::GetSessionTokenError;
+use aws_sdk_sts::types::error::ExpiredTokenException;
 
 type Failure = SdkError<GetSessionTokenError, ()>;
 
@@ -138,7 +139,39 @@ fn an_answer_to_the_provider_is_an_answer() {
         let refused = AssumeRoleError::generic(answer(code, message));
         CredentialsError::provider_error(refused)
     };
+    let expired = ExpiredTokenException::builder()
+        .meta(answer("ExpiredTokenException", "Token expired"))
+        .build();
     for (error, expected) in [
+        // The errors the SDK has a type for hold no `ErrorMetadata` below.
+        (
+            CredentialsError::provider_error(AssumeRoleError::ExpiredTokenException(
+                expired.clone(),
+            )),
+            "Invalid credentials",
+        ),
+        (
+            CredentialsError::provider_error(
+                AssumeRoleWithWebIdentityError::ExpiredTokenException(expired),
+            ),
+            "Invalid credentials",
+        ),
+        // Nothing here is about the code kurama sent: another one would be
+        // waited for and refused the same way.
+        (
+            sts(
+                "AccessDenied",
+                "MultiFactorAuthentication failed with invalid MFA one time pass code.",
+            ),
+            "Access denied: AWS SDK error: Failed to get the AWS keys of 'default': AccessDenied: MultiFactorAuthentication failed with invalid MFA one time pass code.",
+        ),
+        (
+            sts(
+                "ValidationError",
+                "arn:aws:iam::12345:role/mfa-admin is invalid",
+            ),
+            "Access denied: AWS SDK error: Failed to get the AWS keys of 'default': ValidationError: arn:aws:iam::12345:role/mfa-admin is invalid",
+        ),
         (
             sts("AccessDenied", "User is not authorized"),
             "Access denied: AWS SDK error: Failed to get the AWS keys of 'default': AccessDenied: User is not authorized",
@@ -150,15 +183,16 @@ fn an_answer_to_the_provider_is_an_answer() {
         // IAM Identity Center, whose SDK error has no type here.
         (
             CredentialsError::provider_error(answer("ForbiddenException", "No access")),
-            "STS service error: AWS SDK error: Failed to get the AWS keys of 'default': ForbiddenException: No access",
+            "Access denied: AWS SDK error: Failed to get the AWS keys of 'default': ForbiddenException: No access",
         ),
     ] {
         assert_eq!(without_keys(error).to_string(), expected);
     }
 }
 
-/// The SDK stops waiting for a slow `credential_process`: no request was sent,
-/// so the network is not to blame.
+/// The SDK stops waiting for the keys: a `credential_process` that waits for a
+/// person, mostly. A source role's STS that stalls reads the same, and the
+/// message says that it is the keys that took too long.
 #[test]
 fn keys_that_take_too_long_are_not_the_network() {
     let error = reported(&SdkError::dispatch_failure(ConnectorError::other(

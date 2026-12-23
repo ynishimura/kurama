@@ -55,7 +55,8 @@ skips it.
   `AWS_CREDENTIALS_MISSING` (exit 3) with the profile whose keys they are, the
   reason and the commands to run. It
   was `STS_SERVICE_ERROR` (exit 1), carried the AWS SDK's Debug text, and was
-  called a network error for a profile with a role.
+  called a network error for a profile with a role. A source role that AWS
+  refuses is `STS_ACCESS_DENIED` (exit 4) with the answer.
 - AWS access keys that 1Password does not give fail as `SECRET_UNAVAILABLE`
   (exit 3) and say why. It was `STS_SERVICE_ERROR` (exit 1) without the reason.
 - A command the home screen runs for a row (a login, an explorer) no longer ends
