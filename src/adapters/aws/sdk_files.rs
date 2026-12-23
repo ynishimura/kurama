@@ -57,10 +57,9 @@ fn find_keys(profiles: &ProfileSet, first: &str, in_container: bool) -> SigningK
                 profile.get("source_profile"),
                 profile.get("credential_source"),
             ) {
-                // A run starts by clearing the variables this one names.
                 (None, Some("Environment")) => {
                     return SigningKeys::Unusable(format!(
-                        "kurama passes on no keys by the credential_source of {last}, Environment"
+                        "the credential_source of {last} is the environment, whose AWS keys kurama clears"
                     ));
                 }
                 (None, Some(_)) => return SigningKeys::Sdk,
@@ -83,11 +82,13 @@ fn find_keys(profiles: &ProfileSet, first: &str, in_container: bool) -> SigningK
             let is_defined = profile.get("sso_session").is_none_or(|session| {
                 profiles.sso_session(session).is_some() && !has("sso_start_url")
             });
-            if is_defined && has("sso_account_id") && has("sso_role_name") {
+            let has_role = has("sso_account_id") && has("sso_role_name");
+            // Without a role the SDK goes on to the container's.
+            if is_defined && (has_role || in_container) {
                 return SigningKeys::Sdk;
             }
             return SigningKeys::Unusable(format!(
-                "{last} takes an sso_account_id, an sso_role_name and either a defined sso_session or an sso_start_url"
+                "the SSO settings of {last} need an sso_account_id, an sso_role_name and either a defined sso_session or an sso_start_url"
             ));
         }
         // The sign-in of `aws login`: kurama's SDK is built without it.
@@ -162,12 +163,13 @@ mod tests {
             ("there", "role of back"),
             ("login", "login_session"),
             ("sso-gone", "sso_session"),
-            ("sso-token", "sso_session"),
             ("env", "credential_source"),
         ] {
             assert!(find(first, true).contains(why), "{first}");
         }
         assert!(find("a b", false).contains("rename it"));
+        assert!(find("sso-token", false).contains("sso_account_id"));
+        assert_eq!(find("sso-token", true), "Sdk");
         // A container's role signs only where no profile says otherwise.
         for (first, without, within) in [
             ("bare", "bare", "Sdk"),
