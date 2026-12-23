@@ -4,8 +4,9 @@
 # checks the builds without bundled DuckDB and is not required. A pull request
 # also runs the full `cargo xtask branch-check` (the scenarios its changes
 # select), which is not required: the pre-push hook ran the quick part, and a
-# slow run here delays no merge. Mutants run only on request: mutants.yml. `cargo xtask check` on every
-# platform stays in ci.yml, dispatched by a maintainer. Like ci.yml it uses no
+# slow run here delays no merge. Mutants run only on request: mutants.yml.
+# `cargo xtask check` on every platform stays in ci.yml, dispatched by a
+# maintainer. Like ci.yml it uses no
 # secrets and a read-only token; a pull request from a fork gets no more than
 # that.
 name: PR checks

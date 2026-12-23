@@ -229,7 +229,7 @@ fn branch_runs(base: &str, out_dir: &Path) -> Result<Vec<Run>, String> {
         let features = load_features()?;
         let imports = imports_by_file();
         let none = BTreeSet::new();
-        runs.extend(grouped_runs(run, &files_of_diff(&diff), &[], |file| {
+        runs.extend(grouped_runs(run, &files_of_diff(&diff), |file| {
             mutant_tests(&features, file, imports.get(file).unwrap_or(&none))
         }));
     }
@@ -261,21 +261,17 @@ fn files_of_diff(diff: &str) -> Vec<String> {
 /// of the feature its code belongs to, not every test the branch selected.
 /// A file only a test elsewhere would catch then survives, and says the
 /// owning feature's tests miss it. The selection a branch makes for a hub
-/// such as `domain/types/http.rs` is most of the suite, 116 s a mutant.
+/// such as `domain/types/http.rs` is most of the suite, 116 s a mutant. A
+/// file no feature owns runs every test (no filter).
 fn grouped_runs(
     run: Run,
     files: &[String],
-    unowned: &[String],
     owners_and_tests: impl Fn(&str) -> (Vec<String>, Vec<String>),
 ) -> Vec<Run> {
     let mut groups: BTreeMap<Vec<String>, (Vec<String>, Vec<String>)> = BTreeMap::new();
     for file in files {
         let (owners, tests) = owners_and_tests(file);
-        let tests = if owners.is_empty() {
-            unowned.to_vec()
-        } else {
-            tests
-        };
+        let tests = if owners.is_empty() { Vec::new() } else { tests };
         let group = groups.entry(owners).or_insert_with(|| (Vec::new(), tests));
         group.0.push(file.clone());
     }
@@ -1037,7 +1033,6 @@ mod tests {
         let runs = grouped_runs(
             run,
             &args(&["src/a.rs", "src/c.rs", "src/b.rs", "src/stray.rs"]),
-            &args(&["fallback::"]),
             owners,
         );
 
@@ -1051,7 +1046,7 @@ mod tests {
                 (
                     "src/stray.rs (no feature owns it)".to_string(),
                     args(&["--in-diff", "d.patch", "--file", "src/stray.rs"]),
-                    args(&["fallback::"]),
+                    Vec::<String>::new(),
                 ),
                 (
                     "src/c.rs (tests of api-client, oauth)".to_string(),
