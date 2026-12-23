@@ -210,8 +210,9 @@ skips it.
   explorer, and `skipped_lines` on the source in `meta.sources`, a new field of
   the result schema in `kurama agent --kind data --json` that is absent when none
   were. DuckDB leaves out the lines at the head of a file that do not fit its
-  columns; a count or a sum was short of them without a word. For a glob the first
-  file is looked at, and its number counts for each file, as DuckDB reads them.
+  columns; a count or a sum was short of them without a word. For a glob the
+  number is about the first file, and the text says that the others may lose lines
+  too.
 - Without an item in `[onepassword]` (no configuration at all, for one), an
   MFA profile signs with the keys of its `source_profile`. The AWS SDK assumed
   the role on its own first, without a code, and the missing item was reported

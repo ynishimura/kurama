@@ -48,9 +48,9 @@ Leading lines of a CSV that do not fit its columns (a title, a short row) are no
 read, and `meta.sources[].skipped_lines` says how many; it is absent when none
 were. A count or a sum is without them: check it, and pass `--header` or
 `--delimiter` (in a workspace, set `header` or `delimiter` of the source) to have
-such a line fail the query. In a glob only the first file is looked at, and its
-number counts for each file. If the others may start in another way, query them one
-by one. Several files with `union_by_name = true` are not counted.
+such a line fail the query. For a glob the number is about the first file
+only, and the others may lose lines too, also when it is absent: query a file on its
+own to know its number.
 
 Results keep ordered `columns` and positional `rows`, including duplicate column
 names. Numbers are strings to retain integer/decimal precision. `meta` contains

@@ -24,6 +24,17 @@ pub(super) fn view_sql(source: &DataSource, files: &[&InputFile]) -> String {
         }
         DataFormat::Csv => {
             options.extend(csv_options(source));
+            if !source.types.is_empty() {
+                options.push(format!(
+                    "types={{{}}}",
+                    source
+                        .types
+                        .iter()
+                        .map(|(k, v)| format!("{}:{}", sql_string(k), sql_string(v)))
+                        .collect::<Vec<_>>()
+                        .join(",")
+                ));
+            }
             "read_csv"
         }
     };
@@ -34,7 +45,9 @@ pub(super) fn view_sql(source: &DataSource, files: &[&InputFile]) -> String {
     )
 }
 
-/// How a CSV source is read, which `sniff_csv` is asked with too.
+/// How the lines of a CSV source are read. The types of its columns are not
+/// here: they do not change which lines are read, and `sniff_csv` refuses one of
+/// a column that only another file has.
 fn csv_options(source: &DataSource) -> Vec<String> {
     let mut options = vec!["ignore_errors=false".to_owned()];
     if let Some(header) = source.header {
@@ -48,17 +61,6 @@ fn csv_options(source: &DataSource) -> Vec<String> {
         if let Some(value) = value {
             options.push(format!("{key}={}", sql_string(value)));
         }
-    }
-    if !source.types.is_empty() {
-        options.push(format!(
-            "types={{{}}}",
-            source
-                .types
-                .iter()
-                .map(|(k, v)| format!("{}:{}", sql_string(k), sql_string(v)))
-                .collect::<Vec<_>>()
-                .join(",")
-        ));
     }
     options
 }

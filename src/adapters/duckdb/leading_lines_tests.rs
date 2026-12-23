@@ -138,10 +138,13 @@ fn last_lines(text: &str, rows: usize) -> Vec<String> {
     lines[lines.len() - rows..].to_vec()
 }
 
-/// The rows of `result`, a line of text each.
+/// The rows of `result`, a line of text each, without the columns that only
+/// another file has.
 fn read_lines(result: &DataResult) -> Vec<String> {
-    let cell = |cell: &Value| cell.as_str().unwrap_or_default().to_owned();
-    let line = |row: &Vec<Value>| row.iter().map(cell).collect::<Vec<_>>().join(",");
+    let line = |row: &Vec<Value>| {
+        let cells = row.iter().filter_map(Value::as_str);
+        cells.collect::<Vec<_>>().join(",")
+    };
     let rows = result.rows.iter().map(line);
     rows.map(|row| row.replace(';', ",")).collect()
 }
@@ -182,66 +185,36 @@ fn data_leading_lines_are_the_only_ones_missing_from_a_file() {
     }
 }
 
-/// In a glob the first file answers for all: as many lines of the others are
-/// missing. Where it loses none, nothing is said.
+/// In a glob the count is of the first file, whatever the engine does with the
+/// others: the rows of that file are read below as many lines.
 #[test]
-fn data_leading_lines_of_the_first_file_are_missing_from_each() {
-    let mut unlike_the_first = Vec::new();
+fn data_leading_lines_of_a_glob_are_those_of_its_first_file() {
     for (name, text, leading, rows) in FILES {
-        let lines = |text: &str| text.lines().count() as u64;
-        let headers = lines(text) - leading - rows as u64;
-        for (others, headers) in [
-            ([WHOLE, WHOLE], headers + 2),
-            ([text, WHOLE], headers * 2 + 1),
-            ([text, text], headers * 3),
-        ] {
-            let files = [text, others[0], others[1]];
-            let answer = Lake::of(&files).query("SELECT * FROM data");
-            let Ok((result, skipped)) = answer else {
-                assert_ne!(others, [text, text], "{name}");
-                continue;
-            };
-            assert_eq!(skipped, [(leading > 0).then_some(leading * 3)], "{files:?}");
-            let read = result.row_count as u64 + headers + leading * 3;
-            if leading > 0 && read != files.map(lines).iter().sum::<u64>() {
-                unlike_the_first.push(name);
+        for other in [text, WHOLE, TITLED, TITLED_TWICE, ""] {
+            for union_by_name in [false, true] {
+                let run = format!("{name} {other:?} {union_by_name}");
+                let mut lake = Lake::of(&[text, other]);
+                lake.analysis.sources[0].union_by_name = union_by_name;
+                let Ok((result, skipped)) = lake.query("SELECT * FROM data") else {
+                    assert_ne!(other, text, "{run}");
+                    continue;
+                };
+                assert_eq!(skipped, [(leading > 0).then_some(leading)], "{run}");
+                let read = &read_lines(&result)[..rows];
+                assert_eq!(read, last_lines(text, rows), "{run}");
             }
         }
-        if let Ok((_, skipped)) = Lake::of(&[WHOLE, text]).query("SELECT * FROM data") {
-            assert_eq!(skipped, [None], "{name}");
-        }
-    }
-    // Its lines do not end as those of the file beside it: see the next test.
-    assert_eq!(unlike_the_first, ["CRLF and title", "CRLF and title"]);
-}
-
-/// What the count does not know: a file whose header is not where the first one
-/// has it is read in its own way.
-#[test]
-fn data_leading_lines_of_a_file_unlike_the_first_are_its_own() {
-    for (other, missing) in [
-        (TITLED_TWICE, 3),
-        ("id,amount\n", 1),
-        ("id;amount\n5;50\n", 1),
-    ] {
-        let (result, skipped) = Lake::of(&[TITLED, other])
-            .query("SELECT * FROM data")
-            .unwrap();
-        let lines = (TITLED.lines().count() + other.lines().count()) as u64;
-        assert_eq!(lines - result.row_count as u64 - 2, missing, "{other}");
-        assert_eq!(skipped, [Some(2)], "{other}");
     }
 }
 
-/// A source that is read by name looks at each file by itself.
+/// The first file need not have a column that the source gives a type.
 #[test]
-fn data_leading_lines_of_files_read_by_name_are_not_counted() {
-    for (texts, lines) in [(vec![TITLED, WHOLE], None), (vec![TITLED], Some(1))] {
-        let mut lake = Lake::of(&texts);
-        lake.analysis.sources[0].union_by_name = true;
-        let (result, skipped) = lake.query("SELECT * FROM data").unwrap();
-        assert_eq!((result.row_count, skipped), (texts.len() * 2, vec![lines]));
-    }
+fn data_leading_lines_are_counted_where_another_file_has_the_typed_column() {
+    let mut lake = Lake::of(&[TITLED, "id,amount,note\n5,50,late\n"]);
+    lake.analysis.sources[0].union_by_name = true;
+    lake.analysis.sources[0].types = [("note".into(), "VARCHAR".into())].into();
+    let (result, skipped) = lake.query("SELECT * FROM data").unwrap();
+    assert_eq!((result.row_count, skipped), (3, vec![Some(1)]));
 }
 
 /// The question is asked with the format the file is read with: as one column,
@@ -268,7 +241,7 @@ fn data_leading_lines_are_none_in_an_empty_file() {
         (Some(true), vec![""], 0, None),
         (Some(true), vec![WHOLE, ""], 2, None),
         (None, vec!["", TITLED], 2, None),
-        (None, vec![TITLED, "", WHOLE], 3, Some(2)),
+        (None, vec![TITLED, "", WHOLE], 3, Some(1)),
     ] {
         let lake = Lake::of(&texts).format(header, None);
         let (result, skipped) = lake.query("SELECT * FROM data").unwrap();

@@ -7,11 +7,9 @@ use crate::domain::types::dataset::{
 };
 use serde_json::Value;
 
-/// Count the lines of `files` that are not read into `source.skipped_lines`.
-///
-/// DuckDB reads the files of a source as it does the first one, so the question
-/// about that file answers for all. With `union_by_name` each file is on its
-/// own, and more than one is not counted.
+/// Count the lines of the first of `files` that are not read into
+/// `source.skipped_lines`. DuckDB reads the others as it does that one or each in
+/// its own way, and a question for every file would take longer than the read.
 pub(super) fn count_skipped(
     connection: &Connection,
     request: &DataRequest,
@@ -24,10 +22,7 @@ pub(super) fn count_skipped(
     let Some(first) = files.first().filter(|file| file.size > 0) else {
         return Ok(());
     };
-    if source.format != Some(DataFormat::Csv)
-        || (source.union_by_name && files.len() > 1)
-        || !is_read(request, statement, &source.name)
-    {
+    if source.format != Some(DataFormat::Csv) || !is_read(request, statement, &source.name) {
         return Ok(());
     }
     let question = sql::sniff_sql(source, first);
@@ -42,8 +37,8 @@ pub(super) fn count_skipped(
         let source_name = source.name.clone();
         return Err(DataError::LeadingLines { source_name });
     }
-    source.files_read = files.iter().filter(|file| file.size > 0).count() as u64;
-    source.skipped_lines = Some(skipped * source.files_read);
+    source.skipped_lines = Some(skipped);
+    source.file_count = files.len();
     Ok(())
 }
 

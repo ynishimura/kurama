@@ -134,13 +134,14 @@ impl DataMeta {
     /// How many leading lines of which source are missing from the result.
     pub fn lines_not_read(&self) -> Option<String> {
         let of_source = |source: &DataSource| {
-            let (count, files) = (source.skipped_lines?, source.files_read);
+            let (count, name) = (source.skipped_lines?, &source.name);
             let lines = if count == 1 { "line" } else { "lines" };
-            let mut text = format!("{count} leading {lines} of {} not read", source.name);
-            if files > 1 {
-                text += &format!(", {} of each of its {files} files", count / files);
-            }
-            Some(text)
+            Some(match source.file_count {
+                1 => format!("{count} leading {lines} of {name} not read"),
+                files => format!(
+                    "{count} leading {lines} of the first of {files} files of {name} not read, and the others may lose lines too"
+                ),
+            })
         };
         let missing: Vec<_> = self.sources.iter().filter_map(of_source).collect();
         (!missing.is_empty()).then(|| missing.join("; "))

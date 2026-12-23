@@ -1,8 +1,8 @@
 # DuckDB leaves out leading lines that do not fit the columns it settles on.
 # Every answer read from such a file says how many, never what they hold. With
 # the format given nothing is left out, so the line fails the request. In a glob
-# each file is read as the first one: untitled.csv loses its header, and its
-# first row is taken for one.
+# the count is of the first file: DuckDB reads untitled.csv as that one, so its
+# header is lost too and its first row is taken for one.
 id = "data_a_csv_with_a_broken_first_line_says_what_it_skipped"
 feature = "local-analytics"
 
@@ -84,5 +84,5 @@ stderr_empty = true
 run = 7
 exit_code = 0
 stdout = { equals = "total\n110\n" }
-stderr_contains = ["# 2 leading lines of data not read, 1 of each of its 2 files: the rows that fit the columns start below."]
+stderr_contains = ["# 1 leading line of the first of 2 files of data not read, and the others may lose lines too: the rows that fit the columns start below."]
 stderr_excludes = ["SYNTHETIC"]

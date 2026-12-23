@@ -1475,8 +1475,8 @@ header, are not read, and the result says how many there were:
 ```
 
 `--json` has the number as `skipped_lines` of the source in `meta.sources`. For a
-glob, kurama looks at the first file only and counts as many lines for each of the
-others, because DuckDB reads them as it does the first one.
+glob, the number is about the first file only. The note then says so, and that the
+others may lose lines too.
 
 A SELECT that does not run says why, and where, before a row is read:
 
