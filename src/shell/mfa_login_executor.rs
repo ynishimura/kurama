@@ -7,7 +7,8 @@
 use anyhow::Result;
 
 use super::executor::{
-    ExecutorError, emit_log, load_usable_session, request_session_token, wait_for_next_totp_window,
+    ExecutorError, emit_log, get_mfa_code, load_usable_session, request_session_token,
+    wait_for_next_totp_window,
 };
 use super::runtime::Runtime;
 use crate::workflows::mfa_login::{
@@ -36,8 +37,8 @@ pub async fn execute_mfa_login(runtime: &Runtime, input: LoginInput) -> Result<L
                     effect_event = Some(LoginEvent::SessionLoaded { session });
                 }
                 LoginEffect::GetMfaToken { mfa_serial } => {
-                    effect_event = Some(match runtime.mfa_provider.get_token(&mfa_serial).await {
-                        Ok(Some(token)) => LoginEvent::MfaTokenReceived { token },
+                    effect_event = Some(match get_mfa_code(runtime, &mfa_serial).await {
+                        Ok(Some((source, token))) => LoginEvent::MfaTokenReceived { token, source },
                         Ok(None) => {
                             return Err(ExecutorError::MfaRequired { serial: mfa_serial }.into());
                         }
@@ -92,6 +93,7 @@ mod tests {
         session_cache::MockSessionCache,
         sts::{MockStsOperations, StsCredentials, StsError},
     };
+    use crate::workflows::common::MfaCodeSource;
     use std::sync::Arc;
 
     const SERIAL: &str = "arn:aws:iam::123456789012:mfa/user";
@@ -209,6 +211,32 @@ mod tests {
             .await
             .unwrap();
         assert!(!output.reused);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn login_asks_again_for_a_typed_code_without_a_wait() {
+        let start = tokio::time::Instant::now();
+        let mut typed = MockMfaProvider::new();
+        let mut asked = 0;
+        typed.expect_get_token().times(2).returning(move |_| {
+            asked += 1;
+            Ok(Some(format!("{asked}{asked}{asked}{asked}{asked}{asked}")))
+        });
+        let mut sts = MockStsOperations::new();
+        sts.expect_get_session_token().times(2).returning(|r| {
+            if r.mfa_token == "222222" {
+                Ok(session_credentials())
+            } else {
+                Err(StsError::InvalidMfaToken)
+            }
+        });
+        let mut cache = MockSessionCache::new();
+        cache.expect_store().times(1).returning(|_, _| Ok(()));
+        let mut runtime = runtime(sts, MockMfaProvider::new(), cache);
+        runtime.mfa_sources = vec![(MfaCodeSource::Person, Arc::new(typed))];
+
+        execute_mfa_login(&runtime, input(true)).await.unwrap();
+        assert_eq!(start.elapsed().as_secs(), 0);
     }
 
     #[tokio::test]

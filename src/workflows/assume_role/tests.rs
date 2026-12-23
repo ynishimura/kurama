@@ -24,6 +24,25 @@ fn input(mfa: bool, cache: bool) -> AssumeRoleInput {
     }
 }
 
+/// The first code of the run, or the one after a rejection.
+const FIRST: SentCode = SentCode {
+    source: MfaCodeSource::Provider,
+    rejected_before: 0,
+};
+const SECOND: SentCode = SentCode {
+    source: MfaCodeSource::Provider,
+    rejected_before: 1,
+};
+/// The first code a person typed, and the last one they may.
+const TYPED: SentCode = SentCode {
+    source: MfaCodeSource::Person,
+    rejected_before: 0,
+};
+const LAST_TYPED: SentCode = SentCode {
+    source: MfaCodeSource::Person,
+    rejected_before: 2,
+};
+
 fn session() -> CachedSession {
     CachedSession {
         access_key_id: "ASIASESSION123".into(),
@@ -126,10 +145,7 @@ fn cache_miss_requests_mfa() {
     );
     assert!(matches!(
         state,
-        AssumeRoleState::WaitingForMfa {
-            attempt: MfaAttempt::First,
-            ..
-        }
+        AssumeRoleState::WaitingForMfa { rejected: 0, .. }
     ));
     assert!(matches!(
         effects.as_slice(),
@@ -144,19 +160,17 @@ fn received_mfa_routes_to_sts_operation(#[case] cache: bool) {
     let (state, effects) = step(
         AssumeRoleState::WaitingForMfa {
             input: input(true, cache),
-            attempt: MfaAttempt::Retry,
+            rejected: 1,
         },
         AssumeRoleEvent::MfaTokenReceived {
             token: "654321".into(),
+            source: MfaCodeSource::Provider,
         },
     );
     if cache {
         assert!(matches!(
             state,
-            AssumeRoleState::GettingSessionToken {
-                attempt: MfaAttempt::Retry,
-                ..
-            }
+            AssumeRoleState::GettingSessionToken { code: SECOND, .. }
         ));
         assert!(
             matches!(effects.as_slice(), [AssumeRoleEffect::GetSessionToken { token, duration_seconds: 129600, .. }] if token == "654321")
@@ -165,8 +179,7 @@ fn received_mfa_routes_to_sts_operation(#[case] cache: bool) {
         assert!(matches!(
             state,
             AssumeRoleState::Assuming {
-                attempt: MfaAttempt::Retry,
-                source: CredentialSource::Default,
+                source: CredentialSource::Code(SECOND),
                 ..
             }
         ));
@@ -198,7 +211,7 @@ fn fresh_session_is_stored_before_assuming() {
     let (state, effects) = step(
         AssumeRoleState::GettingSessionToken {
             input: input(true, true),
-            attempt: MfaAttempt::Retry,
+            code: SECOND,
         },
         AssumeRoleEvent::SessionTokenReceived { session: session() },
     );
@@ -206,7 +219,6 @@ fn fresh_session_is_stored_before_assuming() {
         state,
         AssumeRoleState::Assuming {
             source: CredentialSource::Session { fresh: true, .. },
-            attempt: MfaAttempt::Retry,
             ..
         }
     ));
@@ -220,10 +232,7 @@ fn fresh_session_is_stored_before_assuming() {
 fn assert_retry(state: AssumeRoleState, effects: &[AssumeRoleEffect]) {
     assert!(matches!(
         state,
-        AssumeRoleState::WaitingForMfa {
-            attempt: MfaAttempt::Retry,
-            ..
-        }
+        AssumeRoleState::WaitingForMfa { rejected: 1, .. }
     ));
     assert!(matches!(
         effects,
@@ -235,115 +244,97 @@ fn assert_retry(state: AssumeRoleState, effects: &[AssumeRoleEffect]) {
     ));
 }
 
+fn assert_asked_again(state: AssumeRoleState, effects: &[AssumeRoleEffect]) {
+    assert!(matches!(
+        state,
+        AssumeRoleState::WaitingForMfa { rejected: 1, .. }
+    ));
+    assert!(
+        matches!(
+            effects,
+            [
+                AssumeRoleEffect::Log { message, .. },
+                AssumeRoleEffect::GetMfaToken { .. }
+            ] if message == CODE_REJECTED
+        ),
+        "a person is told and asked at once, without a wait: {effects:?}"
+    );
+}
+
 #[rstest]
-#[case(MfaAttempt::First, StsErrorKind::InvalidMfaToken, true)]
-#[case(MfaAttempt::Retry, StsErrorKind::InvalidMfaToken, false)]
-#[case(MfaAttempt::First, StsErrorKind::AccessDenied, false)]
-#[case(MfaAttempt::First, StsErrorKind::InvalidCredentials, false)]
-#[case(MfaAttempt::First, StsErrorKind::ServiceError, false)]
-fn session_token_failure_retries_once(
-    #[case] attempt: MfaAttempt,
+#[case(FIRST, StsErrorKind::InvalidMfaToken, "retry")]
+#[case(SECOND, StsErrorKind::InvalidMfaToken, "fail")]
+#[case(TYPED, StsErrorKind::InvalidMfaToken, "ask")]
+#[case(LAST_TYPED, StsErrorKind::InvalidMfaToken, "fail")]
+#[case(FIRST, StsErrorKind::AccessDenied, "fail")]
+#[case(TYPED, StsErrorKind::AccessDenied, "fail")]
+#[case(FIRST, StsErrorKind::InvalidCredentials, "fail")]
+#[case(FIRST, StsErrorKind::ServiceError, "fail")]
+fn session_token_failure_is_bounded(
+    #[case] code: SentCode,
     #[case] kind: StsErrorKind,
-    #[case] retry: bool,
+    #[case] action: &str,
 ) {
     let (state, effects) = step(
         AssumeRoleState::GettingSessionToken {
             input: input(true, true),
-            attempt,
+            code,
         },
         AssumeRoleEvent::SessionTokenFailed {
             error: "STS failure".into(),
-            kind,
+            kind: kind.clone(),
         },
     );
-    if retry {
-        assert_retry(state, &effects);
-    } else {
-        assert!(matches!(state, AssumeRoleState::Failed { error, .. } if error == "STS failure"));
-        assert!(matches!(effects.as_slice(), [AssumeRoleEffect::Log { .. }]));
+    match action {
+        "retry" => assert_retry(state, &effects),
+        "ask" => assert_asked_again(state, &effects),
+        _ => {
+            assert!(matches!(
+                state,
+                AssumeRoleState::Failed { error, kind: FailureKind::Sts(failed) }
+                    if error == "STS failure" && failed == kind
+            ));
+            assert!(matches!(effects.as_slice(), [AssumeRoleEffect::Log { .. }]));
+        }
+    }
+}
+
+fn session_source(fresh: bool) -> CredentialSource {
+    CredentialSource::Session {
+        session: session(),
+        fresh,
     }
 }
 
 #[rstest]
+#[case(CredentialSource::Code(FIRST), StsErrorKind::InvalidMfaToken, "retry")]
+#[case(CredentialSource::Code(SECOND), StsErrorKind::InvalidMfaToken, "fail")]
+#[case(CredentialSource::Code(TYPED), StsErrorKind::InvalidMfaToken, "ask")]
 #[case(
-    "default",
-    true,
-    MfaAttempt::First,
-    StsErrorKind::InvalidMfaToken,
-    "retry"
-)]
-#[case(
-    "default",
-    true,
-    MfaAttempt::Retry,
+    CredentialSource::Code(LAST_TYPED),
     StsErrorKind::InvalidMfaToken,
     "fail"
 )]
-#[case(
-    "default",
-    false,
-    MfaAttempt::First,
-    StsErrorKind::InvalidMfaToken,
-    "fail"
-)]
-#[case("default", true, MfaAttempt::First, StsErrorKind::AccessDenied, "fail")]
-#[case(
-    "cached",
-    true,
-    MfaAttempt::First,
-    StsErrorKind::InvalidCredentials,
-    "refresh"
-)]
-#[case(
-    "cached",
-    true,
-    MfaAttempt::First,
-    StsErrorKind::AccessDenied,
-    "refresh"
-)]
-#[case("cached", true, MfaAttempt::First, StsErrorKind::ServiceError, "fail")]
-#[case(
-    "cached",
-    true,
-    MfaAttempt::First,
-    StsErrorKind::InvalidMfaToken,
-    "fail"
-)]
-#[case(
-    "fresh",
-    true,
-    MfaAttempt::First,
-    StsErrorKind::InvalidCredentials,
-    "fail"
-)]
-#[case("fresh", true, MfaAttempt::First, StsErrorKind::AccessDenied, "fail")]
-#[case(
-    "fresh",
-    true,
-    MfaAttempt::First,
-    StsErrorKind::InvalidMfaToken,
-    "fail"
-)]
+#[case(CredentialSource::Code(FIRST), StsErrorKind::AccessDenied, "fail")]
+#[case(CredentialSource::Default, StsErrorKind::InvalidMfaToken, "fail")]
+#[case(session_source(false), StsErrorKind::InvalidCredentials, "refresh")]
+#[case(session_source(false), StsErrorKind::AccessDenied, "refresh")]
+#[case(session_source(false), StsErrorKind::ServiceError, "fail")]
+#[case(session_source(false), StsErrorKind::InvalidMfaToken, "fail")]
+#[case(session_source(true), StsErrorKind::InvalidCredentials, "fail")]
+#[case(session_source(true), StsErrorKind::AccessDenied, "fail")]
+#[case(session_source(true), StsErrorKind::InvalidMfaToken, "fail")]
 fn assume_failure_is_bounded(
-    #[case] source: &str,
-    #[case] mfa: bool,
-    #[case] attempt: MfaAttempt,
+    #[case] source: CredentialSource,
     #[case] kind: StsErrorKind,
     #[case] action: &str,
 ) {
-    let source = match source {
-        "default" => CredentialSource::Default,
-        value => CredentialSource::Session {
-            session: session(),
-            fresh: value == "fresh",
-        },
-    };
+    let mfa = !matches!(source, CredentialSource::Default);
     let (state, effects) = step(
         AssumeRoleState::Assuming {
             input: input(mfa, true),
             session_name: "custom-test".into(),
             source,
-            attempt,
         },
         AssumeRoleEvent::AssumeRoleFailed {
             error: "last STS error".into(),
@@ -352,13 +343,11 @@ fn assume_failure_is_bounded(
     );
     match action {
         "retry" => assert_retry(state, &effects),
+        "ask" => assert_asked_again(state, &effects),
         "refresh" => {
             assert!(matches!(
                 state,
-                AssumeRoleState::WaitingForMfa {
-                    attempt: MfaAttempt::First,
-                    ..
-                }
+                AssumeRoleState::WaitingForMfa { rejected: 0, .. }
             ));
             assert!(
                 matches!(effects.as_slice(), [AssumeRoleEffect::Log { message, .. }, AssumeRoleEffect::InvalidateSession { .. }, AssumeRoleEffect::GetMfaToken { .. }] if message.contains("cached MFA session rejected"))
@@ -372,12 +361,31 @@ fn assume_failure_is_bounded(
     }
 }
 
+/// The code the home screen's dialog hands in was typed: a rejected one asks
+/// again at once, like one typed on the terminal.
+#[rstest]
+#[case(true)]
+#[case(false)]
+fn a_supplied_code_counts_as_typed(#[case] cache: bool) {
+    let mut input = input(true, cache);
+    input.mfa_token = Some("123456".into());
+    let (state, _) = step(AssumeRoleState::Initial, AssumeRoleEvent::Start { input });
+    assert!(matches!(
+        state,
+        AssumeRoleState::GettingSessionToken { code: TYPED, .. }
+            | AssumeRoleState::Assuming {
+                source: CredentialSource::Code(TYPED),
+                ..
+            }
+    ));
+}
+
 #[test]
 fn mfa_provider_failure_is_terminal() {
     let (state, effects) = step(
         AssumeRoleState::WaitingForMfa {
             input: input(true, true),
-            attempt: MfaAttempt::First,
+            rejected: 0,
         },
         AssumeRoleEvent::MfaTokenFailed {
             error: "provider unavailable".into(),
@@ -396,7 +404,6 @@ fn successful_assumption_returns_output() {
             input: input(false, false),
             session_name: "custom-test".into(),
             source: CredentialSource::Default,
-            attempt: MfaAttempt::First,
         },
         AssumeRoleEvent::AssumeRoleSucceeded {
             credentials: Credentials::new(
@@ -517,10 +524,11 @@ fn an_iam_user_with_mfa_gets_a_session_token_and_stores_it_only_with_the_cache(
     let (state, effects) = step(
         AssumeRoleState::WaitingForMfa {
             input: iam_user(true, cache),
-            attempt: MfaAttempt::First,
+            rejected: 0,
         },
         AssumeRoleEvent::MfaTokenReceived {
             token: "123456".into(),
+            source: MfaCodeSource::Provider,
         },
     );
     assert!(matches!(state, AssumeRoleState::GettingSessionToken { .. }));

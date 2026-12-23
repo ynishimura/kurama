@@ -202,6 +202,111 @@ async fn invalid_totp_waits_before_fetching_one_new_code(#[case] cache_enabled: 
     );
 }
 
+/// Answers each of `codes` once, in order.
+fn codes(codes: &'static [&'static str]) -> MockMfaProvider {
+    let mut mfa = MockMfaProvider::new();
+    let mut sequence = Sequence::new();
+    for code in codes {
+        mfa.expect_get_token()
+            .times(1)
+            .in_sequence(&mut sequence)
+            .returning(|_| Ok(Some((*code).into())));
+    }
+    mfa
+}
+
+#[rstest::rstest]
+#[case(true)]
+#[case(false)]
+#[tokio::test(start_paused = true)]
+async fn a_typed_code_aws_rejects_is_asked_for_again_without_a_wait(#[case] cache_enabled: bool) {
+    let start = tokio::time::Instant::now();
+    let mut cache = MockSessionCache::new();
+    let mut sts = MockStsOperations::new();
+    if cache_enabled {
+        cache.expect_load().times(1).returning(|_| Ok(None));
+        cache.expect_store().times(1).returning(|_, _| Ok(()));
+        sts.expect_get_session_token().times(3).returning(|r| {
+            if r.mfa_token == "333333" {
+                Ok(sts_credentials("session-key"))
+            } else {
+                Err(StsError::InvalidMfaToken)
+            }
+        });
+        role_succeeds(&mut sts);
+    } else {
+        sts.expect_assume_role().times(3).returning(|r| {
+            if r.mfa_token.as_deref() == Some("333333") {
+                Ok(sts_credentials("role-key"))
+            } else {
+                Err(StsError::InvalidMfaToken)
+            }
+        });
+    }
+    let mut runtime = runtime(sts, MockMfaProvider::new(), cache);
+    runtime.mfa_sources = vec![(
+        MfaCodeSource::Person,
+        Arc::new(codes(&["111111", "222222", "333333"])),
+    )];
+    let out = execute_assume_role(&runtime, input(cache_enabled))
+        .await
+        .unwrap();
+    assert_eq!(out.credentials.access_key_id(), "role-key");
+    assert_eq!(start.elapsed().as_secs(), 0, "nothing waits for a window");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_third_typed_code_aws_rejects_ends_the_run() {
+    let mut sts = MockStsOperations::new();
+    sts.expect_assume_role()
+        .times(3)
+        .returning(|_| Err(StsError::InvalidMfaToken));
+    let mut runtime = runtime(sts, MockMfaProvider::new(), MockSessionCache::new());
+    runtime.mfa_sources = vec![(
+        MfaCodeSource::Person,
+        Arc::new(codes(&["111111", "222222", "333333"])),
+    )];
+    let result = execute_assume_role(&runtime, input(false)).await;
+    assert!(matches!(
+        result,
+        Err(ExecutorError::StsFailed {
+            kind: crate::domain::functions::error_mapping::StsErrorKind::InvalidMfaToken,
+            ..
+        })
+    ));
+}
+
+/// The person is asked when 1Password has no code, and not when it failed:
+/// that error names what to repair.
+#[tokio::test]
+async fn a_person_is_asked_only_when_the_provider_has_no_code() {
+    let mut runtime = runtime(
+        MockStsOperations::new(),
+        MockMfaProvider::new(),
+        MockSessionCache::new(),
+    );
+    let mut absent = MockMfaProvider::new();
+    absent.expect_get_token().times(1).returning(|_| Ok(None));
+    runtime.mfa_sources = vec![
+        (MfaCodeSource::Provider, Arc::new(absent)),
+        (MfaCodeSource::Person, Arc::new(codes(&["123456"]))),
+    ];
+    assert_eq!(
+        get_mfa_code(&runtime, "serial").await.unwrap(),
+        Some((MfaCodeSource::Person, "123456".into()))
+    );
+
+    let mut failing = MockMfaProvider::new();
+    failing
+        .expect_get_token()
+        .returning(|_| Err(MfaError::ProviderError("not signed in".into())));
+    runtime.mfa_sources = vec![
+        (MfaCodeSource::Provider, Arc::new(failing)),
+        (MfaCodeSource::Person, Arc::new(MockMfaProvider::new())),
+    ];
+    assert!(get_mfa_code(&runtime, "serial").await.is_err());
+}
+
 #[tokio::test(start_paused = true)]
 async fn second_invalid_totp_is_reported_without_third_attempt() {
     let mut sts = MockStsOperations::new();

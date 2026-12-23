@@ -33,6 +33,6 @@ stderr_json = { "/error/message" = { contains = "Profile not found: missing" }, 
 run = 1
 json_error = { code = "MFA_TOKEN_UNAVAILABLE", exit = 3 }
 stderr_lines = 1
-stderr_json = { "/error/category" = "human", "/error/retry" = "after_human", "/error/hint" = { contains = "enable [onepassword]" } }
+stderr_json = { "/error/category" = "human", "/error/retry" = "after_human", "/error/hint" = { contains = "run `kurama login <profile>` in a terminal, which asks for the code" } }
 sts_actions = []
 op_calls = 0

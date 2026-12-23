@@ -14,12 +14,8 @@ pub enum MfaError {
     ProviderError(String),
 }
 
-/// Trait for MFA token providers
-///
-/// Implementations can retrieve MFA tokens from various sources:
-/// - 1Password
-/// - Manual input
-/// - Other password managers
+/// Trait for MFA token providers: 1Password (`adapters::auth`) and the person
+/// at the terminal (`shell::mfa_prompt`).
 ///
 /// # Example
 ///
@@ -43,21 +39,7 @@ pub trait MfaProvider: Send + Sync {
     ///
     /// # Returns
     /// * `Ok(Some(token))` - Token retrieved successfully
-    /// * `Ok(None)` - Token not available (e.g., not configured)
+    /// * `Ok(None)` - Token not available (e.g., not configured, nothing typed)
     /// * `Err(error)` - Error during retrieval
     async fn get_token(&self, mfa_serial: &str) -> Result<Option<String>, MfaError>;
-}
-
-/// Manual MFA input provider (reads from stdin)
-///
-/// This is a fallback provider that prompts the user for manual input.
-pub struct ManualMfaProvider;
-
-#[async_trait]
-impl MfaProvider for ManualMfaProvider {
-    async fn get_token(&self, _mfa_serial: &str) -> Result<Option<String>, MfaError> {
-        // Note: Actual stdin reading should be done at the shell layer
-        // This provider just indicates manual input is needed
-        Ok(None)
-    }
 }

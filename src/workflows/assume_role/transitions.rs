@@ -4,7 +4,9 @@ use crate::domain::functions::{
     AssumeRoleInput as DomainInput, build_assume_role_params, error_mapping::StsErrorKind,
 };
 use crate::ports::sts::SourceCredentials;
-use crate::workflows::common::{FailureKind, LogLevel, MfaAttempt};
+use crate::workflows::common::{
+    CODE_REJECTED, FailureKind, LogLevel, MfaCodeSource, NextCode, SentCode,
+};
 
 pub fn step(
     state: AssumeRoleState,
@@ -42,7 +44,11 @@ pub fn step(
             let token = input.mfa_token.take();
             let (state, effects) = if input.profile.requires_mfa() {
                 if let Some(token) = token {
-                    mfa_received(input, token, MfaAttempt::First)
+                    let typed = SentCode {
+                        source: MfaCodeSource::Person,
+                        rejected_before: 0,
+                    };
+                    mfa_received(input, token, typed)
                 } else if input.session_cache.enabled {
                     let mfa_serial = serial(&input);
                     (
@@ -50,10 +56,10 @@ pub fn step(
                         vec![AssumeRoleEffect::LoadSession { mfa_serial }],
                     )
                 } else {
-                    wait_for_mfa(input, MfaAttempt::First)
+                    wait_for_mfa(input, 0)
                 }
             } else {
-                assume(input, token, CredentialSource::Default, MfaAttempt::First)
+                assume(input, token, CredentialSource::Default)
             };
             (state, effects)
         }
@@ -68,21 +74,21 @@ pub fn step(
                     session,
                     fresh: false,
                 },
-                MfaAttempt::First,
             ),
-            None => wait_for_mfa(input, MfaAttempt::First),
+            None => wait_for_mfa(input, 0),
         },
-        (State::WaitingForMfa { input, attempt }, Event::MfaTokenReceived { token }) => {
-            mfa_received(input, token, attempt)
+        (State::WaitingForMfa { input, rejected }, Event::MfaTokenReceived { token, source }) => {
+            let code = SentCode {
+                source,
+                rejected_before: rejected,
+            };
+            mfa_received(input, token, code)
         }
         (State::WaitingForMfa { .. }, Event::MfaTokenFailed { error }) => failed(
             format!("Failed to get MFA token: {error}"),
             FailureKind::Mfa,
         ),
-        (
-            State::GettingSessionToken { input, attempt },
-            Event::SessionTokenReceived { session },
-        ) => {
+        (State::GettingSessionToken { input, .. }, Event::SessionTokenReceived { session }) => {
             let store = input
                 .session_cache
                 .enabled
@@ -98,7 +104,6 @@ pub fn step(
                         session,
                         fresh: true,
                     },
-                    attempt,
                 )
             } else {
                 complete_as_iam_user(&input, session_credentials(&session))
@@ -107,15 +112,12 @@ pub fn step(
             (state, effects)
         }
         (
-            State::GettingSessionToken {
-                input,
-                attempt: MfaAttempt::First,
-            },
+            State::GettingSessionToken { input, code },
             Event::SessionTokenFailed {
                 kind: StsErrorKind::InvalidMfaToken,
-                ..
+                error,
             },
-        ) => retry_mfa(input),
+        ) => mfa_rejected(input, code, error),
         (State::GettingSessionToken { .. }, Event::SessionTokenFailed { error, kind }) => {
             failed(error, FailureKind::Sts(kind))
         }
@@ -145,15 +147,14 @@ pub fn step(
         (
             State::Assuming {
                 input,
-                source: CredentialSource::Default,
-                attempt: MfaAttempt::First,
+                source: CredentialSource::Code(code),
                 ..
             },
             Event::AssumeRoleFailed {
                 kind: StsErrorKind::InvalidMfaToken,
-                ..
+                error,
             },
-        ) if input.profile.requires_mfa() => retry_mfa(input),
+        ) => mfa_rejected(input, code, error),
         (
             State::Assuming {
                 input,
@@ -168,7 +169,7 @@ pub fn step(
             let invalidate = AssumeRoleEffect::InvalidateSession {
                 mfa_serial: serial(&input),
             };
-            let (state, mut effects) = wait_for_mfa(input, MfaAttempt::First);
+            let (state, mut effects) = wait_for_mfa(input, 0);
             effects.insert(0, invalidate);
             effects.insert(
                 0,
@@ -195,34 +196,44 @@ fn serial(input: &AssumeRoleInput) -> String {
         .to_string()
 }
 
-fn wait_for_mfa(
-    input: AssumeRoleInput,
-    attempt: MfaAttempt,
-) -> (AssumeRoleState, Vec<AssumeRoleEffect>) {
+fn wait_for_mfa(input: AssumeRoleInput, rejected: u8) -> (AssumeRoleState, Vec<AssumeRoleEffect>) {
     let mfa_serial = serial(&input);
     (
-        AssumeRoleState::WaitingForMfa { input, attempt },
+        AssumeRoleState::WaitingForMfa { input, rejected },
         vec![AssumeRoleEffect::GetMfaToken { mfa_serial }],
     )
 }
 
-fn retry_mfa(input: AssumeRoleInput) -> (AssumeRoleState, Vec<AssumeRoleEffect>) {
-    let (state, mut effects) = wait_for_mfa(input, MfaAttempt::Retry);
-    effects.insert(0, AssumeRoleEffect::WaitForNextTotpWindow);
-    effects.insert(
-        0,
-        AssumeRoleEffect::Log {
-            level: LogLevel::Warn,
-            message: "MFA code rejected; retrying with the next code".into(),
-        },
-    );
+/// AWS rejected `code`: get another one, or fail with what AWS said.
+fn mfa_rejected(
+    input: AssumeRoleInput,
+    code: SentCode,
+    error: String,
+) -> (AssumeRoleState, Vec<AssumeRoleEffect>) {
+    let log = |level, message: &str| AssumeRoleEffect::Log {
+        level,
+        message: message.into(),
+    };
+    let first = match code.after_rejection() {
+        None => return failed(error, FailureKind::Sts(StsErrorKind::InvalidMfaToken)),
+        Some(NextCode::AskedAgain) => vec![log(LogLevel::Info, CODE_REJECTED)],
+        Some(NextCode::InTheNextWindow) => vec![
+            log(
+                LogLevel::Warn,
+                "MFA code rejected; retrying with the next code",
+            ),
+            AssumeRoleEffect::WaitForNextTotpWindow,
+        ],
+    };
+    let (state, mut effects) = wait_for_mfa(input, code.rejected_before + 1);
+    effects.splice(0..0, first);
     (state, effects)
 }
 
 fn mfa_received(
     input: AssumeRoleInput,
     token: String,
-    attempt: MfaAttempt,
+    code: SentCode,
 ) -> (AssumeRoleState, Vec<AssumeRoleEffect>) {
     // An IAM user profile has no AssumeRole to hand the code to: its MFA
     // session is the credential, cached or not.
@@ -233,11 +244,11 @@ fn mfa_received(
             duration_seconds: input.session_cache.duration_seconds,
         };
         (
-            AssumeRoleState::GettingSessionToken { input, attempt },
+            AssumeRoleState::GettingSessionToken { input, code },
             vec![effect],
         )
     } else {
-        assume(input, Some(token), CredentialSource::Default, attempt)
+        assume(input, Some(token), CredentialSource::Code(code))
     }
 }
 
@@ -245,7 +256,6 @@ fn assume(
     input: AssumeRoleInput,
     token: Option<String>,
     source: CredentialSource,
-    attempt: MfaAttempt,
 ) -> (AssumeRoleState, Vec<AssumeRoleEffect>) {
     let params = build_assume_role_params(&DomainInput {
         profile: &input.profile,
@@ -268,7 +278,6 @@ fn assume(
                     input,
                     session_name: params.session_name,
                     source,
-                    attempt,
                 },
                 vec![AssumeRoleEffect::AssumeRole { request }],
             )

@@ -1,0 +1,261 @@
+//! Runtime verification scenarios of an MFA code a person types on the
+//! terminal, driven on a pseudo terminal. `tests/scenarios/main.rs` holds the
+//! naming rule and what each scenario writes. The cases without a terminal
+//! are under `tests/cases/mfa-login/` and `tests/cases/onepassword-mfa/`.
+
+use crate::support::tui::{self, Key};
+use crate::support::{OnePassword, RESULT_ACCESS_KEY, SOURCE_ACCESS_KEY, Scenario, StsFake};
+
+/// Wide enough for the hint, which names the configuration file.
+const UNWRAPPED: tui::Size = tui::Size {
+    cols: 240,
+    rows: 40,
+};
+const QUESTION: &str = "MFA code for arn:aws:iam::123456789012:mfa/agent: ";
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn mfa_code_is_asked_on_the_terminal() {
+    // No [onepassword]: the person types the code. Five digits and a code AWS
+    // rejects are asked for again; the accepted one arrives with spaces, in
+    // one paste with the line that belongs to the command. The session it
+    // caches serves the next run without a question.
+    let mut t = tui::launch_command(
+        Scenario::tui("mfa_code_is_asked_on_the_terminal")
+            .for_feature("mfa-login")
+            .with_session_cache()
+            .with_env("RUST_LOG", "kurama=trace")
+            .sts(StsFake::RejectsCode("604172")),
+        tui::STANDARD,
+        &[
+            "exec",
+            "ops-mfa",
+            "--",
+            "sh",
+            "-c",
+            "IFS= read -r line; echo \"read=[$line] key=$AWS_ACCESS_KEY_ID\"",
+        ],
+    );
+    t.wait_for(QUESTION.trim_end())
+        .type_text("12345")
+        .key(Key::Enter)
+        .wait_for(&format!("A code is six digits. {}", QUESTION.trim_end()))
+        .type_text("604172")
+        .key(Key::Enter)
+        .wait_for("# AWS rejected that MFA code; a code works once")
+        .wait_until("the question comes a third time", |screen| {
+            screen.matches(QUESTION.trim_end()).count() == 3
+        })
+        .snapshot("asked-again")
+        .type_text(" 839 205 \rfor the command\r")
+        .wait_for(&format!("read=[for the command] key={RESULT_ACCESS_KEY}"))
+        .expect_restored_terminal();
+    let raw = String::from_utf8_lossy(&t.raw_output()).into_owned();
+    let mut v = t.exit_then_run(&[&["env", "ops-mfa"]]);
+    v.expect_run_sts_actions(0, &["GetSessionToken", "GetSessionToken", "AssumeRole"])
+        .expect_run_sts_actions(1, &["AssumeRole"])
+        .expect_op_calls(0)
+        .expect_files_written(&["session-cache.json"]);
+    let codes: Vec<_> = v.observed.runs[0]
+        .sts_calls
+        .iter()
+        .map(|call| call.token_code.clone())
+        .collect();
+    v.check(
+        "GetSessionToken carries each code, AssumeRole none",
+        codes == [Some("604172".into()), Some("839205".into()), None],
+        format!("{codes:?}"),
+    );
+    v.check(
+        "no log line shows a code: the terminal's echo is the only place",
+        raw.matches("604172").count() == 1 && !raw.contains("839205"),
+        raw,
+    );
+    v.finish();
+}
+
+#[test]
+fn mfa_code_is_asked_without_a_configuration() {
+    // 1Password is on by default, and its CLI may be installed, but no item
+    // holds the keys or the code. The source profile's own keys sign the
+    // request the typed code goes with.
+    let mut t = tui::launch_command(
+        Scenario::tui("mfa_code_is_asked_without_a_configuration")
+            .for_feature("mfa-login")
+            .onepassword(OnePassword::NoItem),
+        UNWRAPPED,
+        &[
+            "exec",
+            "ops-mfa",
+            "--",
+            "sh",
+            "-c",
+            "echo key=$AWS_ACCESS_KEY_ID",
+        ],
+    );
+    t.wait_for(QUESTION.trim_end())
+        .type_text("839205")
+        .key(Key::Enter)
+        .wait_for(&format!("key={RESULT_ACCESS_KEY}"));
+    let mut v = t.exit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&["AssumeRole"])
+        .expect_op_calls(0);
+    let call = &v.observed.runs[0].sts_calls[0];
+    let sent = (call.signing_access_key.clone(), call.token_code.clone());
+    v.check(
+        "the source profile's keys sign the request with the code",
+        sent == (Some(SOURCE_ACCESS_KEY.into()), Some("839205".into())),
+        format!("{sent:?}"),
+    );
+    v.finish();
+}
+
+#[test]
+fn mfa_question_stays_out_of_stdout() {
+    // `$(...)` takes stdout, so what `eval` runs is the export script and
+    // nothing of the question. An empty line then ends a run with the error
+    // of a run that could not ask.
+    let mut t = tui::launch_shell(
+        Scenario::tui("mfa_question_stays_out_of_stdout").for_feature("mfa-login"),
+        UNWRAPPED,
+        "eval \"$(\"$KURAMA\" env ops-mfa)\"; echo \"eval=$? key=$AWS_ACCESS_KEY_ID\"; \
+         \"$KURAMA\" env ops-mfa",
+    );
+    t.wait_for(QUESTION.trim_end())
+        .type_text("839205")
+        .key(Key::Enter)
+        .wait_for(&format!("eval=0 key={RESULT_ACCESS_KEY}"))
+        .wait_until("the second run asks", |screen| {
+            screen.matches(QUESTION.trim_end()).count() == 2
+        })
+        .key(Key::Enter)
+        .wait_for("error[MFA_TOKEN_UNAVAILABLE]: ");
+    let mut v = t.exit();
+    v.expect_exit_code(3)
+        .expect_sts_actions(&["AssumeRole"])
+        .expect_op_calls(0)
+        .expect_no_files_written();
+    v.finish();
+}
+
+#[test]
+fn mfa_nothing_is_asked_without_a_terminal_or_for_an_agent() {
+    // Each run ends at once with the error of a run nobody can answer: stdin
+    // is no terminal, stderr is none, or the run on the terminal is an
+    // agent's (whose `exec` leaves an audit entry).
+    for (script, written) in [
+        ("\"$KURAMA\" env ops-mfa < /dev/null", &[][..]),
+        (
+            "\"$KURAMA\" env ops-mfa 2> \"$TMPDIR/said\"; code=$?; cat \"$TMPDIR/said\"; \
+             rm \"$TMPDIR/said\"; exit $code",
+            &[],
+        ),
+        ("KURAMA_AGENT=1 \"$KURAMA\" env ops-mfa", &[]),
+        (
+            "KURAMA_AGENT=1 \"$KURAMA\" exec ops-mfa -- true",
+            &["home/.local/state/kurama/audit.jsonl"],
+        ),
+    ] {
+        let mut t = tui::launch_shell(
+            Scenario::tui("mfa_nothing_is_asked_without_a_terminal_or_for_an_agent")
+                .for_feature("mfa-login"),
+            UNWRAPPED,
+            script,
+        );
+        t.wait_for("error[MFA_TOKEN_UNAVAILABLE]: ")
+            .expect_no_text("MFA code for");
+        let mut v = t.exit();
+        v.expect_exit_code(3)
+            .expect_sts_actions(&[])
+            .expect_op_calls(0)
+            .expect_files_written(written);
+        v.finish();
+    }
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn mfa_ctrl_c_at_the_question_ends_the_run() {
+    // `exec` leaves Ctrl-C to the terminal, which ends kurama; `db` and `data`
+    // catch it for what they opened, so the question itself ends with the
+    // error of an empty line. None leaves the terminal in another mode.
+    for (args, caught) in [
+        (&["exec", "ops-mfa", "--", "true"][..], false),
+        (&["db", "signed", "--query", "select 1"], true),
+        (
+            &[
+                "data",
+                "--from",
+                "s3://bucket/orders.csv",
+                "--aws-profile",
+                "ops-mfa",
+                "--region",
+                "us-east-1",
+                "--query",
+                "select 1",
+            ],
+            true,
+        ),
+    ] {
+        let mut t = tui::launch_command(
+            Scenario::tui("mfa_ctrl_c_at_the_question_ends_the_run")
+                .for_feature("mfa-login")
+                .with_extra_config(
+                    "[db.signed]\nengine = \"postgresql\"\nhost = \"127.0.0.1\"\nport = 1\n\
+                     database = \"app\"\nusername = \"app\"\n\n\
+                     [db.signed.iam]\naws_profile = \"ops-mfa\"\n",
+                ),
+            UNWRAPPED,
+            args,
+        );
+        t.wait_for(QUESTION.trim_end()).key(Key::Ctrl('c'));
+        if caught {
+            t.wait_until("the error has a line of its own", |screen| {
+                screen
+                    .lines()
+                    .any(|line| line.starts_with("error[MFA_TOKEN_UNAVAILABLE]: "))
+            });
+        }
+        t.expect_restored_terminal();
+        let mut v = t.exit();
+        v.expect_sts_actions(&[])
+            .expect_op_calls(0)
+            .expect_no_files_written();
+        v.finish();
+    }
+}
+
+#[test]
+fn mfa_dialog_of_the_home_screen_asks_again_for_a_rejected_code() {
+    // The dialog comes back empty at once; nothing is asked on the terminal
+    // under the screen, and nothing waits for the next 30-second window.
+    let mut t = tui::launch(
+        Scenario::tui("mfa_dialog_of_the_home_screen_asks_again_for_a_rejected_code")
+            .for_feature("mfa-login")
+            .with_env_script()
+            .sts(StsFake::RejectsCode("604172")),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (3)")
+        .key(Key::End)
+        .expect_row_with(&["▸", "aws", "ops-mfa"])
+        .key(Key::Enter)
+        .wait_for("Code        ______")
+        .type_text("604172")
+        .expect_text("Code        ******")
+        .key(Key::Enter)
+        .wait_for("Code        ______")
+        .expect_no_text("MFA code for")
+        .snapshot("asked-again")
+        .type_text("839205")
+        .key(Key::Enter)
+        .wait_for("┏ Success ")
+        .key(Key::Enter);
+    let mut v = t.exit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&["AssumeRole", "AssumeRole"])
+        .expect_op_calls(0)
+        .expect_env_script_exports(&["AWS_ACCESS_KEY_ID", "KURAMA_AWS"]);
+    v.finish();
+}

@@ -19,10 +19,11 @@ use crate::domain::Credentials;
 use crate::workflows::assume_role::{
     AssumeRoleEffect, AssumeRoleEvent, AssumeRoleInput, AssumeRoleOutput, AssumeRoleState, step,
 };
-use crate::workflows::common::LogLevel;
+use crate::workflows::common::{LogLevel, MfaCodeSource};
 
 use super::runtime::Runtime;
 use crate::console::progress;
+use crate::ports::mfa::MfaError;
 use tracing::{debug, info, warn};
 
 /// A workflow log effect: `# ...` lines are progress for the person, and
@@ -247,8 +248,10 @@ pub async fn execute_assume_role(
                     .profile
                     .mfa_serial_raw()
                     .ok_or_else(|| ExecutorError::MfaFailed("No MFA serial".to_string()))?;
-                match runtime.mfa_provider.get_token(mfa_serial).await {
-                    Ok(Some(token)) => AssumeRoleEvent::MfaTokenReceived { token },
+                match get_mfa_code(runtime, mfa_serial).await {
+                    Ok(Some((source, token))) => {
+                        AssumeRoleEvent::MfaTokenReceived { token, source }
+                    }
                     Ok(None) => {
                         return Err(ExecutorError::MfaRequired {
                             serial: mfa_serial.to_string(),
@@ -264,6 +267,19 @@ pub async fn execute_assume_role(
             })?,
         };
     }
+}
+
+/// A code for an MFA device, from the first source that has one.
+pub(crate) async fn get_mfa_code(
+    runtime: &Runtime,
+    mfa_serial: &str,
+) -> Result<Option<(MfaCodeSource, String)>, MfaError> {
+    for (source, provider) in &runtime.mfa_sources {
+        if let Some(token) = provider.get_token(mfa_serial).await? {
+            return Ok(Some((*source, token)));
+        }
+    }
+    Ok(None)
 }
 
 /// GetSessionToken for an MFA device. A response without an expiration cannot
@@ -336,7 +352,6 @@ mod tests {
     use crate::domain::Profile;
     use crate::domain::functions::SessionNameConfig;
     use crate::ports::StsOperations;
-    use crate::ports::mfa::MfaError;
     use crate::ports::sts::{AssumeRoleRequest, StsCredentials, StsError};
     use async_trait::async_trait;
 

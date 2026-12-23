@@ -56,8 +56,9 @@ pub struct ProfileStatus {
     /// The shell holds this profile's credentials (`KURAMA_AWS`).
     pub active: bool,
     pub session: SessionState,
-    /// `kurama env` would stop with exit code 3: MFA is required, no usable
-    /// session is cached and no MFA provider is enabled.
+    /// `kurama env` would ask a person for the code, or stop with exit code 3
+    /// without a terminal: MFA is required, no usable session is cached and no
+    /// MFA provider is enabled.
     pub needs_human: bool,
 }
 

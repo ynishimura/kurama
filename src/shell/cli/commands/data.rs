@@ -109,6 +109,9 @@ pub async fn run(command: DataCommand, config: Config) -> anyhow::Result<()> {
     }
     let credentials = if let Some(profile) = profile {
         let credentials = tokio::select! {
+            // The role first: Ctrl-C at its question for an MFA code is
+            // answered there, which ends the question's line.
+            biased;
             result = auth.assume_role(&profile) => result?,
             _ = interrupt.recv() => return Err(DataError::Interrupted(scanned.context(start)).into()),
         };

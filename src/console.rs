@@ -77,6 +77,21 @@ impl Drop for ProgressLine {
     }
 }
 
+/// A question for the person at the terminal, answered on the same line. A
+/// JSON run asks it too, unlike a progress line: the run waits for the
+/// answer, so it cannot leave the question out.
+pub fn ask(question: &str) {
+    let _ = std::io::stderr().write_all(question.as_bytes());
+}
+
+/// Whether a kurama screen has the terminal: it draws there and reads the
+/// keys, so nothing else may ask there. This is the one place that knows.
+pub fn screen_is_open() -> bool {
+    HELD.lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .is_some()
+}
+
 /// Hold every progress line and log record until the guard is dropped.
 pub fn hold() -> Hold {
     *HELD.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Vec::new());
