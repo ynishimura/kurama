@@ -19,6 +19,7 @@ files = [
   "src/adapters/data_inputs.rs",
   "src/adapters/aws/s3_data.rs",
   "src/domain/functions/parquet_advice.rs",
+  "src/domain/functions/close_names.rs",
   "src/adapters/duckdb/",
   "tests/fixtures/data/",
   "tests/s3/",
