@@ -171,7 +171,8 @@ pub struct ApiDescription {
     pub format: SpecFormat,
     pub source: SpecSource,
     /// Whose credential fetches it, as the configuration names them: the
-    /// `[auth.*]` section or the AWS profile. A cached copy is theirs alone.
+    /// `[auth.*]` section or the AWS profile's name. A cached copy belongs to
+    /// that, whatever account is behind it now.
     /// `None` for a file and for a URL fetched without a credential.
     pub account: Option<String>,
 }

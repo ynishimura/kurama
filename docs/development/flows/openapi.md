@@ -34,9 +34,11 @@ ones too (completion, the palette, `config check`), sees that account's
 directory and nothing else; without an account it is `public/`, whatever the
 format, and a dry run fetches it. A copy at the root of the cache is from before
 this: it is not read, and storing a copy of the same URL deletes it. An account
-is what the kurama configuration says, no more: a login to the same source as
-somebody else, or another `role_arn` under the same profile name in
-`~/.aws/config`, still reads the copy that is there.
+is what the kurama configuration says, by name and reference, no more: after a
+login to the same source as somebody else, another `role_arn` under the same
+profile name in `~/.aws/config`, or another `OP_SERVICE_ACCOUNT_TOKEN` behind
+the same `op://` reference, the copy that is there is read. Telling them apart
+takes the secret; `--refresh-spec` fetches it again.
 
 `kurama api <PATH>` opens a description file without a section
 (`src/shell/cli/commands/api_source.rs`, `resolve_api`): a section's name wins,

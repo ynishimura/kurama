@@ -122,9 +122,10 @@ impl AuthToml {
 }
 
 impl AuthToml {
-    /// `[auth.<name>]` as the file writes it, which tells its account from
-    /// any other's. `client_secret` is left out: it may be the secret itself,
-    /// and a new one is the same client's.
+    /// `[auth.<name>]` as the file writes it, which stands for its account: by
+    /// name and reference, so what changes behind a reference is not seen.
+    /// `client_secret` is left out: it may be the secret itself, and a new one
+    /// is the same client's.
     pub fn account(&self, name: &str) -> Result<String, String> {
         let shown = Self {
             client_secret: None,

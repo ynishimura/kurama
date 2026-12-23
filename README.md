@@ -793,13 +793,15 @@ with `error[AGENT_POLICY_DENIED]` (exit code 3) before any credential is read.
 The person can let it through with `--confirm`.
 
 An `operationId` says neither its method nor its path, so kurama looks it up in
-the cached API description. When no cached description has it and fetching one
-takes the API's credential (`openapi_auth`), the call is refused too. Run
-`kurama api <API> --refresh-spec`, which fetches the description with that
-credential and which an agent may run, then try again, or give the target as
-`METHOD /path/{param}`. An operation that has moved to a denied method or path
-since its description was cached is refused only after the description was
-fetched again; it is not sent.
+the API description. Where fetching that takes the API's credential
+(`openapi_auth`), the cached copy decides before the fetch, however old it is.
+An operation the copy does not have ends with `error[API_SPEC_UNAVAILABLE]`
+(exit code 1), and one that has moved since may be refused at its old path. For
+both, run `kurama api <API> --ops --refresh-spec`, which fetches the description
+with that credential, lists the operations and is open to an agent, then try
+again. A target given as `METHOD /path/{param}` needs no lookup. An operation
+that has moved to a denied method or path is refused only after the description
+was fetched again; it is not sent.
 
 An agent run is also non-interactive, whatever its streams are. This matters
 for an agent whose harness gives it a pseudo terminal: no TUI opens, stdout
@@ -1272,9 +1274,13 @@ description came from and when it was fetched.
 
 With `openapi_auth = true`, the URL is fetched with the API's own bearer
 token or SigV4 signature. It must then be on the origin of `base_url`, the
-only host the credential goes to. The cached copy is for the `[auth.*]`
-source or AWS profile that fetched it: another source, or this one with
-another client or token, fetches its own. A description fetched
+only host the credential goes to. The cached copy belongs to the settings it
+was fetched with: the `[auth.*]` section as config.toml has it, or the name of
+the AWS profile. Another source, or this one with another client or token
+reference, fetches its own. kurama does not see a change behind those
+settings, such as a new `role_arn` under the same profile name, another login,
+or another 1Password account behind the same `op://` reference:
+`--refresh-spec` fetches the copy again. A description fetched
 without a credential has one copy for every section. The cache holds the
 document only, never a credential, and its files have mode 600.
 
