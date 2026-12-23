@@ -597,8 +597,8 @@ Alpine with a suitable Rust toolchain installed:
 ```sh
 apk add build-base cmake perl pkgconf curl ca-certificates linux-headers
 export RUSTFLAGS="-C target-feature=-crt-static"
-cargo build --locked
-cargo test --locked --features test-fakes --test cases -- data_s3_parquet_joins_local_csv_with_role_credentials
+cargo build --locked --features bundled-duckdb
+cargo test --locked --features bundled-duckdb,test-fakes --test cases -- data_s3_parquet_joins_local_csv_with_role_credentials
 ```
 
 DuckDB uses dynamic loading for the bundled httpfs extension. A static musl

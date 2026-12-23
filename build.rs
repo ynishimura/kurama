@@ -31,12 +31,25 @@ fn build_analytics() {
     #[cfg(not(feature = "bundled-duckdb"))]
     {
         println!("cargo:rerun-if-env-changed=DUCKDB_LIB_DIR");
+        println!("cargo:rerun-if-env-changed=DUCKDB_INCLUDE_DIR");
         let dir = PathBuf::from(env::var_os("DUCKDB_LIB_DIR").unwrap_or_default());
+        let headers = env::var_os("DUCKDB_INCLUDE_DIR").map_or_else(|| dir.clone(), PathBuf::from);
         // Said here, before the C++ below fails on a header it cannot find.
         assert!(
-            dir.join("duckdb.h").is_file(),
+            headers.join("duckdb.h").is_file(),
             "no DuckDB library at {:?}: run `scripts/dev-analytics.sh env` (or `mise run setup`) once, \
              which downloads and verifies it, or build what ships with --features bundled-duckdb",
+            headers
+        );
+        // A release build is one to keep (`cargo install --path .`): linked
+        // to the development library, it would stop starting once
+        // `cargo clean` or a removed worktree took that library away.
+        let development = Path::new(&env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("target");
+        assert!(
+            env::var("PROFILE").as_deref() != Ok("release") || !dir.starts_with(&development),
+            "a release build would load DuckDB from {:?}, this checkout's development library: \
+             build what ships with --features bundled-duckdb \
+             (cargo install --locked --path . --features bundled-duckdb, or cargo xtask install-signed)",
             dir
         );
         println!("cargo:rustc-link-arg=-Wl,-rpath,{}", dir.display());

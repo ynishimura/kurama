@@ -213,7 +213,7 @@ impl InvalidInput {
             }
             #[cfg(all(feature = "analytics", not(feature = "bundled-duckdb")))]
             Self::DuckDbVersion(_) => Some(
-                "run scripts/dev-analytics.sh env for the pinned library, or rebuild with --features bundled-duckdb",
+                "fetch the pinned library with scripts/dev-analytics.sh env and rebuild, or rebuild with --features bundled-duckdb",
             ),
             Self::CredentialSourceConflict => {
                 Some("pass only one of --aws-profile and --s3-source")

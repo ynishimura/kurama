@@ -50,7 +50,7 @@ notes = "The engine-independent behaviour (envelope, bounds, completion rules, c
 # `cargo xtask db-up` starts the servers; `cargo xtask verify-real database`
 # runs these tests against them and records what they answered.
 [database.real]
-command = ["cargo", "test", "--locked", "--features", "test-fakes", "--test", "real_db", "--", "--show-output"]
+command = ["cargo", "test", "--locked", "--features", "bundled-duckdb,test-fakes", "--test", "real_db", "--", "--show-output"]
 source = "tests/real_db.rs"
 environment = "local-docker"
 access = "throwaway"

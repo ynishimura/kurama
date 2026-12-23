@@ -37,9 +37,10 @@ case "$host" in
     *) echo "No pinned DuckDB library for $host" >&2; exit 1 ;;
 esac
 
-cache="target/dev-duckdb/$version"
+# The checkout's own path, as cargo resolves `.cargo/config.toml` against it:
+# a target/ that is a symlink is not followed, or the two would differ.
+cache="$(pwd -P)/target/dev-duckdb/$version"
 mkdir -p "$cache"
-cache=$(cd "$cache" && pwd -P)
 name="duckdb-shared-libs-$platform.tar.gz"
 archive="$cache/$name"
 verify() {

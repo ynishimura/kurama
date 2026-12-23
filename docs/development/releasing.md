@@ -26,7 +26,7 @@ build.
 `.github/release-build-setup.yml` (`cargo about generate`, configured by
 `about.toml` and `about.hbs`), so it always matches the `Cargo.lock` of the
 tag. [licenses.md](licenses.md) is the inventory behind it. To read it before
-a release: `cargo about generate about.hbs -o THIRD-PARTY-NOTICES` (the file
+a release: `cargo about generate --features bundled-duckdb about.hbs -o THIRD-PARTY-NOTICES` (the file
 is ignored by Git).
 
 ## Signing and the keychain
