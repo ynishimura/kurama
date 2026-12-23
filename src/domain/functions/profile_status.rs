@@ -57,8 +57,8 @@ pub struct ProfileStatus {
     pub active: bool,
     pub session: SessionState,
     /// `kurama env` would ask a person for the code, or stop with exit code 3
-    /// without a terminal: MFA is required, no usable session is cached and no
-    /// MFA provider is enabled.
+    /// without a terminal: MFA is required, no usable session is cached and
+    /// 1Password has no item for the device.
     pub needs_human: bool,
 }
 
@@ -68,7 +68,8 @@ pub struct StatusInputs<'a> {
     pub sessions: &'a BTreeMap<String, SessionLookup>,
     pub active_profile: Option<&'a str>,
     pub session_cache_enabled: bool,
-    pub mfa_provider_enabled: bool,
+    /// Whether 1Password has an item for the code of an MFA device.
+    pub has_code_item: &'a dyn Fn(&str) -> bool,
     pub now: Timestamp,
 }
 
@@ -99,10 +100,14 @@ pub fn profile_status(profile: &Profile, inputs: &StatusInputs) -> ProfileStatus
             _ => SessionState::Missing,
         },
     };
-    let needs_human = !matches!(
+    let usable = matches!(
         session,
         SessionState::NotRequired | SessionState::Valid { .. }
-    ) && !inputs.mfa_provider_enabled;
+    );
+    let needs_human = !usable
+        && !profile
+            .mfa_serial_raw()
+            .is_some_and(|serial| (inputs.has_code_item)(serial));
     ProfileStatus {
         name: profile.name().to_string(),
         role_arn: profile.role_arn_raw().map(str::to_string),
@@ -223,7 +228,7 @@ mod tests {
         profile: &Profile,
         lookup: Option<SessionLookup>,
         cache_enabled: bool,
-        provider_enabled: bool,
+        has_code_item: bool,
     ) -> ProfileStatus {
         let sessions: BTreeMap<String, SessionLookup> = lookup
             .into_iter()
@@ -235,7 +240,7 @@ mod tests {
                 sessions: &sessions,
                 active_profile: Some("ops"),
                 session_cache_enabled: cache_enabled,
-                mfa_provider_enabled: provider_enabled,
+                has_code_item: &|serial| has_code_item && serial == SERIAL,
                 now: now(),
             },
         )
@@ -284,7 +289,7 @@ mod tests {
     #[case(None, true, SessionState::Missing)]
     #[case(Some(SessionLookup::Unreadable), true, SessionState::Unreadable)]
     #[case(None, false, SessionState::CacheDisabled)]
-    fn without_a_usable_session_a_person_acts_only_when_no_provider_is_enabled(
+    fn without_a_usable_session_a_person_acts_only_when_no_item_has_the_code(
         #[case] lookup: Option<SessionLookup>,
         #[case] cache_enabled: bool,
         #[case] expected: SessionState,

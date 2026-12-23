@@ -426,7 +426,7 @@ impl ErrorCode {
             Self::MfaTokenUnavailable => {
                 let path = Self::config_file();
                 return Hint::derived(format!(
-                    "run `kurama login <profile>` in a terminal, which asks for the code, or set up [onepassword] in {path}"
+                    "in a terminal, run `kurama login <profile>` (with [aws.session_cache] off, the command itself), which asks for the code, or set up [onepassword] in {path}"
                 ));
             }
             Self::MfaProviderFailed => {
