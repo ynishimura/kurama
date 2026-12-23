@@ -218,6 +218,28 @@ fn db_tui_nothing_to_chart_leaves_the_cell_alone() {
     }
 }
 
+/// No row has both a date and a number: the chart is the first there is,
+/// and the arrows never select a column that draws nothing.
+#[test]
+fn db_tui_a_line_without_a_point_is_no_chart_to_go_to() {
+    let mut model = fixtures::result();
+    let grid = model.result.as_mut().unwrap();
+    grid.result = fixtures::rows(
+        &["day", "orders", "name"],
+        vec![
+            vec![json!("2024-03-01"), json!(null), json!("a")],
+            vec![json!(null), json!("5"), json!("b")],
+        ],
+    );
+    grid.result.columns[1].data_type = Some("INT8".into());
+    (grid.row, grid.column) = (0, 0);
+    let names = ChartPlan::Counts { name: 2 };
+    press(&mut model, KeyCode::Char('v'));
+    assert_eq!((plan(&model), cell(&model)), (&names, (0, 0)));
+    press(&mut model, KeyCode::Right);
+    assert_eq!((plan(&model), cell(&model)), (&names, (0, 0)));
+}
+
 /// A column found by its name is charted at once.
 #[test]
 fn db_tui_a_column_found_in_a_chart_is_drawn() {

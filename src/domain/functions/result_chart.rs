@@ -8,7 +8,7 @@
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
-use super::cell_key::{CellKey, ColumnKind, place_cell, read_column, share_of_span};
+use super::cell_key::{CellKey, ColumnCells, ColumnKind, place_cell, read_column, share_of_span};
 use crate::domain::types::database::DbResult;
 
 /// Columns joined into the name of one bar, at most.
@@ -87,9 +87,14 @@ enum Role {
 /// The chart of each column when it is the selected one; `None` for a column
 /// no chart shows.
 pub fn plan_charts(result: &DbResult) -> Vec<Option<ChartPlan>> {
-    let mut roles: Vec<Role> = (0..result.columns.len())
-        .map(|index| match read_column(result, index).kind {
-            ColumnKind::Number if names_rows(&result.columns[index].name) => Role::Name,
+    let columns: Vec<ColumnCells> = (0..result.columns.len())
+        .map(|index| read_column(result, index))
+        .collect();
+    let mut roles: Vec<Role> = columns
+        .iter()
+        .zip(&result.columns)
+        .map(|(cells, column)| match cells.kind {
+            ColumnKind::Number if names_rows(&column.name) => Role::Name,
             ColumnKind::Number => Role::Amount,
             ColumnKind::Time => Role::Time,
             ColumnKind::Text => Role::Name,
@@ -108,6 +113,14 @@ pub fn plan_charts(result: &DbResult) -> Vec<Option<ChartPlan>> {
     let first = |wanted| roles.iter().position(|role| *role == wanted);
     let (time, amount) = (first(Role::Time), first(Role::Amount));
     let key = find_row_names(result, &roles);
+    // A line no row has a point on is no chart.
+    let has_marks = |plan: &ChartPlan| match plan {
+        ChartPlan::Line { time, number } => {
+            let mut cells = columns[*time].keys.iter().zip(&columns[*number].keys);
+            cells.any(|(date, number)| find_place(date).and(find_place(number)).is_some())
+        }
+        ChartPlan::Bars { .. } | ChartPlan::Counts { .. } => true,
+    };
     roles
         .iter()
         .enumerate()
@@ -142,7 +155,14 @@ pub fn plan_charts(result: &DbResult) -> Vec<Option<ChartPlan>> {
             (Role::Time | Role::Name, _, None) => Some(ChartPlan::Counts { name: index }),
             (Role::Unused, _, _) => None,
         })
+        .map(|plan| plan.filter(has_marks))
         .collect()
+}
+
+/// Where a cell is drawn on a line's axis.
+fn find_place(key: &Option<CellKey>) -> Option<f64> {
+    let place = key.as_ref().and_then(place_cell)?;
+    place.is_finite().then_some(place)
 }
 
 /// The nearest column after `from` (or before it) whose chart is another one
@@ -162,7 +182,7 @@ pub fn find_next_chart(
     }
 }
 
-/// `None` for a line no row has a point on.
+/// `None` for a line no row has a point on, which is never planned.
 pub fn build_chart(result: &DbResult, plan: &ChartPlan) -> Option<Chart> {
     let chart = match plan {
         ChartPlan::Line { time, number } => Chart::Line(build_line(result, *time, *number)?),
@@ -284,12 +304,8 @@ fn build_bars(names: Vec<usize>, number: Option<usize>, bars: Vec<Bar>) -> BarCh
 fn build_line(result: &DbResult, time: usize, number: usize) -> Option<LineChart> {
     let place = |index| -> Vec<Option<(CellKey<'_>, f64)>> {
         let keys = read_column(result, index).keys.into_iter();
-        keys.map(|key| {
-            let key = key?;
-            let place = place_cell(&key).filter(|place| place.is_finite())?;
-            Some((key, place))
-        })
-        .collect()
+        keys.map(|key| find_place(&key).and_then(|place| Some((key?, place))))
+            .collect()
     };
     let mut cells: Vec<_> = place(time)
         .into_iter()
