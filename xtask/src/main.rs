@@ -101,8 +101,8 @@ cargo xtask <command>
                         as ~/.cargo/bin/kurama so keychain grants survive a rebuild
                         [--as NAME (install as ~/.cargo/bin/NAME, same signature)]
                         [--identity NAME (kurama-dev)] [--identifier ID (dev.kurama.cli)]
-  branch-check          the branch-side gate: the tests of the affected features,
-                        then the affected scenarios. `check` is the
+  branch-check          the branch-side gate: the architecture rules, the tests of
+                        the affected features and their scenarios. `check` is the
                         integration-side one; at most KURAMA_XTASK_GATE_SLOTS
                         (default 2) run at once, the others wait for a slot
                         [--base REF]
