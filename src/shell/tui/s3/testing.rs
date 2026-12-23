@@ -147,6 +147,7 @@ pub mod fixtures {
             aws_profile: "dev".into(),
             region: "ap-northeast-1".into(),
             region_given: false,
+            source_region: None,
             page_size: 200,
         }
     }
