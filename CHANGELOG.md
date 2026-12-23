@@ -90,6 +90,21 @@ skips it.
 - Updated `aws-smithy-http` to 0.64.3 and `aws-smithy-runtime` to 1.17.1.
   The AWS SDK dependency tree no longer includes `pin-utils`.
 
+### Fixed
+
+- The home screen no longer loses the first key pressed after an explorer ends.
+- An MFA profile whose long-term access key AWS rejects fails as
+  `STS_INVALID_CREDENTIALS`. It was called a rejected MFA code, and waited for
+  the next code to try again.
+- A section of `~/.aws/config` with a comment after its header
+  (`[profile prod] # live`), or with a header kurama cannot read
+  (`[profile prod`), no longer gives its `role_arn` to the profile above it,
+  whose name then assumed the other role.
+- `[aws] sts_proxy` accepts internationalized and percent-encoded proxy
+  host names with `socks5://` and `socks5h://` as it does with HTTP.
+
+## 0.4.1 - 2026-12-24
+
 ### Security
 
 - A path in an OpenAPI description that does not start with `/`, such as
@@ -103,19 +118,6 @@ skips it.
   `//admin`, `/Admin`, `/admin;x` or an encoded `..`.
 - `o` in the API explorer opens a documentation link only when it is an http(s)
   URL. A description could name a program or a file for `open` to start.
-
-### Fixed
-
-- The home screen no longer loses the first key pressed after an explorer ends.
-- An MFA profile whose long-term access key AWS rejects fails as
-  `STS_INVALID_CREDENTIALS`. It was called a rejected MFA code, and waited for
-  the next code to try again.
-- A section of `~/.aws/config` with a comment after its header
-  (`[profile prod] # live`), or with a header kurama cannot read
-  (`[profile prod`), no longer gives its `role_arn` to the profile above it,
-  whose name then assumed the other role.
-- `[aws] sts_proxy` accepts internationalized and percent-encoded proxy
-  host names with `socks5://` and `socks5h://` as it does with HTTP.
 
 ## 0.4.0 - 2026-12-20
 
