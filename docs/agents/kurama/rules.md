@@ -95,7 +95,7 @@
   the rules;
   `[api.<name>.agent]` replaces those keys for one API. `exec` on an AWS
   profile attaches ReadOnlyAccess (`exec_readonly`, default true); a profile
-  without `role_arn` (an IAM user), or with a `web_identity_token_file` or a
+  without `role_arn` (an IAM user or SSO), or with a `web_identity_token_file` or a
   `credential_source`, has no role session to attach it to, so
   that `exec` is refused. `db --commit` is refused whatever `allow_write` says.
   `console --no-browser` is refused: its URL signs a person in. A refused call is

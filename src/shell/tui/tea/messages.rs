@@ -4,8 +4,8 @@
 //! They are processed by the pure `update` function.
 
 use crate::domain::Credentials;
-use crate::domain::functions::profile_status::{ProfileStatus, SessionState, describe_session};
-use crate::domain::types::Timestamp;
+use crate::domain::functions::profile_status::{ProfileStatus, describe_session};
+use crate::domain::types::{SsoRole, Timestamp};
 use crate::shell::tui::clicks::ClickTarget;
 use crossterm::event::KeyEvent;
 
@@ -57,15 +57,17 @@ pub struct ProfileRow {
     pub kind: &'static str,
     /// Session column, as in `kurama status`: `-`, `none`, `valid (11h 59m)`, ...
     pub session: String,
-    /// When the cached MFA session ends, for a usable one.
+    /// When the cached MFA session or the SSO login ends, for a usable one.
     pub session_expires_at: Option<Timestamp>,
     /// The shell holds this profile's credentials (`KURAMA_AWS`).
     pub active: bool,
     pub role_arn: Option<String>,
+    /// The role of an SSO profile.
+    pub sso: Option<SsoRole>,
     pub region: Option<String>,
     pub mfa_serial: Option<String>,
-    /// Enter will ask for an MFA code: no usable session, and 1Password has
-    /// no item for the device.
+    /// Enter will ask for an MFA code (no usable session, and 1Password has
+    /// no item for the device), or an SSO profile needs a login first.
     pub needs_human: bool,
 }
 
@@ -75,12 +77,10 @@ impl ProfileRow {
             name: status.name.clone(),
             kind: "aws",
             session: describe_session(&status.session, now),
-            session_expires_at: match status.session {
-                SessionState::Valid { expires_at } => Some(expires_at),
-                _ => None,
-            },
+            session_expires_at: status.session.expires_at(),
             active: status.active,
             role_arn: status.role_arn.clone(),
+            sso: status.sso.clone(),
             region: status.region.clone(),
             mfa_serial: status.mfa_serial.clone(),
             needs_human: status.needs_human,
@@ -169,6 +169,7 @@ mod tests {
         let status = ProfileStatus {
             name: "ops-mfa".into(),
             role_arn: Some("arn:aws:iam::123456789012:role/Ops".into()),
+            sso: None,
             region: Some("ap-northeast-1".into()),
             mfa_serial: Some("arn:aws:iam::123456789012:mfa/agent".into()),
             active: true,
@@ -186,6 +187,7 @@ mod tests {
                 session_expires_at: Some(now + crate::domain::types::TimeDelta::minutes(90)),
                 active: true,
                 role_arn: Some("arn:aws:iam::123456789012:role/Ops".into()),
+                sso: None,
                 region: Some("ap-northeast-1".into()),
                 mfa_serial: Some("arn:aws:iam::123456789012:mfa/agent".into()),
                 needs_human: false,

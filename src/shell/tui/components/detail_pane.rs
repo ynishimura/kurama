@@ -9,6 +9,7 @@ use ratatui::widgets::Paragraph;
 
 use super::key_values::entry_lines;
 use super::panel;
+use crate::domain::functions::source_readiness::sso_login_command;
 use crate::shell::tui::tea::messages::ProfileRow;
 use crate::shell::tui::theme::{self, Tone};
 
@@ -41,20 +42,36 @@ impl DetailPane<'_> {
         } else {
             Span::styled("not active", theme::absent())
         };
-        let next = if row.needs_human {
-            Span::styled(
+        let next = match (row.needs_human, row.sso.is_some()) {
+            (true, true) => Span::styled(
+                format!("Run `{}`", sso_login_command(&row.name)),
+                Tone::Warning.style(),
+            ),
+            (true, false) => Span::styled(
                 "Enter asks for the MFA code (not in 1Password)",
                 Tone::Warning.style(),
-            )
-        } else {
-            Span::styled("Enter assumes the role", theme::hint())
+            ),
+            (false, true) => Span::styled("Enter gets its credentials", theme::hint()),
+            (false, false) => Span::styled("Enter assumes the role", theme::hint()),
         };
-        let entries: Vec<(String, Span)> = vec![
-            ("Profile".into(), Span::raw(row.name.as_str())),
-            ("Kind".into(), Span::raw(row.kind)),
-            ("Role".into(), value(row.role_arn.as_deref())),
-            ("Region".into(), value(row.region.as_deref())),
-            ("MFA".into(), value(row.mfa_serial.as_deref())),
+        let region = ("Region".into(), value(row.region.as_deref()));
+        let mut entries: Vec<(String, Span)> =
+            vec![("Profile".into(), Span::raw(row.name.as_str()))];
+        entries.extend(match &row.sso {
+            Some(sso) => [
+                ("Kind".into(), Span::raw("aws sso")),
+                ("Account".into(), value(sso.account_id.as_deref())),
+                ("Role".into(), value(sso.role_name.as_deref())),
+                region,
+            ],
+            None => [
+                ("Kind".into(), Span::raw(row.kind)),
+                ("Role".into(), value(row.role_arn.as_deref())),
+                region,
+                ("MFA".into(), value(row.mfa_serial.as_deref())),
+            ],
+        });
+        entries.extend([
             (
                 "Session".into(),
                 Span::styled(row.session.as_str(), theme::session_style(&row.session)),
@@ -62,7 +79,7 @@ impl DetailPane<'_> {
             ("Shell".into(), shell),
             (String::new(), Span::raw("")),
             ("Next".into(), next),
-        ];
+        ]);
 
         let lines = entry_lines(&entries, LABEL_WIDTH, inner.width as usize);
         frame.render_widget(Paragraph::new(lines), inner);
@@ -90,6 +107,7 @@ mod tests {
             session_expires_at: None,
             active: true,
             role_arn: Some("arn:aws:iam::123456789012:role/OperationsAdministrator".into()),
+            sso: None,
             region: Some("ap-northeast-1".into()),
             mfa_serial: None,
             needs_human: false,

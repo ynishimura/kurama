@@ -172,6 +172,8 @@ fn apply_profile_property(profile: &mut Profile, key: &str, value: &str) {
         "mfa_serial" => profile.set_mfa_serial(value),
         "region" => profile.set_region(value),
         "web_identity_token_file" | "credential_source" => profile.set_own_source(),
+        "sso_account_id" => profile.set_sso_account_id(value),
+        "sso_role_name" => profile.set_sso_role_name(value),
         "role_session_name" => profile.set_role_session_name(value),
         "duration_seconds" => {
             if let Some(duration) = parse_duration_seconds(value) {

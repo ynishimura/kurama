@@ -6,11 +6,14 @@
 use super::signing_keys::ReadOnce;
 use crate::adapters::auth::OnePasswordCredentialsProvider;
 use crate::adapters::aws::config_builder::AwsConfigBuilder;
+use crate::adapters::aws::sdk_files::read_sdk_files;
 use crate::adapters::config::aws::StsProxy;
 use crate::adapters::config::{Config, Signer};
 use crate::adapters::error::CoreError;
 use crate::adapters::utils::error_chain::causes;
 use crate::domain::functions::error_mapping::{StsErrorKind, classify_sts_error};
+use crate::domain::functions::profile_status::SsoLogin;
+use crate::domain::functions::source_readiness::SigningKeys;
 use crate::domain::types::Profile;
 use crate::ports::secret::SecretError;
 use crate::ports::sts::{AssumeRoleRequest, StsCredentials, StsError, StsOperations};
@@ -67,9 +70,10 @@ fn map_answer(error: &impl ProvideErrorMetadata, resource: &str, operation: &str
         StsErrorKind::AccessDenied => StsError::AccessDenied(text),
         StsErrorKind::RoleNotFound => StsError::RoleNotFound(text),
         StsErrorKind::InvalidCredentials => StsError::InvalidCredentials,
-        // `unsigned` tells the last two by their type: STS never saw them.
+        // Of the last three STS never hears: `unsigned` tells them.
         StsErrorKind::ServiceError
         | StsErrorKind::CredentialsMissing
+        | StsErrorKind::SsoLoginNeeded(_)
         | StsErrorKind::KeysUnreadable => StsError::ServiceError(text),
     }
 }
@@ -281,6 +285,23 @@ impl StsService {
         }
     }
 
+    /// `error`, or the login to IAM Identity Center that is missing where only
+    /// one gives the keys. The files `kurama status` reads say which; the
+    /// SDK's error does not.
+    async fn find_sso_login(&self, error: StsError) -> StsError {
+        if let StsError::CredentialsMissing(refusal) = &error
+            && let Ok(find_keys) = read_sdk_files().await
+            && let SigningKeys::Sso { profile, login } = find_keys(&self.signer)
+        {
+            let why = match login {
+                SsoLogin::Valid { .. } => refusal.clone(),
+                _ => login.describe_lack(&profile),
+            };
+            return StsError::SsoLoginNeeded { profile, why };
+        }
+        error
+    }
+
     /// Assume role using AWS STS with policy ARNs
     pub async fn assume_role_with_policy_arns(
         &self,
@@ -372,23 +393,25 @@ impl StsOperations for StsService {
         &self,
         request: crate::ports::sts::GetSessionTokenRequest,
     ) -> Result<StsCredentials, StsError> {
-        let response = self
+        let request = self
             .client
             .get_session_token()
             .serial_number(request.mfa_serial)
             .token_code(request.mfa_token)
-            .duration_seconds(request.duration_seconds as i32)
-            .send()
-            .await
-            .map_err(|error| {
-                map_sdk_error(
+            .duration_seconds(request.duration_seconds as i32);
+        let response = match request.send().await {
+            Ok(response) => response,
+            Err(error) => {
+                let error = map_sdk_error(
                     &error,
                     "MFA session",
                     "get session token",
                     &self.signer,
                     self.proxy.as_ref(),
-                )
-            })?;
+                );
+                return Err(self.find_sso_login(error).await);
+            }
+        };
         response
             .credentials()
             .map(convert_credentials)
@@ -423,7 +446,7 @@ impl StsOperations for StsService {
         } else {
             (request.mfa_serial, request.mfa_token)
         };
-        let credentials = session_service
+        let assumed = session_service
             .as_ref()
             .unwrap_or(self)
             .assume_role_with_policy_arns(
@@ -434,9 +457,11 @@ impl StsOperations for StsService {
                 token,
                 request.policy_arns,
             )
-            .await?;
-
-        Ok(convert_credentials(&credentials))
+            .await;
+        match assumed {
+            Ok(credentials) => Ok(convert_credentials(&credentials)),
+            Err(error) => Err(self.find_sso_login(error).await),
+        }
     }
 
     async fn read_signing_keys(&self) -> Result<crate::domain::Credentials, StsError> {
@@ -445,14 +470,18 @@ impl StsOperations for StsService {
             .keys
             .as_ref()
             .ok_or_else(|| StsError::CredentialsMissing(none_found(&self.signer)))?;
-        let keys = provider.provide_credentials().await.map_err(|error| {
-            unsigned(&error, &self.signer).unwrap_or_else(|| {
-                StsError::ServiceError(format!(
-                    "the profile's AWS credentials could not be read: {}",
-                    causes(&error)
-                ))
-            })
-        })?;
+        let keys = match provider.provide_credentials().await {
+            Ok(keys) => keys,
+            Err(error) => {
+                let error = unsigned(&error, &self.signer).unwrap_or_else(|| {
+                    StsError::ServiceError(format!(
+                        "the profile's AWS credentials could not be read: {}",
+                        causes(&error)
+                    ))
+                });
+                return Err(self.find_sso_login(error).await);
+            }
+        };
         Ok(crate::domain::Credentials::new(
             keys.access_key_id().to_string(),
             keys.secret_access_key().to_string(),

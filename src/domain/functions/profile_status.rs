@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use crate::domain::types::{TimeDelta, Timestamp};
 
 use super::session_cache::SESSION_REUSE_MARGIN;
-use crate::domain::types::{NotKept, Profile, ProfileAuth};
+use crate::domain::types::{NotKept, Profile, ProfileAuth, SsoRole};
 
 /// What the session cache returned for one MFA device.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,7 +20,36 @@ pub enum SessionLookup {
     NotKept(NotKept),
 }
 
-/// MFA session state of one profile.
+/// The login of IAM Identity Center that `aws sso login` keeps in a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SsoLogin {
+    Valid {
+        expires_at: Timestamp,
+    },
+    /// `renewable`: the AWS tools get a new one when they use it.
+    Expired {
+        renewable: bool,
+    },
+    /// No login, or none that can be read.
+    Missing,
+}
+
+impl SsoLogin {
+    /// Only `aws sso login` makes it one that gives credentials.
+    fn needs_human(self) -> bool {
+        matches!(self, Self::Expired { renewable: false } | Self::Missing)
+    }
+
+    /// Why it gives `profile` no credentials, when it is not valid.
+    pub fn describe_lack(self, profile: &str) -> String {
+        match self {
+            Self::Missing => format!("profile {profile} is not logged in to IAM Identity Center"),
+            _ => format!("the IAM Identity Center login of profile {profile} has ended"),
+        }
+    }
+}
+
+/// The session of one profile: of MFA, or of IAM Identity Center.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionState {
     /// The profile has no `mfa_serial`: there is nothing to log in to.
@@ -35,9 +64,21 @@ pub enum SessionState {
     Missing,
     /// A usable session is cached.
     Valid { expires_at: Timestamp },
+    /// The login of an SSO profile.
+    Sso(SsoLogin),
 }
 
 impl SessionState {
+    /// When a usable one ends.
+    pub fn expires_at(&self) -> Option<Timestamp> {
+        match self {
+            Self::Valid { expires_at } | Self::Sso(SsoLogin::Valid { expires_at }) => {
+                Some(*expires_at)
+            }
+            _ => None,
+        }
+    }
+
     /// Stable identifier for JSON output.
     pub fn as_str(&self) -> &'static str {
         match self {
@@ -45,8 +86,9 @@ impl SessionState {
             Self::CacheDisabled => "cache_disabled",
             Self::NotKept(_) => "not_kept",
             Self::Unreadable => "unreadable",
-            Self::Missing => "missing",
-            Self::Valid { .. } => "valid",
+            Self::Missing | Self::Sso(SsoLogin::Missing) => "missing",
+            Self::Valid { .. } | Self::Sso(SsoLogin::Valid { .. }) => "valid",
+            Self::Sso(SsoLogin::Expired { .. }) => "expired",
         }
     }
 }
@@ -56,6 +98,8 @@ impl SessionState {
 pub struct ProfileStatus {
     pub name: String,
     pub role_arn: Option<String>,
+    /// The role of an SSO profile.
+    pub sso: Option<SsoRole>,
     pub region: Option<String>,
     pub mfa_serial: Option<String>,
     /// The shell holds this profile's credentials (`KURAMA_AWS`).
@@ -63,7 +107,7 @@ pub struct ProfileStatus {
     pub session: SessionState,
     /// `kurama env` would ask a person for the code, or stop with exit code 3
     /// without a terminal: MFA is required, no usable session is cached and
-    /// 1Password has no item for the device.
+    /// 1Password has no item for the device, or an SSO profile needs a login.
     pub needs_human: bool,
 }
 
@@ -75,22 +119,27 @@ pub struct StatusInputs<'a> {
     pub session_cache_enabled: bool,
     /// Whether 1Password has an item for the code of an MFA device.
     pub has_code_item: &'a dyn Fn(&str) -> bool,
+    /// The login of an SSO profile, by the profile's name.
+    pub find_sso_login: &'a dyn Fn(&str) -> SsoLogin,
     pub now: Timestamp,
 }
 
 impl ProfileStatus {
-    /// A role to assume, or (no `role_arn`) the IAM user's own credentials.
+    /// How the profile turns into credentials.
     pub fn auth(&self) -> ProfileAuth {
-        if self.role_arn.is_some() {
-            ProfileAuth::Role
-        } else {
-            ProfileAuth::IamUser
+        match (&self.role_arn, &self.sso) {
+            (Some(_), _) => ProfileAuth::Role,
+            (None, Some(_)) => ProfileAuth::Sso,
+            (None, None) => ProfileAuth::IamUser,
         }
     }
 }
 
 pub fn profile_status(profile: &Profile, inputs: &StatusInputs) -> ProfileStatus {
     let session = match profile.mfa_serial_raw() {
+        None if profile.sso().is_some() => {
+            SessionState::Sso((inputs.find_sso_login)(profile.name()))
+        }
         None => SessionState::NotRequired,
         Some(_) if !inputs.session_cache_enabled => SessionState::CacheDisabled,
         Some(serial) => match inputs.sessions.get(serial) {
@@ -106,17 +155,17 @@ pub fn profile_status(profile: &Profile, inputs: &StatusInputs) -> ProfileStatus
             _ => SessionState::Missing,
         },
     };
-    let usable = matches!(
-        session,
-        SessionState::NotRequired | SessionState::Valid { .. }
-    );
-    let needs_human = !usable
-        && !profile
+    let needs_human = match session {
+        SessionState::NotRequired | SessionState::Valid { .. } => false,
+        SessionState::Sso(login) => login.needs_human(),
+        _ => !profile
             .mfa_serial_raw()
-            .is_some_and(|serial| (inputs.has_code_item)(serial));
+            .is_some_and(|serial| (inputs.has_code_item)(serial)),
+    };
     ProfileStatus {
         name: profile.name().to_string(),
         role_arn: profile.role_arn_raw().map(str::to_string),
+        sso: profile.sso().cloned(),
         region: profile.region_raw().map(str::to_string),
         mfa_serial: profile.mfa_serial_raw().map(str::to_string),
         active: inputs.active_profile == Some(profile.name()),
@@ -132,8 +181,12 @@ pub fn describe_session(session: &SessionState, now: Timestamp) -> String {
         SessionState::CacheDisabled => "cache disabled".to_string(),
         SessionState::NotKept(_) => "not kept".to_string(),
         SessionState::Unreadable => "unreadable".to_string(),
-        SessionState::Missing => "none".to_string(),
-        SessionState::Valid { expires_at } => {
+        SessionState::Missing | SessionState::Sso(SsoLogin::Missing) => "none".to_string(),
+        SessionState::Sso(SsoLogin::Expired { renewable: true }) => {
+            "expired (refreshable)".to_string()
+        }
+        SessionState::Sso(SsoLogin::Expired { renewable: false }) => "expired".to_string(),
+        SessionState::Valid { expires_at } | SessionState::Sso(SsoLogin::Valid { expires_at }) => {
             format!("valid ({})", describe_remaining(*expires_at, now))
         }
     }
@@ -248,6 +301,7 @@ mod tests {
                 active_profile: Some("ops"),
                 session_cache_enabled: cache_enabled,
                 has_code_item: &|serial| has_code_item && serial == SERIAL,
+                find_sso_login: &|_| SsoLogin::Missing,
                 now: now(),
             },
         )
@@ -319,6 +373,10 @@ mod tests {
     #[case(SessionState::NotKept(NotKept::NotOptedIn), "not kept")]
     #[case(SessionState::Unreadable, "unreadable")]
     #[case(SessionState::Missing, "none")]
+    #[case(SessionState::Sso(SsoLogin::Missing), "none")]
+    #[case(SessionState::Sso(SsoLogin::Expired { renewable: true }), "expired (refreshable)")]
+    #[case(SessionState::Sso(SsoLogin::Expired { renewable: false }), "expired")]
+    #[case(SessionState::Sso(SsoLogin::Valid { expires_at: now() + TimeDelta::minutes(59) }), "valid (59m)")]
     #[case(SessionState::Valid { expires_at: now() + TimeDelta::minutes(719) }, "valid (11h 59m)")]
     #[case(SessionState::Valid { expires_at: now() + TimeDelta::minutes(59) }, "valid (59m)")]
     fn session_descriptions(#[case] session: SessionState, #[case] expected: &str) {

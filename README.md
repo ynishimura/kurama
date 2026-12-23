@@ -146,7 +146,8 @@ For experimental Alpine Linux source builds on x86_64 and aarch64, see
 binary is published. Windows is unsupported.
 
 - AWS role profiles in `~/.aws/config`, with access to their source credentials,
-  or IAM user profiles (no `role_arn`) whose own keys are the credentials
+  SSO profiles that `aws sso login` signs in, or IAM user profiles (no
+  `role_arn`) whose own keys are the credentials
 - [1Password CLI](https://developer.1password.com/docs/cli/) (`op`) for `op://`
   secrets, and to fill in MFA codes; the item is set up in
   [Configuration](#configuration). Without an item, kurama
@@ -718,10 +719,17 @@ credentials come from (`web_identity_token_file`, `credential_source`). No
 `external_id`, but no `duration_seconds` (the session lasts an hour) and no
 policy, so `--readonly` is refused (`PROFILE_INVALID`).
 
+A profile with `sso_account_id` and `sso_role_name` gets its role from IAM
+Identity Center, with an `sso_session` or with an `sso_start_url` of its own.
+kurama uses the login the AWS CLI keeps in `~/.aws/sso/cache`: `kurama status`
+shows the account, the role and how long the login lasts, and names
+`aws sso login --profile NAME` where a person has to sign in. Nothing else signs
+for such a profile, and nothing narrows its role: `--readonly` is refused here too.
+
 The AWS profiles are those of `~/.aws/config`. A name only
 `~/.aws/credentials` has is one too: an IAM user that signs with its own keys,
 in the region of its section.
-A profile without `role_arn` is used as an IAM user: no AssumeRole, the
+Any other profile without `role_arn` is used as an IAM user: no AssumeRole, the
 long-term keys it signs with (its 1Password item from `[onepassword]` /
 `[onepassword.mappings]`, else its own entry in `~/.aws/credentials`) are
 what `env` exports and `exec` hands over, with no session token. With

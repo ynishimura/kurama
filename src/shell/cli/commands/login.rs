@@ -3,7 +3,7 @@
 //!
 //! An AWS profile gets an MFA session for its MFA device, stored in the
 //! session cache; a profile without `mfa_serial` has nothing to log in to
-//! and succeeds. Without the session cache the session would be thrown
+//! and succeeds, and an SSO profile names the AWS CLI's login. Without the session cache the session would be thrown
 //! away, so that configuration is an error instead of a silent no-op.
 //!
 //! A Linux run that keeps nothing, and was not asked to, still logs in, which
@@ -30,6 +30,7 @@ use crate::console::progress;
 use crate::domain::Profile;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::profile_status::describe_remaining;
+use crate::domain::functions::source_readiness::sso_login_command;
 use crate::domain::types::{AuthSource, OAuthClientConfig};
 use crate::ports::{StoreError, TokenStoreError};
 use crate::shell::api_runtime::ApiRuntimeOptions;
@@ -71,6 +72,13 @@ fn login_read_each_time(name: &str, what: &str) {
 
 async fn login_aws(profile: &Profile, force: bool, config: Config) -> Result<()> {
     let profile_name = profile.name();
+    if profile.sso().is_some() {
+        progress!(
+            "# Profile '{profile_name}' has its login from the AWS CLI: run `{}`",
+            sso_login_command(profile_name)
+        );
+        return Ok(());
+    }
     let Some(mfa_serial) = profile.mfa_serial_raw().map(str::to_string) else {
         progress!("# Profile '{profile_name}' has no mfa_serial; nothing to log in to");
         return Ok(());

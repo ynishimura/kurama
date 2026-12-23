@@ -10,12 +10,14 @@
 use crate::domain::functions::validation::extract_account_id;
 use serde::{Deserialize, Serialize};
 
-/// How a profile turns into credentials: by assuming its `role_arn`, or --
-/// with no `role_arn` -- as the IAM user its long-term keys belong to (the
-/// keys themselves, or the MFA session they get with `mfa_serial`).
+/// How a profile turns into credentials: by assuming its `role_arn`, with the
+/// role IAM Identity Center gives for its login, or -- with neither -- as the
+/// IAM user its long-term keys belong to (the keys themselves, or the MFA
+/// session they get with `mfa_serial`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProfileAuth {
     Role,
+    Sso,
     IamUser,
 }
 
@@ -24,8 +26,26 @@ impl ProfileAuth {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Role => "role",
+            Self::Sso => "sso",
             Self::IamUser => "iam_user",
         }
+    }
+}
+
+/// The role an SSO profile names. One of the two alone makes it an SSO profile
+/// too: the AWS CLI refuses it then, rather than use other keys.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SsoRole {
+    pub account_id: Option<String>,
+    pub role_name: Option<String>,
+}
+
+/// `sso account=111122223333 role=Admin`
+impl std::fmt::Display for SsoRole {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let or_none = |value: &Option<String>| value.clone().unwrap_or_else(|| "-".into());
+        let (account, role) = (or_none(&self.account_id), or_none(&self.role_name));
+        write!(f, "sso account={account} role={role}")
     }
 }
 
@@ -72,6 +92,9 @@ pub struct Profile {
     /// It says itself where its credentials come from
     /// (`web_identity_token_file`, `credential_source`)
     own_source: bool,
+
+    /// The role `sso_account_id` and `sso_role_name` name
+    sso: Option<SsoRole>,
 
     /// Its own source signs for it, or that of the profile its
     /// `source_profile` leads to
@@ -123,7 +146,9 @@ impl Profile {
     /// The MFA device a code is asked for. One belongs to an IAM user, whom a
     /// source of the profile's own is not.
     pub fn mfa_serial_raw(&self) -> Option<&str> {
-        self.mfa_serial.as_deref().filter(|_| !self.own_source)
+        self.mfa_serial
+            .as_deref()
+            .filter(|_| !self.has_own_source())
     }
 
     /// Get the raw region string
@@ -154,15 +179,23 @@ impl Profile {
     /// Whether kurama assumes the role of the profile. One with its own source
     /// the AWS SDK assumes: it alone gets at the keys or the token.
     pub fn can_assume_role(&self) -> bool {
-        self.role_arn.is_some() && !self.own_source
+        self.role_arn.is_some() && !self.has_own_source()
     }
 
     /// How the profile turns into credentials
     pub fn auth(&self) -> ProfileAuth {
-        match self.role_arn {
-            Some(_) => ProfileAuth::Role,
-            None => ProfileAuth::IamUser,
+        match (&self.role_arn, &self.sso) {
+            (Some(_), _) => ProfileAuth::Role,
+            (None, Some(_)) => ProfileAuth::Sso,
+            (None, None) => ProfileAuth::IamUser,
         }
+    }
+
+    /// The role of an SSO profile.
+    pub fn sso(&self) -> Option<&SsoRole> {
+        self.sso
+            .as_ref()
+            .filter(|_| self.auth() == ProfileAuth::Sso)
     }
 
     /// What of a profile kurama assumes no role for leaves nothing to attach
@@ -172,15 +205,21 @@ impl Profile {
             ProfileAuth::Role => {
                 "names its own source of credentials, for which the AWS SDK assumes the role and takes no session policy"
             }
+            ProfileAuth::Sso => {
+                "gets its role from IAM Identity Center, which takes no session policy"
+            }
             ProfileAuth::IamUser => {
                 "has no role_arn, and an IAM user's long-term keys take no session policy"
             }
         }
     }
 
-    /// Check if the profile says itself where its credentials come from
+    /// Check if the profile says itself where its credentials come from. SSO
+    /// settings beside a role and its `source_profile` do not count: the AWS
+    /// tools follow the `source_profile`.
     pub fn has_own_source(&self) -> bool {
-        self.own_source
+        let is_sourced_role = self.role_arn.is_some() && self.source_profile.is_some();
+        self.own_source || (self.sso.is_some() && !is_sourced_role)
     }
 
     /// Whether a source only the AWS SDK reaches signs for the profile, and so
@@ -277,6 +316,16 @@ impl Profile {
         self.own_source = true;
     }
 
+    /// Set the account of an SSO role (mutable, for config parsing)
+    pub fn set_sso_account_id(&mut self, account_id: impl Into<String>) {
+        self.sso.get_or_insert_default().account_id = Some(account_id.into());
+    }
+
+    /// Set the name of an SSO role (mutable, for config parsing)
+    pub fn set_sso_role_name(&mut self, role_name: impl Into<String>) {
+        self.sso.get_or_insert_default().role_name = Some(role_name.into());
+    }
+
     /// Say that such a source signs for the profile (mutable, for config
     /// parsing)
     pub fn set_signed_by_own_source(&mut self) {
@@ -334,6 +383,7 @@ mod tests {
     fn profile_auth_names_are_stable() {
         assert_eq!(ProfileAuth::IamUser.as_str(), "iam_user");
         assert_eq!(ProfileAuth::Role.as_str(), "role");
+        assert_eq!(ProfileAuth::Sso.as_str(), "sso");
     }
 
     #[test]

@@ -366,6 +366,23 @@ fn open_console_on_an_iam_user_explains_the_role_requirement_without_effects() {
     assert!(result.effects.is_empty());
 }
 
+#[test]
+fn the_console_opens_for_the_role_of_an_sso_profile() {
+    use crate::shell::tui::tea::palette_items::model_items;
+
+    let result = press(fixtures::sso(), KeyCode::Char('o'));
+    assert!(result.model.opening.is_some());
+    assert!(!result.effects.is_empty());
+    let items = model_items(&fixtures::sso());
+    let details: Vec<&str> = items
+        .iter()
+        .filter(|item| item.name.ends_with("corp-legacy"))
+        .map(|item| item.detail.as_str())
+        .collect();
+    assert!(details.contains(&"sso account=111122223333 role=Reader"));
+    assert!(details.contains(&"the AWS console in the browser"));
+}
+
 /// The console of `dev` opening in read-only mode, which was turned off
 /// again after.
 fn opening_readonly() -> TuiModel {

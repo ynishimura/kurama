@@ -9,6 +9,7 @@ files = [
   "src/shell/cli/commands/status_ready.rs",
   "src/domain/functions/source_readiness.rs",
   "src/adapters/aws/sdk_files.rs",
+  "src/adapters/aws/sso_cache.rs",
 ]
 tests = ["status"]
 scenarios = [

@@ -1,8 +1,9 @@
-//! Whether the AWS SDK gets the keys that sign for a profile, from the two AWS files as it reads them; no process, SSO or STS is asked for any.
+//! Whether the AWS SDK gets the keys that sign for a profile, from the two AWS files as it reads them and the login `aws sso login` keeps; no process, SSO or STS is asked for any.
 
 use anyhow::Result;
 use aws_config::profile::{ProfileSet, load};
 
+use super::sso_cache::{LoginName, read_sso_login};
 use crate::adapters::profile::loader::AwsConfigLoader;
 use crate::adapters::profile::parser::is_sdk_name;
 use crate::adapters::utils::error_chain::causes;
@@ -90,17 +91,25 @@ fn find_keys(profiles: &ProfileSet, first: &str, in_container: bool) -> SigningK
         }
         // Before any other keys, even where it gives none.
         if has("sso_session") || has("sso_start_url") {
-            let is_defined = profile.get("sso_session").is_none_or(|session| {
-                profiles.sso_session(session).is_some() && !has("sso_start_url")
-            });
+            let login = match (profile.get("sso_session"), profile.get("sso_start_url")) {
+                (Some(session), None) if profiles.sso_session(session).is_some() => {
+                    Some(LoginName::Session(session))
+                }
+                (None, Some(url)) => Some(LoginName::StartUrl(url)),
+                _ => None,
+            };
             let has_role = has("sso_account_id") && has("sso_role_name");
-            // Without a role the SDK goes on to the container's.
-            if is_defined && (has_role || in_container) {
-                return SigningKeys::Sdk;
-            }
-            return SigningKeys::Unusable(format!(
-                "the SSO settings of {last} need an sso_account_id, an sso_role_name and either a defined sso_session or an sso_start_url"
-            ));
+            return match login {
+                Some(login) if has_role => SigningKeys::Sso {
+                    profile: last.to_owned(),
+                    login: read_sso_login(login, crate::adapters::clock::now()),
+                },
+                // Without a role the SDK goes on to the container's.
+                Some(_) if in_container => SigningKeys::Sdk,
+                _ => SigningKeys::Unusable(format!(
+                    "the SSO settings of {last} need an sso_account_id, an sso_role_name and either a defined sso_session or an sso_start_url"
+                )),
+            };
         }
         // The sign-in of `aws login`: kurama's SDK is built without it.
         if has("login_session") {
@@ -147,6 +156,7 @@ mod tests {
              [profile helper]\ncredential_process = /helper\n\
              [sso-session s]\n\
              [profile sso]\nsso_session = s\nsso_account_id = 1\nsso_role_name = r\n\
+             [profile to-sso]\nrole_arn = r\nsource_profile = sso\n\
              [profile sso-gone]\nsso_session = no\nsso_account_id = 1\nsso_role_name = r\n\
              [profile sso-token]\nsso_session = s\naws_access_key_id = a\naws_secret_access_key = b\n\
              [profile env]\nrole_arn = r\ncredential_source = Environment\n\
@@ -164,11 +174,15 @@ mod tests {
         let find = |first, in_container| match find_keys(&profiles, first, in_container) {
             SigningKeys::Missing(name) => name,
             SigningKeys::Unusable(why) => why,
+            SigningKeys::Sso { profile, .. } => format!("the login of {profile}"),
             keys => format!("{keys:?}"),
         };
 
-        for first in "user role chained token instance helper sso to-login".split(' ') {
+        for first in "user role chained token instance helper to-login".split(' ') {
             assert_eq!(find(first, false), "Sdk", "{first}");
+        }
+        for first in ["sso", "to-sso"] {
+            assert_eq!(find(first, true), "the login of sso", "{first}");
         }
         assert!(find("box", false).contains("a container"));
         assert_eq!(find("box", true), "Sdk");

@@ -1,7 +1,9 @@
 //! Whether each configured source can be used right now without a person, from what `status` already read; no I/O.
 use crate::domain::functions::auth_status::{AuthStatus, TokenState};
 use crate::domain::functions::operation_command::shell_quote;
-use crate::domain::functions::profile_status::{ProfileStatus, SessionState, describe_remaining};
+use crate::domain::functions::profile_status::{
+    ProfileStatus, SessionState, SsoLogin, describe_remaining,
+};
 use crate::domain::types::Timestamp;
 use crate::domain::types::{AuthSource, NotKept, ProfileAuth, SecretRef};
 use serde::Serialize;
@@ -142,10 +144,35 @@ pub enum SigningKeys {
     Sdk,
     /// In a 1Password item.
     OnePassword,
+    /// With IAM Identity Center, which gives them for the login of `profile`:
+    /// the one that signs in, or the one its `source_profile` leads to.
+    Sso { profile: String, login: SsoLogin },
     /// Nowhere: neither an AWS file nor 1Password has keys for this profile.
     Missing(String),
     /// Out of reach, for this reason, until a person changes an AWS file.
     Unusable(String),
+}
+
+/// What makes the login of an SSO profile one that gives credentials.
+pub fn sso_login_command(profile: &str) -> String {
+    format!("aws sso login --profile {}", shell_quote(profile))
+}
+
+fn sso_condition(profile: &str, login: SsoLogin, now: Timestamp) -> Condition {
+    match login {
+        SsoLogin::Valid { expires_at } => Condition::ready(format!(
+            "IAM Identity Center login valid for {}",
+            describe_remaining(expires_at, now)
+        )),
+        SsoLogin::Expired { renewable: true } => {
+            Condition::ready("the next run renews the IAM Identity Center login, which has ended")
+        }
+        SsoLogin::Expired { renewable: false } | SsoLogin::Missing => Condition {
+            state: Readiness::NeedsHuman,
+            reason: login.describe_lack(profile),
+            next_actions: vec![sso_login_command(profile)],
+        },
+    }
 }
 
 /// What MFA takes and, unless a cached MFA session signs in their place, what
@@ -166,10 +193,11 @@ pub fn aws_readiness(
         _ => ("no MFA session is cached".into(), None),
     };
     let next = next_step(not_kept);
-    let (condition, expires_at) = match &status.session {
-        SessionState::NotRequired => (
+    let (condition, mut expires_at) = match &status.session {
+        SessionState::NotRequired | SessionState::Sso(_) => (
             Condition::ready(match status.auth() {
                 ProfileAuth::Role => "no MFA: the role is assumed as is",
+                ProfileAuth::Sso => "no MFA: IAM Identity Center gives the role",
                 ProfileAuth::IamUser => {
                     "no MFA: the IAM user's long-term keys are used as they are"
                 }
@@ -217,6 +245,12 @@ pub fn aws_readiness(
             reason: "reading the keys from 1Password asks a person to approve".into(),
             next_actions: vec![],
         }),
+        SigningKeys::Sso { profile, login } => {
+            if let SsoLogin::Valid { expires_at: ends } = login {
+                expires_at = Some(ends.utc_seconds());
+            }
+            sso_condition(&profile, login, now).and(condition)
+        }
         SigningKeys::Missing(profile) => Condition {
             state: Readiness::NeedsHuman,
             reason: format!("neither the AWS files nor 1Password has keys for {profile}"),
@@ -383,6 +417,7 @@ mod tests {
         ProfileStatus {
             name: "ops".into(),
             role_arn: None,
+            sso: None,
             region: None,
             mfa_serial: Some("arn:mfa".into()),
             active: false,
@@ -433,6 +468,51 @@ mod tests {
             aws_readiness(&role, SigningKeys::Sdk, PROMPTING, now()).reason,
             "no MFA: the role is assumed as is"
         );
+    }
+
+    #[test]
+    fn an_sso_login_decides_for_its_profile_and_for_a_role_that_goes_through_it() {
+        let login_command = sso_login_command("corp a");
+        assert_eq!(login_command, "aws sso login --profile 'corp a'");
+        let ends = now() + crate::domain::types::TimeDelta::minutes(59);
+        for (login, state, reason, expires_at) in [
+            (
+                SsoLogin::Valid { expires_at: ends },
+                Readiness::Ready,
+                "IAM Identity Center login valid for 59m",
+                Some(ends.utc_seconds()),
+            ),
+            (
+                SsoLogin::Expired { renewable: true },
+                Readiness::Ready,
+                "the next run renews the IAM Identity Center login, which has ended",
+                None,
+            ),
+            (
+                SsoLogin::Expired { renewable: false },
+                Readiness::NeedsHuman,
+                "the IAM Identity Center login of profile corp a has ended",
+                None,
+            ),
+            (
+                SsoLogin::Missing,
+                Readiness::NeedsHuman,
+                "profile corp a is not logged in to IAM Identity Center",
+                None,
+            ),
+        ] {
+            for session in [SessionState::Sso(login), SessionState::NotRequired] {
+                let keys = SigningKeys::Sso {
+                    profile: "corp a".into(),
+                    login,
+                };
+                let row = aws_readiness(&profile(session), keys, PROMPTING, now());
+                assert_eq!((row.state, row.reason.as_str()), (state, reason));
+                assert_eq!(row.expires_at, expires_at);
+                let actions = (state != Readiness::Ready).then(|| login_command.clone());
+                assert_eq!(row.next_actions, Vec::from_iter(actions));
+            }
+        }
     }
 
     #[test]

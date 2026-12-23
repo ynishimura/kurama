@@ -93,6 +93,14 @@ skips it.
   workflow. `[agent.step_functions]` binds the caller and role to the target.
   A failed read returns `DIAGNOSIS_FAILED` (exit 1).
 
+- SSO profiles, with an `sso_session` or an `sso_start_url`, are shown as what
+  they are. `kurama status` prints `sso account=111122223333 role=Admin` and how
+  long the login of `aws sso login` lasts, `--json` has `"auth": "sso"`,
+  `sso_account_id`, `sso_role_name` and the `session` value `expired`, and the
+  home screen shows the same. A login that is missing or has ended is
+  `needs_human`, and a run that needs it still fails as `AWS_CREDENTIALS_MISSING`
+  (exit 3); both name `aws sso login --profile NAME`, also for a role whose
+  `source_profile` is an SSO profile.
 - On Linux desktops, `KURAMA_SECRET_SERVICE=1` opts into Secret Service
   storage for MFA sessions and OAuth tokens.
 
@@ -133,6 +141,9 @@ skips it.
   (`PROFILE_INVALID`, exit 2), and an agent's `exec` needs `--confirm`.
   `status --ready` is `needs_human` for a token file that cannot be read and for
   a container's `credential_source` outside one.
+- No 1Password item signs for an SSO profile, or for a role that goes through
+  one, and `kurama console` opens for it. It was taken for an IAM user, whose
+  item came first and who has no console.
 - AWS access keys that 1Password does not give fail as `SECRET_UNAVAILABLE`
   (exit 3) and say why. It was `STS_SERVICE_ERROR` (exit 1) without the reason.
 - A command the home screen runs for a row (a login, an explorer) no longer ends

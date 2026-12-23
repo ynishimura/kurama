@@ -16,6 +16,7 @@ use anyhow::Result;
 use tracing::warn;
 
 use super::source::check_name_collisions;
+use crate::adapters::aws::sdk_files::read_sdk_files;
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::keychain::log_denied;
 use crate::adapters::profile::list_profiles;
@@ -28,8 +29,10 @@ use crate::domain::functions::auth_status::{
 };
 use crate::domain::functions::export::{ACTIVE_AUTH_VAR, ACTIVE_AWS_PROFILE_VAR};
 use crate::domain::functions::profile_status::{
-    ProfileStatus, SessionLookup, SessionState, StatusInputs, describe_session, profile_status,
+    ProfileStatus, SessionLookup, SessionState, SsoLogin, StatusInputs, describe_session,
+    profile_status,
 };
+use crate::domain::functions::source_readiness::SigningKeys;
 use crate::domain::types::{AuthSource, NotKept};
 use crate::ports::{SessionCacheError, StoreError, TokenStore, TokenStoreError};
 use crate::shell::cli::executor::CliExecutorError;
@@ -244,8 +247,9 @@ pub fn print_rows(rows: &[StatusRow], now: Timestamp, json: bool) {
     print!("{output}");
 }
 
-/// Status of each AWS profile from the session cache and `KURAMA_AWS`. A
-/// session that cannot be read is reported as unreadable instead of failing.
+/// Status of each AWS profile from the session cache, the logins of `aws sso
+/// login` and `KURAMA_AWS`. A session that cannot be read is reported as
+/// unreadable instead of failing.
 pub async fn gather_profile_statuses(
     profiles: &[Profile],
     config: &Config,
@@ -281,11 +285,16 @@ pub async fn gather_profile_statuses(
         }
     }
     let active_profile = std::env::var(ACTIVE_AWS_PROFILE_VAR).ok();
+    let find_sdk_keys = read_sdk_files().await.ok();
     let inputs = StatusInputs {
         sessions: &sessions,
         active_profile: active_profile.as_deref(),
         session_cache_enabled,
         has_code_item: &|serial| config.onepassword.code_item(serial).is_some(),
+        find_sso_login: &|name| match find_sdk_keys.as_ref().map(|find| find(name)) {
+            Some(SigningKeys::Sso { login, .. }) => login,
+            _ => SsoLogin::Missing,
+        },
         now,
     };
     profiles
@@ -360,10 +369,11 @@ pub fn render_status_table(rows: &[StatusRow], now: Timestamp) -> String {
                         kind.clone(),
                         status.name.clone(),
                         describe_session(&status.session, now),
-                        status
-                            .role_arn
-                            .clone()
-                            .unwrap_or_else(|| "iam user (no role_arn)".to_string()),
+                        match (&status.role_arn, &status.sso) {
+                            (Some(role_arn), _) => role_arn.clone(),
+                            (None, Some(sso)) => sso.to_string(),
+                            (None, None) => "iam user (no role_arn)".to_string(),
+                        },
                     ],
                 ),
                 StatusRow::Auth(status) => (
@@ -512,16 +522,16 @@ pub fn render_status_json(rows: &[StatusRow]) -> String {
             let kind = row.kind().as_str();
             let mut item = match row {
             StatusRow::Aws(status) => {
-                let expires_at = match &status.session {
-                    SessionState::Valid { expires_at } => Some(expires_at.utc_seconds()),
-                    _ => None,
-                };
+                let expires_at = status.session.expires_at().map(Timestamp::utc_seconds);
+                let sso = status.sso.as_ref();
                 serde_json::json!({
                     "name": status.name,
                     "kind": kind,
                     "active": status.active,
                     "auth": status.auth().as_str(),
                     "role_arn": status.role_arn,
+                    "sso_account_id": sso.and_then(|role| role.account_id.as_deref()),
+                    "sso_role_name": sso.and_then(|role| role.role_name.as_deref()),
                     "region": status.region,
                     "mfa_serial": status.mfa_serial,
                     "session": status.session.as_str(),
@@ -623,6 +633,7 @@ mod tests {
             StatusRow::Aws(ProfileStatus {
                 name: "dev".into(),
                 role_arn: Some("arn:aws:iam::123456789012:role/Dev".into()),
+                sso: None,
                 region: Some("ap-northeast-1".into()),
                 mfa_serial: None,
                 active: false,
@@ -632,6 +643,7 @@ mod tests {
             StatusRow::Aws(ProfileStatus {
                 name: "ops-mfa".into(),
                 role_arn: Some("arn:aws:iam::123456789012:role/Ops".into()),
+                sso: None,
                 region: None,
                 mfa_serial: Some("arn:aws:iam::123456789012:mfa/agent".into()),
                 active: true,
@@ -643,6 +655,7 @@ mod tests {
             StatusRow::Aws(ProfileStatus {
                 name: "default".into(),
                 role_arn: None,
+                sso: None,
                 region: None,
                 mfa_serial: None,
                 active: false,

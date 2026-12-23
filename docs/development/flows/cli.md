@@ -16,14 +16,17 @@ the names only it has, as IAM users with their own keys and region
 config.toml too, leaves out what an `[auth.*]` is called.
 Whose keys sign is `OnePasswordConfig::signer`, for the run and for `status
 --ready`, which asks `src/adapters/aws/sdk_files.rs` whether the SDK finds them.
+That file also gives the login of an SSO profile, by the expiry
+`src/adapters/aws/sso_cache.rs` reads from the file of `aws sso login`, to
+`status`, to the home screen, and to `StsService` when a run got no keys.
 A profile without `role_arn` (`ProfileAuth::IamUser`) goes through the same
 workflow and ends before AssumeRole: with `mfa_serial` its MFA session (cached
 or fresh) is the credential, without it `ReadProfileKeys` reads the keys the
 STS client signs with (`StsOperations::read_signing_keys`, no request).
 A profile with a source of its own (`Profile::has_own_source`:
-`web_identity_token_file`, `credential_source`) takes the same way: the SDK is
-handed the profile and assumes the role itself, so `ReadProfileKeys` reads what
-it got.
+`web_identity_token_file`, `credential_source`, an SSO role) takes the same
+way: the SDK is handed the profile and gets the role itself, so
+`ReadProfileKeys` reads what it got.
 `dispatch.rs` refuses what needs a role of kurama's first: an agent's read-only `exec`
 (`apply_agent_policy`, which also refuses an agent `console --no-browser`
 on any profile) and `console` (`check_iam_user_profile`); the workflow

@@ -1,0 +1,109 @@
+# The login of an SSO profile is the token file of `aws sso login`: `ended` has
+# one that is over, `never` none, `valid` one that lasts and `renewed` one the
+# AWS tools renew when they use it. `status --ready` names the command that
+# signs in again, also for the role and the secret that go through the profile,
+# and so does the run, also where AWS ended a login its file calls valid. The
+# token is shown by none of them.
+id = "status_reports_an_sso_profile_and_its_login_state"
+feature = "status"
+
+[combination]
+command = "status"
+source = "aws-profile"
+role = "sso"
+output = "json"
+
+[input]
+args = ["status", "--json"]
+then_run = [["status"], ["exec", "ended", "--", "/usr/bin/true"], ["exec", "through", "--", "/usr/bin/true"], ["exec", "key", "--", "/usr/bin/true"], ["login", "ended"], ["exec", "valid", "--", "/usr/bin/true"], ["status", "--ready", "--json"]]
+aws_config = """
+[profile ended]
+sso_start_url = https://ended.example.com/start
+sso_region = eu-west-1
+sso_account_id = 111122223333
+sso_role_name = Reader
+
+[profile never]
+sso_start_url = https://never.example.com/start
+sso_region = eu-west-1
+sso_account_id = 111122223333
+sso_role_name = Reader
+
+[profile renewed]
+sso_session = renewed
+sso_account_id = 111122223333
+sso_role_name = Reader
+
+[sso-session renewed]
+sso_start_url = https://renewed.example.com/start
+sso_region = eu-west-1
+
+[profile through]
+role_arn = arn:aws:iam::123456789012:role/Through
+source_profile = ended
+region = eu-west-1
+
+[profile valid]
+sso_session = valid
+sso_account_id = 111122223333
+sso_role_name = Reader
+
+[sso-session valid]
+sso_start_url = https://valid.example.com/start
+sso_region = eu-west-1
+"""
+
+config = """
+[auth.key]
+kind = "token"
+token = "aws-ssm://ended/kurama/api-key?region=eu-west-1"
+"""
+
+[input.home_files]
+".aws/sso/cache/b351b8063889085442b9f8a74f13786abb0c24f8.json" = '{"accessToken":"an-old-token","expiresAt":"2020-01-01T00:00:00Z"}'
+".aws/sso/cache/b6e9e91e3757f963ffcaa159b4f6966a3b7f5c80.json" = '{"accessToken":"{sso_token}","expiresAt":"2020-01-01T00:00:00Z","refreshToken":"r","clientId":"i","clientSecret":"s","registrationExpiresAt":"2099-01-01T00:00:00Z"}'
+".aws/sso/cache/bec262808ffd307630f5d167bb7aaf470eabbe6b.json" = '{"accessToken":"a-revoked-token","expiresAt":"2099-01-01T00:00:00Z"}'
+
+[expect]
+exit_code = 0
+sts_actions = []
+no_files_written = true
+stdout_excludes = ["{sso_token}", "an-old-token", "a-revoked-token"]
+stdout_json = { "/sources" = { length = 7 }, "/sources/1/state" = "needs_human", "/sources/1/reason" = "the IAM Identity Center login of profile ended has ended", "/sources/1/next_actions" = ["aws sso login --profile ended"], "/sources/2/state" = "needs_human", "/sources/2/reason" = "profile never is not logged in to IAM Identity Center", "/sources/2/next_actions" = ["aws sso login --profile never"], "/sources/3/state" = "ready", "/sources/3/expires_at" = "<null>", "/sources/4/state" = "needs_human", "/sources/4/next_actions" = ["aws sso login --profile ended"], "/sources/6/state" = "needs_human", "/sources/6/next_actions" = ["aws sso login --profile ended"], "/sources/5/state" = "ready", "/sources/5/expires_at" = "2099-01-01T00:00:00Z" }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout_excludes = ["{sso_token}", "an-old-token", "a-revoked-token"]
+stdout_json = { "/1/auth" = "sso", "/1/session" = "expired", "/1/logged_in" = false, "/1/needs_human" = true, "/2/session" = "missing", "/2/needs_human" = true, "/3/session" = "expired", "/3/needs_human" = false, "/4/auth" = "role", "/4/session" = "not_required", "/5/session" = "valid", "/5/logged_in" = true, "/5/expires_at" = "2099-01-01T00:00:00Z", "/5/needs_human" = false }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { line_containing = [["aws", "ended", "expired", "sso account=111122223333 role=Reader"], ["renewed", "expired (refreshable)"], ["never", "none"], ["valid", "valid ("]] }
+
+[[expect.runs]]
+run = 2
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "the IAM Identity Center login of profile ended has ended" }
+stderr_contains = ["hint: run `aws sso login --profile ended`"]
+
+[[expect.runs]]
+run = 3
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3 }
+sts_actions = []
+stderr_contains = ["hint: run `aws sso login --profile ended`"]
+
+[[expect.runs]]
+run = 4
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3 }
+stderr_contains = ["hint: run `aws sso login --profile ended`"]
+
+[[expect.runs]]
+run = 5
+exit_code = 0
+stderr_contains = ["aws sso login --profile ended"]
+
+[[expect.runs]]
+run = 6
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3 }
+stderr_contains = ["Session token not found or invalid", "hint: run `aws sso login --profile valid`"]

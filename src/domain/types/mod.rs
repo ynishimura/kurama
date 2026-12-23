@@ -51,7 +51,7 @@ pub use oauth_client::{
 };
 pub use oauth_token::{OAuthToken, TokenBinding};
 pub use output_format::OutputFormat;
-pub use profile::{Profile, ProfileAuth};
+pub use profile::{Profile, ProfileAuth, SsoRole};
 pub use secret::Secret;
 pub use secret_ref::{AwsSecretRef, AwsSecretStore, SecretFailure, SecretRef};
 pub use secrets_source::SecretsSourceConfig;

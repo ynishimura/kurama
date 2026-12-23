@@ -48,7 +48,7 @@ pub fn start_profile_action(mut model: TuiModel, console_only: bool) -> UpdateRe
     if console_only
         && model
             .selected_row()
-            .is_some_and(|row| row.role_arn.is_none())
+            .is_some_and(|row| row.role_arn.is_none() && row.sso.is_none())
     {
         model.notice = Some("Choose a profile with a role_arn".into());
         return UpdateResult::no_effect(model);

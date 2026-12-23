@@ -743,6 +743,8 @@ mod tests {
                  [profile box]\nrole_arn = r\ncredential_source = EcsContainer\n\
                  [profile through]\nrole_arn = r\nsource_profile = far\n\
                  [profile far]\nrole_arn = r\nsource_profile = box\n\
+                 [profile sso]\nsso_account_id = 1\nsso_role_name = r\n\
+                 [profile sourced]\nrole_arn = r\nsource_profile = round\nsso_account_id = 1\n\
                  [profile round]\nrole_arn = r\nsource_profile = round\n";
             let profiles = parse_aws_profiles(FILE, "");
             for (enabled, round) in [
@@ -757,6 +759,9 @@ mod tests {
                 assert_eq!(signer("web"), Signer::Sdk("web"));
                 assert_eq!(signer("box"), Signer::Sdk("box"));
                 assert_eq!(signer("through"), Signer::Sdk("far"));
+                assert_eq!(signer("sso"), Signer::Sdk("sso"));
+                // Its `source_profile` comes before its SSO settings.
+                assert_eq!(signer("sourced"), round);
                 assert_eq!(signer("round"), round);
             }
         }

@@ -76,15 +76,20 @@ Add `-r` / `--readonly` to `exec` or `env` on an AWS profile to attach the
 `ReadOnlyAccess` policy. `exec` replaces kurama with the command, so its exit
 code is the command's.
 
-A profile without `role_arn` is an IAM user (`"auth":"iam_user"` in
+An SSO profile (`"auth":"sso"` in `status --json`) gets its role from IAM
+Identity Center with the login of `aws sso login --profile <profile>`, which
+only a person can run; without one the run is `AWS_CREDENTIALS_MISSING` (exit
+code 3) with that command as its hint.
+
+Any other profile without `role_arn` is an IAM user (`"auth":"iam_user"` in
 `status --json`): `exec` / `env` hand out the keys it signs with (its
 `[onepassword]` / `[onepassword.mappings]` item, else its own entry in the
 shared credentials file) with no session token, or, with `mfa_serial`, the
 MFA session GetSessionToken gives them, cached like any other MFA session
 (`kurama login` gets it up front). Nothing narrows an IAM user's keys, so
 `--readonly` on it is `PROFILE_INVALID` and `console` is `KIND_UNSUPPORTED`,
-both before any credential is read. `--readonly` is `PROFILE_INVALID` too on a
-role with a `web_identity_token_file` or a `credential_source`: the AWS SDK
+both before any credential is read. `--readonly` is `PROFILE_INVALID` too on an
+SSO profile, and on a role with a `web_identity_token_file` or a `credential_source`: the AWS SDK
 assumes it, for an hour and without a session policy.
 
 The home screen and API explorer also require `TERM` other than `dumb`;

@@ -30,6 +30,10 @@ pub enum StsError {
     #[error("{0}")]
     CredentialsMissing(String),
 
+    /// `profile` signs with IAM Identity Center and its login gives no keys.
+    #[error("{why}")]
+    SsoLoginNeeded { profile: String, why: String },
+
     /// The store that holds the keys did not give them: a person has to
     /// unlock it. No request was sent.
     #[error("this profile's AWS keys could not be read: {0}")]

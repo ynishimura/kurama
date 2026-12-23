@@ -6,6 +6,7 @@
 use crossterm::event::{KeyCode, KeyEvent};
 use strum::VariantArray;
 
+use super::messages::ProfileRow;
 use super::palette::PaletteItem;
 use super::requests::leave_to;
 use super::sources::Tab;
@@ -63,8 +64,7 @@ pub enum Place {
 pub fn model_items(model: &TuiModel) -> Vec<PaletteItem> {
     let mut items: Vec<PaletteItem> = Vec::new();
     for profile in &model.profiles.all_profiles {
-        let role_arn = profile.role_arn.as_deref();
-        items.extend(profile_items(&profile.name, role_arn, model.mode.readonly));
+        items.extend(profile_items(profile, model.mode.readonly));
     }
     for &tab in Tab::VARIANTS {
         let rows = model.sources.list(tab).map(|list| list.rows.as_slice());
@@ -113,25 +113,27 @@ fn selected_place(model: &TuiModel, tab: Tab) -> Option<Place> {
 }
 
 /// `readonly`: the mode is on, so Enter already asks for no more.
-fn profile_items(name: &str, role_arn: Option<&str>, readonly: bool) -> Vec<PaletteItem> {
-    let place = Place::Profile(name.to_owned());
+fn profile_items(row: &ProfileRow, readonly: bool) -> Vec<PaletteItem> {
+    const CONSOLE: &str = "the AWS console in the browser";
+    let name = &row.name;
+    let place = Place::Profile(name.clone());
     let item = |verb, detail, key, target| {
         PaletteItem::new("aws", verb, name, detail, target).with_key(key)
     };
     let with_role = |detail| {
-        if role_arn.is_some() {
+        if row.role_arn.is_some() {
             detail
         } else {
             "this profile has no role_arn"
         }
     };
+    let role = match (&row.role_arn, &row.sso) {
+        (Some(role_arn), _) => role_arn.clone(),
+        (None, Some(sso)) => sso.to_string(),
+        (None, None) => "credentials of its own".to_owned(),
+    };
     vec![
-        item(
-            "",
-            role_arn.unwrap_or("credentials of its own"),
-            "",
-            PaletteTarget::Show(place.clone()),
-        ),
+        item("", &role, "", PaletteTarget::Show(place.clone())),
         item(
             "assume",
             if readonly {
@@ -144,7 +146,10 @@ fn profile_items(name: &str, role_arn: Option<&str>, readonly: bool) -> Vec<Pale
         ),
         item(
             "console",
-            with_role("the AWS console in the browser"),
+            match row.sso {
+                Some(_) => CONSOLE,
+                None => with_role(CONSOLE),
+            },
             "o",
             PaletteTarget::press(place.clone(), KeyCode::Char('o')),
         ),

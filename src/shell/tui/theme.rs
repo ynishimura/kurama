@@ -264,7 +264,7 @@ impl Tone {
 pub fn session_style(session: &str) -> Style {
     if session.starts_with("valid") {
         Style::new().fg(SUCCESS)
-    } else if session == "none" {
+    } else if session == "none" || session == "expired" {
         Style::new().fg(WARNING)
     } else if session == "unreadable" {
         Style::new().fg(DANGER)
@@ -422,6 +422,7 @@ mod tests {
     fn session_colors_follow_the_status_words() {
         assert_eq!(session_style("valid (1h 30m)").fg, Some(SUCCESS));
         assert_eq!(session_style("none").fg, Some(WARNING));
+        assert_eq!(session_style("expired").fg, Some(WARNING));
         assert_eq!(session_style("unreadable").fg, Some(DANGER));
         assert_eq!(session_style("-").fg, Some(MUTED));
         assert_eq!(session_style("cache disabled").fg, Some(MUTED));

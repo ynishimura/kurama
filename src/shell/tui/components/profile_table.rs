@@ -153,6 +153,7 @@ mod tests {
                 session_expires_at: None,
                 active: false,
                 role_arn: None,
+                sso: None,
                 region: None,
                 mfa_serial: None,
                 needs_human: false,

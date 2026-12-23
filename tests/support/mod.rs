@@ -96,6 +96,8 @@ pub const RESULT_ACCESS_KEY: &str = "ASIARESULTKEY000001";
 pub const RESULT_SECRET: &str = "result-secret-key";
 pub const RESULT_TOKEN: &str = "result-session-token";
 pub const SIGNIN_TOKEN: &str = "fake-signin-token";
+/// Access token of an `aws sso login` the fake portal knows.
+pub const SSO_TOKEN: &str = "fake-sso-token";
 /// Access token the fake authorization server issues for a grant.
 pub const GRANTED_ACCESS_TOKEN: &str = "fake-granted-access-token";
 /// Access token the fake authorization server issues for a refresh.
@@ -1420,6 +1422,7 @@ impl Sandbox {
                 self.kurama_config.clone().into(),
             ),
             ("AWS_ENDPOINT_URL_STS".into(), self.server.uri().into()),
+            ("AWS_ENDPOINT_URL_SSO".into(), self.server.uri().into()),
             ("KURAMA_TEST_S3_ENDPOINT".into(), self.server.uri().into()),
             (
                 "KURAMA_TEST_STATES_ENDPOINT".into(),
@@ -3980,6 +3983,7 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
             .await;
     }
     mount_secret_stores(&server, scenario.aws_secrets).await;
+    mount_sso_portal(&server).await;
     let federation = if scenario.federation_fails {
         ResponseTemplate::new(500)
     } else if scenario.federation_invalid_json {
@@ -4202,6 +4206,42 @@ impl SpecEndpoint {
                 .set_body_bytes(body),
         )
     }
+}
+
+/// The IAM Identity Center portal: the credentials of `Reader` in one account
+/// for `SSO_TOKEN`, and `UnauthorizedException` for all else.
+async fn mount_sso_portal(server: &MockServer) {
+    let portal = || Mock::given(method("GET")).and(path("/federation/credentials"));
+    portal()
+        .and(wiremock::matchers::header(
+            "x-amz-sso_bearer_token",
+            SSO_TOKEN,
+        ))
+        .and(wiremock::matchers::query_param(
+            "account_id",
+            "111122223333",
+        ))
+        .and(wiremock::matchers::query_param("role_name", "Reader"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "roleCredentials": {
+                "accessKeyId": RESULT_ACCESS_KEY,
+                "secretAccessKey": RESULT_SECRET,
+                "sessionToken": RESULT_TOKEN,
+                "expiration": 1_893_499_200_000_i64,
+            }
+        })))
+        .mount(server)
+        .await;
+    portal()
+        .respond_with(
+            ResponseTemplate::new(401)
+                .insert_header("x-amzn-ErrorType", "UnauthorizedException")
+                .set_body_json(serde_json::json!({
+                    "message": "Session token not found or invalid"
+                })),
+        )
+        .mount(server)
+        .await;
 }
 
 /// GetSessionToken answering the nth call of a scenario with the session key

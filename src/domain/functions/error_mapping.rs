@@ -27,6 +27,9 @@ pub enum StsErrorKind {
     ServiceError,
     /// The profile has no access keys to sign a request with
     CredentialsMissing,
+    /// The IAM Identity Center login that gives the access keys is missing or
+    /// has ended; the profile to log in with
+    SsoLoginNeeded(String),
     /// 1Password holds the access keys and did not give them
     KeysUnreadable,
 }
