@@ -276,24 +276,22 @@ fn completion_missing_aws_file_keeps_auth_sources() {
     );
     v.finish();
 }
-/// The profile `kurama status` and the home screen list on such a machine:
-/// keys in `~/.aws/credentials`, and no `~/.aws/config`.
+/// What `kurama status` and the home screen list: the sections of both AWS
+/// files.
 #[test]
-fn completion_offers_a_default_profile_the_credentials_file_has() {
+fn completion_offers_the_profiles_only_the_credentials_file_has() {
     let mut v = run(Scenario::completion(
-        "completion_offers_a_default_profile_the_credentials_file_has",
+        "completion_offers_the_profiles_only_the_credentials_file_has",
         &["--", "kurama", "env", ""],
         "2",
     )
     .with_config(COMPLETION_CONFIG)
-    .with_env(
-        "AWS_CONFIG_FILE",
-        "/nonexistent/kurama-completion-aws-config",
-    ));
+    .with_aws_config("[profile dev]\nregion = ap-northeast-1\n")
+    .with_home_file(".aws/credentials", "[default]\n\n[work]\n"));
     let stdout = v.observed.last().stdout.clone();
     v.check(
-        "`default` is offered next to the configured auth sources",
-        completion_values(&stdout) == ["agent", "default", "worker"],
+        "`default` and `work` are offered next to `dev` and the auth sources",
+        completion_values(&stdout) == ["agent", "default", "dev", "work", "worker"],
         stdout,
     );
     v.finish();

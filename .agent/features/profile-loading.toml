@@ -1,5 +1,5 @@
 [profile-loading]
-summary = "Which AWS profiles there are (~/.aws/config, or `default` when only the credentials file or 1Password has keys), and one of them by name"
+summary = "Which AWS profiles there are (the sections of ~/.aws/config and ~/.aws/credentials), and one of them by name"
 entry = "src/adapters/profile/manager.rs"
 docs = ["docs/development/flows/cli.md"]
 files = [
@@ -13,7 +13,7 @@ scenarios = [
   "status_without_aws_files_lists_no_default_profile",
   "status_lists_a_default_profile_the_credentials_file_has",
   "status_lists_a_default_profile_1password_has_keys_for",
-  "completion_offers_a_default_profile_the_credentials_file_has",
+  "completion_offers_the_profiles_only_the_credentials_file_has",
   "tui_without_profiles_offers_no_default_row",
 ]
 

@@ -1,0 +1,39 @@
+# `[auth.default]` on a machine without an AWS file: no list shows an AWS
+# profile of that name, so there is nothing to collide with. `config check`
+# passes and `token default` answers with the source.
+id = "config_check_takes_an_auth_named_default_where_no_profile_is"
+feature = "config"
+
+[combination]
+command = "config-check"
+source = "oauth"
+output = "json"
+
+[input]
+args = ["config", "check"]
+then_run = [["token", "default"]]
+env = { AWS_CONFIG_FILE = "/nonexistent/config", AWS_SHARED_CREDENTIALS_FILE = "/nonexistent/credentials" }
+replace_config = """
+[onepassword]
+enabled = false
+
+[auth.default]
+kind = "oauth"
+grant_type = "authorization_code"
+auth_url = "{server}/oauth/authorize"
+token_url = "{server}/oauth/token"
+client_id = "default-client"
+"""
+stored_tokens = [{ source = "default", access_token = "{stored_access_token}", expires_in = 3600, refreshable = false }]
+
+[fakes]
+token_store = true
+
+[expect]
+exit_code = 0
+stdout = { equals = "{stored_access_token}\n" }
+sts_actions = []
+
+[[expect.runs]]
+run = 0
+exit_code = 0

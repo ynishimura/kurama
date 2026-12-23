@@ -1,7 +1,7 @@
 # AWS_CONFIG_FILE names an AWS config that does not exist: the report names
 # that file and the variable, checks no aws_profile reference against it, and
-# still finds the `[auth.default]` that `status` refuses, because without an
-# AWS config a command still takes `default` as an AWS profile.
+# still finds the `[auth.default]` that `status` refuses, because the
+# credentials file has a `[default]`.
 id = "config_check_names_the_aws_config_file_override"
 feature = "config"
 

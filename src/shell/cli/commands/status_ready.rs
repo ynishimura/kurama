@@ -12,7 +12,7 @@ use serde_json::Value;
 use super::source::check_name_collisions;
 use super::status::{FIRST_STEP, gather_auth_statuses, gather_profile_statuses};
 use crate::adapters::config::{Config, db::DbAuth, db::DbConnection};
-use crate::adapters::profile::{find_profile, load_profiles};
+use crate::adapters::profile::{find_profile, list_profiles};
 use crate::adapters::token_store::create_token_store;
 use crate::console::progress;
 use crate::domain::functions::source_readiness::{
@@ -59,7 +59,7 @@ pub async fn run(json: bool, config: &Config) -> Result<()> {
 /// One row per AWS profile, `[auth.*]`, `[api.*]` and `[db.*]`, from the
 /// reads `status` makes; `preset setup` reads its API's row from here too.
 pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadiness>> {
-    let mut profiles = load_profiles(&config.onepassword)?;
+    let mut profiles = list_profiles(&config.onepassword)?;
     check_name_collisions(&profiles, config)?;
     profiles.sort_by(|a, b| a.name().cmp(b.name()));
     let sources = config.auth_sources();

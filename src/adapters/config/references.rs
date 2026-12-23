@@ -1,4 +1,4 @@
-//! The checks between config.toml and `~/.aws/config` that `Config::parse` cannot make: an `[auth.*]` name that is also an AWS profile, and an `aws_profile` that names none.
+//! The checks between config.toml and the AWS profiles that `Config::parse` cannot make: an `[auth.*]` name that is also an AWS profile, and an `aws_profile` that names none.
 //!
 //! `kurama config check` reports them and the config writer refuses a
 //! candidate that has them, so both read them from here.
@@ -10,10 +10,10 @@ use anyhow::Result;
 use super::Config;
 use crate::adapters::error::CoreError;
 use crate::adapters::profile::loader::AwsConfigLoader;
-use crate::adapters::profile::{find_profile, load_profiles};
+use crate::adapters::profile::{find_profile, list_profiles};
 use crate::domain::Profile;
 
-/// What `~/.aws/config` says about the names a configuration uses.
+/// What the AWS files say about the names a configuration uses.
 #[derive(Debug)]
 pub struct AwsCheck {
     /// `[auth.*]` sections named like an AWS profile, as `auth.<name>`.
@@ -26,11 +26,9 @@ pub struct AwsCheck {
 }
 
 /// Read the AWS profiles and check `config` against them. Without an AWS
-/// config `default` is the one name kurama takes, which the collisions are
-/// checked against, and the references are left unchecked rather than called
-/// wrong.
+/// config the references are left unchecked rather than called wrong.
 pub async fn check_aws(config: &Config) -> Result<AwsCheck> {
-    let profiles = load_profiles(&config.onepassword)?;
+    let profiles = list_profiles(&config.onepassword)?;
     let (aws_path, _) = AwsConfigLoader::new()?.config_source();
     let collisions = name_collisions(&profiles, config)
         .into_iter()
@@ -49,17 +47,18 @@ pub async fn check_aws(config: &Config) -> Result<AwsCheck> {
     })
 }
 
-/// Every `[auth.*]` name that is also an AWS profile name, with the error it is.
+/// Every `[auth.*]` name that a listed AWS profile has too, with the error it
+/// is.
 pub fn name_collisions(profiles: &[Profile], config: &Config) -> Vec<(String, CoreError)> {
     config
         .auth
         .keys()
-        .filter(|name| find_profile(profiles, name).is_some())
+        .filter(|name| profiles.iter().any(|profile| profile.name() == *name))
         .map(|name| {
             (
                 name.clone(),
                 CoreError::config(format!(
-                    "[auth.{name}] has the same name as the AWS profile '{name}' in ~/.aws/config; rename one of them"
+                    "[auth.{name}] has the same name as the AWS profile '{name}'; rename one of them"
                 )),
             )
         })

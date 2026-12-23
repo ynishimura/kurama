@@ -6,7 +6,7 @@ use std::sync::{Mutex, OnceLock};
 use crate::adapters::config::Config;
 use crate::adapters::config::saved::Saved;
 use crate::adapters::openapi::{parse_spec, read_offline};
-use crate::adapters::profile::load_profiles;
+use crate::adapters::profile::list_profiles;
 use crate::domain::functions::completion_candidates::{self, Candidate, ProfileScope};
 use crate::domain::types::api_spec::ApiSpec;
 
@@ -33,7 +33,7 @@ pub fn profiles(scope: ProfileScope) -> Vec<Candidate> {
     let Some(config) = read_config() else {
         return Vec::new();
     };
-    let aws = load_profiles(&config.onepassword).unwrap_or_default();
+    let aws = list_profiles(&config.onepassword).unwrap_or_default();
     let auth = config.auth_sources();
     completion_candidates::profile_candidates(&aws, &auth, scope)
 }

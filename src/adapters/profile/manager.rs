@@ -11,14 +11,16 @@
 //! ┌─────────────────────────────────────────────────────────────┐
 //! │                    Pure Functions                            │
 //! │                                                              │
-//! │  find_profile(profiles, name) -> Option<Profile>             │
+//! │  named_profiles(listed) -> Vec<Profile>                      │
+//! │  find_profile(listed, name) -> Option<Profile>               │
 //! └─────────────────────────────────────────────────────────────┘
 //!                           ▲
 //!                           │
 //! ┌─────────────────────────────────────────────────────────────┐
 //! │                    I/O Functions                             │
 //! │                                                              │
-//! │  load_profiles(onepassword) -> Result<Vec<Profile>>          │
+//! │  load_profiles() -> Result<Vec<Profile>>                     │
+//! │  list_profiles(onepassword) -> Result<Vec<Profile>>          │
 //! │  (Uses AwsConfigLoader internally)                           │
 //! └─────────────────────────────────────────────────────────────┘
 //! ```
@@ -35,33 +37,48 @@ const DEFAULT_PROFILE: &str = "default";
 // Pure Functions (No I/O, No State)
 // =============================================================================
 
-/// The profile a command is given by `name`: one of `profiles`, or `default`
-/// where there is none at all. The AWS SDK can have keys for that name from
-/// where kurama does not look (a container's role), so it is taken although
-/// no list shows it.
-pub fn find_profile(profiles: &[Profile], name: &str) -> Option<Profile> {
-    if profiles.is_empty() && name == DEFAULT_PROFILE {
-        return Some(Profile::new(DEFAULT_PROFILE));
+/// The profiles a command takes by name: those `listed`, or `default` where
+/// there is none at all. The AWS SDK can have keys for that name from where
+/// kurama does not look (a container's role), so it is taken although no list
+/// shows it.
+pub fn named_profiles(listed: &[Profile]) -> Vec<Profile> {
+    match listed {
+        [] => vec![Profile::new(DEFAULT_PROFILE)],
+        _ => listed.to_vec(),
     }
-    profiles.iter().find(|p| p.name() == name).cloned()
+}
+
+/// The profile a command is given by `name`.
+pub fn find_profile(listed: &[Profile], name: &str) -> Option<Profile> {
+    named_profiles(listed)
+        .into_iter()
+        .find(|profile| profile.name() == name)
 }
 
 // =============================================================================
 // I/O Functions (Side Effects)
 // =============================================================================
 
-/// The AWS profiles there are, for whatever lists or completes them: those of
-/// `~/.aws/config`, or, where it names none, `default` if the shared
-/// credentials file or 1Password has keys for it. 1Password is not asked: the
-/// settings say whether it has an item.
-pub fn load_profiles(onepassword: &OnePasswordConfig) -> Result<Vec<Profile>> {
-    // The loader reads the file AWS_CONFIG_FILE names, wherever it is, and
-    // finds nothing when there is no file: ~/.aws is not asked about.
-    let loader = AwsConfigLoader::new()?;
-    let profiles: Vec<Profile> = loader.load_profiles()?.into_values().collect();
+/// The sections of `~/.aws/config` and `~/.aws/credentials` together, as
+/// `aws configure list-profiles` lists them: all that looking a name up
+/// needs.
+pub fn load_profiles() -> Result<Vec<Profile>> {
+    // The loader reads the files the AWS variables name, wherever they are,
+    // and finds nothing when there is no file: ~/.aws is not asked about.
+    Ok(AwsConfigLoader::new()?
+        .load_profiles()?
+        .into_values()
+        .collect())
+}
+
+/// The AWS profiles there are, for whatever shows them: `load_profiles`, or,
+/// where the files name none, `default` if 1Password has keys for it.
+/// 1Password is not asked: the settings say whether it has an item.
+pub fn list_profiles(onepassword: &OnePasswordConfig) -> Result<Vec<Profile>> {
+    let profiles = load_profiles()?;
     let in_onepassword =
-        || onepassword.enabled && onepassword.get_item_for_key(DEFAULT_PROFILE).is_some();
-    if profiles.is_empty() && (in_onepassword() || loader.has_default_credentials()) {
+        onepassword.enabled && onepassword.get_item_for_key(DEFAULT_PROFILE).is_some();
+    if profiles.is_empty() && in_onepassword {
         return Ok(vec![Profile::new(DEFAULT_PROFILE)]);
     }
     Ok(profiles)

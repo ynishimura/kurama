@@ -1159,18 +1159,19 @@ fn tui_without_profiles_offers_no_default_row() {
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_keeps_the_default_row_a_credentials_file_backs() {
-    // Keys in ~/.aws/credentials and no ~/.aws/config: `default` can be
-    // exported, so its row stays, and the screen opens on it although a
-    // data file is here too.
+    // `[default]` in ~/.aws/credentials and `dev` alone in ~/.aws/config:
+    // both have a row, and the screen opens on them although a data file is
+    // here too.
     let mut t = tui::launch(
         Scenario::tui("tui_keeps_the_default_row_a_credentials_file_backs")
             .with_files_here()
-            .with_aws_config("")
+            .with_aws_config("[profile dev]\nregion = ap-northeast-1\n")
             .with_config("[onepassword]\nenabled = false\n"),
         tui::SMALL,
     );
-    t.wait_for("Profiles (1)")
-        .expect_row_with(&["▸", "aws", "default"]);
+    t.wait_for("Profiles (2)")
+        .expect_row_with(&["▸", "aws", "default"])
+        .expect_row_with(&["aws", "dev"]);
     let mut v = t.quit();
     v.expect_exit_code(0).expect_sts_actions(&[]);
     v.finish();

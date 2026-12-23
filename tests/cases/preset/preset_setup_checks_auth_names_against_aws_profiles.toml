@@ -49,7 +49,7 @@ stdout = { contains = ["configure    done          added [auth.github], [api.dev
 run = 1
 error = { code = "CONFIG_INVALID", exit = 2 }
 stderr_contains = ["[auth.linear] has the same name as the AWS profile 'linear'"]
-hint = "give the auth another name with --auth-as <name>, or rename that AWS profile in ~/.aws/config; the file was not changed"
+hint = "give the auth another name with --auth-as <name>, or rename that AWS profile in ~/.aws; the file was not changed"
 stderr_excludes = ["--as"]
 stdout = { contains = ["configure    failed        error[CONFIG_INVALID]", "agent        skipped       an earlier step stopped the run"] }
 stdout_excludes = ["--as"]
@@ -58,7 +58,7 @@ stdout_excludes = ["--as"]
 run = 2
 json_error = { code = "CONFIG_INVALID", exit = 2 }
 stderr_lines = 1
-stderr_json = { "/error/message" = "[auth.linear] has the same name as the AWS profile 'linear' in ~/.aws/config" }
+stderr_json = { "/error/message" = "[auth.linear] has the same name as the AWS profile 'linear'" }
 stderr_excludes = ["--as "]
 stdout_json = { "/api" = "linear-work", "/steps/0/step" = "configure", "/steps/0/state" = "failed", "/steps/0/detail" = "error[CONFIG_INVALID]", "/toml" = "<null>" }
 

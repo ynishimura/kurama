@@ -5,7 +5,7 @@
 //! their stored token, `[api.*]` profiles the state of the source they use.
 //! A source of kind `token` keeps its credential in a secret store, which
 //! nothing here reads, so its state is `not_checked`. Reads
-//! `~/.aws/config`, `config.toml`, the session cache, the token store,
+//! the AWS files, `config.toml`, the session cache, the token store,
 //! `KURAMA_AWS` and `KURAMA_AUTH`; never calls AWS, 1Password or a token
 //! endpoint. The table is plain text so agents and pipes can read it.
 
@@ -18,7 +18,7 @@ use tracing::warn;
 use super::source::check_name_collisions;
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::keychain::log_denied;
-use crate::adapters::profile::load_profiles;
+use crate::adapters::profile::list_profiles;
 use crate::adapters::session_cache::create_session_cache;
 use crate::adapters::token_store::create_token_store;
 use crate::console::progress;
@@ -115,7 +115,7 @@ pub async fn handle_status_command(
     json: bool,
     config: &Config,
 ) -> Result<()> {
-    let mut profiles = load_profiles(&config.onepassword)?;
+    let mut profiles = list_profiles(&config.onepassword)?;
     check_name_collisions(&profiles, config)?;
     let mut clients = config.auth_sources();
     let mut apis = config.api_profiles();

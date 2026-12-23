@@ -125,7 +125,7 @@ async fn execute_single_profile_effect(
         }
 
         ProfileEffect::LoadProfiles => {
-            ctx.profiles = load_profiles(&runtime.config.onepassword)?;
+            ctx.profiles = load_profiles()?;
             debug!("Loaded {} profiles", ctx.profiles.len());
         }
 

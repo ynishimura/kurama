@@ -273,9 +273,8 @@ fn warn_literal_secrets(
     }
 }
 
-/// `[auth.*]` names that are AWS profiles too, as `status` reads them (with no
-/// AWS config, `default` is still one a command takes), and, when it exists,
-/// `aws_profile` values that name none of its profiles. A section that
+/// `[auth.*]` names that `status` lists as AWS profiles too, and, when the AWS
+/// config exists, `aws_profile` values that name no profile. A section that
 /// already has a diagnostic is left to it, so each section reports one.
 async fn check_aws_references(
     config: &Config,

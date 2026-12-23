@@ -1,7 +1,7 @@
 //! Profile management module
 //!
 //! This module provides unified AWS profile management functionality including:
-//! - Profile loading from AWS config files
+//! - Profile loading from the AWS config and credentials files
 //! - Pure functions for profile operations
 //!
 //! # Architecture (Functional Core, Imperative Shell)
@@ -15,13 +15,13 @@
 //!                      ▼
 //! ┌─────────────────────────────────────────────────┐
 //! │          parser.rs (Pure Core)                  │
-//! │  parse_ini_content, parse_aws_config, etc       │
+//! │  parse_ini_content, parse_aws_profiles          │
 //! └─────────────────────────────────────────────────┘
 //!                      │
 //!                      ▼
 //! ┌─────────────────────────────────────────────────┐
 //! │         manager.rs (Pure Functions)             │
-//! │  find_profile                                   │
+//! │  named_profiles, find_profile                   │
 //! └─────────────────────────────────────────────────┘
 //! ```
 //!
@@ -31,7 +31,7 @@
 //! use kurama::adapters::profile::{load_profiles, find_profile};
 //!
 //! // Load profiles (I/O)
-//! let profiles = load_profiles(&config.onepassword)?;
+//! let profiles = load_profiles()?;
 //!
 //! // Pure operations
 //! let prod = find_profile(&profiles, "prod");
@@ -44,6 +44,6 @@ pub mod parser;
 // Re-export I/O functions
 
 // Re-export pure functions from manager
-pub use manager::{find_profile, load_profiles};
+pub use manager::{find_profile, list_profiles, load_profiles, named_profiles};
 
 // Re-export pure parser functions
