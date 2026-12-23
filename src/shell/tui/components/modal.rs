@@ -6,6 +6,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Padding, Paragraph, Wrap};
+use unicode_width::UnicodeWidthStr;
 
 use crate::shell::tui::layout::modal_area;
 use crate::shell::tui::theme::{self, Tone};
@@ -41,6 +42,18 @@ impl Modal<'_> {
         let rect = modal_area(area, width, height);
 
         frame.render_widget(Clear, rect);
+        // The right half of a wide glyph would cover the border.
+        let beside = Rect {
+            x: rect.x.saturating_sub(1),
+            width: 1,
+            ..rect
+        };
+        for position in beside.positions() {
+            let cell = &mut frame.buffer_mut()[position];
+            if cell.symbol().width() > 1 {
+                cell.set_symbol(" ");
+            }
+        }
         let block = Block::bordered()
             .border_set(theme::BORDER)
             .border_style(self.tone.style())
@@ -95,6 +108,22 @@ mod tests {
         assert!(lines[8].starts_with("xxxxxxxxxx┗"), "{}", lines[8]);
         assert_eq!(lines[2].trim_matches('x'), "");
         assert_eq!(lines[9].trim_matches('x'), "");
+    }
+
+    #[test]
+    fn a_wide_glyph_the_box_cuts_leaves_the_border_whole() {
+        let lines = render_lines(40, 5, |frame| {
+            let fill = vec![Line::from(format!(" {}", "日".repeat(19))); 5];
+            frame.render_widget(Paragraph::new(fill), frame.area());
+            Modal {
+                title: "Help",
+                tone: Tone::Info,
+                body: vec![Line::from("quit")],
+            }
+            .render(frame, frame.area());
+        });
+        assert!(lines[0].starts_with("  ┏ Help ━"), "{lines:#?}");
+        assert!(lines[2].starts_with("  ┃  quit"), "{lines:#?}");
     }
 
     #[test]

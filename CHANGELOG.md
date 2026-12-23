@@ -19,6 +19,9 @@ skips it.
 - The home screen works without a configuration: it lists the SQLite, CSV,
   JSONL and Parquet files of the current directory, opens them in an explorer,
   and starts on the first tab that has a row. An empty tab says how to fill it.
+- The screens fit a light terminal background: they ask the terminal for its
+  color and use darker shades of the same palette. A terminal that does not
+  answer gets the colors as before.
 - `kurama data <WORKSPACE>` on a terminal, and `--explore` after a path or an S3
   URL, open an explorer: columns, first rows and one read-only SELECT at a time,
   with the limits of the command line. The home screen's Data tab opens it.
@@ -82,6 +85,8 @@ skips it.
 ### Fixed
 
 - The home screen no longer loses the first key pressed after an explorer ends.
+- A screen is no longer shown half drawn on a terminal with synchronized updates.
+- A dialog over full-width text keeps its left border.
 - An MFA profile whose long-term access key AWS rejects fails as
   `STS_INVALID_CREDENTIALS`. It was called a rejected MFA code, and waited for
   the next code to try again.
