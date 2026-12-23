@@ -8,7 +8,7 @@ default-members = ["."]
 
 [package]
 name = "kurama"
-version = "0.4.0"
+version = "0.4.1"
 # 2024, so rustdoc compiles every doctest into one binary instead of linking
 # the 150MB rlib 23 times (`--merge-doctests auto`).
 edition = "2024"

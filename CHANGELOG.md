@@ -14,6 +14,22 @@ skips it.
 
 ## Unreleased
 
+## 0.4.1 - 2026-12-24
+
+### Security
+
+- A path in an OpenAPI description that does not start with `/`, such as
+  `@other.example/x`, continued the host of a `base_url` without a path of its
+  own. `kurama api` then sent the request, its token included, to that other
+  host. Such a path now stays on the host of `base_url`. Affects 0.1.0 to 0.4.0
+  for a description that someone else can write.
+- The `[agent]` rules for paths hold for every page of `kurama api --pages`; a
+  response could name a next page they refuse. They also hold for another
+  spelling of a path that a server may route to the same place: `/%61dmin`,
+  `//admin`, `/Admin`, `/admin;x` or an encoded `..`.
+- `o` in the API explorer opens a documentation link only when it is an http(s)
+  URL. A description could name a program or a file for `open` to start.
+
 ## 0.4.0 - 2026-12-20
 
 ### Added
