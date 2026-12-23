@@ -33,11 +33,8 @@ pub fn find_bus(run: &Run) -> Result<String, NotKept> {
     if !run.stdin_is_a_terminal {
         return out_of_reach("stdin is not a terminal");
     }
-    if run
-        .text("DISPLAY")
-        .or(run.text("WAYLAND_DISPLAY"))
-        .is_none()
-    {
+    let display = run.text("DISPLAY").or(run.text("WAYLAND_DISPLAY"));
+    if display.is_none() {
         return out_of_reach("neither DISPLAY nor WAYLAND_DISPLAY is set");
     }
     let bus = run.text("DBUS_SESSION_BUS_ADDRESS");
@@ -48,10 +45,8 @@ pub fn find_bus(run: &Run) -> Result<String, NotKept> {
     if !opted_in {
         return Err(NotKept::NotOptedIn);
     }
-    match [TOOL, TIMEOUT]
-        .into_iter()
-        .find(|tool| !(run.has_file)(tool))
-    {
+    let mut tools = [TOOL, TIMEOUT].into_iter();
+    match tools.find(|tool| !(run.has_file)(tool)) {
         Some(tool) => Err(NotKept::ToolMissing(tool)),
         None => Ok(bus),
     }

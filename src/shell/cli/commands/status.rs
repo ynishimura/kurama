@@ -201,21 +201,23 @@ pub async fn handle_status_command(
 /// Why the store keeps nothing for `row`.
 fn find_not_kept(row: &StatusRow) -> Option<NotKept> {
     match row {
-        StatusRow::Aws(status) => match status.session {
-            SessionState::NotKept(reason) => Some(reason),
-            _ => None,
-        },
-        StatusRow::Auth(status)
+        StatusRow::Aws(ProfileStatus {
+            session: SessionState::NotKept(reason),
+            ..
+        })
+        | StatusRow::Auth(AuthStatus {
+            token: TokenState::NotKept(reason),
+            ..
+        })
         | StatusRow::Api {
-            auth: Some(status), ..
-        } => match status.token {
-            TokenState::NotKept(reason) => Some(reason),
-            _ => None,
-        },
-        StatusRow::Api { auth: None, .. }
-        | StatusRow::Data(_)
-        | StatusRow::Db(_)
-        | StatusRow::S3(_) => None,
+            auth:
+                Some(AuthStatus {
+                    token: TokenState::NotKept(reason),
+                    ..
+                }),
+            ..
+        } => Some(*reason),
+        _ => None,
     }
 }
 
