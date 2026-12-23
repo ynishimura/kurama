@@ -1,9 +1,10 @@
 //! Token store port: the OAuth token of each `[auth.*]` source, keyed by its
-//! name. The macOS keychain in production, a file in runtime scenarios.
+//! name. The macOS keychain or the Linux keyring in production, a file in
+//! runtime scenarios.
 
 use async_trait::async_trait;
 
-use crate::domain::types::OAuthToken;
+use crate::domain::types::{NotKept, OAuthToken};
 use crate::ports::session_cache::KeychainDenied;
 
 #[derive(Debug, thiserror::Error)]
@@ -12,6 +13,9 @@ pub enum TokenStoreError {
     Backend(String),
     #[error("token store backend: {0}")]
     Denied(KeychainDenied),
+    /// Nothing is kept in this run; what is asked of the store was not done.
+    #[error("the credential store is not available: {}", .0.as_str())]
+    NotKept(NotKept),
     #[error("invalid token store data")]
     InvalidData,
 }

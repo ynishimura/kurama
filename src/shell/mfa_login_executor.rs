@@ -2,7 +2,9 @@
 //!
 //! It shares GetSessionToken and the TOTP-window wait with the AssumeRole
 //! interpreter in `super::executor`. Unlike AssumeRole, a failed cache write
-//! fails the login: storing the session is the whole point.
+//! fails the login: storing the session is the whole point. A cache that
+//! keeps nothing in this run does not fail it: the login still proves that
+//! the device and the keys work, and `LoginOutput::not_kept` carries why.
 
 use anyhow::Result;
 
@@ -10,6 +12,7 @@ use super::executor::{
     ExecutorError, emit_log, load_usable_session, request_session_token, wait_for_next_totp_window,
 };
 use super::runtime::Runtime;
+use crate::ports::SessionCacheError;
 use crate::workflows::mfa_login::{
     LoginEffect, LoginEvent, LoginInput, LoginOutput, LoginState, step,
 };
@@ -21,6 +24,7 @@ use crate::workflows::mfa_login::{
 pub async fn execute_mfa_login(runtime: &Runtime, input: LoginInput) -> Result<LoginOutput> {
     let mut state = LoginState::Initial;
     let mut event = LoginEvent::Start { input };
+    let mut not_kept = None;
 
     loop {
         let (next_state, effects) = step(state, event);
@@ -63,14 +67,22 @@ pub async fn execute_mfa_login(runtime: &Runtime, input: LoginInput) -> Result<L
                 LoginEffect::StoreSession {
                     mfa_serial,
                     session,
-                } => runtime.session_cache.store(&mfa_serial, &session).await?,
+                } => match runtime.session_cache.store(&mfa_serial, &session).await {
+                    Err(SessionCacheError::NotKept(reason)) => not_kept = Some(reason),
+                    stored => stored?,
+                },
                 LoginEffect::WaitForNextTotpWindow => wait_for_next_totp_window().await,
             }
         }
 
         state = next_state;
         event = match &state {
-            LoginState::Completed { output } => return Ok(output.clone()),
+            LoginState::Completed { output } => {
+                return Ok(LoginOutput {
+                    not_kept,
+                    ..output.clone()
+                });
+            }
             LoginState::Failed { error, kind } => {
                 return Err(ExecutorError::from_failure(kind, error).into());
             }
@@ -86,8 +98,8 @@ mod tests {
     use super::*;
     use crate::domain::functions::error_mapping::StsErrorKind;
     use crate::domain::types::CachedSession;
+    use crate::domain::types::NotKept;
     use crate::ports::{
-        SessionCacheError,
         mfa::MockMfaProvider,
         session_cache::MockSessionCache,
         sts::{MockStsOperations, StsCredentials, StsError},
@@ -231,6 +243,30 @@ mod tests {
             error.downcast_ref::<SessionCacheError>().is_some(),
             "{error:#}"
         );
+    }
+
+    /// The session came from STS, so the login works; only keeping it does
+    /// not, and the caller is told why.
+    #[tokio::test]
+    async fn a_store_that_keeps_nothing_is_reported_without_failing_the_login() {
+        let mut cache = MockSessionCache::new();
+        cache
+            .expect_store()
+            .times(1)
+            .returning(|_, _| Err(SessionCacheError::NotKept(NotKept::NoDesktopSession)));
+        let mut mfa = MockMfaProvider::new();
+        mfa.expect_get_token()
+            .returning(|_| Ok(Some("123456".into())));
+        let mut sts = MockStsOperations::new();
+        sts.expect_get_session_token()
+            .times(1)
+            .returning(|_| Ok(session_credentials()));
+
+        let output = execute_mfa_login(&runtime(sts, mfa, cache), input(true))
+            .await
+            .unwrap();
+        assert_eq!(output.not_kept, Some(NotKept::NoDesktopSession));
+        assert!(!output.reused);
     }
 
     #[tokio::test]

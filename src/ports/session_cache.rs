@@ -1,6 +1,6 @@
 //! `SessionCache`: where GetSessionToken sessions are kept (the keychain, or a file under `test-fakes`).
 
-use crate::domain::types::CachedSession;
+use crate::domain::types::{CachedSession, NotKept};
 use async_trait::async_trait;
 
 /// macOS refused this build a keychain entry: it grants access per binary
@@ -24,6 +24,9 @@ pub enum SessionCacheError {
     Backend(String),
     #[error("Session cache backend: {0}")]
     Denied(KeychainDenied),
+    /// Nothing is kept in this run; what is asked of the cache was not done.
+    #[error("the credential store is not available: {}", .0.as_str())]
+    NotKept(NotKept),
     #[error("Invalid session cache data")]
     InvalidData,
 }

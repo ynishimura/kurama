@@ -6,6 +6,10 @@
 //! and succeeds. Without the session cache the session would be thrown
 //! away, so that configuration is an error instead of a silent no-op.
 //!
+//! A Linux run whose store keeps nothing still logs in, which proves that the
+//! login works, and succeeds; it says that what it got ends with the command,
+//! why, and what to do about it.
+//!
 //! An `[auth.*]` source of kind `oauth` runs its grant and stores the
 //! token; a usable stored token makes it a no-op. A token that cannot be
 //! stored is a failure here even though it is usable, because the next
@@ -24,13 +28,14 @@ use crate::adapters::error::CoreError;
 use crate::console::progress;
 use crate::domain::Profile;
 use crate::domain::functions::profile_status::describe_remaining;
-use crate::domain::types::{AuthSource, OAuthClientConfig};
+use crate::domain::types::{AuthSource, NotKept, OAuthClientConfig};
 use crate::ports::TokenStoreError;
 use crate::shell::api_runtime::ApiRuntimeOptions;
 use crate::shell::mfa_login_executor::execute_mfa_login;
+use crate::shell::not_kept::report_not_kept;
 use crate::shell::runtime::Runtime;
 use crate::workflows::mfa_login::LoginInput;
-use crate::workflows::oauth_token::TokenMode;
+use crate::workflows::oauth_token::{CacheError, TokenMode};
 
 pub async fn handle_login_command(
     profile_name: &str,
@@ -88,6 +93,10 @@ async fn login_aws(profile: &Profile, force: bool, config: Config) -> Result<()>
     .await
     .context("MFA login failed")?;
 
+    if let Some(reason) = output.not_kept {
+        report_unkept_login(&format!("MFA session for {mfa_serial}"), reason);
+        return Ok(());
+    }
     let remaining = describe_remaining(output.expiration, crate::adapters::clock::now());
     if output.reused {
         progress!(
@@ -97,6 +106,13 @@ async fn login_aws(profile: &Profile, force: bool, config: Config) -> Result<()>
         progress!("# Logged in: MFA session for {mfa_serial} is valid for {remaining}");
     }
     Ok(())
+}
+
+fn report_unkept_login(credential: &str, reason: NotKept) {
+    report_not_kept(
+        &format!("Login works, but the {credential} is not kept: it lasts for this command only"),
+        reason,
+    );
 }
 
 async fn login_oauth(
@@ -118,14 +134,21 @@ async fn login_oauth(
     };
     let output = ensure_source_token(config, client, mode, options).await?;
     let name = &client.name;
-    if let Some(error) = &output.cache_error {
+    match &output.cache_error {
+        None => {}
+        Some(CacheError::NotKept(reason)) => {
+            report_unkept_login(&format!("token for '{name}'"), *reason);
+            return Ok(());
+        }
         // `login` exists to make the source ready for an unattended run. A
         // token it could not store has not done that, so saying "logged in"
         // would send the caller into a loop through the same exit code 3.
-        return Err(TokenStoreError::Backend(format!(
-            "the token for '{name}' was issued but could not be stored: {error}"
-        ))
-        .into());
+        Some(CacheError::Failed(error)) => {
+            return Err(TokenStoreError::Backend(format!(
+                "the token for '{name}' was issued but could not be stored: {error}"
+            ))
+            .into());
+        }
     }
     let validity = match output.token.expires_at {
         Some(expires_at) => format!(

@@ -32,7 +32,8 @@ mod types;
 
 pub use transitions::step;
 pub use types::{
-    TokenEffect, TokenEvent, TokenFailure, TokenInput, TokenMode, TokenOutput, TokenState,
+    CacheError, TokenEffect, TokenEvent, TokenFailure, TokenInput, TokenMode, TokenOutput,
+    TokenState,
 };
 
 #[cfg(test)]

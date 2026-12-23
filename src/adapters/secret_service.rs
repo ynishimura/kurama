@@ -1,28 +1,14 @@
 //! Optional Linux Secret Service cache shared by MFA and OAuth.
 
+use super::desktop_keyring::{explain_exit, find_session_bus, opted_in};
 use super::keychain::KeychainError;
+use crate::domain::types::NotKept;
 use serde::{Serialize, de::DeserializeOwned};
 use std::io::{IsTerminal, Write};
 use std::process::{Command, Stdio};
 use zeroize::Zeroizing;
 
 const TOOL: &str = "/usr/bin/secret-tool";
-
-pub fn enabled() -> bool {
-    std::env::var("KURAMA_SECRET_SERVICE").as_deref() == Ok("1")
-}
-
-fn available(opt_in: bool, desktop: bool, bus: Option<&str>) -> bool {
-    opt_in
-        && desktop
-        && bus.is_some_and(|address| address.starts_with("unix:") && !address.contains(';'))
-}
-
-fn unavailable() -> KeychainError {
-    KeychainError::Backend(
-        "Linux Secret Service unavailable; unlock the desktop keyring and install libsecret-tools, or unset KURAMA_SECRET_SERVICE to run without caching".into(),
-    )
-}
 
 enum Operation<'a> {
     Lookup,
@@ -38,18 +24,11 @@ fn invoke(
     key: &str,
     op: Operation<'_>,
 ) -> Result<Option<Zeroizing<Vec<u8>>>, KeychainError> {
-    let bus = std::env::var("DBUS_SESSION_BUS_ADDRESS").ok();
-    let desktop = std::io::stdin().is_terminal()
-        && std::env::var_os("KURAMA_AGENT").is_none()
-        && std::env::var_os("SSH_CONNECTION").is_none()
-        && (std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some());
-    if !available(enabled(), desktop, bus.as_deref()) {
-        return Err(unavailable());
-    }
+    let bus = find_session_bus(std::io::stdin().is_terminal()).map_err(KeychainError::NotKept)?;
     let mut command = Command::new("/usr/bin/timeout");
     command
         .env_clear()
-        .env("DBUS_SESSION_BUS_ADDRESS", bus.unwrap_or_default())
+        .env("DBUS_SESSION_BUS_ADDRESS", bus)
         .args(["--kill-after=1s", "3s", TOOL])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -72,7 +51,7 @@ fn invoke(
             key,
         ])
         .spawn()
-        .map_err(|_| unavailable())?;
+        .map_err(|_| KeychainError::NotKept(NotKept::SecretToolMissing))?;
     let written = if let Operation::Store(bytes) = op {
         child
             .stdin
@@ -81,14 +60,16 @@ fn invoke(
     } else {
         true
     };
-    let output = child.wait_with_output().map_err(|_| unavailable())?;
+    let output = child
+        .wait_with_output()
+        .map_err(|_| KeychainError::NotKept(NotKept::KeyringRefused))?;
     let value = Zeroizing::new(output.stdout);
     let diagnostic = Zeroizing::new(output.stderr);
     match output.status.code() {
         Some(0) if written => Ok(Some(value)),
         // libsecret reports no matching item with code 1 and no diagnostic.
         Some(1) if !matches!(op, Operation::Store(_)) && diagnostic.is_empty() => Ok(None),
-        _ => Err(unavailable()),
+        code => Err(KeychainError::NotKept(explain_exit(code))),
     }
 }
 
@@ -110,23 +91,17 @@ pub fn store_json<T: Serialize>(service: &str, key: &str, value: &T) -> Result<(
     invoke(service, key, Operation::Store(&json)).map(|_| ())
 }
 
+/// Without the opt-in kurama reaches no keyring, so there is nothing to remove.
 pub fn remove(service: &str, key: &str) -> Result<(), KeychainError> {
+    if !opted_in() {
+        return Ok(());
+    }
     invoke(service, key, Operation::Clear).map(|_| ())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn secret_service_requires_opt_in_and_a_local_desktop() {
-        assert!(!available(false, true, Some("unix:path=/run/example")));
-        assert!(!available(true, false, Some("unix:path=/run/example")));
-        assert!(!available(true, true, None));
-        assert!(!available(true, true, Some("tcp:host=remote")));
-        assert!(!available(true, true, Some("unix:path=/a;tcp:host=remote")));
-        assert!(available(true, true, Some("unix:path=/run/example")));
-    }
 
     #[test]
     fn secret_service_does_not_echo_corrupt_data() {

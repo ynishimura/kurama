@@ -1218,6 +1218,7 @@ mod tests {
         let error: anyhow::Error = Err::<(), _>(OAuthError::LoginRequired {
             profile: "github".into(),
             message: "no token".into(),
+            not_kept: None,
         })
         .context("Failed to get a token for 'github'")
         .unwrap_err();

@@ -1,0 +1,42 @@
+# Without a persistent store a token is issued, which proves that the login
+# works, and is gone with the command: `login` exits 0 and says so, why and
+# what to do; the store holds nothing. secret-tool is missing here (127).
+id = "oauth_login_without_a_persistent_store_says_so"
+feature = "oauth"
+
+[combination]
+command = "login"
+source = "oauth"
+grant = "client_credentials"
+secret = "op"
+token_store = "secret-tool-missing"
+
+[input]
+args = ["login", "svc"]
+env = { KURAMA_SECRET_SERVICE = "1", WAYLAND_DISPLAY = "wayland-0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+config = """
+[auth.svc]
+kind = "oauth"
+grant_type = "client_credentials"
+token_url = "{server}/oauth/token"
+client_id = "svc-client"
+client_secret = "op://Agent/Service/client_secret"
+"""
+
+[fakes]
+op = "enabled"
+token_store = true
+secret_tool_exit = 127
+
+[expect]
+exit_code = 0
+token_grants = ["client_credentials"]
+stdout = "empty"
+stderr_lines = 2
+stderr_contains = [
+  "# Login works, but the token for 'svc' is not kept: it lasts for this command only (/usr/bin/secret-tool or /usr/bin/timeout is missing)",
+  "# Next: install libsecret-tools and GNU coreutils, then run this again",
+]
+stderr_excludes = ["Logged in"]
+token_store = []
+files_written = ["home/.cache/kurama/locks/svc.lock"]

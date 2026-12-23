@@ -27,6 +27,8 @@ fn convert(error: KeychainError) -> TokenStoreError {
         KeychainError::Backend(message) => TokenStoreError::Backend(message),
         #[cfg(target_os = "macos")]
         KeychainError::Denied(denied) => TokenStoreError::Denied(denied),
+        #[cfg(any(target_os = "linux", test))]
+        KeychainError::NotKept(reason) => TokenStoreError::NotKept(reason),
         KeychainError::InvalidData => TokenStoreError::InvalidData,
     }
 }

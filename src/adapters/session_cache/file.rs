@@ -5,11 +5,13 @@
 //! second process reuses the MFA session, without touching the login keychain.
 //! Release builds never contain this code.
 //! `KURAMA_TEST_KEYCHAIN_DENIED=<status code>` makes every read answer as
-//! the keychain answers a build it refuses.
+//! the keychain answers a build it refuses, and
+//! `KURAMA_TEST_SECRET_TOOL_EXIT` every call as a Linux machine does.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use crate::adapters::desktop_keyring::{fake_refusal, opted_in};
 use crate::domain::types::CachedSession;
 use crate::ports::session_cache::{SessionCache, SessionCacheError};
 
@@ -45,16 +47,25 @@ impl SessionCache for FileSessionCache {
         if let Some(denied) = crate::adapters::keychain::fake_denial() {
             return Err(SessionCacheError::Denied(denied));
         }
+        if let Some(reason) = fake_refusal() {
+            return Err(SessionCacheError::NotKept(reason));
+        }
         Ok(self.read()?.remove(key))
     }
 
     async fn store(&self, key: &str, session: &CachedSession) -> Result<(), SessionCacheError> {
+        if let Some(reason) = fake_refusal() {
+            return Err(SessionCacheError::NotKept(reason));
+        }
         let mut sessions = self.read()?;
         sessions.insert(key.to_string(), session.clone());
         self.write(&sessions)
     }
 
     async fn remove(&self, key: &str) -> Result<(), SessionCacheError> {
+        if let Some(reason) = fake_refusal().filter(|_| opted_in()) {
+            return Err(SessionCacheError::NotKept(reason));
+        }
         let mut sessions = self.read()?;
         sessions.remove(key);
         self.write(&sessions)

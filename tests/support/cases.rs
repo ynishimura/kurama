@@ -250,6 +250,10 @@ struct Fakes {
     /// The keychain refuses this build with the macOS status code given:
     /// both file-backed stores answer every read with it.
     keychain_denied: Option<i32>,
+    /// Both file-backed stores decide as on Linux: from the environment of the
+    /// run (`KURAMA_SECRET_SERVICE`, `SSH_CONNECTION`, `DISPLAY`, ...), as if
+    /// stdin were a terminal, and from this exit code of `secret-tool`.
+    secret_tool_exit: Option<i32>,
     browser: bool,
     tools: bool,
     federation_fails: bool,
@@ -1253,6 +1257,11 @@ fn scenario(case: &Case, layer: Option<&Layer>) -> Scenario {
         scenario = scenario
             .with_session_cache()
             .with_env("KURAMA_TEST_KEYCHAIN_DENIED", leak(code.to_string()));
+    }
+    if let Some(code) = fakes.secret_tool_exit {
+        scenario = scenario
+            .with_session_cache()
+            .with_env("KURAMA_TEST_SECRET_TOOL_EXIT", leak(code.to_string()));
     }
     if fakes.browser {
         scenario = scenario.with_fake_browser();

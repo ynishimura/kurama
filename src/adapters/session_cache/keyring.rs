@@ -27,6 +27,8 @@ fn convert(error: KeychainError) -> SessionCacheError {
         KeychainError::Backend(message) => SessionCacheError::Backend(message),
         #[cfg(target_os = "macos")]
         KeychainError::Denied(denied) => SessionCacheError::Denied(denied),
+        #[cfg(any(target_os = "linux", test))]
+        KeychainError::NotKept(reason) => SessionCacheError::NotKept(reason),
         KeychainError::InvalidData => SessionCacheError::InvalidData,
     }
 }

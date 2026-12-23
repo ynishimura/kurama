@@ -39,6 +39,9 @@ pub mod completion_protocol;
 pub mod config;
 pub mod data_inputs;
 pub mod database;
+// Linux alone uses it; the other systems compile it for its tests and fakes.
+#[cfg(any(target_os = "linux", test, feature = "test-fakes"))]
+mod desktop_keyring;
 #[cfg(feature = "analytics")]
 pub mod duckdb;
 pub mod editor;
@@ -56,7 +59,8 @@ pub mod profile;
 pub mod profile_lock;
 pub mod request_history;
 pub mod secret_resolver;
-#[cfg(target_os = "linux")]
+// Linux alone uses it; the other systems compile it with their tests.
+#[cfg(any(target_os = "linux", test))]
 mod secret_service;
 pub mod sigv4;
 pub mod token_store;

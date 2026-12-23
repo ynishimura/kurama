@@ -6,11 +6,13 @@
 //! keychain. Callers serialize access with the profile lock, so read-modify-
 //! write is safe across processes. Release builds never contain this code.
 //! `KURAMA_TEST_KEYCHAIN_DENIED=<status code>` makes every read answer as
-//! the keychain answers a build it refuses.
+//! the keychain answers a build it refuses, and
+//! `KURAMA_TEST_SECRET_TOOL_EXIT` every call as a Linux machine does.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use crate::adapters::desktop_keyring::{fake_refusal, opted_in};
 use crate::domain::types::OAuthToken;
 use crate::ports::token_store::{TokenStore, TokenStoreError};
 
@@ -43,16 +45,25 @@ impl TokenStore for FileTokenStore {
         if let Some(denied) = crate::adapters::keychain::fake_denial() {
             return Err(TokenStoreError::Denied(denied));
         }
+        if let Some(reason) = fake_refusal() {
+            return Err(TokenStoreError::NotKept(reason));
+        }
         Ok(self.read()?.remove(key))
     }
 
     async fn store(&self, key: &str, token: &OAuthToken) -> Result<(), TokenStoreError> {
+        if let Some(reason) = fake_refusal() {
+            return Err(TokenStoreError::NotKept(reason));
+        }
         let mut tokens = self.read()?;
         tokens.insert(key.to_string(), token.clone());
         self.write(&tokens)
     }
 
     async fn remove(&self, key: &str) -> Result<(), TokenStoreError> {
+        if let Some(reason) = fake_refusal().filter(|_| opted_in()) {
+            return Err(TokenStoreError::NotKept(reason));
+        }
         let mut tokens = self.read()?;
         tokens.remove(key);
         self.write(&tokens)

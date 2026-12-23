@@ -17,10 +17,10 @@ use crate::adapters::keychain::log_denied;
 use crate::adapters::oauth::CallbackListener;
 use crate::console::progress;
 use crate::domain::functions::oauth::encode_form;
-use crate::domain::types::SecretFailure;
+use crate::domain::types::{NotKept, SecretFailure};
 use crate::ports::{HttpRequest, TokenStoreError};
 use crate::workflows::oauth_token::{
-    TokenEffect, TokenEvent, TokenFailure, TokenInput, TokenOutput, TokenState, step,
+    CacheError, TokenEffect, TokenEvent, TokenFailure, TokenInput, TokenOutput, TokenState, step,
 };
 
 /// Why a token could not be obtained; `ErrorCode` maps each to a code.
@@ -29,7 +29,12 @@ pub enum OAuthError {
     /// A person has to log in: no usable token, nothing to refresh, and
     /// the grant needs a browser or a code entry but there is no terminal.
     #[error("{message}")]
-    LoginRequired { profile: String, message: String },
+    LoginRequired {
+        profile: String,
+        message: String,
+        /// Why a login would leave no token for this run to find.
+        not_kept: Option<NotKept>,
+    },
     /// The authorization server refused.
     #[error("{0}")]
     Rejected(String),
@@ -64,7 +69,8 @@ pub async fn execute_token_workflow(
     let mut state = TokenState::Initial;
     let mut event = TokenEvent::Start { input };
     let mut listener: Option<CallbackListener> = None;
-    let mut cache_error: Option<String> = None;
+    let mut cache_error: Option<CacheError> = None;
+    let mut not_kept: Option<NotKept> = None;
 
     loop {
         let (next_state, effects) = step(state, event);
@@ -78,6 +84,10 @@ pub async fn execute_token_workflow(
                         Ok(token) => token,
                         Err(TokenStoreError::Denied(denied)) => {
                             log_denied(&format!("token of [auth.{key}]"), denied);
+                            None
+                        }
+                        Err(TokenStoreError::NotKept(reason)) => {
+                            not_kept = Some(reason);
                             None
                         }
                         Err(error) => {
@@ -183,14 +193,18 @@ pub async fn execute_token_workflow(
                     // earlier one made; failing here would throw away a token
                     // that is already valid. `login` still reports it, because
                     // filling the cache is the whole point of that command.
-                    if let Err(error) = runtime.token_store.store(&key, &token).await {
-                        warn!(
-                            profile = %profile,
-                            %error,
-                            "the token could not be cached; it is used for this run only"
-                        );
-                        cache_error = Some(error.to_string());
-                    }
+                    cache_error = match runtime.token_store.store(&key, &token).await {
+                        Ok(()) => None,
+                        Err(TokenStoreError::NotKept(reason)) => Some(CacheError::NotKept(reason)),
+                        Err(error) => {
+                            warn!(
+                                profile = %profile,
+                                %error,
+                                "the token could not be cached; it is used for this run only"
+                            );
+                            Some(CacheError::Failed(error.to_string()))
+                        }
+                    };
                 }
             }
         }
@@ -209,6 +223,7 @@ pub async fn execute_token_workflow(
                     TokenFailure::LoginRequired => OAuthError::LoginRequired {
                         profile: profile.clone(),
                         message,
+                        not_kept,
                     },
                     TokenFailure::Rejected => OAuthError::Rejected(message),
                     TokenFailure::Transport => OAuthError::Failed(message),
@@ -484,5 +499,65 @@ mod tests {
         .await
         .expect("an uncacheable token is still a token");
         assert_eq!(output.token.access_token, "cc");
+        assert!(
+            matches!(output.cache_error, Some(CacheError::Failed(why)) if why.contains("locked"))
+        );
+    }
+
+    /// A store that keeps nothing is not one that failed: the token comes
+    /// with the reason, and so does a login nobody is there for, whose hint
+    /// must not send a person to a login this run would not see.
+    #[tokio::test]
+    async fn a_store_that_keeps_nothing_says_why_with_the_token_and_with_the_login() {
+        let keeps_nothing = || {
+            let mut store = MockTokenStore::new();
+            store
+                .expect_load()
+                .returning(|_| Err(TokenStoreError::NotKept(NotKept::NoDesktopSession)));
+            store
+                .expect_store()
+                .returning(|_, _| Err(TokenStoreError::NotKept(NotKept::NoDesktopSession)));
+            store
+        };
+        let mut http = MockHttpClient::new();
+        http.expect_send().times(1).returning(|_| {
+            Ok(HttpResponse {
+                status: 200,
+                headers: vec![],
+                body: br#"{"access_token":"cc"}"#.to_vec(),
+            })
+        });
+        let mut secrets = MockSecretResolver::new();
+        secrets.expect_resolve().returning(|_| Ok("s".into()));
+        let output = execute_token_workflow(
+            &runtime(http, keeps_nothing(), secrets, false),
+            input(CLIENT_CREDENTIALS, TokenMode::Reuse, false),
+        )
+        .await
+        .unwrap();
+        assert_eq!(output.token.access_token, "cc");
+        assert_eq!(
+            output.cache_error,
+            Some(CacheError::NotKept(NotKept::NoDesktopSession))
+        );
+
+        let error = execute_token_workflow(
+            &runtime(
+                MockHttpClient::new(),
+                keeps_nothing(),
+                MockSecretResolver::new(),
+                false,
+            ),
+            input(AUTH_CODE, TokenMode::Reuse, false),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(
+            error.downcast_ref::<OAuthError>(),
+            Some(OAuthError::LoginRequired {
+                not_kept: Some(NotKept::NoDesktopSession),
+                ..
+            })
+        ));
     }
 }

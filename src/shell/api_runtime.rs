@@ -41,8 +41,9 @@ use crate::ports::{
 };
 use crate::shell::api_error::ApiError;
 use crate::shell::aws_profile_credentials::AssumedRoles;
+use crate::shell::not_kept::log_not_kept;
 use crate::shell::oauth_executor::{OAuthError, execute_token_workflow};
-use crate::workflows::oauth_token::{TokenInput, TokenMode, TokenOutput};
+use crate::workflows::oauth_token::{CacheError, TokenInput, TokenMode, TokenOutput};
 
 /// What `kurama api` passes on the command line.
 #[derive(Debug, Clone, Copy)]
@@ -295,10 +296,11 @@ impl ApiRuntime {
         mode: TokenMode,
     ) -> Result<SourceCredential> {
         match source {
-            RequestAuth::OAuth(client) => self
-                .ensure_token(client, mode)
-                .await
-                .map(|output| SourceCredential::OAuth(output.token)),
+            RequestAuth::OAuth(client) => {
+                let output = self.ensure_token(client, mode).await?;
+                log_token_not_kept(&client.name, &output);
+                Ok(SourceCredential::OAuth(output.token))
+            }
             RequestAuth::Token(issued) => {
                 Ok(SourceCredential::Issued(self.issued_value(issued).await?))
             }
@@ -396,6 +398,7 @@ impl ApiRuntime {
             ApiCredential::OAuth(client) => client,
         };
         let token = self.ensure_token(&client, TokenMode::Reuse).await?;
+        log_token_not_kept(&client.name, &token);
         let response = self
             .send(with_bearer(request.clone(), &token.token))
             .await?;
@@ -501,6 +504,13 @@ impl ApiCredential {
 
 fn signing_failed(message: String) -> ApiError {
     ApiError::RequestFailed(HttpError::Other(format!("SigV4 signing: {message}")))
+}
+
+/// `login`, which is there to keep the token, says it in its own words.
+fn log_token_not_kept(source: &str, output: &TokenOutput) {
+    if let Some(CacheError::NotKept(reason)) = output.cache_error {
+        log_not_kept(&format!("the token for '{source}'"), reason);
+    }
 }
 
 fn is_login_required(error: &anyhow::Error) -> bool {

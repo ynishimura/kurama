@@ -28,6 +28,7 @@ pub fn step(state: LoginState, event: LoginEvent) -> (LoginState, Vec<LoginEffec
                 output: LoginOutput {
                     expiration: session.expiration,
                     reused: true,
+                    not_kept: None,
                 },
             },
             vec![],
@@ -52,6 +53,7 @@ pub fn step(state: LoginState, event: LoginEvent) -> (LoginState, Vec<LoginEffec
                 output: LoginOutput {
                     expiration: session.expiration,
                     reused: false,
+                    not_kept: None,
                 },
             },
             vec![LoginEffect::StoreSession {
