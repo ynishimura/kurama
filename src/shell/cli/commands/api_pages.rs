@@ -50,14 +50,7 @@ pub(super) async fn fetch_pages(
             return Err(anyhow::Error::from(http_error(&response)).context(format!("page {page}")));
         }
         fetched = page;
-        let next = next_page(
-            &pages.style,
-            &api.base_url,
-            &first_url,
-            &request.url,
-            &response,
-            page == 1,
-        );
+        let next = next_page(&pages.style, &first_url, &request.url, &response, page == 1);
         let (stopped, detail) = match next {
             // A server that ignores the cursor (a PARAM it does not know)
             // or echoes it back would answer the same page up to the limit.

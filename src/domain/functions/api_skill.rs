@@ -572,8 +572,8 @@ mod tests {
         let operations: Vec<&Operation> = spec.operations.iter().collect();
         schema_document(
             &SchemaContract {
-                api: "pets",
-                base_url: "https://x/api",
+                api: "pets".into(),
+                base_url: Some("https://x/api"),
                 spec,
                 source: json!({"kind": "file"}),
                 options: json!([

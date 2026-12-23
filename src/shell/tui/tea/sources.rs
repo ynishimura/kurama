@@ -287,7 +287,7 @@ impl SourceRow {
             active: false,
             details: vec![
                 ("API", profile.name.clone()),
-                ("Base URL", profile.base_url.clone()),
+                ("Base URL", profile.base_url.to_string()),
                 ("About", or_none(profile.description.as_deref())),
                 ("Auth", or_none(profile.auth.as_deref())),
                 ("Token", state),
@@ -338,12 +338,25 @@ impl SourceRow {
     /// A file of the current directory that no section names, opened by its
     /// path.
     pub fn from_found(file: &FoundFile) -> Self {
+        const READ_ONLY: &str = "read only, no section needed";
         // `./` keeps a name that starts with `-` from reading as an option.
         let path = format!("./{}", file.name);
-        let (kind, format, next, enter) = match file.kind {
+        let (kind, format, access, next, enter) = match file.kind {
+            FoundKind::Description => (
+                "api",
+                if file.name.to_ascii_lowercase().ends_with(".json") {
+                    "json"
+                } else {
+                    "yaml"
+                },
+                "no configured credential is sent, no section needed",
+                "Enter opens the explorer".to_string(),
+                Enter::Run(vec!["api".into(), path.clone()]),
+            ),
             FoundKind::Sqlite => (
                 "db",
                 "sqlite",
+                READ_ONLY,
                 "Enter opens the database explorer".to_string(),
                 Enter::Run(vec!["db".into(), path.clone()]),
             ),
@@ -354,6 +367,7 @@ impl SourceRow {
                     DataFormat::Jsonl => "jsonl",
                     DataFormat::Parquet => "parquet",
                 },
+                READ_ONLY,
                 "Enter opens the data explorer".to_string(),
                 Enter::Run(vec!["data".into(), path.clone(), "--explore".into()]),
             ),
@@ -368,7 +382,7 @@ impl SourceRow {
                 ("File", file.path.display().to_string()),
                 ("Format", format.into()),
                 ("Size", format!("{} bytes", file.size)),
-                ("Access", "read only, no section needed".into()),
+                ("Access", access.into()),
             ],
             next,
             enter,
@@ -446,7 +460,9 @@ mod tests {
         ApiProfile {
             name: "pets".into(),
             description: None,
-            base_url: "https://pets.example".into(),
+            base_url: crate::domain::types::base_url::BaseUrl::Configured(
+                "https://pets.example".into(),
+            ),
             auth: None,
             aws_profile: None,
             signing: Default::default(),

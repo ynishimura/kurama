@@ -19,6 +19,13 @@ skips it.
 - The home screen works without a configuration: it lists the SQLite, CSV,
   JSONL and Parquet files of the current directory, opens them in an explorer,
   and starts on the first tab that has a row. An empty tab says how to fill it.
+- `kurama api ./openapi.yaml` works without a configuration: `--ops`,
+  `--describe`, `--schema`, an operation, and the explorer on a terminal. The
+  request goes to the first absolute server URL of the description or to the new
+  `--base-url URL`, and carries no configured credential or header. The home
+  screen's API tab lists the `openapi.*` and `swagger.*` files of the current
+  directory. An agent's run reads a description file but still needs an `[api.*]`
+  section to send a request.
 - `kurama data <WORKSPACE>` on a terminal, and `--explore` after a path or an S3
   URL, open an explorer: columns, first rows and one read-only SELECT at a time,
   with the limits of the command line. The home screen's Data tab opens it.

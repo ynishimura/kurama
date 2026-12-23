@@ -20,6 +20,11 @@ use crate::domain::types::api_spec::ApiSpec;
 
 const KIND: &str = "discovery#restDescription";
 
+/// Whether a document says it is a Google Discovery Document.
+pub fn is_discovery(document: &Value) -> bool {
+    document.get("kind").and_then(Value::as_str) == Some(KIND)
+}
+
 pub fn normalize_discovery(document: &Value) -> Result<ApiSpec, String> {
     let (openapi, duplicates) = discovery_to_openapi(document)?;
     let mut spec = normalize_spec(&openapi)?;
@@ -33,7 +38,7 @@ fn discovery_to_openapi(document: &Value) -> Result<(Value, Vec<String>), String
     let root = document
         .as_object()
         .ok_or_else(|| "the document is not a JSON object".to_string())?;
-    if root.get("kind").and_then(Value::as_str) != Some(KIND) {
+    if !is_discovery(document) {
         return Err(format!(
             "not a Google Discovery Document: `kind` is not {KIND:?}"
         ));
@@ -238,6 +243,7 @@ mod tests {
             spec.server.as_deref(),
             Some("https://sheets.googleapis.com/")
         );
+        assert_eq!(spec.base_url, spec.server);
         let listed: Vec<(&str, &str, &str)> = spec
             .operations
             .iter()
@@ -326,7 +332,9 @@ mod tests {
 
     #[test]
     fn a_document_of_another_kind_is_refused() {
-        let error = normalize_discovery(&json!({"openapi": "3.0.0", "paths": {}})).unwrap_err();
+        let openapi = json!({"openapi": "3.0.0", "paths": {}});
+        assert!(!is_discovery(&openapi) && is_discovery(&json!({"kind": KIND})));
+        let error = normalize_discovery(&openapi).unwrap_err();
         assert!(error.contains("not a Google Discovery Document"), "{error}");
         assert!(normalize_discovery(&json!([])).is_err());
     }

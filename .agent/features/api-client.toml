@@ -6,6 +6,7 @@ files = [
   "src/shell/cli/commands/api.rs",
   "src/shell/cli/commands/api_plan.rs",
   "src/shell/cli/commands/api_pages.rs",
+  "src/shell/cli/commands/api_source.rs",
   "src/domain/functions/api_body_fit.rs",
   "src/domain/functions/api_pages.rs",
   "src/domain/functions/api_request.rs",

@@ -7,8 +7,8 @@
 
 use serde_json::Value;
 
-/// The kind of document an `[api.*]` description is, named by the key that
-/// configures it; each is normalized into the same `ApiSpec`.
+/// The kind of document an API description is, named by the `[api.*]` key
+/// that configures it; each is normalized into the same `ApiSpec`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpecFormat {
     /// `openapi`: OpenAPI 3.x or Swagger 2.0, JSON or YAML.
@@ -18,6 +18,9 @@ pub enum SpecFormat {
     /// `graphql`: the schema of a GraphQL endpoint, from introspection or
     /// from a saved introspection result (`graphql_schema`).
     GraphQl(GraphQlEndpoint),
+    /// A file opened by its path, which no key names: its content says
+    /// whether it is OpenAPI, Swagger or a Discovery Document.
+    ByContent,
 }
 
 /// Where a GraphQL API takes its operations.
@@ -27,26 +30,18 @@ pub struct GraphQlEndpoint {
     pub path: String,
 }
 
-impl SpecFormat {
-    /// The `[api.*]` key that names a description of this format.
-    pub fn key(&self) -> &'static str {
-        match self {
-            Self::OpenApi => "openapi",
-            Self::Discovery => "discovery",
-            Self::GraphQl(_) => "graphql",
-        }
-    }
-}
-
 /// A normalized API description.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ApiSpec {
     pub title: String,
     pub version: String,
     pub description: Option<String>,
-    /// The first server URL of the document; informational, the profile's
-    /// `base_url` is what requests go to.
+    /// The first server URL of the document as it writes it; informational,
+    /// the profile's `base_url` is what requests go to.
     pub server: Option<String>,
+    /// The first server a request can be sent to, for a description opened
+    /// by its path: an absolute http(s) URL, its variables at their defaults.
+    pub base_url: Option<String>,
     /// In document order: paths as written, methods in `METHODS` order.
     pub operations: Vec<Operation>,
     /// What the normalizer could not represent (external `$ref`, `formData`

@@ -72,6 +72,7 @@ pub mod obsidian;
 pub mod onepassword;
 pub mod openapi;
 mod openapi_schema;
+mod openapi_servers;
 pub mod operation_command;
 pub mod operation_lookup;
 pub mod operation_request;

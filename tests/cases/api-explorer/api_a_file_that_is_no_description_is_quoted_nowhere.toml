@@ -1,0 +1,39 @@
+# Any file can be named in the place of <API>. One that is no description is
+# refused without a line of what it holds, over the terminal and in the JSON an
+# agent reads. The file is read before a plain request too, though --base-url
+# makes it needless: a mistyped path sends nothing.
+id = "api_a_file_that_is_no_description_is_quoted_nowhere"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+openapi = "path"
+
+[input]
+args = ["api", "~/.aws/work", "--ops"]
+then_run = [
+  ["api", "~/.aws/work", "--ops", "--json"],
+  ["api", "./gone.yaml", "/pets", "--base-url", "{server}/api"],
+  ["api", "~/.aws/work", "/pets", "--base-url", "{server}/api"],
+]
+home_files = { ".aws/work" = "# work\n[default]\naws_access_key_id = PRIVATE_ID\naws_secret_access_key = PRIVATE_KEY\n" }
+
+[expect]
+error = { code = "API_SPEC_INVALID", exit = 2 }
+stderr_excludes = ["PRIVATE"]
+stdout = "empty"
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+error = { code = "API_SPEC_INVALID", exit = 2 }
+stderr_contains = ["YAML: did not find expected <document start> at line 3, column 1"]
+
+[[expect.runs]]
+run = 1
+exit_code = 2
+stderr_json = { "/error/code" = "API_SPEC_INVALID" }
+
+[[expect.runs]]
+run = 2
+error = { code = "API_SPEC_UNAVAILABLE", exit = 1 }
