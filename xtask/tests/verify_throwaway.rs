@@ -72,11 +72,7 @@ impl Scratch {
     }
 
     fn executable(&self, relative: &str, script: &str) {
-        use std::os::unix::fs::PermissionsExt;
-        let path = self.0.join(relative);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, script).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        support::executable(&self.0.join(relative), script);
     }
 
     fn read(&self, relative: &str) -> Option<String> {

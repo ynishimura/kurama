@@ -42,6 +42,22 @@ pub fn git(dir: &Path) -> Command {
     command
 }
 
+/// A script at `path`, mode 755, for a test to run. A child `/bin/sh`
+/// writes it: on Linux a file this process held open for writing can fail
+/// to run with "Text file busy" while another test is forking.
+// Not every test crate that includes this module writes one.
+#[allow(dead_code)]
+pub fn executable(path: &Path, body: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let written = Command::new("/bin/sh")
+        .args(["-c", r#"printf '%s' "$2" > "$1" && chmod 755 "$1""#, "sh"])
+        .arg(path)
+        .arg(body)
+        .status()
+        .unwrap();
+    assert!(written.success(), "{}", path.display());
+}
+
 /// The xtask binary with `scratch/home` as HOME and `scratch/cargo` as
 /// CARGO_HOME, no inherited kurama, xtask or git repository override, and the
 /// fakes on PATH.

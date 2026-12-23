@@ -66,7 +66,6 @@ fn temp_path(suffix: &str) -> PathBuf {
 mod tests {
     use super::*;
     use crate::adapters::utils::test_env;
-    use std::os::unix::fs::PermissionsExt;
 
     #[test]
     #[serial_test::serial]
@@ -75,15 +74,18 @@ mod tests {
         let visual = std::env::var_os("VISUAL");
         test_env::remove("VISUAL");
         // The "editor" records the file's mode and appends a line.
-        let script = tempfile::NamedTempFile::new().unwrap();
-        std::fs::write(
-            script.path(),
-            "#!/bin/sh\nstat -f '%Lp' \"$1\" > \"$1.mode\" 2>/dev/null || stat -c '%a' \"$1\" > \"$1.mode\"\nprintf '\\n{\"edited\":true}' >> \"$1\"\n",
-        )
-        .unwrap();
-        std::fs::set_permissions(script.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
-        // Linux refuses to execute a file while a writable descriptor is open.
-        let script = script.into_temp_path();
+        // A child process creates it: Linux refuses to execute a file while a
+        // writable descriptor is open, and one this process held could have
+        // been inherited by another test's fork.
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("editor");
+        let written = std::process::Command::new("/bin/sh")
+            .args(["-c", r#"printf '%s' "$2" > "$1" && chmod 700 "$1""#, "sh"])
+            .arg(&script)
+            .arg("#!/bin/sh\nstat -f '%Lp' \"$1\" > \"$1.mode\" 2>/dev/null || stat -c '%a' \"$1\" > \"$1.mode\"\nprintf '\\n{\"edited\":true}' >> \"$1\"\n")
+            .status()
+            .unwrap();
+        assert!(written.success());
         test_env::set("EDITOR", script.as_os_str());
         let edited = edit_text("{\"title\":\"x\"}", "json");
         test_env::set_or_remove("EDITOR", previous);
