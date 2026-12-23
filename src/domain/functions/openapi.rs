@@ -91,8 +91,12 @@ enum DocumentFormat {
 impl DocumentFormat {
     /// The format from the document's version marker.
     fn detect(root: &Map<String, Value>) -> Result<Self, String> {
-        // YAML leaves `swagger: 2.0` and `version: 1.0` as numbers.
-        let header = |key: &str| root.get(key).map(scalar_text);
+        // YAML leaves `swagger: 2.0` and `version: 1.0` as numbers. Anything
+        // larger is no version, and is not repeated in an error.
+        let header = |key: &str| {
+            let value = root.get(key)?;
+            (value.is_string() || value.is_number()).then(|| scalar_text(value))
+        };
         match (header("openapi"), header("swagger")) {
             (Some(version), _) if version.starts_with("3.") => Ok(Self::OpenApi3),
             (Some(version), _) => Err(format!(

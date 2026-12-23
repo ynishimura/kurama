@@ -222,18 +222,21 @@ fn header(model: &ExplorerModel) -> Header<'_> {
     let time_left = model
         .token_expires_at
         .map(|expires_at| describe_time_left("token", expires_at, model.now));
-    Header::new(APP_TITLE, subtitle)
-        .time_left(time_left)
-        .badges([
-            Badge {
-                label: "bearer",
-                on: model.api.auth.is_some(),
-            },
-            Badge {
-                label: "sigv4",
-                on: model.api.aws_profile.is_some(),
-            },
-        ])
+    let header = Header::new(APP_TITLE, subtitle).time_left(time_left);
+    if !model.api.base_url.is_configured() {
+        // Without a section nothing signs, and the server's name needs the room.
+        return header;
+    }
+    header.badges([
+        Badge {
+            label: "bearer",
+            on: model.api.auth.is_some(),
+        },
+        Badge {
+            label: "sigv4",
+            on: model.api.aws_profile.is_some(),
+        },
+    ])
 }
 
 fn operations_title(model: &ExplorerModel, width: usize) -> String {

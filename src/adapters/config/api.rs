@@ -121,7 +121,7 @@ impl ApiProfile {
         let base_url = match base_url {
             Some(url) => {
                 check_base_url("--base-url", url)?;
-                BaseUrl::Given(url.to_owned())
+                BaseUrl::Given(url.trim().to_owned())
             }
             None => BaseUrl::OfDescription,
         };

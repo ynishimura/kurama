@@ -76,7 +76,7 @@ fn filled_url(server: &Value) -> Option<String> {
             url = url.replace(&format!("{{{name}}}"), &scalar_text(default));
         }
     }
-    (!url.contains(['{', '}'])).then(|| sanitize_text(&url))
+    (!url.contains(['{', '}'])).then(|| sanitize_text(url.trim()))
 }
 
 fn is_usable(url: &str) -> bool {
@@ -121,6 +121,10 @@ mod tests {
             (json!([{"url": "https://e.example/{version}"}]), None),
             (json!([{"url": "https://user:pw@f.example"}]), None),
             (json!([{"url": "ws://g.example"}]), None),
+            (
+                json!([{"url": " https://h.example/v1 "}]),
+                Some("https://h.example/v1"),
+            ),
             (json!([]), None),
         ] {
             let found = base_url(openapi_servers, json!({"servers": servers.clone()}));
