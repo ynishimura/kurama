@@ -1,6 +1,6 @@
 //! Check the published data contract against its typed parser and output.
 use super::*;
-use crate::domain::types::dataset::{DataArgs, DataKind, DataMeta};
+use crate::domain::types::dataset::{DataArgs, DataKind, DataMeta, DataSource};
 
 #[test]
 fn data_capabilities_advertise_only_accepted_request_operations() {
@@ -75,4 +75,44 @@ fn data_result_schema_comes_from_the_same_type_as_the_output() {
     assert!(value.get("engine").is_none());
     assert!(value["meta"].get("inputs").is_none());
     assert_eq!(value["operation"], "tables");
+}
+
+/// The one field of a source that is an answer and no option.
+#[test]
+fn data_skipped_lines_are_in_the_result_schema_and_not_in_a_configuration() {
+    let written = json!({"name": "a", "path": "a.csv", "skipped_lines": 2});
+    let refused = serde_json::from_value::<DataSource>(written).unwrap_err();
+    assert!(
+        refused
+            .to_string()
+            .contains("unknown field `skipped_lines`")
+    );
+
+    let configured = json!({"name": "a", "path": "a.csv"});
+    let mut source: DataSource = serde_json::from_value(configured).unwrap();
+    let properties = &result_schema()["$defs"]["DataSource"]["properties"];
+    let value = serde_json::to_value(&source).unwrap();
+    assert!(value.get("skipped_lines").is_none());
+    (source.skipped_lines, source.file_count) = (Some(2), 12);
+    for key in serde_json::to_value(&source)
+        .unwrap()
+        .as_object()
+        .unwrap()
+        .keys()
+    {
+        assert!(properties.get(key).is_some(), "{key} is not in the schema");
+    }
+
+    let mut other = source.clone();
+    (other.name, other.skipped_lines, other.file_count) = ("b".into(), Some(1), 1);
+    let limits = DataLimits::default;
+    let whole = DataMeta::planned(vec![], limits(), None, None);
+    assert_eq!(whole.lines_not_read(), None);
+    let short = DataMeta::planned(vec![source, other], limits(), None, None);
+    assert_eq!(
+        short.lines_not_read().as_deref(),
+        Some(
+            "2 leading lines of the first of 12 files of a not read, and the others may lose lines too; 1 leading line of b not read"
+        )
+    );
 }

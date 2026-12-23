@@ -49,6 +49,7 @@ mod console;
 mod shell;
 pub use adapters::completion_protocol::ZshCompletion;
 pub use shell::cli::{
-    ClientInvocation, ClientKind, ErrorCode, JsonErrorKind, build_command, classify_invocation, run,
+    ClientInvocation, ClientKind, ErrorCode, JsonErrorKind, build_command, build_completed_command,
+    classify_invocation, run,
 };
 pub use shell::way_out::run_to_the_end;

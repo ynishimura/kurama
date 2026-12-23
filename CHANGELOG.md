@@ -105,6 +105,12 @@ skips it.
   `KURAMA_SECRET_SERVICE=1`) opts into Secret Service storage for MFA sessions
   and OAuth tokens. Any other name is `ARGUMENT_INVALID` (exit code 2). macOS
   ignores the variable.
+- `Tab` completes the file of `kurama api ./op` and `kurama db ./app`, and the
+  workspaces of `kurama data`. Where a name from the configuration begins with the
+  word, it is offered instead of files; `./` leads to the files. Your shell completes
+  the path, so directories with a space in their name and `~` work, also for
+  `kurama data`, where they did not. Open a new shell, or run the `eval` line of
+  `kurama init` again, to get it.
 
 ### Changed
 
@@ -118,6 +124,11 @@ skips it.
 - A database certificate for another host names the expected host and has a hint
   that says which setting to change. The code is still `DB_UNREACHABLE` (exit 1);
   `retry` is `never`, which was `read_only_retry`.
+- `kurama data` with `--header` or `--delimiter`, or a workspace source with
+  `header` or `delimiter`, fails as `DATA_FAILED` (exit 1) when a leading line of
+  the CSV (the first file of a glob) does not fit its columns, as it does for any
+  other row. It left the line out. Remove the option to read the file without that
+  line.
 - The hint of `MFA_TOKEN_UNAVAILABLE` is `kurama login <profile>` in a
   terminal (the command itself with the session cache off), or setting up
   `[onepassword]`.
@@ -215,6 +226,14 @@ skips it.
   an unlock dialog for 3 seconds for each entry, and one that was dismissed
   read as no session or token; it fails at once now. `KURAMA_AGENT=0` no longer
   counts as an agent's run for the keyring.
+- `kurama data` says how many leading lines of a CSV were not read: `# 1 leading
+  line of data not read: ...` on stderr, the same under the rows of the data
+  explorer, and `skipped_lines` on the source in `meta.sources`, a new field of
+  the result schema in `kurama agent --kind data --json` that is absent when none
+  were. DuckDB leaves out the lines at the head of a file that do not fit its
+  columns; a count or a sum was short of them without a word. For a glob the
+  number is about the first file, and the text says that the others may lose lines
+  too.
 - Without an item in `[onepassword]` (no configuration at all, for one), an
   MFA profile signs with the keys of its `source_profile`. The AWS SDK assumed
   the role on its own first, without a code, and the missing item was reported

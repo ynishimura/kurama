@@ -26,6 +26,16 @@ pub struct DataSource {
     pub union_by_name: bool,
     #[serde(default)]
     pub hive_partitioning: bool,
+    /// Leading lines of its first CSV file that are missing from the result,
+    /// because they do not fit the columns; absent when there are none. Its other
+    /// files may lose lines too.
+    // Not configured, and yet in the schema of a result.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    #[schemars(!skip_deserializing)]
+    pub skipped_lines: Option<u64>,
+    /// How many files there are where the first one lost lines.
+    #[serde(skip)]
+    pub file_count: usize,
 }
 
 /// Published on both the effective limits and the request that can set them.

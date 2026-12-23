@@ -338,6 +338,11 @@ impl ErrorCode {
                     "set --region (or region in [s3.*] / [data.*]) to the bucket's region; `aws s3api head-bucket` reports it as BucketRegion",
                 );
             }
+            Some(DataError::LeadingLines { .. }) => {
+                return Hint::Fixed(
+                    "without --header and --delimiter (header and delimiter in [data.*]) it is read without those lines, and a note counts them",
+                );
+            }
             // The code's own hint, below, or none: the message says it.
             Some(
                 DataError::Sql(_)
@@ -807,6 +812,7 @@ impl ErrorCode {
                     | DataError::S3OtherRegion { .. }
                     | DataError::S3Redirected { .. } => Self::DataRejected,
                     DataError::Engine(_)
+                    | DataError::LeadingLines { .. }
                     | DataError::Timeout(_)
                     | DataError::Interrupted(_)
                     | DataError::Incomplete

@@ -53,6 +53,17 @@ pub fn databases() -> Vec<Candidate> {
     }))
 }
 
+/// The configured `[data.*]` workspaces, each with the tables it has.
+pub fn workspaces() -> Vec<Candidate> {
+    let Some(config) = read_config() else {
+        return Vec::new();
+    };
+    completion_candidates::named_candidates(config.data.iter().map(|(name, workspace)| {
+        let tables: Vec<_> = workspace.sources.iter().map(|s| s.name.as_str()).collect();
+        (name.clone(), tables.join(", "))
+    }))
+}
+
 /// The configured `[s3.*]` connections, each with where it starts.
 pub fn s3_connections() -> Vec<Candidate> {
     let Some(config) = read_config() else {

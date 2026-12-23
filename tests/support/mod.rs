@@ -479,6 +479,7 @@ impl Scenario {
         Self::new(id, "shell-integration", args)
             .with_fake_tools()
             .with_env("COMPLETE", "zsh")
+            .with_env("KURAMA_COMPLETION_PATHS", "shell")
             .with_env("_CLAP_COMPLETE_INDEX", index)
             .with_env("_CLAP_IFS", "\n")
     }

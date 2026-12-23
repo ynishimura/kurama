@@ -25,6 +25,8 @@ pub enum DataError {
     Sql(#[from] SqlFault),
     #[error("data operation failed during {0}; check input format, memory and disk limits")]
     Engine(&'static str),
+    #[error("{source_name} starts with lines that do not fit its columns, and its format is given")]
+    LeadingLines { source_name: String },
     #[error("data operation timed out; narrow the input or increase --timeout")]
     Timeout(ScanContext),
     #[error("data operation was interrupted")]

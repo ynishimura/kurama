@@ -253,6 +253,52 @@ fn tui_data_browses_a_workspace_and_finds_a_column() {
     v.finish();
 }
 
+/// A file whose first line does not fit is short of it on every tab, which the
+/// line under the rows says; a file that fits has nothing there.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_data_says_how_many_leading_lines_are_missing() {
+    let id = "tui_data_says_how_many_leading_lines_are_missing";
+    let config = LAKE_CONFIG
+        .replace("events.jsonl", "titled.csv")
+        .replace("orders.parquet", "customers.csv");
+    let mut t = tui::launch_command(
+        Scenario::tui(id)
+            .for_feature("local-analytics")
+            .with_extra_config(&config),
+        tui::STANDARD,
+        &["data", "lake"],
+    );
+    let missing = "1 leading line of events not read; set header to refuse it";
+    t.wait_for("Tables (2)")
+        .key(Key::Down)
+        .key(Key::Enter)
+        .wait_for("column_type")
+        .expect_text(missing)
+        .expect_row_with(&["amount", "BIGINT"])
+        .snapshot("columns")
+        .key(Key::Char('p'))
+        .wait_for("[Preview]")
+        .expect_text(missing)
+        .key(Key::Char('s'))
+        .type_text("SELECT sum(amount) AS total FROM events")
+        .key(Key::Enter)
+        .wait_for("[Result]")
+        .expect_row_with(&["50"])
+        .expect_text(missing)
+        .key(Key::Char('s'))
+        .key(Key::Ctrl('u'))
+        .type_text("SELECT count(*) AS customers FROM orders")
+        .key(Key::Enter)
+        .wait_for("[Result]")
+        .expect_text("1 row")
+        .expect_no_text("not read")
+        .expect_no_text("SYNTHETIC");
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_no_files_written();
+    v.finish();
+}
+
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_data_esc_stops_a_scan_and_only_reads_run() {

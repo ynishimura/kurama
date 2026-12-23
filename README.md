@@ -223,7 +223,11 @@ Tab completion covers:
 
 - credential source names for `env`, `exec`, `login`, `logout` and `status`
 - AWS profile names for `console` and auth source names for `token`
-- API names and operation IDs for `api` and `--describe`
+- API names and operation IDs for `api` and `--describe`, database names for `db`
+  and workspaces for `data`
+- files, where a command takes one: `kurama api ./op`, `kurama db app`,
+  `kurama data ./sales`. Where a configured name begins with the word, that name
+  is offered instead; `./` leads to the files
 
 Each candidate comes with a description. For an operation, `-P` offers
 `name=` with no trailing space, required parameters first, and skips names
@@ -1471,6 +1475,17 @@ An S3 read reports the requests it made and the bytes it transferred. On a
 terminal, the elapsed seconds are shown while the engine runs, and a
 timeout names the columns the query referenced. An export writes the full
 result and refuses to overwrite an existing file.
+
+Leading lines of a CSV that do not fit its columns, such as a title above the
+header, are not read, and the result says how many there were:
+
+```text
+# 1 leading line of data not read: the rows that fit the columns start below. --header or --delimiter (header or delimiter in [data.*]) makes this an error.
+```
+
+`--json` has the number as `skipped_lines` of the source in `meta.sources`. For a
+glob, the number is about the first file only. The note then says so, and that the
+others may lose lines too.
 
 A SELECT that does not run says why, and where, before a row is read:
 

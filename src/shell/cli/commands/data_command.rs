@@ -42,6 +42,7 @@ pub fn command() -> Command {
             Arg::new("workspace")
                 .value_name("WORKSPACE_OR_INPUT")
                 .value_hint(ValueHint::AnyPath)
+                .add(ArgValueCandidates::new(completion::workspaces))
                 .help("Workspace name, local path/glob, s3:// URI or S3 HTTPS URL")
                 .conflicts_with("from"),
         );
