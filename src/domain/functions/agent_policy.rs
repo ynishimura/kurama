@@ -6,7 +6,18 @@
 //! of characters, `/` included; the query is never part of the path. A path is
 //! held to the rules as it is sent and as a server may read it.
 
+use std::ffi::OsStr;
+
 use percent_encoding::percent_decode_str;
+
+/// The variable that marks a run as an agent's.
+pub const AGENT_ENV: &str = "KURAMA_AGENT";
+
+/// Whether this value of `AGENT_ENV` marks the run as an agent's: any but an
+/// empty one and `0`.
+pub fn marks_an_agent(value: Option<&OsStr>) -> bool {
+    value.is_some_and(|value| !value.is_empty() && value != "0")
+}
 
 /// The methods an agent run may send when the configuration names none.
 pub const DEFAULT_ALLOW_METHODS: [&str; 2] = ["GET", "HEAD"];
@@ -183,6 +194,18 @@ mod tests {
             allow_methods: owned(methods),
             allow_paths: owned(allow),
             deny_paths: owned(deny),
+        }
+    }
+
+    #[test]
+    fn an_empty_or_zero_value_marks_no_agent() {
+        for (value, expected) in [
+            (None, false),
+            (Some(""), false),
+            (Some("0"), false),
+            (Some("1"), true),
+        ] {
+            assert_eq!(marks_an_agent(value.map(OsStr::new)), expected, "{value:?}");
         }
     }
 

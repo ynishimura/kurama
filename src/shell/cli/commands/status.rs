@@ -30,9 +30,10 @@ use crate::domain::functions::export::{ACTIVE_AUTH_VAR, ACTIVE_AWS_PROFILE_VAR};
 use crate::domain::functions::profile_status::{
     ProfileStatus, SessionLookup, SessionState, StatusInputs, describe_session, profile_status,
 };
-use crate::domain::types::AuthSource;
-use crate::ports::{SessionCacheError, TokenStore, TokenStoreError};
+use crate::domain::types::{AuthSource, NotKept};
+use crate::ports::{SessionCacheError, StoreError, TokenStore, TokenStoreError};
 use crate::shell::cli::executor::CliExecutorError;
+use crate::shell::not_kept::report_not_kept;
 
 /// What a person does first on a machine with nothing to list: no row, nor a
 /// section of config.toml that has none in one of the lists.
@@ -203,7 +204,34 @@ pub async fn handle_status_command(
     if let Some(hint) = first_step(rows.is_empty() && only.is_none(), config) {
         progress!("# Nothing to list: {hint}");
     }
+    if !json && let Some(reason) = rows.iter().find_map(find_not_kept) {
+        let what = "MFA sessions and tokens are not kept between runs";
+        report_not_kept(what, reason);
+    }
     Ok(())
+}
+
+/// Why the store keeps nothing for `row`.
+fn find_not_kept(row: &StatusRow) -> Option<NotKept> {
+    match row {
+        StatusRow::Aws(ProfileStatus {
+            session: SessionState::NotKept(reason),
+            ..
+        })
+        | StatusRow::Auth(AuthStatus {
+            token: TokenState::NotKept(reason),
+            ..
+        })
+        | StatusRow::Api {
+            auth:
+                Some(AuthStatus {
+                    token: TokenState::NotKept(reason),
+                    ..
+                }),
+            ..
+        } => Some(*reason),
+        _ => None,
+    }
 }
 
 /// The rows as the JSON document or as the table, on stdout.
@@ -237,7 +265,10 @@ pub async fn gather_profile_statuses(
                     expires_at: session.expiration,
                 },
                 Ok(None) => continue,
-                Err(SessionCacheError::Denied(denied)) => {
+                Err(SessionCacheError(StoreError::NotKept(reason))) => {
+                    SessionLookup::NotKept(reason)
+                }
+                Err(SessionCacheError(StoreError::Denied(denied))) => {
                     log_denied(&format!("MFA session {serial}"), denied);
                     SessionLookup::Unreadable
                 }
@@ -286,7 +317,10 @@ pub async fn gather_auth_statuses(
                     binding: token.binding.clone(),
                 }),
                 Ok(None) => None,
-                Err(TokenStoreError::Denied(denied)) => {
+                Err(TokenStoreError(StoreError::NotKept(reason))) => {
+                    Some(TokenLookup::NotKept(reason))
+                }
+                Err(TokenStoreError(StoreError::Denied(denied))) => {
                     log_denied(&format!("token of [auth.{}]", client.name()), denied);
                     Some(TokenLookup::Unreadable)
                 }
@@ -476,7 +510,7 @@ pub fn render_status_json(rows: &[StatusRow]) -> String {
         .iter()
         .map(|row| {
             let kind = row.kind().as_str();
-            match row {
+            let mut item = match row {
             StatusRow::Aws(status) => {
                 let expires_at = match &status.session {
                     SessionState::Valid { expires_at } => Some(expires_at.utc_seconds()),
@@ -563,7 +597,11 @@ pub fn render_status_json(rows: &[StatusRow]) -> String {
                 "connection_status": "not_checked",
                 "auth_status": null,
             }),
+            };
+            if let Some(reason) = find_not_kept(row) {
+                item["not_kept_because"] = reason.as_str().into();
             }
+            item
         })
         .collect();
     format!("{}\n", serde_json::Value::Array(items))
@@ -920,6 +958,28 @@ mod tests {
         assert!(json[6]["auth"].is_null());
     }
 
+    /// The reason is there only when there is one, so the rows of a machine
+    /// that keeps sessions stay as they were.
+    #[test]
+    fn json_names_the_reason_only_where_nothing_is_kept() {
+        let mut unkept = rows();
+        let StatusRow::Aws(ops) = &mut unkept[1] else {
+            panic!("an aws row");
+        };
+        ops.session = SessionState::NotKept(NotKept::NotOptedIn);
+        let mut token = github_status();
+        token.token = TokenState::NotKept(NotKept::NotOptedIn);
+        unkept.push(StatusRow::Auth(token));
+        let json: serde_json::Value = serde_json::from_str(&render_status_json(&unkept)).unwrap();
+        assert_eq!(json[1]["session"], "not_kept");
+        assert_eq!(json[1]["not_kept_because"], "not_opted_in");
+        assert_eq!(json[1]["logged_in"], false);
+        assert_eq!(json[3]["token"], "not_kept");
+        assert_eq!(json[3]["not_kept_because"], "not_opted_in");
+        assert!(json[0].get("not_kept_because").is_none());
+        assert!(!render_status_json(&rows_with_auth_and_api()).contains("not_kept"));
+    }
+
     #[tokio::test]
     async fn auth_statuses_come_from_the_token_store() {
         use crate::adapters::config::AuthToml;
@@ -955,7 +1015,7 @@ mod tests {
         let mut locked = MockTokenStore::new();
         locked
             .expect_load()
-            .returning(|_| Err(TokenStoreError::Backend("locked".into())));
+            .returning(|_| Err(TokenStoreError(StoreError::Backend("locked".into()))));
         let statuses = gather_auth_statuses(&[client], &locked, now()).await;
         assert_eq!(statuses["svc"].token, TokenState::Unreadable);
     }

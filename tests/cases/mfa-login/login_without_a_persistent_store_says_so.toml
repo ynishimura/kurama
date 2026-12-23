@@ -1,0 +1,42 @@
+# On a Linux desktop nobody opted in to the keyring on, `login` still gets an
+# MFA session, which proves that it works, and exits 0; stderr says that the
+# session lasts for this command only, why, and how to keep one. It is not a
+# "Logged in ... valid for" line, nothing is written to a file instead, and a
+# second login asks STS again. KURAMA_AGENT=0 is a person's run.
+id = "login_without_a_persistent_store_says_so"
+feature = "mfa-login"
+
+[combination]
+command = "login"
+source = "aws-profile"
+mfa = "onepassword"
+session_cache = "not-opted-in"
+
+[input]
+args = ["login", "ops-mfa"]
+then_run = [["login", "ops-mfa"]]
+env = { KURAMA_AGENT = "0", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+
+[fakes]
+op = "enabled"
+secret_tool = "works"
+
+[expect]
+exit_code = 0
+sts_actions = ["GetSessionToken"]
+stdout = "empty"
+stderr_contains = [
+  "# Login works, but the MFA session for arn:aws:iam::123456789012:mfa/agent is not kept: it lasts for this command only (kurama uses the Linux desktop keyring only with KURAMA_SECRET_SERVICE=1)",
+  "# Next: install libsecret-tools, unlock the Linux desktop keyring (Secret Service), export KURAMA_SECRET_SERVICE=1 and retry",
+  "# Or `kurama env ops-mfa`, which asks once: other programs in this shell then have the credentials until they expire",
+]
+stderr_excludes = ["Logged in", "keychain", "WARN"]
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+sts_actions = ["GetSessionToken"]
+sts_calls = [{ action = "GetSessionToken", token_code = "{op_totp}", signing_access_key = "{op_access_key}" }]
+stdout = "empty"
+stderr_contains = ["is not kept"]

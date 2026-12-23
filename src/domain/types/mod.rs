@@ -24,6 +24,7 @@ mod dataset_output;
 pub mod http;
 pub mod json_shape;
 pub mod limits;
+pub mod not_kept;
 pub mod oauth_client;
 pub mod oauth_token;
 pub mod output_format;
@@ -36,6 +37,7 @@ pub mod secret;
 pub mod secret_ref;
 pub mod secrets_source;
 pub mod session_duration;
+mod sql_fault;
 pub mod timestamp;
 pub mod token_source;
 
@@ -43,6 +45,7 @@ pub mod token_source;
 pub use auth_source::{AuthKind, AuthSource, RequestAuth, SourceCredential, check_env_var};
 pub use credentials::Credentials;
 pub use http::{ApiHeaders, HttpRequest};
+pub use not_kept::NotKept;
 pub use oauth_client::{
     DEFAULT_TOKEN_ENV_VAR, EndpointSource, GrantType, OAuthClientConfig, OAuthEndpoints,
 };

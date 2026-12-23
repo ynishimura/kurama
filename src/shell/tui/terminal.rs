@@ -2,15 +2,24 @@
 
 use crate::adapters::error::CoreError;
 use crate::shell::agent_policy::is_agent_run;
+use crate::shell::tui::clicks::{ClickMap, ClickTarget};
+use crate::shell::tui::event::{start_reading, stop_reading};
+use crate::shell::tui::terminal_query::{ask, ask_ground};
+use crate::shell::tui::theme::Palette;
 use crossterm::{
-    execute,
+    cursor::Show,
+    event::MouseEvent,
+    execute, queue,
+    style::Print,
     terminal::{
-        Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode,
-        enable_raw_mode,
+        BeginSynchronizedUpdate, Clear, ClearType, EndSynchronizedUpdate, EnterAlternateScreen,
+        LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
     },
 };
 use ratatui::prelude::*;
-use std::io::{self, IsTerminal, Stdout};
+use std::io::{self, IsTerminal, Stdout, Write};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 // Whether a run is interactive is decided here and nowhere else
 // (`tests/architecture/`): a stream that is a terminal counts only when the
@@ -67,17 +76,68 @@ fn addresses_the_cursor() -> bool {
     std::env::var_os("TERM").is_none_or(|term| term != "dumb")
 }
 
+/// NO_COLOR with a value, as https://no-color.org asks.
+fn colors_are_off() -> bool {
+    std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty())
+}
+
+/// Report the buttons and the wheel (1000), in the form without a column
+/// limit (1006). `EnableMouseCapture` would also report every movement.
+const CAPTURE_MOUSE: Print<&str> = Print("\x1b[?1000h\x1b[?1006h");
+const RELEASE_MOUSE: &str = "\x1b[?1006l\x1b[?1000l";
+
+/// A screen of this process has captured the mouse.
+static MOUSE_CAPTURED: AtomicBool = AtomicBool::new(false);
+
+/// Leave the terminal to the shell or another program as it was before the
+/// screen: the alternate screen left, the cursor shown, the mouse released and
+/// none of its reports on the way to stdin, raw mode off.
+pub fn leave_screen(output: &mut impl Write) -> io::Result<()> {
+    stop_reading();
+    // Leaving in the middle of a frame would leave its update open.
+    execute!(output, EndSynchronizedUpdate, LeaveAlternateScreen, Show)?;
+    if MOUSE_CAPTURED.load(Ordering::SeqCst) {
+        // What the terminal reports until it has read this would be typed into
+        // what comes next.
+        ask(output, RELEASE_MOUSE)?;
+    }
+    disable_raw_mode()
+}
+
+/// A signal that ends the process holds stdout until then (`signals.rs`), so a
+/// screen that opens at that moment waits here and leaves the shell no raw mode.
+fn enter_raw_mode() -> io::Result<()> {
+    let _stdout = io::stdout().lock();
+    enable_raw_mode()
+}
+
+/// What the screens of this process are painted with. The terminal is asked
+/// for its background by the first one, before anything reads stdin; keys
+/// typed in the milliseconds until it has answered are dropped.
+fn choose_palette(output: &mut impl Write) -> Palette {
+    static PALETTE: OnceLock<Palette> = OnceLock::new();
+    if colors_are_off() {
+        return Palette::Monochrome;
+    }
+    *PALETTE.get_or_init(|| ask_ground(output).map_or(Palette::Dark, Palette::for_ground))
+}
+
 /// Terminal wrapper for the TUI
 pub struct Terminal {
     terminal: ratatui::Terminal<CrosstermBackend<Stdout>>,
     restored: bool,
-    no_color: bool,
+    palette: Palette,
+    /// `[tui] mouse`: clicks and the wheel come here instead of selecting
+    /// text.
+    mouse: bool,
+    /// What a click on the last frame selects.
+    clicks: ClickMap,
 }
 
 impl Terminal {
     /// Create a new terminal
-    pub fn new() -> Result<Self, CoreError> {
-        enable_raw_mode().map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
+    pub fn new(mouse: bool) -> Result<Self, CoreError> {
+        enter_raw_mode().map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
         // Until the terminal exists its `Drop` cannot run: this undoes the
         // steps taken so far when a later one fails.
         let mut partial = PartialSetup {
@@ -89,6 +149,7 @@ impl Terminal {
         execute!(stdout, EnterAlternateScreen)
             .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
         partial.alternate_screen = true;
+        let palette = choose_palette(&mut stdout);
 
         injected_failure("terminal")?;
         let backend = CrosstermBackend::new(stdout);
@@ -96,54 +157,76 @@ impl Terminal {
             .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
         std::mem::forget(partial);
 
-        Ok(Self {
+        let mut terminal = Self {
             terminal,
             restored: false,
-            no_color: std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty()),
-        })
+            palette,
+            mouse,
+            clicks: ClickMap::default(),
+        };
+        terminal.capture_mouse()?;
+        injected_failure("mouse")?;
+        Ok(terminal)
     }
 
-    /// Draw to the terminal
+    fn capture_mouse(&mut self) -> Result<(), CoreError> {
+        if self.mouse {
+            MOUSE_CAPTURED.store(true, Ordering::SeqCst);
+            execute!(self.terminal.backend_mut(), CAPTURE_MOUSE)
+                .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
+        }
+        Ok(())
+    }
+
+    /// What the mouse asks of the frame on screen.
+    pub fn target_of(&self, mouse: MouseEvent) -> Option<ClickTarget> {
+        self.clicks.target_of(mouse)
+    }
+
+    /// Draw to the terminal, which shows the frame once it is whole: one
+    /// that does not know synchronized updates ignores the two marks.
     pub fn draw<F>(&mut self, f: F) -> Result<(), CoreError>
     where
-        F: FnOnce(&mut Frame),
+        F: FnOnce(&mut Frame) -> ClickMap,
     {
-        self.terminal
-            .draw(|frame| {
-                f(frame);
-                if self.no_color {
-                    super::theme::remove_colors(frame.buffer_mut());
-                }
-            })
-            .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
-        Ok(())
+        let palette = self.palette;
+        let drawn = queue!(self.terminal.backend_mut(), BeginSynchronizedUpdate).and_then(|()| {
+            self.terminal.draw(|frame| {
+                self.clicks = f(frame);
+                palette.apply(frame.buffer_mut());
+                injected_failure("draw").expect("a frame can be drawn");
+            })?;
+            Ok(())
+        });
+        let shown = execute!(self.terminal.backend_mut(), EndSynchronizedUpdate);
+        drawn
+            .and(shown)
+            .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))
     }
 
     /// Give the terminal to another program (`$EDITOR`): leave the
     /// alternate screen and raw mode until `resume`.
     pub fn suspend(&mut self) -> Result<(), CoreError> {
-        execute!(self.terminal.backend_mut(), LeaveAlternateScreen)
-            .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
-        disable_raw_mode().map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
-        self.terminal
-            .show_cursor()
+        leave_screen(self.terminal.backend_mut())
             .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))
     }
 
     /// Take the terminal back after `suspend`; the next draw repaints it all.
     pub fn resume(&mut self) -> Result<(), CoreError> {
-        enable_raw_mode().map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
+        enter_raw_mode().map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
         execute!(
             self.terminal.backend_mut(),
             EnterAlternateScreen,
             Clear(ClearType::All)
         )
         .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
+        self.capture_mouse()?;
         // Both buffers blank: the next draw diffs against an empty screen
         // and repaints everything. (`Terminal::clear` would ask the terminal
         // for the cursor position and wait for an answer.)
         self.terminal.swap_buffers();
         self.terminal.swap_buffers();
+        start_reading();
         Ok(())
     }
 
@@ -153,20 +236,9 @@ impl Terminal {
             return Ok(());
         }
 
-        // Leave alternate screen
-        execute!(self.terminal.backend_mut(), LeaveAlternateScreen)
+        leave_screen(self.terminal.backend_mut())
             .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
-
-        // Disable raw mode
-        disable_raw_mode().map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
-
-        // Show cursor
-        self.terminal
-            .show_cursor()
-            .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
-
         self.restored = true;
-
         Ok(())
     }
 }
@@ -186,8 +258,9 @@ impl Drop for PartialSetup {
     }
 }
 
-/// A scenario makes the initialization step `KURAMA_TEST_TERMINAL_FAILS_AT`
-/// names fail, since a real terminal cannot be made to.
+/// A scenario makes the step `KURAMA_TEST_TERMINAL_FAILS_AT` names fail,
+/// since a real terminal cannot be made to: one of the initialization, or
+/// `draw`, which panics.
 #[cfg(feature = "test-fakes")]
 fn injected_failure(step: &str) -> Result<(), CoreError> {
     if std::env::var("KURAMA_TEST_TERMINAL_FAILS_AT").is_ok_and(|failing| failing == step) {

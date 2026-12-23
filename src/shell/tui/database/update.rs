@@ -8,6 +8,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
+use strum::VariantArray;
 
 use super::effects::{DbAsk, DbEffect};
 use super::grid_view::GridView;
@@ -15,6 +16,8 @@ use super::messages::{Answer, Answered, DbMessage, Failure};
 use super::model::{CellDetail, DbModal, DbModel, Focus, Grid, Reads, Running, Tab, TableEntry};
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::database::DbEncoding;
+use crate::shell::tui::clicks::{ClickTarget, Pane};
+use crate::shell::tui::components::LineInput;
 use crate::shell::tui::components::line_input::typed;
 use crate::shell::tui::components::list_navigation::moved_selection;
 
@@ -22,8 +25,23 @@ use crate::shell::tui::components::list_navigation::moved_selection;
 pub const BUSY: &str = "a request is running; Esc stops it";
 
 pub fn update(model: &mut DbModel, message: DbMessage) -> Vec<DbEffect> {
+    let effects = apply(model, message);
+    // See `layout::first_shown`.
+    model.first = model.first.min(model.selected);
+    if let Some(grid) = model.grid_mut() {
+        grid.first = (grid.first.0.min(grid.row), grid.first.1.min(grid.column));
+    }
+    effects
+}
+
+fn apply(model: &mut DbModel, message: DbMessage) -> Vec<DbEffect> {
     match message {
         DbMessage::Key(key) => on_key(model, key),
+        DbMessage::Clicked(ClickTarget::Wheel { pane, arrow }) => on_wheel(model, pane, arrow),
+        DbMessage::Clicked(target) => {
+            on_click(model, target);
+            Vec::new()
+        }
         DbMessage::Resize => Vec::new(),
         DbMessage::Elapsed(seconds) => {
             if let Some(running) = &mut model.running {
@@ -69,10 +87,22 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
     let awaited = matches!(&ask, DbAsk::Query { sql } if sql == model.sql.as_str());
     let typing = model.types_sql() && !awaited;
     match outcome {
-        Err(Failure { message, stopped }) => {
+        Err(Failure {
+            message,
+            stopped,
+            sql_fault,
+        }) => {
             if stopped {
                 // The SQL and the last result stay; the stop is the answer.
                 model.last_stop = Some(message);
+            } else if let Some(fault) = sql_fault.filter(|_| awaited) {
+                if let Some(at) = fault.at {
+                    let sql = model.sql.as_str().to_owned();
+                    model.sql = LineInput::with_cursor(sql, at.offset);
+                }
+                model.sql_fault = Some(fault);
+                model.tab = Tab::Sql;
+                model.focus = Focus::Detail;
             } else if typing {
                 model.last_stop = message.lines().next().map(str::to_owned);
             } else {
@@ -116,6 +146,7 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
                 elapsed_ms,
                 row: 0,
                 column: 0,
+                first: (0, 0),
                 view: GridView::Table,
             });
             match tab {
@@ -141,6 +172,7 @@ fn ask(model: &mut DbModel, ask: DbAsk) -> Vec<DbEffect> {
         return Vec::new();
     }
     model.last_stop = None;
+    model.sql_fault = None;
     model.running = Some(Running {
         ask: ask.clone(),
         elapsed_secs: 0,
@@ -226,6 +258,45 @@ fn on_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
         Focus::Tables => on_tables_key(model, key),
         Focus::Detail => on_grid_key(model, key),
     }
+}
+
+/// Select what was clicked. Unlike a key, a click on the last table fetches
+/// no more of them: it asks the database for nothing.
+fn on_click(model: &mut DbModel, target: ClickTarget) {
+    model.notice = None;
+    model.searching = false;
+    model.finding = false;
+    match target {
+        ClickTarget::Tab(index) => {
+            model.tab = Tab::VARIANTS[index];
+            model.focus = Focus::Detail;
+        }
+        ClickTarget::Row { row, first } => {
+            (model.selected, model.first) = (row, first);
+            model.focus = Focus::Tables;
+        }
+        ClickTarget::Cell { row, column, first } => {
+            model.focus = Focus::Detail;
+            if let Some(grid) = model.grid_mut() {
+                (grid.row, grid.column, grid.first) = (row, column, first);
+            }
+        }
+        ClickTarget::Wheel { .. } => {}
+    }
+}
+
+/// A filter being typed goes on over the tables, where the arrow keys move
+/// too.
+fn on_wheel(model: &mut DbModel, pane: Pane, arrow: KeyCode) -> Vec<DbEffect> {
+    model.finding = false;
+    model.focus = match pane {
+        Pane::List => Focus::Tables,
+        Pane::Detail => {
+            model.searching = false;
+            Focus::Detail
+        }
+    };
+    on_key(model, arrow.into())
 }
 
 fn on_tables_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {

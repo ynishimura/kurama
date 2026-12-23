@@ -35,7 +35,7 @@ fn keyring_missing_entry_is_a_miss() {
 #[test]
 fn keyring_corrupt_json_reports_error_without_secret_value() {
     let error = decode::<Stored>("corrupt-sensitive-value").unwrap_err();
-    assert_eq!(error, KeychainError::InvalidData);
+    assert_eq!(error, StoreError::InvalidData);
     assert!(!format!("{error:?}").contains("corrupt-sensitive-value"));
 }
 
@@ -44,7 +44,7 @@ fn keyring_backend_errors_remain_errors() {
     // errSecNoSuchKeychain
     assert!(matches!(
         read_text(Err(platform_failure(-25294))),
-        Err(KeychainError::Backend(_))
+        Err(StoreError::Backend(_))
     ));
 }
 
@@ -55,9 +55,7 @@ fn keyring_password_that_is_not_utf8_is_a_backend_error() {
     let password = zeroize::Zeroizing::new(vec![0xff, 0xfe]);
     assert_eq!(
         read_text(Ok(password)),
-        Err(KeychainError::Backend(
-            "the password is not UTF-8 text".into()
-        ))
+        Err(StoreError::Backend("the password is not UTF-8 text".into()))
     );
 }
 
@@ -72,8 +70,8 @@ fn platform_failure(code: i32) -> security_framework::base::Error {
 fn keyring_access_denied_says_a_rebuild_needs_one_approval() {
     for code in [ERR_SEC_AUTH_FAILED, ERR_SEC_INTERACTION_NOT_ALLOWED] {
         let error = backend_error(platform_failure(code));
-        assert_eq!(error, KeychainError::Denied(KeychainDenied { code }));
-        let KeychainError::Denied(denied) = error else {
+        assert_eq!(error, StoreError::Denied(KeychainDenied { code }));
+        let StoreError::Denied(denied) = error else {
             unreachable!()
         };
         let message = denied.to_string();
@@ -122,7 +120,7 @@ enum Call {
 fn write_scripted(
     writes: Vec<Status<()>>,
     delete: Status<()>,
-) -> (Result<(), KeychainError>, Vec<Call>) {
+) -> (Result<(), StoreError>, Vec<Call>) {
     let calls = std::cell::RefCell::new(Vec::new());
     let writes = std::cell::RefCell::new(writes.into_iter());
     let result = write_replacing(
@@ -175,7 +173,7 @@ fn keychain_store_reports_a_failed_delete_without_retrying() {
     );
     assert_eq!(
         result,
-        Err(KeychainError::Denied(KeychainDenied {
+        Err(StoreError::Denied(KeychainDenied {
             code: ERR_SEC_AUTH_FAILED
         }))
     );
@@ -188,10 +186,7 @@ fn keychain_store_keeps_the_entry_on_other_write_failures() {
     // errSecNoSuchAttr and errSecNoSuchKeychain.
     for error in [platform_failure(-25303), platform_failure(-25294)] {
         let (result, calls) = write_scripted(vec![Err(error)], Ok(()));
-        assert!(
-            matches!(result, Err(KeychainError::Backend(_))),
-            "{result:?}"
-        );
+        assert!(matches!(result, Err(StoreError::Backend(_))), "{result:?}");
         assert_eq!(calls, [Call::Set]);
     }
     let (result, calls) = write_scripted(vec![Ok(())], Ok(()));
@@ -202,7 +197,7 @@ fn keychain_store_keeps_the_entry_on_other_write_failures() {
 #[test]
 fn keyring_other_platform_failures_keep_their_own_message() {
     // errSecNoSuchAttr: nothing to do with an access grant.
-    let KeychainError::Backend(message) = backend_error(platform_failure(-25303)) else {
+    let StoreError::Backend(message) = backend_error(platform_failure(-25303)) else {
         panic!("expected a backend error");
     };
     assert!(!message.contains("install-signed"), "{message}");
@@ -225,11 +220,11 @@ fn keychain_load_decodes_the_entry_found_and_misses_an_absent_one() {
     );
     assert_eq!(
         decode_found::<Stored>(found("not-json")),
-        Err(KeychainError::InvalidData)
+        Err(StoreError::InvalidData)
     );
     assert_eq!(
         decode_found::<Stored>(Err(platform_failure(ERR_SEC_AUTH_FAILED))),
-        Err(KeychainError::Denied(KeychainDenied {
+        Err(StoreError::Denied(KeychainDenied {
             code: ERR_SEC_AUTH_FAILED
         }))
     );
@@ -245,14 +240,14 @@ fn keychain_remove_accepts_a_missing_entry_and_reports_other_failures() {
     );
     assert_eq!(
         accept_missing(Err(platform_failure(ERR_SEC_INTERACTION_NOT_ALLOWED))),
-        Err(KeychainError::Denied(KeychainDenied {
+        Err(StoreError::Denied(KeychainDenied {
             code: ERR_SEC_INTERACTION_NOT_ALLOWED
         }))
     );
     // errSecNoSuchKeychain
     assert!(matches!(
         accept_missing(Err(platform_failure(-25294))),
-        Err(KeychainError::Backend(_))
+        Err(StoreError::Backend(_))
     ));
 }
 
@@ -268,7 +263,7 @@ fn keychain_an_empty_service_or_account_is_refused_without_an_entry() {
             Ok(())
         });
         assert!(
-            matches!(&result, Err(KeychainError::Backend(message)) if message.contains("is empty")),
+            matches!(&result, Err(StoreError::Backend(message)) if message.contains("is empty")),
             "{service:?} {key:?}: {result:?}"
         );
         assert!(!reached.get(), "{service:?} {key:?}");

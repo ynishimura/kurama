@@ -10,11 +10,19 @@ use ratatui::widgets::{Paragraph, Wrap};
 use super::grid_view::GridView;
 use super::model::Grid;
 use crate::domain::functions::result_chart::Chart;
+use crate::shell::tui::clicks::ClickMap;
 use crate::shell::tui::components::{BarList, LinePlot, ResultTable, SummaryTable};
 use crate::shell::tui::theme::{self, Tone};
 
 /// Draw the result; says whether a visible cell of the table was cut to fit.
-pub fn render_grid(frame: &mut Frame, area: Rect, grid: &Grid, focused: bool) -> bool {
+/// Only the table's cells can be clicked.
+pub fn render_grid(
+    frame: &mut Frame,
+    area: Rect,
+    grid: &Grid,
+    focused: bool,
+    clicks: &mut ClickMap,
+) -> bool {
     let result = &grid.result;
     let chart = match &grid.view {
         GridView::Table => {
@@ -24,9 +32,10 @@ pub fn render_grid(frame: &mut Frame, area: Rect, grid: &Grid, focused: bool) ->
                 rows: &result.rows,
                 selected_row: grid.row,
                 selected_column: grid.column,
+                first: grid.first,
                 focused,
             }
-            .render(frame, area);
+            .render(frame, area, clicks);
         }
         GridView::Summary(summaries) => {
             let area = render_notes(frame, area, partial_note(grid));

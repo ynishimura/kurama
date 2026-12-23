@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 
+use crate::adapters::config::tui::TuiConfig;
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::error::CoreError;
 use crate::adapters::http::ReqwestHttpClient;
@@ -92,6 +93,11 @@ pub struct ApiRuntime {
 }
 
 impl ApiRuntime {
+    /// How the explorer uses the terminal.
+    pub fn tui_config(&self) -> &TuiConfig {
+        &self.config.tui
+    }
+
     pub fn from_config(config: Arc<Config>, options: ApiRuntimeOptions) -> Result<Self> {
         let http = ReqwestHttpClient::new(options.timeout, options.accept_invalid_certs)
             .map_err(ApiError::RequestFailed)?;

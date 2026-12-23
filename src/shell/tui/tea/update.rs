@@ -17,9 +17,11 @@ use super::requests::{
 use super::sources::{Sources, Tab, update_source_key};
 use crate::domain::types::Timestamp;
 use crate::domain::types::request_history::HistoryEntry;
+use crate::shell::tui::clicks::ClickTarget;
 use crate::shell::tui::components::LineInput;
 use crate::shell::tui::components::list_navigation::moved_selection;
 use crossterm::event::{KeyCode, KeyModifiers};
+use strum::VariantArray;
 
 /// Length of a TOTP code.
 pub const MFA_CODE_LEN: usize = 6;
@@ -93,6 +95,8 @@ pub struct ProfileListModel {
     pub filtered_profiles: Vec<ProfileRow>,
     /// Currently selected index
     pub selected_index: usize,
+    /// See `layout::first_shown`.
+    pub first: usize,
     /// Loading state
     pub loading: bool,
 }
@@ -257,12 +261,27 @@ pub fn tea_update(model: TuiModel, msg: TuiMessage) -> UpdateResult {
     if let Some(screen) = model.next_screen.take_if(|_| is_free) {
         model.screen = screen;
     }
+    // See `layout::first_shown`.
+    let profiles = &mut model.profiles;
+    profiles.first = profiles.first.min(profiles.selected_index);
+    if let Some(list) = model.sources.list_mut(model.tab) {
+        list.first = list.first.min(list.selected);
+    }
+    if let Some(palette) = &mut model.palette {
+        palette.first = palette.first.min(palette.selected);
+    }
     result
 }
 
 fn apply(model: TuiModel, msg: TuiMessage) -> UpdateResult {
     match msg {
         TuiMessage::Key(key) => update_key(model, key),
+        TuiMessage::Clicked(ClickTarget::Wheel { arrow, .. }) => update_key(model, arrow.into()),
+        TuiMessage::Clicked(target) => {
+            let mut model = model;
+            update_click(&mut model, target);
+            UpdateResult::no_effect(model)
+        }
         TuiMessage::Resize => UpdateResult::no_effect(model),
         TuiMessage::Tick(now) => {
             let mut model = model;
@@ -347,6 +366,27 @@ pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
         Screen::Success(_) => update_success_key(model, key),
         Screen::Assuming(_) if key.code == KeyCode::Esc => stop_request(model),
         Screen::Assuming(_) => UpdateResult::no_effect(model),
+    }
+}
+
+/// Select what was clicked: a row of the palette while it is open, else a
+/// tab or a row of its list. A search being typed is kept as its filter.
+fn update_click(model: &mut TuiModel, target: ClickTarget) {
+    model.notice = None;
+    model.searching = false;
+    match target {
+        ClickTarget::Tab(index) => model.tab = Tab::VARIANTS[index],
+        ClickTarget::Row { row, first } => {
+            if let Some(palette) = &mut model.palette {
+                (palette.selected, palette.first) = (row, first);
+                return;
+            }
+            match model.sources.list_mut(model.tab) {
+                Some(list) => (list.selected, list.first) = (row, first),
+                None => (model.profiles.selected_index, model.profiles.first) = (row, first),
+            }
+        }
+        ClickTarget::Cell { .. } | ClickTarget::Wheel { .. } => {}
     }
 }
 

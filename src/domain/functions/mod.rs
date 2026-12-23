@@ -17,6 +17,7 @@
 //! - `profile_status` - Session state and activity of a profile for `kurama status`
 //! - `oauth` - PKCE, token requests and responses, discovery
 //! - `auth_status` - Token state of an `[auth.*]` source for `kurama status`
+//! - `close_names` - the known name a misspelled one is close to
 //! - `agent_policy` - the `[agent]` rules a request of a run under an agent is held to
 //! - `audit` - the audit log: a URL cut to its path, the SQL fingerprint, `--since` and the listing
 //! - `api_body_fit` - the `--shape` / `--sample` cut of a printed `kurama api` body
@@ -53,6 +54,7 @@ pub mod api_skill;
 pub mod assume_role;
 pub mod audit;
 pub mod auth_status;
+pub mod close_names;
 pub mod completion_candidates;
 pub mod discovery;
 pub mod error_mapping;

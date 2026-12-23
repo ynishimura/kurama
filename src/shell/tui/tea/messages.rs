@@ -6,6 +6,7 @@
 use crate::domain::Credentials;
 use crate::domain::functions::profile_status::{ProfileStatus, SessionState, describe_session};
 use crate::domain::types::Timestamp;
+use crate::shell::tui::clicks::ClickTarget;
 use crossterm::event::KeyEvent;
 
 /// All possible messages in the TUI application
@@ -13,6 +14,9 @@ use crossterm::event::KeyEvent;
 pub enum TuiMessage {
     /// Keyboard input event
     Key(KeyEvent),
+
+    /// A click, by what it selects
+    Clicked(ClickTarget),
 
     /// Terminal resize event
     Resize,

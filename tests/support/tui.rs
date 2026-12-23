@@ -18,10 +18,15 @@ use std::time::{Duration, Instant};
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use unicode_width::UnicodeWidthStr;
 
+use super::terminal_replies::{TerminalKind, TerminalReplies};
 use super::{
     RESULT_SECRET, RESULT_TOKEN, Run, SESSION_SECRET, SESSION_TOKEN, SOURCE_SECRET, Sandbox,
     Scenario, ScreenRecord, Verification, agent_dir, is_error_line, png,
 };
+
+mod mouse;
+mod signals;
+pub use mouse::Mouse;
 
 /// Terminal size in columns and rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,9 +188,10 @@ pub struct Tui {
     command: Vec<String>,
     child: ChildGuard,
     master: Box<dyn MasterPty + Send>,
-    writer: Box<dyn Write + Send>,
-    parser: Arc<Mutex<vt100::Parser>>,
+    writer: Arc<Mutex<Box<dyn Write + Send>>>,
+    parser: Arc<Mutex<vt100::Parser<TerminalReplies>>>,
     raw_output: Arc<Mutex<Vec<u8>>>,
+    terminal: TerminalKind,
     size: Size,
     screens: Vec<ScreenRecord>,
     checks: Vec<(String, bool, String)>,
@@ -317,14 +323,20 @@ fn launch_program(
         .expect("spawn on the pseudo terminal");
     drop(pty.slave);
     let mut reader = pty.master.try_clone_reader().expect("pty reader");
-    let writer = pty.master.take_writer().expect("pty writer");
+    let writer = Arc::new(Mutex::new(pty.master.take_writer().expect("pty writer")));
 
     let (rows, cols) = size.rows_cols();
-    let parser = Arc::new(Mutex::new(vt100::Parser::new(rows, cols, 0)));
+    let parser = Arc::new(Mutex::new(vt100::Parser::new_with_callbacks(
+        rows,
+        cols,
+        0,
+        TerminalReplies::new(scenario.terminal),
+    )));
     let raw_output = Arc::new(Mutex::new(Vec::new()));
     {
         let parser = Arc::clone(&parser);
         let raw_output = Arc::clone(&raw_output);
+        let writer = Arc::clone(&writer);
         std::thread::spawn(move || {
             let mut buffer = [0u8; 8192];
             loop {
@@ -332,7 +344,16 @@ fn launch_program(
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
                         raw_output.lock().unwrap().extend_from_slice(&buffer[..n]);
-                        parser.lock().unwrap().process(&buffer[..n]);
+                        let mut parser = parser.lock().unwrap();
+                        parser.process(&buffer[..n]);
+                        let replies = {
+                            let mouse = parser.screen().mouse_protocol_mode();
+                            let captured = mouse != vt100::MouseProtocolMode::None;
+                            parser.callbacks_mut().take(captured)
+                        };
+                        if !replies.is_empty() {
+                            send_later(&writer, replies);
+                        }
                     }
                 }
             }
@@ -352,11 +373,30 @@ fn launch_program(
         writer,
         parser,
         raw_output,
+        terminal: scenario.terminal,
         size,
         screens: Vec::new(),
         checks: Vec::new(),
         artifact_dir,
     }
+}
+
+fn write_to(writer: &Mutex<Box<dyn Write + Send>>, bytes: &[u8]) -> std::io::Result<()> {
+    let mut writer = writer.lock().unwrap();
+    writer.write_all(bytes)?;
+    writer.flush()
+}
+
+/// Answer the program, each piece after its wait, while its output is still
+/// read. It may have ended meanwhile, and then nobody waits for the answer.
+fn send_later(writer: &Arc<Mutex<Box<dyn Write + Send>>>, replies: Vec<(Duration, String)>) {
+    let writer = Arc::clone(writer);
+    std::thread::spawn(move || {
+        for (wait, piece) in replies {
+            std::thread::sleep(wait);
+            let _ = write_to(&writer, piece.as_bytes());
+        }
+    });
 }
 
 fn pty_size(size: Size) -> PtySize {
@@ -455,6 +495,18 @@ impl Tui {
         self
     }
 
+    /// Wait until the process has ended on its own, for a check of what it
+    /// left behind; `exit` still collects its result.
+    pub fn wait_for_exit(&mut self) -> &mut Self {
+        let limit = deadline_of(EXIT_TIMEOUT);
+        let child = &mut self.child.0;
+        if !poll_until(limit, || matches!(child.try_wait(), Ok(Some(_)))) {
+            self.fail(&format!("the process did not end within {limit:?}"));
+        }
+        self.quiet();
+        self
+    }
+
     /// Press one key and wait for the screen to react.
     pub fn key(&mut self, key: Key) -> &mut Self {
         self.write_keys(&key.bytes());
@@ -464,8 +516,7 @@ impl Tui {
     /// Write input to the terminal and wait for the screen to react to it.
     fn write_keys(&mut self, bytes: &[u8]) {
         let before = self.screen_state();
-        self.writer.write_all(bytes).expect("write to the pty");
-        self.writer.flush().expect("flush the pty");
+        write_to(&self.writer, bytes).expect("write to the pty");
         self.settle(&before);
     }
 
@@ -555,6 +606,41 @@ impl Tui {
             .count()
     }
 
+    /// Wait until the first `text` on the screen is drawn in `foreground`
+    /// on `background`, as the terminal received them.
+    pub fn wait_for_text_colors(
+        &mut self,
+        text: &str,
+        foreground: vt100::Color,
+        background: vt100::Color,
+    ) -> &mut Self {
+        let mut found = None;
+        let ok = poll_until(deadline_of(WAIT_TIMEOUT), || {
+            found = self.find_text(text).map(|(row, col)| {
+                let parser = self.parser.lock().unwrap();
+                let cell = parser.screen().cell(row, col).expect("the text is on it");
+                (cell.fgcolor(), cell.bgcolor())
+            });
+            found == Some((foreground, background))
+        });
+        self.check(
+            &format!("{text:?} is {foreground:?} on {background:?}"),
+            ok,
+            format!("{found:?}"),
+        )
+    }
+
+    /// Row and column of the first `text` on the screen.
+    fn find_text(&self, text: &str) -> Option<(u16, u16)> {
+        self.screen_text()
+            .lines()
+            .enumerate()
+            .find_map(|(row, line)| {
+                let start = line.find(text)?;
+                Some((row as u16, line[..start].width() as u16))
+            })
+    }
+
     /// Color suppression must preserve the emphasis that identifies selection.
     pub fn expect_bold_text(&mut self, text: &str) -> &mut Self {
         let bold = {
@@ -637,7 +723,8 @@ impl Tui {
             let parser = self.parser.lock().unwrap();
             let screen = parser.screen();
             std::fs::write(dir.join("screen.ansi"), screen.contents_formatted()).unwrap();
-            png::write_png(screen, &dir.join("screen.png")).expect("write screen.png");
+            png::write_png(screen, self.terminal.defaults(), &dir.join("screen.png"))
+                .expect("write screen.png");
             screen_text(screen)
         };
         std::fs::write(dir.join("screen.txt"), format!("{text}\n")).unwrap();
@@ -741,6 +828,12 @@ impl Tui {
             ));
         }
         self.quiet();
+        let captured = self.reports_the_mouse();
+        self.check(
+            "the mouse is the terminal's again after the exit",
+            !captured,
+            "",
+        );
         let terminal = self.screen_text();
         let command = self.command.clone();
         // A PTY merges both streams. Attribute a failed command's terminal

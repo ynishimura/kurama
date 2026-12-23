@@ -26,6 +26,13 @@ skips it.
 - The home screen works without a configuration: it lists the SQLite, CSV,
   JSONL and Parquet files of the current directory, opens them in an explorer,
   and starts on the first tab that has a row. An empty tab says how to fill it.
+- The screens fit a light terminal background: they ask the terminal for its
+  color and use darker shades of the same palette. A terminal that does not
+  answer gets the colors for a dark one, four of them a shade lighter than
+  before, so that they read on One Dark and Nord too.
+- The mouse works in every screen: the wheel moves the pane under the pointer, and
+  a click selects a row, a cell or a tab and starts nothing. `[tui] mouse = false` leaves
+  the mouse to the terminal; the help says how to select text while it is on.
 - `kurama api ./openapi.yaml` works without a configuration: `--ops`,
   `--describe`, `--schema`, an operation, and the explorer on a terminal. The
   request goes to the first absolute server URL of the description or to the new
@@ -36,6 +43,13 @@ skips it.
 - `kurama data <WORKSPACE>` on a terminal, and `--explore` after a path or an S3
   URL, open an explorer: columns, first rows and one read-only SELECT at a time,
   with the limits of the command line. The home screen's Data tab opens it.
+- A SELECT of `kurama data` that does not run says what is wrong and where: `no
+  column "amout" here; did you mean "amount"? (line 1, column 8)`. An unknown
+  table, a syntax error and a statement that is not one SELECT have messages of
+  their own, `next_actions` names the column or table when one is close, and the
+  data explorer shows the reason under the statement with the cursor at the place.
+  The code stays `DATA_INVALID` (exit 2). S3 refusing a read while the SELECT is
+  checked is `DATA_REJECTED` (exit 4) now.
 - The database and data explorers find a column of a result with `/` and `n`, and
   `c` copies the command that prints what is shown.
 - In both explorers `v` draws the fetched rows as a chart (a line over dates,
@@ -141,6 +155,28 @@ skips it.
 
 ### Fixed
 
+- On Linux, `kurama login` says when the session or token it got is not kept
+  after the command, why, and what to do, instead of `Logged in`; it still
+  exits 0. `kurama status` shows `not kept` with the reason, and as JSON
+  `"session"` / `"token": "not_kept"` with `not_kept_because`. `status --ready`
+  and the hint of `OAUTH_LOGIN_REQUIRED` no longer ask for a `kurama login`
+  whose session or token the next run would not find, and the hints of
+  `SESSION_CACHE_ERROR` and `TOKEN_STORE_ERROR` name the Linux desktop keyring
+  instead of the macOS keychain. After `KURAMA_SECRET_SERVICE=1`, a keyring
+  that is locked, not running or not installed still makes `kurama login` exit
+  3, and the reason is said; over SSH, for an agent and without a desktop it
+  exits 0 now. `kurama logout` no longer says `Cleared` where there is no store
+  or the keyring stayed locked, `api --dry-run --json` names the store the run
+  would read, and the home screen offers no login whose token is not kept.
+- `status --ready` no longer names `kurama env <profile>` as a next action of
+  an `[api.*]` or `[db.*]` that goes through the profile, with the session
+  cache off or, on Linux, where no session is kept: kurama does not read the
+  exported credentials back.
+- On Linux, a token over the 8192 bytes `secret-tool` reads was cut and kept
+  as one nothing could read; it is refused now. Reading a locked keyring opened
+  an unlock dialog for 3 seconds for each entry, and one that was dismissed
+  read as no session or token; it fails at once now. `KURAMA_AGENT=0` no longer
+  counts as an agent's run for the keyring.
 - Without an item in `[onepassword]` (no configuration at all, for one), an
   MFA profile signs with the keys of its `source_profile`. The AWS SDK assumed
   the role on its own first, without a code, and the missing item was reported
@@ -149,6 +185,9 @@ skips it.
   `source_profile` too, as README said. Only the selected profile's own name was
   looked up.
 - The home screen no longer loses the first key pressed after an explorer ends.
+- A screen is no longer shown half drawn on a terminal with synchronized updates.
+- A screen ended by SIGTERM, SIGINT or SIGHUP leaves the terminal as it found it.
+- A dialog over full-width text keeps its left border.
 - `kurama diagnose` tells a throttled read (`DIAGNOSIS_THROTTLED`), an expired
   session (`DIAGNOSIS_SESSION_EXPIRED`) and a denied one (`DIAGNOSIS_DENIED`)
   apart, and a role that gives no session keeps its own code, such as

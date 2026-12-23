@@ -1,11 +1,10 @@
  鞍馬 kurama s3  assets  dev  ap-northeast-1  s3://example-assets/…  READ ONLY
 ┏ List (5+) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ ▸ 2024/                                                                      ┃
-┃   2025/ ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
-┃   orders┃                                                          ┃      20 ┃
-┃   summar┃  ↑↓ or j/k    move; the next page loads at the end       ┃      33 ┃
-┃   events┃  Enter        open a bucket or prefix; preview an        ┃ 1048576 ┃
-┃         ┃  object                                                  ┃         ┃
+┃ ▸ 2024/ ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃   2025/ ┃                                                          ┃         ┃
+┃   orders┃  ↑↓ or j/k    move; the next page loads at the end       ┃      20 ┃
+┃   summar┃  Enter        open a bucket or prefix; preview an        ┃      33 ┃
+┃   events┃  object                                                  ┃ 1048576 ┃
 ┃         ┃  ← or Bksp    up one level; back from a search           ┃         ┃
 ┃         ┃  /            filter the rows already listed (no         ┃         ┃
 ┃         ┃  request)                                                ┃         ┃
@@ -16,9 +15,10 @@
 ┃         ┃  d            the kurama data request for an object      ┃         ┃
 ┃         ┃  Esc          stop what runs; the rows so far stay       ┃         ┃
 ┃         ┃  q or Ctrl-C  quit                                       ┃         ┃
+┃         ┃  wheel, click move, select ([tui] mouse = false: off)    ┃         ┃
+┃         ┃  Shift-drag   select text (iTerm2 Option, Terminal Fn)   ┃         ┃
 ┃         ┃                                                          ┃         ┃
 ┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
-┃                                                                              ┃
 ┃ 5 scanned · more below                                                       ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
  Esc close

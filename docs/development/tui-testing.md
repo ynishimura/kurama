@@ -35,7 +35,10 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 
 | Path | Role |
 | --- | --- |
-| `src/shell/tui/theme.rs` | Colors, text styles, border set, markers. The only place a color is chosen. |
+| `src/shell/tui/theme.rs` | Colors, text styles, border set, markers, and the `Palette` a finished frame is painted with (dark, light, none). The only place a color is chosen. |
+| `src/shell/tui/terminal_query.rs` | Asks the terminal a question and reads stdin until it has answered: its background color as the first screen opens, and only its status as one is left, to drop the mouse reports still on their way. |
+| `src/shell/tui/signals.rs` | Gives the terminal back on SIGTERM, SIGINT and SIGHUP and exits with 128 + the signal, from the first screen to the end of the process. |
+| `src/shell/tui/clicks.rs` | What a click on the frame on screen selects and which pane the wheel moves: every `render` returns the map, filled from the areas it draws into. Pure. |
 | `src/shell/tui/layout.rs` | Breakpoints and regions: `home_layout(area)` returns header, list, detail, footer rectangles; `modal_area` centers and clamps a box. Pure, tested as rectangles. |
 | `src/shell/tui/components/` | `Header` (title, subtitle, badges), `KeyHints` (one row, drops trailing hints instead of wrapping), `panel` (bordered block), `ProfileTable` (selection, loading and empty states, name truncation with `…`), `DetailPane` (label/value rows, values wrap under the label), `Modal` (centered box sized to its wrapped body). |
 | `src/shell/tui/components/` (explorer) | `KeyValues` (label/value rows for anything), `OperationTable` (method and id, dimmed when deprecated), `Form` (parameter fields with a cursor on the focused one, the body below, the last error), `TextView` (a scrollable text, the visible range in the title). |
@@ -53,7 +56,7 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/shell/tui/explorer/jq_input.rs`, `jq_view.rs` | Pure jq completion/examples/history state and rendering. Preview effects reuse the parsed response through `Arc<Value>`; `layout::jq_modal_rows` caps choice and preview rows. |
 | `src/shell/tui/explorer/history.rs`, `history_view.rs` | The request history: which parameter values are left out (a secret header or name), the order favorites and sent requests are listed in, the modal's keys and rendering. Pure; `adapters/request_history.rs` reads and appends the file. |
 | `src/shell/tui/explorer/json_tree.rs` | The response as a collapsible tree: rows of the open nodes with their jq paths, bounded by `MAX_TREE_ROWS` and `MAX_CHILDREN`, and the tree's keys. Pure. |
-| `src/shell/tui/explorer/runtime.rs` | The explorer's effects: the description through `spec_loader`, the call through `ApiRuntime::call`, `$EDITOR` (the terminal is suspended and the event reader paused meanwhile), the clipboard, the browser, jq. |
+| `src/shell/tui/explorer/runtime.rs` | The explorer's effects: the description through `spec_loader`, the call through `ApiRuntime::call`, `$EDITOR` (the terminal is suspended and the event reader stopped meanwhile), the clipboard, the browser, jq. |
 | `src/shell/tui/testing.rs` | Test support: render to a buffer, fixtures for every home state, snapshot files, the UI contract check (text and styles). |
 | `src/shell/tui/explorer/testing.rs` | The explorer's fixtures and contract, on the same helpers. |
 | `src/shell/tui/database/update.rs`, `view.rs` | The same for `kurama db <DB>`: the table list with its filter, the columns / preview / SQL / result tabs, the running request, the help / cell / error modals. Pure. |
@@ -67,6 +70,9 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/shell/tui/database/grid_view.rs`, `grid_render.rs` | What `v` shows of a result: the rows, a chart or a summary. The chart's columns come from `domain/functions/result_chart.rs` and the summary from `column_summary.rs`, computed when the view opens or its column changes, never while drawing. Pure. |
 | `src/console.rs` | Progress lines and log records; held in memory while the TUI owns the terminal and printed after it is restored. |
 | `tests/support/tui.rs` | PTY harness: launch the binary, keys, resize, wait for text, checks, screen capture. |
+| `tests/support/tui/mouse.rs` | `t.mouse(Mouse::Click, "text")` and the wheel, reported only while the program asks for it, and the check of when it asked. |
+| `tests/support/tui/signals.rs` | `t.end_by_sigterm()`: the screen is left and the exit code is the signal's. |
+| `tests/support/terminal_replies.rs` | What the emulated terminal answers about itself: dark, light, nothing, or dark with mouse reports sent until the release (`Scenario::in_terminal`). |
 | `tests/support/png.rs` | `screen.png` from the emulated screen with an embedded bitmap font. |
 
 Breakpoints (`layout.rs`):
@@ -93,7 +99,7 @@ console on), `scrolled` (selection below the first page), `searching`,
 `assuming`, `opening_console`, `success`, `session_soon` and `session_expired` (the
 selected profile's MFA session in the header, under 15 minutes and gone),
 `auth_tab`, `api_tab` (a notice in the header), `db_tab`, `data_tab` (no
-section), `palette` (operations and rows, `get` typed), `palette_no_match`, `palette_recent` (nothing typed, two uses), `long_text`, `unicode`, `unicode_help` (a modal over
+section), `palette` (operations and rows, `get` typed), `palette_no_match`, `palette_recent` (nothing typed, two uses), `palette_scrolled` (more matches than rows), `long_text`, `unicode`, `unicode_help` (a modal over
 full-width names).
 
 The explorer (`src/shell/tui/explorer/view_snapshot_tests.rs`,
@@ -104,8 +110,10 @@ The explorer (`src/shell/tui/explorer/view_snapshot_tests.rs`,
 `form_no_inputs`, `processing`, `result`, `result_headers`,
 `result_tree` (a node open, a leaf selected), `result_tree_large` (600
 items cut at 500, selected past the page),
-`history` (a favorite, a body, values), `history_naming`, `history_empty`,
-`result_scrolled` (a 404 with a long body), `jq_input`, `result_jq`,
+`history` (a favorite, a body, values), `history_scrolled` (more requests
+than rows), `history_naming`, `history_empty`,
+`result_scrolled` (a 404 with a long body), `jq_input`, `jq_input_scrolled` (more keys
+than rows), `result_jq`,
 `result_jq_error`, `help`, `long_text`, `long_text_form`, `unicode` and
 `notice`.
 
@@ -155,6 +163,24 @@ pull request shows the screen. Colors and emphasis are not in the text:
 modal border and the badges, the theme unit tests pin the palette, and
 `screen.ansi` / `screen.png` from the PTY scenarios show them.
 
+`theme.rs` computes the WCAG contrast ratio of every text and ground pair
+found in the fixtures of every screen, in the dark and the light palette, and
+requires 4.5:1. A terminal's own ground is taken as `#1E1E1E`, One Dark's
+`#282C34` and Nord's `#2E3440` for the dark palette, and as `#EEEEEE` for the
+light one; a lighter dark theme is not held to it. A new
+color needs a light counterpart and a fixture that shows it. The PTY harness
+answers the color query as a dark terminal; `Scenario::in_terminal(..)` picks
+a light one, one that does not answer, or one whose wheel still turns when the
+mouse is released.
+
+`clicks_tests.rs` clicks everything the fixtures of each screen offer, at
+every size and two narrower ones: what was clicked is then drawn as selected,
+still under the pointer, and no click returns an effect. A second test clicks in
+a scrolled list and goes back to its top. A new list adds its rows to the
+`ClickMap`, and a fixture with more rows than it shows to both tests. A third
+turns the wheel over each pane of the screens that have two. Every PTY scenario
+fails when its run leaves the mouse captured.
+
 `NO_COLOR` is also exercised through the real backend: both screens have
 PTY scenarios checking default colors and bold selection at 80x24, 120x40
 and 160x50. The home scenario checks enabled badges; an empty `NO_COLOR`
@@ -183,7 +209,8 @@ verify the stream separation.
   drawn in the modal's tone
 
 `layout.rs` tests add: regions never overlap, the footer is the last row,
-the list and the detail pane fill the width, tiny terminals do not panic.
+the list and the detail pane fill the width, and every fixture of every screen
+is drawn at any size, without a row or a column too.
 `testing.rs` corrupts one cell (the marker's style, a modal corner's color, a
 badge) and expects the contract to report it, so the checks are known to
 bite. `tests/architecture/` keeps `view.rs`, `update.rs`, `layout.rs`,
@@ -283,7 +310,8 @@ target/agent/tui-report.md   gates, snapshot status, screen index, every screen.
 ```
 
 `screen.png` is drawn from the emulated screen with the embedded `font8x8`
-bitmap font: 16x24 pixel cells, the 16 ANSI colors, bold as the bright color,
+bitmap font, on the ground the emulated terminal has: 16x24 pixel cells, bold
+as the bright color of the 16 ANSI ones,
 dim, inverse and underline. Box-drawing glyphs span the full cell height so
 borders join; glyphs the font lacks (most kanji) are drawn as a hollow box,
 which is fine for a layout check and irrelevant for the text artifacts. No
@@ -327,7 +355,7 @@ system font, no tmux, no external tool, so the image is identical everywhere.
 - **Resize**: `MasterPty::resize` sends SIGWINCH; crossterm reports it and
   ratatui redraws with the new size. The resize scenario asserts the
   selection, the footer and the pane change at 80x24 and 160x50.
-- **Terminal capabilities**: kurama uses the 16 ANSI colors. A nonempty
+- **Terminal capabilities**: kurama uses 24-bit colors. A nonempty
   `NO_COLOR` removes frame colors before the backend computes its diff,
   preserving bold selection and badges. Relying on crossterm 0.29's color
   suppression alone emits empty SGR commands that reset those attributes.

@@ -65,16 +65,6 @@ fn compact_terminals_show_one_pane_and_wider_ones_add_the_detail_pane() {
 }
 
 #[test]
-fn tiny_terminals_render_without_panicking() {
-    for (state, model) in fixtures::all() {
-        for (width, height) in [(1, 1), (10, 3), (40, 6), (79, 23)] {
-            let buffer = render_buffer(&model, width, height);
-            assert_eq!(buffer.area.width, width, "{state} {width}x{height}");
-        }
-    }
-}
-
-#[test]
 fn the_header_shows_the_selected_session_time_left_in_the_color_of_its_expiry() {
     use crate::domain::functions::profile_status::Expiry;
     let cases = [

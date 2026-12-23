@@ -13,7 +13,6 @@
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
 ┃                                                 ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                                 ┃
 ┃                                                 ┃                                                          ┃                                                 ┃
 ┃                                                 ┃  ↑↓ or j/k    move; the next page loads at the end       ┃                                                 ┃
@@ -29,9 +28,10 @@
 ┃                                                 ┃  d            the kurama data request for an object      ┃                                                 ┃
 ┃                                                 ┃  Esc          stop what runs; the rows so far stay       ┃                                                 ┃
 ┃                                                 ┃  q or Ctrl-C  quit                                       ┃                                                 ┃
+┃                                                 ┃  wheel, click move, select ([tui] mouse = false: off)    ┃                                                 ┃
+┃                                                 ┃  Shift-drag   select text (iTerm2 Option, Terminal Fn)   ┃                                                 ┃
 ┃                                                 ┃                                                          ┃                                                 ┃
 ┃                                                 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                                                 ┃
-┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃

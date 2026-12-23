@@ -4,7 +4,7 @@ The TUI's layers (theme, layout, components, pure view/update) and the runtime o
 
 TUI (`src/shell/tui`): `theme.rs` (colors, styles, borders), `layout.rs`
 (breakpoints compact `< 100` / normal / wide `>= 140` columns, regions,
-modal placement), `components/` (Header, KeyHints, Tabs, panel, ProfileTable,
+modal placement, the first row a list shows), `components/` (Header, KeyHints, Tabs, panel, ProfileTable,
 DetailPane, KeyValues, OperationTable, Form, LineInput, TextView, Modal,
 ResultTable, BarList, LinePlot, SummaryTable), `tea/view.rs` (what to show;
 pure) and `tea/update.rs` (state; pure) for the home screen, `explorer/view.rs` and
@@ -34,6 +34,44 @@ read opens it again.
 `terminal.rs` checks every entry point for interactive streams and
 `TERM != dumb`, is the one file outside the adapters that asks whether a
 stream is a terminal (a `KURAMA_AGENT` run counts as a pipe there: no
-TUI, the pipe's stdout bytes, no rewritten line), and applies `NO_COLOR` to the rendered buffer through
-the pure `theme::remove_colors` before the backend diff. Text and
-non-color attributes remain intact; keep environment reads out of views.
+TUI, the pipe's stdout bytes, no rewritten line), and paints every rendered
+buffer before the backend diff through the pure `theme::Palette`: the
+tokens as they are on a dark ground, each in its `light_counterpart` on a
+light one, no color with `NO_COLOR`. Screens and components name the tokens
+only; keep environment reads out of views.
+`terminal_query.rs` is the one place that asks the terminal something and reads
+its answer from stdin: a question with a status request (DSR 5) behind it, read
+up to the answer to the latter, which practically every terminal gives, or for two
+seconds; a signal does not end the wait. It is used twice, never while the event
+reader polls. The first screen of a process asks for the background (OSC 11)
+before the reader exists and before the mouse is captured; keys typed until the
+answer are dropped, and an answer later than two seconds arrives as keys. Leaving
+a screen that captured the mouse asks nothing but the status and drops what comes
+back.
+Each frame is one synchronized update (mode 2026), which a terminal shows
+whole.
+The mouse is captured unless `[tui] mouse = false` (buttons and wheel only,
+modes 1000 and 1006). `leave_screen` in `terminal.rs` releases it with the
+alternate screen and raw mode: from `Terminal::restore`, so on exit, on a panic
+and on a failed start, from `suspend` while `$EDITOR` is open, and from
+`signals.rs` on SIGTERM, SIGINT and SIGHUP, which then exits with 128 + the
+signal. That listener starts with the first screen and stays for the rest of the
+process: tokio never brings the default action back. It holds stdout until the
+exit, and a screen takes stdout to turn raw mode on, so none opens meanwhile. A
+terminal that reads nothing any more is given up on after two seconds.
+Whoever gets the terminal next, the shell or `$EDITOR`, would read as typed text
+the mouse reports sent before the terminal knew of the release. So `leave_screen`
+stops the event reader first and asks for the status last. With `mouse = false`
+there are no reports, and nothing is asked.
+The mouse is looked up in the `ClickMap` (`clicks.rs`) of the frame on screen:
+`render` returns it, filled by the views and components from the areas they draw
+into, so no geometry is written twice, and a modal replaces the map of the screen
+under it. What it finds reaches the pure update as `Clicked(target)`. The wheel is
+on a `Pane`: the update gives it the keys, as a click there does, and then the
+arrow key of the wheel's direction, which may read more rows as the key does. Only
+what scrolls is added as a pane. A click returns no effect: Enter and the letters
+act. A chart and a summary offer none. A target carries the row at the top of its
+list, which the model keeps beside the selection (`first`), so the list, a modal's
+too, stays where it is under the pointer. The end of each update takes `first` up
+with the selection, so rows it passed are on screen again; a new result starts at
+its first cell.

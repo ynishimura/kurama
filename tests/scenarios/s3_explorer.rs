@@ -412,6 +412,32 @@ fn tui_s3_asks_for_the_mfa_code_before_it_opens() {
 
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_s3_ctrl_c_at_the_mfa_question_gives_the_terminal_back() {
+    // Ctrl-C ends kurama and also the question, after which the home screen
+    // would open again. It must not turn raw mode on for the shell; without
+    // the lock against it, it did in about every second run.
+    let mut t = tui::launch(
+        scenario("tui_s3_ctrl_c_at_the_mfa_question_gives_the_terminal_back")
+            .with_extra_config(MFA_CONNECTION),
+        tui::STANDARD,
+    );
+    t.wait_for("Profiles (")
+        .key(Key::Char('6'))
+        .wait_for("S3 connections (4)")
+        .key(Key::Down)
+        .expect_row_with(&["▸", "s3", "guarded"])
+        .key(Key::Enter)
+        .wait_for("MFA code for arn:aws:iam::123456789012:mfa/agent:")
+        .key(Key::Ctrl('c'))
+        .wait_for_exit()
+        .expect_restored_terminal();
+    let mut v = t.exit();
+    v.expect_exit_code(130).expect_sts_actions(&[]);
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_s3_reports_a_renewal_that_needs_an_mfa_code() {
     // The code typed before the screen opens gets a role that ends within a
     // minute, and no session cache holds an MFA session: the first listing

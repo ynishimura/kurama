@@ -27,6 +27,7 @@ use crate::adapters::database::{DbSession, DbTarget, Page};
 use crate::adapters::editor::edit_text;
 use crate::adapters::error::CoreError;
 use crate::domain::types::database::{DbError, DbFailure, DbLimits};
+use crate::domain::types::dataset::DataError;
 use crate::domain::types::limits;
 use crate::shell::db_connection::{Waited, wait_for_statement};
 use crate::shell::tui::event::{Event, EventHandler};
@@ -77,13 +78,12 @@ impl DbRuntime {
         &mut self,
         message: DbMessage,
         terminal: &mut Terminal,
-        events: &mut EventHandler,
     ) -> Result<(), CoreError> {
         let mut pending = vec![message];
         while let Some(message) = pending.pop() {
             let effects = update(&mut self.model, message);
             for effect in effects {
-                if let Some(next) = self.execute(effect, terminal, events)? {
+                if let Some(next) = self.execute(effect, terminal)? {
                     pending.push(next);
                 }
             }
@@ -95,7 +95,6 @@ impl DbRuntime {
         &mut self,
         effect: DbEffect,
         terminal: &mut Terminal,
-        events: &mut EventHandler,
     ) -> Result<Option<DbMessage>, CoreError> {
         Ok(match effect {
             DbEffect::Ask(ask) => {
@@ -114,11 +113,9 @@ impl DbRuntime {
             )),
             DbEffect::EditSql { text } => {
                 // The editor owns the terminal and stdin meanwhile.
-                events.pause();
                 terminal.suspend()?;
                 let edited = edit_text(&text, "sql");
                 let resumed = terminal.resume();
-                events.resume();
                 resumed?;
                 Some(DbMessage::SqlEdited(
                     edited.map_err(|error| error.to_string()),
@@ -158,10 +155,10 @@ impl TuiApplication for DbRuntime {
     async fn initialize(
         &mut self,
         terminal: &mut Terminal,
-        events: &mut EventHandler,
+        _events: &mut EventHandler,
     ) -> Result<(), CoreError> {
         for effect in start(&mut self.model) {
-            self.execute(effect, terminal, events)?;
+            self.execute(effect, terminal)?;
         }
         Ok(())
     }
@@ -170,16 +167,20 @@ impl TuiApplication for DbRuntime {
         &mut self,
         event: Event,
         terminal: &mut Terminal,
-        events: &mut EventHandler,
+        _events: &mut EventHandler,
     ) -> Result<(), CoreError> {
         // Each arrived message is handled and drawn; an idle tick draws
         // nothing.
         for message in self.arrived() {
-            self.handle(message, terminal, events).await?;
+            self.handle(message, terminal).await?;
         }
         match event {
-            Event::Key(key) => self.handle(DbMessage::Key(key), terminal, events).await,
-            Event::Resize => self.handle(DbMessage::Resize, terminal, events).await,
+            Event::Key(key) => self.handle(DbMessage::Key(key), terminal).await,
+            Event::Mouse(mouse) => match terminal.target_of(mouse) {
+                Some(target) => self.handle(DbMessage::Clicked(target), terminal).await,
+                None => Ok(()),
+            },
+            Event::Resize => self.handle(DbMessage::Resize, terminal).await,
             Event::Tick | Event::Answered => Ok(()),
         }
     }
@@ -214,6 +215,7 @@ pub async fn serve(mut tables: impl Tables, mut channels: WorkerChannels) {
             outcome: outcome.map_err(|error| Failure {
                 stopped: tables.was_stopped(&error),
                 message: describe(&error),
+                sql_fault: error.downcast_ref().and_then(DataError::sql_fault).cloned(),
             }),
             elapsed_ms: started.elapsed().as_millis() as u64,
         };

@@ -241,6 +241,12 @@ fn tui_no_color_preserves_selection_and_badge_emphasis() {
         .expect_default_colors()
         .expect_bold_text("▸")
         .snapshot("wide");
+    let output = t.raw_output();
+    t.check(
+        "a terminal whose colors are off is not asked for one",
+        !output.windows(5).any(|bytes| bytes == b"\x1b]11;"),
+        "",
+    );
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_sts_actions(&[])
@@ -354,6 +360,9 @@ fn tui_resize_keeps_the_selection_and_switches_panes() {
         .expect_row_with(&["▸", "aws", "dev"])
         .expect_footer_contains("q quit")
         .snapshot("80x24")
+        // A squeezed tmux pane.
+        .resize(tui::Size { cols: 80, rows: 1 })
+        .wait_until("only the header is left", |screen| screen.contains("鞍馬"))
         .resize(tui::WIDE)
         .wait_for("┏ Details ")
         .expect_row_with(&["▸", "aws", "dev"])

@@ -116,7 +116,7 @@ fn data_tty_reports_elapsed_seconds_while_the_engine_runs() {
 }
 
 /// A workspace of two sources.
-const LAKE_CONFIG: &str = concat!(
+pub(super) const LAKE_CONFIG: &str = concat!(
     "[data.lake]\nroot_dir = \"",
     env!("CARGO_MANIFEST_DIR"),
     "/tests/fixtures/data\"\n",
@@ -283,15 +283,51 @@ fn tui_data_esc_stops_a_scan_and_only_reads_run() {
         .key(Key::Ctrl('u'))
         .type_text("COPY orders TO 'stolen.csv'")
         .key(Key::Enter)
-        .wait_for("┏ Error ")
-        .expect_text("SQL must be one read-only SELECT")
+        .wait_for("only one read-only SELECT runs here")
+        .expect_text("COPY orders TO 'stolen.csv'")
         .snapshot("refused")
-        .key(Key::Esc)
         .key(Key::Ctrl('u'))
         .type_text("SELECT count(*) AS n FROM orders")
         .key(Key::Enter)
         .wait_for("[Result]")
         .expect_text("1 row");
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0)
+        .expect_no_files_written();
+    v.finish();
+}
+
+/// A statement that does not run stays as typed, says why under itself and
+/// has the cursor where it is wrong: the correction is typed there.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_data_a_failed_statement_puts_the_cursor_on_the_error() {
+    let id = "tui_data_a_failed_statement_puts_the_cursor_on_the_error";
+    let mut t = tui::launch_command(
+        Scenario::tui(id)
+            .for_feature("local-analytics")
+            .with_extra_config(LAKE_CONFIG),
+        tui::STANDARD,
+        &["data", "lake"],
+    );
+    t.wait_for("Tables (2)")
+        .key(Key::Char('s'))
+        .type_text("SELECT '注文' AS kind, amout FROM orders")
+        .key(Key::Enter)
+        .wait_for("no column \"amout\" here; did you mean \"amount\"?")
+        .expect_text("SELECT '注文' AS kind, ▏amout FROM orders")
+        .expect_text("column 22)")
+        .snapshot("failed");
+    for _ in 0..4 {
+        t.key(Key::Right);
+    }
+    t.type_text("n")
+        .wait_for("SELECT '注文' AS kind, amoun▏t FROM orders")
+        .key(Key::Enter)
+        .wait_for("[Result]")
+        .expect_row_with(&["kind", "amount"]);
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_sts_actions(&[])

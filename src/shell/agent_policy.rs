@@ -6,16 +6,15 @@
 //! no STS, no 1Password and no API.
 
 use crate::adapters::config::Config;
-use crate::domain::functions::agent_policy::{AgentPolicy, describe_refusal};
+use crate::domain::functions::agent_policy::{AgentPolicy, describe_refusal, marks_an_agent};
 use crate::domain::functions::audit::path_of;
 use crate::domain::types::http::HttpRequest;
 
-/// The variable that marks a run as an agent's.
-pub const AGENT_ENV: &str = "KURAMA_AGENT";
+pub use crate::domain::functions::agent_policy::AGENT_ENV;
 
 /// Whether this process runs for an agent.
 pub fn is_agent_run() -> bool {
-    std::env::var(AGENT_ENV).is_ok_and(|value| !value.is_empty() && value != "0")
+    marks_an_agent(std::env::var_os(AGENT_ENV).as_deref())
 }
 
 /// A call the `[agent]` policy does not let an agent make on its own.

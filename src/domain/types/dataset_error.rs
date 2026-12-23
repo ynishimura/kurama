@@ -1,4 +1,5 @@
 //! Typed analysis failures and the concrete input corrections they require.
+use super::sql_fault::SqlFault;
 use std::path::PathBuf;
 
 /// What a wait was doing when it ended. A timeout otherwise says nothing about
@@ -20,8 +21,8 @@ pub struct ScanContext {
 pub enum DataError {
     #[error(transparent)]
     Invalid(#[from] InvalidInput),
-    #[error("SQL must be one read-only SELECT; check syntax and column names with --describe")]
-    Sql,
+    #[error(transparent)]
+    Sql(#[from] SqlFault),
     #[error("data operation failed during {0}; check input format, memory and disk limits")]
     Engine(&'static str),
     #[error("data operation timed out; narrow the input or increase --timeout")]
@@ -201,6 +202,14 @@ impl DataError {
     pub fn scan_context(&self) -> Option<&ScanContext> {
         match self {
             Self::Timeout(context) | Self::Interrupted(context) => Some(context),
+            _ => None,
+        }
+    }
+
+    /// What is wrong with the statement, for the errors it caused.
+    pub fn sql_fault(&self) -> Option<&SqlFault> {
+        match self {
+            Self::Sql(fault) => Some(fault),
             _ => None,
         }
     }

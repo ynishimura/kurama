@@ -28,16 +28,18 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
 ```
 
 - The AWS profiles are those of `~/.aws/config`, and the names only
-  `~/.aws/credentials` has: IAM users that sign with their own keys. Such a
-  name is not listed where an `[auth.*]` or `[api.*]` has it. Where there is
-  no profile, `default` is listed if 1Password has keys for it (by the
-  settings; it is not asked).
+  `~/.aws/credentials` has: IAM users that sign with their own keys, in the
+  region of their section. Such a name is not listed where an `[auth.*]` has
+  it. `default` signs with its 1Password item, if it has one, whichever file
+  names it, and is listed for that item alone where there is no profile (by
+  the settings; 1Password is not asked).
 - `auth` (aws) is `role` (the role is assumed) or `iam_user` (no
   `role_arn`: the IAM user's own long-term keys, or with `mfa_serial` its MFA
   session, are the credentials; `role_arn` is null).
 - `session` (aws) is `not_required` (no MFA), `valid`, `missing`, `unreadable`
-  (keychain error) or `cache_disabled`. `token` (auth) is `valid`, `expired`,
-  `missing`, `unreadable` or `not_checked`; `refreshable` means an expired
+  (keychain error), `cache_disabled` or `not_kept`. `token` (auth) is `valid`,
+  `expired`, `missing`, `unreadable`, `not_kept` or `not_checked`;
+  `refreshable` means an expired
   token can be refreshed without a person. `missing` is also what a token
   stored under another configuration of the source reports (its issuer,
   client, grant or scopes were edited since, or an earlier kurama stored
@@ -52,13 +54,28 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   and is null for the other kinds. `env_vars` lists the variables `env` /
   `exec` set; `env_var` is the one of an `oauth` or `token` source and null
   for `secrets`, which has several.
+- `not_kept` (Linux) means that every run gets its own session or token and
+  none finds the one of another run. `not_kept_because`, a field only such a
+  row has, says why: `not_opted_in` (`KURAMA_SECRET_SERVICE` is not `1`),
+  `keyring_out_of_reach` (under `KURAMA_AGENT`, over SSH, without a terminal
+  on stdin, or without a desktop), `tool_missing` or `no_unlocked_keyring`
+  (none runs, it is locked, or it does not answer). `status --ready` says in
+  `reason` what was found and what to do. **Your own runs always read
+  `keyring_out_of_reach`**, whatever the person's terminal reads, so do not
+  ask for a `kurama login` there: it changes nothing for you. An AWS profile
+  has `kurama env <profile>` as its next action, for the programs you run in
+  that shell; kurama does not read those credentials back, so an API, a
+  database or a grant has none, and the person runs the command itself. What
+  needs nobody (`client_credentials`, 1Password with a service account) works
+  as usual.
 - `needs_human: true` means `exec`, `env`, `token` and `api` will stop your
   run with exit code 3. For an AWS profile: MFA is required, no cached session is
   valid and no 1Password item has the code; ask a person to run
   `kurama login <profile>` in a terminal, which asks for the code, or to set up
   `[onepassword]`. With `"session":"cache_disabled"` there is no session to
   keep and `kurama login` refuses: ask them to run the command itself. For an auth source: no usable token and the grant needs a browser or a code; ask a
-  person to run `kurama login <source>` in a terminal. `client_credentials`
+  person to run `kurama login <source>` in a terminal, or with `not_kept`
+  the command itself. `client_credentials`
   and `auth_kind: "token"` / `"secrets"` sources never need a person. An API with `aws_profile` follows the AWS
   profile it names: read that profile's `needs_human`.
 - `active: true` marks the profile (`KURAMA_AWS`) or source (`KURAMA_AUTH`)
@@ -97,11 +114,11 @@ person can be asked before the first exit code 3:
 - `state` is `ready` (nobody is needed), `will_prompt` (1Password asks a
   person to approve a read first: no service account is configured),
   `needs_human` (only a person can go on: your run exits 3 until one runs
-  `next_actions`, while a command they run on a terminal asks for an MFA code
-  itself. That is `kurama login`; with the session cache off
-  `kurama env <profile>`, whose credentials only the shell it runs in has; or
-  `aws configure` for an AWS profile that neither the AWS files nor 1Password
-  has keys for. Without `next_actions`, `reason` says what to change) or
+  `next_actions`, `aws configure` where neither the AWS files nor 1Password
+  has keys for the profile; with none, `reason` says what to change, or that
+  no login helps and a person runs the command itself in a terminal, where it
+  asks for an MFA code; `kurama env <profile>`, where no session is kept, is
+  for the programs of the shell it runs in, not for kurama) or
   `misconfigured` (the configuration names an AWS profile that does not
   exist; `next_actions` is `kurama status`, which lists those that do).
   `ready` at the top is `true` only when every source is.
@@ -111,9 +128,9 @@ person can be asked before the first exit code 3:
   whatever `ready` says.
 - Keys are judged by the AWS files as the AWS SDK reads them, along
   `source_profile` to the last one: the role of a container is seen by its
-  variables (`AWS_CONTAINER_CREDENTIALS_*`), that of an EC2 instance is not,
-  and an SSO session that ended or a `credential_process` that fails is still
-  `ready`.
+  variables (`AWS_CONTAINER_CREDENTIALS_*`), that of an EC2 instance is not.
+  An SSO session that ended, a `credential_process` that fails and a
+  `credential_source` that is not there are still `ready`.
 - An `[api.*]` or `[db.*]` is as ready as the least ready of what it goes
   through: its `[auth.*]`, its `aws_profile`, the references of its
   username and password, its IAM or tunnel profile.

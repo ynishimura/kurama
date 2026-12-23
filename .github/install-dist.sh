@@ -11,8 +11,6 @@ case "$(uname -s)-$(uname -m)" in
     sha256=4b3f0a5f0ebbdb798f6db649d01b32ba1518376b6f7a0502b7d92b75cc2c8293 ;;
   Linux-aarch64) target=aarch64-unknown-linux-gnu
     sha256=9c554ab21a58ad46eb9b6710f89633ccb26bc2577cf4b0c2d18a5b826a31913e ;;
-  Darwin-x86_64) target=x86_64-apple-darwin
-    sha256=6a49bfb61bd86770d79c27f3d2b40c6b2e71cde940d3d31a6ccaaffc124d7a29 ;;
   Darwin-arm64) target=aarch64-apple-darwin
     sha256=7b3cbe25511de01d74c0f5fcb7909edabd379bea9cfa284d93af5a3cdfa3247c ;;
   *) echo "no pinned cargo-dist archive for $(uname -s)-$(uname -m)" >&2; exit 1 ;;

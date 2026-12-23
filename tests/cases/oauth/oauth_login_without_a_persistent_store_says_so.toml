@@ -1,0 +1,42 @@
+# Without a persistent store a token is issued, which proves that the login
+# works, and is gone with the command: `login` exits 0 and says so, why and
+# what to do; the store holds nothing.
+id = "oauth_login_without_a_persistent_store_says_so"
+feature = "oauth"
+
+[combination]
+command = "login"
+source = "oauth"
+grant = "client_credentials"
+secret = "op"
+token_store = "out-of-reach"
+
+[input]
+args = ["login", "svc"]
+env = { KURAMA_SECRET_SERVICE = "1", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+config = """
+[auth.svc]
+kind = "oauth"
+grant_type = "client_credentials"
+token_url = "{server}/oauth/token"
+client_id = "svc-client"
+client_secret = "op://Agent/Service/client_secret"
+"""
+
+[fakes]
+op = "enabled"
+token_store = true
+secret_tool = "works"
+
+[expect]
+exit_code = 0
+token_grants = ["client_credentials"]
+stdout = "empty"
+stderr_lines = 2
+stderr_contains = [
+  "# Login works, but the token for 'svc' is not kept: it lasts for this command only (neither DISPLAY nor WAYLAND_DISPLAY is set; kurama keeps logins only from a terminal on a Linux desktop, in its keyring)",
+  "# Next: run the command you need: in a terminal, it logs in by itself and asks for the code or the sign-in",
+]
+stderr_excludes = ["Logged in", "kurama env"]
+token_store = []
+files_written = ["home/.cache/kurama/locks/svc.lock"]
