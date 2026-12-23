@@ -131,25 +131,35 @@ pub async fn load_target_description(
 }
 
 /// Hold an agent's target to the policy before its description is fetched, so
-/// that a refused call reads no secret and sends nothing. Its method and its
-/// path are all this looks at: whether the input fits is for the description
-/// that is fetched to say, and the request built from that is checked again.
+/// that a refused call reads no secret. A target that says its method and its
+/// path is decided by them. An operationId says neither: the `copy` decides it
+/// where the fetch takes the API's credential, and a public description is
+/// fetched to tell. Whether the input fits is for the fetched description to
+/// say, and the request built from that is checked again.
 pub fn check_before_fetch(
     api: &ApiProfile,
     input: &TargetInput<'_>,
     policy: Option<&AgentPolicy>,
     copy: Option<&ApiSpec>,
 ) -> Result<()> {
-    if let Some((request, route)) = foresee_request(api, input, copy) {
-        return Ok(check_request(&request, route, policy)?);
+    let says_itself = foresee_request(api, input, None).is_some();
+    let is_private = matches!(&api.spec, Some(spec) if spec.account.is_some());
+    if !says_itself && !is_private {
+        return Ok(());
     }
-    match &api.spec {
-        Some(spec) if spec.account.is_some() => Err(ApiError::OperationUndecided {
+    let Some((request, route)) = foresee_request(api, input, copy) else {
+        return Err(ApiError::OperationUndecided {
             api: api.name.clone(),
         }
+        .into());
+    };
+    match check_request(&request, route, policy) {
+        Err(denied) if !says_itself => Err(ApiError::CachedOperationDenied {
+            api: api.name.clone(),
+            denied,
+        }
         .into()),
-        // Fetching a public description takes no credential, and it tells.
-        _ => Ok(()),
+        checked => Ok(checked?),
     }
 }
 

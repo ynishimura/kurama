@@ -89,15 +89,15 @@ api_calls = { count = 0 }
 # `owner` is new, and its id says neither its method nor its path.
 [[expect.runs]]
 run = 3
-error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses an operation it cannot look up: it is in no cached API description, and fetching one takes the API's credential" }
-hint = "run `kurama api owned --refresh-spec`, which fetches the description with the API's credential, then run this command again, or give the target as `METHOD /path`"
+error = { code = "API_SPEC_UNAVAILABLE", exit = 1, message = "the [agent] policy cannot decide on an operation that no cached API description has, and fetching one takes the API's credential" }
+hint = "run `kurama api owned --ops --refresh-spec`, which fetches the description with the API's credential and lists its operations, then run this command again with one of them, or give the target as `METHOD /path`"
 op_calls = 0
 spec_calls = { count = 0 }
 api_calls = { count = 0 }
 
 [[expect.runs]]
 run = 4
-error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+error = { code = "API_SPEC_UNAVAILABLE", exit = 1 }
 op_calls = 0
 spec_calls = { count = 0 }
 api_calls = { count = 0 }

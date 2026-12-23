@@ -14,13 +14,15 @@ An operation target is held to the policy twice
 (`src/shell/cli/commands/api_target.rs`). `spec_loader` asks
 `check_before_fetch` when it is about to fetch the description
 (`SpecAccess::Checked`), and hands it the cached copy, however old, also with
-`--refresh-spec`. `foresee_request` reads the method and the path from the copy,
-else from the target: its `METHOD /path/{param}` with the `-P` values, or a POST
-of the endpoint on GraphQL. It has no errors to report: the copy may be older
-than the input, so whether that fits is for the fetched description to say. An
-`operationId` the copy does not have says neither, so it is refused
-(`ApiError::OperationUndecided`) when the fetch takes the credential, and a
-public description is fetched to find out. The request built from the loaded
+`--refresh-spec`. A target that says its method and path (`METHOD /path/{param}`
+with the `-P` values, or a POST of the endpoint on GraphQL) is decided by them.
+An `operationId` says neither. A public description is fetched to find out, for
+the copy may be wrong; where the fetch takes the credential, the copy decides. A
+refusal by it is `ApiError::CachedOperationDenied`, whose hint adds the command
+that fetches the description, and an id it does not have is
+`ApiError::OperationUndecided`. `foresee_request` has no errors to report: the
+copy may be older than the input, so whether that fits is for the fetched
+description to say. The request built from the loaded
 description is checked again: an operation that has moved to a denied path is
 refused then, after the fetch and before anything is sent.
 

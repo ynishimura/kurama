@@ -186,8 +186,8 @@ fn a_method_and_path_on_a_graphql_api_is_plain() {
 
 const POST: &str = "the [agent] policy refuses POST is not in allow_methods";
 const PATH: &str = "the [agent] policy refuses GET matches deny_paths";
-const UNDECIDED: &str = "the [agent] policy refuses an operation it cannot look up: it is in no \
-                         cached API description, and fetching one takes the API's credential";
+const UNDECIDED: &str = "the [agent] policy cannot decide on an operation that no cached API \
+                         description has, and fetching one takes the API's credential";
 
 /// What the check before the fetch says of `target`, with `id` as its
 /// `petId`: `allowed`, or the error's message. No request can be built from
@@ -212,27 +212,30 @@ fn check(api: &ApiProfile, target: &str, id: Option<&str>, copy: Option<&ApiSpec
     }
 }
 
+/// An operationId says neither its method nor its path. An old copy may be
+/// wrong about them, so it decides only where fetching the description takes
+/// the credential; a public one is fetched to find out.
 #[test]
-fn a_target_is_decided_by_the_copy_or_by_what_it_says_itself() {
+fn a_target_is_decided_by_what_it_says_itself_or_by_a_private_copy() {
     let public = api_with("openapi = \"https://api.example.com/spec.json\"");
     let private = api_with(
         "aws_profile = \"dev\"\nopenapi = \"https://api.example.com/spec.json\"\nopenapi_auth = true",
     );
     let document = include_bytes!("../../../../tests/fixtures/openapi/petstore.json");
     let spec = parse_spec(&public, "petstore.json", document).unwrap();
-    for (api, undecided) in [(&public, "allowed"), (&private, UNDECIDED)] {
-        for (target, id, expected) in [
-            ("pets/create", None, POST),
-            ("pets/get", Some("secret"), PATH),
-            ("pets/get", Some("1"), "allowed"),
-            ("pets/get", None, "allowed"),
-            ("not/described", None, undecided),
-        ] {
-            assert_eq!(check(api, target, id, Some(&spec)), expected, "{target}");
-        }
-        // An operationId says neither its method nor its path. Fetching a
-        // public description to find out takes no credential.
-        assert_eq!(check(api, "pets/create", None, None), undecided);
+    for (target, id, expected) in [
+        ("pets/create", None, POST),
+        ("pets/get", Some("secret"), PATH),
+        ("pets/get", Some("1"), "allowed"),
+        ("pets/get", None, "allowed"),
+        ("not/described", None, UNDECIDED),
+    ] {
+        assert_eq!(check(&private, target, id, Some(&spec)), expected);
+        assert_eq!(check(&private, target, id, None), UNDECIDED);
+        assert_eq!(check(&public, target, id, Some(&spec)), "allowed");
+        assert_eq!(check(&public, target, id, None), "allowed");
+    }
+    for api in [&public, &private] {
         for (target, id, expected) in [
             ("post /pets", None, POST),
             ("GET /pets/{petId}", Some("secret"), PATH),
