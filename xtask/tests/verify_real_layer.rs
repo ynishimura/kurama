@@ -96,11 +96,7 @@ impl Scratch {
     /// `verify --layer real <target>` with a HOME that holds no `~/.aws`,
     /// no token in the environment and a `security` that finds nothing.
     fn verify_real_layer(&self, target: &str) -> Output {
-        use std::os::unix::fs::PermissionsExt;
-        let security = self.0.join("bin/security");
-        std::fs::create_dir_all(security.parent().unwrap()).unwrap();
-        std::fs::write(&security, "#!/bin/sh\nexit 44\n").unwrap();
-        std::fs::set_permissions(&security, std::fs::Permissions::from_mode(0o755)).unwrap();
+        support::executable(&self.0.join("bin/security"), "#!/bin/sh\nexit 44\n");
         let mut command = support::xtask(&self.0);
         let path = command
             .get_envs()

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Output;
 
 mod support;
+use support::executable;
 
 /// What the fakes answer and the tree holds; `good()` passes every required
 /// check, and each test case breaks one thing.
@@ -39,12 +40,6 @@ impl Drop for Scratch {
 fn write(path: &Path, body: &str) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, body).unwrap();
-}
-
-fn executable(path: &Path, body: &str) {
-    use std::os::unix::fs::PermissionsExt;
-    write(path, body);
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
 fn scratch(name: &str, fixture: &Fixture) -> Scratch {

@@ -63,11 +63,7 @@ impl Scratch {
 
     /// An executable under `bin/`, which goes first on PATH.
     fn executable(&self, name: &str, script: &str) {
-        use std::os::unix::fs::PermissionsExt;
-        let path = self.0.join("bin").join(name);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, script).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        support::executable(&self.0.join("bin").join(name), script);
     }
 
     fn read(&self, relative: &str) -> Option<String> {
@@ -112,20 +108,14 @@ fn scratch(name: &str, docker_info: &str) -> Scratch {
     );
     let log = scratch.0.join("db.log");
     for script in ["up.sh", "down.sh"] {
-        scratch.write(
-            &format!("tests/db/{script}"),
+        support::executable(
+            &scratch.repo().join("tests/db").join(script),
             &format!(
                 "#!/bin/sh\necho {script} >> {}\n[ {script} = up.sh ] && [ -f {}/up-fails ] && exit 1\nexit 0\n",
                 log.display(),
                 scratch.0.display()
             ),
         );
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(
-            scratch.repo().join("tests/db").join(script),
-            std::fs::Permissions::from_mode(0o755),
-        )
-        .unwrap();
     }
     let info = if docker_info.is_empty() {
         "exit 0".to_string()
