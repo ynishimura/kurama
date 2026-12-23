@@ -21,14 +21,15 @@ use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::operation_request::OperationRequestError;
 use crate::domain::functions::preset_render::PresetError;
 use crate::domain::functions::step_functions::RoleUnavailable;
-use crate::domain::types::SecretFailure;
 use crate::domain::types::dataset::DataError;
 use crate::domain::types::s3_browse::{S3Error, S3Invalid};
+use crate::domain::types::{NotKept, SecretFailure};
 use crate::ports::{SecretError, SessionCacheError, TokenStoreError};
 use crate::shell::api_error::ApiError;
 use crate::shell::cli::commands::preset::PresetInputRejected;
 use crate::shell::cli::executor::CliExecutorError;
 use crate::shell::executor::ExecutorError;
+use crate::shell::not_kept::{hint_login, hint_store_failure};
 use crate::shell::oauth_executor::OAuthError;
 
 /// `strum::VariantArray` gives `ErrorCode::VARIANTS`, every code in
@@ -456,21 +457,26 @@ impl ErrorCode {
                 "check the command name after `--`; the command inherits PATH from this shell"
             }
             Self::SessionCacheError | Self::TokenStoreError => {
-                "unlock the login keychain, or run `kurama logout --all` and retry"
+                return Hint::derived(hint_store_failure(
+                    error.chain().find_map(find_not_kept),
+                    std::env::consts::OS,
+                ));
             }
             Self::OAuthLoginRequired => {
-                let profile = error
+                let (profile, not_kept) = error
                     .chain()
                     .find_map(|cause| match cause.downcast_ref::<OAuthError>()? {
-                        OAuthError::LoginRequired { profile, .. } => Some(profile.as_str()),
+                        OAuthError::LoginRequired {
+                            profile, not_kept, ..
+                        } => Some((profile.as_str(), *not_kept)),
                         OAuthError::Rejected(_)
                         | OAuthError::Failed(_)
                         | OAuthError::Secret { .. }
                         | OAuthError::Config(_)
                         | OAuthError::UnexpectedState(_) => None,
                     })
-                    .unwrap_or("<profile>");
-                return Hint::derived(format!("run `kurama login {profile}` in a terminal"));
+                    .unwrap_or(("<profile>", None));
+                return Hint::derived(hint_login(profile, not_kept));
             }
             Self::SecretUnavailable => {
                 "run `op signin`, or export OP_SERVICE_ACCOUNT_TOKEN (or set [onepassword] service_account_keychain) for an unattended run; check the op:// reference"
@@ -1012,6 +1018,17 @@ fn api_named(error: &anyhow::Error) -> &str {
         .chain()
         .find_map(|cause| cause.downcast_ref::<ApiError>()?.api())
         .unwrap_or("<name>")
+}
+
+/// Why the credential store that failed keeps nothing, when that is why.
+fn find_not_kept(cause: &(dyn std::error::Error + 'static)) -> Option<NotKept> {
+    if let Some(SessionCacheError::NotKept(reason)) = cause.downcast_ref() {
+        return Some(*reason);
+    }
+    if let Some(TokenStoreError::NotKept(reason)) = cause.downcast_ref() {
+        return Some(*reason);
+    }
+    None
 }
 
 /// What to do about a `kurama s3` failure; each variant has one fixed text.

@@ -64,10 +64,65 @@ pub fn log_not_kept(what: &str, reason: NotKept) {
     }
 }
 
+/// The hint of an operation the credential store failed, on `os`
+/// (`std::env::consts::OS`): the store has another name on each.
+pub fn hint_store_failure(not_kept: Option<NotKept>, os: &str) -> String {
+    if let Some(reason) = not_kept {
+        return next_step(reason).to_owned();
+    }
+    let keyring = match os {
+        "linux" => "Linux desktop keyring (Secret Service)",
+        _ => "login keychain",
+    };
+    format!("unlock the {keyring}, or run `kurama logout --all` and retry")
+}
+
+/// The hint of a run that needs a login nobody was there for. Where nothing
+/// is kept, that run would not find what `kurama login` got.
+pub fn hint_login(profile: &str, not_kept: Option<NotKept>) -> String {
+    match not_kept {
+        None => format!("run `kurama login {profile}` in a terminal"),
+        Some(reason) => format!(
+            "a person runs this command itself in a terminal; `kurama login {profile}` keeps no token for it ({})",
+            describe_not_kept(reason)
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use strum::VariantArray;
+
+    #[test]
+    fn the_store_is_named_as_the_system_names_it() {
+        assert_eq!(
+            hint_store_failure(None, "macos"),
+            "unlock the login keychain, or run `kurama logout --all` and retry"
+        );
+        assert_eq!(
+            hint_store_failure(None, "linux"),
+            "unlock the Linux desktop keyring (Secret Service), or run `kurama logout --all` and retry"
+        );
+        assert_eq!(
+            hint_store_failure(Some(NotKept::SecretToolMissing), "linux"),
+            next_step(NotKept::SecretToolMissing)
+        );
+    }
+
+    /// Following `run kurama login` there would fail with the same hint.
+    #[test]
+    fn a_login_is_the_hint_only_where_its_token_is_kept() {
+        assert_eq!(
+            hint_login("github", None),
+            "run `kurama login github` in a terminal"
+        );
+        for reason in NotKept::VARIANTS {
+            let hint = hint_login("github", Some(*reason));
+            assert!(!hint.contains("run `kurama login"), "{hint}");
+            assert!(hint.contains(describe_not_kept(*reason)), "{hint}");
+        }
+    }
 
     /// Each reason is told from the others, on one line, and none names the
     /// macOS keychain: that store is always there.
