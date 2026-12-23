@@ -4,7 +4,7 @@ use super::{
     data_render::print_result,
 };
 use crate::{
-    adapters::{config::Config, duckdb},
+    adapters::config::Config,
     domain::types::dataset::{DataError, DataOutput, InvalidInput},
     shell::{
         aws_profile_credentials::AssumeRoleCredentials,
@@ -18,7 +18,7 @@ use tokio::signal::unix::{SignalKind, signal};
 pub async fn run(command: DataCommand, config: Config) -> anyhow::Result<()> {
     #[cfg(not(feature = "bundled-duckdb"))]
     {
-        let linked = duckdb::connection::Connection::version();
+        let linked = crate::adapters::duckdb::connection::Connection::version();
         if linked != concat!("v", env!("KURAMA_HTTPFS_VERSION")) {
             return Err(DataError::Invalid(InvalidInput::DuckDbVersion(linked)).into());
         }

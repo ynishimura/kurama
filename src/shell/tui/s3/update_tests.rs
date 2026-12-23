@@ -1,6 +1,7 @@
 use super::*;
-use crate::domain::types::s3_browse::{S3Source, S3StopReason};
-use crate::shell::tui::s3::model::End;
+use crate::domain::types::limits::S3_READ;
+use crate::domain::types::s3_browse::{DEFAULT_SEARCH_OBJECTS, S3Source, S3StopReason};
+use crate::shell::tui::s3::model::{End, Form, S3Model};
 use crate::shell::tui::s3::testing::{answer, asked, fixtures, key, send};
 
 #[test]
@@ -95,21 +96,11 @@ fn s3_a_search_starts_only_from_a_confirmed_form() {
     // An empty text or a bound out of range is refused in the form.
     send(&mut model, key(KeyCode::Char('g')));
     assert!(send(&mut model, key(KeyCode::Enter)).is_empty());
-    assert!(model.form.as_ref().unwrap().error.is_some());
+    assert!(model.form.as_ref().unwrap().error().is_some());
     let model = fixtures::form();
     assert!(model.running.is_none());
-    assert!(
-        model
-            .form
-            .as_ref()
-            .unwrap()
-            .error
-            .as_deref()
-            .unwrap()
-            .contains("1 to 100000"),
-        "{:?}",
-        model.form.as_ref().unwrap().error
-    );
+    let error = model.form.as_ref().unwrap().error().unwrap();
+    assert!(error.contains("1 to 100000"), "{error}");
     let mut model = fixtures::loaded();
     send(&mut model, key(KeyCode::Char('g')));
     for c in "id".chars() {
@@ -170,6 +161,69 @@ fn s3_a_search_that_hits_its_bound_says_so() {
     assert!(matches!(model.listing.rows[0], Row::Match(_)));
 }
 
+fn type_text(model: &mut S3Model, text: &str) {
+    for c in text.chars() {
+        assert!(send(model, key(KeyCode::Char(c))).is_empty());
+    }
+}
+
+/// `b` names a bucket or a prefix, from the place the list is at.
+#[test]
+fn s3_b_goes_to_a_named_bucket_or_prefix() {
+    let mut model = fixtures::loaded();
+    send(&mut model, key(KeyCode::Char('b')));
+    type_text(&mut model, "s3://example-assets/reports/2024/");
+    let effects = send(&mut model, key(KeyCode::Enter));
+    assert_eq!(
+        asked(&effects),
+        Some(S3Ask::Level {
+            location: fixtures::at("reports/2024/"),
+            start: S3Position::default(),
+        })
+    );
+    assert!(model.form.is_none());
+    let model = fixtures::location_form();
+    assert!(model.running.is_none());
+    assert!(model.form.as_ref().unwrap().error().is_some());
+}
+
+/// A role that may not list the buckets is asked for one under the error.
+#[test]
+fn s3_denied_buckets_ask_for_the_name_of_one() {
+    let mut model = fixtures::buckets_denied();
+    assert!(matches!(model.modal, Some(S3Modal::Error(_))));
+    send(&mut model, key(KeyCode::Esc));
+    assert!(matches!(model.form, Some(Form::Location(_))));
+    type_text(&mut model, "example-assets");
+    let effects = send(&mut model, key(KeyCode::Enter));
+    assert_eq!(
+        asked(&effects),
+        Some(S3Ask::Level {
+            location: fixtures::at(""),
+            start: S3Position::default(),
+        })
+    );
+    // One being typed when the refusal arrives stays.
+    let summary = fixtures::buckets().summary;
+    let mut model = S3Model::new(summary, None);
+    start(&mut model);
+    send(&mut model, key(KeyCode::Char('b')));
+    type_text(&mut model, "example-assets/log");
+    answer(
+        &mut model,
+        Err(Failure {
+            message: "S3_REJECTED: AccessDenied".into(),
+            stopped: false,
+        }),
+    );
+    assert!(matches!(
+        &model.form,
+        Some(Form::Location(form)) if form.uri.as_str() == "example-assets/log"
+    ));
+    // A level refused is no missing name.
+    assert!(fixtures::error().form.is_none());
+}
+
 #[test]
 fn s3_open_as_data_names_the_request_and_runs_nothing() {
     let mut model = fixtures::preview();
@@ -198,6 +252,26 @@ fn s3_open_as_data_names_the_request_and_runs_nothing() {
     send(&mut model, key(KeyCode::Char('d')));
     assert!(model.modal.is_none());
     assert!(model.notice.as_deref().unwrap().contains("summary.json"));
+}
+
+/// `kurama data` signs for the region it is given, so a run that was given one
+/// hands on where the bucket was read, not where the first request went.
+#[test]
+fn s3_open_as_data_names_the_region_the_bucket_was_read_in() {
+    let mut model = fixtures::selected();
+    model.summary.region_given = true;
+    model.bucket_region = Some("us-west-2".into());
+    send(&mut model, key(KeyCode::Char('d')));
+    let Some(S3Modal::Handoff(action)) = &model.modal else {
+        panic!("no handoff modal");
+    };
+    assert_eq!(action.args.region.as_deref(), Some("us-west-2"));
+    // Another bucket is somewhere else until it answers.
+    send(&mut model, key(KeyCode::Esc));
+    send(&mut model, key(KeyCode::Char('b')));
+    type_text(&mut model, "example-logs");
+    send(&mut model, key(KeyCode::Enter));
+    assert_eq!(model.region(), model.summary.region);
 }
 
 #[test]

@@ -56,6 +56,8 @@ fn tui_s3_browses_buckets_prefixes_and_objects() {
         .expect_text("AccessDenied")
         .snapshot("buckets-denied")
         .key(Key::Esc)
+        .wait_for("┏ Go to ")
+        .key(Key::Esc)
         .wait_for("S3 answered with an error")
         .expect_text("Buckets (0)")
         .resize(tui::SMALL)
@@ -424,6 +426,46 @@ fn s3_explorer_takes_a_profile_without_a_section() {
         .expect_row_with(&["aws_profile", "dev"])
         .expect_text("--aws-profile dev --describe")
         .snapshot("handoff")
+        .key(Key::Esc);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&["AssumeRole"])
+        .expect_op_calls(0)
+        .expect_no_files_written();
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_s3_names_a_bucket_the_role_may_not_list() {
+    // ListBuckets is refused, as for most roles: the error leaves the question
+    // which bucket to open, and `b` goes on to another prefix from there.
+    let mut t = tui::launch_command(
+        Scenario::tui("tui_s3_names_a_bucket_the_role_may_not_list").for_feature("s3-explorer"),
+        tui::SMALL,
+        &["s3", "--aws-profile", "dev", "--region", "ap-northeast-1"],
+    );
+    t.wait_for("┏ Error ")
+        .expect_text("s3:ListAllMyBuckets")
+        .key(Key::Esc)
+        .wait_for("┏ Go to ")
+        .expect_text("  ▏")
+        .snapshot("ask")
+        .type_text("browse-objects")
+        .key(Key::Enter)
+        .wait_for("s3://browse-objects/")
+        .wait_for("data/")
+        .key(Key::Char('b'))
+        .type_text("s3://browse-objects/data/")
+        .key(Key::Enter)
+        .wait_for("ap-northeast-1  s3://browse-objects/data/")
+        .wait_for("orders")
+        .key(Key::Char('/'))
+        .type_text("orders")
+        .key(Key::Enter)
+        .key(Key::Char('d'))
+        .wait_for("┏ Open as data ")
+        .expect_text("--region ap-northeast-1")
         .key(Key::Esc);
     let mut v = t.quit();
     v.expect_exit_code(0)

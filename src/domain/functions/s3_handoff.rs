@@ -15,20 +15,25 @@ pub struct Observed<'a> {
 
 /// The `kurama data --describe` of an object whose name is a format `data`
 /// reads (CSV, JSONL, Parquet, gzip included); `None` for any other.
-pub fn data_handoff(source: &S3Source, object: &Observed<'_>) -> Option<S3NextAction> {
+pub fn data_handoff(
+    source: &S3Source,
+    region: Option<&str>,
+    object: &Observed<'_>,
+) -> Option<S3NextAction> {
     DataFormat::from_path(object.key)?;
-    let from = format!("s3://{}/{}", object.bucket, object.key);
+    let args = DataHandoffArgs {
+        from: format!("s3://{}/{}", object.bucket, object.key),
+        source: source.clone(),
+        region: region.map(str::to_owned),
+    };
     Some(S3NextAction {
         kind: "data",
         operation: "describe",
         message: format!(
             "describe its columns with `{}`; data reads the object again",
-            command_line(&from, source)
+            command_line(&args)
         ),
-        args: DataHandoffArgs {
-            from,
-            source: source.clone(),
-        },
+        args,
         provenance: S3Provenance {
             etag: object.etag.map(str::to_owned),
             size: object.size,
@@ -39,17 +44,22 @@ pub fn data_handoff(source: &S3Source, object: &Observed<'_>) -> Option<S3NextAc
 
 /// The command line that runs a next action, each argument one shell word.
 pub fn handoff_command(action: &S3NextAction) -> String {
-    command_line(&action.args.from, &action.args.source)
+    command_line(&action.args)
 }
 
-fn command_line(from: &str, source: &S3Source) -> String {
-    let (flag, name) = match source {
+fn command_line(args: &DataHandoffArgs) -> String {
+    let (flag, name) = match &args.source {
         S3Source::Section(name) => ("--s3-source", name),
         S3Source::Profile(name) => ("--aws-profile", name),
     };
+    let region = args
+        .region
+        .as_ref()
+        .map(|region| format!(" --region {}", shell_quote(region)))
+        .unwrap_or_default();
     format!(
-        "kurama data --from {} {flag} {} --describe",
-        shell_quote(from),
+        "kurama data --from {} {flag} {}{region} --describe",
+        shell_quote(&args.from),
         shell_quote(name)
     )
 }
@@ -71,7 +81,7 @@ mod tests {
     #[test]
     fn s3_handoff_names_the_exact_uri_the_source_and_what_was_seen() {
         let assets = S3Source::Section("assets".into());
-        let action = data_handoff(&assets, &observed("a b/'x'.PARQUET")).unwrap();
+        let action = data_handoff(&assets, None, &observed("a b/'x'.PARQUET")).unwrap();
         assert_eq!((action.kind, action.operation), ("data", "describe"));
         assert_eq!(action.args.from, "s3://lake/a b/'x'.PARQUET");
         assert_eq!(
@@ -95,7 +105,8 @@ mod tests {
 
     #[test]
     fn s3_handoff_names_the_profile_when_no_section_signs() {
-        let action = data_handoff(&S3Source::Profile("dev".into()), &observed("r.csv")).unwrap();
+        let dev = S3Source::Profile("dev".into());
+        let action = data_handoff(&dev, None, &observed("r.csv")).unwrap();
         assert_eq!(
             serde_json::to_value(&action.args).unwrap(),
             serde_json::json!({"from": "s3://lake/r.csv", "aws_profile": "dev"})
@@ -104,16 +115,32 @@ mod tests {
             handoff_command(&action),
             "kurama data --from s3://lake/r.csv --aws-profile dev --describe"
         );
+        // A region given to this run is one the profile may not have.
+        let action = data_handoff(&dev, Some("eu-west-1"), &observed("r.csv")).unwrap();
+        assert_eq!(
+            serde_json::to_value(&action.args).unwrap(),
+            serde_json::json!({"from": "s3://lake/r.csv", "aws_profile": "dev", "region": "eu-west-1"})
+        );
+        assert_eq!(
+            handoff_command(&action),
+            "kurama data --from s3://lake/r.csv --aws-profile dev --region eu-west-1 --describe"
+        );
     }
 
     #[test]
     fn s3_handoff_offers_only_what_data_reads() {
         let source = S3Source::Section("s".into());
         for key in ["r.csv", "r.csv.gz", "e.jsonl", "e.ndjson.gz", "t.parquet"] {
-            assert!(data_handoff(&source, &observed(key)).is_some(), "{key}");
+            assert!(
+                data_handoff(&source, None, &observed(key)).is_some(),
+                "{key}"
+            );
         }
         for key in ["r.json", "notes.txt", "image.png", "dir/", "parquet"] {
-            assert!(data_handoff(&source, &observed(key)).is_none(), "{key}");
+            assert!(
+                data_handoff(&source, None, &observed(key)).is_none(),
+                "{key}"
+            );
         }
     }
 }

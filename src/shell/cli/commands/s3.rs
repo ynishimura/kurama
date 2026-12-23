@@ -160,6 +160,11 @@ pub async fn run(command: S3Command, config: Config) -> anyhow::Result<()> {
             }
         }
     };
+    if let Some(location) = &plan.location
+        && let Some(read) = clients.regions().get(&location.bucket)
+    {
+        output.region = read.clone();
+    }
     if let (Some(location), Some(object)) = (&plan.location, &result.object) {
         let observed = Observed {
             bucket: &location.bucket,
@@ -168,16 +173,13 @@ pub async fn run(command: S3Command, config: Config) -> anyhow::Result<()> {
             size: object.size,
             last_modified: object.last_modified.as_deref(),
         };
+        // `data` reads where it is told, so it is told where the bucket is.
+        let region = command.region.is_some().then_some(output.region.as_str());
         result.next_actions = Some(
-            data_handoff(&command.source, &observed)
+            data_handoff(&command.source, region, &observed)
                 .into_iter()
                 .collect(),
         );
-    }
-    if let Some(location) = &plan.location
-        && let Some(read) = clients.regions().get(&location.bucket)
-    {
-        output.region = read.clone();
     }
     output.result = Some(result);
     print_output(&output, command.json);
@@ -258,6 +260,7 @@ async fn explore(
         source: command.source.clone(),
         aws_profile: connection.aws_profile.clone(),
         region,
+        region_given: command.region.is_some(),
         page_size: connection.page_size.unwrap_or(DEFAULT_PAGE_SIZE),
     };
     crate::shell::tui::s3::handle_s3_explorer(summary, start, clients, role).await
@@ -321,6 +324,10 @@ fn plan(command: &S3Command, connection: &S3Connection) -> Result<Plan, S3Invali
     }
     let mut page_size = connection.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
     if operation == S3Operation::Buckets {
+        // clap knows TARGET only after a section.
+        if command.target.is_some() {
+            return Err(S3Invalid::BucketsTarget);
+        }
         return Ok(Plan {
             operation,
             location: None,

@@ -15,7 +15,8 @@ use ratatui::widgets::{Paragraph, Wrap};
 use unicode_width::UnicodeWidthStr;
 
 use super::model::{
-    End, Focus, Row, S3Modal, S3Model, SearchForm, View, listing_status, location_uri,
+    End, Focus, Form, LocationForm, Row, S3Modal, S3Model, SearchForm, View, listing_status,
+    location_uri,
 };
 use crate::domain::functions::s3_handoff::handoff_command;
 use crate::domain::types::s3_browse::S3Source;
@@ -32,11 +33,12 @@ pub const READ_ONLY_BADGE: &str = "READ ONLY";
 const LABEL_WIDTH: usize = 12;
 
 // Priority order: a narrow terminal drops the last hints first.
-const LIST_HINTS: [(&str, &str); 9] = [
+const LIST_HINTS: [(&str, &str); 10] = [
     ("↑↓", "move"),
     ("Enter", "open"),
     ("←", "up"),
     ("/", "filter"),
+    ("b", "go to"),
     ("s", "key search"),
     ("g", "content search"),
     ("d", "as data"),
@@ -53,6 +55,7 @@ const PREVIEW_HINTS: [(&str, &str); 6] = [
 ];
 const FILTER_HINTS: [(&str, &str); 3] = [("type", "filter"), ("Enter", "keep"), ("Esc", "clear")];
 const FORM_HINTS: [(&str, &str); 3] = [("Enter", "start"), ("Tab", "field"), ("Esc", "cancel")];
+const LOCATION_HINTS: [(&str, &str); 2] = [("Enter", "open"), ("Esc", "cancel")];
 const RUNNING_HINTS: [(&str, &str); 3] = [("Esc", "stop"), ("↑↓", "move"), ("q", "quit")];
 const HANDOFF_HINTS: [(&str, &str); 2] = [("y", "copy command"), ("Esc", "close")];
 const MODAL_HINTS: [(&str, &str); 1] = [("Esc", "close")];
@@ -83,8 +86,10 @@ pub fn hints(model: &S3Model) -> &'static [(&'static str, &'static str)] {
         Some(_) => return &MODAL_HINTS,
         None => {}
     }
-    if model.form.is_some() {
-        return &FORM_HINTS;
+    match model.form {
+        Some(Form::Search(_)) => return &FORM_HINTS,
+        Some(Form::Location(_)) => return &LOCATION_HINTS,
+        None => {}
     }
     if model.running.is_some() {
         return &RUNNING_HINTS;
@@ -109,7 +114,7 @@ fn header(model: &S3Model) -> Header<'_> {
             S3Source::Section(name) => format!("{name}  "),
             S3Source::Profile(_) => String::new(),
         };
-        format!("{section}{}  {}  {at}", summary.aws_profile, summary.region)
+        format!("{section}{}  {}  {at}", summary.aws_profile, model.region())
     });
     Header::new(APP_TITLE, subtitle).badges([Badge {
         label: READ_ONLY_BADGE,
@@ -163,7 +168,11 @@ fn render_list(frame: &mut Frame, area: Rect, model: &S3Model) {
         let message = if model.listing.end.is_none() {
             String::new()
         } else if model.listing.end == Some(End::Failed) {
-            "S3 answered with an error. ← goes up a level, q quits.".to_owned()
+            match model.listing.location {
+                Some(_) => "S3 answered with an error. ← goes up a level, b to a named one.",
+                None => "S3 answered with an error. b goes to a bucket by its name.",
+            }
+            .to_owned()
         } else if !model.filter.is_empty() {
             format!(
                 "Nothing here matches \"{}\". Esc clears the filter.",
@@ -171,7 +180,7 @@ fn render_list(frame: &mut Frame, area: Rect, model: &S3Model) {
             )
         } else {
             match &model.listing.view {
-                View::Buckets => "No bucket was listed.".to_owned(),
+                View::Buckets => "No bucket was listed. b goes to one by name.".to_owned(),
                 View::Level => "Nothing under this prefix.".to_owned(),
                 View::KeySearch(_) => "No key under the prefix contains the text.".to_owned(),
                 View::ContentSearch(_) => "No line read contains the text.".to_owned(),
@@ -220,7 +229,9 @@ fn render_list(frame: &mut Frame, area: Rect, model: &S3Model) {
 /// One row, cut to `width`: a name relative to the level, and what matters
 /// about it on the right.
 fn row_text(row: &Row, prefix: &str, width: usize) -> String {
-    let relative = |name: &str| safe_text(name.strip_prefix(prefix).unwrap_or(name));
+    // A prefix can end inside a name, or be the whole key.
+    let level = &prefix[..prefix.rfind('/').map_or(0, |at| at + 1)];
+    let relative = |name: &str| safe_text(name.strip_prefix(level).unwrap_or(name));
     let (name, right) = match row {
         Row::Bucket(bucket) => (
             safe_text(&bucket.name),
@@ -384,7 +395,18 @@ fn row_details(row: &Row) -> Vec<(&'static str, String)> {
     details
 }
 
-fn form_body(form: &SearchForm, width: usize) -> Vec<Line<'static>> {
+fn location_body(form: &LocationForm, width: usize) -> Vec<Line<'static>> {
+    vec![
+        form.uri.line(width),
+        Line::from(""),
+        Line::from(Span::styled(
+            "A bucket, or s3://bucket/prefix/. The role needs no permission to list the buckets.",
+            theme::hint(),
+        )),
+    ]
+}
+
+fn search_body(form: &SearchForm, width: usize) -> Vec<Line<'static>> {
     let field = |label: &str, input: &crate::shell::tui::components::LineInput, on: bool| {
         let label = Span::styled(format!("{label:<13}"), theme::label());
         let available = width.saturating_sub(13);
@@ -425,13 +447,6 @@ fn form_body(form: &SearchForm, width: usize) -> Vec<Line<'static>> {
             theme::hint(),
         )));
     }
-    if let Some(error) = &form.error {
-        body.push(Line::from(""));
-        body.push(Line::from(Span::styled(
-            safe_text(error),
-            Tone::Danger.style(),
-        )));
-    }
     body
 }
 
@@ -439,14 +454,23 @@ fn modal(model: &S3Model, area: Rect) -> Option<Modal<'static>> {
     if model.modal.is_none()
         && let Some(form) = &model.form
     {
+        let width = Modal::content_width(area);
+        let (title, mut body) = match form {
+            Form::Search(form) if form.content => ("Content search", search_body(form, width)),
+            Form::Search(form) => ("Key search", search_body(form, width)),
+            Form::Location(form) => ("Go to", location_body(form, width)),
+        };
+        if let Some(error) = form.error() {
+            body.push(Line::from(""));
+            body.push(Line::from(Span::styled(
+                safe_text(error),
+                Tone::Danger.style(),
+            )));
+        }
         return Some(Modal {
-            title: if form.content {
-                "Content search"
-            } else {
-                "Key search"
-            },
+            title,
             tone: Tone::Info,
-            body: form_body(form, Modal::content_width(area)),
+            body,
         });
     }
     let modal = match model.modal.as_ref()? {
@@ -458,6 +482,7 @@ fn modal(model: &S3Model, area: Rect) -> Option<Modal<'static>> {
                 ("Enter", "open a bucket or prefix; preview an object"),
                 ("← or Bksp", "up one level; back from a search"),
                 ("/", "filter the rows already listed (no request)"),
+                ("b", "go to a bucket or prefix by its name"),
                 ("s", "key search: every key under the prefix"),
                 ("g", "content search: read the objects' lines"),
                 ("n", "the next range of the preview"),
