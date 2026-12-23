@@ -3,6 +3,8 @@
 //! Nothing here derives `Debug`: an ask can carry the SQL a person typed,
 //! and SQL is never logged.
 
+use crate::domain::functions::operation_command::option_words;
+
 /// One request to the task that reads the tables. At most one runs.
 #[derive(Clone, PartialEq, Eq)]
 pub enum DbAsk {
@@ -49,13 +51,7 @@ impl DbAsk {
             Self::Preview { schema, table } => ("--preview", target(schema, table)),
             Self::Query { sql } => ("--query", sql.clone()),
         };
-        // A statement may open with a `--` comment, which alone would read
-        // as another option.
-        if value.starts_with('-') {
-            vec![format!("{option}={value}")]
-        } else {
-            vec![option.to_owned(), value]
-        }
+        option_words(option, value)
     }
 }
 

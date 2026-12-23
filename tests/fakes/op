@@ -20,6 +20,8 @@
 # from `--otp` (123456), so a scenario can tell which call the code came from,
 # in the shape the real CLI prints a one-time password field: `type = "OTP"`,
 # no label, the `otpauth://` URI as its value and the current code in `totp`.
+# KURAMA_FAKE_OP_MODE=slow-item answers `item get --format json` after 7
+# seconds. The AWS SDK gives a credentials provider 5.
 set -euo pipefail
 
 if [ -n "${KURAMA_FAKE_OP_LOG:-}" ]; then
@@ -89,6 +91,9 @@ case "$*" in
         echo "123456"
         ;;
       *" --format json"*)
+        if [ "${KURAMA_FAKE_OP_MODE:-}" = "slow-item" ]; then
+          sleep 7
+        fi
         # The fields an AWS access key item has, and the fields a secret
         # reference names: `username` is built from the item, the others
         # hold the value `op read` prints.

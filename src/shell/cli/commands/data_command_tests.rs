@@ -72,6 +72,7 @@ fn data_input_words_parse_back_to_the_same_inputs() {
         vec!["lake"],
         vec!["./orders.csv"],
         vec!["--from", "orders"],
+        vec!["--from=-orders.csv", "--date-format=-%d"],
         vec![
             "s3://bucket/events/*.csv",
             "--aws-profile",

@@ -65,11 +65,16 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
         outcome,
         elapsed_ms,
     } = answer;
+    // What is being typed is not interrupted, unless it is what was asked for.
+    let awaited = matches!(&ask, DbAsk::Query { sql } if sql == model.sql.as_str());
+    let typing = model.types_sql() && !awaited;
     match outcome {
         Err(Failure { message, stopped }) => {
             if stopped {
                 // The SQL and the last result stay; the stop is the answer.
                 model.last_stop = Some(message);
+            } else if typing {
+                model.last_stop = message.lines().next().map(str::to_owned);
             } else {
                 model.modal = Some(DbModal::Error(message));
             }
@@ -118,8 +123,12 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
                 Tab::Preview => model.preview = grid,
                 Tab::Result | Tab::Sql => model.result = grid,
             }
-            model.tab = tab;
-            model.focus = Focus::Detail;
+            if typing {
+                model.notice = Some(format!("{} is ready on its tab", tab.title()));
+            } else {
+                model.tab = tab;
+                model.focus = Focus::Detail;
+            }
             Vec::new()
         }
     }
@@ -188,8 +197,7 @@ fn on_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
     if model.finding {
         return on_find_key(model, key);
     }
-    // While a statement runs the SQL tab is not typed into, so q still quits.
-    if model.focus == Focus::Detail && model.tab == Tab::Sql && model.running.is_none() {
+    if model.types_sql() {
         return on_sql_key(model, key);
     }
     // Keys every side shares.
@@ -446,12 +454,15 @@ fn preview(model: &mut DbModel) -> Vec<DbEffect> {
 
 /// Copy the command that prints what has the keys: the answer on the tab, or
 /// the list.
-fn copy_command(model: &DbModel) -> Vec<DbEffect> {
-    let ask = match model.focus {
-        Focus::Detail => model.grid().map(|grid| grid.ask.options()),
-        Focus::Tables => None,
-    }
-    .unwrap_or_else(|| DbAsk::Tables { after: None }.options());
+fn copy_command(model: &mut DbModel) -> Vec<DbEffect> {
+    let ask = match (model.focus, model.grid()) {
+        (Focus::Detail, Some(grid)) => grid.ask.options(),
+        (Focus::Detail, None) => {
+            model.notice = Some("nothing on this tab yet to copy the command of".into());
+            return Vec::new();
+        }
+        (Focus::Tables, _) => DbAsk::Tables { after: None }.options(),
+    };
     let words = model.summary.command.iter().chain(&ask);
     vec![DbEffect::CopyToClipboard {
         text: words

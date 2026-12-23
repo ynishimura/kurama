@@ -29,14 +29,7 @@ use crate::shell::tui::database::runtime::Tables;
 
 pub async fn handle_data_explorer(command: DataCommand, config: Config) -> Result<()> {
     let (request, url_region) = command.read_request()?;
-    let files = Files {
-        workspace: command.workspace.clone(),
-        args: request.args().clone(),
-        url_region,
-        roles: AssumedRoles::of_config(Arc::new(config.clone())),
-        config,
-        sources: Vec::new(),
-    };
+    let files = Files::of(command.workspace.clone(), &request, url_region, config);
     let opened = files.run(request, std::future::pending()).await?;
     let engine = opened.output.payload.map(|payload| payload.engine);
     let sources = opened.output.meta.sources;
@@ -79,6 +72,22 @@ struct Files {
 }
 
 impl Files {
+    fn of(
+        workspace: Option<String>,
+        request: &DataRequest,
+        url_region: Option<String>,
+        config: Config,
+    ) -> Self {
+        Self {
+            workspace,
+            args: request.args().clone(),
+            url_region,
+            roles: AssumedRoles::of_config(Arc::new(config.clone())),
+            config,
+            sources: Vec::new(),
+        }
+    }
+
     fn name(&self) -> &str {
         self.workspace
             .as_deref()
@@ -86,10 +95,12 @@ impl Files {
             .unwrap_or_default()
     }
 
-    /// The region a regional S3 URL named is not in the `s3://` form of it.
+    /// The region a regional S3 URL named is not in the `s3://` form of it. An
+    /// `[s3.*]` that names one comes before the URL's.
     fn command(&self) -> Vec<String> {
         let mut args = self.args.clone();
-        if args.region.is_none() && args.s3_source.is_none() {
+        let source = args.s3_source.as_ref().and_then(|s| self.config.s3.get(s));
+        if args.region.is_none() && source.is_none_or(|source| source.region.is_none()) {
             args.region = self.url_region.clone();
         }
         input_words(self.workspace.as_deref(), &args)
@@ -213,15 +224,13 @@ mod tests {
     use super::*;
 
     fn files(args: DataArgs) -> Files {
-        let config = Config::default();
-        Files {
-            workspace: None,
-            args,
-            url_region: Some("eu-west-1".into()),
-            roles: AssumedRoles::of_config(Arc::new(config.clone())),
-            config,
-            sources: Vec::new(),
-        }
+        let config = Config::parse(
+            "[s3.bare]\naws_profile = \"dev\"\n\n\
+             [s3.regional]\naws_profile = \"dev\"\nregion = \"us-west-2\"\n",
+        )
+        .unwrap();
+        let request = DataRequest::Tables(args);
+        Files::of(None, &request, Some("eu-west-1".into()), config)
     }
 
     /// Every request of the screen keeps what bounds the command.
@@ -263,6 +272,15 @@ mod tests {
         });
         let command = files.command().join(" ");
         assert!(command.contains("--region eu-west-1"), "{command}");
+        for (section, named) in [("bare", true), ("regional", false)] {
+            let files = self::files(DataArgs {
+                from: Some("s3://bucket/a.csv".into()),
+                s3_source: Some(section.into()),
+                ..DataArgs::default()
+            });
+            let command = files.command().join(" ");
+            assert_eq!(command.contains("--region"), named, "{command}");
+        }
     }
 
     /// The engine's bytes arrive as base64 and are named so, which keeps them

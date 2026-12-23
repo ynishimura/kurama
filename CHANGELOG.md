@@ -28,6 +28,8 @@ skips it.
   bars per name, or counts per value, chosen from the selected column) and then
   as a summary of each column. It sends no request, and a result cut by a limit
   is labelled as partial.
+- In the database and data explorers the next statement can be typed while a request
+  runs. Its rows wait on their tab.
 - The home screen stays live while a role is assumed or a console opens. It shows
   the seconds waited, `Esc` stops the request, closes a 1Password prompt it waits
   for and exports nothing, and the list can be moved, searched and left for
