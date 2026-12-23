@@ -128,6 +128,10 @@ pub enum DbError {
     /// different failures.
     #[error("cannot reach the bastion: {0}")]
     TunnelUnavailable(Detail),
+    /// Nothing was sent: the certificate is for another host than the
+    /// configured one, which no retry changes. The driver's text names both.
+    #[error("cannot reach the database: {0}")]
+    CertificateName(Detail),
     /// The database refused what was sent: credentials, permissions, SQL or a
     /// constraint.
     #[error("the database rejected the statement ({}): {}", .0.code, .0.message)]
@@ -357,10 +361,6 @@ pub enum InvalidDb {
     CaFileMustBeAbsolute,
     #[error("ca_file has nothing to verify with tls = \"disable\"")]
     CaFileNeedsTls,
-    #[error(
-        "a tunnel makes the connection target a local port, so tls must be \"verify-ca\" or \"disable\""
-    )]
-    TunnelNeedsVerifyCa,
     #[error("a tunnel needs aws_profile")]
     TunnelProfileRequired,
     #[error("a tunnel names the bastion by instance_name or by instance_id, not both")]
@@ -429,7 +429,6 @@ impl InvalidDb {
             | Self::IamTokenUnsignable(_)
             | Self::CaFileMustBeAbsolute
             | Self::CaFileNeedsTls
-            | Self::TunnelNeedsVerifyCa
             | Self::TunnelProfileRequired
             | Self::TunnelInstanceConflict
             | Self::TunnelInstanceRequired

@@ -5,7 +5,7 @@
 use crate::adapters::aws::db_iam_token::TokenSigner;
 use crate::adapters::aws::ssm_tunnel::{self, OpenTunnel, TunnelRequest};
 use crate::adapters::config::{Config, DbAuth, DbConnection, IamSection, ServerDatabase};
-use crate::adapters::database::server::{ServerAccess, ServerPassword};
+use crate::adapters::database::server::{ServerAccess, ServerEndpoint, ServerPassword};
 use crate::adapters::database::{Cancellation, DbTarget};
 use crate::adapters::secret_resolver::ConfiguredSecrets;
 use crate::domain::functions::signing_target::infer_from_host;
@@ -194,17 +194,9 @@ pub async fn open_target(
             .map(ServerPassword::Fixed)
             .map_err(Into::into),
     }?;
-    // With a tunnel the TCP target is the local port the plugin took; the
-    // configured host stays what the certificate is checked against, which is
-    // why a tunnel cannot verify the host name.
-    let (host, port) = match &tunnel {
-        Some(tunnel) => ("localhost".to_owned(), tunnel.local_port),
-        None => (database.host.clone(), database.port),
-    };
     Ok((
         DbTarget::Server(Box::new(ServerAccess {
-            host,
-            port,
+            endpoint: ServerEndpoint::of(database, tunnel.as_ref().map(|t| t.local_port)),
             database: (**database).clone(),
             username,
             password,

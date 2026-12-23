@@ -193,9 +193,9 @@ Resources:
             # every secret out of the instance and out of its metadata.
             sed -i 's#^host .*127.0.0.1/32.*#host all all 127.0.0.1/32 trust#' \
               /var/lib/pgsql/data/pg_hba.conf
-            # TLS, with a certificate for a name nothing connects by. That is the
-            # shape a tunnel always has -- the connection goes to a local port --
-            # and the reason `[db.*]` refuses `verify-full` together with one.
+            # TLS, with a certificate that carries no host name in a
+            # subjectAltName: `verify-ca` accepts it, and `verify-full` refuses it
+            # whatever the configured host is.
             cd /var/lib/pgsql
             openssl req -x509 -newkey rsa:2048 -sha256 -days 365 -nodes \
               -keyout ca.key -out ca.pem -subj "/CN=kurama-test-ca"

@@ -74,7 +74,7 @@ pub fn capabilities() -> Value {
             "credentials": "the AWS profile is assumed through the same path as `kurama env`, with its session cache and 1Password TOTP",
             "order": "the Session Manager plugin is checked, then AWS is asked for a session, then the database username and password are read: a database nothing can reach is never worth a prompt",
             "plugin": "session-manager-plugin 1.2.536.0 or newer is required, because older releases take the session token on their command line where every process can read it; an older one is DB_INVALID",
-            "tls": "a tunnel makes the connection target a local port, and one name is used both to connect and to check the certificate, so tls must be \"verify-ca\" or \"disable\"",
+            "tls": "the certificate is verified against the configured host, not against the local port the connection goes to: \"verify-full\" is the default, as on a direct connection. \"verify-ca\" checks only who signed the certificate, for a server whose certificate does not carry that host; a certificate for another host is DB_UNREACHABLE with retry never",
             "lifetime": "one tunnel per call; meta.tunnel names the kind, the instance and the region, and never the local port, which is gone when the call ends"
         },
         "iam": {
@@ -95,7 +95,7 @@ pub fn capabilities() -> Value {
             "unsupported": "a type kurama has no reader for is DB_FAILED naming the column and the type, never a blank cell; cast it to text in the statement. PostgreSQL interval, inet, money and point are not read"
         },
         "not_found": {
-            "database_file": "a SQLite path that does not exist is DB_INVALID, not DB_UNREACHABLE: no retry will make it appear. DB_UNREACHABLE is for a server that could not be reached, where retrying can work"
+            "database_file": "a SQLite path that does not exist is DB_INVALID, not DB_UNREACHABLE: no retry will make it appear. DB_UNREACHABLE is for a server that could not be reached, where retrying can work, unless its certificate is for another host"
         },
         "paging": {
             "operations": ["schemas", "tables"],

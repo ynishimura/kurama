@@ -4,8 +4,9 @@
 //! fixture. `tests/scenarios/main.rs` holds the naming rule and what each
 //! scenario writes.
 
+use crate::support::tls_database::{LOGIN_REFUSED, Protocol, TlsDatabase};
 use crate::support::tui::{self, Key};
-use crate::support::{OnePassword, Sandbox, Scenario};
+use crate::support::{JsonExpect, OnePassword, Sandbox, Scenario};
 
 /// The fixture as a `[db.*]` section, and the same file with a short
 /// deadline so a statement that never ends meets it within the test.
@@ -293,6 +294,113 @@ fn db_sigint_ends_the_wait_for_1password() {
         killed_by == Some(2),
         format!("{killed_by:?}"),
     );
+    v.finish();
+}
+
+/// Through a tunnel the connection goes to a local port, and the certificate
+/// still has to carry the configured host, which is the default there too. A
+/// fake database that refused the login is one whose certificate was accepted;
+/// the one that saw no login was refused before a user name was sent.
+#[test]
+fn db_tunnel_verifies_the_configured_host_name() {
+    const HOST: &str = "db.internal.example.com";
+    const OTHER: &str = "other.example.com";
+    let directory = tempfile::tempdir().unwrap();
+    let ca_file = directory.path().join("ca.pem");
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let start = |protocol, host| runtime.block_on(TlsDatabase::start(protocol, host, &ca_file));
+    let section = |name: &str, engine: &str, database: &TlsDatabase, tls: &str| {
+        format!(
+            "[db.{name}]\nengine = \"{engine}\"\nhost = \"{HOST}\"\nport = {}\n\
+             database = \"app\"\nusername = \"reader\"\n\
+             password = \"op://Agent/db/password\"\nca_file = \"{}\"\n{tls}\n\
+             [db.{name}.tunnel]\nkind = \"ssm\"\naws_profile = \"dev\"\n\
+             instance_name = \"bastion\"\n\n",
+            database.port,
+            ca_file.display()
+        )
+    };
+    let engines = [
+        ("postgresql", Protocol::Postgresql),
+        ("mysql", Protocol::Mysql),
+    ]
+    .map(|(engine, protocol)| (engine, start(protocol, HOST), start(protocol, OTHER)));
+    let config: String = engines
+        .iter()
+        .map(|(engine, right, other)| {
+            section(engine, engine, right, "")
+                + &section(&format!("{engine}-other"), engine, other, "")
+                + &section(
+                    &format!("{engine}-chain"),
+                    engine,
+                    other,
+                    "tls = \"verify-ca\"",
+                )
+        })
+        .collect();
+    let scenario = Scenario::new(
+        "db_tunnel_verifies_the_configured_host_name",
+        "database",
+        &[],
+    )
+    .with_fake_tools()
+    .onepassword(OnePassword::Enabled)
+    .with_env("KURAMA_FAKE_PLUGIN_PORT", "requested")
+    .with_extra_config(&config);
+    let mut sandbox = Sandbox::create(&scenario);
+    let mut runs = Vec::new();
+    let mut logins = Vec::new();
+    for (engine, right, other) in &engines {
+        for (name, database) in [
+            (engine.to_string(), right),
+            (format!("{engine}-other"), other),
+            (format!("{engine}-chain"), other),
+        ] {
+            runs.push(sandbox.run_cli(&["db", &name, "--query", "SELECT 1", "--json"]));
+            logins.push(database.logins());
+        }
+    }
+    let mut v = sandbox.finish(scenario.id, scenario.feature, runs, vec![]);
+    let accepted = JsonExpect::Equals(LOGIN_REFUSED.into());
+    let names =
+        |parts: &[&str]| JsonExpect::Contains(parts.iter().map(|p| p.to_string()).collect());
+    for (index, (engine, ..)) in engines.iter().enumerate() {
+        let first = index * 3;
+        v.keyed_run(first, &format!("{engine}: its own certificate"), |v| {
+            v.expect_json_error("DB_REJECTED", 4).expect_json_at(
+                "stderr",
+                "/error/server/message",
+                &accepted,
+            )
+        })
+        .keyed_run(first + 1, &format!("{engine}: another host's"), |v| {
+            v.expect_json_error("DB_UNREACHABLE", 1)
+                .expect_json_at("stderr", "/error/message", &names(&[HOST, OTHER]))
+                .expect_json_at(
+                    "stderr",
+                    "/error/hint",
+                    &names(&["set host", "tls = \"verify-ca\""]),
+                )
+                .expect_json_at(
+                    "stderr",
+                    "/error/retry",
+                    &JsonExpect::Equals("never".into()),
+                )
+        })
+        .keyed_run(first + 2, &format!("{engine}: verify-ca"), |v| {
+            v.expect_json_error("DB_REJECTED", 4).expect_json_at(
+                "stderr",
+                "/error/server/message",
+                &accepted,
+            )
+        });
+    }
+    v.check(
+        "a refused certificate is sent no login",
+        logins == [1, 0, 1, 1, 0, 1],
+        format!("{logins:?}"),
+    )
+    .expect_no_files_written();
     v.finish();
 }
 

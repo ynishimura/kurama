@@ -108,6 +108,16 @@ skips it.
 
 ### Changed
 
+- Through an SSM tunnel `kurama db` verifies the server's certificate against the
+  configured `host`, on PostgreSQL and MySQL. `tls = "verify-full"` was refused
+  there; it is accepted and is the default, as on a direct connection. A section
+  that says `verify-ca` or `disable`, as every tunnel had to until now, keeps that
+  mode: remove the line to have the host verified. A certificate that does not
+  carry `host` (a CNAME, an alias, an IP address) is then refused; set `host` to a
+  name it carries, or keep `verify-ca`.
+- A database certificate for another host names the expected host and has a hint
+  that says which setting to change. The code is still `DB_UNREACHABLE` (exit 1);
+  `retry` is `never`, which was `read_only_retry`.
 - The hint of `MFA_TOKEN_UNAVAILABLE` is `kurama login <profile>` in a
   terminal (the command itself with the session cache off), or setting up
   `[onepassword]`.
