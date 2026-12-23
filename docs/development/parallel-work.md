@@ -1,26 +1,29 @@
 # Work on several issues at once
 
-One issue at a time, or several side by side: how issues are declared, taken and run in parallel.
+How issues are declared, taken and run side by side.
 
-One issue after another is a branch in the main checkout. It shares that
-checkout's `target/`, so nothing is built twice and the disk holds one build;
-two worktrees once held 44 GB each and the disk ran out (#86). A worktree is
-for issues that run side by side: one issue, one worktree, one branch, one
-agent. Nothing here is a lock, and there is no board: every agent acts as the
+Every session works in a worktree of its own, and the main checkout stays on
+`main`. Several agents share this clone: a branch switched in a checkout they
+share moves every one of them, and a pull there fast-forwards a branch another
+session is on. A worktree once held 44 GB and the disk ran out (#86); since
+the gates link the prebuilt DuckDB library and `add` clones the main
+checkout's `target/`, one comes to about 4 GB after its first gate. One piece
+of work, one worktree, one branch, one agent. Nothing here is a lock, and there is no board: every agent acts as the
 same GitHub account, so the pull request is what says who is on an issue.
 
 1. Pick the issue from `gh issue list`. A parent labelled `tracker` is done
    through its sub-issues, one labelled `needs-human` is a person's, and one
    with an open `blocked_by` waits. `cargo xtask conflicts <ISSUE>...` says
    which issues can run at the same time.
-2. In the main checkout, `git switch -c feat/<ISSUE>-<slug> origin/main`.
-   For parallel work, `cargo xtask worktree add <ISSUE> [SLUG]` makes a
-   second checkout instead: a branch from `main`, its `target/` cloned from
-   the main checkout's, and the daily configuration copied into it.
-3. Work in that branch or worktree only. Never touch another branch's files from it.
-   The base is `main`.
+2. `cargo xtask worktree add <ISSUE> [SLUG]` makes the session's checkout:
+   a branch `feat/<ISSUE>-<slug>` from `main` as just fetched, its `target/`
+   cloned from the main checkout's, and the daily configuration copied into
+   it. Work without an issue (dependencies, docs, CI) names its branch
+   instead: `cargo xtask worktree add ci/split-branch-gate`.
+3. Work in that worktree only. Never touch another branch's files from it.
+   The base is `main` as `origin` has it.
    To run the branch against real services, use the `KURAMA_CONFIG_PATH` and
-   the `kurama-<ISSUE>` that `add` printed, never the daily `kurama` and its
+   the `kurama-<NAME>` that `add` printed, never the daily `kurama` and its
    config: a key one branch adds makes every other binary refuse the file.
 4. Append at the end of the files nobody can split: `error_code.rs`'s
    `classify`, `args.rs`'s clap definition, `dispatch.rs`, `client.rs`'s
@@ -41,9 +44,10 @@ same GitHub account, so the pull request is what says who is on an issue.
    changes what a user sees, and `blocked_by` links for what has to land
    first. A parent issue is labelled `tracker`, and one only a person can
    close is labelled `needs-human`.
-9. `cargo xtask worktree remove <ISSUE>` deletes a worktree and its
-   `target/`; run it after the pull request is merged and `main` pulled. It
-   refuses while the worktree holds work no remote and no other branch has.
+9. `cargo xtask worktree remove <ISSUE|BRANCH>` deletes a worktree and its
+   `target/`, and its branch once `origin/main` has merged it; run it after
+   the pull request is merged. It refuses while the worktree holds work no
+   remote and no other branch has.
 10. Where an issue leaves a choice to a person, the agent picks the
     recommended option, implements it, and lists it under "Decisions" in its
     final report; the person approves them together. The agent stops to ask

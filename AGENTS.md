@@ -9,6 +9,13 @@ databases, S3 and local data files.
 
 ## Start here
 
+Work in a worktree of your own, never on a branch of this checkout: other
+sessions share it, and it stays on `main` (a release branch is the one
+exception, `docs/development/releasing.md`). `cargo xtask worktree add
+<ISSUE> [SLUG]`, or `add <BRANCH>` for work without an issue
+(`ci/split-branch-gate`), starts one from the fetched `main`; `worktree
+remove` it after the merge, which deletes the merged branch too.
+
 1. Before any Grep or Read, run `cargo xtask map <feature>` for the feature
    the task is about (several if it spans them): the entry file, the `docs`
    that narrate the flow, every file with its `//!` purpose line, the test
@@ -54,7 +61,7 @@ Preserve the engineering and verification rules in this file.
 | `cargo xtask verify <affected\|FEATURE>` | run scenarios, write `target/agent/verification-report.md` |
 | `cargo xtask tui-check` | after a TUI change; read `target/agent/tui-report.md` |
 | `cargo xtask branch-check` | the branch gate (pre-push runs `--quick`, the PR checks all of it) |
-| `cargo xtask worktree add <ISSUE>` | a second checkout, for parallel work only; one issue at a time is a branch in this checkout |
+| `cargo xtask worktree add <ISSUE\|BRANCH>` / `remove` | your session's checkout, its `target/` cloned from this one's |
 
 Every command, with its options: `cargo xtask --help`, or
 `docs/development/commands.md`.

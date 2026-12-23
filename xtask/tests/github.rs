@@ -414,3 +414,168 @@ fn github_worktree_add_clones_the_main_target_directory() {
         "compiled once"
     );
 }
+
+/// Work without an issue is named by its branch, and starts from `main` as
+/// `origin` has it: the main checkout stays on `main` while every session works
+/// in a worktree, so its own `main` is only as fresh as its last pull.
+#[test]
+fn github_a_worktree_for_a_branch_starts_from_the_fetched_main() {
+    let sandbox = sandbox(json!([]));
+    let other = add_origin(&sandbox);
+    // Someone else's pull request merged after the main checkout's last pull.
+    commit(&other, "merged elsewhere");
+    git(&other, &["push", "-q", "origin", "main"]);
+
+    let output = sandbox.run(&["worktree", "add", "ci/split-gate"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let worktree = sandbox.dir.join("repo-ci-split-gate");
+    assert_eq!(
+        git(&worktree, &["branch", "--show-current"]).trim(),
+        "ci/split-gate"
+    );
+    assert_eq!(
+        git(&worktree, &["log", "-1", "--format=%s"]).trim(),
+        "merged elsewhere"
+    );
+    // The branch is pushed under its own name, never into `main`.
+    let upstream = support::git(&worktree)
+        .args(["rev-parse", "--abbrev-ref", "@{upstream}"])
+        .output()
+        .unwrap();
+    assert!(
+        !upstream.status.success(),
+        "{}",
+        String::from_utf8_lossy(&upstream.stdout)
+    );
+
+    let removed = sandbox.run(&["worktree", "remove", "ci/split-gate"]);
+
+    assert!(removed.status.success(), "{}", stderr(&removed));
+    assert!(!worktree.exists());
+}
+
+/// A bare `origin` for the sandbox repository, and a second clone of it that
+/// stands for everyone else.
+fn add_origin(sandbox: &Sandbox) -> PathBuf {
+    let origin = sandbox.dir.join("origin.git");
+    git(
+        &sandbox.dir,
+        &["clone", "-q", "--bare", "repo", "origin.git"],
+    );
+    git(
+        &sandbox.repo,
+        &["remote", "add", "origin", &origin.to_string_lossy()],
+    );
+    git(
+        &sandbox.dir,
+        &["clone", "-q", &origin.to_string_lossy(), "other"],
+    );
+    sandbox.dir.join("other")
+}
+
+fn commit(repo: &Path, message: &str) {
+    git(
+        repo,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            message,
+        ],
+    );
+}
+
+/// Offline, a new worktree still starts from the `origin/main` the last fetch
+/// brought, which is newer than a `main` nobody pulls.
+#[test]
+fn github_an_offline_worktree_starts_from_the_last_fetched_main() {
+    let sandbox = sandbox(json!([]));
+    let other = add_origin(&sandbox);
+    commit(&other, "merged elsewhere");
+    git(&other, &["push", "-q", "origin", "main"]);
+    git(&sandbox.repo, &["fetch", "-q", "origin"]);
+    let missing = sandbox.dir.join("missing.git");
+    git(
+        &sandbox.repo,
+        &["remote", "set-url", "origin", &missing.to_string_lossy()],
+    );
+
+    let output = sandbox.run(&["worktree", "add", "ci/offline"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("was not fetched"),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(
+        git(
+            &sandbox.dir.join("repo-ci-offline"),
+            &["log", "-1", "--format=%s"]
+        )
+        .trim(),
+        "merged elsewhere"
+    );
+}
+
+/// After the merge, `remove` takes the branch too: `origin/main` holds its
+/// commits, and `git branch -d` would compare it with a `main` nobody pulls.
+/// A branch `origin/main` does not hold yet stays.
+#[test]
+fn github_remove_deletes_the_branch_once_origin_main_has_merged_it() {
+    let sandbox = sandbox(json!([]));
+    let other = add_origin(&sandbox);
+    for branch in ["ci/merged", "ci/open"] {
+        let added = sandbox.run(&["worktree", "add", branch]);
+        assert!(added.status.success(), "{}", stderr(&added));
+        let worktree = sandbox
+            .dir
+            .join(format!("repo-{}", branch.replace('/', "-")));
+        commit(&worktree, &format!("work on {branch}"));
+        git(&worktree, &["push", "-q", "origin", branch]);
+    }
+    // The pull request of ci/merged lands, as a merge commit.
+    git(&other, &["fetch", "-q", "origin"]);
+    git(
+        &other,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "merge",
+            "-q",
+            "--no-ff",
+            "-m",
+            "Merge ci/merged",
+            "origin/ci/merged",
+        ],
+    );
+    git(&other, &["push", "-q", "origin", "main"]);
+
+    // Run from inside the worktree it removes, as an agent there would: the
+    // branch is deleted from the main checkout, after the worktree is gone.
+    let merged = support::xtask(&sandbox.dir)
+        .args(["worktree", "remove", "ci/merged"])
+        .env("KURAMA_XTASK_ROOT", sandbox.dir.join("repo-ci-merged"))
+        .output()
+        .unwrap();
+    let open = sandbox.run(&["worktree", "remove", "ci/open"]);
+
+    assert!(merged.status.success(), "{}", stderr(&merged));
+    assert!(git(&sandbox.repo, &["branch", "--list", "ci/merged"]).is_empty());
+    assert!(
+        stderr(&merged).contains("deleted the branch ci/merged"),
+        "{}",
+        stderr(&merged)
+    );
+    assert!(open.status.success(), "{}", stderr(&open));
+    assert!(git(&sandbox.repo, &["branch", "--list", "ci/open"]).contains("ci/open"));
+    assert!(stderr(&open).contains("still here"), "{}", stderr(&open));
+}
