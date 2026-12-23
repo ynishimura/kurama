@@ -1,6 +1,6 @@
 //! What each column of a result holds, one line per column, and under them
-//! the type and the ends of the selected one in full: a number is never
-//! shown only cut.
+//! the type and the ends of the selected one in full, and its name when it is
+//! cut: a number is never shown only cut.
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -10,7 +10,7 @@ use ratatui::widgets::Paragraph;
 use unicode_width::UnicodeWidthStr;
 
 use super::result_table::pad;
-use super::{fit, take_width};
+use super::{fit, fit_middle, take_width};
 use crate::domain::functions::column_summary::{ColumnSummary, SPREAD_PARTS};
 use crate::domain::types::database::DbColumn;
 use crate::shell::cli::client::safe_text;
@@ -59,9 +59,9 @@ impl SummaryTable<'_> {
             let widths = texts.iter().map(|text| text.width());
             widths.max().unwrap_or(0).max(title.width())
         };
-        let name_width = widest(&names, "column").min(available / 5) + GAP;
+        let name_width = self.name_width(available) + GAP;
         let type_width = if available + marker >= TYPE_MIN_WIDTH {
-            widest(&types, "type").min(available / 9) + GAP
+            widest(&types, "type").min(available / 10) + GAP
         } else {
             0
         };
@@ -83,7 +83,10 @@ impl SummaryTable<'_> {
         let line = |name: &str, data_type: &str, nulls: &str, distinct: &str, low, high| {
             format!(
                 "{}{}{nulls:>5}  {distinct:>8}  {}{}",
-                cell(name, name_width),
+                pad(
+                    &fit_middle(name, name_width.saturating_sub(GAP)),
+                    name_width
+                ),
                 cell(data_type, type_width),
                 cell(low, end_width),
                 cell(high, end_width),
@@ -131,21 +134,38 @@ impl SummaryTable<'_> {
         frame.render_widget(Paragraph::new(lines), area);
     }
 
-    /// A blank line, the type, and one or two lines for each end.
+    /// The names have a fifth of the width, at most.
+    fn name_width(&self, available: usize) -> usize {
+        let names = self
+            .columns
+            .iter()
+            .map(|column| safe_text(&column.name).width());
+        names
+            .max()
+            .unwrap_or(0)
+            .max("column".width())
+            .min(available / 5)
+    }
+
+    /// A blank line, the name when the table cuts it, the type, and one or two
+    /// lines for each end.
     fn selected_in_full(&self, width: usize) -> Vec<Line<'static>> {
         let summary = &self.summaries[self.selected];
-        let data_type = self.columns[self.selected].data_type.as_deref();
+        let column = &self.columns[self.selected];
+        let data_type = column.data_type.as_deref().unwrap_or(theme::NONE_TEXT);
+        let margin = theme::SELECTION_MARKER.width();
+        let name = safe_text(&column.name);
+        let is_cut = name.width() > self.name_width(width.saturating_sub(margin));
         let mut lines = vec![Line::from("")];
         for (label, text, height) in [
-            (
-                "type      ",
-                safe_text(data_type.unwrap_or(theme::NONE_TEXT)),
-                1,
-            ),
-            ("minimum   ", end_text(&summary.minimum), 2),
-            ("maximum   ", end_text(&summary.maximum), 2),
-        ] {
-            let margin = theme::SELECTION_MARKER.width();
+            is_cut.then_some(("column    ", name, 2)),
+            Some(("type      ", safe_text(data_type), 1)),
+            Some(("minimum   ", end_text(&summary.minimum), 2)),
+            Some(("maximum   ", end_text(&summary.maximum), 2)),
+        ]
+        .into_iter()
+        .flatten()
+        {
             let width = width.saturating_sub(margin + label.width());
             for (index, line) in cut_lines(&text, width, height).into_iter().enumerate() {
                 let label = if index == 0 { label } else { "" };
@@ -282,6 +302,32 @@ mod tests {
         let lines = render(0, 30, 18);
         assert_eq!(lines[16], "  maximum   123456789012345678");
         assert_eq!(lines[17], "            90.1234567890");
+    }
+
+    /// Names that start alike are told apart by their ends, and the selected
+    /// one is written out when it is cut.
+    #[test]
+    fn a_long_name_keeps_its_end_and_is_in_the_detail_in_full() {
+        let names = ["customer_created_at_utc", "customer_created_by_user", "id"];
+        let columns = names.map(|name| column(name, Some("text")));
+        let summaries = [(); 3].map(|()| summary([Some("a"), Some("b")], None));
+        let lines = |selected| {
+            buffer_lines(&render_frame(78, 18, |frame| {
+                SummaryTable {
+                    columns: &columns,
+                    summaries: &summaries,
+                    selected,
+                    focused: true,
+                }
+                .render(frame, frame.area());
+            }))
+        };
+        let screen = lines(1);
+        assert!(screen[1].starts_with("  custome…_at_utc  "), "{screen:#?}");
+        assert!(screen[2].starts_with("▸ custome…by_user  "), "{screen:#?}");
+        assert_eq!(screen[14], "  column    customer_created_by_user");
+        let screen = lines(2);
+        assert!(!screen.concat().contains("column    id"), "{screen:#?}");
     }
 
     /// A short screen keeps the table; the detail needs the room.
