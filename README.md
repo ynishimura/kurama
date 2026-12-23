@@ -223,7 +223,10 @@ Tab completion covers:
 
 - credential source names for `env`, `exec`, `login`, `logout` and `status`
 - AWS profile names for `console` and auth source names for `token`
-- API names and operation IDs for `api` and `--describe`
+- API names and operation IDs for `api` and `--describe`, database names for `db`
+  and workspaces for `data`
+- files, where a command takes one: `kurama api ./op`, `kurama db app`,
+  `kurama data ./sales`. A configured name that begins with the word comes first
 
 Each candidate comes with a description. For an operation, `-P` offers
 `name=` with no trailing space, required parameters first, and skips names

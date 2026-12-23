@@ -86,6 +86,15 @@ fn init_bash_completes_and_sources_exports_without_leaving_a_script() {
             COMP_CWORD=1
             _kurama
             [[ ${COMPREPLY[0]} == status ]]
+            compopt() { asked="$*"; }
+            COMP_WORDS=(kurama api "")
+            COMP_CWORD=2
+            _kurama
+            [[ $asked == "-o default" && ${#COMPREPLY[@]} == 0 ]]
+            unset -f compopt
+            COMP_WORDS=(kurama data --que)
+            _kurama
+            [[ ${COMPREPLY[*]} == --query ]]
             export AWS_ACCESS_KEY_ID=test
             kurama unset
             [[ -z ${AWS_ACCESS_KEY_ID+x} ]]

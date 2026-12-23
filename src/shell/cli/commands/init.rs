@@ -15,6 +15,10 @@ const BASH_COMPLETION: &str = r#"_kurama() {
     local candidate
     COMPREPLY=()
     while IFS= read -r -d $'\013' candidate || [[ -n "$candidate" ]]; do
+        case "$candidate" in
+            *$'\tfiles') COMPREPLY=(); compopt -o default 2>/dev/null; return 0 ;;
+            *$'\tdirectories') COMPREPLY=(); compopt -o dirnames 2>/dev/null; return 0 ;;
+        esac
         [[ $candidate =~ ^[[:alnum:]_./:@%+=,-]+$ ]] || continue
         COMPREPLY+=("$candidate")
     done < <(_CLAP_IFS=$'\013' _CLAP_COMPLETE_INDEX="$COMP_CWORD" COMPLETE=bash \
@@ -24,6 +28,9 @@ const BASH_COMPLETION: &str = r#"_kurama() {
     fi
 }
 complete -F _kurama kurama
+# Bash 3.2, the one of macOS, has no compopt: there a word without a candidate
+# is always completed as a path.
+type compopt &>/dev/null || complete -o default -F _kurama kurama
 "#;
 
 // Keep the child in a conditional so errexit cannot skip cleanup on failure.

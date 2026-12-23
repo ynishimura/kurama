@@ -12,6 +12,11 @@ pub struct ZshCompletion;
 /// Private clap tag carried to zsh as a leading tab, outside the escaped value/help.
 pub const CONTINUE_WORD: &str = "kurama-continue-word";
 
+/// Candidates that are no value: the shell completes a path in their place. It
+/// knows its own quotes, `~` and how the person wants files listed.
+pub const FILES: &str = "\tfiles";
+pub const DIRECTORIES: &str = "\tdirectories";
+
 /// The zsh script that decodes kurama's candidate protocol.
 ///
 /// This is shared by `kurama init zsh` and clap's `COMPLETE=zsh` registration
@@ -33,11 +38,19 @@ _kurama() {
     completion_words[CURRENT]="$PREFIX"
     local completion
     local suffix_pattern='^([^:\\]|\\.)*[=/](:|$)'
+    local result=1
     local -a completions=("${(@f)$(_CLAP_IFS=$'\n' _CLAP_COMPLETE_INDEX=$((CURRENT - 1)) COMPLETE=zsh \
         command {binary} -- "${completion_words[@]}" 2>>"${KURAMA_COMPLETION_STDERR:-/dev/null}")}")
     for completion in "${completions[@]}"; do
         [[ -n "$completion" ]] || continue
-        if [[ "$completion" == $'\t'* ]]; then
+        if [[ "$completion" == *$'\t'(files|directories) ]]; then
+            [[ "$PREFIX" == --* ]] && compset -P 1 '*='
+            if [[ "$completion" == *directories ]]; then
+                _path_files -/
+            else
+                _files
+            fi && result=0
+        elif [[ "$completion" == $'\t'* ]]; then
             nospace+=("${completion#$'\t'}")
         elif [[ "$completion" =~ $suffix_pattern ]]; then
             nospace+=("$completion")
@@ -45,7 +58,6 @@ _kurama() {
             regular+=("$completion")
         fi
     done
-    local result=1
     if (( ${#nospace} )); then
         _describe -V 'values' nospace -S '' && result=0
     fi
@@ -124,7 +136,8 @@ fn write_candidates(
         // One candidate is one record: a value a control character would
         // split (a file name with a line break) cannot be offered at all.
         let value = candidate.get_value().to_string_lossy();
-        if value.chars().any(char::is_control) {
+        let is_path = value.ends_with(FILES) || value.ends_with(DIRECTORIES);
+        if !is_path && value.chars().any(char::is_control) {
             continue;
         }
         if !first {

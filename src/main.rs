@@ -2,11 +2,13 @@
 
 use std::process::ExitCode;
 
-use kurama::{ErrorCode, ZshCompletion, build_command, classify_invocation, run};
+use kurama::{
+    ErrorCode, ZshCompletion, build_command, build_completed_command, classify_invocation, run,
+};
 
 fn main() -> ExitCode {
     if std::env::var_os("COMPLETE").is_some() {
-        let mut completion = clap_complete::CompleteEnv::with_factory(build_command)
+        let mut completion = clap_complete::CompleteEnv::with_factory(build_completed_command)
             .bin("kurama")
             .shells(clap_complete::env::Shells(&[
                 &ZshCompletion,
