@@ -3,7 +3,7 @@
 # preset would add under an AWS profile's name stops `configure` naming both,
 # with --auth-as and no --as in the hint, and --as does not get past it. The
 # check applies to the `--auth-as` name: `--auth-as dev` is refused, and
-# another name is added.
+# another name is added. A name only the credentials file has refuses nothing.
 id = "preset_setup_checks_auth_names_against_aws_profiles"
 feature = "preset"
 
@@ -29,6 +29,7 @@ region = us-east-1
 [profile linear]
 region = us-east-1
 """
+home_files = { ".aws/credentials" = "[github]\naws_access_key_id = a\naws_secret_access_key = b\n" }
 
 [expect]
 exit_code = 0
@@ -49,7 +50,7 @@ stdout = { contains = ["configure    done          added [auth.github], [api.dev
 run = 1
 error = { code = "CONFIG_INVALID", exit = 2 }
 stderr_contains = ["[auth.linear] has the same name as the AWS profile 'linear'"]
-hint = "give the auth another name with --auth-as <name>, or rename that AWS profile in ~/.aws/config; the file was not changed"
+hint = "give the auth another name (`kurama preset setup` takes --auth-as <name>), or rename the AWS profile; the file was not changed"
 stderr_excludes = ["--as"]
 stdout = { contains = ["configure    failed        error[CONFIG_INVALID]", "agent        skipped       an earlier step stopped the run"] }
 stdout_excludes = ["--as"]
@@ -58,7 +59,7 @@ stdout_excludes = ["--as"]
 run = 2
 json_error = { code = "CONFIG_INVALID", exit = 2 }
 stderr_lines = 1
-stderr_json = { "/error/message" = "[auth.linear] has the same name as the AWS profile 'linear' in ~/.aws/config" }
+stderr_json = { "/error/message" = { contains = "[auth.linear] has the same name as the AWS profile 'linear'; rename one of them" } }
 stderr_excludes = ["--as "]
 stdout_json = { "/api" = "linear-work", "/steps/0/step" = "configure", "/steps/0/state" = "failed", "/steps/0/detail" = "error[CONFIG_INVALID]", "/toml" = "<null>" }
 

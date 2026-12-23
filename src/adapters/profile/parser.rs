@@ -1,47 +1,15 @@
-//! Pure parsing functions for AWS config files
-//!
-//! This module contains pure functions for parsing AWS configuration files.
-//! All functions are side-effect free and follow functional programming principles:
-//!
-//! - **Pure Functions**: Same input always produces same output
-//! - **Immutability**: No mutation of input data
-//! - **Composability**: Small functions that can be combined
-//!
-//! # Architecture
-//!
-//! ```text
-//! INI Content (String)
-//!       │
-//!       ▼ parse_ini_content()
-//! IniSections (HashMap<String, HashMap<String, String>>)
-//!       │
-//!       ▼ parse_aws_config_sections()
-//! ParsedAwsConfig { profiles, default_region }
-//!       │
-//!       ▼ apply_default_region()
-//! HashMap<String, Profile> (final result)
-//! ```
+//! Parses the text of the AWS files into profiles; no I/O.
 
 use crate::domain::Profile;
 use crate::domain::types::SessionDuration;
 use std::collections::HashMap;
-use tracing::debug;
 
 // ============================================================================
 // Types
 // ============================================================================
 
-/// Raw INI section data: section_name -> (key -> value)
-pub type IniSections = HashMap<String, HashMap<String, String>>;
-
-/// Result of parsing AWS config sections
-#[derive(Debug, Clone)]
-pub struct ParsedAwsConfig {
-    /// Parsed profiles indexed by name
-    pub profiles: HashMap<String, Profile>,
-    /// Default region from [default] section (if present)
-    pub default_region: Option<String>,
-}
+/// The sections of a file in its order: (section_name, key -> value)
+type IniSections = Vec<(String, HashMap<String, String>)>;
 
 // ============================================================================
 // Pure Parsing Functions
@@ -56,15 +24,15 @@ pub struct ParsedAwsConfig {
 /// * `content` - Raw INI file content
 ///
 /// # Returns
-/// A HashMap where keys are section names and values are property maps
+/// Each section name with its properties, in the order of the file
 ///
 /// # Example
 /// ```ignore
 /// let content = "[default]\nregion = us-east-1";
 /// let sections = parse_ini_content(content);
-/// assert_eq!(sections["default"]["region"], "us-east-1");
+/// assert_eq!(sections[0].1["region"], "us-east-1");
 /// ```
-pub fn parse_ini_content(content: &str) -> IniSections {
+fn parse_ini_content(content: &str) -> IniSections {
     let mut sections = IniSections::new();
     let mut current_section = String::new();
     let mut current_properties = HashMap::new();
@@ -82,7 +50,7 @@ pub fn parse_ini_content(content: &str) -> IniSections {
         if line.starts_with('[') {
             let properties = std::mem::take(&mut current_properties);
             if !current_section.is_empty() {
-                sections.insert(current_section, properties);
+                sections.push((current_section, properties));
             }
             current_section = parse_section_header(line).unwrap_or_default();
             continue;
@@ -96,19 +64,10 @@ pub fn parse_ini_content(content: &str) -> IniSections {
 
     // Save last section
     if !current_section.is_empty() {
-        sections.insert(current_section, current_properties);
+        sections.push((current_section, current_properties));
     }
 
     sections
-}
-
-/// Whether INI content has the section `name`. Its values, which may be
-/// secrets, are not kept.
-pub fn has_section(content: &str, name: &str) -> bool {
-    content
-        .lines()
-        .filter_map(|line| parse_section_header(line.trim()))
-        .any(|section| section.trim() == name)
 }
 
 /// Parse a section header line like `[section_name]`
@@ -117,6 +76,7 @@ pub fn has_section(content: &str, name: &str) -> bool {
 /// `Some(section_name)` if valid section header, `None` otherwise
 fn parse_section_header(line: &str) -> Option<String> {
     let (name, rest) = line.strip_prefix('[')?.split_once(']')?;
+    let name = name.trim();
     // A comment may follow the header. Inside it, `#` and `;` are part of the
     // name, as the AWS CLI reads them.
     let rest = rest.trim_start();
@@ -124,85 +84,65 @@ fn parse_section_header(line: &str) -> Option<String> {
     is_header.then(|| name.to_string())
 }
 
-/// Parse a key-value line like `key = value`
+/// Parse a key-value line like `key = value`; the AWS tools take a key in any
+/// letter case
 ///
 /// # Returns
 /// `Some((key, value))` if valid, `None` otherwise
 fn parse_key_value(line: &str) -> Option<(String, String)> {
     line.find('=').map(|pos| {
-        let key = line[..pos].trim().to_string();
+        let key = line[..pos].trim().to_ascii_lowercase();
         let value = line[pos + 1..].trim().to_string();
         (key, value)
     })
 }
 
-/// Parse AWS config sections into Profile objects
-///
-/// Transforms raw INI sections into typed Profile objects.
-/// Recognizes AWS config format:
-/// - `[default]` section for default settings
-/// - `[profile name]` sections for named profiles
-///
-/// # Arguments
-/// * `sections` - Parsed INI sections from `parse_ini_content`
-///
-/// # Returns
-/// `ParsedAwsConfig` containing profiles and default region
-pub fn parse_aws_config_sections(sections: &IniSections) -> ParsedAwsConfig {
+/// The profiles of `~/.aws/config`, and one for each name only
+/// `~/.aws/credentials` has. What a profile is comes from the config file
+/// alone, of two sections of one profile from the last, as in the AWS CLI. One
+/// without a region takes that of `default`.
+pub fn parse_aws_profiles(config: &str, credentials: &str) -> HashMap<String, Profile> {
     let mut profiles = HashMap::new();
-    let mut default_region = None;
-
-    for (section, properties) in sections {
-        let (profile_name, is_default) = extract_profile_name(section);
-
-        // Skip non-profile sections (e.g., [sso-session name])
-        let Some(name) = profile_name else {
-            continue;
-        };
-
-        // Extract default region from [default] section
-        if is_default && default_region.is_none() {
-            default_region = properties.get("region").cloned();
+    for (section, properties) in parse_ini_content(config) {
+        if let Some(name) = config_profile_name(&section) {
+            let mut profile = Profile::new(name);
+            for (key, value) in properties {
+                apply_profile_property(&mut profile, &key, &value);
+            }
+            profiles.insert(name.to_owned(), profile);
         }
-
-        let profile = build_profile(&name, properties);
-        profiles.insert(name, profile);
+    }
+    for (name, mut properties) in parse_ini_content(credentials) {
+        if is_sdk_name(&name) && !profiles.contains_key(&name) {
+            let profile = Profile::of_credentials_file(&name, properties.remove("region"));
+            profiles.insert(name, profile);
+        }
     }
 
-    ParsedAwsConfig {
-        profiles,
-        default_region,
+    let default_region = profiles.get("default").and_then(Profile::region_raw);
+    if let Some(region) = default_region.map(str::to_owned) {
+        for profile in profiles.values_mut().filter(|p| !p.has_region()) {
+            profile.set_region(&region);
+        }
     }
+    profiles
 }
 
-/// Extract profile name from section header
-///
-/// # Returns
-/// `(Some(name), is_default)` tuple where:
-/// - `name` is the profile name
-/// - `is_default` is true if this is the [default] section
-fn extract_profile_name(section: &str) -> (Option<String>, bool) {
+/// The profile a section of `~/.aws/config` is of, without the quotes the AWS
+/// CLI takes off a name. `None` for `[sso-session name]` and the like.
+fn config_profile_name(section: &str) -> Option<&str> {
     if section == "default" {
-        (Some("default".to_string()), true)
-    } else if let Some(name) = section.strip_prefix("profile ") {
-        (Some(name.to_string()), false)
-    } else {
-        // Unknown section type (e.g., sso-session)
-        (None, false)
+        return Some(section);
     }
+    let (kind, name) = section.split_once(char::is_whitespace)?;
+    (kind == "profile").then(|| name.trim().trim_matches(['"', '\'']))
 }
 
-/// Build a Profile from properties map
-///
-/// Pure function that converts key-value pairs into a typed Profile.
-fn build_profile(name: &str, properties: &HashMap<String, String>) -> Profile {
-    let mut profile = Profile::new(name);
-
-    for (key, value) in properties {
-        apply_profile_property(&mut profile, key, value);
-    }
-
-    profile
+/// Whether the AWS SDK takes a profile of this name; it drops the section of
+/// any other.
+pub fn is_sdk_name(name: &str) -> bool {
+    name.chars()
+        .all(|c| c.is_ascii_alphanumeric() || "_-/.%@:+".contains(c))
 }
 
 /// Apply a single property to a profile
@@ -238,61 +178,6 @@ fn parse_duration_seconds(value: &str) -> Option<u64> {
         .map(|d| d.as_secs())
 }
 
-/// Apply default region to profiles that don't have one
-///
-/// Pure function that returns a new HashMap with defaults applied.
-/// Profiles with existing regions are unchanged.
-///
-/// # Arguments
-/// * `profiles` - Original profiles
-/// * `default_region` - Default region to apply
-///
-/// # Returns
-/// New HashMap with default region applied where needed
-pub fn apply_default_region(
-    profiles: HashMap<String, Profile>,
-    default_region: Option<&str>,
-) -> HashMap<String, Profile> {
-    let Some(region) = default_region else {
-        return profiles;
-    };
-
-    profiles
-        .into_iter()
-        .map(|(name, profile)| {
-            let updated = if profile.has_region() {
-                profile
-            } else {
-                debug!("Applying default region '{}' to profile '{}'", region, name);
-                profile.with_region_raw(region)
-            };
-            (name, updated)
-        })
-        .collect()
-}
-
-// ============================================================================
-// Convenience Functions
-// ============================================================================
-
-/// Parse AWS config content and return profiles with defaults applied
-///
-/// This is a convenience function that chains the parsing pipeline:
-/// 1. Parse INI content
-/// 2. Extract profiles and default region
-/// 3. Apply default region to profiles
-///
-/// # Arguments
-/// * `content` - Raw AWS config file content
-///
-/// # Returns
-/// HashMap of profile name to Profile
-pub fn parse_aws_config(content: &str) -> HashMap<String, Profile> {
-    let sections = parse_ini_content(content);
-    let parsed = parse_aws_config_sections(&sections);
-    apply_default_region(parsed.profiles, parsed.default_region.as_deref())
-}
-
 // ============================================================================
 // Tests
 // ============================================================================
@@ -304,6 +189,10 @@ mod tests {
     mod parse_ini_content_tests {
         use super::*;
 
+        fn parse_ini_content(content: &str) -> HashMap<String, HashMap<String, String>> {
+            super::parse_ini_content(content).into_iter().collect()
+        }
+
         #[test]
         fn a_comment_after_a_section_header_is_not_part_of_it() {
             for header in [
@@ -313,9 +202,10 @@ mod tests {
                 "[default]",
             ] {
                 let content = format!("# [default]\n[work]\na = b\n{header}\nregion = us-east-1\n");
-                assert!(has_section(&content, "default"), "{header}");
+                let sections = parse_ini_content(&content);
+                assert_eq!(sections["default"]["region"], "us-east-1", "{header}");
             }
-            assert!(!has_section("[work] # [default]\n#[default]\n", "default"));
+            assert!(!parse_ini_content("[work] # [default]\n#[default]\n").contains_key("default"));
             let sections = parse_ini_content("[profile dev] # daily\nregion = us-east-1\n");
             assert_eq!(sections["profile dev"]["region"], "us-east-1");
         }
@@ -408,17 +298,8 @@ output = json
         }
     }
 
-    mod parse_aws_config_sections_tests {
+    mod parse_aws_profiles_tests {
         use super::*;
-
-        #[test]
-        fn extracts_default_region() {
-            let content = "[default]\nregion = ap-northeast-1";
-            let sections = parse_ini_content(content);
-            let result = parse_aws_config_sections(&sections);
-
-            assert_eq!(result.default_region, Some("ap-northeast-1".to_string()));
-        }
 
         #[test]
         fn parses_profile_with_role() {
@@ -429,10 +310,8 @@ source_profile = default
 mfa_serial = arn:aws:iam::123456789012:mfa/user
 duration_seconds = 3600
 "#;
-            let sections = parse_ini_content(content);
-            let result = parse_aws_config_sections(&sections);
+            let admin = &parse_aws_profiles(content, "")["admin"];
 
-            let admin = &result.profiles["admin"];
             assert!(admin.can_assume_role());
             assert!(admin.requires_mfa());
             assert_eq!(admin.source_profile(), Some("default"));
@@ -448,79 +327,77 @@ region = us-east-1
 [sso-session my-sso]
 sso_start_url = https://example.awsapps.com/start
 "#;
-            let sections = parse_ini_content(content);
-            let result = parse_aws_config_sections(&sections);
+            let profiles = parse_aws_profiles(content, "");
 
-            assert_eq!(result.profiles.len(), 1);
-            assert!(result.profiles.contains_key("default"));
+            assert_eq!(profiles.len(), 1);
+            assert!(profiles.contains_key("default"));
         }
 
         #[test]
         fn ignores_invalid_duration() {
             let content = "[profile test]\nduration_seconds = 100"; // Below minimum
-            let sections = parse_ini_content(content);
-            let result = parse_aws_config_sections(&sections);
+            let profiles = parse_aws_profiles(content, "");
 
-            assert!(result.profiles["test"].duration_seconds().is_none());
-        }
-    }
-
-    mod apply_default_region_tests {
-        use super::*;
-
-        #[test]
-        fn applies_to_profiles_without_region() {
-            let mut profiles = HashMap::new();
-            profiles.insert("test".to_string(), Profile::new("test"));
-
-            let result = apply_default_region(profiles, Some("us-east-1"));
-
-            assert_eq!(result["test"].region_raw(), Some("us-east-1"));
+            assert!(profiles["test"].duration_seconds().is_none());
         }
 
         #[test]
-        fn preserves_existing_region() {
-            let mut profiles = HashMap::new();
-            profiles.insert(
-                "test".to_string(),
-                Profile::new("test").with_region_raw("eu-west-1"),
+        fn a_profile_without_a_region_takes_that_of_default() {
+            let content =
+                "[default]\nregion = us-east-1\n[profile a]\n[profile b]\nregion = eu-west-1\n";
+            let profiles = parse_aws_profiles(content, "[c]\n");
+
+            assert_eq!(profiles["a"].region_raw(), Some("us-east-1"));
+            assert_eq!(profiles["b"].region_raw(), Some("eu-west-1"));
+            assert_eq!(profiles["c"].region_raw(), Some("us-east-1"));
+            assert_eq!(
+                parse_aws_profiles("[profile a]\n", "")["a"].region_raw(),
+                None
             );
-
-            let result = apply_default_region(profiles, Some("us-east-1"));
-
-            assert_eq!(result["test"].region_raw(), Some("eu-west-1"));
         }
 
         #[test]
-        fn handles_none_default() {
-            let mut profiles = HashMap::new();
-            profiles.insert("test".to_string(), Profile::new("test"));
+        fn the_credentials_file_adds_names_keys_and_a_region() {
+            let config = "[profile \"dev\"]\nRole_ARN = Dev\n[profile\tops]\n[other]\n";
+            let credentials = "[default]\nmfa_serial = Mfa\n[dev]\nrole_arn = Other\n\
+                 region = eu-west-1\n[ops]\n[a b]\n[profile work]\n\
+                 [client]\nregion = eu-west-2\nrole_arn = Other\n";
+            let profiles = parse_aws_profiles(config, credentials);
+            let mut names: Vec<&String> = profiles.keys().collect();
+            names.sort();
 
-            let result = apply_default_region(profiles, None);
-
-            assert!(result["test"].region_raw().is_none());
+            assert_eq!(names, ["client", "default", "dev", "ops"]);
+            assert!(profiles["client"].is_credentials_only());
+            assert_eq!(profiles["client"].region_raw(), Some("eu-west-2"));
+            assert!(!profiles["client"].can_assume_role());
+            // A profile on every machine, whatever file names it.
+            assert!(!profiles["default"].is_credentials_only());
+            assert!(!profiles["default"].requires_mfa());
+            assert!(!profiles["dev"].is_credentials_only());
+            assert_eq!(profiles["dev"].role_arn_raw(), Some("Dev"));
+            assert_eq!(profiles["dev"].region_raw(), None);
+            assert!(!profiles["ops"].is_credentials_only());
         }
-    }
 
-    mod parse_aws_config_tests {
-        use super::*;
-
+        /// As the AWS CLI does; in any order of a map it would be now one,
+        /// now the other.
         #[test]
-        fn full_pipeline() {
-            let content = r#"
-[default]
-region = ap-northeast-1
-
-[profile admin]
-role_arn = arn:aws:iam::123456789012:role/Admin
-source_profile = default
-"#;
-            let profiles = parse_aws_config(content);
-
-            assert_eq!(profiles.len(), 2);
-            assert_eq!(profiles["default"].region_raw(), Some("ap-northeast-1"));
-            assert_eq!(profiles["admin"].region_raw(), Some("ap-northeast-1")); // inherited
-            assert!(profiles["admin"].can_assume_role());
+        fn the_last_of_two_sections_of_one_profile_counts() {
+            for (first, last) in [
+                ("[default]", "[profile default]"),
+                ("[profile default]", "[default]"),
+                ("[profile \"default\"]", "[profile default]"),
+            ] {
+                let content = format!("{first}\nrole_arn = First\n{last}\nrole_arn = Last\n");
+                for _ in 0..20 {
+                    let profiles = parse_aws_profiles(&content, "");
+                    assert_eq!(
+                        profiles["default"].role_arn_raw(),
+                        Some("Last"),
+                        "{content}"
+                    );
+                }
+            }
         }
     }
 }

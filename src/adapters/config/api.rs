@@ -36,7 +36,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::AuthToml;
-use crate::domain::functions::api_request::join_base_path;
+use crate::domain::functions::api_request::{diagnostic_origin, join_base_path};
 use crate::domain::functions::operation_command::ApiArgument;
 use crate::domain::functions::signing_target::SigningHint;
 use crate::domain::types::api_spec::{GraphQlEndpoint, SpecFormat};
@@ -182,25 +182,18 @@ pub enum SpecSource {
 }
 
 impl SpecSource {
-    /// The value of `key` (`openapi`, `discovery`): a URL or a file path.
+    /// The value of `key` (`openapi`, `discovery`): a URL or a file path. No
+    /// error repeats it, here and below: it can be an access link.
     pub fn parse(key: &str, text: &str) -> Result<Self, String> {
         let text = text.trim();
-        if text.is_empty() {
-            return Err(format!("{key} must be a URL or a file path"));
-        }
         if text.starts_with("http://") || text.starts_with("https://") {
             check_http_url(key, text)?;
             return Ok(Self::Url(text.to_string()));
         }
-        if text.contains("://") {
-            return Err(format!(
-                "{key} must be an http(s) URL or a file path, got {text:?}"
-            ));
-        }
         // A relative path would depend on where kurama is run.
         if !(text.starts_with('/') || text == "~" || text.starts_with("~/")) {
             return Err(format!(
-                "{key} must be an http(s) URL or an absolute file path (~ allowed), got {text:?}"
+                "{key} must be an http(s) URL or an absolute file path (~ allowed)"
             ));
         }
         Ok(Self::File(text.to_string()))
@@ -240,16 +233,18 @@ impl ApiToml {
         }
         if let Some(path) = &self.graphql {
             if !path.starts_with('/') {
-                return Err(format!(
-                    "graphql must be the endpoint's path under base_url, starting with '/', got {path:?}"
-                ));
+                return Err(
+                    "graphql must be the endpoint's path under base_url, starting with '/'"
+                        .to_string(),
+                );
             }
             let source = match &self.graphql_schema {
                 Some(file) => match SpecSource::parse("graphql_schema", file)? {
                     SpecSource::Url(_) => {
-                        return Err(format!(
-                            "graphql_schema must be a file holding an introspection result, got {file:?}"
-                        ));
+                        return Err(
+                            "graphql_schema must be a file holding an introspection result"
+                                .to_string(),
+                        );
                     }
                     file => file,
                 },
@@ -344,8 +339,9 @@ impl ApiToml {
                     let origin = |value: &str| url::Url::parse(value).ok().map(|u| u.origin());
                     if origin(spec_url) != origin(&self.base_url) {
                         return Err(format!(
-                            "openapi_auth sends the credential with the description request, so the URL must be on the origin of base_url {:?}; got {spec_url:?}",
-                            self.base_url
+                            "openapi_auth sends the credential with the description request, so the URL must be on the origin of base_url, {}; got {}",
+                            diagnostic_origin(&self.base_url),
+                            diagnostic_origin(spec_url)
                         ));
                     }
                 }
@@ -573,11 +569,11 @@ mod tests {
         for (toml, expected) in [
             (
                 "base_url = \"https://x\"\nopenapi = \"\"\n",
-                "openapi must be a URL or a file path",
+                "openapi must be an http(s) URL or an absolute file path",
             ),
             (
                 "base_url = \"https://x\"\nopenapi = \"ftp://x/spec.json\"\n",
-                "openapi must be an http(s) URL or a file path",
+                "openapi must be an http(s) URL or an absolute file path",
             ),
             (
                 "base_url = \"https://x\"\nopenapi = \"~/spec.json\"\nopenapi_auth = true\n",
@@ -589,11 +585,11 @@ mod tests {
             ),
             (
                 "base_url = \"https://api.github.com\"\nopenapi = \"https://raw.githubusercontent.com/gh/api.json\"\nopenapi_auth = true\n",
-                "must be on the origin of base_url \"https://api.github.com\"",
+                "must be on the origin of base_url, https://api.github.com; got https://raw.githubusercontent.com",
             ),
             (
                 "base_url = \"https://x\"\nopenapi = \"specs/x.yaml\"\n",
-                "absolute file path (~ allowed), got \"specs/x.yaml\"",
+                "openapi must be an http(s) URL or an absolute file path (~ allowed)",
             ),
         ] {
             let section: ApiToml = toml::from_str(toml).unwrap();

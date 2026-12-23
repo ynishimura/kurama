@@ -17,7 +17,7 @@ use anyhow::Result;
 use super::source::check_name_collisions;
 use crate::adapters::config::Config;
 use crate::adapters::credential_store::choose_store;
-use crate::adapters::profile::{find_profile, load_profiles};
+use crate::adapters::profile::{find_profile, list_profiles};
 use crate::adapters::session_cache::create_session_cache;
 use crate::adapters::token_store::create_token_store;
 use crate::console::progress;
@@ -31,12 +31,12 @@ use crate::shell::cli::executor::CliExecutorError;
 pub enum LogoutTarget {
     /// The session of this AWS profile's MFA device, or this source's token
     Profile(String),
-    /// Every MFA device in ~/.aws/config and every `[auth.*]` token
+    /// Every MFA device of the AWS profiles and every `[auth.*]` token
     All,
 }
 
 pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Result<()> {
-    let profiles = load_profiles().await?;
+    let profiles = list_profiles(config)?;
     check_name_collisions(&profiles, config)?;
     let (aws_profiles, auth_names): (Vec<Profile>, Vec<String>) = match target {
         LogoutTarget::All => (profiles, stored_token_sources(config)),

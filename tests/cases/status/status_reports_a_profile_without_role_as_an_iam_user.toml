@@ -24,6 +24,8 @@ source_profile = default
 region = ap-northeast-1
 
 [profile uploader-mfa]
+aws_access_key_id = {source_access_key}
+aws_secret_access_key = source-secret-key
 mfa_serial = arn:aws:iam::123456789012:mfa/uploader
 region = ap-northeast-1
 """

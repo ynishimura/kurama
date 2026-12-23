@@ -16,9 +16,9 @@ use super::preset_setup::SetupMode;
 use crate::adapters::config::Config;
 use crate::adapters::config::input::InputError;
 use crate::adapters::config::writer::{Appended, ConfigFile, Validated};
-use crate::adapters::profile::load_profiles;
+use crate::adapters::error::CoreError;
 use crate::domain::functions::preset_render::{
-    AuthAction, Existing, PresetError, PresetPlan, PresetRequest, input_keys, plan_preset,
+    Existing, PresetError, PresetPlan, PresetRequest, input_keys, plan_preset,
 };
 use crate::domain::functions::spec_output::render_table;
 use crate::domain::types::preset::{PRESETS, Preset, find_preset};
@@ -294,20 +294,12 @@ pub fn plan_against_file(id: &str, request: &PresetRequest) -> Result<(ConfigFil
 
 /// The plan's TOML appended to the file and validated whole, as a save
 /// would take it, its warnings after the plan's own; an input the plan still
-/// needs is the error. An auth the
-/// plan adds under a name an AWS profile has is refused first, with a hint
-/// that does not ask to fix an input the person did not write.
+/// needs is the error. An auth named like an AWS profile is not blamed on an
+/// input the person gave.
 pub async fn check_plan(file: &ConfigFile, plan: &PresetPlan) -> Result<(Appended, Validated)> {
     let fragment = plan.fragment.clone()?;
-    if plan.auth_action == AuthAction::Add
-        && load_profiles()
-            .await?
-            .iter()
-            .any(|profile| profile.name() == plan.auth)
-    {
-        return Err(PresetError::AuthNamedLikeAwsProfile(plan.auth.clone()).into());
-    }
     let refused = |error: anyhow::Error| match error.downcast::<InputError>() {
+        Ok(taken @ InputError::Section(CoreError::AuthNamedLikeAwsProfile(_))) => taken.into(),
         Ok(source) => PresetInputRejected {
             keys: plan.url_inputs.clone(),
             source,
@@ -326,6 +318,7 @@ pub async fn check_plan(file: &ConfigFile, plan: &PresetPlan) -> Result<(Appende
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::functions::preset_render::AuthAction;
 
     fn parse(args: &[&str]) -> PresetCommand {
         let matches = crate::build_command()

@@ -1,6 +1,6 @@
 //! `kurama status --ready [--json]`: whether each AWS profile, `[auth.*]`, `[api.*]` and `[db.*]` can be used right now, from the reads `status` makes.
 //!
-//! It reads `~/.aws/config`, `config.toml`, the session cache and the token
+//! It reads the AWS files, `config.toml`, the session cache and the token
 //! store, as `status` does, and never calls STS, a token endpoint, an API or
 //! 1Password, nor resolves a secret: whether one could be read is judged from
 //! its reference, which is never printed.
@@ -10,13 +10,15 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::source::check_name_collisions;
-use super::status::{gather_auth_statuses, gather_profile_statuses};
-use crate::adapters::config::{Config, db::DbAuth, db::DbConnection};
-use crate::adapters::profile::load_profiles;
+use super::status::{first_step, gather_auth_statuses, gather_profile_statuses};
+use crate::adapters::aws::sdk_files::read_sdk_files;
+use crate::adapters::config::{Config, Signer, db::DbAuth, db::DbConnection};
+use crate::adapters::profile::{listed_profiles, load_profiles, named_profiles};
 use crate::adapters::token_store::create_token_store;
+use crate::console::progress;
 use crate::domain::functions::source_readiness::{
-    OnePassword, Readiness, SourceReadiness, auth_readiness, aws_readiness, dependent_readiness,
-    named, secret_condition,
+    OnePassword, Readiness, SigningKeys, SourceReadiness, auth_readiness, aws_readiness,
+    dependent_readiness, named, secret_condition,
 };
 use crate::shell::cli::client::{json_line, tab_separated};
 
@@ -27,23 +29,31 @@ const SERVICE_ACCOUNT_VAR: &str = "OP_SERVICE_ACCOUNT_TOKEN";
 struct ReadyOutput {
     schema_version: u8,
     kind: &'static str,
-    /// Every source is `ready`.
+    /// Every source is `ready`, and something is configured.
     ready: bool,
+    /// What to do first, where nothing is configured.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hint: Option<&'static str>,
     sources: Vec<SourceReadiness>,
 }
 
 pub async fn run(json: bool, config: &Config) -> Result<()> {
     let rows = readiness_rows(config).await?;
+    let hint = first_step(rows.is_empty(), config);
     let output = ReadyOutput {
         schema_version: 1,
         kind: "status_ready",
-        ready: rows.iter().all(|row| row.state == Readiness::Ready),
+        ready: hint.is_none() && rows.iter().all(|row| row.state == Readiness::Ready),
+        hint,
         sources: rows,
     };
     if json {
         println!("{}", json_line(&output));
     } else {
         print!("{}", render_table(&output.sources));
+        if let Some(hint) = output.hint {
+            progress!("# Nothing to list: {hint}");
+        }
     }
     Ok(())
 }
@@ -51,9 +61,9 @@ pub async fn run(json: bool, config: &Config) -> Result<()> {
 /// One row per AWS profile, `[auth.*]`, `[api.*]` and `[db.*]`, from the
 /// reads `status` makes; `preset setup` reads its API's row from here too.
 pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadiness>> {
-    let mut profiles = load_profiles().await?;
-    check_name_collisions(&profiles, config)?;
-    profiles.sort_by(|a, b| a.name().cmp(b.name()));
+    let profiles = load_profiles()?;
+    let listed = listed_profiles(&profiles, config);
+    check_name_collisions(&listed, config)?;
     let sources = config.auth_sources();
     let apis = config.api_profiles();
     let now = crate::adapters::clock::now();
@@ -62,13 +72,25 @@ pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadines
             || config.onepassword.service_account_keychain.is_some(),
     };
 
-    let mut rows: Vec<SourceReadiness> = gather_profile_statuses(&profiles, config, now)
+    // What names a profile may name one that is not listed.
+    let mut profiles = named_profiles(&profiles);
+    profiles.sort_by(|a, b| a.name().cmp(b.name()));
+    let find_sdk_keys = read_sdk_files().await?;
+    let aws_rows: Vec<SourceReadiness> = gather_profile_statuses(&profiles, config, now)
         .await
         .iter()
-        .map(|status| aws_readiness(status, one_password, now))
+        .zip(&profiles)
+        .map(|(status, profile)| {
+            let keys = match config.onepassword.signer(profile) {
+                Signer::Item(_) => SigningKeys::OnePassword,
+                Signer::Sdk(handed) => find_sdk_keys(handed),
+            };
+            aws_readiness(status, keys, one_password, now)
+        })
         .collect();
-    let aws_rows = rows.clone();
     let aws = |name: &str| named(&aws_rows, "aws", name);
+    let mut rows = aws_rows.clone();
+    rows.retain(|row| listed.iter().any(|profile| profile.name() == row.name));
     let statuses = gather_auth_statuses(&sources, create_token_store().as_ref(), now).await;
     for source in &sources {
         let status = &statuses[source.name()];

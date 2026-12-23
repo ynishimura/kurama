@@ -8,6 +8,7 @@ pub mod federation;
 pub mod s3_browse;
 pub mod s3_data;
 pub mod s3_object;
+pub mod sdk_files;
 pub mod secret_store;
 pub mod ssm_tunnel;
 pub mod step_functions;

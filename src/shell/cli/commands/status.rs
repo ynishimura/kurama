@@ -5,7 +5,7 @@
 //! their stored token, `[api.*]` profiles the state of the source they use.
 //! A source of kind `token` keeps its credential in a secret store, which
 //! nothing here reads, so its state is `not_checked`. Reads
-//! `~/.aws/config`, `config.toml`, the session cache, the token store,
+//! the AWS files, `config.toml`, the session cache, the token store,
 //! `KURAMA_AWS` and `KURAMA_AUTH`; never calls AWS, 1Password or a token
 //! endpoint. The table is plain text so agents and pipes can read it.
 
@@ -18,9 +18,10 @@ use tracing::warn;
 use super::source::check_name_collisions;
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::keychain::log_denied;
-use crate::adapters::profile::load_profiles;
+use crate::adapters::profile::list_profiles;
 use crate::adapters::session_cache::create_session_cache;
 use crate::adapters::token_store::create_token_store;
+use crate::console::progress;
 use crate::domain::Profile;
 use crate::domain::functions::auth_status::{
     AuthDetail, AuthStatus, TokenLookup, TokenState, auth_status, describe_token,
@@ -33,6 +34,15 @@ use crate::domain::types::{AuthSource, NotKept};
 use crate::ports::{SessionCacheError, StoreError, TokenStore, TokenStoreError};
 use crate::shell::cli::executor::CliExecutorError;
 use crate::shell::not_kept::report_not_kept;
+
+/// What a person does first on a machine with nothing to list: no row, nor a
+/// section of config.toml that has none in one of the lists.
+pub(super) fn first_step(is_empty: bool, config: &Config) -> Option<&'static str> {
+    (is_empty && config.db.is_empty() && config.data.is_empty() && config.s3.is_empty()).then_some(
+        "run `aws configure` to store AWS access keys, or \
+         `kurama preset` for the APIs `kurama preset setup` can add",
+    )
+}
 
 /// One row of `kurama status`.
 #[derive(Debug, Clone)]
@@ -111,7 +121,7 @@ pub async fn handle_status_command(
     json: bool,
     config: &Config,
 ) -> Result<()> {
-    let mut profiles = load_profiles().await?;
+    let mut profiles = list_profiles(config)?;
     check_name_collisions(&profiles, config)?;
     let mut clients = config.auth_sources();
     let mut apis = config.api_profiles();
@@ -191,6 +201,9 @@ pub async fn handle_status_command(
         rows.retain(|row| row.kind() == only);
     }
     print_rows(&rows, now, json);
+    if let Some(hint) = first_step(rows.is_empty() && only.is_none(), config) {
+        progress!("# Nothing to list: {hint}");
+    }
     if !json && let Some(reason) = rows.iter().find_map(find_not_kept) {
         let what = "MFA sessions and tokens are not kept between runs";
         report_not_kept(what, reason, "<profile>");
@@ -637,6 +650,20 @@ mod tests {
                 needs_human: false,
             }),
         ]
+    }
+
+    #[test]
+    fn a_first_step_is_for_a_machine_with_nothing_at_all() {
+        assert!(first_step(true, &Config::default()).is_some());
+        assert!(first_step(false, &Config::default()).is_none());
+        for section in [
+            "[db.local]\nengine = \"sqlite\"\npath = \"/x.db\"\n",
+            "[[data.lake.sources]]\nname = \"orders\"\npath = \"/x.csv\"\n",
+            "[s3.assets]\naws_profile = \"dev\"\n",
+        ] {
+            let config = Config::parse(section).unwrap();
+            assert!(first_step(true, &config).is_none(), "{section}");
+        }
     }
 
     /// The `KIND` column, the JSON `kind` field and `--only` must all name a
