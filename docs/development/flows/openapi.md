@@ -5,8 +5,8 @@ How an API description is loaded, cached, revalidated and normalized into an `Ap
 OpenAPI flow: `[api.*] openapi` (a URL or an absolute file) is loaded by
 `src/shell/spec_loader.rs`: a file is read as is; a URL is fetched through
 `ApiRuntime` (with the API's credential when `openapi_auth`, which the
-config restricts to the origin of `base_url`), cached under
-`~/.cache/kurama/openapi/`, reused for `[openapi] revalidate_after` seconds
+config restricts to the origin of `base_url`), cached in its account's part of
+`~/.cache/kurama/openapi/` (below), reused for `[openapi] revalidate_after` seconds
 (default 3600; 0 checks every time), then revalidated with `ETag` /
 `Last-Modified`. A 304 restarts the interval by updating only the matching
 generation's metadata. Short per-entry write locks prevent an older 304
@@ -25,6 +25,17 @@ credential, or a `graphql_schema` file) by `functions/graphql.rs`; the
 `ApiSpec` is what
 `--ops`, `--describe`, operation targets with `-P` and the explorer TUI
 read. The files: `cargo xtask map api-explorer`.
+
+Whose copy it is: `ApiToml::typed` gives a description that is fetched with a
+credential its `account` (`AuthToml::account`, the `[auth.*]` section without
+its `client_secret`, or the name of the `aws_profile`), and that value alone
+says that one is sent. `SpecCache::new` takes it, so every reader, the offline
+ones too (completion, the palette, `config check`), sees that account's
+directory and nothing else; without an account it is `public/`. A copy at the
+root of the cache is from before this and is not read. Logging in to the same
+source as somebody else, or editing the role of the AWS profile in
+`~/.aws/config`, changes nothing the configuration says: the copy stays until
+its interval ends.
 
 `kurama api <PATH>` opens a description file without a section
 (`src/shell/cli/commands/api_source.rs`, `resolve_api`): a section's name wins,

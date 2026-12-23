@@ -702,7 +702,6 @@ mod tests {
             aws_profile: None,
             signing: SigningHint::default(),
             spec: None,
-            openapi_auth: false,
             headers: ApiHeaders::default(),
         }
     }
@@ -719,7 +718,6 @@ mod tests {
                 region: region.map(str::to_string),
             },
             spec: None,
-            openapi_auth: false,
             headers: ApiHeaders::default(),
         }
     }

@@ -323,11 +323,11 @@ fn check_openapi(
     diagnostics: &mut Vec<Diagnostic>,
     line: impl Fn(&str) -> Option<usize>,
 ) -> Result<Vec<SpecState>> {
-    let cache = SpecCache::new(default_cache_dir()?);
+    let cache_root = default_cache_dir()?;
     let mut states = Vec::new();
     for api in config.api_profiles() {
         let name = &api.name;
-        let Some(source) = api.spec.as_ref().map(|spec| &spec.source) else {
+        let Some(spec) = &api.spec else {
             continue;
         };
         let section = format!("api.{name}");
@@ -339,7 +339,7 @@ fn check_openapi(
                 error,
             ));
         };
-        let state = match source {
+        let state = match &spec.source {
             SpecSource::File(location) => match spec_loader::load_file(&api, location) {
                 Ok(loaded) => spec_state(name, location, "read", Some(loaded.origin.to_string())),
                 Err(error) => {
@@ -348,6 +348,7 @@ fn check_openapi(
                 }
             },
             SpecSource::Url(url) => {
+                let cache = SpecCache::new(&cache_root, spec.account.as_deref());
                 let (metadata_path, body_path) = cache.paths(url);
                 let cached_path = Some(metadata_path.display().to_string());
                 let body_file = body_path.display().to_string();

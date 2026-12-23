@@ -834,13 +834,13 @@ kurama api custom-domain /items --service execute-api --region ap-northeast-1
 ```
 
 ## OpenAPI エクスプローラー
-<!-- en: 1d497e3c3a0a -->
+<!-- en: c555c2ffc770 -->
 
 `[api.<name>]` の `openapi` には、API の OpenAPI 3.0 / 3.1 または Swagger 2.0 の定義を指定します。URL か、ローカルの JSON / YAML ファイル（絶対パス、または `~` で始まるパス）のどちらかです。ローカルファイルは使うたびに読み直します。
 
 URL の場合は API の HTTP クライアントで取得し、`~/.cache/kurama/openapi/` にキャッシュします。キャッシュは 1 時間、リクエストなしで再利用します。この間隔は `[openapi] revalidate_after` に秒数で設定でき、`0` にすると毎回再検証します。間隔が過ぎると、kurama は `ETag` / `Last-Modified` を送って更新を確認し、304 が返れば次の間隔が始まります。サーバーに届かない場合は、期限切れのキャッシュを警告付きで使います。`--refresh-spec` は、単独でも `--ops`、`--describe`、TARGET と併用しても、常に取得し直します。`-v` を付けると、定義の取得元と取得日時を表示します。
 
-`openapi_auth = true` にすると、URL の取得に API 自身のベアラートークンか SigV4 署名を使います。その場合、URL は `base_url` と同じオリジンでなければなりません。認証情報を送るのはこのホストだけです。キャッシュに入るのはドキュメントだけで、認証情報は含みません。
+`openapi_auth = true` にすると、URL の取得に API 自身のベアラートークンか SigV4 署名を使います。その場合、URL は `base_url` と同じオリジンでなければなりません。認証情報を送るのはこのホストだけです。キャッシュは、取得に使った `[auth.*]` のソースか AWS プロファイルだけのものです。別のソースも、クライアントやシークレットの参照先を変えた同じソースも、自分用に取得し直します。認証情報なしで取得した定義のキャッシュは 1 つで、すべてのセクションが共有します。キャッシュに入るのはドキュメントだけで、認証情報は含みません。ファイルのモードは 600 です。
 
 <p align="center">
   <img src="docs/assets/kurama-explorer.png" alt="Swagger Petstore を開いた OpenAPI エクスプローラー。左に 19 個のオペレーション、getPetById を選択中で、右にそのリクエスト、スコープ、パラメーター、レスポンスの形" width="100%">

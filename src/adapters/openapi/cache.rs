@@ -1,9 +1,12 @@
-//! The cache of API descriptions fetched from a URL:
-//! `~/.cache/kurama/openapi/<key>.json` holds the URL, the validators the
-//! server sent (`ETag`, `Last-Modified`) and the fetch time; `<key>.body`
+//! The cache of API descriptions fetched from a URL, under
+//! `~/.cache/kurama/openapi/`: `public/` holds the ones fetched without a
+//! credential, and one directory per account the ones its credential fetched,
+//! which no other account reads. `<key>.json` holds the URL, the validators
+//! the server sent (`ETag`, `Last-Modified`) and the fetch time; `<key>.body`
 //! holds the document as received. Nothing else: no credential, no token,
-//! no header of the request that fetched it.
+//! no header of the request that fetched it. Its files have mode 600.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use crate::domain::types::Timestamp;
@@ -37,14 +40,19 @@ struct Metadata {
     fetched_at: Timestamp,
 }
 
+/// The copies of one account, or the public ones.
 #[derive(Clone)]
 pub struct SpecCache {
     dir: PathBuf,
 }
 
 impl SpecCache {
-    pub fn new(dir: PathBuf) -> Self {
-        Self { dir }
+    /// The part of the cache at `root` that `account` (`ApiDescription`'s)
+    /// fetched; without one, the part every public description shares.
+    pub fn new(root: &Path, account: Option<&str>) -> Self {
+        Self {
+            dir: root.join(account.map_or_else(|| "public".to_owned(), cache_key)),
+        }
     }
 
     /// The cached document for `url`, `None` when there is none or the
@@ -188,16 +196,21 @@ fn write_metadata(path: &Path, metadata: &Metadata) -> Result<(), String> {
     )
 }
 
+/// `bytes` at `path`, whole or not at all. The temporary file is created with
+/// mode 600, which the rename keeps.
 fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let temporary = path.with_extension(format!("tmp{}", std::process::id()));
-    std::fs::write(&temporary, bytes)
-        .map_err(|error| format!("write {}: {error}", temporary.display()))?;
-    std::fs::rename(&temporary, path).map_err(|error| format!("rename {}: {error}", path.display()))
+    let write = || -> std::io::Result<()> {
+        let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap_or(path))?;
+        file.write_all(bytes)?;
+        file.persist(path)?;
+        Ok(())
+    };
+    write().map_err(|error| format!("write {}: {error}", path.display()))
 }
 
-/// The first 16 hex digits of the URL's SHA-256: a stable file name.
-pub fn cache_key(url: &str) -> String {
-    let digest = Sha256::digest(url.as_bytes());
+/// The first 16 hex digits of the SHA-256 of `text`: a stable file name.
+fn cache_key(text: &str) -> String {
+    let digest = Sha256::digest(text.as_bytes());
     digest
         .iter()
         .take(8)
@@ -208,6 +221,7 @@ pub fn cache_key(url: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn freshness_rejects_future_timestamps_and_expires_at_the_interval() {
@@ -241,7 +255,7 @@ mod tests {
     #[test]
     fn a_stored_document_is_loaded_back_with_its_validators() {
         let dir = tempfile::tempdir().unwrap();
-        let cache = SpecCache::new(dir.path().join("openapi"));
+        let cache = SpecCache::new(&dir.path().join("openapi"), None);
         let url = "https://example.com/openapi.json";
         assert!(cache.load(url).is_none());
         let entry = CachedSpec {
@@ -262,20 +276,73 @@ mod tests {
         assert_eq!(std::fs::read(body).unwrap(), entry.body);
         let metadata = std::fs::read_to_string(metadata).unwrap();
         assert!(metadata.contains("\"etag\": \"\\\"abc\\\"\""), "{metadata}");
-        let leftovers = std::fs::read_dir(dir.path().join("openapi"))
+        let files: Vec<_> = std::fs::read_dir(&cache.dir)
             .unwrap()
-            .flatten()
-            .filter(|entry| entry.file_name().to_string_lossy().contains(".tmp"))
-            .count();
-        assert_eq!(leftovers, 0, "temporary files are renamed away");
+            .map(|file| file.unwrap())
+            .collect();
+        assert_eq!(
+            files.len(),
+            3,
+            "temporary files are renamed away: {files:?}"
+        );
+        for file in files {
+            let mode = file.metadata().unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600, "{file:?}");
+        }
+    }
+
+    /// Of one URL there is a copy per account and a public one, and each is
+    /// read as what it is only.
+    #[test]
+    fn a_copy_belongs_to_the_account_that_fetched_it() {
+        let root = tempfile::tempdir().unwrap();
+        let copy = |body: &str| CachedSpec {
+            url: "https://example.com/openapi.json".into(),
+            etag: None,
+            last_modified: None,
+            fetched_at: Timestamp::from_timestamp(1, 0).unwrap(),
+            body: body.into(),
+        };
+        let accounts = [Some("[a]"), Some("[b]"), None];
+        for account in accounts {
+            let cache = SpecCache::new(root.path(), account);
+            assert_eq!(cache.load(&copy("").url), None, "{account:?}");
+            cache.store(&copy(&format!("{account:?}"))).unwrap();
+        }
+        for account in accounts {
+            let cache = SpecCache::new(root.path(), account);
+            assert_eq!(
+                cache.load(&copy("").url),
+                Some(copy(&format!("{account:?}")))
+            );
+        }
+    }
+
+    /// Before the copies were kept by account, every one was at the root of
+    /// the cache, whoever had fetched it.
+    #[test]
+    fn a_copy_at_the_root_of_the_cache_is_no_copy() {
+        let root = tempfile::tempdir().unwrap();
+        let cache = SpecCache::new(root.path(), None);
+        let url = "https://example.com/openapi.json";
+        let (metadata, body) = cache.paths(url);
+        let old = |path: &Path| root.path().join(path.file_name().unwrap());
+        std::fs::write(
+            old(&metadata),
+            format!(r#"{{"url":"{url}","fetched_at":"2026-01-01T00:00:00Z"}}"#),
+        )
+        .unwrap();
+        std::fs::write(old(&body), "{}").unwrap();
+        assert_eq!(cache.read(url), Ok(None));
     }
 
     #[test]
     fn a_corrupt_entry_is_treated_as_absent() {
         let dir = tempfile::tempdir().unwrap();
-        let cache = SpecCache::new(dir.path().to_path_buf());
+        let cache = SpecCache::new(dir.path(), None);
         let url = "https://example.com/openapi.yaml";
         let (metadata, body) = cache.paths(url);
+        std::fs::create_dir(dir.path().join("public")).unwrap();
         std::fs::write(&metadata, "not json").unwrap();
         std::fs::write(&body, "x").unwrap();
         assert!(cache.load(url).is_none());
@@ -299,7 +366,7 @@ mod tests {
     #[test]
     fn revalidation_updates_only_matching_metadata_and_never_the_body() {
         let dir = tempfile::tempdir().unwrap();
-        let cache = SpecCache::new(dir.path().to_path_buf());
+        let cache = SpecCache::new(dir.path(), None);
         let original = CachedSpec {
             url: "https://example.com/openapi.json".into(),
             etag: Some("v1".into()),

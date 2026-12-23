@@ -143,6 +143,11 @@ skips it.
 
 ### Fixed
 
+- An API description fetched with a credential is cached for the source or AWS
+  profile that fetched it. Another section with the same URL and another source
+  read that copy, offline included. Files directly in `~/.cache/kurama/openapi/`
+  are no longer read and can be deleted: each description is fetched again once.
+  The files of the cache have mode 600.
 - Without an item in `[onepassword]` (no configuration at all, for one), an
   MFA profile signs with the keys of its `source_profile`. The AWS SDK assumed
   the role on its own first, without a code, and the missing item was reported

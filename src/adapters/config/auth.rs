@@ -122,6 +122,18 @@ impl AuthToml {
 }
 
 impl AuthToml {
+    /// `[auth.<name>]` as the file writes it, which tells its account from
+    /// any other's. `client_secret` is left out: it may be the secret itself,
+    /// and a new one is the same client's.
+    pub fn account(&self, name: &str) -> Result<String, String> {
+        let shown = Self {
+            client_secret: None,
+            ..self.clone()
+        };
+        toml::to_string(&BTreeMap::from([(name, shown)]))
+            .map_err(|error| format!("[auth.{name}] {error}"))
+    }
+
     /// The validated source; the message names the offending key.
     pub fn typed(&self, name: &str) -> Result<AuthSource, String> {
         match self.kind {
@@ -350,6 +362,32 @@ client_secret = "op://Agent/GitHub/client_secret"
 scopes = ["repo"]
 env_var = "GITHUB_TOKEN"
 "#;
+
+    #[test]
+    fn an_account_is_its_section_without_the_client_secret() {
+        let account = |toml: &str, name| auth(toml).account(name).unwrap();
+        let github = account(GITHUB, "github");
+        assert!(github.starts_with("[github]\n"), "{github}");
+        assert!(!github.contains("client_secret"), "{github}");
+        let edited = |from: &str, to: &str| account(&GITHUB.replace(from, to), "github");
+        assert_eq!(edited("op://Agent/GitHub/client_secret", "PRIVATE"), github);
+        for (from, to) in [
+            ("Iv1.abc", "Iv1.def"),
+            ("https://github.com/login/oauth/access_token", "https://x/t"),
+            ("\"repo\"", "\"repo\", \"read:org\""),
+        ] {
+            assert_ne!(edited(from, to), github, "{to}");
+        }
+        assert_ne!(account(GITHUB, "work"), github);
+        let key = |item: &str, username: &str| {
+            let toml = format!(
+                "kind = \"token\"\ntoken = \"op://Agent/{item}/key\"\nusername = \"{username}\"\n"
+            );
+            account(&toml, "jira")
+        };
+        assert_ne!(key("a", "me"), key("b", "me"));
+        assert_ne!(key("a", "me"), key("a", "you"));
+    }
 
     #[test]
     fn kind_defaults_to_oauth() {

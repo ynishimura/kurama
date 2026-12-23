@@ -109,7 +109,6 @@ pub struct ApiProfile {
     pub signing: SigningHint,
     /// The description `openapi` or `discovery` names.
     pub spec: Option<ApiDescription>,
-    pub openapi_auth: bool,
     pub headers: ApiHeaders,
 }
 
@@ -135,8 +134,8 @@ impl ApiProfile {
             spec: Some(ApiDescription {
                 format: SpecFormat::ByContent,
                 source: SpecSource::File(path.to_owned()),
+                account: None,
             }),
-            openapi_auth: false,
             headers: ApiHeaders::default(),
         })
     }
@@ -153,7 +152,7 @@ impl ApiProfile {
     /// when there is none, which is what a person adds first, and `None` for
     /// a file opened by its path.
     pub fn spec_key(&self) -> Option<&'static str> {
-        let Some(ApiDescription { format, source }) = &self.spec else {
+        let Some(ApiDescription { format, source, .. }) = &self.spec else {
             return Some("openapi");
         };
         match (format, source) {
@@ -171,6 +170,10 @@ impl ApiProfile {
 pub struct ApiDescription {
     pub format: SpecFormat,
     pub source: SpecSource,
+    /// Whose credential fetches it, as the configuration names them: the
+    /// `[auth.*]` section or the AWS profile. A cached copy is theirs alone.
+    /// `None` for a file and for a URL fetched without a credential.
+    pub account: Option<String>,
 }
 
 /// Where an API description comes from.
@@ -258,6 +261,7 @@ impl ApiToml {
             return Ok(Some(ApiDescription {
                 format: SpecFormat::GraphQl(GraphQlEndpoint { path: path.clone() }),
                 source,
+                account: None,
             }));
         }
         let (key, format, text) = match (&self.openapi, &self.discovery) {
@@ -266,7 +270,11 @@ impl ApiToml {
             (None, None) => return Ok(None),
         };
         let source = SpecSource::parse(key, text)?;
-        Ok(Some(ApiDescription { format, source }))
+        Ok(Some(ApiDescription {
+            format,
+            source,
+            account: None,
+        }))
     }
 
     pub fn typed(
@@ -324,7 +332,7 @@ impl ApiToml {
         if self.aws_profile.is_none() && (self.service.is_some() || self.region.is_some()) {
             return Err("service and region apply to aws_profile only".to_string());
         }
-        let spec = self.description_source()?;
+        let mut spec = self.description_source()?;
         if self.openapi_auth
             && let Some(ApiDescription {
                 format: SpecFormat::GraphQl(_),
@@ -358,6 +366,21 @@ impl ApiToml {
                 None => return Err("openapi_auth = true needs openapi or discovery".to_string()),
             }
         }
+        // GraphQL introspection is authenticated on most servers, so it
+        // always goes with the API's credential.
+        if let Some(ApiDescription {
+            format,
+            source: SpecSource::Url(_),
+            account,
+        }) = &mut spec
+            && (self.openapi_auth || matches!(format, SpecFormat::GraphQl(_)))
+        {
+            *account = match (&auth, &self.aws_profile) {
+                (Some(source), _) => Some(sources[source].account(source)?),
+                (None, Some(profile)) => Some(format!("aws_profile = {profile}")),
+                (None, None) => None,
+            };
+        }
         Ok(ApiProfile {
             name: name.to_string(),
             description: self.description.clone(),
@@ -369,7 +392,6 @@ impl ApiToml {
                 region: self.region.clone(),
             },
             spec,
-            openapi_auth: self.openapi_auth,
             headers: self.headers.clone(),
         })
     }
@@ -545,7 +567,6 @@ mod tests {
                 "https://api.github.com/openapi.json".into()
             ))
         );
-        assert!(profile.openapi_auth);
         let elsewhere: ApiToml = toml::from_str(
             "base_url = \"https://api.github.com\"\nopenapi = \"https://raw.githubusercontent.com/gh/api.json\"\n",
         )
@@ -562,7 +583,6 @@ mod tests {
             profile.spec.clone().map(|spec| spec.source),
             Some(SpecSource::File("~/specs/internal.yaml".into()))
         );
-        assert!(!profile.openapi_auth);
         assert_eq!(
             profile.spec.unwrap().source.to_string(),
             "~/specs/internal.yaml"
@@ -603,6 +623,40 @@ mod tests {
     }
 
     #[test]
+    fn a_description_has_the_account_whose_credential_fetches_it() {
+        let sources = BTreeMap::from([("gh".to_string(), auth(GITHUB))]);
+        let account = |toml: &str| {
+            toml::from_str::<ApiToml>(&format!("base_url = \"https://x\"\n{toml}"))
+                .unwrap()
+                .typed("x", &sources)
+                .unwrap()
+                .spec
+                .unwrap()
+                .account
+        };
+        let gh = Some(sources["gh"].account("gh").unwrap());
+        for (toml, expected) in [
+            (
+                "auth = \"gh\"\nopenapi = \"https://x/a\"\nopenapi_auth = true",
+                gh.clone(),
+            ),
+            ("auth = \"gh\"\ngraphql = \"/graphql\"", gh),
+            (
+                "aws_profile = \"dev\"\nopenapi = \"https://x/a\"\nopenapi_auth = true",
+                Some("aws_profile = dev".to_owned()),
+            ),
+            ("auth = \"gh\"\nopenapi = \"https://x/a\"", None),
+            (
+                "auth = \"gh\"\ngraphql = \"/graphql\"\ngraphql_schema = \"/a.json\"",
+                None,
+            ),
+            ("graphql = \"/graphql\"", None),
+        ] {
+            assert_eq!(account(toml), expected, "{toml}");
+        }
+    }
+
+    #[test]
     fn graphql_names_the_endpoint_and_graphql_schema_a_file_in_its_place() {
         let sources = BTreeMap::new();
         let typed = |toml: &str| {
@@ -620,6 +674,7 @@ mod tests {
             Some(ApiDescription {
                 format: SpecFormat::GraphQl(endpoint.clone()),
                 source: SpecSource::Url("https://api.linear.app/graphql".into()),
+                account: None,
             }),
             "introspected at the endpoint under base_url"
         );
@@ -632,6 +687,7 @@ mod tests {
             Some(ApiDescription {
                 format: SpecFormat::GraphQl(endpoint),
                 source: SpecSource::File("~/linear.json".into()),
+                account: None,
             })
         );
         assert_eq!(profile.spec_key(), Some("graphql_schema"));
@@ -676,6 +732,7 @@ mod tests {
             Some(ApiDescription {
                 format: SpecFormat::Discovery,
                 source: SpecSource::Url(url.into()),
+                account: None,
             })
         );
         let file: ApiToml =

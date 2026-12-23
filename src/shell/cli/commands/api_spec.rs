@@ -224,10 +224,11 @@ pub async fn render_api_skill(
     };
     let description_source = match &api.spec {
         Some(ApiDescription {
-            format,
             source: SpecSource::Url(_),
+            account,
+            ..
         }) => SkillDescriptionSource::Url {
-            with_credential: api.openapi_auth || matches!(format, SpecFormat::GraphQl(_)),
+            with_credential: account.is_some(),
         },
         _ => SkillDescriptionSource::File,
     };

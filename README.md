@@ -1241,8 +1241,11 @@ description came from and when it was fetched.
 
 With `openapi_auth = true`, the URL is fetched with the API's own bearer
 token or SigV4 signature. It must then be on the origin of `base_url`, the
-only host the credential goes to. The cache holds the document only, never
-a credential.
+only host the credential goes to. The cached copy is for the `[auth.*]`
+source or AWS profile that fetched it: another source, or this one with
+another client or secret reference, fetches its own. A description fetched
+without a credential has one copy for every section. The cache holds the
+document only, never a credential, and its files have mode 600.
 
 <p align="center">
   <img src="docs/assets/kurama-explorer.png" alt="The OpenAPI explorer on the Swagger Petstore: nineteen operations on the left, getPetById selected, its request, scopes, parameters and response shape on the right" width="100%">

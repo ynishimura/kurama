@@ -356,7 +356,7 @@ pub struct Scenario {
     /// and record them as one run.
     pub parallel: Option<(usize, &'static [&'static str])>,
     pub spec: SpecFake,
-    /// A description already in `~/.cache/kurama/openapi/` before the first
+    /// A public description already in `~/.cache/kurama/openapi/` before the first
     /// run: `(path on the fake server, fixture file, age in seconds)`, cached
     /// with the same ETag the fixture endpoint returns. A negative age seeds a future timestamp.
     pub seeded_spec: Option<(&'static str, &'static str, i64)>,
@@ -1229,7 +1229,7 @@ impl Sandbox {
                 .take(8)
                 .map(|byte| format!("{byte:02x}"))
                 .collect();
-            let cache_dir = home.join(".cache").join("kurama").join("openapi");
+            let cache_dir = home.join(".cache/kurama/openapi/public");
             std::fs::create_dir_all(&cache_dir).unwrap();
             let body = std::fs::read(fixtures_dir().join(fixture)).unwrap();
             std::fs::write(cache_dir.join(format!("{key}.body")), &body).unwrap();

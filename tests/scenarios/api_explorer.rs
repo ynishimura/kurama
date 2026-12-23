@@ -1459,8 +1459,9 @@ fn tui_explorer_tree_copies_the_path_of_a_node() {
 /// no credential and runs no grant; without a cached result it is silent.
 #[test]
 fn api_graphql_introspection_is_cached_and_completion_calls_nothing() {
+    // The harness seeds a public copy, so `linear` has no credential.
     const GRAPHQL_CONFIG: &str = "\
-[auth.linear]
+[auth.uncached]
 kind = \"token\"
 token = \"op://Agent/linear/credential\"
 [api.linear]

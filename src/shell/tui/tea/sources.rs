@@ -471,8 +471,8 @@ mod tests {
             spec: openapi.map(|source| crate::adapters::config::ApiDescription {
                 format: crate::domain::types::api_spec::SpecFormat::OpenApi,
                 source,
+                account: None,
             }),
-            openapi_auth: false,
             headers: Default::default(),
         }
     }
