@@ -143,6 +143,20 @@ impl LineInput {
         (left, right)
     }
 
+    /// The title of a list this narrows, in a panel of `width`: `found`, such as
+    /// `Tables 2/9  /`, then the text, with a cursor while it is typed.
+    pub fn title(&self, found: &str, typing: bool, width: usize) -> String {
+        let width = width.saturating_sub(4);
+        let available = width.saturating_sub(found.width());
+        let text = if typing {
+            let (before, after) = self.visible_parts(available);
+            format!("{before}_{after}")
+        } else {
+            safe_text(&self.text)
+        };
+        super::fit(&format!("{found}{text}"), width)
+    }
+
     pub fn line(&self, width: usize) -> Line<'static> {
         if width == 0 {
             return Line::default();

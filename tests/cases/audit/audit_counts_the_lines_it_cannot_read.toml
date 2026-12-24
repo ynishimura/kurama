@@ -1,0 +1,32 @@
+# A line of the log that is no entry -- cut by a crash, or written by a later
+# kurama -- is counted and not quoted, so that a call is not missed in silence.
+id = "audit_counts_the_lines_it_cannot_read"
+feature = "audit"
+
+[combination]
+command = "audit"
+output = "json"
+
+[input]
+args = ["audit", "--json"]
+then_run = [["audit"]]
+
+[input.home_files]
+".local/state/kurama/audit.jsonl" = """
+{"time":"2026-09-27T10:01:00Z","command":"api","target":"pets","agent":true,"method":"GET","route":"/pets","status":200,"exit_code":0,"duration_ms":3}
+{"time":"PRIVATE_LINE"}
+"""
+
+[expect]
+exit_code = 0
+stdout = { lines_start_with = ["TIME", "2026-09-27T10:01:00Z"] }
+stderr_contains = ["# could not read 1 line of ", "/.local/state/kurama/audit.jsonl"]
+stdout_excludes = ["PRIVATE_LINE"]
+stderr_excludes = ["PRIVATE_LINE"]
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+stdout_json = { "/entries" = { length = 1 }, "/entries/0/target" = "pets", "/unreadable_lines" = 1 }
+stdout_excludes = ["PRIVATE_LINE"]
+stderr_contains = ["# could not read 1 line of "]

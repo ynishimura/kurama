@@ -51,7 +51,8 @@ pub fn check_contract(model: &ActivityModel, buffer: &Buffer) -> Vec<String> {
 
 pub mod fixtures {
     use super::*;
-    use crate::domain::types::audit::Decision;
+    use crate::domain::types::audit::{AuditLog, Decision};
+    use crossterm::event::KeyCode;
 
     fn at(second: i64) -> crate::domain::types::Timestamp {
         crate::domain::types::Timestamp::from_timestamp(1_800_000_000 + second, 0).unwrap()
@@ -128,7 +129,42 @@ pub mod fixtures {
 
     fn read(entries: Vec<AuditEntry>) -> ActivityModel {
         let mut model = ActivityModel::default();
-        update(&mut model, ActivityMessage::Read(Ok(entries)));
+        let log = AuditLog {
+            entries,
+            unreadable: 0,
+        };
+        update(&mut model, ActivityMessage::Read(Ok(log)));
+        model
+    }
+
+    fn press(mut model: ActivityModel, keys: impl IntoIterator<Item = KeyCode>) -> ActivityModel {
+        for key in keys {
+            update(&mut model, ActivityMessage::Key(key.into()));
+        }
+        model
+    }
+
+    /// The calls of the agent that the policy refused, still being typed.
+    pub fn searching() -> ActivityModel {
+        press(loaded(), "/agent refused".chars().map(KeyCode::Char))
+    }
+
+    pub fn kept_search() -> ActivityModel {
+        press(searching(), [KeyCode::Enter])
+    }
+
+    pub fn nothing_found() -> ActivityModel {
+        let typed = "/person refused".chars().map(KeyCode::Char);
+        press(loaded(), typed.chain([KeyCode::Enter]))
+    }
+
+    pub fn unreadable() -> ActivityModel {
+        let mut model = ActivityModel::default();
+        let log = AuditLog {
+            entries: calls(),
+            unreadable: 2,
+        };
+        update(&mut model, ActivityMessage::Read(Ok(log)));
         model
     }
 
@@ -236,6 +272,10 @@ pub mod fixtures {
             ("read_error", read_error()),
             ("long_text", long_text()),
             ("interrupted", interrupted()),
+            ("searching", searching()),
+            ("kept_search", kept_search()),
+            ("nothing_found", nothing_found()),
+            ("unreadable", unreadable()),
         ]
     }
 }

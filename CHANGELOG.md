@@ -16,6 +16,11 @@ skips it.
 
 ### Added
 
+- `kurama audit --watch` narrows the calls: `/` keeps the ones that have every word
+  typed, such as `agent refused` or a target. The title says on which day the log
+  starts, and an `mcp` decision what it means. A line of the log that cannot be read
+  is counted there, in `kurama audit` and as `unreadable_lines` in its `--json`; one
+  that was not UTF-8 stopped the whole listing.
 - `kurama api github /user` works on a machine with nothing configured. Where the
   name is a preset's and no section has it, a run at a terminal first asks for the
   key, as `kurama preset setup github` does, tries it, keeps it, writes the sections

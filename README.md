@@ -1092,6 +1092,21 @@ No secret, header or body is written. `kurama audit [--since 12h] [--json]`
 lists the log. If the log cannot be written, kurama prints one warning; the
 call itself does not fail.
 
+`kurama audit --watch` shows the calls while an agent works, newest first. `/`
+keeps the ones that have every word you type: who (`agent`, `person`), an MCP
+client, a command, a target, or how it ended (`ok`, `failed`, `refused`, `404`).
+Here an agent tried to write, and the `[agent]` policy stopped it:
+
+```text
+┏ Calls 1/6  /agent refused ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃   UTC      CMD  TARGET REQUEST              STATUS      TOOK   ┃
+┃ ▸ 08:01:01 api  pets   POST /v1/pets        refused     3ms    ┃
+```
+
+A call that is missing there may still have been made: the log starts on the day
+in the title, since only two files of `max_bytes` are kept, your own calls are in
+it only with `enabled = true`, and a line that cannot be read is counted, not shown.
+
 ```toml
 [audit]
 enabled = true         # every run; false: none; absent: agent calls, diagnoses and MCP decisions

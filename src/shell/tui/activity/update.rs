@@ -1,11 +1,12 @@
-//! State and keys of the activity monitor (`kurama audit --watch`): the audit log's entries, newest first, the selected one, what a key does, and the command that makes a call again. Pure: the runtime reads the log and runs the copy.
+//! State and keys of the activity monitor (`kurama audit --watch`): the audit log's entries, newest first, the search that narrows them, the selected one, what a key does, and the command that makes a call again. Pure: the runtime reads the log and runs the copy.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use crate::domain::functions::audit::AD_HOC;
+use crate::domain::functions::audit::{AD_HOC, search_text};
 use crate::domain::functions::operation_command::shell_quote;
-use crate::domain::types::audit::AuditEntry;
+use crate::domain::types::audit::{AuditEntry, AuditLog};
 use crate::shell::tui::clicks::ClickTarget;
+use crate::shell::tui::components::line_input::LineInput;
 use crate::shell::tui::components::list_navigation::moved_selection;
 
 /// Which side has the keys; on a compact terminal it is the side on screen.
@@ -20,8 +21,15 @@ pub enum Focus {
 pub struct ActivityModel {
     /// Every entry of the log, newest first.
     pub entries: Vec<AuditEntry>,
-    /// The selected entry. At 0 it follows the newest one as calls arrive;
-    /// anywhere else it stays on the entry it selects.
+    /// Lines of the log that are no entry.
+    pub unreadable: usize,
+    pub search: LineInput,
+    /// The search takes the keys.
+    pub searching: bool,
+    /// The entries that have every word of the search.
+    pub shown: Vec<usize>,
+    /// The selected one of them. At 0 it follows the newest one as calls
+    /// arrive; anywhere else it stays on the entry it selects.
     pub selected: usize,
     /// See `layout::first_shown`.
     pub first: usize,
@@ -39,8 +47,7 @@ pub struct ActivityModel {
 pub enum ActivityMessage {
     Key(KeyEvent),
     Clicked(ClickTarget),
-    /// The log as read, oldest first.
-    Read(Result<Vec<AuditEntry>, String>),
+    Read(Result<AuditLog, String>),
     /// The command copied, or why it was not.
     Copied(Result<String, String>),
 }
@@ -52,7 +59,28 @@ pub enum ActivityEffect {
 
 impl ActivityModel {
     pub fn selected_entry(&self) -> Option<&AuditEntry> {
-        self.entries.get(self.selected)
+        self.entries.get(*self.shown.get(self.selected)?)
+    }
+
+    fn apply_search(&mut self) {
+        let query = self.search.as_str().to_lowercase();
+        let has_every_word = |entry: &AuditEntry| {
+            let text = search_text(entry);
+            query.split_whitespace().all(|word| text.contains(word))
+        };
+        let numbered = self.entries.iter().enumerate();
+        self.shown = numbered
+            .filter(|(_, entry)| has_every_word(entry))
+            .map(|(index, _)| index)
+            .collect();
+    }
+
+    /// Every entry again, with the selected one among its neighbours.
+    fn close_search(&mut self) {
+        self.selected = self.shown.get(self.selected).copied().unwrap_or(0);
+        self.searching = false;
+        self.search.clear();
+        self.apply_search();
     }
 }
 
@@ -101,23 +129,30 @@ fn apply(model: &mut ActivityModel, message: ActivityMessage) -> Vec<ActivityEff
         ActivityMessage::Clicked(target) => {
             if let ClickTarget::Row { row, first } = target {
                 model.notice = None;
+                model.searching = false;
                 (model.selected, model.first) = (row, first);
                 model.focus = Focus::List;
             }
             Vec::new()
         }
-        ActivityMessage::Read(Ok(mut entries)) => {
-            entries.reverse();
-            let kept = model.selected_entry().filter(|_| model.selected > 0);
+        ActivityMessage::Read(Ok(log)) => {
+            let kept = model
+                .selected_entry()
+                .filter(|_| model.selected > 0)
+                .cloned();
+            model.entries = log.entries;
+            model.entries.reverse();
+            model.unreadable = log.unreadable;
+            model.apply_search();
             model.selected = match kept {
-                Some(kept) => entries
+                Some(kept) => model
+                    .shown
                     .iter()
-                    .position(|entry| entry == kept)
+                    .position(|index| model.entries[*index] == kept)
                     .unwrap_or(model.selected),
                 None => 0,
             }
-            .min(entries.len().saturating_sub(1));
-            model.entries = entries;
+            .min(model.shown.len().saturating_sub(1));
             model.loaded = true;
             model.read_error = None;
             Vec::new()
@@ -139,17 +174,24 @@ fn apply(model: &mut ActivityModel, message: ActivityMessage) -> Vec<ActivityEff
 
 fn update_key(model: &mut ActivityModel, key: KeyEvent) -> Vec<ActivityEffect> {
     model.notice = None;
-    if key.code == KeyCode::Char('q')
-        || (key.code == KeyCode::Char('c') && key.modifiers == KeyModifiers::CONTROL)
-    {
+    let is_ctrl_c = key.code == KeyCode::Char('c') && key.modifiers == KeyModifiers::CONTROL;
+    if is_ctrl_c || (key.code == KeyCode::Char('q') && !model.searching) {
         model.should_exit = true;
         return Vec::new();
     }
-    if let Some(index) = moved_selection(key.code, model.selected, model.entries.len()) {
+    if model.searching {
+        update_search(model, key);
+        return Vec::new();
+    }
+    if let Some(index) = moved_selection(key.code, model.selected, model.shown.len()) {
         model.selected = index;
         return Vec::new();
     }
     match key.code {
+        KeyCode::Char('/') if !model.entries.is_empty() => {
+            (model.searching, model.focus) = (true, Focus::List);
+        }
+        KeyCode::Esc if model.focus == Focus::List => model.close_search(),
         KeyCode::Enter if model.selected_entry().is_some() => model.focus = Focus::Detail,
         KeyCode::Esc => model.focus = Focus::List,
         KeyCode::Char('y') => {
@@ -166,6 +208,22 @@ fn update_key(model: &mut ActivityModel, key: KeyEvent) -> Vec<ActivityEffect> {
         _ => {}
     }
     Vec::new()
+}
+
+fn update_search(model: &mut ActivityModel, key: KeyEvent) {
+    match key.code {
+        KeyCode::Esc => model.close_search(),
+        KeyCode::Enter => model.searching = false,
+        KeyCode::Up | KeyCode::Down => {
+            model.selected =
+                moved_selection(key.code, model.selected, model.shown.len()).unwrap_or(0);
+        }
+        _ if model.search.handle_key(key) => {
+            model.selected = 0;
+            model.apply_search();
+        }
+        _ => {}
+    }
 }
 
 #[cfg(test)]
@@ -205,6 +263,13 @@ mod tests {
         })
     }
 
+    fn read(entries: Vec<AuditEntry>) -> ActivityMessage {
+        ActivityMessage::Read(Ok(AuditLog {
+            entries,
+            unreadable: 0,
+        }))
+    }
+
     fn paths(model: &ActivityModel) -> Vec<&str> {
         model
             .entries
@@ -216,16 +281,13 @@ mod tests {
     #[test]
     fn the_newest_call_is_first_and_selected_as_calls_arrive() {
         let mut model = ActivityModel::default();
-        update(
-            &mut model,
-            ActivityMessage::Read(Ok(vec![entry(1, "/a"), entry(2, "/b")])),
-        );
+        update(&mut model, read(vec![entry(1, "/a"), entry(2, "/b")]));
         assert!(model.loaded);
         assert_eq!(paths(&model), ["/b", "/a"]);
         assert_eq!(model.selected, 0);
         update(
             &mut model,
-            ActivityMessage::Read(Ok(vec![entry(1, "/a"), entry(2, "/b"), entry(3, "/c")])),
+            read(vec![entry(1, "/a"), entry(2, "/b"), entry(3, "/c")]),
         );
         assert_eq!(model.selected_entry().unwrap().route.as_deref(), Some("/c"));
     }
@@ -233,41 +295,35 @@ mod tests {
     #[test]
     fn a_selection_below_the_newest_stays_on_its_entry() {
         let mut model = ActivityModel::default();
-        update(
-            &mut model,
-            ActivityMessage::Read(Ok(vec![entry(1, "/a"), entry(2, "/b")])),
-        );
+        update(&mut model, read(vec![entry(1, "/a"), entry(2, "/b")]));
         update(&mut model, key(KeyCode::Down));
         assert_eq!(model.selected_entry().unwrap().route.as_deref(), Some("/a"));
         update(
             &mut model,
-            ActivityMessage::Read(Ok(vec![entry(1, "/a"), entry(2, "/b"), entry(3, "/c")])),
+            read(vec![entry(1, "/a"), entry(2, "/b"), entry(3, "/c")]),
         );
         assert_eq!(model.selected, 2);
         assert_eq!(model.selected_entry().unwrap().route.as_deref(), Some("/a"));
         // A rotation dropped it: the selection stays in the list.
-        update(&mut model, ActivityMessage::Read(Ok(vec![entry(3, "/c")])));
+        update(&mut model, read(vec![entry(3, "/c")]));
         assert_eq!(model.selected, 0);
     }
 
     #[test]
     fn a_failed_read_keeps_the_entries_it_had() {
         let mut model = ActivityModel::default();
-        update(&mut model, ActivityMessage::Read(Ok(vec![entry(1, "/a")])));
+        update(&mut model, read(vec![entry(1, "/a")]));
         update(&mut model, ActivityMessage::Read(Err("denied".into())));
         assert_eq!(model.read_error.as_deref(), Some("denied"));
         assert_eq!(paths(&model), ["/a"]);
-        update(&mut model, ActivityMessage::Read(Ok(vec![entry(1, "/a")])));
+        update(&mut model, read(vec![entry(1, "/a")]));
         assert_eq!(model.read_error, None);
     }
 
     #[test]
     fn y_copies_the_command_under_the_apis_base_path() {
         let mut model = ActivityModel::default();
-        update(
-            &mut model,
-            ActivityMessage::Read(Ok(vec![entry(1, "/pets")])),
-        );
+        update(&mut model, read(vec![entry(1, "/pets")]));
         assert_eq!(
             update(&mut model, key(KeyCode::Char('y'))),
             [ActivityEffect::CopyToClipboard {
@@ -289,7 +345,7 @@ mod tests {
             route: None,
             ..entry(2, "/")
         };
-        update(&mut model, ActivityMessage::Read(Ok(vec![no_request])));
+        update(&mut model, read(vec![no_request]));
         assert!(update(&mut model, key(KeyCode::Char('y'))).is_empty());
         assert!(model.notice.is_some());
     }
@@ -299,7 +355,7 @@ mod tests {
         let mut model = ActivityModel::default();
         update(&mut model, key(KeyCode::Enter));
         assert_eq!(model.focus, Focus::List, "nothing to show");
-        update(&mut model, ActivityMessage::Read(Ok(vec![entry(1, "/a")])));
+        update(&mut model, read(vec![entry(1, "/a")]));
         update(&mut model, key(KeyCode::Enter));
         assert_eq!(model.focus, Focus::Detail);
         update(&mut model, key(KeyCode::Esc));
@@ -307,6 +363,85 @@ mod tests {
         assert!(!model.should_exit);
         update(&mut model, key(KeyCode::Char('q')));
         assert!(model.should_exit);
+    }
+
+    fn typed(model: &mut ActivityModel, text: &str) {
+        update(model, key(KeyCode::Char('/')));
+        for ch in text.chars() {
+            update(model, key(KeyCode::Char(ch)));
+        }
+    }
+
+    /// Who, what became of it and the target: each word narrows further.
+    #[test]
+    fn a_search_shows_the_entries_that_have_every_word() {
+        let refused = AuditEntry {
+            exit_code: Some(3),
+            error_code: Some("AGENT_POLICY_DENIED".into()),
+            ..entry(2, "/b")
+        };
+        let of_a_person = AuditEntry {
+            agent: false,
+            ..entry(3, "/c")
+        };
+        let mut model = ActivityModel::default();
+        update(
+            &mut model,
+            read(vec![entry(1, "/a"), refused, of_a_person, entry(4, "/d")]),
+        );
+        let shown = |model: &ActivityModel| {
+            let paths = paths(model);
+            let shown = model.shown.iter().map(|index| paths[*index]);
+            shown.collect::<Vec<_>>().concat()
+        };
+        assert_eq!(shown(&model), "/d/c/b/a");
+        for (text, found) in [
+            ("agent", "/d/b/a"),
+            ("Person", "/c"),
+            ("refused", "/b"),
+            ("agent ok /a", "/a"),
+            ("refused person", ""),
+        ] {
+            typed(&mut model, text);
+            assert_eq!(shown(&model), found, "{text}");
+            assert!(!model.should_exit, "{text}");
+            update(&mut model, key(KeyCode::Esc));
+            assert_eq!(shown(&model), "/d/c/b/a", "{text}");
+        }
+        // The entry that was found is selected where it is among all.
+        typed(&mut model, "refused");
+        update(&mut model, key(KeyCode::Esc));
+        assert_eq!(model.selected_entry().unwrap().route.as_deref(), Some("/b"));
+        // Enter keeps it for what arrives later, and Esc clears it.
+        typed(&mut model, "person");
+        update(&mut model, key(KeyCode::Enter));
+        update(&mut model, read(vec![entry(1, "/a"), entry(2, "/b")]));
+        assert_eq!((shown(&model).as_str(), model.selected_entry()), ("", None));
+        update(&mut model, key(KeyCode::Enter));
+        assert_eq!(model.focus, Focus::List, "nothing to show");
+        update(&mut model, key(KeyCode::Esc));
+        assert_eq!(shown(&model), "/b/a");
+    }
+
+    /// The selection is on an entry, not on a place in what is shown.
+    #[test]
+    fn a_selection_stays_on_its_entry_in_a_kept_search() {
+        let of_a_person = |second, path| AuditEntry {
+            agent: false,
+            ..entry(second, path)
+        };
+        let mut model = ActivityModel::default();
+        let mut log = vec![entry(1, "/a"), of_a_person(2, "/b"), entry(3, "/c")];
+        update(&mut model, read(log.clone()));
+        typed(&mut model, "agent");
+        update(&mut model, key(KeyCode::Down));
+        update(&mut model, key(KeyCode::Enter));
+        assert_eq!(model.selected_entry().unwrap().route.as_deref(), Some("/a"));
+        log.push(of_a_person(4, "/d"));
+        log.push(entry(5, "/e"));
+        update(&mut model, read(log));
+        assert_eq!(model.selected, 2);
+        assert_eq!(model.selected_entry().unwrap().route.as_deref(), Some("/a"));
     }
 
     #[rstest::rstest]

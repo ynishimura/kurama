@@ -139,15 +139,8 @@ fn list_title(model: &S3Model, width: usize) -> String {
         ""
     };
     if model.filtering || !model.filter.is_empty() {
-        let prefix = format!("{what} {}/{total}{more}  filter /", model.filtered.len());
-        let available = width.saturating_sub(prefix.width() + 4);
-        let query = if model.filtering {
-            let (before, after) = model.filter.visible_parts(available);
-            format!("{before}_{after}")
-        } else {
-            fit(&safe_text(model.filter.as_str()), available)
-        };
-        fit(&format!("{prefix}{query}"), width.saturating_sub(4))
+        let found = format!("{what} {}/{total}{more}  filter /", model.filtered.len());
+        model.filter.title(&found, model.filtering, width)
     } else {
         fit(&format!("{what} ({total}{more})"), width.saturating_sub(4))
     }
