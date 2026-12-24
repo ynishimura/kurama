@@ -3,8 +3,8 @@
 use std::process::ExitCode;
 
 use kurama::{
-    ErrorCode, ZshCompletion, build_command, build_completed_command, classify_invocation, run,
-    run_to_the_end,
+    ErrorCode, ZshCompletion, build_command, build_completed_command, classify_invocation,
+    forget_libpq_variables, run, run_to_the_end,
 };
 
 fn main() -> ExitCode {
@@ -48,6 +48,11 @@ fn run_command() -> ExitCode {
         }
         Err(error) => error.exit(),
     };
+
+    // The command of `exec` gets the environment as it is.
+    if matches.subcommand_name() != Some("exec") {
+        forget_libpq_variables();
+    }
 
     run_to_the_end(async {
         match run(&matches).await {
