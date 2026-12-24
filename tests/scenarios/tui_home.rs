@@ -5,7 +5,8 @@
 
 use crate::support::tui::{self, Key};
 use crate::support::{
-    OAuthFake, PASTED_KEY, STORED_ACCESS_TOKEN, Scenario, StsCallExpect, stored_token_json,
+    AWS_CONFIG, OAuthFake, PASTED_KEY, STORED_ACCESS_TOKEN, Scenario, StsCallExpect,
+    stored_token_json,
 };
 
 /// Every provider the catalog can connect.
@@ -446,12 +447,17 @@ fn tui_home_moves_the_selection_only_for_a_person() {
         .key(Key::Esc)
         .wait_for("What you can use (3)")
         .expect_row_with(&["▸", "aws", "dev"])
+        // Only those rows have it. The notice of the console is gone with the
+        // next key, which may be the `3`.
+        .write_home_file(
+            ".aws/config",
+            format!("{AWS_CONFIG}\n[profile added]\nregion = us-east-1\n"),
+        )
         .key(Key::Char('o'))
         .key(Key::Char('3'))
         .wait_for("APIs (0)")
-        .wait_for("Opened console for dev")
         .key(Key::Char('1'))
-        .wait_for("AWS profiles (3)")
+        .wait_for("AWS profiles (4)")
         .expect_row_with(&["▸", "aws", "dev"]);
     let mut v = t.quit();
     // The mode was on: the console is a read-only one.
