@@ -20,7 +20,6 @@ use crate::domain::types::request_history::HistoryEntry;
 use crate::shell::tui::clicks::ClickTarget;
 use crate::shell::tui::components::list_navigation::moved_selection;
 use crate::shell::tui::components::{LineInput, closes_box, opens_help};
-use crate::shell::tui::event::is_quit_key;
 use crossterm::event::{KeyCode, KeyModifiers};
 use strum::VariantArray;
 
@@ -346,7 +345,12 @@ pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
         Screen::Help | Screen::Error(_) => false,
         Screen::MfaInput | Screen::Assuming(_) | Screen::Success(_) => true,
     };
-    if is_quit_key(&key) && (q_quits || key.code != KeyCode::Char('q')) {
+    let quits = match (key.code, key.modifiers) {
+        (KeyCode::Char('c'), KeyModifiers::CONTROL) => true,
+        (KeyCode::Char('q'), KeyModifiers::NONE) => q_quits,
+        _ => false,
+    };
+    if quits {
         return update_quit(model);
     }
 
