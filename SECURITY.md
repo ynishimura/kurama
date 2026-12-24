@@ -34,9 +34,11 @@ Use the private reporting channel above if you suspect disclosure.
 - Audit logs store names, time, agent mode, method, optional route template,
   status, outcome and duration. SQL is fingerprinted and exec keeps only
   the program. Diagnosis adds a request ID, caller UID and decision.
-  Named MCP clients add a separate pre-dispatch record with a configured
-  label, known tool (or `unknown`) and decision. Check
-  both log generations locally. Old files may contain concrete paths.
+  `kurama mcp` adds a record of its own to each call, with the known tool (or
+  `unknown`), the configured client label if there is one, the decision and an
+  id that the record of the command has too. Check
+  both log generations locally. They hold up to `[audit] max_bytes` each, and
+  a client that sends enough calls, refused ones included, pushes older records out. Old files may contain concrete paths.
   A failed write gives a warning and preserves the command exit status.
   A gap in the log does not establish that no call took place.
 

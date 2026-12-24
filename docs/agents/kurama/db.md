@@ -152,7 +152,9 @@ port.
 
 `ca_file` adds certificate authorities to the public web ones, which are always
 trusted; it does not replace them. `"verify-ca"` does not check the name, so a
-certificate for any host passes when one of those authorities signed it.
+certificate for any host passes when one of those authorities signed it. The
+`PG...` variables of `psql` are not read: only the section says where a
+connection goes.
 
 `username` and `password` are references to where the secret is kept:
 `op://<vault>/<item>/<field>`, `aws-secrets://<aws-profile>/<secret-id>[#<key>]`

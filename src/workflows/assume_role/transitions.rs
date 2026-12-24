@@ -18,8 +18,9 @@ pub fn step(
         {
             failed(
                 format!(
-                    "profile '{}' has no role_arn: --readonly attaches ReadOnlyAccess to a role session, and an IAM user's long-term keys take no session policy",
-                    input.profile.name()
+                    "profile '{}' {}: --readonly cannot attach ReadOnlyAccess",
+                    input.profile.name(),
+                    input.profile.why_not_read_only()
                 ),
                 FailureKind::InvalidProfile,
             )
@@ -33,7 +34,7 @@ pub fn step(
             )
         }
         (State::ReadingKeys { input }, Event::ProfileKeysRead { credentials }) => {
-            complete_as_iam_user(&input, credentials)
+            complete_without_assuming(&input, credentials)
         }
         (State::ReadingKeys { .. }, Event::ProfileKeysFailed { error, kind }) => {
             failed(error, FailureKind::Sts(kind))
@@ -63,7 +64,7 @@ pub fn step(
         }
         (State::LoadingSession { input }, Event::SessionLoaded { session }) => match session {
             Some(session) if !input.profile.can_assume_role() => {
-                complete_as_iam_user(&input, session_credentials(&session))
+                complete_without_assuming(&input, session_credentials(&session))
             }
             Some(session) => assume(
                 input,
@@ -109,7 +110,7 @@ pub fn step(
                     },
                 )
             } else {
-                complete_as_iam_user(&input, session_credentials(&session))
+                complete_without_assuming(&input, session_credentials(&session))
             };
             effects.splice(0..0, store);
             (state, effects)
@@ -336,15 +337,15 @@ fn session_credentials(
     )
 }
 
-/// An IAM user profile (no `role_arn`) ends with its own credentials: the
-/// long-term keys, or the MFA session they got.
-fn complete_as_iam_user(
+/// A profile kurama assumes no role for ends with its own credentials: an IAM
+/// user's long-term keys, the MFA session they got, or what the AWS SDK got
+/// from the source the profile names.
+fn complete_without_assuming(
     input: &AssumeRoleInput,
     credentials: crate::domain::Credentials,
 ) -> (AssumeRoleState, Vec<AssumeRoleEffect>) {
     let profile_name = input.profile.name().to_string();
-    let message =
-        format!("Using the IAM user credentials of profile '{profile_name}' (no role_arn)");
+    let message = format!("Using the credentials of profile '{profile_name}' as they are");
     (
         AssumeRoleState::Completed {
             output: AssumeRoleOutput {

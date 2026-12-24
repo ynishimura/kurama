@@ -4,8 +4,8 @@
 //! They are processed by the pure `update` function.
 
 use crate::domain::Credentials;
-use crate::domain::functions::profile_status::{ProfileStatus, SessionState, describe_session};
-use crate::domain::types::Timestamp;
+use crate::domain::functions::profile_status::{ProfileStatus, describe_session};
+use crate::domain::types::{KeysLack, ProfileAuth, Timestamp};
 use crate::shell::tui::clicks::ClickTarget;
 use crossterm::event::KeyEvent;
 
@@ -41,6 +41,13 @@ pub enum TuiMessage {
 
     /// What the palette lists and ranks from the files on disk
     PaletteFilesRead(super::palette::PaletteFiles),
+
+    /// What the answers of the dialog that adds a provider lead to
+    ProviderPlanned(super::add_provider::PlannedProvider),
+
+    /// The previewed sections were written and the rows read again, or why
+    /// not
+    ProviderSaved(Result<Option<&'static str>, String>),
 }
 
 /// Result of loading profiles
@@ -57,16 +64,19 @@ pub struct ProfileRow {
     pub kind: &'static str,
     /// Session column, as in `kurama status`: `-`, `none`, `valid (11h 59m)`, ...
     pub session: String,
-    /// When the cached MFA session ends, for a usable one.
+    /// When the cached MFA session or the SSO login ends, for a usable one.
     pub session_expires_at: Option<Timestamp>,
     /// The shell holds this profile's credentials (`KURAMA_AWS`).
     pub active: bool,
-    pub role_arn: Option<String>,
+    pub auth: ProfileAuth,
     pub region: Option<String>,
     pub mfa_serial: Option<String>,
+    pub external_id: Option<String>,
+    /// Why Enter gets no credentials until a person acts.
+    pub lack: Option<KeysLack>,
     /// Enter will ask for an MFA code: no usable session, and 1Password has
     /// no item for the device.
-    pub needs_human: bool,
+    pub needs_code: bool,
 }
 
 impl ProfileRow {
@@ -75,15 +85,14 @@ impl ProfileRow {
             name: status.name.clone(),
             kind: "aws",
             session: describe_session(&status.session, now),
-            session_expires_at: match status.session {
-                SessionState::Valid { expires_at } => Some(expires_at),
-                _ => None,
-            },
+            session_expires_at: status.session.expires_at(),
             active: status.active,
-            role_arn: status.role_arn.clone(),
+            auth: status.auth.clone(),
             region: status.region.clone(),
             mfa_serial: status.mfa_serial.clone(),
-            needs_human: status.needs_human,
+            external_id: status.external_id.clone(),
+            lack: status.lack(),
+            needs_code: status.needs_code,
         }
     }
 }
@@ -168,14 +177,16 @@ mod tests {
         let now = Timestamp::from_timestamp(1_800_000_000, 0).unwrap();
         let status = ProfileStatus {
             name: "ops-mfa".into(),
-            role_arn: Some("arn:aws:iam::123456789012:role/Ops".into()),
+            auth: ProfileAuth::Role("arn:aws:iam::123456789012:role/Ops".into()),
             region: Some("ap-northeast-1".into()),
             mfa_serial: Some("arn:aws:iam::123456789012:mfa/agent".into()),
+            external_id: Some("partner-1".into()),
             active: true,
             session: SessionState::Valid {
                 expires_at: now + crate::domain::types::TimeDelta::minutes(90),
             },
-            needs_human: false,
+            keys: crate::domain::types::SigningKeys::Sdk,
+            needs_code: false,
         };
         assert_eq!(
             ProfileRow::from_status(&status, now),
@@ -185,10 +196,12 @@ mod tests {
                 session: "valid (1h 30m)".into(),
                 session_expires_at: Some(now + crate::domain::types::TimeDelta::minutes(90)),
                 active: true,
-                role_arn: Some("arn:aws:iam::123456789012:role/Ops".into()),
+                auth: status.auth.clone(),
                 region: Some("ap-northeast-1".into()),
                 mfa_serial: Some("arn:aws:iam::123456789012:mfa/agent".into()),
-                needs_human: false,
+                external_id: Some("partner-1".into()),
+                lack: None,
+                needs_code: false,
             }
         );
     }

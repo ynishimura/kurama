@@ -1,0 +1,167 @@
+//! The dialog that adds a provider, drawn: the question with its input on
+//! top, where it stays while a small terminal scrolls the help below it, or the
+//! text of the preview.
+
+use ratatui::Frame;
+use ratatui::text::{Line, Span};
+
+use super::add_provider::{AddProvider, Asked, Question, Step};
+use crate::domain::types::preset::{Preset, ReferenceInput};
+use crate::shell::tui::clicks::{ClickMap, Pane};
+use crate::shell::tui::components::{Modal, wrap};
+use crate::shell::tui::failure;
+use crate::shell::tui::layout::dialog_rows;
+use crate::shell::tui::theme::{self, Tone};
+
+const MAX_WIDTH: u16 = 100;
+const PROMPT: &str = "> ";
+/// Starts a line that is something to type, here and in what the runtime
+/// hands over.
+const INDENT: &str = "  ";
+
+pub fn title(dialog: &AddProvider) -> String {
+    format!("Add {}", dialog.preset.id)
+}
+
+pub fn tone(dialog: &AddProvider) -> Tone {
+    match dialog.step {
+        Step::Failed(_) => Tone::Danger,
+        _ => Tone::Info,
+    }
+}
+
+pub fn hints(dialog: &AddProvider) -> &'static [(&'static str, &'static str)] {
+    match dialog.step {
+        Step::Reading => &[("Esc", "cancel")],
+        Step::Ask(_) => &[
+            ("Enter", "continue"),
+            ("Esc", "back"),
+            ("^C", "quit"),
+            ("↑↓", "scroll"),
+        ],
+        Step::Preview { .. } => &[("^S", "write it"), ("Esc", "back"), ("↑↓", "scroll")],
+        Step::Failed(_) => &[("Enter", "try again"), ("Esc", "back")],
+    }
+}
+
+/// Draw the dialog over the screen; says where the wheel scrolls it.
+pub fn render(frame: &mut Frame, dialog: &AddProvider) -> ClickMap {
+    let area = frame.area();
+    let mut clicks = ClickMap::default();
+    if let Step::Failed(why) = &dialog.step {
+        let modal = Modal {
+            title: &title(dialog),
+            tone: tone(dialog),
+            body: failure::body(why),
+        };
+        modal.render(frame, area);
+        return clicks;
+    }
+    let width = Modal::content_width_within(area, MAX_WIDTH);
+    let rows = dialog_rows(area.height);
+    let Body {
+        head: mut shown,
+        text,
+        first,
+    } = body(dialog, width);
+    let mut title = title(dialog);
+    let rows = rows.saturating_sub(shown.len()).max(1);
+    let count = text.len();
+    if count <= rows {
+        shown.extend(text);
+    } else {
+        let height = shown.len() + rows;
+        let last = count.min(first + rows);
+        title.push_str(&format!("  {}-{last}/{count}", first + 1));
+        shown.extend(text.into_iter().skip(first).take(rows));
+        // The box keeps its height while it scrolls.
+        shown.resize(height, Line::default());
+    }
+    let modal = Modal {
+        title: &title,
+        tone: tone(dialog),
+        body: shown,
+    };
+    clicks.add_pane(modal.render_list(frame, area, MAX_WIDTH), Pane::Detail);
+    clicks
+}
+
+/// The lines of the dialog.
+#[derive(Default)]
+pub(super) struct Body {
+    /// Always on top.
+    pub head: Vec<Line<'static>>,
+    pub text: Vec<Line<'static>>,
+    /// The first line of `text` to show when not all of it fits.
+    first: usize,
+}
+
+pub(super) fn body(dialog: &AddProvider, width: usize) -> Body {
+    let (head, lines, scroll) = match &dialog.step {
+        Step::Reading => (
+            vec![Line::from("Reading the configuration…")],
+            &Vec::new(),
+            0,
+        ),
+        Step::Ask(question) => {
+            let head = question_head(dialog.preset, question, width);
+            (head, &question.help, question.scroll)
+        }
+        Step::Preview { lines, scroll } => (Vec::new(), lines, *scroll),
+        Step::Failed(_) => return Body::default(),
+    };
+    Body {
+        head,
+        text: wrapped(lines, width),
+        first: wrapped(&lines[..scroll], width).len(),
+    }
+}
+
+/// What is asked, and the line to type on.
+fn question_head(preset: &Preset, question: &Question, width: usize) -> Vec<Line<'static>> {
+    let another = |name| format!("Pick another name for this credential, such as {name}-work");
+    let asks = match question.asked {
+        Asked::Input(input) => match &input.secret {
+            Some(ReferenceInput { noun, .. }) => {
+                format!("Where is the {noun} kept? Type a reference to it, not the {noun}.")
+            }
+            None => format!("{}: {}", input.key, input.help),
+        },
+        Asked::ApiName => another(preset.api.name),
+        Asked::AuthName => another(preset.auth.name),
+    };
+    let mut input = question.input.line(width.saturating_sub(PROMPT.len()));
+    input.spans.insert(0, Span::styled(PROMPT, theme::key()));
+    let mut body = Vec::new();
+    if let Some(refusal) = &question.refusal {
+        let lines = wrap(refusal, width).into_iter();
+        body.extend(lines.map(|line| Line::styled(line, Tone::Danger.title())));
+    }
+    // Why an input was refused says what to type.
+    if question.refusal.is_none() || !matches!(question.asked, Asked::Input(_)) {
+        body.extend(wrapped(&[asks], width));
+    }
+    body.push(input);
+    if !question.help.is_empty() {
+        body.push(Line::default());
+    }
+    body
+}
+
+/// `lines` broken at `width` columns.
+fn wrapped(lines: &[String], width: usize) -> Vec<Line<'static>> {
+    let broken = |line: &String| -> Vec<Line<'static>> {
+        match line.strip_prefix(INDENT) {
+            Some(typed) => wrap(typed, width.saturating_sub(INDENT.len()))
+                .into_iter()
+                .map(|part| Line::styled(format!("{INDENT}{part}"), theme::key()))
+                .collect(),
+            None => wrap(line, width).into_iter().map(Line::from).collect(),
+        }
+    };
+    lines.iter().flat_map(broken).collect()
+}
+
+#[cfg(test)]
+#[path = "add_provider_view_tests.rs"]
+mod tests;

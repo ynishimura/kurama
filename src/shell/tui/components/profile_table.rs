@@ -152,10 +152,12 @@ mod tests {
                 session: "-".into(),
                 session_expires_at: None,
                 active: false,
-                role_arn: None,
+                auth: crate::domain::types::ProfileAuth::IamUser,
                 region: None,
                 mfa_serial: None,
-                needs_human: false,
+                external_id: None,
+                lack: None,
+                needs_code: false,
             })
             .collect()
     }

@@ -42,7 +42,7 @@ use crate::domain::functions::signing_target::SigningHint;
 use crate::domain::types::api_spec::{GraphQlEndpoint, SpecFormat};
 use crate::domain::types::base_url::{BaseUrl, check_base_url};
 use crate::domain::types::oauth_client::{check_credential_url, check_http_url};
-use crate::domain::types::{ApiHeaders, AuthKind, limits};
+use crate::domain::types::{ApiHeaders, AuthKind};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -114,7 +114,7 @@ pub struct ApiProfile {
     pub spec: Option<ApiDescription>,
     pub headers: ApiHeaders,
     /// `max_response_bytes`, or `--max-bytes` over it.
-    pub max_response_bytes: u64,
+    pub max_response_bytes: Option<u64>,
 }
 
 impl ApiProfile {
@@ -142,7 +142,7 @@ impl ApiProfile {
                 account: None,
             }),
             headers: ApiHeaders::default(),
-            max_response_bytes: limits::HTTP.response_bytes,
+            max_response_bytes: None,
         })
     }
 
@@ -399,9 +399,7 @@ impl ApiToml {
             },
             spec,
             headers: self.headers.clone(),
-            max_response_bytes: self
-                .max_response_bytes
-                .unwrap_or(limits::HTTP.response_bytes),
+            max_response_bytes: self.max_response_bytes,
         })
     }
 }
@@ -533,8 +531,8 @@ mod tests {
             api.typed("x", &BTreeMap::new())
                 .map(|profile| profile.max_response_bytes)
         };
-        assert_eq!(limit("max_response_bytes = 1"), Ok(1));
-        assert_eq!(limit(""), Ok(limits::HTTP.response_bytes));
+        assert_eq!(limit("max_response_bytes = 1"), Ok(Some(1)));
+        assert_eq!(limit(""), Ok(None));
         assert_eq!(
             limit("max_response_bytes = 0").unwrap_err(),
             "max_response_bytes must be at least 1"

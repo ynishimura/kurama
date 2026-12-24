@@ -8,14 +8,16 @@ use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::Timestamp;
 use crossterm::event::{KeyCode, KeyEvent};
 
+use super::add_provider::start_adding;
 use super::palette_items::{PaletteTarget, Place};
 use super::requests::leave_to;
-use super::update::{Handoff, Screen, TuiModel, UpdateResult};
+use super::update::{Handoff, Screen, TuiModel, UpdateResult, open_palette};
 use crate::adapters::config::{ApiProfile, SpecSource};
 use crate::adapters::working_directory::FoundFile;
 use crate::domain::functions::auth_status::{AuthDetail, AuthStatus, TokenState, describe_token};
 use crate::domain::functions::found_file::FoundKind;
 use crate::domain::types::dataset::DataFormat;
+use crate::domain::types::preset::Preset;
 use crate::shell::cli::commands::data_contract::DataStatusRow;
 use crate::shell::cli::commands::db_contract::DbStatusRow;
 use crate::shell::cli::commands::s3_status::S3StatusRow;
@@ -79,8 +81,10 @@ impl Tab {
 pub enum Enter {
     /// Leave the screen and run the `kurama` arguments, then come back.
     Run(Vec<String>),
-    /// Nothing to do; the notice says why.
+    /// Nothing to do; `Screen::Explanation` says why.
     Explain(String),
+    /// Set the provider up: the row is an offer, see `provider_offers`.
+    Add(&'static Preset),
 }
 
 /// One row of a source tab.
@@ -145,12 +149,12 @@ impl Sources {
     }
 
     /// The first tab with a row, for a screen that has no AWS profile to
-    /// open on.
+    /// open on. What could be connected is not a row yet.
     pub(super) fn first_with_rows(&self) -> Option<Tab> {
-        Tab::VARIANTS
-            .iter()
-            .copied()
-            .find(|tab| self.list(*tab).is_some_and(|list| !list.rows.is_empty()))
+        Tab::VARIANTS.iter().copied().find(|tab| {
+            self.list(*tab)
+                .is_some_and(|list| !list.rows.is_empty() && !list.offers_providers())
+        })
     }
 
     /// A reload builds every list with its first row selected: select again
@@ -288,8 +292,8 @@ impl SourceRow {
             )
         } else {
             let why = format!(
-                "[api.{}] has no openapi description to explore",
-                profile.name
+                "Call it: kurama api {} /<path> (it has no description to explore)",
+                shell_quote(&profile.name)
             );
             (Enter::Explain(why.clone()), why)
         };
@@ -430,7 +434,8 @@ impl SourceRow {
     }
 }
 
-/// Keys on a source tab: move, Enter, help. Everything else does nothing.
+/// Keys on a source tab: move, Enter, `a` where a provider can be added,
+/// help. Everything else does nothing.
 pub fn update_source_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
     let tab = model.tab;
     let Some(list) = model.sources.list_mut(tab) else {
@@ -452,11 +457,13 @@ pub fn update_source_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
                     leave_to(model, open, Handoff::Run(args))
                 }
                 Enter::Explain(why) => {
-                    model.notice = Some(why);
+                    model.screen = Screen::Explanation(why);
                     UpdateResult::no_effect(model)
                 }
+                Enter::Add(preset) => start_adding(model, preset),
             }
         }
+        KeyCode::Char('a') if matches!(tab, Tab::Auth | Tab::Api) => open_palette(model, "add "),
         code if opens_help(code) => {
             model.screen = Screen::Help;
             UpdateResult::no_effect(model)
@@ -486,7 +493,7 @@ mod tests {
                 account: None,
             }),
             headers: Default::default(),
-            max_response_bytes: 1024,
+            max_response_bytes: None,
         }
     }
 
@@ -534,7 +541,14 @@ mod tests {
         );
         assert_eq!(described.state, "-");
         let bare = SourceRow::from_api(&api(None), None, now);
-        assert!(matches!(bare.enter, Enter::Explain(_)), "{:?}", bare.enter);
+        // What to do comes before why: a narrow header cuts the end.
+        let Enter::Explain(call) = &bare.enter else {
+            panic!("{:?}", bare.enter);
+        };
+        assert!(
+            call.starts_with("Call it: kurama api pets /<path>"),
+            "{call}"
+        );
 
         let db = SourceRow::from_db(&DbStatusRow {
             name: "app".into(),

@@ -12,7 +12,7 @@
 | `kurama config set PATH VALUE --json` / `config set --file - --json` / `config unset KEY... --json` / `config remove SECTION... --json` (each with `--dry-run`) | `{path, changed, applied, changes, warnings}` | Change a key, replace whole sections, remove keys or sections in place; the result is checked whole first |
 | `kurama config show [PATH] --json` / `config list [SECTION] --json` / `config path --json` | the saved values (literal secrets redacted), the sections and keys, the file in use | See what config.toml holds without resolving anything |
 | `kurama preset --json` | the bundled provider presets: `[{id, title, auth, api, inputs, setup}]`; reads no configuration |
-| `kurama preset setup <ID> --set k=v... [--as NAME] [--auth-as NAME] [--dry-run \| --offline] --json` | `{kind: "preset_setup", preset, api, auth, path, dry_run, complete, steps: [{step, state, detail, next}], toml, warnings}`; see Setup |
+| `kurama preset setup <ID> --set k=v... [--as NAME] [--auth-as NAME] [--dry-run \| --offline] --json` | `{kind: "preset_setup", preset, api, auth, path, dry_run, complete, steps: [{step, state, detail, next}], toml, changes, warnings}`; see Setup |
 | `kurama exec <profile> -- <cmd>...` | the command's output | Run tools with the credentials or the token in their environment |
 | `kurama env <aws-profile> --json` | credential_process JSON; an `[auth.*]` source is `KIND_UNSUPPORTED` (use `token --json`) | A program needs AWS credentials as JSON |
 | `kurama unset` | `unset` lines for every variable `env` exports | Clear the credentials from a shell you exported them into |
@@ -40,7 +40,7 @@
 | `kurama logout <profile>` or `--all` | nothing | Drop cached MFA sessions and stored tokens; stderr says `Nothing was cleared` where none are kept |
 | `kurama agent [--skill]` | this page, or the Agent Skill that points at it | Before configuring kurama, or when a command's behavior is unclear |
 | `kurama agent --json` | one JSON catalog of every subcommand | Build a command line from the binary's own definition instead of from this page |
-| `kurama audit [--since 1h] --json` | `{entries: [{time, command, target, agent, method, route, status, program, sql_sha256, exit_code, error_code, duration_ms}]}` | See the `api`, `exec`, `db` and `data` calls the audit log recorded: a `KURAMA_AGENT` run's by default, every run's with `[audit] enabled = true` |
+| `kurama audit [--since 1h] --json` | `{entries: [{time, command, target, agent, method, route, status, program, sql_sha256, exit_code, error_code, duration_ms, decision, client, call_id}]}` | See the `api`, `exec`, `db` and `data` calls the audit log recorded, and what `kurama mcp` decided about its calls: a `KURAMA_AGENT` run's by default, every run's with `[audit] enabled = true` |
 | `kurama mcp [--listen]` | JSON-RPC on stdout, one message per line; with `--listen`, MCP Streamable HTTP on `[mcp] listen` and nothing on stdout | Register kurama as an MCP server: its tools run `api`, `data`, `db`, `status` and `agent ready` as an agent (see `kurama mcp` below) |
 
 `kurama agent --json` is read off the binary's argument definition, so it
@@ -74,14 +74,24 @@ Add `-r` / `--readonly` to `exec` or `env` on an AWS profile to attach the
 `ReadOnlyAccess` policy. `exec` replaces kurama with the command, so its exit
 code is the command's.
 
-A profile without `role_arn` is an IAM user (`"auth":"iam_user"` in
+An SSO profile (`"auth":"sso"` in `status --json`) gets its role from IAM
+Identity Center with the login of `aws sso login --profile <profile>`, which
+only a person can run; without one the run is `AWS_CREDENTIALS_MISSING` (exit
+code 3) with that command as its hint. The same error without a command names
+the setting of `~/.aws` a person corrects. `kurama login <profile>` opens no
+login: it says until when the one there is valid, or fails the same way.
+
+Any other profile without `role_arn` is an IAM user (`"auth":"iam_user"` in
 `status --json`): `exec` / `env` hand out the keys it signs with (its
 `[onepassword]` / `[onepassword.mappings]` item, else its own entry in the
 shared credentials file) with no session token, or, with `mfa_serial`, the
 MFA session GetSessionToken gives them, cached like any other MFA session
 (`kurama login` gets it up front). Nothing narrows an IAM user's keys, so
 `--readonly` on it is `PROFILE_INVALID` and `console` is `KIND_UNSUPPORTED`,
-both before any credential is read.
+both before any credential is read. `--readonly` is `PROFILE_INVALID` too on an
+SSO profile, on a role with a `web_identity_token_file` or a `credential_source`, and
+on one that only `~/.aws/credentials` names: the AWS SDK
+assumes it, for an hour and without a session policy.
 
 The home screen and API explorer also require `TERM` other than `dumb`;
 otherwise they exit 2 with a hint. `status`, `api --ops`, `--describe`, `--schema`, `--skill` and

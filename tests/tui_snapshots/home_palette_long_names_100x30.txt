@@ -10,6 +10,7 @@
 ┃ ┃  ▸ aws      console acme-corp-produ…strator-ap-northeast-1  the AWS console in th…        o  ┃ ┃
 ┃ ┃    aws      console acme-corp-stagi…strator-ap-northeast-1  the AWS console in th…        o  ┃ ┃
 ┃ ┃    kurama   auto-open console                               off: turn it on               c  ┃ ┃
+┃ ┃    kurama   add contentful                                  Contentful Content Ma…           ┃ ┃
 ┃ ┃    aws      acme-corp-production-ad…strator-ap-northeast-1  arn:aws:iam::12345678…           ┃ ┃
 ┃ ┃    aws      acme-corp-staging-administrator-ap-northeast-1  arn:aws:iam::12345678…           ┃ ┃
 ┃ ┃    aws      s3 acme-corp-production…strator-ap-northeast-1  browse S3 as this pro…        s  ┃ ┃
@@ -22,7 +23,6 @@
 ┃ ┃  console acme-corp-production-administrator-ap-northeast-1                                   ┃ ┃
 ┃ ┃                                                                                              ┃ ┃
 ┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
-┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃

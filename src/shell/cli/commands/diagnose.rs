@@ -7,6 +7,7 @@ use crate::adapters::aws::step_functions::read_failure;
 use crate::adapters::config::Config;
 use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::step_functions::{Denied, Policy, ReadFailed, RoleUnavailable};
+use crate::domain::types::audit::Decision;
 use crate::domain::types::{Profile, Secret};
 use crate::ports::AwsProfileCredentials;
 use crate::shell::audit;
@@ -47,7 +48,7 @@ pub async fn run(arn: Secret, config: Config) -> anyhow::Result<()> {
         std::process::id(),
         crate::adapters::clock::now().unix_micros()
     );
-    audit::note_diagnosis(&request_id, uid, "deny");
+    audit::note_diagnosis(&request_id, uid, Decision::Deny);
     let config = Arc::new(config);
     let policy = config.agent.step_functions.as_ref().ok_or(Denied)?;
     let roles = AssumeRoleCredentials::new(Arc::clone(&config));
@@ -56,7 +57,7 @@ pub async fn run(arn: Secret, config: Config) -> anyhow::Result<()> {
         .await
         .map_err(|_| Denied)?;
     let approved = policy.authorize(uid, arn.expose(), profile)?;
-    audit::note_diagnosis(&request_id, uid, "allow");
+    audit::note_diagnosis(&request_id, uid, Decision::Allow);
     // A person may be typing an MFA code: only the reads have a deadline.
     let credentials = roles
         .assume_role(approved.profile())

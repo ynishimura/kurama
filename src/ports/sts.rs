@@ -2,7 +2,7 @@
 //!
 //! Defines the interface for AWS STS operations.
 
-use crate::domain::types::Timestamp;
+use crate::domain::types::{KeysLack, Timestamp};
 use async_trait::async_trait;
 
 /// Error type for STS operations
@@ -29,6 +29,11 @@ pub enum StsError {
     /// Nothing to sign with, and why. No request was sent.
     #[error("{0}")]
     CredentialsMissing(String),
+
+    /// The same, where the settings of the profile tell it, or IAM Identity
+    /// Center did not take the login.
+    #[error("{}", .0.reason)]
+    KeysLacking(KeysLack),
 
     /// The store that holds the keys did not give them: a person has to
     /// unlock it. No request was sent.
@@ -78,6 +83,7 @@ pub struct AssumeRoleRequest {
     pub mfa_serial: Option<String>,
     pub mfa_token: Option<String>,
     pub policy_arns: Option<Vec<String>>,
+    pub external_id: Option<String>,
     pub source_credentials: Option<SourceCredentials>,
 }
 
@@ -90,6 +96,7 @@ impl std::fmt::Debug for AssumeRoleRequest {
             .field("mfa_serial", &self.mfa_serial)
             .field("mfa_token", &self.mfa_token.as_ref().map(|_| "[REDACTED]"))
             .field("policy_arns", &self.policy_arns)
+            .field("external_id", &self.external_id)
             .field("source_credentials", &self.source_credentials)
             .finish()
     }
@@ -105,6 +112,7 @@ impl AssumeRoleRequest {
             mfa_serial: None,
             mfa_token: None,
             policy_arns: None,
+            external_id: None,
             source_credentials: None,
         }
     }
@@ -189,9 +197,9 @@ pub trait StsOperations: Send + Sync {
     /// * `Err(error)` - STS error
     async fn assume_role(&self, request: AssumeRoleRequest) -> Result<StsCredentials, StsError>;
 
-    /// The keys STS calls are signed with (1Password, or the profile's own
-    /// entry in the shared credentials file), read without calling STS: an
-    /// IAM user profile without MFA hands them out as they are.
+    /// The keys STS calls are signed with (1Password, or what the AWS SDK gets
+    /// for the profile). A profile kurama assumes no role for hands them out
+    /// as they are; those of an IAM user are read without calling STS.
     async fn read_signing_keys(&self) -> Result<crate::domain::Credentials, StsError>;
 }
 

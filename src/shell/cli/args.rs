@@ -148,7 +148,8 @@ fn build_login_command() -> Command {
              Nothing is requested while a cached session or stored token is still valid. Every\n\
              AWS profile that uses the same MFA device shares the session. An [auth.*] source\n\
              runs its grant: authorization_code opens the browser, device_code shows a code,\n\
-             client_credentials needs nobody.",
+             client_credentials needs nobody. The login of an SSO profile is that of\n\
+             `aws sso login`: this says until when it is valid, and exits 3 without one.",
         )
         .arg(profile_arg(SOURCE_HELP, ProfileScope::All))
         .arg(

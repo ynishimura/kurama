@@ -27,12 +27,15 @@ const FORBIDDEN_IN_PURE_LAYERS: [&str; 17] = [
 ];
 
 /// The TUI's pure files: they draw a model and change state, nothing else.
-const TUI_PURE_PATHS: [&str; 24] = [
+const TUI_PURE_PATHS: [&str; 27] = [
     "src/shell/tui/components",
     "src/shell/tui/layout.rs",
     "src/shell/tui/theme.rs",
     "src/shell/tui/tea/update.rs",
     "src/shell/tui/tea/view.rs",
+    "src/shell/tui/tea/provider_offers.rs",
+    "src/shell/tui/tea/add_provider.rs",
+    "src/shell/tui/tea/add_provider_view.rs",
     "src/shell/tui/explorer/update.rs",
     "src/shell/tui/explorer/jq_input.rs",
     "src/shell/tui/explorer/jq_view.rs",
@@ -116,8 +119,8 @@ fn tui_view_update_layout_theme_and_components_are_pure() {
 pub(crate) const FILES_THAT_SPAWN: [Allowed; 8] = [
     (
         "src/adapters/own_command.rs",
-        "kurama itself for `kurama mcp` and the Obsidian CLI, with stdin fed or null, both streams captured and a deadline",
-        "a_call_that_does_not_end_is_killed_at_the_deadline",
+        "kurama itself for `kurama mcp` and the Obsidian CLI, with stdin fed or null, both streams captured, told to end when its caller stops waiting",
+        "a_child_nobody_waits_for_can_end_its_own_programs",
     ),
     (
         "src/adapters/auth/op_cli.rs",
