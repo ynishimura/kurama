@@ -212,7 +212,7 @@ pub async fn handle_status_command(
         report_not_kept(what, reason, "<profile>");
     }
     if !json {
-        let reasons: BTreeSet<&str> = rows.iter().filter_map(find_unreadable).collect();
+        let reasons: BTreeSet<&str> = rows.iter().flat_map(find_unreadable).collect();
         for why in reasons {
             progress!("# unreadable: {why}");
         }
@@ -220,27 +220,27 @@ pub async fn handle_status_command(
     Ok(())
 }
 
-/// Why the session or the token of `row` cannot be read.
-fn find_unreadable(row: &StatusRow) -> Option<&str> {
-    match row {
+/// Why the session, the token or the pasted key of `row` cannot be read.
+fn find_unreadable(row: &StatusRow) -> Vec<&str> {
+    let (token, key) = match row {
         StatusRow::Aws(ProfileStatus {
             session: SessionState::Unreadable(why),
             ..
-        })
-        | StatusRow::Auth(AuthStatus {
-            token: TokenState::Unreadable(why),
-            ..
-        })
+        }) => return vec![why],
+        StatusRow::Auth(auth)
         | StatusRow::Api {
-            auth:
-                Some(AuthStatus {
-                    token: TokenState::Unreadable(why),
-                    ..
-                }),
-            ..
-        } => Some(why),
-        _ => None,
+            auth: Some(auth), ..
+        } => (&auth.token, &auth.pasted),
+        _ => return vec![],
+    };
+    let mut reasons = vec![];
+    if let TokenState::Unreadable(why) = token {
+        reasons.push(why.as_str());
     }
+    if let Some(PastedKey::Unreadable(why)) = key {
+        reasons.push(why.as_str());
+    }
+    reasons
 }
 
 /// Why the store keeps nothing for `row`.
