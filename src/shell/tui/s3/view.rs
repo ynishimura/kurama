@@ -271,8 +271,12 @@ fn status_line(model: &S3Model, width: usize) -> Line<'static> {
                 super::effects::S3Ask::Preview { .. } => String::new(),
                 _ => format!("  {}", listing_status(&model.listing)),
             };
+            let esc = match model.key_reader() {
+                KeyReader::Pane(_) => "  Esc stops it",
+                _ => "",
+            };
             format!(
-                "{}… {} s  Esc stops it{so_far}",
+                "{}… {} s{esc}{so_far}",
                 running.ask.label(),
                 running.elapsed_secs
             )
@@ -443,12 +447,12 @@ fn search_body(form: &SearchForm, width: usize) -> Vec<Line<'static>> {
     ];
     if form.content {
         body.push(Line::from(Span::styled(
-            "At most 8 MiB an object, 50 MiB and 1000 lines a search. Enter starts it; Esc stops it.",
+            "At most 8 MiB an object, 50 MiB and 1000 lines a search. Nothing is read before Enter.",
             theme::hint(),
         )));
     } else {
         body.push(Line::from(Span::styled(
-            "Enter starts it; Esc stops it. Nothing is read before Enter.",
+            "Nothing is read before Enter.",
             theme::hint(),
         )));
     }

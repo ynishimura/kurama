@@ -1,13 +1,18 @@
 //! What the last row says of a key is what the key does, on every recorded
 //! screen state, also while a request runs.
 
+use std::collections::HashMap;
+
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+use ratatui::buffer::Buffer;
 
 use super::{database, explorer, s3, tea, testing};
 
 type Hints = &'static [(&'static str, &'static str)];
 
 /// Where a key led, in the terms the last row promises.
+#[derive(Clone, Copy)]
 struct Pressed {
     hints: Hints,
     quits: bool,
@@ -19,6 +24,7 @@ struct Pressed {
 trait Screen: Sized {
     fn states() -> Vec<(String, Self)>;
     fn hints(&self) -> Hints;
+    fn draw(&self) -> Buffer;
     fn press(self, key: KeyEvent) -> Pressed;
 }
 
@@ -47,6 +53,9 @@ impl Screen for tea::update::TuiModel {
     fn hints(&self) -> Hints {
         tea::view::hints(self)
     }
+    fn draw(&self) -> Buffer {
+        testing::render_buffer(self, 120, 40)
+    }
     fn press(self, key: KeyEvent) -> Pressed {
         let after = tea::update::update_key(self, key);
         Pressed {
@@ -70,6 +79,9 @@ impl Screen for explorer::model::ExplorerModel {
     }
     fn hints(&self) -> Hints {
         explorer::view::hints(self)
+    }
+    fn draw(&self) -> Buffer {
+        explorer::testing::render_buffer(self, 120, 40)
     }
     fn press(self, key: KeyEvent) -> Pressed {
         // The runtime reads the keys itself while the API answers.
@@ -102,6 +114,9 @@ impl Screen for database::model::DbModel {
     fn hints(&self) -> Hints {
         database::view::hints(self)
     }
+    fn draw(&self) -> Buffer {
+        database::testing::render_buffer(self, 120, 40)
+    }
     fn press(mut self, key: KeyEvent) -> Pressed {
         let key = database::messages::DbMessage::Key(key);
         let effects = database::update::update(&mut self, key);
@@ -121,11 +136,15 @@ impl Screen for s3::model::S3Model {
                 ask: s3::effects::S3Ask::Buckets,
                 elapsed_secs: 0,
                 stopping: false,
+                next: None,
             });
         })
     }
     fn hints(&self) -> Hints {
         s3::view::hints(self)
+    }
+    fn draw(&self) -> Buffer {
+        s3::testing::render_buffer(self, 120, 40)
     }
     fn press(mut self, key: KeyEvent) -> Pressed {
         let key = s3::messages::S3Message::Key(key);
@@ -164,16 +183,20 @@ pub(super) fn named_key(name: &str) -> Option<KeyEvent> {
 /// Every state of a screen in which a key does not do what is said of it.
 fn broken_promises<S: Screen>() -> Vec<String> {
     let mut broken = Vec::new();
-    let states = S::states();
-    for (at, (state, screen)) in states.iter().enumerate() {
-        let press = |key| S::states().swap_remove(at).1.press(key);
+    let mut pressed: HashMap<KeyEvent, Vec<Pressed>> = HashMap::new();
+    for (at, (state, screen)) in S::states().iter().enumerate() {
+        let mut press = |key: KeyEvent| {
+            let states = || S::states().into_iter();
+            let press_all = || states().map(|(_, screen)| screen.press(key)).collect();
+            pressed.entry(key).or_insert_with(press_all)[at]
+        };
         let hints = screen.hints();
         for &(name, action) in hints {
-            let kept: fn(&Pressed, Hints) -> bool = match action {
-                "quit" => |after, _| after.quits,
-                "stop" => |after, _| after.stops && !after.quits,
-                "help" => |after, _| after.shows_help,
-                "cancel" | "clear" | "close" => {
+            let kept: fn(&Pressed, Hints) -> bool = match (name, action) {
+                (_, "quit") => |after, _| after.quits,
+                (_, "stop") => |after, _| after.stops && !after.quits,
+                (_, "help") => |after, _| after.shows_help,
+                ("Esc", _) | (_, "back") => {
                     |after, hints| after.hints != hints && !after.stops && !after.quits
                 }
                 // The outcome of any other key is its own.
@@ -194,8 +217,13 @@ fn broken_promises<S: Screen>() -> Vec<String> {
                 broken.push(format!("{state}: {key} does not close the help"));
             }
         }
+        let stops = hints.contains(&("Esc", "stop"));
+        if !stops && testing::buffer_text(&screen.draw()).contains("Esc stops") {
+            broken.push(format!("{state}: the text says that Esc stops"));
+        }
         // What was being typed under a box is not lost to q.
-        if matches!(hints, [("Esc", "close")] | [("Enter", "back")]) {
+        let is_box = hints.contains(&("Esc", "close")) || hints.contains(&("Enter", "back"));
+        if is_box && !hints.iter().any(|(name, _)| *name == "type") {
             let after = press(KeyCode::Char('q').into());
             if after.quits || after.hints == hints {
                 broken.push(format!("{state}: q does not close the box"));

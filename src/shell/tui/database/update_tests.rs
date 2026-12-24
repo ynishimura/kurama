@@ -339,6 +339,25 @@ fn db_tui_a_statement_is_typed_while_a_preview_runs() {
     }
 }
 
+/// The filter of the tables, and the one of the columns, keep the keys and the
+/// pane they are over; the answer waits on its tab.
+#[test]
+fn db_tui_an_answer_leaves_the_filter_that_is_typed_alone() {
+    for pane in [Focus::Tables, Focus::Detail] {
+        let mut model = fixtures::columns();
+        model.focus = pane;
+        let effects = key(&mut model, KeyCode::Char('p'));
+        let preview = asked(&effects).unwrap().clone();
+        key(&mut model, KeyCode::Char('/'));
+        assert!(model.searching || model.finding);
+        let rows = fixtures::preview().preview.unwrap().result;
+        answer(&mut model, preview, Ok(Answered::Rows(rows, None)));
+        assert_eq!((model.tab, model.focus), (Tab::Columns, pane));
+        assert!(model.notice.as_deref().unwrap().starts_with("Preview"));
+        assert!(key(&mut model, KeyCode::Char('q')).is_empty() && !model.should_exit);
+    }
+}
+
 /// `c` on a tab without an answer copies nothing: there is no command that
 /// prints what is shown.
 #[test]

@@ -5,7 +5,7 @@ use crossterm::event::{KeyCode, KeyEvent};
 
 use super::effects::{S3Ask, S3Effect};
 use super::model::{Form, Listing, LocationForm, S3Model, SearchForm, View};
-use super::update::{ask, open, reset};
+use super::update::{open, replace_list};
 use crate::domain::types::limits::S3_READ;
 use crate::domain::types::s3_browse::{DEFAULT_SEARCH_OBJECTS, MAX_OBJECTS, S3Location};
 
@@ -59,11 +59,8 @@ fn confirm_location(model: &mut S3Model) -> Vec<S3Effect> {
         form.error = Some("type a bucket, or s3://bucket/prefix/".into());
         return Vec::new();
     };
-    let effects = open(model, Some(location));
-    if !effects.is_empty() {
-        model.form = None;
-    }
-    effects
+    model.form = None;
+    open(model, Some(location))
 }
 
 pub fn open_search_form(model: &mut S3Model, content: bool) {
@@ -126,10 +123,6 @@ fn confirm_search(model: &mut S3Model) -> Vec<S3Effect> {
             },
         )
     };
-    let effects = ask(model, request);
-    if !effects.is_empty() {
-        model.form = None;
-        reset(model, Listing::new(view, Some(location)));
-    }
-    effects
+    model.form = None;
+    replace_list(model, Listing::new(view, Some(location)), request)
 }
