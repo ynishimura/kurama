@@ -56,13 +56,7 @@ impl HttpClient for ReqwestHttpClient {
             })
             .collect();
         let limit = request.max_response_bytes;
-        let too_long = HttpError::TooLong { status, limit };
-        if response
-            .content_length()
-            .is_some_and(|length| length > limit)
-        {
-            return Err(too_long);
-        }
+        let announced = response.content_length().unwrap_or_default();
         let mut body = Vec::new();
         while let Some(chunk) = response
             .chunk()
@@ -70,8 +64,8 @@ impl HttpClient for ReqwestHttpClient {
             .map_err(|error| classify(error, self.timeout))?
         {
             body.extend_from_slice(&chunk);
-            if body.len() as u64 > limit {
-                return Err(too_long);
+            if announced.max(body.len() as u64) > limit {
+                return Err(HttpError::TooLong { status, limit });
             }
         }
         Ok(HttpResponse {
@@ -152,7 +146,7 @@ mod tests {
         let chunks = "4\r\nabcd\r\n".repeat(3);
         let endless = format!("Transfer-Encoding: chunked\r\n\r\n{chunks}");
         let whole = format!("{endless}0\r\n\r\n");
-        let long = "Content-Length: 1000000\r\n\r\n".to_owned();
+        let long = "Content-Length: 1000000\r\n\r\nabcd".to_owned();
         for (answer, limit, length) in [
             (whole.clone(), 12, Some(12)),
             (whole, 11, None),

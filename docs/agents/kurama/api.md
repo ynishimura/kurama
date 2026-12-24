@@ -11,9 +11,9 @@ query or header parameter, placed where the description says), `--json`,
 `--jq FILTER`, `-o` / `--output PATH`, `--pages N`, `--cursor PATH=PARAM`,
 `--shape`, `--sample N`, `--dry-run`, `-v`, `-k` (anonymous calls only),
 `--timeout SECONDS` (60), `--max-bytes BYTES` (`max_response_bytes` of the
-`[api.*]`, else 256 MiB): a longer response is `API_RESPONSE_TOO_LONG` (exit 1)
-with nothing on stdout, after the API carried the request out -- narrow the
-request, or raise the limit; do not repeat a write. Use verified HTTPS for authenticated APIs,
+`[api.*]`, else 256 MiB): a longer 2xx response is `API_RESPONSE_TOO_LONG`
+(exit 1) with nothing on stdout, after the API carried the request out -- narrow
+the request or raise the limit, and do not repeat a write. Use verified HTTPS for authenticated APIs,
 descriptions and pagination. HTTP is allowed for credentials only on loopback.
 `-v` also prints one `< secret read: ...` line on stderr each time a secret
 is read from its store -- `ssm:GetParameter <id> (<region>)`,
@@ -28,7 +28,8 @@ The description is `openapi` under `[api.<name>]` (a URL, cached under
 `[openapi] revalidate_after` seconds, default `3600`, integer seconds only;
 `0` checks on every use). After that interval, `ETag` / `Last-Modified`
 revalidate the copy, and a 304 starts a new interval. An expired cached copy
-is used with a `# warning:` line when the server is unreachable.
+is used with a `# warning:` line when the server is unreachable or sends a
+document longer than the limit.
 `--refresh-spec` ignores the interval, and `-v` prints the source and cache
 timestamp. Local JSON / YAML files, absolute or under `~`, are always reread.
 A copy fetched with a credential (`openapi_auth`, `graphql`) belongs to the

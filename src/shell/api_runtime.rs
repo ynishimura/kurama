@@ -415,11 +415,9 @@ impl ApiRuntime {
             ApiCredential::OAuth(client) => client,
         };
         let token = self.ensure_token(&client, TokenMode::Reuse).await?;
-        let response = self
-            .send(with_bearer(request.clone(), &token.token))
-            .await?;
-        if response.status != 401 {
-            return Ok(response);
+        let answer = self.send(with_bearer(request.clone(), &token.token)).await;
+        if answered_status(&answer) != Some(401) {
+            return answer;
         }
         progress!("# The API rejected the token (HTTP 401); getting a new one and retrying once");
         let retry = match self.ensure_token(&client, TokenMode::Reuse).await {
@@ -520,6 +518,18 @@ impl ApiCredential {
 
 fn signing_failed(message: String) -> ApiError {
     ApiError::RequestFailed(HttpError::Other(format!("SigV4 signing: {message}")))
+}
+
+/// The status the API answered with, also where the body was too long to be
+/// read.
+pub(crate) fn answered_status(answer: &Result<HttpResponse>) -> Option<u16> {
+    match answer {
+        Ok(response) => Some(response.status),
+        Err(error) => error.chain().find_map(|cause| match cause.downcast_ref() {
+            Some(ApiError::RequestFailed(HttpError::TooLong { status, .. })) => Some(*status),
+            _ => None,
+        }),
+    }
 }
 
 fn is_login_required(error: &anyhow::Error) -> bool {

@@ -1,5 +1,5 @@
 # A description that has grown past the limit is not read: the cached copy
-# stands with a warning, and without one the error names the limit.
+# stands with a warning, and without one the error says how to raise the limit.
 id = "api_spec_over_the_limit_keeps_the_cached_copy"
 feature = "api-explorer"
 
@@ -31,8 +31,8 @@ revalidate_after = 0
 spec = "revised"
 
 [expect]
-error = { code = "API_SPEC_UNAVAILABLE", exit = 1 }
-stderr_contains = ["the response (HTTP 200) is longer than the limit of 100 bytes"]
+error = { code = "API_RESPONSE_TOO_LONG", exit = 1 }
+stderr_contains = ["cannot load the API description http://", ": request failed: the response (HTTP 200) is longer than the limit of 100 bytes\n", "hint: raise the limit with --max-bytes BYTES"]
 stdout = "empty"
 api_calls = { count = 0 }
 

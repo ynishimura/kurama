@@ -427,7 +427,7 @@ pub(crate) fn command() -> Command {
             Arg::new("max-bytes")
                 .long("max-bytes")
                 .value_name("BYTES")
-                .help("Longest response read, and longest description; one that is longer ends the call without output [default: max_response_bytes of the [api.*], else 268435456]")
+                .help("Longest response read, also of a description's URL; a longer one is an error without output [default: max_response_bytes of the [api.*], else 268435456]")
                 .value_hint(clap::ValueHint::Other)
                 .value_parser(clap::value_parser!(u64).range(1..)),
         )

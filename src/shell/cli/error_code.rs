@@ -701,7 +701,7 @@ impl ErrorCode {
                 "choose another [mcp] listen port, or stop the process holding this one (lsof -nP -iTCP -sTCP:LISTEN)"
             }
             Self::ApiResponseTooLong => {
-                "raise the limit with --max-bytes BYTES, or with max_response_bytes in the [api.*]"
+                "raise the limit with --max-bytes BYTES, or with max_response_bytes in the [api.*]; the API has carried the request out, so do not repeat a write"
             }
             Self::ObsidianUnavailable => {
                 "start Obsidian and enable Settings > General > Command line interface, or set [obsidian] cli_path to the CLI (/Applications/Obsidian.app/Contents/MacOS/obsidian)"
@@ -904,7 +904,10 @@ impl ErrorCode {
                     | ApiError::BaseUrlRequired
                     | ApiError::SectionRequired => Self::ApiArgumentInvalid,
                     ApiError::HttpStatus { .. } => Self::ApiHttpError,
-                    ApiError::RequestFailed(HttpError::TooLong { .. }) => Self::ApiResponseTooLong,
+                    ApiError::RequestFailed(HttpError::TooLong { status, .. }) => match status {
+                        200..300 => Self::ApiResponseTooLong,
+                        _ => Self::ApiHttpError,
+                    },
                     ApiError::RequestFailed(_) => Self::ApiRequestFailed,
                     ApiError::Jq(_) => Self::JqError,
                     ApiError::OutputFailed { .. } => Self::ApiOutputFailed,
