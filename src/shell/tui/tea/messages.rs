@@ -64,6 +64,7 @@ pub struct ProfileRow {
     pub role_arn: Option<String>,
     pub region: Option<String>,
     pub mfa_serial: Option<String>,
+    pub external_id: Option<String>,
     /// Enter will ask for an MFA code: no usable session, and 1Password has
     /// no item for the device.
     pub needs_human: bool,
@@ -83,6 +84,7 @@ impl ProfileRow {
             role_arn: status.role_arn.clone(),
             region: status.region.clone(),
             mfa_serial: status.mfa_serial.clone(),
+            external_id: status.external_id.clone(),
             needs_human: status.needs_human,
         }
     }
@@ -171,6 +173,7 @@ mod tests {
             role_arn: Some("arn:aws:iam::123456789012:role/Ops".into()),
             region: Some("ap-northeast-1".into()),
             mfa_serial: Some("arn:aws:iam::123456789012:mfa/agent".into()),
+            external_id: Some("partner-1".into()),
             active: true,
             session: SessionState::Valid {
                 expires_at: now + crate::domain::types::TimeDelta::minutes(90),
@@ -188,6 +191,7 @@ mod tests {
                 role_arn: Some("arn:aws:iam::123456789012:role/Ops".into()),
                 region: Some("ap-northeast-1".into()),
                 mfa_serial: Some("arn:aws:iam::123456789012:mfa/agent".into()),
+                external_id: Some("partner-1".into()),
                 needs_human: false,
             }
         );

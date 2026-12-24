@@ -25,6 +25,7 @@ fn rows(names: &[&str]) -> Vec<ProfileRow> {
             role_arn: None,
             region: None,
             mfa_serial: None,
+            external_id: None,
             needs_human: false,
         })
         .collect()

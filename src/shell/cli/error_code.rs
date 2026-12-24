@@ -766,11 +766,13 @@ impl ErrorCode {
                     )
                 }));
             }
+            Self::StsAccessDenied => {
+                "the trust policy of a role says who may assume it, and can ask for MFA and an external ID: compare it with the profile in ~/.aws/config"
+            }
             // The message already says what to do: the remote side's answer,
             // the argument that was wrong, or the STS refusal as AWS named it.
             Self::ProfileInvalid
             | Self::KindUnsupported
-            | Self::StsAccessDenied
             | Self::StsInvalidMfaToken
             | Self::StsInvalidCredentials
             | Self::StsRoleNotFound

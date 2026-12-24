@@ -49,7 +49,7 @@ impl DetailPane<'_> {
         } else {
             Span::styled("Enter assumes the role", theme::hint())
         };
-        let entries: Vec<(String, Span)> = vec![
+        let mut entries: Vec<(String, Span)> = vec![
             ("Profile".into(), Span::raw(row.name.as_str())),
             ("Kind".into(), Span::raw(row.kind)),
             ("Role".into(), value(row.role_arn.as_deref())),
@@ -63,6 +63,10 @@ impl DetailPane<'_> {
             (String::new(), Span::raw("")),
             ("Next".into(), next),
         ];
+        // Few roles ask for one, so its line is there only when it is set.
+        if let Some(external_id) = &row.external_id {
+            entries.insert(5, ("Ext. ID".into(), Span::raw(external_id.as_str())));
+        }
 
         let lines = entry_lines(&entries, LABEL_WIDTH, inner.width as usize);
         frame.render_widget(Paragraph::new(lines), inner);
@@ -92,6 +96,7 @@ mod tests {
             role_arn: Some("arn:aws:iam::123456789012:role/OperationsAdministrator".into()),
             region: Some("ap-northeast-1".into()),
             mfa_serial: None,
+            external_id: Some("partner-1".into()),
             needs_human: false,
         };
         let lines = render(
@@ -100,15 +105,16 @@ mod tests {
                 row: Some(&row),
             },
             40,
-            13,
+            14,
         );
         assert_eq!(lines[1], "┃ Profile ops-mfa");
         assert_eq!(lines[3], "┃ Role    arn:aws:iam::123456789012:ro");
         assert_eq!(lines[4], "┃         le/OperationsAdministrator");
         assert_eq!(lines[6], "┃ MFA     -");
-        assert_eq!(lines[8], "┃ Shell   this shell holds its");
-        assert_eq!(lines[9], "┃         credentials");
-        assert_eq!(lines[10], "");
-        assert_eq!(lines[11], "┃ Next    Enter assumes the role");
+        assert_eq!(lines[7], "┃ Ext. ID partner-1");
+        assert_eq!(lines[9], "┃ Shell   this shell holds its");
+        assert_eq!(lines[10], "┃         credentials");
+        assert_eq!(lines[11], "");
+        assert_eq!(lines[12], "┃ Next    Enter assumes the role");
     }
 }

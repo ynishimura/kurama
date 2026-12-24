@@ -733,7 +733,8 @@ aws_profile = "dev"            # exclusive with auth
 
 STS requests are signed for the region the selected profile gets, its own or
 that of `[default]`, and without either for that of its `source_profile`. The role session duration comes from `duration_seconds` in
-`~/.aws/config` (3600 seconds when absent). Read-only mode attaches
+`~/.aws/config` (3600 seconds when absent), and its `external_id` is sent for a
+trust policy that asks for one. Read-only mode attaches
 `arn:aws:iam::aws:policy/ReadOnlyAccess`.
 
 The AWS profiles are those of `~/.aws/config`. A name only

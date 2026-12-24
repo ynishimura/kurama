@@ -385,6 +385,7 @@ mod tests {
             role_arn: None,
             region: None,
             mfa_serial: Some("arn:mfa".into()),
+            external_id: None,
             active: false,
             session,
             needs_human: false,

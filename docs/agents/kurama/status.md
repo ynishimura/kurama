@@ -6,7 +6,7 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
 ```json
 [{"name":"ops","kind":"aws","active":false,"auth":"role",
   "role_arn":"arn:aws:iam::123456789012:role/Ops","region":"ap-northeast-1",
-  "mfa_serial":"arn:aws:iam::123456789012:mfa/me","session":"valid",
+  "mfa_serial":"arn:aws:iam::123456789012:mfa/me","external_id":null,"session":"valid",
   "logged_in":true,"expires_at":"2026-09-17T03:00:00Z","needs_human":false},
  {"name":"github","kind":"auth","auth_kind":"oauth","grant_type":"authorization_code",
   "header":null,"env_var":"GITHUB_TOKEN","env_vars":["GITHUB_TOKEN"],
@@ -36,6 +36,7 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
 - `auth` (aws) is `role` (the role is assumed) or `iam_user` (no
   `role_arn`: the IAM user's own long-term keys, or with `mfa_serial` its MFA
   session, are the credentials; `role_arn` is null).
+- `external_id` (aws) is the one the profile sends with its AssumeRole, or null.
 - `session` (aws) is `not_required` (no MFA), `valid`, `missing`, `unreadable`
   (keychain error), `cache_disabled` or `not_kept`. `token` (auth) is `valid`,
   `expired`, `missing`, `unreadable`, `not_kept` or `not_checked`;
