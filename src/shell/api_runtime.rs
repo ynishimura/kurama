@@ -220,8 +220,10 @@ impl ApiRuntime {
     /// signature.
     pub(crate) async fn send_public_request(
         &self,
-        request: HttpRequest,
+        api: &ApiProfile,
+        mut request: HttpRequest,
     ) -> std::result::Result<HttpResponse, ApiError> {
+        request.max_response_bytes = api.max_response_bytes;
         self.http
             .send(request)
             .await
@@ -368,7 +370,8 @@ impl ApiRuntime {
     /// again; a second failure is the caller's to report. A token another
     /// process stored meanwhile is sent as is, so parallel calls that were
     /// rejected together refresh once.
-    pub async fn call(&self, api: &ApiProfile, request: HttpRequest) -> Result<HttpResponse> {
+    pub async fn call(&self, api: &ApiProfile, mut request: HttpRequest) -> Result<HttpResponse> {
+        request.max_response_bytes = api.max_response_bytes;
         // Check the final URL and user-supplied credential headers too. This
         // covers the explorer, authenticated descriptions and every page.
         if api.auth.is_some()
@@ -416,11 +419,9 @@ impl ApiRuntime {
             ApiCredential::OAuth(client) => client,
         };
         let token = self.ensure_token(&client, TokenMode::Reuse).await?;
-        let response = self
-            .send(with_bearer(request.clone(), &token.token))
-            .await?;
-        if response.status != 401 {
-            return Ok(response);
+        let answer = self.send(with_bearer(request.clone(), &token.token)).await;
+        if answered_status(&answer) != Some(401) {
+            return answer;
         }
         progress!("# The API rejected the token (HTTP 401); getting a new one and retrying once");
         let retry = match self.ensure_token(&client, TokenMode::Reuse).await {
@@ -521,6 +522,18 @@ impl ApiCredential {
 
 fn signing_failed(message: String) -> ApiError {
     ApiError::RequestFailed(HttpError::Other(format!("SigV4 signing: {message}")))
+}
+
+/// The status the API answered with, also where the body was too long to be
+/// read.
+pub(crate) fn answered_status(answer: &Result<HttpResponse>) -> Option<u16> {
+    match answer {
+        Ok(response) => Some(response.status),
+        Err(error) => error.chain().find_map(|cause| match cause.downcast_ref() {
+            Some(ApiError::RequestFailed(HttpError::TooLong { status, .. })) => Some(*status),
+            _ => None,
+        }),
+    }
 }
 
 fn is_login_required(error: &anyhow::Error) -> bool {

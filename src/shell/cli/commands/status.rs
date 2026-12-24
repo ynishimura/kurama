@@ -773,6 +773,7 @@ mod tests {
                 signing: Default::default(),
                 spec: None,
                 headers: Default::default(),
+                max_response_bytes: 1024,
             }),
             auth: Some(github_status()),
         });
@@ -786,6 +787,7 @@ mod tests {
                 signing: Default::default(),
                 spec: None,
                 headers: Default::default(),
+                max_response_bytes: 1024,
             }),
             auth: None,
         });
@@ -801,6 +803,7 @@ mod tests {
                 signing: Default::default(),
                 spec: None,
                 headers: Default::default(),
+                max_response_bytes: 1024,
             }),
             auth: None,
         });

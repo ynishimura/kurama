@@ -12,7 +12,8 @@ config restricts to the origin of `base_url`), cached in its account's part of
 generation's metadata. Short per-entry write locks prevent an older 304
 from replacing a newer fetch; reads and completion do not create locks.
 An expired cached copy is used
-with a warning when the server is unreachable. `--refresh-spec` ignores
+with a warning when the server is unreachable, answers 5xx or sends more than
+`max_response_bytes`. `--refresh-spec` ignores
 the interval; files are always reread. Local-file reads,
 home/cache paths and byte parsing/normalization live in `adapters/openapi`,
 with no HTTP client or credential dependency. The document is
