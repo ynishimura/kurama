@@ -75,6 +75,10 @@ impl TuiApplication for ActivityRuntime {
         self.model.should_exit
     }
 
+    fn takes_text(&self) -> bool {
+        false
+    }
+
     fn draw(&self, terminal: &mut Terminal) -> Result<(), CoreError> {
         terminal.draw(|frame| super::view::render(frame, &self.model))
     }
@@ -103,6 +107,7 @@ impl TuiApplication for ActivityRuntime {
                 None => Ok(()),
             },
             Event::Resize => self.draw(terminal),
+            Event::Paste(_) => Ok(()),
             Event::Tick | Event::Answered => match self.read_if_changed() {
                 Some(message) => self.handle(message, terminal),
                 None => Ok(()),

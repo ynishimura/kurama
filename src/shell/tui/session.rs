@@ -6,7 +6,7 @@ use tokio::sync::oneshot;
 
 use crate::adapters::config::tui::TuiConfig;
 use crate::adapters::error::CoreError;
-use crate::shell::tui::event::{Event, EventHandler};
+use crate::shell::tui::event::{Event, EventHandler, type_paste};
 use crate::shell::tui::terminal::Terminal;
 
 /// Resolves once the request it came with is to stop, or the screen is gone.
@@ -17,6 +17,8 @@ pub type StopSignal = oneshot::Receiver<()>;
 #[async_trait::async_trait]
 pub trait TuiApplication {
     fn should_exit(&self) -> bool;
+    /// Whether an input is open: what is typed is its text and no key.
+    fn takes_text(&self) -> bool;
     fn draw(&self, terminal: &mut Terminal) -> Result<(), CoreError>;
     async fn initialize(
         &mut self,
@@ -49,7 +51,16 @@ pub async fn run_application<A: TuiApplication + ?Sized>(
                 continue;
             }
         };
-        app.handle_event(event, terminal, events).await?;
+        let Event::Paste(text) = event else {
+            app.handle_event(event, terminal, events).await?;
+            continue;
+        };
+        // On a list its characters would be keys, and one of them quits.
+        if app.takes_text() {
+            for key in type_paste(&text) {
+                app.handle_event(Event::Key(key), terminal, events).await?;
+            }
+        }
     }
 
     Ok(())

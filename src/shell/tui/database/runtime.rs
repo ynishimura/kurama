@@ -149,6 +149,10 @@ impl TuiApplication for DbRuntime {
         self.model.should_exit
     }
 
+    fn takes_text(&self) -> bool {
+        self.model.key_reader().takes_text()
+    }
+
     fn draw(&self, terminal: &mut Terminal) -> Result<(), CoreError> {
         terminal.draw(|frame| super::view::render(frame, &self.model))
     }
@@ -182,7 +186,7 @@ impl TuiApplication for DbRuntime {
                 None => Ok(()),
             },
             Event::Resize => self.handle(DbMessage::Resize, terminal).await,
-            Event::Tick | Event::Answered => Ok(()),
+            Event::Tick | Event::Answered | Event::Paste(_) => Ok(()),
         }
     }
 }

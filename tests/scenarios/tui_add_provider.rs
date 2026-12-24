@@ -268,8 +268,11 @@ fn tui_a_line_end_in_a_paste_is_no_answer() {
         tui::SMALL,
     );
     t.wait_for("No AWS profiles yet.")
+        // On the list by mistake: its characters are no keys.
+        .paste_text("qosc3?\n")
         .key(Key::Ctrl('k'))
         .wait_for("Go to or run")
+        .expect_text("Profiles (0)")
         // The line end of what was copied opens nothing.
         .paste_text("add jira\n")
         .wait_for("▸ kurama   add jira")

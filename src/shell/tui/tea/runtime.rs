@@ -332,6 +332,10 @@ impl TuiApplication for TeaRuntime {
         self.should_exit()
     }
 
+    fn takes_text(&self) -> bool {
+        self.model.takes_text()
+    }
+
     fn draw(&self, terminal: &mut Terminal) -> Result<(), CoreError> {
         terminal.draw(|frame| super::view::render(frame, &self.model))
     }
@@ -357,6 +361,7 @@ impl TuiApplication for TeaRuntime {
                 Some(target) => TuiMessage::Clicked(target),
                 None => return Ok(()),
             },
+            Event::Paste(_) => return Ok(()),
             Event::Resize => TuiMessage::Resize,
             Event::Tick => TuiMessage::Tick(crate::adapters::clock::now()),
             Event::Answered => {

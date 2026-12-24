@@ -7,7 +7,7 @@
 //! This function is completely pure - no I/O, no side effects.
 
 use super::add_provider::{
-    AddProvider, update_add_provider_key, update_key_tried, update_provider_planned,
+    AddProvider, Step, update_add_provider_key, update_key_tried, update_provider_planned,
     update_provider_saved,
 };
 use super::effects::TuiEffect;
@@ -196,6 +196,21 @@ impl TuiModel {
             used: Vec::new(),
             opening: None,
             next_screen: None,
+        }
+    }
+
+    /// Whether an input is open.
+    pub fn takes_text(&self) -> bool {
+        match &self.screen {
+            _ if self.palette.is_some() => true,
+            Screen::ProfileList => self.searching,
+            Screen::MfaInput => true,
+            Screen::AddProvider(dialog) => matches!(dialog.step, Step::Ask(_)),
+            Screen::Assuming(_)
+            | Screen::Success(_)
+            | Screen::Error(_)
+            | Screen::Help
+            | Screen::Explanation(_) => false,
         }
     }
 

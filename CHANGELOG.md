@@ -46,7 +46,7 @@ skips it.
     is never replaced without you.
 - A paste into an input of a screen is text and presses no key: its line end no
   longer answers the question or runs the statement, and a statement of several
-  lines is taken whole.
+  lines is taken whole. Where no input is open, a paste does nothing.
 - The audit log connects each `kurama mcp` call to what it did. Every
   `tools/call`, over stdio and with a shared token too, has an `mcp` entry with
   the server's `decision` and a `call_id`, and the entry of the command it

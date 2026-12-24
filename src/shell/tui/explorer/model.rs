@@ -165,6 +165,23 @@ impl ExplorerModel {
         self.api.base_url.resolve(self.spec.as_deref())
     }
 
+    /// Whether an input is open.
+    pub fn takes_text(&self) -> bool {
+        match (&self.modal, &self.screen) {
+            (Some(modal), _) => match modal {
+                ExplorerModal::JqInput(_) => true,
+                ExplorerModal::History(history) => history.naming.is_some(),
+                ExplorerModal::Help | ExplorerModal::Error(_) | ExplorerModal::Sending { .. } => {
+                    false
+                }
+            },
+            (None, Screen::List) => self.searching,
+            // The body, below the values, has an editor of its own.
+            (None, Screen::Form(form)) => form.focus < form.values.len(),
+            (None, Screen::Result(_)) => false,
+        }
+    }
+
     /// The operation under the cursor of the list.
     pub fn selected_operation(&self) -> Option<&Operation> {
         self.operation(*self.filtered.get(self.selected)?)

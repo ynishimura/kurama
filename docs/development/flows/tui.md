@@ -38,10 +38,11 @@ leaves it out, and the plan and the effects get `keychain://<auth>` in its place
 cleared and asked for again with the other answers kept. A first character of a
 key or of a reference looks the same, so a reference is shown from its `://` on.
 A paste presses no Enter: `terminal.rs` has the terminal mark one (bracketed
-paste, off again wherever it is given back), and `event.rs` types it as
+paste, off again wherever it is given back), and `run_application` types it as
 characters, its line ends included, for every input alike. What they mean is the
 input's to say: a key of two lines is refused, a statement of two lines runs.
-Where no input is open the characters are keys, as if a person typed them.
+Where no input is open (`TuiApplication::takes_text`) a paste is dropped: its
+characters would be keys, and one of them quits.
 The database explorer (`database/runtime.rs`) is the one screen whose
 requests do not hold it: a spawned task owns the connection and the
 tunnel, takes one request at a time over a channel, and the screen reads
