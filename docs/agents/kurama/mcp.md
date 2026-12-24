@@ -187,7 +187,9 @@ and usage alerts at the model provider.
 UID and the one role and machine in `[agent.step_functions]`. Only the ARN
 is accepted. The tool must be named in `[mcp] tools` and is unavailable to
 `--listen`. All clients running as the same OS user share that authority.
-A denied request ends with `AGENT_POLICY_DENIED` before credential access.
+A denied request ends with `AGENT_POLICY_DENIED` before credential access. The
+message says whether the section is missing, which key does not fit, or that the
+ARN is of another state machine.
 There is no confirmation override. No failure holds text that AWS or a
 `credential_process` wrote:
 

@@ -112,6 +112,11 @@ pub enum CliCommand {
     Obsidian(super::commands::obsidian::ObsidianCommand),
     Diagnose(crate::domain::types::Secret),
     DiagnoseSample,
+    /// `diagnose ARN --setup PROFILE`: reads the AWS files only
+    DiagnoseSetup {
+        arn: crate::domain::types::Secret,
+        profile: String,
+    },
 }
 
 impl CliCommand {
@@ -127,6 +132,7 @@ impl CliCommand {
             | Self::AgentCatalog
             | Self::Inventory
             | Self::DiagnoseSample
+            | Self::DiagnoseSetup { .. }
             | Self::Config(_)
             | Self::Preset(_) => false,
             // The screen reads its section; the listing reads nothing.
@@ -206,10 +212,7 @@ impl CliCommand {
                     program: None,
                 }),
             },
-            Self::DiagnoseSample => RunContract {
-                output: Output::JsonDocument,
-                audited: None,
-            },
+            Self::DiagnoseSample => RunContract::of(Output::JsonDocument),
             Self::Diagnose(_) => RunContract {
                 output: Output::JsonDocument,
                 audited: Some(Call {
@@ -255,6 +258,7 @@ impl CliCommand {
             | Self::Login { .. }
             | Self::Logout(_)
             | Self::Unset
+            | Self::DiagnoseSetup { .. }
             | Self::Tui => text,
         }
     }

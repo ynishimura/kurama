@@ -1,10 +1,12 @@
-//! Diagnose one authorized Step Functions execution or demonstrate the policy offline.
+//! Diagnose one authorized Step Functions execution, print the section that authorizes it, or demonstrate the policy offline.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use crate::adapters::aws::step_functions::read_failure;
 use crate::adapters::config::Config;
+use crate::adapters::config::references::check_diagnosis;
+use crate::adapters::profile::{find_profile, load_profiles};
 use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::step_functions::{Denied, Policy, ReadFailed, RoleUnavailable};
 use crate::domain::types::audit::Decision;
@@ -12,8 +14,9 @@ use crate::domain::types::{Profile, Secret};
 use crate::ports::AwsProfileCredentials;
 use crate::shell::audit;
 use crate::shell::aws_profile_credentials::AssumeRoleCredentials;
+use crate::shell::cli::executor::CliExecutorError;
 use crate::shell::executor::ExecutorError;
-use clap::{Arg, ArgAction, Command, ValueHint};
+use clap::{Arg, ArgAction, ArgGroup, Command, ValueHint};
 use serde_json::json;
 
 pub fn command() -> Command {
@@ -21,7 +24,6 @@ pub fn command() -> Command {
         .about("Diagnose a failed Standard execution allowed by [agent.step_functions] (JSON)")
         .arg(
             Arg::new("execution")
-                .required_unless_present("sample")
                 .value_name("ARN")
                 .value_hint(ValueHint::Other)
                 .help("AWS Step Functions execution ARN"),
@@ -30,8 +32,20 @@ pub fn command() -> Command {
             Arg::new("sample")
                 .long("sample")
                 .action(ArgAction::SetTrue)
-                .conflicts_with("execution")
                 .help("Try synthetic successes and refusals offline, without configuration or AWS"),
+        )
+        .group(
+            ArgGroup::new("subject")
+                .args(["execution", "sample"])
+                .required(true),
+        )
+        .arg(
+            Arg::new("setup")
+                .long("setup")
+                .value_name("PROFILE")
+                .value_hint(ValueHint::Other)
+                .conflicts_with("sample")
+                .help("Print the [agent.step_functions] section that allows the executions of this state machine to be read with an AWS profile, for `kurama config add`; no AWS call"),
         )
         .arg(
             Arg::new("json")
@@ -50,12 +64,13 @@ pub async fn run(arn: Secret, config: Config) -> anyhow::Result<()> {
     );
     audit::note_diagnosis(&request_id, uid, Decision::Deny);
     let config = Arc::new(config);
-    let policy = config.agent.step_functions.as_ref().ok_or(Denied)?;
+    let policy = config
+        .agent
+        .step_functions
+        .as_ref()
+        .ok_or(Denied::NotConfigured)?;
     let roles = AssumeRoleCredentials::new(Arc::clone(&config));
-    let profile = roles
-        .load_profile(&policy.profile)
-        .await
-        .map_err(|_| Denied)?;
+    let profile = check_diagnosis(policy, &load_profiles()?)?;
     let approved = policy.authorize(uid, arn.expose(), profile)?;
     audit::note_diagnosis(&request_id, uid, Decision::Allow);
     // A person may be typing an MFA code: only the reads have a deadline.
@@ -70,6 +85,22 @@ pub async fn run(arn: Secret, config: Config) -> anyhow::Result<()> {
     let mut answer = serde_json::to_value(diagnosis)?;
     answer["request_id"] = request_id.into();
     println!("{answer}");
+    Ok(())
+}
+
+/// `--setup`: the section for `kurama config add --file -`, on stdout.
+pub fn print_setup(arn: &Secret, profile: &str) -> anyhow::Result<()> {
+    let profiles = load_profiles()?;
+    let profile = find_profile(&profiles, profile)
+        .ok_or_else(|| CliExecutorError::ProfileNotFound(profile.to_owned()))?;
+    let uid = rustix::process::geteuid().as_raw();
+    let policy = Policy::for_execution(uid, arn.expose(), &profile)?;
+    print!(
+        "# Lets this user diagnose the failed executions of one state machine.\n\
+         # An answer names a state only when `states` lists it.\n\
+         [agent.step_functions]\n{}",
+        toml::to_string(&policy)?
+    );
     Ok(())
 }
 

@@ -4,6 +4,7 @@
 | --- | --- | --- |
 | `kurama diagnose --sample` | Synthetic JSON with `sample: true` | Try a linked failure, incomplete evidence and two refusals offline. Never use the sample as evidence for an incident. |
 | `kurama diagnose ARN --json` | Account, region, machine, status, evidence, confidence, state, event IDs, next check and request ID | Investigate one failed Standard execution allowed by `[agent.step_functions]`. Match `request_id` in the audit log when enabled. |
+| `kurama diagnose ARN --setup PROFILE` | The TOML of `[agent.step_functions]` that allows it | `AGENT_POLICY_DENIED` says that the section is missing or does not fit. No AWS call and nothing saved: show it to the person, who decides whether to add it. |
 | `kurama status --json` | JSON array | Find names and whether a person must act first |
 | `kurama agent install [--dir DIR] [--offline] [--dry-run] --json` | `{dir, dry_run, skills: [{skill, api, path, status, reason}]}`; `status` is `written`, `unchanged` or `skipped` | Install kurama's Agent Skill and one per `[api.*]` with a description (`kurama-api-<name>/SKILL.md`) under `~/.claude/skills`; a file is written only when it differs, nothing else is touched, and `--dry-run` reads descriptions from the cache only and writes nothing |
 | `kurama status --ready --json` | `{ready, sources: [{name, kind, state, reason, expires_at, next_actions}]}`; with nothing configured `ready` is false and `hint` says what to do first | Before a run: which sources work now, and the command a person runs for the rest |

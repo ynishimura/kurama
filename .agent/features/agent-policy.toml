@@ -16,6 +16,7 @@ files = [
 scenarios = [
   "agent_policy_traces_diagnoses_to_their_audit_decisions",
   "agent_policy_diagnosis_sample_stays_offline",
+  "agent_policy_reaches_a_first_diagnosis_from_an_arn_and_a_profile",
   "agent_policy_refuses_a_write_before_any_call",
   "agent_policy_allows_what_the_api_section_widens",
   "agent_policy_a_dry_run_says_what_an_agent_may_do",

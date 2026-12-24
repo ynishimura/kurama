@@ -109,6 +109,26 @@ impl Saved {
         units
     }
 
+    /// The units, except that a fixed table without a header of its own is
+    /// named by the tables below it: `[agent.step_functions]` alone can go
+    /// into a file that has `[agent]`.
+    pub fn sections(&self) -> Vec<String> {
+        let below = |unit: &String| {
+            let table = self.get(unit)?.as_table()?;
+            let headless = table.is_implicit() && table.iter().all(|(_, item)| item.is_table());
+            (FIXED.contains(&unit.as_str()) && headless).then(|| {
+                let names = table.iter().map(|(name, _)| Key::new(name));
+                names
+                    .map(|name| format!("{unit}.{}", name.display_repr()))
+                    .collect::<Vec<_>>()
+            })
+        };
+        let units = self.units().into_iter();
+        units
+            .flat_map(|unit| below(&unit).unwrap_or_else(|| vec![unit]))
+            .collect()
+    }
+
     /// The leaf keys under `unit`, dotted and relative to it.
     pub fn keys(&self, unit: &str) -> Vec<String> {
         let mut keys = Vec::new();

@@ -615,7 +615,7 @@ allow_methods = ["GET", "POST"]
 エージェントの実行では、`allow_write` の値にかかわらず `db --execute --commit` に `--confirm` が必要です。`--rollback` とすべての `--dry-run` には何も要りません。ルールを試すには、自分で `kurama api <API> <TARGET> --dry-run` を実行します。エージェントがそのリクエストを送れるか、`--confirm` が必要か、拒否されるかと、その理由になったルールを表示します。`role_arn` のないプロファイル（IAM ユーザー）や、認証情報の取得元を自分で指定しているプロファイルへの `exec` には、kurama が ReadOnlyAccess を付けられるロールセッションがないため、`exec_readonly` のもとでは拒否され、やはり `--confirm` が必要です。
 
 ### Step Functions の実行失敗を調べる
-<!-- en: ba9475dd63ea -->
+<!-- en: 9b153c17a9ba -->
 
 まずはオフラインで試せます。設定や認証情報を読まず、通信も監査ログへの書き込みも行いません。実行 ARN は指定できません。
 
@@ -625,7 +625,16 @@ kurama diagnose --sample
 
 先頭の `"sample": true` がサンプルの目印です。`linked` ではイベントをたどり、失敗したステートを `Charge` と特定できます。`insufficient_evidence` ではステート開始の記録が最初のページに収まらず、ステートは null、確信度は unknown になります。別アカウントの `wrong_account` と別のローカル UID の `unapproved_caller` はどちらも `deny` です。対話式の承認は行いません。
 
-実際に診断するには、Standard ワークフローを1つ指定します。下記は架空の例です。`uid` には `id -u` の結果を設定し、リージョンを明示したロールプロファイルと、表示してよいステート名を指定してください。対象の実行 ARN に対する `states:DescribeExecution` と `states:GetExecutionHistory` の権限を付与します。`[mcp]` は任意です。この例では stdio で診断ツールだけを公開します。既存のツールを使う場合はリストに追記してください。HTTP では公開できません。
+次に、Standard ワークフローを1つ許可します。`--setup` に、その実行と同じアカウントのロールを使うプロファイルを指定すると、ARN と AWS の設定ファイルだけから必要なセクションを作って表示します。`config add` に渡すと保存されます。すでにあるセクションは変更しません。
+
+```sh
+ARN=arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed
+kurama diagnose $ARN --setup dev                                # see the section
+kurama diagnose $ARN --setup dev | kurama config add --file -   # save it
+kurama diagnose $ARN
+```
+
+ロールには、対象の実行 ARN に対する `states:DescribeExecution` と `states:GetExecutionHistory` の権限だけを付与します。診断結果に表示されるのは `states` に書いたステート名だけなので、表示してよい名前を追記してください。`[mcp]` は任意です。この例では stdio で診断ツールだけを公開します。既存のツールを使う場合はリストに追記してください。HTTP では公開できません。下記の値は架空のものです。
 
 ```toml
 [agent.step_functions]
@@ -639,11 +648,7 @@ states = ["Charge"]
 tools = ["diagnose_execution"]
 ```
 
-```sh
-kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed --json
-```
-
-設定がない場合や、実行ユーザー、ロール、アカウント、リージョン、ステートマシンが一致しない場合は、認証情報を取得する前に拒否します。`--confirm` での解除はできません。UID が同じクライアントは権限を共有します。起動方法と設定を信頼できる環境で使ってください。同じユーザーのシェルを操作できる場合、認証情報を子プロセスに渡す `exec` なども実行できます。
+設定がない場合や、実行ユーザー、ロール、アカウント、リージョン、ステートマシンが一致しない場合は、認証情報を取得する前に拒否します。拒否したときは合わないキーの名前を示します。`kurama config check` なら、実行しなくても確認できます。`--confirm` での解除はできません。UID が同じクライアントは権限を共有します。起動方法と設定を信頼できる環境で使ってください。同じユーザーのシェルを操作できる場合、認証情報を子プロセスに渡す `exec` なども実行できます。
 
 たとえば失敗イベントから ID `[6,5,4,3,2]` を順にたどって `Charge` を特定できても、根本原因は未確定です。履歴に証拠がない場合、取得範囲が足りない場合、表示が許可されていない場合はステート名を返しません。取得は直近100イベントの1ページ、各応答は1 MiB、認可後の処理は合計30秒が上限です。入出力や原因の原文、上流のエラー本文は返しません。Lambda やログの追加検索もしません。読み取りが拒否されたときは、待つ（`DIAGNOSIS_THROTTLED`）、もう一度実行する（`DIAGNOSIS_SESSION_EXPIRED`）、ロールの権限を見直す（`DIAGNOSIS_DENIED`）のどれが必要かをコードで示します。
 

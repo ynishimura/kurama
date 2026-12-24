@@ -14,7 +14,7 @@ use clap::{Arg, ArgAction, Command};
 use serde::Serialize;
 
 use crate::adapters::config::check::check;
-use crate::adapters::config::references::check_aws;
+use crate::adapters::config::references::{DIAGNOSIS, check_aws};
 use crate::adapters::config::{Config, SpecSource};
 use crate::adapters::error::CoreError;
 use crate::adapters::openapi::{SpecCache, default_cache_dir};
@@ -277,7 +277,8 @@ fn warn_literal_secrets(
 }
 
 /// `[auth.*]` names that `status` lists as AWS profiles too, and, when the AWS
-/// config exists, `aws_profile` values that name no profile. A section that
+/// config exists, `aws_profile` values that name no profile and an
+/// `[agent.step_functions]` that does not fit its profile or this user. A section that
 /// already has a diagnostic is left to it, so each section reports one.
 async fn check_aws_references(
     config: &Config,
@@ -300,6 +301,17 @@ async fn check_aws_references(
             Some(section.clone()),
             line(&section),
             error.into(),
+        ));
+    }
+    if let Some(denied) = checked
+        .diagnosis
+        .filter(|_| !diagnosed(diagnostics, "agent"))
+    {
+        diagnostics.push(Diagnostic::of(
+            Severity::Error,
+            Some(DIAGNOSIS.to_owned()),
+            line(DIAGNOSIS),
+            denied.into(),
         ));
     }
     for (section, profile) in checked.unknown.unwrap_or_default() {

@@ -16,9 +16,28 @@ pub struct Policy {
     pub states: Vec<String>,
 }
 
-#[derive(Debug, thiserror::Error)]
-#[error("the local user, role profile and execution must match [agent.step_functions]")]
-pub struct Denied;
+/// Why nothing is read. None names the ARN that was asked for.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Denied {
+    #[error("no execution may be diagnosed: config.toml has no [agent.step_functions]")]
+    NotConfigured,
+    /// The section does not fit this machine, whatever the ARN.
+    #[error("[agent.step_functions] {0}")]
+    Setup(String),
+    #[error("the ARN names no execution of the state machine in [agent.step_functions]")]
+    Execution,
+}
+
+/// Why no section can be written for an execution and a profile.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SetupRefused {
+    #[error(
+        "the ARN names no Standard execution: arn:aws:states:REGION:ACCOUNT:execution:MACHINE:NAME"
+    )]
+    NoExecution,
+    #[error("{0}")]
+    Profile(String),
+}
 
 /// The role of the policy gave no session. The words of AWS or of a credential
 /// helper stay out; the hint names a run that shows them.
@@ -69,9 +88,15 @@ pub struct Authorized<'a> {
     policy: &'a Policy,
     profile: Profile,
     arn: &'a str,
-    account: &'a str,
+    machine: StateMachine<'a>,
+}
+
+/// What the ARN of a state machine or of one execution names.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct StateMachine<'a> {
     region: &'a str,
-    machine: &'a str,
+    account: &'a str,
+    name: &'a str,
 }
 
 fn identifier(name: &str) -> bool {
@@ -81,53 +106,129 @@ fn identifier(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
 }
 
+impl<'a> StateMachine<'a> {
+    fn of_execution(arn: &'a str) -> Option<Self> {
+        let (machine, execution) = arn.rsplit_once(':')?;
+        identifier(execution)
+            .then(|| Self::parse(machine, "execution"))
+            .flatten()
+    }
+
+    fn parse(arn: &'a str, resource: &str) -> Option<Self> {
+        let mut parts = arn.strip_prefix("arn:aws:states:")?.split(':');
+        let [Some(region), Some(account), Some(kind), Some(name), None] =
+            std::array::from_fn(|_| parts.next())
+        else {
+            return None;
+        };
+        let known = kind == resource
+            && !region.is_empty()
+            && region
+                .bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+            && !account.is_empty()
+            && account.bytes().all(|c| c.is_ascii_digit())
+            && identifier(name);
+        known.then_some(Self {
+            region,
+            account,
+            name,
+        })
+    }
+
+    fn owns(&self, role_arn: &str) -> bool {
+        role_arn.starts_with(&format!("arn:aws:iam::{}:role/", self.account))
+    }
+
+    fn arn(&self) -> String {
+        let Self {
+            region,
+            account,
+            name,
+        } = self;
+        format!("arn:aws:states:{region}:{account}:stateMachine:{name}")
+    }
+}
+
 impl Policy {
+    /// The section that allows the state machine of `arn` to be read with
+    /// `profile`. It lets an answer name no state.
+    pub fn for_execution(uid: u32, arn: &str, profile: &Profile) -> Result<Self, SetupRefused> {
+        let machine = StateMachine::of_execution(arn).ok_or(SetupRefused::NoExecution)?;
+        let name = profile.name();
+        let refused = |why: String| Err(SetupRefused::Profile(why));
+        let Some(role_arn) = profile.role_arn_raw() else {
+            return refused(format!(
+                "the profile {name} has no role_arn: a diagnosis reads with a role"
+            ));
+        };
+        if !machine.owns(role_arn) {
+            return refused(format!(
+                "the role of the profile {name} is not in the account of the execution"
+            ));
+        }
+        if profile.region_raw() != Some(machine.region) {
+            return refused(format!(
+                "the region of the profile {name} is not that of the execution"
+            ));
+        }
+        Ok(Self {
+            uid,
+            profile: name.to_owned(),
+            role_arn: role_arn.to_owned(),
+            state_machine_arn: machine.arn(),
+            states: Vec::new(),
+        })
+    }
+
+    /// Whether the section fits the user and the profile it names. A read
+    /// and `kurama config check` ask the same.
+    pub fn check_setup(&self, uid: u32, profile: &Profile) -> Result<(), Denied> {
+        self.read_setup(uid, profile).map(drop)
+    }
+
+    fn read_setup(&self, uid: u32, profile: &Profile) -> Result<StateMachine<'_>, Denied> {
+        let unfit = |why: String| Err(Denied::Setup(why));
+        let Some(machine) = StateMachine::parse(&self.state_machine_arn, "stateMachine") else {
+            return unfit(
+                "state_machine_arn is not arn:aws:states:REGION:ACCOUNT:stateMachine:NAME".into(),
+            );
+        };
+        if !machine.owns(&self.role_arn) {
+            return unfit("role_arn is not a role in the account of state_machine_arn".into());
+        }
+        if profile.name() != self.profile || profile.role_arn_raw() != Some(&self.role_arn) {
+            return unfit(format!(
+                "role_arn is not the role of the profile {}",
+                self.profile
+            ));
+        }
+        if profile.region_raw() != Some(machine.region) {
+            return unfit(format!(
+                "the region of state_machine_arn is not that of the profile {}",
+                self.profile
+            ));
+        }
+        if self.uid != uid {
+            return unfit(format!("uid is {}, and this user is {uid}", self.uid));
+        }
+        Ok(machine)
+    }
+
     pub fn authorize<'a>(
         &'a self,
         uid: u32,
         arn: &'a str,
         profile: Profile,
     ) -> Result<Authorized<'a>, Denied> {
-        let mut parts = arn.split(':');
-        let [
-            Some("arn"),
-            Some("aws"),
-            Some("states"),
-            Some(region),
-            Some(account),
-            Some("execution"),
-            Some(machine),
-            Some(execution),
-            None,
-        ] = std::array::from_fn(|_| parts.next())
-        else {
-            return Err(Denied);
-        };
-        if self.uid != uid
-            || profile.name() != self.profile
-            || profile.role_arn_raw() != Some(&self.role_arn)
-            || !self
-                .role_arn
-                .starts_with(&format!("arn:aws:iam::{account}:role/"))
-            || profile.account_id() != Some(account)
-            || profile.region_raw() != Some(region)
-            || region.is_empty()
-            || !region
-                .bytes()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
-            || !identifier(machine)
-            || !identifier(execution)
-            || self.state_machine_arn
-                != format!("arn:aws:states:{region}:{account}:stateMachine:{machine}")
-        {
-            return Err(Denied);
+        let machine = self.read_setup(uid, &profile)?;
+        if StateMachine::of_execution(arn) != Some(machine) {
+            return Err(Denied::Execution);
         }
         Ok(Authorized {
             policy: self,
             profile,
             arn,
-            account,
-            region,
             machine,
         })
     }
@@ -199,7 +300,7 @@ impl<'a> Authorized<'a> {
         self.arn
     }
     pub fn region(&self) -> &str {
-        self.region
+        self.machine.region
     }
 
     pub fn check_description(&self, description: Description) -> Result<(), ReadFailed> {
@@ -219,9 +320,9 @@ impl<'a> Authorized<'a> {
         }
         let truncated = next_token.is_some();
         let mut answer = Diagnostic {
-            account: self.account,
-            region: self.region,
-            machine: self.machine,
+            account: self.machine.account,
+            region: self.machine.region,
+            machine: self.machine.name,
             operations: ["DescribeExecution", "GetExecutionHistory"],
             status: "FAILED",
             state: None,
@@ -376,6 +477,79 @@ mod tests {
             ARN.replace("Orders", "Orders/child"),
         ] {
             assert!(p.authorize(501, &altered, profile()).is_err());
+        }
+    }
+
+    #[test]
+    fn a_section_that_does_not_fit_says_which_key_and_an_arn_is_never_repeated() {
+        let change = |change: fn(&mut Policy)| {
+            let mut policy = policy();
+            change(&mut policy);
+            policy
+        };
+        let fits = profile();
+        for (policy, profile, why) in [
+            (
+                change(|p| p.state_machine_arn.push_str(":1")),
+                fits.clone(),
+                "state_machine_arn is not arn:",
+            ),
+            (
+                change(|p| p.role_arn = p.role_arn.replace("1234", "9999")),
+                fits.clone(),
+                "role_arn is not a role in the account",
+            ),
+            (
+                policy(),
+                fits.clone()
+                    .with_role_arn_raw("arn:aws:iam::123456789012:role/Other"),
+                "role_arn is not the role of the profile dev",
+            ),
+            (
+                policy(),
+                fits.clone().with_region_raw("us-east-1"),
+                "the region of state_machine_arn is not",
+            ),
+            (
+                change(|p| p.uid = 7),
+                fits.clone(),
+                "uid is 7, and this user is 501",
+            ),
+        ] {
+            match policy.authorize(501, ARN, profile) {
+                Err(Denied::Setup(said)) => assert!(said.starts_with(why), "{said}"),
+                other => panic!("{why}: {:?}", other.err()),
+            }
+        }
+        let other = ARN.replace("Orders", "Other");
+        let denied = policy().authorize(501, &other, fits).err();
+        assert_eq!(denied, Some(Denied::Execution));
+        assert!(!Denied::Execution.to_string().contains("Other"));
+    }
+
+    #[test]
+    fn the_section_for_an_execution_allows_it_and_no_state() {
+        let made = Policy::for_execution(501, ARN, &profile()).unwrap();
+        assert!(made.authorize(501, ARN, profile()).is_ok());
+        assert_eq!(made.state_machine_arn, policy().state_machine_arn);
+        assert!(made.states.is_empty());
+        for (arn, profile) in [
+            (ARN.replace(":failed", ""), profile()),
+            (
+                ARN.into(),
+                Profile::new("dev").with_region_raw("ap-northeast-1"),
+            ),
+            (ARN.into(), profile().with_region_raw("us-east-1")),
+            (
+                ARN.into(),
+                profile().with_role_arn_raw("arn:aws:iam::999999999999:role/Dev"),
+            ),
+            (
+                ARN.into(),
+                profile().with_role_arn_raw("arn:aws-cn:iam::123456789012:role/Dev"),
+            ),
+        ] {
+            assert!(Policy::for_execution(501, &arn, &profile).is_err(), "{arn}");
         }
     }
 

@@ -33,7 +33,7 @@ use anyhow::Result;
 
 use super::edit::Edit;
 use super::input::{InputError, check_input};
-use super::references::{aws_references, check_aws};
+use super::references::{DIAGNOSIS, aws_references, check_aws};
 use super::saved::Saved;
 use super::{Config, line_of, read_error};
 use crate::adapters::error::CoreError;
@@ -138,11 +138,10 @@ impl ConfigFile {
     /// [`Self::append`] after `content`: the file, or an edit of it.
     pub fn append_to(&self, content: &str, fragment: &str) -> Result<Appended> {
         let saved = Saved::parse(content).map_err(CoreError::from)?;
-        let units = check_input(fragment)?.units();
-        let existing = saved.units();
+        let units = check_input(fragment)?.sections();
         let taken: Vec<String> = units
             .iter()
-            .filter(|unit| existing.contains(unit))
+            .filter(|unit| saved.get(unit).is_some())
             .cloned()
             .collect();
         if !taken.is_empty() {
@@ -324,12 +323,17 @@ impl ConfigFile {
 
 /// Every problem of `config`, in the order `kurama config check` finds
 /// them: the rules `Config::parse` applies, then an `[auth.*]` named like an
-/// AWS profile and an `aws_profile` naming none; and the warnings. Without an
-/// AWS config the second check is a warning, as in `kurama config check`.
+/// AWS profile, an `aws_profile` naming none and an `[agent.step_functions]`
+/// that does not fit; and the warnings. Without an AWS config the second
+/// check is a warning, as in `kurama config check`.
 async fn problems(config: &Config) -> Result<(Vec<(String, CoreError)>, Vec<String>)> {
     let mut found = config.problems();
     let aws = check_aws(config).await?;
     found.extend(aws.collisions);
+    found.extend(
+        aws.diagnosis
+            .map(|denied| (DIAGNOSIS.to_owned(), CoreError::config(denied.to_string()))),
+    );
     let mut warnings = Vec::new();
     match aws.unknown {
         Some(unknown) => found.extend(unknown.into_iter().map(|(section, profile)| {
@@ -412,7 +416,11 @@ mod tests {
             other => panic!("{other:?}"),
         };
         assert_eq!(taken(FRAGMENT), ["api.svc"]);
-        assert_eq!(taken("[aws.session_cache]\nduration = 3600\n"), ["aws"]);
+        assert_eq!(taken("[aws.session_name]\n"), ["aws.session_name"]);
+        assert_eq!(taken("[aws]\n"), ["aws"]);
+        // A table the file does not have, below one it has.
+        let added = file.append("[aws.session_cache]\nduration = 3600\n");
+        assert_eq!(added.unwrap().units, ["aws.session_cache"]);
     }
 
     #[test]

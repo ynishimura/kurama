@@ -1,4 +1,4 @@
-//! The checks between config.toml and the AWS profiles that `Config::parse` cannot make: an `[auth.*]` name that is also an AWS profile, and an `aws_profile` that names none.
+//! The checks between config.toml and the AWS profiles that `Config::parse` cannot make: an `[auth.*]` name that is also an AWS profile, an `aws_profile` that names none, and an `[agent.step_functions]` that does not fit its profile.
 //!
 //! `kurama config check` reports them and the config writer refuses a
 //! candidate that has them, so both read them from here.
@@ -12,6 +12,10 @@ use crate::adapters::error::CoreError;
 use crate::adapters::profile::loader::AwsConfigLoader;
 use crate::adapters::profile::{find_profile, listed_profiles, load_profiles};
 use crate::domain::Profile;
+use crate::domain::functions::step_functions::{Denied, Policy};
+
+/// The section that lets an execution be diagnosed.
+pub const DIAGNOSIS: &str = "agent.step_functions";
 
 /// What the AWS files say about the names a configuration uses.
 #[derive(Debug)]
@@ -21,6 +25,9 @@ pub struct AwsCheck {
     /// `aws_profile` references that name no profile, with their section;
     /// `None` when the AWS config does not exist and they were not checked.
     pub unknown: Option<Vec<(String, String)>>,
+    /// Why `[agent.step_functions]` lets nobody diagnose anything; not checked
+    /// either without an AWS config.
+    pub diagnosis: Option<Denied>,
     /// The AWS config file read (`AWS_CONFIG_FILE`, else `~/.aws/config`).
     pub aws_config: PathBuf,
 }
@@ -40,11 +47,28 @@ pub async fn check_aws(config: &Config) -> Result<AwsCheck> {
             .map(|(section, profile)| (section, profile.to_owned()))
             .collect()
     });
+    let policy = config.agent.step_functions.as_ref();
+    let diagnosis = policy
+        .filter(|_| aws_path.exists())
+        .and_then(|policy| check_diagnosis(policy, &profiles).err());
     Ok(AwsCheck {
         collisions,
         unknown,
+        diagnosis,
         aws_config: aws_path,
     })
+}
+
+/// The profile that `policy` names, when the section fits it and this user.
+pub fn check_diagnosis(policy: &Policy, profiles: &[Profile]) -> Result<Profile, Denied> {
+    let profile = find_profile(profiles, &policy.profile).ok_or_else(|| {
+        Denied::Setup(format!(
+            "profile {} is not in the AWS files",
+            policy.profile
+        ))
+    })?;
+    policy.check_setup(rustix::process::geteuid().as_raw(), &profile)?;
+    Ok(profile)
 }
 
 /// Every `[auth.*]` name that a listed AWS profile has too, with the error it

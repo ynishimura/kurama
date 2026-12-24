@@ -328,7 +328,8 @@ and `kurama config add --file new.toml --json` appends it.
   them. A missing file is created, readable by its owner only.
 - A section the file already has refuses the whole input
   (`CONFIG_INVALID`): nothing is merged and no `[auth.*]` is reused. So is
-  an `[auth.*]` named like an AWS profile.
+  an `[auth.*]` named like an AWS profile. A table below a fixed one, such as
+  `[agent.step_functions]`, can be added to a file that has `[agent]`.
 - `client_secret`, `token` and `password` take a secret reference only;
   anything else -- a literal string, a number -- is `CONFIG_INVALID` naming
   the key, and its value is not printed back.
