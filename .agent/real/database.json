@@ -3,8 +3,8 @@
   "feature": "database",
   "status": "verified",
   "reason": null,
-  "commit": "354a5ff4a3837f226abb6ef4ebff04657eb73325",
-  "feature_hash": "a7b90c91686da27e",
+  "commit": "b48be5e6038ef3e6659a1ec1a7b5414f61d9bcdd",
+  "feature_hash": "6b02cb590d23a039",
   "diff_hash": "cbf29ce484222325",
   "environment": "local-docker",
   "access": "throwaway",
@@ -19,7 +19,7 @@
     "--",
     "--show-output"
   ],
-  "generated_at": "2026-12-24T05:14:40.911400+00:00",
+  "generated_at": "2026-12-24T06:13:10.822265+00:00",
   "observed": [
     {
       "test": "db_real_reads_every_value_as_the_server_stored_it",
