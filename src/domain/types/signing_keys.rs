@@ -1,6 +1,6 @@
 //! Where the keys are that sign for an AWS profile and, where a run gets none, why and what a person does about it. `adapters::aws::sdk_files` decides it for each profile; `status`, `login`, the plan of `api --dry-run`, the home screen and the STS client read it.
 
-use super::Timestamp;
+use super::{Profile, Timestamp};
 use crate::domain::functions::operation_command::shell_quote;
 
 /// Where the keys are that sign for an AWS profile, from the settings alone.
@@ -56,8 +56,18 @@ impl SigningKeys {
         }
     }
 
-    /// The same, where no request is worth sending: not for `Missing`.
-    pub fn certain_lack(&self) -> Option<KeysLack> {
+    /// Why a run of `profile` stops before it asks anyone for anything. Of keys
+    /// that are `Missing` only an instance knows, but its role is no IAM user,
+    /// whom a profile with an `mfa_serial` takes.
+    pub fn lack_for(&self, profile: &Profile) -> Option<KeysLack> {
+        match self {
+            Self::Missing(_) if !profile.requires_mfa() => None,
+            _ => self.lack(),
+        }
+    }
+
+    /// `lack`, without what `Missing` says.
+    fn certain_lack(&self) -> Option<KeysLack> {
         match self {
             Self::Sso { profile, login } => {
                 let reason = match login {
@@ -96,6 +106,8 @@ mod tests {
 
     #[test]
     fn a_lack_names_the_command_that_ends_it() {
+        let without_mfa = Profile::new("p");
+        let with_mfa = Profile::new("p").with_mfa_serial_raw("arn:mfa");
         let sso = |login| SigningKeys::Sso {
             profile: "corp a".into(),
             login,
@@ -127,7 +139,9 @@ mod tests {
                 (lack.reason.as_str(), lack.command.as_deref()),
                 (reason, command)
             );
-            assert_eq!(keys.certain_lack(), Some(lack));
+            for profile in [&without_mfa, &with_mfa] {
+                assert_eq!(keys.lack_for(profile), Some(lack.clone()));
+            }
         }
         for (name, command) in [
             ("default", "aws configure"),
@@ -135,7 +149,9 @@ mod tests {
         ] {
             let keys = SigningKeys::Missing(name.into());
             assert_eq!(keys.lack().unwrap().command.as_deref(), Some(command));
-            assert_eq!(keys.certain_lack(), None);
+            // The role of an instance signs, but it is no IAM user.
+            assert_eq!(keys.lack_for(&without_mfa), None);
+            assert_eq!(keys.lack_for(&with_mfa), keys.lack());
         }
     }
 }

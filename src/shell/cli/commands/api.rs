@@ -333,8 +333,8 @@ async fn print_plan(
 }
 
 /// The AWS profile the credential comes from, and where the keys are that sign
-/// for it. What stops every run stops the dry run too: not a cached MFA session
-/// or OAuth token, for which nothing has to sign.
+/// for it. What stops every run stops the dry run too: not for a client secret,
+/// as the OAuth token may be in the store.
 async fn find_aws_profile(
     runtime: &ApiRuntime,
     credential: &ApiCredential,
@@ -349,12 +349,10 @@ async fn find_aws_profile(
         (_, None) => return Ok(None),
     };
     let keys = runtime.find_signing_keys(&profile).await;
-    let may_be_cached = is_oauth || profile.requires_mfa();
-    match keys.certain_lack() {
-        Some(lack) if !may_be_cached => {
-            Err(ExecutorError::from(StsError::KeysLacking(lack)).into())
-        }
-        _ => Ok(Some((profile, keys))),
+    match keys.lack_for(&profile) {
+        None => Ok(Some((profile, keys))),
+        Some(_) if is_oauth => Ok(None),
+        Some(lack) => Err(ExecutorError::from(StsError::KeysLacking(lack)).into()),
     }
 }
 

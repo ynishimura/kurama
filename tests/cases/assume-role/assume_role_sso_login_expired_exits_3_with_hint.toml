@@ -1,7 +1,8 @@
 # The login of `corp`, which names an [sso-session], has ended by its file, though
 # the fake portal still gives the role for its token: a run that sent it would
 # succeed. `exec` and `env` fail instead, start no command, open no browser for a
-# new login and name the one that a person runs.
+# new login and name the one that a person runs. With `--readonly` no login helps,
+# and none is asked for.
 id = "assume_role_sso_login_expired_exits_3_with_hint"
 feature = "assume-role"
 
@@ -13,7 +14,7 @@ output = "verbose"
 
 [input]
 args = ["exec", "corp", "--verbose", "--", "/bin/sh", "-c", "echo started"]
-then_run = [["env", "corp", "--verbose"]]
+then_run = [["env", "corp", "--readonly"], ["env", "corp", "--verbose"]]
 aws_config = """
 [profile corp]
 sso_session = corp
@@ -37,6 +38,12 @@ stderr_excludes = ["{sso_token}"]
 sts_actions = []
 open_calls = []
 no_files_written = true
+
+[[expect.runs]]
+run = 1
+error = { code = "PROFILE_INVALID", exit = 2, message = "profile 'corp' gets its role from IAM Identity Center, which takes no session policy: --readonly cannot attach ReadOnlyAccess" }
+stderr_excludes = ["aws sso login"]
+sts_actions = []
 
 [[expect.runs]]
 run = 0
