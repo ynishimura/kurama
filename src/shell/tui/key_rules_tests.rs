@@ -84,18 +84,12 @@ impl Screen for explorer::model::ExplorerModel {
         explorer::testing::render_buffer(self, 120, 40)
     }
     fn press(self, key: KeyEvent) -> Pressed {
-        // The runtime reads the keys itself while the API answers.
-        let sending = matches!(
-            self.modal,
-            Some(explorer::model::ExplorerModal::Processing(_))
-        );
-        let quits = sending && super::event::is_quit_key(&key);
         let key = explorer::messages::ExplorerMessage::Key(key);
-        let (after, _) = explorer::update::update(self, key);
+        let (after, effects) = explorer::update::update(self, key);
         Pressed {
             hints: after.hints(),
-            quits: quits || after.should_exit,
-            stops: false,
+            quits: after.should_exit,
+            stops: effects.contains(&explorer::effects::ExplorerEffect::StopRequest),
             shows_help: after.modal == Some(explorer::model::ExplorerModal::Help),
         }
     }

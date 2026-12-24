@@ -15,6 +15,9 @@
 //!   received, with the role credentials the fake STS handed out.
 //! - A fake proxy (`proxy.rs`) listens at `{proxy}` in the kurama config,
 //!   speaking HTTP and SOCKS5, and records the host each request asks it for.
+//! - A database a scenario reaches over TLS is `tls_database.rs`, which the
+//!   scenario starts itself: PostgreSQL or MySQL up to the login, which it
+//!   refuses, with a certificate for the host the scenario names.
 //! - An OpenAPI description (`/spec/<fixture>`, from `tests/fixtures/openapi/`)
 //!   is served with an `ETag` and answers 304 to a matching `If-None-Match`,
 //!   or 503 when the scenario says the server is down.
@@ -50,6 +53,7 @@ pub mod png;
 pub mod proxy;
 pub mod s3_browse;
 pub mod terminal_replies;
+pub mod tls_database;
 pub mod tui;
 
 pub use expect_detail::ApiCallExpect;

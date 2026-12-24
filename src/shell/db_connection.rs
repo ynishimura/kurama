@@ -194,18 +194,10 @@ pub async fn open_target(
             .map(ServerPassword::Fixed)
             .map_err(Into::into),
     }?;
-    // With a tunnel the TCP target is the local port the plugin took; the
-    // configured host stays what the certificate is checked against, which is
-    // why a tunnel cannot verify the host name.
-    let (host, port) = match &tunnel {
-        Some(tunnel) => ("localhost".to_owned(), tunnel.local_port),
-        None => (database.host.clone(), database.port),
-    };
     Ok((
         DbTarget::Server(Box::new(ServerAccess {
-            host,
-            port,
             database: (**database).clone(),
+            tunnel_port: tunnel.as_ref().map(|t| t.local_port),
             username,
             password,
         })),

@@ -69,6 +69,9 @@ skips it.
   may not list the buckets is asked for one.
 - In the database and data explorers the next statement can be typed while a request
   runs. Its rows wait on their tab.
+- `Esc` stops a request in the API explorer and leads back to the form as it was;
+  the box counts the seconds, and the screen follows a resize. The only way out was
+  `q`, which left the explorer. The API may have received the request before that.
 - The home screen stays live while a role is assumed or a console opens. It shows
   the seconds waited, `Esc` stops the request, closes a 1Password prompt it waits
   for and exports nothing, and the list can be moved, searched and left for
@@ -119,6 +122,16 @@ skips it.
 
 ### Changed
 
+- Through an SSM tunnel `kurama db` verifies the server's certificate against the
+  configured `host`, on PostgreSQL and MySQL. `tls = "verify-full"` was refused
+  there; it is accepted and is the default, as on a direct connection. A section
+  that says `verify-ca` or `disable`, as every tunnel had to until now, keeps that
+  mode: remove the line to have the host verified. A certificate that does not
+  carry `host` (a CNAME, an alias, an IP address) is then refused; set `host` to a
+  name it carries, or keep `verify-ca` for a server you know under another name.
+- A database certificate for another host names the expected host and has a hint
+  that says which setting to change. The code is still `DB_UNREACHABLE` (exit 1);
+  `retry` is `never`, which was `read_only_retry`.
 - `kurama data` with `--header` or `--delimiter`, or a workspace source with
   `header` or `delimiter`, fails as `DATA_FAILED` (exit 1) when a leading line of
   the CSV (the first file of a glob) does not fit its columns, as it does for any
@@ -194,6 +207,11 @@ skips it.
 
 ### Fixed
 
+- Behind an SSM tunnel `kurama db` connected to `localhost`, so another local
+  process listening on `[::1]` at the tunnel's port got the connection, and with
+  `verify-ca` the login too if it had a certificate of any trusted authority. On
+  PostgreSQL a `PGHOSTADDR` in the environment also replaced the tunnel. The
+  connection now goes to `127.0.0.1`, where the plugin listens.
 - An agent's operation that the policy refuses reads no secret and makes no
   call when the API description takes a credential (`openapi_auth`). It was
   looked up in a fetched description first. kurama decides from the cached one,
