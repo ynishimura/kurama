@@ -13,7 +13,7 @@ use tokio::sync::Notify;
 use super::{Waited, wait_for_statement};
 use crate::adapters::config::{DbAuth, DbEngine, DbTls, ServerDatabase};
 use crate::adapters::database::server::{ServerAccess, ServerPassword};
-use crate::adapters::database::{DbSession, DbTarget};
+use crate::adapters::database::{DbSession, DbTarget, Page};
 use crate::domain::types::SecretRef;
 use crate::domain::types::database::{DbLimits, DbStatement};
 
@@ -51,7 +51,7 @@ impl StandIn {
 
     async fn sees(&self, event: String) {
         self.seen.lock().unwrap().push(event.clone());
-        if event == self.stop_at {
+        if event.starts_with(self.stop_at) {
             self.reached.notify_one();
             self.cancelled.notified().await;
         } else if event == CANCEL {
@@ -158,11 +158,17 @@ fn access(port: u16) -> ServerAccess {
             limits: DbLimits::default(),
             aurora_dsql: false,
         },
-        host: "127.0.0.1".into(),
-        port,
+        tunnel_port: Some(port),
         username: "reader".into(),
         password: ServerPassword::Fixed("unused".into()),
     }
+}
+
+#[derive(Clone, Copy)]
+enum Work {
+    Read,
+    List,
+    Change,
 }
 
 /// The failure of a statement stopped at `stop_at`, whether its connection is
@@ -170,8 +176,9 @@ fn access(port: u16) -> ServerAccess {
 async fn stopped_at(
     stop_at: &'static str,
     answers_a_cancel: bool,
-    writes: bool,
+    work: Work,
 ) -> (String, bool, Vec<String>) {
+    let writes = matches!(work, Work::Change);
     let (server, access) = StandIn::start(stop_at, answers_a_cancel).await;
     let mut session = DbSession::open(DbTarget::Server(Box::new(access)), writes)
         .await
@@ -185,12 +192,22 @@ async fn stopped_at(
         params: vec![],
     });
     let work = async {
-        if writes {
-            let change = session.execute(&changes, &limits, true, None);
-            change.await.map(|_| ())
-        } else {
-            let read = session.query("SELECT slow", &[], &limits);
-            read.await.map(|_| ())
+        match work {
+            Work::Read => {
+                let read = session.query("SELECT slow", &[], &limits);
+                read.await.map(|_| ())
+            }
+            Work::List => {
+                let page = Page {
+                    after: None,
+                    limit: 1,
+                };
+                session.tables(None, &page).await.map(|_| ())
+            }
+            Work::Change => {
+                let change = session.execute(&changes, &limits, true, None);
+                change.await.map(|_| ())
+            }
         }
     };
     let waited = wait_for_statement(work, &cancel, 30, interrupt, writes);
@@ -208,13 +225,17 @@ async fn stopped_at(
 /// that would have followed runs to its end.
 #[tokio::test]
 async fn db_a_statement_stopped_before_it_runs_is_not_sent() {
-    let (failure, abandoned, seen) = stopped_at("prepare SELECT slow", true, false).await;
+    const NEVER_RAN: &str = "the statement was interrupted and the database never ran it";
+    let (failure, abandoned, seen) = stopped_at("prepare SELECT slow", true, Work::Read).await;
     assert_eq!(seen, ["run BEGIN READ ONLY", "prepare SELECT slow"]);
-    assert_eq!(
-        failure,
-        "the statement was interrupted and the database never ran it"
-    );
-    assert!(!abandoned);
+    assert_eq!((failure.as_str(), abandoned), (NEVER_RAN, false));
+
+    // The lists of the screen are prepared once and in the same place.
+    let (failure, abandoned, seen) = stopped_at("prepare SELECT table", true, Work::List).await;
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert_eq!((failure.as_str(), abandoned), (NEVER_RAN, false));
+    let (_, _, seen) = stopped_at("run SELECT table", true, Work::List).await;
+    assert_eq!(seen.len(), 2, "{seen:?}");
 }
 
 /// Between two statements, and between the last one and the COMMIT, a cancel
@@ -229,7 +250,7 @@ async fn db_a_change_that_was_stopped_sends_no_further_statement_and_no_commit()
         "run DELETE FROM b",
     ];
     for (last, stop_at) in all.into_iter().enumerate() {
-        let (failure, _, seen) = stopped_at(stop_at, true, true).await;
+        let (failure, _, seen) = stopped_at(stop_at, true, Work::Change).await;
         let expected = [&all[..=last], &["run ROLLBACK"]].concat();
         assert_eq!(seen, expected, "{stop_at}");
         assert_eq!(
@@ -241,8 +262,8 @@ async fn db_a_change_that_was_stopped_sends_no_further_statement_and_no_commit()
 
 /// The server takes the second connection and the cancel, and says nothing.
 #[tokio::test]
-async fn db_a_cancel_without_an_answer_is_waited_for_as_long_as_a_connection() {
-    let (failure, abandoned, _) = stopped_at("run SELECT slow", false, false).await;
+async fn db_a_cancel_without_an_answer_ends_the_wait() {
+    let (failure, abandoned, _) = stopped_at("run SELECT slow", false, Work::Read).await;
     assert_eq!(
         failure,
         "the statement was interrupted and the database was not confirmed to have stopped it"

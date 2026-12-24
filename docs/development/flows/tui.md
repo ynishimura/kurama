@@ -57,10 +57,9 @@ start and on a signal, which drops the screen (`way_out.rs`, [cli.md](cli.md)),
 from `suspend` while `$EDITOR` is open, and from the hook of a panic, whose
 message is then read in the shell. A terminal that
 reads nothing any more is given up on two seconds after a signal.
-`q` and Ctrl-C end a screen within a second whatever it waits for: requests of
-the home, table and S3 screens run beside the event loop, and the API explorer,
-which holds its screen while it loads or sends, reads those two keys meanwhile
-(`EventHandler::unless_quit`).
+`q` and Ctrl-C end a screen within a second whatever it waits for, and `Esc` stops
+the request whose box or row says so: every request runs beside the event loop,
+one of the home screen or the API explorer on a `RequestThread`.
 Whoever gets the terminal next, the shell or `$EDITOR`, would read as typed text
 the mouse reports sent before the terminal knew of the release. So `leave_screen`
 stops the event reader first and asks for the status last. With `mouse = false`

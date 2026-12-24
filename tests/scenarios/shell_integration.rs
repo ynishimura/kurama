@@ -314,12 +314,19 @@ fn completion_absent_default_config_still_lists_aws_profiles() {
 }
 #[test]
 fn completion_operations_use_only_files_and_cached_urls() {
+    let private = r#"
+[api.private]
+base_url = "{server}/api"
+auth = "agent"
+openapi = "{server}/spec/petstore.json"
+openapi_auth = true
+"#;
     let mut v = run(Scenario::completion(
         "completion_operations_use_only_files_and_cached_urls",
         &["--", "kurama", "api", "pets", "pets/"],
         "3",
     )
-    .with_config(COMPLETION_CONFIG)
+    .with_config(&format!("{COMPLETION_CONFIG}{private}"))
     .spec(SpecFake::Down)
     .with_seeded_spec_cache("/spec/petstore.json", "petstore.json", 86400)
     .then_run(&["--", "kurama", "api", "cached", "pets/"])
@@ -328,7 +335,8 @@ fn completion_operations_use_only_files_and_cached_urls() {
         "openapi.json",
         include_str!("../fixtures/openapi/petstore.json"),
     )
-    .then_run(&["--", "kurama", "api", "{home}/openapi.json", "pets/"]));
+    .then_run(&["--", "kurama", "api", "{home}/openapi.json", "pets/"])
+    .then_run(&["--", "kurama", "api", "private", "pets/"]));
     let runs = v.observed.runs.clone();
     v.check(
         "file and expired cached descriptions complete the same matching operations",
@@ -345,6 +353,11 @@ fn completion_operations_use_only_files_and_cached_urls() {
         "a description file completes its operations without a section",
         runs[3].stdout == runs[0].stdout,
         runs[3].stdout.clone(),
+    );
+    v.check(
+        "the public copy of a URL is none of an account's",
+        runs[4].stdout.is_empty(),
+        runs[4].stdout.clone(),
     );
     v.expect_run_spec_calls(0, 0, false, 0)
         .expect_run_spec_calls(1, 0, false, 0)

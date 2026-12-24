@@ -9,7 +9,10 @@
 # Otherwise it is invoked as
 #   session-manager-plugin <env var name> <region> StartSession <profile> <request> <endpoint>
 # and KURAMA_FAKE_PLUGIN_MODE decides what it does:
-#   open (default) listen on a free port and print the line kurama waits for
+#   open (default) print the line kurama waits for, with the port in
+#                   KURAMA_FAKE_PLUGIN_PORT (default 0, which nothing answers):
+#                   a number, or `requested` for the port of the request, where
+#                   the scenario has a fake database listening
 #   silent          stay alive without ever opening a port
 #   exit            end immediately, as a plugin that cannot reach AWS does
 #
@@ -53,6 +56,9 @@ case "${KURAMA_FAKE_PLUGIN_MODE:-open}" in
     # it ends on its own; a killed plugin leaves it. A file stands in for it.
     : > "${TMPDIR:-/tmp}/$$_session_manager_plugin_mux.sock"
     port="${KURAMA_FAKE_PLUGIN_PORT:-0}"
+    if [ "$port" = requested ]; then
+      port="$(printf '%s' "$5" | sed 's/.*"portNumber":\["\([0-9]*\)"\].*/\1/')"
+    fi
     echo "Starting session with SessionId: fake-session"
     echo "Port $port opened for sessionId fake-session"
     echo "Waiting for connections..."

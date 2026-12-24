@@ -71,11 +71,15 @@ pub fn parse_spec(format: &SpecFormat, bytes: &[u8]) -> Result<ApiSpec, String> 
 }
 
 /// The bytes of a description without the network: a file as it is, a URL
-/// from the cache however old; `None` when neither is there.
+/// from its account's part of the cache however old; `None` when neither is
+/// there.
 pub fn read_offline(spec: &ApiDescription) -> Option<Vec<u8>> {
     match &spec.source {
         SpecSource::File(path) => Some(read_file(path).ok()?.1),
-        SpecSource::Url(url) => Some(SpecCache::new(default_cache_dir().ok()?).load(url)?.body),
+        SpecSource::Url(url) => {
+            let cache = SpecCache::new(&default_cache_dir().ok()?, spec.account.as_deref());
+            Some(cache.load(url)?.body)
+        }
     }
 }
 

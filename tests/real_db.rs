@@ -144,8 +144,8 @@ impl Server {
                 database: "app".into(),
                 username: SecretRef::Literal("kurama".into()),
                 auth: DbAuth::Password(SecretRef::OnePassword("op://Agent/db/password".into())),
-                // The certificate says `db.test` and nothing connects by that
-                // name, which is the situation verify-ca exists for.
+                // The certificate does not carry this address, which is the
+                // situation verify-ca exists for.
                 tls: DbTls::VerifyCa,
                 ca_file: Some(tls_dir().join(ca)),
                 connect_timeout_secs: 10,
@@ -154,8 +154,7 @@ impl Server {
                 limits: DbLimits::default(),
                 aurora_dsql: false,
             },
-            host: "127.0.0.1".into(),
-            port,
+            tunnel_port: None,
             username: "kurama".into(),
             password: ServerPassword::Fixed(PASSWORD.into()),
         }
@@ -1042,6 +1041,46 @@ async fn db_real_refuses_a_wrong_password_and_an_unknown_certificate_authority()
     }
 }
 
+/// The connection goes to a local address and the certificate is verified
+/// against the configured host: `db.test` is the name PostgreSQL's carries, and
+/// the one MySQL makes for itself carries none.
+#[tokio::test]
+async fn db_real_verifies_the_configured_name_at_a_local_address() {
+    if !enabled("db_real_verifies_the_configured_name_at_a_local_address") {
+        return;
+    }
+    let connect_as = |server: Server, host: &str| {
+        let mut access = server.access();
+        access.database.host = host.into();
+        access.database.tls = DbTls::VerifyFull;
+        access.tunnel_port = Some(access.database.port);
+        ServerSession::open(access)
+    };
+    for server in Server::every() {
+        if server.is_postgres() {
+            connect_as(server, "db.test")
+                .await
+                .unwrap_or_else(|error| panic!("{}: {error}", server.name()))
+                .close()
+                .await;
+        }
+        let error = failure(
+            connect_as(server, "other.test").await,
+            "a certificate for another host",
+        );
+        assert!(
+            matches!(error, DbError::CertificateName(_)),
+            "{}: {error}",
+            server.name()
+        );
+        assert!(
+            error.to_string().contains("other.test"),
+            "{}: {error}",
+            server.name()
+        );
+    }
+}
+
 /// The tunnel, end to end, with everything but AWS and the plugin itself real.
 ///
 /// A fake SSM answers the two calls kurama makes, `tests/fakes/session-manager-plugin`
@@ -1063,7 +1102,7 @@ async fn db_real_a_tunnel_carries_the_connection_and_leaves_nothing_behind() {
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     const TOKEN: &str = "SECRET-SESSION-TOKEN";
-    let postgres = Server::Postgres17.access().port;
+    let postgres = Server::Postgres17.access().database.port;
 
     // A port of this test's own, forwarding to the database the way the
     // bastion would.
@@ -1132,7 +1171,7 @@ async fn db_real_a_tunnel_carries_the_connection_and_leaves_nothing_behind() {
             credentials: &credentials,
             region: "ap-northeast-1".into(),
             instance: InstanceRef::Name("bastion".into()),
-            remote_host: "db.internal.example.com".into(),
+            remote_host: "db.test".into(),
             remote_port: 5432,
             connect_timeout_secs: 10,
         },
@@ -1161,10 +1200,12 @@ async fn db_real_a_tunnel_carries_the_connection_and_leaves_nothing_behind() {
         "the response really was in the plugin's environment: {argv}"
     );
 
-    // A statement really runs through it.
+    // A statement really runs through it, and the certificate is verified
+    // against the configured host, not against the local port's address.
     let mut access = Server::Postgres17.access();
-    access.host = "127.0.0.1".into();
-    access.port = tunnel.local_port;
+    access.database.host = "db.test".into();
+    access.database.tls = DbTls::VerifyFull;
+    access.tunnel_port = Some(tunnel.local_port);
     let mut session = ServerSession::open(access)
         .await
         .expect("a connection through the tunnel");
@@ -1263,13 +1304,11 @@ async fn db_real_a_tunnel_through_a_real_bastion_carries_the_connection() {
     assert!(tunnel.reported().instance_id.starts_with("i-"));
     let tunnel_port = tunnel.local_port;
 
-    // The certificate the bastion presents is for `db.test`, and the
-    // connection goes to a local port: `verify-ca` is the most a tunnel can
-    // check, which is what the configuration rules say.
+    // The certificate of the bastion's database carries no name at all, so
+    // `verify-ca` is the most this connection can check.
     let through_the_tunnel = || {
         let mut access = Server::Postgres17.access();
-        access.host = "127.0.0.1".into();
-        access.port = tunnel.local_port;
+        access.tunnel_port = Some(tunnel.local_port);
         access.username = "postgres".into();
         // The bastion trusts localhost, so no secret travels for this check.
         access.password = ServerPassword::Fixed("unused".into());
@@ -1294,8 +1333,7 @@ async fn db_real_a_tunnel_through_a_real_bastion_carries_the_connection() {
     assert_eq!(result.rows[0][0].as_str(), Some("4"));
     session.close().await;
 
-    // And the rule that a tunnel cannot check a host name is not a guess: the
-    // same connection with `verify-full` is refused by the certificate.
+    // With `verify-full` the same connection is refused for the name.
     let mut strict = through_the_tunnel();
     strict.database.tls = DbTls::VerifyFull;
     let error = failure(
@@ -1303,7 +1341,7 @@ async fn db_real_a_tunnel_through_a_real_bastion_carries_the_connection() {
         "verify-full through a tunnel",
     );
     assert!(
-        matches!(error, DbError::Unreachable(_)),
+        matches!(error, DbError::CertificateName(_)),
         "a name that cannot match is a connection that cannot be made: {error}"
     );
     drop(tunnel);
