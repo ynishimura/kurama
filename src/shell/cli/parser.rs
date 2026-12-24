@@ -169,15 +169,14 @@ fn profile_command(
     action: ProfileAction,
     verbose: bool,
 ) -> ProfileCommandConfig {
-    // `--confirm` is an `exec` option only.
-    let confirm = matches!(action, ProfileAction::Exec(_)) && matches.get_flag("confirm");
+    let takes_confirm = !matches!(action, ProfileAction::OpenConsole(_));
     ProfileCommandConfig {
         profile_name: matches
             .get_one::<String>("profile")
             .expect("clap requires PROFILE")
             .clone(),
         readonly: matches.get_flag("readonly"),
-        confirm,
+        confirm: takes_confirm && matches.get_flag("confirm"),
         verbose,
         action,
     }

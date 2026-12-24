@@ -44,7 +44,7 @@ A profile with a source of its own (`ProfileAuth::has_own_source`:
 `~/.aws/credentials` names, whose other settings kurama does not read) takes the same
 way: the SDK is handed the profile and gets the role itself, so
 `ReadProfileKeys` reads what it got.
-`dispatch.rs` refuses what needs a role of kurama's first: an agent's read-only `exec`
+`dispatch.rs` refuses what needs a role of kurama's first: an agent's read-only `exec` and `env`
 (`apply_agent_policy`, which also refuses an agent `console --no-browser`
 on any profile) and `console` (`check_iam_user_profile`); the workflow
 refuses `--readonly`.

@@ -34,7 +34,7 @@ use crate::domain::functions::export::{
 use crate::domain::types::AuthSource;
 use crate::domain::types::ProfileAuth;
 use crate::shell::agent_policy::{
-    AgentPolicyDenied, ConsoleUrlDenied, check_printing, exec_is_read_only, is_agent_run,
+    AgentPolicyDenied, ConsoleUrlDenied, check_printing, is_agent_run, role_is_read_only,
 };
 use crate::shell::api_runtime::ApiRuntimeOptions;
 use crate::shell::cli::effects::{ConsoleHandoff, ProfileEffect};
@@ -72,8 +72,9 @@ pub struct ProfileCommandConfig {
     pub profile_name: String,
     /// Whether to attach the readonly policy (AWS only)
     pub readonly: bool,
-    /// `exec --confirm`: a person agreed, so an agent's run keeps the role's
-    /// own permissions instead of the `[agent] exec_readonly` ReadOnlyAccess.
+    /// `--confirm` of `exec` and `env`: a person agreed, so an agent's run
+    /// keeps the role's own permissions instead of the `[agent]
+    /// exec_readonly` ReadOnlyAccess.
     pub confirm: bool,
     /// Say each secret store read on stderr (`[auth.*]` only)
     pub verbose: bool,
@@ -137,9 +138,9 @@ pub fn plan_profile_command(config: &ProfileCommandConfig) -> Vec<ProfileEffect>
     effects
 }
 
-/// `exec` of an agent's run attaches ReadOnlyAccess unless `[agent]
+/// `exec` and `env` of an agent's run attach ReadOnlyAccess unless `[agent]
 /// exec_readonly = false` or `--confirm` says a person agreed. A profile
-/// kurama assumes no role for has nothing to attach it to, so that `exec` is
+/// kurama assumes no role for has nothing to attach it to, so that run is
 /// refused rather than handing the agent all its permissions.
 /// `console --no-browser` prints a URL that signs its holder in to the
 /// console with the role: that is a person's to open, and an agent's run is
@@ -153,12 +154,13 @@ pub fn apply_agent_policy(
     if agent_run && config.action == ProfileAction::OpenConsole(ConsoleHandoff::Stdout) {
         return Err(ConsoleUrlDenied(profile.name().to_string()).into());
     }
-    if matches!(config.action, ProfileAction::Exec(_))
-        && exec_is_read_only(app_config, agent_run, config.confirm)
+    if !matches!(config.action, ProfileAction::OpenConsole(_))
+        && role_is_read_only(app_config, agent_run, config.confirm)
     {
         if !profile.can_assume_role() {
             return Err(AgentPolicyDenied(format!(
-                "exec on '{}': the profile {}, so ReadOnlyAccess cannot narrow its permissions",
+                "{} on '{}': the profile {}, so ReadOnlyAccess cannot narrow its permissions",
+                config.action.name(),
                 profile.name(),
                 profile.why_not_read_only()
             ))
@@ -286,28 +288,29 @@ mod tests {
         Profile::new("dev").with_role_arn_raw("arn:aws:iam::123456789012:role/Dev")
     }
 
-    /// An agent's `exec` is read-only unless a person confirmed it or the
-    /// configuration says otherwise; `env` and a person's run are untouched.
-    #[test]
-    fn an_agents_exec_attaches_read_only_access_unless_confirmed() {
-        let exec = || ProfileAction::Exec(vec!["true".into()]);
+    /// What an agent's run hands out of a role is read-only unless a person
+    /// confirmed it or the configuration says otherwise; a person's run is
+    /// untouched.
+    #[rstest::rstest]
+    #[case(ProfileAction::Exec(vec!["true".into()]))]
+    #[case(ProfileAction::Export(OutputFormat::Shell))]
+    #[case(ProfileAction::Export(OutputFormat::Json))]
+    fn an_agent_gets_read_only_access_unless_confirmed(#[case] action: ProfileAction) {
         let defaults = Config::default();
         let applied = |config: ProfileCommandConfig, app: &Config, agent: bool| {
             apply_agent_policy(config, app, agent, &role())
                 .unwrap()
                 .readonly
         };
-        assert!(applied(config(exec(), false), &defaults, true));
-        assert!(!applied(config(exec(), false), &defaults, false));
+        assert!(applied(config(action.clone(), false), &defaults, true));
+        assert!(!applied(config(action.clone(), false), &defaults, false));
         let confirmed = ProfileCommandConfig {
             confirm: true,
-            ..config(exec(), false)
+            ..config(action.clone(), false)
         };
         assert!(!applied(confirmed, &defaults, true));
-        let env = config(ProfileAction::Export(OutputFormat::Shell), false);
-        assert!(!applied(env, &defaults, true));
         let off = Config::parse("[agent]\nexec_readonly = false\n").unwrap();
-        assert!(!applied(config(exec(), false), &off, true));
+        assert!(!applied(config(action, false), &off, true));
     }
 
     /// The sign-in URL is a console session for whoever holds it: an agent's
@@ -327,25 +330,28 @@ mod tests {
         assert!(apply_agent_policy(opened, &defaults, true, &role()).is_ok());
     }
 
-    /// On an IAM user profile the read-only `exec` an agent would get cannot
-    /// be had, so it is refused; a confirmed run, a person's and `env` pass.
-    #[test]
-    fn an_agents_exec_on_an_iam_user_profile_needs_a_confirmation() {
-        let exec = || ProfileAction::Exec(vec!["true".into()]);
+    /// The keys of an IAM user cannot be narrowed, so an agent is refused them;
+    /// a confirmed run and a person's pass.
+    #[rstest::rstest]
+    #[case(ProfileAction::Exec(vec!["true".into()]), "exec on 'uploader'")]
+    #[case(ProfileAction::Export(OutputFormat::Json), "env on 'uploader'")]
+    fn an_agent_needs_a_confirmation_for_an_iam_user_profile(
+        #[case] action: ProfileAction,
+        #[case] refused: &str,
+    ) {
         let user = Profile::new("uploader");
         let defaults = Config::default();
-        let error = apply_agent_policy(config(exec(), false), &defaults, true, &user).unwrap_err();
-        assert!(error.to_string().contains("'uploader'"), "{error}");
+        let run = || config(action.clone(), false);
+        let error = apply_agent_policy(run(), &defaults, true, &user).unwrap_err();
+        assert!(error.to_string().contains(refused), "{error}");
         assert!(error.to_string().contains("no role_arn"), "{error}");
         let confirmed = ProfileCommandConfig {
             confirm: true,
-            ..config(exec(), false)
+            ..run()
         };
         let passed = apply_agent_policy(confirmed, &defaults, true, &user).unwrap();
         assert!(!passed.readonly);
-        assert!(apply_agent_policy(config(exec(), false), &defaults, false, &user).is_ok());
-        let env = config(ProfileAction::Export(OutputFormat::Shell), false);
-        assert!(apply_agent_policy(env, &defaults, true, &user).is_ok());
+        assert!(apply_agent_policy(run(), &defaults, false, &user).is_ok());
     }
 
     #[test]

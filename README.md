@@ -981,7 +981,7 @@ code is asked for. OAuth logins and 1Password prompts are not affected.
 allow_methods = ["GET", "HEAD"]  # the default: what `kurama api` may send
 allow_paths = []                 # empty: every path; `*` is any run of characters
 deny_paths = ["/admin*"]         # matched against the URL path, never the query
-exec_readonly = true             # the default: `exec` on an AWS profile attaches ReadOnlyAccess
+exec_readonly = true             # the default: `exec` and `env` of an AWS profile attach ReadOnlyAccess
 
 [api.github]
 base_url = "https://api.github.com"
@@ -1000,10 +1000,11 @@ In an agent run, `db --execute --commit` needs `--confirm` whatever
 `allow_write` says. `--rollback` and every `--dry-run` need nothing. To try your
 rules, run `kurama api <API> <TARGET> --dry-run` yourself: it says whether an
 agent's run may send the request, needs `--confirm` or is refused, and which rule
-decides. An
-`exec` on a profile without `role_arn` (an IAM user) or with a source of its
-own has no role session kurama could attach ReadOnlyAccess to, so with
-`exec_readonly` it is refused and needs `--confirm` too.
+decides. With
+`exec_readonly`, `exec` and `env` of an AWS profile get the role with
+ReadOnlyAccess, and `--confirm` keeps its own permissions. A profile without
+`role_arn` (an IAM user) or with a source of its own has no role session kurama
+could attach it to, so there both are refused and need `--confirm`.
 
 ### Diagnose a failed Step Functions execution
 

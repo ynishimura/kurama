@@ -16,6 +16,7 @@ scenarios = [
   "uc01_assume_role_exports_credentials_to_shell",
   "uc06_output_json_prints_credential_process_document",
   "uc12_readonly_attaches_policy_and_marks_the_session",
+  "agent_policy_env_attaches_read_only_access",
   "env_and_exec_on_an_auth_source_use_the_stored_token",
   "oauth_token_kind_sends_the_configured_header",
   "oauth_token_fingerprint_prints_no_value",

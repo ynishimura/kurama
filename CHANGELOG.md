@@ -234,6 +234,9 @@ skips it.
     included: `[api.<name>.agent] allow_methods = ["GET", "POST"]` allows it.
   - `kurama exec` on an AWS profile gets ReadOnlyAccess, and is refused where there
     is no role to narrow (an IAM user, IAM Identity Center, a web identity).
+    `kurama env`, which handed an agent all that the role may do, follows the same
+    rule and takes `--confirm` too, also as the `credential_process` of a tool that an
+    agent runs.
   - `db --commit` is refused. The audit log has each `api`, `exec`, `db` and `data`
     call.
   - What you agree to of these goes through with `--confirm`, and `[agent]` in

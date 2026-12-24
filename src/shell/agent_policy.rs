@@ -151,8 +151,9 @@ pub fn check_db_commit(agent_run: bool, confirmed: bool) -> Result<(), AgentPoli
     Ok(())
 }
 
-/// Whether an agent's `exec` on an AWS profile attaches ReadOnlyAccess.
-pub fn exec_is_read_only(config: &Config, agent_run: bool, confirmed: bool) -> bool {
+/// Whether an AWS role that `exec` or `env` hands to an agent gets
+/// ReadOnlyAccess.
+pub fn role_is_read_only(config: &Config, agent_run: bool, confirmed: bool) -> bool {
     agent_run && !confirmed && config.agent.exec_readonly
 }
 
@@ -224,11 +225,11 @@ mod tests {
         assert!(check_db_commit(true, true).is_ok());
         assert!(check_db_commit(true, false).is_err());
         let config = Config::parse("").unwrap();
-        assert!(exec_is_read_only(&config, true, false));
-        assert!(!exec_is_read_only(&config, false, false));
-        assert!(!exec_is_read_only(&config, true, true));
+        assert!(role_is_read_only(&config, true, false));
+        assert!(!role_is_read_only(&config, false, false));
+        assert!(!role_is_read_only(&config, true, true));
         let config = Config::parse("[agent]\nexec_readonly = false\n").unwrap();
-        assert!(!exec_is_read_only(&config, true, false));
+        assert!(!role_is_read_only(&config, true, false));
     }
 
     #[test]
