@@ -1,5 +1,9 @@
 //! The requests of a sign-in to IAM Identity Center: register kurama as a client, have a person approve it, and get the login for that. A login that has ended is renewed here too.
 
+use std::time::Duration;
+
+use aws_config::SdkConfig;
+use aws_config::timeout::TimeoutConfig;
 use aws_sdk_ssooidc::Client;
 use aws_sdk_ssooidc::config::endpoint::{DefaultResolver, Params, ResolveEndpoint};
 use aws_sdk_ssooidc::error::SdkError;
@@ -22,8 +26,13 @@ const DEVICE_CODE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 /// What a login needs to get the credentials of a role.
 const ACCOUNT_ACCESS: &str = "sso:account:access";
 
+/// How long one request may take, with its retries. Other runs wait for the end
+/// of a renewal.
+const OPERATION_TIMEOUT: Duration = Duration::from_secs(30);
+
 pub struct SsoOidc {
     client: Client,
+    settings: SdkConfig,
     portal: SsoPortal,
 }
 
@@ -56,11 +65,18 @@ impl SsoOidc {
     /// The requests of a sign-in for `profile` follow its settings: where a
     /// login goes is not for `default` to say.
     pub async fn new(profile: &str, portal: &SsoPortal) -> Self {
-        let config = (AwsConfigBuilder::new())
+        let settings = (AwsConfigBuilder::new())
             .with_profile(profile)
-            .with_region(Some(&portal.region));
+            .with_region(Some(&portal.region))
+            .build()
+            .await;
+        let timeouts = TimeoutConfig::builder().operation_timeout(OPERATION_TIMEOUT);
+        let config = aws_sdk_ssooidc::config::Builder::from(&settings)
+            .timeout_config(timeouts.build())
+            .build();
         Self {
-            client: Client::new(&config.build().await),
+            client: Client::from_conf(config),
+            settings,
             portal: portal.clone(),
         }
     }
@@ -122,7 +138,12 @@ impl SsoOidc {
         state: &str,
         verifier: &str,
     ) -> Result<String, StsError> {
-        let params = Params::builder().region(&self.portal.region).build();
+        let params = Params::builder()
+            .region(&self.portal.region)
+            .set_endpoint(self.settings.endpoint_url().map(str::to_owned))
+            .set_use_fips(self.settings.use_fips())
+            .set_use_dual_stack(self.settings.use_dual_stack())
+            .build();
         let page = async {
             let endpoint = DefaultResolver::new()
                 .resolve_endpoint(&params.map_err(|error| error.to_string())?)
@@ -325,13 +346,21 @@ mod tests {
             region: "eu-west-1".into(),
             scopes: vec![],
         };
-        let registered = SsoOidc::new("corp", &portal)
-            .await
-            .register_for_device()
-            .await;
+        let oidc = SsoOidc::new("corp", &portal).await;
         test_env::set_or_remove("AWS_CONFIG_FILE", before);
-        assert!(registered.is_ok());
+
+        let registration = oidc.register_for_redirect().await.ok().unwrap();
         assert_eq!(of_default.received_requests().await.unwrap().len(), 0);
         assert_eq!(of_corp.received_requests().await.unwrap().len(), 1);
+        let page = (oidc.authorization_url(&registration, "http://127.0.0.1:1/", "state", "v"))
+            .await
+            .unwrap();
+        assert!(
+            page.starts_with(&format!("{}/authorize?", of_corp.uri())),
+            "{page}"
+        );
+        // A service that takes a request and never answers ends the run.
+        let timeouts = oidc.client.config().timeout_config().unwrap();
+        assert_eq!(timeouts.operation_timeout(), Some(OPERATION_TIMEOUT));
     }
 }

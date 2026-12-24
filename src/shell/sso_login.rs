@@ -60,6 +60,11 @@ pub async fn ensure_sso_login(
         {
             return keep(portal, renewed);
         }
+        // The AWS CLI does not take the lock: what it renewed meanwhile is why
+        // this renewal was refused.
+        if let Some(until) = options.keeps(read()) {
+            return Ok(until);
+        }
     }
     if !can_ask_a_person() {
         return Err(StsError::KeysLacking(if options.force {

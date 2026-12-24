@@ -22,8 +22,8 @@ pub struct LogFilter {
     directives: Vec<(String, LevelFilter)>,
 }
 
-/// The modules that send the requests of the AWS SDK and read the answers.
-const AWS_SDK: &str = "aws_smithy_runtime";
+/// What the modules of the AWS SDK begin with.
+const AWS_SDK: &str = "aws_";
 
 impl LogFilter {
     /// The filter, and the directives left out of it because their level is
@@ -385,6 +385,7 @@ mod tests {
         let log = |target_named: &str| {
             logged(target_named, LogFormat::Plain { ansi: false }, || {
                 tracing::trace!(target: "aws_smithy_runtime::client::orchestrator", "an answer");
+                tracing::trace!(target: "aws_sigv4::http_request::sign", "a request");
                 tracing::debug!(target: "aws_smithy_runtime::client::orchestrator", "a step");
                 tracing::trace!("ours");
             })
