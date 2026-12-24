@@ -162,6 +162,8 @@ pub struct Terminal {
     mouse: bool,
     /// What a click on the last frame selects.
     clicks: ClickMap,
+    /// In the middle of a paste, whose characters are not worth one each.
+    pub skips_frames: bool,
 }
 
 impl Terminal {
@@ -193,6 +195,7 @@ impl Terminal {
             palette,
             mouse,
             clicks: ClickMap::default(),
+            skips_frames: false,
         };
         terminal.capture_mouse()?;
         injected_failure("mouse")?;
@@ -219,6 +222,9 @@ impl Terminal {
     where
         F: FnOnce(&mut Frame) -> ClickMap,
     {
+        if self.skips_frames {
+            return Ok(());
+        }
         let palette = self.palette;
         let drawn = queue!(self.terminal.backend_mut(), BeginSynchronizedUpdate).and_then(|()| {
             self.terminal.draw(|frame| {

@@ -754,3 +754,43 @@ fn tui_an_api_without_a_description_says_how_to_call_it() {
         .expect_files_written(&["kurama-config.toml"]);
     v.finish();
 }
+
+/// Each frame of a screen takes milliseconds, so one for every character of a
+/// long paste would hold the screen for many seconds.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_a_long_paste_is_shown_at_once() {
+    const FRAME: &[u8] = b"\x1b[?2026h";
+    let mut t = tui::launch(
+        Scenario::pasting_a_key("tui_a_long_paste_is_shown_at_once")
+            .with_config("[onepassword]\nenabled = false\n"),
+        tui::STANDARD,
+    );
+    t.wait_for("Nothing is connected yet")
+        .key(Key::Ctrl('k'))
+        .paste_text("connect github")
+        .wait_for("▸ kurama   connect github")
+        .key(Key::Enter)
+        .wait_for("Paste the token");
+    let before = t.raw_output().len();
+    t.paste_text(&"k".repeat(4000)).wait_for("•••");
+    let output = t.raw_output();
+    let frames = output[before..]
+        .windows(FRAME.len())
+        .filter(|bytes| *bytes == FRAME)
+        .count();
+    // A tick can add one.
+    t.check(
+        "4000 characters are a few frames",
+        (1..=5).contains(&frames),
+        format!("{frames} frames"),
+    )
+    .key(Key::Enter)
+    .wait_for("Ctrl-S tries the token")
+    .key(Key::Esc)
+    .key(Key::Esc)
+    .key(Key::Esc);
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_pasted_keys(&[]);
+    v.finish();
+}

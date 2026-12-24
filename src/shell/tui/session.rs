@@ -57,9 +57,12 @@ pub async fn run_application<A: TuiApplication + ?Sized>(
         };
         // On a list its characters would be keys, and one of them quits.
         if app.takes_text() {
+            terminal.skips_frames = true;
             for key in type_paste(&text) {
                 app.handle_event(Event::Key(key), terminal, events).await?;
             }
+            terminal.skips_frames = false;
+            app.draw(terminal)?;
         }
     }
 

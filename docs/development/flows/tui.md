@@ -65,7 +65,8 @@ cleared and asked for again with the other answers kept. A first character of a
 key or of a reference looks the same, so a reference is shown from its `://` on.
 A paste presses no Enter: `terminal.rs` has the terminal mark one (bracketed
 paste, off again wherever it is given back), and `run_application` types it as
-characters, its line ends included, for every input alike. What they mean is the
+characters, its line ends included, for every input alike, and draws once at its
+end. What they mean is the
 input's to say: a key of two lines is refused, a statement of two lines runs.
 Where no input is open (`TuiApplication::takes_text`) a paste is dropped: its
 characters would be keys, and one of them quits.
