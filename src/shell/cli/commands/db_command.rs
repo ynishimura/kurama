@@ -229,7 +229,6 @@ pub fn command() -> Command {
 pub struct DbCommand {
     pub database: String,
     pub json: bool,
-    pub jq: Option<String>,
     pub dry_run: bool,
     /// `Some(true)` keeps the change, `Some(false)` rolls it back, `None` is a
     /// call that says nothing about a transaction.
@@ -304,8 +303,7 @@ impl DbCommand {
                 .get_one::<String>("database")
                 .expect("clap requires DATABASE")
                 .clone(),
-            json: matches.get_flag("json") || matches.contains_id("jq"),
-            jq: matches.get_one::<String>("jq").cloned(),
+            json: matches.get_flag("json"),
             dry_run: matches.get_flag("dry-run"),
             commit: match (matches.get_flag("commit"), matches.get_flag("rollback")) {
                 (true, false) => Some(true),

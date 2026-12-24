@@ -17,6 +17,7 @@ use crate::adapters::config::input::InputError;
 use crate::adapters::credential_store::choose_store;
 use crate::adapters::edited_file::WriteError;
 use crate::adapters::error::CoreError;
+use crate::adapters::jq::JqFailed;
 use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::operation_request::OperationRequestError;
@@ -835,6 +836,9 @@ impl ErrorCode {
             if cause.downcast_ref::<S3Invalid>().is_some() {
                 return Self::S3Invalid;
             }
+            if cause.downcast_ref::<JqFailed>().is_some() {
+                return Self::JqError;
+            }
             if let Some(error) = cause.downcast_ref::<S3Error>() {
                 return match error {
                     S3Error::Invalid(_) => Self::S3Invalid,
@@ -943,7 +947,6 @@ impl ErrorCode {
                         _ => Self::ApiHttpError,
                     },
                     ApiError::RequestFailed(_) => Self::ApiRequestFailed,
-                    ApiError::Jq(_) => Self::JqError,
                     ApiError::OutputFailed { .. } => Self::ApiOutputFailed,
                     ApiError::SigningTargetRequired { .. } => Self::ApiSigningTargetRequired,
                     ApiError::SpecRequired { .. } => Self::ApiSpecRequired,
@@ -1511,7 +1514,7 @@ mod tests {
                 ErrorCode::ObsidianFailed,
                 1,
             ),
-            (ApiError::Jq("bad".into()).into(), ErrorCode::JqError, 1),
+            (JqFailed("bad".into()).into(), ErrorCode::JqError, 1),
             (
                 ApiError::OutputFailed {
                     path: "/x/body.json".into(),

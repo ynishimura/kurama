@@ -62,8 +62,8 @@ list), `default`, `value_hint`, `completer` (kurama completes its value),
 `help`, `conflicts_with`, `requires` and
 `required_unless_present`, all naming other arguments by `id`; a group
 without `multiple` takes at most one of its `args`. The same binary prints
-the same bytes every time. `agent --json` takes no `--jq`: pipe it to `jq`
-(`kurama agent --json | jq '.commands.api.arguments[].long'`).
+the same bytes every time. `--jq` takes a part of it:
+`kurama agent --jq '.commands.api.arguments[].long'`.
 
 Prefer `exec` and `api`. The credentials go only into the command's
 environment or the request; `env --json` (AWS) and `token` print them on

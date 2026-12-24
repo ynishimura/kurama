@@ -109,9 +109,9 @@ stdout and one JSON error document on stderr is a `ClientKind`
 (`src/shell/cli/client.rs`). That one table decides the `--kind` values of
 `agent` and `status`, which subcommand `main.rs` lets answer its own usage
 failures and with what code, and it carries what those subcommands share:
-reading a `--request` file or stdin, and projecting the envelope with
-`--jq`. The error document itself is `src/shell/cli/client_error.rs`.
-`api`, `status`, `env` and `token` have that error document under
+reading a `--request` file or stdin. The error document itself is
+`src/shell/cli/client_error.rs`.
+The other subcommands with `--json` have that error document under
 `--json` / `--jq` but no request contract: they are `ErrorOnlyKind`, the
 other half of `JsonErrorKind` in the same file, so `agent --kind` cannot list them, and
 `main.rs` answers their usage failures only when JSON was asked for.
@@ -119,6 +119,13 @@ other half of `JsonErrorKind` in the same file, so `agent --kind` cannot list th
 leave stderr to that document (their progress lines and logs are silenced
 when stderr is not a terminal), which answer with one JSON document on
 stdout, and which call the audit log records.
+
+JSON on stdout: `json_args` defines `--json` and `--jq` together, and
+`print_json` (`src/stdout.rs`) prints the document or what the filter makes of
+it, so a new command has both by using them; a test holds every command to it.
+The filter compiles while the arguments are parsed. `api` alone filters
+something else, the body, in `result_lines`. Once a reader closes the pipe
+(`| head`), `src/stdout.rs` drops the rest and the command goes on to its end.
 
 Errors: `src/shell/cli/error_code.rs` maps the typed error chain to
 `error[CODE]` and an exit code. `rg -n <CODE> src tests` lands on the

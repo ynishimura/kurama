@@ -50,10 +50,10 @@ use crate::domain::functions::source_readiness::{Readiness, named};
 use crate::domain::types::preset::{Preset, find_preset};
 use crate::shell::agent_policy::{api_policy, is_agent_run};
 use crate::shell::api_runtime::{ApiRuntime, ApiRuntimeOptions};
-use crate::shell::cli::client::json_line;
 use crate::shell::cli::error_code::ErrorCode;
 use crate::shell::key_prompt::TRYING_THE_CLIENT_SECRET;
 use crate::shell::key_proof::{Proof, first_read, send_first_read};
+use crate::stdout::print_json;
 
 /// How far `preset setup` goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,7 +179,7 @@ pub async fn run(id: &str, request: &PresetRequest, mode: SetupMode, json: bool)
         warnings: configured.warnings,
     };
     if json {
-        println!("{}", json_line(&report));
+        print_json(&report)?;
     } else {
         print!("{}", render_text(&report));
     }

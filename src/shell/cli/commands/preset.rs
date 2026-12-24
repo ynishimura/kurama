@@ -7,6 +7,8 @@
 //! a save would; `preset setup` saves what passed, or on `--dry-run` only
 //! reports it.
 
+use crate::shell::cli::client::json_args;
+use crate::stdout::print_json;
 use anyhow::Result;
 use clap::{Arg, ArgAction, ArgMatches, Command, ValueHint};
 use clap_complete::engine::{ArgValueCandidates, CompletionCandidate};
@@ -46,7 +48,7 @@ pub fn command() -> Command {
              for Claude Code and sends the preset's example as one GET. The list reads no\n\
              configuration.",
         )
-        .arg(json_arg("Print the catalog as JSON"))
+        .args(json_args("Print the catalog as JSON"))
         .subcommand(
             Command::new("setup")
                 .about("Take a preset from nothing to a first answer: add, check, credential, Claude Code Skill, first read")
@@ -75,7 +77,7 @@ pub fn command() -> Command {
                         .action(ArgAction::SetTrue)
                         .help("Every step but the first read: no secret is read, nothing is sent and a pasted key is kept untried"),
                 )
-                .arg(json_arg("Print one JSON document")),
+                .args(json_args("Print one JSON document")),
         )
 }
 
@@ -107,13 +109,6 @@ fn request_args() -> [Arg; 4] {
             .value_hint(ValueHint::Other)
             .help("Name the [auth.*] section NAME and point the [api.*] at it; an [auth.NAME] the file has is reused when it is compatible"),
     ]
-}
-
-fn json_arg(help: &'static str) -> Arg {
-    Arg::new("json")
-        .long("json")
-        .action(ArgAction::SetTrue)
-        .help(help)
 }
 
 /// The preset ids, for zsh: read from the catalog, never the configuration.
@@ -174,10 +169,7 @@ impl PresetCommand {
 
     pub async fn run(self) -> Result<()> {
         match self {
-            Self::List { json } => {
-                print_list(json);
-                Ok(())
-            }
+            Self::List { json } => print_list(json),
             Self::Setup {
                 id,
                 request,
@@ -219,14 +211,10 @@ fn request_of(matches: &ArgMatches) -> PresetRequest {
     }
 }
 
-fn print_list(json: bool) {
+fn print_list(json: bool) -> Result<()> {
     if json {
         let presets: Vec<_> = PRESETS.iter().map(preset_json).collect();
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&presets).expect("the catalog serializes")
-        );
-        return;
+        return Ok(print_json(&presets)?);
     }
     let rows: Vec<[String; 5]> = PRESETS
         .iter()
@@ -244,6 +232,7 @@ fn print_list(json: bool) {
         "{}",
         render_table(&["ID", "TITLE", "AUTH", "INPUTS", "SETUP"], &rows)
     );
+    Ok(())
 }
 
 fn preset_json(preset: &Preset) -> serde_json::Value {

@@ -1,6 +1,6 @@
-# A projection cannot turn truncation into success; a failing jq program is
-# one sanitized error without partial stdout; a failed projection never
-# publishes the export.
+# A projection cannot turn truncation into success; each result is a line; a
+# failing jq program is one error that quotes no value, without partial
+# stdout, and never publishes the export.
 id = "data_jq_preserves_errors_and_partial_result_status"
 feature = "local-analytics"
 
@@ -14,19 +14,18 @@ format = "jsonl"
 [input]
 args = ["data", "{repo}/tests/fixtures/data/events.jsonl", "--max-rows", "1", "--query", "SELECT * FROM data", "--jq", ".rows"]
 then_run = [
-  ["data", "{repo}/tests/fixtures/data/events.jsonl", "--jq", ".rows[]"],
+  ["data", "{repo}/tests/fixtures/data/events.jsonl", "--jq", ".rows[] | .[1]"],
   ["data", "{repo}/tests/fixtures/data/events.jsonl", "--jq", "error(\"SYNTHETIC_CELL\")"],
-  ["data", "{repo}/tests/fixtures/data/events.jsonl", "--query", "SELECT * FROM data", "--export", "{home}/result.csv", "--jq", "empty"],
+  ["data", "{repo}/tests/fixtures/data/events.jsonl", "--query", "SELECT * FROM data", "--export", "{home}/result.csv", "--jq", ".schema_version.x"],
 ]
 
 [expect]
 sts_actions = []
 op_calls = 0
 no_files_written = true
-exit_code = 2
+exit_code = 1
 stdout = "empty"
-stderr_json = { "/error/code" = "DATA_INVALID" }
-stderr_excludes = ["SYNTHETIC_CELL"]
+stderr_json = { "/error/code" = "JQ_ERROR" }
 
 [[expect.runs]]
 run = 0
@@ -36,14 +35,13 @@ stderr_json = { "/error/code" = "DATA_FAILED" }
 
 [[expect.runs]]
 run = 1
-exit_code = 2
-stdout = "empty"
-stderr_json = { "/error/code" = "DATA_INVALID" }
-stderr_excludes = ["SYNTHETIC_CELL"]
+exit_code = 0
+stdout = { equals = "10\n20\n2\n" }
+stderr_empty = true
 
 [[expect.runs]]
 run = 2
-exit_code = 2
+exit_code = 1
 stdout = "empty"
-stderr_json = { "/error/code" = "DATA_INVALID" }
+stderr_json = { "/error/code" = "JQ_ERROR", "/error/message" = "jq: the filter raised an error" }
 stderr_excludes = ["SYNTHETIC_CELL"]

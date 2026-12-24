@@ -9,8 +9,10 @@
 //! exit 2, whatever codes the diagnostics carry. Warnings alone leave the
 //! run successful.
 
+use crate::shell::cli::client::json_args;
+use crate::stdout::print_json;
 use anyhow::Result;
-use clap::{Arg, ArgAction, Command};
+use clap::Command;
 use serde::Serialize;
 
 use crate::adapters::config::check::check;
@@ -43,12 +45,7 @@ pub fn command() -> Command {
              Exit 0 when nothing is an error; otherwise CONFIG_INVALID (exit 2) on stderr,\n\
              with the problems on stdout.",
         )
-        .arg(
-            Arg::new("json")
-                .long("json")
-                .help("Print the report as one JSON document")
-                .action(ArgAction::SetTrue),
-        )
+        .args(json_args("Print the report as one JSON document"))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -165,7 +162,7 @@ struct Report {
 pub async fn run(json: bool) -> Result<()> {
     let report = inspect().await?;
     if json {
-        println!("{}", serde_json::to_string_pretty(&report)?);
+        print_json(&report)?;
     } else {
         print!("{}", render(&report));
     }

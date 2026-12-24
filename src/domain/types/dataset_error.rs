@@ -119,8 +119,6 @@ pub enum InvalidInput {
     S3CredentialsRequired,
     #[error("S3 input requires a region")]
     S3RegionRequired,
-    #[error("--jq must evaluate to exactly one JSON value; use an array for multiple results")]
-    InvalidProjection,
     #[error("positional inputs cannot be mixed with --request; put from in the request")]
     PositionalRequestConflict,
     #[error("invalid data request; see agent --kind data --json for the schema")]

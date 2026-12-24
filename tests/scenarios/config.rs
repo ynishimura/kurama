@@ -427,10 +427,10 @@ fn config_set_updates_a_key_and_preserves_unrelated_content() {
     v.keyed_run(1, "json", |v| {
         v.expect_exit_code(0)
             .expect_stderr_empty()
-            .expect_stdout_contains("\"changed\": true")
-            .expect_stdout_contains("\"applied\": true")
+            .expect_stdout_contains("\"changed\":true")
+            .expect_stdout_contains("\"applied\":true")
             .expect_stdout_contains(
-                "\"section\": \"core\",\n      \"action\": \"set\",\n      \"key\": \"core.log_level\"",
+                "\"section\":\"core\",\"action\":\"set\",\"key\":\"core.log_level\"",
             )
     });
     v.keyed_run(2, "an omitted fixed table", |v| {
@@ -442,9 +442,8 @@ fn config_set_updates_a_key_and_preserves_unrelated_content() {
             .expect_stderr_contains(&format!("# {path} already holds that; nothing was written"))
     });
     v.keyed_run(4, "the same value again, as JSON", |v| {
-        v.expect_exit_code(0).expect_stdout_contains(
-            "\"changed\": false,\n  \"applied\": false,\n  \"changes\": [],",
-        )
+        v.expect_exit_code(0)
+            .expect_stdout_contains("\"changed\":false,\"applied\":false,\"changes\":[],")
     });
     v.keyed_run(5, "not TOML", |v| {
         v.expect_error("CONFIG_INVALID", 2)
@@ -541,8 +540,8 @@ fn config_set_file_replaces_related_sections_atomically() {
     });
     v.keyed_run(2, "replace", |v| {
         v.expect_exit_code(0)
-            .expect_stdout_contains("\"section\": \"auth.svc\",\n      \"action\": \"replace\"")
-            .expect_stdout_contains("\"section\": \"api.svc\",\n      \"action\": \"replace\"")
+            .expect_stdout_contains("\"section\":\"auth.svc\",\"action\":\"replace\"")
+            .expect_stdout_contains("\"section\":\"api.svc\",\"action\":\"replace\"")
     });
     let expected = format!(
         "# written by hand\n[core]\nlog_level = \"debug\"\n\n# the machine client\n{REPLACEMENT}\n\

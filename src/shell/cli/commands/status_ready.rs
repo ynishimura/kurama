@@ -20,7 +20,8 @@ use crate::domain::functions::source_readiness::{
     named, secret_condition,
 };
 use crate::domain::types::DbUser;
-use crate::shell::cli::client::{json_line, tab_separated};
+use crate::shell::cli::client::tab_separated;
+use crate::stdout::print_json;
 
 /// The environment variable the 1Password CLI reads a service account from.
 const SERVICE_ACCOUNT_VAR: &str = "OP_SERVICE_ACCOUNT_TOKEN";
@@ -48,7 +49,7 @@ pub async fn run(json: bool, config: &Config) -> Result<()> {
         sources: rows,
     };
     if json {
-        println!("{}", json_line(&output));
+        print_json(&output)?;
     } else {
         print!("{}", render_table(&output.sources));
         if let Some(hint) = output.hint {

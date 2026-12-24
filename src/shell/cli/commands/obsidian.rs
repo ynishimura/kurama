@@ -6,12 +6,12 @@
 //! document: `{"matches": [...]}`, `{"path", "content", "truncated"}` or
 //! `{"files": [...]}`.
 
-use std::io::Write;
+use crate::shell::cli::client::json_args;
+use crate::stdout::print_json;
 use std::time::Duration;
 
 use anyhow::Result;
-use clap::{Arg, ArgAction, ArgMatches, Command, ValueHint};
-use serde_json::json;
+use clap::{Arg, ArgMatches, Command, ValueHint};
 
 use crate::adapters::config::Config;
 use crate::adapters::config::obsidian::ObsidianConfig;
@@ -87,13 +87,6 @@ impl ObsidianCommand {
     }
 }
 
-fn json_arg() -> Arg {
-    Arg::new("json")
-        .long("json")
-        .action(ArgAction::SetTrue)
-        .help("Print one JSON document instead of text")
-}
-
 pub fn command() -> Command {
     Command::new("obsidian")
         .about("Search and read the [obsidian] vault through the Obsidian CLI, inside allow_paths only")
@@ -131,7 +124,7 @@ pub fn command() -> Command {
                         .value_parser(clap::value_parser!(u64).range(1..))
                         .help("Notes per folder searched (default 20)"),
                 )
-                .arg(json_arg()),
+                .args(json_args("Print one JSON document instead of text")),
         )
         .subcommand(
             Command::new("read")
@@ -143,7 +136,7 @@ pub fn command() -> Command {
                         .value_hint(ValueHint::Other)
                         .help("The note's path from the vault root, such as Wiki/kurama.md"),
                 )
-                .arg(json_arg()),
+                .args(json_args("Print one JSON document instead of text")),
         )
         .subcommand(
             Command::new("files")
@@ -154,7 +147,7 @@ pub fn command() -> Command {
                         .value_hint(ValueHint::Other)
                         .help("An allowed folder or one inside it; every allowed folder when absent"),
                 )
-                .arg(json_arg()),
+                .args(json_args("Print one JSON document instead of text")),
         )
 }
 
@@ -183,7 +176,7 @@ pub async fn run(command: ObsidianCommand, config: &Config) -> Result<()> {
                 );
             }
             if command.json {
-                println!("{}", json!({ "matches": matches }));
+                print_json(&serde_json::json!({ "matches": matches }))?;
             } else {
                 for found in &matches {
                     println!("{}:{}: {}", found.path, found.line, found.text);
@@ -195,16 +188,13 @@ pub async fn run(command: ObsidianCommand, config: &Config) -> Result<()> {
             let answer = call(obsidian, read_argv(&obsidian.vault, &path), Some(&path)).await?;
             let (content, truncated) = cut_note(&answer, obsidian.max_read_bytes);
             if command.json {
-                println!(
-                    "{}",
-                    json!({ "path": path, "content": content, "truncated": truncated })
-                );
+                print_json(
+                    &serde_json::json!({ "path": path, "content": content, "truncated": truncated }),
+                )?;
             } else {
                 print!("{content}");
                 if truncated {
-                    // The cut ends mid-line: flushed first, and the note
-                    // starts a line of its own, so it follows the text.
-                    std::io::stdout().flush()?;
+                    // The cut ends mid-line: the note starts a line of its own.
                     if !content.ends_with('\n') {
                         progress!("");
                     }
@@ -222,7 +212,7 @@ pub async fn run(command: ObsidianCommand, config: &Config) -> Result<()> {
                 files.extend(listed_files(&answer, allowed));
             }
             if command.json {
-                println!("{}", json!({ "files": files }));
+                print_json(&serde_json::json!({ "files": files }))?;
             } else {
                 for file in &files {
                     println!("{file}");

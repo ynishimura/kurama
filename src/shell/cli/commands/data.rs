@@ -1,18 +1,20 @@
 //! File analysis CLI: read the request, run it cancellably, publish one bounded result.
 use super::{
     data_command::{DataCommand, Explore},
-    data_render::print_result,
+    data_render::print_text_result,
 };
+use crate::stdout::json_lines;
+use crate::stdout::print_json;
+use crate::stdout::print_lines;
 use crate::{
     adapters::config::Config,
-    domain::types::dataset::{DataError, DataOutput, InvalidInput},
+    domain::types::dataset::{DataError, InvalidInput},
     shell::{
         aws_profile_credentials::AssumeRoleCredentials,
         data_analysis::{FinishedAnalysis, PlannedAnalysis},
         way_out::catch_interrupts,
     },
 };
-use serde_json::Value;
 use std::sync::Arc;
 
 pub async fn run(command: DataCommand, config: Config) -> anyhow::Result<()> {
@@ -46,10 +48,9 @@ pub async fn run(command: DataCommand, config: Config) -> anyhow::Result<()> {
     if command.dry_run {
         let mut output = planned.output();
         output.dry_run = Some(true);
-        if let Some(filter) = &command.jq {
-            println!("{}", project_output(&output, filter)?);
-        } else {
-            print_result(&output, command.json);
+        match command.json {
+            true => print_json(&output)?,
+            false => print_text_result(&output),
         }
         return Ok(());
     }
@@ -75,27 +76,19 @@ pub async fn run(command: DataCommand, config: Config) -> anyhow::Result<()> {
         incomplete,
         export,
     } = finished?;
-    let projection = command
-        .jq
-        .as_deref()
-        .map(|filter| project_output(&output, filter))
-        .transpose()?;
+    // An export is kept only once the answer can be printed.
+    let lines = command.json.then(|| json_lines(&output)).transpose()?;
     if let Some((file, path)) = export {
         file.as_file().sync_all().map_err(DataError::Io)?;
         file.persist_noclobber(path)
             .map_err(|e| DataError::Io(e.error))?;
     }
-    match projection {
-        Some(value) => println!("{value}"),
-        None => print_result(&output, command.json),
+    match lines {
+        Some(lines) => print_lines(lines),
+        None => print_text_result(&output),
     }
     if incomplete {
         return Err(DataError::Incomplete.into());
     }
     Ok(())
-}
-
-fn project_output(output: &DataOutput, filter: &str) -> Result<Value, DataError> {
-    crate::shell::cli::client::project_document(output, filter)
-        .map_err(|_| DataError::Invalid(InvalidInput::InvalidProjection))
 }

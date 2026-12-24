@@ -4,14 +4,10 @@ use crate::domain::{
     functions::parquet_advice,
     types::dataset::{DataOperation, DataOutput, ParquetSummary},
 };
-use crate::shell::cli::client::{json_line, tab_separated};
+use crate::shell::cli::client::tab_separated;
 
-/// One document on stdout: JSON, or the rows as text.
-pub(super) fn print_result(output: &DataOutput, json: bool) {
-    if json {
-        println!("{}", json_line(output));
-        return;
-    }
+/// The rows as text, or the plan of a dry run.
+pub(super) fn print_text_result(output: &DataOutput) {
     print!("{}", render_text_result(output));
     if let Some(note) = output.meta.lines_not_read() {
         crate::console::progress!(

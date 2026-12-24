@@ -1,0 +1,21 @@
+# A filter that is none is a usage error before anything is sent: a POST whose
+# answer could not have been read is not made.
+id = "api_a_broken_filter_sends_nothing"
+feature = "api-client"
+
+[combination]
+command = "api"
+source = "none"
+jq = "invalid"
+
+[input]
+args = ["api", "public", "POST /items", "-d", "{\"name\":\"x\"}", "--jq", ".items[] | lenght"]
+config = """
+[api.public]
+base_url = "{server}/api"
+"""
+
+[expect]
+json_error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_json = { "/error/message" = { contains = "undefined filter lenght; nothing was run" } }
+api_calls = { count = 0 }

@@ -1,5 +1,7 @@
 //! `kurama audit [--since DURATION] [--json] | --watch`: the calls the audit log recorded, oldest first and read no configuration, or the activity monitor that shows them as they are appended.
 
+use crate::shell::cli::client::json_args;
+use crate::stdout::print_json;
 use clap::{Arg, ArgAction, Command};
 
 use crate::adapters::audit_log::{audit_file, read_log};
@@ -36,17 +38,12 @@ pub fn command() -> Command {
                 .value_parser(parse_since)
                 .help("Only the calls of the last DURATION: 30m, 12h, 7d"),
         )
-        .arg(
-            Arg::new("json")
-                .long("json")
-                .help("Print {\"entries\": [...], \"unreadable_lines\": 0} instead of the table")
-                .action(ArgAction::SetTrue),
-        )
+        .args(json_args("Print {\"entries\": [...], \"unreadable_lines\": 0} instead of the table"))
         .arg(
             Arg::new("watch")
                 .long("watch")
                 .help("Show the calls live on a terminal, as they are appended")
-                .conflicts_with_all(["since", "json"])
+                .conflicts_with_all(["since", "json", "jq"])
                 .action(ArgAction::SetTrue),
         )
 }
@@ -55,16 +52,13 @@ pub fn run(since: Option<crate::domain::types::TimeDelta>, json: bool) -> anyhow
     let cutoff = since.map(|duration| crate::adapters::clock::now() - duration);
     let log = read_log(&audit_file()?)?;
     let entries = entries_since(log.entries, cutoff);
-    if let Some(text) = unreadable_text(log.unreadable) {
-        progress!("# {text}");
-    }
     if json {
         let unreadable = log.unreadable;
-        println!(
-            "{}",
-            serde_json::json!({ "entries": entries, "unreadable_lines": unreadable })
-        );
+        print_json(&serde_json::json!({ "entries": entries, "unreadable_lines": unreadable }))?;
     } else {
+        if let Some(text) = unreadable_text(log.unreadable) {
+            progress!("# {text}");
+        }
         print!("{}", render_listing(&entries));
     }
     Ok(())

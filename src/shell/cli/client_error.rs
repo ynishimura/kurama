@@ -95,7 +95,7 @@ pub(super) fn document(
         ErrorCode::ApiHttpError => "The API answered outside 2xx; read its status and body (the stdout envelope with --json), correct the request or the permissions, then retry explicitly.",
         ErrorCode::ArgumentInvalid => "Check the arguments with `kurama <subcommand> --help`, then run it again.",
         ErrorCode::ApiArgumentInvalid => "Check the arguments with `kurama api --help`, and an operation's parameters with --describe.",
-        ErrorCode::JqError => "The request was already sent; correct the --jq filter before sending it again.",
+        ErrorCode::JqError => "The command had run when its filter failed. Correct --jq; when the command changes something, read what it changed before running it again.",
         ErrorCode::ApiRequestFailed => "No answer came back; check the network and base_url, then retry explicitly.",
         _ if exit == 3 => "Complete the login or MFA action required by this error, then retry explicitly.",
         _ => "Correct the reported configuration or authentication failure, then retry explicitly.",
@@ -148,6 +148,9 @@ pub(crate) fn schema() -> serde_json::Value {
     serde_json::to_value(schemars::schema_for!(ErrorDocument)).expect("error schema serializes")
 }
 
+/// What a caller of `jq` is used to write, and what `--jq` does anyway.
+const JQ_OPTIONS: [&str; 4] = ["-r", "--raw-output", "-c", "--compact-output"];
+
 pub(super) fn usage_message(error: &clap::Error, subcommand: &str) -> String {
     use clap::error::{ContextKind, ErrorKind};
     // Context values may contain SQL or a signed URL. Only print option names,
@@ -156,21 +159,37 @@ pub(super) fn usage_message(error: &clap::Error, subcommand: &str) -> String {
         error.get(kind).and_then(|value| {
             let text = value.to_string();
             let name = text.split_whitespace().next()?.split('=').next()?;
-            (name.starts_with("--")
-                && name[2..]
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '-'))
-            .then(|| name.to_owned())
+            let long = name
+                .strip_prefix("--")
+                .is_some_and(|name| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+            let short = name.len() == 2 && name.starts_with('-');
+            (long || short).then(|| name.to_owned())
         })
     };
     let arg = argument(ContextKind::InvalidArg).unwrap_or_else(|| format!("{subcommand} argument"));
+    // What is wrong with a filter is all there is to correct it by, and a
+    // filter holds no secret.
+    if let (Some(reason), "--jq") = (std::error::Error::source(error), arg.as_str()) {
+        return format!("{reason}; nothing was run");
+    }
     let detail = match error.kind() {
         ErrorKind::ArgumentConflict => match argument(ContextKind::PriorArg) {
             Some(prior) => format!("{arg} cannot be used with {prior}"),
             None => format!("{arg} conflicts with another {subcommand} argument"),
         },
+        // clap has the empty text for a value that is not there.
+        ErrorKind::InvalidValue
+            if error
+                .get(ContextKind::InvalidValue)
+                .is_some_and(|value| value.to_string().is_empty()) =>
+        {
+            format!("{arg} needs a value")
+        }
         ErrorKind::InvalidValue | ErrorKind::ValueValidation => {
             format!("invalid value for {arg}; check its type or range")
+        }
+        ErrorKind::UnknownArgument if JQ_OPTIONS.contains(&arg.as_str()) => {
+            format!("unknown argument {arg}; --jq prints each result on one line, a string raw")
         }
         ErrorKind::UnknownArgument => format!("unknown argument {arg}"),
         ErrorKind::TooFewValues | ErrorKind::InvalidUtf8 => {
@@ -199,6 +218,24 @@ mod tests {
             assert!(message.contains("type or range"), "{message}");
             assert!(message.ends_with("consult kurama data --help"), "{message}");
             assert!(!message.contains("SECRET_IN_SIGNED_URL"));
+        }
+    }
+
+    #[test]
+    fn a_filter_error_says_what_to_correct() {
+        for (args, says) in [
+            (vec!["--jq"], "--jq needs a value; consult"),
+            (vec!["--jq", ".[0"], "invalid jq filter \".[0\": expected"),
+            (vec!["--jq", ".", "-r"], "unknown argument -r; --jq prints"),
+            (vec!["--jq", ".", "-c"], "unknown argument -c; --jq prints"),
+            (vec!["--jq", ".", "-x"], "unknown argument -x; consult"),
+        ] {
+            let args = ["kurama", "audit"].into_iter().chain(args);
+            let error = crate::build_command()
+                .try_get_matches_from(args)
+                .unwrap_err();
+            let message = usage_message(&error, "audit");
+            assert!(message.starts_with(says), "{message}");
         }
     }
 

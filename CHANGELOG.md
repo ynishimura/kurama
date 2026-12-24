@@ -236,6 +236,22 @@ skips it.
 
 ### Changed
 
+- `--jq FILTER` works on every command with `--json`, which it implies: `audit`,
+  `status`, `agent`, `config`, `s3` and the others had none.
+  - **Breaking:** `data` and `db` print a line for each result, a string raw, as `api`
+    does. They took a filter with one result alone and printed a string in quotes.
+  - A filter that does not parse is `API_ARGUMENT_INVALID`, `DATA_INVALID` or the like
+    (exit 2) with its reason, before anything is read, sent or written. `kurama api`
+    sent the request first and said `JQ_ERROR` after it. `JQ_ERROR` (exit 1) is a
+    filter that does not fit the JSON, also for `data` and `db`. It names the kinds of
+    the values and quotes none.
+  - `@tsv` and `@csv` write a row, as in `jq`. `--jq` on the body of an API prints a
+    number with the digits the server wrote (`10.00`).
+  - `-r` with `--jq` says that a string is raw already.
+- **Breaking:** the JSON of `config`, `config check` and `preset --json` is one line, as
+  that of the other commands.
+- `kurama agent --kind data` needs no `--json`, and a bad argument of `agent` and `audit`
+  under `--json` is the JSON error document.
 - **Breaking:** a command that Claude Code or Codex runs is an agent's run without
   `KURAMA_AGENT`. kurama knows it by what each sets on its commands,
   `CLAUDE_CODE_CHILD_SESSION` and `CODEX_THREAD_ID`. So the `[agent]` policy holds
@@ -438,6 +454,9 @@ skips it.
 
 ### Fixed
 
+- `kurama agent | head`, and any other command whose reader closes the pipe, ends with
+  the exit code of the command. It ended with 101 and a panic. `kurama api --pages`
+  fetches no further page then.
 - A call the `[agent]` policy refuses says `the [agent] policy refuses this call: POST
   is not in allow_methods`, where the message was no sentence.
 - A `~/` in `AWS_CONFIG_FILE` that the shell left alone, as in quotes, is your home

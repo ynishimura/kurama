@@ -1,0 +1,45 @@
+# `--jq` works on the log as on every other JSON, and implies --json: strings
+# raw, one result a line. What `jq` is used to be told, -r, is an unknown
+# argument whose error says that it needs no telling, and a broken filter is
+# refused with its reason before the log is read.
+id = "audit_jq_filters_the_entries"
+feature = "audit"
+
+[combination]
+command = "audit"
+output = "json"
+
+[input]
+args = ["audit", "--jq", ".entries[] | select(.status == 200) | .target"]
+then_run = [
+  ["audit", "--jq", ".entries | length", "-r"],
+  ["audit", "--jq", ".entries[", "--since", "1h"],
+]
+
+[input.home_files]
+".local/state/kurama/audit.jsonl" = """
+{"time":"2026-09-27T10:01:00Z","command":"api","target":"pets","agent":true,"method":"GET","route":"/pets","status":200,"exit_code":0,"duration_ms":3}
+{"time":"2026-09-27T10:02:00Z","command":"api","target":"shops","agent":true,"method":"GET","route":"/shops","status":404,"exit_code":4,"duration_ms":3}
+"""
+
+[expect]
+exit_code = 2
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { equals = "pets\n" }
+stderr_empty = true
+
+[[expect.runs]]
+run = 1
+exit_code = 2
+stdout = "empty"
+stderr_json = { "/error/code" = "ARGUMENT_INVALID", "/error/message" = { contains = "unknown argument -r; --jq prints each result on one line, a string raw" } }
+
+[[expect.runs]]
+run = 2
+exit_code = 2
+stdout = "empty"
+stderr_json = { "/error/code" = "ARGUMENT_INVALID", "/error/message" = { contains = "invalid jq filter \".entries[\": expected" } }

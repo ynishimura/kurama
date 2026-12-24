@@ -45,6 +45,7 @@ use crate::domain::functions::export::{
 use crate::domain::{Credentials, OutputFormat, Profile};
 use crate::shell::runtime::Runtime;
 use crate::shell::way_out::give_signals_back;
+use crate::stdout::print_json;
 use anyhow::{Context, Result};
 use std::os::unix::process::CommandExt;
 use std::process::Command;
@@ -167,7 +168,7 @@ async fn execute_single_profile_effect(
             match output_format {
                 OutputFormat::Shell => output_export_script(credentials, profile, ctx.readonly)?,
                 OutputFormat::Json => {
-                    println!("{}", generate_credential_json(credentials));
+                    print_json(&generate_credential_json(credentials))?;
                 }
             }
         }

@@ -1,9 +1,11 @@
 //! What the subcommands that answer with one JSON document share: which one a
 //! run invoked, which of them report failures as a JSON error document, the
-//! code its usage failures carry, reading a typed request,
-//! projecting the result envelope with `--jq`, and the text form of its rows.
+//! code its usage failures carry, the `--json` and `--jq` they take, reading a
+//! typed request, and the text form of its rows.
 use super::error_code::ErrorCode;
+use crate::adapters::jq::check_filter;
 use crate::domain::functions::terminal_text::safe_text;
+use clap::builder::ArgPredicate;
 use clap::{Arg, ArgAction, Command, ValueHint};
 use serde_json::Value;
 use std::ffi::OsString;
@@ -75,6 +77,8 @@ pub enum ErrorOnlyKind {
     Preset,
     Obsidian,
     Diagnose,
+    Audit,
+    Agent,
 }
 
 impl ErrorOnlyKind {
@@ -89,6 +93,8 @@ impl ErrorOnlyKind {
             Self::Preset => "preset",
             Self::Obsidian => "obsidian",
             Self::Diagnose => "diagnose",
+            Self::Audit => "audit",
+            Self::Agent => "agent",
         }
     }
 }
@@ -115,22 +121,12 @@ impl JsonErrorKind {
         Self::all().find(|kind| kind.as_str() == name)
     }
 
-    /// The code a usage failure of this subcommand carries. `status`, `env`,
-    /// `token` and `config` have no argument code of their own, so they share the
-    /// generic one.
+    /// The code a usage failure of this subcommand carries.
     pub fn usage_code(self) -> ErrorCode {
         match self {
             Self::Client(kind) => kind.usage_code(),
             Self::ErrorOnly(ErrorOnlyKind::Api) => ErrorCode::ApiArgumentInvalid,
-            Self::ErrorOnly(
-                ErrorOnlyKind::Status
-                | ErrorOnlyKind::Env
-                | ErrorOnlyKind::Token
-                | ErrorOnlyKind::Config
-                | ErrorOnlyKind::Preset
-                | ErrorOnlyKind::Obsidian
-                | ErrorOnlyKind::Diagnose,
-            ) => ErrorCode::ArgumentInvalid,
+            Self::ErrorOnly(_) => ErrorCode::ArgumentInvalid,
         }
     }
 
@@ -146,16 +142,7 @@ impl JsonErrorKind {
                 "run `kurama config --help` to see its subcommands, and `kurama config <subcommand> --help` for their arguments"
                     .to_owned(),
             ),
-            Self::Client(ClientKind::S3)
-            | Self::ErrorOnly(
-                ErrorOnlyKind::Api
-                | ErrorOnlyKind::Status
-                | ErrorOnlyKind::Env
-                | ErrorOnlyKind::Token
-                | ErrorOnlyKind::Preset
-                | ErrorOnlyKind::Obsidian
-                | ErrorOnlyKind::Diagnose,
-            ) => Some(format!(
+            Self::Client(ClientKind::S3) | Self::ErrorOnly(_) => Some(format!(
                 "run `kurama {} --help` to see the arguments it takes",
                 self.as_str()
             )),
@@ -220,6 +207,28 @@ pub fn read_request_text(path: &str) -> Result<String, RequestReadFailure> {
     }
 }
 
+/// `--json` and the `--jq` that every command with `--json` has beside it.
+pub fn json_args(help: &'static str) -> [Arg; 2] {
+    [
+        Arg::new("json")
+            .long("json")
+            .action(ArgAction::SetTrue)
+            .default_value_if("jq", ArgPredicate::IsPresent, "true")
+            .help(help),
+        jq_arg("Print the results of a jq filter on the JSON, a line each (implies --json)"),
+    ]
+}
+
+/// `--jq FILTER`, which is refused before the command starts when it is none.
+pub fn jq_arg(help: &'static str) -> Arg {
+    Arg::new("jq")
+        .long("jq")
+        .value_name("FILTER")
+        .value_hint(ValueHint::Other)
+        .value_parser(|filter: &str| check_filter(filter).map(|()| filter.to_owned()))
+        .help(help)
+}
+
 /// `--request`, `--json`, `--jq` and `--dry-run`, in that order: the flags
 /// every client reads the same way. What a request file and a plan mean is
 /// the subcommand's, so it writes those two help lines.
@@ -232,21 +241,7 @@ pub fn envelope_args(command: Command, request_help: &str, dry_run_help: &str) -
                 .value_hint(ValueHint::FilePath)
                 .help(request_help.to_owned()),
         )
-        .arg(
-            Arg::new("json")
-                .long("json")
-                .action(ArgAction::SetTrue)
-                .help("Print one JSON result and structured errors"),
-        )
-        .arg(
-            Arg::new("jq")
-                .long("jq")
-                .value_name("FILTER")
-                .value_hint(ValueHint::Other)
-                .help(
-                    "Project the result envelope to one JSON value (implies --json), e.g. '.rows'",
-                ),
-        )
+        .args(json_args("Print one JSON result and structured errors"))
         .arg(
             Arg::new("dry-run")
                 .long("dry-run")
@@ -262,25 +257,6 @@ pub fn is_unopenable(error: &std::io::Error) -> bool {
         error.kind(),
         std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied
     )
-}
-
-/// A `--jq` filter that did not produce exactly one JSON value. Each client
-/// reports it with its own code.
-#[derive(Debug)]
-pub struct InvalidProjection;
-
-/// Project a typed result envelope to exactly one JSON value.
-pub fn project_document<T: serde::Serialize>(
-    document: &T,
-    filter: &str,
-) -> Result<Value, InvalidProjection> {
-    let value = serde_json::to_value(document).expect("typed output serializes");
-    project(&value, filter)
-}
-
-/// The envelope as one line of JSON.
-pub fn json_line<T: serde::Serialize>(document: &T) -> String {
-    serde_json::to_string(document).expect("typed output serializes")
 }
 
 /// A header line and one line per row, tab-separated, every name and cell
@@ -303,36 +279,9 @@ pub fn tab_separated<'a>(names: impl Iterator<Item = &'a str>, rows: &[Vec<Value
     text
 }
 
-/// Project a result envelope to exactly one JSON value.
-pub fn project(value: &Value, filter: &str) -> Result<Value, InvalidProjection> {
-    // Wrapping in an array preserves JSON strings and lets us enforce one result.
-    let lines = crate::adapters::jq::apply_filter(&format!("[\n{filter}\n]"), value, None)
-        .map_err(|_| InvalidProjection)?;
-    let [line] = lines.as_slice() else {
-        return Err(InvalidProjection);
-    };
-    let mut values: Vec<Value> = serde_json::from_str(line).map_err(|_| InvalidProjection)?;
-    if values.len() != 1 {
-        return Err(InvalidProjection);
-    }
-    Ok(values.pop().unwrap())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn a_document_projects_and_prints_as_one_json_line() {
-        let document = json!({"meta": {"rows": 2}, "rows": [[1], [2]]});
-        assert_eq!(project_document(&document, ".meta.rows").unwrap(), json!(2));
-        assert!(project_document(&document, ".rows[]").is_err());
-        assert_eq!(
-            json_line(&document),
-            r#"{"meta":{"rows":2},"rows":[[1],[2]]}"#
-        );
-    }
 
     #[test]
     fn only_a_file_that_cannot_be_opened_is_the_callers_to_fix() {
@@ -392,7 +341,8 @@ mod tests {
                 .map(|kind| kind.as_str())
                 .collect::<Vec<_>>(),
             [
-                "api", "status", "env", "token", "config", "preset", "obsidian", "diagnose"
+                "api", "status", "env", "token", "config", "preset", "obsidian", "diagnose",
+                "audit", "agent"
             ]
         );
         assert!(JsonErrorKind::Client(ClientKind::Data).reports_text_usage());
@@ -431,53 +381,23 @@ mod tests {
         assert_eq!(JsonErrorKind::Client(ClientKind::Db).usage_hint(), None);
     }
 
-    /// The subcommands that take `--json` and have no JSON error contract,
-    /// each with the reason. A subcommand that takes `--json` is either a
-    /// `JsonErrorKind` or listed here.
-    const JSON_WITHOUT_ERROR_DOCUMENT: &[(&str, &str)] = &[
-        (
-            "agent",
-            "prints a constant contract read off the binary; it reads no configuration and has nothing to fail at but its arguments, which clap reports",
-        ),
-        (
-            "audit",
-            "reads the local audit log only; a failure is the text error line, and no agent contract promises it a document",
-        ),
-    ];
-
+    /// One rule for whoever writes a command without looking it up: where
+    /// `--json` is, `--jq` is too, and a failure is an error document.
     #[test]
-    fn every_subcommand_with_json_has_an_error_contract_or_a_reason() {
-        fn takes_json(command: &Command) -> bool {
-            command.get_arguments().any(|arg| arg.get_id() == "json")
-                || command.get_subcommands().any(takes_json)
-        }
-        let root = crate::build_command();
-        let mut unexplained = Vec::new();
-        let mut listed = Vec::new();
-        for command in root.get_subcommands().filter(|command| takes_json(command)) {
-            let name = command.get_name();
-            let reason = JSON_WITHOUT_ERROR_DOCUMENT
-                .iter()
-                .find(|(listed, _)| *listed == name);
-            match (JsonErrorKind::parse(name), reason) {
-                (Some(_), None) | (None, Some(_)) => {}
-                (Some(_), Some(_)) => listed.push(name.to_owned()),
-                (None, None) => unexplained.push(name.to_owned()),
+    fn every_command_with_json_takes_jq_and_answers_errors_as_json() {
+        fn check(command: &Command, top: &str) {
+            let takes = |id: &str| command.get_arguments().any(|arg| arg.get_id() == id);
+            assert_eq!(takes("json"), takes("jq"), "{top}: {}", command.get_name());
+            assert!(
+                !takes("json") || JsonErrorKind::parse(top).is_some(),
+                "{top}"
+            );
+            for inner in command.get_subcommands() {
+                check(inner, top);
             }
         }
-        assert!(
-            unexplained.is_empty(),
-            "takes --json with no JsonErrorKind and no reason: {unexplained:?}"
-        );
-        assert!(
-            listed.is_empty(),
-            "has a JsonErrorKind and is still listed without one: {listed:?}"
-        );
-        for (name, _) in JSON_WITHOUT_ERROR_DOCUMENT {
-            let command = root
-                .find_subcommand(name)
-                .unwrap_or_else(|| panic!("{name} is a subcommand"));
-            assert!(takes_json(command), "{name} no longer takes --json");
+        for command in crate::build_command().get_subcommands() {
+            check(command, command.get_name());
         }
     }
 
@@ -521,18 +441,5 @@ mod tests {
         );
         assert!(classify_invocation(&argv(&["exec", "p", "--", "x", "--json"])).is_none());
         assert!(classify_invocation(&argv(&[])).is_none());
-    }
-
-    #[test]
-    fn jq_projection_keeps_json_values_and_accepts_trailing_comments() {
-        let input = json!({"rows": [["001", "日本語"], [null, true]]});
-        assert_eq!(
-            project(&input, ".rows # only the rows").unwrap(),
-            input["rows"]
-        );
-        assert_eq!(project(&input, ".rows[0][0]").unwrap(), "001");
-        assert_eq!(project(&input, ".missing").unwrap(), Value::Null);
-        assert!(project(&input, "empty").is_err());
-        assert!(project(&input, ".rows[]").is_err());
     }
 }

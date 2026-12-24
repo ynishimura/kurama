@@ -40,5 +40,5 @@ no_files_written = true
 [[expect.runs]]
 run = 0
 exit_code = 0
-stdout = { equals = "\"001\"\n" }
+stdout = { equals = "001\n" }
 stderr_empty = true

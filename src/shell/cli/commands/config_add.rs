@@ -9,6 +9,8 @@
 //! is resolved and nothing is contacted: a saved section says nothing about
 //! whether the provider accepts it.
 
+use crate::shell::cli::client::json_args;
+use crate::stdout::print_json;
 use anyhow::Result;
 use clap::{Arg, ArgAction, Command, ValueHint};
 use serde::Serialize;
@@ -47,12 +49,7 @@ pub fn command() -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Check and print the lines that would be appended; write nothing"),
         )
-        .arg(
-            Arg::new("json")
-                .long("json")
-                .action(ArgAction::SetTrue)
-                .help("Print one JSON document"),
-        )
+        .args(json_args("Print one JSON document"))
 }
 
 /// The `--json` document of a command that saves config.toml.
@@ -97,7 +94,7 @@ pub async fn run(input: &str, dry_run: bool, json: bool) -> Result<()> {
         warnings,
     };
     if json {
-        println!("{}", serde_json::to_string_pretty(&report)?);
+        print_json(&report)?;
         return Ok(());
     }
     if dry_run {

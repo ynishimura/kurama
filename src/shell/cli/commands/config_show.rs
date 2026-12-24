@@ -7,10 +7,12 @@
 //! `token`, `password` holding the value itself) is shown as `<redacted>`;
 //! nothing is resolved.
 
+use crate::shell::cli::client::json_args;
+use crate::stdout::print_json;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use clap::{Arg, ArgAction, Command};
+use clap::{Arg, Command};
 use clap_complete::engine::ArgValueCandidates;
 use serde::Serialize;
 use serde_json::json;
@@ -22,17 +24,10 @@ use crate::adapters::config::saved::Saved;
 use crate::adapters::error::CoreError;
 use crate::shell::cli::completion;
 
-fn json_arg() -> Arg {
-    Arg::new("json")
-        .long("json")
-        .help("Print one JSON document")
-        .action(ArgAction::SetTrue)
-}
-
 pub fn path_command() -> Command {
     Command::new("path")
         .about("Print the path of the config.toml kurama uses, without reading it")
-        .arg(json_arg())
+        .args(json_args("Print one JSON document"))
 }
 
 pub fn list_command() -> Command {
@@ -44,7 +39,7 @@ pub fn list_command() -> Command {
                 .help("Only this section or table: auth, auth.github, aws.session_cache")
                 .add(ArgValueCandidates::new(completion::config_sections)),
         )
-        .arg(json_arg())
+        .args(json_args("Print one JSON document"))
 }
 
 pub fn show_command() -> Command {
@@ -56,14 +51,14 @@ pub fn show_command() -> Command {
                 .help("A dotted key: auth.github, aws.session_cache.duration; the whole file when absent")
                 .add(ArgValueCandidates::new(completion::config_sections)),
         )
-        .arg(json_arg())
+        .args(json_args("Print one JSON document"))
 }
 
 pub fn run_path(json: bool) -> Result<()> {
     let (path, named) = Config::config_source()?;
     if json {
         let file = ConfigFileState::of(&path, named, path.exists());
-        println!("{}", serde_json::to_string_pretty(&file)?);
+        print_json(&file)?;
     } else {
         println!("{}", path.display());
     }
@@ -102,7 +97,7 @@ pub async fn run_list(filter: Option<&str>, json: bool) -> Result<()> {
     }
     if json {
         let document = json!({ "path": path.display().to_string(), "sections": sections });
-        println!("{}", serde_json::to_string_pretty(&document)?);
+        print_json(&document)?;
     } else {
         for section in sections {
             if section.keys.is_empty() {
@@ -141,7 +136,7 @@ pub async fn run_show(key: Option<&str>, json: bool) -> Result<()> {
             None => saved.json(),
         };
         let document = json!({ "path": path.display().to_string(), "key": key, "value": value });
-        println!("{}", serde_json::to_string_pretty(&document)?);
+        print_json(&document)?;
     } else {
         let text = match key {
             Some(key) => saved.text_of(key).ok_or_else(|| nothing_at(&path, key))?,

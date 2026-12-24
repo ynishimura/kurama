@@ -250,12 +250,10 @@ mod tests {
         assert_eq!(kind["long"], "--kind");
         assert_eq!(kind["takes_value"], true);
         assert_eq!(kind["values"], json!(["data", "db", "s3"]));
-        assert_eq!(kind["requires"], json!(["json"]));
         assert_eq!(kind["conflicts_with"], json!(["skill"]));
-        // `json` declares its conflict; `skill` declares none, and still
-        // reads as conflicting with both.
+        // `kind` declares the conflict, and `skill` still reads as in it.
         let skill = argument_of(&catalog, "/commands/agent/arguments", "skill");
-        assert_eq!(skill["conflicts_with"], json!(["kind", "json"]));
+        assert_eq!(skill["conflicts_with"], json!(["kind", "json", "jq"]));
         assert_eq!(skill["takes_value"], false);
 
         let profile = argument_of(&catalog, "/commands/logout/arguments", "profile");

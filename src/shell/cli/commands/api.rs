@@ -11,12 +11,13 @@
 //! GraphQL operation answered with `errors` is `API_GRAPHQL_ERROR` (exit 4)
 //! the same way, whatever the status.
 
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
+use serde::de::IgnoredAny;
 
 use super::api_command::{
     ApiCommand, ApiConnectionOptions, ApiOutputOptions, ApiPages, ApiSpecOptions,
@@ -33,17 +34,16 @@ use super::api_target::{
 };
 use super::connect_first::connect_first;
 use crate::adapters::config::{ApiProfile, Config};
-use crate::adapters::jq::apply_filter;
+use crate::adapters::jq::{JqFailed, filter_json};
 use crate::adapters::output_file::OutputFile;
 use crate::console::progress;
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_body_fit::fit_body;
 use crate::domain::functions::api_request::{
-    body_as_json, indent_json, parse_target, render_dry_run, response_envelope,
+    indent_json, parse_target, render_dry_run, response_envelope,
 };
 use crate::domain::functions::graphql_call::graphql_error_line;
 use crate::domain::functions::signing_target::SigningHint;
-use crate::domain::functions::terminal_text::safe_lines;
 use crate::domain::types::SecretRef;
 use crate::domain::types::api_spec::ApiSpec;
 use crate::domain::types::request_history::HistoryEntry;
@@ -56,6 +56,7 @@ use crate::shell::executor::ExecutorError;
 use crate::shell::spec_loader::{SpecAccess, SpecOrigin};
 use crate::shell::tui::explorer::handle_explorer_command;
 use crate::shell::tui::terminal::stdout_is_interactive;
+use crate::stdout::{print_json, print_lines, write_bytes};
 
 pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<()> {
     let (api, config) = match select_api(&command, &config) {
@@ -74,13 +75,13 @@ pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<(
         false => api_policy(&config, &api.name, is_agent_run(), command.request.confirm),
     };
     let runtime = create_runtime(config, &command.connection, command.output.verbose)?;
-    let listing = command.output.listing_format();
+    let json = command.output.wants_json();
     if let Some(query) = &command.spec.ops {
         return list_operations(
             &runtime,
             &api,
             query,
-            listing,
+            json,
             command.spec.refresh,
             command.output.verbose,
         )
@@ -91,7 +92,7 @@ pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<(
             &runtime,
             &api,
             target,
-            listing,
+            json,
             command.spec.refresh,
             command.output.verbose,
         )
@@ -102,7 +103,6 @@ pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<(
             &runtime,
             &api,
             target.as_deref(),
-            command.output.jq.as_deref(),
             command.spec.refresh,
             command.output.verbose,
         )
@@ -364,11 +364,7 @@ async fn print_plan(
         agent: &input.agent,
     }
     .to_json();
-    let lines = match options.jq.as_deref() {
-        Some(filter) => apply_filter(filter, &document, None).map_err(ApiError::Jq)?,
-        None => vec![document.to_string()],
-    };
-    print_lines(lines)
+    Ok(print_json(&document)?)
 }
 
 /// The AWS profile the credential comes from, and where the keys are that sign
@@ -554,33 +550,18 @@ fn save_body(path: &Path, body: &[u8]) -> std::io::Result<()> {
 /// a final newline; a pipe or a file gets the server's bytes exactly, and
 /// `--json` and `--jq` one line per document.
 fn write_output(response: &HttpResponse, options: &ApiOutputOptions) -> Result<()> {
-    let Some(lines) = result_lines(response, options)? else {
-        let mut stdout = std::io::stdout().lock();
-        if !stdout_is_interactive() {
-            return Ok(stdout.write_all(&response.body)?);
-        }
-        let body = indent_json(&response.body)
-            .unwrap_or_else(|| String::from_utf8_lossy(&response.body).into_owned());
-        stdout.write_all(safe_lines(&body).as_bytes())?;
-        if !body.is_empty() && !body.ends_with('\n') {
-            stdout.write_all(b"\n")?;
-        }
+    if let Some(lines) = result_lines(response, options)? {
+        print_lines(lines);
         return Ok(());
-    };
-    print_lines(lines)
-}
-
-/// The results of an answer on stdout, one line each, written before the next
-/// request is sent.
-pub(super) fn print_lines(lines: Vec<String>) -> Result<()> {
-    let mut stdout = std::io::stdout().lock();
-    for mut line in lines {
-        if stdout_is_interactive() {
-            line = safe_lines(&line);
-        }
-        writeln!(stdout, "{line}")?;
     }
-    Ok(stdout.flush()?)
+    if !stdout_is_interactive() {
+        return Ok(write_bytes(&response.body)?);
+    }
+    let body = indent_json(&response.body)
+        .unwrap_or_else(|| String::from_utf8_lossy(&response.body).into_owned());
+    let ended = body.is_empty() || body.ends_with('\n');
+    print!("{body}{}", if ended { "" } else { "\n" });
+    Ok(())
 }
 
 /// The response as printed: with `--shape` / `--sample`, its body cut to
@@ -599,20 +580,19 @@ pub(super) fn fitted(response: &HttpResponse, options: &ApiOutputOptions) -> Htt
 pub(super) fn result_lines(
     response: &HttpResponse,
     options: &ApiOutputOptions,
-) -> Result<Option<Vec<String>>, ApiError> {
-    Ok(Some(match (options.jq.as_deref(), options.json) {
-        (Some(filter), true) => {
-            apply_filter(filter, &response_envelope(response), None).map_err(ApiError::Jq)?
-        }
-        (None, true) => vec![response_envelope(response).to_string()],
-        (Some(filter), false) => {
-            let body = body_as_json(&response.body).ok_or_else(|| {
-                ApiError::Jq("the response body is not JSON; drop --jq or add --json".into())
-            })?;
-            apply_filter(filter, &body, None).map_err(ApiError::Jq)?
-        }
-        (None, false) => return Ok(None),
-    }))
+) -> Result<Option<Vec<String>>, JqFailed> {
+    let envelope = options
+        .json
+        .then(|| response_envelope(response).to_string().into_bytes());
+    let Some(filter) = options.jq.as_deref() else {
+        return Ok(envelope.map(|text| vec![String::from_utf8_lossy(&text).into_owned()]));
+    };
+    if envelope.is_none() && serde_json::from_slice::<IgnoredAny>(&response.body).is_err() {
+        return Err(JqFailed(
+            "the response body is not JSON; drop --jq or add --json".into(),
+        ));
+    }
+    filter_json(filter, envelope.as_deref().unwrap_or(&response.body)).map(Some)
 }
 
 #[cfg(test)]

@@ -274,7 +274,6 @@ pub enum Explore {
 pub struct DataCommand {
     pub workspace: Option<String>,
     pub json: bool,
-    pub jq: Option<String>,
     pub dry_run: bool,
     pub explore: Explore,
     request_file: Option<String>,
@@ -345,11 +344,7 @@ impl DataCommand {
             Some(DataRequest::Tables(args))
         } else if args.from.is_some() {
             Some(DataRequest::Preview(args))
-        } else if workspace.is_some()
-            && request_file.is_none()
-            && !matches.get_flag("json")
-            && !matches.contains_id("jq")
-        {
+        } else if workspace.is_some() && request_file.is_none() && !matches.get_flag("json") {
             explore = Explore::OnTerminal;
             Some(DataRequest::Tables(args))
         } else {
@@ -358,8 +353,7 @@ impl DataCommand {
         Self {
             workspace,
             explore,
-            json: matches.get_flag("json") || matches.contains_id("jq"),
-            jq: matches.get_one::<String>("jq").cloned(),
+            json: matches.get_flag("json"),
             dry_run: matches.get_flag("dry-run"),
             request_file,
             request,

@@ -1368,15 +1368,17 @@ sent, and control characters in any answer are written out, such as `\u001b`.
 In a pipe or a file you get the exact bytes, with nothing added.
 `--json` prints `{"status", "headers", "body"}` instead. `--jq` runs a jq
 filter on the body, or on that envelope with `--json`; the filter runs in
-process, through [jaq](https://github.com/01mf02/jaq).
+process, through [jaq](https://github.com/01mf02/jaq). Every command with
+`--json` takes `--jq`, which implies it: each result is a line, a string raw,
+and `@tsv` and `@csv` work. A filter that does not parse is refused before
+anything is sent.
 
 A 401 on a bearer token fetches a new token and retries once. A status
 outside 2xx is `error[API_HTTP_ERROR]` with exit code 4. With
-`--json` or `--jq`, a failure of `api`, `status`, `env` or `token` is
+`--json` or `--jq`, a failure of any command is
 reported as one JSON error document on stderr instead of the `error[CODE]`
 and `hint:` lines. It has the fields `code`, `category`, `exit_code`,
-`message`, `hint`, `retry` and `next_actions`, the same document `data` and
-`db` print. For an HTTP error, the envelope still goes to stdout.
+`message`, `hint`, `retry` and `next_actions`. For an HTTP error, the envelope still goes to stdout.
 
 `--output PATH` (`-o`) writes a 2xx body to PATH, byte for byte, and leaves
 stdout empty. The body goes to a temporary file in the same directory, which
@@ -1704,7 +1706,7 @@ Named `[data.*]` workspaces join several sources, and
 `status --kind data --json` lists them without connecting. An input given
 on the command line is previewed by default. With a single source,
 `--describe`, `--preview` and `--summary` need no table name. `--jq`
-projects the result to one JSON value and keeps the exit code of a
+prints a line for each result (`.rows[] | @tsv`) and keeps the exit code of a
 failure.
 
 Results have explicit row and byte limits, and a truncated result exits

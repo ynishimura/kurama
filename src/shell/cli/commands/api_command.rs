@@ -11,10 +11,9 @@ use crate::domain::functions::api_pages::{CursorStyle, PageStyle};
 use crate::domain::functions::signing_target::SigningHint;
 use crate::shell::api_error::ApiError;
 use crate::shell::cli::arguments::{ArgumentFacts, visible_arguments};
+use crate::shell::cli::client::jq_arg;
 use crate::shell::cli::completion;
 use crate::shell::tui::terminal::supports_tui;
-
-use super::api_spec::ListingFormat;
 
 /// Everything `kurama api` was told on the command line.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,7 +78,7 @@ impl ApiOutputOptions {
     /// `--dry-run` with `--json` or `--jq`: the plan document on stdout
     /// instead of the request on stderr.
     pub(crate) fn plan_requested(&self) -> bool {
-        self.dry_run && (self.json || self.jq.is_some())
+        self.dry_run && self.wants_json()
     }
 
     /// `--output PATH` takes the body itself, so a `--json` envelope or
@@ -87,7 +86,7 @@ impl ApiOutputOptions {
     /// which of the two holds what would be a guess. A dry run writes no
     /// file: its `--json` / `--jq` are the plan, which names the write.
     pub(crate) fn check_output(&self) -> Result<(), ApiError> {
-        if self.output.is_some() && !self.dry_run && (self.json || self.jq.is_some()) {
+        if self.output.is_some() && !self.dry_run && self.wants_json() {
             return Err(ApiError::ArgumentInvalid(
                 "--output PATH takes the response body; drop --json / --jq, or use --output - to print them".into(),
             ));
@@ -95,11 +94,9 @@ impl ApiOutputOptions {
         Ok(())
     }
 
-    pub(crate) fn listing_format(&self) -> ListingFormat<'_> {
-        ListingFormat {
-            json: self.json,
-            jq: self.jq.as_deref(),
-        }
+    /// Whether stdout carries JSON: a filter works on nothing else.
+    pub(crate) fn wants_json(&self) -> bool {
+        self.json || self.jq.is_some()
     }
 }
 
@@ -342,11 +339,8 @@ pub(crate) fn command() -> Command {
                 .help("Request body: a literal, @file, or @- for stdin"),
         )
         .arg(
-            Arg::new("jq")
-                .long("jq")
-                .add(ArgValueCompleter::new(completion::jq))
-                .value_name("FILTER")
-                .help("Print the results of a jq filter on the body (on the envelope with --json)"),
+            jq_arg("Print the results of a jq filter on the body (on the envelope with --json)")
+                .add(ArgValueCompleter::new(completion::jq)),
         )
         .arg(
             Arg::new("json")

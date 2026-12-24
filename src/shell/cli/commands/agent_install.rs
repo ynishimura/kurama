@@ -26,8 +26,9 @@ use crate::domain::functions::skill_install::{
     KURAMA_SKILL, SKILL_FILE, SkillRow, SkillStatus, api_skill_directory,
 };
 use crate::shell::api_runtime::{ApiRuntime, ApiRuntimeOptions};
-use crate::shell::cli::client::{json_line, tab_separated};
+use crate::shell::cli::client::tab_separated;
 use crate::shell::spec_loader::SpecAccess;
+use crate::stdout::print_json;
 
 /// How long a description fetch may take.
 const FETCH_TIMEOUT: Duration = Duration::from_secs(60);
@@ -142,7 +143,7 @@ pub async fn run(options: &AgentInstall, config: Config) -> Result<()> {
         skills,
     };
     if options.json {
-        println!("{}", json_line(&output));
+        print_json(&output)?;
     } else {
         print!("{}", render_table(&output.skills));
     }

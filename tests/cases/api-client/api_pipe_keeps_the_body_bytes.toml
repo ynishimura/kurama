@@ -1,6 +1,5 @@
 # A pipe gets the bytes the server sent and nothing else, not even a final
-# newline; --jq reads the body through a parsed value, so 10.00 comes back
-# as 10.0.
+# newline; --jq prints a number with the digits it came with.
 id = "api_pipe_keeps_the_body_bytes"
 feature = "api-client"
 
@@ -33,4 +32,4 @@ stdout = { equals = "[{\"login\":\"octocat\",\"path\":\"/api/user\",\"amount\":1
 
 [[expect.runs]]
 run = 1
-stdout = { equals = "10.0\n" }
+stdout = { equals = "10.00\n" }

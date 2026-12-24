@@ -1,5 +1,7 @@
 //! Diagnose one authorized Step Functions execution or demonstrate the policy offline.
 
+use crate::shell::cli::client::json_args;
+use crate::stdout::print_json;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -38,12 +40,9 @@ pub fn command() -> Command {
                 .args(["execution", "sample"])
                 .required(true),
         )
-        .arg(
-            Arg::new("json")
-                .long("json")
-                .action(ArgAction::SetTrue)
-                .help("Use the JSON error contract as well as the JSON result"),
-        )
+        .args(json_args(
+            "Use the JSON error contract as well as the JSON result",
+        ))
 }
 
 pub async fn run(arn: Secret, config: Config) -> anyhow::Result<()> {
@@ -79,7 +78,7 @@ pub async fn run(arn: Secret, config: Config) -> anyhow::Result<()> {
         .map_err(|_| ReadFailed::Unverified)??;
     let mut answer = serde_json::to_value(diagnosis)?;
     answer["request_id"] = request_id.into();
-    println!("{answer}");
+    print_json(&answer)?;
     Ok(())
 }
 
@@ -141,6 +140,6 @@ pub fn print_sample() -> anyhow::Result<()> {
         "unapproved_caller": decision(502, ARN),
         "insufficient_evidence": incomplete,
     });
-    println!("{}", serde_json::to_string_pretty(&sample)?);
+    print_json(&sample)?;
     Ok(())
 }

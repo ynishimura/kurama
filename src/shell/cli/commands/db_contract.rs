@@ -108,7 +108,7 @@ pub fn capabilities() -> Value {
             "query": "a query cut by max_rows or max_result_bytes prints the partial result on stdout, one error document on stderr, and exits 1"
         },
         "output_options": {
-            "jq": "--jq FILTER implies --json and projects the envelope to exactly one JSON value"
+            "jq": "--jq FILTER implies --json and prints a line for each result, a string raw"
         },
         "result_envelope": {
             "schema_version": 1,
@@ -157,8 +157,7 @@ pub fn print_status(config: &Config, name: Option<&str>, json: bool) -> anyhow::
     if name.is_some() && rows.is_empty() {
         return Err(DbError::from(InvalidDb::UnknownDatabase).into());
     }
-    super::status::print_rows(&rows, crate::adapters::clock::now(), json);
-    Ok(())
+    super::status::print_rows(&rows, crate::adapters::clock::now(), json)
 }
 
 #[cfg(test)]
