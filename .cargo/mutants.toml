@@ -5,7 +5,7 @@
 # makes one of them return Ok(()) without running anything is only caught by a
 # test that runs the program, which for `mutate` and `branch-check` means running
 # a gate inside a gate. What they decide is in the pure functions next to them
-# (`path_run`, `run_of_diff`, `mutate_paths`, `render_report`), which are
+# (`path_run`, `run_of_diff`, `render_report`), which are
 # mutated and tested.
 exclude_re = [
   "xtask/src/mutate.rs:.*replace (mutate|execute|out_dir|diff_run|branch_runs|count|write_branch_diff|new_file_diff|require_mutants) ",
@@ -31,9 +31,6 @@ exclude_re = [
   # `impact` reads the branch from git; what it decides from it is
   # `impact_of` / `select_features`, mutated and tested.
   "xtask/src/impact.rs:.*(replace (impact_command|default_base|compute_impact) |in (impact_command|compute_impact)$)",
-  # The no-op token store is compiled only off macOS, and every gate runs on
-  # macOS, where no test can reach it.
-  "src/adapters/token_store/mod.rs:.*NoopTokenStore",
   # Closing a server connection, running a statement kurama wrote and
   # listing schemas need a PostgreSQL or MySQL server: tests/real_db.rs
   # (`KURAMA_TEST_DB=1`, `cargo xtask verify-real database`) runs them, the
