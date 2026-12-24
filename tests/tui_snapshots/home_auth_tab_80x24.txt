@@ -1,10 +1,10 @@
- 鞍馬 kurama  AWS credential switcher                     readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Auth sources (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+ 鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Auth sources (3) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME   STATE                                                        ┃
-┃ ▸ * auth github valid (59m)                                                  ┃
-┃     auth openai not_checked                                                  ┃
-┃                                                                              ┃
+┃ ▸   auth deploy                                                              ┃
+┃   * auth github ready (59m)                                                  ┃
+┃     auth notes  needs login                                                  ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter login  a add provider  q quit  Tab next tab  ? help
+ ↑↓ move  Enter why no login  q quit  / search  ^K go to  ? help  a connect more

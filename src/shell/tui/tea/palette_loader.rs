@@ -3,8 +3,8 @@
 //! Nothing is fetched, and nothing is written.
 
 use super::palette::{MAX_ITEMS, PaletteFiles, PaletteItem};
-use super::palette_items::{PaletteTarget, Place};
-use super::sources::Tab;
+use super::palette_items::PaletteTarget;
+use super::rows::{Kind, RowId};
 use crate::adapters::audit_log::{audit_file, read_entries};
 use crate::adapters::config::Config;
 use crate::adapters::openapi::read_offline_spec;
@@ -93,20 +93,21 @@ fn audited_place(entry: &AuditEntry) -> Option<PaletteTarget> {
         return None;
     }
     let target = &entry.target;
-    let (tab, is_path) = match entry.command.as_str() {
-        "exec" => return Some(PaletteTarget::Show(Place::Profile(target.clone()))),
-        "api" => (Tab::Api, is_description_path(target)),
-        "db" => (Tab::Db, is_sqlite_file(target)),
-        "data" => (Tab::Data, is_input(target)),
+    let (kind, is_path) = match entry.command.as_str() {
+        "exec" => (Kind::Aws, false),
+        "api" => (Kind::Api, is_description_path(target)),
+        "db" => (Kind::Db, is_sqlite_file(target)),
+        "data" => (Kind::Data, is_input(target)),
         _ => return None,
     };
     // A file of the current directory is listed with the `./`.
-    let name = if is_path && !target.contains('/') {
-        format!("./{target}")
+    let here = if is_path && !target.contains('/') {
+        "./"
     } else {
-        target.clone()
+        ""
     };
-    Some(PaletteTarget::Show(Place::Row { tab, name }))
+    let row = RowId::new(kind, &format!("{here}{target}"));
+    Some(PaletteTarget::Show(row))
 }
 
 fn newest_first(mut used: Vec<(Timestamp, PaletteTarget)>) -> Vec<PaletteTarget> {
@@ -139,28 +140,25 @@ mod tests {
         .unwrap()
     }
 
-    fn row(tab: Tab, name: &str) -> PaletteTarget {
-        PaletteTarget::Show(Place::Row {
-            tab,
-            name: name.into(),
-        })
+    fn row(kind: Kind, name: &str) -> PaletteTarget {
+        PaletteTarget::Show(RowId::new(kind, name))
     }
 
     #[test]
     fn an_audited_call_names_the_row_it_was_made_from() {
         for (command, target, place) in [
+            ("exec", "dev", Some(row(Kind::Aws, "dev"))),
+            ("api", "github", Some(row(Kind::Api, "github"))),
+            ("db", "app", Some(row(Kind::Db, "app"))),
+            ("db", "./app.sqlite", Some(row(Kind::Db, "./app.sqlite"))),
+            ("db", "app.sqlite", Some(row(Kind::Db, "./app.sqlite"))),
             (
-                "exec",
-                "dev",
-                Some(PaletteTarget::Show(Place::Profile("dev".into()))),
+                "api",
+                "openapi.yaml",
+                Some(row(Kind::Api, "./openapi.yaml")),
             ),
-            ("api", "github", Some(row(Tab::Api, "github"))),
-            ("db", "app", Some(row(Tab::Db, "app"))),
-            ("db", "./app.sqlite", Some(row(Tab::Db, "./app.sqlite"))),
-            ("db", "app.sqlite", Some(row(Tab::Db, "./app.sqlite"))),
-            ("api", "openapi.yaml", Some(row(Tab::Api, "./openapi.yaml"))),
-            ("data", "orders.csv", Some(row(Tab::Data, "./orders.csv"))),
-            ("data", "lake", Some(row(Tab::Data, "lake"))),
+            ("data", "orders.csv", Some(row(Kind::Data, "./orders.csv"))),
+            ("data", "lake", Some(row(Kind::Data, "lake"))),
             ("mcp", "github", None),
         ] {
             assert_eq!(audited_place(&call(command, target)), place, "{command}");
@@ -174,12 +172,12 @@ mod tests {
     fn what_was_used_is_newest_first_once_each_and_bounded() {
         let at = |minutes| Timestamp::UNIX_EPOCH + TimeDelta::minutes(minutes);
         let used = newest_first(vec![
-            (at(1), row(Tab::Db, "app")),
-            (at(3), row(Tab::Api, "github")),
-            (at(2), row(Tab::Db, "app")),
+            (at(1), row(Kind::Db, "app")),
+            (at(3), row(Kind::Api, "github")),
+            (at(2), row(Kind::Db, "app")),
         ]);
-        assert_eq!(used, [row(Tab::Api, "github"), row(Tab::Db, "app")]);
-        let many = (0..100).map(|n| (at(n), row(Tab::Db, &n.to_string())));
+        assert_eq!(used, [row(Kind::Api, "github"), row(Kind::Db, "app")]);
+        let many = (0..100).map(|n| (at(n), row(Kind::Db, &n.to_string())));
         assert_eq!(newest_first(many.collect()).len(), MAX_USED);
     }
 }

@@ -6,8 +6,6 @@
 //! `<name>.txt.new` next to the file and fails; run the test with
 //! `KURAMA_UPDATE_SNAPSHOTS=1` to accept, after reading the diff.
 
-use strum::VariantArray;
-
 use std::path::PathBuf;
 
 use ratatui::Frame;
@@ -16,7 +14,7 @@ use ratatui::buffer::{Buffer, Cell};
 use ratatui::style::{Color, Style};
 use unicode_width::UnicodeWidthStr;
 
-use super::tea::sources::Tab;
+use super::tea::home_list::Tab;
 use super::tea::update::{ErrorModel, MfaInputModel, Screen, SuccessModel, TuiModel};
 use super::tea::view::{hints, render};
 use super::theme::{self, Tone};
@@ -129,7 +127,7 @@ pub fn snapshot_mismatch(name: &str, actual: &str) -> Option<String> {
 
 /// Violations of the home screen contract in a rendered buffer: the title,
 /// the badges (each in its on or off style) and the primary key hint are
-/// visible, the selected profile is in view and highlighted, a modal fits in
+/// visible, the selected row is in view and highlighted, a modal fits in
 /// the viewport and is drawn in its tone, the footer stays one row.
 pub fn check_contract(model: &TuiModel, buffer: &Buffer) -> Vec<String> {
     let lines = buffer_lines(buffer);
@@ -188,18 +186,8 @@ pub fn check_contract(model: &TuiModel, buffer: &Buffer) -> Vec<String> {
 
     if let Some((title, tone)) = modal_title(model) {
         violations.extend(modal_violations(buffer, &lines, &title, tone));
-    } else if !model.profiles.loading {
-        let selected = match model.sources.list(model.tab) {
-            None => model
-                .profiles
-                .filtered_profiles
-                .get(model.profiles.selected_index)
-                .map(|row| row.name.as_str()),
-            Some(list) => list.rows.get(list.selected).map(|row| row.name.as_str()),
-        };
-        if let Some(name) = selected {
-            violations.extend(selection_violations(buffer, &lines, name));
-        }
+    } else if let Some(row) = model.list.selected_row() {
+        violations.extend(selection_violations(buffer, &lines, &row.id.name));
     }
     violations
 }
@@ -207,9 +195,9 @@ pub fn check_contract(model: &TuiModel, buffer: &Buffer) -> Vec<String> {
 /// The tab row names every tab and draws the one on screen selected.
 fn tab_violations(model: &TuiModel, buffer: &Buffer, line: &str) -> Vec<String> {
     let mut violations = Vec::new();
-    for (index, tab) in Tab::VARIANTS.iter().enumerate() {
-        let label = format!("{} {}", index + 1, tab.label());
-        let selected = *tab == model.tab;
+    for (index, tab) in Tab::every().enumerate() {
+        let label = format!("{index} {}", tab.label());
+        let selected = tab == model.list.tab;
         match column_of(line, &label) {
             None => violations.push(format!("tab row does not show {label:?}: {line:?}")),
             Some(x) if selected != has_style(cell(buffer, x, 1), theme::selection()) => violations
@@ -232,7 +220,7 @@ pub fn cell(buffer: &Buffer, x: usize, y: usize) -> &Cell {
     &buffer[(buffer.area.x + x as u16, buffer.area.y + y as u16)]
 }
 
-/// The selected profile's row shows the marker and the name (or its cut
+/// The selected row shows the marker and the name (or its cut
 /// prefix), and the marker is drawn in the selection style.
 pub fn selection_violations(buffer: &Buffer, lines: &[String], name: &str) -> Vec<String> {
     let marker = theme::SELECTION_MARKER.trim();
@@ -247,7 +235,7 @@ pub fn selection_violations(buffer: &Buffer, lines: &[String], name: &str) -> Ve
         .position(|line| line.contains(marker) && shows_name(line))
     else {
         return vec![format!(
-            "selected profile {name:?} is not marked with {marker} on any row"
+            "selected row {name:?} is not marked with {marker} on any row"
         )];
     };
     let x = column_of(&lines[y], marker).unwrap();
@@ -268,7 +256,7 @@ fn modal_title(model: &TuiModel) -> Option<(String, Tone)> {
         return Some((palette_view::TITLE.into(), Tone::Info));
     }
     let (title, tone) = match &model.screen {
-        Screen::ProfileList => return None,
+        Screen::Home => return None,
         Screen::AddProvider(dialog) => {
             let title = add_provider_view::title(dialog);
             return Some((title, add_provider_view::tone(dialog)));
@@ -363,125 +351,254 @@ pub fn every_frame(sizes: &[(u16, u16)]) -> Vec<Buffer> {
 /// Every home screen state the view is verified in.
 pub mod fixtures {
     use super::*;
+    use crate::adapters::config::Config;
+    use crate::adapters::working_directory::{FoundFile, FoundFiles, WorkingDirectory};
+    use crate::domain::functions::auth_status::{TokenLookup, auth_status};
+    use crate::domain::functions::found_file::found_kind;
+    use crate::domain::functions::profile_status::{ProfileStatus, SessionState};
     use crate::domain::types::preset::find_preset;
     use crate::domain::types::request_history::HistoryEntry;
-    use crate::domain::types::{KeysLack, ProfileAuth, SsoRole, TimeDelta, Timestamp};
+    use crate::domain::types::{
+        AuthSource, ProfileAuth, SigningKeys, SsoLogin, SsoRole, TimeDelta, Timestamp,
+    };
     use crate::shell::tui::tea::add_provider::{
         Asked, PlannedProvider, literal_refusal, start_adding,
     };
-    use crate::shell::tui::tea::messages::{CodeAsked, ProfileRow, TuiMessage};
+    use crate::shell::tui::tea::messages::{CodeAsked, TuiMessage};
     use crate::shell::tui::tea::palette::{PaletteFiles, PaletteItem};
-    use crate::shell::tui::tea::palette_items::{PaletteTarget, Place};
+    use crate::shell::tui::tea::palette_items::PaletteTarget;
     use crate::shell::tui::tea::requests::{Assuming, Opening};
-    use crate::shell::tui::tea::sources::{Sources, Tab};
+    use crate::shell::tui::tea::row_loader::{Facts, build_rows};
+    use crate::shell::tui::tea::rows::{HomeRow, Kind, RowId};
     use crate::shell::tui::tea::update::tea_update;
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-
-    /// What Enter says of an API without a description.
-    const CALL_INTERNAL: &str =
-        "Call it: kurama api internal /<path> (it has no description to explore)";
 
     /// The clock every fixture is drawn at.
     pub fn now() -> Timestamp {
         Timestamp::from_timestamp(1_800_000_000, 0).unwrap()
     }
 
-    pub fn row(name: &str, session: &str, active: bool) -> ProfileRow {
-        ProfileRow {
-            name: name.to_string(),
-            kind: "aws",
-            session: session.to_string(),
-            session_expires_at: None,
-            active,
+    /// A profile with a role, and with an MFA device where `session` is of one.
+    pub fn profile(name: &str, session: SessionState) -> ProfileStatus {
+        let needs_code = session == SessionState::Missing;
+        let device = "arn:aws:iam::123456789012:mfa/agent";
+        ProfileStatus {
+            name: name.into(),
             auth: ProfileAuth::Role(format!("arn:aws:iam::123456789012:role/{name}")),
             region: Some("ap-northeast-1".into()),
-            mfa_serial: if session == "-" {
-                None
-            } else {
-                Some("arn:aws:iam::123456789012:mfa/agent".into())
-            },
+            mfa_serial: (session != SessionState::NotRequired).then(|| device.into()),
             external_id: None,
-            lack: None,
-            needs_code: session == "none",
+            active: false,
+            session,
+            keys: SigningKeys::Sdk,
+            needs_code,
         }
     }
 
-    fn with_rows(rows: Vec<ProfileRow>) -> TuiModel {
+    /// The row of a profile without an MFA device.
+    pub fn profile_row(name: &str) -> HomeRow {
+        HomeRow::from_profile(&profile(name, SessionState::NotRequired), now())
+    }
+
+    fn valid_for(minutes: i64) -> SessionState {
+        SessionState::Valid {
+            expires_at: now() + TimeDelta::minutes(minutes),
+        }
+    }
+
+    /// The home screen with the rows that are read from `config` and `facts`.
+    pub fn home(config: &str, facts: Facts) -> TuiModel {
         let mut model = TuiModel::new(false, false);
         model.now = now();
-        model.profiles.loading = false;
-        model.profiles.all_profiles = rows.clone();
-        model.profiles.filtered_profiles = rows;
+        let rows = build_rows(&Config::parse(config).unwrap(), &facts, now());
+        tea_update(model, TuiMessage::RowsLoaded(rows)).model
+    }
+
+    /// The sources of `config` with a token of `signed_in` for 59 minutes.
+    pub fn sources(config: &str, signed_in: &str) -> Facts {
+        let sources = Config::parse(config).unwrap().auth_sources();
+        let status = |source: &AuthSource| {
+            let lookup = match source {
+                AuthSource::OAuth(client) if client.name == signed_in => {
+                    Some(TokenLookup::Stored {
+                        expires_at: Some(now() + TimeDelta::minutes(59)),
+                        refreshable: false,
+                        binding: Some(client.binding()),
+                    })
+                }
+                _ => None,
+            };
+            let status = auth_status(source, lookup.as_ref(), Some(signed_in), now());
+            (source.name().to_owned(), status)
+        };
+        Facts {
+            sources: sources.iter().map(status).collect(),
+            ..Facts::default()
+        }
+    }
+
+    fn of_profiles(profiles: Vec<ProfileStatus>) -> TuiModel {
+        let facts = Facts {
+            profiles,
+            ..Facts::default()
+        };
+        home("", facts)
+    }
+
+    /// `model` with this row selected.
+    pub fn at(mut model: TuiModel, kind: Kind, name: &str) -> TuiModel {
+        assert!(model.list.show(&RowId::new(kind, name)), "{name}");
         model
+    }
+
+    fn press(model: TuiModel, key: impl Into<KeyEvent>) -> TuiModel {
+        tea_update(model, TuiMessage::Key(key.into())).model
+    }
+
+    fn type_text(model: TuiModel, text: &str) -> TuiModel {
+        text.chars()
+            .fold(model, |model, c| press(model, KeyCode::Char(c)))
     }
 
     pub fn loading() -> TuiModel {
         TuiModel::new(false, false)
     }
 
+    /// An API with its token and one without, one that needs no login and has
+    /// no description, a source without an API, a database and two buckets.
+    const EVERY_KIND: &str = "
+[auth.github]
+kind = 'oauth'
+grant_type = 'authorization_code'
+auth_url = 'https://github.com/login/oauth/authorize'
+token_url = 'https://github.com/login/oauth/access_token'
+client_id = 'kurama'
+[api.github]
+base_url = 'https://api.github.com'
+openapi = 'https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json'
+
+[auth.notes]
+kind = 'oauth'
+grant_type = 'authorization_code'
+auth_url = 'https://notes.example.com/authorize'
+token_url = 'https://notes.example.com/token'
+client_id = 'kurama'
+[api.notes]
+base_url = 'https://notes.example.com/api'
+openapi = 'https://notes.example.com/openapi.json'
+
+[api.internal]
+base_url = 'https://internal.example.com'
+
+[auth.deploy]
+kind = 'token'
+token = 'op://Agent/deploy/credential'
+
+[db.app]
+engine = 'postgresql'
+host = 'db.internal'
+database = 'app'
+username = 'app'
+password = 'op://Agent/app/password'
+
+[s3.assets]
+aws_profile = 'dev'
+bucket = 'example-assets'
+prefix = 'reports/'
+[s3.public]
+aws_profile = 'ops-mfa'
+region = 'us-east-1'
+";
+
+    /// Something of every kind.
     pub fn loaded() -> TuiModel {
-        with_rows(vec![
-            row("default", "-", false),
-            row("dev", "-", false),
-            ProfileRow {
-                session_expires_at: Some(now() + TimeDelta::minutes(719)),
-                ..row("ops-mfa", "valid (11h 59m)", true)
+        let facts = Facts {
+            profiles: vec![
+                profile("default", SessionState::NotRequired),
+                profile("dev", SessionState::NotRequired),
+                ProfileStatus {
+                    active: true,
+                    ..profile("ops-mfa", valid_for(719))
+                },
+                profile("sandbox-mfa", SessionState::Missing),
+            ],
+            found: WorkingDirectory {
+                data: found_files(&[("orders.csv", 1_048_576)], false),
+                descriptions: found_files(&[("openapi.yaml", 20_480)], false),
+                ..WorkingDirectory::default()
             },
-            row("sandbox-mfa", "none", false),
-        ])
+            ..sources(EVERY_KIND, "github")
+        };
+        home(EVERY_KIND, facts)
+    }
+
+    fn found_files(files: &[(&str, u64)], more: bool) -> FoundFiles {
+        let found = |(name, size): &(&str, u64)| FoundFile {
+            name: (*name).into(),
+            path: format!("/Users/me/work/{name}").into(),
+            size: *size,
+            kind: found_kind(name).unwrap(),
+        };
+        FoundFiles {
+            files: files.iter().map(found).collect(),
+            more,
+        }
+    }
+
+    /// `loaded` on the profile with an MFA session.
+    fn on_session() -> TuiModel {
+        at(loaded(), Kind::Aws, "ops-mfa")
     }
 
     /// The selected profile's MFA session has less than 15 minutes left.
     pub fn session_soon() -> TuiModel {
-        let mut model = loaded();
-        model.profiles.selected_index = 2;
+        let mut model = on_session();
         model.now = now() + TimeDelta::minutes(719 - 14);
         model
     }
 
     /// The selected profile's MFA session ended while the TUI was open.
     pub fn session_expired() -> TuiModel {
-        let mut model = loaded();
-        model.profiles.selected_index = 2;
+        let mut model = on_session();
         model.now = now() + TimeDelta::minutes(720);
         model
     }
 
     /// SSO profiles: the selected one's login has ended, `corp`'s lasts.
     pub fn sso() -> TuiModel {
-        let sso_row = |name, session, lack| ProfileRow {
+        let of_login = |name: &str, login: SsoLogin| ProfileStatus {
             auth: ProfileAuth::Sso(SsoRole {
                 account_id: Some("111122223333".into()),
                 role_name: Some("Reader".into()),
             }),
             mfa_serial: None,
-            lack,
-            ..row(name, session, false)
-        };
-        let mut model = with_rows(vec![
-            ProfileRow {
-                session_expires_at: Some(now() + TimeDelta::minutes(59)),
-                ..sso_row("corp", "valid (59m)", None)
+            keys: SigningKeys::Sso {
+                profile: name.into(),
+                portal: Default::default(),
+                login,
             },
-            sso_row(
-                "corp-legacy",
-                "expired",
-                Some(KeysLack::of_login(
-                    "corp-legacy",
-                    None,
-                    "its login has ended".into(),
-                )),
-            ),
-            row("dev", "-", false),
+            ..profile(name, SessionState::Sso(login))
+        };
+        let expires_at = now() + TimeDelta::minutes(59);
+        let model = of_profiles(vec![
+            of_login("corp", SsoLogin::Valid { expires_at }),
+            of_login("corp-legacy", SsoLogin::Expired { renewable: false }),
+            profile("dev", SessionState::NotRequired),
         ]);
-        model.profiles.selected_index = 1;
-        model
+        at(model, Kind::Aws, "corp-legacy")
+    }
+
+    /// A profile without a role: no console opens for it.
+    pub fn iam_user() -> TuiModel {
+        of_profiles(vec![ProfileStatus {
+            auth: ProfileAuth::IamUser,
+            ..profile("default", SessionState::NotRequired)
+        }])
     }
 
     /// A later row selected, readonly and console switched on.
     pub fn selected() -> TuiModel {
-        let mut model = loaded();
-        model.profiles.selected_index = 2;
+        let mut model = on_session();
         model.mode.readonly = true;
         model.mode.console_launch = true;
         model
@@ -489,52 +606,40 @@ pub mod fixtures {
 
     /// Enough rows that the selected one is below the first page at 80x24.
     pub fn scrolled() -> TuiModel {
-        let rows = (1..=40)
-            .map(|index| row(&format!("account-{index:02}"), "-", index == 37))
-            .collect();
-        let mut model = with_rows(rows);
-        model.profiles.selected_index = 36;
-        model
+        let profiles = (1..=40).map(|index| ProfileStatus {
+            active: index == 37,
+            ..profile(&format!("account-{index:02}"), SessionState::NotRequired)
+        });
+        at(of_profiles(profiles.collect()), Kind::Aws, "account-37")
     }
 
+    /// Of every kind: a profile and a file.
     pub fn searching() -> TuiModel {
-        let mut model = loaded();
-        model.searching = true;
-        model.search_query = "mfa".into();
-        model.profiles.filtered_profiles = model
-            .profiles
-            .all_profiles
-            .iter()
-            .filter(|row| row.name.contains("mfa"))
-            .cloned()
-            .collect();
-        model
+        type_text(press(loaded(), KeyCode::Char('/')), "de")
     }
 
     pub fn empty() -> TuiModel {
-        let mut model = loaded();
-        model.searching = true;
-        model.search_query = "zzz".into();
-        model.profiles.filtered_profiles.clear();
-        model
+        type_text(press(loaded(), KeyCode::Char('/')), "zzz")
     }
 
     /// `searching` after Enter: the filter stays, the input is closed.
     pub fn kept_filter() -> TuiModel {
-        let mut model = searching();
-        model.searching = false;
-        model
+        press(searching(), KeyCode::Enter)
     }
 
-    /// `empty` after Enter: a kept filter no profile matches.
+    /// `empty` after Enter: a kept filter nothing matches.
     pub fn kept_filter_empty() -> TuiModel {
-        let mut model = empty();
-        model.searching = false;
-        model
+        press(empty(), KeyCode::Enter)
     }
 
-    pub fn no_profiles() -> TuiModel {
-        with_rows(vec![])
+    /// What a new user sees.
+    pub fn nothing_configured() -> TuiModel {
+        home("", Facts::default())
+    }
+
+    /// Enter on its first row.
+    pub fn how_to_connect_aws() -> TuiModel {
+        press(nothing_configured(), KeyCode::Enter)
     }
 
     pub fn error() -> TuiModel {
@@ -548,8 +653,7 @@ pub mod fixtures {
 
     /// The console was asked for and the URL opener failed.
     pub fn browser_failed() -> TuiModel {
-        let mut model = loaded();
-        model.profiles.selected_index = 1;
+        let mut model = at(loaded(), Kind::Aws, "dev");
         model.mode.console_launch = true;
         model.screen = Screen::Error(ErrorModel {
             message: "Failed to open the browser: `open` exited with exit status: 1".into(),
@@ -562,8 +666,7 @@ pub mod fixtures {
     }
 
     pub fn mfa() -> TuiModel {
-        let mut model = loaded();
-        model.profiles.selected_index = 2;
+        let mut model = on_session();
         model.screen = Screen::MfaInput;
         model.mfa_input = MfaInputModel {
             console_only: false,
@@ -600,8 +703,7 @@ pub mod fixtures {
 
     /// STS has not answered for three seconds.
     pub fn assuming() -> TuiModel {
-        let mut model = loaded();
-        model.profiles.selected_index = 1;
+        let mut model = at(loaded(), Kind::Aws, "dev");
         model.screen = Screen::Assuming(Assuming {
             profile: "dev".into(),
             started: model.now - TimeDelta::seconds(3),
@@ -613,8 +715,7 @@ pub mod fixtures {
 
     /// The console of `dev` opens while another row is selected.
     pub fn opening_console() -> TuiModel {
-        let mut model = loaded();
-        model.profiles.selected_index = 2;
+        let mut model = on_session();
         model.opening = Some(Opening {
             profile: "dev".into(),
             started: model.now - TimeDelta::seconds(3),
@@ -624,8 +725,7 @@ pub mod fixtures {
     }
 
     pub fn success() -> TuiModel {
-        let mut model = loaded();
-        model.profiles.selected_index = 1;
+        let mut model = at(loaded(), Kind::Aws, "dev");
         model.screen = Screen::Success(SuccessModel {
             profile: "dev".into(),
             access_key_id: "ASIARESULTKEY000001".into(),
@@ -634,32 +734,33 @@ pub mod fixtures {
     }
 
     pub fn long_text() -> TuiModel {
-        let mut model = with_rows(vec![
-            row("dev", "-", false),
-            ProfileRow {
+        const LONG: &str =
+            "platform-engineering-production-administrator-eu-central-1-very-long-profile-name";
+        let model = of_profiles(vec![
+            profile("dev", SessionState::NotRequired),
+            ProfileStatus {
+                active: true,
+                external_id: Some("partner-1".into()),
                 auth: ProfileAuth::Role(
                     "arn:aws:iam::123456789012:role/organization-wide-platform-engineering-administrator-with-a-very-long-name".into(),
                 ),
-                ..row(
-                    "platform-engineering-production-administrator-eu-central-1-very-long-profile-name",
-                    "valid (11h 59m)",
-                    true,
-                )
+                ..profile(LONG, valid_for(719))
             },
         ]);
-        model.profiles.selected_index = 1;
-        model
+        at(model, Kind::Aws, LONG)
     }
 
     pub fn unicode() -> TuiModel {
-        let mut model = with_rows(vec![
-            row("本番環境-管理者", "valid (1h 30m)", true),
-            row("開発環境", "-", false),
-            row("ステージング-読み取り専用", "none", false),
-            row("naïve-café", "-", false),
+        let model = of_profiles(vec![
+            ProfileStatus {
+                active: true,
+                ..profile("本番環境-管理者", valid_for(90))
+            },
+            profile("開発環境", SessionState::NotRequired),
+            profile("ステージング-読み取り専用", SessionState::Missing),
+            profile("naïve-café", SessionState::NotRequired),
         ]);
-        model.profiles.selected_index = 2;
-        model
+        at(model, Kind::Aws, "ステージング-読み取り専用")
     }
 
     /// A modal drawn over full-width names.
@@ -669,173 +770,83 @@ pub mod fixtures {
         model
     }
 
-    /// The rows of every source tab, as the runtime builds them from the
-    /// facts `kurama status` reports.
-    pub fn sources() -> Sources {
-        use crate::shell::tui::tea::sources::{Enter, SourceList, SourceRow};
-        let row = |kind: &'static str,
-                   name: &str,
-                   state: &str,
-                   details: Vec<(&'static str, String)>,
-                   next: &str,
-                   enter: Enter| SourceRow {
-            name: name.into(),
-            kind,
-            state: state.into(),
-            active: false,
-            details,
-            next: next.into(),
-            enter,
-        };
-        let list = |rows| SourceList {
-            rows,
-            ..SourceList::default()
-        };
-        Sources {
-            auth: list(vec![
-                SourceRow {
-                    active: true,
-                    ..row("auth", "github", "valid (59m)", vec![
-                        ("Source", "github".into()),
-                        ("Kind", "oauth".into()),
-                        ("Grant", "authorization_code".into()),
-                        ("Env var", "KURAMA_TOKEN".into()),
-                        ("Token", "valid (59m)".into()),
-                        ("Expires", "2027-01-15T09:30:00Z".into()),
-                        ("Shell", "holds its token".into()),
-                    ], "Enter runs kurama login github", Enter::Run(vec!["login".into(), "github".into()]))
-                },
-                row("auth", "openai", "not_checked", vec![
-                    ("Source", "openai".into()),
-                    ("Kind", "token".into()),
-                    ("Header", "Authorization".into()),
-                ], "openai uses a credential issued elsewhere; there is nothing to log in to", Enter::Explain("openai uses a credential issued elsewhere; there is nothing to log in to".into())),
-            ]),
-            api: list(vec![
-                row("api", "github", "valid (59m)", vec![
-                    ("API", "github".into()),
-                    ("Base URL", "https://api.github.com".into()),
-                    ("About", "-".into()),
-                    ("Auth", "github".into()),
-                    ("Token", "valid (59m)".into()),
-                    ("AWS profile", "-".into()),
-                    ("OpenAPI", "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json".into()),
-                ], "Enter opens the explorer", Enter::Run(vec!["api".into(), "github".into()])),
-                row("api", "internal", "-", vec![
-                    ("API", "internal".into()),
-                    ("Base URL", "https://internal.example.com".into()),
-                ], CALL_INTERNAL, Enter::Explain(CALL_INTERNAL.into())),
-            ]),
-            db: list(vec![row("db", "app", "unknown", vec![
-                ("Database", "app".into()),
-                ("Engine", "postgres".into()),
-                ("Name", "app".into()),
-                ("Host", "db.internal:5432".into()),
-                ("Allow write", "false".into()),
-            ], "Enter opens the database explorer", Enter::Run(vec!["db".into(), "app".into()]))]),
-            data: list(Vec::new()),
-            s3: list(vec![
-                row("s3", "assets", "-", vec![
-                    ("Connection", "assets".into()),
-                    ("AWS profile", "dev".into()),
-                    ("Session", "-".into()),
-                    ("Region", "-".into()),
-                    ("Start", "s3://example-assets/reports/".into()),
-                ], "Enter opens the S3 explorer", Enter::Run(vec!["s3".into(), "assets".into()])),
-                row("s3", "public", "valid (11h 59m)", vec![
-                    ("Connection", "public".into()),
-                    ("AWS profile", "cm".into()),
-                    ("Session", "valid (11h 59m)".into()),
-                    ("Region", "us-east-1".into()),
-                    ("Start", "the bucket list".into()),
-                ], "Enter opens the S3 explorer", Enter::Run(vec!["s3".into(), "public".into()])),
-            ]),
-        }
+    fn on_tab(model: TuiModel, digit: char) -> TuiModel {
+        press(model, KeyCode::Char(digit))
     }
 
-    fn on_tab(tab: Tab) -> TuiModel {
-        let mut model = loaded();
-        model.sources = sources();
-        model.tab = tab;
-        model
+    pub fn aws_tab() -> TuiModel {
+        on_tab(loaded(), '1')
     }
 
+    /// Every source, also the login of an API.
     pub fn auth_tab() -> TuiModel {
-        on_tab(Tab::Auth)
+        on_tab(loaded(), '2')
     }
 
-    /// The second API selected: it has no description.
+    /// The API selected that has no description.
     pub fn api_tab() -> TuiModel {
-        let mut model = on_tab(Tab::Api);
-        model.sources.api.selected = 1;
-        model
+        at(on_tab(loaded(), '3'), Kind::Api, "internal")
     }
 
     /// Enter on it.
     pub fn explanation() -> TuiModel {
-        let key = TuiMessage::Key(KeyEvent::from(KeyCode::Enter));
-        tea_update(api_tab(), key).model
+        press(api_tab(), KeyCode::Enter)
+    }
+
+    /// An API whose login is missing.
+    pub fn signed_out_api() -> TuiModel {
+        at(loaded(), Kind::Api, "notes")
     }
 
     pub fn db_tab() -> TuiModel {
-        on_tab(Tab::Db)
+        on_tab(loaded(), '4')
     }
 
-    /// No `[data.*]` section.
+    /// No `[data.*]` section and no file.
     pub fn data_tab() -> TuiModel {
-        on_tab(Tab::Data)
+        on_tab(nothing_configured(), '5')
     }
 
-    /// Nothing configured: the files of the current directory, the second
-    /// one selected, its name in need of quoting.
+    /// Two connections, one that starts from the bucket list.
+    pub fn s3_tab() -> TuiModel {
+        on_tab(loaded(), '6')
+    }
+
+    /// Nothing configured, in a directory with more files than are listed: the
+    /// second one selected, its name in need of quoting.
     pub fn found_here() -> TuiModel {
-        use crate::shell::tui::tea::sources::SourceList;
-        let mut model = with_rows(Vec::new());
-        model.sources.data = SourceList {
-            rows: vec![
-                found_file("events.jsonl", 9_412),
-                found_file("q4 orders.csv", 1_048_576),
-            ],
-            selected: 1,
-            first: 0,
-            more: true,
+        let files = [("events.jsonl", 9_412), ("q4 orders.csv", 1_048_576)];
+        let found = WorkingDirectory {
+            data: found_files(&files, true),
+            ..WorkingDirectory::default()
         };
-        model.tab = Tab::Data;
-        model
+        let facts = Facts {
+            found,
+            ..Facts::default()
+        };
+        at(home("", facts), Kind::Data, "./q4 orders.csv")
     }
 
     /// An API description next to the configured APIs, selected.
     pub fn found_description() -> TuiModel {
-        let mut model = on_tab(Tab::Api);
-        model
-            .sources
-            .api
-            .rows
-            .push(found_file("openapi.yaml", 20_480));
-        model.sources.api.selected = model.sources.api.rows.len() - 1;
-        model
+        at(on_tab(loaded(), '3'), Kind::Api, "./openapi.yaml")
     }
 
-    /// No API: the providers that could be connected.
-    pub fn provider_offers() -> TuiModel {
-        use crate::shell::tui::tea::provider_offers::offer_rows;
-        let mut model = with_rows(Vec::new());
-        model.tab = Tab::Api;
-        model.sources.api.rows = offer_rows("api");
-        model.sources.api.selected = 2;
-        model
+    /// What can be connected, below what there is.
+    pub fn connect_row() -> TuiModel {
+        at(loaded(), Kind::Api, "google-sheets")
     }
 
-    /// `a` on a tab with rows of its own.
+    /// `a`, from the row of an AWS profile.
     pub fn provider_palette() -> TuiModel {
-        let key = TuiMessage::Key(KeyEvent::from(KeyCode::Char('a')));
-        tea_update(auth_tab(), key).model
+        press(loaded(), KeyCode::Char('a'))
     }
 
     /// The dialog for GitHub, asking what `planned` says.
     fn adding_github(planned: Vec<PlannedProvider>) -> TuiModel {
         let github = find_preset("github").unwrap();
-        let model = start_adding(provider_offers(), github).model;
+        let model = at(nothing_configured(), Kind::Api, "github");
+        let model = start_adding(model, github).model;
         planned.into_iter().fold(model, |model, planned| {
             tea_update(model, TuiMessage::ProviderPlanned(planned)).model
         })
@@ -865,9 +876,7 @@ pub mod fixtures {
 
     pub fn add_provider_secret() -> TuiModel {
         let model = adding_github(vec![asks_for_the_secret()]);
-        "op://Agent/kurama-gi".chars().fold(model, |model, c| {
-            tea_update(model, TuiMessage::Key(KeyEvent::from(KeyCode::Char(c)))).model
-        })
+        type_text(model, "op://Agent/kurama-gi")
     }
 
     pub fn add_provider_refused() -> TuiModel {
@@ -902,8 +911,7 @@ pub mod fixtures {
              headers = { \"Accept\" = \"application/vnd.github+json\", \
              \"X-GitHub-Api-Version\" = \"2026-03-10\" }";
         let model = adding_github(vec![PlannedProvider::Previews(lines(sections))]);
-        let down = TuiMessage::Key(KeyEvent::from(KeyCode::Down));
-        tea_update(model, down).model
+        press(model, KeyCode::Down)
     }
 
     pub fn add_provider_failed() -> TuiModel {
@@ -915,40 +923,19 @@ pub mod fixtures {
         )])
     }
 
-    fn found_file(name: &str, size: u64) -> crate::shell::tui::tea::sources::SourceRow {
-        use crate::adapters::working_directory::FoundFile;
-        use crate::domain::functions::found_file::found_kind;
-        crate::shell::tui::tea::sources::SourceRow::from_found(&FoundFile {
-            name: name.into(),
-            path: format!("/Users/me/work/{name}").into(),
-            size,
-            kind: found_kind(name).unwrap(),
-        })
-    }
-
-    /// Two connections, one that starts from the bucket list.
-    pub fn s3_tab() -> TuiModel {
-        on_tab(Tab::S3)
-    }
-
     pub fn searching_middle() -> TuiModel {
-        let mut model = searching();
-        model
-            .search_query
-            .handle_key(crossterm::event::KeyEvent::new(
-                crossterm::event::KeyCode::Left,
-                crossterm::event::KeyModifiers::NONE,
-            ));
-        model
+        press(searching(), KeyCode::Left)
     }
 
-    /// The palette over the loaded screen with the tabs' rows and two
-    /// descriptions' operations, nothing typed.
+    fn ctrl_k(model: TuiModel) -> TuiModel {
+        press(
+            model,
+            KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL),
+        )
+    }
+
+    /// The palette with two descriptions' operations, nothing typed.
     fn open_palette(used: Vec<PaletteTarget>) -> TuiModel {
-        let mut model = loaded();
-        model.sources = sources();
-        let ctrl_k = KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL);
-        let model = tea_update(model, TuiMessage::Key(ctrl_k)).model;
         let items = [
             ("github", "repos/get", "GET /repos/{owner}/{repo}"),
             (
@@ -960,11 +947,8 @@ pub mod fixtures {
         ]
         .map(|(api, id, request)| operation(api, id, request))
         .into();
-        tea_update(
-            model,
-            TuiMessage::PaletteFilesRead(PaletteFiles { items, used }),
-        )
-        .model
+        let files = PaletteFiles { items, used };
+        tea_update(ctrl_k(loaded()), TuiMessage::PaletteFilesRead(files)).model
     }
 
     /// An operation as the palette lists it.
@@ -982,68 +966,34 @@ pub mod fixtures {
 
     /// Nothing typed yet: what was used last comes first.
     pub fn palette_recent() -> TuiModel {
-        let row = |tab, name: &str| Place::Row {
-            tab,
-            name: name.into(),
-        };
         open_palette(vec![
-            PaletteTarget::Show(row(Tab::Db, "app")),
-            PaletteTarget::press(Place::Profile("dev".into()), KeyCode::Char('o')),
+            PaletteTarget::Show(RowId::new(Kind::Db, "app")),
+            PaletteTarget::press(RowId::new(Kind::Aws, "dev"), KeyCode::Char('o')),
         ])
     }
 
     /// More matches than any size lists, the selection past the first ones.
     pub fn palette_scrolled() -> TuiModel {
-        let down = || TuiMessage::Key(KeyEvent::from(KeyCode::Down));
-        (0..15).fold(palette_recent(), |model, _| tea_update(model, down()).model)
+        (0..15).fold(palette_recent(), |model, _| press(model, KeyCode::Down))
     }
 
     /// `get` typed.
     pub fn palette() -> TuiModel {
-        let mut model = open_palette(Vec::new());
-        let key = |model, code, modifiers| {
-            tea_update(model, TuiMessage::Key(KeyEvent::new(code, modifiers))).model
-        };
-        for c in "get".chars() {
-            model = key(model, KeyCode::Char(c), KeyModifiers::NONE);
-        }
-        key(model, KeyCode::Down, KeyModifiers::NONE)
+        press(type_text(open_palette(Vec::new()), "get"), KeyCode::Down)
     }
 
     /// Profiles whose names differ only in the middle, `console` typed.
     pub fn palette_long_names() -> TuiModel {
-        let mut model = loaded();
-        let mut row = model.profiles.all_profiles.swap_remove(1);
-        model.profiles.all_profiles = ["production", "staging"]
-            .map(|stage| {
-                row.name = format!("acme-corp-{stage}-administrator-ap-northeast-1");
-                row.clone()
-            })
-            .into();
-        model.profiles.filtered_profiles = model.profiles.all_profiles.clone();
-        model.profiles.selected_index = 0;
-        let ctrl_k = KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL);
-        model = tea_update(model, TuiMessage::Key(ctrl_k)).model;
-        for c in "console".chars() {
-            model = tea_update(model, TuiMessage::Key(KeyEvent::from(KeyCode::Char(c)))).model;
-        }
-        model
+        let profiles = ["production", "staging"].map(|stage| {
+            let name = format!("acme-corp-{stage}-administrator-ap-northeast-1");
+            profile(&name, SessionState::NotRequired)
+        });
+        type_text(ctrl_k(of_profiles(profiles.into())), "console")
     }
 
     /// A query nothing matches.
     pub fn palette_no_match() -> TuiModel {
-        let mut model = palette();
-        for c in "zzz".chars() {
-            model = tea_update(
-                model,
-                TuiMessage::Key(crossterm::event::KeyEvent::new(
-                    crossterm::event::KeyCode::Char(c),
-                    crossterm::event::KeyModifiers::NONE,
-                )),
-            )
-            .model;
-        }
-        model
+        type_text(palette(), "zzz")
     }
 
     pub fn all() -> Vec<(&'static str, TuiModel)> {
@@ -1062,7 +1012,8 @@ pub mod fixtures {
             ("empty", empty()),
             ("kept_filter", kept_filter()),
             ("kept_filter_empty", kept_filter_empty()),
-            ("no_profiles", no_profiles()),
+            ("nothing_configured", nothing_configured()),
+            ("how_to_connect_aws", how_to_connect_aws()),
             ("error", error()),
             ("browser_failed", browser_failed()),
             ("mfa", mfa()),
@@ -1075,17 +1026,20 @@ pub mod fixtures {
             ("session_soon", session_soon()),
             ("session_expired", session_expired()),
             ("sso", sso()),
+            ("iam_user", iam_user()),
             ("long_text", long_text()),
             ("unicode", unicode()),
             ("unicode_help", unicode_help()),
+            ("aws_tab", aws_tab()),
             ("auth_tab", auth_tab()),
             ("api_tab", api_tab()),
             ("explanation", explanation()),
+            ("signed_out_api", signed_out_api()),
             ("db_tab", db_tab()),
             ("data_tab", data_tab()),
             ("found_here", found_here()),
             ("found_description", found_description()),
-            ("provider_offers", provider_offers()),
+            ("connect_row", connect_row()),
             ("provider_palette", provider_palette()),
             ("add_provider_secret", add_provider_secret()),
             ("add_provider_refused", add_provider_refused()),

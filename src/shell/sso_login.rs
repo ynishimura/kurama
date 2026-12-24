@@ -116,6 +116,9 @@ async fn lock_login(
     tokio::task::spawn_blocking(locked).await.ok()?.ok()
 }
 
+/// A person can take minutes, or have thought better of it.
+const WAITING: &str = "# Waiting for the approval; Ctrl-C to give up";
+
 /// The page leads back to this machine with a code.
 async fn approve_in_the_browser(oidc: &SsoOidc, profile: &str) -> Result<LoginFile, StsError> {
     let stopped =
@@ -135,6 +138,7 @@ async fn approve_in_the_browser(oidc: &SsoOidc, profile: &str) -> Result<LoginFi
         .await?;
     announce_page(profile, "", &url);
     open_page(profile, &url)?;
+    progress!("{WAITING}");
     let query = listener
         .wait(Duration::from_secs(AUTHORIZATION_TIMEOUT_SECS))
         .await
@@ -165,6 +169,7 @@ async fn approve_with_a_code(
         announce_page(profile, &shown, &device.filled_page);
         open_page(profile, &device.filled_page)?;
     }
+    progress!("{WAITING}");
     let mut interval = Duration::from_secs(device.interval);
     loop {
         tokio::time::sleep(interval).await;

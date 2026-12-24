@@ -1,26 +1,26 @@
- 鞍馬 kurama  AWS credential switcher                                         readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (4) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROFILE                   SESSION         ┃┃ Profile ステージング-読み取り専用          ┃
-┃   * aws  本番環境-管理者           valid (1h 30m)  ┃┃ Kind    aws                                ┃
-┃     aws  開発環境                  -               ┃┃ Role    arn:aws:iam::123456789012:role/ス  ┃
-┃ ▸   aws  ステージング-読み取り専用 none            ┃┃         テージング-読み取り専用            ┃
-┃     aws  naïve-café                -               ┃┃ Region  ap-northeast-1                     ┃
-┃                                                    ┃┃ MFA     arn:aws:iam::123456789012:mfa/agen ┃
-┃                                                    ┃┃         t                                  ┃
-┃                                                    ┃┃ Session none                               ┃
-┃                                                    ┃┃ Shell   not active                         ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃ Next    Enter asks for the MFA code (not   ┃
-┃                                                    ┃┃         in 1Password)                      ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
+ 鞍馬 kurama  AWS roles, APIs and data                                        readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (4)  + 15 to connect ━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME                 STATE                ┃┃ Profile     ステージング-読み取り専用      ┃
+┃   * aws  本番環境-管理者      ready (1h 30m)       ┃┃ Kind        aws                            ┃
+┃     aws  開発環境             ready                ┃┃ Role        arn:aws:iam::123456789012:role ┃
+┃ ▸   aws  ステージング-読み取… needs an MFA code    ┃┃             /ステージング-読み取り専用     ┃
+┃     aws  naïve-café           ready                ┃┃ Region      ap-northeast-1                 ┃
+┃   + api  github               GitHub REST API wit… ┃┃ MFA         arn:aws:iam::123456789012:mfa/ ┃
+┃   + api  github-oauth         GitHub REST API thr… ┃┃             agent                          ┃
+┃   + api  google-sheets        Google Sheets API v… ┃┃ Session     none                           ┃
+┃   + api  google-docs          Google Docs API v1 … ┃┃ Shell       not active                     ┃
+┃   + api  google-drive         Google Drive API v3… ┃┃                                            ┃
+┃   + api  linear               Linear GraphQL API … ┃┃ Next        Enter asks for the MFA code    ┃
+┃   + api  linear-oauth         Linear GraphQL API … ┃┃             (not in 1Password)             ┃
+┃   + api  elevenlabs           ElevenLabs API with… ┃┃                                            ┃
+┃   + api  openai               OpenAI API with an … ┃┃                                            ┃
+┃   + api  slack                Slack Web API with … ┃┃                                            ┃
+┃   + api  contentful           Contentful Content … ┃┃                                            ┃
+┃   + api  fireworks            Fireworks AI infere… ┃┃                                            ┃
+┃   + api  jira                 Jira Cloud REST API… ┃┃                                            ┃
+┃   + api  zendesk              Zendesk Support API… ┃┃                                            ┃
+┃   + api  backlog              Backlog API with an… ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃

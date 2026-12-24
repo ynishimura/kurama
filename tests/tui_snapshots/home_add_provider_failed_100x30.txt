@@ -1,23 +1,23 @@
- 鞍馬 kurama  AWS credential switcher                                         readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Providers you can connect (15) ━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROVIDER      CONNECTS                    ┃┃ Provider    Google Sheets API v4           ┃
-┃     api  github        GitHub REST API with a pers ┃┃             (read-only scope)              ┃
-┃     api  github-oauth  GitHub REST API through an  ┃┃ Signs in    through the browser            ┃
-┃ ▸   api  google-sheets Google Sheets API v4 (read- ┃┃ Base URL    https://sheets.googleapis.com  ┃
-┃     api  google-docs   Google Docs API v1 (read-on ┃┃ Asks for    client_id, client_secret       ┃
-┃     api  google-drive  Google Drive API v3 (read-o ┃┃ Page        https://console.cloud.google.c ┃
-┃     api  linear   ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓entials            ┃
-┃     api  linear-oa┃                                                          ┃                   ┃
-┃     api  elevenlab┃  CONFIG_WRITE_FAILED: cannot save                        ┃t up               ┃
-┃     api  openai   ┃  /home/me/.config/kurama/config.toml: Permission denied  ┃                   ┃
-┃     api  slack    ┃  (os error 13)                                           ┃                   ┃
-┃     api  contentfu┃                                                          ┃                   ┃
-┃     api  fireworks┃  hint: check that the directory of                       ┃                   ┃
-┃     api  jira     ┃  /home/me/.config/kurama/config.toml exists and is       ┃                   ┃
-┃     api  zendesk  ┃  writable; the file was not changed                      ┃                   ┃
-┃     api  backlog  ┃                                                          ┃                   ┃
-┃                   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃
+ 鞍馬 kurama  AWS roles, APIs and data                                        readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                       ┃┃ Provider    GitHub REST API with a         ┃
+┃   + aws  aws           AWS roles and credentials … ┃┃             personal access token          ┃
+┃ ▸ + api  github        GitHub REST API with a per… ┃┃ Signs in    with a token                   ┃
+┃   + api  github-oauth  GitHub REST API through an… ┃┃ Base URL    https://api.github.com         ┃
+┃   + api  google-sheets Google Sheets API v4 (read… ┃┃ Asks for    secret                         ┃
+┃   + api  google-docs   Google Docs API v1 (read-o… ┃┃ Page        https://github.com/settings/pe ┃
+┃   + api  google-dr┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓s-tokens/new       ┃
+┃   + api  linear   ┃                                                          ┃                   ┃
+┃   + api  linear-oa┃  CONFIG_WRITE_FAILED: cannot save                        ┃ts it              ┃
+┃   + api  elevenlab┃  /home/me/.config/kurama/config.toml: Permission denied  ┃                   ┃
+┃   + api  openai   ┃  (os error 13)                                           ┃                   ┃
+┃   + api  slack    ┃                                                          ┃                   ┃
+┃   + api  contentfu┃  hint: check that the directory of                       ┃                   ┃
+┃   + api  fireworks┃  /home/me/.config/kurama/config.toml exists and is       ┃                   ┃
+┃   + api  jira     ┃  writable; the file was not changed                      ┃                   ┃
+┃   + api  zendesk  ┃                                                          ┃                   ┃
+┃   + api  backlog  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃

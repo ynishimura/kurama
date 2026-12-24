@@ -4,8 +4,8 @@ The TUI's layers (theme, layout, components, pure view/update) and the runtime o
 
 TUI (`src/shell/tui`): `theme.rs` (colors, styles, borders), `layout.rs`
 (breakpoints compact `< 100` / normal / wide `>= 140` columns, regions,
-modal placement, the first row a list shows), `components/` (Header, KeyHints, Tabs, panel, ProfileTable,
-DetailPane, KeyValues, OperationTable, Form, LineInput, TextView, Modal,
+modal placement, the first row a list shows), `components/` (Header, KeyHints, Tabs, panel, HomeTable,
+KeyValues, OperationTable, Form, LineInput, TextView, Modal,
 ResultTable, BarList, LinePlot, SummaryTable), `tea/view.rs` (what to show;
 pure) and `tea/update.rs` (state; pure) for the home screen, `explorer/view.rs` and
 `explorer/update.rs` for `kurama api <API>`, `database/view.rs` and
@@ -21,8 +21,33 @@ shares pure JsonShape traversal with CLI completion. Previews reuse the
 parsed response and the CLI jq evaluator with a bounded output count. Progress lines and logs go
 through `src/console.rs`, which holds them while the TUI owns the
 terminal. Details in `docs/development/tui-testing.md`.
-The home screen adds a provider with the functions of `kurama preset setup`, so
-a preset needs no code here. `tea/provider_offers.rs` lists the catalog, and
+The home screen is one list. `tea/row_loader.rs` reads the facts `kurama status`
+reports and the names of the files here, and `build_rows` makes a `HomeRow` of each
+(`tea/rows.rs`), whatever its kind: its name, state and details, and what Enter does
+to it as an `Enter`. The state is one of the plain words of `tea/row_state.rs`, or
+nothing where kurama does not know; what `kurama status` calls it is in the details.
+A new kind of thing to use is one more `Kind` with its tab's
+title, and one more constructor; the keys act on the `Enter`. After what
+there is come the rows of `tea/connect_rows.rs`: AWS while there is no profile, and
+each preset without an API. `tea/home_list.rs` holds the rows, the tab, the search
+and the selected `RowId`; what is shown is worked out from them each time. Only a
+person changes the selected row, by moving, by Enter in the search or by using a row.
+A tab or a search that does not show it highlights its own first row and leaves it
+selected, and a reload takes the nearest row only when it is gone. An action of the
+palette that is for no row, such as a mode, selects none. `Tab::All` leaves out the sources that an API signs in with, and the
+Auth tab has them. `tea/list_keys.rs` has the keys and `tea/home_view.rs` the title,
+the table, the details and the hints. The commands Enter runs are a
+`Handoff::Run`: `tui/mod.rs` leaves the screen, runs them in order until one fails,
+and opens the screen again with the same model. So an API without a login is
+`kurama login` and then `kurama api`. `way_out::until_interrupted` runs them: SIGINT
+drops their future in place of ending the process, and the list is back
+([cli.md](cli.md)).
+The rows are read again when an error or a note is closed, as what it asks for may be
+done in another terminal by then. While `~/.aws` cannot be read, the runtime lists the
+profiles it read last, and the reason is shown once. The search leaves the state out:
+it changes, and a search that is kept would lose the row.
+The home screen connects a provider with the functions of `kurama preset setup`, so
+a preset needs no code here. `tea/connect_rows.rs` lists the catalog, and
 `tea/add_provider.rs` is the dialog: after every answer it asks
 `tea/provider_writer.rs` for a plan of all of them (`plan_against_file`,
 `check_plan`), which is the next question, an answer to change, or the TOML. The

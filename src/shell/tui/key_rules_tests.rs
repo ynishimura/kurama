@@ -9,10 +9,10 @@ use ratatui::buffer::Buffer;
 
 use super::{database, explorer, s3, tea, testing};
 
-type Hints = &'static [(&'static str, &'static str)];
+type Hints = Vec<(&'static str, &'static str)>;
 
 /// Where a key led, in the terms the last row promises.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Pressed {
     hints: Hints,
     quits: bool,
@@ -78,7 +78,7 @@ impl Screen for explorer::model::ExplorerModel {
             .collect()
     }
     fn hints(&self) -> Hints {
-        explorer::view::hints(self)
+        explorer::view::hints(self).to_vec()
     }
     fn draw(&self) -> Buffer {
         explorer::testing::render_buffer(self, 120, 40)
@@ -106,7 +106,7 @@ impl Screen for database::model::DbModel {
         })
     }
     fn hints(&self) -> Hints {
-        database::view::hints(self)
+        database::view::hints(self).to_vec()
     }
     fn draw(&self) -> Buffer {
         database::testing::render_buffer(self, 120, 40)
@@ -135,7 +135,7 @@ impl Screen for s3::model::S3Model {
         })
     }
     fn hints(&self) -> Hints {
-        s3::view::hints(self)
+        s3::view::hints(self).to_vec()
     }
     fn draw(&self) -> Buffer {
         s3::testing::render_buffer(self, 120, 40)
@@ -182,22 +182,22 @@ fn broken_promises<S: Screen>() -> Vec<String> {
         let mut press = |key: KeyEvent| {
             let states = || S::states().into_iter();
             let press_all = || states().map(|(_, screen)| screen.press(key)).collect();
-            pressed.entry(key).or_insert_with(press_all)[at]
+            pressed.entry(key).or_insert_with(press_all)[at].clone()
         };
         let hints = screen.hints();
-        for &(name, action) in hints {
-            let kept: fn(&Pressed, Hints) -> bool = match (name, action) {
+        for &(name, action) in &hints {
+            let kept: fn(&Pressed, &Hints) -> bool = match (name, action) {
                 (_, "quit") => |after, _| after.quits,
                 (_, "stop") => |after, _| after.stops && !after.quits,
                 (_, "help") => |after, _| after.shows_help,
                 ("Esc", _) | (_, "back") => {
-                    |after, hints| after.hints != hints && !after.stops && !after.quits
+                    |after, hints| after.hints != *hints && !after.stops && !after.quits
                 }
                 // The outcome of any other key is its own.
                 _ => continue,
             };
             let key = named_key(name).unwrap_or_else(|| panic!("{state}: {name} {action}"));
-            if !kept(&press(key), hints) {
+            if !kept(&press(key), &hints) {
                 broken.push(format!("{state}: {name} {action}"));
             }
         }

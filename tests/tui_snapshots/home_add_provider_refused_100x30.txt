@@ -1,10 +1,10 @@
- 鞍馬 kurama  AWS credential switcher                                         readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Providers you can connect (15) ━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROVIDER      CONNECTS                    ┃┃ Provider    Google Sheets API v4           ┃
-┃     api  github        GitHub REST API with a pers ┃┃             (read-only scope)              ┃
-┃     api  github-oauth  GitHub REST API through an  ┃┃ Signs in    through the browser            ┃
-┃ ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
+ 鞍馬 kurama  AWS roles, APIs and data                                        readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                       ┃┃ Provider    GitHub REST API with a         ┃
+┃   + aws  aws           AWS roles and credentials … ┃┃             personal access token          ┃
+┃ ▸ + api  github        GitHub REST API with a per… ┃┃ Signs in    with a token                   ┃
+┃ ┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
 ┃ ┃                                                                                              ┃ ┃
 ┃ ┃  This is not a reference, so it was discarded: not saved, not logged, not sent. If it was a  ┃ ┃
 ┃ ┃  real token, it was visible here while you typed.                                            ┃ ┃

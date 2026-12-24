@@ -126,8 +126,8 @@ The full text, with the reasons, of what AGENTS.md lists in one line each.
   `ErrorCode::classify` / `hint_of`, and a new subcommand its output kind and
   audit entry in `CliCommand::contract` (ARCH-037). An invariant violation
   maps to `INTERNAL` by name. A variant list is `strum::VariantArray`, never
-  written by hand (`ClientKind::VARIANTS`, `DbEngine::VARIANTS`, the TUI
-  tabs, whose digit keys follow `Tab::VARIANTS.len()`).
+  written by hand (`ClientKind::VARIANTS`, `DbEngine::VARIANTS`, the
+  home screen's tabs, whose digit keys follow `Kind::VARIANTS`).
 - Mutually exclusive state is one enum, not two fields that can disagree
   (`JqPanel`). The bounds external input is cut to live in
   `domain/types/limits.rs`, where a test destructures them exhaustively and

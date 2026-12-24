@@ -9,18 +9,22 @@
 
 pub mod add_provider;
 pub mod add_provider_view;
+pub mod connect_rows;
 pub mod effects;
+pub mod home_list;
+mod home_view;
+pub mod list_keys;
 pub mod messages;
 pub mod palette;
 pub mod palette_items;
 mod palette_loader;
 pub mod palette_view;
-pub mod provider_offers;
 mod provider_writer;
 pub mod requests;
+pub mod row_loader;
+mod row_state;
+pub mod rows;
 pub mod runtime;
-pub mod source_loader;
-pub mod sources;
 pub mod update;
 pub mod view;
 

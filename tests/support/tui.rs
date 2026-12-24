@@ -448,6 +448,20 @@ impl Tui {
         screen_text(self.parser.lock().unwrap().screen())
     }
 
+    /// The kind and the name of every row of the home screen's list, in order
+    /// and without the markers.
+    pub fn home_rows(&self) -> Vec<String> {
+        let screen = self.screen_text();
+        let rows = screen.lines().filter_map(|line| {
+            let cells = line.trim_start_matches(['┃', ' ', '▸', '*', '+']);
+            let mut words = cells.split_whitespace();
+            let kind = words.next()?;
+            let is_kind = ["aws", "auth", "api", "db", "data", "s3"].contains(&kind);
+            is_kind.then(|| format!("{kind} {}", words.next().unwrap_or_default()))
+        });
+        rows.collect()
+    }
+
     /// Every byte the terminal received so far, before any emulation: the
     /// line discipline's `\r` before each `\n` included.
     pub fn raw_output(&self) -> Vec<u8> {
@@ -715,6 +729,12 @@ impl Tui {
     /// It as it is now, while the binary still runs.
     pub fn config_file(&self) -> String {
         std::fs::read_to_string(self.config_path()).unwrap_or_default()
+    }
+
+    /// Write a file as another terminal would while the screen is open.
+    pub fn write_home_file(&mut self, relative: &str, text: impl AsRef<[u8]>) -> &mut Self {
+        std::fs::write(self.sandbox.home.join(relative), text).unwrap();
+        self
     }
 
     /// Take away a file the screen was opened on: from here on, whatever

@@ -10,6 +10,8 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::io::Errno;
 use tokio::sync::oneshot;
 
 use crate::console::ask;
@@ -19,6 +21,12 @@ use crate::shell::tui::terminal::can_ask_a_person;
 
 /// Why a person is asked again, here and in the home screen's dialog.
 pub const CODE_REJECTED: &str = "AWS did not accept that code; each code works once.";
+
+/// How long a question that was given up can wait for a line yet.
+const A_MOMENT: Timespec = Timespec {
+    tv_sec: 0,
+    tv_nsec: 50_000_000,
+};
 
 /// The person at the terminal, as a source of MFA codes. It has none when
 /// the run may not ask or nothing is typed.
@@ -79,8 +87,19 @@ fn parse_answer(line: Option<&str>) -> Answer {
 async fn read_answer() -> Option<String> {
     let (sender, answer) = oneshot::channel();
     std::thread::spawn(move || {
+        let stdin = std::io::stdin();
+        loop {
+            let typed = poll(&mut [PollFd::new(&stdin, PollFlags::IN)], Some(&A_MOMENT));
+            // Ctrl-C led back to the home screen: the keys are for that now.
+            if sender.is_closed() {
+                return;
+            }
+            if !matches!(typed, Ok(0) | Err(Errno::INTR)) {
+                break;
+            }
+        }
         let mut line = String::new();
-        let ended = std::io::stdin().read_line(&mut line).is_ok() && line.ends_with('\n');
+        let ended = stdin.read_line(&mut line).is_ok() && line.ends_with('\n');
         let _ = sender.send(ended.then_some(line));
     });
     let line = answer.await.expect("the thread sends what it read");

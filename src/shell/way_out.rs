@@ -37,7 +37,7 @@ const BLOCKED: Duration = Duration::from_secs(1);
 /// at once; the runtime hears of a signal when it next looks.
 static ARRIVED: AtomicI32 = AtomicI32::new(0);
 
-/// A statement is running that has to be stopped where it runs.
+/// What is running is to be stopped alone.
 static CAUGHT: AtomicBool = AtomicBool::new(false);
 static INTERRUPTED: Notify = Notify::const_new();
 
@@ -63,8 +63,27 @@ pub fn run_to_the_end(work: impl Future<Output = ExitCode>) -> ExitCode {
 /// From now on SIGINT does not end the process: each completes this future,
 /// also one that came before it is polled.
 pub fn catch_interrupts() -> impl Future<Output = ()> {
+    let interrupted = INTERRUPTED.notified();
     CAUGHT.store(true, Ordering::SeqCst);
-    INTERRUPTED.notified()
+    interrupted
+}
+
+/// Ends what is running and leaves nothing for what runs next.
+fn interrupt() {
+    INTERRUPTED.notify_waiters();
+}
+
+/// Run `work`, which SIGINT ends in place of the process: `None` then. The
+/// home screen is back that way from a command it left for.
+pub async fn until_interrupted<T>(work: impl Future<Output = T>) -> Option<T> {
+    let interrupted = catch_interrupts();
+    let ended = tokio::select! {
+        biased;
+        () = interrupted => None,
+        done = work => Some(done),
+    };
+    CAUGHT.store(false, Ordering::SeqCst);
+    ended
 }
 
 /// For exec(2), which no listener outlives: a signal from now on ends the
@@ -118,7 +137,7 @@ fn listen_for_signals() -> mpsc::UnboundedReceiver<SignalKind> {
                 if kind != SignalKind::interrupt() || !CAUGHT.load(Ordering::SeqCst) {
                     break;
                 }
-                INTERRUPTED.notify_one();
+                interrupt();
             }
             let _ = sender.send(kind);
             let limit = match is_raw_mode_enabled() {
@@ -160,4 +179,23 @@ fn die_of(signal: SignalKind) -> ! {
     }
     // The first process of a container is not ended by its own signal.
     std::process::exit(code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Ctrl-C is pressed twice, or while a thread is blocked: what comes after
+    /// must run.
+    #[tokio::test]
+    async fn an_interrupt_ends_what_runs_and_nothing_after_it() {
+        let interrupted_twice = async {
+            interrupt();
+            interrupt();
+            std::future::pending::<()>().await;
+        };
+        assert_eq!(until_interrupted(interrupted_twice).await, None);
+        interrupt();
+        assert_eq!(until_interrupted(async { 1 }).await, Some(1));
+    }
 }
