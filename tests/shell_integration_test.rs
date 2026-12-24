@@ -117,10 +117,8 @@ fn init_bash_completes_and_sources_exports_without_leaving_a_script() {
     assert!(result.status.success(), "{result:?}");
 }
 
-/// A shell that was open before an update still has the script of the older
-/// kurama, which would insert the word `directories`.
 #[test]
-fn a_script_that_knows_no_path_marker_gets_none() {
+fn zsh_is_told_to_complete_a_directory_itself() {
     let home = tempfile::tempdir().unwrap();
     std::fs::create_dir(home.path().join("docs")).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_kurama"))

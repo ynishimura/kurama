@@ -579,9 +579,9 @@ file when the branch is merged. The configuration is still the shared
 binary refuse the whole file, so point the branch at a copy with
 `KURAMA_CONFIG_PATH` (`cargo xtask worktree add` prepares one per worktree).
 
-Entries written by earlier ad-hoc builds still carry the old requirement, so
-the first signed binary prompts once for each of them (the MFA session, every
-OAuth source). Approve them once — or run `kurama logout --all` first — and
+Entries an unsigned build wrote carry its own requirement, so the first
+signed binary prompts once for each of them (the MFA session, every OAuth
+source). Approve them once — or run `kurama logout --all` first — and
 they stay approved across rebuilds from then on.
 
 ## Branches and releases

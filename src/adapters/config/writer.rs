@@ -28,7 +28,7 @@ use super::edit::Edit;
 use super::input::{InputError, check_input};
 use super::references::{aws_references, check_aws};
 use super::saved::Saved;
-use super::{Config, line_of, read_error};
+use super::{Config, describe, line_of, read_error};
 use crate::adapters::edited_file::{EditedFile, LockedFile, WriteError, separator};
 use crate::adapters::error::CoreError;
 
@@ -138,7 +138,7 @@ impl ConfigFile {
                 anyhow::Error::from(InputError::Invalid(format!(
                     "the input line {}: {}",
                     line.unwrap_or(1),
-                    error.message().replace(['\r', '\n'], " ")
+                    describe(&error)
                 )))
             }
             _ => read_error(text, &error).into(),
@@ -176,7 +176,7 @@ impl ConfigFile {
                 _ => InputError::Invalid(format!(
                     "after the edit, config.toml line {}: {}",
                     line.unwrap_or(1),
-                    error.message().replace(['\r', '\n'], " ")
+                    describe(&error)
                 ))
                 .into(),
             }
@@ -327,12 +327,10 @@ mod tests {
     fn an_input_the_policy_refuses_is_not_appended() {
         let dir = tempfile::tempdir().unwrap();
         let file = ConfigFile::read(file_with(dir.path(), Some(EXISTING))).unwrap();
-        let error = file
-            .append("[auth.n]\nkind = \"token\"\ntoken = 42\n")
-            .unwrap_err();
+        let error = file.append("auth.n.kind = \"token\"\n").unwrap_err();
         assert!(matches!(
             error.downcast_ref::<InputError>(),
-            Some(InputError::LiteralSecret { .. })
+            Some(InputError::KeyOutsideTable)
         ));
     }
 

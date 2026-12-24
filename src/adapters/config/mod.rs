@@ -435,11 +435,11 @@ fn in_section<E: std::fmt::Display>(kind: &str, name: &str) -> impl FnOnce(E) ->
 /// A document serde could not read, as one line naming the line number; an
 /// unknown key that another section reads says which sections do.
 pub(crate) fn read_error(content: &str, error: &toml::de::Error) -> CoreError {
+    let refused = describe(error);
     let message = match line_of(content, error.span()) {
-        Some(line) => format!("config.toml line {line}: {}", error.message()),
-        None => format!("config.toml: {}", error.message()),
+        Some(line) => format!("config.toml line {line}: {refused}"),
+        None => format!("config.toml: {refused}"),
     };
-    let message = message.replace('\n', " ");
     let Some(key) = unknown_key(error.message()) else {
         return CoreError::config(message);
     };
@@ -450,6 +450,18 @@ pub(crate) fn read_error(content: &str, error: &toml::de::Error) -> CoreError {
             key: key.to_owned(),
             sections,
         },
+    }
+}
+
+/// What serde refuses, on one line and without the value it quotes: one written
+/// where a table belongs (`env = "..."`) may be the secret.
+pub(crate) fn describe(error: &toml::de::Error) -> String {
+    let message = error.message().replace(['\r', '\n'], " ");
+    match message.rsplit_once(", expected ") {
+        Some((found, expected)) if found.starts_with("invalid type: ") => {
+            format!("invalid type, expected {expected}")
+        }
+        _ => message,
     }
 }
 

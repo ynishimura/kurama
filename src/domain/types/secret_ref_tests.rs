@@ -252,10 +252,6 @@ fn every_combination_of_the_grammar_survives_a_round_trip() {
     assert!(accepted >= 50, "only {accepted} combinations were accepted");
 }
 
-/// `Debug` redacts a literal because it must not be printed. Writing it
-/// out is printing it, so the one path that could undo that redaction
-/// refuses instead of quietly carrying the password into whatever reads
-/// the configuration back.
 #[test]
 fn a_reference_writes_itself() {
     assert_eq!(
@@ -328,7 +324,8 @@ fn a_pasted_key_is_named_only_under_the_auth_it_is_for() {
     );
     assert_eq!(token.check_owner("github"), Ok(()));
     let refused = token.check_owner("work").unwrap_err();
-    assert!(refused.ends_with("is keychain://work"), "{refused}");
+    assert!(refused.contains("is keychain://work"), "{refused}");
+    assert!(!refused.contains("github"), "{refused}");
     assert_eq!(
         SecretRef::parse("op://v/i/f").unwrap().check_owner("work"),
         Ok(())
@@ -339,6 +336,7 @@ fn a_pasted_key_is_named_only_under_the_auth_it_is_for() {
         .unwrap()
         .to_string();
     assert!(refused.contains("is read nowhere else"), "{refused}");
+    assert!(!refused.contains("keychain://github is"), "{refused}");
     let nameless = SecretRef::parse("keychain://").unwrap_err();
     assert!(nameless.contains("name"), "{nameless}");
 }

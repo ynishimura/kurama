@@ -1,7 +1,6 @@
 //! `SecretResolver` over every reference kurama reads: `op://` through the
 //! 1Password CLI, `aws-secrets://` and `aws-ssm://` through AWS with the role
-//! of an AWS profile, `keychain://` from the pasted keys, and a literal as
-//! itself.
+//! of an AWS profile, `keychain://` from the pasted keys.
 //!
 //! One port, not three: a caller asks for the value behind a `SecretRef` and
 //! the reference itself says where it comes from. Each secret is read once per

@@ -108,8 +108,6 @@ The guarantees kurama is built to keep are listed as invariants in
   your keychain.
 - Weaknesses of the services kurama talks to (AWS, 1Password, an OAuth
   provider or an API).
-- A secret you wrote as a literal in `config.toml` where a reference was
-  accepted.
 
 ## What happens next
 

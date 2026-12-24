@@ -289,7 +289,7 @@ fn a_token_issued_under_an_edited_configuration_is_neither_reused_nor_refreshed(
 }
 
 #[test]
-fn an_entry_of_an_earlier_kurama_is_neither_reused_nor_refreshed() {
+fn an_entry_without_a_binding_is_neither_reused_nor_refreshed() {
     for stored in [valid_token(), expired_refreshable_token()] {
         assert_eq!(stored.binding, None);
         let (state, _) = start(input(

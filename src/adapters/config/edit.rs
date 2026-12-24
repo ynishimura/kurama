@@ -22,7 +22,7 @@ use super::input::{InputError, check_input};
 use super::layout::{
     clear_positions, first_header, first_header_mut, first_position, next_position, remove_unit,
 };
-use super::saved::{FIXED, NAMED, SECRET_SLOTS, Saved, SecretSlot, SyntaxError, is_reference};
+use super::saved::{FIXED, NAMED, Saved, SyntaxError};
 
 /// One unit a save changes, as the `--json` save report lists it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -89,26 +89,6 @@ impl Target {
     fn is_unit(&self) -> bool {
         self.keys.len() == self.depth
     }
-
-    /// The secret slot this key is (`auth.<name>.token`), is in
-    /// (`auth.<name>.env.<VAR>`) or is the table of (`auth.<name>.env`).
-    fn secret_slot(&self) -> Option<SecretSlot> {
-        let (table, slot, inside) = match self.keys.as_slice() {
-            [table, _, key] => (table, key, false),
-            [table, _, slot, _] => (table, slot, true),
-            _ => return None,
-        };
-        SECRET_SLOTS
-            .iter()
-            .find(|(kind, secret)| {
-                *kind == table.get()
-                    && match secret {
-                        SecretSlot::Key(key) => !inside && *key == slot.get(),
-                        SecretSlot::EveryValueOf(key) => *key == slot.get(),
-                    }
-            })
-            .map(|(_, secret)| *secret)
-    }
 }
 
 /// Keys written back as a dotted key, quoted where TOML needs it.
@@ -159,8 +139,8 @@ impl Edit {
         line_diff(&before.text(), &after.text())
     }
 
-    /// `config set KEY VALUE`: `value` is TOML, and a secret key takes a
-    /// reference only. An existing value keeps its comment.
+    /// `config set KEY VALUE`: `value` is TOML. An existing value keeps its
+    /// comment.
     pub fn set(&mut self, key: &str, value: &str) -> Result<(), InputError> {
         let target = Target::parse(key)?;
         if target.is_unit() {
@@ -175,21 +155,6 @@ impl Edit {
                 error.message().trim().replace(['\r', '\n'], " ")
             ))
         })?;
-        let literal = |value: &Value| !is_reference(&Item::Value(value.clone()));
-        // A table of secrets set whole holds a literal when any value in it
-        // is one.
-        let holds_literal = match (target.secret_slot(), value.as_inline_table()) {
-            (Some(SecretSlot::EveryValueOf(_)), Some(table)) if target.keys.len() == 3 => {
-                table.iter().any(|(_, value)| literal(value))
-            }
-            (Some(_), _) => literal(&value),
-            (None, _) => false,
-        };
-        if holds_literal {
-            return Err(InputError::LiteralSecret {
-                keys: vec![target.dotted()],
-            });
-        }
         let unit = target.unit();
         if target.depth == 2 && self.after.get(&unit).is_none() {
             return Err(self.absent(vec![unit]));

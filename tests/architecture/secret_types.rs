@@ -43,7 +43,7 @@ pub(crate) const DEBUG_DERIVED_ALLOWED: [(&str, &str); 9] = [
     ),
     (
         "TokenSourceConfig",
-        "the reference a token is read from (`SecretRef` redacts a literal), the header and the variable",
+        "the reference a token is read from, the header and the variable",
     ),
     (
         "TokenPlacement",
@@ -55,7 +55,7 @@ pub(crate) const DEBUG_DERIVED_ALLOWED: [(&str, &str); 9] = [
     ),
     (
         "SecretsSourceConfig",
-        "variable names and the references they are read from (`SecretRef` redacts a literal)",
+        "variable names and the references they are read from",
     ),
 ];
 

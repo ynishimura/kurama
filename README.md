@@ -1137,8 +1137,7 @@ binds a loopback address or reads the token, and the list of sections each
 offered tool reaches: `apis` for the API tools, `databases` for `query_db`,
 `workspaces` for `query_data`. Add only the tools and sections this client
 needs. Stdio still offers all available tools and every section when a list
-is omitted. If you already run `--listen`, add `apis = [...]` (and the
-other lists your tools need) before upgrading, or it stops with
+is omitted. A list that an offered tool needs and `[mcp]` does not have is
 `CONFIG_INVALID`.
 Use a dedicated configuration and a TLS reverse proxy. Set the upstream
 `Host` to the loopback listener (for example `127.0.0.1:8807`). Preserve
@@ -1200,7 +1199,7 @@ An omitted resource list grants no access to that kind. For example, only
 Remove a client or rotate its secret and restart to revoke its old token.
 The access log uses the configured name, so keep names free of private data.
 
-Before upgrading, check that your proxy rewrites Host. See the
+Check that your proxy rewrites Host. See the
 [listener review](docs/agents/kurama/mcp.md#listener-review-139) for rotation and access limits.
 
 | Client | Works | How the token is passed |

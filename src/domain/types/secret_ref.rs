@@ -1,5 +1,5 @@
-//! Where a secret in configuration is read from: a `<scheme>://` reference or
-//! the value itself, parsed once when the file is read.
+//! Where a secret in configuration is read from: a `<scheme>://` reference,
+//! parsed once when the file is read.
 
 /// The AWS service an `aws-*://` reference reads from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -194,8 +194,9 @@ impl SecretRef {
     /// source losing the key of another would surprise both.
     pub fn check_owner(&self, name: &str) -> Result<(), String> {
         match self {
+            // What is there instead may be the key itself.
             Self::Keychain(owner) if owner != name => Err(format!(
-                "keychain://{owner} is the key of [auth.{owner}]; the one of [auth.{name}] is keychain://{name}"
+                "the one keychain:// reference of [auth.{name}] is keychain://{name}, the key `kurama login {name}` asks for; the value is not shown"
             )),
             Self::Keychain(_) | Self::OnePassword(_) | Self::Aws(_) => Ok(()),
         }
@@ -314,7 +315,7 @@ fn parse_region_query<'a>(scheme: &str, query: &'a str) -> Result<&'a str, Strin
         // SDK instead of a CONFIG_INVALID with its line.
         Some(("region", region)) if !region.is_empty() && !region.contains('&') => Ok(region),
         _ => Err(format!(
-            "{scheme}://: the only option is ?region=<region>, got \"?{query}\""
+            "{scheme}://: the only option is ?region=<region>; the value is not shown"
         )),
     }
 }
@@ -345,9 +346,9 @@ impl std::fmt::Debug for SecretRef {
 impl<'de> serde::Deserialize<'de> for SecretRef {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         match parse_written(deserializer)? {
-            Self::Keychain(name) => Err(serde::de::Error::custom(format!(
-                "keychain://{name} names a key a person pastes for the token or the client_secret of an [auth.*] and is read nowhere else; use op://, aws-secrets:// or aws-ssm:// here"
-            ))),
+            Self::Keychain(_) => Err(serde::de::Error::custom(
+                "keychain:// names a key a person pastes for the token or the client_secret of an [auth.*] and is read nowhere else; use op://, aws-secrets:// or aws-ssm:// here",
+            )),
             secret => Ok(secret),
         }
     }

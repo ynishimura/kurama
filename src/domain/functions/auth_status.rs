@@ -394,8 +394,8 @@ mod tests {
     }
 
     /// A token usable for hours, with a refresh token besides, is no token
-    /// of a source whose section was edited since, or of one an earlier
-    /// kurama stored the entry for: the row says what a call would find.
+    /// of a source whose section was edited since: the row says what a call
+    /// would find.
     #[test]
     fn a_token_issued_under_another_configuration_is_not_this_sources() {
         let fresh = stored(Some(now() + TimeDelta::hours(2)), true);

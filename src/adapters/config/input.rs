@@ -37,14 +37,6 @@ pub enum InputError {
     /// Sections the file already has, as `api.github`.
     #[error("{} already in {}; nothing was added", bracketed(units), path.display())]
     Taken { path: PathBuf, units: Vec<String> },
-    /// Secret keys holding anything but a reference, as
-    /// `auth.<name>.client_secret`. The value is never kept.
-    #[error(
-        "{} must be a secret reference, not the value itself: op://<vault>/<item>/<field>, \
-         aws-secrets://<aws-profile>/<secret-id> or aws-ssm://<aws-profile>/<parameter-name>; the value is not shown",
-        keys.join(", ")
-    )]
-    LiteralSecret { keys: Vec<String> },
     /// `config show` / `config list` asked for a key the file does not have.
     #[error("{} has no {key}", path.display())]
     NoSuchKey { path: PathBuf, key: String },
@@ -139,8 +131,7 @@ fn bracketed(units: &[String]) -> String {
 
 /// The policy every piece of TOML written into config.toml passes, whatever
 /// the command: it parses, opens with a table header (a key before it would
-/// land in the file's last table), adds at least one section, and holds a
-/// reference in every secret key.
+/// land in the file's last table) and adds at least one section.
 pub fn check_input(fragment: &str) -> Result<Saved, InputError> {
     let input =
         Saved::parse(fragment).map_err(|error| InputError::Invalid(error.describe("the input")))?;
@@ -149,10 +140,6 @@ pub fn check_input(fragment: &str) -> Result<Saved, InputError> {
     }
     if input.units().is_empty() {
         return Err(InputError::Empty);
-    }
-    let keys = input.literal_secrets();
-    if !keys.is_empty() {
-        return Err(InputError::LiteralSecret { keys });
     }
     Ok(input)
 }
@@ -168,13 +155,6 @@ mod tests {
             Err(InputError::KeyOutsideTable)
         ));
         assert!(matches!(check_input("# nothing\n"), Err(InputError::Empty)));
-        match check_input("[auth.x]\nkind = \"token\"\ntoken = 987654321\n") {
-            Err(error @ InputError::LiteralSecret { .. }) => {
-                assert!(error.to_string().starts_with("auth.x.token must be"));
-                assert!(!error.to_string().contains("987654321"));
-            }
-            other => panic!("{:?}", other.err()),
-        }
         match check_input("[auth.x\n") {
             Err(InputError::Invalid(message)) => {
                 assert!(message.starts_with("the input line 1:"), "{message}")
