@@ -674,10 +674,9 @@ impl ErrorCode {
                                 "{} was changed by something else after kurama read it; try again to start from the current file",
                                 path.display()
                             ),
-                            WriteError::Refused { path, .. } => format!(
-                                "correct {} in an editor, then try again",
-                                path.display()
-                            ),
+                            WriteError::Refused { .. } => {
+                                "correct that file, then try again".to_owned()
+                            }
                         }),
                 );
             }

@@ -5,7 +5,7 @@ use futures_util::future::{BoxFuture, FutureExt};
 
 use super::connect_aws::{ConnectAwsAnswer, ConnectAwsEffect, PlannedProfiles};
 use crate::adapters::aws::sso_accounts::SsoAccounts;
-use crate::adapters::aws::sso_cache::{move_login_file, read_login_file};
+use crate::adapters::aws::sso_cache::{is_login_of, move_login_file, read_login_file};
 use crate::adapters::config::Config;
 use crate::adapters::edited_file::WriteError;
 use crate::adapters::profile::role_profiles::{RoleProfiles, find_portal, plan_role_profiles};
@@ -89,10 +89,7 @@ pub fn reason(error: &anyhow::Error) -> String {
 /// Sign in to `portal`, for which there is no profile yet. The login the AWS
 /// tools have under the name of its session may be one of another portal.
 pub async fn sign_in(portal: &SsoPortal, force: bool) -> Result<()> {
-    let is_another = read_login_file(portal).is_some_and(|login| {
-        login.start_url.as_ref() != Some(&portal.start_url)
-            || login.region.as_ref() != Some(&portal.region)
-    });
+    let is_another = read_login_file(portal).is_some_and(|login| !is_login_of(&login, portal));
     let options = LoginOptions {
         force: force || is_another,
         no_browser: false,

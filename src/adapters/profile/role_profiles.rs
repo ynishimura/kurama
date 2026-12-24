@@ -50,8 +50,10 @@ pub fn plan_role_profiles(
     let loader = AwsConfigLoader::new()?;
     let file = EditedFile::read(loader.resolve_config_path())?;
     // One that cannot be read may have any name.
-    let credentials = loader.read_credentials_file();
-    let credentials = credentials.map_err(|error| CoreError::config(error.to_string()))?;
+    let credentials = (loader.read_credentials_file()).map_err(|why| WriteError::Refused {
+        path: file.path().to_owned(),
+        why: why.to_string(),
+    })?;
     plan_in(file, &credentials, signed_in, roles, others)
 }
 
@@ -101,7 +103,9 @@ fn plan_in(
 
     // Where the person works, which is not where the company signs in.
     let default = parse_aws_profiles(config, credentials).remove("default");
-    let region = (default.as_ref().and_then(Profile::region_raw)).unwrap_or(&portal.region);
+    let region = (default.as_ref().and_then(Profile::region_raw))
+        .filter(|region| !region.is_empty())
+        .unwrap_or(&portal.region);
 
     let there = [config, credentials].map(section_names).concat();
     let mut taken: HashSet<_> = there.into_iter().map(|(_, name)| name).collect();
@@ -316,6 +320,11 @@ region = eu-west-1
                      sso_role_name = Admin\nregion = us-east-1\n";
         assert_eq!(planned.sections, added);
 
+        // `[default]` may name none.
+        let empty = THERE.replace("us-east-1", "");
+        let planned = plan(&empty, &[role("1", "prod", "Admin")]);
+        assert!(planned.sections.ends_with("region = eu-west-1\n"));
+
         // The AWS SDK refuses a session beside settings of its own.
         let broken = format!("{THERE}\nsso_region = eu-west-1\n");
         let planned = plan(&broken, &[role("111122223333", "prod", "Reader")]);
@@ -392,8 +401,10 @@ region = eu-west-1
         for (name, before) in names.iter().zip(&before) {
             test_env::set_or_remove(name, before.as_ref());
         }
-        let why = planned.unwrap_err().to_string();
-        assert!(why.contains(&dir.path().display().to_string()), "{why}");
+        let error = planned.unwrap_err();
+        assert!(error.is::<WriteError>());
+        let why = format!("{} cannot be read", dir.path().display());
+        assert!(error.to_string().contains(&why), "{error}");
     }
 
     #[test]
