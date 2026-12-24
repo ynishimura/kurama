@@ -757,8 +757,9 @@ for such a profile, and nothing narrows its role: `--readonly` is refused here t
 
 The AWS profiles are those of `~/.aws/config` and `~/.aws/credentials`. As in the
 AWS CLI, the second file counts first for the region and for where the credentials
-come from (`role_arn`, `source_profile`, SSO settings and the like); `mfa_serial`,
-`duration_seconds` and `role_session_name` count in the first alone. No
+come from (`role_arn`, `source_profile`, SSO settings and the like); `mfa_serial`
+and `duration_seconds` count in the first alone, and not for a role the AWS SDK
+assumes. No
 1Password item signs for a name only the second has.
 A profile without `role_arn` is used as an IAM user: no AssumeRole, the
 long-term keys it signs with (its 1Password item from `[onepassword]` /

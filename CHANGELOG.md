@@ -153,7 +153,8 @@ skips it.
   item signs for it any more, nor for a role in `~/.aws/config` whose
   `source_profile` names it. Where the keys are in 1Password alone, both stop with
   `AWS_CREDENTIALS_MISSING` (exit 3): move the role to `[profile NAME]` in
-  `~/.aws/config`, and the item signs.
+  `~/.aws/config`, and the item signs. The same move is needed where the role asks
+  for MFA: `mfa_serial` does not count for a role the SDK assumes.
 - A role with a `source_profile` and a `credential_source` stops with exit 3 and
   says that it needs exactly one of them. The AWS CLI refuses it too.
 - A profile of `~/.aws/config` that the AWS SDK drops, for a name with a space
@@ -195,8 +196,10 @@ skips it.
   `needs_human` of `status --json` is `true` too where neither the AWS files nor
   1Password has keys, and where a setting gives none: a token file that cannot be
   read, a container's `credential_source` outside one, SSO settings the AWS SDK
-  refuses. The run then sends nothing and says which setting it is, and `api
-  --dry-run` stops with the same error, unless an MFA session may be cached.
+  refuses. For such a setting the run sends nothing and names it, and `api
+  --dry-run` stops with the same error, unless an MFA session may be cached. Where
+  only the keys are missing the dry run prints the plan: the role of an EC2
+  instance may sign.
 - No 1Password item signs for an SSO profile, or for a role that goes through
   one, and `kurama console` opens for it. It was taken for an IAM user, whose
   item came first and who has no console.
