@@ -28,6 +28,7 @@ pub mod parser;
 
 pub use args::build_command;
 pub use client::{ClientInvocation, ClientKind, JsonErrorKind, classify_invocation};
+pub use client_error::one_line;
 pub use completion::build_completed_command;
 pub use error_code::ErrorCode;
 

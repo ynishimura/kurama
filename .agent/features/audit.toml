@@ -15,6 +15,7 @@ scenarios = [
   "audit_records_an_api_call_without_its_query_or_headers",
   "audit_lists_the_calls_as_json",
   "audit_counts_the_lines_it_cannot_read",
+  "audit_writes_out_what_a_terminal_would_obey",
   "audit_write_failure_does_not_fail_the_command",
   "audit_mcp_decision_and_outcome_share_an_id",
   "audit_records_a_call_stopped_at_its_deadline",

@@ -20,7 +20,7 @@ then_run = [["audit"]]
 [expect]
 exit_code = 0
 stdout = { lines_start_with = ["TIME", "2026-09-27T10:01:00Z"] }
-stderr_contains = ["# could not read 1 line of ", "/.local/state/kurama/audit.jsonl"]
+stderr_contains = ["# could not read 1 line of the audit log"]
 stdout_excludes = ["PRIVATE_LINE"]
 stderr_excludes = ["PRIVATE_LINE"]
 no_files_written = true
@@ -29,4 +29,4 @@ no_files_written = true
 run = 0
 stdout_json = { "/entries" = { length = 1 }, "/entries/0/target" = "pets", "/unreadable_lines" = 1 }
 stdout_excludes = ["PRIVATE_LINE"]
-stderr_contains = ["# could not read 1 line of "]
+stderr_contains = ["# could not read 1 line of the audit log"]

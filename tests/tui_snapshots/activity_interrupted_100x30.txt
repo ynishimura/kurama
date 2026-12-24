@@ -10,10 +10,10 @@
 ┃                                                    ┃┃ Error     -                                ┃
 ┃                                                    ┃┃ Took      25.0s                            ┃
 ┃                                                    ┃┃ Run again -                                ┃
-┃                                                    ┃┃ MCP call  mcp-4711-1800000000000000-1      ┃
-┃                                                    ┃┃ Meaning   let through, and stopped before  ┃
-┃                                                    ┃┃           it ended                         ┃
-┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃ MCP call  mcp-4711-1800000000000000-1 of   ┃
+┃                                                    ┃┃           client reader                    ┃
+┃                                                    ┃┃ Meaning   let through; its command did not ┃
+┃                                                    ┃┃           start or did not end             ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃

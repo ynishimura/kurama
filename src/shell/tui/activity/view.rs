@@ -73,7 +73,7 @@ pub fn render(frame: &mut Frame, model: &ActivityModel) -> ClickMap {
         (Some(notice), _) => safe_text(notice),
         (None, Some(error)) => safe_text(&format!("the audit log could not be read: {error}")),
         (None, None) => {
-            unreadable_text(model.unreadable, LOG).unwrap_or_else(|| format!("watching {LOG}"))
+            unreadable_text(model.unreadable).unwrap_or_else(|| format!("watching {LOG}"))
         }
     };
     frame.render_widget(Header::new(APP_TITLE, subtitle), layout.header);
@@ -130,10 +130,13 @@ fn render_list(frame: &mut Frame, area: Rect, model: &ActivityModel) -> ListRows
         (Some(error), _, true) => Some(format!("The audit log could not be read: {error}")),
         (None, false, _) => Some("Reading the audit log…".to_owned()),
         (_, true, false) if model.shown.is_empty() => Some(format!(
-            "No recorded call has \"{}\". Esc clears the search. The log starts on {}, and it has a person's calls only with [audit] enabled = true.",
-            model.search.as_str(),
+            "No recorded call has every word. Esc clears the search. The log starts on {}, and of the calls you make yourself it has only diagnose unless [audit] enabled = true.",
             first_day(model).unwrap_or_default(),
         )),
+        (None, true, true) if model.unreadable > 0 => Some(
+            "No line of the audit log could be read, so it does not tell which calls were made."
+                .to_owned(),
+        ),
         (None, true, true) => Some(
             "Nothing recorded yet. A run of api, exec, db or data under KURAMA_AGENT is \
              recorded, and every run with [audit] enabled = true; it appears here as it ends."
@@ -237,16 +240,18 @@ fn detail_entries<'a>(entry: &AuditEntry) -> Vec<(String, Span<'a>)> {
         ("Took".into(), Span::raw(duration_text(entry.duration_ms))),
         ("Run again".into(), optional(rerun)),
     ];
-    if entry.call_id.is_some() {
-        entries.push(("MCP call".into(), optional(entry.call_id.clone())));
+    if let Some(id) = &entry.call_id {
+        let client = entry.client.iter().map(|name| format!(" of client {name}"));
+        let call = id.clone() + &client.collect::<String>();
+        entries.push(("MCP call".into(), optional(Some(call))));
     }
     if let Some(decision) = entry.decision.filter(|_| entry.command == "mcp") {
         let meaning = match decision {
             Decision::Allow => {
-                "let through; how it ended is the entry of its command with this MCP call"
+                "let through; the entry of its command, if it has one, says how it ended"
             }
             Decision::Deny => "refused; nothing ran",
-            Decision::Interrupted => "let through, and stopped before it ended",
+            Decision::Interrupted => "let through; its command did not start or did not end",
         };
         entries.push(("Meaning".into(), Span::raw(meaning)));
     }

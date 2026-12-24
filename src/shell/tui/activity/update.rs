@@ -2,7 +2,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use crate::domain::functions::audit::{AD_HOC, search_text};
+use crate::domain::functions::audit::{AD_HOC, name_clients, search_text};
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::audit::{AuditEntry, AuditLog};
 use crate::shell::tui::clicks::ClickTarget;
@@ -142,6 +142,7 @@ fn apply(model: &mut ActivityModel, message: ActivityMessage) -> Vec<ActivityEff
                 .cloned();
             model.entries = log.entries;
             model.entries.reverse();
+            name_clients(&mut model.entries);
             model.unreadable = log.unreadable;
             model.apply_search();
             model.selected = match kept {
@@ -153,6 +154,9 @@ fn apply(model: &mut ActivityModel, message: ActivityMessage) -> Vec<ActivityEff
                 None => 0,
             }
             .min(model.shown.len().saturating_sub(1));
+            if model.selected_entry().is_none() {
+                model.focus = Focus::List;
+            }
             model.loaded = true;
             model.read_error = None;
             Vec::new()
@@ -421,6 +425,44 @@ mod tests {
         assert_eq!(model.focus, Focus::List, "nothing to show");
         update(&mut model, key(KeyCode::Esc));
         assert_eq!(shown(&model), "/b/a");
+    }
+
+    /// The client is on the decision, the refusal on the entry of the command.
+    #[test]
+    fn a_client_and_an_outcome_find_the_command_of_its_call() {
+        let of_a_call = |second, path| AuditEntry {
+            call_id: Some("mcp-1".into()),
+            ..entry(second, path)
+        };
+        let decision = AuditEntry {
+            command: "mcp".into(),
+            client: Some("reader".into()),
+            ..of_a_call(1, "/a")
+        };
+        let refused = AuditEntry {
+            error_code: Some("AGENT_POLICY_DENIED".into()),
+            ..of_a_call(2, "/b")
+        };
+        let mut model = ActivityModel::default();
+        update(&mut model, read(vec![decision, refused, entry(3, "/c")]));
+        typed(&mut model, "reader refused");
+        assert_eq!(model.shown.len(), 1);
+        assert_eq!(model.selected_entry().unwrap().route.as_deref(), Some("/b"));
+    }
+
+    /// The log moved away under the details of the only call that was found.
+    #[test]
+    fn details_of_a_call_that_is_gone_give_way_to_the_list() {
+        let mut model = ActivityModel::default();
+        update(&mut model, read(vec![entry(1, "/a")]));
+        typed(&mut model, "/a");
+        update(&mut model, key(KeyCode::Enter));
+        update(&mut model, key(KeyCode::Enter));
+        assert_eq!(model.focus, Focus::Detail);
+        update(&mut model, read(vec![entry(2, "/b")]));
+        assert_eq!(model.focus, Focus::List);
+        update(&mut model, key(KeyCode::Esc));
+        assert_eq!(model.selected_entry().unwrap().route.as_deref(), Some("/b"));
     }
 
     /// The selection is on an entry, not on a place in what is shown.

@@ -1,4 +1,4 @@
- 鞍馬 kurama audit  could not read 2 lines of ~/.local/state/kurama/audit.jsonl
+ 鞍馬 kurama audit  could not read 2 lines of the audit log
 ┏ Calls (6) since 2027-01-15 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃   UTC      CMD  TARGET REQUEST                            STATUS      TOOK   ┃
 ┃ ▸ 08:05:05 api  pets   DELETE /v1/pets/7                  204         142ms  ┃

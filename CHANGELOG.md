@@ -591,6 +591,11 @@ skips it.
 
 ### Security
 
+- `kurama audit` writes out control characters and invisible ones in the names it
+  lists. An agent could name a profile or a program with terminal escapes and so
+  recolor, move or hide lines of the table a person reads. An `error[CODE]` line
+  and its hint have no control characters either, whatever a name or the answer of a
+  service holds.
 - A secret written in `config.toml` where a table belongs (`env = "..."` in an
   `[auth.*]`), or pasted into a reference, was repeated by the message that refuses
   it. No message repeats such a value now.

@@ -1,5 +1,7 @@
 //! The pure parts of the audit log: a URL cut to its path, the SQL fingerprint, `--since`, the listing `kurama audit` prints, and how an entry's request and outcome are worded.
 
+use std::collections::HashMap;
+
 use crate::domain::types::{TimeDelta, Timestamp};
 use sha2::{Digest, Sha256};
 
@@ -71,7 +73,7 @@ pub fn entries_since(entries: Vec<AuditEntry>, cutoff: Option<Timestamp>) -> Vec
 /// What an entry did: `METHOD /path`, exec's program, the SQL fingerprint,
 /// or `-`.
 pub fn request_text(entry: &AuditEntry) -> String {
-    if let Some(client) = &entry.client {
+    if let Some(client) = entry.client.as_ref().filter(|_| entry.command == "mcp") {
         return format!("client={client}");
     }
     match (
@@ -88,12 +90,25 @@ pub fn request_text(entry: &AuditEntry) -> String {
     }
 }
 
-/// Says of `log` that it is not whole; `None` when every line is an entry.
-pub fn unreadable_text(lines: usize, log: &str) -> Option<String> {
+/// Says that the log is not whole; `None` when every line is an entry.
+pub fn unreadable_text(lines: usize) -> Option<String> {
     match lines {
         0 => None,
-        1 => Some(format!("could not read 1 line of {log}")),
-        _ => Some(format!("could not read {lines} lines of {log}")),
+        1 => Some("could not read 1 line of the audit log".to_owned()),
+        _ => Some(format!("could not read {lines} lines of the audit log")),
+    }
+}
+
+/// Names the MCP client on the entry of the command its call started, too: in
+/// the log only the decision has it, with the same call id.
+pub fn name_clients(entries: &mut [AuditEntry]) {
+    let clients: HashMap<String, String> = entries
+        .iter()
+        .filter_map(|entry| entry.call_id.clone().zip(entry.client.clone()))
+        .collect();
+    for entry in entries {
+        let id = entry.call_id.as_ref();
+        entry.client = id.and_then(|id| clients.get(id)).cloned();
     }
 }
 
@@ -119,7 +134,7 @@ pub fn search_text(entry: &AuditEntry) -> String {
         ended,
         &outcome_text(entry),
         entry.error_code.as_deref().unwrap_or_default(),
-        entry.call_id.as_deref().unwrap_or_default(),
+        entry.client.as_deref().unwrap_or_default(),
     ]
     .join(" ")
     .to_lowercase()
@@ -185,7 +200,8 @@ pub fn duration_text(milliseconds: u64) -> String {
 }
 
 /// One line per entry, oldest first: time, who, command, target, what, and
-/// how it ended.
+/// how it ended. An agent chose some of the names, so what a terminal would
+/// obey or not show is written out.
 pub fn render_listing(entries: &[AuditEntry]) -> String {
     let rows: Vec<[String; 7]> = entries
         .iter()
@@ -205,6 +221,7 @@ pub fn render_listing(entries: &[AuditEntry]) -> String {
                 },
                 optional(entry.exit_code.map(|code| code.to_string())),
             ]
+            .map(|cell| cell.escape_debug().to_string())
         })
         .collect();
     let header = [
@@ -261,10 +278,46 @@ mod tests {
 
     #[test]
     fn a_log_that_is_not_whole_says_so() {
-        assert_eq!(unreadable_text(0, "log"), None);
-        let text = |lines| unreadable_text(lines, "log").unwrap();
-        assert_eq!(text(1), "could not read 1 line of log");
-        assert_eq!(text(2), "could not read 2 lines of log");
+        assert_eq!(unreadable_text(0), None);
+        let text = |lines| unreadable_text(lines).unwrap();
+        assert_eq!(text(1), "could not read 1 line of the audit log");
+        assert_eq!(text(2), "could not read 2 lines of the audit log");
+    }
+
+    /// Two calls, of which only the first names its client.
+    #[test]
+    fn the_command_of_a_call_gets_the_client_its_decision_names() {
+        let with = |command: &str, id: &str, client: Option<&str>| AuditEntry {
+            command: command.into(),
+            call_id: Some(id.into()),
+            client: client.map(str::to_owned),
+            ..entry(1, Some("GET"))
+        };
+        let mut entries = vec![
+            with("mcp", "mcp-1", Some("reader")),
+            with("api", "mcp-1", None),
+            with("mcp", "mcp-2", None),
+            with("api", "mcp-2", None),
+            entry(2, Some("GET")),
+        ];
+        name_clients(&mut entries);
+        let clients: Vec<_> = entries.iter().map(|e| e.client.as_deref()).collect();
+        assert_eq!(clients, [Some("reader"), Some("reader"), None, None, None]);
+        assert_eq!(request_text(&entries[1]), "GET /pets");
+        assert!(search_text(&entries[1]).contains("reader"));
+    }
+
+    /// A row stays one row, whatever an agent named its target.
+    #[test]
+    fn the_listing_writes_out_what_a_terminal_would_obey() {
+        let named = AuditEntry {
+            target: "\u{1b}[31mred\n\u{202e}\u{65e5}\u{672c}".into(),
+            ..entry(1, Some("GET"))
+        };
+        let listing = render_listing(&[named]);
+        assert_eq!(listing.lines().count(), 2, "{listing}");
+        let shown = "\\u{1b}[31mred\\n\\u{202e}\u{65e5}\u{672c}";
+        assert!(listing.contains(shown), "{listing}");
     }
 
     /// The words a person has for a call, whatever way the entry says it.
@@ -296,7 +349,8 @@ mod tests {
             &["refused", "deny", "reader"]
         ));
         let let_through = decided(Decision::Allow);
-        assert!(has(&let_through, &["allow", "mcp-1"]) && !has(&let_through, &["ok"]));
+        assert!(has(&let_through, &["allow"]) && !has(&let_through, &["ok"]));
+        assert!(!has(&let_through, &["mcp-1"]), "an id is made of numbers");
         let by_hand = AuditEntry {
             agent: false,
             ..read

@@ -53,10 +53,9 @@ pub fn command() -> Command {
 
 pub fn run(since: Option<crate::domain::types::TimeDelta>, json: bool) -> anyhow::Result<()> {
     let cutoff = since.map(|duration| crate::adapters::clock::now() - duration);
-    let file = audit_file()?;
-    let log = read_log(&file)?;
+    let log = read_log(&audit_file()?)?;
     let entries = entries_since(log.entries, cutoff);
-    if let Some(text) = unreadable_text(log.unreadable, &file.display().to_string()) {
+    if let Some(text) = unreadable_text(log.unreadable) {
         progress!("# {text}");
     }
     if json {

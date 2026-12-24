@@ -158,10 +158,10 @@ pub mod fixtures {
         press(loaded(), typed.chain([KeyCode::Enter]))
     }
 
-    pub fn unreadable() -> ActivityModel {
+    pub fn unreadable(entries: Vec<AuditEntry>) -> ActivityModel {
         let mut model = ActivityModel::default();
         let log = AuditLog {
-            entries: calls(),
+            entries,
             unreadable: 2,
         };
         update(&mut model, ActivityMessage::Read(Ok(log)));
@@ -275,7 +275,8 @@ pub mod fixtures {
             ("searching", searching()),
             ("kept_search", kept_search()),
             ("nothing_found", nothing_found()),
-            ("unreadable", unreadable()),
+            ("unreadable", unreadable(calls())),
+            ("nothing_readable", unreadable(Vec::new())),
         ]
     }
 }

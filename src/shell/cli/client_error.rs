@@ -147,8 +147,9 @@ pub(crate) fn schema() -> serde_json::Value {
     serde_json::to_value(schemars::schema_for!(ErrorDocument)).expect("error schema serializes")
 }
 
-/// `text` with every control character replaced: an error is one line.
-pub(crate) fn one_line(text: &str) -> String {
+/// `text` with every control character replaced: an error is one line, and
+/// a name or an answer in it cannot steer the terminal.
+pub fn one_line(text: &str) -> String {
     text.chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect()
