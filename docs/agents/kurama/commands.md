@@ -40,7 +40,7 @@
 | `kurama logout <profile>` or `--all` | nothing | Drop cached MFA sessions and stored tokens; stderr says `Nothing was cleared` where none are kept. The key a person pasted goes with `logout <source>` only, which is the person's to run (`AGENT_POLICY_DENIED` in yours); `--all` leaves it and names it |
 | `kurama agent [--skill]` | this page, or the Agent Skill that points at it | Before configuring kurama, or when a command's behavior is unclear |
 | `kurama agent --json` | one JSON catalog of every subcommand | Build a command line from the binary's own definition instead of from this page |
-| `kurama audit [--since 1h] --json` | `{entries: [{time, command, target, agent, method, route, status, program, sql_sha256, exit_code, error_code, duration_ms, decision, client, call_id}]}` | See the `api`, `exec`, `db` and `data` calls the audit log recorded, and what `kurama mcp` decided about its calls: an agent's run by default, every run's with `[audit] enabled = true` |
+| `kurama audit [--since 1h] --json` | `{entries: [{time, command, target, agent, method, route, status, program, sql_sha256, exit_code, error_code, duration_ms, decision, client, call_id}]}` | See the `api`, `exec`, `env`, `db` and `data` calls the audit log recorded, and what `kurama mcp` decided about its calls: an agent's run by default, every run's with `[audit] enabled = true` |
 | `kurama mcp [--listen]` | JSON-RPC on stdout, one message per line; with `--listen`, MCP Streamable HTTP on `[mcp] listen` and nothing on stdout | Register kurama as an MCP server: its tools run `api`, `data`, `db`, `status` and `agent ready` as an agent (see `kurama mcp` below) |
 
 `kurama agent --json` is read off the binary's argument definition, so it
@@ -82,7 +82,8 @@ command as its hint. The same error without a command names the setting of
 `~/.aws` a person corrects.
 
 Any other profile without `role_arn` is an IAM user (`"auth":"iam_user"` in
-`status --json`): `exec` / `env` hand out the keys it signs with (its
+`status --json`): `exec` / `env` (in your run only with `--confirm`, see
+[rules](rules.md)) hand out the keys it signs with (its
 `[onepassword]` / `[onepassword.mappings]` item, else its own entry in the
 shared credentials file) with no session token, or, with `mfa_serial`, the
 MFA session GetSessionToken gives them, cached like any other MFA session

@@ -625,9 +625,9 @@ OpenID Connect Discovery を使う場合は、パスや末尾のスラッシュ�
 `kurama exec` は親プロセスの `OP_SERVICE_ACCOUNT_TOKEN` を除いてから、選択したソースの変数を設定します。ソース側で同名の変数を明示的に指定することはできます。ほかの環境変数は引き継がれる場合があり、実行したコマンドは受け取った値を出力できます。自律型エージェントには専用の OS アカウントを用意し、ロールと保管庫へのアクセスを必要最小限に絞ってください。重要な操作には、エージェントから独立した承認手続きを設けてください。
 
 ### エージェント向けのガードレール（`[agent]`）
-<!-- en: 5045bee2310c -->
+<!-- en: e40294e47910 -->
 
-Claude Code と Codex が実行するコマンドは、設定なしでエージェントの実行として扱われます。どちらも自分が起動するコマンドに環境変数（`CLAUDE_CODE_CHILD_SESSION` と `CODEX_THREAD_ID`。Claude Code は 2.1.172 以降）を設定するので、kurama はそれで見分けます。ほかのエージェントでは、そのエージェント自身の設定で `KURAMA_AGENT=1` を指定してください。kurama を呼び出す MCP サーバーも、`kurama mcp` でなければ同じです。コマンドの前に `KURAMA_AGENT=0` を付けると、その実行は人の実行になります。`export` はしないでください。そのシェルから起動したエージェントにも引き継がれます。エージェントもこれらの変数を変更できるので、意図して避けるエージェントを止める境界にはなりません。
+Claude Code と Codex が実行するコマンドは、設定なしでエージェントの実行として扱われます。どちらも自分が起動するコマンドに環境変数（`CLAUDE_CODE_CHILD_SESSION` と `CODEX_THREAD_ID`。Claude Code は 2.1.172 以降）を設定するので、kurama はそれで見分けます。ほかのエージェントでは、そのエージェント自身の設定で `KURAMA_AGENT=1` を指定してください。kurama を呼び出す MCP サーバーも、`kurama mcp` でなければ同じです。コマンドの前に `KURAMA_AGENT=0` を付けると、その実行は人の実行になります。`export` はしないでください。そのシェルから起動したエージェントにも引き継がれます。エージェントもこれらの変数や config.toml を変更できるので、意図して避けるエージェントを止める境界にはなりません。
 
 エージェントの実行には `[agent]` ポリシーが適用され、人の実行には適用されません。拒否された呼び出しは、認証情報を読む前に `error[AGENT_POLICY_DENIED]`（終了コード 3）で終わります。人が `--confirm` を付ければ通せます。
 
@@ -651,7 +651,7 @@ allow_methods = ["GET", "POST"]
 
 パスは、送信するままの形と、サーバーが読み取りうる形（デコードし、`//` と `;x` を取り除いたもの）の両方でルールと照合します。`deny_paths` はどちらか一方でも一致すれば拒否し、`allow_paths` は両方の一致を必要とします。エンコードされた `..` は、どちらのルールがある場合も拒否します。サーバーがパスをどう振り分けるかを kurama がすべて知ることはできないので、`deny_paths` より `allow_paths` を優先し、エージェントには、拒否したい操作がそもそもできないトークンを渡してください。
 
-エージェントの実行では、`allow_write` の値にかかわらず `db --execute --commit` に `--confirm` が必要です。`--rollback` とすべての `--dry-run` には何も要りません。ルールを試すには、自分で `kurama api <API> <TARGET> --dry-run` を実行します。エージェントがそのリクエストを送れるか、`--confirm` が必要か、拒否されるかと、その理由になったルールを表示します。`exec_readonly` のもとでは、AWS プロファイルの `exec` と `env` が受け取るロールに ReadOnlyAccess が付きます。`--confirm` を付けると、ロール本来の権限のままになります。`role_arn` のないプロファイル（IAM ユーザー）や、認証情報の取得元を自分で指定しているプロファイルには、kurama が ReadOnlyAccess を付けられるロールセッションがないため、どちらも拒否され、`--confirm` が必要です。
+エージェントの実行では、`allow_write` の値にかかわらず `db --execute --commit` に `--confirm` が必要です。`--rollback` とすべての `--dry-run` には何も要りません。ルールを試すには、自分で `kurama api <API> <TARGET> --dry-run` を実行します。エージェントがそのリクエストを送れるか、`--confirm` が必要か、拒否されるかと、その理由になったルールを表示します。`exec_readonly` のもとでは、AWS プロファイルの `exec` と `env` が受け取るロールに ReadOnlyAccess が付きます。`--confirm` を付けると、ロール本来の権限のままになります。`role_arn` のないプロファイル（IAM ユーザー）や、認証情報の取得元を自分で指定しているプロファイルには、kurama が ReadOnlyAccess を付けられるロールセッションがないため、どちらも拒否され、`--confirm` が必要です。`~/.aws/config` に書いた `credential_process = kurama env <profile> --json` も、エージェントがそのツールを実行したときはこの制限を受けます。ロール本来の権限で使わせるには、その行に `--confirm` を書いておきます。
 
 ### Step Functions の実行失敗を調べる
 <!-- en: 9b8579977f52 -->
@@ -689,7 +689,7 @@ kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:fail
 対象は `arn:aws:states` の通常の実行 ARN で、ステートマシン名と実行名には半角英数字、ハイフン、アンダースコアを使えます。単純な Task、Lambda、Fail の履歴をたどれる場合のみステートを表示します。
 
 ### 監査ログ（`kurama audit`）
-<!-- en: 02a8b2860364 -->
+<!-- en: ad33f41f7829 -->
 
 実際の `diagnose` ではローカル CLI でも既定で UID、許可・拒否、リクエスト ID を記録します。診断結果の `request_id` と `kurama audit --json` の同じ項目を照合できます。実行名、ステート名、履歴の内容は記録しません。
 
@@ -701,7 +701,7 @@ kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:fail
 
 `call_id` はサーバーが作り、クライアントが送った値は使いません。`mcp` の記録には終了コードが付きません。
 
-既定では、エージェントの実行による `api`、`exec`、`db`、`data` の各呼び出しが `~/.local/state/kurama/audit.jsonl`（パーミッション 600）に追記されます。下の例のように `[audit] enabled` で変更できます。記録される内容は次のとおりです。
+既定では、エージェントの実行による `api`、`exec`、`env`、`db`、`data` の各呼び出しが `~/.local/state/kurama/audit.jsonl`（パーミッション 600）に追記されます。下の例のように `[audit] enabled` で変更できます。記録される内容は次のとおりです。
 
 - 時刻、コマンド、API・ソース・データベース・ワークスペースの名前（エージェントが設定にない名前やパスを渡した場合は `ad-hoc`）
 - HTTP メソッド。OpenAPI の操作では展開前のルートを `route` に記録

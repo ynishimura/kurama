@@ -184,8 +184,15 @@ impl CliCommand {
                         program: argv.first().map(String::as_str),
                     }),
                 },
-                ProfileAction::Export(OutputFormat::Json) => RunContract::of(Output::JsonErrors),
-                ProfileAction::Export(OutputFormat::Shell) | ProfileAction::OpenConsole(_) => text,
+                ProfileAction::Export(format) => RunContract {
+                    output: Output::json_errors_when(*format == OutputFormat::Json),
+                    audited: Some(Call {
+                        command: "env",
+                        target: &profile.profile_name,
+                        program: None,
+                    }),
+                },
+                ProfileAction::OpenConsole(_) => text,
             },
             Self::Status { json, .. }
             | Self::ClientStatus { json, .. }
@@ -299,7 +306,7 @@ impl Output {
 }
 
 /// What [`CliCommand::contract`] answers: the streams, and the call the audit
-/// log records (`api`, `exec`, `db`, `data`, `obsidian` and the first read of
+/// log records (`api`, `exec`, `env`, `db`, `data`, `obsidian` and the first read of
 /// `preset setup`).
 pub struct RunContract<'a> {
     pub output: Output,
@@ -381,6 +388,7 @@ mod tests {
             audited(&["exec", "dev", "--", "aws", "sts"]),
             call("exec", "dev", Some("aws"))
         );
+        assert_eq!(audited(&["env", "dev"]), call("env", "dev", None));
         assert_eq!(
             audited(&["db", "app", "--tables", "--json"]),
             call("db", "app", None)
@@ -392,9 +400,7 @@ mod tests {
             call("data", "ad-hoc", None).filter(|_| cfg!(feature = "analytics"))
         );
         for args in [
-            &["env", "dev"][..],
-            &["env", "dev", "--json"],
-            &["console", "dev"],
+            &["console", "dev"][..],
             &["token", "github"],
             &["status", "--json"],
             &["login", "github"],

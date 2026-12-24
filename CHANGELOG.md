@@ -235,10 +235,10 @@ skips it.
   - `kurama exec` on an AWS profile gets ReadOnlyAccess, and is refused where there
     is no role to narrow (an IAM user, IAM Identity Center, a web identity).
     `kurama env`, which handed an agent all that the role may do, follows the same
-    rule and takes `--confirm` too, also as the `credential_process` of a tool that an
-    agent runs.
+    rule and takes `--confirm` too. A `credential_process = kurama env … --json` needs
+    it in that line where an agent's tools may use the role's own permissions.
   - `db --commit` is refused. The audit log has each `api`, `exec`, `db` and `data`
-    call.
+    call, and each `env` now too.
   - What you agree to of these goes through with `--confirm`, and `[agent]` in
     config.toml widens the policy for every run (`allow_methods`,
     `exec_readonly = false`).
@@ -354,7 +354,7 @@ skips it.
   1Password, and otherwise the role was assumed twice. The same holds for a role
   whose `source_profile` leads to such a profile. Its session lasts an hour,
   whatever `duration_seconds` says, `--readonly` is refused with the reason
-  (`PROFILE_INVALID`, exit 2), and an agent's `exec` needs `--confirm`. The
+  (`PROFILE_INVALID`, exit 2), and an agent's `exec` and `env` need `--confirm`. The
   request no longer goes through `[aws] sts_proxy`, which carried the AssumeRole
   kurama sent, so a policy that allows only the proxy's address refuses it.
   Such a role with `credential_source = Environment` stops with exit 3: kurama

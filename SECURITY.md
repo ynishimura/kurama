@@ -74,7 +74,7 @@ Use the private reporting channel above if you suspect disclosure.
   do not print a pasted key, and `kurama logout` does not remove one. kurama knows
   such a run by a variable: one that Claude Code and Codex set on their commands,
   or `KURAMA_AGENT=1`. That declares the run and is no boundary against a program
-  that changes its environment.
+  that changes its environment or config.toml.
 - The terminal does not show a key while you paste it, nor what you type until it
   was tried. Before it is kept it is sent to one host at most, the one the
   preset's section names.

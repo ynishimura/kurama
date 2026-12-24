@@ -79,6 +79,7 @@ pub fn rerun_command(entry: &AuditEntry) -> Option<String> {
             "kurama exec {target} -- {}",
             shell_quote(entry.program.as_deref()?)
         )),
+        "env" => Some(format!("kurama env {target}")),
         "db" => Some(format!("kurama db {target}")),
         _ => None,
     }

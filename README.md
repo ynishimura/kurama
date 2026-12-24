@@ -953,8 +953,8 @@ kurama knows it by the variable each of them sets on its commands
 For another agent, set `KURAMA_AGENT=1` in its own settings; so too for an MCP
 server that runs kurama, unless it is `kurama mcp`. `KURAMA_AGENT=0` before a
 command makes that run a person's. Do not export it: an agent you start from that
-shell would have it too. An agent can change these variables itself, so they are no
-boundary against one that means to.
+shell would have it too. An agent can change these variables and config.toml itself,
+so they are no boundary against one that means to.
 
 An agent run is held to the `[agent]` policy; a person's run never is. A refused
 call ends with `error[AGENT_POLICY_DENIED]` (exit code 3) before any credential is
@@ -1004,7 +1004,10 @@ decides. With
 `exec_readonly`, `exec` and `env` of an AWS profile get the role with
 ReadOnlyAccess, and `--confirm` keeps its own permissions. A profile without
 `role_arn` (an IAM user) or with a source of its own has no role session kurama
-could attach it to, so there both are refused and need `--confirm`.
+could attach it to, so there both are refused and need `--confirm`. A
+`credential_process = kurama env <profile> --json` in `~/.aws/config` is held to
+this when an agent runs the tool; what the tool may then do with the role's own
+permissions needs the `--confirm` in that line.
 
 ### Diagnose a failed Step Functions execution
 
@@ -1088,7 +1091,7 @@ stdio and HTTP alike. It records the known tool in `target` (or `unknown`), the
 The server makes the `call_id`; one that a client sends is ignored. An `mcp`
 entry has no exit code.
 
-By default, each `api`, `exec`, `db` and `data` call of an agent run is
+By default, each `api`, `exec`, `env`, `db` and `data` call of an agent run is
 appended to `~/.local/state/kurama/audit.jsonl` (mode 600). `[audit] enabled`
 changes that, as shown below. An entry records:
 

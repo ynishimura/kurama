@@ -1,6 +1,7 @@
 # The credentials an agent gets out of `env` are those of its `exec`: the role
 # with ReadOnlyAccess, also as the JSON a credential_process asks for.
-# `--confirm` says a person agreed and keeps the role's own permissions.
+# `--confirm` says a person agreed and keeps the role's own permissions. The
+# audit log has each of them.
 id = "agent_policy_env_attaches_read_only_access"
 feature = "agent-policy"
 
@@ -12,12 +13,13 @@ agent = "exec-readonly"
 
 [input]
 args = ["env", "dev"]
-then_run = [["env", "dev", "--json"], ["env", "dev", "--confirm"]]
+then_run = [["env", "dev", "--json"], ["env", "dev", "--confirm"], ["audit", "--json"]]
 env = { KURAMA_AGENT = "1" }
 
 [expect]
 exit_code = 0
-no_files_written = true
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+stdout_json = { "/entries" = { length = 3 }, "/entries/2/command" = "env", "/entries/2/target" = "dev", "/entries/2/agent" = true, "/entries/2/exit_code" = 0 }
 
 [[expect.runs]]
 run = 0

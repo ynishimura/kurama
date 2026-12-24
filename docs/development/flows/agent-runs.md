@@ -34,7 +34,7 @@ there is no second reading of the rules. The run can still differ where it fetch
 a description with a credential: a dry run goes by the cached copy.
 
 `src/shell/cli/mod.rs` opens one audit entry per `api`,
-`exec`, `db` and `data` run (`src/shell/audit.rs`), the commands note the
+`exec`, `env`, `db` and `data` run (`src/shell/audit.rs`), the commands note the
 method and optional unexpanded OpenAPI route, the status and the SQL fingerprint, and
 the entry is appended to `~/.local/state/kurama/audit.jsonl` when the run
 ends -- or before `exec` replaces kurama. A write failure is a warning.

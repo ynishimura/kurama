@@ -27,7 +27,7 @@ op = "enabled"
 [expect]
 exit_code = 0
 sts_actions = []
-no_files_written = true
+files_written = ["home/.local/state/kurama/audit.jsonl"]
 
 [[expect.runs]]
 run = 0
