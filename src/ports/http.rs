@@ -16,8 +16,8 @@ pub enum HttpError {
     #[error("the response (HTTP {status}) is longer than the limit of {limit} bytes")]
     TooLong { status: u16, limit: u64 },
     /// The file of `save_to`; whatever was there is left as it was.
-    #[error("cannot write the response body: {0}")]
-    NotSaved(std::io::Error),
+    #[error("cannot write the response body: {source}")]
+    NotSaved { status: u16, source: std::io::Error },
     #[error("{0}")]
     Other(String),
 }

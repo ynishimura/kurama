@@ -21,7 +21,8 @@ impl ReqwestHttpClient {
     pub fn new(timeout: Duration, accept_invalid_certs: bool) -> Result<Self, HttpError> {
         let client = reqwest::Client::builder()
             .timeout(timeout)
-            .read_timeout(timeout)
+            // reqwest adds this one to the clock without a look at its end.
+            .read_timeout(timeout.min(Duration::from_secs(u32::MAX.into())))
             .redirect(reqwest::redirect::Policy::none())
             .danger_accept_invalid_certs(accept_invalid_certs)
             .user_agent(concat!("kurama/", env!("CARGO_PKG_VERSION")))
@@ -63,12 +64,13 @@ impl HttpClient for ReqwestHttpClient {
                 )
             })
             .collect();
+        let not_saved = |source| HttpError::NotSaved { status, source };
         let mut file = request
             .save_to
             .filter(|_| response.status().is_success())
             .map(OutputFile::create)
             .transpose()
-            .map_err(HttpError::NotSaved)?;
+            .map_err(not_saved)?;
         let limit = match (request.max_response_bytes, &file) {
             (Some(limit), _) => limit,
             (None, Some(_)) => u64::MAX,
@@ -87,12 +89,12 @@ impl HttpClient for ReqwestHttpClient {
                 return Err(HttpError::TooLong { status, limit });
             }
             match &mut file {
-                Some(file) => file.write(&chunk).map_err(HttpError::NotSaved)?,
+                Some(file) => file.write(&chunk).map_err(not_saved)?,
                 None => body.extend_from_slice(&chunk),
             }
         }
         if let Some(file) = file {
-            file.keep().map_err(HttpError::NotSaved)?;
+            file.keep().map_err(not_saved)?;
         }
         Ok(HttpResponse {
             status,
@@ -188,7 +190,8 @@ mod tests {
     /// limit; at the limit it is whole.
     #[tokio::test]
     async fn a_response_is_read_up_to_the_limit() {
-        let client = ReqwestHttpClient::new(Duration::from_secs(5), false).unwrap();
+        // The longest `--timeout`: longer than the clock counts.
+        let client = ReqwestHttpClient::new(Duration::from_secs(u64::MAX), false).unwrap();
         let chunks = "4\r\nabcd\r\n".repeat(3);
         let endless = format!("Transfer-Encoding: chunked\r\n\r\n{chunks}");
         let whole = format!("{endless}0\r\n\r\n");

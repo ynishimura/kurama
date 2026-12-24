@@ -361,7 +361,7 @@ async fn execute_request(
     };
     match &options.output {
         Some(path) if graphql => save_body(path, &response.body)
-            .map_err(|source| ApiError::output_failed(path, source))?,
+            .map_err(|source| ApiError::output_failed(path, Some(response.status), source))?,
         Some(_) => {}
         None => write_output(
             &fitted(&response, options),
@@ -393,10 +393,12 @@ pub(super) async fn send_request(
     let answer = runtime.call(api, request).await;
     if let Some(status) = answered_status(&answer) {
         crate::shell::audit::note_status(status);
+        if verbose {
+            progress!("< HTTP {status}");
+        }
     }
     let response = answer?;
     if verbose {
-        progress!("< HTTP {}", response.status);
         progress!("< {} headers", response.headers.len());
     }
     Ok(response)
@@ -458,10 +460,12 @@ fn check_output_path(path: &Path) -> Result<(), ApiError> {
     match std::fs::metadata(path) {
         Ok(metadata) if metadata.is_dir() => Err(ApiError::output_failed(
             path,
+            None,
             std::io::ErrorKind::IsADirectory.into(),
         )),
         Ok(metadata) if metadata.permissions().readonly() => Err(ApiError::output_failed(
             path,
+            None,
             std::io::ErrorKind::PermissionDenied.into(),
         )),
         _ => Ok(()),

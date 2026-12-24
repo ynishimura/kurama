@@ -28,6 +28,8 @@ pub enum ApiError {
     #[error("cannot write the response body to {path}")]
     OutputFailed {
         path: String,
+        /// What the API answered, unless the path was refused before the call.
+        status: Option<u16>,
         #[source]
         source: std::io::Error,
     },
@@ -140,9 +142,10 @@ impl ApiError {
 
 impl ApiError {
     /// The failure with the path a person named.
-    pub fn output_failed(path: &Path, source: std::io::Error) -> Self {
+    pub fn output_failed(path: &Path, status: Option<u16>, source: std::io::Error) -> Self {
         Self::OutputFailed {
             path: path.display().to_string(),
+            status,
             source,
         }
     }

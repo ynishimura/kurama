@@ -1,7 +1,8 @@
 # A GraphQL server answers a failed operation with 200 and `errors`: that
 # is API_GRAPHQL_ERROR (exit 4), one line with the first error's message,
 # its path and how many more there are, and nothing on stdout. With --json
-# the envelope, data and errors included, is printed first.
+# the envelope, data and errors included, is printed first; with --output the
+# file stays as it was.
 id = "api_graphql_call_errors_in_a_200_response_exit_4"
 feature = "api-explorer"
 
@@ -14,8 +15,10 @@ source = "token"
 [input]
 args = ["api", "linear", "query.issue", "-P", "id=missing-7", "--select", "title"]
 then_run = [
+  ["api", "linear", "query.issue", "-P", "id=missing-9", "--select", "title", "--output", "{home}/kept.json"],
   ["api", "linear", "query.issue", "-P", "id=missing-8", "--select", "title", "--json"],
 ]
+home_files = { "kept.json" = "{}\n" }
 config = """
 [auth.linear]
 kind = "token"
@@ -37,6 +40,12 @@ exit_code = 4
 stdout_json = { "/status" = 200, "/body/data" = "<null>", "/body/errors/0/message" = "Entity not found: missing-8" }
 stderr_json = { "/error/code" = "API_GRAPHQL_ERROR" }
 api_calls = { count = 1, authorization = "{fake_client_secret}" }
+no_files_written = true
+
+[[expect.runs]]
+run = 1
+error = { code = "API_GRAPHQL_ERROR", exit = 4 }
+stdout = "empty"
 
 [[expect.runs]]
 run = 0
