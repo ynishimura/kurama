@@ -60,7 +60,7 @@ Preserve the engineering and verification rules in this file.
 | `cargo xtask impact [--base REF]` | changed files -> features -> filters -> scenarios |
 | `cargo xtask verify <affected\|FEATURE>` | run scenarios, write `target/agent/verification-report.md` |
 | `cargo xtask tui-check` | after a TUI change; read `target/agent/tui-report.md` |
-| `cargo xtask branch-check` | the branch gate (pre-push runs `--quick`, the PR checks all of it) |
+| `cargo xtask branch-check` | the branch gate (pre-push runs `--quick`; run all of it before the PR, as no check of GitHub does) |
 | `cargo xtask worktree add <ISSUE\|BRANCH>` / `remove` | your session's checkout, its `target/` cloned from this one's |
 
 Every command, with its options: `cargo xtask --help`, or
@@ -123,7 +123,7 @@ Every command, with its options: `cargo xtask --help`, or
 - [ ] A new failure path has a code, an exit code, a hint and a scenario.
 - [ ] A TUI change passes `cargo xtask tui-check`, its screens read.
 - [ ] `.agent/features/`, `README.md` and `README.ja.md` updated where structure or behavior changed.
-- [ ] The PR's `branch gate` check passed; its job summary holds the verification report.
+- [ ] `cargo xtask branch-check` passes on the head of the PR, whose text says so.
 
 The full checklist: `docs/development/conventions.md`.
 
