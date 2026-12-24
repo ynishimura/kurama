@@ -86,8 +86,8 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
     } = answer;
     // What is being typed is not interrupted, unless it is what was asked for.
     let filtering = model.searching || model.finding;
-    let awaited = !filtering && matches!(&ask, DbAsk::Query { sql } if sql == model.sql.as_str());
-    let typing = model.types_sql() && !awaited;
+    let is_the_statement = matches!(&ask, DbAsk::Query { sql } if sql == model.sql.as_str());
+    let typing = model.types_sql() && !is_the_statement;
     match outcome {
         Err(Failure {
             message,
@@ -97,14 +97,18 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
             if stopped {
                 // The SQL and the last result stay; the stop is the answer.
                 model.last_stop = Some(message);
-            } else if let Some(fault) = sql_fault.filter(|_| awaited) {
+            } else if let Some(fault) = sql_fault.filter(|_| is_the_statement) {
                 if let Some(at) = fault.at {
                     let sql = model.sql.as_str().to_owned();
                     model.sql = LineInput::with_cursor(sql, at.offset);
                 }
                 model.sql_fault = Some(fault);
-                model.tab = Tab::Sql;
-                model.focus = Focus::Detail;
+                if filtering {
+                    model.modal = Some(DbModal::Error(message));
+                } else {
+                    model.tab = Tab::Sql;
+                    model.focus = Focus::Detail;
+                }
             } else if typing {
                 model.last_stop = message.lines().next().map(str::to_owned);
             } else {

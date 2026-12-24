@@ -234,7 +234,7 @@ fn on_answer(model: &mut S3Model, answer: Answer) -> Vec<S3Effect> {
                     scroll: 0,
                 });
                 if model.filtering || model.form.is_some() {
-                    model.notice = Some("the preview is ready: Tab leads to it".into());
+                    model.notice = Some("the preview is ready: Tab on the list opens it".into());
                 } else {
                     model.focus = Focus::Preview;
                 }

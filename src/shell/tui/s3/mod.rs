@@ -48,8 +48,8 @@ pub async fn handle_s3_explorer(
         Ok(mut screen) => screen.run(&mut app).await,
         Err(error) => Err(error),
     };
-    // Whatever ended the screen, the task reads the closed channels as a
-    // stop and ends; nothing it read is kept.
+    // Whatever ended the screen, its stop signal goes with it, and the task
+    // ends; nothing it read is kept.
     drop(app);
     let _ = worker.await;
     shown?;
