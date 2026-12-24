@@ -11,7 +11,6 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
 
 use crate::adapters::config::Config;
 use crate::domain::types::database::{DbColumn, DbEncoding, DbResult, DbStopReason};
@@ -26,6 +25,7 @@ use crate::shell::tui::database::effects::DbAsk;
 use crate::shell::tui::database::messages::Answered;
 use crate::shell::tui::database::model::{DbSummary, Reads};
 use crate::shell::tui::database::runtime::Tables;
+use crate::shell::tui::session::StopSignal;
 
 pub async fn handle_data_explorer(command: DataCommand, config: Config) -> Result<()> {
     let (request, url_region) = command.read_request()?;
@@ -145,11 +145,7 @@ impl Files {
 
 #[async_trait::async_trait]
 impl Tables for Files {
-    async fn answer(
-        &mut self,
-        ask: &DbAsk,
-        stops: &mut mpsc::UnboundedReceiver<()>,
-    ) -> Result<Answered> {
+    async fn answer(&mut self, ask: &DbAsk, stop: StopSignal) -> Result<Answered> {
         if let DbAsk::Tables { .. } = ask {
             return Ok(Answered::Listing {
                 result: listing(&self.sources),
@@ -157,7 +153,7 @@ impl Tables for Files {
             });
         }
         let stop = async {
-            let _ = stops.recv().await;
+            let _ = stop.await;
         };
         let finished = self.run(self.request(ask), stop).await?;
         let meta = &finished.output.meta;

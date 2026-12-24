@@ -1,10 +1,9 @@
  鞍馬 kurama db  cmp-dev  mysql 8.4.3  portnoy  via ssm i-0abc1234…  READ ONLY
-┏ Tables (4+) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ ▸ aws_ac┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
-┃   aws_ac┃                                                          ┃         ┃
-┃   projec┃  ↑↓ or j/k    move through the tables or the rows        ┃         ┃
-┃   open_p┃  /            filter the tables fetched so far           ┃         ┃
-┃         ┃  Enter        columns of a table; a cell in full         ┃         ┃
+┏ Tables (┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓━━━━━━━━━┓
+┃ ▸ aws_ac┃                                                          ┃         ┃
+┃   aws_ac┃  ↑↓ or j/k    move through the tables or the rows        ┃         ┃
+┃   projec┃  /            filter the tables fetched so far           ┃         ┃
+┃   open_p┃  Enter        columns of a table; a cell in full         ┃         ┃
 ┃         ┃  p            first rows of the table                    ┃         ┃
 ┃         ┃  s            type one statement; Enter or F5 runs it    ┃         ┃
 ┃         ┃  e or Ctrl-E  edit the statement in $EDITOR              ┃         ┃
@@ -15,7 +14,8 @@
 ┃         ┃  y / Y        copy the cell / the row as TSV             ┃         ┃
 ┃         ┃  c            copy the kurama command of what is shown   ┃         ┃
 ┃         ┃  Esc          stop what runs; close a chart; the tables  ┃         ┃
-┃         ┃  q or Ctrl-C  quit (Ctrl-C while typing SQL)             ┃         ┃
+┃         ┃  ? or F1      this help (F1 while typing SQL)            ┃         ┃
+┃         ┃  q or Ctrl-C  quit; q closes a box, Ctrl-C always quits  ┃         ┃
 ┃         ┃  wheel, click move, select ([tui] mouse = false: off)    ┃         ┃
 ┃         ┃  Shift-drag   select text (iTerm2 Option, Terminal Fn)   ┃         ┃
 ┃         ┃                                                          ┃         ┃

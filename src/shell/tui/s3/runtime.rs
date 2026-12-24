@@ -2,9 +2,9 @@
 //!
 //! As in the database explorer, a request does not hold the screen: the
 //! task runs it while keys keep arriving, and sends what a search finds as
-//! it finds it. `Esc` reaches the task over a channel. Each S3 request of a
-//! run is awaited against that channel, so a stop drops the request in
-//! flight and starts no other; what arrived before stays on screen.
+//! it finds it. Each S3 request of a run is awaited against the stop signal
+//! the run came with, so a stop drops the request in flight and starts no
+//! other; what arrived before stays on screen.
 //!
 //! The clients are built from the role assumed before the screen opened:
 //! paging, searching and previewing call neither STS nor 1Password while its
@@ -16,7 +16,7 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Instant;
 
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 use super::effects::{S3Ask, S3Effect};
 use super::messages::{Answer, Answered, Failure, Found, S3Message};
@@ -33,13 +33,14 @@ use crate::ports::AwsProfileCredentials;
 use crate::shell::cli::commands::s3_read::{self, ContentSearch, PreviewRequest};
 use crate::shell::tui::event::{Event, EventHandler};
 use crate::shell::tui::failure::describe;
-use crate::shell::tui::session::TuiApplication;
+use crate::shell::tui::session::{StopSignal, TuiApplication};
 use crate::shell::tui::terminal::Terminal;
 
 pub struct S3Runtime {
     model: S3Model,
-    asks: mpsc::UnboundedSender<S3Ask>,
-    stops: mpsc::UnboundedSender<()>,
+    asks: mpsc::UnboundedSender<(S3Ask, StopSignal)>,
+    /// Dropping it stops the request that was sent last.
+    running: Option<oneshot::Sender<()>>,
     replies: mpsc::UnboundedReceiver<S3Message>,
     /// When the running request was sent; the update gets whole seconds.
     started: Option<Instant>,
@@ -47,27 +48,24 @@ pub struct S3Runtime {
 
 /// The ends of the channels the task holds.
 pub struct WorkerChannels {
-    pub asks: mpsc::UnboundedReceiver<S3Ask>,
-    pub stops: mpsc::UnboundedReceiver<()>,
+    pub asks: mpsc::UnboundedReceiver<(S3Ask, StopSignal)>,
     pub replies: mpsc::UnboundedSender<S3Message>,
 }
 
 impl S3Runtime {
     pub fn new(model: S3Model) -> (Self, WorkerChannels) {
         let (asks, ask_rx) = mpsc::unbounded_channel();
-        let (stops, stop_rx) = mpsc::unbounded_channel();
         let (reply_tx, replies) = mpsc::unbounded_channel();
         (
             Self {
                 model,
                 asks,
-                stops,
+                running: None,
                 replies,
                 started: None,
             },
             WorkerChannels {
                 asks: ask_rx,
-                stops: stop_rx,
                 replies: reply_tx,
             },
         )
@@ -91,11 +89,13 @@ impl S3Runtime {
             S3Effect::Ask(ask) => {
                 self.started = Some(Instant::now());
                 // The task ends only after the screen does.
-                let _ = self.asks.send(ask);
+                let (running, stop) = oneshot::channel();
+                self.running = Some(running);
+                let _ = self.asks.send((ask, stop));
                 None
             }
             S3Effect::Stop => {
-                let _ = self.stops.send(());
+                self.running = None;
                 None
             }
             S3Effect::CopyToClipboard { text } => Some(S3Message::Copied(
@@ -206,11 +206,9 @@ impl<E: Into<anyhow::Error>> From<E> for Ended {
 impl Worker {
     /// Answer requests until the screen closes.
     pub async fn serve(mut self, mut channels: WorkerChannels) {
-        while let Some(ask) = channels.asks.recv().await {
-            // A stop that arrived after the previous answer was meant for it.
-            while channels.stops.try_recv().is_ok() {}
-            let outcome = match until_stopped(&mut channels.stops, self.renew()).await {
-                Ok(Ok(())) => self.run(&ask, &mut channels.stops, &channels.replies).await,
+        while let Some((ask, mut stop)) = channels.asks.recv().await {
+            let outcome = match until_stopped(&mut stop, self.renew()).await {
+                Ok(Ok(())) => self.run(&ask, &mut stop, &channels.replies).await,
                 Ok(Err(error)) => Err(Ended::Failed(error)),
                 Err(Stopped) => Err(Ended::Stopped),
             };
@@ -252,7 +250,7 @@ impl Worker {
     async fn run(
         &mut self,
         ask: &S3Ask,
-        stops: &mut mpsc::UnboundedReceiver<()>,
+        stop: &mut StopSignal,
         replies: &mpsc::UnboundedSender<S3Message>,
     ) -> Result<Answered, Ended> {
         let page_size = self.page_size;
@@ -260,14 +258,14 @@ impl Worker {
         match ask {
             S3Ask::Buckets => {
                 let buckets =
-                    until_stopped(stops, s3_browse::list_buckets(clients, page_size)).await??;
+                    until_stopped(stop, s3_browse::list_buckets(clients, page_size)).await??;
                 Ok(Answered::Buckets(buckets))
             }
             S3Ask::Level { location, start } => {
                 let mut scan = Scan::new(start.clone(), u64::from(page_size));
                 while let Some(token) = scan.next_page() {
                     let page = until_stopped(
-                        stops,
+                        stop,
                         s3_browse::list_page(
                             clients,
                             &location.bucket,
@@ -297,7 +295,7 @@ impl Worker {
                 let mut sent = 0;
                 while let Some(token) = scan.next_page() {
                     let page = until_stopped(
-                        stops,
+                        stop,
                         s3_browse::list_page(
                             clients,
                             &location.bucket,
@@ -331,7 +329,7 @@ impl Worker {
             } => {
                 content_search(
                     clients,
-                    stops,
+                    stop,
                     replies,
                     location,
                     text,
@@ -353,7 +351,7 @@ impl Worker {
                     offset: *offset,
                     if_match: if_match.as_deref(),
                 };
-                let result = until_stopped(stops, s3_read::preview(clients, request)).await??;
+                let result = until_stopped(stop, s3_read::preview(clients, request)).await??;
                 Ok(Answered::Preview(Box::new(result)))
             }
         }
@@ -364,7 +362,7 @@ impl Worker {
 /// time, sending each object's matching lines as they are found.
 async fn content_search(
     clients: &mut BucketClients,
-    stops: &mut mpsc::UnboundedReceiver<()>,
+    stop: &mut StopSignal,
     replies: &mpsc::UnboundedSender<S3Message>,
     location: &S3Location,
     text: &str,
@@ -374,7 +372,7 @@ async fn content_search(
     let mut scan = Scan::new(S3Position::default(), max_objects);
     while let Some(token) = scan.next_page() {
         let page = until_stopped(
-            stops,
+            stop,
             s3_browse::list_page(
                 clients,
                 &location.bucket,
@@ -392,11 +390,7 @@ async fn content_search(
     let now = || crate::adapters::clock::now().utc_seconds();
     for object in &listed.objects {
         let before = run.matches.len();
-        until_stopped(
-            stops,
-            run.read(clients, &location.bucket, object, text, now),
-        )
-        .await??;
+        until_stopped(stop, run.read(clients, &location.bucket, object, text, now)).await??;
         let _ = replies.send(S3Message::Found(Found {
             objects: Vec::new(),
             matches: run.matches[before..].to_vec(),
@@ -413,15 +407,14 @@ async fn content_search(
 }
 
 /// Await `request` unless a stop arrives first; the request is then
-/// dropped, which cancels it. A closed channel is the screen going away,
-/// which stops it too.
+/// dropped, which cancels it.
 async fn until_stopped<T>(
-    stops: &mut mpsc::UnboundedReceiver<()>,
+    stop: &mut StopSignal,
     request: impl Future<Output = T>,
 ) -> Result<T, Stopped> {
     tokio::select! {
         biased;
-        _ = stops.recv() => Err(Stopped),
+        _ = stop => Err(Stopped),
         value = request => Ok(value),
     }
 }
@@ -493,18 +486,16 @@ mod tests {
             },
         };
         let (asks, ask_rx) = mpsc::unbounded_channel();
-        let (stops, stop_rx) = mpsc::unbounded_channel();
         let (reply_tx, mut replies) = mpsc::unbounded_channel();
         let task = tokio::spawn(worker.serve(WorkerChannels {
             asks: ask_rx,
-            stops: stop_rx,
             replies: reply_tx,
         }));
 
-        asks.send(S3Ask::Buckets).unwrap();
-        // The task forgets a stop that came before the request it runs.
-        tokio::task::yield_now().await;
-        stops.send(()).unwrap();
+        // Also before the task has taken the request.
+        let (running, stop) = oneshot::channel();
+        asks.send((S3Ask::Buckets, stop)).unwrap();
+        drop(running);
         let answer = tokio::time::timeout(PATIENCE, replies.recv())
             .await
             .expect("a stop ends the request");
@@ -516,9 +507,10 @@ mod tests {
             "the request ends as stopped"
         );
 
-        asks.send(S3Ask::Buckets).unwrap();
+        let (running, stop) = oneshot::channel();
+        asks.send((S3Ask::Buckets, stop)).unwrap();
         tokio::task::yield_now().await;
-        drop((asks, stops));
+        drop((asks, running));
         let ended = tokio::time::timeout(PATIENCE, task).await;
         ended.expect("the task ends with the screen").unwrap();
     }
