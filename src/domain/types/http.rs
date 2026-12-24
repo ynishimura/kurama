@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+use super::limits;
+
 /// One HTTP request. `Debug` masks the `Authorization` header.
 #[derive(Clone, PartialEq, Eq)]
 pub struct HttpRequest {
@@ -12,6 +14,8 @@ pub struct HttpRequest {
     pub url: String,
     pub headers: Vec<(String, String)>,
     pub body: Option<Vec<u8>>,
+    /// The longest body the response may have.
+    pub max_response_bytes: u64,
 }
 
 impl HttpRequest {
@@ -21,6 +25,7 @@ impl HttpRequest {
             url: url.into(),
             headers: Vec::new(),
             body: None,
+            max_response_bytes: limits::HTTP.response_bytes,
         }
     }
 

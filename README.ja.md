@@ -541,6 +541,7 @@ base_url = "https://api.example.com"
 openapi = "~/specs/internal-swagger.yaml"   # a local file (absolute or ~): OpenAPI 3.x or Swagger 2.0, JSON or YAML
 # openapi = "https://api.example.com/openapi.json"
 # openapi_auth = true          # fetch the URL with the API's own credential; it must be on the origin of base_url
+# max_response_bytes = 1073741824   # the longest response that is read, of openapi's URL too; default 268435456 (256 MiB)
 auth = "google"                # a source with a different name than the API
 
 [api.apigw-dev]                # an AWS API: requests are SigV4-signed with the profile's role credentials
@@ -816,6 +817,8 @@ aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
 `--json` / `--jq` を付けると、この行は JSON ドキュメントになります。kurama は `has_more` のようなフラグを読まないので、最後のページにもカーソルを残す API ではリクエストが 1 回余計にかかります。`--pages` は GET にしか使えず、`--output` とは併用できません。途中のページで失敗すると、単発のリクエストと同じエラーに `page N:` を前置して報告します。それより前のページはすでに stdout に出ています。
 
 `--dry-run` と `-v` はメソッド、オリジン、ヘッダー数、本文のサイズを表示します。パス、クエリ、ヘッダー値、本文は診断に出しません。ドライランは API リクエストを送信せず、認証情報も取得しません。公開 API 定義は読み込む場合があります。`--dry-run --json` では認証方式、定義の取得元、実行予定の処理を表示し、ターゲットを伏せ、URL はオリジンのみにします。[診断の共有方法](SECURITY.md#sharing-diagnostics)も参照してください。
+
+`[api.*]` の `max_response_bytes`（指定がなければ 256 MiB）より長いレスポンスは、`API_RESPONSE_TOO_LONG`（終了コード 1）になります。その内容は stdout に一切出ず、`--output` のファイルも元のまま残ります。この時点で API はリクエストを処理し終えているので、書き込みは繰り返さないでください。1 回の呼び出しだけ上限を変えるには `--max-bytes BYTES` を使います。kurama は本文をメモリに置き、`--json` と `--jq` ではその数倍を使います。エラーのステータスは、本文が長くても `API_HTTP_ERROR` のままですが、stdout にエンベロープは出ません。URL から取得する API 定義にも同じ上限がかかり、超えた場合は警告を出してキャッシュ済みの定義を使います。
 
 残りのオプションは `--timeout`（既定は 60 秒）、`-v`、`-k` です。`auth`（同名ソースの自動選択を含む）、`aws_profile`、または認証情報として認識されるヘッダーを使う場合は、信頼できる証明書を持つ HTTPS を使ってください。認証付きの API 定義取得やページ送りにも同じ条件が適用されます。認証付きで HTTP を使えるのは `localhost` などのループバックに限ります。`-k` / `--insecure` は認証なしの呼び出し専用です。認証なしでは引き続き HTTP も使えます。`-v` を付けると、シークレットをストアから読むたびに 1 行ずつ表示します。値は表示しません。たとえば `< secret read: ssm:GetParameter <id> (<region>)`、`secretsmanager:GetSecretValue ...`、`op item get <item> --vault <vault>` のような行です。同じプロセスで読み込み済みのシークレットについては何も表示しません。`kurama token`、`env`、`exec`、`login` も、`[auth.*]` ソースのシークレットに対して同じ `-v` を受け付けます。`exec` は、コマンドを起動する前にこれらの行を出力します。
 

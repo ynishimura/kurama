@@ -1,0 +1,61 @@
+# A response longer than the limit ends the call without a byte of it on
+# stdout or in the file, whether the option or the section sets the limit; the
+# option wins over the section. An error status keeps its code.
+id = "api_response_over_the_limit_is_refused"
+feature = "api-client"
+
+[combination]
+command = "api"
+source = "none"
+api_response = "failure"
+
+[input]
+args = ["api", "public", "/echo", "-d", "0123456789", "--max-bytes", "9"]
+then_run = [
+  ["api", "small", "/echo", "-d", "0123456789", "--output", "{home}/kept.json"],
+  ["api", "small", "/echo", "-d", "0123456789", "--max-bytes", "10"],
+  ["api", "small", "/echo?status=404", "-d", "0123456789"],
+  ["api", "small", "/echo", "-d", "0123456789", "--max-bytes", "0"],
+]
+home_files = { "kept.json" = "{}\n" }
+config = """
+[api.public]
+base_url = "{server}/api"
+
+[api.small]
+base_url = "{server}/api"
+max_response_bytes = 9
+"""
+
+[fakes]
+api = "echo"
+
+[expect]
+exit_code = 2
+stdout = "empty"
+api_calls = { count = 0 }
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+error = { code = "API_RESPONSE_TOO_LONG", exit = 1, message = "request failed: the response (HTTP 200) is longer than the limit of 9 bytes" }
+hint = "raise the limit with --max-bytes BYTES, or with max_response_bytes in the [api.*] section; if this answered a write, the write was carried out: do not repeat it"
+stdout = "empty"
+api_calls = { count = 1 }
+
+[[expect.runs]]
+run = 1
+error = { code = "API_RESPONSE_TOO_LONG", exit = 1 }
+stdout = "empty"
+api_calls = { count = 1 }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { contains = ["0123456789"] }
+
+[[expect.runs]]
+run = 3
+error = { code = "API_HTTP_ERROR", exit = 4, message = "request failed: the response (HTTP 404) is longer than the limit of 9 bytes" }
+stdout = "empty"
+api_calls = { count = 1 }

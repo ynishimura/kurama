@@ -47,13 +47,16 @@ use crate::domain::types::request_history::HistoryEntry;
 use crate::ports::{HttpRequest, HttpResponse};
 use crate::shell::agent_policy::{api_policy, is_agent_run};
 use crate::shell::api_error::ApiError;
-use crate::shell::api_runtime::{ApiCredential, ApiRuntime, ApiRuntimeOptions};
+use crate::shell::api_runtime::{ApiCredential, ApiRuntime, ApiRuntimeOptions, answered_status};
 use crate::shell::spec_loader::{SpecAccess, SpecOrigin};
 use crate::shell::tui::explorer::handle_explorer_command;
 
 pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<()> {
     let api = resolve_api(&config, &command.api, command.base_url.as_deref())?;
-    let api = apply_signing_options(api, &command.signing)?;
+    let mut api = apply_signing_options(api, &command.signing)?;
+    if let Some(max_bytes) = command.connection.max_bytes {
+        api.max_response_bytes = max_bytes;
+    }
     // Stop before even loading an operation description over unverified TLS.
     if command.connection.insecure && (api.auth.is_some() || api.aws_profile.is_some()) {
         return Err(
@@ -381,8 +384,11 @@ pub(super) async fn send_request(
             render_dry_run(&shown, &credential.extra_secret_headers())
         );
     }
-    let response = runtime.call(api, request).await?;
-    crate::shell::audit::note_status(response.status);
+    let answer = runtime.call(api, request).await;
+    if let Some(status) = answered_status(&answer) {
+        crate::shell::audit::note_status(status);
+    }
+    let response = answer?;
     if verbose {
         progress!("< HTTP {}", response.status);
         progress!("< {} headers", response.headers.len());
@@ -579,6 +585,7 @@ mod tests {
             signing: SigningHint::default(),
             spec: None,
             headers: ApiHeaders::default(),
+            max_response_bytes: 1024,
         }
     }
 
@@ -595,6 +602,7 @@ mod tests {
             },
             spec: None,
             headers: ApiHeaders::default(),
+            max_response_bytes: 1024,
         }
     }
 

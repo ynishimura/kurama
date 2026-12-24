@@ -99,8 +99,11 @@ async fn a_stored_token_signs_the_request_without_any_token_request() {
     assert_eq!(response.status, 200);
 }
 
+#[rstest::rstest]
+#[case::read(200)]
+#[case::too_long_to_read(4)]
 #[tokio::test]
-async fn a_401_replaces_the_token_once_and_retries_once() {
+async fn a_401_replaces_the_token_once_and_retries_once(#[case] limit: u64) {
     let calls = Arc::new(AtomicUsize::new(0));
     let mut http = MockHttpClient::new();
     let counter = Arc::clone(&calls);
@@ -109,12 +112,12 @@ async fn a_401_replaces_the_token_once_and_retries_once() {
         if request.url.ends_with("/token") {
             return Ok(token_response(&format!("fresh-{call}")));
         }
+        let rejected = request.header("authorization") == Some("Bearer stale");
+        if rejected && limit < 5 {
+            return Err(HttpError::TooLong { status: 401, limit });
+        }
         Ok(HttpResponse {
-            status: if request.header("authorization") == Some("Bearer stale") {
-                401
-            } else {
-                200
-            },
+            status: if rejected { 401 } else { 200 },
             headers: vec![],
             body: request
                 .header("authorization")
