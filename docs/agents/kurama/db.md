@@ -197,7 +197,7 @@ aws_profile = "dev"
 A timeout or an interrupt stops the statement from a second connection
 (`pg_cancel_backend`, `KILL QUERY`), because dropping the client future leaves
 the server running it; the failure says whether the database confirmed the
-stop. A read that answers only after its stop was asked fails all the same:
+stop, or that it never ran the statement because the stop came first. A read that answers only after its stop was asked fails all the same:
 MySQL answers a stopped `SLEEP()` with a row. The server's own limit is set
 one second past `--timeout`, as a backstop for a client that went away.
 
