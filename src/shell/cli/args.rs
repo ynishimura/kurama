@@ -125,7 +125,7 @@ fn build_exec_command() -> Command {
         .arg(
             Arg::new("confirm")
                 .long("confirm")
-                .help("A person agreed: in a KURAMA_AGENT run, keep the role's own permissions instead of the ReadOnlyAccess [agent] exec_readonly attaches")
+                .help("A person agreed: in an agent's run, keep the role's own permissions instead of the ReadOnlyAccess [agent] exec_readonly attaches")
                 .action(ArgAction::SetTrue),
         )
         .arg(verbose_arg())
@@ -208,7 +208,7 @@ fn build_console_command() -> Command {
              The sign-in URL goes to the browser only: for 15 minutes, whoever opens\n\
              it is signed in with the role, so stderr never repeats it. For a browser\n\
              on another machine, --no-browser prints the URL on stdout instead of\n\
-             opening it; an agent's run (KURAMA_AGENT) is refused that.",
+             opening it; an agent's run is refused that.",
         )
         .arg(profile_arg(
             "AWS profile in ~/.aws",

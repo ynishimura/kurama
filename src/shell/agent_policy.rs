@@ -12,12 +12,24 @@ use crate::domain::functions::audit::path_of;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::http::HttpRequest;
 use crate::domain::types::{AuthSource, SecretRef};
+use crate::shell::tui::terminal::stderr_is_a_terminal;
 
 pub use crate::domain::functions::agent_policy::AGENT_ENV;
 
 /// The variable that marks this process as an agent's.
 pub fn agent_mark() -> Option<&'static str> {
     find_agent_mark(|name| std::env::var_os(name))
+}
+
+/// What to add to a hint at a terminal that is taken for an agent's: a person
+/// may type there, as an agent's command can open one that has its variables.
+pub fn explain_inherited_mark() -> String {
+    match agent_mark().filter(|_| stderr_is_a_terminal()) {
+        Some(mark) => format!(
+            "; {mark} is set, which makes this an agent's run: a person who types here unsets it"
+        ),
+        None => String::new(),
+    }
 }
 
 /// Whether this process runs for an agent.

@@ -42,7 +42,7 @@ not seen: run `--refresh-spec` then. A public description has one copy for all.
 that names no section and has a `/` or ends in `.json`, `.yaml` or `.yml`
 (`kurama api ./openapi.yaml --ops --json`). The file is OpenAPI, Swagger or a
 Google Discovery Document. It needs no configuration, and `--ops`,
-`--describe`, `--schema` and `--dry-run` work on it. A run with `KURAMA_AGENT` reads it and never sends
+`--describe`, `--schema` and `--dry-run` work on it. An agent's run reads it and never sends
 a request to it: that is `API_ARGUMENT_INVALID` (exit 2) before anything is
 sent, and `--confirm` does not change it. Name the `[api.*]` section, whose
 `[agent]` policy applies, or ask a person to add one. A person's request goes
@@ -186,7 +186,7 @@ and again after the description changes.
   changes, so the values, the key order and the number notation stay the
   server's. A pipe or a file gets the server's bytes exactly, with nothing
   added (not even a final newline); a terminal gets a final newline. A
-  `KURAMA_AGENT` run gets the pipe's bytes on a terminal too.
+  agent's run gets the pipe's bytes on a terminal too.
 - `--json` and `--jq` print the same thing wherever they run, but both build
   their output from the parsed body rather than from its bytes: `10.00` comes
   back as `10.0`. Integers up to 64 bits (ids included) are exact; one beyond
@@ -317,7 +317,7 @@ and again after the description changes.
   none, else `{"source": {"kind": "file" | "fetched" | "cached" |
   "validated" | "stale" | "unchecked", ...}, "cache_hit", "network"}`,
   where `network` says whether this dry run reached the server for it.
-  `agent` is what a `KURAMA_AGENT` run of the same call is told, by the rules it
+  `agent` is what an agent's run of the same call is told, by the rules it
   is held to (rules.md): `{"decision": "allowed" | "needs_confirm" | "refused",
   "reason"}`, `reason` where it is not allowed. It is a preview and lets nothing
   through, whether or not `--confirm` is given: on `needs_confirm` ask the person

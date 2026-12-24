@@ -73,7 +73,7 @@ pub fn capabilities() -> Value {
         // explorer. Without a terminal the same call is S3_INVALID.
         "capabilities": {"tui": true, "write": false, "data_handoff": true},
         "side_effects": side_effects,
-        "credentials": "the [s3.*] aws_profile is assumed through the same path as `kurama env`, once per run; the explorer assumes it again when it is about to expire. --aws-profile in place of a section is a person's: a KURAMA_AGENT run is S3_INVALID",
+        "credentials": "the [s3.*] aws_profile is assumed through the same path as `kurama env`, once per run; the explorer assumes it again when it is about to expire. --aws-profile in place of a section is a person's: an agent's run is S3_INVALID",
         "region": "--region, then the [s3.*] region, then the AWS profile's; a bucket in another region answers with its own, which is followed",
         "paging": "a run examines at most --max-objects entries; complete: false with a cursor goes on through --cursor with the same TARGET, operation, --recursive and --search",
         "handoff": "--head and --preview of a key kurama data reads carry meta.next_actions: kind data, operation describe, the exact from URI and the [s3.*] (s3_source) or profile (aws_profile) that signs it",

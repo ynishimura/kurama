@@ -399,7 +399,7 @@ fn verify_throwaway_names_a_stack_it_could_not_delete_and_how_to_remove_it() {
         "{report}"
     );
     assert!(
-        report.contains("exec 'sandbox' -- '")
+        report.contains("exec 'sandbox' --confirm -- '")
             && report.contains("tests/api/iam-api-down.sh'` (stack kurama-iam-api-test-"),
         "{report}"
     );
@@ -417,7 +417,7 @@ fn verify_throwaway_names_a_stack_it_could_not_delete_and_how_to_remove_it() {
                 "KURAMA_CONFIG_PATH='{}'",
                 scratch.repo().join(".kurama/config.toml").display()
             ))
-            && cleanup.contains("exec 'sandbox' -- '"),
+            && cleanup.contains("exec 'sandbox' --confirm -- '"),
         "{cleanup}"
     );
     assert_eq!(stacks_left(&scratch).len(), 2, "both stacks are left");

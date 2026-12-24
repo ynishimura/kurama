@@ -53,7 +53,7 @@ opened.** The `[db.*]` section needs `allow_write = true` -- a SQLite file
 named as a path never has it -- and the call needs exactly one of `--rollback`
 and `--commit`; neither is accepted on a read. Nothing prompts: writing
 `--commit` is the decision, and a script that wants a confirmation asks for
-one itself. In a run whose environment sets `KURAMA_AGENT`, `--commit` also
+one itself. In an agent's run, `--commit` also
 needs `--confirm`, which says a person agreed: without it the call is
 `AGENT_POLICY_DENIED` (exit 3) before a connection is opened, whatever
 `allow_write` says; `--rollback` needs nothing more. A request writes several statements at once:

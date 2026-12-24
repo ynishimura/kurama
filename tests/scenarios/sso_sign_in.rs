@@ -133,12 +133,20 @@ fn assume_role_sso_login_signs_in_without_a_browser_here() {
 #[test]
 fn assume_role_sso_an_agents_run_does_not_sign_in() {
     // Nobody can answer for the first two, and the last two are an agent's on
-    // a terminal: each ends at once and names what a person runs.
-    for script in [
-        "\"$KURAMA\" env corp < /dev/null",
-        "\"$KURAMA\" login corp < /dev/null",
-        "KURAMA_AGENT=1 \"$KURAMA\" env corp",
-        "KURAMA_AGENT=1 \"$KURAMA\" login corp",
+    // a terminal: each ends at once and names what a person runs. The terminal
+    // may be a person's after all, which an agent's command opened: there the
+    // hint names the variable to unset.
+    for (script, mark) in [
+        ("\"$KURAMA\" env corp < /dev/null", None),
+        ("\"$KURAMA\" login corp < /dev/null", None),
+        (
+            "KURAMA_AGENT=1 \"$KURAMA\" env corp",
+            Some("; KURAMA_AGENT is set, which makes this an agent's run"),
+        ),
+        (
+            "CLAUDE_CODE_CHILD_SESSION=1 \"$KURAMA\" login corp",
+            Some("; CLAUDE_CODE_CHILD_SESSION is set, which makes this an agent's run"),
+        ),
     ] {
         let mut t = tui::launch_shell(
             sso_scenario("assume_role_sso_an_agents_run_does_not_sign_in"),
@@ -150,6 +158,10 @@ fn assume_role_sso_an_agents_run_does_not_sign_in() {
         )
         .wait_for("hint: run `kurama login corp` in a terminal")
         .expect_no_text("Opening the browser");
+        match mark {
+            Some(mark) => t.wait_for(mark),
+            None => t.expect_no_text("which makes this an agent's run"),
+        };
         let mut v = t.exit();
         v.expect_exit_code(3)
             .expect_oauth_paths(&[])

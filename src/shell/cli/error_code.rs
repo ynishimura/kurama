@@ -28,7 +28,7 @@ use crate::domain::types::{NotKept, Remedy, SecretFailure};
 use crate::ports::{
     HttpError, PastedKeyError, SecretError, SessionCacheError, StoreError, TokenStoreError,
 };
-use crate::shell::agent_policy::{AGENT_ENV, agent_mark};
+use crate::shell::agent_policy::explain_inherited_mark;
 use crate::shell::api_error::{ApiError, RefusedKey};
 use crate::shell::cli::commands::connect_first::NotConnected;
 use crate::shell::cli::executor::CliExecutorError;
@@ -300,11 +300,12 @@ impl ErrorCode {
     /// What a person has to do before retrying, for exit code 3 and usage
     /// errors. `error` supplies the profile name where the hint names one.
     pub fn hint(self, error: &anyhow::Error) -> Option<String> {
-        match self.hint_of(error) {
+        let hint = match self.hint_of(error) {
             Hint::None => None,
             Hint::Fixed(text) => Some(text.to_owned()),
             Hint::Derived(text) => text,
-        }
+        };
+        hint.map(|hint| hint + &explain_inherited_mark())
     }
 
     /// The hint and what kind it is. A `Fixed` hint is the same text every
@@ -568,7 +569,7 @@ impl ErrorCode {
                 "name a file in a directory that exists and is writable, not a directory or a read-only file; nothing at the path was changed"
             }
             Self::ApiTargetRequired => {
-                "pass a TARGET (/path or operationId), or use --ops; the explorer requires a terminal with TERM other than dumb, in a run that is not an agent's (KURAMA_AGENT)"
+                "pass a TARGET (/path or operationId), or use --ops; the explorer requires a terminal with TERM other than dumb, in a run that is not an agent's"
             }
             Self::ApiSpecRequired => {
                 let api = api_named(error);
@@ -760,18 +761,14 @@ impl ErrorCode {
                 }) {
                     return Hint::derived(denied.hint());
                 }
-                let mut ask = "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml".to_owned();
-                // Nobody set this one, so a person may not know why.
-                if let Some(mark) = agent_mark().filter(|mark| *mark != AGENT_ENV) {
-                    ask.push_str(&format!("; an agent runs this command: {mark} is set"));
-                }
+                let ask = "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml";
                 if let Some(ApiError::CachedOperationDenied { api, .. }) = error.downcast_ref() {
                     let api = shell_quote(api);
                     return Hint::derived(format!(
                         "{ask}; an operation that has moved since its description was cached needs `kurama api {api} --ops --refresh-spec` first, which an agent may run"
                     ));
                 }
-                return Hint::derived(ask);
+                ask
             }
             Self::AwsCredentialsMissing => match find_lacking_keys(error) {
                 Some(Some(remedy)) => {

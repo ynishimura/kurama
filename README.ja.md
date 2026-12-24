@@ -345,7 +345,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 `exec` は起動したコマンド自身の終了コードを返します。`Ctrl-C`、SIGTERM、SIGHUP を受け取ると、起動した `op` や `session-manager-plugin` も含めて 1 秒ほどで終了し、シェルには 128 + シグナル番号（`Ctrl-C` なら 130）が渡ります。例外は `db` と `data` のステートメントを実行している間の `Ctrl-C` だけで、ステートメントを止めて `error[DB_FAILED]` または `error[DATA_FAILED]` として報告します。SIGTERM と SIGHUP は、このときも実行を終了します。`KURAMA_LOG_FORMAT=json` を設定すると、stderr のログが 1 行 1 つの JSON オブジェクトになります。`RUST_LOG` には `target=level` の指定をカンマ区切りで書きます（`kurama=debug,hyper=trace`）。レベルだけを書くと全ターゲットに適用され、ターゲットだけを書くとそのターゲットのすべてのログが出ます。レベルとして読めない指定は stderr に示したうえで無視します。AWS SDK の `trace` のログには秘密の値が入ることがあるため、出力しません。stdout に出るのはデータだけです。エクスポート用のスクリプト、JSON、ステータスの表、または `exec` で実行したコマンドの出力です。
 
 ### TUI モード
-<!-- en: 261a52e56070 -->
+<!-- en: 790ce28f52e0 -->
 
 コマンドを付けずに `kurama` を実行すると、ホーム画面が開きます。表示されるものは次のとおりです。
 
@@ -390,7 +390,7 @@ Identity Center ではなくアクセスキーを使う場合は、同じダイ�
 mouse = false
 ```
 
-`NO_COLOR=1` を設定すると、ホーム画面とエクスプローラーを色なしで使えます。選択中の項目と有効なバッジは太字のままです。`NO_COLOR` が空の場合は通常の配色になります。`TERM=dumb` の環境や `KURAMA_AGENT` の実行では、TUI の入口はどれも端末を占有する前に hint を出して終了コード 2 で終わります。その環境では代わりに `kurama status`、`kurama env <profile>`、`kurama api <API> --ops`、`kurama db <DB> --tables` を使ってください。
+`NO_COLOR=1` を設定すると、ホーム画面とエクスプローラーを色なしで使えます。選択中の項目と有効なバッジは太字のままです。`NO_COLOR` が空の場合は通常の配色になります。`TERM=dumb` の環境やエージェントの実行では、TUI の入口はどれも端末を占有する前に hint を出して終了コード 2 で終わります。その環境では代わりに `kurama status`、`kurama env <profile>`、`kurama api <API> --ops`、`kurama db <DB> --tables` を使ってください。
 
 <p align="center">
   <img src="docs/assets/kurama-home.png" alt="kurama のホーム画面: 5 つのプロファイルが並ぶ AWS タブ。瑠璃色で選択された dev と、右側にそのロール、リージョン、セッション、下にキー操作のヒント" width="100%">
@@ -414,7 +414,7 @@ mouse = false
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了。ヘルプやエラーの上では <kbd>q</kbd> はそれを閉じる |
 
 ## 設定
-<!-- en: 8e2e29af662b -->
+<!-- en: e8abbfa8ccda -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -609,7 +609,7 @@ OpenID Connect Discovery を使う場合は、パスや末尾のスラッシュ�
 - `kurama login <source>` は、config.toml に書かれた送り先のホストを示してから、キーを画面に出さずに尋ね、ログインキーチェーンに保存します。すでにあるキーはそのまま残ります。`--force` を付けると新しいキーを尋ねるので、プロバイダーがキーを拒否したときはこれを使います。何も入力せずに Enter を押すと、今のキーが残ります。
 - `kurama logout <source>` は、セクションがなくなっていてもキーを削除します。`kurama logout --all` は削除せず、残したことを知らせます。
 - `kurama status` は `stored`、`none`、`unreadable` のいずれかを示します。`--ready` を付けると、キーを尋ねるコマンドも示します。
-- `KURAMA_AGENT=1` の実行では、`kurama api` と `kurama exec` はキーを使えます。キーを出力することになる `kurama token` と `kurama env`、キーを削除する `kurama logout` は拒否されます。
+- エージェントの実行では、`kurama api` と `kurama exec` はキーを使えます。キーを出力することになる `kurama token` と `kurama env`、キーを削除する `kurama logout` は拒否されます。
 
 `kind = "secrets"` のソースは、複数のシークレットを環境変数で受け取るコマンドのためのものです。たとえば、ブラウザー自動化ツールがログイン画面を通過する場合に使います。`kurama exec` か `kurama env` の実行時に `env` 配下の参照をすべて読み、すべて読めてからコマンドを起動します。読めない参照があれば、最初の 1 つの `SECRET_*` コードで失敗します。1 つの 1Password アイテムのフィールドは 1 回の `op` 呼び出しで読み、`?attribute=otp` の参照は実行のたびに新しく読みます。このソースでは次のようになります。
 
@@ -621,9 +621,9 @@ OpenID Connect Discovery を使う場合は、パスや末尾のスラッシュ�
 `kurama exec` は親プロセスの `OP_SERVICE_ACCOUNT_TOKEN` を除いてから、選択したソースの変数を設定します。ソース側で同名の変数を明示的に指定することはできます。ほかの環境変数は引き継がれる場合があり、実行したコマンドは受け取った値を出力できます。自律型エージェントには専用の OS アカウントを用意し、ロールと保管庫へのアクセスを必要最小限に絞ってください。重要な操作には、エージェントから独立した承認手続きを設けてください。
 
 ### エージェント向けのガードレール（`[agent]`）
-<!-- en: 0389fd7344e8 -->
+<!-- en: c0253843e56f -->
 
-Claude Code と Codex が実行するコマンドは、設定なしでエージェントの実行として扱われます。どちらも自分が起動するコマンドに環境変数（`CLAUDE_CODE_CHILD_SESSION` と `CODEX_THREAD_ID`）を設定するので、kurama はそれで見分けます。ほかのエージェントでは、そのエージェント自身の設定で `KURAMA_AGENT=1` を指定してください。`KURAMA_AGENT=0` を指定すると、ほかの変数に関係なく人の実行になります。エージェントもこれらの変数を変更できるので、意図して避けるエージェントを止める境界にはなりません。
+Claude Code と Codex が実行するコマンドは、設定なしでエージェントの実行として扱われます。どちらも自分が起動するコマンドに環境変数（`CLAUDE_CODE_CHILD_SESSION` と `CODEX_THREAD_ID`。Claude Code は 2.1.172 以降）を設定するので、kurama はそれで見分けます。ほかのエージェントでは、そのエージェント自身の設定で `KURAMA_AGENT=1` を指定してください。kurama を呼び出す MCP サーバーも、`kurama mcp` でなければ同じです。コマンドの前に `KURAMA_AGENT=0` を付けると、その実行は人の実行になります。`export` はしないでください。そのシェルから起動したエージェントにも引き継がれます。エージェントもこれらの変数を変更できるので、意図して避けるエージェントを止める境界にはなりません。
 
 エージェントの実行には `[agent]` ポリシーが適用され、人の実行には適用されません。拒否された呼び出しは、認証情報を読む前に `error[AGENT_POLICY_DENIED]`（終了コード 3）で終わります。人が `--confirm` を付ければ通せます。
 
@@ -905,7 +905,7 @@ kurama api custom-domain /items --service execute-api --region ap-northeast-1
 ```
 
 ## OpenAPI エクスプローラー
-<!-- en: 841a3fd02d2b -->
+<!-- en: ff6cabb4159e -->
 
 `[api.<name>]` の `openapi` には、API の OpenAPI 3.0 / 3.1 または Swagger 2.0 の定義を指定します。URL か、ローカルの JSON / YAML ファイル（絶対パス、または `~` で始まるパス）のどちらかです。ローカルファイルは使うたびに読み直します。
 
@@ -944,7 +944,7 @@ kurama api ./openapi.yaml getPet -P petId=7 --base-url http://localhost:8080
 - リクエストは、定義にある最初の絶対 URL（`http` か `https`）のサーバーか、`--base-url URL` に送ります。どちらもない場合、定義を読むだけの操作はすべて使えますが、送信は hint を出して拒否します（終了コード 2）。
 - 設定にある認証情報や `[api.*]` のヘッダーは送りません。同じベース URL のセクションがあっても同じです。ヘッダーが必要なら `-H` で指定してください。
 - エクスプローラーは履歴ファイルを作りません。`h` には、終了するまでに送ったものが並びます。
-- `KURAMA_AGENT` の実行では、定義を読めますが、リクエストを送るには `[api.*]` セクションが必要です。`--confirm` を付けても変わりません。
+- エージェントの実行では、定義を読めますが、リクエストを送るには `[api.*]` セクションが必要です。`--confirm` を付けても変わりません。
 - `--skill` にもセクションが必要です。エージェントに渡すスキルには、セクションの名前を書くためです。
 
 TARGET が `operationId`、または定義のパステンプレートどおりに書いた `METHOD /path/{param}` の場合は、オペレーションの呼び出しになります。
@@ -1171,7 +1171,7 @@ IAM で認証するユーザーには、保存しておくパスワードが要�
 書き込みには `--execute` を使います。接続を開く前に 2 つのチェックがあり、どちらかを満たさなければ拒否します。セクションに `allow_write = true` があること、そして呼び出しに `--rollback` か `--commit` が付いていることです。確認のプロンプトは出ません。`--rollback` はすべての文を実行したうえで何も残さないので、変更を加える前にその影響を測れます。`COMMIT` のように自分でトランザクションを終える文は拒否します。`CREATE TABLE` のように MySQL が自動でコミットする文も、`--rollback` では拒否します。`--max-affected-rows` は、想定より多くの行を変更した文を、コミットの後ではなく前の段階でロールバックします。詳しくは [ガード、上限、未検証の事項](docs/development/database.md) を参照してください。
 
 ## MFA セッションキャッシュ
-<!-- en: 093ce0772047 -->
+<!-- en: c61f2d6755d8 -->
 
 macOS では、kurama は `GetSessionToken` で得た認証情報をログインキーチェーンのサービス `kurama-session` に、MFA デバイスの ARN をキーにして保存します。同じデバイスを使うプロファイルはどれも、`AssumeRole` を呼ぶときにこのセッションを使い回すので、TOTP を改めて取得することはありません。セッションの有効期間は既定で 12 時間で、残りが 1 分以下になると更新します。JSON 出力やシェルの export スクリプトに出てくるのは、最終的なロールの認証情報だけです。
 
@@ -1184,7 +1184,7 @@ $ kurama exec dev -- aws s3 ls
 MFA code for arn:aws:iam::123456789012:mfa/me: 123 456
 ```
 
-質問は stderr に出し、読むのはその 1 行だけです。そのため `eval "$(kurama env dev)"` はそのまま使え、`exec` が起動するコマンドは stdin の続きを受け取ります。空行か `Ctrl-C` で終了します。AWS のキーを先に読み、取得できない場合（キーがアイテムにあり、`op` が入っていないときなど）は尋ねずに終了します。`kurama api` が尋ねるのはコマンドラインで指定したリクエストのときで、エクスプローラーはロールなしで開きます。stdin か stderr が端末でないとき、エージェントの実行（`KURAMA_AGENT`）のとき、エクスプローラーを開いたあとは何も尋ねず、そのリクエストは `MFA_TOKEN_UNAVAILABLE`（終了コード 3）で終わります。
+質問は stderr に出し、読むのはその 1 行だけです。そのため `eval "$(kurama env dev)"` はそのまま使え、`exec` が起動するコマンドは stdin の続きを受け取ります。空行か `Ctrl-C` で終了します。AWS のキーを先に読み、取得できない場合（キーがアイテムにあり、`op` が入っていないときなど）は尋ねずに終了します。`kurama api` が尋ねるのはコマンドラインで指定したリクエストのときで、エクスプローラーはロールなしで開きます。stdin か stderr が端末でないとき、エージェントの実行のとき、エクスプローラーを開いたあとは何も尋ねず、そのリクエストは `MFA_TOKEN_UNAVAILABLE`（終了コード 3）で終わります。
 
 ```bash
 # Get the session up front, for example before starting an agent that runs

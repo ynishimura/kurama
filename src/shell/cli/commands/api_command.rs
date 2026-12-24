@@ -232,7 +232,7 @@ pub(crate) fn command() -> Command {
              API may also be the path of a description file (./openapi.yaml), which needs no\n\
              section: --ops, --describe, --schema and the explorer read it, and a request goes\n\
              to --base-url or the first absolute server URL the file names, with no configured\n\
-             credential or header. An agent's run (KURAMA_AGENT) sends to a section only.\n\n\
+             credential or header. An agent's run sends to a section only.\n\n\
              The body goes to stdout, or with --output PATH to a file that is replaced (not\n\
              written through) only after a 2xx body was written whole; a status outside 2xx is error[API_HTTP_ERROR] with exit\n\
              code 4. A bearer-token 401 gets a new token and retries once. Accept defaults to\n\
@@ -414,7 +414,7 @@ pub(crate) fn command() -> Command {
         .arg(
             Arg::new("confirm")
                 .long("confirm")
-                .help("A person agreed to this call: send it even when the [agent] policy of a KURAMA_AGENT run would refuse it")
+                .help("A person agreed to this call: send it even when the [agent] policy would refuse it to an agent")
                 .action(ArgAction::SetTrue),
         )
         .arg(

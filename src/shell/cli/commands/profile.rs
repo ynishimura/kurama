@@ -164,6 +164,12 @@ pub fn apply_agent_policy(
             ))
             .into());
         }
+        if !config.readonly {
+            progress!(
+                "# An agent runs this: the role gets ReadOnlyAccess. --confirm, once a person \
+                 agreed, keeps its own permissions"
+            );
+        }
         config.readonly = true;
     }
     Ok(config)

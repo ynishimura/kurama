@@ -30,9 +30,8 @@
   terminal; `kurama api <API>` without a `TARGET` (the explorer) exits 2
   too. `--ops`, `--describe`, `--schema` and `--skill` are the explorer for scripts.
 - Set `KURAMA_AGENT=1` when your harness is neither Claude Code nor Codex and
-  runs commands on a pseudo terminal
-  (a PTY, tmux, `script`): such a run is non-interactive whatever its
-  streams are. No TUI opens (the exit 2 above), stdout is the same bytes a
+  runs commands on a pseudo terminal (a PTY, tmux, `script`): such a run is
+  non-interactive whatever its streams are. No TUI opens (the exit 2 above), stdout is the same bytes a
   pipe gets (no laid-out JSON body), no progress line is rewritten, and no
   MFA code is asked for. It changes nothing else about how kurama
   authenticates.
@@ -131,7 +130,7 @@
   `api` with a description file (`./openapi.yaml`) in place of a section has no
   policy to be held to: you can read the file, and sending is
   `API_ARGUMENT_INVALID` (exit 2), with or without `--confirm`.
-- Each `api`, `exec`, `db` and `data` call of a `KURAMA_AGENT` run is
+- Each `api`, `exec`, `db` and `data` call of an agent's run is
   recorded in the audit log without a secret, a query string, a header or a
   body; `kurama audit --json` lists what the person will see, and
   `kurama audit --watch` is the screen where they watch it live (a

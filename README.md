@@ -584,7 +584,7 @@ mouse = false
 
 Set `NO_COLOR=1` to use the home screen and the explorers without colors.
 Selections and enabled badges stay bold. An empty `NO_COLOR` keeps the normal
-palette. With `TERM=dumb`, or in a `KURAMA_AGENT` run, every TUI entry point
+palette. With `TERM=dumb`, or in an agent's run, every TUI entry point
 exits 2 with a hint before it takes over the terminal. In that environment,
 use `kurama status`, `kurama env <profile>`, `kurama api <API> --ops` or
 `kurama db <DB> --tables` instead.
@@ -915,7 +915,7 @@ With `token = "keychain://<source>"` the key is the one you paste:
   --all` leaves it and says so;
 - `kurama status` shows `stored`, `none` or `unreadable`, and `--ready` the command
   that asks for it;
-- under `KURAMA_AGENT=1`, `kurama api` and `kurama exec` use it, and `kurama token`
+- in an agent's run, `kurama api` and `kurama exec` use it, and `kurama token`
   and `kurama env`, which would print it, and `kurama logout`, which would remove
   it, are refused.
 
@@ -945,10 +945,12 @@ approval step for sensitive actions.
 
 Every command that Claude Code or Codex runs is an agent run, without any setup:
 kurama knows it by the variable each of them sets on its commands
-(`CLAUDE_CODE_CHILD_SESSION` and `CODEX_THREAD_ID`). For another agent, set
-`KURAMA_AGENT=1` in its own settings. `KURAMA_AGENT=0` makes the run a person's,
-whatever else is set. An agent can change these too, so they are no boundary
-against one that means to.
+(`CLAUDE_CODE_CHILD_SESSION`, since Claude Code 2.1.172, and `CODEX_THREAD_ID`).
+For another agent, set `KURAMA_AGENT=1` in its own settings; so too for an MCP
+server that runs kurama, unless it is `kurama mcp`. `KURAMA_AGENT=0` before a
+command makes that run a person's. Do not export it: an agent you start from that
+shell would have it too. An agent can change these variables itself, so they are no
+boundary against one that means to.
 
 An agent run is held to the `[agent]` policy; a person's run never is. A refused
 call ends with `error[AGENT_POLICY_DENIED]` (exit code 3) before any credential is
@@ -1525,7 +1527,7 @@ kurama api ./openapi.yaml getPet -P petId=7 --base-url http://localhost:8080
   the same base URL. Pass a header yourself with `-H`.
 - The explorer keeps no history file for it. `h` lists what you sent until you
   quit.
-- A `KURAMA_AGENT` run can read the description. To send a request it needs an
+- An agent's run can read the description. To send a request it needs an
   `[api.*]` section, and `--confirm` does not change that.
 - `--skill` needs a section too, because the skill an agent gets has to name one.
 
@@ -1968,7 +1970,7 @@ of stdin. An empty line or `Ctrl-C` ends the run. The AWS keys are read first,
 and a run that cannot get them (an item holds them and `op` is not installed)
 ends without asking. `kurama api` asks for a request on the command line; its
 explorer opens without the role. Nothing is asked when stdin or stderr is not a
-terminal, in an agent's run (`KURAMA_AGENT`), or once an explorer was opened:
+terminal, in an agent's run, or once an explorer was opened:
 the request ends with `MFA_TOKEN_UNAVAILABLE` (exit code 3).
 
 ```bash
