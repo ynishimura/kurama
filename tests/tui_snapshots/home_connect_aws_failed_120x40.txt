@@ -1,28 +1,26 @@
  鞍馬 kurama  AWS roles, APIs and data                                                            readonly   auto-open
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND NAME          STATE                                  ┃┃ Reads       the profiles of ~/.aws/config and       ┃
-┃ ▸ + aws  aws           AWS roles and credentials from ~/.aws  ┃┃             ~/.aws/credentials                      ┃
-┃   + api  github        GitHub REST API with a personal acces… ┃┃ Gives       credentials of a role, for this shell   ┃
-┃   + api  github-oauth  GitHub REST API through an OAuth app … ┃┃             or the console                          ┃
-┃   + api  google-sheets Google Sheets API v4 (read-only scope) ┃┃                                                     ┃
-┃   + api  google-docs   Google Docs API v1 (read-only scope)   ┃┃ Next        Enter says how to connect it            ┃
-┃   + api  google-drive  Google Drive API v3 (read-only scope)  ┃┃                                                     ┃
+┃     KIND NAME          STATE                                  ┃┃ Asks for    the start URL of your company's IAM     ┃
+┃ ▸ + aws  aws           AWS roles and credentials from ~/.aws  ┃┃             Identity Center; or says how to use     ┃
+┃   + api  github        GitHub REST API with a personal acces… ┃┃             access keys                             ┃
+┃   + api  github-oauth  GitHub REST API through an OAuth app … ┃┃ Gives       credentials of a role, for this shell   ┃
+┃   + api  google-sheets Google Sheets API v4 (read-only scope) ┃┃             or the console                          ┃
+┃   + api  google-docs   Google Docs API v1 (read-only scope)   ┃┃                                                     ┃
+┃   + api  google-drive  Google Drive API v3 (read-only scope)  ┃┃ Next        Enter connects it                       ┃
 ┃   + api  linear        Linear GraphQL API with a personal AP… ┃┃                                                     ┃
 ┃   + api  linear-oauth  Linear GraphQL API through an OAuth a… ┃┃                                                     ┃
-┃   + api  elevenlabs    Eleve┏ Next ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
-┃   + api  openai        OpenA┃                                                          ┃                             ┃
-┃   + api  slack         Slack┃  To connect AWS, run this in another terminal:           ┃                             ┃
-┃   + api  contentful    Conte┃                                                          ┃                             ┃
-┃   + api  fireworks     Firew┃    aws configure                                         ┃                             ┃
-┃   + api  jira          Jira ┃                                                          ┃                             ┃
-┃   + api  zendesk       Zende┃  and name the role to assume in ~/.aws/config:           ┃                             ┃
+┃   + api  elevenlabs    ElevenLabs API with an API key         ┃┃                                                     ┃
+┃   + api  openai        OpenAI API with an API key             ┃┃                                                     ┃
+┃   + api  slack         Slack Web API with a bot token         ┃┃                                                     ┃
+┃   + api  contentful    Conte┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃   + api  fireworks     Firew┃                                                          ┃                             ┃
+┃   + api  jira          Jira ┃  CONFIG_WRITE_FAILED: /home/me/.aws/config changed       ┃                             ┃
+┃   + api  zendesk       Zende┃  after kurama read it; nothing was written               ┃                             ┃
 ┃   + api  backlog       Backl┃                                                          ┃                             ┃
-┃                             ┃    [profile dev]                                         ┃                             ┃
-┃                             ┃    role_arn = arn:aws:iam::<account>:role/<role>         ┃                             ┃
-┃                             ┃    source_profile = default                              ┃                             ┃
-┃                             ┃                                                          ┃                             ┃
-┃                             ┃  Then close this: the list is read again.                ┃                             ┃
+┃                             ┃  hint: /home/me/.aws/config was changed by something     ┃                             ┃
+┃                             ┃  else after kurama read it; try again to start from the  ┃                             ┃
+┃                             ┃  current file                                            ┃                             ┃
 ┃                             ┃                                                          ┃                             ┃
 ┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
 ┃                                                               ┃┃                                                     ┃
@@ -36,5 +34,7 @@
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Esc close
+ Enter try again  Esc back

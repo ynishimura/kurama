@@ -5,6 +5,8 @@
 //! - Converting external events (I/O) into messages
 //! - Running the main application loop
 
+use super::aws_connector::{AwsConnector, Ran, reason};
+use super::connect_aws::{ConnectAwsAnswer, Step};
 use super::effects::{
     AssumeRoleEffect, ConsoleUrlEffect, LogEffect, NotificationEffect, TuiEffect,
     WriteCredentialsEffect,
@@ -48,6 +50,7 @@ pub struct TeaRuntime {
     /// The sections the dialog that connects a provider shows, until they are
     /// written or planned again.
     previewed: Option<CheckedSections>,
+    aws: AwsConnector,
     /// Credential output is held until the alternate screen is restored.
     pending_output: Option<String>,
     /// The request the model waits for.
@@ -67,6 +70,7 @@ impl TeaRuntime {
             config,
             profiles: Vec::new(),
             previewed: None,
+            aws: AwsConnector::default(),
             pending_output: None,
             request: None,
             // Replaced by the event loop's own once that runs.
@@ -96,8 +100,12 @@ impl TeaRuntime {
         self.resumed = request;
     }
 
-    /// Open the screen on `error`: what a handoff failed with.
+    /// Open the screen on `error`: what a handoff failed with. A dialog that
+    /// was left for it asks again.
     pub fn show_failure(&mut self, error: &anyhow::Error) {
+        if let Screen::ConnectAws(dialog) = &mut self.model.screen {
+            return dialog.refuse_sign_in(Some(reason(error)));
+        }
         self.model.screen = Screen::Error(ErrorModel {
             message: describe(error),
             console_fallback: None,
@@ -107,6 +115,9 @@ impl TeaRuntime {
     /// Open the list again after Ctrl-C ended a handoff, whatever was to be
     /// said once it is done.
     pub fn show_stopped(&mut self) {
+        if let Screen::ConnectAws(dialog) = &mut self.model.screen {
+            return dialog.refuse_sign_in(None);
+        }
         self.model.screen = Screen::Home;
         self.model.notice = Some("Stopped with Ctrl-C".into());
     }
@@ -121,6 +132,12 @@ impl TeaRuntime {
         self.dispatch(TuiMessage::Tick(crate::adapters::clock::now()))
             .await?;
         self.execute_effect(TuiEffect::LoadRows).await?;
+        if let Screen::ConnectAws(dialog) = &self.model.screen
+            && dialog.step == Step::SigningIn
+        {
+            let signed_in = TuiMessage::ConnectAws(ConnectAwsAnswer::SignedIn);
+            return self.dispatch(signed_in).await;
+        }
         let Some(request) = self.resumed.take() else {
             return Ok(());
         };
@@ -254,6 +271,19 @@ impl TeaRuntime {
                 };
                 Box::pin(self.dispatch(TuiMessage::ProviderSaved(saved))).await
             }
+
+            TuiEffect::ConnectAws(effect) => match self.aws.run(effect, &self.config) {
+                Ran::Answered(answer) => {
+                    if matches!(answer, ConnectAwsAnswer::Saved(Ok(()))) {
+                        Box::pin(self.execute_effect(TuiEffect::LoadRows)).await?;
+                    }
+                    Box::pin(self.dispatch(TuiMessage::ConnectAws(answer))).await
+                }
+                Ran::Asking(asking) => {
+                    self.start_request(async { TuiMessage::ConnectAws(asking.await) });
+                    Ok(())
+                }
+            },
 
             TuiEffect::WriteCredentials(effect) => {
                 self.pending_output = Some(self.credential_output(effect));

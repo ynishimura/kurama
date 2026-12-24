@@ -1,0 +1,50 @@
+ 鞍馬 kurama  AWS roles, APIs and data                                                                                                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                                                                 ┃┃ Asks for    the start URL of your company's IAM Identity     ┃
+┃ ▸ + aws  aws           AWS roles and credentials from ~/.aws                                 ┃┃             Center; or says how to use access keys           ┃
+┃   + api  github        GitHub REST API with a personal access token                          ┃┃ Gives       credentials of a role, for this shell or the     ┃
+┃   + api  github-oauth  GitHub REST API through an OAuth app (device flow)                    ┃┃             console                                          ┃
+┃   + api  google-sheets Google Sheets API v4 (read-only scope)                                ┃┃                                                              ┃
+┃   + api  google-docs   Google Docs API v1 (read-only scope)                                  ┃┃ Next        Enter connects it                                ┃
+┃   + api  google-drive  Google Drive API v3 (read-only scope)                                 ┃┃                                                              ┃
+┃   + api  linear        Linear GraphQL API with a personal API key                            ┃┃                                                              ┃
+┃   + api  linear-oauth  Linear GraphQL API through an OAuth application                       ┃┃                                                              ┃
+┃   + api  elevenlabs    ElevenLabs API with an API key                                        ┃┃                                                              ┃
+┃   + api  openai        OpenAI API with an API key                                            ┃┃                                                              ┃
+┃   + api  slack         Slack┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃   + api  contentful    Conte┃                                                                                                  ┃                             ┃
+┃   + api  fireworks     Firew┃  Ctrl-S writes this to /home/me/.aws/config:                                                     ┃                             ┃
+┃   + api  jira          Jira ┃                                                                                                  ┃                             ┃
+┃   + api  zendesk       Zende┃  [sso-session corp]                                                                              ┃                             ┃
+┃   + api  backlog       Backl┃  sso_start_url = https://corp.awsapps.com/start                                                  ┃                             ┃
+┃                             ┃  sso_region = us-east-1                                                                          ┃                             ┃
+┃                             ┃  sso_registration_scopes = sso:account:access                                                    ┃                             ┃
+┃                             ┃                                                                                                  ┃                             ┃
+┃                             ┃  [profile data-platform-admin]                                                                   ┃                             ┃
+┃                             ┃  sso_session = corp                                                                              ┃                             ┃
+┃                             ┃  sso_account_id = 111122223333                                                                   ┃                             ┃
+┃                             ┃  sso_role_name = Admin                                                                           ┃                             ┃
+┃                             ┃  region = us-east-1                                                                              ┃                             ┃
+┃                             ┃                                                                                                  ┃                             ┃
+┃                             ┃  [profile production-eu-admin]                                                                   ┃                             ┃
+┃                             ┃  sso_session = corp                                                                              ┃                             ┃
+┃                             ┃  sso_account_id = 222244446666                                                                   ┃                             ┃
+┃                             ┃  sso_role_name = Admin                                                                           ┃                             ┃
+┃                             ┃  region = us-east-1                                                                              ┃                             ┃
+┃                             ┃                                                                                                  ┃                             ┃
+┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ ^S write it  Esc back  ↑↓ scroll

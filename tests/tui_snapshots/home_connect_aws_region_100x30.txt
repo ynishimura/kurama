@@ -1,0 +1,30 @@
+ 鞍馬 kurama  AWS roles, APIs and data                                        readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                       ┃┃ Asks for    the start URL of your          ┃
+┃ ▸ + aws  aws           AWS roles and credentials … ┃┃             company's IAM Identity Center; ┃
+┃   + api  github        GitHub REST API with a per… ┃┃             or says how to use access keys ┃
+┃   + api  github-oauth  GitHub REST API through an… ┃┃ Gives       credentials of a role, for     ┃
+┃   + api  google-sheets Google Sheets API v4 (read… ┃┃             this shell or the console      ┃
+┃   + api  google-docs   Google Docs API v1 (read-o… ┃┃                                            ┃
+┃   + api  google-drive  Google Drive API v3 (read-… ┃┃ Next        Enter connects it              ┃
+┃ ┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
+┃ ┃                                                                                              ┃ ┃
+┃ ┃  Which region is this IAM Identity Center in?                                                ┃ ┃
+┃ ┃  > ▏                                                                                         ┃ ┃
+┃ ┃                                                                                              ┃ ┃
+┃ ┃  This start URL does not say it. In the browser, open the start URL, choose an account and   ┃ ┃
+┃ ┃  then "Access keys" beside a role: it is the "SSO Region" there. An administrator finds it   ┃ ┃
+┃ ┃  in the settings of the IAM Identity Center console.                                         ┃ ┃
+┃ ┃                                                                                              ┃ ┃
+┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter continue  Esc back  ^C quit

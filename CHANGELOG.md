@@ -57,6 +57,12 @@ skips it.
 - `Ctrl-C` while a command the home screen left for waits, for a login in the browser
   or for an MFA code, gives that up and returns to the list; it ended kurama. The
   lines of `kurama login` that say how long it waits name the key.
+- The home screen connects AWS: Enter on `+ aws`, `a`, or `connect aws` in the
+  `Ctrl-K` palette asks for the start URL of your company's IAM Identity Center,
+  signs in with the browser, lists your accounts and roles and adds a profile for
+  each role you mark to `~/.aws/config`, after it showed the lines. It asks for the
+  region where the URL does not have it, uses an `[sso-session]` of the same start
+  URL again, and changes nothing else in the file. No AWS CLI is needed.
 - The home screen works without a configuration: it lists the SQLite, CSV,
   JSONL and Parquet files of the current directory, opens them in an explorer,
   and lists AWS and the providers of `kurama preset` to connect. A profile that

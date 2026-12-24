@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use super::sso_cache::read_sso_login;
 use crate::adapters::config::OnePasswordConfig;
 use crate::adapters::profile::loader::AwsConfigLoader;
-use crate::adapters::profile::parser::read_auth;
+use crate::adapters::profile::parser::{read_auth, split_scopes};
 use crate::adapters::utils::error_chain::causes;
 use crate::domain::Profile;
 use crate::domain::types::{ProfileAuth, SigningKeys, SsoPortal};
@@ -327,12 +327,7 @@ fn find_sso_keys(
                 start_url: url.to_owned(),
                 region: region.to_owned(),
                 session: session.map(str::to_owned),
-                scopes: scopes
-                    .into_iter()
-                    .flat_map(|scopes| scopes.split(','))
-                    .map(|scope| scope.trim().to_owned())
-                    .filter(|scope| !scope.is_empty())
-                    .collect(),
+                scopes: split_scopes(scopes.unwrap_or_default()),
             };
             let login = read_sso_login(&portal, crate::adapters::clock::now());
             Some(SigningKeys::Sso {

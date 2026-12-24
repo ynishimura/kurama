@@ -718,7 +718,11 @@ impl Tui {
     /// A file under the sandbox HOME as it is now (empty when absent), for a
     /// scenario that checks what the binary wrote while it still runs.
     pub fn home_file(&self, relative: &str) -> String {
-        std::fs::read_to_string(self.sandbox.home.join(relative)).unwrap_or_default()
+        std::fs::read_to_string(self.home_path(relative)).unwrap_or_default()
+    }
+
+    pub fn home_path(&self, relative: &str) -> PathBuf {
+        self.sandbox.home.join(relative)
     }
 
     /// The file `KURAMA_CONFIG_PATH` names.
@@ -733,7 +737,9 @@ impl Tui {
 
     /// Write a file as another terminal would while the screen is open.
     pub fn write_home_file(&mut self, relative: &str, text: impl AsRef<[u8]>) -> &mut Self {
-        std::fs::write(self.sandbox.home.join(relative), text).unwrap();
+        let path = self.home_path(relative);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
         self
     }
 

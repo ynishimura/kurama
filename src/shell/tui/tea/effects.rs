@@ -3,6 +3,7 @@
 //! Effects represent all side effects that need to be performed.
 //! They are returned by the pure `update` function and executed by the runtime.
 
+use super::connect_aws::ConnectAwsEffect;
 use crate::domain::functions::preset_render::PresetRequest;
 use crate::domain::types::preset::Preset;
 
@@ -36,6 +37,9 @@ pub enum TuiEffect {
 
     /// Write the sections of the last plan
     SaveProvider,
+
+    /// A step of the dialog that connects AWS
+    ConnectAws(ConnectAwsEffect),
 
     /// Write credentials to environment
     WriteCredentials(WriteCredentialsEffect),
@@ -71,6 +75,7 @@ impl std::fmt::Debug for TuiEffect {
                 .field("request", &"[REDACTED]")
                 .finish(),
             Self::SaveProvider => f.write_str("SaveProvider"),
+            Self::ConnectAws(effect) => f.debug_tuple("ConnectAws").field(effect).finish(),
             Self::WriteCredentials(effect) => {
                 f.debug_tuple("WriteCredentials").field(effect).finish()
             }

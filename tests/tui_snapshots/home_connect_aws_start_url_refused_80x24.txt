@@ -1,0 +1,24 @@
+ 鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ ┏ Connect AWS  1-11/12 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓━┓
+┃ ┃                                                                          ┃ ┃
+┃ ┃  This is not the start URL of an IAM Identity Center: one ends in        ┃ ┃
+┃ ┃  .awsapps.com/start or has .portal. in it.                               ┃ ┃
+┃ ┃  What is the start URL of your company's IAM Identity Center?            ┃ ┃
+┃ ┃  > https://corp.example.com/start▏                                       ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃  It is the page where you choose an AWS account, and looks like          ┃ ┃
+┃ ┃    https://<company>.awsapps.com/start                                   ┃ ┃
+┃ ┃    https://<id>.portal.<region>.app.aws                                  ┃ ┃
+┃ ┃  The browser opens to sign in; then you choose your roles here.          ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃  With access keys instead, run this in another terminal:                 ┃ ┃
+┃ ┃    aws configure                                                         ┃ ┃
+┃ ┃  and name the role to assume in ~/.aws/config:                           ┃ ┃
+┃ ┃    [profile dev]                                                         ┃ ┃
+┃ ┃    role_arn = arn:aws:iam::<account>:role/<role>                         ┃ ┃
+┃ ┃    source_profile = default                                              ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter continue  Esc back  ^C quit  ↑↓ scroll

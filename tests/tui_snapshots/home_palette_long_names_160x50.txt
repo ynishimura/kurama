@@ -19,6 +19,7 @@
 ┃   + api  jira               ┃  ▸ aws      console acme-corp-produc…nistrator-ap-northeast-1  the AWS console in the…        o  ┃                             ┃
 ┃   + api  zendesk            ┃    aws      console acme-corp-stagin…nistrator-ap-northeast-1  the AWS console in the…        o  ┃                             ┃
 ┃   + api  backlog            ┃    kurama   auto-open console                                  off: turn it on                c  ┃                             ┃
+┃                             ┃    kurama   connect aws                                        AWS roles and credenti…           ┃                             ┃
 ┃                             ┃    kurama   connect google-sheets                              Google Sheets API v4 (…           ┃                             ┃
 ┃                             ┃    kurama   connect google-docs                                Google Docs API v1 (re…           ┃                             ┃
 ┃                             ┃    kurama   connect linear                                     Linear GraphQL API wit…           ┃                             ┃
@@ -29,7 +30,6 @@
 ┃                             ┃    aws      acme-corp-staging-administrator-ap-northeast-1     arn:aws:iam::123456789…           ┃                             ┃
 ┃                             ┃    aws      s3 acme-corp-production-…nistrator-ap-northeast-1  browse S3 as this prof…        s  ┃                             ┃
 ┃                             ┃    aws      s3 acme-corp-staging-administrator-ap-northeast-1  browse S3 as this prof…        s  ┃                             ┃
-┃                             ┃    aws      assume acme-corp-product…nistrator-ap-northeast-1  credentials for this s…    Enter  ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
 ┃                             ┃  console acme-corp-production-administrator-ap-northeast-1                                       ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃

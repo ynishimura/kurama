@@ -21,7 +21,7 @@
 ┃ ┃    aws      readonly ops-mfa  credentials that can only read                        r Enter  ┃ ┃
 ┃ ┃  ▸ aws      s3 ops-mfa        browse S3 as this profile                                   s  ┃ ┃
 ┃ ┃                                                                                              ┃ ┃
-┃ ┃  64 of 64 · Enter runs it · the last used first                                              ┃ ┃
+┃ ┃  65 of 65 · Enter runs it · the last used first                                              ┃ ┃
 ┃ ┃                                                                                              ┃ ┃
 ┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
 ┃   + api  fireworks      Fireworks AI inference AP… ┃┃                                            ┃

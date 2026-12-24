@@ -335,6 +335,8 @@ pub struct Scenario {
     pub tools: bool,
     /// The fake federation endpoint answers 500 instead of a sign-in token.
     pub federation_fails: bool,
+    /// What the fake IAM Identity Center holds.
+    pub company: identity_center::Company,
     /// The fake federation endpoint answers 200 with a body that is not JSON.
     pub federation_invalid_json: bool,
     /// The file-backed session cache holds invalid JSON before the first run.
@@ -357,6 +359,7 @@ pub struct Scenario {
     pub existing_env_script_mode: Option<u32>,
     completion_session: Option<CompletionSession>,
     home_files: Vec<(&'static str, &'static [u8])>,
+    home_links: Vec<(&'static str, &'static str)>,
     /// Set through `with_env` so completion cannot bypass its session marker.
     env: Vec<(&'static str, &'static str)>,
     pub stdin: Option<String>,
@@ -422,6 +425,7 @@ impl Scenario {
             browser: false,
             tools: false,
             federation_fails: false,
+            company: Default::default(),
             federation_invalid_json: false,
             corrupt_session_cache: false,
             config_override: None,
@@ -434,6 +438,7 @@ impl Scenario {
             env: Vec::new(),
             completion_session: None,
             home_files: Vec::new(),
+            home_links: Vec::new(),
             stdin: None,
             oauth: OAuthFake::Success,
             api: ApiFake::Ok,
@@ -528,6 +533,11 @@ impl Scenario {
         self
     }
 
+    pub fn with_company(mut self, company: identity_center::Company) -> Self {
+        self.company = company;
+        self
+    }
+
     pub fn with_failing_federation(mut self) -> Self {
         self.federation_fails = true;
         self
@@ -605,6 +615,12 @@ impl Scenario {
     /// [`Scenario::with_home_file`] for content that is not UTF-8.
     pub fn with_home_bytes(mut self, path: &'static str, content: &'static [u8]) -> Self {
         self.home_files.push((path, content));
+        self
+    }
+
+    /// A symbolic link under the sandbox HOME, relative to its own directory.
+    pub fn with_home_link(mut self, path: &'static str, target: &'static str) -> Self {
+        self.home_links.push((path, target));
         self
     }
 
@@ -1211,10 +1227,11 @@ impl Sandbox {
         let tmp = dir.path().join("tmp");
         let aws_dir = home.join(".aws");
         let kurama_dir = home.join(".config").join("kurama");
-        for directory in [&tmp, &aws_dir, &kurama_dir] {
+        for directory in [&tmp, &kurama_dir] {
             std::fs::create_dir_all(directory).unwrap();
         }
         if !scenario.no_aws_files {
+            std::fs::create_dir_all(&aws_dir).unwrap();
             let config = scenario
                 .aws_config
                 .replace("{home}", home.to_str().unwrap());
@@ -1339,6 +1356,11 @@ impl Sandbox {
         } else {
             "/usr/bin:/bin".to_string()
         };
+        for (path, target) in &scenario.home_links {
+            let path = home.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink(target, path).unwrap();
+        }
         for (path, content) in &scenario.home_files {
             let path = home.join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -4118,7 +4140,7 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
             .await;
     }
     mount_secret_stores(&server, scenario.aws_secrets).await;
-    identity_center::mount(&server).await;
+    identity_center::mount(&server, scenario.company).await;
     let federation = if scenario.federation_fails {
         ResponseTemplate::new(500)
     } else if scenario.federation_invalid_json {

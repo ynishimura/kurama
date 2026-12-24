@@ -1,0 +1,30 @@
+ 鞍馬 kurama  AWS roles, APIs and data                                        readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                       ┃┃ Asks for    the start URL of your          ┃
+┃ ┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
+┃ ┃                                                                                              ┃ ┃
+┃ ┃  Ctrl-S writes this to /home/me/.aws/config:                                                 ┃ ┃
+┃ ┃                                                                                              ┃ ┃
+┃ ┃  [sso-session corp]                                                                          ┃ ┃
+┃ ┃  sso_start_url = https://corp.awsapps.com/start                                              ┃ ┃
+┃ ┃  sso_region = us-east-1                                                                      ┃ ┃
+┃ ┃  sso_registration_scopes = sso:account:access                                                ┃ ┃
+┃ ┃                                                                                              ┃ ┃
+┃ ┃  [profile data-platform-admin]                                                               ┃ ┃
+┃ ┃  sso_session = corp                                                                          ┃ ┃
+┃ ┃  sso_account_id = 111122223333                                                               ┃ ┃
+┃ ┃  sso_role_name = Admin                                                                       ┃ ┃
+┃ ┃  region = us-east-1                                                                          ┃ ┃
+┃ ┃                                                                                              ┃ ┃
+┃ ┃  [profile production-eu-admin]                                                               ┃ ┃
+┃ ┃  sso_session = corp                                                                          ┃ ┃
+┃ ┃  sso_account_id = 222244446666                                                               ┃ ┃
+┃ ┃  sso_role_name = Admin                                                                       ┃ ┃
+┃ ┃  region = us-east-1                                                                          ┃ ┃
+┃ ┃                                                                                              ┃ ┃
+┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ ^S write it  Esc back  ↑↓ scroll

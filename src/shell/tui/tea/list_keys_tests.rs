@@ -102,8 +102,7 @@ fn enter_with_nothing_to_run_says_why_until_it_is_closed() {
 fn enter_connects_a_row_that_is_not_there_yet() {
     let model = fixtures::nothing_configured();
     let result = press(model.clone(), KeyCode::Enter);
-    let how = Screen::Explanation(HOW_TO_CONNECT_AWS.into());
-    assert_eq!(result.model.screen, how);
+    assert!(matches!(result.model.screen, Screen::ConnectAws(_)));
     let result = press(at(model, Kind::Api, "linear"), KeyCode::Enter);
     assert!(matches!(result.model.screen, Screen::AddProvider(_)));
 }

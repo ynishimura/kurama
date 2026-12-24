@@ -8,26 +8,19 @@ use ratatui::text::{Line, Span};
 use super::add_provider::{AddProvider, Asked, Question, Step};
 use crate::domain::types::preset::{Preset, ReferenceInput};
 use crate::shell::tui::clicks::{ClickMap, Pane};
-use crate::shell::tui::components::{Modal, wrap};
+use crate::shell::tui::components::{LineInput, Modal, wrap};
 use crate::shell::tui::failure;
 use crate::shell::tui::layout::dialog_rows;
 use crate::shell::tui::theme::{self, Tone};
 
-const MAX_WIDTH: u16 = 100;
-const PROMPT: &str = "> ";
+pub(super) const MAX_WIDTH: u16 = 100;
+pub(super) const PROMPT: &str = "> ";
 /// Starts a line that is something to type, here and in what the runtime
 /// hands over.
 const INDENT: &str = "  ";
 
 pub fn title(dialog: &AddProvider) -> String {
     format!("Connect {}", dialog.preset.id)
-}
-
-pub fn tone(dialog: &AddProvider) -> Tone {
-    match dialog.step {
-        Step::Failed(_) => Tone::Danger,
-        _ => Tone::Info,
-    }
 }
 
 pub fn hints(dialog: &AddProvider) -> &'static [(&'static str, &'static str)] {
@@ -46,25 +39,36 @@ pub fn hints(dialog: &AddProvider) -> &'static [(&'static str, &'static str)] {
 
 /// Draw the dialog over the screen; says where the wheel scrolls it.
 pub fn render(frame: &mut Frame, dialog: &AddProvider) -> ClickMap {
+    let title = title(dialog);
+    if let Step::Failed(why) = &dialog.step {
+        render_failure(frame, &title, why);
+        return ClickMap::default();
+    }
+    let width = Modal::content_width_within(frame.area(), MAX_WIDTH);
+    render_text(frame, title, body(dialog, width))
+}
+
+/// Why a dialog wrote nothing.
+pub(super) fn render_failure(frame: &mut Frame, title: &str, why: &str) {
+    let modal = Modal {
+        title,
+        tone: Tone::Danger,
+        body: failure::body(why),
+    };
+    modal.render(frame, frame.area());
+}
+
+/// Draw a dialog of text, as much of it as fits; says where the wheel scrolls
+/// it.
+pub(super) fn render_text(frame: &mut Frame, mut title: String, body: Body) -> ClickMap {
     let area = frame.area();
     let mut clicks = ClickMap::default();
-    if let Step::Failed(why) = &dialog.step {
-        let modal = Modal {
-            title: &title(dialog),
-            tone: tone(dialog),
-            body: failure::body(why),
-        };
-        modal.render(frame, area);
-        return clicks;
-    }
-    let width = Modal::content_width_within(area, MAX_WIDTH);
     let rows = dialog_rows(area.height);
     let Body {
         head: mut shown,
         text,
         first,
-    } = body(dialog, width);
-    let mut title = title(dialog);
+    } = body;
     let rows = rows.saturating_sub(shown.len()).max(1);
     let count = text.len();
     if count <= rows {
@@ -79,7 +83,7 @@ pub fn render(frame: &mut Frame, dialog: &AddProvider) -> ClickMap {
     }
     let modal = Modal {
         title: &title,
-        tone: tone(dialog),
+        tone: Tone::Info,
         body: shown,
     };
     clicks.add_pane(modal.render_list(frame, area, MAX_WIDTH), Pane::Detail);
@@ -93,7 +97,7 @@ pub(super) struct Body {
     pub head: Vec<Line<'static>>,
     pub text: Vec<Line<'static>>,
     /// The first line of `text` to show when not all of it fits.
-    first: usize,
+    pub first: usize,
 }
 
 pub(super) fn body(dialog: &AddProvider, width: usize) -> Body {
@@ -130,13 +134,8 @@ fn question_head(preset: &Preset, question: &Question, width: usize) -> Vec<Line
         Asked::ApiName => another(preset.api.name),
         Asked::AuthName => another(preset.auth.name),
     };
-    let mut input = question.input.line(width.saturating_sub(PROMPT.len()));
-    input.spans.insert(0, Span::styled(PROMPT, theme::key()));
-    let mut body = Vec::new();
-    if let Some(refusal) = &question.refusal {
-        let lines = wrap(refusal, width).into_iter();
-        body.extend(lines.map(|line| Line::styled(line, Tone::Danger.title())));
-    }
+    let input = input_line(&question.input, width);
+    let mut body = refusal_lines(question.refusal.as_deref(), width);
     // Why an input was refused says what to type.
     if question.refusal.is_none() || !matches!(question.asked, Asked::Input(_)) {
         body.extend(wrapped(&[asks], width));
@@ -148,8 +147,24 @@ fn question_head(preset: &Preset, question: &Question, width: usize) -> Vec<Line
     body
 }
 
+/// The line to type on.
+pub(super) fn input_line(input: &LineInput, width: usize) -> Line<'static> {
+    let mut line = input.line(width.saturating_sub(PROMPT.len()));
+    line.spans.insert(0, Span::styled(PROMPT, theme::key()));
+    line
+}
+
+/// Why the answer before was not taken.
+pub(super) fn refusal_lines(refusal: Option<&str>, width: usize) -> Vec<Line<'static>> {
+    let lines = wrap(refusal.unwrap_or_default(), width).into_iter();
+    let danger = |line| Line::styled(line, Tone::Danger.title());
+    refusal
+        .map(|_| lines.map(danger).collect())
+        .unwrap_or_default()
+}
+
 /// `lines` broken at `width` columns.
-fn wrapped(lines: &[String], width: usize) -> Vec<Line<'static>> {
+pub(super) fn wrapped(lines: &[String], width: usize) -> Vec<Line<'static>> {
     let broken = |line: &String| -> Vec<Line<'static>> {
         match line.strip_prefix(INDENT) {
             Some(typed) => wrap(typed, width.saturating_sub(INDENT.len()))

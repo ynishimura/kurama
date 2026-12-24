@@ -1,7 +1,7 @@
 //! Parses the text of the AWS files into profiles; no I/O.
 
 use crate::domain::Profile;
-use crate::domain::types::{ProfileAuth, SessionDuration, SsoRole};
+use crate::domain::types::{ProfileAuth, SessionDuration, SsoPortal, SsoRole};
 use std::collections::HashMap;
 
 // ============================================================================
@@ -159,6 +159,42 @@ fn config_profile_name(section: &str) -> Option<&str> {
     (kind == "profile").then(|| name.trim().trim_matches(['"', '\'']))
 }
 
+/// The `[sso-session]` sections of `~/.aws/config` that a login can come from.
+pub fn parse_sso_sessions(config: &str) -> Vec<SsoPortal> {
+    let sections = parse_ini_content(config).into_iter();
+    let portal = |(section, settings): (String, HashMap<String, String>)| {
+        let (kind, name) = section.split_once(char::is_whitespace)?;
+        let name = name.trim();
+        let setting = |key: &str| settings.get(key).cloned();
+        let is_session = kind == "sso-session" && is_sdk_name(name);
+        Some(SsoPortal {
+            start_url: setting("sso_start_url").filter(|_| is_session)?,
+            region: setting("sso_region")?,
+            session: Some(name.to_owned()),
+            scopes: split_scopes(&setting("sso_registration_scopes").unwrap_or_default()),
+        })
+    };
+    sections.filter_map(portal).collect()
+}
+
+/// The scopes of an `sso_registration_scopes`.
+pub fn split_scopes(scopes: &str) -> Vec<String> {
+    let scopes = scopes.split(',').map(|scope| scope.trim().to_owned());
+    scopes.filter(|scope| !scope.is_empty()).collect()
+}
+
+/// The profile that gets `role` with the login of `session`.
+pub fn find_sso_profile(config: &str, session: &str, role: &SsoRole) -> Option<String> {
+    let is_it = |settings: &HashMap<String, String>| {
+        let get = |key: &str| settings.get(key).map(String::as_str);
+        get("sso_session") == Some(session) && read_auth(get) == ProfileAuth::Sso(role.clone())
+    };
+    parse_ini_content(config)
+        .iter()
+        .filter(|(_, settings)| is_it(settings))
+        .find_map(|(section, _)| config_profile_name(section).map(str::to_owned))
+}
+
 /// Whether the AWS SDK takes a profile of this name; it drops the section of
 /// any other.
 fn is_sdk_name(name: &str) -> bool {
@@ -220,6 +256,35 @@ fn parse_duration_seconds(value: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sso_sessions_and_the_profile_of_a_role_are_found() {
+        let config = "\
+            [sso-session corp]\nsso_start_url = https://corp.awsapps.com/start\n\
+            sso_region = eu-west-1\nsso_registration_scopes = sso:account:access, x:y\n\
+            [sso-session half]\nsso_region = eu-west-1\n\
+            [sso-session \"quoted\"]\nsso_start_url = u\nsso_region = r\n\
+            [profile old]\nsso_start_url = u\nsso_region = r\n\
+            sso_account_id = 1\nsso_role_name = Reader\n\
+            [profile reader]\nsso_session = corp\nsso_account_id = 1\nsso_role_name = Reader\n";
+        let corp = SsoPortal {
+            start_url: "https://corp.awsapps.com/start".into(),
+            region: "eu-west-1".into(),
+            session: Some("corp".into()),
+            scopes: vec!["sso:account:access".into(), "x:y".into()],
+        };
+        assert_eq!(parse_sso_sessions(config), [corp]);
+        let find = |session: &str, role: &str| {
+            let role = SsoRole {
+                account_id: Some("1".into()),
+                role_name: Some(role.into()),
+            };
+            find_sso_profile(config, session, &role)
+        };
+        assert_eq!(find("corp", "Reader").as_deref(), Some("reader"));
+        assert_eq!(find("corp", "Admin"), None);
+        assert_eq!(find("other", "Reader"), None);
+    }
 
     /// A source without a role to get is none: the IAM user keeps its MFA
     /// device and its 1Password item.

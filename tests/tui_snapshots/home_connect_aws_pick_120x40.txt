@@ -1,0 +1,40 @@
+ 鞍馬 kurama  AWS roles, APIs and data                                                            readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                                  ┃┃ Asks for    the start URL of your company's IAM     ┃
+┃ ▸ + aws  aws           AWS roles and credentials from ~/.aws  ┃┃             Identity Center; or says how to use     ┃
+┃   + api  github        GitHub REST API with a personal acces… ┃┃             access keys                             ┃
+┃   + api  github-oauth  GitHub REST API through an OAuth app … ┃┃ Gives       credentials of a role, for this shell   ┃
+┃   + api  google-sheets Google Sheets API v4 (read-only scope) ┃┃             or the console                          ┃
+┃   + api  google-docs   Google Docs API v1 (read-only scope)   ┃┃                                                     ┃
+┃   + api  google-drive  Google Drive API v3 (read-only scope)  ┃┃ Next        Enter connects it                       ┃
+┃   + api ┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃   + api ┃                                                                                                  ┃         ┃
+┃   + api ┃  Which roles do you use? Space marks more than one.                                              ┃         ┃
+┃   + api ┃  > ▏                                                                                             ┃         ┃
+┃   + api ┃                                                                                                  ┃         ┃
+┃   + api ┃    [x] Data platform / Admin                                                       111122223333  ┃         ┃
+┃   + api ┃    [ ] Data platform / Reader                                                      111122223333  ┃         ┃
+┃   + api ┃  ▸ [x] Production (EU) / Admin                                                     222244446666  ┃         ┃
+┃   + api ┃    [ ] Production (EU) / Reader                                                    222244446666  ┃         ┃
+┃   + api ┃    [ ] Sandbox / Admin                                                             333366669999  ┃         ┃
+┃         ┃    [ ] Sandbox / Reader                                                            333366669999  ┃         ┃
+┃         ┃    [ ] Security / Admin                                                            444488893332  ┃         ┃
+┃         ┃    [ ] Security / Reader                                                           444488893332  ┃         ┃
+┃         ┃    [ ] Shared services with a name that is…f any terminal here, on and on / Admin  555611116665  ┃         ┃
+┃         ┃    [ ] Shared services with a name that is… any terminal here, on and on / Reader  555611116665  ┃         ┃
+┃         ┃                                                                                                  ┃         ┃
+┃         ┃  10 of 10 roles · 2 marked · still reading 2 accounts                                            ┃         ┃
+┃         ┃                                                                                                  ┃         ┃
+┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter continue  Space mark  type search  Esc back  ^C quit  ↑↓ move

@@ -24,6 +24,7 @@
 //! - `api_pages` - the next page of `kurama api --pages` (Link header or cursor)
 //! - `api_request` - TARGET parsing, URL resolution and output of `kurama api`
 //! - `signing_target` - the SigV4 service and region of an `[api.*]` with `aws_profile`
+//! - `start_url` - the start URL of an IAM Identity Center, as a person pastes it
 //! - `openapi` - OpenAPI 3.x / Swagger 2.0 documents normalized into an `ApiSpec`
 //! - `discovery` - Google Discovery Documents normalized into an `ApiSpec`
 //! - `graphql` - GraphQL introspection results normalized into an `ApiSpec`
@@ -90,6 +91,7 @@ pub mod signing_target;
 pub mod skill_install;
 pub mod source_readiness;
 pub mod spec_output;
+pub mod start_url;
 pub mod step_functions;
 pub mod validation;
 

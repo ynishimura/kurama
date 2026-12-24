@@ -351,7 +351,7 @@ fn a_provider_is_set_up_with_enter_on_its_row() {
 /// `a` is the palette with the action typed: it lists every provider, also
 /// one that is connected, and taking the word away everything else.
 #[test]
-fn a_offers_every_provider_also_a_connected_one() {
+fn a_offers_all_there_is_to_connect_also_what_is_connected() {
     use crate::domain::types::preset::PRESETS;
     let model = fixtures::loaded();
     let github = model
@@ -364,8 +364,7 @@ fn a_offers_every_provider_also_a_connected_one() {
     assert_eq!(palette.input.as_str(), "connect ");
     let listed = palette.matches.iter().map(|index| &palette.items[*index]);
     let names: Vec<&str> = listed.map(|item| item.name.as_str()).collect();
-    let adds = PRESETS
-        .iter()
-        .map(|preset| format!("connect {}", preset.id));
-    assert_eq!(names[..PRESETS.len()], adds.collect::<Vec<_>>());
+    let every = std::iter::once("aws").chain(PRESETS.iter().map(|preset| preset.id));
+    let every: Vec<_> = every.map(|name| format!("connect {name}")).collect();
+    assert_eq!(names[..every.len()], every);
 }

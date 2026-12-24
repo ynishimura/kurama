@@ -1,9 +1,10 @@
 [profile-loading]
-summary = "Which AWS profiles there are (~/.aws/config, and the names only ~/.aws/credentials has), and one of them by name"
+summary = "Which AWS profiles there are (~/.aws/config, and the names only ~/.aws/credentials has), one of them by name, and the profiles of the roles a person picks in the portal of IAM Identity Center, added to ~/.aws/config (`src/adapters/profile/role_profiles.rs`)"
 entry = "src/adapters/profile/manager.rs"
 docs = ["docs/development/flows/cli.md"]
 files = [
   "src/domain/types/profile.rs",
+  "src/domain/types/portal_role.rs",
   "src/adapters/profile/",
 ]
 tests = ["profile"]
@@ -14,6 +15,7 @@ scenarios = [
   "status_lists_a_default_profile_1password_has_keys_for",
   "completion_offers_the_profiles_only_the_credentials_file_has",
   "tui_without_profiles_offers_no_default_row",
+  "tui_connect_aws_adds_the_marked_roles_to_the_file_that_is_there",
 ]
 
 [profile-loading.real]

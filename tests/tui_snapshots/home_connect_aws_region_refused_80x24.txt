@@ -1,0 +1,24 @@
+ 鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                                                 ┃
+┃ ▸ + aws  aws           AWS roles and credentials from ~/.aws                 ┃
+┃ ┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃  IAM Identity Center (https://corp.awsapps.com/start, us-east-1) gave    ┃ ┃
+┃ ┃  no login: Invalid request                                               ┃ ┃
+┃ ┃  Which region is this IAM Identity Center in?                            ┃ ┃
+┃ ┃  > us-east-1▏                                                            ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃  This start URL does not say it. In the browser, open the start URL,     ┃ ┃
+┃ ┃  choose an account and then "Access keys" beside a role: it is the "SSO  ┃ ┃
+┃ ┃  Region" there. An administrator finds it in the settings of the IAM     ┃ ┃
+┃ ┃  Identity Center console.                                                ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
+┃   + api  zendesk       Zendesk Support API with an OAuth client credentials… ┃
+┃   + api  backlog       Backlog API with an API key                           ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter continue  Esc back  ^C quit

@@ -90,7 +90,8 @@ pub fn leave_to(mut model: TuiModel, action: PaletteTarget, command: Handoff) ->
     leave(model, command)
 }
 
-fn leave(mut model: TuiModel, command: Handoff) -> UpdateResult {
+/// The same, for a step of a dialog, which stays open.
+pub fn leave(mut model: TuiModel, command: Handoff) -> UpdateResult {
     model.handoff = Some(command);
     model.should_exit = true;
     UpdateResult::with_effect(model, TuiEffect::Exit)

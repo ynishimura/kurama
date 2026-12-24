@@ -1173,7 +1173,7 @@ fn tui_without_profiles_offers_no_default_row() {
         .expect_row_with(&["▸", "+", "aws", "~/.aws"])
         .snapshot("aws")
         .key(Key::Enter)
-        .wait_for("To connect AWS")
+        .wait_for("Connect AWS")
         .expect_text("aws configure")
         .key(Key::Esc)
         .key(Key::Char('4'))

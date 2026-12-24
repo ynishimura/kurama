@@ -24,7 +24,7 @@
 ┃   + api ┃    kurama   connect github-oauth   GitHub REST API through an OAuth app (device flow)            ┃         ┃
 ┃   + api ┃    db       open app               postgresql  db.internal:5432                           Enter  ┃         ┃
 ┃   + api ┃                                                                                                  ┃         ┃
-┃   + api ┃  10 of 64 · Enter runs it                                                                        ┃         ┃
+┃   + api ┃  10 of 65 · Enter runs it                                                                        ┃         ┃
 ┃   + api ┃                                                                                                  ┃         ┃
 ┃   + api ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
 ┃   + api  backlog        Backlog API with an API key           ┃┃                                                     ┃

@@ -9,6 +9,7 @@
 use super::add_provider::{
     AddProvider, update_add_provider_key, update_provider_planned, update_provider_saved,
 };
+use super::connect_aws::{ConnectAws, update_connect_aws, update_connect_aws_key};
 use super::effects::TuiEffect;
 use super::home_list::{HomeList, LoadedRows, Tab};
 use super::list_keys::update_list_key;
@@ -19,8 +20,8 @@ use super::requests::{
     Assuming, Opening, RoleRequest, request_role, stop_request, update_assume_role_completed,
     update_browser_opened, update_console_url_generated,
 };
-use crate::domain::types::Timestamp;
 use crate::domain::types::request_history::HistoryEntry;
+use crate::domain::types::{SsoPortal, Timestamp};
 use crate::shell::tui::clicks::ClickTarget;
 use crate::shell::tui::components::closes_box;
 use crossterm::event::{KeyCode, KeyModifiers};
@@ -70,6 +71,9 @@ pub enum Handoff {
     Run(Vec<Vec<String>>),
     /// `kurama login <source>`, and then the role that was asked for.
     SignIn { source: String, then: RoleRequest },
+    /// The sign-in of the dialog that connects AWS. `force`: whatever login is
+    /// there.
+    ConnectAws { portal: SsoPortal, force: bool },
     /// `kurama api <API>` with the form of `entry` open.
     Explore { api: String, entry: HistoryEntry },
 }
@@ -87,6 +91,7 @@ pub enum Screen {
     /// What to know of a row Enter has nothing to run for, until it is closed.
     Explanation(String),
     AddProvider(AddProvider),
+    ConnectAws(ConnectAws),
 }
 
 /// MFA input model
@@ -276,6 +281,7 @@ fn apply(model: TuiModel, msg: TuiMessage) -> UpdateResult {
         }
         TuiMessage::ProviderPlanned(planned) => update_provider_planned(model, planned),
         TuiMessage::ProviderSaved(saved) => update_provider_saved(model, saved),
+        TuiMessage::ConnectAws(answer) => update_connect_aws(model, answer),
     }
 }
 
@@ -303,7 +309,8 @@ pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
     }
     let q_quits = match model.screen {
         Screen::Home => !model.list.searching,
-        Screen::Help | Screen::Error(_) | Screen::Explanation(_) | Screen::AddProvider(_) => false,
+        Screen::Help | Screen::Error(_) | Screen::Explanation(_) => false,
+        Screen::AddProvider(_) | Screen::ConnectAws(_) => false,
         Screen::MfaInput | Screen::Assuming(_) | Screen::Success(_) => true,
     };
     if q_quits && (key.code, key.modifiers) == (KeyCode::Char('q'), KeyModifiers::NONE) {
@@ -318,6 +325,7 @@ pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
         Screen::Assuming(_) if key.code == KeyCode::Esc => stop_request(model),
         Screen::Assuming(_) => UpdateResult::no_effect(model),
         Screen::AddProvider(_) => update_add_provider_key(model, key),
+        Screen::ConnectAws(_) => update_connect_aws_key(model, key),
     }
 }
 
@@ -333,6 +341,10 @@ fn update_click(model: &mut TuiModel, target: ClickTarget) {
         ClickTarget::Row { row, first } => {
             if let Some(palette) = &mut model.palette {
                 (palette.selected, palette.first) = (row, first);
+                return;
+            }
+            if let Screen::ConnectAws(dialog) = &mut model.screen {
+                (dialog.picker.selected, dialog.picker.first) = (row, first);
                 return;
             }
             model.list.select(row);
