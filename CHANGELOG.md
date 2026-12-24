@@ -313,6 +313,10 @@ skips it.
 
 ### Fixed
 
+- An OAuth source whose client secret is read through an AWS profile without a
+  login ended with `SECRET_FAILED` (exit 1) and the advice to check the network.
+  It now ends as every other source does: `AWS_CREDENTIALS_MISSING` (exit 3) with
+  the login to run.
 - `kurama db --execute` said that nothing was kept of a change that was stopped
   or reached too many rows. On MySQL a statement such as `CREATE TABLE` commits
   by itself; the message now says that the change was rolled back. A `COMMIT`

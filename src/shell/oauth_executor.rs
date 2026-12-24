@@ -19,7 +19,6 @@ use crate::adapters::keychain::log_denied;
 use crate::adapters::oauth::CallbackListener;
 use crate::console::progress;
 use crate::domain::functions::oauth::encode_form;
-use crate::domain::types::SecretFailure;
 use crate::ports::{HttpRequest, StoreError, TokenStoreError};
 use crate::workflows::oauth_token::{
     TokenEffect, TokenEvent, TokenFailure, TokenInput, TokenOutput, TokenState, step,
@@ -39,14 +38,6 @@ pub enum OAuthError {
     /// never came back.
     #[error("{0}")]
     Failed(String),
-    /// The client secret could not be read. `failure` is what the store said
-    /// happened, and it is what decides the error code: a 1Password prompt
-    /// nobody answered and an AWS refusal are not the same failure.
-    #[error("{message}")]
-    Secret {
-        failure: SecretFailure,
-        message: String,
-    },
     /// The endpoints do not cover the grant.
     #[error("{0}")]
     Config(String),
@@ -54,8 +45,9 @@ pub enum OAuthError {
     UnexpectedState(String),
 }
 
-/// Run the token workflow to completion. Errors keep their type in the chain
-/// as `OAuthError`. A keychain that cannot be read or written is not one: the
+/// Run the token workflow to completion. Errors keep their type in the chain:
+/// `SecretError` for a client secret that could not be read, and `OAuthError`
+/// for the rest. A keychain that cannot be read or written is not one: the
 /// token is used without being cached, and the reason is reported through
 /// `TokenOutput::cache_error` for the caller that needs the cache.
 ///
@@ -108,10 +100,6 @@ pub async fn execute_token_workflow(
                     },
                     TokenFailure::Rejected => OAuthError::Rejected(message),
                     TokenFailure::Transport => OAuthError::Failed(message),
-                    TokenFailure::Secret(failure) => OAuthError::Secret {
-                        failure: *failure,
-                        message,
-                    },
                     TokenFailure::Config => OAuthError::Config(message),
                 }
                 .into());
@@ -168,13 +156,8 @@ async fn execute_effects(
                 effect_event = Some(http_event(runtime, request).await);
             }
             TokenEffect::ResolveSecret { secret } => {
-                effect_event = Some(match runtime.resolve_secret(&secret).await {
-                    Ok(secret) => TokenEvent::SecretResolved { secret },
-                    Err(error) => TokenEvent::SecretFailed {
-                        failure: error.failure,
-                        error: error.message,
-                    },
-                });
+                let secret = runtime.resolve_secret(&secret).await?;
+                effect_event = Some(TokenEvent::SecretResolved { secret });
             }
             TokenEffect::ListenForCallback { port } => {
                 effect_event = Some(match CallbackListener::bind(port).await {
@@ -294,7 +277,7 @@ async fn http_event(runtime: &ApiRuntime, request: HttpRequest) -> TokenEvent {
 mod tests {
     use super::*;
     use crate::adapters::config::{AuthToml, Config};
-    use crate::domain::types::{SecretFailure, SecretRef};
+    use crate::domain::types::SecretRef;
     use crate::ports::HttpResponse;
     use crate::ports::aws_credentials::MockAwsProfileCredentials;
     use crate::ports::http::MockHttpClient;
@@ -481,11 +464,8 @@ mod tests {
         )
         .await
         .unwrap_err();
-        assert!(matches!(
-            error.downcast_ref::<OAuthError>(),
-            Some(OAuthError::Secret { failure: SecretFailure::NeedsAPerson, message })
-                if message == "not signed in"
-        ));
+        let error = error.downcast::<SecretError>().unwrap();
+        assert_eq!(error.message, "not signed in");
 
         let mut http = MockHttpClient::new();
         http.expect_send().returning(|_| {
