@@ -70,7 +70,8 @@ deadline and a SIGINT open a second connection and send `pg_cancel_backend` or
 PostgreSQL saying the backend could not be signalled, from a statement that
 itself ran. How the statement ended is one value and not two flags that can
 disagree (`StatementEnd`): the database confirmed it stopped, nobody confirmed
-it, or the statement ran to its end and the change was rolled back. The
+it, the statement ran to its end and the change was rolled back, or the stop
+came before the statement was sent. The
 engine's own answer wins over the cancel's, because an engine that reported
 the stop has confirmed it even when the second connection could not be opened,
 and a rollback wins over both, because it says what became of the change
@@ -91,8 +92,11 @@ was a timeout or a signal, and it rewrites the failure accordingly
 
 Telling the server is not the whole stop. `pg_cancel_backend` and `KILL QUERY`
 end the statement that is running and know nothing of the next one, and Aurora
-DSQL has neither, so the canceller first sets a flag the session reads before
-each statement of an `execute` and once more before its `COMMIT`: a change that
+DSQL has neither, so the canceller first sets a flag the session reads around
+each prepare, of a read as well, and once more before a `COMMIT`: a cancel that
+arrives while a statement is prepared finds nothing to stop, and the statement
+is not sent. The cancel itself may take as long as a connection
+(`connect_timeout_secs`), because the wait stands still meanwhile. A change that
 was asked to stop is rolled back, whatever the server could be told, and the
 failure says the change was rolled back and nothing was kept. That is what
 happened to it; the statement itself ran to its end, and saying a stop was
@@ -261,7 +265,9 @@ names before it was listed.
 | The token is botocore's, byte for byte, port 443 included | `db_iam_token_names_the_port_even_when_a_url_would_drop_it` |
 | The cleartext plugin is on for an IAM user only | `db_server_offers_the_cleartext_plugin_to_an_iam_user_only` |
 | DSQL is sent no `statement_timeout` and no `pg_backend_pid`, and reports `repeatable read` | `db_server_sends_aurora_dsql_no_setting_it_refuses` |
-| A change asked to stop runs no further statement and sends no COMMIT | `db_server_asked_to_stop_sends_no_further_statement_and_no_commit` |
+| A change asked to stop runs no further statement and sends no COMMIT | `db_a_change_that_was_stopped_sends_no_further_statement_and_no_commit` |
+| A stop that comes before the statement leaves it unsent | `db_a_statement_stopped_before_it_runs_is_not_sent` |
+| A cancel the server never answers is given up | `db_a_cancel_without_an_answer_ends_the_wait` |
 | Only a read nobody could stop is abandoned | `db_only_a_read_nobody_could_stop_is_abandoned` |
 | A change rolled back after a stop says nothing was kept, never that the database stopped it | `db_a_change_rolled_back_after_a_stop_nobody_confirmed_says_nothing_was_kept` |
 | The server's own limit ends one second after the client deadline | `db_server_limit_ends_after_the_client_deadline` |
