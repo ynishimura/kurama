@@ -2,11 +2,12 @@
 
 use crate::adapters::config::constants;
 use crate::adapters::error::CoreError;
-use crossterm::event::{self, Event as CrosstermEvent, KeyEvent, MouseEvent};
+use crossterm::event::{self, Event as CrosstermEvent, KeyCode, KeyEvent, MouseEvent};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
+use zeroize::Zeroizing;
 
 /// `stop_reading` takes at most this long.
 const LONGEST_POLL: Duration = Duration::from_millis(20);
@@ -95,9 +96,12 @@ impl EventHandler {
                     thread::sleep(LONGEST_POLL);
                     continue;
                 }
-                let event = read_event(timeout.min(LONGEST_POLL));
+                let events = read_events(timeout.min(LONGEST_POLL));
                 drop(reading);
-                if event.is_some_and(|event| event_tx.send(event).is_err()) {
+                if events
+                    .into_iter()
+                    .any(|event| event_tx.send(event).is_err())
+                {
                     break;
                 }
 
@@ -136,21 +140,50 @@ impl EventHandler {
 }
 
 /// What arrives within `limit`, of what the screens act on.
-fn read_event(limit: Duration) -> Option<Event> {
+fn read_events(limit: Duration) -> Vec<Event> {
     if !event::poll(limit).unwrap_or(false) {
-        return None;
+        return Vec::new();
     }
-    match event::read().ok()? {
-        CrosstermEvent::Key(key) => Some(Event::Key(key)),
-        CrosstermEvent::Mouse(mouse) => Some(Event::Mouse(mouse)),
-        CrosstermEvent::Resize(_, _) => Some(Event::Resize),
-        _ => None,
+    match event::read() {
+        Ok(CrosstermEvent::Key(key)) => vec![Event::Key(key)],
+        Ok(CrosstermEvent::Mouse(mouse)) => vec![Event::Mouse(mouse)],
+        Ok(CrosstermEvent::Resize(_, _)) => vec![Event::Resize],
+        Ok(CrosstermEvent::Paste(text)) => type_paste(&Zeroizing::new(text)),
+        Ok(CrosstermEvent::FocusGained | CrosstermEvent::FocusLost) | Err(_) => Vec::new(),
     }
+}
+
+/// A paste as the characters it is made of, less the space around it. A line
+/// end in it is one of them and no Enter, which would answer the question it
+/// is pasted into; what the text is for says whether it may hold one.
+fn type_paste(text: &str) -> Vec<Event> {
+    let typed = |character| match character {
+        '\r' => '\n',
+        other => other,
+    };
+    text.trim()
+        .chars()
+        .map(|character| Event::Key(KeyCode::Char(typed(character)).into()))
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Terminals send a carriage return for a line end.
+    #[test]
+    fn a_paste_is_typed_and_presses_no_enter() {
+        let typed: Vec<KeyCode> = type_paste(" one\rtwo\u{1b}\t3\r\n")
+            .iter()
+            .map(|event| match event {
+                Event::Key(key) if key.modifiers.is_empty() => key.code,
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        let expected: Vec<KeyCode> = "one\ntwo\u{1b}\t3".chars().map(KeyCode::Char).collect();
+        assert_eq!(typed, expected);
+    }
 
     /// A thread still in `poll` would take the first key of the next screen.
     #[test]
