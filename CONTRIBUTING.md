@@ -90,15 +90,15 @@ to act, and a scenario.
 ## The gate
 
 `cargo xtask check` is the gate: formatting, `clippy -D warnings`, the
-dead-code audit, every test and every runtime scenario. Run it before you open
-a pull request. The pull request's `branch gate` check writes
-`target/agent/verification-report.md` to its job summary; the description
-says what you ran and links there rather than pasting it.
+dead-code audit, every test and every runtime scenario. `cargo xtask
+branch-check` is the part of it that your changes select: run that before you
+open a pull request, and say in its description how it ended. No check on GitHub
+runs the scenarios on macOS for a pull request.
 
 The pre-push hook runs `cargo xtask branch-check --quick` on a feature
 branch: the static checks, the architecture rules and the tests of the
-features you changed. The pull request then runs the whole `branch-check` (the scenarios of the features
-you changed), which is not a required check. Two things may come up:
+features you changed. Without `--quick` it runs their scenarios too. Two things
+may come up:
 
 - **Real-environment evidence.** A feature that talks to a real service
   (AWS, 1Password, a database) keeps evidence of a run against that service
@@ -124,13 +124,13 @@ CI runs in two parts. Every pull request, forks included, and every push to
 `-D warnings`, the unit tests (the library and xtask) and the architecture
 rules, on Ubuntu. The `main` ruleset requires both of its jobs, so they have
 to pass before a merge. They are a subset of the local gate, not a
-replacement: the scenarios and the TUI checks run only there and in the full
-gate, and the `verification-report.md` in the `branch gate` job summary is
-still what a reviewer reads first.
+replacement: most scenarios and the TUI checks run only there and in the full
+gate.
 
 The full gate (`.github/workflows/ci.yml`) runs **only on manual dispatch**
-(`workflow_dispatch`). After review, a maintainer re-runs it on GitHub before
-merging.
+(`workflow_dispatch`): on macOS and Ubuntu before every release
+([releasing.md](docs/development/releasing.md)), and before the merge of a pull
+request whose author could not run the local gate on macOS.
 A dispatch can only run a branch of this repository, so a pull request from a
 fork is copied to a `ci/pr-<N>` branch first, once the maintainer has read
 the diff (the workflow runs the pull request's code, `build.rs` included):

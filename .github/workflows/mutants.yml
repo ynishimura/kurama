@@ -34,8 +34,9 @@ jobs:
       (github.event.action == 'labeled' && github.event.label.name == 'mutants')
       || (github.event.action != 'labeled'
           && contains(github.event.pull_request.labels.*.name, 'mutants'))
-    # macOS, as the branch gate: a mutant runs the scenarios of its feature,
-    # and the zsh scenarios report only there.
+    # macOS: a mutant runs the scenarios of its feature, and the zsh scenarios
+    # report only there. No cache: one is more than a gigabyte in a repository
+    # at its cache limit, for a run that is made on request.
     runs-on: macos-15
     timeout-minutes: 240
     steps:
@@ -50,23 +51,6 @@ jobs:
       with:
         toolchain: stable
         components: rustfmt, clippy
-
-    # The branch gate's cache, read and never written: its build is this
-    # one, and a cache of its own would add a macOS entry of more than a
-    # gigabyte to a repository at its cache limit. The path list is the
-    # branch gate's, word for word, since a cache entry is keyed by it too.
-    - name: Restore the branch gate's cargo cache
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: |
-          ~/.cargo/registry/index/
-          ~/.cargo/registry/cache/
-          ~/.cargo/registry/src/
-          ~/.cargo/git/db/
-          ~/.cargo/bin/cargo-machete
-          target/
-        key: branch-gate-${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-        restore-keys: branch-gate-${{ runner.os }}-cargo-
 
     - name: Install cargo-mutants
       run: cargo install --locked cargo-mutants --version 27.1.0
