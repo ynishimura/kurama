@@ -10,7 +10,7 @@ use super::messages::{
     AssumeRoleError, AssumeRoleResult, BrowserOpenResult, ConsoleUrlResult, CredentialsInfo,
 };
 use super::palette_items::PaletteTarget;
-use super::rows::{AwsProfile, RowId};
+use super::rows::{AwsProfile, Kind, RowId};
 use super::update::{
     ConsoleFallback, ErrorModel, Handoff, MfaInputModel, Screen, SuccessModel, TuiModel,
     UpdateResult,
@@ -164,9 +164,11 @@ pub fn update_assume_role_completed(mut model: TuiModel, result: AssumeRoleResul
             UpdateResult::with_effects(model, effects)
         }
         Ok(granted) => {
+            let at = RowId::new(Kind::Aws, &result.profile_name);
+            let opens = model.mode.console_launch && model.list.opens_the_console(&at);
             let write = write_credentials(&granted, result.profile_name, readonly);
             match &mut model.screen {
-                Screen::Assuming(assuming) if model.mode.console_launch => {
+                Screen::Assuming(assuming) if opens => {
                     assuming.granted = Some(write);
                     UpdateResult::with_effect(model, generate_console_url(&granted))
                 }

@@ -131,9 +131,23 @@ fn profiles_that_cannot_be_read_are_a_failure_over_the_rest() {
     };
     assert_eq!(error.message, "~/.aws/config: line 3");
     assert!(!model.list.loading);
-    let model = press(model, KeyCode::Enter).model;
+    let closed = press(model, KeyCode::Enter);
+    assert_eq!(closed.model.screen, Screen::Home);
+    assert!(!closed.model.list.shown().is_empty());
+
+    // The rows are read again, and the same failure is not said again.
+    assert!(matches!(closed.effects.as_slice(), [TuiEffect::LoadRows]));
+    let loaded = |why: Option<&str>| {
+        TuiMessage::RowsLoaded(LoadedRows {
+            profiles_failed: why.map(str::to_owned),
+            ..LoadedRows::default()
+        })
+    };
+    let model = tea_update(closed.model, loaded(Some("~/.aws/config: line 3"))).model;
     assert_eq!(model.screen, Screen::Home);
-    assert!(!model.list.shown().is_empty());
+    let model = tea_update(model, loaded(None)).model;
+    let model = tea_update(model, loaded(Some("~/.aws/config: line 3"))).model;
+    assert!(matches!(model.screen, Screen::Error(_)));
 }
 
 fn press(model: TuiModel, code: KeyCode) -> UpdateResult {
@@ -174,11 +188,27 @@ fn rows_read_again_keep_the_tab_the_search_and_the_selected_row() {
 }
 
 #[test]
-fn leaving_the_success_screen_reads_the_rows_again() {
-    // The assume may have cached an MFA session the list should show.
-    let result = press(fixtures::success(), KeyCode::Esc);
-    assert_eq!(result.model.screen, Screen::Home);
-    assert!(matches!(result.effects.as_slice(), [TuiEffect::LoadRows]));
+fn leaving_a_result_reads_the_rows_again() {
+    // The assume may have cached an MFA session the list should show, and what
+    // an error or a note asks for may be done in another terminal by now.
+    let over = |screen| TuiModel {
+        screen,
+        ..fixtures::loaded()
+    };
+    let error = Screen::Error(ErrorModel {
+        message: "no access keys".into(),
+        console_fallback: None,
+    });
+    for model in [
+        fixtures::success(),
+        over(error),
+        over(Screen::Explanation("run `aws configure`".into())),
+    ] {
+        let result = press(model, KeyCode::Esc);
+        assert_eq!(result.model.screen, Screen::Home);
+        assert!(matches!(result.effects.as_slice(), [TuiEffect::LoadRows]));
+    }
+    assert!(press(over(Screen::Help), KeyCode::Esc).effects.is_empty());
 }
 
 #[test]

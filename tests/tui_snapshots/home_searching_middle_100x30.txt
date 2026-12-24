@@ -1,13 +1,13 @@
  鞍馬 kurama  AWS roles, APIs and data                                        readonly   auto-open
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Found 6 of 26  /d_e ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┏ Found 5 of 26  /d_e ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME         STATE                        ┃┃ Profile     default                        ┃
 ┃ ▸   aws  default      ready                        ┃┃ Kind        aws                            ┃
 ┃     aws  dev          ready                        ┃┃ Role        arn:aws:iam::123456789012:role ┃
-┃     aws  sandbox-mfa  needs an MFA code            ┃┃             /default                       ┃
-┃     auth deploy                                    ┃┃ Region      ap-northeast-1                 ┃
-┃     data ./orders.csv found here                   ┃┃ MFA         -                              ┃
-┃   + api  zendesk      Zendesk Support API with an… ┃┃ Session     -                              ┃
+┃     auth deploy                                    ┃┃             /default                       ┃
+┃     data ./orders.csv found here                   ┃┃ Region      ap-northeast-1                 ┃
+┃   + api  zendesk      Zendesk Support API with an… ┃┃ MFA         -                              ┃
+┃                                                    ┃┃ Session     -                              ┃
 ┃                                                    ┃┃ Shell       not active                     ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃ Next        Enter assumes the role         ┃

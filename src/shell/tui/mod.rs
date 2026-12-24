@@ -32,6 +32,8 @@ pub mod theme;
 use crate::adapters::config::Config;
 use anyhow::Result;
 
+use crate::console::progress;
+use crate::domain::functions::operation_command::shell_quote;
 use crate::shell::way_out::until_interrupted;
 use session::TuiSession;
 use tea::update::Handoff;
@@ -83,6 +85,9 @@ async fn run_handoff(handoff: Handoff, config: Config) -> Result<()> {
 
 /// `kurama <args>`, parsed and dispatched as the command line would be.
 async fn run_command(args: &[String], config: Config) -> Result<()> {
+    let words: Vec<_> = args.iter().map(|word| shell_quote(word)).collect();
+    // What it opens may take a while to answer.
+    progress!("# kurama {} (Ctrl-C to come back)", words.join(" "));
     let matches = crate::shell::cli::build_command()
         .try_get_matches_from(std::iter::once("kurama").chain(args.iter().map(String::as_str)))?;
     let command = crate::shell::cli::parser::parse_cli_command(&matches);

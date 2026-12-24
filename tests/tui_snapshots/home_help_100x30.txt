@@ -3,19 +3,19 @@
 ┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME           STATE                      ┃┃ Profile     default                        ┃
 ┃ ▸   aws  default        ready                      ┃┃ Kind        aws                            ┃
-┃     aws  dev            ready                      ┃┃ Role        arn:aws:iam::123456789012:role ┃
-┃   * aws  ops-mfa  ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                   ┃
-┃     aws  sandbox-m┃                                                          ┃-1                 ┃
-┃   * api  github   ┃  ↑↓ or j/k    move through the list                      ┃                   ┃
-┃     api  internal ┃  Enter        use or connect the selected row            ┃                   ┃
-┃     api  notes    ┃  /            search the list                            ┃                   ┃
-┃     auth deploy   ┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                   ┃
-┃     db   app      ┃  Ctrl-K or :  find and run anything: console dev         ┃s the role         ┃
-┃     s3   assets   ┃  a            connect a provider, or a second account    ┃                   ┃
-┃     s3   public   ┃  o            AWS: open the console and keep browsing    ┃                   ┃
-┃     api  ./openapi┃  s            AWS: browse S3 as the selected profile     ┃                   ┃
-┃     data ./orders.┃  r            AWS: toggle readonly mode                  ┃                   ┃
-┃   + api  google-sh┃  c            AWS: toggle opening the console on Enter   ┃                   ┃
+┃     aws  dev      ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓:123456789012:role ┃
+┃   * aws  ops-mfa  ┃                                                          ┃                   ┃
+┃     aws  sandbox-m┃  ↑↓ or j/k    move through the list                      ┃-1                 ┃
+┃   * api  github   ┃  Enter        use or connect the selected row            ┃                   ┃
+┃     api  internal ┃  /            search the list                            ┃                   ┃
+┃     api  notes    ┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                   ┃
+┃     auth deploy   ┃  Ctrl-K or :  find and run anything: console dev         ┃                   ┃
+┃     db   app      ┃  a            connect a provider, or a second account    ┃s the role         ┃
+┃     s3   assets   ┃  o            AWS: open the console and keep browsing    ┃                   ┃
+┃     s3   public   ┃  s            AWS: browse S3 as the selected profile     ┃                   ┃
+┃     api  ./openapi┃  r            AWS: toggle readonly mode                  ┃                   ┃
+┃     data ./orders.┃  c            AWS: toggle opening the console on Enter   ┃                   ┃
+┃   + api  google-sh┃  * and +      used by this shell; not connected yet      ┃                   ┃
 ┃   + api  google-do┃  ? or F1      show this help                             ┃                   ┃
 ┃   + api  google-dr┃  q or Ctrl-C  quit; q closes a box, Ctrl-C always quits  ┃                   ┃
 ┃   + api  linear   ┃  wheel, click move, select ([tui] mouse = false: off)    ┃                   ┃

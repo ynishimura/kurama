@@ -183,6 +183,15 @@ fn auto_open_exports_only_after_the_browser_step() {
 }
 
 #[test]
+fn auto_open_opens_nothing_for_a_profile_without_a_role() {
+    let model = press(fixtures::iam_user(), KeyCode::Char('c')).model;
+    let given = tea_update(press(model, KeyCode::Enter).model, assumed("default"));
+    assert!(console_url_effects(&given.effects).is_empty());
+    assert_eq!(exported(&given.effects), ["default"]);
+    assert!(matches!(given.model.screen, Screen::Success(_)));
+}
+
+#[test]
 fn a_console_url_that_fails_still_leaves_the_shell_its_role() {
     let assumed_role = tea_update(auto_open(), assumed("dev"));
     let failed = tea_update(assumed_role.model, url(Err("FEDERATION_FAILED: 500")));

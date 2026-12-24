@@ -1,18 +1,18 @@
  鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ What you can use (4)  + 15 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
-┃   * aws ┃                                                          ┃         ┃
-┃     aws ┃  ↑↓ or j/k    move through the list                      ┃         ┃
-┃ ▸   aws ┃  Enter        use or connect the selected row            ┃         ┃
-┃     aws ┃  /            search the list                            ┃         ┃
-┃   + api ┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃ccess t… ┃
-┃   + api ┃  Ctrl-K or :  find and run anything: console dev         ┃app (de… ┃
-┃   + api ┃  a            connect a provider, or a second account    ┃cope)    ┃
-┃   + api ┃  o            AWS: open the console and keep browsing    ┃pe)      ┃
-┃   + api ┃  s            AWS: browse S3 as the selected profile     ┃ope)     ┃
-┃   + api ┃  r            AWS: toggle readonly mode                  ┃l API k… ┃
-┃   + api ┃  c            AWS: toggle opening the console on Enter   ┃th appl… ┃
+┏ What you┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓━━━━━━━━━┓
+┃     KIND┃                                                          ┃         ┃
+┃   * aws ┃  ↑↓ or j/k    move through the list                      ┃         ┃
+┃     aws ┃  Enter        use or connect the selected row            ┃         ┃
+┃ ▸   aws ┃  /            search the list                            ┃         ┃
+┃     aws ┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃         ┃
+┃   + api ┃  Ctrl-K or :  find and run anything: console dev         ┃ccess t… ┃
+┃   + api ┃  a            connect a provider, or a second account    ┃app (de… ┃
+┃   + api ┃  o            AWS: open the console and keep browsing    ┃cope)    ┃
+┃   + api ┃  s            AWS: browse S3 as the selected profile     ┃pe)      ┃
+┃   + api ┃  r            AWS: toggle readonly mode                  ┃ope)     ┃
+┃   + api ┃  c            AWS: toggle opening the console on Enter   ┃l API k… ┃
+┃   + api ┃  * and +      used by this shell; not connected yet      ┃th appl… ┃
 ┃   + api ┃  ? or F1      show this help                             ┃         ┃
 ┃   + api ┃  q or Ctrl-C  quit; q closes a box, Ctrl-C always quits  ┃         ┃
 ┃   + api ┃  wheel, click move, select ([tui] mouse = false: off)    ┃         ┃

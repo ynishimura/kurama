@@ -256,7 +256,7 @@ fn tui_enter_on_an_api_signs_in_first() {
         .key(Key::Down)
         .expect_row_with(&["▸", "api", "zeta", "needs login"])
         .key(Key::Enter)
-        .wait_for("SECRET_INVALID")
+        .wait_for("PROFILE_NOT_FOUND")
         .expect_no_text("鞍馬 kurama api")
         .snapshot("failed")
         .key(Key::Esc)

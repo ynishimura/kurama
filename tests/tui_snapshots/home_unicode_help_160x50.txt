@@ -13,19 +13,19 @@
 ┃   + api  google-drive              Google Drive API v3 (read-only scope)                     ┃┃ Next        Enter asks for the MFA code (not in 1Password)   ┃
 ┃   + api  linear                    Linear GraphQL API with a personal API key                ┃┃                                                              ┃
 ┃   + api  linear-oauth              Linear GraphQL API through an OAuth application           ┃┃                                                              ┃
-┃   + api  elevenlabs                ElevenLabs API with an API key                            ┃┃                                                              ┃
-┃   + api  openai                    OpenAI API wi┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                                 ┃
-┃   + api  slack                     Slack Web API┃                                                          ┃                                                 ┃
-┃   + api  contentful                Contentful Co┃  ↑↓ or j/k    move through the list                      ┃                                                 ┃
-┃   + api  fireworks                 Fireworks AI ┃  Enter        use or connect the selected row            ┃                                                 ┃
-┃   + api  jira                      Jira Cloud RE┃  /            search the list                            ┃                                                 ┃
-┃   + api  zendesk                   Zendesk Suppo┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                                                 ┃
-┃   + api  backlog                   Backlog API w┃  Ctrl-K or :  find and run anything: console dev         ┃                                                 ┃
-┃                                                 ┃  a            connect a provider, or a second account    ┃                                                 ┃
+┃   + api  elevenlabs                ElevenLabs AP┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                                 ┃
+┃   + api  openai                    OpenAI API wi┃                                                          ┃                                                 ┃
+┃   + api  slack                     Slack Web API┃  ↑↓ or j/k    move through the list                      ┃                                                 ┃
+┃   + api  contentful                Contentful Co┃  Enter        use or connect the selected row            ┃                                                 ┃
+┃   + api  fireworks                 Fireworks AI ┃  /            search the list                            ┃                                                 ┃
+┃   + api  jira                      Jira Cloud RE┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                                                 ┃
+┃   + api  zendesk                   Zendesk Suppo┃  Ctrl-K or :  find and run anything: console dev         ┃                                                 ┃
+┃   + api  backlog                   Backlog API w┃  a            connect a provider, or a second account    ┃                                                 ┃
 ┃                                                 ┃  o            AWS: open the console and keep browsing    ┃                                                 ┃
 ┃                                                 ┃  s            AWS: browse S3 as the selected profile     ┃                                                 ┃
 ┃                                                 ┃  r            AWS: toggle readonly mode                  ┃                                                 ┃
 ┃                                                 ┃  c            AWS: toggle opening the console on Enter   ┃                                                 ┃
+┃                                                 ┃  * and +      used by this shell; not connected yet      ┃                                                 ┃
 ┃                                                 ┃  ? or F1      show this help                             ┃                                                 ┃
 ┃                                                 ┃  q or Ctrl-C  quit; q closes a box, Ctrl-C always quits  ┃                                                 ┃
 ┃                                                 ┃  wheel, click move, select ([tui] mouse = false: off)    ┃                                                 ┃
