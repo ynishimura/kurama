@@ -75,11 +75,11 @@ Add `-r` / `--readonly` to `exec` or `env` on an AWS profile to attach the
 code is the command's.
 
 An SSO profile (`"auth":"sso"` in `status --json`) gets its role from IAM
-Identity Center with the login of `aws sso login --profile <profile>`, which
-only a person can run; without one the run is `AWS_CREDENTIALS_MISSING` (exit
-code 3) with that command as its hint. The same error without a command names
-the setting of `~/.aws` a person corrects. `kurama login <profile>` opens no
-login: it says until when the one there is valid, or fails the same way.
+Identity Center with a login only a person can give: `kurama login <profile>`
+in a terminal opens the browser for it (`aws sso login` gives the same one).
+Without one your run is `AWS_CREDENTIALS_MISSING` (exit code 3) with that
+command as its hint. The same error without a command names the setting of
+`~/.aws` a person corrects.
 
 Any other profile without `role_arn` is an IAM user (`"auth":"iam_user"` in
 `status --json`): `exec` / `env` hand out the keys it signs with (its

@@ -414,7 +414,7 @@ async fn nobody_is_asked_for_a_profile_whose_keys_get_it_nothing() {
     );
     runtime.lack = Some(crate::domain::types::KeysLack {
         reason: "a role signs".into(),
-        command: None,
+        remedy: None,
     });
     let error = execute_assume_role(&runtime, input(true))
         .await

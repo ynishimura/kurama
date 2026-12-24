@@ -796,6 +796,7 @@ mod tests {
         let own = || ProfileAuth::SdkRole("arn:aws:iam::123456789012:role/Dev".into());
         let login = || SigningKeys::Sso {
             profile: "corp".into(),
+            portal: Default::default(),
             login: crate::domain::types::SsoLogin::Missing,
         };
         for (auth, keys, expected) in [

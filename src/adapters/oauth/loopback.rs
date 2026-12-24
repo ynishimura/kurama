@@ -1,6 +1,6 @@
 //! Loopback listener for the authorization code redirect: one HTTP request
-//! to `http://127.0.0.1:<port>/callback`, answered with a page that tells
-//! the person to close the window.
+//! to `http://127.0.0.1:<port><path>`, answered with a page that tells the
+//! person to close the window.
 
 use std::time::Duration;
 
@@ -8,11 +8,10 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::timeout;
 
-use crate::domain::functions::oauth::redirect_uri;
-
 pub struct CallbackListener {
     listener: TcpListener,
     port: u16,
+    path: &'static str,
 }
 
 const CLOSE_PAGE: &str = "<!doctype html><html><body style=\"font-family: sans-serif\">\
@@ -24,17 +23,21 @@ const HEAD_TIMEOUT: Duration = Duration::from_secs(2);
 
 impl CallbackListener {
     /// Listen on `127.0.0.1:<port>`, or on an ephemeral port when none is given.
-    pub async fn bind(port: Option<u16>) -> std::io::Result<Self> {
+    pub async fn bind(port: Option<u16>, path: &'static str) -> std::io::Result<Self> {
         let listener = TcpListener::bind(("127.0.0.1", port.unwrap_or(0))).await?;
         let port = listener.local_addr()?.port();
-        Ok(Self { listener, port })
+        Ok(Self {
+            listener,
+            port,
+            path,
+        })
     }
 
     pub fn redirect_uri(&self) -> String {
-        redirect_uri(self.port)
+        format!("http://127.0.0.1:{}{}", self.port, self.path)
     }
 
-    /// The query string of the first request for `/callback`. Other paths
+    /// The query string of the first request for the path. Other paths
     /// (a favicon) get a 404, and a connection that sends nothing or resets
     /// is dropped; neither ends the wait.
     pub async fn wait(self, limit: Duration) -> Result<String, String> {
@@ -58,7 +61,7 @@ impl CallbackListener {
                 continue;
             };
             match request_target(&head) {
-                Some(target) if target == "/callback" || target.starts_with("/callback?") => {
+                Some(target) if target.split('?').next() == Some(self.path) => {
                     respond(
                         &mut stream,
                         "200 OK",
@@ -133,7 +136,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_callback_query_is_returned_and_other_paths_are_ignored() {
-        let listener = CallbackListener::bind(None).await.unwrap();
+        let listener = CallbackListener::bind(None, "/callback").await.unwrap();
         let port = listener.port;
         assert_eq!(
             listener.redirect_uri(),
@@ -150,7 +153,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_connection_that_sends_nothing_does_not_end_the_wait() {
-        let listener = CallbackListener::bind(None).await.unwrap();
+        let listener = CallbackListener::bind(None, "/callback").await.unwrap();
         let port = listener.port;
         let waiting = tokio::spawn(listener.wait(Duration::from_secs(5)));
         let silent = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
@@ -162,7 +165,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_connection_that_stays_silent_does_not_block_the_redirect() {
-        let listener = CallbackListener::bind(None).await.unwrap();
+        let listener = CallbackListener::bind(None, "/callback").await.unwrap();
         let port = listener.port;
         let waiting = tokio::spawn(listener.wait(Duration::from_secs(10)));
         let _silent = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
@@ -174,7 +177,7 @@ mod tests {
 
     #[tokio::test]
     async fn waiting_gives_up_after_the_timeout() {
-        let listener = CallbackListener::bind(None).await.unwrap();
+        let listener = CallbackListener::bind(None, "/callback").await.unwrap();
         let error = listener.wait(Duration::from_millis(50)).await.unwrap_err();
         assert!(error.contains("no browser redirect"), "{error}");
     }

@@ -85,13 +85,13 @@ stdout_json = { "/schema_version" = 1 }
 [[expect.runs]]
 run = 0
 error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "profile corp is not logged in to IAM Identity Center" }
-hint = "run `aws sso login --profile corp`"
+hint = "run `kurama login corp` in a terminal"
 stdout_lines = 0
 
 [[expect.runs]]
 run = 1
 exit_code = 3
-stderr_contains = ["AWS_CREDENTIALS_MISSING", "aws sso login --profile corp"]
+stderr_contains = ["AWS_CREDENTIALS_MISSING", "kurama login corp"]
 stdout_lines = 0
 
 [[expect.runs]]

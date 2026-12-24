@@ -9,7 +9,7 @@ use ratatui::widgets::Paragraph;
 
 use super::key_values::entry_lines;
 use super::panel;
-use crate::domain::types::{KeysLack, ProfileAuth};
+use crate::domain::types::{KeysLack, ProfileAuth, Remedy};
 use crate::shell::tui::tea::messages::ProfileRow;
 use crate::shell::tui::theme::{self, Tone};
 
@@ -43,9 +43,10 @@ impl DetailPane<'_> {
             Span::styled("not active", theme::absent())
         };
         let next = match (&row.lack, &row.auth) {
-            (Some(KeysLack { reason, command }), _) => Span::styled(
-                match command {
-                    Some(command) => format!("Run `{command}`"),
+            (Some(KeysLack { reason, remedy }), _) => Span::styled(
+                match remedy {
+                    Some(Remedy::SignIn { .. }) => "Enter opens the browser to sign in".into(),
+                    Some(configure) => format!("Run `{}`", configure.command()),
                     None => format!("Correct ~/.aws: {reason}"),
                 },
                 Tone::Warning.style(),
@@ -98,6 +99,7 @@ impl DetailPane<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::types::SigningKeys;
     use crate::shell::tui::testing::render_lines;
 
     fn render(pane: DetailPane, width: u16, height: u16) -> Vec<String> {
@@ -162,14 +164,19 @@ mod tests {
                 .find_map(|line| Some(line.split_once("Next    ")?.1.to_owned()))
                 .unwrap()
         };
-        let login = KeysLack::of_login("corp", "its login has ended".into());
+        let login = KeysLack::of_login("corp", None, "its login has ended".into());
         assert_eq!(
             next(Some(login), false),
-            "Run `aws sso login --profile corp`"
+            "Enter opens the browser to sign in"
+        );
+        let missing = SigningKeys::Missing("corp".into());
+        assert_eq!(
+            next(missing.lack(), false),
+            "Run `aws configure --profile corp`"
         );
         let setting = KeysLack {
             reason: "the SSO settings of corp have no sso_region".into(),
-            command: None,
+            remedy: None,
         };
         assert_eq!(
             next(Some(setting), true),

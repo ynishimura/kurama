@@ -147,7 +147,7 @@ fn a_source_that_is_not_here_is_a_setting_to_change() {
             lack.reason
                 .contains("profile default signs with the role of an instance")
         );
-        assert_eq!(lack.command, None);
+        assert_eq!(lack.remedy, None);
     }
 }
 
@@ -255,13 +255,14 @@ fn keys_that_take_too_long_are_not_the_network() {
 }
 
 /// A new login helps when IAM Identity Center did not take this one, and with
-/// nothing else: `Runtime::check_keys` found it valid.
+/// nothing else: `Runtime::get_keys` found it valid.
 #[test]
 fn only_a_refused_login_asks_for_a_new_one() {
     use aws_sdk_sso::types::error::{TooManyRequestsException, UnauthorizedException};
     let sso = |error: CredentialsError| {
         let keys = SigningKeys::Sso {
             profile: "corp".into(),
+            portal: Default::default(),
             login: crate::domain::types::SsoLogin::Expired { renewable: true },
         };
         reported_for(keys, &provider_failed(error))
@@ -279,8 +280,8 @@ fn only_a_refused_login_asks_for_a_new_one() {
         panic!("{refused:?}");
     };
     assert_eq!(
-        lack.command.as_deref(),
-        Some("aws sso login --profile corp")
+        lack.remedy.map(|remedy| remedy.command()).as_deref(),
+        Some("kurama login corp --force")
     );
     assert_eq!(
         lack.reason,

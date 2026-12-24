@@ -148,8 +148,9 @@ fn build_login_command() -> Command {
              Nothing is requested while a cached session or stored token is still valid. Every\n\
              AWS profile that uses the same MFA device shares the session. An [auth.*] source\n\
              runs its grant: authorization_code opens the browser, device_code shows a code,\n\
-             client_credentials needs nobody. The login of an SSO profile is that of\n\
-             `aws sso login`: this says until when it is valid, and exits 3 without one.",
+             client_credentials needs nobody. An SSO profile, and a role whose keys come from\n\
+             one, signs in to IAM Identity Center in the browser: the AWS CLI and the AWS SDKs\n\
+             use that login too.",
         )
         .arg(profile_arg(SOURCE_HELP, ProfileScope::All))
         .arg(
@@ -161,7 +162,7 @@ fn build_login_command() -> Command {
         .arg(
             Arg::new("no-browser")
                 .long("no-browser")
-                .help("[auth.*] only: print the authorization URL instead of opening the browser; the login still waits in this terminal for the callback")
+                .help("Open no browser: print the page of the login ([auth.*], SSO). Enter the code it asks for on any machine; without one, the login waits in this terminal for the callback")
                 .action(ArgAction::SetTrue),
         )
         .arg(verbose_arg())

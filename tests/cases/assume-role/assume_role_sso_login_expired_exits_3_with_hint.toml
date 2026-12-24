@@ -32,7 +32,7 @@ sso_region = eu-west-1
 
 [expect]
 error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "the IAM Identity Center login of profile corp has ended" }
-hint = "run `aws sso login --profile corp`"
+hint = "run `kurama login corp` in a terminal"
 stdout = "empty"
 stderr_excludes = ["{sso_token}"]
 sts_actions = []
@@ -42,13 +42,13 @@ no_files_written = true
 [[expect.runs]]
 run = 1
 error = { code = "PROFILE_INVALID", exit = 2, message = "profile 'corp' gets its role from IAM Identity Center, which takes no session policy: --readonly cannot attach ReadOnlyAccess" }
-stderr_excludes = ["aws sso login"]
+stderr_excludes = ["kurama login"]
 sts_actions = []
 
 [[expect.runs]]
 run = 0
 error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "the IAM Identity Center login of profile corp has ended" }
-hint = "run `aws sso login --profile corp`"
+hint = "run `kurama login corp` in a terminal"
 stdout = "empty"
 stderr_excludes = ["{sso_token}"]
 sts_actions = []

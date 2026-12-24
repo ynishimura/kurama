@@ -60,6 +60,13 @@ pub async fn handle_tui_command(config: Config) -> Result<()> {
         let config = app.config().clone();
         let finished = match handoff {
             Handoff::Run(args) => run_handoff(&args, config).await,
+            Handoff::SignIn { login, then } => {
+                let signed_in = run_handoff(&["login".into(), login], config).await;
+                if signed_in.is_ok() {
+                    app.resume(then);
+                }
+                signed_in
+            }
             Handoff::Explore { api, entry } => {
                 crate::shell::cli::commands::api::handle_explorer_at(&api, entry, config).await
             }

@@ -27,9 +27,12 @@ pub const DEFAULT_DEVICE_POLL_INTERVAL_SECS: u64 = 5;
 /// Device flow code lifetime when the server names none.
 pub const DEFAULT_DEVICE_CODE_LIFETIME_SECS: u64 = 300;
 
+/// The path of the redirect of an `[auth.*]` source.
+pub const CALLBACK_PATH: &str = "/callback";
+
 /// The loopback redirect the authorization code grant listens on.
 pub fn redirect_uri(port: u16) -> String {
-    format!("http://127.0.0.1:{port}/callback")
+    format!("http://127.0.0.1:{port}{CALLBACK_PATH}")
 }
 
 /// Whether `token` can still sign a request at `now`; a token without an

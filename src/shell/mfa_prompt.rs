@@ -12,7 +12,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use tokio::sync::oneshot;
 
-use crate::console::{ask, may_ask};
+use crate::console::ask;
 use crate::ports::StsOperations;
 use crate::ports::mfa::{MfaError, MfaProvider};
 use crate::shell::tui::terminal::can_ask_a_person;
@@ -34,7 +34,7 @@ impl MfaProvider for TerminalPrompt {
         mfa_serial: &str,
         rejected: bool,
     ) -> Result<Option<String>, MfaError> {
-        if !can_ask_a_person() || !may_ask() {
+        if !can_ask_a_person() {
             return Ok(None);
         }
         let keys = self.sts.read_signing_keys().await;

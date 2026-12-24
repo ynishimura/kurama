@@ -31,6 +31,7 @@ mod oauth;
 mod preset;
 mod s3_explorer;
 mod shell_integration;
+mod sso_sign_in;
 mod status;
 mod tui;
 mod tui_add_provider;

@@ -117,7 +117,7 @@ kurama data 's3://my-bucket/orders/2026-08.parquet' --aws-profile ops --query 'S
 - **ローカルデータ** — [手元のファイルに SQL を実行](#ファイルの分析)できます。クラウドの設定は不要です。
 
 ### 動作環境
-<!-- en: 76d0c7176270 -->
+<!-- en: 047450904c5f -->
 
 kurama は macOS と zsh（macOS の既定のシェル）を対象にしています。MFA セッションキャッシュと OAuth トークンの保存先は、ログインキーチェーンです。
 
@@ -134,7 +134,7 @@ Linux（`x86_64` と `aarch64`、glibc）でもビルドと実行ができます
 
 Alpine Linux（x86_64、aarch64）向けに [musl の動的リンクによるソースビルド](docs/development/setup.md#alpine-linux) を試験的に用意しています。musl 版バイナリは配布していません。Windows は未対応です。
 
-- `~/.aws/config` にある AWS ロールのプロファイルと、その元になる認証情報へのアクセス。`aws sso login` でサインインする SSO プロファイル、または自身のキーをそのまま認証情報とする IAM ユーザーのプロファイル（`role_arn` なし）でも構いません
+- `~/.aws/config` にある AWS ロールのプロファイルと、その元になる認証情報へのアクセス。kurama がサインインする IAM Identity Center の SSO プロファイル、または自身のキーをそのまま認証情報とする IAM ユーザーのプロファイル（`role_arn` なし）でも構いません
 - `op://` シークレットと、MFA コードの自動入力のための [1Password CLI](https://developer.1password.com/docs/cli/)（`op`）。アイテムの用意は[設定](#設定)で説明します。アイテムがなければ、kurama が端末で[コードを尋ねます](#mfa-セッションキャッシュ)
 
 ### インストール
@@ -237,7 +237,7 @@ brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 </details>
 
 ## 使い方
-<!-- en: e72d69c6340b -->
+<!-- en: 856ecc1d7896 -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
@@ -251,6 +251,7 @@ kurama console prod --no-browser   # print the sign-in URL on stdout instead, fo
 
 kurama login ops             # get and cache an MFA session now (no-op while one is valid)
 kurama login ops --force     # replace the cached session
+kurama login corp            # SSO profile: sign in to IAM Identity Center now (no-op while the login is valid)
 kurama status                # profiles, sources and APIs with their state; * marks what this shell holds
 kurama status --json         # the same as one JSON array
 kurama config check          # every problem in config.toml at once; no secret store, keychain or network
@@ -334,7 +335,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 `exec` は起動したコマンド自身の終了コードを返します。`Ctrl-C`、SIGTERM、SIGHUP を受け取ると、起動した `op` や `session-manager-plugin` も含めて 1 秒ほどで終了し、シェルには 128 + シグナル番号（`Ctrl-C` なら 130）が渡ります。例外は `db` と `data` のステートメントを実行している間の `Ctrl-C` だけで、ステートメントを止めて `error[DB_FAILED]` または `error[DATA_FAILED]` として報告します。SIGTERM と SIGHUP は、このときも実行を終了します。`KURAMA_LOG_FORMAT=json` を設定すると、stderr のログが 1 行 1 つの JSON オブジェクトになります。`RUST_LOG` には `target=level` の指定をカンマ区切りで書きます（`kurama=debug,hyper=trace`）。レベルだけを書くと全ターゲットに適用され、ターゲットだけを書くとそのターゲットのすべてのログが出ます。レベルとして読めない指定は stderr に示したうえで無視します。stdout に出るのはデータだけです。エクスポート用のスクリプト、JSON、ステータスの表、または `exec` で実行したコマンドの出力です。
 
 ### TUI モード
-<!-- en: 9a355c253a68 -->
+<!-- en: 9f25074a963e -->
 
 コマンドを付けずに `kurama` を実行すると、ホーム画面が開きます。表示されるものは次のとおりです。
 
@@ -343,7 +344,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 - 選択中のプロファイルの詳細ペイン（幅 100 桁以上の端末のみ）
 - キー操作のヒント 1 行
 
-Enter を押すと、`kurama env` と同じように選択中のプロファイルをエクスポートします。MFA コードを持つ 1Password のアイテムがない場合は、ダイアログでコードを尋ねます。ヘッダーには選択中のプロファイルの MFA セッションの残り時間も表示され、15 分を切ると警告が出ます。
+Enter を押すと、`kurama env` と同じように選択中のプロファイルをエクスポートします。MFA コードを持つ 1Password のアイテムがない場合は、ダイアログでコードを尋ねます。SSO プロファイルのログインがないか期限が切れている場合は、先にブラウザーを開いてサインインします。ヘッダーには選択中のプロファイルの MFA セッションの残り時間も表示され、15 分を切ると警告が出ます。
 
 ヘッダーの下のタブで AWS、Auth、API、DB、Data、S3 を切り替えます（キーは `1`-`6` または `Tab`）。各タブには `kurama status` が報告する行と詳細が表示され、タブを切り替えても何も呼び出しません。設定がなくても使えます。DB タブには現在のディレクトリにある SQLite ファイル、Data タブには CSV、JSONL、Parquet ファイル、API タブには `openapi.*` と `swagger.*`（JSON か YAML）のファイルも `found here` と表示して並べます。読むのはファイル名とサイズだけで、サブディレクトリは探しません。各タブに並べるのは最初の 1,000 ファイルまでです。AWS プロファイルがないときは、設定したものかファイルがある最初のタブを開きます。Enter は選択中の行に対して動作します。
 
@@ -390,7 +391,7 @@ mouse = false
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了。ヘルプやエラーの上では <kbd>q</kbd> はそれを閉じる |
 
 ## 設定
-<!-- en: 15e6f7f63f2f -->
+<!-- en: 0f7b817cca6b -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -563,7 +564,9 @@ STS へのリクエストは、選んだプロファイルが得るリージョ�
 
 認証情報の取得元を自分で指定しているプロファイル（`web_identity_token_file`、`credential_source`）のロールと、`~/.aws/credentials` だけに書かれたロールは、AWS SDK が引き受けます。1Password のアイテムやほかのプロファイルのキーでは署名しません。`source_profile` をたどった先がこのようなプロファイルになるロールも同じです。`credential_source = Environment` のロールはキーを得られません。kurama が先に自身の環境から AWS の変数を消すためです。SDK は `role_session_name` と、トークンファイルを使う場合を除いて `external_id` を送ります。`duration_seconds`（セッションは 1 時間）、MFA コード、ポリシーは送らないため、`--readonly` は拒否されます（`PROFILE_INVALID`）。
 
-`sso_account_id` と `sso_role_name` のあるプロファイルは、IAM Identity Center からロールを得ます。`sso_session` を使う形と、`sso_start_url` を自分で持つ形のどちらにも対応します。kurama は AWS CLI が `~/.aws/sso/cache` に保存したログインを使います。`kurama status` はアカウント、ロール、ログインの残り時間を表示し、人によるサインインが必要なら `aws sso login --profile NAME` を示します。`kurama login NAME` はログインがいつまで有効かを表示し、有効なログインがなければ終了コード 3 で終わります。`sso_session` と `sso_region` を同じプロファイルに書くなど、AWS SDK が受け付けない設定は、`kurama status --ready` と実行時のエラーが理由を示します。このようなプロファイルにほかのキーで署名することはなく、ロールの権限を絞り込む手段もないため、`--readonly` はここでも拒否されます。
+`sso_account_id` と `sso_role_name` のあるプロファイルは、IAM Identity Center からロールを得ます。`sso_session` を使う形と、`sso_start_url` を自分で持つ形のどちらにも対応します。ログインがないか期限が切れているとき、端末で実行したコマンドはブラウザーを開き、そこで承認されるのを最大 5 分待ってから続きを実行します。`kurama login NAME` で先にサインインしておくこともできます。`--force` を付けると、ログインがまだ有効でも取り直します。`--no-browser` を付けると、別のマシンで入力するためのページとコードを表示します。端末のない実行とエージェントの実行は何も開かず、終了コード 3 で終わって `kurama login NAME` を示します。`kurama status` はアカウント、ロール、ログインの残り時間を表示します。
+
+ログインは `~/.aws/sso/cache` のファイルで、AWS CLI と AWS SDK も読み書きします。`aws sso login` と kurama は互いのログインを使い、`kurama logout` はこのファイルに触れません。`sso_session` のログインは、IAM Identity Center がセッションを終わらせるまで、人の操作なしで更新します。`sso_session` と `sso_region` を同じプロファイルに書くなど、AWS SDK が受け付けない設定は、`kurama status --ready` と実行時のエラーが理由を示します。このようなプロファイルにほかのキーで署名することはなく、ロールの権限を絞り込む手段もないため、`--readonly` はここでも拒否されます。
 
 AWS プロファイルは `~/.aws/config` と `~/.aws/credentials` にあるものです。リージョンと、認証情報の取得元に関する設定（`role_arn`、`source_profile`、SSO の設定など）が両方にあるときは、AWS CLI と同じく `~/.aws/credentials` の値を使います。`mfa_serial`、`duration_seconds` と、kurama が送る `external_id` は、`~/.aws/config` のものだけを使います。`~/.aws/credentials` にだけある名前に、1Password のアイテムで署名することはありません。`source_profile` に指定したプロファイルがロールで、アクセスキーも持つ場合は、そのキーで署名します。先にそのロールを引き受けることはありません。`role_arn` のないプロファイルは IAM ユーザーとして使います。AssumeRole はせず、そのプロファイルが署名に使う長期キー（`[onepassword]` / `[onepassword.mappings]` の 1Password アイテム、なければ `~/.aws/credentials` にあるそのプロファイル自身のエントリ）を、セッショントークンなしで `env` がエクスポートし、`exec` が渡します。`mfa_serial` があれば代わりに MFA セッション（MFA コードで GetSessionToken）を取得し、ほかの MFA セッションと同じくキャッシュして再利用します。このようなプロファイルには絞り込む対象のロールセッションも、コンソールにサインインするためのロールセッションもないため、`--readonly` は拒否され（`PROFILE_INVALID`）、`console` も拒否されます（`KIND_UNSUPPORTED`）。`kurama status` では `"auth": "iam_user"` として表示されます。
 
@@ -801,7 +804,7 @@ aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
 
 `kurama status`、`--dry-run`、シェル補完では何も解決しません。解決した値をファイル、ログ、エラーメッセージに書き込むこともありません。
 ## OAuth ソースと `kurama api`
-<!-- en: 0ff96370b2be -->
+<!-- en: e27b4e02c18e -->
 
 `kurama login <source>` はソースのグラントを実行し、取得したトークンをログインキーチェーンのサービス `kurama-token` に保存します。グラントごとに動作が違います。
 
@@ -840,7 +843,7 @@ aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
 
 残りのオプションは `--timeout`（既定は 60 秒）、`-v`、`-k` です。`auth`（同名ソースの自動選択を含む）、`aws_profile`、または認証情報として認識されるヘッダーを使う場合は、信頼できる証明書を持つ HTTPS を使ってください。認証付きの API 定義取得やページ送りにも同じ条件が適用されます。認証付きで HTTP を使えるのは `localhost` などのループバックに限ります。`-k` / `--insecure` は認証なしの呼び出し専用です。認証なしでは引き続き HTTP も使えます。`-v` を付けると、シークレットをストアから読むたびに 1 行ずつ表示します。値は表示しません。たとえば `< secret read: ssm:GetParameter <id> (<region>)`、`secretsmanager:GetSecretValue ...`、`op item get <item> --vault <vault>` のような行です。同じプロセスで読み込み済みのシークレットについては何も表示しません。`kurama token`、`env`、`exec`、`login` も、`[auth.*]` ソースのシークレットに対して同じ `-v` を受け付けます。`exec` は、コマンドを起動する前にこれらの行を出力します。
 
-トークンがファイルに書かれることはありません。同じソースに対する `kurama api` を並列に実行した場合、`~/.cache/kurama/locks/` 以下のロックによってリフレッシュは 1 回にまとめられます。
+`[auth.*]` ソースのトークンがファイルに書かれることはありません。同じソースに対する `kurama api` を並列に実行した場合、`~/.cache/kurama/locks/` 以下のロックによってリフレッシュは 1 回にまとめられます。
 
 ### AWS の API（SigV4）
 <!-- en: 4a33e1e74a3c -->

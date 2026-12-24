@@ -1219,27 +1219,49 @@ fn tui_missing_credentials_show_a_cause_and_a_next_step() {
 
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
-fn tui_an_sso_profile_without_a_login_names_the_command() {
-    // Before Enter in the row, after it with the code `kurama login` has.
+fn tui_enter_signs_in_to_an_sso_profile() {
+    // Enter leaves the screen for the sign-in and goes on with the role. A
+    // browser that does not open is an error on the screen, with the list
+    // behind it.
+    let scenario = || {
+        Scenario::tui("tui_enter_signs_in_to_an_sso_profile")
+            .with_fake_browser()
+            .with_env_script()
+            .with_aws_config(
+                "[profile corp]\nsso_session = corp\nsso_account_id = 111122223333\n\
+                 sso_role_name = Reader\nregion = eu-west-1\n\n\
+                 [sso-session corp]\nsso_start_url = https://corp.awsapps.com/start\n\
+                 sso_region = eu-west-1\n",
+            )
+    };
     let mut t = tui::launch(
-        Scenario::tui("tui_an_sso_profile_without_a_login_names_the_command").with_aws_config(
-            "[profile corp]\nsso_start_url = https://corp.example.com/start\n\
-                 sso_region = eu-west-1\nsso_account_id = 111122223333\nsso_role_name = Reader\n",
-        ),
-        tui::SMALL,
+        scenario().with_env("KURAMA_FAKE_OPEN_EXIT", "1"),
+        tui::STANDARD,
     );
     t.wait_for("Profiles (2)")
         .expect_row_with(&["aws", "corp", "none"])
+        .expect_text("Enter opens the browser to sign in")
         .key(Key::Enter)
-        .wait_for("AWS_CREDENTIALS_MISSING")
-        .expect_text("profile corp is not logged in")
-        .expect_text("aws sso login --profile corp")
+        .wait_for("the browser did not open")
+        .expect_text("kurama login corp --no-browser")
         .key(Key::Esc)
         .wait_for("Profiles (2)");
     let mut v = t.quit();
     v.expect_exit_code(0)
-        .expect_sts_actions(&[])
-        .expect_no_files_written();
+        .expect_oauth_paths(&["/client/register"]);
+    v.finish();
+
+    let mut t = tui::launch(scenario(), tui::STANDARD);
+    t.wait_for("Profiles (2)")
+        .key(Key::Enter)
+        .wait_for("┏ Success ")
+        .expect_text("corp")
+        .key(Key::Enter);
+    let mut v = t.exit();
+    v.expect_exit_code(0)
+        .expect_oauth_paths(&["/client/register", "/token"])
+        .expect_open_calls_containing(&[&["https://oidc.eu-west-1.amazonaws.com/authorize?"]])
+        .expect_env_script_exports(&["AWS_ACCESS_KEY_ID", "KURAMA_AWS"]);
     v.finish();
 }
 

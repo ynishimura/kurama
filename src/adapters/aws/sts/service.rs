@@ -106,8 +106,8 @@ fn refusal(error: &impl ProvideErrorMetadata, resource: &str, operation: &str) -
 /// keys are there, and AWS refused them. One that could not be reached is the
 /// network.
 ///
-/// `Runtime::check_keys` has seen the login of an SSO profile. A failure that is not
-/// about it is no reason to log in again, nor to store keys.
+/// `Runtime::get_keys` has seen a valid login of an SSO profile. A failure that is
+/// not about it is no reason to sign in again, nor to store keys.
 fn unsigned(error: &(dyn std::error::Error + 'static), signing: &Signing) -> Option<StsError> {
     let signer = signing.profile.as_str();
     let missing = |text| match signing.keys {
@@ -135,7 +135,7 @@ fn unsigned(error: &(dyn std::error::Error + 'static), signing: &Signing) -> Opt
             reason: format!(
                 "profile {signer} signs with the role of an instance or a container (credential_source), and none answered"
             ),
-            command: None,
+            remedy: None,
         }));
     }
     if below.iter().any(|cause| cause.is::<ConnectorError>()) {
@@ -146,7 +146,9 @@ fn unsigned(error: &(dyn std::error::Error + 'static), signing: &Signing) -> Opt
             && below.iter().any(|cause| is_login_refused(*cause))
         {
             let reason = unreadable(signer, &code_and_message(answer));
-            return Some(StsError::KeysLacking(KeysLack::of_login(profile, reason)));
+            // By its file the login is valid, which `kurama login` would keep.
+            let lack = KeysLack::of_login(profile, Some("--force"), reason);
+            return Some(StsError::KeysLacking(lack));
         }
         let operation = "get the AWS keys of";
         return Some(match map_answer(answer, signer, operation) {
@@ -188,8 +190,7 @@ fn answer_of<'a>(cause: &'a (dyn std::error::Error + 'static)) -> Option<&'a Err
         .or_else(|| cause.downcast_ref::<ErrorMetadata>())
 }
 
-/// Whether IAM Identity Center did not take the login: it was revoked, or could
-/// not be renewed.
+/// Whether IAM Identity Center did not take the login: it was revoked.
 fn is_login_refused(cause: &(dyn std::error::Error + 'static)) -> bool {
     cause
         .downcast_ref::<GetRoleCredentialsError>()

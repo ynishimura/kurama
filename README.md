@@ -161,8 +161,8 @@ For experimental Alpine Linux source builds on x86_64 and aarch64, see
 binary is published. Windows is unsupported.
 
 - AWS role profiles in `~/.aws/config`, with access to their source credentials,
-  SSO profiles that `aws sso login` signs in, or IAM user profiles (no
-  `role_arn`) whose own keys are the credentials
+  SSO profiles of IAM Identity Center, where kurama signs in, or IAM user
+  profiles (no `role_arn`) whose own keys are the credentials
 - [1Password CLI](https://developer.1password.com/docs/cli/) (`op`) for `op://`
   secrets, and to fill in MFA codes; the item is set up in
   [Configuration](#configuration). Without an item, kurama
@@ -329,6 +329,7 @@ kurama console prod --no-browser   # print the sign-in URL on stdout instead, fo
 
 kurama login ops             # get and cache an MFA session now (no-op while one is valid)
 kurama login ops --force     # replace the cached session
+kurama login corp            # SSO profile: sign in to IAM Identity Center now (no-op while the login is valid)
 kurama status                # profiles, sources and APIs with their state; * marks what this shell holds
 kurama status --json         # the same as one JSON array
 kurama config check          # every problem in config.toml at once; no secret store, keychain or network
@@ -460,7 +461,8 @@ output of the command run by `exec`.
 - one row of key hints.
 
 Enter exports the selected profile, like `kurama env`. When no 1Password item
-has the MFA code, a dialog asks for it. The header also shows how long
+has the MFA code, a dialog asks for it. Where the login of an SSO profile is missing
+or has ended, the browser opens for it first. The header also shows how long
 the selected profile's MFA session has left, with a warning under 15 minutes.
 
 Tabs under the header switch between AWS, Auth, API, DB, Data and S3 (keys
@@ -769,10 +771,17 @@ lasts an hour), no MFA code and no policy, so `--readonly` is refused
 
 A profile with `sso_account_id` and `sso_role_name` gets its role from IAM
 Identity Center, with an `sso_session` or with an `sso_start_url` of its own.
-kurama uses the login the AWS CLI keeps in `~/.aws/sso/cache`: `kurama status`
-shows the account, the role and how long the login lasts, and names
-`aws sso login --profile NAME` where a person has to sign in. `kurama login NAME`
-says until when the login is valid and exits 3 without one. Settings the AWS SDK
+Where its login is missing or has ended, a run at a terminal opens the browser,
+waits up to five minutes for you to approve it there and goes on. `kurama login
+NAME` signs in up front, `--force` even where the login is still valid. Add
+`--no-browser` for a page and a code to enter on another machine. A run without
+a terminal, or an agent's, opens nothing: it exits 3 and names `kurama login
+NAME`. `kurama status` shows the account, the role and how long the login lasts.
+
+The login is a file in `~/.aws/sso/cache` that the AWS CLI and the AWS SDKs read
+and write too. `aws sso login` and kurama use the login of each other, and
+`kurama logout` leaves it alone. With an `sso_session` kurama renews it without
+you, until IAM Identity Center ends the session. Settings the AWS SDK
 refuses, such as an `sso_region` beside an `sso_session`, are named with the
 reason by `kurama status --ready` and by the run. Nothing else signs
 for such a profile, and nothing narrows its role: `--readonly` is refused here too.
@@ -1296,8 +1305,8 @@ process prints nothing. `kurama token`, `env`, `exec` and `login` take the
 same `-v` for the secrets of an `[auth.*]` source; `exec` prints the lines
 before the command starts.
 
-Tokens never touch a file. Parallel `kurama api` calls on the same source
-share one refresh through a lock under `~/.cache/kurama/locks/`.
+No token of an `[auth.*]` source touches a file. Parallel `kurama api` calls on
+the same source share one refresh through a lock under `~/.cache/kurama/locks/`.
 
 ### AWS APIs (SigV4)
 

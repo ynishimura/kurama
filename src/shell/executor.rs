@@ -177,12 +177,13 @@ pub async fn execute_assume_role(
     let mut current_event = AssumeRoleEvent::Start { input };
 
     loop {
+        let starts = matches!(state, AssumeRoleState::Initial);
         // Run pure state transition
         let (next_state, effects) = step(state, current_event);
         // What fails whatever the keys are, such as `--readonly` on an SSO
         // profile, asks for no login.
-        if !matches!(next_state, AssumeRoleState::Failed { .. }) {
-            runtime.check_keys()?;
+        if starts && !matches!(next_state, AssumeRoleState::Failed { .. }) {
+            runtime.get_keys().await?;
         }
 
         let mut effect_event = None;
@@ -361,10 +362,10 @@ pub(crate) fn sts_error_kind(error: &StsError) -> StsErrorKind {
         StsError::MfaRequired => StsErrorKind::MfaRequired,
         StsError::InvalidMfaToken => StsErrorKind::InvalidMfaToken,
         StsError::RoleNotFound(_) => StsErrorKind::RoleNotFound,
-        StsError::ServiceError(_) => StsErrorKind::ServiceError,
+        StsError::ServiceError(_) | StsError::SignInFailed(_) => StsErrorKind::ServiceError,
         StsError::CredentialsMissing(_) => StsErrorKind::CredentialsMissing,
         StsError::KeysLacking(lack) => StsErrorKind::KeysLacking {
-            command: lack.command.clone(),
+            remedy: lack.remedy.clone(),
         },
         StsError::KeysUnreadable(_) => StsErrorKind::KeysUnreadable,
     }

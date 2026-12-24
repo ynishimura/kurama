@@ -107,7 +107,6 @@ impl ApiRuntime {
             .map_err(ApiError::RequestFailed)?;
         let token_http =
             ReqwestHttpClient::new(options.timeout, false).map_err(ApiError::RequestFailed)?;
-        let cache_dir = path::get_home_dir()?.join(".cache").join("kurama");
         // One AssumeRole cache for both: an API signed with `aws_profile` and
         // an `aws-*://` client secret that names the same profile assume it
         // once between them.
@@ -125,7 +124,7 @@ impl ApiRuntime {
             secrets: Arc::new(secrets),
             interactive: crate::shell::tui::terminal::can_prompt_a_person(),
             open_browser: options.open_browser,
-            locks_dir: cache_dir.join("locks"),
+            locks_dir: path::get_locks_dir()?,
             spec_cache_dir: crate::adapters::openapi::default_cache_dir()?,
         })
     }
@@ -560,7 +559,7 @@ pub fn with_bearer(mut request: HttpRequest, token: &OAuthToken) -> HttpRequest 
 }
 
 /// 32 random bytes, URL-safe base64: a PKCE verifier or a `state`.
-fn random_value() -> String {
+pub(super) fn random_value() -> String {
     let mut bytes = [0u8; 32];
     // The TLS stack's own generator, so kurama names no random number crate
     // of its own for one call.

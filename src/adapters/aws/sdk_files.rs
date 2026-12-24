@@ -4,13 +4,13 @@ use aws_config::profile::{Profile as SdkProfile, ProfileSet, load};
 use aws_credential_types::Credentials;
 use std::collections::HashMap;
 
-use super::sso_cache::{LoginName, read_sso_login};
+use super::sso_cache::read_sso_login;
 use crate::adapters::config::OnePasswordConfig;
 use crate::adapters::profile::loader::AwsConfigLoader;
 use crate::adapters::profile::parser::read_auth;
 use crate::adapters::utils::error_chain::causes;
 use crate::domain::Profile;
-use crate::domain::types::{ProfileAuth, SigningKeys};
+use crate::domain::types::{ProfileAuth, SigningKeys, SsoPortal};
 
 /// By which the SDK gets the keys of a container's role.
 const CONTAINER_KEYS_VARS: [&str; 3] = [
@@ -287,6 +287,7 @@ fn find_sso_keys(
     let session = profile.get("sso_session");
     let (account, role) = (profile.get("sso_account_id"), profile.get("sso_role_name"));
     let (mut region, mut url) = (profile.get("sso_region"), profile.get("sso_start_url"));
+    let mut scopes = None;
     if [session, account, role, region, url]
         .iter()
         .all(Option::is_none)
@@ -308,6 +309,7 @@ fn find_sso_keys(
         };
         region = section.get("sso_region");
         url = section.get("sso_start_url");
+        scopes = section.get("sso_registration_scopes");
     }
     let lacking: Vec<&str> = [
         ("sso_account_id", account),
@@ -319,16 +321,28 @@ fn find_sso_keys(
     .filter(|(_, value)| value.is_none())
     .map(|(key, _)| key)
     .collect();
-    match (lacking.as_slice(), url) {
-        ([], Some(url)) => Some(SigningKeys::Sso {
-            profile: name.to_owned(),
-            login: read_sso_login(
-                session.map_or(LoginName::StartUrl(url), LoginName::Session),
-                crate::adapters::clock::now(),
-            ),
-        }),
+    match (lacking.as_slice(), region, url) {
+        ([], Some(region), Some(url)) => {
+            let portal = SsoPortal {
+                start_url: url.to_owned(),
+                region: region.to_owned(),
+                session: session.map(str::to_owned),
+                scopes: scopes
+                    .into_iter()
+                    .flat_map(|scopes| scopes.split(','))
+                    .map(|scope| scope.trim().to_owned())
+                    .filter(|scope| !scope.is_empty())
+                    .collect(),
+            };
+            let login = read_sso_login(&portal, crate::adapters::clock::now());
+            Some(SigningKeys::Sso {
+                profile: name.to_owned(),
+                portal,
+                login,
+            })
+        }
         // Without a role the SDK goes on to the container's.
-        (["sso_account_id", "sso_role_name"], _) if in_container => Some(SigningKeys::Sdk),
+        (["sso_account_id", "sso_role_name"], ..) if in_container => Some(SigningKeys::Sdk),
         _ => unusable(format!(
             "the SSO settings of {name} have no {}",
             lacking.join(" and no ")

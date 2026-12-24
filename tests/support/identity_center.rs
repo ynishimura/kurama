@@ -1,0 +1,178 @@
+//! A fake IAM Identity Center: the sign-in (`/client/register`, `/device_authorization`, `/token`), which issues `SSO_TOKEN`, and the portal, which gives the credentials of a role for it.
+
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use serde_json::{Value, json};
+use wiremock::matchers::{header, method, path, query_param};
+use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
+
+use super::{RESULT_ACCESS_KEY, RESULT_SECRET, RESULT_TOKEN};
+
+/// The access token of every login the fake portal knows.
+pub const SSO_TOKEN: &str = "fake-sso-token";
+/// The other secrets a sign-in gives. Like the token they belong in the file
+/// of the login, and nowhere else.
+pub const SSO_REFRESH_TOKEN: &str = "fake-sso-refresh-token";
+pub const SSO_CLIENT_SECRET: &str = "fake-sso-client-secret";
+/// The refresh token of a login that is not renewed any more.
+pub const SSO_ENDED_REFRESH_TOKEN: &str = "ended-session";
+/// What a sign-in gives.
+pub const SECRETS: [&str; 3] = [SSO_TOKEN, SSO_REFRESH_TOKEN, SSO_CLIENT_SECRET];
+/// Where the AWS tools keep their logins, below the sandbox.
+pub const LOGINS: &str = "home/.aws/sso/cache/";
+pub const SSO_USER_CODE: &str = "WXYZ-1234";
+
+/// Where a sign-in sends its requests.
+pub const PATHS: [&str; 3] = ["/client/register", "/device_authorization", "/token"];
+
+pub async fn mount(server: &MockServer) {
+    let answers = |at: &str, answer: Value| {
+        Mock::given(method("POST"))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(200).set_body_json(answer))
+    };
+    answers(
+        PATHS[0],
+        json!({
+            "clientId": "fake-sso-client",
+            "clientSecret": SSO_CLIENT_SECRET,
+            "clientSecretExpiresAt": 4_070_908_800_i64,
+        }),
+    )
+    .mount(server)
+    .await;
+    answers(
+        PATHS[1],
+        json!({
+            "deviceCode": "fake-sso-device-code",
+            "userCode": SSO_USER_CODE,
+            "verificationUri": "https://device.sso.example/",
+            "verificationUriComplete": format!("https://device.sso.example/?user_code={SSO_USER_CODE}"),
+            "expiresIn": 600,
+            "interval": 1,
+        }),
+    )
+    .mount(server)
+    .await;
+    Mock::given(method("POST"))
+        .and(path(PATHS[2]))
+        .respond_with(Tokens::default())
+        .mount(server)
+        .await;
+    mount_portal(server).await;
+}
+
+/// The members of a request, by the names OAuth gives them. A list is joined
+/// with spaces, as OAuth writes one.
+pub fn params_of(request: &Request) -> BTreeMap<String, String> {
+    let body: BTreeMap<String, Value> = serde_json::from_slice(&request.body).unwrap_or_default();
+    body.into_iter()
+        .map(|(name, value)| {
+            let name = name.chars().fold(String::new(), |mut name, letter| {
+                if letter.is_ascii_uppercase() {
+                    name.push('_');
+                }
+                name.push(letter.to_ascii_lowercase());
+                name
+            });
+            let text = match value {
+                Value::String(text) => text,
+                Value::Array(items) => items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                other => other.to_string(),
+            };
+            (name, text)
+        })
+        .collect()
+}
+
+/// `SSO_TOKEN` for the code the fake browser brings with the verifier that
+/// belongs to it, for a refresh token and, from the second poll on, for the
+/// device code.
+#[derive(Default)]
+struct Tokens {
+    polls: AtomicUsize,
+}
+
+impl Respond for Tokens {
+    fn respond(&self, request: &Request) -> ResponseTemplate {
+        let params = params_of(request);
+        let param = |name: &str| params.get(name).map(String::as_str);
+        let refuse = |error: &str, kind: &str| {
+            ResponseTemplate::new(400)
+                .insert_header("x-amzn-ErrorType", kind)
+                .set_body_json(json!({ "error": error, "error_description": "the fake refuses" }))
+        };
+        let known = match param("grant_type") {
+            Some("authorization_code") => {
+                param("code") == Some("fake-auth-code") && param("code_verifier").is_some()
+            }
+            Some("refresh_token") => param("refresh_token") != Some(SSO_ENDED_REFRESH_TOKEN),
+            Some("urn:ietf:params:oauth:grant-type:device_code") => {
+                if self.polls.fetch_add(1, Ordering::SeqCst) == 0 {
+                    return refuse("authorization_pending", "AuthorizationPendingException");
+                }
+                param("device_code") == Some("fake-sso-device-code")
+            }
+            _ => false,
+        };
+        if !known {
+            return refuse("invalid_grant", "InvalidGrantException");
+        }
+        ResponseTemplate::new(200).set_body_json(json!({
+            "accessToken": SSO_TOKEN,
+            "refreshToken": SSO_REFRESH_TOKEN,
+            "expiresIn": 3600,
+            "tokenType": "Bearer",
+        }))
+    }
+}
+
+/// The IAM Identity Center portal: the credentials of `Reader` in one account
+/// for `SSO_TOKEN`, a role that is not there or that waits for its turn, and
+/// `UnauthorizedException` for all else.
+async fn mount_portal(server: &MockServer) {
+    let portal = || Mock::given(method("GET")).and(path("/federation/credentials"));
+    for (role, status, code) in [
+        ("Absent", 404, "ResourceNotFoundException"),
+        ("Throttled", 429, "TooManyRequestsException"),
+    ] {
+        portal()
+            .and(query_param("role_name", role))
+            .respond_with(
+                ResponseTemplate::new(status)
+                    .insert_header("x-amzn-ErrorType", code)
+                    .set_body_json(json!({ "message": format!("the answer {status}") })),
+            )
+            .mount(server)
+            .await;
+    }
+    portal()
+        .and(header("x-amz-sso_bearer_token", SSO_TOKEN))
+        .and(query_param("account_id", "111122223333"))
+        .and(query_param("role_name", "Reader"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "roleCredentials": {
+                "accessKeyId": RESULT_ACCESS_KEY,
+                "secretAccessKey": RESULT_SECRET,
+                "sessionToken": RESULT_TOKEN,
+                "expiration": 1_893_499_200_000_i64,
+            }
+        })))
+        .mount(server)
+        .await;
+    portal()
+        .respond_with(
+            ResponseTemplate::new(401)
+                .insert_header("x-amzn-ErrorType", "UnauthorizedException")
+                .set_body_json(json!({
+                    "message": "Session token not found or invalid"
+                })),
+        )
+        .mount(server)
+        .await;
+}

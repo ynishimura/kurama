@@ -1,10 +1,9 @@
-# The login of an SSO profile is the token file of `aws sso login`: `ended` has
-# one that is over, `never` none, `valid` one that lasts and `renewed` one the
-# AWS tools renew when they use it. `status --ready` names the command that
-# signs in again, also for the role and the secret that go through the profile,
-# and so does the run, also where AWS ended a login its file calls valid, and
-# `kurama login`, which goes by the file and succeeds where a run will. The token
-# is shown by none of them.
+# The login of an SSO profile is a file the AWS tools share: `ended` has one that
+# is over, `never` none, `valid` one that lasts and `renewed` one that a run
+# renews. `status --ready` names the command that signs in again, also for the
+# role and the secret that go through the profile, and so does the run, also where
+# AWS ended a login its file calls valid. `kurama login` goes by the file and,
+# without a terminal, signs nobody in. The token is shown by none of them.
 id = "status_reports_an_sso_profile_and_its_login_state"
 feature = "status"
 
@@ -16,7 +15,7 @@ output = "json"
 
 [input]
 args = ["status", "--json"]
-then_run = [["status"], ["exec", "ended", "--", "/usr/bin/true"], ["exec", "through", "--", "/usr/bin/true"], ["exec", "key", "--", "/usr/bin/true"], ["login", "ended"], ["exec", "valid", "--", "/usr/bin/true"], ["login", "never"], ["login", "through"], ["login", "renewed"], ["login", "valid"], ["login", "wrong"], ["status", "--ready", "--json"]]
+then_run = [["status"], ["exec", "ended", "--", "/usr/bin/true"], ["exec", "through", "--", "/usr/bin/true"], ["exec", "key", "--", "/usr/bin/true"], ["login", "ended"], ["exec", "valid", "--", "/usr/bin/true"], ["login", "never"], ["login", "through"], ["login", "valid"], ["login", "wrong"], ["status", "--ready", "--json"]]
 aws_config = """
 [profile ended]
 sso_start_url = https://ended.example.com/start
@@ -75,7 +74,7 @@ exit_code = 0
 sts_actions = []
 no_files_written = true
 stdout_excludes = ["{sso_token}", "an-old-token", "a-revoked-token"]
-stdout_json = { "/sources" = { length = 8 }, "/sources/1/state" = "needs_human", "/sources/1/reason" = "the IAM Identity Center login of profile ended has ended", "/sources/1/next_actions" = ["aws sso login --profile ended"], "/sources/2/state" = "needs_human", "/sources/2/reason" = "profile never is not logged in to IAM Identity Center", "/sources/2/next_actions" = ["aws sso login --profile never"], "/sources/3/state" = "ready", "/sources/3/expires_at" = "<null>", "/sources/4/state" = "needs_human", "/sources/4/next_actions" = ["aws sso login --profile ended"], "/sources/6/state" = "needs_human", "/sources/6/next_actions" = [], "/sources/6/reason" = "the sso_session of wrong names [sso-session not-there], which is not there", "/sources/7/state" = "needs_human", "/sources/7/next_actions" = ["aws sso login --profile ended"], "/sources/5/state" = "ready", "/sources/5/expires_at" = "2099-01-01T00:00:00Z" }
+stdout_json = { "/sources" = { length = 8 }, "/sources/1/state" = "needs_human", "/sources/1/reason" = "the IAM Identity Center login of profile ended has ended", "/sources/1/next_actions" = ["kurama login ended"], "/sources/2/state" = "needs_human", "/sources/2/reason" = "profile never is not logged in to IAM Identity Center", "/sources/2/next_actions" = ["kurama login never"], "/sources/3/state" = "ready", "/sources/3/expires_at" = "<null>", "/sources/4/state" = "needs_human", "/sources/4/next_actions" = ["kurama login ended"], "/sources/6/state" = "needs_human", "/sources/6/next_actions" = [], "/sources/6/reason" = "the sso_session of wrong names [sso-session not-there], which is not there", "/sources/7/state" = "needs_human", "/sources/7/next_actions" = ["kurama login ended"], "/sources/5/state" = "ready", "/sources/5/expires_at" = "2099-01-01T00:00:00Z" }
 
 [[expect.runs]]
 run = 0
@@ -91,51 +90,46 @@ stdout = { line_containing = [["aws", "ended", "expired", "sso account=111122223
 [[expect.runs]]
 run = 2
 error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "the IAM Identity Center login of profile ended has ended" }
-stderr_contains = ["hint: run `aws sso login --profile ended`"]
+stderr_contains = ["hint: run `kurama login ended`"]
 
 [[expect.runs]]
 run = 3
 error = { code = "AWS_CREDENTIALS_MISSING", exit = 3 }
 sts_actions = []
-stderr_contains = ["hint: run `aws sso login --profile ended`"]
+stderr_contains = ["hint: run `kurama login ended`"]
 
 [[expect.runs]]
 run = 4
 error = { code = "AWS_CREDENTIALS_MISSING", exit = 3 }
-stderr_contains = ["hint: run `aws sso login --profile ended`"]
+stderr_contains = ["hint: run `kurama login ended`"]
 
 [[expect.runs]]
 run = 5
 error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "the IAM Identity Center login of profile ended has ended" }
-stderr_contains = ["hint: run `aws sso login --profile ended`"]
+stderr_contains = ["hint: run `kurama login ended`"]
 
 [[expect.runs]]
 run = 7
 error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "profile never is not logged in to IAM Identity Center" }
-stderr_contains = ["hint: run `aws sso login --profile never`"]
+stderr_contains = ["hint: run `kurama login never`"]
 
 [[expect.runs]]
 run = 8
 error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "the IAM Identity Center login of profile ended has ended" }
-stderr_contains = ["hint: run `aws sso login --profile ended`"]
+stderr_contains = ["hint: run `kurama login ended`"]
 
 [[expect.runs]]
 run = 9
 exit_code = 0
-stderr_contains = ["# The IAM Identity Center login of profile 'renewed' has ended; the next run renews it"]
-
-[[expect.runs]]
-run = 10
-exit_code = 0
 stderr_contains = ["# Logged in: the IAM Identity Center login of profile 'valid' is valid until 2099-01-01T00:00:00Z ("]
 
 [[expect.runs]]
-run = 11
+run = 10
 error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "the sso_session of wrong names [sso-session not-there], which is not there" }
 stderr_contains = ["hint: correct the AWS settings the message names"]
-stderr_excludes = ["aws sso login"]
+stderr_excludes = ["kurama login"]
 
 [[expect.runs]]
 run = 6
 error = { code = "AWS_CREDENTIALS_MISSING", exit = 3 }
-stderr_contains = ["Session token not found or invalid", "hint: run `aws sso login --profile valid`"]
+stderr_contains = ["Session token not found or invalid", "hint: run `kurama login valid --force`"]

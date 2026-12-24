@@ -16,8 +16,11 @@ The full text, with the reasons, of what AGENTS.md lists in one line each.
    token otherwise lives in the keychain, and the credential of a
    `kind = "token"` source lives nowhere -- it is read from its reference
    each time, so there is nothing to cache and nothing for `logout` to
-   remove. The harness checks every scenario for
-   role credentials and tokens on disk and lists the files written.
+   remove. The one exception is the login of IAM Identity Center: the AWS CLI
+   and SDKs share it as a file in `~/.aws/sso/cache`, where kurama's own SDK
+   reads it, so `sso_cache.rs` writes it there as they do (mode 600). The
+   harness checks every scenario for role credentials and tokens on disk
+   anywhere else and lists the files written.
 3. stdout carries only data: the export script, a JSON document, the `status`
    table, the API response, or the output of the command run by `exec`.
    Progress, prompts, logs and errors go to stderr. No ANSI sequences when
