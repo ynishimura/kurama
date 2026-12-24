@@ -31,7 +31,8 @@ gave the last answer may be held or come twice), and `ConfigFile::save` refuses 
 file that changed since. The configuration is then read again, and with
 it the rows. The plan reads config.toml, looks for `op` on `PATH` and starts
 nothing. What is typed may be a secret by mistake: the `Debug` of the question
-and of the effect leave it out, and a refusal clears it.
+and of the effect leave it out, a refusal clears it, and `Esc` keeps every other
+answer for the way forward but not that one.
 The database explorer (`database/runtime.rs`) is the one screen whose
 requests do not hold it: a spawned task owns the connection and the
 tunnel, takes one request at a time over a channel, and the screen reads

@@ -15,6 +15,9 @@ use crate::shell::tui::components::{Modal, fit, fit_middle};
 use crate::shell::tui::layout::{below, first_shown, palette_rows};
 use crate::shell::tui::theme::{self, Tone};
 
+pub const TITLE: &str = "Go to or run";
+/// Shown until something is typed.
+const EXAMPLES: &str = " a name or an action: console dev, login github";
 const MAX_WIDTH: u16 = 100;
 /// Width of the kind column (`history`), and the space after it.
 const KIND_WIDTH: usize = 9;
@@ -22,10 +25,6 @@ const KIND_WIDTH: usize = 9;
 const KEY_WIDTH: usize = 9;
 /// The matches start below the query and a blank line.
 const FIRST_MATCH: u16 = 2;
-
-pub const TITLE: &str = "Go to or run";
-/// Shown until something is typed.
-const EXAMPLES: &str = " a name or an action: console dev, login github";
 
 /// Draw the palette over the screen; says where its matches are.
 pub fn render(frame: &mut Frame, palette: &Palette) -> ListRows {

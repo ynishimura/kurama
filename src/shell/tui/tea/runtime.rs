@@ -221,11 +221,12 @@ impl TeaRuntime {
                 let Some(sections) = self.previewed.take() else {
                     return Ok(());
                 };
+                let first_step = sections.first_step;
                 let saved = match sections.save().await {
                     Ok(config) => {
                         self.config = config;
                         Box::pin(self.execute_effect(TuiEffect::LoadProfiles)).await?;
-                        Ok(())
+                        Ok(first_step)
                     }
                     Err(error) => Err(describe(&error)),
                 };

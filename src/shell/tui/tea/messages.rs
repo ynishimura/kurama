@@ -47,7 +47,7 @@ pub enum TuiMessage {
 
     /// The previewed sections were written and the rows read again, or why
     /// not
-    ProviderSaved(Result<(), String>),
+    ProviderSaved(Result<Option<&'static str>, String>),
 }
 
 /// Result of loading profiles

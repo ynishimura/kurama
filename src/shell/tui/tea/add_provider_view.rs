@@ -1,6 +1,6 @@
 //! The dialog that adds a provider, drawn: the question with its input on
-//! top, so that no help below pushes it off a small terminal, or the text of
-//! the preview.
+//! top, where it stays while a small terminal scrolls the help below it, or the
+//! text of the preview.
 
 use ratatui::Frame;
 use ratatui::text::{Line, Span};
@@ -33,7 +33,12 @@ pub fn tone(dialog: &AddProvider) -> Tone {
 pub fn hints(dialog: &AddProvider) -> &'static [(&'static str, &'static str)] {
     match dialog.step {
         Step::Reading => &[("Esc", "cancel")],
-        Step::Ask(_) => &[("Enter", "continue"), ("Esc", "back"), ("^C", "quit")],
+        Step::Ask(_) => &[
+            ("Enter", "continue"),
+            ("Esc", "back"),
+            ("^C", "quit"),
+            ("↑↓", "scroll"),
+        ],
         Step::Preview { .. } => &[("^S", "write it"), ("Esc", "back"), ("↑↓", "scroll")],
         Step::Failed(_) => &[("Enter", "try again"), ("Esc", "back")],
     }
@@ -54,15 +59,23 @@ pub fn render(frame: &mut Frame, dialog: &AddProvider) -> ClickMap {
     }
     let width = Modal::content_width_within(area, MAX_WIDTH);
     let rows = dialog_rows(area.height);
-    let (body, first) = body(dialog, width, rows);
-    let count = body.len();
-    let mut shown: Vec<Line> = body.into_iter().skip(first).take(rows).collect();
+    let Body {
+        head: mut shown,
+        text,
+        first,
+    } = body(dialog, width);
     let mut title = title(dialog);
-    if count > rows {
-        let last = first + shown.len();
+    let rows = rows.saturating_sub(shown.len()).max(1);
+    let count = text.len();
+    if count <= rows {
+        shown.extend(text);
+    } else {
+        let height = shown.len() + rows;
+        let last = count.min(first + rows);
         title.push_str(&format!("  {}-{last}/{count}", first + 1));
+        shown.extend(text.into_iter().skip(first).take(rows));
         // The box keeps its height while it scrolls.
-        shown.resize(rows, Line::default());
+        shown.resize(height, Line::default());
     }
     let modal = Modal {
         title: &title,
@@ -73,22 +86,39 @@ pub fn render(frame: &mut Frame, dialog: &AddProvider) -> ClickMap {
     clicks
 }
 
-/// Every line of the dialog, and the first one to show.
-pub(super) fn body(dialog: &AddProvider, width: usize, rows: usize) -> (Vec<Line<'static>>, usize) {
-    match &dialog.step {
-        Step::Reading => (vec![Line::from("Reading the configuration…")], 0),
-        Step::Ask(question) => (question_body(dialog.preset, question, width), 0),
-        Step::Preview { lines, scroll } => {
-            let before = wrapped(&lines[..*scroll], width).len();
-            let body = wrapped(lines, width);
-            let first = if body.len() > rows { before } else { 0 };
-            (body, first)
+/// The lines of the dialog.
+#[derive(Default)]
+pub(super) struct Body {
+    /// Always on top.
+    pub head: Vec<Line<'static>>,
+    pub text: Vec<Line<'static>>,
+    /// The first line of `text` to show when not all of it fits.
+    first: usize,
+}
+
+pub(super) fn body(dialog: &AddProvider, width: usize) -> Body {
+    let (head, lines, scroll) = match &dialog.step {
+        Step::Reading => (
+            vec![Line::from("Reading the configuration…")],
+            &Vec::new(),
+            0,
+        ),
+        Step::Ask(question) => {
+            let head = question_head(dialog.preset, question, width);
+            (head, &question.help, question.scroll)
         }
-        Step::Failed(_) => (Vec::new(), 0),
+        Step::Preview { lines, scroll } => (Vec::new(), lines, *scroll),
+        Step::Failed(_) => return Body::default(),
+    };
+    Body {
+        head,
+        text: wrapped(lines, width),
+        first: wrapped(&lines[..scroll], width).len(),
     }
 }
 
-fn question_body(preset: &Preset, question: &Question, width: usize) -> Vec<Line<'static>> {
+/// What is asked, and the line to type on.
+fn question_head(preset: &Preset, question: &Question, width: usize) -> Vec<Line<'static>> {
     let another = |name| format!("Pick another name for this credential, such as {name}-work");
     let asks = match question.asked {
         Asked::Input(input) => match &input.secret {
@@ -114,7 +144,6 @@ fn question_body(preset: &Preset, question: &Question, width: usize) -> Vec<Line
     body.push(input);
     if !question.help.is_empty() {
         body.push(Line::default());
-        body.extend(wrapped(&question.help, width));
     }
     body
 }

@@ -273,7 +273,8 @@ refusal writes nothing.
   `client_secret`) take a whole reference, and a value that is not one is
   `ARGUMENT_INVALID` naming the key, before anything else is checked. So is
   an input that goes into a URL (`site`, `subdomain`, `host`) and is not a
-  host name: give `acme`, not `https://acme.atlassian.net`. An
+  host name: give `acme`, not `https://acme.atlassian.net`, and any input
+  with a character that no terminal shows. An
   input the sections need and nobody gave is `ARGUMENT_INVALID` naming each
   key; an id the catalog lacks is `PRESET_NOT_FOUND` (exit 2).
 - An existing `[auth.<name>]` of the auth name (the preset's, or `--auth-as`) is reused
@@ -281,9 +282,10 @@ refusal writes nothing.
   kind, grant, issuer or endpoints and token header/format are the preset's
   and a `client_id` or secret reference given with `--set` is the one it
   holds; otherwise it is `ARGUMENT_INVALID`. The scopes it lacks are added
-  to the ones it holds in the same save: `changes` shows the line before and
-  after, and the token stored for the old scopes is not used any more, so
-  `credential` names the `kurama login <auth>` to run.
+  to the ones it holds in the same save: `changes` shows the lines, and the
+  token stored for the old scopes is not used any more. `credential` names the
+  `kurama login <auth>` to run, and `warnings` says that whatever else uses the
+  auth needs it too.
 - `--as NAME` renames the `[api.*]` only; the auth keeps the preset's name,
   so a second account needs `--auth-as` as well.
 - `--auth-as NAME` names the `[auth.*]` the preset writes and the `[api.*]

@@ -49,10 +49,6 @@ pub struct Existing<'a> {
     pub config_path: &'a str,
 }
 
-/// Why a secret input takes no value, after its key.
-pub const LITERAL_SECRET: &str =
-    "must be a secret reference, not the value itself; the value is not shown";
-
 /// A refusal. `NotFound` is `PRESET_NOT_FOUND`, an auth named like an AWS
 /// profile `CONFIG_INVALID` (the fix is `--auth-as` or ~/.aws/config), the
 /// rest `ARGUMENT_INVALID`: `--set`, `--as` or `--auth-as` is what changes.
@@ -69,7 +65,7 @@ pub enum PresetError {
     #[error("preset {id} needs {}; give each with --set <key>=<value>", keys.join(", "))]
     MissingInputs { id: String, keys: Vec<String> },
     /// A secret input given as the value itself, which is never kept.
-    #[error("--set {key} {LITERAL_SECRET}")]
+    #[error("--set {key} must be a secret reference, not the value itself; the value is not shown")]
     LiteralSecret { key: String },
     /// See `preset_inputs`.
     #[error("--set {key} is refused: {why}")]
@@ -147,8 +143,9 @@ pub struct PresetPlan {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AddedScopes {
     pub new: Vec<&'static str>,
-    /// The ones it holds, then the new ones: its `scopes` as TOML.
-    pub all: String,
+    /// What it means for whoever uses the auth already, when a person signs
+    /// in with it: the token is for the scopes it had.
+    pub login_again: Option<String>,
 }
 
 /// Expand `preset` for `request` against `existing`. `today` is the date the
@@ -183,10 +180,10 @@ pub fn plan_preset(
                     reason,
                 });
             }
-            (AuthAction::Reuse, added_scopes(preset, source))
+            (AuthAction::Reuse, added_scopes(preset, source, &auth))
         }
     };
-    let by_hand = steps_by_hand(preset, auth_action);
+    let by_hand = steps_by_hand(preset, &auth, auth_action);
     let setup = setup_steps(preset, request, existing, auth_action, &by_hand);
     Ok(PresetPlan {
         id: preset.id,
@@ -211,6 +208,12 @@ impl PresetRequest {
     pub fn auth_name<'a>(&'a self, preset: &'a Preset) -> &'a str {
         self.auth_name.as_deref().unwrap_or(preset.auth.name)
     }
+}
+
+/// The 1Password item for the secret of `[auth.<auth>]`: one for each account,
+/// without the parentheses and spaces an `op://` reference cannot name.
+pub fn item_name(auth: &str) -> String {
+    format!("kurama-{auth}")
 }
 
 /// Every input key a preset declares, in its order.
@@ -361,7 +364,7 @@ fn same_endpoints(
 
 /// The scopes the preset asks for that a reused OAuth auth lacks; none for
 /// a token auth.
-fn added_scopes(preset: &Preset, source: &AuthSource) -> Option<AddedScopes> {
+fn added_scopes(preset: &Preset, source: &AuthSource, auth: &str) -> Option<AddedScopes> {
     let (AuthPresetKind::OAuth { scopes, .. }, AuthSource::OAuth(client)) =
         (&preset.auth.kind, source)
     else {
@@ -369,9 +372,11 @@ fn added_scopes(preset: &Preset, source: &AuthSource) -> Option<AddedScopes> {
     };
     let held = |scope: &&str| client.scopes.iter().any(|held| held == scope);
     let new: Vec<&str> = scopes.iter().copied().filter(|s| !held(s)).collect();
-    let all = client.scopes.iter().map(String::as_str).chain(new.clone());
-    let all = quote_list(all);
-    (!new.is_empty()).then_some(AddedScopes { new, all })
+    let login_again = client
+        .grant_type
+        .needs_human()
+        .then(|| format!("What uses [auth.{auth}] needs `kurama login {auth}` again."));
+    (!new.is_empty()).then_some(AddedScopes { new, login_again })
 }
 
 /// The steps before the sections can be written, in their order.
@@ -382,7 +387,7 @@ struct ByHand {
 }
 
 /// The preset's own steps, filled in. A reused auth has its credential.
-fn steps_by_hand(preset: &Preset, auth_action: AuthAction) -> ByHand {
+fn steps_by_hand(preset: &Preset, auth: &str, auth_action: AuthAction) -> ByHand {
     let redirect = match &preset.auth.kind {
         AuthPresetKind::OAuth { redirect_port, .. } => {
             redirect_port.map(redirect_uri).unwrap_or_default()
@@ -394,7 +399,7 @@ fn steps_by_hand(preset: &Preset, auth_action: AuthAction) -> ByHand {
             Some(match name {
                 "docs_url" => preset.docs_url.to_owned(),
                 "redirect_uri" => redirect.clone(),
-                "item" => preset.auth.item(),
+                "item" => item_name(auth),
                 _ => return None,
             })
         })
@@ -416,7 +421,7 @@ fn setup_steps(
     by_hand: &ByHand,
 ) -> Vec<String> {
     let vault = existing.vault.unwrap_or(ANY_VAULT);
-    let item = preset.auth.item();
+    let item = item_name(request.auth_name(preset));
     let credential = by_hand.create.iter().chain(&by_hand.store);
     let mut steps: Vec<String> = credential.chain(&by_hand.api).cloned().collect();
     let mut command = format!("kurama preset setup {}", preset.id);

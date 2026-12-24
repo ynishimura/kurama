@@ -1,7 +1,7 @@
 //! The preset catalog: what kurama knows about a provider's `[auth.*]` and `[api.*]` sections, as const data, and the lookup by id.
 //!
-//! A preset is material for `kurama preset show` (and `preset add`), never a
-//! runtime reference: what it produces is ordinary configuration, fully
+//! A preset is material for `kurama preset setup`, never a runtime
+//! reference: what it produces is ordinary configuration, fully
 //! expanded, so the URLs a secret is sent to are the ones written in the
 //! file. A provider with OpenID Connect discovery carries only its `issuer`.
 //!
@@ -19,7 +19,7 @@ use super::{DEFAULT_TOKEN_HEADER, GrantType};
 pub struct Preset {
     pub id: &'static str,
     pub title: &'static str,
-    /// Where the credential is created; `preset show --open` opens it.
+    /// Where the credential is created.
     pub docs_url: &'static str,
     pub auth: AuthPreset,
     pub api: ApiPreset,
@@ -148,14 +148,6 @@ pub struct ReferenceInput {
 impl Preset {
     pub fn input(&self, key: &str) -> Option<&Input> {
         self.inputs.iter().find(|input| input.key == key)
-    }
-}
-
-impl AuthPreset {
-    /// The 1Password item the setup creates: no parentheses and no spaces,
-    /// which an `op://` reference cannot name.
-    pub fn item(&self) -> String {
-        format!("kurama-{}", self.name)
     }
 }
 

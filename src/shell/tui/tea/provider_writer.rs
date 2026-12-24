@@ -12,16 +12,21 @@ use crate::adapters::config::input::InputError;
 use crate::adapters::config::writer::{ConfigFile, Validated};
 use crate::adapters::error::CoreError;
 use crate::domain::functions::preset_render::{
-    ANY_VAULT, AuthAction, PresetError, PresetPlan, PresetRequest,
+    ANY_VAULT, AuthAction, PresetError, PresetPlan, PresetRequest, item_name,
 };
 use crate::domain::types::preset::{Preset, ReferenceInput};
 use crate::shell::cli::commands::preset::{check_plan, plan_against_file};
 use crate::shell::tui::failure::describe;
 
+/// The first step where the secret is in 1Password and `op` is not there.
+const INSTALL_OP: &str = "install the 1Password CLI:\nhttps://developer.1password.com/docs/cli";
+
 /// Sections that passed every check, and the file they passed them with.
 pub struct CheckedSections {
     file: ConfigFile,
     validated: Validated,
+    /// What the person has to do before the sections work.
+    pub first_step: Option<&'static str>,
 }
 
 impl CheckedSections {
@@ -67,7 +72,7 @@ async fn plan(
             .input(&keys[0])
             .expect("a missing input is a declared one");
         if let Some(secret) = &input.secret {
-            texts.extend(secret_help(preset, &plan, secret, config, aws_profile));
+            texts.extend(secret_help(&plan, secret, config, aws_profile));
         }
         let help = lines_of(&texts);
         return Ok((PlannedProvider::Asks { input, help }, None));
@@ -86,9 +91,15 @@ async fn plan(
     if !checked.changes.is_empty() {
         texts.push(checked.changes.join("\n"));
     }
-    texts.push(plan.fragment?);
-    let preview = PlannedProvider::Previews(lines_of(&texts));
-    Ok((preview, Some(CheckedSections { file, validated })))
+    let fragment = plan.fragment?;
+    let needs_op = fragment.contains("\"op://") && !is_installed(&config.onepassword.cli_path);
+    texts.push(fragment);
+    let sections = CheckedSections {
+        file,
+        validated,
+        first_step: needs_op.then_some(INSTALL_OP),
+    };
+    Ok((PlannedProvider::Previews(lines_of(&texts)), Some(sections)))
 }
 
 /// The lines of `texts`, a blank one between two of them.
@@ -98,14 +109,13 @@ fn lines_of(texts: &[String]) -> Vec<String> {
 
 /// How to keep `secret` where kurama reads it on this machine.
 fn secret_help(
-    preset: &Preset,
     plan: &PresetPlan,
     secret: &ReferenceInput,
     config: &Config,
     aws_profile: Option<&str>,
 ) -> Vec<String> {
     let ReferenceInput { noun, field } = secret;
-    let item = preset.auth.item();
+    let item = item_name(&plan.auth);
     let onepassword = &config.onepassword;
     let mut texts = Vec::new();
     let mut examples = Vec::new();

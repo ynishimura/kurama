@@ -287,21 +287,23 @@ pub struct CheckedPlan {
     pub validated: Validated,
 }
 
-/// The scopes a reused auth lacks set as `config set` sets them and the
-/// plan's TOML appended, validated whole as a save would take it; an input
+/// The scopes a reused auth lacks put behind the ones it has and the plan's
+/// TOML appended, validated whole as a save would take it; an input
 /// the plan still needs is the error.
 pub async fn check_plan(file: &ConfigFile, plan: &PresetPlan) -> Result<CheckedPlan> {
     let fragment = plan.fragment.clone()?;
     let mut edit = file.edit()?;
     let mut changes = Vec::new();
     if let Some(scopes) = &plan.scopes {
-        edit.set(&format!("auth.{}.scopes", plan.auth), &scopes.all)?;
+        edit.extend(&format!("auth.{}.scopes", plan.auth), &scopes.new)?;
         changes.push(format!("[auth.{}]", plan.auth));
         let is_changed = |line: &String| line.starts_with(['-', '+']);
         changes.extend(edit.diff().into_iter().filter(is_changed));
     }
     let appended = file.append_to(&edit.text(), &fragment)?;
-    let validated = file.validate(&appended).await?;
+    let mut validated = file.validate(&appended).await?;
+    let login_again = plan.scopes.iter().flat_map(|scopes| &scopes.login_again);
+    validated.warnings.extend(login_again.cloned());
     Ok(CheckedPlan {
         units: appended.units,
         changes,
@@ -312,7 +314,7 @@ pub async fn check_plan(file: &ConfigFile, plan: &PresetPlan) -> Result<CheckedP
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::functions::preset_render::AuthAction;
+    use crate::domain::functions::preset_render::{AuthAction, item_name};
 
     fn parse(args: &[&str]) -> PresetCommand {
         let matches = crate::build_command()
@@ -333,7 +335,11 @@ mod tests {
                 .map(|input| {
                     let value = match &input.secret {
                         Some(secret) => {
-                            format!("op://Agent/{}/{}", preset.auth.item(), secret.field)
+                            format!(
+                                "op://Agent/{}/{}",
+                                item_name(preset.auth.name),
+                                secret.field
+                            )
                         }
                         None => format!("{}-value", input.key.replace('_', "-")),
                     };

@@ -198,6 +198,17 @@ fn tui_a_cancelled_provider_setup_writes_nothing() {
         .key(Key::Esc)
         .wait_for("Where is the token kept?")
         .expect_text("> aws-ssm://dev/jira")
+        // Forward again, with the answers given before.
+        .key(Key::Enter)
+        .wait_for("site: ")
+        .expect_text("> acme")
+        .key(Key::Enter)
+        .wait_for("email: ")
+        .expect_text("> me@example.com")
+        .key(Key::Esc)
+        .wait_for("site: ")
+        .key(Key::Esc)
+        .wait_for("Where is the token kept?")
         .key(Key::Esc)
         .wait_for("Go to or run")
         .expect_text("> add jira")
@@ -283,11 +294,17 @@ fn tui_adding_a_provider_asks_for_another_name_for_a_taken_one() {
         .type_text("-work")
         .key(Key::Enter)
         .wait_for("Where is the token kept?")
+        // Not the place of the account that was there.
+        .expect_text("aws-secrets://default/kurama-github-work/credential")
         .type_text("op://Agent/kurama-github-work/credential")
         .key(Key::Enter)
         .wait_for("Ctrl-S writes this to")
         .key(Key::Ctrl('s'))
-        .wait_for("Added. ")
+        // `op` reads that reference, and is not on this machine.
+        .wait_for("Added. First install the 1Password CLI")
+        .expect_text("Then Enter opens the explorer")
+        .snapshot("added")
+        .key(Key::Esc)
         .expect_row_with(&["api", "github-work"]);
     let config = t.config_file();
     t.check(
@@ -374,6 +391,10 @@ fn tui_only_ctrl_s_writes_what_the_preview_shows() {
         .key(Key::Enter)
         .wait_for("This is not a reference, so it was discarded")
         .expect_footer_contains("Enter continue")
+        // Nothing on screen would show what is written after the reference.
+        .type_text("op://Private/kurama-github/credential\u{202e}")
+        .key(Key::Enter)
+        .wait_for("U+202E")
         .type_text(GITHUB_REFERENCE)
         .key(Key::Enter)
         .key(Key::Enter)
@@ -436,10 +457,11 @@ fn tui_a_second_google_api_adds_its_scope_and_ends_on_the_login() {
     }
     t.wait_for("Ctrl-S writes this to")
         .expect_text("It signs in with the [auth.google] this file already has.")
+        .expect_text("What uses [auth.google] needs `kurama login google` again.")
         .expect_text(&format!("-scopes = [\"{SHEETS}\"]"))
         .expect_text(&format!("+scopes = [\"{SHEETS}\","))
         .snapshot("preview");
-    for _ in 0..6 {
+    for _ in 0..8 {
         t.key(Key::Down);
     }
     t.wait_for("[api.google-docs]");
@@ -496,7 +518,9 @@ fn tui_an_api_without_a_description_says_how_to_call_it() {
         .expect_text("token = \"op://Agent/kurama-backlog/credential\"")
         .key(Key::Ctrl('s'))
         .wait_for("kurama api backlog /users/myself")
-        .expect_footer_contains("Enter close")
+        // There is no `op` on this machine, and the call would need it.
+        .expect_text("First install the 1Password CLI")
+        .expect_footer_contains("Esc close")
         .snapshot("added")
         // Any other key leaves it there.
         .key(Key::Down)
@@ -508,7 +532,10 @@ fn tui_an_api_without_a_description_says_how_to_call_it() {
         .expect_footer_contains("Enter how to call it")
         .key(Key::Enter)
         .wait_for("kurama api backlog /<path>")
-        .key(Key::Esc);
+        // It closes what is open; the screen under it stays.
+        .key(Key::Char('q'))
+        .wait_for("APIs (1)")
+        .expect_no_text("kurama api backlog /<path>");
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_op_calls(0)

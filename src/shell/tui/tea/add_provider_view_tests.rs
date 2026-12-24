@@ -49,6 +49,27 @@ fn both_ends_of_a_preview_can_be_read_on_any_terminal() {
     }
 }
 
+/// The help of a question scrolls under what is typed, which stays.
+#[test]
+fn all_the_help_of_a_question_can_be_read_on_a_small_terminal() {
+    let last = "aws-ssm://dev/kurama-github/credential";
+    for (width, height) in [(60, 20), (60, 16)] {
+        let mut model = fixtures::add_provider_secret();
+        assert!(!shows(&drawn(&model, width, height), last));
+        for _ in 0..40 {
+            model = tea_update(model, TuiMessage::Key(KeyCode::Down.into())).model;
+        }
+        let lines = drawn(&model, width, height);
+        assert!(shows(&lines, last), "{lines:#?}");
+        assert!(shows(&lines, "> op://Agent/kurama-gi▏"), "{lines:#?}");
+        for _ in 0..40 {
+            model = tea_update(model, TuiMessage::Key(KeyCode::Up.into())).model;
+        }
+        let lines = drawn(&model, width, height);
+        assert!(shows(&lines, "Create a fine-grained"), "{lines:#?}");
+    }
+}
+
 /// The input is under what is asked, so that a small terminal cuts the help
 /// and never what is typed.
 #[test]

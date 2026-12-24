@@ -139,7 +139,8 @@ fn esc_goes_one_step_back_and_then_out_of_the_dialog() {
     let model = press(typed(model, "op://V/i/f"), KeyCode::Enter).model;
     let model = tell(model, previews());
 
-    let mut back = press(model, KeyCode::Esc);
+    // Nothing is typed on the preview, so `q` does what `Esc` does.
+    let mut back = press(model, KeyCode::Char('q'));
     for (key, text) in [("client_secret", "op://V/i/f"), ("client_id", "abc")] {
         assert!(back.effects.is_empty());
         let asked = question(&back.model);
@@ -160,6 +161,24 @@ fn esc_goes_one_step_back_and_then_out_of_the_dialog() {
     let model = press(back.model, KeyCode::Esc).model;
     assert!(model.palette.is_none());
     assert_eq!((model.screen, model.tab), (Screen::ProfileList, Tab::Api));
+}
+
+/// Forward again after `Esc`, each question has what was typed there, unless
+/// that is the secret itself.
+#[test]
+fn what_was_typed_is_there_when_a_question_is_asked_again() {
+    let answered = |secret: &str| {
+        let model = tell(chosen("jira"), asks("jira", "site"));
+        let model = press(typed(model, "acme"), KeyCode::Enter).model;
+        let model = tell(model, asks("jira", "secret"));
+        let model = press(typed(model, secret), KeyCode::Esc).model;
+        assert_eq!(question(&model).input.as_str(), "acme");
+        let model = press(typed(model, "2"), KeyCode::Enter).model;
+        let model = tell(model, asks("jira", "secret"));
+        question(&model).input.as_str().to_owned()
+    };
+    assert_eq!(answered("op://V/i"), "op://V/i");
+    assert_eq!(answered("ATATT-literal"), "");
 }
 
 #[test]
@@ -275,13 +294,13 @@ fn a_save_that_failed_is_planned_again_or_left() {
 fn the_new_row_with_the_first_thing_to_do_is_on_screen() {
     let run = |command: &str| Enter::Run(vec![command.into()]);
     let explain = || Enter::Explain("nothing".into());
-    let added = |id: &str, api: SourceRow, auth: SourceRow| {
+    let added = |id: &str, api: SourceRow, auth: SourceRow, first_step| {
         let mut model = tell(chosen(id), previews());
         let own = || row("own", "-", explain());
         model.sources.api.rows = vec![own(), api];
         model.sources.auth.rows = vec![own(), auth];
         model.palette_files = Some(Default::default());
-        let model = tell(model, TuiMessage::ProviderSaved(Ok(())));
+        let model = tell(model, TuiMessage::ProviderSaved(Ok(first_step)));
         assert!(model.palette.is_none() && model.palette_files.is_none());
         assert_eq!(model.sources.api.selected, 1);
         let said = match model.screen {
@@ -297,7 +316,8 @@ fn the_new_row_with_the_first_thing_to_do_is_on_screen() {
         added(
             "google-sheets",
             api(run("api")),
-            row("google", "none", run("login"))
+            row("google", "none", run("login")),
+            None
         ),
         (Tab::Auth, does_it.clone(), 1)
     );
@@ -305,17 +325,34 @@ fn the_new_row_with_the_first_thing_to_do_is_on_screen() {
         added(
             "google-sheets",
             api(run("api")),
-            row("google", "valid (1h)", run("login"))
+            row("google", "valid (1h)", run("login")),
+            None
         ),
         (Tab::Api, does_it.clone(), 0)
     );
     let token = || row("github", "not_checked", explain());
     let github = row("github", "not_checked", run("api"));
-    assert_eq!(added("github", github, token()), (Tab::Api, does_it, 0));
+    assert_eq!(
+        added("github", github, token(), None),
+        (Tab::Api, does_it, 0)
+    );
     // Without a description Enter has nothing to open.
-    let slack = row("slack", "not_checked", explain());
+    let slack = || row("slack", "not_checked", explain());
     let call = "Added. Call it from a shell:\n\n  kurama api slack /auth.test".to_owned();
-    assert_eq!(added("slack", slack, token()), (Tab::Api, call, 0));
+    assert_eq!(added("slack", slack(), token(), None), (Tab::Api, call, 0));
+    // What the call would fail without comes first.
+    let github = row("github", "not_checked", run("api"));
+    for (id, api, then) in [
+        (
+            "slack",
+            slack(),
+            "call it from a shell:\n\n  kurama api slack /auth.test",
+        ),
+        ("github", github, "Enter does it"),
+    ] {
+        let said = added(id, api, token(), Some("get op")).1;
+        assert_eq!(said, format!("Added. First get op\n\nThen {then}"));
+    }
 }
 
 /// A tab with nothing of its own offers every provider, Enter on one opens

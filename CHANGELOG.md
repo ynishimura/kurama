@@ -121,15 +121,18 @@ skips it.
 
 ### Changed
 
-- `kurama preset setup` adds the scopes an `[auth.*]` it reuses lacks, in the same save.
-  A second Google API needed a `kurama config set` of its own first. `--json` shows the
-  line before and after in `changes`, a new field, and log in once more afterwards.
+- `kurama preset setup` adds the scopes an `[auth.*]` it reuses lacks, in the same save,
+  and the warning says that what uses it needs `kurama login` again. A second Google API
+  needed a `kurama config set` of its own first. `--json` shows the changed lines in
+  `changes`, a new field.
 - `kurama preset setup` refuses (`ARGUMENT_INVALID`, exit 2) an input that would send the
   credential to another host, such as `site=https://acme.atlassian.net/` or
   `subdomain=acme.zendesk.com`, and a reference that is not whole, such as
-  `op://<vault>/item/field` or `op://Private/item`. It wrote them.
+  `op://<vault>/item/field` or `op://Private/item`. It wrote them. A character that no
+  terminal shows is refused in any input.
 - `kurama preset` tells you to paste a secret into 1Password. The `op item create` command
-  it printed put the secret into the shell history and the process list.
+  it printed put the secret into the shell history and the process list. With `--auth-as`
+  the item has that name; it was the one of the first account.
 - `kurama data` with `--header` or `--delimiter`, or a workspace source with
   `header` or `delimiter`, fails as `DATA_FAILED` (exit 1) when a leading line of
   the CSV (the first file of a glob) does not fit its columns, as it does for any

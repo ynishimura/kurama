@@ -1,6 +1,7 @@
 # An [auth.google] with the preset's contract is reused: the API is appended
 # and, in the same save, the scope the auth lacks is added to the ones it has;
-# the rest of the section keeps every byte. The JSON report names the reused
+# the comments among them and the rest of the section keep every byte, and what
+# used the auth before is said to need a login again. The JSON report names the reused
 # auth with the action `reuse` and shows the changed line, and the credential
 # step names the login that gets a grant for the new scope.
 id = "preset_setup_reuses_an_existing_auth_and_adds_its_scopes"
@@ -24,7 +25,10 @@ grant_type = "authorization_code"
 issuer = "https://accounts.google.com"
 client_id = "id-1"
 client_secret = "op://Agent/kurama-google/client_secret"
-scopes = ["https://www.googleapis.com/auth/spreadsheets.readonly"]   # mine
+scopes = [
+  # for the reports
+  "https://www.googleapis.com/auth/spreadsheets.readonly", # mine
+]
 redirect_port = 8080
 
 [api.google-sheets]
@@ -45,16 +49,16 @@ files_written = ["home/.claude/skills/kurama/SKILL.md", "kurama-config.toml"]
 run = 0
 exit_code = 0
 stderr_empty = true
-stdout = { contains = ["configure    done          added [api.google-docs] (reuses [auth.google], with the scope https://www.googleapis.com/auth/documents.readonly added) to ", "check        done          config.toml loads; [api.google-docs] uses [auth.google]\n", "next: kurama login google\n"] }
-stdout_excludes = ["added [auth.google]", "op item create", "kurama config set", "--force", "# warning"]
+stdout = { contains = ["configure    done          added [api.google-docs] (reuses [auth.google], with the scope https://www.googleapis.com/auth/documents.readonly added) to ", "check        done          config.toml loads; [api.google-docs] uses [auth.google]\n", "next: kurama login google\n", "# warning: What uses [auth.google] needs `kurama login google` again.\n"] }
+stdout_excludes = ["added [auth.google]", "op item create", "kurama config set", "--force"]
 
 [[expect.runs]]
 run = 1
 exit_code = 0
 stderr_empty = true
-stdout_json = { "/auth" = { name = "google", action = "reuse" }, "/steps/0/state" = "done", "/steps/0/detail" = { contains = "added [api.google-drive] (reuses [auth.google], with the scope https://www.googleapis.com/auth/drive.readonly added) to " }, "/steps/2/step" = "credential", "/steps/2/state" = "needs_action", "/steps/2/next" = ["kurama login google"], "/toml" = { contains = "[api.google-drive]\n" }, "/changes" = { length = 3 }, "/changes/0" = "[auth.google]", "/changes/2" = { contains = "+scopes = [\"https://www.googleapis.com/auth/spreadsheets.readonly\", \"https://www.googleapis.com/auth/documents.readonly\", \"https://www.googleapis.com/auth/drive.readonly\"]" }, "/warnings" = { length = 0 } }
+stdout_json = { "/auth" = { name = "google", action = "reuse" }, "/steps/0/state" = "done", "/steps/0/detail" = { contains = "added [api.google-drive] (reuses [auth.google], with the scope https://www.googleapis.com/auth/drive.readonly added) to " }, "/steps/2/step" = "credential", "/steps/2/state" = "needs_action", "/steps/2/next" = ["kurama login google"], "/toml" = { contains = "[api.google-drive]\n" }, "/changes" = ["[auth.google]", "+  \"https://www.googleapis.com/auth/drive.readonly\","], "/warnings" = ["What uses [auth.google] needs `kurama login google` again."] }
 
 [[expect.runs]]
 run = 2
 exit_code = 0
-stdout = { contains = ["client_id = \"id-1\"\n", "scopes = [\"https://www.googleapis.com/auth/spreadsheets.readonly\", \"https://www.googleapis.com/auth/documents.readonly\", \"https://www.googleapis.com/auth/drive.readonly\"]   # mine\n"] }
+stdout = { contains = ["client_id = \"id-1\"\n", "scopes = [\n  # for the reports\n  \"https://www.googleapis.com/auth/spreadsheets.readonly\", # mine\n  \"https://www.googleapis.com/auth/documents.readonly\",\n  \"https://www.googleapis.com/auth/drive.readonly\",\n]\n"] }

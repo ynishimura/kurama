@@ -33,7 +33,11 @@ fn full_request(preset: &Preset) -> PresetRequest {
         .iter()
         .map(|input| {
             let value = match &input.secret {
-                Some(secret) => format!("op://Agent/{}/{}", preset.auth.item(), secret.field),
+                Some(secret) => format!(
+                    "op://Agent/{}/{}",
+                    item_name(preset.auth.name),
+                    secret.field
+                ),
                 None => format!("{}-value", input.key),
             };
             (input.key, value)
@@ -140,7 +144,7 @@ fn a_new_api_references_the_auth_the_same_preset_writes() {
 #[test]
 fn every_setup_variable_is_resolved_and_items_are_referenceable() {
     for preset in PRESETS {
-        let item = preset.auth.item();
+        let item = item_name(preset.auth.name);
         assert!(
             !item.contains(['(', ')', ' ']),
             "{}: an op:// reference cannot name {item:?}",
@@ -378,15 +382,11 @@ fn a_compatible_auth_is_reused_and_gets_only_the_scopes_it_lacks() {
     let text = plan.fragment.unwrap();
     assert!(!text.contains("[auth.google]"));
     assert!(text.contains("[api.google-docs]\n"));
-    let [sheets, docs] = [
-        "https://www.googleapis.com/auth/spreadsheets.readonly",
-        "https://www.googleapis.com/auth/documents.readonly",
-    ];
     assert_eq!(
         plan.scopes,
         Some(AddedScopes {
-            new: vec![docs],
-            all: format!("[\"{sheets}\", \"{docs}\"]"),
+            new: vec!["https://www.googleapis.com/auth/documents.readonly"],
+            login_again: Some("What uses [auth.google] needs `kurama login google` again.".into()),
         })
     );
     assert_eq!(plan.store, None);
@@ -598,7 +598,9 @@ fn an_auth_of_the_same_account_is_reused() {
     };
     let plan = zendesk("example").unwrap();
     assert_eq!(plan.auth_action, AuthAction::Reuse);
-    assert_eq!(plan.scopes.unwrap().all, "[\"read\"]");
+    // Nobody signs in with it: the next call gets a token for the new scope.
+    let scopes = plan.scopes.unwrap();
+    assert_eq!((scopes.new, scopes.login_again), (vec!["read"], None));
     let other = zendesk("other").unwrap_err().to_string();
     assert!(other.contains("its issuer or endpoints are not"), "{other}");
 }

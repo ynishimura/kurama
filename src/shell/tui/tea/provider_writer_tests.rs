@@ -127,7 +127,8 @@ async fn every_preset_can_be_answered_on_a_small_terminal() {
                 ..question.clone()
             });
             for dialog in [dialog, &refused] {
-                let lines = body(dialog, width, dialog_rows(24)).0.len();
+                let body = body(dialog, width);
+                let lines = body.head.len() + body.text.len();
                 assert!(lines <= dialog_rows(24), "{}: {lines} lines", preset.id);
             }
             let answer = match question.asked {

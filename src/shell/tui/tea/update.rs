@@ -347,12 +347,12 @@ pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
     if palette_key && model.screen == Screen::ProfileList && !model.searching {
         return open_palette(model, "");
     }
-    let typing = match model.screen {
-        Screen::ProfileList => model.searching,
-        Screen::AddProvider(_) => true,
-        _ => false,
+    let q_quits = match model.screen {
+        Screen::ProfileList => !model.searching,
+        Screen::AddProvider(_) | Screen::Explanation(_) => false,
+        _ => true,
     };
-    if (key.code, key.modifiers) == (KeyCode::Char('q'), KeyModifiers::NONE) && !typing {
+    if (key.code, key.modifiers) == (KeyCode::Char('q'), KeyModifiers::NONE) && q_quits {
         return update_quit(model);
     }
 
@@ -371,13 +371,7 @@ pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
     match model.screen {
         Screen::ProfileList => update_profile_list_key(model, key),
         Screen::MfaInput => update_mfa_input_key(model, key),
-        Screen::Help => update_help_key(model, key),
-        Screen::Explanation(_) => {
-            if matches!(key.code, KeyCode::Enter | KeyCode::Esc) {
-                model.screen = Screen::ProfileList;
-            }
-            UpdateResult::no_effect(model)
-        }
+        Screen::Help | Screen::Explanation(_) => update_box_key(model, key),
         Screen::Error(_) => update_error_key(model, key),
         Screen::Success(_) => update_success_key(model, key),
         Screen::Assuming(_) if key.code == KeyCode::Esc => stop_request(model),
@@ -562,10 +556,10 @@ fn update_mfa_input_key(mut model: TuiModel, key: crossterm::event::KeyEvent) ->
     }
 }
 
-/// Handle key events in help screen
-fn update_help_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> UpdateResult {
+/// Handle key events over the help and an explanation
+fn update_box_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> UpdateResult {
     match key.code {
-        KeyCode::Esc | KeyCode::F(1) | KeyCode::Char('?') | KeyCode::Char('q') => {
+        KeyCode::Esc | KeyCode::Enter | KeyCode::F(1) | KeyCode::Char('?') | KeyCode::Char('q') => {
             model.screen = Screen::ProfileList;
             UpdateResult::no_effect(model)
         }

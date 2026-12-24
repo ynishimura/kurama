@@ -527,8 +527,11 @@ mod tabs {
         // It stays until it is closed.
         let model = press(result.model, KeyCode::Up).model;
         assert_eq!(model.screen, explained);
-        let model = press(model, KeyCode::Enter).model;
-        assert_eq!(model.screen, Screen::ProfileList);
+        for key in [KeyCode::Enter, KeyCode::Esc, KeyCode::Char('q')] {
+            let closed = press(model.clone(), key).model;
+            assert_eq!(closed.screen, Screen::ProfileList);
+            assert!(!closed.should_exit, "{key}");
+        }
     }
 }
 

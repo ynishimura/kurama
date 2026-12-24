@@ -1,7 +1,8 @@
-//! The checks of what a person gives for a preset's inputs, before anything is planned with it: a secret is given as a reference, and what a URL is built from is a host name, so that the credential goes to no other host.
+//! The checks of what a person gives for a preset's inputs, before anything is planned with it: a secret is given as a reference, what a URL is built from is a host name, so that the credential goes to no other host, and nothing in them is hidden from who reads them.
 
 use std::collections::BTreeMap;
 
+use super::openapi::is_hidden;
 use super::preset_render::{PresetError, auth_templates, input_keys};
 use crate::domain::types::SecretRef;
 use crate::domain::types::preset::{Input, Preset, PresetSpec};
@@ -19,7 +20,15 @@ pub fn check_inputs(
             key: key.clone(),
             accepted: input_keys(preset).join(", "),
         })?;
-        let (value, problem) = if input.secret.is_some() {
+        let hidden = value.chars().find(|c| is_hidden(*c)).map(|c| {
+            let code = u32::from(c);
+            format!(
+                "it holds U+{code:04X}, a character that is not shown: type it again without it"
+            )
+        });
+        let (value, problem) = if hidden.is_some() {
+            (value.as_str(), hidden)
+        } else if input.secret.is_some() {
             let value = without_quotes(value);
             if let Ok(SecretRef::Literal(_)) = SecretRef::parse(value) {
                 return Err(PresetError::LiteralSecret { key: key.clone() });
@@ -125,6 +134,26 @@ mod tests {
         }
         // It goes into no URL.
         assert_eq!(check("jira", "email", "a b/c").unwrap(), "a b/c");
+    }
+
+    /// What no screen shows would be written unseen.
+    #[test]
+    fn a_character_that_is_not_shown_is_refused() {
+        for hidden in [
+            '\u{200b}', '\u{202e}', '\u{2066}', '\u{feff}', '\u{ad}', '\n', '\t',
+        ] {
+            let name = format!("U+{:04X}", u32::from(hidden));
+            for value in [format!("op://a/b/c{hidden}"), format!("{hidden}op://a/b/c")] {
+                let why = refusal("github", "secret", &value);
+                assert!(why.contains(&name), "{why}");
+            }
+            let why = refusal("jira", "email", &format!("me{hidden}@example.com"));
+            assert!(why.contains(&name), "{why}");
+        }
+        assert_eq!(
+            check("jira", "email", "日本@example.com").unwrap(),
+            "日本@example.com"
+        );
     }
 
     #[test]

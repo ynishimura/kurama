@@ -113,7 +113,6 @@ const SEARCH_HINTS: [(&str, &str); 4] = [
 ];
 const MFA_HINTS: [(&str, &str); 3] = [("digits", "code"), ("Enter", "submit"), ("Esc", "cancel")];
 const HELP_HINTS: [(&str, &str); 1] = [("Esc", "close")];
-const EXPLANATION_HINTS: [(&str, &str); 2] = [("Enter", "close"), ("Esc", "close")];
 const ERROR_HINTS: [(&str, &str); 1] = [("Enter", "back")];
 const SUCCESS_HINTS: [(&str, &str); 2] = [("Enter", "exit"), ("Esc", "back")];
 const ASSUMING_HINTS: [(&str, &str); 1] = [("Esc", "stop")];
@@ -307,8 +306,7 @@ pub fn hints(model: &TuiModel) -> &'static [(&'static str, &'static str)] {
         Screen::Assuming(_) => &ASSUMING_HINTS,
         Screen::Success(_) => &SUCCESS_HINTS,
         Screen::Error(_) => &ERROR_HINTS,
-        Screen::Help => &HELP_HINTS,
-        Screen::Explanation(_) => &EXPLANATION_HINTS,
+        Screen::Help | Screen::Explanation(_) => &HELP_HINTS,
         Screen::AddProvider(ref dialog) => add_provider_view::hints(dialog),
     }
 }

@@ -12,6 +12,7 @@ use super::palette_items::{Place, show};
 use super::sources::{Enter, SourceRow, Tab};
 use super::update::{Screen, TuiModel, UpdateResult};
 use crate::domain::functions::preset_render::PresetRequest;
+use crate::domain::types::SecretRef;
 use crate::domain::types::preset::{Input, Preset};
 use crate::shell::cli::commands::preset::parse_name;
 use crate::shell::tui::components::LineInput;
@@ -23,6 +24,8 @@ pub struct AddProvider {
     pub step: Step,
     /// What was answered before `step`, in its order.
     answered: Vec<Question>,
+    /// What `Esc` went back from, asked again with what was typed.
+    left: Vec<Question>,
     /// The palette the provider was chosen in, open again after the last
     /// `Esc`.
     pub chosen_in: Option<Palette>,
@@ -50,6 +53,8 @@ pub struct Question {
     pub refusal: Option<String>,
     /// How to come by the answer.
     pub help: Vec<String>,
+    /// The first line of `help` on a terminal that does not show all of it.
+    pub scroll: usize,
 }
 
 /// What a question is about: one `--set`, the name of a second account (its
@@ -114,7 +119,14 @@ impl Question {
             input: text.into(),
             refusal: None,
             help,
+            scroll: 0,
         }
+    }
+
+    /// A secret typed in place of its reference.
+    fn is_literal(&self) -> bool {
+        self.asked.is_secret()
+            && matches!(SecretRef::parse(self.answer()), Ok(SecretRef::Literal(_)))
     }
 
     fn answer(&self) -> &str {
@@ -204,6 +216,7 @@ pub fn start_adding(mut model: TuiModel, preset: &'static Preset) -> UpdateResul
         preset,
         step: Step::Reading,
         answered: Vec::new(),
+        left: Vec::new(),
         chosen_in: None,
     };
     let plan = dialog.plan();
@@ -211,14 +224,23 @@ pub fn start_adding(mut model: TuiModel, preset: &'static Preset) -> UpdateResul
     UpdateResult::with_effect(model, plan)
 }
 
-/// A key on the open dialog: `Esc` goes one step back, and out of the first.
+/// A key on the open dialog: `Esc`, and `q` where nothing is typed, goes one
+/// step back, and out of the first.
 pub fn update_add_provider_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
     let Screen::AddProvider(dialog) = &mut model.screen else {
         return UpdateResult::no_effect(model);
     };
-    if key.code == KeyCode::Esc {
+    let typing = matches!(dialog.step, Step::Ask(_));
+    if key.code == KeyCode::Esc || (key.code == KeyCode::Char('q') && !typing) {
         match dialog.answered.pop() {
-            Some(question) => dialog.step = Step::Ask(question),
+            Some(question) => {
+                let left = std::mem::replace(&mut dialog.step, Step::Ask(question));
+                if let Step::Ask(left) = left
+                    && !left.is_literal()
+                {
+                    dialog.left.push(left);
+                }
+            }
             None => {
                 model.palette = dialog.chosen_in.take();
                 model.screen = Screen::ProfileList;
@@ -235,7 +257,7 @@ pub fn update_add_provider_key(mut model: TuiModel, key: KeyEvent) -> UpdateResu
             }
             Answer::Given => Some(dialog.plan()),
         },
-        Step::Ask(question) => {
+        Step::Ask(question) if !matches!(key.code, KeyCode::Up | KeyCode::Down) => {
             question.input.handle_key(key);
             None
         }
@@ -245,8 +267,12 @@ pub fn update_add_provider_key(mut model: TuiModel, key: KeyEvent) -> UpdateResu
         {
             Some(TuiEffect::SaveProvider)
         }
-        Step::Preview { lines, scroll } => {
-            if let Some(line) = moved_selection(key.code, *scroll, lines.len()) {
+        Step::Ask(Question { help, scroll, .. })
+        | Step::Preview {
+            lines: help,
+            scroll,
+        } => {
+            if let Some(line) = moved_selection(key.code, *scroll, help.len()) {
                 *scroll = line;
             }
             None
@@ -284,7 +310,14 @@ pub fn update_provider_planned(mut model: TuiModel, planned: PlannedProvider) ->
     if let Screen::AddProvider(dialog) = &mut model.screen {
         match planned {
             PlannedProvider::Asks { input, help } => {
-                let question = Question::new(Asked::Input(input), "", help);
+                let mut question = Question::new(Asked::Input(input), "", help);
+                let left = dialog
+                    .left
+                    .iter()
+                    .rposition(|left| left.asked == question.asked);
+                if let Some(index) = left {
+                    question.input = dialog.left.remove(index).input;
+                }
                 dialog.advance(Step::Ask(question));
             }
             PlannedProvider::Refuses { asked, why } => dialog.ask_again(asked, why),
@@ -299,19 +332,24 @@ pub fn update_provider_planned(mut model: TuiModel, planned: PlannedProvider) ->
 
 /// The rows are read again: stand on the new one whose Enter comes first, the
 /// login while there is no token, else the API.
-pub fn update_provider_saved(mut model: TuiModel, saved: Result<(), String>) -> UpdateResult {
+/// `saved` is what has to be done before it works.
+pub fn update_provider_saved(
+    mut model: TuiModel,
+    saved: Result<Option<&'static str>, String>,
+) -> UpdateResult {
     let Screen::AddProvider(dialog) = &mut model.screen else {
         return UpdateResult::no_effect(model);
     };
-    if let Err(why) = saved {
-        dialog.step = Step::Failed(why);
-        return UpdateResult::no_effect(model);
-    }
+    let first_step = match saved {
+        Ok(first_step) => first_step,
+        Err(why) => {
+            dialog.step = Step::Failed(why);
+            return UpdateResult::no_effect(model);
+        }
+    };
     let (api, auth) = (dialog.api_name(), dialog.auth_name());
-    let call = format!(
-        "Added. Call it from a shell:\n\n  kurama api {api} {}",
-        dialog.preset.api.example
-    );
+    let example = dialog.preset.api.example;
+    let shell = format!("it from a shell:\n\n  kurama api {api} {example}");
     model.screen = Screen::ProfileList;
     // The new API may have a description on disk.
     model.palette_files = None;
@@ -324,11 +362,18 @@ pub fn update_provider_saved(mut model: TuiModel, saved: Result<(), String>) -> 
         show(&mut model, &place(Tab::Auth, auth));
     }
     let list = model.sources.list(model.tab);
-    match list.and_then(|list| list.rows.get(list.selected)) {
-        Some(row) if matches!(row.enter, Enter::Run(_)) => {
-            model.notice = Some(format!("Added. {}", row.next));
+    let row = list.and_then(|list| list.rows.get(list.selected));
+    let run = row.filter(|row| matches!(row.enter, Enter::Run(_)));
+    let explain = |text| Screen::Explanation(format!("Added. {text}"));
+    match (first_step, run) {
+        (None, Some(row)) => model.notice = Some(format!("Added. {}", row.next)),
+        (None, None) => model.screen = explain(format!("Call {shell}")),
+        (Some(first), Some(row)) => {
+            model.screen = explain(format!("First {first}\n\nThen {}", row.next));
         }
-        _ => model.screen = Screen::Explanation(call),
+        (Some(first), None) => {
+            model.screen = explain(format!("First {first}\n\nThen call {shell}"));
+        }
     }
     UpdateResult::no_effect(model)
 }
