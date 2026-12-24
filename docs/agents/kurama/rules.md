@@ -100,7 +100,16 @@
   that `exec` is refused. `db --commit` is refused whatever `allow_write` says.
   `console --no-browser` is refused: its URL signs a person in. A refused call is
   `AGENT_POLICY_DENIED` (exit code 3), decided before any credential is
-  read, so nothing was sent. Ask the person; when they agree, rerun the same
+  read, so nothing was sent; an operation that has moved to a denied path since
+  its description was cached is refused after that was fetched again, and is not
+  sent either. Where fetching the description takes the API's credential
+  (`openapi_auth`), an `operationId` is decided by the cached copy, however old.
+  One it does not have is `API_SPEC_UNAVAILABLE` (exit code 1): run the
+  `kurama api <API> --ops --refresh-spec` of the hint yourself, which lists the
+  right names, then your command again, or give the target as
+  `METHOD /path/{param}`. When the hint of an `AGENT_POLICY_DENIED` names that
+  command, the copy refused the call: run it once, in case the operation has
+  moved. For every other refusal ask the person; when they agree, rerun the same
   command with `--confirm` (`api`, `exec`, `db --commit`). Never add
   `--confirm` on your own. A `--dry-run` sends nothing and is never refused.
   `api` with a description file (`./openapi.yaml`) in place of a section has no

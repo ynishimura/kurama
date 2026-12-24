@@ -33,6 +33,8 @@ files = [
   "src/shell/cli/commands/api_command.rs",
   "src/shell/cli/commands/api_spec.rs",
   "src/shell/cli/commands/api_source.rs",
+  "src/shell/cli/commands/api_target.rs",
+  "src/shell/cli/commands/api_target_tests.rs",
   "src/shell/tui/explorer/",
   "tests/fixtures/openapi/",
   "tests/fakes/pbcopy",

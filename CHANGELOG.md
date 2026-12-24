@@ -189,6 +189,26 @@ skips it.
 
 ### Fixed
 
+- An agent's operation that the policy refuses reads no secret and makes no
+  call when the API description takes a credential (`openapi_auth`). It was
+  looked up in a fetched description first. kurama decides from the cached one,
+  or from a `METHOD /path` target; only an operation that has moved to a denied
+  path is refused after the description was fetched again. An `operationId`
+  that no cached description has is `API_SPEC_UNAVAILABLE` (exit 1). Its hint, and
+  that of an operation refused by the cached description, names
+  `kurama api <API> --ops --refresh-spec`, which an agent may run.
+- An API description fetched with a credential is cached for the settings that
+  fetched it: the `[auth.*]` section, or the name of the AWS profile. Another
+  section with the same URL and another source read that copy, offline included.
+  After a change behind the settings (a new `role_arn` under the same profile
+  name, another 1Password account behind the same `op://` reference),
+  `--refresh-spec` fetches it again. The files of the cache have mode 600. Each
+  description is fetched again once, which deletes its old copy. The copies of
+  URLs you no longer use stay directly in `~/.cache/kurama/openapi/`, readable by
+  others: `rm ~/.cache/kurama/openapi/*.*` deletes them.
+- `--dry-run` of a GraphQL operation fetches the schema of an API without a
+  credential, as it does every public description. It failed with
+  `API_SPEC_UNAVAILABLE` when no copy was cached.
 - On Linux, `kurama login` says when the session or token it got is not kept
   after the command, why, and what to do, instead of `Logged in`; it still
   exits 0. `kurama status` shows `not kept` with the reason, and as JSON
