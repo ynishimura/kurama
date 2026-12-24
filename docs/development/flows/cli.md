@@ -22,9 +22,9 @@ decided from the profiles above alone: the item `OnePasswordConfig::keys_item`
 names, unless a profile along `source_profile` has a source of its own
 (`leads_to_own_source`). For the rest `find_keys` goes through the AWS files as the
 AWS SDK reads them, to the login `src/adapters/aws/sso_cache.rs` reads from the
-file of `aws sso login`. A role that is its own `source_profile` signs with the
-access key `read_own_access_key` reads, as the SDK, handed that profile, would assume
-the role before kurama does. A profile the SDK dropped has no keys, whoever else could
+file of `aws sso login`. Where the `source_profile` is a role itself, the role or
+another, its access key signs (`read_source_key`): the SDK, handed that profile,
+would assume its role first. A profile the SDK dropped has no keys, whoever else could
 sign; only for a role that names it are those under its name in
 `~/.aws/credentials` enough. `status`, `--ready`, the home screen, `kurama login`, `api --dry-run` and
 `StsService` all read that one answer. `SigningKeys::lack` is what a person has to
