@@ -348,7 +348,7 @@ sso_role_name = Reader
     .key(NEXT)
     .wait_for("CONFIG_WRITE_FAILED")
     .expect_text("it has [sso-session corp]")
-    .expect_text("in an editor")
+    .expect_text("hint: correct that file, then try again")
     .snapshot("twice");
     let kept = t.home_file(".aws/config");
     t.check(
