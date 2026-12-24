@@ -847,7 +847,7 @@ keychain://<source>
 
 `kurama status`、`--dry-run`、シェル補完では何も解決しません。解決した値をファイル、ログ、エラーメッセージに書き込むこともありません。
 ## OAuth ソースと `kurama api`
-<!-- en: 219ffe3f5539 -->
+<!-- en: c1bf8fceee86 -->
 
 `kurama login <source>` はソースのグラントを実行し、取得したトークンをログインキーチェーンのサービス `kurama-token` に保存します。グラントごとに動作が違います。
 

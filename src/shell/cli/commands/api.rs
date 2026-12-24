@@ -297,6 +297,14 @@ struct PlanInput<'a> {
     agent: AgentDecision,
 }
 
+/// The request on stderr, its credentials masked: also in the header a
+/// `kind = "token"` source names, which no fixed list knows.
+fn report_request(request: &HttpRequest, credential: &ApiCredential) {
+    for line in render_dry_run(request, &credential.extra_secret_headers()) {
+        progress!("{line}");
+    }
+}
+
 /// `--dry-run` for a person: the request on stderr, and what its run would do.
 async fn describe_run(
     runtime: &ApiRuntime,
@@ -308,13 +316,8 @@ async fn describe_run(
     let credential = runtime.credential(api, &request).await?;
     find_aws_profile(runtime, &credential).await?;
     let shown = ApiRuntime::preview(&credential, request)?;
-    // The header a `kind = "token"` source names is masked too: the
-    // fixed list of credential headers cannot know what it is called.
     progress!("# dry run: nothing is sent");
-    progress!(
-        "{}",
-        render_dry_run(&shown, &credential.extra_secret_headers())
-    );
+    report_request(&shown, &credential);
     if let Some(path) = &options.output {
         progress!("# a 2xx body would be written to {}", path.display());
     }
@@ -346,10 +349,7 @@ async fn print_plan(
     let shown = ApiRuntime::preview(&credential, request)?;
     if options.verbose {
         progress!("# dry run: nothing is sent");
-        progress!(
-            "{}",
-            render_dry_run(&shown, &credential.extra_secret_headers())
-        );
+        report_request(&shown, &credential);
     }
     let document = DryRunPlan {
         api: &api.name,
@@ -453,10 +453,7 @@ pub(crate) async fn send_request(
     if verbose {
         let credential = runtime.credential(api, &request).await?;
         let shown = ApiRuntime::preview(&credential, request.clone())?;
-        progress!(
-            "{}",
-            render_dry_run(&shown, &credential.extra_secret_headers())
-        );
+        report_request(&shown, &credential);
     }
     let answer = runtime.call(api, request).await;
     if let Some(status) = answered_status(&answer) {
