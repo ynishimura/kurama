@@ -25,7 +25,9 @@
 //! Without a terminal a grant that needs a person fails with
 //! `TokenFailure::LoginRequired` before anything is requested. A refresh
 //! answered with a bare status outside 2xx (a gateway 503) fails as
-//! `Rejected` without a grant: the refresh token is still good.
+//! `Rejected` without a grant: the refresh token is still good. A client
+//! secret that cannot be read is no event: the run ends with the resolver's
+//! own error, which says more than this workflow could repeat.
 
 mod transitions;
 mod types;
