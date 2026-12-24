@@ -317,9 +317,11 @@ pub enum InvalidDb {
     #[error("execute needs exactly one of --rollback and --commit")]
     CommitOrRollbackRequired,
     #[error(
-        "statement {index} begins, ends or divides a transaction, which --rollback and --commit decide"
+        "statement {index} changes the transaction it runs in, which only --rollback and --commit decide"
     )]
     OwnTransaction { index: usize },
+    #[error("statement {index} attaches another file; a change stays in the configured one")]
+    OtherFile { index: usize },
     #[error("MySQL may commit statement {index} by itself, so --rollback could not undo it")]
     CannotRollBack { index: usize },
     #[error(
@@ -464,6 +466,9 @@ impl InvalidDb {
             Self::OwnTransaction { .. } => {
                 Some("leave the statement out; an execute is one transaction from start to end")
             }
+            Self::OtherFile { .. } => Some(
+                "change the other file in a call of its own, through its own [db.*] section with allow_write = true",
+            ),
             Self::CannotRollBack { .. } => Some(
                 "leave the statement out; only --commit runs it, and that keeps the whole change",
             ),

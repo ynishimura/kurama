@@ -352,11 +352,12 @@ skips it.
   - On MySQL a statement the server commits by itself, such as `TRUNCATE`, did
     the same. With `--rollback` only statements that MySQL can roll back are
     accepted.
-  - In a SQLite file `PRAGMA journal_mode = OFF`, or an `ATTACH` of the same
-    file, left a part of a large change behind and could damage the file. The
-    setting has no effect now, and `ATTACH` is refused.
+  - In a SQLite file `PRAGMA journal_mode`, or an `ATTACH` of the same file,
+    left a part of a large change behind and could damage the file. Both are
+    refused.
 - On MySQL `max_affected_rows` did not hold for a statement after one that MySQL
-  commits by itself: what it changed was kept although the call failed.
+  commits by itself: what it changed was kept although the call failed. `SET
+  autocommit` did the same and is refused.
 - With `allow_write = true` an `ATTACH` could write to a SQLite file that no
   section names.
 

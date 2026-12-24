@@ -18,7 +18,7 @@ A read is guarded three times, and each guard is independent of the others.
    permissions of the database user. A SQLite database is opened with
    `read_only(true)` and `create_if_missing(false)`
    (`adapters/database/sqlite.rs`). `INSERT`, `CREATE`, `DROP`, `VACUUM`,
-   `PRAGMA journal_mode`, `ATTACH` and `file:...?mode=rwc` are
+   `PRAGMA journal_mode`, `ATTACH` of a new file and `file:...?mode=rwc` are
    refused by SQLite itself, nothing is created on disk, and no statement the
    caller sends can lift it: `PRAGMA query_only = 0` is accepted and changes
    nothing, because the file handle is what refuses.
@@ -47,8 +47,8 @@ statement from becoming two, and a write from arriving as a read.
 ## The only FFI
 
 `sqlite3_prepare_v2`, `sqlite3_finalize`, `sqlite3_column_count`,
-`sqlite3_column_name`, `sqlite3_column_decltype`, `sqlite3_errmsg`,
-`sqlite3_db_config` and `sqlite3_limit` are called in `sqlite_statements.rs` and nowhere else;
+`sqlite3_column_name`, `sqlite3_column_decltype` and `sqlite3_errmsg` are
+called in `sqlite_statements.rs` and nowhere else;
 `tests/architecture/database.rs::only_reviewed_sqlite_entry_points_are_called` keeps it
 that way. `libsqlite3-sys` is a direct dependency pinned to the version
 `sqlx-sqlite` uses, so the `links` key keeps one copy of SQLite in the binary.
@@ -301,31 +301,36 @@ connection with `allow_write: false`, so no path is ever writable.
 file is opened read-only, so the read guard and the write path cannot be the
 same connection by accident. Every statement runs in one transaction, prepared
 one at a time so a second statement is still refused, and one failure rolls
-back all of them. That holds because `functions/db_change.rs` refuses, before
-the connection, a statement that would leave the transaction: `COMMIT` and its
-kind on every engine, and with `--rollback` on MySQL whatever it may commit by
-itself. It reads the first word only and refuses what stands before it when
-the engines read that differently, so a disagreement cannot hide a `COMMIT`.
-An agent may run `--rollback` without a person, so this is what keeps its
-change from staying. Two settings hold the rest. A SQLite connection keeps its
-journal and attaches no other file (`sqlite_statements::confine_statements`):
-without a journal a rollback leaves in the file what was already written. MySQL
-runs a change with `autocommit = 0`, so what follows a statement it commits by
-itself is in a transaction again and is still rolled back by a failure; what
-came before it is kept, which only `--commit` can lead to.
+back all of them.
 
-What no rollback undoes on any engine is outside all this: a MySQL table without
-transactions (MyISAM), a PostgreSQL sequence, a file a statement writes (`COPY
-... TO`, `INTO OUTFILE`), and what a function does outside the database. Give an
-agent a user that cannot do those.
+`functions/db_change.rs` keeps that true: before the connection it refuses a
+statement that would keep something of a change that is rolled back. An agent may
+run `--rollback` without a person, so this is what holds that limit too.
 
-`max_affected_rows` is checked per statement, inside the
-transaction, so the rollback happens before the commit is even considered. It
-is a limit like the display bounds: the section that granted `allow_write` sets
-it for every write it allows, and a call may only be stricter (`DbLimits`
-resolves both in one place and takes the smaller). A read reports no such
-bound, because none of them applies to it. A
-commit whose answer never arrives is `DbFailure::CommitUnknown` and
+- `COMMIT` and its kind end or divide the transaction.
+- `PRAGMA journal_mode`: without its journal SQLite leaves in the file what was
+  already written there, and a journal in memory is gone with a killed process.
+- `SET autocommit`: MySQL then commits each statement by itself.
+- `ATTACH`: a second connection to the same file breaks the journal, and one to
+  another file writes where no section allows it.
+- With `--rollback` on MySQL, whatever MySQL may commit by itself.
+
+It tells them by the first word, and refuses a statement when the engines read
+what stands before that word differently, so none can hide a `COMMIT`. MySQL runs
+a change with `autocommit = 0`: what follows a statement MySQL committed by
+itself, which only `--commit` lets through, is still rolled back by a failure.
+
+No rollback undoes a change to a MySQL table without transactions (MyISAM), a
+PostgreSQL sequence, a file a statement writes (`COPY ... TO`, `INTO OUTFILE`) or
+what a function does outside the database. Give an agent a user that cannot do
+those.
+
+`max_affected_rows` is checked per statement, inside the transaction, so the
+rollback happens before the commit is even considered. It is a limit like the
+display bounds: the section that granted `allow_write` sets it for every write it
+allows, and a call may only be stricter (`DbLimits` resolves both in one place
+and takes the smaller). A read reports no such bound, because none of them
+applies to it. A commit whose answer never arrives is `DbFailure::CommitUnknown` and
 `meta.transaction.outcome: "unknown"`: the only honest thing left to say.
 
 ## Bounds and completion

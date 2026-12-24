@@ -19,6 +19,7 @@ env = { KURAMA_AGENT = "1" }
 then_run = [
   ["db", "writable", "--execute", "/* done */ COMMIT", "--rollback", "--json"],
   ["db", "server", "--execute", "TRUNCATE orders", "--rollback", "--json"],
+  ["db", "writable", "--execute", "ATTACH 'other.sqlite3' AS o", "--rollback", "--json"],
 ]
 copy_files = [{ from = "{repo}/tests/fixtures/db/app.sqlite3", to = "{repo}/target/agent/fixtures/db_kept.sqlite3" }]
 config = """
@@ -46,7 +47,7 @@ files_written = ["home/.local/state/kurama/audit.jsonl"]
 [[expect.runs]]
 run = 0
 exit_code = 2
-stderr_json = { "/error/code" = "DB_INVALID", "/error/message" = { contains = "statement 1 begins, ends or divides a transaction" }, "/error/hint" = { contains = "leave the statement out" } }
+stderr_json = { "/error/code" = "DB_INVALID", "/error/message" = { contains = "statement 1 changes the transaction it runs in" }, "/error/hint" = { contains = "leave the statement out" } }
 
 [[expect.runs]]
 run = 1
@@ -57,3 +58,8 @@ stderr_json = { "/error/code" = "DB_INVALID", "/error/message" = { contains = "d
 run = 2
 exit_code = 2
 stderr_json = { "/error/code" = "DB_INVALID", "/error/message" = { contains = "MySQL may commit statement 0 by itself" } }
+
+[[expect.runs]]
+run = 3
+exit_code = 2
+stderr_json = { "/error/code" = "DB_INVALID", "/error/message" = { contains = "attaches another file" }, "/error/hint" = { contains = "[db.*] section" } }

@@ -5,15 +5,13 @@
 //! hand-written lexer would have to know that `;` inside a string, inside a
 //! comment and inside `CREATE TRIGGER ... BEGIN ... END` is not a separator.
 //! `sqlite3_prepare_v2` already knows; this is the only place that calls it.
-//! Also here, for its raw handle: what no statement of a connection may do.
 use crate::domain::types::database::{DbError, InvalidDb, ServerError};
 use libsqlite3_sys::{
-    SQLITE_DBCONFIG_DEFENSIVE, SQLITE_LIMIT_ATTACHED, SQLITE_OK, sqlite3, sqlite3_column_count,
-    sqlite3_column_decltype, sqlite3_column_name, sqlite3_db_config, sqlite3_errmsg,
-    sqlite3_finalize, sqlite3_limit, sqlite3_prepare_v2, sqlite3_stmt,
+    SQLITE_OK, sqlite3, sqlite3_column_count, sqlite3_column_decltype, sqlite3_column_name,
+    sqlite3_errmsg, sqlite3_finalize, sqlite3_prepare_v2, sqlite3_stmt,
 };
 use std::ffi::{CStr, CString};
-use std::os::raw::{c_char, c_int};
+use std::os::raw::c_char;
 use std::ptr::{NonNull, null, null_mut};
 
 /// What SQLite says one piece of SQL is, before anything runs.
@@ -31,19 +29,6 @@ pub struct PreparedColumn {
     /// The declared type of the underlying column. An expression has none, and
     /// so does a column declared without a type.
     pub data_type: Option<String>,
-}
-
-/// Keep every statement of this connection to its one file and to a journal: a
-/// rollback without one leaves in the file what was already written there, and
-/// so does one of two connections on the same file.
-pub fn confine_statements(handle: NonNull<sqlite3>) {
-    let database = handle.as_ptr();
-    // SAFETY: `database` is the live handle of the locked connection. The
-    // defensive option takes an int and a pointer that may be null.
-    unsafe {
-        sqlite3_db_config(database, SQLITE_DBCONFIG_DEFENSIVE, 1, null_mut::<c_int>());
-        sqlite3_limit(database, SQLITE_LIMIT_ATTACHED, 0);
-    }
 }
 
 /// Prepare every statement in `sql` and finalize it again. Nothing is stepped,

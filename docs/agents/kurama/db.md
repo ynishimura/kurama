@@ -40,7 +40,7 @@ On a server the engine refuses the second one when the statement is prepared
 and refuses before anything runs (`DB_INVALID`), because SQLite would
 otherwise run them all. `--query` refuses a statement that returns no
 columns. A read cannot write: a SQLite database is opened
-read-only, so `INSERT`, `CREATE`, `DROP`, `VACUUM`, `ATTACH` and
+read-only, so `INSERT`, `CREATE`, `DROP`, `VACUUM`, `ATTACH` of a new file and
 `PRAGMA journal_mode` are refused by SQLite and nothing appears on disk; a
 server runs the statement in a read-only transaction, and MySQL also sets the
 session read-only, which is what refuses DDL. A statement on a server can turn
@@ -70,12 +70,13 @@ back all. `--rollback` runs every statement and keeps nothing, which is how a
 change is measured before it is made -- the locks are still taken.
 A statement starts with its first word; only blank lines and `--` lines may
 stand before it. One that begins, ends or divides a transaction (`COMMIT`,
-`BEGIN`, `SAVEPOINT`, `PREPARE`) is `DB_INVALID` before a connection is
-opened, and so is, on MySQL with `--rollback`, everything but `SELECT`,
-`INSERT`, `UPDATE`, `DELETE`, `REPLACE`, `WITH`, `VALUES` and `TABLE`: MySQL
-commits DDL and more by itself. With `--commit` such a statement and what stands
-before it are kept even when a later one fails. A SQLite file is the only one a
-statement reaches: `ATTACH` is refused.
+`BEGIN`, `SAVEPOINT`, `PREPARE`) or takes its rollback away (`PRAGMA
+journal_mode`, `SET autocommit`) is `DB_INVALID` before a connection is opened,
+and so is an `ATTACH`: a change stays in the configured file. On MySQL
+`--rollback` takes only `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `REPLACE`,
+`WITH`, `VALUES` and `TABLE`: MySQL commits DDL and more by itself. With
+`--commit` such a statement and what stands before it are kept even when a later
+one fails.
 `max_affected_rows` rolls back and fails when a statement reaches further than
 that, so a forgotten `WHERE` is caught before the commit rather than after it.
 The `[db.*]` section sets it for every write it allows, and the call may only

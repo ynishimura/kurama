@@ -7,8 +7,8 @@
 
 use crate::domain::types::database::{DbStatement, InvalidDb};
 
-/// The first words of every statement that begins, ends or divides a
-/// transaction. `PREPARE TRANSACTION` ends one.
+/// The first words of what begins, ends or divides a transaction. `PREPARE
+/// TRANSACTION` ends one.
 const TRANSACTION: [&str; 9] = [
     "ABORT",
     "BEGIN",
@@ -21,6 +21,10 @@ const TRANSACTION: [&str; 9] = [
     "START",
 ];
 
+/// What a setting that takes the rollback away has in its text: SQLite undoes a
+/// change from its journal, and MySQL commits each statement by itself.
+const SETTINGS: [(&str, &str); 2] = [("PRAGMA", "journal_mode"), ("SET", "autocommit")];
+
 /// What MySQL can roll back. Everything else may commit on its own: DDL, but
 /// also `SET`, `LOCK`, `ANALYZE`, and `CALL` of a procedure that does.
 const MYSQL_ROLLS_BACK: [&str; 8] = [
@@ -28,7 +32,7 @@ const MYSQL_ROLLS_BACK: [&str; 8] = [
 ];
 
 /// Refuse the first statement that would keep something whatever the call
-/// decided.
+/// decided, or change a file nobody configured.
 pub fn check_change(
     statements: &[DbStatement],
     commit: bool,
@@ -38,8 +42,15 @@ pub fn check_change(
         let word = first_word(&statement.sql)
             .ok_or(InvalidDb::StatementStart { index })?
             .to_ascii_uppercase();
-        if TRANSACTION.contains(&word.as_str()) {
+        let text = statement.sql.to_ascii_lowercase();
+        let takes_rollback_away = SETTINGS
+            .iter()
+            .any(|(first, setting)| word == *first && text.contains(setting));
+        if TRANSACTION.contains(&word.as_str()) || takes_rollback_away {
             return Err(InvalidDb::OwnTransaction { index });
+        }
+        if word == "ATTACH" {
+            return Err(InvalidDb::OtherFile { index });
         }
         if is_mysql && !commit && !MYSQL_ROLLS_BACK.contains(&word.as_str()) {
             return Err(InvalidDb::CannotRollBack { index });
@@ -95,7 +106,10 @@ mod tests {
             "RELEASE a",
             "PREPARE TRANSACTION 'a'",
             "-- a note\nCOMMIT",
-            "-- a note\r\n--\n  COMMIT"
+            "-- a note\r\n--\n  COMMIT",
+            "PRAGMA journal_mode = memory",
+            "pragma main.\"Journal_Mode\"(off)",
+            "SET sql_mode = '', @@session.AutoCommit = 1"
         )]
         sql: &str,
         #[values(true, false)] commit: bool,
@@ -103,7 +117,7 @@ mod tests {
     ) {
         assert_eq!(
             check(&["DELETE FROM a", sql], commit, is_mysql),
-            Err("statement 1 begins, ends or divides a transaction, which --rollback and --commit decide".into())
+            Err("statement 1 changes the transaction it runs in, which only --rollback and --commit decide".into())
         );
     }
 
@@ -133,11 +147,21 @@ mod tests {
     }
 
     #[test]
+    fn a_change_stays_in_the_configured_file() {
+        assert_eq!(
+            check(&["attach 'other.sqlite3' AS o"], true, false),
+            Err("statement 0 attaches another file; a change stays in the configured one".into())
+        );
+        let settings = ["PRAGMA defer_foreign_keys = 1", "SET search_path = app"];
+        assert_eq!(check(&settings, false, false), Ok(()));
+    }
+
+    #[test]
     fn what_mysql_commits_by_itself_takes_a_commit() {
         for sql in [
             "CREATE TABLE b (id int)",
             "truncate a",
-            "SET autocommit = 1",
+            "SET sql_mode = ''",
             "CALL purge()",
             "LOCK TABLES a WRITE",
         ] {

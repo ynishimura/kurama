@@ -619,34 +619,6 @@ async fn db_sqlite_execute_keeps_a_change_only_when_it_was_told_to() {
     assert_eq!(count_orders(&path).await, "2");
 }
 
-/// The change is larger than the page cache, so part of it is already in the
-/// file when the rollback comes.
-#[rstest::rstest]
-#[case(&["PRAGMA journal_mode = OFF", "PRAGMA cache_size = 1", "UPDATE big SET note = 'gone'"])]
-#[case(&["ATTACH 'file:{path}?nolock=1' AS o", "UPDATE main.big SET note = 'a'", "UPDATE o.big SET note = 'b'"])]
-#[tokio::test]
-async fn db_sqlite_no_statement_takes_the_journal_from_a_rollback(#[case] change: &[&str]) {
-    let (_directory, path) = fixture(&[
-        "CREATE TABLE big (id INTEGER, note TEXT)",
-        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 9000) \
-         INSERT INTO big SELECT i, hex(randomblob(200)) FROM n",
-    ])
-    .await;
-    let before = std::fs::read(&path).unwrap();
-    let limits = DbLimits::default();
-    let statements: Vec<DbStatement> = change
-        .iter()
-        .map(|sql| DbStatement {
-            sql: sql.replace("{path}", path.to_str().unwrap()),
-            params: vec![],
-        })
-        .collect();
-    let mut writer = SqliteSession::open(&path, &limits, true).await.unwrap();
-    let _ = writer.execute(&statements, &limits, false, None).await;
-    writer.close().await;
-    assert!(std::fs::read(&path).unwrap() == before, "{change:?}");
-}
-
 #[tokio::test]
 async fn db_sqlite_execute_keeps_nothing_when_one_statement_fails_or_goes_too_far() {
     let (_directory, path) = fixture(ORDERS).await;
