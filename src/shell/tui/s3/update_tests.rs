@@ -150,6 +150,96 @@ fn s3_esc_stops_the_search_keeps_what_arrived_and_moving_still_works() {
     assert!(model.modal.is_none() && model.running.is_none());
 }
 
+/// What is open reads the keys before the request that runs.
+#[test]
+fn s3_esc_closes_a_form_or_a_filter_before_it_stops_the_request() {
+    for open in [KeyCode::Char('b'), KeyCode::Char('g'), KeyCode::Char('/')] {
+        let mut model = fixtures::key_search_running();
+        send(&mut model, key(open));
+        assert!(model.form.is_some() || model.filtering);
+        assert!(send(&mut model, key(KeyCode::Esc)).is_empty(), "{open}");
+        assert!(model.form.is_none() && !model.filtering, "{open}");
+        let effects = send(&mut model, key(KeyCode::Esc));
+        assert!(matches!(effects.as_slice(), [S3Effect::Stop]), "{open}");
+    }
+}
+
+/// What is typed in a form is asked for at once; what the request it replaces
+/// still sends belongs to rows that are gone.
+#[test]
+fn s3_a_new_list_replaces_the_request_that_runs() {
+    let mut model = fixtures::key_search_running();
+    send(&mut model, key(KeyCode::Char('s')));
+    send(&mut model, key(KeyCode::Char('x')));
+    let effects = send(&mut model, key(KeyCode::Enter));
+    assert!(matches!(effects.as_slice(), [S3Effect::Stop]));
+    assert!(model.form.is_none() && model.notice.is_none());
+    assert_eq!(model.listing.view, View::KeySearch("x".into()));
+
+    // The last thing that was typed is what is asked for.
+    send(&mut model, key(KeyCode::Char('b')));
+    send(&mut model, key(KeyCode::Char('b')));
+    assert!(send(&mut model, key(KeyCode::Enter)).is_empty());
+    let found = Found {
+        objects: Vec::new(),
+        matches: Vec::new(),
+        scanned: 9,
+        read: 0,
+    };
+    send(&mut model, S3Message::Found(found));
+    assert_eq!(model.listing.scanned, 0);
+    let effects = answer(
+        &mut model,
+        Err(Failure {
+            message: "stopped".into(),
+            stopped: true,
+        }),
+    );
+    let bucket = S3Location {
+        bucket: "b".into(),
+        prefix: String::new(),
+    };
+    assert_eq!(
+        asked(&effects),
+        Some(S3Ask::Level {
+            location: bucket,
+            start: S3Position::default(),
+        })
+    );
+    assert_eq!((model.listing.view, model.listing.end), (View::Level, None));
+}
+
+/// A filter and a form keep the keys and stay in sight.
+#[test]
+fn s3_a_preview_leaves_what_is_typed_alone() {
+    for open in [KeyCode::Char('/'), KeyCode::Char('b')] {
+        let mut model = fixtures::selected();
+        send(&mut model, key(KeyCode::Enter));
+        send(&mut model, key(open));
+        let result = fixtures::preview().preview.unwrap().result;
+        answer(&mut model, Ok(Answered::Preview(Box::new(result))));
+        assert_eq!(model.focus, Focus::List, "{open}");
+        assert!(model.preview.is_some() && model.notice.is_some());
+        send(&mut model, key(KeyCode::Char('q')));
+        assert!(!model.should_exit);
+        send(&mut model, key(KeyCode::Esc));
+        send(&mut model, key(KeyCode::Tab));
+        assert_eq!(model.focus, Focus::Preview, "{open}");
+    }
+}
+
+#[test]
+fn s3_the_filter_takes_the_editing_keys() {
+    let mut model = fixtures::filtering();
+    let rows = model.listing.rows.len();
+    assert!(model.filtered.len() < rows);
+    send(
+        &mut model,
+        S3Message::Key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL)),
+    );
+    assert_eq!((model.filter.as_str(), model.filtered.len()), ("", rows));
+}
+
 #[test]
 fn s3_a_search_that_hits_its_bound_says_so() {
     let model = fixtures::content_search();

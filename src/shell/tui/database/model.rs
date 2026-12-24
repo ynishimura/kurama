@@ -128,6 +128,21 @@ pub struct CellDetail {
     pub value: Option<String>,
 }
 
+/// Who reads the next key. The last row and the key handler both ask, so that
+/// neither has an order of its own. A request that runs is not among them: it
+/// takes `Esc` alone, once nothing is open that `Esc` closes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyReader {
+    Modal,
+    /// The filter of the tables.
+    Filter,
+    /// The column looked for.
+    Find,
+    /// The statement being typed.
+    Sql,
+    Pane,
+}
+
 pub struct DbModel {
     pub summary: DbSummary,
     pub tables: Vec<TableEntry>,
@@ -197,7 +212,21 @@ impl DbModel {
         self.tables.get(*self.filtered.get(self.selected)?)
     }
 
-    /// Whether keys are typed into the statement, also while a request runs.
+    pub fn key_reader(&self) -> KeyReader {
+        if self.modal.is_some() {
+            KeyReader::Modal
+        } else if self.searching {
+            KeyReader::Filter
+        } else if self.finding {
+            KeyReader::Find
+        } else if self.types_sql() {
+            KeyReader::Sql
+        } else {
+            KeyReader::Pane
+        }
+    }
+
+    /// Whether the statement is what is being edited.
     pub fn types_sql(&self) -> bool {
         self.focus == Focus::Detail && self.tab == Tab::Sql
     }

@@ -15,6 +15,9 @@
 //!   received, with the role credentials the fake STS handed out.
 //! - A fake proxy (`proxy.rs`) listens at `{proxy}` in the kurama config,
 //!   speaking HTTP and SOCKS5, and records the host each request asks it for.
+//! - A database a scenario reaches over TLS is `tls_database.rs`, which the
+//!   scenario starts itself: PostgreSQL or MySQL up to the login, which it
+//!   refuses, with a certificate for the host the scenario names.
 //! - An OpenAPI description (`/spec/<fixture>`, from `tests/fixtures/openapi/`)
 //!   is served with an `ETag` and answers 304 to a matching `If-None-Match`,
 //!   or 503 when the scenario says the server is down.
@@ -50,6 +53,7 @@ pub mod png;
 pub mod proxy;
 pub mod s3_browse;
 pub mod terminal_replies;
+pub mod tls_database;
 pub mod tui;
 
 pub use expect_detail::ApiCallExpect;
@@ -58,7 +62,7 @@ pub use expect_detail::ApiCallExpect;
 // the constants declared here are, so a scenario file has one import path.
 pub use configs::*;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
@@ -297,6 +301,9 @@ pub enum SpecFake {
     /// 200 with the fixture, an `ETag` and a `Last-Modified`; 304 when the
     /// request carries the `ETag` back.
     Etag,
+    /// As `Etag`, but the document changes once a URL was fetched: `<name>.json`
+    /// the first time, `<name>.revised.json` from then on.
+    Revised,
     /// 503 always: the server is down.
     Down,
 }
@@ -364,7 +371,7 @@ pub struct Scenario {
     /// and record them as one run.
     pub parallel: Option<(usize, &'static [&'static str])>,
     pub spec: SpecFake,
-    /// A description already in `~/.cache/kurama/openapi/` before the first
+    /// A public description already in `~/.cache/kurama/openapi/` before the first
     /// run: `(path on the fake server, fixture file, age in seconds)`, cached
     /// with the same ETag the fixture endpoint returns. A negative age seeds a future timestamp.
     pub seeded_spec: Option<(&'static str, &'static str, i64)>,
@@ -1257,7 +1264,7 @@ impl Sandbox {
                 .take(8)
                 .map(|byte| format!("{byte:02x}"))
                 .collect();
-            let cache_dir = home.join(".cache").join("kurama").join("openapi");
+            let cache_dir = home.join(".cache/kurama/openapi/public");
             std::fs::create_dir_all(&cache_dir).unwrap();
             let body = std::fs::read(fixtures_dir().join(fixture)).unwrap();
             std::fs::write(cache_dir.join(format!("{key}.body")), &body).unwrap();
@@ -4147,6 +4154,7 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
         .respond_with(SpecEndpoint {
             fake: scenario.spec,
             statuses: spec_statuses,
+            fetched: Mutex::default(),
         })
         .mount(&server)
         .await;
@@ -4255,6 +4263,8 @@ fn secret_id(body: &serde_json::Value) -> Option<String> {
 struct SpecEndpoint {
     fake: SpecFake,
     statuses: Arc<Mutex<Vec<u16>>>,
+    /// The URLs, queries included, that were asked for.
+    fetched: Mutex<BTreeSet<String>>,
 }
 
 impl Respond for SpecEndpoint {
@@ -4273,7 +4283,11 @@ impl SpecEndpoint {
                 ResponseTemplate::new(503).set_body_string("spec server down"),
             );
         }
-        let name = request.url.path().trim_start_matches("/spec/").to_string();
+        let mut name = request.url.path().trim_start_matches("/spec/").to_string();
+        let is_first = self.fetched.lock().unwrap().insert(request.url.to_string());
+        if self.fake == SpecFake::Revised && !is_first {
+            name = name.replace(".json", ".revised.json");
+        }
         let Ok(body) = std::fs::read(fixtures_dir().join(&name)) else {
             return (
                 404,

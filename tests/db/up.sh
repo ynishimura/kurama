@@ -16,17 +16,18 @@ PASSWORD=fake-client-secret   # what tests/fakes/op prints for `op read`
 
 docker() { command docker "$@"; }
 
-# A throwaway CA and one server certificate, for `tls = "verify-ca"`. The
-# certificate deliberately carries a name nothing connects by, which is the
-# situation verify-ca exists for.
+# A throwaway CA and one server certificate for `db.test`, which nothing
+# resolves: `verify-ca` accepts it at any address, and `verify-full` when
+# `db.test` is the configured host and a tunnel leads to it.
 mkdir -p "$tls"
-if [ ! -f "$tls/server.crt" ]; then
+if ! openssl x509 -in "$tls/server.crt" -noout -text 2>/dev/null | grep 'DNS:db.test' >/dev/null; then
   openssl req -x509 -newkey rsa:2048 -sha256 -days 365 -nodes \
     -keyout "$tls/ca.key" -out "$tls/ca.pem" -subj "/CN=kurama-test-ca" 2>/dev/null
   openssl req -newkey rsa:2048 -nodes -keyout "$tls/server.key" \
     -out "$tls/server.csr" -subj "/CN=db.test" 2>/dev/null
   openssl x509 -req -in "$tls/server.csr" -CA "$tls/ca.pem" -CAkey "$tls/ca.key" \
-    -CAcreateserial -out "$tls/server.crt" -days 365 -sha256 2>/dev/null
+    -CAcreateserial -out "$tls/server.crt" -days 365 -sha256 \
+    -extfile <(echo "subjectAltName=DNS:db.test") 2>/dev/null
   rm -f "$tls/server.csr"
 fi
 
