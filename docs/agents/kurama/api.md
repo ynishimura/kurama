@@ -13,7 +13,8 @@ query or header parameter, placed where the description says), `--json`,
 `--timeout SECONDS` (60), `--max-bytes BYTES` (`max_response_bytes` of the
 `[api.*]`, else 256 MiB): a longer 2xx response is `API_RESPONSE_TOO_LONG`
 (exit 1) with nothing on stdout, after the API carried the request out -- narrow
-the request or raise the limit, and do not repeat a write. Use verified HTTPS for authenticated APIs,
+the request or raise the limit, and do not repeat a write. A longer error
+response is `API_HTTP_ERROR` without the envelope. Use verified HTTPS for authenticated APIs,
 descriptions and pagination. HTTP is allowed for credentials only on loopback.
 `-v` also prints one `< secret read: ...` line on stderr each time a secret
 is read from its store -- `ssm:GetParameter <id> (<region>)`,

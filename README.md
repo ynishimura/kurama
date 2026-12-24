@@ -1215,7 +1215,7 @@ goes to stdout, and the file of `--output` stays as it was. The API has carried
 the request out by then, so do not repeat a write. `--max-bytes BYTES` sets
 another limit for one call. kurama holds the body in memory, and `--json` and
 `--jq` take several times its size. An error status keeps its own code,
-`API_HTTP_ERROR`. The limit also covers a description fetched from a URL, where
+`API_HTTP_ERROR`, without an envelope on stdout. The limit also covers a description fetched from a URL, where
 a cached copy is used in its place with a warning.
 
 The remaining options are `--timeout` (default 60 seconds), `-v` and `-k`.
