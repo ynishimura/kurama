@@ -41,9 +41,8 @@ skips it.
   is asked and the exit code is still 3.
 - The home screen is one list: AWS profiles, APIs, sources without an API,
   databases, data and S3 connections together, and below them, marked `+`, what can
-  be connected. The tabs narrow it, with the new `0` for all of it, `/` finds the
-  kind, name and state of a row, and the key hints name what Enter does to the
-  selected one. The state is `ready`, with the time left where a login ends, what the
+  be connected. The tabs narrow it, with the new `0` for all of it, `/` finds a row
+  by its kind and name, and the key hints name what Enter does to the selected one. The state is `ready`, with the time left where a login ends, what the
   row needs first (`needs login`, `needs an MFA code`), or nothing where kurama does
   not know; the details keep the words of `kurama status`.
 - Enter on an API whose login is missing or has ended runs `kurama login` first and

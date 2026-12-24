@@ -381,7 +381,7 @@ mouse = false
 | キー | 動作 |
 | --- | --- |
 | <kbd>↑</kbd> <kbd>↓</kbd> / <kbd>j</kbd> <kbd>k</kbd> | 移動。<kbd>Home</kbd> <kbd>End</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> でジャンプ |
-| <kbd>/</kbd> | リストを検索。行に表示されている種類、名前、状態が対象で、単語の順序は問いません。入力で絞り込み、Backspace で編集、Esc でクリア。<kbd>Enter</kbd> を押すと、見つかった行を選択して絞り込みを残します。そのあとも <kbd>/</kbd> で再編集、<kbd>Esc</kbd> でクリアできます |
+| <kbd>/</kbd> | リストを検索。種類と名前が対象で、接続できるプロバイダーは説明文でも見つかります。単語の順序は問いません。入力で絞り込み、Backspace で編集、Esc でクリア。<kbd>Enter</kbd> を押すと、見つかった行を選択して絞り込みを残します。そのあとも <kbd>/</kbd> で再編集、<kbd>Esc</kbd> でクリアできます |
 | <kbd>0</kbd>-<kbd>6</kbd> / <kbd>Tab</kbd> | リスト全体、または AWS、Auth、API、DB、Data、S3 の行だけを表示 |
 | <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | プロファイル、ソース、API、オペレーション、データベース、バケットのどれにでも移動。`console dev`、`login github`、`connect linear` のように、操作も名前で実行できます |
 | <kbd>a</kbd> | プロバイダーを接続する。接続済みのプロバイダーの 2 つ目のアカウントも接続できます |
