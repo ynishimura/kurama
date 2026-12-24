@@ -43,6 +43,7 @@ use super::status_ready::readiness_rows;
 use crate::adapters::config::writer::ConfigFile;
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::utils::path::get_home_dir;
+use crate::console::ask;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::preset_render::{PresetError, PresetRequest};
 use crate::domain::functions::skill_install::{KURAMA_SKILL, SkillStatus};
@@ -52,6 +53,7 @@ use crate::shell::agent_policy::{api_policy, is_agent_run};
 use crate::shell::api_runtime::{ApiRuntime, ApiRuntimeOptions};
 use crate::shell::cli::client::json_line;
 use crate::shell::cli::error_code::ErrorCode;
+use crate::shell::key_prompt::TRYING_THE_CLIENT_SECRET;
 use crate::shell::key_proof::{Proof, first_read, send_first_read};
 
 /// How far `preset setup` goes.
@@ -253,7 +255,12 @@ async fn run_steps(
     let (step, error) = match &configured.proof {
         Some(Proof::Works(status)) => (answered(preset, &api, *status), None),
         Some(Proof::Limited(why)) => (answered_with_403(&api, why), None),
-        Some(Proof::Refused(_)) | None => read_first(preset, &api, config).await,
+        Some(Proof::Refused(_)) | None => {
+            if configured.untried.is_some() {
+                ask(TRYING_THE_CLIENT_SECRET);
+            }
+            read_first(preset, &api, config).await
+        }
     };
     steps.push(step);
     failure.or(error)

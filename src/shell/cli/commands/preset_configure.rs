@@ -14,7 +14,7 @@ use crate::domain::functions::preset_render::{AuthAction, PresetError, PresetPla
 use crate::domain::types::preset::{Input, Preset, ReferenceInput};
 use crate::domain::types::{Secret, SecretRef};
 use crate::ports::PastedKeyError;
-use crate::shell::key_prompt::KeyQuestion;
+use crate::shell::key_prompt::{HiddenInput, KeyQuestion};
 use crate::shell::key_proof::{Proof, Trial, keep_key, say_replaced};
 use crate::shell::tui::terminal::can_ask_a_person;
 
@@ -37,6 +37,9 @@ pub struct Configured {
     pub warnings: Vec<String>,
     /// What the provider said of the key a person pasted.
     pub proof: Option<Proof>,
+    /// Hides a second paste until a client secret is tried, which the first
+    /// read does.
+    pub untried: Option<HiddenInput>,
     /// What the sections still need, and how to come by it.
     needs: Option<(String, Vec<String>)>,
 }
@@ -89,9 +92,13 @@ async fn add_sections(
     let asks = planned.asks.filter(|_| mode != SetupMode::DryRun);
     if let Some((input, secret)) = asks {
         match ask_for_the_secret(preset, secret, request, &planned, mode).await? {
-            Given::Key(pasted, proof) => {
+            Given::Tried(pasted, proof) => {
                 key = Some(pasted);
-                configured.proof = proof;
+                configured.proof = Some(proof);
+            }
+            Given::Untried(pasted, hidden) => {
+                key = Some(pasted);
+                configured.untried = Some(hidden);
             }
             Given::Reference(reference) => {
                 let mut request = request.clone();
@@ -210,8 +217,9 @@ fn describe_sections(plan: &PresetPlan, units: &[String]) -> String {
 }
 
 enum Given {
-    /// With what the provider said of it, when it was tried.
-    Key(Secret, Option<Proof>),
+    /// With what the provider said of it.
+    Tried(Secret, Proof),
+    Untried(Secret, HiddenInput),
     Reference(String),
 }
 
@@ -262,13 +270,13 @@ async fn ask_for_the_secret(
             None => pasted_keys::load(&plan.auth)?,
         };
         let Some(trial) = trial.clone() else {
-            return Ok(Given::Key(key, None));
+            return Ok(Given::Untried(key, hidden));
         };
         ask(&format!("Trying it at {} ...\n", trial.host()));
         match trial.run(key.clone()).await? {
             Proof::Refused(why) => ask(&format!("{why}\n")),
             proof @ (Proof::Works(_) | Proof::Limited(_)) => {
-                return Ok(Given::Key(key, Some(proof)));
+                return Ok(Given::Tried(key, proof));
             }
         }
     }

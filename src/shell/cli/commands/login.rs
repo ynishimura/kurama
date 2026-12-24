@@ -47,7 +47,7 @@ use crate::ports::sts::StsError;
 use crate::ports::{PastedKeyError, StoreError, TokenStoreError};
 use crate::shell::api_runtime::ApiRuntimeOptions;
 use crate::shell::executor::ExecutorError;
-use crate::shell::key_prompt::KeyQuestion;
+use crate::shell::key_prompt::{HiddenInput, KeyQuestion, TRYING_THE_CLIENT_SECRET};
 use crate::shell::mfa_login_executor::execute_mfa_login;
 use crate::shell::not_kept::{leave_a_failure_to_the_error, report_not_kept};
 use crate::shell::runtime::Runtime;
@@ -79,7 +79,9 @@ pub async fn handle_login_command(
                     login_oauth(&client, options, verbose, new_key, config).await
                 }
                 AuthSource::Token(source) if pasted.is_some() => {
-                    let Some(key) = new_key else { return Ok(()) };
+                    let Some((key, _hidden)) = new_key else {
+                        return Ok(());
+                    };
                     pasted_keys::store(&source.name, &key)?;
                     progress!(
                         "# The token of '{}' is in the {} now; nothing has tried it yet",
@@ -101,14 +103,15 @@ pub async fn handle_login_command(
     }
 }
 
-/// The key a person pastes for `source`, which is kept nowhere yet. `None` where
-/// the one that is there stays.
+/// The key a person pastes for `source`, which is kept nowhere yet, and what
+/// hides a second paste until it is tried. `None` where the one that is there
+/// stays.
 async fn ask_for_new_key(
     source: &AuthSource,
     noun: &str,
     force: bool,
     config: &Config,
-) -> Result<Option<Secret>, PastedKeyError> {
+) -> Result<Option<(Secret, HiddenInput)>, PastedKeyError> {
     let name = source.name();
     let store = pasted_keys::find_store(name)?;
     let mut command = format!("kurama login {}", shell_quote(name));
@@ -142,7 +145,7 @@ async fn ask_for_new_key(
                 progress!("# The {noun} of '{name}' in the {store} is the one it was");
                 return Ok(None);
             }
-            Some(Pasted::Key(key)) => return Ok(Some(key)),
+            Some(Pasted::Key(key)) => return Ok(Some((key, hidden))),
             Some(Pasted::Reference(_)) => ask(&format!(
                 "That names where the {noun} is, which config.toml says: end this with Enter and run `kurama config set {} '\"<reference>\"'`.\n",
                 shell_quote(&format!("auth.{name}.{}", noun.replace(' ', "_")))
@@ -289,10 +292,11 @@ async fn login_oauth(
     client: &OAuthClientConfig,
     options: LoginOptions,
     verbose: bool,
-    new_secret: Option<Secret>,
+    new_key: Option<(Secret, HiddenInput)>,
     config: Config,
 ) -> Result<()> {
     let name = &client.name;
+    let (new_secret, hidden) = new_key.unzip();
     let mode = if options.force || new_secret.is_some() {
         TokenMode::ForceGrant
     } else {
@@ -305,7 +309,11 @@ async fn login_oauth(
         ..ApiRuntimeOptions::default()
     };
     leave_a_failure_to_the_error();
+    if new_secret.is_some() {
+        ask(TRYING_THE_CLIENT_SECRET);
+    }
     let mut granted = ensure_source_token(config, client, mode, options).await;
+    drop(hidden);
     if new_secret.is_some() {
         granted = granted.context("the client secret you pasted was not kept");
     }

@@ -1,8 +1,9 @@
 //! Runtime verification scenarios of `kurama login` for a source whose key a person pastes: which key it asks for, where it says that key goes, and which one is kept afterwards.
 //! `tests/scenarios/main.rs` holds the naming rule and what each scenario writes.
 
+use super::pasted_key::exit_99_when_typed_text_is_left;
 use crate::support::tui::{self, Key};
-use crate::support::{LIMITED_KEY, OAuthFake, PASTED_KEY, REFUSED_KEY, Scenario};
+use crate::support::{ApiFake, LIMITED_KEY, OAuthFake, PASTED_KEY, REFUSED_KEY, Scenario};
 
 /// A token of `own`, which one `[api.*]` sends to the fake server.
 const OWN: &str = "[onepassword]\nenabled = false\n\n[auth.own]\nkind = \"token\"\ntoken = \"keychain://own\"\n\n\
@@ -98,6 +99,40 @@ fn secrets_a_new_client_secret_is_kept_once_its_grant_worked() {
             v.expect_error("OAUTH_REJECTED", 4)
                 .expect_stderr_contains("the client secret you pasted was not kept");
         }
+        v.finish();
+    }
+}
+
+/// A client secret is tried by its grant, and a person who sees nothing happen
+/// pastes again.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn secrets_a_second_paste_during_the_grant_is_not_shown() {
+    let setup = "preset setup zendesk --set client_id=kurama --set subdomain=acme";
+    for (command, request) in [
+        ("login svc", "/api/oauth/token"),
+        (setup, "/api/acme.zendesk.com/oauth/tokens"),
+    ] {
+        let mut t = tui::launch_shell(
+            Scenario::pasting_a_key("secrets_a_second_paste_during_the_grant_is_not_shown")
+                .for_feature("secrets")
+                .with_config(&SVC.replace("/oauth/token", "/api/oauth/token"))
+                // Its answer is no token either.
+                .api(ApiFake::Slow),
+            WIDE,
+            &exit_99_when_typed_text_is_left(command),
+        );
+        t.wait_for("(not shown) and press Enter:")
+            .paste_key(LIMITED_KEY)
+            .wait_for_request(request)
+            .expect_text("Trying the client secret ...")
+            .expect_no_echo()
+            .type_text(&format!("{PASTED_KEY}\r"))
+            .wait_for_exit()
+            .expect_no_text(PASTED_KEY)
+            .expect_restored_terminal();
+        let mut v = t.exit();
+        v.expect_error("OAUTH_FAILED", 1);
         v.finish();
     }
 }

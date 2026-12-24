@@ -267,6 +267,15 @@ fn secrets_a_pasted_reference_is_used_as_one() {
     v.finish();
 }
 
+/// What is still to be read after `kurama <args>` is what a shell would run.
+pub fn exit_99_when_typed_text_is_left(args: &str) -> String {
+    format!(
+        "trap : INT; $KURAMA {args}; code=$?; stty -icanon min 0 time 5; \
+         left=$(dd bs=100 count=1 2>/dev/null); stty icanon; \
+         test -z \"$left\" || code=99; exit $code"
+    )
+}
+
 /// Nothing shows that the first paste arrived but the line that says it is
 /// tried, so a person pastes again.
 #[test]
@@ -279,10 +288,7 @@ fn secrets_a_second_paste_is_neither_shown_nor_used() {
                 .for_feature("secrets")
                 .with_config(NOTHING_CONFIGURED),
             WIDE,
-            // What is still to be read after kurama is what a shell would run.
-            "trap : INT; $KURAMA preset setup github; code=$?; stty -icanon min 0 time 5; \
-             left=$(dd bs=100 count=1 2>/dev/null); stty icanon; \
-             test -z \"$left\" || code=99; exit $code",
+            &exit_99_when_typed_text_is_left("preset setup github"),
         );
         t.wait_for(QUESTION)
             .paste_key(THROTTLED_KEY)

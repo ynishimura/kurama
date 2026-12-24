@@ -35,6 +35,9 @@ const END_OF_INPUT: u8 = 0x04;
 const BACKSPACE: [u8; 2] = [0x08, 0x7f];
 const CLEAR_LINE: u8 = 0x15;
 
+/// A grant tries it, which can take a while.
+pub const TRYING_THE_CLIENT_SECRET: &str = "Trying the client secret ...\n";
+
 /// Around a paste, from a terminal that marks one.
 const PASTE_STARTS: &[u8] = b"\x1b[200~";
 const PASTE_ENDS: &[u8] = b"\x1b[201~";
