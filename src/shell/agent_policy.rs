@@ -11,6 +11,7 @@ use crate::adapters::config::Config;
 use crate::domain::functions::agent_policy::{AgentPolicy, describe_refusal, marks_an_agent};
 use crate::domain::functions::audit::path_of;
 use crate::domain::types::http::HttpRequest;
+use crate::domain::types::{AuthSource, SecretRef};
 
 pub use crate::domain::functions::agent_policy::AGENT_ENV;
 
@@ -32,6 +33,33 @@ pub struct AgentPolicyDenied(pub String);
     "the [agent] policy refuses console --no-browser on '{0}': the sign-in URL is a person's to open"
 )]
 pub struct ConsoleUrlDenied(pub String);
+
+/// `token` and `env` in an agent's run, for the key a person pasted. An agent
+/// uses it, through `api` or in the environment of the command it runs, and
+/// kurama does not print it for one.
+#[derive(Debug, thiserror::Error)]
+#[error("the [agent] policy refuses {verb} on '{name}': it would print the key a person pasted")]
+pub struct PastedKeyDenied {
+    pub verb: &'static str,
+    pub name: String,
+}
+
+/// Whether `verb` may print the credential of `source`.
+pub fn check_printing(
+    source: &AuthSource,
+    verb: &'static str,
+    agent_run: bool,
+) -> Result<(), PastedKeyDenied> {
+    match source {
+        AuthSource::Token(token) if agent_run && matches!(token.token, SecretRef::Keychain(_)) => {
+            Err(PastedKeyDenied {
+                verb,
+                name: token.name.clone(),
+            })
+        }
+        AuthSource::Token(_) | AuthSource::OAuth(_) | AuthSource::Secrets(_) => Ok(()),
+    }
+}
 
 /// What an agent's run of a call would be told, for a plan that sends nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

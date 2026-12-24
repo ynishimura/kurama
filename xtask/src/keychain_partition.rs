@@ -16,7 +16,7 @@ use std::process::{Command, Stdio};
 
 /// The services kurama writes itself; the service account entry is named by
 /// the configuration.
-const KURAMA_SERVICES: &[&str] = &["kurama-token", "kurama-session"];
+const KURAMA_SERVICES: &[&str] = &["kurama-token", "kurama-session", "kurama-secret"];
 
 /// One generic password of a service kurama reads, with its partition list.
 #[derive(Debug, PartialEq)]

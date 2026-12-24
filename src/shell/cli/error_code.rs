@@ -25,7 +25,9 @@ use crate::domain::functions::step_functions::RoleUnavailable;
 use crate::domain::types::dataset::DataError;
 use crate::domain::types::s3_browse::{S3Error, S3Invalid};
 use crate::domain::types::{NotKept, SecretFailure};
-use crate::ports::{HttpError, SecretError, SessionCacheError, StoreError, TokenStoreError};
+use crate::ports::{
+    HttpError, PastedKeyError, SecretError, SessionCacheError, StoreError, TokenStoreError,
+};
 use crate::shell::api_error::ApiError;
 use crate::shell::cli::executor::CliExecutorError;
 use crate::shell::executor::ExecutorError;
@@ -311,6 +313,9 @@ impl ErrorCode {
         use crate::domain::types::dataset::DataError;
         if let Some(hint) = error.chain().find_map(s3_hint) {
             return Hint::derived(hint.to_owned());
+        }
+        if let Some(error) = error.chain().find_map(find_pasted_key_error) {
+            return Hint::derived(error.hint());
         }
         if let Some(ExecutorError::SessionDenied { .. }) = error.downcast_ref() {
             return Hint::Fixed(
@@ -743,6 +748,14 @@ impl ErrorCode {
                         "ask a person to run it themselves in a terminal; `kurama exec` runs a command with the role for an agent".to_owned(),
                     );
                 }
+                if let Some(denied) = error.chain().find_map(|cause| {
+                    cause.downcast_ref::<crate::shell::agent_policy::PastedKeyDenied>()
+                }) {
+                    return Hint::derived(format!(
+                        "use the key without seeing it: `kurama api`, or `kurama exec {} -- <command>`",
+                        shell_quote(&denied.name)
+                    ));
+                }
                 let ask = "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml";
                 if let Some(ApiError::CachedOperationDenied { api, .. }) = error.downcast_ref() {
                     let api = shell_quote(api);
@@ -952,6 +965,9 @@ impl ErrorCode {
                     .filter(|code| *code != Self::Internal)
                     .unwrap_or_else(|| Self::from_secret_failure(error.failure));
             }
+            if cause.downcast_ref::<PastedKeyError>().is_some() {
+                return Self::SecretUnavailable;
+            }
             if cause.downcast_ref::<TokenStoreError>().is_some() {
                 return Self::TokenStoreError;
             }
@@ -1020,6 +1036,9 @@ impl ErrorCode {
                 .is_some()
                 || cause
                     .downcast_ref::<crate::shell::agent_policy::ConsoleUrlDenied>()
+                    .is_some()
+                || cause
+                    .downcast_ref::<crate::shell::agent_policy::PastedKeyDenied>()
                     .is_some()
             {
                 return Self::AgentPolicyDenied;
@@ -1142,6 +1161,16 @@ fn find_lacking_keys(error: &anyhow::Error) -> Option<Option<&str>> {
         };
         Some(command.as_deref())
     })
+}
+
+/// A pasted key that is not at hand, on its own or as the reason a reference
+/// could not be read.
+fn find_pasted_key_error<'a>(
+    cause: &'a (dyn std::error::Error + 'static),
+) -> Option<&'a PastedKeyError> {
+    cause
+        .downcast_ref()
+        .or_else(|| cause.downcast_ref::<SecretError>()?.as_pasted_key())
 }
 
 /// What to do about a `kurama s3` failure; each variant has one fixed text.

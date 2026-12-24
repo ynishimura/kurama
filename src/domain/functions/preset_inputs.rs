@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::openapi::is_hidden;
+use super::pasted_key::{describe_hidden, without_quotes};
 use super::preset_render::{PresetError, auth_templates, input_keys};
 use crate::domain::types::SecretRef;
 use crate::domain::types::preset::{Input, Preset, PresetSpec};
@@ -20,19 +20,14 @@ pub fn check_inputs(
             key: key.clone(),
             accepted: input_keys(preset).join(", "),
         })?;
-        let hidden = value.chars().find(|c| is_hidden(*c)).map(|c| {
-            let code = u32::from(c);
-            format!(
-                "it holds U+{code:04X}, a character that is not shown: type it again without it"
-            )
-        });
+        let hidden = describe_hidden(value);
         let (value, problem) = if hidden.is_some() {
             (value.as_str(), hidden)
         } else if input.secret.is_some() {
-            if is_literal_secret(value) {
+            let value = without_quotes(value);
+            if SecretRef::is_value(value) {
                 return Err(PresetError::LiteralSecret { key: key.clone() });
             }
-            let value = without_quotes(value);
             (value, reference_problem(value))
         } else {
             (value.as_str(), host_problem(preset, input, value))
@@ -56,15 +51,8 @@ pub fn is_literal_secret(value: &str) -> bool {
     )
 }
 
-fn without_quotes(value: &str) -> &str {
-    ['"', '\'']
-        .iter()
-        .find_map(|quote| value.strip_prefix(*quote)?.strip_suffix(*quote))
-        .unwrap_or(value)
-}
-
 /// Why nothing can be read through the reference `value`.
-fn reference_problem(value: &str) -> Option<String> {
+pub fn reference_problem(value: &str) -> Option<String> {
     let parsed = match SecretRef::parse(value) {
         Ok(parsed) => parsed,
         Err(why) => return Some(why),
@@ -167,12 +155,12 @@ mod tests {
     #[test]
     fn a_secret_itself_is_told_from_a_reference() {
         for literal in ["ghp_literal", "\"ghp_literal\""] {
-            assert!(is_literal_secret(literal), "{literal}");
             let refused = check("github", "secret", literal);
             assert!(matches!(refused, Err(PresetError::LiteralSecret { .. })));
         }
         for reference in ["op://V/i/f", "'aws-ssm://dev/x'", "OP://V/i/f"] {
-            assert!(!is_literal_secret(reference), "{reference}");
+            let taken = check("github", "secret", reference);
+            assert!(!matches!(taken, Err(PresetError::LiteralSecret { .. })));
         }
     }
 
@@ -201,6 +189,7 @@ mod tests {
         ] {
             let why = refusal("github", "secret", mistyped);
             assert!(why.contains(reason), "{why}");
+            assert_eq!(reference_problem(mistyped).as_deref(), Some(why.as_str()));
         }
     }
 }

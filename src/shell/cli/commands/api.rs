@@ -131,6 +131,7 @@ fn create_runtime(
     ApiRuntime::from_config(
         Arc::new(config),
         ApiRuntimeOptions {
+            untried_key: None,
             timeout: Duration::from_secs(options.timeout_secs),
             accept_invalid_certs: options.insecure,
             open_browser: true,
@@ -365,7 +366,7 @@ fn reference_aws_profile(credential: &ApiCredential) -> Option<&str> {
     };
     match secret {
         SecretRef::Aws(reference) => Some(&reference.aws_profile),
-        SecretRef::OnePassword(_) | SecretRef::Literal(_) => None,
+        SecretRef::OnePassword(_) | SecretRef::Keychain(_) | SecretRef::Literal(_) => None,
     }
 }
 
@@ -479,7 +480,7 @@ fn read_body(data: Option<&str>) -> Result<Option<Vec<u8>>, ApiError> {
     }
 }
 
-pub(super) fn http_error(response: &HttpResponse) -> ApiError {
+pub(crate) fn http_error(response: &HttpResponse) -> ApiError {
     ApiError::HttpStatus {
         status: response.status,
         reason: reason_phrase(response.status).to_string(),

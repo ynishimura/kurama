@@ -18,7 +18,12 @@
 //! stored is a failure here even though it is usable, because the next
 //! unattended run would find nothing and ask for a person again.
 //!
-//! A source of kind `token` or `secrets` has nothing to authorize and
+//! A source with a `keychain://` reference first gets the key a person pastes
+//! for it: one that is there is kept, `--force` asks for a new one, and one
+//! that cannot be read is an error. For an `oauth` source it is the client
+//! secret, and the grant comes after it.
+//!
+//! Any other source of kind `token` or `secrets` has nothing to authorize and
 //! nothing to store: its values are read from secret stores on every use,
 //! so `login` succeeds and says so, the way a profile without `mfa_serial`
 //! does.
@@ -30,15 +35,18 @@ use crate::adapters::aws::sdk_files::read_signing_keys;
 use crate::adapters::config::Config;
 use crate::adapters::credential_store::choose_store;
 use crate::adapters::error::CoreError;
-use crate::console::progress;
+use crate::adapters::pasted_keys;
+use crate::console::{ask, progress};
 use crate::domain::Profile;
 use crate::domain::functions::operation_command::shell_quote;
+use crate::domain::functions::pasted_key::Pasted;
 use crate::domain::functions::profile_status::describe_remaining;
 use crate::domain::types::{AuthSource, OAuthClientConfig, SigningKeys, SsoLogin};
 use crate::ports::sts::StsError;
-use crate::ports::{StoreError, TokenStoreError};
+use crate::ports::{PastedKeyError, StoreError, TokenStoreError};
 use crate::shell::api_runtime::ApiRuntimeOptions;
 use crate::shell::executor::ExecutorError;
+use crate::shell::key_prompt::{KeyQuestion, can_ask_for_a_key};
 use crate::shell::mfa_login_executor::execute_mfa_login;
 use crate::shell::not_kept::{leave_a_failure_to_the_error, report_not_kept};
 use crate::shell::runtime::Runtime;
@@ -54,16 +62,67 @@ pub async fn handle_login_command(
 ) -> Result<()> {
     match resolve_source(&config, profile_name).await? {
         CredentialSource::Aws(profile) => login_aws(&profile, force, config).await,
-        CredentialSource::Auth(AuthSource::OAuth(client)) => {
-            login_oauth(&client, force, no_browser, verbose, config).await
+        CredentialSource::Auth(source) => {
+            let pasted = source.pasted_noun();
+            if let Some(noun) = pasted {
+                ensure_pasted_key(source.name(), noun, force).await?;
+            }
+            match source {
+                AuthSource::OAuth(client) => {
+                    login_oauth(&client, force, no_browser, verbose, config).await
+                }
+                AuthSource::Token(_) if pasted.is_some() => Ok(()),
+                AuthSource::Token(source) => {
+                    login_read_each_time(&source.name, "a credential issued elsewhere");
+                    Ok(())
+                }
+                AuthSource::Secrets(source) => {
+                    login_read_each_time(&source.name, "secrets read on each use");
+                    Ok(())
+                }
+            }
         }
-        CredentialSource::Auth(AuthSource::Token(source)) => {
-            login_read_each_time(&source.name, "a credential issued elsewhere");
-            Ok(())
+    }
+}
+
+/// Keep the key a person pastes for the source `name`, unless one is there and
+/// no new one is asked for.
+async fn ensure_pasted_key(name: &str, noun: &str, force: bool) -> Result<(), PastedKeyError> {
+    let store = pasted_keys::find_store(name)?;
+    let mut command = format!("kurama login {}", shell_quote(name));
+    if force {
+        command.push_str(" --force");
+    } else {
+        match pasted_keys::load(name) {
+            Ok(_) => {
+                progress!(
+                    "# The {noun} of '{name}' is in the {store}; `{command} --force` replaces it"
+                );
+                return Ok(());
+            }
+            // An agent is told what is missing, and a person is asked for it.
+            Err(PastedKeyError::Missing { .. }) if can_ask_for_a_key() => {}
+            Err(error) => return Err(error),
         }
-        CredentialSource::Auth(AuthSource::Secrets(source)) => {
-            login_read_each_time(&source.name, "secrets read on each use");
-            Ok(())
+    }
+    let question = KeyQuestion {
+        noun,
+        name,
+        command: &command,
+    };
+    loop {
+        match question.ask().await? {
+            Pasted::Key(key) => {
+                pasted_keys::store(name, &key)?;
+                progress!(
+                    "# The {noun} of '{name}' is in the {store} now; nothing has tried it yet"
+                );
+                return Ok(());
+            }
+            Pasted::Reference(_) => ask(&format!(
+                "That names where the {noun} is, which config.toml says: end this with Enter and run `kurama config set {} '\"<reference>\"'`.\n",
+                shell_quote(&format!("auth.{name}.{}", noun.replace(' ', "_")))
+            )),
         }
     }
 }

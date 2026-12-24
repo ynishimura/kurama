@@ -364,6 +364,15 @@ fn secret_effects(
             ));
             effects
         }
+        SecretRef::Keychain(_) => match choose_store() {
+            Ok(store) => vec![Effect::on_run(
+                store.as_str(),
+                false,
+                when,
+                format!("read {what}, which a person pasted"),
+            )],
+            Err(_) => Vec::new(),
+        },
         SecretRef::Literal(_) => Vec::new(),
     }
 }

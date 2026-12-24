@@ -36,8 +36,8 @@ use crate::domain::functions::signing_target::{SigningTarget, resolve_signing_ta
 use crate::domain::types::http::is_secret_header;
 use crate::domain::types::oauth_client::check_credential_url;
 use crate::domain::types::{
-    Credentials, OAuthClientConfig, OAuthToken, Profile, RequestAuth, Secret, SecretsSourceConfig,
-    SigningKeys, SourceCredential, TokenSourceConfig,
+    Credentials, OAuthClientConfig, OAuthToken, Profile, RequestAuth, Secret, SecretRef,
+    SecretsSourceConfig, SigningKeys, SourceCredential, TokenSourceConfig,
 };
 use crate::ports::{
     AwsProfileCredentials, HttpClient, HttpError, HttpRequest, HttpResponse, SecretResolver,
@@ -49,7 +49,7 @@ use crate::shell::oauth_executor::{OAuthError, execute_token_workflow};
 use crate::workflows::oauth_token::{TokenInput, TokenMode, TokenOutput};
 
 /// What `kurama api` passes on the command line.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct ApiRuntimeOptions {
     pub timeout: Duration,
     pub accept_invalid_certs: bool,
@@ -58,6 +58,9 @@ pub struct ApiRuntimeOptions {
     pub open_browser: bool,
     /// Say each secret store read on stderr (`kurama api -v`).
     pub report_secret_reads: bool,
+    /// A key a person just pasted for the `[auth.*]` of this name, to try
+    /// before it is kept.
+    pub untried_key: Option<(String, Secret)>,
 }
 
 impl Default for ApiRuntimeOptions {
@@ -69,6 +72,7 @@ impl Default for ApiRuntimeOptions {
             accept_invalid_certs: false,
             open_browser: true,
             report_secret_reads: false,
+            untried_key: None,
         }
     }
 }
@@ -113,8 +117,11 @@ impl ApiRuntime {
         // once between them.
         let aws: Arc<dyn AwsProfileCredentials> =
             Arc::new(AssumedRoles::of_config(Arc::clone(&config)));
-        let secrets = ConfiguredSecrets::new(&config.onepassword, Arc::clone(&aws))
+        let mut secrets = ConfiguredSecrets::new(&config.onepassword, Arc::clone(&aws))
             .reporting_reads(options.report_secret_reads);
+        if let Some((name, key)) = options.untried_key {
+            secrets = secrets.holding(name, key);
+        }
         Ok(Self {
             aws,
             config,
@@ -354,10 +361,13 @@ impl ApiRuntime {
 
     /// The value behind a `kind = "token"` source's reference.
     async fn issued_value(&self, source: &TokenSourceConfig) -> Result<Secret> {
-        progress!(
-            "# Reading the credential of '{}' from its secret store",
-            source.name
-        );
+        // A pasted key is there at once.
+        if !matches!(source.token, SecretRef::Keychain(_)) {
+            progress!(
+                "# Reading the credential of '{}' from its secret store",
+                source.name
+            );
+        }
         Ok(self.resolve_secret(&source.token).await?)
     }
 

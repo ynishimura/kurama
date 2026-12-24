@@ -1,4 +1,4 @@
-//! Test-only store in two JSON files, in place of the one a run would choose.
+//! Test-only store in JSON files, one per service, in place of the one a run would choose.
 //!
 //! Runtime scenarios use it to see that a second process reuses a session or
 //! a token without touching the login keychain. Callers serialize access with
@@ -61,6 +61,7 @@ impl FileStore {
     fn path(service: &str) -> Result<PathBuf, StoreError> {
         let path = match service {
             "kurama-session" => std::env::var_os("KURAMA_TEST_SESSION_CACHE_FILE"),
+            "kurama-secret" => std::env::var_os("KURAMA_TEST_PASTED_KEYS_FILE"),
             _ => std::env::var_os("KURAMA_TEST_TOKEN_STORE_FILE"),
         };
         path.map(PathBuf::from)

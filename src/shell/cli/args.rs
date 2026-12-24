@@ -149,13 +149,16 @@ fn build_login_command() -> Command {
              AWS profile that uses the same MFA device shares the session. An [auth.*] source\n\
              runs its grant: authorization_code opens the browser, device_code shows a code,\n\
              client_credentials needs nobody. The login of an SSO profile is that of\n\
-             `aws sso login`: this says until when it is valid, and exits 3 without one.",
+             `aws sso login`: this says until when it is valid, and exits 3 without one.\n\n\
+             A token or client_secret that config.toml names as keychain://<source> is asked\n\
+             for first, without being shown, and kept in the login keychain. The one that is\n\
+             there is kept.",
         )
         .arg(profile_arg(SOURCE_HELP, ProfileScope::All))
         .arg(
             Arg::new("force")
                 .long("force")
-                .help("Get a new session or token even if the stored one is still valid")
+                .help("Get a new session or token even if the stored one is still valid, and ask for a new key in place of a pasted one")
                 .action(ArgAction::SetTrue),
         )
         .arg(
@@ -265,7 +268,7 @@ fn build_status_command() -> Command {
 
 fn build_logout_command() -> Command {
     Command::new("logout")
-        .about("Remove the cached MFA session (AWS) or the stored token ([auth.*])")
+        .about("Remove the cached MFA session (AWS), or the stored token and pasted key ([auth.*])")
         .arg(
             Arg::new("profile")
                 .value_name("PROFILE")
@@ -279,7 +282,7 @@ fn build_logout_command() -> Command {
         .arg(
             Arg::new("all")
                 .long("all")
-                .help("Remove every MFA session and every stored token")
+                .help("Remove every MFA session and every stored token; pasted keys stay and are named")
                 .action(ArgAction::SetTrue),
         )
 }

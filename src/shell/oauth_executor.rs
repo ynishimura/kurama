@@ -170,6 +170,9 @@ async fn execute_effects(
             TokenEffect::ResolveSecret { secret } => {
                 effect_event = Some(match runtime.resolve_secret(&secret).await {
                     Ok(secret) => TokenEvent::SecretResolved { secret },
+                    // The workflow keeps the text of a failure alone, and
+                    // this one carries what a person does about it.
+                    Err(error) if error.as_pasted_key().is_some() => return Err(error.into()),
                     Err(error) => TokenEvent::SecretFailed {
                         failure: error.failure,
                         error: error.message,

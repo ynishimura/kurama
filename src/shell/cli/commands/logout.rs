@@ -7,6 +7,10 @@
 //! kind `token` stored nothing, so there is nothing to remove and `--all`
 //! does not name it.
 //!
+//! The key a person pasted for a source goes with `logout <NAME>` alone.
+//! `--all` repairs a broken cache, and a pasted key is none: it leaves them
+//! and says so.
+//!
 //! A run that keeps nothing has nothing to remove, and says so. A store the
 //! person asked for and that failed is an error.
 
@@ -17,19 +21,22 @@ use anyhow::Result;
 use super::source::check_name_collisions;
 use crate::adapters::config::Config;
 use crate::adapters::credential_store::choose_store;
+use crate::adapters::pasted_keys;
 use crate::adapters::profile::{find_profile, list_profiles};
 use crate::adapters::session_cache::create_session_cache;
 use crate::adapters::token_store::create_token_store;
 use crate::console::progress;
 use crate::domain::Profile;
+use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::AuthSource;
-use crate::ports::{SessionCache, SessionCacheError, TokenStore, TokenStoreError};
+use crate::ports::{PastedKeyError, SessionCache, SessionCacheError, TokenStore, TokenStoreError};
 use crate::shell::cli::executor::CliExecutorError;
 
 /// Which credentials to remove.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LogoutTarget {
     /// The session of this AWS profile's MFA device, or this source's token
+    /// and pasted key
     Profile(String),
     /// Every MFA device of the AWS profiles and every `[auth.*]` token
     All,
@@ -41,7 +48,14 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
     let (aws_profiles, auth_names): (Vec<Profile>, Vec<String>) = match target {
         LogoutTarget::All => (profiles, stored_token_sources(config)),
         LogoutTarget::Profile(name) if config.auth.contains_key(name) => {
+            let has_pasted = pasted_key_sources(config).contains(name);
+            if has_pasted {
+                remove_pasted_key(name)?;
+            }
             if !stored_token_sources(config).contains(name) {
+                if has_pasted {
+                    return Ok(());
+                }
                 progress!(
                     "# Source '{name}' uses a credential issued elsewhere; there is nothing to remove"
                 );
@@ -71,10 +85,53 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
     if !auth_names.is_empty() {
         removed.extend(clear_tokens(&auth_names, create_token_store().as_ref()).await?);
     }
-    if removed.is_empty() {
+    let left = match target {
+        LogoutTarget::All => name_removals(config),
+        LogoutTarget::Profile(_) => vec![],
+    };
+    if !left.is_empty() {
+        progress!(
+            "# Left the keys a person pasted, which kurama cannot fetch again; to remove one: {}",
+            left.join(", ")
+        );
+    } else if removed.is_empty() {
         progress!("# No MFA device or token configured; nothing to log out");
     }
     Ok(())
+}
+
+/// Without a store nothing is kept, and nothing is to be removed.
+fn remove_pasted_key(name: &str) -> Result<(), PastedKeyError> {
+    match pasted_keys::remove(name) {
+        Ok(()) => progress!("# Removed the pasted key of '{name}'"),
+        Err(PastedKeyError::NoStore { why, .. }) => {
+            progress!("# No key of '{name}' to remove: {why}");
+        }
+        Err(error) => return Err(error),
+    }
+    Ok(())
+}
+
+/// What removes each pasted key that is there, one that cannot be read included.
+fn name_removals(config: &Config) -> Vec<String> {
+    let mut names = pasted_key_sources(config);
+    names.retain(|name| {
+        !matches!(
+            pasted_keys::load(name),
+            Err(PastedKeyError::Missing { .. } | PastedKeyError::NoStore { .. })
+        )
+    });
+    let command = |name: &String| format!("`kurama logout {}`", shell_quote(name));
+    names.iter().map(command).collect()
+}
+
+fn pasted_key_sources(config: &Config) -> Vec<String> {
+    let mut sources = config.auth_sources();
+    sources.retain(|source| source.pasted_noun().is_some());
+    sources
+        .iter()
+        .map(|source| source.name().to_owned())
+        .collect()
 }
 
 /// The sources that can have a token in the store: only a grant writes one,

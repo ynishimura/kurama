@@ -1,5 +1,5 @@
 //! Whether each configured source can be used right now without a person, from what `status` already read; no I/O.
-use crate::domain::functions::auth_status::{AuthStatus, TokenState};
+use crate::domain::functions::auth_status::{AuthStatus, PastedKey, TokenState};
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::profile_status::{ProfileStatus, SessionState, describe_remaining};
 use crate::domain::types::{
@@ -253,6 +253,25 @@ pub fn secret_condition(
             next_actions: vec![],
         },
         SecretRef::Aws(reference) => aws(&reference.aws_profile),
+        SecretRef::Keychain(_) => unreachable!("an [auth.*] alone names one, and its status says"),
+    }
+}
+
+/// What the key a person pastes for the source `name` takes.
+fn pasted_condition(name: &str, pasted: &PastedKey) -> Condition {
+    let (reason, next_actions) = match pasted {
+        PastedKey::Kept => return Condition::ready("the pasted key is kept on this machine"),
+        PastedKey::Missing => (
+            "no key is kept, and only a person has it".to_owned(),
+            login(name),
+        ),
+        PastedKey::Unreadable(why) => (why.clone(), login(name)),
+        PastedKey::NoStore(why) => (why.clone(), vec![]),
+    };
+    Condition {
+        state: Readiness::NeedsHuman,
+        reason,
+        next_actions,
     }
 }
 
@@ -264,10 +283,14 @@ pub fn auth_readiness(
     now: Timestamp,
 ) -> SourceReadiness {
     let name = source.name();
+    let read = |secret: &SecretRef| match &status.pasted {
+        Some(pasted) => pasted_condition(name, pasted),
+        None => secret_condition(secret, one_password, aws),
+    };
     let client = match source {
         AuthSource::Token(issued) => {
             return Condition::ready("the credential is read from its reference on each call")
-                .and(secret_condition(&issued.token, one_password, aws))
+                .and(read(&issued.token))
                 .row(name, "auth", None);
         }
         AuthSource::Secrets(secrets) => {
@@ -285,7 +308,7 @@ pub fn auth_readiness(
         AuthSource::OAuth(client) => client,
     };
     let secret = || match &client.client_secret {
-        Some(secret) => secret_condition(secret, one_password, aws),
+        Some(secret) => read(secret),
         None => Condition::ready("the client has no secret"),
     };
     let (condition, expires_at) = match &status.token {
@@ -316,7 +339,7 @@ pub fn auth_readiness(
                 _ => "no token is stored",
             };
             let condition = if client.grant_type.needs_human() {
-                Condition {
+                let login = Condition {
                     state: Readiness::NeedsHuman,
                     reason: format!(
                         "{why}; the {} grant needs a person to log in{}",
@@ -327,6 +350,10 @@ pub fn auth_readiness(
                         Some(reason) => reason.next_actions(&shell_quote(name)),
                         None => login(name),
                     },
+                };
+                match &status.pasted {
+                    Some(pasted) => login.and(pasted_condition(name, pasted)),
+                    None => login,
                 }
             } else {
                 Condition::ready(format!(
@@ -372,7 +399,7 @@ pub fn named(rows: &[SourceReadiness], kind: &'static str, name: &str) -> Condit
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::types::{GrantType, OAuthClientConfig};
+    use crate::domain::types::{GrantType, OAuthClientConfig, TokenPlacement, TokenSourceConfig};
 
     fn now() -> Timestamp {
         crate::domain::types::Timestamp::parse_rfc3339("2030-01-01T00:00:00Z").unwrap()
@@ -631,6 +658,7 @@ mod tests {
             },
             env_vars: vec!["GH".into()],
             token,
+            pasted: None,
             active: false,
             needs_human: false,
         }
@@ -638,6 +666,56 @@ mod tests {
 
     fn no_aws(_: &str) -> Condition {
         unreachable!("no AWS reference here")
+    }
+
+    /// The state, and what a person runs, of a source that reads a pasted key.
+    #[test]
+    fn source_readiness_follows_a_pasted_key() {
+        let pasted = SecretRef::Keychain("gh".into());
+        let token = AuthSource::Token(TokenSourceConfig {
+            name: "gh".into(),
+            token: pasted.clone(),
+            placement: TokenPlacement::Query { param: "k".into() },
+            env_var: "GH".into(),
+        });
+        let machine = oauth(GrantType::ClientCredentials, Some(pasted.clone()));
+        let person = oauth(GrantType::AuthorizationCode, Some(pasted));
+        let login = &["kurama login gh"][..];
+        for (key, state, reason, actions) in [
+            (PastedKey::Kept, Readiness::Ready, "", &[][..]),
+            (
+                PastedKey::Missing,
+                Readiness::NeedsHuman,
+                "no key is kept",
+                login,
+            ),
+            (
+                PastedKey::Unreadable("it is locked".into()),
+                Readiness::NeedsHuman,
+                "it is locked",
+                login,
+            ),
+            (
+                PastedKey::NoStore("no store".into()),
+                Readiness::NeedsHuman,
+                "no store",
+                &[],
+            ),
+        ] {
+            let status = AuthStatus {
+                pasted: Some(key),
+                ..status(TokenState::Missing)
+            };
+            for source in [&token, &machine] {
+                let row = auth_readiness(source, &status, PROMPTING, &no_aws, now());
+                assert_eq!(row.state, state, "{row:?}");
+                assert!(row.reason.contains(reason), "{row:?}");
+                assert_eq!(row.next_actions, actions);
+            }
+            let row = auth_readiness(&person, &status, PROMPTING, &no_aws, now());
+            assert_eq!(row.state, Readiness::NeedsHuman);
+            assert_eq!(row.next_actions, login);
+        }
     }
 
     #[test]

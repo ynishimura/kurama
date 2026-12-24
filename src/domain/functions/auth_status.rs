@@ -24,12 +24,26 @@ pub enum TokenLookup {
     NotKept(NotKept),
 }
 
+/// Whether the key a person pastes for a source can be read, for a source
+/// that names one (`keychain://`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PastedKey {
+    Kept,
+    Missing,
+    /// It is there and cannot be read: why, and what to do about it.
+    Unreadable(String),
+    /// Nothing keeps one in this run, which a login does not change: likewise.
+    NoStore(String),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TokenState {
     /// A usable token is stored; `None` means it carries no expiration.
     Valid {
         expires_at: Option<Timestamp>,
     },
+    /// The token a person pasted is there; when it ends is not known.
+    Stored,
     /// The stored token is expired; `refreshable` when a refresh token exists.
     Expired {
         refreshable: bool,
@@ -43,7 +57,8 @@ pub enum TokenState {
     /// No token is kept between runs, so a login would not change it.
     NotKept(NotKept),
     /// Nothing was looked up: a `kind = "token"` or `kind = "secrets"`
-    /// source keeps its values in secret stores, which `status` does not read.
+    /// source reads its values from 1Password or AWS, which `status` does not
+    /// call.
     NotChecked,
 }
 
@@ -52,6 +67,7 @@ impl TokenState {
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Valid { .. } => "valid",
+            Self::Stored => "stored",
             Self::Expired { .. } => "expired",
             // To a caller it is the same as no entry: there is no token to
             // use, and `status --ready` says why.
@@ -93,33 +109,43 @@ pub struct AuthStatus {
     /// The variables `env` / `exec` set: one for a token, one per secret.
     pub env_vars: Vec<String>,
     pub token: TokenState,
+    /// The pasted token, or the pasted client secret of an OAuth source.
+    pub pasted: Option<PastedKey>,
     /// The shell holds this source's values (`KURAMA_AUTH`).
     pub active: bool,
     /// `kurama token` / `kurama api` would stop with exit code 3 without a
     /// terminal: no usable token, nothing to refresh, and the grant needs a
-    /// person.
+    /// person, or the key a person pastes is not at hand.
     pub needs_human: bool,
 }
 
 /// What `status` reports for one source. A `kind = "token"` or `kind =
-/// "secrets"` source is reported without a lookup: its values are in secret
-/// stores, and reading them would be the AWS or 1Password call `status`
-/// promises not to make.
+/// "secrets"` source is reported without a lookup, but for a pasted key: its
+/// values are in secret stores, and reading them would be the AWS or
+/// 1Password call `status` promises not to make.
 pub fn auth_status(
     source: &AuthSource,
     lookup: Option<&TokenLookup>,
+    pasted: Option<PastedKey>,
     active_auth: Option<&str>,
     now: Timestamp,
 ) -> AuthStatus {
     let active = active_auth == Some(source.name());
     let env_vars = source.env_vars().into_iter().map(str::to_string).collect();
+    let lacks_key = !matches!(pasted, None | Some(PastedKey::Kept));
     let not_checked = |detail| AuthStatus {
         name: source.name().to_string(),
         detail,
         env_vars,
-        token: TokenState::NotChecked,
+        token: match &pasted {
+            None => TokenState::NotChecked,
+            Some(PastedKey::Kept) => TokenState::Stored,
+            Some(PastedKey::Missing | PastedKey::NoStore(_)) => TokenState::Missing,
+            Some(PastedKey::Unreadable(_)) => TokenState::Unreadable,
+        },
+        pasted: pasted.clone(),
         active,
-        needs_human: false,
+        needs_human: lacks_key,
     };
     let client = match source {
         AuthSource::Token(issued) => {
@@ -152,10 +178,11 @@ pub fn auth_status(
             },
         },
     };
-    let headless = matches!(
-        token,
-        TokenState::Valid { .. } | TokenState::Expired { refreshable: true }
-    );
+    let needs_human = match token {
+        TokenState::Valid { .. } => false,
+        TokenState::Expired { refreshable: true } => lacks_key,
+        _ => lacks_key || client.grant_type.needs_human(),
+    };
     AuthStatus {
         name: client.name.clone(),
         detail: AuthDetail::OAuth {
@@ -163,13 +190,14 @@ pub fn auth_status(
         },
         env_vars: vec![client.env_var.clone()],
         active,
-        needs_human: !headless && client.grant_type.needs_human(),
+        needs_human,
         token,
+        pasted,
     }
 }
 
-/// Short text for a session column: `valid (1h 52m)`, `valid`, `expired
-/// (refreshable)`, `expired`, `none`, `none (other configuration)`,
+/// Short text for a session column: `valid (1h 52m)`, `valid`, `stored`,
+/// `expired (refreshable)`, `expired`, `none`, `none (other configuration)`,
 /// `unreadable`, `not kept`, `not_checked`.
 pub fn describe_token(state: &TokenState, now: Timestamp) -> String {
     match state {
@@ -177,6 +205,7 @@ pub fn describe_token(state: &TokenState, now: Timestamp) -> String {
             expires_at: Some(expires_at),
         } => format!("valid ({})", describe_remaining(*expires_at, now)),
         TokenState::Valid { expires_at: None } => "valid".to_string(),
+        TokenState::Stored => "stored".to_string(),
         TokenState::Expired { refreshable: true } => "expired (refreshable)".to_string(),
         TokenState::Expired { refreshable: false } => "expired".to_string(),
         TokenState::Missing => "none".to_string(),
@@ -263,7 +292,7 @@ mod tests {
     /// a state a person would try to fix with a login that does not exist.
     #[test]
     fn a_token_source_is_reported_without_a_lookup() {
-        let status = auth_status(&issued(), None, Some("example"), now());
+        let status = auth_status(&issued(), None, None, Some("example"), now());
         assert_eq!(
             status.detail,
             AuthDetail::Token {
@@ -277,6 +306,53 @@ mod tests {
         assert_eq!(describe_token(&status.token, now()), "not_checked");
         assert!(status.active);
         assert!(!status.needs_human);
+    }
+
+    /// A pasted key is looked up: a missing one is what `kurama login` mends.
+    /// One that is there and cannot be read is no missing one.
+    #[test]
+    fn a_pasted_token_is_reported_as_what_the_store_has() {
+        for (pasted, token, text, needs_human) in [
+            (PastedKey::Kept, TokenState::Stored, "stored", false),
+            (PastedKey::Missing, TokenState::Missing, "none", true),
+            (
+                PastedKey::NoStore("w".into()),
+                TokenState::Missing,
+                "none",
+                true,
+            ),
+            (
+                PastedKey::Unreadable("w".into()),
+                TokenState::Unreadable,
+                "unreadable",
+                true,
+            ),
+        ] {
+            let status = auth_status(&issued(), None, Some(pasted.clone()), None, now());
+            assert_eq!(status.token, token);
+            assert_eq!(describe_token(&status.token, now()), text);
+            assert_eq!(status.needs_human, needs_human);
+            assert_eq!(status.pasted, Some(pasted));
+        }
+        assert_eq!(TokenState::Stored.as_str(), "stored");
+    }
+
+    /// A usable token needs no client secret; renewing or getting one does,
+    /// whatever the grant.
+    #[test]
+    fn a_missing_client_secret_waits_for_a_person_when_a_token_is_needed() {
+        let source = client(GrantType::ClientCredentials);
+        let lasts =
+            |hours| issued_under(stored(Some(now() + TimeDelta::hours(hours)), true), &source);
+        for (lookup, needs_human) in [
+            (Some(lasts(2)), false),
+            (Some(lasts(-2)), true),
+            (None, true),
+        ] {
+            let status = |pasted| auth_status(&source, lookup.as_ref(), Some(pasted), None, now());
+            assert_eq!(status(PastedKey::Missing).needs_human, needs_human);
+            assert!(!status(PastedKey::Kept).needs_human);
+        }
     }
 
     /// A `kind = "secrets"` source is reported by its variable names, never
@@ -293,7 +369,7 @@ mod tests {
             .map(|(var, reference)| (var.into(), SecretRef::parse(reference).unwrap()))
             .collect(),
         });
-        let status = auth_status(&source, None, Some("site"), now());
+        let status = auth_status(&source, None, None, Some("site"), now());
         assert_eq!(status.detail, AuthDetail::Secrets);
         assert_eq!(status.detail.kind(), AuthKind::Secrets);
         assert_eq!(status.env_vars, ["SITE_OTP", "SITE_USER"]);
@@ -310,6 +386,7 @@ mod tests {
         let status = auth_status(
             &issued(),
             Some(&stored(Some(now() + TimeDelta::hours(2)), true)),
+            None,
             None,
             now(),
         );
@@ -329,7 +406,7 @@ mod tests {
             (fresh.clone(), GrantType::DeviceCode, true),
             (fresh, GrantType::ClientCredentials, false),
         ] {
-            let status = auth_status(&client(grant), Some(&lookup), None, now());
+            let status = auth_status(&client(grant), Some(&lookup), None, None, now());
             assert_eq!(status.token, TokenState::OtherConfiguration);
             assert_eq!(status.needs_human, needs_human);
         }
@@ -349,6 +426,7 @@ mod tests {
                 stored(Some(now() + TimeDelta::hours(2)), false),
                 &client(GrantType::AuthorizationCode),
             )),
+            None,
             Some("github"),
             now(),
         );
@@ -401,7 +479,7 @@ mod tests {
         #[case] needs_human: bool,
     ) {
         let lookup = lookup.map(|lookup| issued_under(lookup, &client(grant)));
-        let status = auth_status(&client(grant), lookup.as_ref(), None, now());
+        let status = auth_status(&client(grant), lookup.as_ref(), None, None, now());
         assert_eq!(status.token, expected);
         assert_eq!(status.needs_human, needs_human);
         assert!(!status.active);

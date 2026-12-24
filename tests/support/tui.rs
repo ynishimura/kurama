@@ -20,8 +20,8 @@ use unicode_width::UnicodeWidthStr;
 
 use super::terminal_replies::{TerminalKind, TerminalReplies};
 use super::{
-    RESULT_SECRET, RESULT_TOKEN, Run, SESSION_SECRET, SESSION_TOKEN, SOURCE_SECRET, Sandbox,
-    Scenario, ScreenRecord, Verification, agent_dir, is_error_line, png,
+    PASTED_KEY, REFUSED_KEY, RESULT_SECRET, RESULT_TOKEN, Run, SESSION_SECRET, SESSION_TOKEN,
+    SOURCE_SECRET, Sandbox, Scenario, ScreenRecord, Verification, agent_dir, is_error_line, png,
 };
 
 mod mouse;
@@ -114,7 +114,9 @@ const QUIET_PERIOD: Duration = Duration::from_millis(60);
 
 /// Secrets the fakes hand out; a screen must never show one (the access key
 /// id is not a secret and the success modal shows it).
-const SCREEN_SECRETS: [&str; 5] = [
+const SCREEN_SECRETS: [&str; 7] = [
+    PASTED_KEY,
+    REFUSED_KEY,
     RESULT_SECRET,
     RESULT_TOKEN,
     SESSION_SECRET,
@@ -689,16 +691,34 @@ impl Tui {
     pub fn expect_restored_terminal(&mut self) -> &mut Self {
         let alternate = self.parser.lock().unwrap().screen().alternate_screen();
         self.check("the terminal left the alternate screen", !alternate, "");
-        let flags = self
-            .master
-            .get_termios()
-            .map(|termios| format!("{:?}", termios.local_flags))
-            .unwrap_or_default();
+        let flags = self.local_flags();
+        let has = |name: &str| flags.iter().any(|flag| flag == name);
         self.check(
-            "the terminal is out of raw mode (ICANON set)",
-            flags.contains("ICANON"),
-            flags,
+            "the terminal reads lines and echoes them again (ICANON and ECHO set)",
+            has("ICANON") && has("ECHO"),
+            format!("{flags:?}"),
         )
+    }
+
+    /// What is typed now is not shown (`ECHO` cleared).
+    pub fn expect_no_echo(&mut self) -> &mut Self {
+        let flags = self.local_flags();
+        self.check(
+            "the terminal does not echo what is typed",
+            !flags.is_empty() && !flags.iter().any(|flag| flag == "ECHO"),
+            format!("{flags:?}"),
+        )
+    }
+
+    /// The names of the local modes the line discipline has set.
+    fn local_flags(&self) -> Vec<String> {
+        let termios = self.master.get_termios();
+        let flags = termios.map(|termios| format!("{:?}", termios.local_flags));
+        flags
+            .unwrap_or_default()
+            .split(['|', '(', ')', ' '])
+            .map(str::to_owned)
+            .collect()
     }
 
     /// A file under the sandbox HOME as it is now (empty when absent), for a
@@ -915,6 +935,16 @@ impl Tui {
         for (name, ok, detail) in self.checks {
             verification.check(&name, ok, detail);
         }
+        // What a later redraw wiped off the screen counts too.
+        let shown = [PASTED_KEY, REFUSED_KEY]
+            .into_iter()
+            .filter(|key| completion_output.contains(key))
+            .count();
+        verification.check(
+            "the terminal never received a pasted key",
+            shown == 0,
+            format!("{shown} of them were written to it"),
+        );
         let errors: Vec<&str> = terminal
             .lines()
             .filter(|line| is_error_line(line))

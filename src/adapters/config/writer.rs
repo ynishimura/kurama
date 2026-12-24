@@ -85,6 +85,13 @@ pub struct Validated {
     pub warnings: Vec<String>,
 }
 
+impl Validated {
+    /// The configuration the file will hold.
+    pub fn config(&self) -> Result<Config> {
+        Config::parse(&self.text)
+    }
+}
+
 impl ConfigFile {
     /// The file `KURAMA_CONFIG_PATH`, else the default location, names.
     pub fn open() -> Result<Self> {

@@ -14,7 +14,9 @@ use super::requests::leave_to;
 use super::update::{Handoff, Screen, TuiModel, UpdateResult, open_palette};
 use crate::adapters::config::{ApiProfile, SpecSource};
 use crate::adapters::working_directory::FoundFile;
-use crate::domain::functions::auth_status::{AuthDetail, AuthStatus, TokenState, describe_token};
+use crate::domain::functions::auth_status::{
+    AuthDetail, AuthStatus, PastedKey, TokenState, describe_token,
+};
 use crate::domain::functions::found_file::FoundKind;
 use crate::domain::types::dataset::DataFormat;
 use crate::domain::types::preset::Preset;
@@ -235,12 +237,21 @@ impl SourceRow {
                 (("Grant", grant_type.as_str().to_string()), enter, next)
             }
             AuthDetail::Token { header } => {
-                let why = read_each_time("a credential issued elsewhere");
-                (
-                    ("Header", or_none(header.as_deref())),
-                    Enter::Explain(why.clone()),
-                    why,
-                )
+                let explain = |why: String| (Enter::Explain(why.clone()), why);
+                let (enter, next) = match &status.pasted {
+                    None => explain(read_each_time("a credential issued elsewhere")),
+                    Some(PastedKey::Kept) => explain(format!(
+                        "{} uses the key you pasted; kurama login {} --force replaces it",
+                        status.name,
+                        shell_quote(&status.name)
+                    )),
+                    Some(PastedKey::NoStore(why)) => explain(why.clone()),
+                    Some(PastedKey::Missing | PastedKey::Unreadable(_)) => (
+                        Enter::Run(vec!["login".into(), status.name.clone()]),
+                        "Enter asks for the key and keeps it".to_owned(),
+                    ),
+                };
+                (("Header", or_none(header.as_deref())), enter, next)
             }
             AuthDetail::Secrets => {
                 let why = read_each_time("secrets read on each use");
@@ -511,6 +522,7 @@ mod tests {
                 env_vars: vec![],
                 active: false,
                 token,
+                pasted: None,
                 needs_human: true,
             };
             SourceRow::from_auth(
@@ -528,6 +540,38 @@ mod tests {
         assert_eq!(&unkept.next, why);
         assert!(why.contains("SSH_CONNECTION is set"), "{why}");
         assert!(why.ends_with(&reason.next_step("github")), "{why}");
+    }
+
+    /// Enter asks for a key that is not at hand, and never for one that is
+    /// there or that nothing would keep.
+    #[test]
+    fn a_source_without_its_pasted_key_offers_to_ask_for_it() {
+        let row = |pasted| {
+            let status = AuthStatus {
+                name: "github".into(),
+                detail: AuthDetail::Token { header: None },
+                env_vars: vec![],
+                active: false,
+                token: TokenState::Missing,
+                pasted: Some(pasted),
+                needs_human: true,
+            };
+            SourceRow::from_auth(
+                &status,
+                Timestamp::from_timestamp(1_800_000_000, 0).unwrap(),
+            )
+        };
+        let login = Enter::Run(vec!["login".into(), "github".into()]);
+        assert_eq!(row(PastedKey::Missing).enter, login);
+        assert_eq!(row(PastedKey::Unreadable("w".into())).enter, login);
+        assert_eq!(
+            row(PastedKey::NoStore("nothing keeps it".into())).enter,
+            Enter::Explain("nothing keeps it".into())
+        );
+        let Enter::Explain(kept) = row(PastedKey::Kept).enter else {
+            panic!("a key that is there is not asked for");
+        };
+        assert!(kept.contains("kurama login github --force"), "{kept}");
     }
 
     #[test]
