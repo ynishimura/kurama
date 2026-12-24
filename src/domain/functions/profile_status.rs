@@ -58,6 +58,7 @@ pub struct ProfileStatus {
     pub role_arn: Option<String>,
     pub region: Option<String>,
     pub mfa_serial: Option<String>,
+    pub external_id: Option<String>,
     /// The shell holds this profile's credentials (`KURAMA_AWS`).
     pub active: bool,
     pub session: SessionState,
@@ -119,6 +120,7 @@ pub fn profile_status(profile: &Profile, inputs: &StatusInputs) -> ProfileStatus
         role_arn: profile.role_arn_raw().map(str::to_string),
         region: profile.region_raw().map(str::to_string),
         mfa_serial: profile.mfa_serial_raw().map(str::to_string),
+        external_id: profile.external_id().map(str::to_string),
         active: inputs.active_profile == Some(profile.name()),
         session,
         needs_human,

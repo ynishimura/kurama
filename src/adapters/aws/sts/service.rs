@@ -301,6 +301,7 @@ impl StsService {
             session_name = %session_name,
             duration_seconds = ?duration,
             mfa_required = mfa_serial.is_some(),
+            external_id = ?external_id,
             policy_arns_count = policy_arns.as_ref().map(|v| v.len()).unwrap_or(0),
             "Starting AssumeRole request"
         );
