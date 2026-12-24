@@ -220,6 +220,9 @@ fn tui_data_browses_a_workspace_and_finds_a_column() {
         .expect_row_with(&["column_name", "column_type"])
         .expect_row_with(&["identifier"])
         .key(Key::Char('/'))
+        .type_text("wrong")
+        .wait_for("/wrong_")
+        .key(Key::Ctrl('u'))
         .type_text("ident")
         .wait_for("/ident_  1 column matches")
         .expect_row_with(&["▸ identifier"])
@@ -373,6 +376,12 @@ fn tui_data_a_failed_statement_puts_the_cursor_on_the_error() {
         .expect_text("SELECT '注文' AS kind, ▏amout FROM orders")
         .expect_text("column 22)")
         .snapshot("failed");
+    // `?` would be typed; the help leads back to the statement as it was.
+    t.expect_footer_contains("F1 help")
+        .key(Key::F1)
+        .wait_for("┏ Help")
+        .key(Key::Esc)
+        .wait_for("SELECT '注文' AS kind, ▏amout FROM orders");
     for _ in 0..4 {
         t.key(Key::Right);
     }

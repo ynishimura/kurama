@@ -522,7 +522,7 @@ terminal that does not answer gets the colors for a dark one.
 | <kbd>o</kbd> | Open the selected role’s AWS Console and keep browsing profiles. Select another role and press <kbd>o</kbd> again to open it too. A role in another AWS account opens only when multi-session support is turned on in the AWS Console. |
 | <kbd>c</kbd> | Toggle opening the console when <kbd>Enter</kbd> assumes a role for the shell |
 | <kbd>?</kbd> / <kbd>F1</kbd> | Show help |
-| <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | Quit |
+| <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | Quit; over the help or an error, <kbd>q</kbd> closes it |
 
 ## Configuration
 

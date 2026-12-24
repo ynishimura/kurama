@@ -215,8 +215,8 @@ fn tui_explorer_lists_operations_search_and_detail() {
     v.finish();
 }
 #[test]
-fn tui_explorer_help_q_matches_its_quit_hint() {
-    let id = "tui_explorer_help_q_matches_its_quit_hint";
+fn tui_explorer_q_closes_the_help_then_quits() {
+    let id = "tui_explorer_q_closes_the_help_then_quits";
     let mut t = tui::launch_command(
         Scenario::tui(id)
             .for_feature("api-explorer")
@@ -227,10 +227,10 @@ fn tui_explorer_help_q_matches_its_quit_hint() {
     t.wait_for("Operations (5)")
         .key(Key::Char('?'))
         .wait_for("┏ Help ")
-        .expect_row_with(&["q or Ctrl-C", "quit"]);
-    // The help says q quits, so q pressed over the help ends the explorer.
-    t.key(Key::Char('q'));
-    let mut v = t.exit();
+        .expect_row_with(&["q or Ctrl-C", "quit; q closes a box"])
+        .key(Key::Char('q'))
+        .wait_until("the help closes", |screen| !screen.contains("┏ Help "));
+    let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_api_calls(0, None)
         .expect_no_files_written();
@@ -1380,6 +1380,9 @@ fn tui_explorer_history_keeps_no_secret() {
             && !history.contains("access_token"),
         history.clone(),
     );
+    // The history is open: `q` closes it, and quits after that.
+    t.key(Key::Char('q'))
+        .wait_until("the history closes", |screen| !screen.contains("┏ History"));
     let mut v = t.quit();
     v.expect_exit_code(0);
     let calls = v.observed.last().api_calls.clone();

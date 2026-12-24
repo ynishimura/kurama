@@ -18,13 +18,6 @@ const VERTICAL_PADDING: u16 = 1;
 /// Columns the terminal keeps free on each side of the box.
 const MARGIN: u16 = 2;
 
-/// What a help modal says about the mouse. The key that hands a drag back to
-/// the terminal is the terminal's choice.
-pub const MOUSE_HELP: [(&str, &str); 2] = [
-    ("wheel, click", "move, select ([tui] mouse = false: off)"),
-    ("Shift-drag", "select text (iTerm2 Option, Terminal Fn)"),
-];
-
 pub struct Modal<'a> {
     pub title: &'a str,
     pub tone: Tone,

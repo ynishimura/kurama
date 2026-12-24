@@ -7,7 +7,6 @@
 ┃                              ┃┃                                                                                      ┃
 ┃                              ┃┃                                                                                      ┃
 ┃                              ┃┃                                                                                      ┃
-┃                              ┃┃                                                                                      ┃
 ┃                             ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
 ┃                             ┃                                                          ┃                             ┃
 ┃                             ┃  ↑↓ or j/k    move through the tables or the rows        ┃                             ┃
@@ -23,7 +22,8 @@
 ┃                             ┃  y / Y        copy the cell / the row as TSV             ┃                             ┃
 ┃                             ┃  c            copy the kurama command of what is shown   ┃                             ┃
 ┃                             ┃  Esc          stop what runs; close a chart; the tables  ┃                             ┃
-┃                             ┃  q or Ctrl-C  quit (Ctrl-C while typing SQL)             ┃                             ┃
+┃                             ┃  ? or F1      this help (F1 while typing SQL)            ┃                             ┃
+┃                             ┃  q or Ctrl-C  quit; q closes a box, Ctrl-C always quits  ┃                             ┃
 ┃                             ┃  wheel, click move, select ([tui] mouse = false: off)    ┃                             ┃
 ┃                             ┃  Shift-drag   select text (iTerm2 Option, Terminal Fn)   ┃                             ┃
 ┃                             ┃                                                          ┃                             ┃

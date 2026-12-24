@@ -15,15 +15,15 @@ use ratatui::widgets::{Paragraph, Wrap};
 use unicode_width::UnicodeWidthStr;
 
 use super::model::{
-    End, Focus, Form, LocationForm, Row, S3Modal, S3Model, SearchForm, View, listing_status,
-    location_uri,
+    End, Focus, Form, KeyReader, LocationForm, Row, S3Modal, S3Model, SearchForm, View,
+    listing_status, location_uri,
 };
 use crate::domain::functions::s3_handoff::handoff_command;
 use crate::domain::types::s3_browse::S3Source;
 use crate::shell::cli::client::safe_text;
 use crate::shell::tui::clicks::{ClickMap, ListRows, Pane};
 use crate::shell::tui::components::{
-    Badge, Header, KeyHints, KeyValues, MOUSE_HELP, Modal, TextView, fit, panel,
+    Badge, Header, KeyHints, KeyValues, Modal, TextView, fit, help, panel,
 };
 use crate::shell::tui::failure;
 use crate::shell::tui::layout::{first_shown, home_layout};
@@ -91,25 +91,15 @@ pub fn render(frame: &mut Frame, model: &S3Model) -> ClickMap {
 
 /// Key hints for the current state, most important first.
 pub fn hints(model: &S3Model) -> &'static [(&'static str, &'static str)] {
-    match &model.modal {
-        Some(S3Modal::Handoff(_)) => return &HANDOFF_HINTS,
-        Some(_) => return &MODAL_HINTS,
-        None => {}
-    }
-    match model.form {
-        Some(Form::Search(_)) => return &FORM_HINTS,
-        Some(Form::Location(_)) => return &LOCATION_HINTS,
-        None => {}
-    }
-    if model.running.is_some() {
-        return &RUNNING_HINTS;
-    }
-    if model.filtering {
-        return &FILTER_HINTS;
-    }
-    match model.focus {
-        Focus::List => &LIST_HINTS,
-        Focus::Preview => &PREVIEW_HINTS,
+    match model.key_reader() {
+        KeyReader::Modal(S3Modal::Handoff(_)) => &HANDOFF_HINTS,
+        KeyReader::Modal(_) => &MODAL_HINTS,
+        KeyReader::Form(Form::Search(_)) => &FORM_HINTS,
+        KeyReader::Form(Form::Location(_)) => &LOCATION_HINTS,
+        KeyReader::Filter => &FILTER_HINTS,
+        KeyReader::Pane(_) if model.running.is_some() => &RUNNING_HINTS,
+        KeyReader::Pane(Focus::List) => &LIST_HINTS,
+        KeyReader::Pane(Focus::Preview) => &PREVIEW_HINTS,
     }
 }
 
@@ -281,8 +271,12 @@ fn status_line(model: &S3Model, width: usize) -> Line<'static> {
                 super::effects::S3Ask::Preview { .. } => String::new(),
                 _ => format!("  {}", listing_status(&model.listing)),
             };
+            let esc = match model.key_reader() {
+                KeyReader::Pane(_) => "  Esc stops it",
+                _ => "",
+            };
             format!(
-                "{}… {} s  Esc stops it{so_far}",
+                "{}… {} s{esc}{so_far}",
                 running.ask.label(),
                 running.elapsed_secs
             )
@@ -453,12 +447,12 @@ fn search_body(form: &SearchForm, width: usize) -> Vec<Line<'static>> {
     ];
     if form.content {
         body.push(Line::from(Span::styled(
-            "At most 8 MiB an object, 50 MiB and 1000 lines a search. Enter starts it; Esc stops it.",
+            "At most 8 MiB an object, 50 MiB and 1000 lines a search. Nothing is read before Enter.",
             theme::hint(),
         )));
     } else {
         body.push(Line::from(Span::styled(
-            "Enter starts it; Esc stops it. Nothing is read before Enter.",
+            "Nothing is read before Enter.",
             theme::hint(),
         )));
     }
@@ -489,32 +483,19 @@ fn modal(model: &S3Model, area: Rect) -> Option<Modal<'static>> {
         });
     }
     let modal = match model.modal.as_ref()? {
-        S3Modal::Help => Modal {
-            title: "Help",
-            tone: Tone::Info,
-            body: [
-                ("↑↓ or j/k", "move; the next page loads at the end"),
-                ("Enter", "open a bucket or prefix; preview an object"),
-                ("← or Bksp", "up one level; back from a search"),
-                ("/", "filter the rows already listed (no request)"),
-                ("b", "go to a bucket or prefix by its name"),
-                ("s", "key search: every key under the prefix"),
-                ("g", "content search: read the objects' lines"),
-                ("n", "the next range of the preview"),
-                ("d", "the kurama data request for an object"),
-                ("Esc", "stop what runs; the rows so far stay"),
-                ("q or Ctrl-C", "quit"),
-            ]
-            .into_iter()
-            .chain(MOUSE_HELP)
-            .map(|(key, action)| {
-                Line::from(vec![
-                    Span::styled(format!("{key:<13}"), theme::key()),
-                    Span::raw(action),
-                ])
-            })
-            .collect(),
-        },
+        S3Modal::Help => help(&[
+            ("↑↓ or j/k", "move; the next page loads at the end"),
+            ("Enter", "open a bucket or prefix; preview an object"),
+            ("← or Bksp", "up one level; back from a search"),
+            ("/", "filter the rows already listed (no request)"),
+            ("b", "go to a bucket or prefix by its name"),
+            ("s", "key search: every key under the prefix"),
+            ("g", "content search: read the objects' lines"),
+            ("n", "the next range of the preview"),
+            ("d", "the kurama data request for an object"),
+            ("Esc", "stop what runs; the rows so far stay"),
+            ("? or F1", "this help"),
+        ]),
         S3Modal::Error(message) => Modal {
             title: "Error",
             tone: Tone::Danger,

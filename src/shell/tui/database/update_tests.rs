@@ -151,6 +151,30 @@ fn db_tui_esc_stops_the_running_statement_and_keeps_the_sql_and_the_last_result(
     assert!(model.last_stop.is_none());
 }
 
+/// Also when it is reported while the columns of another tab are searched.
+#[test]
+fn data_tui_a_wrong_statement_is_marked_under_a_search() {
+    let sql = "SELECT amout FROM orders";
+    let mut model = fixtures::files_sql();
+    update(&mut model, DbMessage::SqlEdited(Ok(sql.into())));
+    let effects = key(&mut model, KeyCode::Enter);
+    let query = asked(&effects).unwrap().clone();
+    (model.focus, model.searching) = (Focus::Tables, true);
+    let failure = Failure {
+        message: "DATA_FAILED: no column amout".into(),
+        stopped: false,
+        sql_fault: Some(SqlFault {
+            kind: SqlFaultKind::Unexplained,
+            at: None,
+        }),
+    };
+    answer(&mut model, query, Err(failure));
+    assert!(model.sql_fault.is_some());
+    assert!(matches!(model.modal, Some(DbModal::Error(_))));
+    key(&mut model, KeyCode::Esc);
+    assert!(model.searching);
+}
+
 /// A statement over files that does not run stays as typed, with the cursor
 /// where it is wrong and no box over it; one changed since keeps its cursor.
 #[test]
@@ -301,11 +325,16 @@ fn db_tui_a_statement_is_typed_while_a_preview_runs() {
     for ch in "select 1 q".chars() {
         assert!(key(&mut model, KeyCode::Char(ch)).is_empty(), "{ch}");
     }
+    // Also under the help, which leads back to the statement.
+    key(&mut model, KeyCode::F(1));
     let rows = fixtures::preview().preview.unwrap().result;
     answer(&mut model, preview, Ok(Answered::Rows(rows, None)));
+    assert!(matches!(model.modal, Some(DbModal::Help)));
+    let notice = model.notice.clone();
+    key(&mut model, KeyCode::Esc);
     assert_eq!((model.tab, model.focus), (Tab::Sql, Focus::Detail));
     assert!(model.preview.is_some());
-    assert!(model.notice.as_deref().unwrap().starts_with("Preview"));
+    assert!(notice.unwrap().starts_with("Preview"));
     assert!(!model.should_exit);
     assert_eq!(model.sql.as_str(), "select 1 q");
 
@@ -339,6 +368,42 @@ fn db_tui_a_statement_is_typed_while_a_preview_runs() {
     }
 }
 
+/// The filter of the tables, and the one of the columns, keep the keys and the
+/// pane they are over; the answer waits on its tab.
+#[test]
+fn db_tui_an_answer_leaves_the_filter_that_is_typed_alone() {
+    for pane in [Focus::Tables, Focus::Detail] {
+        let mut model = fixtures::columns();
+        model.focus = pane;
+        let effects = key(&mut model, KeyCode::Char('p'));
+        let preview = asked(&effects).unwrap().clone();
+        key(&mut model, KeyCode::Char('/'));
+        assert!(model.searching || model.finding);
+        let rows = fixtures::preview().preview.unwrap().result;
+        answer(&mut model, preview, Ok(Answered::Rows(rows, None)));
+        assert_eq!((model.tab, model.focus), (Tab::Columns, pane));
+        assert!(model.notice.as_deref().unwrap().starts_with("Preview"));
+        assert!(key(&mut model, KeyCode::Char('q')).is_empty() && !model.should_exit);
+
+        // A failure has no tab to wait on, and a narrow screen no row for it.
+        let ask = DbAsk::Tables { after: None };
+        model.running = Some(Running {
+            ask: ask.clone(),
+            elapsed_secs: 0,
+            stopping: false,
+        });
+        let failure = Failure {
+            message: "DB_TIMEOUT: the read took over 1 s".into(),
+            stopped: false,
+            sql_fault: None,
+        };
+        answer(&mut model, ask, Err(failure));
+        assert!(matches!(model.modal, Some(DbModal::Error(_))));
+        key(&mut model, KeyCode::Esc);
+        assert!(model.searching || model.finding, "the filter goes on");
+    }
+}
+
 /// `c` on a tab without an answer copies nothing: there is no command that
 /// prints what is shown.
 #[test]
@@ -363,26 +428,30 @@ fn db_tui_quit_works_from_the_list_and_ctrl_c_from_the_sql_tab() {
     assert!(model.should_exit);
 }
 
-/// Every key the footer names does what it says, on every screen.
+#[test]
+fn db_tui_the_filter_and_the_column_search_take_the_editing_keys() {
+    let ctrl_u = || DbMessage::Key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+    let mut model = fixtures::searching();
+    assert!(model.filtered.len() < model.tables.len());
+    update(&mut model, ctrl_u());
+    assert_eq!(model.search.as_str(), "");
+    assert_eq!(model.filtered.len(), model.tables.len());
+
+    let mut model = fixtures::finding();
+    update(&mut model, ctrl_u());
+    assert!(model.finding && model.find.is_empty());
+}
+
+/// Every key the footer names does something, on every screen; what,
+/// `key_rules_tests` asks.
 #[test]
 fn db_tui_every_hinted_key_acts() {
     use crate::shell::tui::database::view::hints;
+    use crate::shell::tui::key_rules_tests::named_key;
     for (state, model) in fixtures::all() {
         let state_hints = hints(&model);
         for (key_name, action) in state_hints {
-            let codes: Vec<KeyEvent> = match *key_name {
-                "↑↓" | "←→" | "↑↓←→" | "type" => continue,
-                "Enter" => vec![KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)],
-                "Esc" => vec![KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)],
-                "Tab" => vec![KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)],
-                "^E" => vec![KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL)],
-                "^C" => vec![KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL)],
-                other => {
-                    let ch = other.chars().next().unwrap();
-                    vec![KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE)]
-                }
-            };
-            for code in codes {
+            if let Some(code) = named_key(key_name) {
                 let mut after = fixtures::all()
                     .into_iter()
                     .find(|(name, _)| *name == state)
