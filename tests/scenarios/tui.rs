@@ -1219,6 +1219,32 @@ fn tui_missing_credentials_show_a_cause_and_a_next_step() {
 
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_an_sso_profile_without_a_login_names_the_command() {
+    // Before Enter in the row, after it with the code `kurama login` has.
+    let mut t = tui::launch(
+        Scenario::tui("tui_an_sso_profile_without_a_login_names_the_command").with_aws_config(
+            "[profile corp]\nsso_start_url = https://corp.example.com/start\n\
+                 sso_region = eu-west-1\nsso_account_id = 111122223333\nsso_role_name = Reader\n",
+        ),
+        tui::SMALL,
+    );
+    t.wait_for("Profiles (2)")
+        .expect_row_with(&["aws", "corp", "none"])
+        .key(Key::Enter)
+        .wait_for("AWS_CREDENTIALS_MISSING")
+        .expect_text("profile corp is not logged in")
+        .expect_text("aws sso login --profile corp")
+        .key(Key::Esc)
+        .wait_for("Profiles (2)");
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_no_files_written();
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_a_failed_handoff_returns_to_its_tab() {
     // Two commands the home screen runs for a row fail: a login whose secret
     // is in a locked 1Password (a person has to act) and an explorer on a

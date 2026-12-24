@@ -161,7 +161,8 @@ For experimental Alpine Linux source builds on x86_64 and aarch64, see
 binary is published. Windows is unsupported.
 
 - AWS role profiles in `~/.aws/config`, with access to their source credentials,
-  or IAM user profiles (no `role_arn`) whose own keys are the credentials
+  SSO profiles that `aws sso login` signs in, or IAM user profiles (no
+  `role_arn`) whose own keys are the credentials
 - [1Password CLI](https://developer.1password.com/docs/cli/) (`op`) for `op://`
   secrets, and to fill in MFA codes; the item is set up in
   [Configuration](#configuration). Without an item, kurama
@@ -752,12 +753,36 @@ aws_profile = "dev"            # exclusive with auth
 
 STS requests are signed for the region the selected profile gets, its own or
 that of `[default]`, and without either for that of its `source_profile`. The role session duration comes from `duration_seconds` in
-`~/.aws/config` (3600 seconds when absent). Read-only mode attaches
+`~/.aws/config` (3600 seconds when absent), and its `external_id` is sent for a
+trust policy that asks for one. Read-only mode attaches
 `arn:aws:iam::aws:policy/ReadOnlyAccess`.
 
-The AWS profiles are those of `~/.aws/config`. A name only
-`~/.aws/credentials` has is one too: an IAM user that signs with its own keys,
-in the region of its section.
+The AWS SDK assumes the role of a profile that says itself where its
+credentials come from (`web_identity_token_file`, `credential_source`), and a
+role that only `~/.aws/credentials` names. No
+1Password item and no other profile's keys sign for it, nor for a role whose
+`source_profile` leads to it. `credential_source = Environment` gives a role no
+keys: kurama clears the AWS variables of its environment first. The SDK sends `role_session_name` and,
+except with a token file, `external_id`, but no `duration_seconds` (the session
+lasts an hour), no MFA code and no policy, so `--readonly` is refused
+(`PROFILE_INVALID`).
+
+A profile with `sso_account_id` and `sso_role_name` gets its role from IAM
+Identity Center, with an `sso_session` or with an `sso_start_url` of its own.
+kurama uses the login the AWS CLI keeps in `~/.aws/sso/cache`: `kurama status`
+shows the account, the role and how long the login lasts, and names
+`aws sso login --profile NAME` where a person has to sign in. `kurama login NAME`
+says until when the login is valid and exits 3 without one. Settings the AWS SDK
+refuses, such as an `sso_region` beside an `sso_session`, are named with the
+reason by `kurama status --ready` and by the run. Nothing else signs
+for such a profile, and nothing narrows its role: `--readonly` is refused here too.
+
+The AWS profiles are those of `~/.aws/config` and `~/.aws/credentials`. As in the
+AWS CLI, the second file counts first for the region and for where the credentials
+come from (`role_arn`, `source_profile`, SSO settings and the like); `mfa_serial`,
+`duration_seconds` and the `external_id` kurama sends count in the first alone. No
+1Password item signs for a name only the second has. A `source_profile` that is a
+role itself and has an access key signs with that key; its role is not assumed first.
 A profile without `role_arn` is used as an IAM user: no AssumeRole, the
 long-term keys it signs with (its 1Password item from `[onepassword]` /
 `[onepassword.mappings]`, else its own entry in `~/.aws/credentials`) are
@@ -859,9 +884,9 @@ what you deny.
 
 In an agent run, `db --execute --commit` needs `--confirm` whatever
 `allow_write` says. `--rollback` and every `--dry-run` need nothing. An
-`exec` on a profile without `role_arn` (an IAM user) has no role session to
-attach ReadOnlyAccess to, so with `exec_readonly` it is refused and needs
-`--confirm` too.
+`exec` on a profile without `role_arn` (an IAM user) or with a source of its
+own has no role session kurama could attach ReadOnlyAccess to, so with
+`exec_readonly` it is refused and needs `--confirm` too.
 
 ### Diagnose a failed Step Functions execution
 
@@ -1877,6 +1902,11 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
   the proxy: S3, Systems Manager, Secrets Manager, console federation, OAuth,
   `[api.*]`, 1Password and databases connect as before, and the command
   `kurama exec` starts gets no proxy variable.
+- Not the requests of the AWS SDK: it assumes the role of a profile with a
+  `web_identity_token_file` or a `credential_source` itself, and a role that only
+  `~/.aws/credentials` names, from this machine's own address, so a trust policy that allows only the proxy's address
+  refuses it. IAM Identity Center is asked for the role of an SSO profile
+  directly too.
 - Schemes: `http://` and `https://` name an HTTP proxy, which kurama asks to
   CONNECT. `socks5h://` names a SOCKS5 proxy that resolves the STS host name
   itself; `socks5://` one that is handed the address kurama resolved. A SOCKS

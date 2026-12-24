@@ -22,10 +22,12 @@ fn rows(names: &[&str]) -> Vec<ProfileRow> {
             session: "-".into(),
             session_expires_at: None,
             active: false,
-            role_arn: None,
+            auth: crate::domain::types::ProfileAuth::IamUser,
             region: None,
             mfa_serial: None,
-            needs_human: false,
+            external_id: None,
+            lack: None,
+            needs_code: false,
         })
         .collect()
 }
@@ -744,8 +746,8 @@ mod palette {
         // A row that cannot do it says so; another one is not used instead.
         model.profiles.selected_index = 0;
         assert_eq!(model.selected_profile(), Some("default"));
-        model.profiles.all_profiles[0].role_arn = None;
-        model.profiles.filtered_profiles[0].role_arn = None;
+        model.profiles.all_profiles[0].auth = Default::default();
+        model.profiles.filtered_profiles[0].auth = Default::default();
         for query in ["console", "console default"] {
             let result = choose(model.clone(), query);
             assert!(result.effects.is_empty(), "{query}: {:?}", result.effects);

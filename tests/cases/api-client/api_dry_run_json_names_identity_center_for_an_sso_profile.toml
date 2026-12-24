@@ -1,0 +1,46 @@
+# IAM Identity Center gives `corp` its credentials and no role is assumed at
+# STS: the plan names what the run after it does.
+id = "api_dry_run_json_names_identity_center_for_an_sso_profile"
+feature = "api-client"
+
+[combination]
+command = "api"
+mode = "dry-run"
+output = "json"
+source = "aws-profile"
+role = "sso"
+
+[input]
+args = ["api", "apigw", "/items", "--dry-run", "--json"]
+then_run = [["api", "apigw", "/items"]]
+aws_config = """
+[profile corp]
+sso_session = corp
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[sso-session corp]
+sso_start_url = https://corp.awsapps.com/start
+sso_region = eu-west-1
+"""
+config = """
+[api.apigw]
+base_url = "{server}/api"
+aws_profile = "corp"
+service = "execute-api"
+region = "ap-northeast-1"
+"""
+
+[input.home_files]
+".aws/sso/cache/ee0bfd2552fbd840c02cc48b6e823320543c450f.json" = '{"accessToken":"{sso_token}","expiresAt":"2099-01-01T00:00:00Z"}'
+
+[expect]
+exit_code = 0
+sts_actions = []
+api_calls = { count = 1, sigv4 = { service = "execute-api", region = "ap-northeast-1" } }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout_json = { "/effects/0/effect" = "iam_identity_center", "/effects/0/network" = true, "/effects/0/when" = "always", "/effects/1/effect" = "api_request" }

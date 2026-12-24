@@ -8,19 +8,37 @@ CLI flow: `src/shell/cli/args.rs` (clap) -> `parser.rs` (`CliCommand`) ->
 (the only AssumeRole interpreter; the TUI calls it too) -> `src/adapters/*`.
 Inherited `AWS_*` credentials are cleared at the SDK boundary, in
 `src/adapters/aws/config_builder.rs`.
-What an AWS profile is comes from `~/.aws/config`; `~/.aws/credentials` adds
-the names only it has, as IAM users with their own keys and region
-(`parse_aws_profiles`).
+The region of an AWS profile and where its credentials come from are its section of
+`~/.aws/config` with that of `~/.aws/credentials` laid over it, as the AWS CLI and
+SDK read it (`parse_aws_profiles`); the test `kurama_reads_a_profile_as_the_sdk_does`
+compares the two over a grid of settings. The rest counts in `~/.aws/config` alone.
 `load_profiles` in `src/adapters/profile/manager.rs` returns them all, for an
 `aws_profile`; `list_profiles`, for whatever shows profiles or takes a name of
 config.toml too, leaves out what an `[auth.*]` is called.
-Whose keys sign is `OnePasswordConfig::signer`, for the run and for `status
---ready`, which asks `src/adapters/aws/sdk_files.rs` whether the SDK finds them.
+How it turns into credentials is its `ProfileAuth`, decided by `read_auth` in
+`src/adapters/profile/parser.rs`. Whose keys sign, and whether they can be had, is
+`read_signing_keys` in `src/adapters/aws/sdk_files.rs`: a `SigningKeys`. Who signs is
+decided from the profiles above alone: the item `OnePasswordConfig::keys_item`
+names, unless a profile along `source_profile` has a source of its own
+(`leads_to_own_source`). For the rest `find_keys` goes through the AWS files as the
+AWS SDK reads them, to the login `src/adapters/aws/sso_cache.rs` reads from the
+file of `aws sso login`. Where the `source_profile` is a role itself, the role or
+another, its access key signs (`read_source_key`): the SDK, handed that profile,
+would assume its role first. A profile the SDK dropped has no keys, whoever else could
+sign; only for a role that names it are those under its name in
+`~/.aws/credentials` enough. `status`, `--ready`, the home screen, `kurama login`, `api --dry-run` and
+`StsService` all read that one answer. `SigningKeys::lack` is what a person has to
+do; `StsService` sends nothing for a certain one.
 A profile without `role_arn` (`ProfileAuth::IamUser`) goes through the same
 workflow and ends before AssumeRole: with `mfa_serial` its MFA session (cached
 or fresh) is the credential, without it `ReadProfileKeys` reads the keys the
 STS client signs with (`StsOperations::read_signing_keys`, no request).
-`dispatch.rs` refuses what needs a role first: an agent's read-only `exec`
+A profile with a source of its own (`ProfileAuth::has_own_source`:
+`web_identity_token_file`, `credential_source`, an SSO role, and a role that only
+`~/.aws/credentials` names, whose other settings kurama does not read) takes the same
+way: the SDK is handed the profile and gets the role itself, so
+`ReadProfileKeys` reads what it got.
+`dispatch.rs` refuses what needs a role of kurama's first: an agent's read-only `exec`
 (`apply_agent_policy`, which also refuses an agent `console --no-browser`
 on any profile) and `console` (`check_iam_user_profile`); the workflow
 refuses `--readonly`.

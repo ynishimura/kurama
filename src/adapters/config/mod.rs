@@ -64,7 +64,7 @@ pub mod writer;
 pub use api::{ApiDescription, ApiProfile, ApiToml, SpecSource};
 pub use auth::AuthToml;
 pub use aws::AwsConfig;
-pub use onepassword::{OnePasswordConfig, Signer};
+pub use onepassword::OnePasswordConfig;
 
 use crate::adapters::error::CoreError;
 use crate::adapters::utils::path;

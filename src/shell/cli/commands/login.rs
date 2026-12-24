@@ -3,8 +3,11 @@
 //!
 //! An AWS profile gets an MFA session for its MFA device, stored in the
 //! session cache; a profile without `mfa_serial` has nothing to log in to
-//! and succeeds. Without the session cache the session would be thrown
-//! away, so that configuration is an error instead of a silent no-op.
+//! and succeeds. The login of an SSO profile is `aws sso login`'s: one that
+//! is there succeeds. Without one, or with settings that give no keys, this
+//! fails as every run does. Without
+//! the session cache the session would be thrown away, so that
+//! configuration is an error instead of a silent no-op.
 //!
 //! A Linux run that keeps nothing, and was not asked to, still logs in, which
 //! proves that the login works, and succeeds; it says that what it got ends
@@ -23,6 +26,7 @@
 use anyhow::{Context, Result};
 
 use super::source::{CredentialSource, ensure_source_token, resolve_source};
+use crate::adapters::aws::sdk_files::read_signing_keys;
 use crate::adapters::config::Config;
 use crate::adapters::credential_store::choose_store;
 use crate::adapters::error::CoreError;
@@ -30,9 +34,11 @@ use crate::console::progress;
 use crate::domain::Profile;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::profile_status::describe_remaining;
-use crate::domain::types::{AuthSource, OAuthClientConfig};
+use crate::domain::types::{AuthSource, OAuthClientConfig, SigningKeys, SsoLogin};
+use crate::ports::sts::StsError;
 use crate::ports::{StoreError, TokenStoreError};
 use crate::shell::api_runtime::ApiRuntimeOptions;
+use crate::shell::executor::ExecutorError;
 use crate::shell::mfa_login_executor::execute_mfa_login;
 use crate::shell::not_kept::{leave_a_failure_to_the_error, report_not_kept};
 use crate::shell::runtime::Runtime;
@@ -72,8 +78,10 @@ fn login_read_each_time(name: &str, what: &str) {
 async fn login_aws(profile: &Profile, force: bool, config: Config) -> Result<()> {
     let profile_name = profile.name();
     let Some(mfa_serial) = profile.mfa_serial_raw().map(str::to_string) else {
-        progress!("# Profile '{profile_name}' has no mfa_serial; nothing to log in to");
-        return Ok(());
+        return check_keys(
+            profile_name,
+            read_signing_keys(&config.onepassword).await(profile),
+        );
     };
     if !config.aws.session_cache.enabled {
         return Err(CoreError::config(
@@ -109,6 +117,29 @@ async fn login_aws(profile: &Profile, force: bool, config: Config) -> Result<()>
         );
     } else {
         progress!("# Logged in: MFA session for {mfa_serial} is valid for {remaining}");
+    }
+    Ok(())
+}
+
+/// Say how long the login lasts that gives the profile `name` its keys. What
+/// stops every run, a login among it, stops this too.
+fn check_keys(name: &str, keys: SigningKeys) -> Result<()> {
+    if let Some(lack) = keys.certain_lack() {
+        return Err(ExecutorError::from(StsError::KeysLacking(lack)).into());
+    }
+    match keys {
+        SigningKeys::Sso {
+            profile,
+            login: SsoLogin::Valid { expires_at },
+        } => progress!(
+            "# Logged in: the IAM Identity Center login of profile '{profile}' is valid until {} ({} left)",
+            expires_at.utc_seconds(),
+            describe_remaining(expires_at, crate::adapters::clock::now())
+        ),
+        SigningKeys::Sso { profile, .. } => progress!(
+            "# The IAM Identity Center login of profile '{profile}' has ended; the next run renews it"
+        ),
+        _ => progress!("# Profile '{name}' has no mfa_serial; nothing to log in to"),
     }
     Ok(())
 }

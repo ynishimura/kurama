@@ -365,7 +365,7 @@ pub mod fixtures {
     use super::*;
     use crate::domain::types::preset::find_preset;
     use crate::domain::types::request_history::HistoryEntry;
-    use crate::domain::types::{TimeDelta, Timestamp};
+    use crate::domain::types::{KeysLack, ProfileAuth, SsoRole, TimeDelta, Timestamp};
     use crate::shell::tui::tea::add_provider::{
         Asked, PlannedProvider, literal_refusal, start_adding,
     };
@@ -393,14 +393,16 @@ pub mod fixtures {
             session: session.to_string(),
             session_expires_at: None,
             active,
-            role_arn: Some(format!("arn:aws:iam::123456789012:role/{name}")),
+            auth: ProfileAuth::Role(format!("arn:aws:iam::123456789012:role/{name}")),
             region: Some("ap-northeast-1".into()),
             mfa_serial: if session == "-" {
                 None
             } else {
                 Some("arn:aws:iam::123456789012:mfa/agent".into())
             },
-            needs_human: session == "none",
+            external_id: None,
+            lack: None,
+            needs_code: session == "none",
         }
     }
 
@@ -442,6 +444,36 @@ pub mod fixtures {
         let mut model = loaded();
         model.profiles.selected_index = 2;
         model.now = now() + TimeDelta::minutes(720);
+        model
+    }
+
+    /// SSO profiles: the selected one's login has ended, `corp`'s lasts.
+    pub fn sso() -> TuiModel {
+        let sso_row = |name, session, lack| ProfileRow {
+            auth: ProfileAuth::Sso(SsoRole {
+                account_id: Some("111122223333".into()),
+                role_name: Some("Reader".into()),
+            }),
+            mfa_serial: None,
+            lack,
+            ..row(name, session, false)
+        };
+        let mut model = with_rows(vec![
+            ProfileRow {
+                session_expires_at: Some(now() + TimeDelta::minutes(59)),
+                ..sso_row("corp", "valid (59m)", None)
+            },
+            sso_row(
+                "corp-legacy",
+                "expired",
+                Some(KeysLack::of_login(
+                    "corp-legacy",
+                    "its login has ended".into(),
+                )),
+            ),
+            row("dev", "-", false),
+        ]);
+        model.profiles.selected_index = 1;
         model
     }
 
@@ -604,7 +636,7 @@ pub mod fixtures {
         let mut model = with_rows(vec![
             row("dev", "-", false),
             ProfileRow {
-                role_arn: Some(
+                auth: ProfileAuth::Role(
                     "arn:aws:iam::123456789012:role/organization-wide-platform-engineering-administrator-with-a-very-long-name".into(),
                 ),
                 ..row(
@@ -1041,6 +1073,7 @@ pub mod fixtures {
             ("success", success()),
             ("session_soon", session_soon()),
             ("session_expired", session_expired()),
+            ("sso", sso()),
             ("long_text", long_text()),
             ("unicode", unicode()),
             ("unicode_help", unicode_help()),
