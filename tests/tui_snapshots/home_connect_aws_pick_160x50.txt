@@ -15,7 +15,7 @@
 ┃   + api  slack         Slack Web API with a bot token                                        ┃┃                                                              ┃
 ┃   + api  contentful    Conte┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
 ┃   + api  fireworks     Firew┃                                                                                                  ┃                             ┃
-┃   + api  jira          Jira ┃  Which roles do you use? Space marks more than one.                                              ┃                             ┃
+┃   + api  jira          Jira ┃  Which roles do you use? Tab marks more than one.                                                ┃                             ┃
 ┃   + api  zendesk       Zende┃  > ▏                                                                                             ┃                             ┃
 ┃   + api  backlog       Backl┃                                                                                                  ┃                             ┃
 ┃                             ┃    [x] Data platform / Admin                                                       111122223333  ┃                             ┃
@@ -47,4 +47,4 @@
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Enter continue  Space mark  type search  Esc back  ^C quit  ↑↓ move
+ Enter continue  Tab mark  type search  Esc back  ^R log in again  ^C quit  ↑↓ move

@@ -16,8 +16,7 @@ use crate::shell::tui::theme::{self, Tone};
 
 pub const TITLE: &str = "Connect AWS";
 
-/// The roles start below what is asked, the search and a blank line.
-const FIRST_ROLE: u16 = 3;
+const ASKS_ROLES: &str = "Which roles do you use? Tab marks more than one.";
 /// Width of an account's number, and the space before it.
 const ID_WIDTH: usize = 14;
 
@@ -34,20 +33,27 @@ pub fn hints(dialog: &ConnectAws) -> &'static [(&'static str, &'static str)] {
         Step::ReadingRoles => &[("Esc", "stop")],
         Step::Pick if !dialog.picker.search.is_empty() => &[
             ("Enter", "continue"),
-            ("Space", "mark"),
+            ("Tab", "mark"),
             ("Esc", "clear"),
+            ("^R", "log in again"),
             ("^C", "quit"),
             ("↑↓", "move"),
         ],
         Step::Pick => &[
             ("Enter", "continue"),
-            ("Space", "mark"),
+            ("Tab", "mark"),
             ("type", "search"),
             ("Esc", "back"),
+            ("^R", "log in again"),
             ("^C", "quit"),
             ("↑↓", "move"),
         ],
-        Step::Preview { .. } => &[("^S", "write it"), ("Esc", "back"), ("↑↓", "scroll")],
+        Step::Preview { .. } => &[
+            ("^S", "write it"),
+            ("Esc", "back"),
+            ("^R", "log in again"),
+            ("↑↓", "scroll"),
+        ],
         Step::Failed(_) => &[("Enter", "try again"), ("Esc", "back")],
     }
 }
@@ -57,7 +63,8 @@ pub fn render(frame: &mut Frame, dialog: &ConnectAws) -> ClickMap {
     let width = Modal::content_width_within(frame.area(), MAX_WIDTH);
     let question = |asks: &str, input, refusal: &Option<String>| {
         let mut head = refusal_lines(refusal.as_deref(), width);
-        head.extend([Line::from(asks.to_owned()), input_line(input, width)]);
+        head.extend(wrapped(&[asks.to_owned()], width));
+        head.push(input_line(input, width));
         head.push(Line::default());
         head
     };
@@ -93,18 +100,15 @@ pub fn render(frame: &mut Frame, dialog: &ConnectAws) -> ClickMap {
 fn render_picker(frame: &mut Frame, picker: &RolePicker, width: usize) -> ClickMap {
     let area = frame.area();
     let found = picker.found();
-    let mut body = vec![
-        Line::from(fit(
-            "Which roles do you use? Space marks more than one.",
-            width,
-        )),
-        input_line(&picker.search, width),
-        Line::default(),
-    ];
+    let mut body = wrapped(&[ASKS_ROLES.to_owned()], width);
+    body.extend([input_line(&picker.search, width), Line::default()]);
+    let first_role = body.len();
+    let failures = failure_lines(picker, width);
     if found.is_empty() {
         body.push(Line::styled("Nothing matches.", theme::hint()));
     }
-    let rows = palette_rows(area.height);
+    let extra = first_role + failures.len() - 3;
+    let rows = palette_rows(area.height).saturating_sub(extra).max(1);
     let first = first_shown(picker.first, picker.selected, found.len(), rows);
     let shown = first..found.len().min(first + rows);
     let marker_width = theme::SELECTION_MARKER.width();
@@ -135,9 +139,7 @@ fn render_picker(frame: &mut Frame, picker: &RolePicker, width: usize) -> ClickM
     }
     body.push(Line::default());
     body.push(Line::styled(fit(&caption(picker), width), theme::hint()));
-    if let Some(failure) = &picker.failure {
-        body.push(Line::styled(fit(failure, width), Tone::Danger.title()));
-    }
+    body.extend(failures);
     let modal = Modal {
         title: TITLE,
         tone: Tone::Info,
@@ -146,11 +148,27 @@ fn render_picker(frame: &mut Frame, picker: &RolePicker, width: usize) -> ClickM
     let text = modal.render_list(frame, area, MAX_WIDTH);
     let mut clicks = ClickMap::default();
     let rows = ListRows {
-        area: below(text, FIRST_ROLE),
+        area: below(text, first_role as u16),
         rows: shown,
     };
     clicks.add_list(rows.area, rows);
     clicks
+}
+
+/// How many accounts are missing, and why, in two lines at most.
+fn failure_lines(picker: &RolePicker, width: usize) -> Vec<Line<'static>> {
+    let Some(why) = picker.failures.last() else {
+        return vec![];
+    };
+    let missing = match picker.failures.len() {
+        1 => "1 account".to_owned(),
+        count => format!("{count} accounts"),
+    };
+    let told = format!("{missing} could not be read. Ctrl-R logs in again.");
+    let mut lines = refusal_lines(Some(&told), width);
+    let why = wrapped(&[fit(why, 2 * width)], width).into_iter();
+    lines.extend(why.map(|line| line.style(theme::hint())));
+    lines
 }
 
 fn caption(picker: &RolePicker) -> String {
@@ -164,4 +182,47 @@ fn caption(picker: &RolePicker) -> String {
         unread => caption.push_str(&format!(" · still reading {unread} accounts")),
     }
     caption
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shell::tui::tea::update::{Screen, TuiModel};
+    use crate::shell::tui::testing::connect_aws as fixtures;
+    use crate::shell::tui::testing::{buffer_lines, render_frame};
+    use crossterm::event::KeyCode;
+
+    /// The words of the dialog, without its border.
+    fn read(model: &TuiModel, width: u16, height: u16) -> String {
+        let Screen::ConnectAws(dialog) = &model.screen else {
+            panic!("{:?}", model.screen);
+        };
+        let drawn = render_frame(width, height, |frame| {
+            render(frame, dialog);
+        });
+        let words = buffer_lines(&drawn).join(" ").replace('┃', " ");
+        words.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    #[test]
+    fn nothing_that_is_asked_or_failed_is_cut_on_a_narrow_terminal() {
+        let missing = fixtures::press(fixtures::search(), KeyCode::Esc).model;
+        for (model, text) in [
+            (
+                fixtures::start_url(),
+                "What is the start URL of your company's IAM Identity Center? >",
+            ),
+            (fixtures::pick(), "Tab marks more than one. >"),
+            (missing.clone(), "10 of 10 roles · 2 marked"),
+            (
+                missing,
+                "2 accounts could not be read. Ctrl-R logs in again. IAM Identity",
+            ),
+        ] {
+            for (width, height) in [(80, 24), (60, 24), (44, 24)] {
+                let shown = read(&model, width, height);
+                assert!(shown.contains(text), "{width}: {shown}");
+            }
+        }
+    }
 }

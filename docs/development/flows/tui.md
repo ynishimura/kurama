@@ -76,15 +76,22 @@ in `~/.aws/config`. `tea/connect_aws.rs` is the dialog, a `Step` at a time;
 roles. `parse_start_url` (`domain/functions/start_url.rs`) reads the region where the
 URL has it; else `find_portal` (`src/adapters/profile/role_profiles.rs`) takes the one
 of an `[sso-session]` with that URL, or the person is asked. No other region is ever
-tried: a refused sign-in brings the question back with the answer. For the sign-in the
+tried: a refused sign-in brings the question back with the answer, and a login that
+cannot be kept (`StsError::LoginNotKept`) is said as it is. For the sign-in the
 screen is left with `Handoff::ConnectAws`, which ends in the `ensure_sso_login` of
 [cli.md](cli.md), without a profile. The accounts and then the roles, five accounts at
 a time, are read with that login by `src/adapters/aws/sso_accounts.rs`; the list opens
-with the first roles and grows. Text of the portal is data: a role AWS would not take is
+with the first roles and grows, counts the accounts that could not be read, and signs in
+again on `Ctrl-R`, as the preview does. Text of the portal is data: a role AWS would not take is
 left out, an account's name is cleaned for the screen, and `PortalRole::profile_name`
 keeps letters and digits of it, so none can add a line to the file. `plan_role_profiles`
-makes the sections, which the preview shows and `Ctrl-S` appends through the
-`EditedFile` that config.toml is saved with (`src/adapters/edited_file.rs`).
+makes the sections from the files as they are after the choice, under names that no
+header, however it is written, and no `sso_session` has; what it would write is read
+again first, and refused (`WriteError::Refused`) where a section is there twice or a new
+profile is not. The preview shows the sections and `Ctrl-S` appends them through the
+`EditedFile` that config.toml is saved with (`src/adapters/edited_file.rs`). When the
+session got another name than the one that was signed in to, `move_login_file` takes the
+login along.
 The database explorer (`database/runtime.rs`) is the one screen whose
 requests do not hold it: a spawned task owns the connection and the
 tunnel, takes one request at a time over a channel, and the screen reads

@@ -15,19 +15,18 @@
 ┃   + api  slack         Slack Web API with a bot token                                        ┃┃                                                              ┃
 ┃   + api  contentful    Contentful Content Management API with a personal access token        ┃┃                                                              ┃
 ┃   + api  fireworks     Fireworks AI inference API with an API key                            ┃┃                                                              ┃
-┃   + api  jira          Jira ┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
-┃   + api  zendesk       Zende┃                                                                                                  ┃                             ┃
-┃   + api  backlog       Backl┃  Which roles do you use? Space marks more than one.                                              ┃                             ┃
-┃                             ┃  > read▏                                                                                         ┃                             ┃
+┃   + api  jira          Jira Cloud REST API with an API token                                 ┃┃                                                              ┃
+┃   + api  zendesk       Zendesk Support API with an OAuth client credentials grant            ┃┃                                                              ┃
+┃   + api  backlog       Backl┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
-┃                             ┃  ▸ [ ] Data platform / Reader                                                      111122223333  ┃                             ┃
-┃                             ┃    [ ] Production (EU) / Reader                                                    222244446666  ┃                             ┃
-┃                             ┃    [ ] Sandbox / Reader                                                            333366669999  ┃                             ┃
-┃                             ┃    [ ] Security / Reader                                                           444488893332  ┃                             ┃
-┃                             ┃    [ ] Shared services with a name that is… any terminal here, on and on / Reader  555611116665  ┃                             ┃
+┃                             ┃  Which roles do you use? Tab marks more than one.                                                ┃                             ┃
+┃                             ┃  > eu read▏                                                                                      ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
-┃                             ┃  5 of 10 roles · 2 marked                                                                        ┃                             ┃
-┃                             ┃  IAM Identity Center did not list the roles of Staging: Rate exceeded                            ┃                             ┃
+┃                             ┃  ▸ [ ] Production (EU) / Reader  222244446666                                                    ┃                             ┃
+┃                             ┃                                                                                                  ┃                             ┃
+┃                             ┃  1 of 10 roles · 2 marked                                                                        ┃                             ┃
+┃                             ┃  2 accounts could not be read. Ctrl-R logs in again.                                             ┃                             ┃
+┃                             ┃  IAM Identity Center did not list the roles of Website: Session token not found or invalid       ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
 ┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
 ┃                                                                                              ┃┃                                                              ┃
@@ -46,5 +45,6 @@
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Enter continue  Space mark  Esc clear  ^C quit  ↑↓ move
+ Enter continue  Tab mark  Esc clear  ^R log in again  ^C quit  ↑↓ move

@@ -5,8 +5,9 @@ use futures_util::future::{BoxFuture, FutureExt};
 
 use super::connect_aws::{ConnectAwsAnswer, ConnectAwsEffect, PlannedProfiles};
 use crate::adapters::aws::sso_accounts::SsoAccounts;
-use crate::adapters::aws::sso_cache::read_login_file;
+use crate::adapters::aws::sso_cache::{move_login_file, read_login_file};
 use crate::adapters::config::Config;
+use crate::adapters::edited_file::WriteError;
 use crate::adapters::profile::role_profiles::{RoleProfiles, find_portal, plan_role_profiles};
 use crate::domain::types::SsoPortal;
 use crate::domain::types::portal_role::{PortalAccount, PortalRole};
@@ -18,8 +19,9 @@ use crate::shell::tui::failure::describe;
 
 #[derive(Default)]
 pub struct AwsConnector {
-    /// What the dialog shows, until it is written or planned again.
-    planned: Option<RoleProfiles>,
+    /// What the dialog shows, until it is written or planned again, and the
+    /// login it was planned with.
+    planned: Option<(SsoPortal, RoleProfiles)>,
 }
 
 pub enum Ran {
@@ -45,7 +47,7 @@ impl AwsConnector {
                 ConnectAwsAnswer::Planned(planned.map_err(|error| describe(&error)))
             }
             ConnectAwsEffect::SaveProfiles => {
-                let saved = self.planned.take().map_or(Ok(()), |planned| planned.save());
+                let saved = self.save();
                 ConnectAwsAnswer::Saved(saved.map_err(|error| describe(&error.into())))
             }
         })
@@ -64,8 +66,18 @@ impl AwsConnector {
             sections: planned.sections.clone(),
             profile: planned.names.first().cloned().unwrap_or_default(),
         };
-        self.planned = Some(planned);
+        self.planned = Some((portal.clone(), planned));
         Ok(shown)
+    }
+
+    fn save(&mut self) -> Result<(), WriteError> {
+        let Some((signed_in, planned)) = self.planned.take() else {
+            return Ok(());
+        };
+        planned.save()?;
+        // One that stays behind is only asked for again.
+        let _ = move_login_file(&signed_in, &planned.portal);
+        Ok(())
     }
 }
 
@@ -96,9 +108,9 @@ async fn list_accounts(portal: SsoPortal) -> ConnectAwsAnswer {
 }
 
 async fn list_roles(portal: SsoPortal, accounts: Vec<PortalAccount>) -> ConnectAwsAnswer {
-    let (roles, failed) = match SsoAccounts::of_login(&portal).await {
+    let (roles, failures) = match SsoAccounts::of_login(&portal).await {
         Ok(portal) => portal.list_roles(&accounts).await,
-        Err(error) => (Vec::new(), Some(error)),
+        Err(error) => (Vec::new(), vec![error.to_string(); accounts.len()]),
     };
-    ConnectAwsAnswer::Roles(roles, failed.map(|error| error.to_string()))
+    ConnectAwsAnswer::Roles(roles, failures)
 }

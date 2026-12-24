@@ -111,16 +111,21 @@ pub fn pick() -> TuiModel {
     ]);
     let roles = roles(&accounts[..5]);
     let model = tell(reading(), ConnectAwsAnswer::Accounts(Ok(accounts)));
-    let model = tell(model, ConnectAwsAnswer::Roles(roles, None));
-    let model = press(typed(model, " "), KeyCode::Down).model;
-    typed(press(model, KeyCode::Down).model, " ")
+    let model = tell(model, ConnectAwsAnswer::Roles(roles, vec![]));
+    let keys = [KeyCode::Tab, KeyCode::Down, KeyCode::Down, KeyCode::Tab];
+    keys.into_iter()
+        .fold(model, |model, key| press(model, key).model)
 }
 
 pub fn search() -> TuiModel {
-    let why = "IAM Identity Center did not list the roles of Staging: Rate \
-               exceeded";
-    let model = tell(pick(), ConnectAwsAnswer::Roles(vec![], Some(why.into())));
-    typed(model, "read")
+    let ended = ["Staging", "Website"].map(|account| {
+        format!(
+            "IAM Identity Center did not list the roles of {account}: Session token not found or \
+             invalid"
+        )
+    });
+    let model = tell(pick(), ConnectAwsAnswer::Roles(vec![], ended.into()));
+    typed(model, "eu read")
 }
 
 pub fn preview() -> TuiModel {

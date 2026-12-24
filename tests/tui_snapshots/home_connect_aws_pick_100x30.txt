@@ -5,7 +5,7 @@
 ┃ ▸ + aws  aws           AWS roles and credentials … ┃┃             company's IAM Identity Center; ┃
 ┃ ┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
 ┃ ┃                                                                                              ┃ ┃
-┃ ┃  Which roles do you use? Space marks more than one.                                          ┃ ┃
+┃ ┃  Which roles do you use? Tab marks more than one.                                            ┃ ┃
 ┃ ┃  > ▏                                                                                         ┃ ┃
 ┃ ┃                                                                                              ┃ ┃
 ┃ ┃    [x] Data platform / Admin                                                   111122223333  ┃ ┃
@@ -27,4 +27,4 @@
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Enter continue  Space mark  type search  Esc back  ^C quit  ↑↓ move
+ Enter continue  Tab mark  type search  Esc back  ^R log in again  ^C quit  ↑↓ move

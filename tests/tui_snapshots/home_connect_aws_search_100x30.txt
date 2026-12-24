@@ -5,19 +5,18 @@
 ┃ ▸ + aws  aws           AWS roles and credentials … ┃┃             company's IAM Identity Center; ┃
 ┃   + api  github        GitHub REST API with a per… ┃┃             or says how to use access keys ┃
 ┃   + api  github-oauth  GitHub REST API through an… ┃┃ Gives       credentials of a role, for     ┃
+┃   + api  google-sheets Google Sheets API v4 (read… ┃┃             this shell or the console      ┃
+┃   + api  google-docs   Google Docs API v1 (read-o… ┃┃                                            ┃
 ┃ ┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
 ┃ ┃                                                                                              ┃ ┃
-┃ ┃  Which roles do you use? Space marks more than one.                                          ┃ ┃
-┃ ┃  > read▏                                                                                     ┃ ┃
+┃ ┃  Which roles do you use? Tab marks more than one.                                            ┃ ┃
+┃ ┃  > eu read▏                                                                                  ┃ ┃
 ┃ ┃                                                                                              ┃ ┃
-┃ ┃  ▸ [ ] Data platform / Reader                                                  111122223333  ┃ ┃
-┃ ┃    [ ] Production (EU) / Reader                                                222244446666  ┃ ┃
-┃ ┃    [ ] Sandbox / Reader                                                        333366669999  ┃ ┃
-┃ ┃    [ ] Security / Reader                                                       444488893332  ┃ ┃
-┃ ┃    [ ] Shared services with a name that …ny terminal here, on and on / Reader  555611116665  ┃ ┃
+┃ ┃  ▸ [ ] Production (EU) / Reader  222244446666                                                ┃ ┃
 ┃ ┃                                                                                              ┃ ┃
-┃ ┃  5 of 10 roles · 2 marked                                                                    ┃ ┃
-┃ ┃  IAM Identity Center did not list the roles of Staging: Rate exceeded                        ┃ ┃
+┃ ┃  1 of 10 roles · 2 marked                                                                    ┃ ┃
+┃ ┃  2 accounts could not be read. Ctrl-R logs in again.                                         ┃ ┃
+┃ ┃  IAM Identity Center did not list the roles of Website: Session token not found or invalid   ┃ ┃
 ┃ ┃                                                                                              ┃ ┃
 ┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
 ┃                                                    ┃┃                                            ┃
@@ -26,5 +25,6 @@
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Enter continue  Space mark  Esc clear  ^C quit  ↑↓ move
+ Enter continue  Tab mark  Esc clear  ^R log in again  ^C quit  ↑↓ move

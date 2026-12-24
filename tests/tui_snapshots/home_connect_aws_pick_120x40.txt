@@ -10,7 +10,7 @@
 ┃   + api  google-drive  Google Drive API v3 (read-only scope)  ┃┃ Next        Enter connects it                       ┃
 ┃   + api ┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
 ┃   + api ┃                                                                                                  ┃         ┃
-┃   + api ┃  Which roles do you use? Space marks more than one.                                              ┃         ┃
+┃   + api ┃  Which roles do you use? Tab marks more than one.                                                ┃         ┃
 ┃   + api ┃  > ▏                                                                                             ┃         ┃
 ┃   + api ┃                                                                                                  ┃         ┃
 ┃   + api ┃    [x] Data platform / Admin                                                       111122223333  ┃         ┃
@@ -37,4 +37,4 @@
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Enter continue  Space mark  type search  Esc back  ^C quit  ↑↓ move
+ Enter continue  Tab mark  type search  Esc back  ^R log in again  ^C quit  ↑↓ move

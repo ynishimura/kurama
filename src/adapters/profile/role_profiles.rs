@@ -168,7 +168,7 @@ fn check_outcome<'a>(
     if let Some((kind, name)) = sections.find(|section| !seen.insert(section.clone())) {
         let section = format!("{kind} {name}");
         return Err(format!(
-            "it has [{}] twice, and the AWS CLI takes no such file",
+            "it has [{}] twice, and the AWS tools want each section once",
             section.trim_start()
         ));
     }
@@ -315,6 +315,11 @@ region = eu-west-1
         let added = "[profile prod-admin]\nsso_session = acme\nsso_account_id = 1\n\
                      sso_role_name = Admin\nregion = us-east-1\n";
         assert_eq!(planned.sections, added);
+
+        // The AWS SDK refuses a session beside settings of its own.
+        let broken = format!("{THERE}\nsso_region = eu-west-1\n");
+        let planned = plan(&broken, &[role("111122223333", "prod", "Reader")]);
+        assert_eq!(planned.names, ["prod-reader-2"]);
     }
 
     /// Two sections of one name, and no `aws` command reads the file.

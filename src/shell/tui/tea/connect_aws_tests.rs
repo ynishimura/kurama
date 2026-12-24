@@ -47,7 +47,7 @@ fn choosing(names: &[&str]) -> UpdateResult {
         ConnectAwsAnswer::Accounts(Ok(accounts)),
     )
     .model;
-    answered(model, ConnectAwsAnswer::Roles(roles, None))
+    answered(model, ConnectAwsAnswer::Roles(roles, vec![]))
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn one_role_is_not_asked_about() {
         ConnectAwsAnswer::Accounts(Ok(accounts)),
     )
     .model;
-    let read = answered(model, ConnectAwsAnswer::Roles(role.clone(), None));
+    let read = answered(model, ConnectAwsAnswer::Roles(role.clone(), vec![]));
     let plan = ConnectAwsEffect::PlanProfiles {
         portal: portal(),
         roles: role,
@@ -151,7 +151,7 @@ fn the_roles_can_be_chosen_while_more_are_read() {
     };
     assert_eq!(*some, accounts(&names)[..5]);
     let some = roles(some);
-    let first = answered(reading.model, ConnectAwsAnswer::Roles(some, None));
+    let first = answered(reading.model, ConnectAwsAnswer::Roles(some, vec![]));
     assert_eq!(dialog(&first.model).step, Step::Pick);
     let ConnectAwsEffect::ListRoles { accounts: rest, .. } = asked(&first) else {
         panic!("{:?}", first.effects);
@@ -160,10 +160,10 @@ fn the_roles_can_be_chosen_while_more_are_read() {
     let rest = roles(rest);
     let preview = answered(
         fixtures::preview(),
-        ConnectAwsAnswer::Roles(rest.clone(), None),
+        ConnectAwsAnswer::Roles(rest.clone(), vec![]),
     );
     assert!(matches!(dialog(&preview.model).step, Step::Preview { .. }));
-    let late = answered(fixtures::start_url(), ConnectAwsAnswer::Roles(rest, None));
+    let late = answered(fixtures::start_url(), ConnectAwsAnswer::Roles(rest, vec![]));
     assert!(late.effects.is_empty());
     assert_eq!(dialog(&late.model).picker.count(), 0);
 }
@@ -176,8 +176,8 @@ fn enter_takes_the_marked_roles_or_the_selected_one() {
     };
     let model = choosing(&["prod", "dev"]).model;
     assert_eq!(chosen(model.clone()), 1);
-    let model = press(typed(model, " "), KeyCode::Down).model;
-    assert_eq!(chosen(typed(model.clone(), " ")), 2);
+    let model = press(press(model, KeyCode::Tab).model, KeyCode::Down).model;
+    assert_eq!(chosen(press(model, KeyCode::Tab).model), 2);
     // Nothing found, nothing marked: nothing to go on with.
     let nothing = typed(choosing(&["prod"]).model, "zzz");
     assert!(press(nothing, KeyCode::Enter).effects.is_empty());
@@ -201,9 +201,34 @@ fn a_login_that_lists_nothing_is_made_again() {
         fixtures::reading(),
         ConnectAwsAnswer::Accounts(Ok(accounts(&["prod"]))),
     );
-    let refused = ConnectAwsAnswer::Roles(vec![], Some("Rate exceeded".into()));
+    let refused = ConnectAwsAnswer::Roles(vec![], vec!["Rate exceeded".into()]);
     let model = answered(model.model, refused).model;
     assert_eq!(dialog(&model).step, Step::Failed("Rate exceeded".into()));
+}
+
+/// The browser may be signed in as somebody else, and a login may end while the
+/// roles are read.
+#[test]
+fn ctrl_r_among_the_roles_makes_a_new_login() {
+    let model = press(fixtures::pick(), KeyCode::Tab).model;
+    let again = press(model, ctrl('r')).model;
+    assert_eq!(
+        again.handoff,
+        Some(Handoff::ConnectAws {
+            portal: portal(),
+            force: true
+        })
+    );
+    // One role alone is not asked about: its lines are the first thing shown.
+    let from_the_lines = press(fixtures::preview(), ctrl('r')).model.handoff;
+    assert_eq!(from_the_lines, again.handoff);
+    // Nothing of the one before stays to be chosen.
+    let read = answered(again, ConnectAwsAnswer::SignedIn);
+    assert_eq!(dialog(&read.model).picker, RolePicker::default());
+    assert!(matches!(asked(&read), ConnectAwsEffect::ListAccounts(_)));
+    // A letter of the search without Ctrl.
+    let typed = typed(fixtures::pick(), "r");
+    assert_eq!(dialog(&typed).picker.search.as_str(), "r");
 }
 
 #[test]

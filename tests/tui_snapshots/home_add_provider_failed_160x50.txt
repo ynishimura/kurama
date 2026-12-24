@@ -23,9 +23,9 @@
 ┃                                                 ┃  /home/me/.config/kurama/config.toml: Permission denied  ┃                                                 ┃
 ┃                                                 ┃  (os error 13)                                           ┃                                                 ┃
 ┃                                                 ┃                                                          ┃                                                 ┃
-┃                                                 ┃  hint: check that the directory of                       ┃                                                 ┃
-┃                                                 ┃  /home/me/.config/kurama/config.toml exists and is       ┃                                                 ┃
-┃                                                 ┃  writable; the file was not changed                      ┃                                                 ┃
+┃                                                 ┃  hint: check that /home/me/.config/kurama/config.toml    ┃                                                 ┃
+┃                                                 ┃  and its directory are writable; the file was not        ┃                                                 ┃
+┃                                                 ┃  changed                                                 ┃                                                 ┃
 ┃                                                 ┃                                                          ┃                                                 ┃
 ┃                                                 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                                                 ┃
 ┃                                                                                              ┃┃                                                              ┃

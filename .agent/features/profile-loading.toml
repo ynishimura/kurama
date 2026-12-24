@@ -16,6 +16,7 @@ scenarios = [
   "completion_offers_the_profiles_only_the_credentials_file_has",
   "tui_without_profiles_offers_no_default_row",
   "tui_connect_aws_adds_the_marked_roles_to_the_file_that_is_there",
+  "tui_connect_aws_takes_no_name_that_is_in_the_files",
 ]
 
 [profile-loading.real]

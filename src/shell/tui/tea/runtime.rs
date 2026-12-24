@@ -31,6 +31,7 @@ use crate::domain::functions::export::generate_export_script;
 use crate::domain::functions::profile_status::ProfileStatus;
 use crate::domain::types::{Remedy, Secret};
 use crate::domain::{Credentials, Profile};
+use crate::ports::StsError;
 use crate::shell::executor::{ExecutorError, assume_role_for_profile};
 use crate::shell::runtime::Runtime;
 use crate::shell::tui::event::{Event, EventHandler};
@@ -105,7 +106,13 @@ impl TeaRuntime {
     /// was left for it asks again.
     pub fn show_failure(&mut self, error: &anyhow::Error) {
         if let Screen::ConnectAws(dialog) = &mut self.model.screen {
-            return dialog.refuse_sign_in(Some(reason(error)));
+            // The person did sign in: another answer would not help.
+            if let Some(StsError::LoginNotKept(_)) = error.downcast_ref() {
+                dialog.step = Step::Failed(reason(error));
+            } else {
+                dialog.refuse_sign_in(Some(reason(error)));
+            }
+            return;
         }
         self.model.screen = Screen::Error(ErrorModel {
             message: describe(error),

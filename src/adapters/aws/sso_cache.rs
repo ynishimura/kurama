@@ -56,6 +56,11 @@ pub fn write_login_file(portal: &SsoPortal, file: &LoginFile) -> std::io::Result
     output.keep()
 }
 
+/// Give the login of `from` to `to`, the same portal under another session name.
+pub fn move_login_file(from: &SsoPortal, to: &SsoPortal) -> std::io::Result<()> {
+    std::fs::rename(path_of(from)?, path_of(to)?)
+}
+
 /// The AWS tools name the file after the SHA-1 of what names the login: the
 /// `[sso-session]`, or the start URL of the legacy form.
 fn path_of(portal: &SsoPortal) -> std::io::Result<PathBuf> {

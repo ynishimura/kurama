@@ -523,17 +523,21 @@ hand:
    A region that is not the one of the Identity Center brings the question back.
 2. Approve the sign-in in the browser. Where none opens, there is a page and a code to
    use on another machine.
-3. Mark the roles you use with <kbd>Space</kbd>, and type to find one; <kbd>Enter</kbd>
-   goes on. With one role in all there is nothing to choose.
+3. Mark the roles you use with <kbd>Tab</kbd>, and type to find one; <kbd>Enter</kbd>
+   goes on. With one role in all there is nothing to choose. <kbd>Ctrl-R</kbd> logs in
+   again, for when the browser was signed in as somebody else, or the login ended and
+   the screen says how many accounts could not be read.
 4. <kbd>Ctrl-S</kbd> adds the lines on the screen to `~/.aws/config` (or
    `AWS_CONFIG_FILE`): the `[sso-session]`, unless it is there already, and a profile for
-   each role, named after its account and the role, such as `acme-prod-reader`. They are
-   the lines `aws configure sso` writes, and what the file had stays as it is. The first
-   new profile is then selected, and <kbd>Enter</kbd> gives its credentials.
+   each role, named after its account and the role, such as `acme-prod-reader`. Its
+   region is that of your `[default]` profile, or else that of the Identity Center. They
+   are the lines `aws configure sso` writes, and what the file had stays as it is. The
+   first new profile is then selected, and <kbd>Enter</kbd> gives its credentials.
 
 With access keys in place of Identity Center, the same dialog says what to run, and the
-list is read again once you close it. `a` and `connect aws` in the palette connect more
-roles, or another Identity Center, later.
+list is read again once you close it. In the China regions, run `aws configure sso`.
+`a` and `connect aws` in the palette connect more roles, or another Identity Center,
+later.
 
 The providers to connect are the ones `kurama preset` ships sections for. One that
 has an API is not listed any more; `a` offers all of them in the palette, for a second
@@ -660,8 +664,8 @@ The `config` subcommands also edit the file:
 An edit changes only what it names: the other values, comments and order
 stay. The whole result is checked once, before the single write. `--dry-run`
 prints the changed lines, with literal secrets redacted, and writes nothing.
-The file's mode and a symbolic link at its path are kept. A save that fails
-is `CONFIG_WRITE_FAILED` (exit 1).
+The file's mode and a symbolic link at its path are kept, and a file you made
+read-only is not replaced. A save that fails is `CONFIG_WRITE_FAILED` (exit 1).
 
 `kurama preset` lists the providers kurama ships sections for:
 

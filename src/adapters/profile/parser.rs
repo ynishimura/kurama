@@ -213,7 +213,11 @@ pub fn split_scopes(scopes: &str) -> Vec<String> {
 pub fn find_sso_profile(config: &str, session: &str, role: &SsoRole) -> Option<String> {
     let is_it = |settings: &HashMap<String, String>| {
         let get = |key: &str| settings.get(key).map(String::as_str);
-        get("sso_session") == Some(session) && read_auth(get) == ProfileAuth::Sso(role.clone())
+        // The AWS SDK refuses either beside a session, whatever it says.
+        let refused = ["sso_region", "sso_start_url"].map(get);
+        get("sso_session") == Some(session)
+            && refused == [None, None]
+            && read_auth(get) == ProfileAuth::Sso(role.clone())
     };
     parse_ini_content(config)
         .iter()

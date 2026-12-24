@@ -1,6 +1,7 @@
 //! A fake IAM Identity Center: the sign-in (`/client/register`, `/device_authorization`, `/token`), which issues `SSO_TOKEN`, and the portal, which lists the accounts and roles and gives the credentials of a role for it.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{Value, json};
@@ -47,6 +48,8 @@ pub struct Company {
     pub accounts: &'static [(&'static str, &'static str, &'static [&'static str])],
     /// The first sign-ins go to a region without this Identity Center.
     pub wrong_regions: u64,
+    /// The first login ends once the roles of that many accounts are listed.
+    pub first_login_lists: usize,
 }
 
 impl Default for Company {
@@ -54,6 +57,7 @@ impl Default for Company {
         Self {
             accounts: &[("111122223333", "Acme Prod", &["Reader"])],
             wrong_regions: 0,
+            first_login_lists: usize::MAX,
         }
     }
 }
@@ -62,6 +66,7 @@ impl Default for Company {
 const PAGE: usize = 2;
 
 pub async fn mount(server: &MockServer, company: Company) {
+    let logins = Arc::new(AtomicUsize::default());
     if company.wrong_regions > 0 {
         let refusal = json!({
             "error": "invalid_request",
@@ -115,21 +120,32 @@ pub async fn mount(server: &MockServer, company: Company) {
         .await;
     Mock::given(method("POST"))
         .and(path(PATHS[2]))
-        .respond_with(Tokens::default())
+        .respond_with(Tokens {
+            polls: AtomicUsize::default(),
+            logins: logins.clone(),
+        })
         .mount(server)
         .await;
     mount_portal(server).await;
-    mount_lists(server, company).await;
+    mount_lists(server, company, logins).await;
 }
 
 /// The accounts and their roles, a page at a time, for `SSO_TOKEN`; without it
 /// the answer is the one of `mount_portal`.
-async fn mount_lists(server: &MockServer, company: Company) {
+async fn mount_lists(server: &MockServer, company: Company, logins: Arc<AtomicUsize>) {
     let list = |at: &str, name: &'static str, items: fn(Company, &Request) -> Vec<Value>| {
+        let logins = logins.clone();
         Mock::given(method("GET"))
             .and(path(at))
             .and(header("x-amz-sso_bearer_token", SSO_TOKEN))
             .respond_with(move |request: &Request| {
+                let asked = param_of(request, "account_id");
+                let mut accounts = company.accounts.iter();
+                let nth = accounts.position(|(id, ..)| Some(*id) == asked.as_deref());
+                let is_over = nth.is_some_and(|nth| nth >= company.first_login_lists);
+                if is_over && logins.load(Ordering::SeqCst) == 1 {
+                    return refuse_token();
+                }
                 let from = param_of(request, "next_token");
                 let from = from.and_then(|from| from.parse().ok()).unwrap_or(0);
                 let items = items(company, request);
@@ -192,9 +208,10 @@ pub fn params_of(request: &Request) -> BTreeMap<String, String> {
 /// `SSO_TOKEN` for the code the fake browser brings with the verifier that
 /// belongs to it, for a refresh token and, from the second poll on, for the
 /// device code.
-#[derive(Default)]
 struct Tokens {
     polls: AtomicUsize,
+    /// How often a person signed in.
+    logins: Arc<AtomicUsize>,
 }
 
 impl Respond for Tokens {
@@ -226,6 +243,7 @@ impl Respond for Tokens {
         if !known {
             return refuse("invalid_grant", "InvalidGrantException");
         }
+        self.logins.fetch_add(1, Ordering::SeqCst);
         ResponseTemplate::new(200).set_body_json(json!({
             "accessToken": SSO_TOKEN,
             "refreshToken": SSO_REFRESH_TOKEN,
@@ -271,17 +289,17 @@ async fn mount_portal(server: &MockServer) {
     for at in ["/federation/credentials", PATHS[3], PATHS[4]] {
         Mock::given(method("GET"))
             .and(path(at))
-            .respond_with(
-                ResponseTemplate::new(401)
-                    .insert_header("x-amzn-ErrorType", "UnauthorizedException")
-                    .set_body_json(json!({
-                        "message": "Session token not found or invalid"
-                    })),
-            )
+            .respond_with(refuse_token())
             .with_priority(u8::MAX)
             .mount(server)
             .await;
     }
+}
+
+fn refuse_token() -> ResponseTemplate {
+    ResponseTemplate::new(401)
+        .insert_header("x-amzn-ErrorType", "UnauthorizedException")
+        .set_body_json(json!({ "message": "Session token not found or invalid" }))
 }
 
 /// `corp` signs in, `dev` is a role its keys assume, and `legacy` names its

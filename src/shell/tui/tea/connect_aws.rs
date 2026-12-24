@@ -101,7 +101,8 @@ pub enum ConnectAwsAnswer {
     Portal(Result<Option<SsoPortal>, String>),
     SignedIn,
     Accounts(Result<Vec<PortalAccount>, String>),
-    Roles(Vec<PortalRole>, Option<String>),
+    /// And why there are none of an account, for each that was not read.
+    Roles(Vec<PortalRole>, Vec<String>),
     Planned(Result<PlannedProfiles, String>),
     /// The profiles were written and the rows read again, or why not.
     Saved(Result<(), String>),
@@ -271,17 +272,15 @@ pub fn update_connect_aws_key(mut model: TuiModel, key: KeyEvent) -> UpdateResul
             dialog.region.handle_key(key);
             None
         }
+        // The browser may have been signed in as somebody else.
+        Step::Pick | Step::Preview { .. } if is_ctrl(key, 'r') => return sign_in(model, true),
         Step::Pick if key.code == KeyCode::Enter => dialog.plan(),
         Step::Pick => {
             dialog.picker.update_key(key);
             None
         }
         // Not Enter: the one that chose the roles may be held.
-        Step::Preview { .. }
-            if (key.code, key.modifiers) == (KeyCode::Char('s'), KeyModifiers::CONTROL) =>
-        {
-            Some(ConnectAwsEffect::SaveProfiles.into())
-        }
+        Step::Preview { .. } if is_ctrl(key, 's') => Some(ConnectAwsEffect::SaveProfiles.into()),
         Step::Preview { lines, scroll, .. } => {
             *scroll = moved_selection(key.code, *scroll, lines.len()).unwrap_or(*scroll);
             None
@@ -296,6 +295,10 @@ pub fn update_connect_aws_key(mut model: TuiModel, key: KeyEvent) -> UpdateResul
         Step::Failed(_) | Step::SigningIn | Step::ReadingRoles => None,
     };
     with(model, effect)
+}
+
+fn is_ctrl(key: KeyEvent, letter: char) -> bool {
+    (key.code, key.modifiers) == (KeyCode::Char(letter), KeyModifiers::CONTROL)
 }
 
 fn with(model: TuiModel, effect: Option<TuiEffect>) -> UpdateResult {
@@ -334,6 +337,8 @@ fn sign_in(mut model: TuiModel, force: bool) -> UpdateResult {
         return UpdateResult::no_effect(model);
     };
     dialog.step = Step::SigningIn;
+    // They are of the login before.
+    dialog.picker = RolePicker::default();
     leave(model, Handoff::ConnectAws { portal, force })
 }
 
@@ -361,7 +366,6 @@ pub fn update_connect_aws(mut model: TuiModel, answer: ConnectAwsAnswer) -> Upda
         }
         ConnectAwsAnswer::SignedIn if dialog.step == Step::SigningIn => {
             dialog.step = Step::ReadingRoles;
-            dialog.picker = RolePicker::default();
             let portal = dialog.portal.clone();
             portal.map(|portal| ConnectAwsEffect::ListAccounts(portal).into())
         }
@@ -373,8 +377,8 @@ pub fn update_connect_aws(mut model: TuiModel, answer: ConnectAwsAnswer) -> Upda
             dialog.step = Step::Failed(answer.err().unwrap_or_else(|| NO_ROLES.into()));
             None
         }
-        ConnectAwsAnswer::Roles(roles, failure) if !dialog.step.is_question() => {
-            dialog.picker.add_batch(roles, failure);
+        ConnectAwsAnswer::Roles(roles, failures) if !dialog.step.is_question() => {
+            dialog.picker.add_batch(roles, failures);
             let next = dialog.read_next();
             if dialog.step != Step::ReadingRoles {
                 next
@@ -384,7 +388,7 @@ pub fn update_connect_aws(mut model: TuiModel, answer: ConnectAwsAnswer) -> Upda
                 if dialog.picker.count() > 0 {
                     dialog.step = Step::Pick;
                 } else if next.is_none() {
-                    let failure = dialog.picker.failure.take();
+                    let failure = dialog.picker.failures.pop();
                     dialog.step = Step::Failed(failure.unwrap_or_else(|| NO_ROLES.into()));
                 }
                 next

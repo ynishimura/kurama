@@ -10,9 +10,9 @@
 ┃   + api ┃  /home/me/.config/kurama/config.toml: Permission denied  ┃         ┃
 ┃   + api ┃  (os error 13)                                           ┃         ┃
 ┃   + api ┃                                                          ┃on       ┃
-┃   + api ┃  hint: check that the directory of                       ┃         ┃
-┃   + api ┃  /home/me/.config/kurama/config.toml exists and is       ┃         ┃
-┃   + api ┃  writable; the file was not changed                      ┃         ┃
+┃   + api ┃  hint: check that /home/me/.config/kurama/config.toml    ┃         ┃
+┃   + api ┃  and its directory are writable; the file was not        ┃         ┃
+┃   + api ┃  changed                                                 ┃         ┃
 ┃   + api ┃                                                          ┃onal ac… ┃
 ┃   + api ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
 ┃   + api  jira          Jira Cloud REST API with an API token                 ┃

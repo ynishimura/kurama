@@ -24,8 +24,8 @@ pub struct RolePicker {
     pub first: usize,
     /// The accounts whose roles are not read yet.
     pub unread: Vec<PortalAccount>,
-    /// Why the roles of an account are not there.
-    pub failure: Option<String>,
+    /// Why there are no roles of an account: one for each that was not read.
+    pub failures: Vec<String>,
 }
 
 impl RolePicker {
@@ -41,11 +41,11 @@ impl RolePicker {
         &self.unread[..self.unread.len().min(BATCH)]
     }
 
-    /// The roles of `next_batch`, and why some are not there.
-    pub fn add_batch(&mut self, roles: Vec<PortalRole>, failure: Option<String>) {
+    /// What reading `next_batch` gave.
+    pub fn add_batch(&mut self, roles: Vec<PortalRole>, failures: Vec<String>) {
         self.unread.drain(..self.unread.len().min(BATCH));
         self.roles.extend(roles);
-        self.failure = failure.or(self.failure.take());
+        self.failures.extend(failures);
     }
 
     pub fn count(&self) -> usize {
@@ -58,7 +58,7 @@ impl RolePicker {
 
     /// Every role was read, and there is one: nothing to choose.
     pub fn has_one_alone(&self) -> bool {
-        self.count() == 1 && self.unread.is_empty() && self.failure.is_none()
+        self.count() == 1 && self.unread.is_empty() && self.failures.is_empty()
     }
 
     /// The roles the search finds, and whether each is marked.
@@ -68,10 +68,11 @@ impl RolePicker {
     }
 
     fn found_indices(&self) -> Vec<usize> {
-        let query = squeezed(self.search.as_str());
+        let query = self.search.as_str().to_lowercase();
         let is_found = |role: &PortalRole| {
             let PortalAccount { id, name } = &role.account;
-            query.is_empty() || squeezed(&format!("{name}/{} {id}", role.name)).contains(&query)
+            let line = format!("{name} {} {id}", role.name).to_lowercase();
+            query.split_whitespace().all(|word| line.contains(word))
         };
         let found = self.roles.iter().enumerate();
         found
@@ -93,11 +94,11 @@ impl RolePicker {
             .collect()
     }
 
-    /// Any key but Enter and Esc. Space marks, as no name needs one to be found.
+    /// Any key but Enter and Esc. Space belongs to the search: names have some.
     pub fn update_key(&mut self, key: KeyEvent) {
         let found = self.found_indices();
         match key.code {
-            KeyCode::Char(' ') => {
+            KeyCode::Tab => {
                 if let Some(index) = found.get(self.selected)
                     && !self.marked.remove(index)
                 {
@@ -122,10 +123,6 @@ impl RolePicker {
         self.search.clear();
         (self.selected, self.first) = (0, 0);
     }
-}
-
-fn squeezed(text: &str) -> String {
-    text.split_whitespace().collect::<String>().to_lowercase()
 }
 
 #[cfg(test)]
@@ -171,9 +168,10 @@ mod tests {
     #[test]
     fn what_is_typed_finds_an_account_a_role_or_a_number() {
         for (query, found) in [
-            ("team3", 2),
+            ("team 3", 2),
             ("reader", 4),
-            ("team3/adm", 1),
+            ("Team 3 adm", 1),
+            ("adm team", 4),
             ("000000000002", 2),
             ("nothing", 0),
         ] {
@@ -184,17 +182,19 @@ mod tests {
 
     #[test]
     fn marks_stay_while_the_search_and_the_list_change() {
-        let mut picker = typed(picker(1..=2), "team2/reader ");
+        let mut picker = typed(picker(1..=2), "team 2 reader");
+        assert_eq!(picker.marked_count(), 0);
+        picker.update_key(KeyCode::Tab.into());
         assert_eq!(names(picker.chosen()), ["Team 2/Reader"]);
         picker.clear_search();
-        picker.update_key(KeyCode::Char(' ').into());
-        picker.add_batch(roles(3..=3), None);
+        picker.update_key(KeyCode::Tab.into());
+        picker.add_batch(roles(3..=3), vec![]);
         assert_eq!(picker.marked_count(), 2);
         // Not the selected one: some are marked.
         picker.update_key(KeyCode::Down.into());
         assert_eq!(names(picker.chosen()), ["Team 1/Admin", "Team 2/Reader"]);
         picker.update_key(KeyCode::Up.into());
-        picker.update_key(KeyCode::Char(' ').into());
+        picker.update_key(KeyCode::Tab.into());
         assert_eq!(names(picker.chosen()), ["Team 2/Reader"]);
     }
 
@@ -202,14 +202,15 @@ mod tests {
     fn the_roles_come_a_few_accounts_at_a_time() {
         let mut picker = RolePicker::of_accounts((1..=7).map(account).collect());
         assert_eq!(picker.next_batch().len(), 5);
-        picker.add_batch(roles(1..=1)[..1].to_vec(), Some("refused".into()));
+        let refused = vec!["refused".to_owned(); 4];
+        picker.add_batch(roles(1..=1)[..1].to_vec(), refused);
         assert_eq!(picker.next_batch(), [account(6), account(7)]);
-        picker.add_batch(vec![], None);
+        picker.add_batch(vec![], vec!["ended".into()]);
         assert!(picker.next_batch().is_empty());
-        assert_eq!(picker.failure.as_deref(), Some("refused"));
+        assert_eq!(picker.failures.len(), 5);
         // An account could not be read: there may be more to choose from.
         assert!(!picker.has_one_alone());
-        picker.failure = None;
+        picker.failures.clear();
         assert!(picker.has_one_alone());
     }
 }

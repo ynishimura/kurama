@@ -116,11 +116,7 @@ fn lacking(profile: Option<&str>, option: Option<&'static str>, reason: String) 
 }
 
 fn keep(portal: &SsoPortal, file: LoginFile) -> Result<Timestamp, StsError> {
-    write_login_file(portal, &file).map_err(|error| {
-        StsError::SignInFailed(format!(
-            "the login could not be written to ~/.aws/sso/cache: {error}"
-        ))
-    })?;
+    write_login_file(portal, &file).map_err(|error| StsError::LoginNotKept(error.into()))?;
     match read_sso_login(portal, clock::now()) {
         SsoLogin::Valid { expires_at } => Ok(expires_at),
         _ => Err(StsError::SignInFailed(

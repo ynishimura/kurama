@@ -63,20 +63,18 @@ impl SsoAccounts {
         Ok(accounts)
     }
 
-    /// The roles of `accounts`, in their order, and why some are not there.
-    pub async fn list_roles(
-        &self,
-        accounts: &[PortalAccount],
-    ) -> (Vec<PortalRole>, Option<StsError>) {
+    /// The roles of `accounts`, in their order, and why there are none of an
+    /// account, for each that was not read.
+    pub async fn list_roles(&self, accounts: &[PortalAccount]) -> (Vec<PortalRole>, Vec<String>) {
         let answers = join_all(accounts.iter().map(|account| self.roles_of(account))).await;
-        let (mut roles, mut failure) = (Vec::new(), None);
+        let (mut roles, mut failures) = (Vec::new(), Vec::new());
         for answer in answers {
             match answer {
                 Ok(found) => roles.extend(found),
-                Err(error) => failure = Some(error),
+                Err(error) => failures.push(error.to_string()),
             }
         }
-        (roles, failure)
+        (roles, failures)
     }
 
     async fn roles_of(&self, account: &PortalAccount) -> Result<Vec<PortalRole>, StsError> {

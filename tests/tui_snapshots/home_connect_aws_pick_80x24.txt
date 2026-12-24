@@ -2,7 +2,7 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ ┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓━┓
 ┃ ┃                                                                          ┃ ┃
-┃ ┃  Which roles do you use? Space marks more than one.                      ┃ ┃
+┃ ┃  Which roles do you use? Tab marks more than one.                        ┃ ┃
 ┃ ┃  > ▏                                                                     ┃ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┃    [x] Data platform / Admin                               111122223333  ┃ ┃
@@ -21,4 +21,4 @@
 ┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Enter continue  Space mark  type search  Esc back  ^C quit  ↑↓ move
+ Enter continue  Tab mark  type search  Esc back  ^R log in again  ^C quit
