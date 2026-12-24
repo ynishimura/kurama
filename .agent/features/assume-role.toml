@@ -41,6 +41,7 @@ scenarios = [
   "assume_role_sso_a_sign_in_that_ends_early_says_what_to_do",
   "assume_role_sso_a_run_does_not_wait_for_anothers_sign_in",
   "assume_role_sso_no_browser_holds_for_a_sign_in_on_the_way",
+  "assume_role_sso_parallel_runs_renew_a_login_once",
 ]
 notes = "Invalid-TOTP retry (wait for the next 30-second window) is covered in-process by src/shell/executor_session_tests.rs; a CLI scenario would have to sleep up to 30 seconds. The sts_proxy scenarios use the harness fake proxy at {proxy} (tests/support/proxy.rs: HTTP and SOCKS5 on one port); socks5 local resolution is covered by the unit tests in proxy.rs, because a name the fake STS can be reached by resolves to more than one loopback address"
 

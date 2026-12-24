@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
-use super::{RESULT_ACCESS_KEY, RESULT_SECRET, RESULT_TOKEN};
+use super::{RESULT_ACCESS_KEY, RESULT_SECRET, RESULT_TOKEN, Run, Scenario, Verification};
 
 /// The access token of every login the fake portal knows.
 pub const SSO_TOKEN: &str = "fake-sso-token";
@@ -194,4 +194,85 @@ async fn mount_portal(server: &MockServer) {
         )
         .mount(server)
         .await;
+}
+
+/// `corp` signs in, `dev` is a role its keys assume, and `legacy` names its
+/// start URL itself.
+pub const AWS_CONFIG: &str = "\
+[profile corp]
+sso_session = corp
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[sso-session corp]
+sso_start_url = https://corp.awsapps.com/start
+sso_region = eu-west-1
+
+[profile dev]
+role_arn = arn:aws:iam::123456789012:role/dev
+source_profile = corp
+region = ap-northeast-1
+
+[profile legacy]
+sso_start_url = https://legacy.awsapps.com/start
+sso_region = eu-west-1
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[profile waiting]
+sso_session = waiting
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[sso-session waiting]
+sso_start_url = https://waiting.awsapps.com/start
+sso_region = eu-west-1
+
+[profile refused]
+sso_start_url = https://refused.awsapps.com/start
+sso_region = eu-west-1
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+";
+/// The names the AWS tools give the logins of `corp` and `legacy`.
+pub const CORP_LOGIN: &str = "home/.aws/sso/cache/ee0bfd2552fbd840c02cc48b6e823320543c450f.json";
+pub const LEGACY_LOGIN: &str = "home/.aws/sso/cache/79e435d7a515078e81c9dffc35f38d5687ebd3a7.json";
+pub const WAITING_LOGIN: &str = "home/.aws/sso/cache/12625ba3c14eddfc43fddb76cbc069528cec8b7f.json";
+/// By its file a login the AWS tools renew, but the session behind it is over.
+pub const ENDED_LOGIN: &str = r#"{"accessToken":"old","expiresAt":"2020-01-01T00:00:00Z","refreshToken":"ended-session","clientId":"i","clientSecret":"s","registrationExpiresAt":"2099-01-01T00:00:00Z"}"#;
+
+pub fn sso_scenario(id: &'static str) -> Scenario {
+    Scenario::tui(id)
+        .for_feature("assume-role")
+        .with_aws_config(AWS_CONFIG)
+        .with_fake_browser()
+}
+
+pub fn in_home(login: &'static str) -> &'static str {
+    login.trim_start_matches("home/")
+}
+
+pub fn paths(run: &Run) -> Vec<&str> {
+    run.oauth_calls
+        .iter()
+        .map(|call| call.path.as_str())
+        .collect()
+}
+
+pub fn expect_logins_written(v: &mut Verification, logins: &[&str]) {
+    let written: Vec<_> = v.observed.files_written.clone();
+    let written: Vec<_> = written
+        .iter()
+        .map(String::as_str)
+        .filter(|path| !path.ends_with(".lock"))
+        .collect();
+    v.check(
+        &format!("the logins written are exactly {logins:?}"),
+        written == logins,
+        format!("{written:?}"),
+    );
 }

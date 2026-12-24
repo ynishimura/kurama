@@ -2,99 +2,22 @@
 //! run lacks it and with `kurama login`, driven on a pseudo terminal. The
 //! cases of a run nobody can sign in for are under `tests/cases/assume-role/`.
 
-use crate::support::identity_center::{DEVICE_CODE, SSO_USER_CODE};
+use crate::support::identity_center::{
+    AWS_CONFIG, CORP_LOGIN, DEVICE_CODE, ENDED_LOGIN, LEGACY_LOGIN, SSO_USER_CODE, WAITING_LOGIN,
+    expect_logins_written, in_home, paths, sso_scenario,
+};
 use crate::support::tui::{self, Key};
-use crate::support::{AwsSecrets, RESULT_ACCESS_KEY, Run, Scenario, Verification};
+use crate::support::{AwsSecrets, RESULT_ACCESS_KEY, Scenario, run};
 
 /// Wide enough for a hint.
 const UNWRAPPED: tui::Size = tui::Size {
     cols: 240,
     rows: 40,
 };
-/// `corp` signs in, `dev` is a role its keys assume, and `legacy` names its
-/// start URL itself.
-const AWS_CONFIG: &str = "\
-[profile corp]
-sso_session = corp
-sso_account_id = 111122223333
-sso_role_name = Reader
-region = ap-northeast-1
-
-[sso-session corp]
-sso_start_url = https://corp.awsapps.com/start
-sso_region = eu-west-1
-
-[profile dev]
-role_arn = arn:aws:iam::123456789012:role/dev
-source_profile = corp
-region = ap-northeast-1
-
-[profile legacy]
-sso_start_url = https://legacy.awsapps.com/start
-sso_region = eu-west-1
-sso_account_id = 111122223333
-sso_role_name = Reader
-region = ap-northeast-1
-
-[profile waiting]
-sso_session = waiting
-sso_account_id = 111122223333
-sso_role_name = Reader
-region = ap-northeast-1
-
-[sso-session waiting]
-sso_start_url = https://waiting.awsapps.com/start
-sso_region = eu-west-1
-
-[profile refused]
-sso_start_url = https://refused.awsapps.com/start
-sso_region = eu-west-1
-sso_account_id = 111122223333
-sso_role_name = Reader
-region = ap-northeast-1
-";
-/// The names the AWS tools give the logins of `corp` and `legacy`.
-const CORP_LOGIN: &str = "home/.aws/sso/cache/ee0bfd2552fbd840c02cc48b6e823320543c450f.json";
-const LEGACY_LOGIN: &str = "home/.aws/sso/cache/79e435d7a515078e81c9dffc35f38d5687ebd3a7.json";
-const WAITING_LOGIN: &str = "home/.aws/sso/cache/12625ba3c14eddfc43fddb76cbc069528cec8b7f.json";
 const REGISTER: &str = "/client/register";
 const DEVICE: &str = "/device_authorization";
 const TOKEN: &str = "/token";
-/// By its file a login the AWS tools renew, but the session behind it is over.
-const ENDED_LOGIN: &str = r#"{"accessToken":"old","expiresAt":"2020-01-01T00:00:00Z","refreshToken":"ended-session","clientId":"i","clientSecret":"s","registrationExpiresAt":"2099-01-01T00:00:00Z"}"#;
 const ECHO_KEY: [&str; 4] = ["--", "sh", "-c", "echo key=$AWS_ACCESS_KEY_ID"];
-
-fn scenario(id: &'static str) -> Scenario {
-    Scenario::tui(id)
-        .for_feature("assume-role")
-        .with_aws_config(AWS_CONFIG)
-        .with_fake_browser()
-}
-
-fn in_home(login: &'static str) -> &'static str {
-    login.trim_start_matches("home/")
-}
-
-fn paths(run: &Run) -> Vec<&str> {
-    run.oauth_calls
-        .iter()
-        .map(|call| call.path.as_str())
-        .collect()
-}
-
-fn expect_logins_written(v: &mut Verification, logins: &[&str]) {
-    let written: Vec<_> = v.observed.files_written.clone();
-    let written: Vec<_> = written
-        .iter()
-        .map(String::as_str)
-        .filter(|path| !path.ends_with(".lock"))
-        .collect();
-    v.check(
-        &format!("the logins written are exactly {logins:?}"),
-        written == logins,
-        format!("{written:?}"),
-    );
-}
 
 #[test]
 fn assume_role_sso_signs_in_and_goes_on() {
@@ -102,7 +25,7 @@ fn assume_role_sso_signs_in_and_goes_on() {
     // opens once, and the command runs with the role. The runs after it have
     // no terminal, and the AWS SDK reads the login that was written.
     let mut t = tui::launch_command(
-        scenario("assume_role_sso_signs_in_and_goes_on"),
+        sso_scenario("assume_role_sso_signs_in_and_goes_on"),
         UNWRAPPED,
         &[&["exec", "dev"][..], &ECHO_KEY].concat(),
     );
@@ -156,7 +79,7 @@ fn assume_role_sso_signs_in_and_goes_on() {
 fn assume_role_sso_a_login_that_is_not_renewed_is_replaced() {
     // What every morning brings.
     let mut t = tui::launch_command(
-        scenario("assume_role_sso_a_login_that_is_not_renewed_is_replaced")
+        sso_scenario("assume_role_sso_a_login_that_is_not_renewed_is_replaced")
             .with_home_file(in_home(CORP_LOGIN), ENDED_LOGIN),
         UNWRAPPED,
         &[&["exec", "corp"][..], &ECHO_KEY].concat(),
@@ -177,7 +100,7 @@ fn assume_role_sso_login_signs_in_without_a_browser_here() {
     // has no login that is renewed, so it gets the code of a device too, whose
     // page opens here.
     let mut t = tui::launch_shell(
-        scenario("assume_role_sso_login_signs_in_without_a_browser_here"),
+        sso_scenario("assume_role_sso_login_signs_in_without_a_browser_here"),
         UNWRAPPED,
         "\"$KURAMA\" login dev --no-browser && echo FIRST && \"$KURAMA\" login corp && \
          echo SECOND && \"$KURAMA\" login corp --force && echo THIRD && \
@@ -218,7 +141,7 @@ fn assume_role_sso_an_agents_run_does_not_sign_in() {
         "KURAMA_AGENT=1 \"$KURAMA\" login corp",
     ] {
         let mut t = tui::launch_shell(
-            scenario("assume_role_sso_an_agents_run_does_not_sign_in"),
+            sso_scenario("assume_role_sso_an_agents_run_does_not_sign_in"),
             UNWRAPPED,
             script,
         );
@@ -240,7 +163,7 @@ fn assume_role_sso_an_agents_run_does_not_sign_in() {
 fn assume_role_sso_a_sign_in_that_ends_early_says_what_to_do() {
     // No browser opens, and a person stops the wait for the code.
     let mut t = tui::launch_command(
-        scenario("assume_role_sso_a_sign_in_that_ends_early_says_what_to_do")
+        sso_scenario("assume_role_sso_a_sign_in_that_ends_early_says_what_to_do")
             .with_env("KURAMA_FAKE_OPEN_EXIT", "1"),
         UNWRAPPED,
         &["env", "corp"],
@@ -255,7 +178,7 @@ fn assume_role_sso_a_sign_in_that_ends_early_says_what_to_do() {
     // The person refuses it on the page. Not even the log of everything shows
     // the code kurama polls with.
     let mut t = tui::launch_command(
-        scenario("assume_role_sso_a_sign_in_that_ends_early_says_what_to_do")
+        sso_scenario("assume_role_sso_a_sign_in_that_ends_early_says_what_to_do")
             .with_env("RUST_LOG", "trace"),
         UNWRAPPED,
         &["login", "refused", "--no-browser"],
@@ -277,7 +200,7 @@ fn assume_role_sso_a_sign_in_that_ends_early_says_what_to_do() {
     v.finish();
 
     let mut t = tui::launch_command(
-        scenario("assume_role_sso_a_sign_in_that_ends_early_says_what_to_do"),
+        sso_scenario("assume_role_sso_a_sign_in_that_ends_early_says_what_to_do"),
         UNWRAPPED,
         &["login", "corp", "--no-browser"],
     );
@@ -297,7 +220,7 @@ fn assume_role_sso_a_run_does_not_wait_for_anothers_sign_in() {
     // A person has a page open and leaves it. A run nobody can sign in for
     // ends at once, though the login is one it may try to renew.
     let mut t = tui::launch_shell(
-        scenario("assume_role_sso_a_run_does_not_wait_for_anothers_sign_in")
+        sso_scenario("assume_role_sso_a_run_does_not_wait_for_anothers_sign_in")
             .with_home_file(in_home(WAITING_LOGIN), ENDED_LOGIN),
         UNWRAPPED,
         "\"$KURAMA\" login waiting --no-browser < /dev/tty & read go; \
@@ -326,7 +249,7 @@ fn assume_role_sso_no_browser_holds_for_a_sign_in_on_the_way() {
         "\"$KURAMA\" console corp --no-browser > /dev/null && echo DONE",
         "\"$KURAMA\" login svc --no-browser && echo DONE",
     ] {
-        let scenario = scenario("assume_role_sso_no_browser_holds_for_a_sign_in_on_the_way")
+        let scenario = sso_scenario("assume_role_sso_no_browser_holds_for_a_sign_in_on_the_way")
             .with_home_file(ended, ENDED_LOGIN)
             .with_token_store()
             .aws_secrets(AwsSecrets::FromId)
@@ -348,4 +271,17 @@ scopes = ["read"]
         v.expect_exit_code(0).expect_open_calls(&[]);
         v.finish();
     }
+}
+
+#[test]
+fn assume_role_sso_parallel_runs_renew_a_login_once() {
+    let ended = ENDED_LOGIN.replace("ended-session", "going-on");
+    let id = "assume_role_sso_parallel_runs_renew_a_login_once";
+    let mut v = run(Scenario::new(id, "assume-role", &["status", "corp"])
+        .with_aws_config(AWS_CONFIG)
+        .with_home_file(in_home(CORP_LOGIN), ended.leak())
+        .with_parallel_runs(10, &["login", "corp"]));
+    v.expect_exit_code(0).expect_oauth_paths(&[TOKEN]);
+    expect_logins_written(&mut v, &[CORP_LOGIN]);
+    v.finish();
 }
