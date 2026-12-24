@@ -1021,7 +1021,7 @@ fn tui_activity_shows_audit_entries_as_they_are_appended() {
     // an agent makes while it is open, within a second of the call's end: a
     // write the [agent] policy refused reads `refused`. Neither the query
     // string, concrete path nor a header reaches the screen. An unnamed
-    // route cannot be copied, and
+    // route cannot be copied, `/` narrows the calls, and
     // the monitor never writes the log it reads. The monitor is the
     // person's: KURAMA_AGENT marks only the calls, since an agent's run
     // opens no screen.
@@ -1064,6 +1064,23 @@ fn tui_activity_shows_audit_entries_as_they_are_appended() {
         .wait_for("This entry does not name a call to make again")
         .expect_no_text("/api/items")
         .snapshot("private");
+    // A search keeps the calls that have each word; q is typed into it.
+    t.key(Key::Char('/'))
+        .type_text("agent q")
+        .wait_for("Calls 0/2  /agent q_")
+        .expect_text("No recorded call has")
+        .key(Key::Backspace)
+        .type_text("get")
+        .wait_for("Calls 1/2  /agent get_")
+        .expect_row_with(&["▸", "api", "public", "GET", "200"])
+        .expect_no_text("POST")
+        .key(Key::Enter)
+        .wait_for("Esc clear search")
+        .snapshot("search")
+        .key(Key::Esc)
+        .wait_for("Calls (2) since ")
+        .expect_row_with(&["▸", "api", "public", "GET", "200"])
+        .expect_row_with(&["api", "public", "POST", "refused"]);
     let after = t.home_file(".local/state/kurama/audit.jsonl");
     t.check(
         "the monitor never writes the audit log it reads",

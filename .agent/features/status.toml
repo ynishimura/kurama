@@ -14,6 +14,7 @@ files = [
 ]
 tests = ["status"]
 scenarios = [
+  "status_writes_out_what_a_terminal_would_obey",
   "oauth_secrets_kind_status_lists_variable_names_only",
   "status_lists_auth_sources_and_apis_with_their_token_state",
   "status_only_lists_one_kind_of_row",

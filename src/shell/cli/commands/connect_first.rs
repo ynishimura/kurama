@@ -58,8 +58,9 @@ pub async fn connect_first(
         Ok(planned) => planned,
         Err(error) if error.is::<PresetError>() => {
             // The last step is the command, which the hint names.
-            for step in &plan.setup[..plan.setup.len() - 1] {
-                progress!("{step}");
+            let steps = &plan.setup[..plan.setup.len() - 1];
+            for line in steps.iter().flat_map(|step| step.lines()) {
+                progress!("{line}");
             }
             return Err(error.context(not_connected));
         }

@@ -224,26 +224,41 @@ fn api_a_run_that_calls_nothing_and_an_agents_run_ask_nothing() {
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn api_a_preset_that_needs_more_than_a_key_names_the_command() {
-    let mut t = tui::launch_command(
-        Scenario::pasting_a_key("api_a_preset_that_needs_more_than_a_key_names_the_command")
-            .for_feature("preset")
-            .with_config(NOTHING_CONFIGURED),
-        WIDE,
-        &["api", "jira", "/rest/api/3/myself"],
-    );
-    t.wait_for("error[ARGUMENT_INVALID]: 'jira' is not connected yet: preset jira needs site, email")
-        .expect_text(
-            "hint: run `kurama preset setup jira --set 'site=<site>' --set 'email=<email>'` in a terminal",
-        )
-        .expect_text("https://id.atlassian.com/")
-        .expect_no_text("Paste the token")
-        .wait_for_exit();
-    let mut v = t.exit();
-    v.expect_exit_code(2)
-        .expect_api_calls(0, None)
-        .expect_pasted_keys(&[])
-        .expect_no_files_written();
-    v.finish();
+    // The second one has a step of two lines, which stay two.
+    for (args, needs, options, step) in [
+        (
+            &["api", "jira", "/rest/api/3/myself"],
+            "'jira' is not connected yet: preset jira needs site, email",
+            "jira --set 'site=<site>' --set 'email=<email>'",
+            "https://id.atlassian.com/",
+        ),
+        (
+            &["api", "zendesk", "/x"],
+            "'zendesk' is not connected yet: preset zendesk needs ",
+            "zendesk --set ",
+            "\nIts secret is shown once, ",
+        ),
+    ] {
+        let mut t = tui::launch_command(
+            Scenario::pasting_a_key("api_a_preset_that_needs_more_than_a_key_names_the_command")
+                .for_feature("preset")
+                .with_config(NOTHING_CONFIGURED),
+            WIDE,
+            args,
+        );
+        t.wait_for(&format!("error[ARGUMENT_INVALID]: {needs}"))
+            .expect_text(&format!("hint: run `kurama preset setup {options}"))
+            .expect_text("in a terminal")
+            .expect_text(step)
+            .expect_no_text("Paste the token")
+            .wait_for_exit();
+        let mut v = t.exit();
+        v.expect_exit_code(2)
+            .expect_api_calls(0, None)
+            .expect_pasted_keys(&[])
+            .expect_no_files_written();
+        v.finish();
+    }
 }
 
 /// A section that is there is neither changed nor used for a host its writer

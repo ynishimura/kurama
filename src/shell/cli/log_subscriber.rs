@@ -6,6 +6,7 @@
 
 use std::fmt::{self, Write as _};
 
+use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::Timestamp;
 use serde_json::{Map, Value};
 use tracing::field::{Field, Visit};
@@ -173,19 +174,8 @@ fn write_line(format: LogFormat, time: Timestamp, event: &Event<'_>) -> String {
             if let Some(number) = metadata.line() {
                 line.insert("line_number".into(), number.into());
             }
-            // serde_json spells out the C0 controls; DEL and the C1 controls
-            // are the ones left that a terminal showing the line would act on.
-            let mut text = String::new();
-            for character in Value::Object(line).to_string().chars() {
-                match character {
-                    '\u{7f}'..='\u{9f}' => {
-                        let _ = write!(text, "\\u{:04x}", character as u32);
-                    }
-                    _ => text.push(character),
-                }
-            }
-            text.push('\n');
-            text
+            // serde_json spells out the C0 controls only.
+            safe_text(&Value::Object(line).to_string()) + "\n"
         }
     }
 }
@@ -244,24 +234,14 @@ impl Visit for PlainFields<'_> {
     }
 }
 
-/// A message or a value is written as it reads, so every control character
-/// but a tab is spelled out instead of sent to the terminal, the two that
-/// would end the line among them: one event is one line, whatever a remote
-/// side put in the text.
+/// A message or a value is written as it reads, with what a terminal would
+/// obey spelled out, the ends of a line among it: one event is one line,
+/// whatever a remote side put in the text.
 struct TerminalSafe<'a>(&'a mut String);
 
 impl fmt::Write for TerminalSafe<'_> {
     fn write_str(&mut self, text: &str) -> fmt::Result {
-        for character in text.chars() {
-            match character {
-                '\n' => self.0.push_str("\\n"),
-                '\r' => self.0.push_str("\\r"),
-                '\t' => self.0.push('\t'),
-                '\0'..='\u{1f}' | '\u{7f}' => write!(self.0, "\\x{:02x}", character as u32)?,
-                '\u{80}'..='\u{9f}' => write!(self.0, "\\u{{{:x}}}", character as u32)?,
-                _ => self.0.push(character),
-            }
-        }
+        self.0.push_str(&safe_text(text));
         Ok(())
     }
 }
@@ -459,7 +439,7 @@ mod tests {
             "<time>  INFO plain message\n\
              <time>  WARN the message 7 count=3 name=\"x\" shown=y debugged=Some(1) flag=true ratio=1.5 big=18446744073709551615 negative=-5\n\
              <time> DEBUG raw name type=\"keyword\"\n\
-             <time> ERROR escape \\x1b[31m bell \\x07 c1 \\u{85} tab\t.\n\
+             <time> ERROR escape \\u001b[31m bell \\u0007 c1 \\u0085 tab\\t.\n\
              <time>  INFO only=1\n\
              <time> TRACE finest\n"
         );
@@ -474,7 +454,8 @@ mod tests {
         let lines = logged("trace", LogFormat::Plain { ansi: true }, || {
             tracing::warn!(reason = %remote, quoted = ?remote, "token endpoint said {remote}");
         });
-        let spelled = "denied\\x1b[2J\\x07\\x0b\\x00\\r\\n2026-01-01T00:00:00.000000Z  INFO forged";
+        let spelled =
+            "denied\\u001b[2J\\u0007\\u000b\\u0000\\r\\n2026-01-01T00:00:00.000000Z  INFO forged";
         assert_eq!(
             lines,
             format!(

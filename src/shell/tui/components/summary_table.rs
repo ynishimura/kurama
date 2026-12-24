@@ -12,8 +12,8 @@ use unicode_width::UnicodeWidthStr;
 use super::result_table::pad;
 use super::{fit, fit_middle, take_width};
 use crate::domain::functions::column_summary::{ColumnSummary, SPREAD_PARTS};
+use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::database::DbColumn;
-use crate::shell::cli::client::safe_text;
 use crate::shell::tui::theme;
 
 /// Space between two columns.
@@ -293,7 +293,7 @@ mod tests {
             lines[2].contains("(empty)") && lines[2].contains("tab\\there"),
             "{lines:#?}"
         );
-        assert!(lines[2].contains("名前\\u{1b}[31m"), "{lines:#?}");
+        assert!(lines[2].contains("名前\\u001b[31m"), "{lines:#?}");
         assert_eq!(lines[15], "  type      decimal(30,10)");
         assert_eq!(lines[17], "  maximum   12345678901234567890.1234567890");
     }

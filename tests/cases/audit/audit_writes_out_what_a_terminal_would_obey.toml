@@ -1,0 +1,25 @@
+# An agent names a profile and a program with terminal escapes. Both are
+# recorded although nothing ran, and the table a person reads shows them as
+# text, on one line. Neither does the error that names the profile obey them.
+id = "audit_writes_out_what_a_terminal_would_obey"
+feature = "audit"
+
+[combination]
+command = "audit"
+audit = "agent-default"
+
+[input]
+args = ["exec", "\u001b]0;title\u0007no\nsuch", "--", "\u001b[31mred"]
+then_run = [["audit"]]
+env = { KURAMA_AGENT = "1" }
+
+[expect]
+exit_code = 0
+stdout = { lines_start_with = ["TIME", "20"], line_containing = [["agent", "exec", "\\u001b]0;title\\u0007no\\nsuch", "\\u001b[31mred"]] }
+stdout_excludes = ["\u001b", "\u0007"]
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+
+[[expect.runs]]
+run = 0
+error = { code = "PROFILE_NOT_FOUND", exit = 2, message = "Profile not found:  ]0;title no such" }
+stderr_excludes = ["\u001b", "\u0007"]

@@ -13,6 +13,7 @@ files = [
 scenarios = [
   "mfa_a_missing_1password_cli_is_said_once",
   "mfa_code_is_asked_on_the_terminal",
+  "mfa_question_steers_nothing",
   "mfa_code_is_asked_without_a_configuration",
   "mfa_question_stays_out_of_stdout",
   "mfa_nothing_is_asked_without_a_terminal_or_for_an_agent",

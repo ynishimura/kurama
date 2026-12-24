@@ -1,5 +1,5 @@
  鞍馬 kurama audit  watching ~/.local/state/kurama/audit.jsonl
-┏ Calls (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Call ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┏ Calls (2) since 2027-01-15 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Call ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃   UTC      CMD  TARGET       REQUEST       STATUS      TOOK   ┃┃ Time      2027-01-15T08:00:00.000Z                  ┃
 ┃   08:00:01 api  pets         GET /v1/pets  200         142ms  ┃┃ By        agent                                     ┃
 ┃ ▸ 08:00:00 api  an-api-whos… GET /v1/orga… 200         142ms  ┃┃ Command   api                                       ┃
@@ -7,7 +7,7 @@
 ┃                                                               ┃┃           mn                                        ┃
 ┃                                                               ┃┃ Request   GET                                       ┃
 ┃                                                               ┃┃           /v1/organizations/1234567890/projects/098 ┃
-┃                                                               ┃┃           7654321/members/ユーザー\u{1b}[31m        ┃
+┃                                                               ┃┃           7654321/members/ユーザー\u001b[31m        ┃
 ┃                                                               ┃┃ Status    200                                       ┃
 ┃                                                               ┃┃ Exit code 0                                         ┃
 ┃                                                               ┃┃ Error     -                                         ┃
@@ -16,7 +16,7 @@
 ┃                                                               ┃┃           an-api-whose-name-is-longer-than-its-colu ┃
 ┃                                                               ┃┃           mn                                        ┃
 ┃                                                               ┃┃           '/v1/organizations/1234567890/projects/09 ┃
-┃                                                               ┃┃           87654321/members/ユーザー\u{1b}[31m'      ┃
+┃                                                               ┃┃           87654321/members/ユーザー\u001b[31m'      ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
@@ -37,4 +37,4 @@
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  y copy command  Enter details  q quit
+ ↑↓ move  / search  y copy command  Enter details  q quit

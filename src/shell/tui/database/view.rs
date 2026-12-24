@@ -18,7 +18,7 @@ use super::grid_render::render_grid;
 use super::grid_view::GridView;
 use super::model::{DbModal, DbModel, Focus, KeyReader, Reads, Tab, result_status};
 use super::statement::statement_lines;
-use crate::shell::cli::client::safe_text;
+use crate::domain::functions::terminal_text::safe_text;
 use crate::shell::tui::clicks::{ClickMap, ClickTarget, ListRows, Pane};
 use crate::shell::tui::components::{
     Badge, Header, KeyHints, Modal, fit, help, panel, title_area, wrap,
@@ -209,15 +209,8 @@ fn tables_title(model: &DbModel, width: usize) -> String {
     let more = if model.more_tables.is_some() { "+" } else { "" };
     let total = model.tables.len();
     if model.searching || !model.search.is_empty() {
-        let prefix = format!("{TABLES_TITLE} {}/{total}{more}  /", model.filtered.len());
-        let available = width.saturating_sub(prefix.width() + 4);
-        let query = if model.searching {
-            let (before, after) = model.search.visible_parts(available);
-            format!("{before}_{after}")
-        } else {
-            fit(model.search.as_str(), available)
-        };
-        format!("{prefix}{query}")
+        let found = format!("{TABLES_TITLE} {}/{total}{more}  /", model.filtered.len());
+        model.search.title(&found, model.searching, width)
     } else {
         format!("{TABLES_TITLE} ({total}{more})")
     }

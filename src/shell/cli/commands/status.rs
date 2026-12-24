@@ -32,6 +32,7 @@ use crate::domain::functions::export::{ACTIVE_AUTH_VAR, ACTIVE_AWS_PROFILE_VAR};
 use crate::domain::functions::profile_status::{
     ProfileStatus, SessionLookup, SessionState, StatusInputs, describe_session, profile_status,
 };
+use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::{AuthSource, NotKept, ProfileAuth};
 use crate::ports::{PastedKeyError, SessionCacheError, StoreError, TokenStore, TokenStoreError};
 use crate::shell::cli::executor::CliExecutorError;
@@ -483,6 +484,7 @@ pub fn render_status_table(rows: &[StatusRow], now: Timestamp) -> String {
                 ),
             }
         })
+        .map(|(active, cells)| (active, cells.map(|cell| safe_text(&cell))))
         .collect();
     let widths: Vec<usize> = (0..3)
         .map(|column| {

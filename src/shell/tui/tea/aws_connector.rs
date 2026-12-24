@@ -9,10 +9,10 @@ use crate::adapters::aws::sso_cache::{is_login_of, move_login_file, read_login_f
 use crate::adapters::config::Config;
 use crate::adapters::edited_file::WriteError;
 use crate::adapters::profile::role_profiles::{RoleProfiles, find_portal, plan_role_profiles};
+use crate::domain::functions::terminal_text::one_line;
 use crate::domain::types::SsoPortal;
 use crate::domain::types::portal_role::{PortalAccount, PortalRole};
 use crate::ports::StsError;
-use crate::shell::cli::client_error::one_line;
 use crate::shell::executor::ExecutorError;
 use crate::shell::sso_login::{LoginOptions, ensure_sso_login};
 use crate::shell::tui::failure::describe;

@@ -72,7 +72,7 @@ fn s3_explorer_tells_the_filter_the_key_search_and_the_content_search_apart() {
 fn s3_explorer_draws_an_escape_sequence_escaped() {
     let text = buffer_text(&render_buffer(&fixtures::content_search(), 160, 50));
     assert!(!text.contains('\u{1b}'), "{text}");
-    assert!(text.contains("500\\u{1b}[31m"), "{text}");
+    assert!(text.contains("500\\u001b[31m"), "{text}");
 }
 
 /// On a compact terminal the preview replaces the list while it has the

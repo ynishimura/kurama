@@ -435,3 +435,27 @@ fn mfa_dialog_of_the_home_screen_offers_a_newer_session_for_a_denied_role() {
     .expect_files_written(&["session-cache.json"]);
     v.finish();
 }
+
+/// The question names the device as `~/.aws/config` has it, as text.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn mfa_question_steers_nothing() {
+    let mut t = tui::launch_command(
+        Scenario::tui("mfa_question_steers_nothing")
+            .for_feature("mfa-login")
+            .with_aws_config(
+                "[default]\nregion = us-east-1\n\n[profile ops-mfa]\n\
+                 role_arn = arn:aws:iam::123456789012:role/Ops\nsource_profile = default\n\
+                 mfa_serial = arn:aws:iam::123456789012:mfa/\u{1b}(0agent\n",
+            ),
+        tui::STANDARD,
+        &["exec", "ops-mfa", "--", "echo", "called"],
+    );
+    t.wait_for("MFA code for arn:aws:iam::123456789012:mfa/\\u001b(0agent:")
+        .type_text("839205\r")
+        .wait_for("\ncalled")
+        .expect_plain_output();
+    let mut v = t.exit();
+    v.expect_exit_code(0).expect_sts_actions(&["AssumeRole"]);
+    v.finish();
+}

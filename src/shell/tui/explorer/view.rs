@@ -9,7 +9,6 @@ use crate::domain::functions::profile_status::describe_time_left;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
-use unicode_width::UnicodeWidthStr;
 
 use super::json_tree::{RowKind, tree_rows};
 use super::model::{
@@ -259,15 +258,8 @@ fn operations_title(model: &ExplorerModel, width: usize) -> String {
     if model.loading || model.spec.is_none() {
         OPERATIONS_TITLE.to_string()
     } else if model.searching || !model.search_query.is_empty() {
-        let prefix = format!("{OPERATIONS_TITLE} {}/{total}  /", model.filtered.len());
-        let available = width.saturating_sub(prefix.width() + 4);
-        let query = if model.searching {
-            let (before, after) = model.search_query.visible_parts(available);
-            format!("{before}_{after}")
-        } else {
-            fit(model.search_query.as_str(), available)
-        };
-        format!("{prefix}{query}")
+        let found = format!("{OPERATIONS_TITLE} {}/{total}  /", model.filtered.len());
+        model.search_query.title(&found, model.searching, width)
     } else {
         format!("{OPERATIONS_TITLE} ({total})")
     }

@@ -83,7 +83,7 @@ mod tests {
             None,
             0,
         ))));
-        assert_eq!(rendered, "na\\tme\tnote\na\\u{1b}[31m\tnull\n日本語\t\n");
+        assert_eq!(rendered, "na\\tme\tnote\na\\u001b[31m\tnull\n日本語\t\n");
     }
 
     #[test]

@@ -5,7 +5,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 use zeroize::Zeroize;
 
-use crate::shell::cli::client::safe_text;
+use crate::domain::functions::terminal_text::safe_text;
 use crate::shell::tui::theme;
 
 pub const CURSOR: &str = "▏";
@@ -143,6 +143,20 @@ impl LineInput {
         (left, right)
     }
 
+    /// The title of a list this narrows, in a panel of `width`: `found`, such as
+    /// `Tables 2/9  /`, then the text, with a cursor while it is typed.
+    pub fn title(&self, found: &str, typing: bool, width: usize) -> String {
+        let width = width.saturating_sub(4);
+        let available = width.saturating_sub(found.width());
+        let text = if typing {
+            let (before, after) = self.visible_parts(available);
+            format!("{before}_{after}")
+        } else {
+            safe_text(&self.text)
+        };
+        super::fit(&format!("{found}{text}"), width)
+    }
+
     pub fn line(&self, width: usize) -> Line<'static> {
         if width == 0 {
             return Line::default();
@@ -275,11 +289,8 @@ mod tests {
             assert!(input.handle_key(key(KeyCode::Char(ch))));
         }
         check(&input, "a\n\u{1b}b", 4);
-        assert_eq!(
-            input.line(20).to_string(),
-            format!("a\\n\\u{{1b}}b{CURSOR}")
-        );
-        assert_eq!(input.line(4).to_string(), format!("…}}b{CURSOR}"));
+        assert_eq!(input.line(20).to_string(), format!("a\\n\\u001bb{CURSOR}"));
+        assert_eq!(input.line(4).to_string(), format!("…bb{CURSOR}"));
     }
 
     #[test]

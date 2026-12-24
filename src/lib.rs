@@ -20,6 +20,10 @@
 //! - 1Password integration
 //! - zsh shell integration (`kurama init zsh`)
 
+// Before the others: its `print!` and `println!` are theirs too.
+#[macro_use]
+mod stdout;
+
 // Public for the integration tests and the doctests, which makes rustc treat
 // every `pub` item in them as used. `--cfg dead_code_audit` compiles them
 // crate-private so the dead-code lint sees them too (`cargo xtask check`).

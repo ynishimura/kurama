@@ -10,9 +10,10 @@
 use clap::{Arg, Command};
 use serde_json::{Map, Value, json};
 
+use crate::domain::functions::terminal_text::safe_text;
 use crate::shell::cli::args::build_command;
 use crate::shell::cli::arguments::{ArgumentFacts, visible_arguments};
-use crate::shell::cli::client::{ClientKind, JsonErrorKind, safe_text};
+use crate::shell::cli::client::{ClientKind, JsonErrorKind};
 use crate::shell::cli::error_code::ErrorCode;
 use strum::VariantArray;
 

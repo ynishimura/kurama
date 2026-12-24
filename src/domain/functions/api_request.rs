@@ -110,8 +110,9 @@ pub fn diagnostic_origin(url: &str) -> String {
         .unwrap_or_else(|_| "<invalid URL>".into())
 }
 
-/// Emit only fixed metadata and the name of the configured credential header.
-pub fn render_dry_run(request: &HttpRequest, credential_headers: &[&str]) -> String {
+/// The lines that show a request: only fixed metadata and the name of the
+/// configured credential header.
+pub fn render_dry_run(request: &HttpRequest, credential_headers: &[&str]) -> Vec<String> {
     let mut lines = vec![format!(
         "> {} {}",
         diagnostic_method(&request.method),
@@ -138,7 +139,7 @@ pub fn render_dry_run(request: &HttpRequest, credential_headers: &[&str]) -> Str
         Some(body) => format!("> body ({} bytes)", body.len()),
         None => "> (no body)".to_owned(),
     });
-    lines.join("\n")
+    lines
 }
 
 /// The body as JSON when it is JSON.
@@ -402,7 +403,7 @@ mod tests {
         .with_header("X-Trace", "aws-access-key")
         .with_header("Cookie", "api-key")
         .with_body(b"oauth-code".to_vec());
-        let shown = render_dry_run(&request, &[]);
+        let shown = render_dry_run(&request, &[]).concat();
         assert!(shown.contains("POST") && shown.contains("10 bytes"));
         for marker in [
             "key%2Fpath",
@@ -427,10 +428,16 @@ mod tests {
         let rendered = render_dry_run(&request, &[]);
         assert_eq!(
             rendered,
-            "> POST https://api.example.com\n> Authorization: Bearer ****\n> 2 headers\n> body (12 bytes)"
+            [
+                "> POST https://api.example.com",
+                "> Authorization: Bearer ****",
+                "> 2 headers",
+                "> body (12 bytes)",
+            ]
         );
         assert!(
-            render_dry_run(&HttpRequest::new("GET", "https://x"), &[]).ends_with("> (no body)")
+            render_dry_run(&HttpRequest::new("GET", "https://x"), &[])
+                .ends_with(&["> (no body)".to_owned()])
         );
     }
 
@@ -441,11 +448,8 @@ mod tests {
     fn dry_run_masks_the_header_the_source_names() {
         let request = HttpRequest::new("GET", "https://api.example.com/v1/voices")
             .with_header("xi-api-key", "<token>");
-        assert!(
-            render_dry_run(&request, &["xi-api-key"]).contains("> xi-api-key: ****"),
-            "{}",
-            render_dry_run(&request, &["xi-api-key"])
-        );
+        let shown = render_dry_run(&request, &["xi-api-key"]).concat();
+        assert!(shown.contains("> xi-api-key: ****"), "{shown}");
     }
 
     #[test]
