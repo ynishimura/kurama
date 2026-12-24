@@ -248,7 +248,8 @@ what to run next (`next`). Run it again after any stop: it resumes.
    already has the `[api.*]`, which is kept as it is. Missing inputs stop
    here with the preset's own steps, the last one the command to rerun (exit 2).
    A person at a terminal is asked for a secret that was not given: it is tried
-   with the first read, kept in the login keychain, and written as
+   with the first read (HTTP 403 keeps it, as it is known; an OAuth client secret
+   is kept untried), kept in the login keychain, and written as
    `keychain://<auth>`. Your run is not: `SECRET_UNAVAILABLE` (exit 3) with the
    command the person runs. Or give `--set <key>=op://<vault>/<item>/<field>` when
    1Password or AWS has it, or `--set <key>=keychain://<auth>`, after which

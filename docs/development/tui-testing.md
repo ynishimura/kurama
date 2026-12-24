@@ -408,7 +408,8 @@ is implement, run, look at the screen, fix:
    resize behavior changes (`tests/support/tui.rs`: `launch`, `key`,
    `type_text`, `resize`, `wait_for`, `expect_*`, `snapshot`, `quit`/`exit`).
    `key` writes one key and waits for the screen to react; `type_text` writes
-   the whole string at once and waits once, the way a paste arrives. Per
+   the whole string at once and waits once; `paste_text` does the same with
+   the marks a terminal puts around a paste. Per
    character it waited per character -- a 60ms quiet period each -- which is
    what made one zsh completion scenario take 40 seconds. A step that has to
    be seen keystroke by keystroke is `key` calls, not `type_text`.

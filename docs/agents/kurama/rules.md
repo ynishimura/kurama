@@ -64,7 +64,10 @@
   in the conversation, on a command line or in a file. Write the section with
   `keychain://<source>` and ask them to run `kurama login <source>`. You use the
   key with `kurama api` and `kurama exec`; `kurama token` and `kurama env`, which
-  would print it, are `AGENT_POLICY_DENIED` for it under `KURAMA_AGENT=1`.
+  would print it, and `kurama logout`, which would remove it for good, are
+  `AGENT_POLICY_DENIED` for it under `KURAMA_AGENT=1`. When the provider refuses it
+  (`API_HTTP_ERROR` with HTTP 401, `OAUTH_REJECTED`), ask for the
+  `kurama login <source> --force` of the hint.
 - On Linux your runs keep and find a session or a token only with
   `KURAMA_SESSION_STORE=kernel` in their environment, and a person's
   `kurama login` reaches you only with the same setting in theirs. Every

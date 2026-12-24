@@ -318,10 +318,14 @@ fixes this; `kurama login <source>` asks for it.
 ### Uninstalling
 
 ```bash
-kurama logout --all      # optional: remove cached MFA sessions and OAuth tokens from the keychain
-kurama logout <source>   # the same for each key you pasted; `logout --all` names them
+kurama logout --all      # remove cached MFA sessions and OAuth tokens; it names the keys you pasted
+kurama logout <source>   # remove a key you pasted, once for each
 brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 ```
+
+Log out before you remove the binary: nothing else removes what is in the
+keychain. `logout --all` names the pasted keys that config.toml uses. One whose
+section is gone is under the service `kurama-secret` in Keychain Access.
 
 Then remove the `eval "$(kurama init zsh)"` line from `~/.zshrc`. Your
 configuration stays in `~/.config/kurama/`.
@@ -510,7 +514,8 @@ list in the palette, where each is `add github`. Enter on one writes the section
    does nothing there. <kbd>Esc</kbd> goes one step back, and out of the
    first one without a change.
 3. It tries a pasted token with one read of the provider. A token the provider refuses
-   is asked for again, and nothing is kept. Otherwise it keeps the token in the login
+   is asked for again, and nothing is kept; the screen names the command that keeps
+   one untried. Otherwise it keeps the token in the login
    keychain, writes the sections and selects the new row: the Auth source when it needs
    a login, else the API. For an API without a description it says how to call it.
 
@@ -644,9 +649,11 @@ nothing to a first answer and reports each step as `done`, `planned`,
    kept as it is, so a second run resumes where the first stopped.
    In a terminal it asks for a token or client secret that `--set` does not name. A
    token is tried first, with the read of step 4: one the provider refuses is asked
-   for again, and without an answer of the provider nothing is kept or written. An
-   OAuth client secret cannot be tried alone, and kurama says so. Without a person
-   at a terminal it stops with exit code 3 and the command to run.
+   for again, and without an answer of the provider nothing is kept or written. One
+   that the provider knows and does not allow that read (HTTP 403) is kept. An
+   OAuth client secret cannot be tried alone: it is kept untried, and kurama says
+   so. Without a person at a terminal it stops with exit code 3 and the command to
+   run.
 2. It reads config.toml back and says whether the credential can be used
    without a person (a login it needs is the next step).
 3. It writes kurama's Agent Skill to `~/.claude/skills/kurama/SKILL.md`.
@@ -657,7 +664,8 @@ A failure keeps its usual code: a locked 1Password is `SECRET_UNAVAILABLE`, a
 missing login `OAUTH_LOGIN_REQUIRED`, a rejected credential `API_HTTP_ERROR`.
 `--dry-run` only plans and checks the sections and prints their TOML, writing
 and sending nothing; `--offline` does everything but the read, so it keeps a token
-that nothing has tried.
+that nothing has tried. That is also the way to keep a token with so few
+permissions that the provider refuses the read with HTTP 401.
 
 ```toml
 [core]
@@ -841,12 +849,16 @@ such a source:
 
 With `token = "keychain://<source>"` the key is the one you paste:
 
-- `kurama login <source>` asks for it without showing it and keeps it in the login
-  keychain; one that is there stays, and `--force` asks for a new one;
-- `kurama logout <source>` removes it. `kurama logout --all` leaves it and says so;
-- `kurama status` says `stored`, `missing` or `unreadable`;
+- `kurama login <source>` says which hosts config.toml sends it to, asks for it
+  without showing it and keeps it in the login keychain; one that is there stays,
+  and `--force` asks for a new one, which is what helps when the provider refuses it;
+- `kurama logout <source>` removes it, also when its section is gone. `kurama logout
+  --all` leaves it and says so;
+- `kurama status` shows `stored`, `none` or `unreadable`, and `--ready` the command
+  that asks for it;
 - under `KURAMA_AGENT=1`, `kurama api` and `kurama exec` use it, and `kurama token`
-  and `kurama env`, which would print it, are refused.
+  and `kurama env`, which would print it, and `kurama logout`, which would remove
+  it, are refused.
 
 A `kind = "secrets"` source is for a command that needs several secrets in
 its environment, such as a browser automation tool getting past a login

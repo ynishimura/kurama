@@ -52,18 +52,27 @@ Use the private reporting channel above if you suspect disclosure.
 
 - On Linux nothing is kept until `KURAMA_SESSION_STORE` names a store, and a
   pasted key is kept only in the keyring of a desktop (`secret-service`).
-- `config.toml` holds references (`keychain://<source>` for a pasted key), and
-  kurama writes no secret into a file.
+- `config.toml` holds references (`keychain://<source>` for a pasted key). The one
+  file that kurama writes a credential into is the export script of `kurama env`:
+  the shell function hands over a temporary file that only you can read (mode 600)
+  and removes it as soon as the shell has read it.
+- `config.toml` decides where a key is sent: a pasted one goes to the host of every
+  `[api.*]` that names its source, a client secret to the `token_url` or `issuer`
+  of its source, and a key of 1Password or AWS likewise. Read a `config.toml` that
+  someone else wrote, or that `KURAMA_CONFIG_PATH` points to, before you use it.
+  `kurama login <source>` names the hosts before it asks for a key.
 - Who can read a pasted key: macOS gives it to the kurama that wrote it and asks
   you before it gives it to another program, a new build of kurama included.
   On Linux every program with access to the unlocked keyring can read it.
 - An agent that runs kurama as you can use the key: `kurama api` sends it to the
   host of the `[api.*]`, and a command under `kurama exec` has it in its
-  environment and can print it. `kurama token` and `kurama env` do not print a
-  pasted key in an agent's run (`KURAMA_AGENT=1`). That variable is a declaration
-  of the run and no boundary against a program that leaves it out.
-- The terminal does not show a key while you paste it. Before it is kept it is
-  sent to one host at most, the one the preset's section names.
+  environment and can print it. In an agent's run (`KURAMA_AGENT=1`) `kurama token`
+  and `kurama env` do not print a pasted key, and `kurama logout` does not remove
+  one. That variable is a declaration of the run and no boundary against a program
+  that leaves it out.
+- The terminal does not show a key while you paste it, nor what you type until it
+  was tried. Before it is kept it is sent to one host at most, the one the
+  preset's section names.
 
 ## What is in scope
 

@@ -22,22 +22,31 @@ skips it.
   - `kurama preset setup <ID>` in a terminal asks for the token or client secret that
     `--set` does not name, without showing it. It tries a token with the preset's
     first read: one the provider refuses is asked for again, and nothing is kept
-    or written before the provider took it.
+    or written before the provider took it. A token that is known and may not do
+    that read (HTTP 403) is kept, and `--offline` keeps one untried. A token that
+    was there before is still there when the setup fails.
   - The home screen takes a key in the same dialog as a reference, as dots, and
     tries it on `Ctrl-S`.
   - `token = "keychain://<name>"` and `client_secret = "keychain://<name>"` of
-    `[auth.<name>]` name such a key. `kurama login <name>` asks for it, `--force`
-    for a new one, and `kurama logout <name>` removes it. `logout --all` leaves it
-    and says so.
-  - `kurama status` says of such a source `stored`, `missing` or `unreadable`, and
-    names `kurama login <name>`.
+    `[auth.<name>]` name such a key. `kurama login <name>` says which hosts
+    config.toml sends it to and asks for it, `--force` for a new one, and `kurama
+    logout <name>` removes it, whatever config.toml says of the name. `logout --all`
+    leaves it and says so, and an edit that takes the last `keychain://<name>` out
+    of config.toml names the command that removes it.
+  - `kurama status` shows such a source as `stored`, `none` or `unreadable`, and
+    `--ready` names `kurama login <name>`.
+  - Where a provider refuses such a key (HTTP 401, or `OAUTH_REJECTED` for a client
+    secret), the hint and the API explorer name `kurama login <name> --force`.
   - An agent's run uses the key with `kurama api` and `kurama exec` and is never
     asked for one: `SECRET_UNAVAILABLE` (exit 3) with the command a person runs.
     Under `KURAMA_AGENT=1`, `kurama token` and `kurama env`, which would print it,
-    are `AGENT_POLICY_DENIED`.
+    and `kurama logout`, which would remove it, are `AGENT_POLICY_DENIED`.
   - A key that is there and cannot be read (a locked keychain, a new build of
     kurama that macOS has not been told to allow) is `SECRET_UNAVAILABLE` too, and
     is never replaced without you.
+- A paste into an input of a screen is text and presses no key: its line end no
+  longer answers the question or runs the statement, and a statement of several
+  lines is taken whole.
 - The audit log connects each `kurama mcp` call to what it did. Every
   `tools/call`, over stdio and with a shared token too, has an `mcp` entry with
   the server's `decision` and a `call_id`, and the entry of the command it
