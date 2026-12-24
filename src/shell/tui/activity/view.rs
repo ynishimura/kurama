@@ -11,7 +11,7 @@ use ratatui::text::Span;
 use ratatui::widgets::{Cell, Paragraph, Row, Table, TableState, Wrap};
 use unicode_width::UnicodeWidthStr;
 
-use super::update::{ActivityModel, Focus};
+use super::update::{ActivityModel, Focus, rerun_command};
 use crate::domain::functions::audit::{duration_text, outcome, outcome_text, request_text};
 use crate::domain::types::audit::AuditEntry;
 use crate::shell::cli::client::safe_text;
@@ -167,17 +167,17 @@ fn render_detail(frame: &mut Frame, area: Rect, model: &ActivityModel) {
     KeyValues {
         title: DETAIL_TITLE,
         label_width: LABEL_WIDTH,
-        entries: detail_entries(model, entry),
+        entries: detail_entries(entry),
     }
     .render(frame, area);
 }
 
-fn detail_entries<'a>(model: &ActivityModel, entry: &AuditEntry) -> Vec<(String, Span<'a>)> {
+fn detail_entries<'a>(entry: &AuditEntry) -> Vec<(String, Span<'a>)> {
     let optional = |value: Option<String>| match value {
         Some(value) => Span::raw(safe_text(&value)),
         None => Span::styled(theme::NONE_TEXT, theme::absent()),
     };
-    let rerun = model.rerun(entry);
+    let rerun = rerun_command(entry);
     vec![
         ("Time".into(), Span::raw(entry.time.utc_millis())),
         (

@@ -194,6 +194,18 @@ pub async fn search_contents(
 }
 
 impl ContentSearch {
+    /// Whether every object under the prefix was searched to its end, and
+    /// the bound that ended the reading or, before it, the listing.
+    pub fn completeness(&self, listed_all: bool) -> (bool, Option<S3StopReason>) {
+        let stop = self
+            .stop
+            .or((!listed_all).then_some(S3StopReason::MaxObjects));
+        let complete = stop.is_none()
+            && self.skipped.is_empty()
+            && self.searched.iter().all(|searched| searched.full);
+        (complete, stop)
+    }
+
     /// Search the next listed object, within what is left of the run's
     /// bounds. The explorer calls this one object at a time so that a stop
     /// starts no further GET.
@@ -418,6 +430,45 @@ mod tests {
             "ap-northeast-1",
             true,
         )
+    }
+
+    /// Each thing that was left out makes the search incomplete.
+    #[test]
+    fn a_content_search_is_complete_once_every_object_was_searched_to_its_end() {
+        let searched = |full| S3Searched {
+            key: "a.txt".into(),
+            etag: None,
+            full,
+            bytes_read: 14,
+            bytes_decoded: 14,
+            matches: 0,
+        };
+        let run = || ContentSearch {
+            searched: vec![searched(true)],
+            ..ContentSearch::default()
+        };
+        assert_eq!(run().completeness(true), (true, None));
+        let not_listed = Some(S3StopReason::MaxObjects);
+        assert_eq!(run().completeness(false), (false, not_listed));
+        let bound = Some(S3StopReason::MaxBytes);
+        let stopped = ContentSearch {
+            stop: bound,
+            ..run()
+        };
+        assert_eq!(stopped.completeness(false), (false, bound));
+        let cut = ContentSearch {
+            searched: vec![searched(true), searched(false)],
+            ..run()
+        };
+        assert_eq!(cut.completeness(true), (false, None));
+        let skipped = ContentSearch {
+            skipped: vec![S3Skipped {
+                key: "cold.txt".into(),
+                reason: S3SkipReason::Archived,
+            }],
+            ..run()
+        };
+        assert_eq!(skipped.completeness(true), (false, None));
     }
 
     #[tokio::test]

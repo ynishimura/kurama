@@ -127,8 +127,9 @@ impl CliCommand {
             | Self::Inventory
             | Self::DiagnoseSample
             | Self::Config(_)
-            | Self::Preset(_)
-            | Self::Audit { .. } => false,
+            | Self::Preset(_) => false,
+            // The screen reads its section; the listing reads nothing.
+            Self::Audit { watch, .. } => *watch,
             Self::Data(_) => cfg!(feature = "analytics"),
             Self::Profile(_)
             | Self::Login { .. }
@@ -331,6 +332,11 @@ mod tests {
         assert!(!CliCommand::AgentContract(ClientKind::Data).needs_bootstrap());
         assert!(!CliCommand::AgentCatalog.needs_bootstrap());
         assert!(!CliCommand::Inventory.needs_bootstrap());
+        for watch in [false, true] {
+            let (since, json) = (None, false);
+            let audit = CliCommand::Audit { since, json, watch };
+            assert_eq!(audit.needs_bootstrap(), watch, "the screen reads [tui]");
+        }
         assert!(CliCommand::StatusReady { json: true }.needs_bootstrap());
         assert!(
             CliCommand::ClientStatus {

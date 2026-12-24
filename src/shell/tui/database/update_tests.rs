@@ -151,6 +151,30 @@ fn db_tui_esc_stops_the_running_statement_and_keeps_the_sql_and_the_last_result(
     assert!(model.last_stop.is_none());
 }
 
+/// Also when it is reported while the columns of another tab are searched.
+#[test]
+fn data_tui_a_wrong_statement_is_marked_under_a_search() {
+    let sql = "SELECT amout FROM orders";
+    let mut model = fixtures::files_sql();
+    update(&mut model, DbMessage::SqlEdited(Ok(sql.into())));
+    let effects = key(&mut model, KeyCode::Enter);
+    let query = asked(&effects).unwrap().clone();
+    (model.focus, model.searching) = (Focus::Tables, true);
+    let failure = Failure {
+        message: "DATA_FAILED: no column amout".into(),
+        stopped: false,
+        sql_fault: Some(SqlFault {
+            kind: SqlFaultKind::Unexplained,
+            at: None,
+        }),
+    };
+    answer(&mut model, query, Err(failure));
+    assert!(model.sql_fault.is_some());
+    assert!(matches!(model.modal, Some(DbModal::Error(_))));
+    key(&mut model, KeyCode::Esc);
+    assert!(model.searching);
+}
+
 /// A statement over files that does not run stays as typed, with the cursor
 /// where it is wrong and no box over it; one changed since keeps its cursor.
 #[test]
