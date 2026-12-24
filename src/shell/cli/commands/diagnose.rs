@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use super::allow_diagnosis::ask_to_allow;
 use crate::adapters::aws::step_functions::read_failure;
 use crate::adapters::config::Config;
 use crate::adapters::config::references::check_diagnosis;
@@ -53,6 +54,10 @@ pub async fn run(arn: Secret, config: Config) -> anyhow::Result<()> {
         crate::adapters::clock::now().unix_micros()
     );
     audit::note_diagnosis(&request_id, uid, Decision::Deny);
+    let config = match config.agent.step_functions {
+        Some(_) => config,
+        None => ask_to_allow(arn.expose(), uid).await?,
+    };
     let config = Arc::new(config);
     let policy = config
         .agent

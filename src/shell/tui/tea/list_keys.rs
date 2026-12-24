@@ -5,6 +5,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::add_provider::start_adding;
 use super::connect_aws::start_connecting_aws;
+use super::connect_rows::{ADD_SKILL, SKILL_ADDED};
 use super::effects::TuiEffect;
 use super::palette_items::PaletteTarget;
 use super::requests::{browse_s3, leave_to, start_profile_action, stop_request};
@@ -76,19 +77,31 @@ fn press_enter(mut model: TuiModel, row: HomeRow) -> UpdateResult {
     match row.enter {
         Enter::Assume(profile) => return start_profile_action(model, row.id, &profile, false),
         Enter::Run(commands) => return leave_to(model, here, Handoff::Run(commands)),
-        Enter::LogIn { source, then } => {
-            let mut result = leave_to(model, here, Handoff::Run(vec![login(&source)]));
-            // Read once the login is done; a failed one puts its error there.
-            if result.model.handoff.is_some() {
-                result.model.screen = Screen::Explanation(then);
-            }
-            return result;
+        Enter::LogIn { source, then } => return run_then_say(model, here, login(&source), then),
+        Enter::AddSkill => {
+            let command = ADD_SKILL.map(str::to_owned).to_vec();
+            return run_then_say(model, here, command, SKILL_ADDED.to_owned());
         }
         Enter::Connect(preset) => return start_adding(model, preset),
         Enter::ConnectAws => return start_connecting_aws(model),
         Enter::Explain(text) => model.screen = Screen::Explanation(text),
     }
     UpdateResult::no_effect(model)
+}
+
+/// Leave for one command, and come back to what to do after it.
+fn run_then_say(
+    model: TuiModel,
+    here: PaletteTarget,
+    command: Vec<String>,
+    then: String,
+) -> UpdateResult {
+    let mut result = leave_to(model, here, Handoff::Run(vec![command]));
+    // Read once the command is done; a failed one puts its error there.
+    if result.model.handoff.is_some() {
+        result.model.screen = Screen::Explanation(then);
+    }
+    result
 }
 
 fn update_search(model: &mut TuiModel, key: KeyEvent) {

@@ -93,6 +93,8 @@ scenarios = [
   "tui_home_finds_the_profile_added_beside_it",
   "tui_home_moves_the_selection_only_for_a_person",
   "tui_home_keeps_the_profiles_it_cannot_read_again",
+  "tui_home_lets_claude_code_read_with_what_is_connected",
+  "tui_home_adds_nothing_for_claude_code_without_enter",
   "tui_connects_aws_from_a_start_url",
   "tui_connect_aws_asks_for_a_region_again_that_gave_no_login",
   "tui_connect_aws_adds_the_marked_roles_to_the_file_that_is_there",

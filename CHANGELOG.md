@@ -16,6 +16,14 @@ skips it.
 
 ### Added
 
+- `kurama diagnose ARN` in a terminal offers the `[agent.step_functions]` that allows
+  the state machine, where config.toml has none. It takes the AWS profile whose role
+  is in the ARN's account and region, asks which one where there are several, shows
+  the section and adds it once you answer `y`. A section that is there is never
+  changed, and an agent's run or one without a terminal is refused as before.
+- The home screen has a row `claude-code` while Claude Code is used on the machine and
+  does not have kurama's Skill: Enter adds it, as `kurama agent install --offline`
+  does.
 - `kurama api github /user` works on a machine with nothing configured. Where the
   name is a preset's and no section has it, a run at a terminal first asks for the
   key, as `kurama preset setup github` does, tries it, keeps it, writes the sections

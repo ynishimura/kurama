@@ -18,9 +18,8 @@ use crate::shell::cli::commands::data_contract::DataStatusRow;
 use crate::shell::cli::commands::db_contract::DbStatusRow;
 use crate::shell::cli::commands::s3_status::S3StatusRow;
 
-/// What a row is, in the order of the tabs and of the digits that show one
-/// kind alone (`Kind::VARIANTS`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::VariantArray)]
+/// What a row is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Aws,
     Auth,
@@ -28,9 +27,22 @@ pub enum Kind {
     Db,
     Data,
     S3,
+    /// A program that can use kurama. It has no tab: there is a row only until
+    /// it does.
+    App,
 }
 
 impl Kind {
+    /// The kinds with a tab, in the order of the digits that show one alone.
+    pub const TABS: [Self; 6] = [
+        Self::Aws,
+        Self::Auth,
+        Self::Api,
+        Self::Db,
+        Self::Data,
+        Self::S3,
+    ];
+
     /// Its tab.
     pub const fn label(self) -> &'static str {
         match self {
@@ -40,6 +52,7 @@ impl Kind {
             Self::Db => "DB",
             Self::Data => "Data",
             Self::S3 => "S3",
+            Self::App => "Apps",
         }
     }
 
@@ -52,6 +65,7 @@ impl Kind {
             Self::Db => "db",
             Self::Data => "data",
             Self::S3 => "s3",
+            Self::App => "app",
         }
     }
 
@@ -62,6 +76,7 @@ impl Kind {
             Self::Auth => "login",
             Self::Api => "explore",
             Self::Db | Self::Data | Self::S3 => "open",
+            Self::App => "let it read",
         }
     }
 }
@@ -96,6 +111,8 @@ pub enum Enter {
     ConnectAws,
     /// Connect the provider in its dialog.
     Connect(&'static Preset),
+    /// Give Claude Code kurama's Skill, then say what it can do.
+    AddSkill,
 }
 
 /// What `o`, `s`, the header and the palette need of an AWS profile.
@@ -191,7 +208,10 @@ impl HomeRow {
 
     /// Nothing is there yet: Enter connects it.
     pub fn connects(&self) -> bool {
-        matches!(self.enter, Enter::ConnectAws | Enter::Connect(_))
+        matches!(
+            self.enter,
+            Enter::ConnectAws | Enter::Connect(_) | Enter::AddSkill
+        )
     }
 
     pub fn aws_profile(&self) -> Option<&AwsProfile> {

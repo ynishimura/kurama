@@ -70,6 +70,7 @@ fn title(list: &HomeList, width: usize) -> String {
         Tab::Only(Kind::Db) => "Databases",
         Tab::Only(Kind::Data) => "Data",
         Tab::Only(Kind::S3) => "S3 connections",
+        Tab::Only(Kind::App) => "Apps",
     };
     if list.loading {
         return what.to_owned();
@@ -112,7 +113,7 @@ fn empty_message(list: &HomeList) -> String {
     }
     match list.tab {
         // Each has a row for what is not connected yet, or for what is.
-        Tab::All | Tab::Only(Kind::Aws | Kind::Api) => "",
+        Tab::All | Tab::Only(Kind::Aws | Kind::Api | Kind::App) => "",
         Tab::Only(Kind::Auth) => {
             "No sources yet. Each provider you connect brings one: a lists them."
         }

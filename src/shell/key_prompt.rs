@@ -20,16 +20,14 @@ use std::os::fd::AsFd;
 use crossterm::event::{DisableBracketedPaste, EnableBracketedPaste};
 use crossterm::execute;
 use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
-use rustix::termios::{
-    LocalModes, OptionalActions, QueueSelector, SpecialCodeIndex, tcflush, tcgetattr, tcsetattr,
-};
+use rustix::termios::{LocalModes, OptionalActions, SpecialCodeIndex, tcgetattr, tcsetattr};
 use zeroize::Zeroizing;
 
 use crate::console::ask;
 use crate::domain::functions::pasted_key::{Pasted, parse_pasted};
 use crate::ports::PastedKeyError;
 use crate::shell::tui::terminal::{can_ask_a_person, rewrites_stderr_lines};
-use crate::shell::typed_input::read_typed;
+use crate::shell::typed_input::{drop_typed, read_typed};
 
 const END_OF_INPUT: u8 = 0x04;
 const BACKSPACE: [u8; 2] = [0x08, 0x7f];
@@ -169,9 +167,8 @@ impl HiddenInput {
         Ok(started)
     }
 
-    /// What was typed before a question is no answer to it.
     fn drop_typed(&self) {
-        let _ = tcflush(self.stdin.as_fd(), QueueSelector::IFlush);
+        drop_typed();
     }
 }
 

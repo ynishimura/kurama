@@ -60,10 +60,23 @@ struct InstallOutput {
     skills: Vec<SkillRow>,
 }
 
+/// Where Claude Code reads the Skills of its user.
+pub(super) fn claude_skills_dir() -> Result<PathBuf> {
+    Ok(get_home_dir()?.join(".claude").join("skills"))
+}
+
+/// Whether Claude Code is used here and does not have kurama's Skill.
+pub fn claude_code_lacks_the_skill() -> bool {
+    claude_skills_dir().is_ok_and(|skills| {
+        let is_used = skills.parent().is_some_and(Path::is_dir);
+        is_used && !skills.join(KURAMA_SKILL).join(SKILL_FILE).exists()
+    })
+}
+
 pub async fn run(options: &AgentInstall, config: Config) -> Result<()> {
     let dir = match &options.dir {
         Some(dir) => dir.clone(),
-        None => get_home_dir()?.join(".claude").join("skills"),
+        None => claude_skills_dir()?,
     };
     let apis = config.api_profiles();
     let runtime = ApiRuntime::from_config(

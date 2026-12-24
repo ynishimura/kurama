@@ -1,5 +1,6 @@
 //! Match the IDs generated for two separate reads across command output and audit.
 
+use crate::support::tui::{self, Key};
 use crate::support::{Sandbox, Scenario, run};
 use serde_json::Value;
 
@@ -139,5 +140,98 @@ tools = ["diagnose_execution"]
             .expect_stdout_contains("\"evidence\":\"withheld\"")
             .expect_sts_actions(&["AssumeRole"])
     });
+    v.finish();
+}
+
+/// Wide enough for the hint, and tall enough for the section and its question.
+const TALL: tui::Size = tui::Size {
+    cols: 240,
+    rows: 40,
+};
+const ORDERS: &str = "arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed";
+const WHICH: &str = "Which profile reads the executions? Its number:";
+
+/// Two profiles have a role in the account. The person takes one, reads what
+/// would be added and agrees; the state machine may be read from then on, and
+/// no other.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn agent_policy_a_person_allows_a_state_machine_where_it_is_first_diagnosed() {
+    let mut t = tui::launch_command(
+        Scenario::tui("agent_policy_a_person_allows_a_state_machine_where_it_is_first_diagnosed")
+            .for_feature("agent-policy")
+            .with_config("[agent]\nexec_readonly = true\n"),
+        TALL,
+        &["diagnose", ORDERS, "--json"],
+    );
+    t.wait_for(WHICH)
+        .expect_text("1  dev  arn:aws:iam::123456789012:role/Dev")
+        .expect_text("2  ops-mfa  arn:aws:iam::123456789012:role/Ops")
+        .type_text("1")
+        .key(Key::Enter)
+        .wait_for("config.toml? [y/N]")
+        .expect_text("role_arn = \"arn:aws:iam::123456789012:role/Dev\"")
+        .expect_text("stateMachine:Orders\"")
+        .expect_text("states = []")
+        .type_text("y")
+        .key(Key::Enter)
+        .wait_for("\"evidence\":\"withheld\"");
+    let other = ORDERS.replace("Orders", "Refunds");
+    let mut v = t.exit_then_run(&[&["diagnose", ORDERS, "--json"], &["diagnose", &other]]);
+    v.expect_run_sts_actions(0, &["AssumeRole"]);
+    v.keyed_run(1, "allowed from then on", |v| {
+        v.expect_exit_code(0)
+            .expect_stdout_contains("\"evidence\":\"withheld\"")
+    });
+    v.keyed_run(2, "of another state machine", |v| {
+        v.expect_error("AGENT_POLICY_DENIED", 3)
+            .expect_sts_actions(&[])
+    });
+    v.finish();
+}
+
+/// Neither Enter nor a number that is not listed adds anything, and neither
+/// calls AWS. A yes that was typed before its question is none.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn agent_policy_nothing_is_allowed_without_a_yes() {
+    for answers in [&["1\r", "\r"][..], &["1\ry\r", "\r"], &["3\r"], &["\r"]] {
+        let mut t = tui::launch_command(
+            Scenario::tui("agent_policy_nothing_is_allowed_without_a_yes")
+                .for_feature("agent-policy"),
+            TALL,
+            &["diagnose", ORDERS],
+        );
+        for (question, answer) in [WHICH, "config.toml? [y/N]"].iter().zip(answers) {
+            t.wait_for(question).type_text(answer);
+        }
+        t.wait_for("error[AGENT_POLICY_DENIED]: no execution may be diagnosed");
+        let mut v = t.exit();
+        v.expect_exit_code(3)
+            .expect_sts_actions(&[])
+            .expect_api_calls(0, None)
+            .expect_files_written(&["home/.local/state/kurama/audit.jsonl"]);
+        v.finish();
+    }
+}
+
+/// An inline table takes no section after it: the error says what could not
+/// be added, before anything is asked about it.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn agent_policy_a_section_that_cannot_be_added_is_named() {
+    const INLINE: &str = "agent = { exec_readonly = true }\n";
+    let mut t = tui::launch_command(
+        Scenario::tui("agent_policy_a_section_that_cannot_be_added_is_named")
+            .for_feature("agent-policy")
+            .with_config(INLINE),
+        TALL,
+        &["diagnose", ORDERS],
+    );
+    t.wait_for(WHICH)
+        .type_text("1\r")
+        .wait_for("error[CONFIG_INVALID]: [agent.step_functions] cannot be added to config.toml: ");
+    let mut v = t.exit();
+    v.expect_exit_code(2).expect_sts_actions(&[]);
     v.finish();
 }

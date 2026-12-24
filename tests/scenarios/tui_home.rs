@@ -502,3 +502,57 @@ fn tui_home_keeps_the_profiles_it_cannot_read_again() {
     v.expect_exit_code(0).expect_sts_actions(&[]);
     v.finish();
 }
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_home_lets_claude_code_read_with_what_is_connected() {
+    // Claude Code is on this machine and does not know kurama: one row says
+    // what it gets and what it may do, Enter adds the Skill, and the row is gone.
+    let mut t = tui::launch(
+        Scenario::tui("tui_home_lets_claude_code_read_with_what_is_connected")
+            .with_home_file(".claude/settings.json", "{}\n"),
+        tui::STANDARD,
+    );
+    t.wait_for("app  claude-code")
+        .key(Key::Char('/'))
+        .type_text("claude")
+        .key(Key::Enter)
+        .expect_row_with(&["▸", "+", "app", "claude-code", "let it read with kurama"])
+        .expect_text("~/.claude/skills/kurama/SKILL.md")
+        .expect_text("--confirm")
+        .expect_footer_contains("Enter let it read")
+        .snapshot("row")
+        .key(Key::Enter)
+        .wait_for("from its next session on")
+        .snapshot("added")
+        .key(Key::Esc)
+        .key(Key::Esc)
+        .wait_until("the row is gone", |screen| {
+            screen.contains("dev") && !screen.contains("claude-code")
+        });
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_op_calls(0)
+        .expect_sts_actions(&[])
+        .expect_files_written(&["home/.claude/skills/kurama/SKILL.md"]);
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_home_adds_nothing_for_claude_code_without_enter() {
+    let mut t = tui::launch(
+        Scenario::tui("tui_home_adds_nothing_for_claude_code_without_enter")
+            .with_home_file(".claude/settings.json", "{}\n"),
+        tui::STANDARD,
+    );
+    t.wait_for("app  claude-code")
+        .key(Key::Char('/'))
+        .type_text("claude")
+        .key(Key::Enter)
+        .expect_row_with(&["▸", "+", "app", "claude-code"])
+        .key(Key::Esc);
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_no_files_written();
+    v.finish();
+}

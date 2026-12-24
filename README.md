@@ -99,6 +99,9 @@ kurama agent install   # ~/.claude/skills/kurama/SKILL.md, and one Skill per API
                        # generated from its description (kurama-api-<name>/SKILL.md)
 ```
 
+Enter on the `claude-code` row of the home screen adds the same, with an API's Skill where
+kurama has its description already.
+
 Then ask it in plain words, such as "list my open GitHub issues" or "how many
 rows are in last month's orders on S3", and it runs kurama:
 
@@ -513,7 +516,9 @@ Enter leads to the use of the row:
   explorer for an API description, and the data explorer on the first rows of the
   others;
 - on what is marked `+`, it connects it, as described below. `aws` is there while you
-  have no profile.
+  have no profile. `claude-code` is there while Claude Code is used on this machine
+  (`~/.claude`) and does not have kurama's Skill: Enter runs
+  `kurama agent install --offline`.
 
 Tabs under the header narrow the list to AWS, Auth, API, DB, Data or S3 (keys
 `1`-`6`, or `Tab`), and `0` shows all of it again. An Auth source that an API uses is
@@ -1014,15 +1019,29 @@ Look for `"sample": true`. In `linked`, the event chain identifies the failed
 state as `Charge`. In `insufficient_evidence`, the page ends before the state
 entry, so the state is null and confidence is unknown. Both `wrong_account`
 and `unapproved_caller` return `deny`. The latter checks a different local
-UID. There is no interactive approval step.
+UID.
 
-For one Standard workflow, opt in with the effective user ID from `id -u`,
-a role profile with an explicit region and the state names safe to return.
-Grant `states:DescribeExecution` and `states:GetExecutionHistory` only on the
-intended execution ARNs. Replace these synthetic values. The optional
-`[mcp]` example offers just this tool on stdio. Merge it with your existing
-tool list if needed. HTTP refuses this tool. `kurama config add --file FILE`
-saves the sections, also beside an `[agent]` you have.
+For a real execution of one Standard workflow, run the command with its ARN in a
+terminal:
+
+```sh
+kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed --json
+```
+
+The first time nothing may be diagnosed. kurama finds your AWS profile with a role in
+the ARN's account and region, asks which one where there are several, shows a section
+like the one below, with no state in it, and adds it to config.toml once you answer
+`y`. It then goes on with the
+execution. From then on your agents can diagnose that state machine too. kurama asks
+only while there is no section: it never changes one, and an agent's run is refused
+without a question.
+
+A state's name is `withheld` until you add it to `states`: name those that are safe to
+return. Grant the role `states:DescribeExecution` and `states:GetExecutionHistory`
+only on the intended execution ARNs. The optional `[mcp]` example offers just this
+tool on stdio. Merge it with your existing tool list if needed. HTTP refuses this
+tool. `kurama config add --file FILE` saves sections you write yourself, also beside
+an `[agent]` you have; `uid` is what `id -u` prints.
 
 ```toml
 [agent.step_functions]
@@ -1036,12 +1055,9 @@ states = ["Charge"]
 tools = ["diagnose_execution"]
 ```
 
-```sh
-kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed --json
-```
-
 The profile's role, account, region and machine must match before credentials
-are resolved. Missing configuration denies access. A refusal names the key that
+are resolved. Without a terminal, and in an agent's run, missing configuration denies
+access. A refusal names the key that
 does not fit, and `kurama config check` finds it without a run. `--confirm`
 cannot override this policy. The local UID identifies the OS user. Clients
 sharing the user share access. Use a trusted launcher and configuration. A

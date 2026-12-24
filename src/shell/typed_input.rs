@@ -1,4 +1,4 @@
-//! Reads the answer to a question of the command line, a key or an MFA code.
+//! Reads the answer to a question of the command line: a key, an MFA code or a choice.
 //!
 //! The read has a thread of its own, so Ctrl-C ends the run. Where that leads
 //! back to the home screen the thread is gone a moment later, and takes none
@@ -9,8 +9,11 @@ use std::os::fd::AsFd;
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::Errno;
+use rustix::termios::{QueueSelector, tcflush};
 use tokio::sync::oneshot;
 use zeroize::Zeroizing;
+
+use crate::console::ask;
 
 /// An answer is some hundred bytes; the buffer does not move while it is
 /// filled, which would leave a copy behind.
@@ -35,6 +38,26 @@ pub async fn read_typed<T: Send + 'static>(
         let _ = sender.send(answer);
     });
     answer.await.expect("the thread sends what it read")
+}
+
+/// What was typed before a question is no answer to it.
+pub fn drop_typed() {
+    let _ = tcflush(std::io::stdin(), QueueSelector::IFlush);
+}
+
+/// The line the person types, which the terminal shows; `None` when they end
+/// the input or the terminal cannot be read.
+pub async fn read_line() -> Option<String> {
+    let line = read_typed(|typed| match typed.ends_with(b"\n") {
+        true => ControlFlow::Break(Some(String::from_utf8_lossy(typed).into_owned())),
+        false => ControlFlow::Continue(()),
+    })
+    .await;
+    if line.is_none() {
+        // No Enter ended the question's line.
+        ask("\n");
+    }
+    line
 }
 
 fn read_answer<T>(

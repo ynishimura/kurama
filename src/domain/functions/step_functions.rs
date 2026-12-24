@@ -1,6 +1,7 @@
 //! Authorize one Standard execution and project its terminal event chain onto safe fields.
 
 use super::error_mapping::StsErrorKind;
+use super::openapi::is_hidden;
 use crate::domain::types::Profile;
 use serde::{Deserialize, Serialize};
 
@@ -133,6 +134,29 @@ impl<'a> StateMachine<'a> {
 }
 
 impl Policy {
+    /// The section that allows `profile` to read the state machine of the
+    /// execution `arn`; `None` where it does not fit, or where a person would
+    /// not see all of what they agree to. No state may be named yet: which
+    /// ones may is for the person to say.
+    pub fn for_execution(arn: &str, uid: u32, profile: &Profile) -> Option<Self> {
+        let machine = StateMachine::of_execution(arn)?;
+        let seen = [profile.name(), profile.role_arn_raw()?].concat();
+        if seen.chars().any(is_hidden) {
+            return None;
+        }
+        let policy = Self {
+            uid,
+            profile: profile.name().to_owned(),
+            role_arn: profile.role_arn_raw()?.to_owned(),
+            state_machine_arn: format!(
+                "arn:aws:states:{}:{}:stateMachine:{}",
+                machine.region, machine.account, machine.name
+            ),
+            states: Vec::new(),
+        };
+        policy.check_section(uid, profile).is_ok().then_some(policy)
+    }
+
     /// Whether the section fits the user and the profile it names. A read
     /// and `kurama config check` ask the same.
     pub fn check_section(&self, uid: u32, profile: &Profile) -> Result<(), Denied> {
@@ -432,6 +456,32 @@ mod tests {
             ARN.replace("Orders", "Orders/child"),
         ] {
             assert!(p.authorize(501, &altered, profile()).is_err());
+        }
+    }
+
+    #[test]
+    fn a_section_is_made_only_for_a_profile_that_may_read_the_execution() {
+        let made = Policy::for_execution(ARN, 501, &profile()).unwrap();
+        assert_eq!(made.state_machine_arn, policy().state_machine_arn);
+        assert_eq!(made.states, Vec::<String>::new());
+        assert!(made.authorize(501, ARN, profile()).is_ok());
+
+        for (arn, profile) in [
+            (ARN, Profile::new("dev").with_region_raw("ap-northeast-1")),
+            (ARN, profile().with_region_raw("us-east-1")),
+            (
+                ARN,
+                profile().with_role_arn_raw("arn:aws:iam::999999999999:role/Dev"),
+            ),
+            (
+                ARN,
+                profile().with_role_arn_raw("arn:aws:iam::123456789012:role/\u{1b}[2KDev"),
+            ),
+            (&policy().state_machine_arn, profile()),
+            ("Orders", profile()),
+        ] {
+            let made = Policy::for_execution(arn, 501, &profile);
+            assert!(made.is_none(), "{arn} {profile:?}");
         }
     }
 

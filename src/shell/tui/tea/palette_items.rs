@@ -7,7 +7,7 @@ use crossterm::event::{KeyCode, KeyEvent};
 
 use super::add_provider::start_adding;
 use super::connect_aws::start_connecting_aws;
-use super::connect_rows::{aws_item, provider_items};
+use super::connect_rows::{aws_item, claude_code_item, provider_items};
 use super::home_list::Tab;
 use super::list_keys::switch_mode;
 use super::palette::PaletteItem;
@@ -71,6 +71,7 @@ pub fn model_items(model: &TuiModel) -> Vec<PaletteItem> {
             Enter::Assume(profile) => profile_items(row, profile, model.mode.readonly),
             Enter::Run(_) | Enter::LogIn { .. } | Enter::Explain(_) => row_items(row),
             Enter::ConnectAws => vec![aws_item()],
+            Enter::AddSkill => vec![claude_code_item(row)],
             // Every provider is offered below, one that is connected too.
             Enter::Connect(_) => Vec::new(),
         };

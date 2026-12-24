@@ -861,6 +861,16 @@ auth = 'linear'
         at(loaded(), Kind::Api, "google-sheets")
     }
 
+    /// Claude Code is on this machine and does not know kurama.
+    pub fn claude_code_row() -> TuiModel {
+        let facts = Facts {
+            profiles: vec![profile("dev", SessionState::NotRequired)],
+            claude_code_lacks_the_skill: true,
+            ..Facts::default()
+        };
+        at(home("", facts), Kind::App, "claude-code")
+    }
+
     /// `a`, from the row of an AWS profile.
     pub fn provider_palette() -> TuiModel {
         press(loaded(), KeyCode::Char('a'))
@@ -1108,6 +1118,7 @@ auth = 'linear'
             ("found_here", found_here()),
             ("found_description", found_description()),
             ("connect_row", connect_row()),
+            ("claude_code_row", claude_code_row()),
             ("provider_palette", provider_palette()),
             ("add_provider_secret", add_provider_secret()),
             ("add_provider_key", add_provider_key()),
