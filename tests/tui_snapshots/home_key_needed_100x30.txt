@@ -1,0 +1,30 @@
+ 鞍馬 kurama  AWS roles, APIs and data                                        readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (1)  + 14 to connect ━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                       ┃┃ API         linear                         ┃
+┃ ▸   api  linear        needs a key                 ┃┃ Base URL    https://api.linear.app         ┃
+┃   + aws  aws           AWS roles and credentials … ┃┃ About       -                              ┃
+┃   + api  github        GitHub REST API with a per… ┃┃ Auth        linear                         ┃
+┃   + api  github-oauth  GitHub REST API through an… ┃┃ Token       none                           ┃
+┃   + api  google-sheets Google Sheets API v4 (read… ┃┃ AWS profile -                              ┃
+┃   + api  google-docs   Google Docs API v1 (read-o… ┃┃ OpenAPI     https://api.linear.app/graphql ┃
+┃   + api  google-drive  Google Drive API v3 (read-… ┃┃ Shell       not active                     ┃
+┃   + api  elevenlabs    ElevenLabs API with an API… ┃┃                                            ┃
+┃   + api  openai        OpenAI API with an API key  ┃┃ Next        Enter asks for the key, then   ┃
+┃   + api  slack         Slack Web API with a bot t… ┃┃             explores it                    ┃
+┃   + api  contentful    Contentful Content Managem… ┃┃                                            ┃
+┃   + api  fireworks     Fireworks AI inference API… ┃┃                                            ┃
+┃   + api  jira          Jira Cloud REST API with a… ┃┃                                            ┃
+┃   + api  zendesk       Zendesk Support API with a… ┃┃                                            ┃
+┃   + api  backlog       Backlog API with an API key ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ ↑↓ move  Enter paste the key and explore  q quit  / search  ^K go to  ? help  a connect more

@@ -61,9 +61,6 @@ pub fn step(state: TokenState, event: TokenEvent) -> (TokenState, Vec<TokenEffec
             session.secret = Some(secret);
             run_plan(session, plan)
         }
-        (State::ResolvingSecret { .. }, Event::SecretFailed { failure, error }) => {
-            failed(TokenFailure::Secret(failure), error)
-        }
         (
             State::Refreshing { session, previous },
             Event::Responded {

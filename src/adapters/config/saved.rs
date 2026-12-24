@@ -1,9 +1,9 @@
 //! config.toml as it is saved, read for its syntax only: the units it holds, their keys, and their values with literal secrets redacted.
 //!
-//! A unit is what `kurama config add` adds whole and refuses to add twice: a
-//! fixed table (`core`, `aws`, `onepassword`, `openapi`) or one entry of a
-//! named table (`auth.github`, `api.github`, `data.lake`, `db.app`,
-//! `s3.assets`). Nothing here reads the file into [`super::Config`], so a file
+//! A unit is a fixed table (`core`, `aws`, `onepassword`, `openapi`) or one
+//! entry of a named table (`auth.github`, `api.github`, `data.lake`, `db.app`,
+//! `s3.assets`). `kurama config add` adds sections whole and refuses to add one
+//! twice: a unit, or a table below a fixed one. Nothing here reads the file into [`super::Config`], so a file
 //! that is valid TOML but not a valid configuration can still be shown.
 
 use std::str::FromStr;
@@ -109,6 +109,22 @@ impl Saved {
         units
     }
 
+    /// The units, except that a fixed table without a header of its own is
+    /// named by the tables below it: `[agent.step_functions]` alone can go
+    /// into a file that has `[agent]`.
+    pub fn sections(&self) -> Vec<String> {
+        let mut sections = Vec::new();
+        for unit in self.units() {
+            match self.get(&unit).and_then(Item::as_table) {
+                Some(table) if FIXED.contains(&unit.as_str()) => {
+                    name_sections(unit, table, &mut sections);
+                }
+                _ => sections.push(unit),
+            }
+        }
+        sections
+    }
+
     /// The leaf keys under `unit`, dotted and relative to it.
     pub fn keys(&self, unit: &str) -> Vec<String> {
         let mut keys = Vec::new();
@@ -166,13 +182,15 @@ impl Saved {
     /// Visit secret slots in named sections and the fixed MCP table.
     /// Check a literal in place of a table of secrets as one value.
     fn visit_secrets(&mut self, mut visit: impl FnMut(String, &mut Item)) {
-        if let Some(mcp) = self.doc.get_mut("mcp") {
+        // A table is asked, not its `Item`, which adds the key it is asked for.
+        if let Some(mcp) = self.doc.get_mut("mcp").and_then(Item::as_table_like_mut) {
             if let Some(token) = mcp.get_mut("token") {
                 visit("mcp.token".into(), token);
             }
             if let Some(clients) = mcp.get_mut("clients").and_then(Item::as_table_like_mut) {
                 for (name, client) in clients.iter_mut() {
-                    if let Some(token) = client.get_mut("token") {
+                    let client = client.as_table_like_mut();
+                    if let Some(token) = client.and_then(|client| client.get_mut("token")) {
                         let name = Key::new(name.get());
                         visit(format!("mcp.clients.{}.token", name.display_repr()), token);
                     }
@@ -252,6 +270,20 @@ impl Saved {
 pub(super) fn is_reference(item: &Item) -> bool {
     item.as_str()
         .is_some_and(|text| SecretRef::parse(text).is_ok_and(|secret| secret.is_reference()))
+}
+
+/// `path`, or the tables below it where it has no header of its own.
+fn name_sections(path: String, table: &Table, out: &mut Vec<String>) {
+    if !table.is_implicit() || !table.iter().all(|(_, item)| item.is_table()) {
+        out.push(path);
+        return;
+    }
+    for (name, item) in table.iter() {
+        if let Some(below) = item.as_table() {
+            let name = Key::new(name);
+            name_sections(format!("{path}.{}", name.display_repr()), below, out);
+        }
+    }
 }
 
 fn leaves(prefix: &str, table: &dyn TableLike, out: &mut Vec<String>) {
@@ -352,6 +384,31 @@ token = "op://Agent/catalog/credential"
         saved.redact();
         assert!(!saved.text().contains("PRIVATE_"));
         assert!(saved.text().contains("op://Agent/catalog/credential"));
+
+        const NO_TOKEN: &str = "[mcp]\ntools = [\"kurama_status\"]\n[mcp.clients.reader]\n";
+        let mut saved = Saved::parse(NO_TOKEN).unwrap();
+        assert!(saved.literal_secrets().is_empty());
+        saved.redact();
+        assert_eq!(saved.text(), NO_TOKEN);
+    }
+
+    #[test]
+    fn a_fixed_table_without_a_header_is_named_by_the_tables_below_it() {
+        let sections = |text: &str| Saved::parse(text).unwrap().sections();
+        assert_eq!(
+            sections("[agent.step_functions]\nuid = 501\n[api.gh]\n"),
+            ["agent.step_functions", "api.gh"]
+        );
+        assert_eq!(
+            sections("[mcp.clients.\"a.b\"]\ntools = []\n[mcp.clients.reader]\ntools = []\n"),
+            ["mcp.clients.\"a.b\"", "mcp.clients.reader"]
+        );
+        for whole in [
+            "[agent]\n[agent.step_functions]\n",
+            "[agent]\nstep_functions.uid = 501\n",
+        ] {
+            assert_eq!(sections(whole), ["agent"], "{whole}");
+        }
     }
 
     #[test]

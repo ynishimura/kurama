@@ -1,25 +1,25 @@
- 鞍馬 kurama  AWS credential switcher                                         readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Data (2+) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+ 鞍馬 kurama  AWS roles, APIs and data                                        readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (2+)  + 16 to connect ━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME            STATE                     ┃┃ File        /Users/me/work/q4 orders.csv   ┃
 ┃     data ./events.jsonl  found here                ┃┃ Format      csv                            ┃
 ┃ ▸   data ./q4 orders.csv found here                ┃┃ Size        1048576 bytes                  ┃
-┃                                                    ┃┃ Access      read only, no section needed   ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃ Next        Enter opens the data explorer  ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
+┃   + aws  aws             AWS roles and credential… ┃┃ Access      read only, no section needed   ┃
+┃   + api  github          GitHub REST API with a p… ┃┃                                            ┃
+┃   + api  github-oauth    GitHub REST API through … ┃┃ Next        Enter opens the data explorer  ┃
+┃   + api  google-sheets   Google Sheets API v4 (re… ┃┃                                            ┃
+┃   + api  google-docs     Google Docs API v1 (read… ┃┃                                            ┃
+┃   + api  google-drive    Google Drive API v3 (rea… ┃┃                                            ┃
+┃   + api  linear          Linear GraphQL API with … ┃┃                                            ┃
+┃   + api  linear-oauth    Linear GraphQL API throu… ┃┃                                            ┃
+┃   + api  elevenlabs      ElevenLabs API with an A… ┃┃                                            ┃
+┃   + api  openai          OpenAI API with an API k… ┃┃                                            ┃
+┃   + api  slack           Slack Web API with a bot… ┃┃                                            ┃
+┃   + api  contentful      Contentful Content Manag… ┃┃                                            ┃
+┃   + api  fireworks       Fireworks AI inference A… ┃┃                                            ┃
+┃   + api  jira            Jira Cloud REST API with… ┃┃                                            ┃
+┃   + api  zendesk         Zendesk Support API with… ┃┃                                            ┃
+┃   + api  backlog         Backlog API with an API … ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
@@ -27,4 +27,4 @@
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter open  q quit  Tab next tab  ? help
+ ↑↓ move  Enter open  q quit  / search  ^K go to  ? help  a connect more  Tab next tab

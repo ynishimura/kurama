@@ -16,12 +16,12 @@ read for the process whichever backend answered, so `#username` and
 one 1Password item are one `op item get` -- one biometric prompt. AWS credentials come through `AssumedRoles`
 (`src/shell/aws_profile_credentials.rs`), the shared cache in front of the
 `kurama env` AssumeRole path, so a tunnel, an IAM token and every reference
-naming one profile assume its role once. A failure carries a typed
-`SecretFailure` the whole way -- through the pure OAuth workflow too -- and
-that is what picks `SECRET_UNAVAILABLE` / `SECRET_INVALID` /
-`SECRET_REJECTED` / `SECRET_FAILED`. Getting the credentials is not one of
-them: `SecretError::credentials` keeps the AssumeRole chain, so a wrong TOTP
-stays `STS_*` and exit 3 instead of becoming a reference that is malformed.
+naming one profile assume its role once. A failure stays the one
+`SecretError` the whole way -- a token request that needed the value ends with
+it -- and its typed `SecretFailure` is what picks `SECRET_UNAVAILABLE` /
+`SECRET_INVALID` / `SECRET_REJECTED` / `SECRET_FAILED`. Getting the credentials is not one of
+them: `SecretError::unclassified` keeps the AssumeRole chain, so a wrong TOTP
+stays `STS_*` and exit 4 instead of becoming a reference that is malformed.
 The value comes back as a `Secret` (`src/domain/types/secret.rs`), which
 redacts `Debug` and `Display`, zeroizes on drop and is read through
 `expose()` only where a request, an export script or stdout takes it.
@@ -44,8 +44,9 @@ it, and the command line and the home screen share them:
 - `shell/key_prompt.rs` asks at the terminal. The caller holds `HiddenInput` from
   before the question until the answer was tried: the echo is off, and what is
   typed meanwhile is thrown away, before the next question and when the guard
-  drops, which Ctrl-C and a signal do too (`docs/development/flows/cli.md`). The
-  bytes are read past the buffer of `Stdin`. It asks nobody in an agent's run,
+  drops, which Ctrl-C and a signal do too (`docs/development/flows/cli.md`).
+  `shell/typed_input.rs` reads the bytes, past the buffer of `Stdin`, as it does
+  for an MFA code. It asks nobody in an agent's run,
   without a terminal, or while a screen is open. The dialog of the home screen
   holds what is typed in its model (`LineInput` wipes its memory) and draws dots.
 - `shell/key_proof.rs` sends the preset's example with the key (`Trial`), which
@@ -73,6 +74,7 @@ with what to do, and is `SECRET_UNAVAILABLE` (exit 3) on every path.
 | Without an answer of the provider nothing is kept | `secrets_a_key_that_could_not_be_tried_is_not_kept` |
 | The dialog's key is in no effect and no `Debug` | `a_pasted_key_is_tried_before_the_save_and_leaves_the_model_with_neither` |
 | What is typed while a key is tried is neither shown nor left for the shell | `secrets_a_second_paste_is_neither_shown_nor_used` |
+| Ctrl-C at the question leads back to the home screen, which gets the next key | `tui_ctrl_c_gives_up_a_key_and_keeps_the_list` |
 | A setup that fails leaves the key that was there | `secrets_a_setup_that_fails_leaves_the_key_that_was_there` |
 | An agent's run is not asked for a key | `secrets_an_agents_run_cannot_paste_a_key` |
 | An agent's run does not remove a pasted key | `secrets_an_agents_run_does_not_remove_a_pasted_key` |

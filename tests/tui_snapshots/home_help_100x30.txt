@@ -1,30 +1,30 @@
- 鞍馬 kurama  AWS credential switcher                                         readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (4) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROFILE     SESSION                       ┃┃ Profile default                            ┃
-┃ ▸   aws  default     -                             ┃┃ Kind    aws                                ┃
-┃     aws  dev         -                             ┃┃ Role    arn:aws:iam::123456789012:role/def ┃
+ 鞍馬 kurama  AWS roles, APIs and data                                        readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME           STATE                      ┃┃ Profile     default                        ┃
+┃ ▸   aws  default        ready                      ┃┃ Kind        aws                            ┃
+┃     aws  dev            ready                      ┃┃ Role        arn:aws:iam::123456789012:role ┃
 ┃   * aws  ops-mfa  ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                   ┃
-┃     aws  sandbox-m┃                                                          ┃                   ┃
-┃                   ┃  ↑↓ or j/k    move through profiles                      ┃                   ┃
-┃                   ┃  Enter        assume the selected role                   ┃                   ┃
-┃                   ┃  /            search profiles                            ┃                   ┃
-┃                   ┃  1-6 or Tab   switch tabs: AWS Auth API DB Data S3       ┃                   ┃
-┃                   ┃  Ctrl-K or :  find and run anything: console dev         ┃e role             ┃
-┃                   ┃  r            toggle readonly mode                       ┃                   ┃
-┃                   ┃  o            open console and keep browsing             ┃                   ┃
-┃                   ┃  s            browse S3 as the selected profile          ┃                   ┃
-┃                   ┃  c            toggle console launch on Enter             ┃                   ┃
-┃                   ┃  a            add a provider, on the Auth and API tabs   ┃                   ┃
-┃                   ┃  ? or F1      show this help                             ┃                   ┃
-┃                   ┃  q or Ctrl-C  quit; q closes a box, Ctrl-C always quits  ┃                   ┃
-┃                   ┃  wheel, click move, select ([tui] mouse = false: off)    ┃                   ┃
-┃                   ┃  Shift-drag   select text (iTerm2 Option, Terminal Fn)   ┃                   ┃
-┃                   ┃                                                          ┃                   ┃
-┃                   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
+┃     aws  sandbox-m┃                                                          ┃-1                 ┃
+┃   * api  github   ┃  ↑↓ or j/k    move through the list                      ┃                   ┃
+┃     api  internal ┃  Enter        use or connect the selected row            ┃                   ┃
+┃     api  notes    ┃  /            search the list                            ┃                   ┃
+┃     auth deploy   ┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                   ┃
+┃     db   app      ┃  Ctrl-K or :  find and run anything: console dev         ┃s the role         ┃
+┃     s3   assets   ┃  a            connect a provider, or a second account    ┃                   ┃
+┃     s3   public   ┃  o            AWS: open the console and keep browsing    ┃                   ┃
+┃     api  ./openapi┃  s            AWS: browse S3 as the selected profile     ┃                   ┃
+┃     data ./orders.┃  r            AWS: toggle readonly mode                  ┃                   ┃
+┃   + api  google-sh┃  c            AWS: toggle opening the console on Enter   ┃                   ┃
+┃   + api  google-do┃  ? or F1      show this help                             ┃                   ┃
+┃   + api  google-dr┃  q or Ctrl-C  quit; q closes a box, Ctrl-C always quits  ┃                   ┃
+┃   + api  linear   ┃  wheel, click move, select ([tui] mouse = false: off)    ┃                   ┃
+┃   + api  linear-oa┃  Shift-drag   select text (iTerm2 Option, Terminal Fn)   ┃                   ┃
+┃   + api  elevenlab┃                                                          ┃                   ┃
+┃   + api  openai   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃
+┃   + api  slack          Slack Web API with a bot … ┃┃                                            ┃
+┃   + api  contentful     Contentful Content Manage… ┃┃                                            ┃
+┃   + api  fireworks      Fireworks AI inference AP… ┃┃                                            ┃
+┃   + api  jira           Jira Cloud REST API with … ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
  Esc close

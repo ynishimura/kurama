@@ -26,7 +26,8 @@ skips it.
     that read (HTTP 403) is kept, and `--offline` keeps one untried. A token that
     was there before is still there when the setup fails.
   - The home screen takes a key in the same dialog as a reference, as dots, and
-    tries it on `Ctrl-S`.
+    tries it on `Ctrl-S`. An API whose key is not kept says `needs a key`, and Enter
+    asks for it and then opens the explorer.
   - `token = "keychain://<name>"` and `client_secret = "keychain://<name>"` of
     `[auth.<name>]` name such a key. `kurama login <name>` says which hosts
     config.toml sends it to and asks for it, `--force` for a new one, and `kurama
@@ -70,14 +71,27 @@ skips it.
   on the home screen. A code AWS rejects is asked for again, up to three codes.
   Without a terminal, in an agent's run and once an explorer was opened, nothing
   is asked and the exit code is still 3.
+- The home screen is one list: AWS profiles, APIs, sources without an API,
+  databases, data and S3 connections together, and below them, marked `+`, what can
+  be connected. The tabs narrow it, with the new `0` for all of it, `/` finds the
+  kind, name and state of a row, and the key hints name what Enter does to the
+  selected one. The state is `ready`, with the time left where a login ends, what the
+  row needs first (`needs login`, `needs an MFA code`), or nothing where kurama does
+  not know; the details keep the words of `kurama status`.
+- Enter on an API whose login is missing or has ended runs `kurama login` first and
+  then opens the explorer.
+- `Ctrl-C` while a command the home screen left for waits, for a login in the browser,
+  a key or an MFA code, gives that up and returns to the list; it ended kurama. The
+  lines of `kurama login` that say how long it waits name the key.
 - The home screen works without a configuration: it lists the SQLite, CSV,
   JSONL and Parquet files of the current directory, opens them in an explorer,
-  and starts on the first tab that has a row. An empty tab says how to fill it.
-- The home screen adds a provider: it writes the sections `kurama preset setup`
-  writes, and installs no Agent Skill. An Auth or API tab
-  with nothing configured lists the providers; elsewhere `a` on these tabs and
-  `add github` in the `Ctrl-K` palette do. It asks for what the preset needs, shows
-  the TOML, writes it on `Ctrl-S` and selects the new row.
+  and lists AWS and the providers of `kurama preset` to connect. A profile that
+  `aws configure` made meanwhile is listed once the box that names the command is
+  closed.
+- The home screen connects a provider: Enter on it, `a` from everywhere, or
+  `connect github` in the `Ctrl-K` palette writes the sections `kurama preset setup`
+  writes, and installs no Agent Skill. It asks for what the preset needs, shows the
+  TOML, writes it on `Ctrl-S` and selects the new API.
 - Enter on an API without a description, or on a source without a login, opens a
   box that says what to do instead of one line that the next key cleared.
 - The screens fit a light terminal background: they ask the terminal for its
@@ -91,12 +105,12 @@ skips it.
   `--describe`, `--schema`, an operation, and the explorer on a terminal. The
   request goes to the first absolute server URL of the description or to the new
   `--base-url URL`, and carries no configured credential or header. The home
-  screen's API tab lists the `openapi.*` and `swagger.*` files of the current
+  screen lists the `openapi.*` and `swagger.*` files of the current
   directory. An agent's run reads a description file but still needs an `[api.*]`
   section to send a request.
 - `kurama data <WORKSPACE>` on a terminal, and `--explore` after a path or an S3
   URL, open an explorer: columns, first rows and one read-only SELECT at a time,
-  with the limits of the command line. The home screen's Data tab opens it.
+  with the limits of the command line. Enter on a Data row of the home screen opens it.
 - A SELECT of `kurama data` that does not run says what is wrong and where: `no
   column "amout" here; did you mean "amount"? (line 1, column 8)`. An unknown
   table, a syntax error and a statement that is not one SELECT have messages of
@@ -110,7 +124,7 @@ skips it.
   bars per name, or counts per value, chosen from the selected column) and then
   as a summary of each column. It sends no request, and a result cut by a limit
   is labelled as partial.
-- `s` on the home screen's AWS tab browses S3 with the selected profile, and
+- `s` on an AWS profile of the home screen browses S3 with it, and
   `kurama s3 --aws-profile PROFILE [TARGET]` does so from the command line,
   without an `[s3.*]` section. The result's `s3` is `null` then. An agent's run
   still needs a section.
@@ -181,6 +195,16 @@ skips it.
 
 ### Changed
 
+- A refused `kurama diagnose` says whether `[agent.step_functions]` is missing, which
+  of its keys does not fit, or that the ARN is of another state machine; one message
+  stood for all of them. `kurama config check` finds a section that does not fit
+  this user or its profile.
+- `kurama config add` takes a table below a fixed one, such as
+  `[agent.step_functions]` or `[mcp.clients.reader]`, into a file that has the fixed
+  one. It refused them as already there.
+- `kurama config add` takes an `[mcp]` without a `token`, such as the one in the
+  README. It asked for a secret reference, and `config show` listed a token that was
+  not there.
 - `kurama preset setup` without a person at a terminal, when the token or client
   secret is all that is missing, is `SECRET_UNAVAILABLE` (exit 3) with the command
   to run in a terminal; it was `ARGUMENT_INVALID` (exit 2). Where a pasted key
@@ -338,6 +362,12 @@ skips it.
 
 ### Fixed
 
+- An OAuth source whose client secret is read through an AWS profile that gives
+  no credentials ended with `SECRET_FAILED` (exit 1) and the advice to check the
+  network. It now ends with the code of the cause, as every other source does:
+  `AWS_CREDENTIALS_MISSING` (exit 3) with the login to run,
+  `MFA_TOKEN_UNAVAILABLE` (exit 3) or `STS_ACCESS_DENIED` (exit 4). A profile
+  that does not exist is `PROFILE_NOT_FOUND`; it was `SECRET_INVALID`.
 - `kurama db --execute` said that nothing was kept of a change that was stopped
   or reached too many rows. On MySQL a statement such as `CREATE TABLE` commits
   by itself; the message now says that the change was rolled back. A `COMMIT`

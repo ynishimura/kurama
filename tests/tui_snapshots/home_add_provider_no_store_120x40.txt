@@ -1,23 +1,23 @@
- 鞍馬 kurama  AWS credential switcher                                                             readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Providers you can connect (15) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROVIDER      CONNECTS                               ┃┃ Provider    Google Sheets API v4 (read-only scope)  ┃
-┃     api  github        GitHub REST API with a personal access ┃┃ Signs in    through the browser                     ┃
-┃     api  github-oauth  GitHub REST API through an OAuth app ( ┃┃ Base URL    https://sheets.googleapis.com           ┃
-┃ ▸   api  google-sheets Google Sheets API v4 (read-only scope) ┃┃ Asks for    client_id, client_secret                ┃
-┃     api  google-docs   Google Docs API v1 (read-only scope)   ┃┃ Page        https://console.cloud.google.com/apis/c ┃
-┃     api  google-drive  Google Drive API v3 (read-only scope)  ┃┃             redentials                              ┃
-┃     api  linear        Linear GraphQL API with a personal API ┃┃                                                     ┃
-┃     api  linear-oauth  Linear GraphQL API through an OAuth ap ┃┃ Next        Enter sets it up                        ┃
-┃     api ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
-┃     api ┃                                                                                                  ┃         ┃
-┃     api ┃  Where is the token kept? Type a reference to it, not the token.                                 ┃         ┃
-┃     api ┃  > ▏                                                                                             ┃         ┃
-┃     api ┃                                                                                                  ┃         ┃
-┃     api ┃  Create a fine-grained personal access token with read access to what you will call:             ┃         ┃
-┃     api ┃  https://github.com/settings/personal-access-tokens/new                                          ┃         ┃
-┃     api ┃                                                                                                  ┃         ┃
-┃         ┃  In 1Password, add an API Credential named kurama-github and paste the token into its            ┃         ┃
+ 鞍馬 kurama  AWS roles, APIs and data                                                            readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                                  ┃┃ Provider    GitHub REST API with a personal access  ┃
+┃   + aws  aws           AWS roles and credentials from ~/.aws  ┃┃             token                                   ┃
+┃ ▸ + api  github        GitHub REST API with a personal acces… ┃┃ Signs in    with a token                            ┃
+┃   + api  github-oauth  GitHub REST API through an OAuth app … ┃┃ Base URL    https://api.github.com                  ┃
+┃   + api  google-sheets Google Sheets API v4 (read-only scope) ┃┃ Asks for    secret                                  ┃
+┃   + api  google-docs   Google Docs API v1 (read-only scope)   ┃┃ Page        https://github.com/settings/personal-ac ┃
+┃   + api  google-drive  Google Drive API v3 (read-only scope)  ┃┃             cess-tokens/new                         ┃
+┃   + api  linear        Linear GraphQL API with a personal AP… ┃┃                                                     ┃
+┃   + api ┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃   + api ┃                                                                                                  ┃         ┃
+┃   + api ┃  Where is the token kept? Type a reference to it, not the token.                                 ┃         ┃
+┃   + api ┃  > ▏                                                                                             ┃         ┃
+┃   + api ┃                                                                                                  ┃         ┃
+┃   + api ┃  Create a fine-grained personal access token with read access to what you will call:             ┃         ┃
+┃   + api ┃  https://github.com/settings/personal-access-tokens/new                                          ┃         ┃
+┃   + api ┃                                                                                                  ┃         ┃
+┃   + api ┃  In 1Password, add an API Credential named kurama-github and paste the token into its            ┃         ┃
 ┃         ┃  credential field.                                                                               ┃         ┃
 ┃         ┃                                                                                                  ┃         ┃
 ┃         ┃  References kurama can read here look like:                                                      ┃         ┃

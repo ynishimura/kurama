@@ -7,6 +7,7 @@ files = [
   "src/shell/mfa_login_executor.rs",
   "src/shell/cli/commands/login.rs",
   "src/shell/mfa_prompt.rs",
+  "src/shell/typed_input.rs",
   "tests/scenarios/mfa_login.rs",
 ]
 scenarios = [

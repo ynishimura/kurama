@@ -52,7 +52,7 @@ impl SecretError {
     }
 
     /// A failure this resolver did not classify, such as getting the
-    /// credentials an `aws-*://` reference needs: a wrong TOTP is exit 3 and a
+    /// credentials an `aws-*://` reference needs: a missing login is exit 3 and a
     /// role without `sts:AssumeRole` is exit 4, and neither is this reference
     /// being wrong. `failure` is what is left when the chain classifies as
     /// nothing.

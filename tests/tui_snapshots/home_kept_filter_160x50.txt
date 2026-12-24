@@ -1,15 +1,15 @@
- 鞍馬 kurama  AWS credential switcher                                                                                       MFA 11h 59m   readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles 2/4  /mfa ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROFILE     SESSION                                                                 ┃┃ Profile ops-mfa                                              ┃
-┃ ▸ * aws  ops-mfa     valid (11h 59m)                                                         ┃┃ Kind    aws                                                  ┃
-┃     aws  sandbox-mfa none                                                                    ┃┃ Role    arn:aws:iam::123456789012:role/ops-mfa               ┃
-┃                                                                                              ┃┃ Region  ap-northeast-1                                       ┃
-┃                                                                                              ┃┃ MFA     arn:aws:iam::123456789012:mfa/agent                  ┃
-┃                                                                                              ┃┃ Session valid (11h 59m)                                      ┃
-┃                                                                                              ┃┃ Shell   this shell holds its credentials                     ┃
+ 鞍馬 kurama  AWS roles, APIs and data                                                                                                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Found 6 of 26  /de ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME         STATE                                                                  ┃┃ Profile     default                                          ┃
+┃ ▸   aws  default      ready                                                                  ┃┃ Kind        aws                                              ┃
+┃     aws  dev          ready                                                                  ┃┃ Role        arn:aws:iam::123456789012:role/default           ┃
+┃     aws  sandbox-mfa  needs an MFA code                                                      ┃┃ Region      ap-northeast-1                                   ┃
+┃     auth deploy                                                                              ┃┃ MFA         -                                                ┃
+┃     data ./orders.csv found here                                                             ┃┃ Session     -                                                ┃
+┃   + api  zendesk      Zendesk Support API with an OAuth client credentials grant             ┃┃ Shell       not active                                       ┃
 ┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃ Next    Enter assumes the role                               ┃
+┃                                                                                              ┃┃ Next        Enter assumes the role                           ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
@@ -47,4 +47,4 @@
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter assume  Esc clear  / edit  o console  s S3  q quit  ^K go to  ? help  r readonly  c auto-open  Tab next tab
+ ↑↓ move  Enter assume  Esc clear  / edit  o console  s S3  q quit  ^K go to  ? help  r readonly  c auto-open  a connect more  Tab next tab

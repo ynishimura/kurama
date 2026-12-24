@@ -4,9 +4,9 @@
 //! the first question until its answer was tried (`HiddenInput`): a person who
 //! sees nothing happen pastes again. So is the line mode, which on macOS cuts a
 //! line at 1024 bytes; the editing keys it gives are done here. The terminal is
-//! put back when the future is dropped, which is also how a signal ends a run
-//! (`way_out`), and what was typed that no question took goes with it: it would
-//! be typed into the shell. Ctrl-Z does nothing here, as it would leave a shell
+//! put back when the future is dropped, which is also how a signal ends a run and
+//! how Ctrl-C leads back to the home screen (`way_out`), and what was typed that
+//! no question took goes with it: it would be typed into the shell. Ctrl-Z does nothing here, as it would leave a shell
 //! that shows nothing of what is typed.
 
 use std::io::Stdin;
@@ -16,17 +16,12 @@ use rustix::termios::{
     LocalModes, OptionalActions, QueueSelector, SpecialCodeIndex, Termios, tcflush, tcgetattr,
     tcsetattr,
 };
-use tokio::sync::oneshot;
-use zeroize::Zeroizing;
 
 use crate::console::{ask, may_ask};
 use crate::domain::functions::pasted_key::{Pasted, parse_pasted};
 use crate::ports::PastedKeyError;
 use crate::shell::tui::terminal::can_ask_a_person;
-
-/// A key is some hundred bytes; the buffer does not move while it is filled,
-/// which would leave a copy behind.
-const ROOM: usize = 64 * 1024;
+use crate::shell::typed_input::read_typed;
 
 const END_OF_INPUT: u8 = 0x04;
 const BACKSPACE: [u8; 2] = [0x08, 0x7f];
@@ -64,7 +59,10 @@ impl KeyQuestion<'_> {
         loop {
             let question = format!("Paste the {} for '{}' (not shown): ", self.noun, self.name);
             hidden.drop_typed();
-            let typed = read_typed_line(&question).await;
+            ask(&question);
+            let typed = read_typed(edit).await;
+            // The Enter was not shown either.
+            ask("\n");
             let pasted = match std::str::from_utf8(&typed) {
                 Ok(text) => parse_pasted(text),
                 Err(_) => Err("it is not text".to_owned()),
@@ -74,38 +72,6 @@ impl KeyQuestion<'_> {
                 Ok(None) => return Err(PastedKeyError::NothingPasted { command: command() }),
                 Err(why) => ask(&format!("That is no {}: {why}.\n", self.noun)),
             }
-        }
-    }
-}
-
-/// What a person types until Enter, or nothing. The read has a thread of its
-/// own, so Ctrl-C ends the run.
-async fn read_typed_line(question: &str) -> Zeroizing<Vec<u8>> {
-    ask(question);
-    let (sender, typed) = oneshot::channel();
-    std::thread::spawn(move || {
-        let _ = sender.send(read_typed());
-    });
-    let typed = typed.await.expect("the thread sends what it read");
-    // The Enter was not shown either.
-    ask("\n");
-    typed
-}
-
-fn read_typed() -> Zeroizing<Vec<u8>> {
-    let mut typed = Zeroizing::new(Vec::with_capacity(ROOM));
-    let mut chunk = Zeroizing::new([0; 4096]);
-    loop {
-        // Not through `Stdin`, whose buffer would keep a copy.
-        match rustix::io::read(std::io::stdin(), chunk.as_mut_slice()) {
-            Ok(0) => return typed,
-            Ok(length) => {
-                if edit(&mut typed, &chunk[..length]) {
-                    return typed;
-                }
-            }
-            Err(rustix::io::Errno::INTR) => {}
-            Err(_) => return typed,
         }
     }
 }

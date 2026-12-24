@@ -1,4 +1,4 @@
-//! The dialog that adds a provider: what `kurama preset setup` needs, asked
+//! The dialog that connects a provider: what `kurama preset setup` needs, asked
 //! one at a time, then the sections it would write, then the save. Pure: what
 //! to ask next, what is refused and what would be written are the answers of
 //! the command line's own plan (`provider_writer`), asked for after every
@@ -12,8 +12,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::effects::TuiEffect;
 use super::palette::Palette;
-use super::palette_items::{Place, show};
-use super::sources::{Enter, SourceRow, Tab};
+use super::rows::{Enter, Kind, RowId};
 use super::update::{Screen, TuiModel, UpdateResult};
 use crate::domain::functions::pasted_key::{Pasted, names_a_reference, parse_pasted};
 use crate::domain::functions::preset_render::PresetRequest;
@@ -297,7 +296,7 @@ pub fn update_add_provider_key(mut model: TuiModel, key: KeyEvent) -> UpdateResu
             }
             None => {
                 model.palette = dialog.chosen_in.take();
-                model.screen = Screen::ProfileList;
+                model.screen = Screen::Home;
             }
         }
         return UpdateResult::no_effect(model);
@@ -423,9 +422,9 @@ pub fn update_key_tried(mut model: TuiModel, tried: Result<Proof, String>) -> Up
     UpdateResult::no_effect(model)
 }
 
-/// The rows are read again: stand on the new one whose Enter comes first, the
-/// login while there is no token, else the API.
-/// `saved` is what has to be done before it works.
+/// The rows are read again: stand on the new API, whose Enter starts with the
+/// login while there is no token. `saved` is what has to be done before it
+/// works.
 pub fn update_provider_saved(
     mut model: TuiModel,
     saved: Result<Option<&'static str>, String>,
@@ -440,48 +439,33 @@ pub fn update_provider_saved(
             return UpdateResult::no_effect(model);
         }
     };
-    let (api, auth) = (dialog.api_name(), dialog.auth_name());
+    let api = dialog.api_name();
     let example = dialog.preset.api.example;
     let noun = dialog.preset.secret_input().map(|(_, secret)| secret.noun);
-    let mut limited = false;
-    let added = match (noun, dialog.pasted_key(), &dialog.proof) {
-        (Some(noun), Some(_), Some(Proof::Works(_))) => format!("Added, and the {noun} works."),
-        (Some(_), Some(_), Some(Proof::Limited(why))) => {
-            limited = true;
-            format!("Added. {why}.")
-        }
+    // What is not known to work is said in a box: it is too long for one line.
+    let (done, in_a_box) = match (noun, dialog.pasted_key(), &dialog.proof) {
+        (Some(_), Some(_), Some(Proof::Works(_))) => ("Connected.".to_owned(), false),
+        (Some(_), Some(_), Some(Proof::Limited(why))) => (format!("Saved. {why}."), true),
         (Some(noun), Some(_), Some(Proof::Refused(_)) | None) => {
-            format!("Added; nothing has tried the {noun} yet.")
+            (format!("Saved; nothing has tried the {noun} yet."), true)
         }
-        (None, _, _) | (_, None, _) => "Added.".to_owned(),
+        (None, _, _) | (_, None, _) => ("Saved.".to_owned(), false),
     };
     let shell = format!("it from a shell:\n\n  kurama api {api} {example}");
-    model.screen = Screen::ProfileList;
+    model.screen = Screen::Home;
     // The new API may have a description on disk.
     model.palette_files = None;
-    let place = |tab, name| Place::Row { tab, name };
-    show(&mut model, &place(Tab::Api, api.clone()));
-    let wants_login = |row: &SourceRow| {
-        row.name == auth && matches!(row.enter, Enter::Run(_)) && !row.state.starts_with("valid")
-    };
-    if model.sources.auth.rows.iter().any(wants_login) {
-        show(&mut model, &place(Tab::Auth, auth));
-    }
-    let list = model.sources.list(model.tab);
-    let row = list.and_then(|list| list.rows.get(list.selected));
+    model.list.show(&RowId::new(Kind::Api, &api));
+    let row = model.list.selected_row();
     let run = row
-        .filter(|row| matches!(row.enter, Enter::Run(_)))
-        .map(|row| match model.tab {
-            Tab::Auth => format!("{}; then 3 shows its API {api}", row.next),
-            _ => row.next.clone(),
-        });
-    let explain = |text| Screen::Explanation(format!("{added} {text}"));
+        .filter(|row| !matches!(row.enter, Enter::Explain(_)))
+        .map(|row| row.next.clone());
+    let explain = |text| Screen::Explanation(format!("{done} {text}"));
     match (first_step, run) {
-        // Too long for one line.
-        (None, Some(next)) if limited => {
-            model.screen = Screen::Explanation(format!("{added}\n\n{next}"));
+        (None, Some(next)) if in_a_box => {
+            model.screen = Screen::Explanation(format!("{done}\n\n{next}"));
         }
-        (None, Some(next)) => model.notice = Some(format!("{added} {next}")),
+        (None, Some(next)) => model.notice = Some(format!("{done} {next}")),
         (None, None) => model.screen = explain(format!("Call {shell}")),
         (Some(first), Some(next)) => {
             model.screen = explain(format!("First {first}\n\nThen {next}"));

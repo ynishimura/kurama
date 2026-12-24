@@ -11,7 +11,7 @@ use super::*;
 use crate::domain::functions::oauth::{encode_form, pkce_challenge};
 use crate::domain::types::{
     DEFAULT_TOKEN_ENV_VAR, EndpointSource, GrantType, OAuthClientConfig, OAuthEndpoints,
-    OAuthToken, SecretFailure, SecretRef,
+    OAuthToken, SecretRef,
 };
 
 const TOKEN_URL: &str = "https://as.example.com/token";
@@ -853,7 +853,7 @@ fn issuer_is_discovered_once_and_the_secret_is_resolved_before_the_request() {
 }
 
 #[test]
-fn discovery_and_secret_failures_stop_the_workflow() {
+fn discovery_failures_stop_the_workflow() {
     let mut client = client(GrantType::ClientCredentials);
     client.endpoints = EndpointSource::Issuer("https://accounts.example.com".into());
     let (state, _) = start(input(client.clone(), TokenMode::ForceGrant, false));
@@ -874,9 +874,8 @@ fn discovery_and_secret_failures_stop_the_workflow() {
     );
     assert_eq!(failure(&unreachable).0, &TokenFailure::Transport);
 
-    let mut browser_client = client.clone();
-    browser_client.grant_type = GrantType::AuthorizationCode;
-    let (state, _) = start(input(browser_client, TokenMode::ForceGrant, true));
+    client.grant_type = GrantType::AuthorizationCode;
+    let (state, _) = start(input(client, TokenMode::ForceGrant, true));
     let (state, _) = step(
         state,
         responded(
@@ -893,25 +892,6 @@ fn discovery_and_secret_failures_stop_the_workflow() {
     let (kind, message) = failure(&state);
     assert_eq!(*kind, TokenFailure::Config);
     assert!(message.contains("authorization endpoint"), "{message}");
-
-    client.endpoints = EndpointSource::Explicit(OAuthEndpoints {
-        auth_url: None,
-        token_url: TOKEN_URL.into(),
-        device_auth_url: None,
-    });
-    client.client_secret = Some(SecretRef::parse("op://Agent/Item/secret").unwrap());
-    let (state, _) = start(input(client, TokenMode::ForceGrant, false));
-    let (state, _) = step(
-        state,
-        TokenEvent::SecretFailed {
-            failure: SecretFailure::NeedsAPerson,
-            error: "not signed in".into(),
-        },
-    );
-    assert_eq!(
-        failure(&state).0,
-        &TokenFailure::Secret(SecretFailure::NeedsAPerson)
-    );
 }
 
 #[test]

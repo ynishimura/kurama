@@ -10,12 +10,12 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use tokio::sync::oneshot;
 
 use crate::console::{ask, may_ask};
 use crate::ports::StsOperations;
 use crate::ports::mfa::{MfaError, MfaProvider};
 use crate::shell::tui::terminal::can_ask_a_person;
+use crate::shell::typed_input::read_typed;
 
 /// Why a person is asked again, here and in the home screen's dialog.
 pub const CODE_REJECTED: &str = "AWS did not accept that code; each code works once.";
@@ -75,20 +75,19 @@ fn parse_answer(line: Option<&str>) -> Answer {
 }
 
 /// The line the person types; `None` when they end the input or the terminal
-/// cannot be read. The read has a thread of its own, so Ctrl-C ends the run.
+/// cannot be read.
 async fn read_answer() -> Option<String> {
-    let (sender, answer) = oneshot::channel();
-    std::thread::spawn(move || {
-        let mut line = String::new();
-        let ended = std::io::stdin().read_line(&mut line).is_ok() && line.ends_with('\n');
-        let _ = sender.send(ended.then_some(line));
-    });
-    let line = answer.await.expect("the thread sends what it read");
-    if line.is_none() {
+    let typed = read_typed(|line, typed| {
+        line.extend_from_slice(typed);
+        line.ends_with(b"\n")
+    })
+    .await;
+    if !typed.ends_with(b"\n") {
         // No Enter ended the question's line.
         ask("\n");
+        return None;
     }
-    line
+    Some(String::from_utf8_lossy(&typed).into_owned())
 }
 
 #[cfg(test)]

@@ -113,7 +113,7 @@ kurama data 's3://my-bucket/orders/2026-08.parquet' --aws-profile ops --query 'S
 
 After installation, choose the workflow you need.
 
-- **API** — [Set up the GitHub preset](#make-your-first-switch): make a token on GitHub's page and paste it. Setup includes a test read. Use `--dry-run --json` to preview later requests.
+- **API** — [Connect GitHub](#make-your-first-switch): make a token on GitHub's page and paste it. kurama tries it with one read. Use `--dry-run --json` to preview later requests.
 - **AWS** — Enable the [zsh integration](#installation) for shell switching, or run a single command with `kurama exec dev -- <command>`. The examples use an existing role named `dev`.
 - **Local data** — [Query a file](#file-analysis) directly. No cloud setup is required.
 
@@ -471,37 +471,50 @@ output of the command run by `exec`.
 `kurama` without a command opens the home screen. It shows:
 
 - a header with the mode badges;
-- the profile table: the kind, the MFA session state (as in
-  `kurama status`), and a `*` on the profile this shell holds;
-- a detail pane for the selected profile, on terminals at least 100 columns
-  wide;
-- one row of key hints.
+- one list. First comes what you can use, whatever its kind: AWS profiles, APIs,
+  databases, data, S3 connections and the files found here. Each row says whether
+  you can use it now: `ready`, with the time left where a login ends, or what it
+  needs first, such as `needs login`, `needs a key` or `needs an MFA code`. It says
+  nothing where kurama does not know, such as for a key it reads from 1Password on
+  each use. A `*` marks what this shell holds. What you can connect follows, marked
+  `+`;
+- a detail pane for the selected row, on terminals at least 100 columns wide, with
+  its session or token as `kurama status` reports it;
+- one row of key hints, which names what Enter does to the selected row.
 
-Enter exports the selected profile, like `kurama env`. When no 1Password item
-has the MFA code, a dialog asks for it. The header also shows how long
-the selected profile's MFA session has left, with a warning under 15 minutes.
+Enter leads to the use of the row:
 
-Tabs under the header switch between AWS, Auth, API, DB, Data and S3 (keys
-`1`-`6`, or `Tab`). Each tab shows the rows and details `kurama status`
-reports, and switching tabs calls nothing. Nothing has to be configured first:
-the DB tab also lists the SQLite files of the current directory, the Data tab
-its CSV, JSONL and Parquet files, and the API tab its `openapi.*` and
-`swagger.*` files (JSON or YAML), marked `found here`. Only their names and
-sizes are read, subdirectories are not searched, and each tab lists the first
-1,000 files. Without an AWS profile the
-screen opens on the first tab that has a row of yours. Enter acts on the selected row:
-
-- on an Auth source, it runs `kurama login`;
+- on an AWS profile, it exports the credentials of its role, like `kurama env`, or
+  the profile's own access keys when it has no role.
+  When no 1Password item has the MFA code, a dialog asks for it. The header shows how
+  long the selected profile's MFA session has left, with a warning under 15 minutes;
 - on an API, a database, a Data workspace or an S3 connection, it opens that
-  explorer, and quitting the explorer returns to the tab;
+  explorer, and quitting the explorer returns to the row. When an API's login is
+  missing or has ended, `kurama login` runs first, which also asks for a pasted key
+  that is not kept here. For an API without a description it says how to call it;
+- on an Auth source, it runs `kurama login`;
 - on a file found here, it opens the database explorer for SQLite, the OpenAPI
   explorer for an API description, and the data explorer on the first rows of the
-  others.
+  others;
+- on a provider marked `+`, it connects it, as described below. On `aws`, which is
+  there while you have no profile, it says how to connect it, and the list is read
+  again once you close that.
 
-An Auth or API tab with nothing configured lists the providers `kurama preset`
-ships sections for. With something configured, `a` on these tabs offers the same
-list in the palette, where each is `add github`. Enter on one writes the sections
-`kurama preset setup` writes, without the options. It stops there: it does not install the Agent Skill for Claude Code.
+Tabs under the header narrow the list to AWS, Auth, API, DB, Data or S3 (keys
+`1`-`6`, or `Tab`), and `0` shows all of it again. An Auth source that an API uses is
+listed on the Auth tab only: the API's row shows the same login. Showing the list
+and switching tabs call nothing.
+
+Nothing has to be configured first: the SQLite, CSV, JSONL and Parquet files of the
+current directory are listed, and its `openapi.*` and `swagger.*` files (JSON or
+YAML), marked `found here`. Only their names and sizes are read, subdirectories are
+not searched, and at most 1,000 files of a kind are listed.
+
+The providers to connect are the ones `kurama preset` ships sections for. One that
+has an API is not listed any more; `a` offers all of them in the palette, for a second
+account, where each is `connect github`. Enter on one writes the sections
+`kurama preset setup` writes, without the options. It stops there: it does not
+install the Agent Skill for Claude Code.
 
 1. It asks for what the preset needs, one question at a time, with the
    provider's page to create a token or an OAuth client. Paste the token or client
@@ -515,12 +528,14 @@ list in the palette, where each is `add github`. Enter on one writes the section
    first one without a change.
 3. It tries a pasted token with one read of the provider. A token the provider refuses
    is asked for again, and nothing is kept; the screen names the command that keeps
-   one untried. Otherwise it keeps the token in the login
-   keychain, writes the sections and selects the new row: the Auth source when it needs
-   a login, else the API. For an API without a description it says how to call it.
+   one untried. Otherwise it keeps the token in the login keychain, writes the sections
+   and selects the API's new row, where Enter signs in if that is needed and opens the
+   explorer. For an API without a description it says how to call it.
 
 A command that fails leaves its error and hint on the screen, and dismissing
-them returns to the row, search and modes you left.
+them returns to the row, search and modes you left. So does `Ctrl-C` while a login
+waits for the browser or a command asks for a key or an MFA code: it gives that up,
+not kurama.
 
 The mouse works in every screen. The wheel moves the list, the result or the
 text under the pointer, and a click selects a row, a cell or a tab. A click
@@ -553,15 +568,15 @@ terminal that does not answer gets the colors for a dark one.
 | Key | Action |
 | --- | --- |
 | <kbd>↑</kbd> <kbd>↓</kbd> / <kbd>j</kbd> <kbd>k</kbd> | Move; <kbd>Home</kbd> <kbd>End</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> jump |
-| <kbd>/</kbd> | Search profiles; type to filter, Backspace to edit, Esc to clear. <kbd>Enter</kbd> keeps the filter: <kbd>/</kbd> edits it again and <kbd>Esc</kbd> clears it |
-| <kbd>1</kbd>-<kbd>6</kbd> / <kbd>Tab</kbd> | Switch to the AWS, Auth, API, DB, Data or S3 tab |
-| <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | Go to any profile, source, API, operation, database or bucket, or run an action by name: `console dev`, `login github`, `add linear` |
-| <kbd>a</kbd> | Add a provider, on the Auth and API tabs |
-| <kbd>Enter</kbd> | Assume the selected role |
-| <kbd>r</kbd> | Toggle read-only mode |
+| <kbd>/</kbd> | Search the list by what its rows show: kind, name and state, in any order. Type to filter, Backspace to edit, Esc to clear. <kbd>Enter</kbd> selects the row it found and keeps the filter: <kbd>/</kbd> edits it again and <kbd>Esc</kbd> clears it |
+| <kbd>0</kbd>-<kbd>6</kbd> / <kbd>Tab</kbd> | Show all of the list, or its AWS, Auth, API, DB, Data or S3 rows alone |
+| <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | Go to any profile, source, API, operation, database or bucket, or run an action by name: `console dev`, `login github`, `connect linear` |
+| <kbd>a</kbd> | Connect a provider, or a second account of one |
+| <kbd>Enter</kbd> | Use the selected row, or connect it |
+| <kbd>r</kbd> | On an AWS profile: toggle read-only mode |
 | <kbd>Esc</kbd> | Stop a role that is being assumed or a console that is opening. Nothing of it reaches the shell |
-| <kbd>o</kbd> | Open the selected role’s AWS Console and keep browsing profiles. Select another role and press <kbd>o</kbd> again to open it too. A role in another AWS account opens only when multi-session support is turned on in the AWS Console. |
-| <kbd>c</kbd> | Toggle opening the console when <kbd>Enter</kbd> assumes a role for the shell |
+| <kbd>o</kbd> | On an AWS profile: open the role’s AWS Console and keep browsing profiles. Select another role and press <kbd>o</kbd> again to open it too. A role in another AWS account opens only when multi-session support is turned on in the AWS Console. |
+| <kbd>c</kbd> | On an AWS profile: toggle opening the console when <kbd>Enter</kbd> assumes a role for the shell |
 | <kbd>?</kbd> / <kbd>F1</kbd> | Show help |
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | Quit; over the help or an error, <kbd>q</kbd> closes it |
 
@@ -955,7 +970,8 @@ a role profile with an explicit region and the state names safe to return.
 Grant `states:DescribeExecution` and `states:GetExecutionHistory` only on the
 intended execution ARNs. Replace these synthetic values. The optional
 `[mcp]` example offers just this tool on stdio. Merge it with your existing
-tool list if needed. HTTP refuses this tool.
+tool list if needed. HTTP refuses this tool. `kurama config add --file FILE`
+saves the sections, also beside an `[agent]` you have.
 
 ```toml
 [agent.step_functions]
@@ -974,11 +990,12 @@ kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:fail
 ```
 
 The profile's role, account, region and machine must match before credentials
-are resolved. Missing configuration denies access. `--confirm` cannot override
-this policy. The local UID identifies the OS user. Clients sharing the user
-share access. Use a trusted launcher and configuration. A client with shell
-access as that user can run other commands, including `exec`, which gives
-credentials to its child.
+are resolved. Missing configuration denies access. A refusal names the key that
+does not fit, and `kurama config check` finds it without a run. `--confirm`
+cannot override this policy. The local UID identifies the OS user. Clients
+sharing the user share access. Use a trusted launcher and configuration. A
+client with shell access as that user can run other commands, including `exec`,
+which gives credentials to its child.
 
 A linked failure can report `state: Charge` and event IDs `[6,5,4,3,2]`.
 This identifies the state only. Check the linked events before inferring a
@@ -1512,14 +1529,15 @@ empty object, and `oneOf` / `anyOf` show their first branch only.
 supported: the operation says so, and a call to it is refused.
 
 On the home screen, `Ctrl-K` (or `:`) opens a palette that searches by any
-part of the name, its words in any order. It finds AWS profiles and what
-every tab lists, requests from the explorer's history, and operations of
-descriptions already on disk (a file, or the cached copy of a URL; nothing is
-fetched). It also finds what the keys do: `console dev`, `readonly dev`,
-`login github`, `open app.sqlite`. A name typed in full comes first. An action
-without a name is for the row that is selected on its tab. Enter does it as its
-key would, and the key is shown at the end of the line. An operation or a request opens the explorer on that form, and
-leaving it returns to the home screen.
+part of the name, its words in any order. It finds everything the list
+has, every provider to connect (`connect github`), requests from the explorer's
+history, and operations of descriptions already on disk (a file, or the cached copy
+of a URL; nothing is fetched). It also finds what the keys do: `console dev`,
+`readonly dev`, `login github`, `open app.sqlite`, `readonly mode`. A name typed in
+full comes first. An action of a row without its name is for the selected row. Enter
+does it as its key would, and the key is shown at the end of the line. An operation
+or a request opens the explorer on that form, and leaving it returns to the home
+screen.
 
 Before anything is typed, the palette lists what was used last: in this run,
 in the explorer's history, and in the audit log when it records your own
@@ -1672,7 +1690,7 @@ stays as you typed it, with the reason under it and the cursor where it is
 wrong. `Esc` stops a scan. Every
 request has the limits of the command line, and a result they cut says so.
 
-On the home screen, the Data tab opens the explorer. In the S3 explorer, `d`
+On the home screen, Enter on a Data row opens the explorer. In the S3 explorer, `d`
 shows the request that opens an object. See
 [configuration, limits and verification](docs/development/data.md).
 
@@ -1713,9 +1731,9 @@ the start is the bucket list, or the TARGET that follows. kurama never picks
 the profile, and an agent's run needs a section.
 
 On a terminal, `kurama s3 <S3>` with no operation opens the S3 explorer.
-On the home screen, `s` on the AWS tab opens it with the selected profile,
-and Enter on the S3 tab with a section; like the AWS tab, the S3 tab
-shows the MFA session of each connection's AWS profile. The explorer starts
+On the home screen, `s` on an AWS profile opens it with that profile,
+and Enter on an S3 row with its section; the row
+shows the MFA session of the connection's AWS profile. The explorer starts
 from the buckets, or from the `[s3.*]` bucket and prefix, and lists one
 level a page at a time. It previews the first 64 KiB of an object, and `n`
 reads the next range.

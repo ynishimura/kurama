@@ -3,6 +3,7 @@
 //! The input is TOML with its own headers (`[auth.x]`, `[api.x]`, ...), and
 //! may hold sections that name each other. A section the file already has
 //! refuses the whole input: nothing is merged and no `[auth.*]` is reused.
+//! `[agent.step_functions]` is a section of its own beside `[agent]`.
 //! The file's bytes stay as they are and the input goes after them. A
 //! `--dry-run` prints the lines it would append and writes nothing. No secret
 //! is resolved and nothing is contacted: a saved section says nothing about

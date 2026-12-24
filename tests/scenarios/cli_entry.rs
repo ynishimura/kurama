@@ -17,7 +17,7 @@ fn cli_without_arguments_opens_tui_in_terminal() {
         Scenario::tui("cli_without_arguments_opens_tui_in_terminal").for_feature("cli-entry"),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .expect_row_with(&["▸", "aws", "default"])
         .expect_footer_contains("q quit")
         .snapshot("home");

@@ -21,7 +21,7 @@ use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::operation_request::OperationRequestError;
 use crate::domain::functions::preset_render::PresetError;
-use crate::domain::functions::step_functions::RoleUnavailable;
+use crate::domain::functions::step_functions::{Denied, RoleUnavailable};
 use crate::domain::types::dataset::DataError;
 use crate::domain::types::s3_browse::{S3Error, S3Invalid};
 use crate::domain::types::{NotKept, SecretFailure};
@@ -449,7 +449,7 @@ impl ErrorCode {
                     .chain()
                     .find_map(|cause| cause.downcast_ref::<InputError>()) =>
             {
-                return Hint::derived(input.hint().to_owned());
+                return Hint::derived(input.hint().into_owned());
             }
             Self::ArgumentInvalid
                 if let Some(reason) = error
@@ -518,7 +518,6 @@ impl ErrorCode {
                         OAuthError::Rejected(_)
                         | OAuthError::PastedSecretRejected { .. }
                         | OAuthError::Failed(_)
-                        | OAuthError::Secret { .. }
                         | OAuthError::Config(_)
                         | OAuthError::UnexpectedState(_) => None,
                     })
@@ -537,25 +536,11 @@ impl ErrorCode {
                 "a secret reference is op://<vault>/<item>/<field>, aws-secrets://<aws-profile>/<secret-id>[?region=<region>][#<json-key>] or aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]"
             }
             Self::SecretRejected => {
-                // Both carriers: `kurama db` hands the `SecretError` to
-                // `main`, and the pure OAuth workflow reduces it to the same
-                // `failure` inside `OAuthError::Secret`. No fallback naming
-                // both stores -- a hint that cannot say which one refused is
-                // one no assertion can tell from the right one.
+                // No fallback naming both stores -- a hint that cannot say
+                // which one refused is one no assertion can tell from the
+                // right one.
                 let store = error.chain().find_map(|cause| {
-                    let failure = match cause.downcast_ref::<SecretError>() {
-                        Some(error) => error.failure,
-                        None => match cause.downcast_ref::<OAuthError>()? {
-                            OAuthError::Secret { failure, .. } => *failure,
-                            OAuthError::LoginRequired { .. }
-                            | OAuthError::Rejected(_)
-                            | OAuthError::PastedSecretRejected { .. }
-                            | OAuthError::Failed(_)
-                            | OAuthError::Config(_)
-                            | OAuthError::UnexpectedState(_) => return None,
-                        },
-                    };
-                    match failure {
+                    match cause.downcast_ref::<SecretError>()?.failure {
                         SecretFailure::Rejected { store, not_found } => Some((store, not_found)),
                         SecretFailure::NeedsAPerson
                         | SecretFailure::Invalid
@@ -742,8 +727,13 @@ impl ErrorCode {
                 "allow states:DescribeExecution and states:GetExecutionHistory on the executions of the state machine, and kms:Decrypt on its key when it has one, for the role in [agent.step_functions]"
             }
             Self::AgentPolicyDenied => {
-                if error.is::<crate::domain::functions::step_functions::Denied>() {
-                    return Hint::derived("check the local UID, role, region and state machine in [agent.step_functions]".into());
+                if let Some(denied) = error.downcast_ref::<Denied>() {
+                    return Hint::derived(match denied {
+                        Denied::NotConfigured => "a person adds the section for one state machine to config.toml, as the README of kurama shows; `kurama diagnose --sample` shows an answer without it",
+                        Denied::Section(_) => "a person corrects it in config.toml, for example with `kurama config set agent.step_functions.KEY VALUE`, or in the AWS files",
+                        Denied::Unchecked => "`kurama config check` says why they cannot be read",
+                        Denied::Execution => "check the ARN; one state machine is allowed, and `kurama config show agent` says which",
+                    }.into());
                 }
                 // `console --no-browser` has no --confirm and no key that
                 // allows it: what it prints is for the person themselves.
@@ -892,7 +882,6 @@ impl ErrorCode {
                         Self::OAuthRejected
                     }
                     OAuthError::Failed(_) => Self::OAuthFailed,
-                    OAuthError::Secret { failure, .. } => Self::from_secret_failure(*failure),
                     OAuthError::Config(_) => Self::ConfigInvalid,
                     OAuthError::UnexpectedState(_) => Self::Internal,
                 };
@@ -961,8 +950,8 @@ impl ErrorCode {
                 };
             }
             if let Some(error) = cause.downcast_ref::<SecretError>() {
-                // The AssumeRole path classified itself already: a wrong TOTP
-                // is exit 3 and a refused role is exit 4, and this reference
+                // The AssumeRole path classified itself already: a missing
+                // login is exit 3 and a refused role is exit 4, and this reference
                 // is malformed in neither case. A chain that classifies as
                 // nothing says nothing, so the resolver's own failure still
                 // decides rather than `INTERNAL`.
@@ -1052,7 +1041,7 @@ impl ErrorCode {
                 return Self::AgentPolicyDenied;
             }
         }
-        if error.is::<crate::domain::functions::step_functions::Denied>() {
+        if error.is::<Denied>() {
             return Self::AgentPolicyDenied;
         }
         if let Some(role) = error.downcast_ref::<RoleUnavailable>() {
@@ -1070,9 +1059,7 @@ impl ErrorCode {
         Self::Internal
     }
 
-    /// What the store said happened, as one code. `kurama db` hands the
-    /// `SecretError` straight to `main` and the OAuth workflow carries the
-    /// same `failure` through, so both paths land here and cannot disagree.
+    /// What the store said happened, as one code.
     fn from_secret_failure(failure: SecretFailure) -> Self {
         match failure {
             SecretFailure::NeedsAPerson => Self::SecretUnavailable,
@@ -1325,12 +1312,11 @@ mod tests {
         assert_eq!(ErrorCode::SecretFailed.exit_code(), 1);
     }
 
-    /// The hint names the store that refused, whichever path carried it, and
-    /// names none when it cannot tell. A fallback listing every action kurama
-    /// knows reads like an answer and is one no assertion can tell from the
-    /// real one.
+    /// The hint names the store that refused, and names none when it cannot
+    /// tell. A fallback listing every action kurama knows reads like an answer
+    /// and is one no assertion can tell from the real one.
     #[test]
-    fn the_refusal_hint_names_the_store_on_both_paths_and_invents_none() {
+    fn the_refusal_hint_names_the_store_and_invents_none() {
         use crate::domain::types::AwsSecretStore;
 
         let db: anyhow::Error = SecretError::rejected(
@@ -1348,15 +1334,11 @@ mod tests {
             )
         );
 
-        // The pure OAuth workflow keeps only the `SecretFailure`, so this is
-        // the carrier `[auth.*]` arrives in.
-        let source: anyhow::Error = OAuthError::Secret {
-            failure: SecretFailure::Rejected {
-                store: AwsSecretStore::ParameterStore,
-                not_found: false,
-            },
-            message: "GetParameter AccessDeniedException".into(),
-        }
+        let source: anyhow::Error = SecretError::rejected(
+            AwsSecretStore::ParameterStore,
+            false,
+            "GetParameter AccessDeniedException",
+        )
         .into();
         assert_eq!(
             ErrorCode::SecretRejected.hint(&source).as_deref(),
@@ -1367,14 +1349,12 @@ mod tests {
         );
 
         // A store that says the name does not exist points at the name first,
-        // on the OAuth carrier too, and still names the permission.
-        let missing: anyhow::Error = OAuthError::Secret {
-            failure: SecretFailure::Rejected {
-                store: AwsSecretStore::ParameterStore,
-                not_found: true,
-            },
-            message: "GetParameter ParameterNotFound".into(),
-        }
+        // and still names the permission.
+        let missing: anyhow::Error = SecretError::rejected(
+            AwsSecretStore::ParameterStore,
+            true,
+            "GetParameter ParameterNotFound",
+        )
         .into();
         assert_eq!(
             ErrorCode::SecretRejected.hint(&missing).as_deref(),
@@ -1428,11 +1408,7 @@ mod tests {
                 1,
             ),
             (
-                OAuthError::Secret {
-                    failure: SecretFailure::NeedsAPerson,
-                    message: "op".into(),
-                }
-                .into(),
+                SecretError::needs_a_person("op").into(),
                 ErrorCode::SecretUnavailable,
                 3,
             ),

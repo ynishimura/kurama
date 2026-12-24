@@ -98,7 +98,7 @@ fn a_click_on_the_home_screen_selects_the_tab_or_the_row_under_it() {
             fixtures::auth_tab,
             fixtures::found_here,
             fixtures::found_description,
-            fixtures::provider_offers,
+            fixtures::nothing_configured,
             fixtures::provider_palette,
             fixtures::palette,
             fixtures::palette_recent,
@@ -107,7 +107,7 @@ fn a_click_on_the_home_screen_selects_the_tab_or_the_row_under_it() {
         tea::view::render,
         |model, target| {
             let result = tea::update::tea_update(model, tea::messages::TuiMessage::Clicked(target));
-            assert!(result.effects.is_empty() && !result.model.searching);
+            assert!(result.effects.is_empty() && !result.model.list.searching);
             result.model
         },
     );
@@ -343,15 +343,8 @@ fn a_clicked_list_shows_its_first_rows_again_once_the_selection_was_there() {
     };
     let press =
         |model, key| tea::update::tea_update(model, tea::messages::TuiMessage::Key(key)).model;
-    let long_auth = || {
-        let mut model = home::fixtures::auth_tab();
-        let rows = &mut model.sources.auth.rows;
-        *rows = rows.iter().cycle().take(8).cloned().collect();
-        model
-    };
     for (fixture, size) in [
         (home::fixtures::scrolled as fn() -> _, (80, 24)),
-        (long_auth, (80, 9)),
         (home::fixtures::palette_recent, (80, 24)),
     ] {
         check_top_comes_back(fixture, size, tea::view::render, click, press);

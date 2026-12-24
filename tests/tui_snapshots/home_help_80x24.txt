@@ -1,24 +1,24 @@
- 鞍馬 kurama  AWS credential switcher                     readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (4) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+ 鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
 ┃ ▸   aws ┃                                                          ┃         ┃
-┃     aws ┃  ↑↓ or j/k    move through profiles                      ┃         ┃
-┃   * aws ┃  Enter        assume the selected role                   ┃         ┃
-┃     aws ┃  /            search profiles                            ┃         ┃
-┃         ┃  1-6 or Tab   switch tabs: AWS Auth API DB Data S3       ┃         ┃
-┃         ┃  Ctrl-K or :  find and run anything: console dev         ┃         ┃
-┃         ┃  r            toggle readonly mode                       ┃         ┃
-┃         ┃  o            open console and keep browsing             ┃         ┃
-┃         ┃  s            browse S3 as the selected profile          ┃         ┃
-┃         ┃  c            toggle console launch on Enter             ┃         ┃
-┃         ┃  a            add a provider, on the Auth and API tabs   ┃         ┃
-┃         ┃  ? or F1      show this help                             ┃         ┃
-┃         ┃  q or Ctrl-C  quit; q closes a box, Ctrl-C always quits  ┃         ┃
-┃         ┃  wheel, click move, select ([tui] mouse = false: off)    ┃         ┃
-┃         ┃  Shift-drag   select text (iTerm2 Option, Terminal Fn)   ┃         ┃
-┃         ┃                                                          ┃         ┃
-┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
-┃                                                                              ┃
+┃     aws ┃  ↑↓ or j/k    move through the list                      ┃         ┃
+┃   * aws ┃  Enter        use or connect the selected row            ┃         ┃
+┃     aws ┃  /            search the list                            ┃         ┃
+┃   * api ┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃         ┃
+┃     api ┃  Ctrl-K or :  find and run anything: console dev         ┃         ┃
+┃     api ┃  a            connect a provider, or a second account    ┃         ┃
+┃     auth┃  o            AWS: open the console and keep browsing    ┃         ┃
+┃     db  ┃  s            AWS: browse S3 as the selected profile     ┃         ┃
+┃     s3  ┃  r            AWS: toggle readonly mode                  ┃         ┃
+┃     s3  ┃  c            AWS: toggle opening the console on Enter   ┃         ┃
+┃     api ┃  ? or F1      show this help                             ┃         ┃
+┃     data┃  q or Ctrl-C  quit; q closes a box, Ctrl-C always quits  ┃         ┃
+┃   + api ┃  wheel, click move, select ([tui] mouse = false: off)    ┃         ┃
+┃   + api ┃  Shift-drag   select text (iTerm2 Option, Terminal Fn)   ┃         ┃
+┃   + api ┃                                                          ┃         ┃
+┃   + api ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
+┃   + api  linear-oauth   Linear GraphQL API through an OAuth application      ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
  Esc close

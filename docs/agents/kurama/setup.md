@@ -347,7 +347,9 @@ and `kurama config add --file new.toml --json` appends it.
   them. A missing file is created, readable by its owner only.
 - A section the file already has refuses the whole input
   (`CONFIG_INVALID`): nothing is merged and no `[auth.*]` is reused. So is
-  an `[auth.*]` named like an AWS profile.
+  an `[auth.*]` named like an AWS profile. A table below a fixed one, such as
+  `[agent.step_functions]` or `[mcp.clients.<name>]`, can be added to a file that
+  has `[agent]` or other clients.
 - `client_secret`, `token` and `password` take a secret reference only;
   anything else -- a literal string, a number -- is `CONFIG_INVALID` naming
   the key, and its value is not printed back.
@@ -458,8 +460,9 @@ unverified, `invalid` with a diagnostic -- and `path`, the file read) and
 `diagnostics`, ordered by line: `severity` (`error` or `warning`), `code`
 and `hint` (what the command that reads the setting would print:
 `CONFIG_INVALID`, `PROFILE_NOT_FOUND` for an `aws_profile` that
-names no profile, `API_SPEC_INVALID` / `API_SPEC_UNAVAILABLE` for a
-description), `section` (`api.github`; null for the file as a whole),
+names no profile, `AGENT_POLICY_DENIED` for an `[agent.step_functions]` that
+does not fit its profile or this user, `API_SPEC_INVALID` /
+`API_SPEC_UNAVAILABLE` for a description), `section` (`api.github`; null for the file as a whole),
 `line` (null when unknown) and `message`. A cached copy of a description
 whose body does not parse is an `error` naming the cached body: `kurama api`
 uses that body as it is and fails. Cache metadata that cannot be read (or

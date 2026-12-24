@@ -1,17 +1,17 @@
- 鞍馬 kurama  AWS credential switcher                                         readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (0) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ No AWS profiles yet. The other tabs work without   ┃┃ No profile selected.                       ┃
-┃ one: Auth and API list the providers you can       ┃┃                                            ┃
-┃ connect. To add a profile, store your access keys: ┃┃                                            ┃
+ 鞍馬 kurama  AWS roles, APIs and data                                        readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ AWS profiles (4) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME        STATE                         ┃┃ Profile     default                        ┃
+┃ ▸   aws  default     ready                         ┃┃ Kind        aws                            ┃
+┃     aws  dev         ready                         ┃┃ Role        arn:aws:iam::123456789012:role ┃
+┃   * aws  ops-mfa     ready (11h 59m)               ┃┃             /default                       ┃
+┃     aws  sandbox-mfa needs an MFA code             ┃┃ Region      ap-northeast-1                 ┃
+┃                                                    ┃┃ MFA         -                              ┃
+┃                                                    ┃┃ Session     -                              ┃
+┃                                                    ┃┃ Shell       not active                     ┃
 ┃                                                    ┃┃                                            ┃
-┃   aws configure                                    ┃┃                                            ┃
+┃                                                    ┃┃ Next        Enter assumes the role         ┃
 ┃                                                    ┃┃                                            ┃
-┃ and name the role to assume in ~/.aws/config:      ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃   [profile dev]                                    ┃┃                                            ┃
-┃   role_arn = arn:aws:iam::<account>:role/<role>    ┃┃                                            ┃
-┃   source_profile = default                         ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
@@ -27,4 +27,4 @@
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Tab next tab  ^K go to  ? help  q quit
+ ↑↓ move  Enter assume  o console  s S3  q quit  / search  ^K go to  ? help  r readonly  c auto-open

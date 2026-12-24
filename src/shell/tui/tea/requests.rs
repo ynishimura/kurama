@@ -9,12 +9,13 @@ use super::effects::{
 use super::messages::{
     AssumeRoleError, AssumeRoleResult, BrowserOpenResult, ConsoleUrlResult, CredentialsInfo,
 };
-use super::palette_items::{PaletteTarget, Place};
+use super::palette_items::PaletteTarget;
+use super::rows::{AwsProfile, RowId};
 use super::update::{
     ConsoleFallback, ErrorModel, Handoff, MfaInputModel, Screen, SuccessModel, TuiModel,
     UpdateResult,
 };
-use crate::domain::types::{ProfileAuth, Timestamp};
+use crate::domain::types::Timestamp;
 use crossterm::event::KeyCode;
 
 /// Enter: the credentials are for the shell, and nothing else can be asked
@@ -39,41 +40,35 @@ pub struct Opening {
     pub readonly: bool,
 }
 
-/// Enter or `o` on the selected profile.
-pub fn start_profile_action(mut model: TuiModel, console_only: bool) -> UpdateResult {
+/// Enter or `o` on the profile `at`.
+pub fn start_profile_action(
+    mut model: TuiModel,
+    at: RowId,
+    profile: &AwsProfile,
+    console_only: bool,
+) -> UpdateResult {
     if let Some(notice) = refuse_while_opening(&model) {
         model.notice = Some(notice);
         return UpdateResult::no_effect(model);
     }
-    if console_only
-        && model
-            .selected_row()
-            .is_some_and(|row| row.auth == ProfileAuth::IamUser)
-    {
+    if console_only && !profile.opens_the_console() {
         model.notice = Some("Choose a profile with a role_arn".into());
         return UpdateResult::no_effect(model);
     }
-    let readonly = model.mode.readonly;
-    let Some(profile) = model.selected_profile().map(str::to_owned) else {
-        return UpdateResult::no_effect(model);
-    };
-    let at = Place::Profile(profile.clone());
+    let (name, readonly) = (at.name.clone(), model.mode.readonly);
     model.remember(match (console_only, readonly) {
         (true, _) => PaletteTarget::press(at, KeyCode::Char('o')),
-        (false, true) => PaletteTarget::assume_readonly(&profile),
+        (false, true) => PaletteTarget::AssumeReadonly(at),
         (false, false) => PaletteTarget::press(at, KeyCode::Enter),
     });
-    request_role(model, profile, None, console_only, readonly)
+    request_role(model, name, None, console_only, readonly)
 }
 
-/// `s`: the S3 explorer with the selected profile's role.
-pub fn browse_s3(model: TuiModel) -> UpdateResult {
-    let Some(profile) = model.selected_profile().map(str::to_owned) else {
-        return UpdateResult::no_effect(model);
-    };
-    let s3 = PaletteTarget::press(Place::Profile(profile.clone()), KeyCode::Char('s'));
-    let args = vec!["s3".into(), "--aws-profile".into(), profile];
-    leave_to(model, s3, Handoff::Run(args))
+/// `s`: the S3 explorer with the role of the profile `at`.
+pub fn browse_s3(model: TuiModel, at: RowId) -> UpdateResult {
+    let args = vec!["s3".into(), "--aws-profile".into(), at.name.clone()];
+    let s3 = PaletteTarget::press(at, KeyCode::Char('s'));
+    leave_to(model, s3, Handoff::Run(vec![args]))
 }
 
 /// Leave the screen for the command `action` runs; the home screen opens
@@ -112,7 +107,7 @@ pub fn request_role(
 ) -> UpdateResult {
     let started = model.now;
     if console_only {
-        model.screen = Screen::ProfileList;
+        model.screen = Screen::Home;
         model.opening = Some(Opening {
             profile: profile.clone(),
             started,
@@ -139,7 +134,7 @@ pub fn stop_request(mut model: TuiModel) -> UpdateResult {
     let stopped = match (&model.screen, model.opening.take()) {
         (Screen::Assuming(assuming), _) => {
             let notice = format!("Stopped: {} was not assumed", assuming.profile);
-            model.screen = Screen::ProfileList;
+            model.screen = Screen::Home;
             notice
         }
         (_, Some(opening)) => format!("Stopped opening the console for {}", opening.profile),
@@ -165,7 +160,7 @@ pub fn update_assume_role_completed(mut model: TuiModel, result: AssumeRoleResul
         Ok(granted) if console_only => {
             // The list is on screen: read the rows again for the MFA session
             // this assume may have cached.
-            let effects = vec![generate_console_url(&granted), TuiEffect::LoadProfiles];
+            let effects = vec![generate_console_url(&granted), TuiEffect::LoadRows];
             UpdateResult::with_effects(model, effects)
         }
         Ok(granted) => {

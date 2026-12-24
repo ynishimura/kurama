@@ -1,4 +1,4 @@
-//! The dialog that adds a provider, drawn: the question with its input on
+//! The dialog that connects a provider, drawn: the question with its input on
 //! top, where it stays while a small terminal scrolls the help below it, or the
 //! text of the preview.
 
@@ -20,7 +20,7 @@ const PROMPT: &str = "> ";
 const INDENT: &str = "  ";
 
 pub fn title(dialog: &AddProvider) -> String {
-    format!("Add {}", dialog.preset.id)
+    format!("Connect {}", dialog.preset.id)
 }
 
 pub fn tone(dialog: &AddProvider) -> Tone {

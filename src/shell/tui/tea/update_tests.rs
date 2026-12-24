@@ -2,6 +2,8 @@
 
 use super::*;
 use crate::shell::tui::tea::effects::AssumeRoleEffect;
+use crate::shell::tui::tea::rows::Kind;
+use crate::shell::tui::testing::fixtures;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 
 fn key_event(code: KeyCode) -> KeyEvent {
@@ -11,29 +13,6 @@ fn key_event(code: KeyCode) -> KeyEvent {
         kind: KeyEventKind::Press,
         state: KeyEventState::NONE,
     }
-}
-
-fn rows(names: &[&str]) -> Vec<ProfileRow> {
-    names
-        .iter()
-        .map(|name| ProfileRow {
-            name: name.to_string(),
-            kind: "aws",
-            session: "-".into(),
-            session_expires_at: None,
-            active: false,
-            auth: crate::domain::types::ProfileAuth::IamUser,
-            region: None,
-            mfa_serial: None,
-            external_id: None,
-            lack: None,
-            needs_code: false,
-        })
-        .collect()
-}
-
-fn names(rows: &[ProfileRow]) -> Vec<&str> {
-    rows.iter().map(|row| row.name.as_str()).collect()
 }
 
 fn key_event_with_mod(code: KeyCode, modifiers: KeyModifiers) -> KeyEvent {
@@ -48,8 +27,8 @@ fn key_event_with_mod(code: KeyCode, modifiers: KeyModifiers) -> KeyEvent {
 #[test]
 fn test_initial_model() {
     let model = TuiModel::new(false, false);
-    assert_eq!(model.screen, Screen::ProfileList);
-    assert!(model.profiles.loading);
+    assert_eq!(model.screen, Screen::Home);
+    assert!(model.list.loading);
     assert!(!model.should_exit);
 }
 
@@ -70,34 +49,13 @@ fn test_ctrl_c_quits() {
 }
 
 #[test]
-fn test_profile_list_navigation() {
-    let mut model = TuiModel::new(false, false);
-    model.profiles.loading = false;
-    model.profiles.filtered_profiles = rows(&["profile1", "profile2", "profile3"]);
-
-    // Move down
-    let result = tea_update(model, TuiMessage::Key(key_event(KeyCode::Down)));
-    assert_eq!(result.model.profiles.selected_index, 1);
-
-    // Move up
-    let result = tea_update(result.model, TuiMessage::Key(key_event(KeyCode::Up)));
-    assert_eq!(result.model.profiles.selected_index, 0);
-
-    // Move to end
-    let result = tea_update(result.model, TuiMessage::Key(key_event(KeyCode::End)));
-    assert_eq!(result.model.profiles.selected_index, 2);
-}
-
-#[test]
 fn test_toggle_readonly() {
-    let model = TuiModel::new(false, false);
+    let model = fixtures::loaded();
     assert!(!model.mode.readonly);
-
-    let result = tea_update(model, TuiMessage::Key(key_event(KeyCode::Char('r'))));
-    assert!(result.model.mode.readonly);
-
-    let result = tea_update(result.model, TuiMessage::Key(key_event(KeyCode::Char('r'))));
-    assert!(!result.model.mode.readonly);
+    let model = press(model, KeyCode::Char('r')).model;
+    assert!(model.mode.readonly);
+    let model = press(model, KeyCode::Char('r')).model;
+    assert!(!model.mode.readonly);
 }
 
 #[test]
@@ -110,7 +68,7 @@ fn test_help_screen_toggle() {
 
     // Exit help
     let result = tea_update(result.model, TuiMessage::Key(key_event(KeyCode::Esc)));
-    assert_eq!(result.model.screen, Screen::ProfileList);
+    assert_eq!(result.model.screen, Screen::Home);
 }
 
 #[test]
@@ -139,7 +97,7 @@ fn test_mfa_input() {
 
     // Cancel
     let result = tea_update(result.model, TuiMessage::Key(key_event(KeyCode::Esc)));
-    assert_eq!(result.model.screen, Screen::ProfileList);
+    assert_eq!(result.model.screen, Screen::Home);
 }
 
 #[test]
@@ -158,202 +116,69 @@ fn mfa_input_debug_redacts_code() {
     assert!(debug.contains("value"));
 }
 
+/// The rows that could be read are there behind the reason why no profile is.
 #[test]
-fn test_profiles_loaded_success() {
-    let mut model = TuiModel::new(false, false);
-    model.profiles.loading = true;
-
-    let result = tea_update(
-        model,
-        TuiMessage::ProfilesLoaded(ProfilesLoadedResult {
-            profiles: Ok(rows(&["profile1", "profile2"])),
-        }),
-    );
-
-    assert!(!result.model.profiles.loading);
-    assert_eq!(result.model.profiles.all_profiles.len(), 2);
-    assert_eq!(result.model.profiles.selected_index, 0);
-    assert_eq!(result.model.selected_profile(), Some("profile1"));
-}
-
-#[test]
-fn test_profiles_loaded_error() {
-    let mut model = TuiModel::new(false, false);
-    model.profiles.loading = true;
-
-    let result = tea_update(
-        model,
-        TuiMessage::ProfilesLoaded(ProfilesLoadedResult {
-            profiles: Err("Network error".into()),
-        }),
-    );
-
-    assert!(
-        matches!(result.model.screen, Screen::Error(_)),
-        "{:?}",
-        result.model.screen
-    );
-}
-
-#[test]
-fn profile_search_types_q_and_preserves_control_c_to_quit() {
-    let mut model = TuiModel::new(false, false);
-    model.profiles.loading = false;
-    model.profiles.all_profiles = rows(&["dev", "qa"]);
-    model.profiles.filtered_profiles = model.profiles.all_profiles.clone();
-    let model = tea_update(model, TuiMessage::Key(key_event(KeyCode::Char('/')))).model;
-    let result = tea_update(model, TuiMessage::Key(key_event(KeyCode::Char('q'))));
-    assert!(!result.model.should_exit);
-    assert_eq!(result.model.search_query.as_str(), "q");
-    assert_eq!(names(&result.model.profiles.filtered_profiles), ["qa"]);
-    assert!(result.effects.is_empty());
-    let result = tea_update(
-        result.model,
-        TuiMessage::Key(key_event_with_mod(
-            KeyCode::Char('c'),
-            KeyModifiers::CONTROL,
-        )),
-    );
-    assert!(result.model.should_exit);
-    assert!(matches!(result.effects.as_slice(), [TuiEffect::Exit]));
-}
-
-#[test]
-fn profile_search_accepts_shift_and_edits_in_the_middle() {
-    let mut model = TuiModel::new(false, false);
-    model.profiles.loading = false;
-    model.profiles.all_profiles = rows(&["dev", "production"]);
-    model.profiles.filtered_profiles = model.profiles.all_profiles.clone();
-    let mut model = tea_update(model, TuiMessage::Key(key_event(KeyCode::Char('/')))).model;
-    for ch in "PRXD".chars() {
-        model = tea_update(
-            model,
-            TuiMessage::Key(key_event_with_mod(KeyCode::Char(ch), KeyModifiers::SHIFT)),
-        )
-        .model;
-    }
-    assert_eq!(model.search_query.as_str(), "PRXD");
-    for code in [
-        KeyCode::Left,
-        KeyCode::Left,
-        KeyCode::Delete,
-        KeyCode::Char('O'),
-    ] {
-        model = tea_update(model, TuiMessage::Key(key_event(code))).model;
-    }
-    assert_eq!(model.search_query.as_str(), "PROD");
-    assert_eq!(names(&model.profiles.filtered_profiles), ["production"]);
-    let model = tea_update(model, TuiMessage::Key(key_event(KeyCode::Left))).model;
-    assert_eq!(names(&model.profiles.filtered_profiles), ["production"]);
-}
-
-#[test]
-fn profile_search_filters_and_clears_profiles() {
-    let mut model = TuiModel::new(false, false);
-    model.profiles.loading = false;
-    model.profiles.all_profiles = rows(&["dev", "production", "sandbox"]);
-    model.profiles.filtered_profiles = model.profiles.all_profiles.clone();
-
-    let result = tea_update(model, TuiMessage::Key(key_event(KeyCode::Char('/'))));
-    let result = tea_update(result.model, TuiMessage::Key(key_event(KeyCode::Char('p'))));
-
-    assert_eq!(
-        names(&result.model.profiles.filtered_profiles),
-        ["production"]
-    );
-
-    let result = tea_update(result.model, TuiMessage::Key(key_event(KeyCode::Backspace)));
-    assert_eq!(
-        names(&result.model.profiles.filtered_profiles),
-        ["dev", "production", "sandbox"]
-    );
-
-    let result = tea_update(result.model, TuiMessage::Key(key_event(KeyCode::Esc)));
-    assert!(!result.model.searching);
-}
-
-#[test]
-fn esc_clears_a_kept_filter_whether_or_not_it_matched() {
-    for query in ["prod", "zzz"] {
-        let mut model = TuiModel::new(false, false);
-        model.profiles.loading = false;
-        model.profiles.all_profiles = rows(&["dev", "production", "sandbox"]);
-        model.profiles.filtered_profiles = model.profiles.all_profiles.clone();
-        let mut model = tea_update(model, TuiMessage::Key(key_event(KeyCode::Char('/')))).model;
-        for ch in query.chars() {
-            model = tea_update(model, TuiMessage::Key(key_event(KeyCode::Char(ch)))).model;
-        }
-        let model = tea_update(model, TuiMessage::Key(key_event(KeyCode::Enter))).model;
-        assert!(!model.searching, "{query}");
-        assert_eq!(model.search_query.as_str(), query);
-
-        let result = tea_update(model, TuiMessage::Key(key_event(KeyCode::Esc)));
-        assert!(result.model.search_query.is_empty(), "{query}");
-        assert_eq!(
-            names(&result.model.profiles.filtered_profiles),
-            ["dev", "production", "sandbox"],
-            "{query}"
-        );
-        assert!(!result.model.should_exit, "{query}");
-        assert!(result.effects.is_empty(), "{query}: {:?}", result.effects);
-    }
+fn profiles_that_cannot_be_read_are_a_failure_over_the_rest() {
+    let loaded = LoadedRows {
+        rows: fixtures::nothing_configured().list.rows,
+        profiles_failed: Some("~/.aws/config: line 3".into()),
+        ..LoadedRows::default()
+    };
+    let model = TuiModel::new(false, false);
+    let model = tea_update(model, TuiMessage::RowsLoaded(loaded)).model;
+    let Screen::Error(error) = &model.screen else {
+        panic!("{:?}", model.screen);
+    };
+    assert_eq!(error.message, "~/.aws/config: line 3");
+    assert!(!model.list.loading);
+    let model = press(model, KeyCode::Enter).model;
+    assert_eq!(model.screen, Screen::Home);
+    assert!(!model.list.shown().is_empty());
 }
 
 fn press(model: TuiModel, code: KeyCode) -> UpdateResult {
     tea_update(model, TuiMessage::Key(key_event(code)))
 }
 
-fn load_rows(model: TuiModel, rows: Vec<ProfileRow>) -> TuiModel {
-    tea_update(
-        model,
-        TuiMessage::ProfilesLoaded(ProfilesLoadedResult { profiles: Ok(rows) }),
-    )
-    .model
-}
-
 #[test]
-fn reloaded_profiles_keep_the_search_and_the_selected_profile() {
-    let mut model = press(
-        load_rows(
-            TuiModel::new(false, false),
-            rows(&["dev", "ops-mfa", "sandbox-mfa"]),
-        ),
-        KeyCode::Char('/'),
-    )
-    .model;
-    for ch in "mfa".chars() {
-        model = press(model, KeyCode::Char(ch)).model;
+fn rows_read_again_keep_the_tab_the_search_and_the_selected_row() {
+    let mut model = press(fixtures::loaded(), KeyCode::Char('1')).model;
+    for key in "/mfa".chars().map(KeyCode::Char) {
+        model = press(model, key).model;
     }
     let model = press(press(model, KeyCode::Enter).model, KeyCode::Down).model;
-    assert_eq!(model.selected_profile(), Some("sandbox-mfa"));
-
-    let mut fresh = rows(&["dev", "ops-mfa", "sandbox-mfa"]);
-    fresh[2].session = "valid (11h 59m)".into();
-    let model = load_rows(model, fresh);
-
-    assert_eq!(model.search_query.as_str(), "mfa");
+    let selected = |model: &TuiModel| {
+        let row = model.list.selected_row().unwrap();
+        (row.id.name.clone(), row.state.clone())
+    };
     assert_eq!(
-        names(&model.profiles.filtered_profiles),
-        ["ops-mfa", "sandbox-mfa"]
+        selected(&model),
+        ("sandbox-mfa".into(), "needs an MFA code".into())
     );
-    assert_eq!(
-        model
-            .selected_row()
-            .map(|row| (row.name.as_str(), row.session.as_str())),
-        Some(("sandbox-mfa", "valid (11h 59m)"))
-    );
+
+    let mut rows = model.list.rows.clone();
+    rows.insert(0, fixtures::profile_row("added-mfa"));
+    let row = rows.iter_mut().find(|row| row.id.name == "sandbox-mfa");
+    row.unwrap().state = "ready (11h 59m)".into();
+    let loaded = LoadedRows {
+        rows,
+        ..LoadedRows::default()
+    };
+    let model = tea_update(model, TuiMessage::RowsLoaded(loaded)).model;
+
+    let expected = ("sandbox-mfa".into(), "ready (11h 59m)".into());
+    assert_eq!(selected(&model), expected);
+    assert_eq!(model.list.tab, Tab::Only(Kind::Aws));
+    assert_eq!(model.list.search.as_str(), "mfa");
+    assert_eq!(model.list.shown().len(), 3);
 }
 
 #[test]
 fn leaving_the_success_screen_reads_the_rows_again() {
-    use crate::shell::tui::testing::fixtures;
     // The assume may have cached an MFA session the list should show.
     let result = press(fixtures::success(), KeyCode::Esc);
-    assert_eq!(result.model.screen, Screen::ProfileList);
-    assert!(matches!(
-        result.effects.as_slice(),
-        [TuiEffect::LoadProfiles]
-    ));
+    assert_eq!(result.model.screen, Screen::Home);
+    assert!(matches!(result.effects.as_slice(), [TuiEffect::LoadRows]));
 }
 
 #[test]
@@ -395,157 +220,14 @@ fn a_tick_moves_the_clock_the_header_reads() {
     assert!(result.effects.is_empty(), "{:?}", result.effects);
 }
 
-mod tabs {
-    use super::*;
-    use crate::shell::tui::tea::sources::Tab;
-    use crate::shell::tui::testing::fixtures;
-
-    fn press(model: TuiModel, code: KeyCode) -> UpdateResult {
-        tea_update(model, TuiMessage::Key(key_event(code)))
-    }
-
-    #[test]
-    fn a_screen_without_profiles_opens_on_the_first_tab_with_a_row() {
-        let without_profiles = || {
-            let mut model = fixtures::loaded();
-            model.profiles.all_profiles.clear();
-            model.profiles.filtered_profiles.clear();
-            model
-        };
-        let mut only_db = fixtures::sources();
-        only_db.auth.rows.clear();
-        only_db.api.rows.clear();
-        let loaded = |model, sources| tea_update(model, TuiMessage::SourcesLoaded(sources)).model;
-
-        assert_eq!(loaded(without_profiles(), only_db.clone()).tab, Tab::Db);
-        // Nothing anywhere: the AWS tab says how to begin.
-        assert_eq!(loaded(without_profiles(), Default::default()).tab, Tab::Aws);
-        // A profile to open on, and a tab a handoff came back to, both stay.
-        assert_eq!(loaded(fixtures::loaded(), only_db.clone()).tab, Tab::Aws);
-        let mut back = without_profiles();
-        back.tab = Tab::S3;
-        assert_eq!(loaded(back, only_db.clone()).tab, Tab::S3);
-        // A failure to read the profiles stays on screen over its own tab.
-        let mut failed = without_profiles();
-        failed.screen = fixtures::error().screen;
-        assert_eq!(loaded(failed, only_db).tab, Tab::Aws);
-    }
-
-    #[test]
-    fn reloaded_sources_keep_each_tab_selected_row() {
-        let model = fixtures::api_tab();
-        let selected = model.sources.api.rows[model.sources.api.selected]
-            .name
-            .clone();
-        // A reload builds every list with the first row selected, and a row
-        // added to the configuration meanwhile moves the others down.
-        let mut fresh = model.sources.clone();
-        let mut added = fresh.api.rows[0].clone();
-        added.name = "added".into();
-        fresh.api.rows.insert(0, added);
-        fresh.api.selected = 0;
-
-        let model = tea_update(model, TuiMessage::SourcesLoaded(fresh)).model;
-
-        let api = &model.sources.api;
-        assert_eq!(api.rows[api.selected].name, selected);
-    }
-
-    #[test]
-    fn digits_and_tab_switch_tabs_without_an_effect() {
-        let mut model = fixtures::loaded();
-        model.sources = fixtures::sources();
-        for (code, tab) in [
-            (KeyCode::Char('3'), Tab::Api),
-            (KeyCode::Tab, Tab::Db),
-            (KeyCode::Tab, Tab::Data),
-            (KeyCode::Tab, Tab::S3),
-            (KeyCode::Tab, Tab::Aws),
-            (KeyCode::BackTab, Tab::S3),
-            (KeyCode::Char('6'), Tab::S3),
-            (KeyCode::Char('2'), Tab::Auth),
-            (KeyCode::Char('1'), Tab::Aws),
-        ] {
-            let result = press(model, code);
-            assert_eq!(result.model.tab, tab, "{code:?}");
-            assert!(result.effects.is_empty(), "{code:?}: {:?}", result.effects);
-            model = result.model;
-        }
-        // The AWS tab keeps its keys and its selection.
-        let result = press(model, KeyCode::Down);
-        assert_eq!(result.model.profiles.selected_index, 1);
-    }
-
-    #[test]
-    fn a_digit_typed_into_the_search_stays_in_the_search() {
-        let model = press(fixtures::loaded(), KeyCode::Char('/')).model;
-        let result = press(model, KeyCode::Char('2'));
-        assert_eq!(result.model.tab, Tab::Aws);
-        assert_eq!(result.model.search_query.as_str(), "2");
-    }
-
-    #[test]
-    fn a_source_tab_moves_its_own_selection_and_leaves_aws_alone() {
-        let mut model = fixtures::loaded();
-        model.sources = fixtures::sources();
-        let model = press(model, KeyCode::Char('2')).model;
-        let model = press(model, KeyCode::Down).model;
-        assert_eq!(model.sources.auth.selected, 1);
-        assert_eq!(model.profiles.selected_index, 0);
-        // `/`, `r` and `c` belong to the AWS tab.
-        let model = press(model, KeyCode::Char('/')).model;
-        assert!(!model.searching);
-        let model = press(model, KeyCode::Char('r')).model;
-        assert!(!model.mode.readonly);
-    }
-
-    #[test]
-    fn enter_on_an_api_with_a_description_hands_off_to_the_explorer() {
-        let mut model = fixtures::loaded();
-        model.sources = fixtures::sources();
-        let model = press(model, KeyCode::Char('3')).model;
-        let result = press(model, KeyCode::Enter);
-        assert_eq!(
-            result.model.handoff,
-            Some(Handoff::Run(vec!["api".to_string(), "github".to_string()]))
-        );
-        assert!(result.model.should_exit);
-        assert!(matches!(result.effects.as_slice(), [TuiEffect::Exit]));
-    }
-
-    #[test]
-    fn enter_on_an_api_without_a_description_says_why_and_stays() {
-        let mut model = fixtures::loaded();
-        model.sources = fixtures::sources();
-        model.tab = Tab::Api;
-        model.sources.api.selected = 1;
-        let result = press(model, KeyCode::Enter);
-        assert_eq!(result.model.handoff, None);
-        assert!(!result.model.should_exit);
-        let explained = Screen::Explanation(
-            "Call it: kurama api internal /<path> (it has no description to explore)".into(),
-        );
-        assert_eq!(result.model.screen, explained);
-        // It stays until it is closed.
-        let model = press(result.model, KeyCode::Up).model;
-        assert_eq!(model.screen, explained);
-        for key in [KeyCode::Enter, KeyCode::Esc, KeyCode::Char('q')] {
-            let closed = press(model.clone(), key).model;
-            assert_eq!(closed.screen, Screen::ProfileList);
-            assert!(!closed.should_exit, "{key}");
-        }
-    }
-}
-
 mod palette {
     use super::*;
     use crate::domain::types::request_history::HistoryEntry;
-    use crate::shell::tui::tea::effects::AssumeRoleEffect;
     use crate::shell::tui::tea::messages::{AssumeRoleError, AssumeRoleResult};
     use crate::shell::tui::tea::palette::PaletteFiles;
-    use crate::shell::tui::tea::palette_items::{PaletteTarget, Place};
-    use crate::shell::tui::tea::sources::{Tab, update_source_key};
-    use crate::shell::tui::testing::fixtures;
+    use crate::shell::tui::tea::palette_items::PaletteTarget;
+    use crate::shell::tui::tea::rows::RowId;
+    use crate::shell::tui::testing::fixtures::at;
 
     fn press_with(model: TuiModel, code: KeyCode, modifiers: KeyModifiers) -> UpdateResult {
         tea_update(model, TuiMessage::Key(KeyEvent::new(code, modifiers)))
@@ -555,14 +237,21 @@ mod palette {
         press_with(model, code, KeyModifiers::NONE)
     }
 
-    fn with_sources() -> TuiModel {
+    fn with_files() -> TuiModel {
         let mut model = fixtures::loaded();
-        model.sources = fixtures::sources();
         model.palette_files = Some(PaletteFiles {
-            items: vec![fixtures::operation("pets", "pets/get", "GET /pets/{petId}")],
+            items: vec![fixtures::operation(
+                "github",
+                "pets/get",
+                "GET /pets/{petId}",
+            )],
             used: Vec::new(),
         });
         model
+    }
+
+    fn selected(model: &TuiModel) -> RowId {
+        model.list.selected_row().unwrap().id.clone()
     }
 
     /// Open the palette, type `query` and press Enter.
@@ -576,7 +265,7 @@ mod palette {
 
     #[test]
     fn ctrl_k_or_colon_opens_it_and_reads_the_files_once() {
-        let mut model = with_sources();
+        let mut model = with_files();
         let files = model.palette_files.take().unwrap();
         let result = press_with(model, KeyCode::Char('k'), KeyModifiers::CONTROL);
         assert!(matches!(
@@ -605,11 +294,11 @@ mod palette {
 
     #[test]
     fn an_operation_hands_off_to_its_form_and_a_profile_is_selected() {
-        let result = choose(with_sources(), "pets/get");
+        let result = choose(with_files(), "pets/get");
         assert_eq!(
             result.model.handoff,
             Some(Handoff::Explore {
-                api: "pets".into(),
+                api: "github".into(),
                 entry: HistoryEntry {
                     operation: "pets/get".into(),
                     params: Vec::new(),
@@ -620,13 +309,15 @@ mod palette {
         assert!(result.model.should_exit);
         assert!(matches!(result.effects.as_slice(), [TuiEffect::Exit]));
 
-        let model = choose(with_sources(), "sandbox").model;
+        let model = choose(with_files(), "sandbox").model;
         assert!(model.palette.is_none());
         assert!(!model.should_exit);
-        assert_eq!(model.tab, Tab::Aws);
-        assert_eq!(model.selected_profile(), Some("sandbox-mfa"));
-        let model = choose(with_sources(), "github").model;
-        assert_eq!(model.tab, Tab::Auth);
+        assert_eq!(selected(&model), RowId::new(Kind::Aws, "sandbox-mfa"));
+        assert_eq!(model.list.tab, Tab::All);
+        // The login of an API is on the tab of the sources alone.
+        let model = choose(with_files(), "github").model;
+        assert_eq!(selected(&model), RowId::new(Kind::Auth, "github"));
+        assert_eq!(model.list.tab, Tab::Only(Kind::Auth));
         assert_eq!(model.handoff, None, "an auth row is shown, not run");
     }
 
@@ -640,7 +331,7 @@ mod palette {
             "s3 dev",
             "open app",
         ] {
-            let mut opening = with_sources();
+            let mut opening = with_files();
             opening.opening = fixtures::opening_console().opening;
             let result = choose(opening, query);
             assert_eq!(result.model.handoff, None, "{query}");
@@ -649,8 +340,7 @@ mod palette {
             assert!(notice.starts_with("Esc first"), "{query}: {notice}");
         }
         // Nor before a console that did not open has said so.
-        let mut failed =
-            press_with(with_sources(), KeyCode::Char('k'), KeyModifiers::CONTROL).model;
+        let mut failed = press_with(with_files(), KeyCode::Char('k'), KeyModifiers::CONTROL).model;
         for c in "pets/get".chars() {
             failed = press(failed, KeyCode::Char(c)).model;
         }
@@ -663,15 +353,11 @@ mod palette {
     /// What a key can change on the home screen.
     fn state(model: &TuiModel) -> String {
         format!(
-            "{:?} {:?} {:?} {:?} {} {} {} {:?} {:?} {:?} {}",
-            model.tab,
+            "{:?} {:?} {:?} {} {} {} {:?} {:?} {:?} {}",
+            model.list.tab,
             model.screen,
-            model.selected_profile(),
-            model
-                .sources
-                .list(model.tab)
-                .map(|list| (list.selected, list.rows.len())),
-            model.searching,
+            selected(model),
+            model.list.searching,
             model.mode.readonly,
             model.mode.console_launch,
             model.handoff,
@@ -681,51 +367,34 @@ mod palette {
         )
     }
 
-    /// Every action a key of a tab starts can be typed instead, and does what
+    /// Every action a key starts can be typed instead, and does what
     /// the key does on that row.
     #[test]
     fn an_action_does_what_its_key_does() {
-        let row = |tab, name: &str| Place::Row {
-            tab,
-            name: name.into(),
-        };
-        let dev = || Place::Profile("dev".into());
-        for (query, at, key) in [
-            ("assume dev", dev(), KeyCode::Enter),
-            ("dev console", dev(), KeyCode::Char('o')),
-            ("s3 dev", dev(), KeyCode::Char('s')),
-            ("login github", row(Tab::Auth, "github"), KeyCode::Enter),
-            ("explore github", row(Tab::Api, "github"), KeyCode::Enter),
-            ("open app", row(Tab::Db, "app"), KeyCode::Enter),
-            ("readonly mode", Place::Tab(Tab::Aws), KeyCode::Char('r')),
-            ("auto-open", Place::Tab(Tab::Aws), KeyCode::Char('c')),
-            ("search profiles", Place::Tab(Tab::Aws), KeyCode::Char('/')),
-            ("help", Place::Tab(Tab::Auth), KeyCode::Char('?')),
-            ("quit", Place::Tab(Tab::Auth), KeyCode::Char('q')),
-            ("tab api", Place::Tab(Tab::Auth), KeyCode::Char('3')),
+        let row = |kind, name| Some((kind, name));
+        let dev = row(Kind::Aws, "dev");
+        for (query, on, key) in [
+            ("assume dev", dev, KeyCode::Enter),
+            ("dev console", dev, KeyCode::Char('o')),
+            ("s3 dev", dev, KeyCode::Char('s')),
+            ("login github", row(Kind::Auth, "github"), KeyCode::Enter),
+            ("explore github", row(Kind::Api, "github"), KeyCode::Enter),
+            ("explore notes", row(Kind::Api, "notes"), KeyCode::Enter),
+            ("open app", row(Kind::Db, "app"), KeyCode::Enter),
+            ("search", None, KeyCode::Char('/')),
+            ("help", None, KeyCode::Char('?')),
+            ("quit", None, KeyCode::Char('q')),
+            ("tab api", None, KeyCode::Char('3')),
+            ("tab all", None, KeyCode::Char('0')),
         ] {
-            // From another tab, so that the place matters.
-            let mut start = with_sources();
-            start.tab = Tab::Auth;
+            // From another row, so that the place matters.
+            let start = at(with_files(), Kind::S3, "assets");
             let chosen = choose(start.clone(), query);
-            match &at {
-                Place::Tab(tab) => start.tab = *tab,
-                Place::Profile(name) => {
-                    start.tab = Tab::Aws;
-                    start.profiles.selected_index = start
-                        .profiles
-                        .filtered_profiles
-                        .iter()
-                        .position(|row| row.name == *name)
-                        .unwrap();
-                }
-                Place::Row { tab, name } => {
-                    start.tab = *tab;
-                    let list = start.sources.list_mut(*tab).unwrap();
-                    list.selected = list.rows.iter().position(|row| row.name == *name).unwrap();
-                }
-            }
-            let pressed = press(start, key);
+            let there = match on {
+                Some((kind, name)) => at(start, kind, name),
+                None => start,
+            };
+            let pressed = press(there, key);
             assert_eq!(state(&chosen.model), state(&pressed.model), "{query}");
             assert_eq!(
                 format!("{:?}", chosen.effects),
@@ -735,53 +404,112 @@ mod palette {
         }
     }
 
+    /// No row is needed for a mode, so none is selected for it: the next
+    /// Enter is for the one the person is on.
+    #[test]
+    fn a_mode_is_switched_where_the_person_is() {
+        let mut start = at(with_files(), Kind::S3, "assets");
+        start.list.tab = Tab::Only(Kind::S3);
+        start.list.search = "ass".into();
+        let place = |model: &TuiModel| {
+            let list = &model.list;
+            (list.tab, list.search.as_str().to_owned(), selected(model))
+        };
+        for (query, mode) in [
+            (
+                "readonly mode",
+                AppMode {
+                    readonly: true,
+                    console_launch: false,
+                },
+            ),
+            (
+                "auto-open",
+                AppMode {
+                    readonly: false,
+                    console_launch: true,
+                },
+            ),
+        ] {
+            let on = choose(start.clone(), query).model;
+            assert_eq!((&on.mode, place(&on)), (&mode, place(&start)), "{query}");
+            let off = choose(on, query).model;
+            assert_eq!((&off.mode, place(&off)), (&start.mode, place(&start)));
+        }
+    }
+
     /// An action without a name is the selected row's.
     #[test]
     fn an_action_alone_is_for_the_selected_row() {
-        let mut model = with_sources();
-        model.profiles.selected_index = 2;
-        let selected = model.selected_profile().unwrap().to_owned();
-        let result = choose(model.clone(), "console");
-        assert_eq!(result.model.opening.unwrap().profile, selected);
+        let model = at(with_files(), Kind::Aws, "ops-mfa");
+        let result = choose(model, "console");
+        assert_eq!(result.model.opening.unwrap().profile, "ops-mfa");
         // A row that cannot do it says so; another one is not used instead.
-        model.profiles.selected_index = 0;
-        assert_eq!(model.selected_profile(), Some("default"));
-        model.profiles.all_profiles[0].auth = Default::default();
-        model.profiles.filtered_profiles[0].auth = Default::default();
         for query in ["console", "console default"] {
-            let result = choose(model.clone(), query);
+            let result = choose(fixtures::iam_user(), query);
             assert!(result.effects.is_empty(), "{query}: {:?}", result.effects);
-            assert_eq!(result.model.selected_profile(), Some("default"));
+            assert_eq!(selected(&result.model), RowId::new(Kind::Aws, "default"));
             assert!(result.model.notice.unwrap().contains("role_arn"));
         }
-        // From another tab, the one selected on the tab that has the action.
-        let auth = &mut model.sources.auth;
-        auth.selected = auth
-            .rows
-            .iter()
-            .position(|row| row.name == "openai")
-            .unwrap();
         for query in ["login", "logi"] {
-            let result = choose(model.clone(), query);
+            let model = at(with_files(), Kind::Auth, "deploy");
+            let result = choose(model, query);
             assert_eq!(result.model.handoff, None);
             let Screen::Explanation(why) = result.model.screen else {
                 panic!("{:?}", result.model.screen);
             };
-            assert!(why.starts_with("openai"), "{why}");
+            assert!(why.starts_with("deploy"), "{why}");
         }
     }
 
-    /// A bare name goes to its row: a row that another tab has selected runs
+    /// A bare name goes to its row: another selected one of that name runs
     /// nothing for it.
     #[test]
     fn a_name_alone_selects_and_runs_nothing() {
-        let mut model = with_sources();
-        model.sources.db.rows[0].name = "dev".into();
-        model.sources.db.selected = 0;
-        let result = choose(model, "dev");
+        let mut model = with_files();
+        let row = model.list.rows.iter_mut().find(|row| row.id.name == "app");
+        row.unwrap().id.name = "dev".into();
+        let result = choose(at(model, Kind::Db, "dev"), "dev");
         assert!(result.effects.is_empty(), "{:?}", result.effects);
         assert_eq!(result.model.handoff, None);
-        assert_eq!(result.model.selected_profile(), Some("dev"));
+        assert_eq!(result.model.list.selected_row().unwrap().id.name, "dev");
+    }
+
+    /// What is not there yet is offered as `connect`, once; the modes only
+    /// where a profile has a use for them.
+    #[test]
+    fn what_can_be_connected_is_offered_as_an_action_alone() {
+        let items = model_items(&fixtures::nothing_configured());
+        let names: Vec<&str> = items.iter().map(|item| item.name.as_str()).collect();
+        let github = names.iter().filter(|name| name.ends_with("github"));
+        assert_eq!(github.collect::<Vec<_>>(), [&"connect github"]);
+        let aws = names.iter().filter(|name| name.ends_with("aws"));
+        assert_eq!(aws.collect::<Vec<_>>(), [&"connect aws"]);
+        assert!(!names.contains(&"readonly mode"), "{names:?}");
+        assert!(names.contains(&"tab All"), "{names:?}");
+    }
+
+    /// `connect` alone is for the selected row too, and does what Enter does.
+    #[test]
+    fn a_row_to_connect_is_found_by_its_verb_and_its_name() {
+        let on = |name| {
+            let kind = if name == "aws" { Kind::Aws } else { Kind::Api };
+            at(fixtures::nothing_configured(), kind, name)
+        };
+        for (query, from, name) in [
+            ("connect", "linear", "linear"),
+            ("connect", "aws", "aws"),
+            ("connect linear", "aws", "linear"),
+            ("aws", "linear", "aws"),
+            ("linear", "aws", "linear"),
+        ] {
+            let mut chosen = choose(on(from), query).model;
+            if let Screen::AddProvider(dialog) = &mut chosen.screen {
+                dialog.chosen_in = None;
+            }
+            let entered = press(on(name), KeyCode::Enter).model;
+            assert_eq!(chosen.screen, entered.screen, "{query} from {from}");
+        }
     }
 
     /// The rows are read again while the palette is open: what it offered of a
@@ -794,12 +522,11 @@ mod palette {
             ("open app", "app"),
         ] {
             let mut model =
-                press_with(with_sources(), KeyCode::Char('k'), KeyModifiers::CONTROL).model;
+                press_with(with_files(), KeyCode::Char('k'), KeyModifiers::CONTROL).model;
             for c in query.chars() {
                 model = press(model, KeyCode::Char(c)).model;
             }
-            model.profiles.all_profiles.retain(|row| row.name != gone);
-            model.sources.db.rows.retain(|row| row.name != gone);
+            model.list.rows.retain(|row| row.id.name != gone);
             let before = state(&model);
             let result = press(model, KeyCode::Enter);
             assert!(result.effects.is_empty(), "{query}: {:?}", result.effects);
@@ -817,7 +544,7 @@ mod palette {
     #[test]
     fn the_keys_shown_for_readonly_follow_the_mode() {
         for (mode, keys) in [(false, "r Enter"), (true, "Enter")] {
-            let mut model = with_sources();
+            let mut model = with_files();
             model.mode.readonly = mode;
             let model = press_with(model, KeyCode::Char('k'), KeyModifiers::CONTROL).model;
             let items = model.palette.unwrap().items;
@@ -830,7 +557,7 @@ mod palette {
     /// comes after the answer knows what was asked for.
     #[test]
     fn readonly_applies_to_the_one_action() {
-        let result = choose(with_sources(), "readonly dev");
+        let result = choose(with_files(), "readonly dev");
         assert!(matches!(
             result.effects.as_slice(),
             [TuiEffect::AssumeRole(AssumeRoleEffect { profile_name, readonly: true, .. })]
@@ -853,19 +580,16 @@ mod palette {
     /// run used.
     #[test]
     fn an_empty_query_offers_what_was_used_last() {
-        let mut model = with_sources();
+        let mut model = with_files();
         model.palette_files.as_mut().unwrap().used = vec![
-            PaletteTarget::Show(Place::Row {
-                tab: Tab::Db,
-                name: "app".into(),
-            }),
-            PaletteTarget::Show(Place::Profile("gone".into())),
+            PaletteTarget::Show(RowId::new(Kind::Db, "app")),
+            PaletteTarget::Show(RowId::new(Kind::Aws, "gone")),
         ];
-        model.tab = Tab::Auth;
-        let mut model = update_source_key(model, KeyEvent::from(KeyCode::Enter)).model;
+        let started = "notes";
+        let model = at(model, Kind::Auth, started);
+        let mut model = press(model, KeyCode::Enter).model;
         assert!(model.handoff.take().is_some());
         model.should_exit = false;
-        let started = model.sources.auth.rows[0].name.clone();
         let model = press_with(model, KeyCode::Char('k'), KeyModifiers::CONTROL).model;
         let palette = model.palette.as_ref().unwrap();
         let names: Vec<&str> = palette

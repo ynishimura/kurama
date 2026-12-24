@@ -1,0 +1,30 @@
+ 鞍馬 kurama  AWS roles, APIs and data                                        readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                       ┃┃ Reads       the profiles of ~/.aws/config  ┃
+┃ ▸ + aws  aws           AWS roles and credentials … ┃┃             and ~/.aws/credentials         ┃
+┃   + api  github        GitHub REST API with a per… ┃┃ Gives       credentials of a role, for     ┃
+┃   + api  github-oauth  GitHub REST API through an… ┃┃             this shell or the console      ┃
+┃   + api  google-sheets Google Sheets API v4 (read… ┃┃                                            ┃
+┃   + api  google-docs   Google Docs API v1 (read-o… ┃┃ Next        Enter says how to connect it   ┃
+┃   + api  google-drive  Google Drive API v3 (read-… ┃┃                                            ┃
+┃   + api  linear        Linear GraphQL API with a … ┃┃                                            ┃
+┃   + api  linear-oauth  Linear GraphQL API through… ┃┃                                            ┃
+┃   + api  elevenlabs    ElevenLabs API with an API… ┃┃                                            ┃
+┃   + api  openai        OpenAI API with an API key  ┃┃                                            ┃
+┃   + api  slack         Slack Web API with a bot t… ┃┃                                            ┃
+┃   + api  contentful    Contentful Content Managem… ┃┃                                            ┃
+┃   + api  fireworks     Fireworks AI inference API… ┃┃                                            ┃
+┃   + api  jira          Jira Cloud REST API with a… ┃┃                                            ┃
+┃   + api  zendesk       Zendesk Support API with a… ┃┃                                            ┃
+┃   + api  backlog       Backlog API with an API key ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ ↑↓ move  Enter connect  q quit  / search  ^K go to  ? help  a connect more  Tab next tab

@@ -1627,7 +1627,7 @@ fn tui_explorer_opens_a_description_found_here_and_sends_a_request() {
             .with_config("[onepassword]\nenabled = false\n"),
         tui::STANDARD,
     );
-    t.wait_for("APIs (2)")
+    t.wait_for("What you can use (2)")
         .expect_row_with(&["▸", "api", "./openapi.yaml", "found here"])
         .expect_row_with(&["api", "./swagger.json", "found here"])
         .expect_no_text("package.json")
@@ -1640,7 +1640,7 @@ fn tui_explorer_opens_a_description_found_here_and_sends_a_request() {
         .snapshot("not-a-description")
         .key(Key::Esc)
         .key(Key::Char('q'))
-        .wait_for("APIs (2)")
+        .wait_for("What you can use (2)")
         .key(Key::Ctrl('k'))
         .type_text("openapi.y")
         .expect_row_with(&["▸", "./openapi.yaml"])
@@ -1671,7 +1671,7 @@ fn tui_explorer_opens_a_description_found_here_and_sends_a_request() {
             !screen.contains("┏ History ")
         })
         .key(Key::Char('q'))
-        .wait_for("APIs (2)");
+        .wait_for("What you can use (2)");
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_api_calls(1, None)
