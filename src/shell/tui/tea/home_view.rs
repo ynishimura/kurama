@@ -3,12 +3,11 @@
 
 use ratatui::Frame;
 use ratatui::text::Span;
-use unicode_width::UnicodeWidthStr;
 
 use super::home_list::{HomeList, Tab};
 use super::rows::{AwsProfile, HomeRow, Kind};
 use crate::shell::tui::clicks::ListRows;
-use crate::shell::tui::components::{HomeTable, KeyValues, fit};
+use crate::shell::tui::components::{HomeTable, KeyValues};
 use crate::shell::tui::layout::HomeLayout;
 use crate::shell::tui::theme::{self, Tone};
 
@@ -77,14 +76,7 @@ fn title(list: &HomeList, width: usize) -> String {
     if list.searching || !list.search.is_empty() {
         let (shown, all) = (list.shown().len(), list.of_tab().count());
         let found = format!("Found {shown} of {all}  /");
-        let available = width.saturating_sub(found.width() + 4);
-        let query = if list.searching {
-            let (before, after) = list.search.visible_parts(available);
-            format!("{before}_{after}")
-        } else {
-            fit(list.search.as_str(), available)
-        };
-        return found + &query;
+        return list.search.title(&found, list.searching, width);
     }
     let to_connect = list.of_tab().filter(|row| row.connects()).count();
     let there = list.of_tab().count() - to_connect;

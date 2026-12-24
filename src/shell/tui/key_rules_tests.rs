@@ -7,7 +7,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use ratatui::buffer::Buffer;
 
-use super::{database, explorer, s3, tea, testing};
+use super::{activity, database, explorer, s3, tea, testing};
 
 type Hints = Vec<(&'static str, &'static str)>;
 
@@ -180,6 +180,37 @@ impl Screen for s3::model::S3Model {
     }
 }
 
+impl Screen for activity::update::ActivityModel {
+    fn states() -> Vec<(String, Self)> {
+        let states = activity::testing::fixtures::all().into_iter();
+        states
+            .map(|(state, model)| (state.to_owned(), model))
+            .collect()
+    }
+    fn hints(&self) -> Hints {
+        activity::view::hints(self).to_vec()
+    }
+    fn draw(&self) -> Buffer {
+        activity::testing::render_buffer(self, 120, 40)
+    }
+    fn press(self, key: KeyEvent) -> Pressed {
+        let after = self.after(key);
+        Pressed {
+            hints: after.hints(),
+            quits: after.should_exit,
+            stops: false,
+            shows_help: false,
+        }
+    }
+    fn after(mut self, key: KeyEvent) -> Self {
+        activity::update::update(&mut self, activity::update::ActivityMessage::Key(key));
+        self
+    }
+    fn takes_text(&self) -> bool {
+        self.searching
+    }
+}
+
 /// The key a hint names; `None` for one that names several, or typing.
 pub(super) fn named_key(name: &str) -> Option<KeyEvent> {
     let code = match name {
@@ -276,6 +307,7 @@ fn a_paste_goes_into_an_input_or_nowhere() {
         misplaced_pastes::<explorer::model::ExplorerModel>(),
         misplaced_pastes::<database::model::DbModel>(),
         misplaced_pastes::<s3::model::S3Model>(),
+        misplaced_pastes::<activity::update::ActivityModel>(),
     ]
     .concat();
     assert!(misplaced.is_empty(), "{}", misplaced.join("\n"));
@@ -288,6 +320,7 @@ fn a_key_does_what_the_last_row_says_of_it() {
         broken_promises::<explorer::model::ExplorerModel>(),
         broken_promises::<database::model::DbModel>(),
         broken_promises::<s3::model::S3Model>(),
+        broken_promises::<activity::update::ActivityModel>(),
     ]
     .concat();
     assert!(broken.is_empty(), "{}", broken.join("\n"));

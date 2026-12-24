@@ -12,8 +12,8 @@ use unicode_width::UnicodeWidthStr;
 use super::result_table::pad;
 use super::{fit, fit_middle, take_width};
 use crate::domain::functions::column_summary::{ColumnSummary, SPREAD_PARTS};
+use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::database::DbColumn;
-use crate::shell::cli::client::safe_text;
 use crate::shell::tui::theme;
 
 /// Space between two columns.

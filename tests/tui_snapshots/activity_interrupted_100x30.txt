@@ -1,5 +1,5 @@
  鞍馬 kurama audit  watching ~/.local/state/kurama/audit.jsonl
-┏ Calls (3) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Call ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┏ Calls (3) since 2027-01-15 ━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Call ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃   UTC      CMD  TARGET  REQUEST STATUS      TOOK   ┃┃ Time      2027-01-15T08:00:25.000Z         ┃
 ┃   08:00:25 api  pets    GET /v… exit 143    25.0s  ┃┃ By        agent                            ┃
 ┃ ▸ 08:00:25 mcp  call_a… client… interrupted 25.0s  ┃┃ Command   mcp                              ┃
@@ -10,10 +10,10 @@
 ┃                                                    ┃┃ Error     -                                ┃
 ┃                                                    ┃┃ Took      25.0s                            ┃
 ┃                                                    ┃┃ Run again -                                ┃
-┃                                                    ┃┃ MCP call  mcp-4711-1800000000000000-1      ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃ MCP call  mcp-4711-1800000000000000-1 of   ┃
+┃                                                    ┃┃           client reader                    ┃
+┃                                                    ┃┃ Meaning   let through; its command did not ┃
+┃                                                    ┃┃           start or did not end             ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
@@ -27,4 +27,4 @@
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  y copy command  Enter details  q quit
+ ↑↓ move  / search  y copy command  Enter details  q quit

@@ -683,7 +683,7 @@ kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:fail
 対象は `arn:aws:states` の通常の実行 ARN で、ステートマシン名と実行名には半角英数字、ハイフン、アンダースコアを使えます。単純な Task、Lambda、Fail の履歴をたどれる場合のみステートを表示します。
 
 ### 監査ログ（`kurama audit`）
-<!-- en: 9eff399a4676 -->
+<!-- en: 8e5beac28891 -->
 
 実際の `diagnose` ではローカル CLI でも既定で UID、許可・拒否、リクエスト ID を記録します。診断結果の `request_id` と `kurama audit --json` の同じ項目を照合できます。実行名、ステート名、履歴の内容は記録しません。
 
@@ -707,6 +707,16 @@ kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:fail
 直接指定したパスは記録しません。監査画面では固定ルートをコピーできます。ルートがない場合や未指定のパラメーターがある場合はコピーできません。
 
 シークレット、ヘッダー、本文は一切書き込みません。`kurama audit [--since 12h] [--json]` でログを一覧表示できます。ログを書き込めない場合、kurama は警告を 1 つ出しますが、呼び出し自体は失敗しません。
+
+`kurama audit --watch` は、エージェントが作業している間の呼び出しを新しい順に表示します。`/` に続けて入力した単語をすべて含む呼び出しだけに絞れます。長い語の一部にも一致します。使える単語は、実行した側（`agent`、`person`）、MCP クライアント、コマンド、対象、パス、結果（`ok`、`failed`、`refused`、`404` など）です。次の例では、エージェントが書き込もうとして `[agent]` ポリシーに止められています。
+
+```text
+┏ Calls 1/6  /agent refused ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃   UTC      CMD  TARGET REQUEST              STATUS      TOOK   ┃
+┃ ▸ 08:01:01 api  pets   POST /v1/pets        refused     3ms    ┃
+```
+
+ここにない呼び出しも、実行されていないとは限りません。残るのは `max_bytes` のファイル 2 つ分で、タイトルに出る日付より前の記録はありません。自分の呼び出しは、`enabled = true` にしない限り `diagnose` しか入りません。読めない行は、表示せずに行数だけを知らせます。
 
 ```toml
 [audit]

@@ -585,7 +585,7 @@ fn row_as_tsv(row: &[Value]) -> String {
     row.iter()
         .map(|value| match value {
             Value::Null => String::new(),
-            Value::String(text) => crate::shell::cli::client::safe_text(text),
+            Value::String(text) => crate::domain::functions::terminal_text::safe_text(text),
             other => other.to_string(),
         })
         .collect::<Vec<_>>()

@@ -2,8 +2,11 @@
 
 use clap::{Arg, ArgAction, Command};
 
-use crate::adapters::audit_log::{audit_file, read_entries};
-use crate::domain::functions::audit::{entries_since, parse_since, render_listing};
+use crate::adapters::audit_log::{audit_file, read_log};
+use crate::console::progress;
+use crate::domain::functions::audit::{
+    entries_since, parse_since, render_listing, unreadable_text,
+};
 
 pub fn command() -> Command {
     Command::new("audit")
@@ -22,7 +25,8 @@ pub fn command() -> Command {
              of db / data SQL -- never a secret, a header or a body.\n\n\
              --watch opens the activity monitor on a terminal: the calls newest first, each\n\
              new one within a second of its end, a call the [agent] policy refused in its\n\
-             own color, and the command that makes the selected call again, to copy.",
+             own color, and the command that makes the selected call again, to copy. / keeps\n\
+             the calls that have what is typed: agent, a client, refused, a target.",
         )
         .arg(
             Arg::new("since")
@@ -35,7 +39,7 @@ pub fn command() -> Command {
         .arg(
             Arg::new("json")
                 .long("json")
-                .help("Print {\"entries\": [...]} instead of the table")
+                .help("Print {\"entries\": [...], \"unreadable_lines\": 0} instead of the table")
                 .action(ArgAction::SetTrue),
         )
         .arg(
@@ -49,10 +53,17 @@ pub fn command() -> Command {
 
 pub fn run(since: Option<crate::domain::types::TimeDelta>, json: bool) -> anyhow::Result<()> {
     let cutoff = since.map(|duration| crate::adapters::clock::now() - duration);
-    let file = audit_file()?;
-    let entries = entries_since(read_entries(&file)?, cutoff);
+    let log = read_log(&audit_file()?)?;
+    let entries = entries_since(log.entries, cutoff);
+    if let Some(text) = unreadable_text(log.unreadable) {
+        progress!("# {text}");
+    }
     if json {
-        println!("{}", serde_json::json!({ "entries": entries }));
+        let unreadable = log.unreadable;
+        println!(
+            "{}",
+            serde_json::json!({ "entries": entries, "unreadable_lines": unreadable })
+        );
     } else {
         print!("{}", render_listing(&entries));
     }

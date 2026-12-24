@@ -2,6 +2,7 @@
 
 use std::process::ExitCode;
 
+use kurama::domain::functions::terminal_text::one_line;
 use kurama::{
     ErrorCode, ZshCompletion, build_command, build_completed_command, classify_invocation,
     forget_libpq_variables, run, run_to_the_end,
@@ -64,10 +65,10 @@ fn run_command() -> ExitCode {
                     eprintln!("{}", code.json_error_with_context(&error));
                     return ExitCode::from(code.exit_code());
                 }
-                let message = format!("{error:#}").replace(['\r', '\n'], " ");
+                let message = one_line(&format!("{error:#}"));
                 eprintln!("error[{code}]: {message}");
                 if let Some(hint) = code.hint(&error) {
-                    eprintln!("hint: {hint}");
+                    eprintln!("hint: {}", one_line(&hint));
                 }
                 ExitCode::from(code.exit_code())
             }

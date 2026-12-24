@@ -4,7 +4,7 @@
 use ratatui::text::Line;
 
 use super::model::DbModel;
-use crate::shell::cli::client::safe_text;
+use crate::domain::functions::terminal_text::safe_text;
 use crate::shell::tui::components::{LineInput, fit, wrap};
 use crate::shell::tui::theme::{self, Tone};
 

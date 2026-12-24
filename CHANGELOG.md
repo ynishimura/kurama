@@ -16,6 +16,11 @@ skips it.
 
 ### Added
 
+- `kurama audit --watch` narrows the calls: `/` keeps the ones that have every word
+  typed, such as `agent refused` or a target. The title says on which day the log
+  starts, and an `mcp` decision what it means. A line of the log that cannot be read
+  is counted there, in `kurama audit` and as `unreadable_lines` in its `--json`; one
+  that was not UTF-8 stopped the whole listing.
 - `kurama api github /user` works on a machine with nothing configured. Where the
   name is a preset's and no section has it, a run at a terminal first asks for the
   key, as `kurama preset setup github` does, tries it, keeps it, writes the sections
@@ -586,6 +591,13 @@ skips it.
 
 ### Security
 
+- `kurama audit` writes out what a terminal would obey in the names it lists. An
+  agent could name a profile or a program with terminal escapes and so recolor, move
+  or hide lines of the table a person reads. An `error[CODE]` line and its hint have
+  no control characters either, whatever a name or the answer of a service holds.
+  The text output of `db`, `data` and `s3`, which already did so for control
+  characters, now also writes out the ones that turn the direction of text; `--json`
+  is unchanged.
 - A secret written in `config.toml` where a table belongs (`env = "..."` in an
   `[auth.*]`), or pasted into a reference, was repeated by the message that refuses
   it. No message repeats such a value now.
