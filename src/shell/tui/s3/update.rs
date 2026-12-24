@@ -1,8 +1,9 @@
 //! S3 explorer state and its pure transitions.
 //!
-//! One request runs at a time: a key that would start another while one
-//! runs says so and does nothing, and `Esc` stops the running one -- the
-//! rows that arrived stay and the list says it was stopped. A key or content
+//! One request runs at a time. One that starts the list over takes the place
+//! of the running one; for a preview the key says that it has to wait. `Esc`
+//! stops the running one: the rows that arrived stay and the list says it
+//! was stopped. A key or content
 //! search starts only from a form that names its target and bound. No I/O,
 //! no clock: the runtime runs the effects and tells the update how long a
 //! request has taken.
@@ -232,7 +233,11 @@ fn on_answer(model: &mut S3Model, answer: Answer) -> Vec<S3Effect> {
                     result: *result,
                     scroll: 0,
                 });
-                model.focus = Focus::Preview;
+                if model.filtering || model.form.is_some() {
+                    model.notice = Some("the preview is ready: Tab leads to it".into());
+                } else {
+                    model.focus = Focus::Preview;
+                }
             }
             Vec::new()
         }
