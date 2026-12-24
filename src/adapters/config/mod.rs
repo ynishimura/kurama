@@ -68,6 +68,7 @@ pub use onepassword::OnePasswordConfig;
 
 use crate::adapters::error::CoreError;
 use crate::adapters::utils::path;
+use crate::domain::functions::pasted_key::describe_hidden;
 use crate::domain::types::AuthSource;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -340,9 +341,15 @@ impl Config {
         }
         let typed = self.typed();
         let mut check = |kind: &str, name: &str, result: std::result::Result<(), String>| {
-            if let Err(error) = result {
-                problems.push((format!("{kind}.{name}"), in_section(kind, name)(error)));
-            }
+            let problem = match describe_hidden(name) {
+                // Refused here, so that every other text can name a section as
+                // it is.
+                Some(why) => Some(CoreError::config(format!(
+                    "the name of [{kind}.{name:?}]: {why}"
+                ))),
+                None => result.err().map(in_section(kind, name)),
+            };
+            problems.extend(problem.map(|error| (format!("{kind}.{name}"), error)));
         };
         for (name, auth) in &typed.auth {
             check("auth", name, failure(auth));
@@ -877,6 +884,35 @@ mod tests {
 
         let message = configuration_error(Config::load_from(&absent, true).await);
         assert!(message.contains("does not exist"), "{message}");
+    }
+
+    /// A question for a key says which section gets it: with an escape in the
+    /// name of one, that line could say anything.
+    #[rstest::rstest]
+    #[case(
+        "[auth.\"gh\\u001b[2K\"]\nkind = \"token\"\ntoken = \"op://V/i/f\"",
+        "the name of [auth.\"gh\\u{1b}[2K\"]: it holds U+001B"
+    )]
+    #[case(
+        "[api.\"a\\nb\"]\nbase_url = \"https://api.example.com\"",
+        "the name of [api.\"a\\nb\"]: it holds U+000A"
+    )]
+    #[case(
+        "[data.\"a\\u202eb\"]\nroot_dir = \"/data\"",
+        "the name of [data.\"a\\u{202e}b\"]: it holds U+202E"
+    )]
+    #[case(
+        "[db.\"a\\rb\"]\nengine = \"sqlite\"\npath = \"/tmp/x.db\"",
+        "the name of [db.\"a\\rb\"]: it holds U+000D"
+    )]
+    #[case(
+        "[s3.\"a\\u200bb\"]\naws_profile = \"dev\"\nregion = \"us-east-1\"",
+        "the name of [s3.\"a\\u{200b}b\"]: it holds U+200B"
+    )]
+    fn a_section_name_is_shown_as_it_is_or_refused(#[case] content: &str, #[case] why: &str) {
+        let message = configuration_error(Config::parse(content));
+        assert!(message.contains(why), "{message}");
+        assert!(!message.contains(char::is_control), "{message}");
     }
 
     /// A workspace reads S3 through an `[s3.*]` section that has to exist.
