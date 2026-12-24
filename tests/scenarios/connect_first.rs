@@ -61,6 +61,31 @@ fn api_an_unknown_name_of_a_preset_connects_it() {
     v.finish();
 }
 
+/// What `-d @<(...)` names is empty when it is read again.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn api_a_body_out_of_a_pipe_is_left_for_the_call() {
+    let mut t = tui::launch_shell(
+        Scenario::pasting_a_key("api_a_body_out_of_a_pipe_is_left_for_the_call")
+            .for_feature("preset")
+            .with_config(NOTHING_CONFIGURED),
+        WIDE,
+        "mkfifo \"$HOME/body\"; printf '{\"a\":1}' > \"$HOME/body\" & \
+         $KURAMA api github -X POST /user -d \"@$HOME/body\"",
+    );
+    t.wait_for(QUESTION).paste_key(PASTED_KEY).wait_for_exit();
+    let mut v = t.exit();
+    let calls = &v.observed.runs[0].api_calls;
+    let sent: Vec<_> = calls.iter().map(|call| call.body.clone()).collect();
+    v.check(
+        "the call has the body, after the read that tried the key",
+        sent == ["", r#"{"a":1}"#],
+        format!("{sent:?}"),
+    )
+    .expect_exit_code(0);
+    v.finish();
+}
+
 /// The verbs of a source. The audit entry of `exec` says what was started, not
 /// the read that proved the key.
 #[test]

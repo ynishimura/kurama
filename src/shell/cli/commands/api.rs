@@ -150,13 +150,11 @@ fn check_arguments(command: &ApiCommand, config: &Config) -> Result<(), ApiError
     if let Some(path) = &command.output.output {
         check_output_path(path)?;
     }
-    let data = command.request.data.as_deref();
     let input = TargetInput {
         target,
         options: &command.request,
         params: &params,
-        // Stdin is read once.
-        body: read_body(data.filter(|data| *data != "@-"))?,
+        body: find_body(command.request.data.as_deref())?,
     };
     // An operationId needs the description.
     if parse_target(target).is_ok() {
@@ -519,6 +517,18 @@ fn read_body(data: Option<&str>) -> Result<Option<Vec<u8>>, ApiError> {
             .map(Some)
             .map_err(|error| ApiError::ArgumentInvalid(format!("-d @{path}: {error}"))),
         None => Ok(Some(data.as_bytes().to_vec())),
+    }
+}
+
+/// `read_body` for a check before the call: a file is only looked for, as it can
+/// be a pipe, which has its bytes once.
+fn find_body(data: Option<&str>) -> Result<Option<Vec<u8>>, ApiError> {
+    match data.and_then(|data| data.strip_prefix('@')) {
+        Some("-") => Ok(Some(Vec::new())),
+        Some(path) => std::fs::metadata(path)
+            .map(|_| Some(Vec::new()))
+            .map_err(|error| ApiError::ArgumentInvalid(format!("-d @{path}: {error}"))),
+        None => read_body(data),
     }
 }
 
