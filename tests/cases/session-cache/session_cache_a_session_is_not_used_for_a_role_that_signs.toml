@@ -60,7 +60,7 @@ files_written = ["session-cache.json"]
 
 [[expect.runs]]
 run = 0
-error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "the mfa_serial of by-role is the device of an IAM user, but corp signs for it with a role" }
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "the mfa_serial of by-role is the device of an IAM user, but the keys of corp are those of a role" }
 stdout = "empty"
 stderr_contains = ["hint: correct the AWS settings the message names"]
 sts_actions = []
@@ -69,7 +69,7 @@ op_calls = 0
 [[expect.runs]]
 run = 1
 exit_code = 0
-stdout_json = { "/sources/0/name" = "by-role", "/sources/0/state" = "needs_human", "/sources/0/reason" = "the mfa_serial of by-role is the device of an IAM user, but corp signs for it with a role", "/sources/0/next_actions" = [], "/sources/0/expires_at" = "<null>" }
+stdout_json = { "/sources/0/name" = "by-role", "/sources/0/state" = "needs_human", "/sources/0/reason" = "the mfa_serial of by-role is the device of an IAM user, but the keys of corp are those of a role", "/sources/0/next_actions" = [], "/sources/0/expires_at" = "<null>" }
 
 [[expect.runs]]
 run = 2
@@ -78,18 +78,18 @@ sts_actions = ["GetSessionToken", "AssumeRole"]
 
 [[expect.runs]]
 run = 3
-error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "the mfa_serial of by-role is the device of an IAM user, but corp signs for it with a role" }
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "the mfa_serial of by-role is the device of an IAM user, but the keys of corp are those of a role" }
 stdout = "empty"
 sts_actions = []
 op_calls = 0
 
 [[expect.runs]]
 run = 4
-error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "MFA login failed: the mfa_serial of by-role is the device of an IAM user, but corp signs for it with a role" }
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "MFA login failed: the mfa_serial of by-role is the device of an IAM user, but the keys of corp are those of a role" }
 sts_actions = []
 op_calls = 0
 
 [[expect.runs]]
 run = 5
 exit_code = 0
-stdout_json = { "/sources/0/name" = "by-role", "/sources/0/state" = "needs_human", "/sources/0/reason" = "the mfa_serial of by-role is the device of an IAM user, but corp signs for it with a role", "/sources/0/next_actions" = [], "/sources/0/expires_at" = "<null>", "/sources/1/name" = "by-user", "/sources/1/state" = "ready" }
+stdout_json = { "/sources/0/name" = "by-role", "/sources/0/state" = "needs_human", "/sources/0/reason" = "the mfa_serial of by-role is the device of an IAM user, but the keys of corp are those of a role", "/sources/0/next_actions" = [], "/sources/0/expires_at" = "<null>", "/sources/1/name" = "by-user", "/sources/1/state" = "ready" }

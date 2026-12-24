@@ -350,8 +350,9 @@ async fn find_aws_profile(
     };
     let keys = runtime.find_signing_keys(&profile).await;
     match keys.lack_for(&profile) {
-        Some(lack) if !is_oauth => Err(ExecutorError::from(StsError::KeysLacking(lack)).into()),
-        _ => Ok(Some((profile, keys))),
+        None => Ok(Some((profile, keys))),
+        Some(_) if is_oauth => Ok(None),
+        Some(lack) => Err(ExecutorError::from(StsError::KeysLacking(lack)).into()),
     }
 }
 

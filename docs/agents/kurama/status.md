@@ -90,8 +90,8 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   cached MFA session changes: `status --ready` has the `reason`, and in
   `next_actions` the command a person runs, `aws sso login --profile
   <profile>` for a login that is missing or has ended. The role of an EC2
-  instance is not seen: on one, a profile without keys that names no
-  `credential_source` says `true`, although the run works. No command mends a
+  instance is not seen: on one, a profile without keys that names neither a
+  `credential_source` nor an `mfa_serial` says `true`, although the run works. No command mends a
   setting, `"session":"unusable"` among them: tell the person the `reason`.
   Or MFA is required and no 1Password item has the code; ask a person to run
   `kurama login <profile>` in a terminal, which asks for the code, or to set up

@@ -173,13 +173,17 @@ pub async fn execute_assume_role(
     runtime: &Runtime,
     input: AssumeRoleInput,
 ) -> Result<AssumeRoleOutput, ExecutorError> {
-    runtime.check_keys()?;
     let mut state = AssumeRoleState::Initial;
     let mut current_event = AssumeRoleEvent::Start { input };
 
     loop {
         // Run pure state transition
         let (next_state, effects) = step(state, current_event);
+        // What fails whatever the keys are, such as `--readonly` on an SSO
+        // profile, asks for no login.
+        if !matches!(next_state, AssumeRoleState::Failed { .. }) {
+            runtime.check_keys()?;
+        }
 
         let mut effect_event = None;
         for effect in effects {

@@ -97,13 +97,14 @@ stdout_lines = 0
 [[expect.runs]]
 run = 2
 exit_code = 3
-stderr_contains = ["AWS_CREDENTIALS_MISSING", "the mfa_serial of ops is the device of an IAM user, but corp signs for it with a role"]
+stderr_contains = ["AWS_CREDENTIALS_MISSING", "the mfa_serial of ops is the device of an IAM user, but the keys of corp are those of a role"]
 stdout_lines = 0
 
 [[expect.runs]]
 run = 3
 exit_code = 0
 stdout_json = { "/schema_version" = 1 }
+stdout_excludes = ["GetRoleCredentials"]
 
 [[expect.runs]]
 run = 4

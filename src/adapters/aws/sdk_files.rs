@@ -95,7 +95,7 @@ fn find_keys(
     };
     if is_role && profile.requires_mfa() {
         return SigningKeys::Unusable(format!(
-            "the mfa_serial of {} is the device of an IAM user, but {first} signs for it with a role",
+            "the mfa_serial of {} is the device of an IAM user, but the keys of {first} are those of a role",
             profile.name()
         ));
     }
@@ -445,7 +445,7 @@ mod tests {
         for first in "role chained token instance sso to-sso box bare".split(' ') {
             let why = with_mfa(first, true);
             assert!(
-                why.ends_with(&format!("{first} signs for it with a role")),
+                why.ends_with(&format!("the keys of {first} are those of a role")),
                 "{why}"
             );
         }

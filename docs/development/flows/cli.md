@@ -28,7 +28,7 @@ would assume its role first. A profile the SDK dropped has no keys, whoever else
 sign; only for a role that names it are those under its name in
 `~/.aws/credentials` enough. `status`, `--ready`, the home screen, `kurama login`, `api --dry-run` and
 `StsService` all read that one answer. `SigningKeys::lack` is what a person has to
-do. A run stops for it in `Runtime::check_keys`, before the session cache is read: a
+do, `lack_for` what of it stops a run. That is in `Runtime::check_keys`, before the session cache is read: a
 session in there was got with other keys, those of another profile with the same
 `mfa_serial`. An `mfa_serial` where a role signs is such a lack too
 (`sdk_files::find_keys`), as STS gives a role no MFA session.
