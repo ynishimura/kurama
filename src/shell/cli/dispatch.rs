@@ -17,7 +17,7 @@ use super::commands::profile::{
     ProfileAction, apply_agent_policy, check_iam_user_profile, handle_auth_profile_command,
     handle_aws_profile_command,
 };
-use super::commands::source::{CredentialSource, resolve_source};
+use super::commands::source::{CredentialSource, resolve_or_connect, resolve_source};
 use super::commands::status::handle_status_command;
 use super::commands::token::handle_token_command;
 use super::commands::{bash_init_script, handle_unset_command, zsh_completions, zsh_init_script};
@@ -95,7 +95,12 @@ pub async fn execute_command(command: CliCommand, config: Config) -> Result<()> 
         }
         CliCommand::Profile(profile) => {
             debug!(?profile, "Executing profile command");
-            match resolve_source(&config, &profile.profile_name).await? {
+            let name = &profile.profile_name;
+            let (source, config) = match profile.is_for_aws_alone() {
+                true => (resolve_source(&config, name).await?, config),
+                false => resolve_or_connect(config, name, true).await?,
+            };
+            match source {
                 CredentialSource::Aws(aws_profile) => {
                     let profile =
                         apply_agent_policy(profile, &config, is_agent_run(), &aws_profile)?;

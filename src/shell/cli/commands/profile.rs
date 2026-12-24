@@ -80,6 +80,17 @@ pub struct ProfileCommandConfig {
     pub action: ProfileAction,
 }
 
+impl ProfileCommandConfig {
+    /// What only an AWS profile answers: an `[auth.*]` source refuses it.
+    pub fn is_for_aws_alone(&self) -> bool {
+        let action = match self.action {
+            ProfileAction::OpenConsole(_) | ProfileAction::Export(OutputFormat::Json) => true,
+            ProfileAction::Export(OutputFormat::Shell) | ProfileAction::Exec(_) => false,
+        };
+        self.readonly || action
+    }
+}
+
 /// Plan the effects of `env` / `exec` / `console` on an AWS profile (pure function).
 pub fn plan_profile_command(config: &ProfileCommandConfig) -> Vec<ProfileEffect> {
     let mut effects = vec![

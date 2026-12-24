@@ -29,6 +29,7 @@ use crate::ports::{
     HttpError, PastedKeyError, SecretError, SessionCacheError, StoreError, TokenStoreError,
 };
 use crate::shell::api_error::{ApiError, RefusedKey};
+use crate::shell::cli::commands::connect_first::NotConnected;
 use crate::shell::cli::executor::CliExecutorError;
 use crate::shell::executor::ExecutorError;
 use crate::shell::key_proof::KeyNotTried;
@@ -324,6 +325,9 @@ impl ErrorCode {
         if let Some(not_tried) = error.downcast_ref::<KeyNotTried>() {
             return Hint::derived(not_tried.hint());
         }
+        if let Some(not_connected) = error.downcast_ref::<NotConnected>() {
+            return Hint::derived(not_connected.hint());
+        }
         if let Some(ExecutorError::SessionDenied { .. }) = error.downcast_ref() {
             return Hint::Fixed(
                 "a role may ask for a newer MFA session than the cached one: `kurama login --force <profile>` starts one",
@@ -434,7 +438,7 @@ impl ErrorCode {
         }
         let hint = match self {
             Self::ProfileNotFound | Self::ApiNotFound => {
-                "run `kurama status` to see the profile, source and API names; `kurama agent` shows how to add one"
+                "run `kurama status` to see the profile, source and API names, or `kurama preset` for the providers to connect; `kurama agent` shows how to add another"
             }
             Self::PresetNotFound => "run `kurama preset` to list the presets",
             Self::ConfigInvalid | Self::ArgumentInvalid
@@ -647,7 +651,7 @@ impl ErrorCode {
             Self::ApiOperationNotFound => {
                 let api = shell_quote(api_named(error));
                 return Hint::derived(format!(
-                    "run `kurama api {api} --ops [QUERY]` to list the operations"
+                    "run `kurama api {api} --ops [QUERY]` to list the operations; a path starts with /"
                 ));
             }
             Self::ApiParameterMissing => {
@@ -1648,7 +1652,9 @@ mod tests {
         );
         assert_eq!(
             ErrorCode::ApiOperationNotFound.hint(&error).as_deref(),
-            Some("run `kurama api github --ops [QUERY]` to list the operations")
+            Some(
+                "run `kurama api github --ops [QUERY]` to list the operations; a path starts with /"
+            )
         );
         let error: anyhow::Error = ApiError::SpecRequired {
             api: "github".into(),
@@ -1751,7 +1757,7 @@ mod tests {
                 target: "x".into(),
                 candidates: vec![],
             }),
-            "run `kurama api './my api.yaml' --ops [QUERY]` to list the operations"
+            "run `kurama api './my api.yaml' --ops [QUERY]` to list the operations; a path starts with /"
         );
         assert!(hint(ApiError::BaseUrlRequired).contains("--base-url URL"));
         assert!(hint(ApiError::SectionRequired).contains("a person adds one"));

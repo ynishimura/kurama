@@ -8,7 +8,7 @@
 
 use anyhow::Result;
 
-use super::source::{CredentialSource, ensure_source_credential, resolve_source};
+use super::source::{CredentialSource, ensure_source_credential, resolve_or_connect};
 use crate::adapters::config::Config;
 use crate::domain::functions::export::{
     generate_fingerprint_json, generate_token_json, token_fingerprint,
@@ -30,7 +30,8 @@ pub async fn handle_token_command(
         kind,
         verb: "token",
     };
-    let source = match resolve_source(&config, name).await? {
+    let (source, config) = resolve_or_connect(config, name, true).await?;
+    let source = match source {
         CredentialSource::Auth(source) => {
             if !fingerprint {
                 check_printing(&source, "token", is_agent_run())?;

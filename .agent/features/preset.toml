@@ -5,12 +5,14 @@ docs = ["docs/development/flows/preset.md"]
 files = [
   "src/shell/cli/commands/preset_setup.rs",
   "src/shell/cli/commands/preset_configure.rs",
+  "src/shell/cli/commands/connect_first.rs",
   "src/domain/types/preset.rs",
   "src/domain/functions/preset_inputs.rs",
   "src/domain/functions/preset_render.rs",
   "src/domain/functions/preset_render_tests.rs",
   "src/shell/cli/commands/preset.rs",
   "tests/scenarios/preset.rs",
+  "tests/scenarios/connect_first.rs",
 ]
 scenarios = [
   "preset_list_runs_without_reading_config",
@@ -54,6 +56,15 @@ scenarios = [
   "tui_adding_a_provider_refuses_a_literal_secret",
   "tui_adding_a_provider_asks_for_another_name_for_a_taken_one",
   "tui_a_second_google_api_adds_its_scope_and_ends_on_the_login",
+  "api_an_unknown_name_of_a_preset_connects_it",
+  "preset_every_verb_that_needs_the_credential_connects_first",
+  "api_a_body_out_of_a_pipe_is_left_for_the_call",
+  "api_a_question_that_is_given_up_ends_the_command",
+  "api_a_run_that_calls_nothing_and_an_agents_run_ask_nothing",
+  "api_a_preset_that_needs_more_than_a_key_names_the_command",
+  "api_a_section_that_is_there_is_not_used_unasked",
+  "api_what_is_refused_anyway_is_refused_before_the_question",
+  "preset_a_key_that_the_trial_left_open_says_so",
 ]
 notes = "The catalog's endpoints, scopes, headers and base URLs were taken from the providers' documentation on 2026-09-26; only Linear's personal API key header (`Authorization: <key>`, refused with `Bearer`) and, on 2026-10-10, Zendesk's client credentials grant (`/oauth/tokens`, then `/api/v2/users/me` on two accounts) were checked against the real service. Logging in and calling each provider is a manual check."
 

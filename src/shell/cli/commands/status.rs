@@ -15,6 +15,7 @@ use crate::domain::types::Timestamp;
 use anyhow::Result;
 use tracing::warn;
 
+use super::connect_first::name_setup;
 use super::source::check_name_collisions;
 use crate::adapters::aws::sdk_files::read_signing_keys;
 use crate::adapters::config::{ApiProfile, Config};
@@ -146,7 +147,8 @@ pub async fn handle_status_command(
             && !config.data.contains_key(name)
             && !config.s3.contains_key(name)
         {
-            return Err(CliExecutorError::ProfileNotFound(name.to_string()).into());
+            let unknown = CliExecutorError::ProfileNotFound(name.to_string());
+            return Err(name_setup(name, unknown.into()));
         }
     }
     profiles.sort_by(|a, b| a.name().cmp(b.name()));

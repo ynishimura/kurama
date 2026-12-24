@@ -41,7 +41,7 @@ impl KeyNotTried {
     pub fn hint(&self) -> String {
         let Self { noun, command } = self;
         format!(
-            "run `{command}` again, or `{command} --offline` to keep the {noun} without trying it"
+            "run `{command}` to try it again, or `{command} --offline` to keep the {noun} without trying it"
         )
     }
 }

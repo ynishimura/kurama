@@ -16,6 +16,21 @@ skips it.
 
 ### Added
 
+- `kurama api github /user` works on a machine with nothing configured. Where the
+  name is a preset's and no section has it, a run at a terminal first asks for the
+  key, as `kurama preset setup github` does, tries it, keeps it, writes the sections
+  and then answers the call. `kurama api github` alone, `exec`, `env`, `token` and
+  `login` do so too. A question that is given up writes nothing and ends the command.
+  Where a preset needs more than a key, the error names the command that takes the
+  rest. So it does where the sections would use an `[auth.*]` that is there already:
+  that one is neither changed nor used without `kurama preset setup`.
+  - Without a terminal, in an agent's run and on `--dry-run`, nothing is asked. The
+    error is still `API_NOT_FOUND` or `PROFILE_NOT_FOUND` (exit 2), and its hint is
+    now ``run `kurama preset setup github` in a terminal``. `kurama status github`
+    has the same hint.
+  - The hint of a name that is nowhere names `kurama preset`, which lists the
+    providers, and the one of `API_OPERATION_NOT_FOUND` says that a path starts
+    with `/`.
 - Paste an API key and it is kept in the login keychain (service `kurama-secret`;
   on Linux the keyring of a desktop with `KURAMA_SESSION_STORE=secret-service`).
   1Password or AWS are no longer needed to connect a provider.

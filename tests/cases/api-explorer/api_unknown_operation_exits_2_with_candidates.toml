@@ -24,7 +24,7 @@ openapi = "{fixtures}/petstore.json"
 [expect]
 error = { code = "API_OPERATION_NOT_FOUND", exit = 2 }
 stderr_contains = ["operation \"pets/lst\" is not in the API description; did you mean pets/list, pets/get?"]
-hint = "run `kurama api pets --ops [QUERY]` to list the operations"
+hint = "run `kurama api pets --ops [QUERY]` to list the operations; a path starts with /"
 api_calls = { count = 0 }
 
 [[expect.runs]]

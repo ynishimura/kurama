@@ -23,6 +23,7 @@ mod api_explorer;
 mod audit;
 mod cli_entry;
 mod config;
+mod connect_first;
 mod database;
 mod local_analytics;
 mod mcp;

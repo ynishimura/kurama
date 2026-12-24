@@ -2,7 +2,6 @@
 //! claimed, and scenarios that need a fake require it.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 use crate::support::*;
 
@@ -60,7 +59,7 @@ fn scenarios_that_reach_s3_require_the_fake_endpoint() {
                     .iter()
                     .any(|line| line.contains("cfg_attr(not(feature = \"test-fakes\"), ignore"))
             {
-                ungated.push(location(Path::new(&file), start + 1, line));
+                ungated.push(location(&root().join(&file), start, line));
             }
         }
     }
@@ -102,7 +101,7 @@ fn scenarios_that_store_a_token_require_the_fake_store() {
                     .iter()
                     .any(|line| line.contains("cfg_attr(not(feature = \"test-fakes\"), ignore"))
             {
-                ungated.push(location(Path::new(&file), start + 1, line));
+                ungated.push(location(&root().join(&file), start, line));
             }
         }
     }

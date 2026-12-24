@@ -135,6 +135,8 @@ pub struct PresetPlan {
     /// What is done by hand, then the command to run with every input; a step
     /// may span lines.
     pub setup: Vec<String>,
+    /// That command alone.
+    pub command: String,
     /// The scopes a reused auth gets in the same save.
     pub scopes: Option<AddedScopes>,
     /// The TOML to append: provenance comment, then the sections. The
@@ -187,7 +189,7 @@ pub fn plan_preset(
         }
     };
     let by_hand = steps_by_hand(preset, &auth, auth_action);
-    let setup = setup_steps(preset, request, existing, auth_action, &by_hand);
+    let (setup, command) = setup_steps(preset, request, existing, auth_action, &by_hand);
     Ok(PresetPlan {
         id: preset.id,
         api,
@@ -196,6 +198,7 @@ pub fn plan_preset(
         at_provider: by_hand.create.into_iter().chain(by_hand.api).collect(),
         store: by_hand.store,
         setup,
+        command,
         scopes,
         fragment: fragment(preset, request, auth_action, today),
     })
@@ -415,14 +418,15 @@ fn steps_by_hand(preset: &Preset, auth: &str, auth_action: AuthAction) -> ByHand
     }
 }
 
-/// The steps done by hand, then the command that appends the TOML.
+/// The steps done by hand, then the command that appends the TOML, and that
+/// command.
 fn setup_steps(
     preset: &Preset,
     request: &PresetRequest,
     existing: &Existing,
     auth_action: AuthAction,
     by_hand: &ByHand,
-) -> Vec<String> {
+) -> (Vec<String>, String) {
     let vault = existing.vault.unwrap_or(ANY_VAULT);
     let item = item_name(request.auth_name(preset));
     let missing = preset.secret_input().filter(|(input, _)| {
@@ -460,7 +464,7 @@ fn setup_steps(
         steps.push(format!(
             "Set it up -- append the sections to {path}, check them and try the credential:\n{command}"
         ));
-        return steps;
+        return (steps, command);
     };
     let noun = secret.noun;
     let reference = format!("{}=op://{vault}/{item}/{}", input.key, secret.field);
@@ -471,7 +475,7 @@ fn setup_steps(
     steps.push(format!(
         "Set it up -- in a terminal, where it asks for the {noun} without showing it, keeps it on this machine and appends the sections to {path}:\n{command}"
     ));
-    steps
+    (steps, command)
 }
 
 /// The inputs the sections a plan writes name, in declaration order.

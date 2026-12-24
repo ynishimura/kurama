@@ -6,7 +6,8 @@
 //! workflow; `token`, `api` and `env` / `exec` on an `[auth.*]` source run
 //! the `oauth_token` workflow through `ApiRuntime`; `status` and `logout`
 //! read the profiles, the session cache and the token store directly.
-//! `source` resolves a `<PROFILE>` to an AWS profile or an `[auth.*]` source.
+//! `source` resolves a `<PROFILE>` to an AWS profile or an `[auth.*]` source,
+//! and `connect_first` connects a preset of that name where there is neither.
 
 pub mod agent;
 pub mod agent_catalog;
@@ -24,6 +25,7 @@ mod config_add;
 pub mod config_check;
 mod config_edit;
 mod config_show;
+pub mod connect_first;
 #[cfg(feature = "analytics")]
 pub mod data;
 pub mod data_command;

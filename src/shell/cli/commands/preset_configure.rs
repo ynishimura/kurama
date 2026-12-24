@@ -131,7 +131,7 @@ async fn add_sections(
             let store = pasted_keys::find_store(&plan.auth)?;
             detail.push_str(&format!("; the {} is in the {store}", secret.noun));
             if configured.proof.is_none() {
-                detail.push_str(", and this step did not try it");
+                detail.push_str(" and was not tried yet");
             }
         }
         _ => file.save(checked.validated)?,
@@ -140,17 +140,17 @@ async fn add_sections(
 }
 
 /// The sections as they pass every check.
-struct Planned {
+pub(super) struct Planned {
     file: ConfigFile,
     plan: PresetPlan,
-    checked: CheckedPlan,
+    pub checked: CheckedPlan,
     /// The input of the key they name and a person is still to be asked for.
     asks: Option<(&'static Input, &'static ReferenceInput)>,
 }
 
 /// Plan the sections of `request`. A secret that is all they lack is planned
 /// as the key a person pastes, where one can be asked and it can be kept.
-async fn plan_sections(
+pub(super) async fn plan_sections(
     preset: &'static Preset,
     request: &PresetRequest,
     configured: &mut Configured,
