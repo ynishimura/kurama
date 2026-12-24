@@ -70,7 +70,17 @@ const SETUPS: &[Setup] = &[
     setup(
         "to-itself",
         "role_arn = {role}\nsource_profile = itself",
-        Lack::Nothing(&["AKIAITSELF", RESULT_ACCESS_KEY, RESULT_ACCESS_KEY]),
+        Lack::Nothing(&["AKIAITSELF", RESULT_ACCESS_KEY]),
+    ),
+    setup(
+        "itself-process",
+        "role_arn = {role}\nsource_profile = itself-process\ncredential_process = /bin/echo",
+        Lack::Setting("its own source_profile"),
+    ),
+    setup(
+        "sso-role",
+        "role_arn = {role}\nsso_session = valid\n{sso}",
+        Lack::Setting("the role of sso-role"),
     ),
     // A source of its own.
     setup("token", TOKEN, Lack::Nothing(&["none", RESULT_ACCESS_KEY])),

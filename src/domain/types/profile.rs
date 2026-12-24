@@ -176,9 +176,11 @@ impl Profile {
         self.duration_seconds
     }
 
-    /// Get the external id of the role
+    /// The external ID kurama sends with the role; the AWS SDK reads its own.
     pub fn external_id(&self) -> Option<&str> {
-        self.external_id.as_deref()
+        self.external_id
+            .as_deref()
+            .filter(|_| self.can_assume_role())
     }
 
     // =========================================================================

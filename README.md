@@ -743,9 +743,10 @@ credentials come from (`web_identity_token_file`, `credential_source`), and a
 role that only `~/.aws/credentials` names. No
 1Password item and no other profile's keys sign for it, nor for a role whose
 `source_profile` leads to it. `credential_source = Environment` gives a role no
-keys: kurama clears the AWS variables of its environment first. The SDK sends `role_session_name` and
-`external_id`, but no `duration_seconds` (the session lasts an hour) and no
-policy, so `--readonly` is refused (`PROFILE_INVALID`).
+keys: kurama clears the AWS variables of its environment first. The SDK sends `role_session_name` and,
+except with a token file, `external_id`, but no `duration_seconds` (the session
+lasts an hour), no MFA code and no policy, so `--readonly` is refused
+(`PROFILE_INVALID`).
 
 A profile with `sso_account_id` and `sso_role_name` gets its role from IAM
 Identity Center, with an `sso_session` or with an `sso_start_url` of its own.
@@ -760,9 +761,9 @@ for such a profile, and nothing narrows its role: `--readonly` is refused here t
 The AWS profiles are those of `~/.aws/config` and `~/.aws/credentials`. As in the
 AWS CLI, the second file counts first for the region and for where the credentials
 come from (`role_arn`, `source_profile`, SSO settings and the like); `mfa_serial`,
-`duration_seconds` and `external_id` count in the first alone, and the first two not
-for a role the AWS SDK assumes. No
-1Password item signs for a name only the second has.
+`duration_seconds` and the `external_id` kurama sends count in the first alone. No
+1Password item signs for a name only the second has. A `source_profile` that is a
+role itself and has an access key signs with that key; its role is not assumed first.
 A profile without `role_arn` is used as an IAM user: no AssumeRole, the
 long-term keys it signs with (its 1Password item from `[onepassword]` /
 `[onepassword.mappings]`, else its own entry in `~/.aws/credentials`) are

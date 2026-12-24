@@ -115,18 +115,14 @@ fn selected_place(model: &TuiModel, tab: Tab) -> Option<Place> {
 
 /// `readonly`: the mode is on, so Enter already asks for no more.
 fn profile_items(row: &ProfileRow, readonly: bool) -> Vec<PaletteItem> {
-    const CONSOLE: &str = "the AWS console in the browser";
     let name = &row.name;
     let place = Place::Profile(name.clone());
     let item = |verb, detail, key, target| {
         PaletteItem::new("aws", verb, name, detail, target).with_key(key)
     };
-    let with_role = |detail| {
-        if row.auth.role_arn().is_some() {
-            detail
-        } else {
-            "this profile has no role_arn"
-        }
+    let read_only = match row.auth {
+        ProfileAuth::Role(_) => "credentials that can only read",
+        _ => "refused: only a role kurama assumes can be narrowed",
     };
     let role = match &row.auth {
         ProfileAuth::Role(role_arn) | ProfileAuth::SdkRole(role_arn) => role_arn.clone(),
@@ -138,7 +134,7 @@ fn profile_items(row: &ProfileRow, readonly: bool) -> Vec<PaletteItem> {
         item(
             "assume",
             if readonly {
-                with_role("credentials that can only read")
+                read_only
             } else {
                 "credentials for this shell"
             },
@@ -148,15 +144,15 @@ fn profile_items(row: &ProfileRow, readonly: bool) -> Vec<PaletteItem> {
         item(
             "console",
             match row.auth {
-                ProfileAuth::Sso(_) => CONSOLE,
-                _ => with_role(CONSOLE),
+                ProfileAuth::IamUser => "refused: this profile has no role_arn",
+                _ => "the AWS console in the browser",
             },
             "o",
             PaletteTarget::press(place.clone(), KeyCode::Char('o')),
         ),
         item(
             "readonly",
-            with_role("credentials that can only read"),
+            read_only,
             if readonly { "Enter" } else { "r Enter" },
             PaletteTarget::assume_readonly(name),
         ),
@@ -276,5 +272,35 @@ pub fn is_use_of(target: &PaletteTarget, used: &PaletteTarget) -> bool {
     match (used, target) {
         (PaletteTarget::Show(used), PaletteTarget::Press { at, .. }) => used == at,
         _ => used == target,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shell::tui::testing::fixtures::row;
+
+    #[test]
+    fn what_a_profile_is_refused_is_said_before_it_is_run() {
+        let refused = |auth| {
+            let row = ProfileRow {
+                auth,
+                ..row("dev", "-", false)
+            };
+            let items = profile_items(&row, false).into_iter();
+            let refused = items.filter(|item| item.detail.starts_with("refused"));
+            refused.map(|item| item.name).collect::<Vec<_>>()
+        };
+        let arn = || "arn:aws:iam::123456789012:role/Dev".to_owned();
+        assert!(refused(ProfileAuth::Role(arn())).is_empty());
+        assert_eq!(refused(ProfileAuth::SdkRole(arn())), ["readonly dev"]);
+        assert_eq!(
+            refused(ProfileAuth::Sso(Default::default())),
+            ["readonly dev"]
+        );
+        assert_eq!(
+            refused(ProfileAuth::IamUser),
+            ["console dev", "readonly dev"]
+        );
     }
 }

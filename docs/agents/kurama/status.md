@@ -40,7 +40,8 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   others) or `iam_user` (none of them: the IAM user's own long-term keys, or
   with `mfa_serial` its MFA session, are the credentials). `role_arn` is null
   for all but `role`.
-- `external_id` (aws) is the one the profile sends with its AssumeRole, or null.
+- `external_id` (aws) is the one kurama sends with the AssumeRole, or null; it is
+  null for a role the AWS SDK assumes, too.
 - `session` of an `sso` profile is the login `aws sso login` keeps: `valid`,
   `expired` or `missing`, or `unusable` where the settings of the profile lead
   to no login. `expired` with `"needs_human":false` is renewed by

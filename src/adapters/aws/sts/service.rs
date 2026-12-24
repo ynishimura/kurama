@@ -6,7 +6,7 @@
 use super::signing_keys::ReadOnce;
 use crate::adapters::auth::OnePasswordCredentialsProvider;
 use crate::adapters::aws::config_builder::AwsConfigBuilder;
-use crate::adapters::aws::sdk_files::{read_own_access_key, read_signing_keys};
+use crate::adapters::aws::sdk_files::{read_signing_keys, read_source_key};
 use crate::adapters::config::Config;
 use crate::adapters::config::aws::StsProxy;
 use crate::adapters::error::CoreError;
@@ -304,8 +304,8 @@ impl StsService {
                 onepassword.clone(),
                 item.to_owned(),
             ));
-        } else if let Some(own) = read_own_access_key(profile).await {
-            builder = builder.with_keys(own);
+        } else if let Some(key) = read_source_key(profile).await {
+            builder = builder.with_keys(key);
         }
         let config = builder.build().await;
         debug!(

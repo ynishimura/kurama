@@ -51,19 +51,23 @@ pub async fn read_signing_keys(
     }
 }
 
-/// The access key of a role that is its own `source_profile`. Handed the profile,
-/// the SDK would assume the role before kurama does.
-pub async fn read_own_access_key(profile: &Profile) -> Option<Credentials> {
+/// The access key of the `source_profile` of `profile`, where that is a role
+/// itself, or this very one: the key signs, as with the AWS CLI. Handed such a
+/// source, the SDK would assume its role first.
+pub async fn read_source_key(profile: &Profile) -> Option<Credentials> {
     let (fs, env, files) = Default::default();
-    find_own_access_key(&load(&fs, &env, &files, None).await.ok()?, profile)
+    find_source_key(&load(&fs, &env, &files, None).await.ok()?, profile)
 }
 
-fn find_own_access_key(profiles: &ProfileSet, profile: &Profile) -> Option<Credentials> {
+fn find_source_key(profiles: &ProfileSet, profile: &Profile) -> Option<Credentials> {
     let source = profiles.get_profile(profile.source_profile()?)?;
-    let get = |key: &str| source.get(key).filter(|_| source.name() == profile.name());
+    let get = |key: &str| source.get(key);
+    let ProfileAuth::Role(_) = read_auth(get) else {
+        return None;
+    };
     let token = get("aws_session_token").map(str::to_owned);
     let (id, secret) = (get("aws_access_key_id")?, get("aws_secret_access_key")?);
-    Some(Credentials::new(id, secret, token, None, "own access key"))
+    Some(Credentials::new(id, secret, token, None, "source profile"))
 }
 
 /// Whether `first` or a profile its `source_profile` leads to has a source of
@@ -87,7 +91,24 @@ fn find_keys(
     first: &str,
     in_container: bool,
 ) -> SigningKeys {
+    if find_source_key(sdk_profiles, profile).is_some() {
+        return SigningKeys::Sdk;
+    }
+    let needs_one_source = |name: &str| {
+        SigningKeys::Unusable(format!(
+            "the role of {name} needs exactly one of a source_profile that leads to keys and a credential_source"
+        ))
+    };
     let is_source = profile.source_profile().is_some();
+    // `default` signs for a role that names nothing, but not for one whose SSO
+    // settings say who should.
+    if !is_source
+        && first != profile.name()
+        && let Some(own) = sdk_profiles.get_profile(profile.name())
+        && find_sso_keys(sdk_profiles, own, in_container).is_some()
+    {
+        return needs_one_source(profile.name());
+    }
     let mut last = first;
     let mut followed = vec![];
     loop {
@@ -115,17 +136,24 @@ fn find_keys(
             ) {
                 // What it has itself signs for its role.
                 (None, Some(_)) => {}
-                (Some(source), None) if source == last => {}
+                // Its access key does; the AWS CLI takes nothing else, and with
+                // that the SDK would assume the role kurama is about to assume.
+                (Some(source), None) if source == last => {
+                    if !has_access_key(profile)
+                        && (has("credential_process")
+                            || find_sso_keys(sdk_profiles, profile, in_container).is_some())
+                    {
+                        return SigningKeys::Unusable(format!(
+                            "the role of {last} is its own source_profile, which takes an access key"
+                        ));
+                    }
+                }
                 (Some(source), None) if !followed.contains(&source) => {
                     followed.push(last);
                     last = source;
                     continue;
                 }
-                _ => {
-                    return SigningKeys::Unusable(format!(
-                        "the role of {last} needs exactly one of a source_profile that leads to keys and a credential_source"
-                    ));
-                }
+                _ => return needs_one_source(last),
             }
         }
         match find_own_keys(sdk_profiles, profile, in_container) {
@@ -157,6 +185,24 @@ fn find_own_keys(
     let name = profile.name();
     let unusable = |why: String| Some(SigningKeys::Unusable(why));
     if let Some(source) = profile.get("credential_source") {
+        // Without a role to assume with them, the SDK takes these keys for the
+        // profile's own, whatever else it names.
+        const OTHERS: [&str; 5] = [
+            "web_identity_token_file",
+            "sso_account_id",
+            "sso_role_name",
+            "aws_access_key_id",
+            "credential_process",
+        ];
+        let is_role = profile.get("role_arn").is_some();
+        let is_other = |key: &&&str| {
+            profile.get(key).is_some() && (!is_role || **key == "web_identity_token_file")
+        };
+        if let Some(other) = OTHERS.iter().find(is_other) {
+            return unusable(format!(
+                "{name} says twice who signs, with its credential_source and its {other}: remove one"
+            ));
+        }
         return match source.to_ascii_lowercase().as_str() {
             "ec2instancemetadata" => Some(SigningKeys::Sdk),
             "ecscontainer" if in_container => Some(SigningKeys::Sdk),
@@ -280,6 +326,12 @@ mod tests {
              [profile to-stray]\nrole_arn = r\nsource_profile = stray\n\
              [profile instance]\nrole_arn = r\ncredential_source = Ec2InstanceMetadata\n\
              [profile box]\nrole_arn = r\ncredential_source = EcsContainer\n\
+             [profile token-box]\nrole_arn = r\nweb_identity_token_file = /dev/null\ncredential_source = EcsContainer\n\
+             [profile sso-box]\nsso_session = s\nsso_account_id = 1\nsso_role_name = r\ncredential_source = EcsContainer\n\
+             [profile only-box]\ncredential_source = EcsContainer\n\
+             [profile itself-helper]\nrole_arn = r\nsource_profile = itself-helper\ncredential_process = /helper\n\
+             [profile itself-sso]\nrole_arn = r\nsource_profile = itself-sso\nsso_session = s\nsso_account_id = 1\nsso_role_name = r\n\
+             [profile sso-role]\nrole_arn = r\nsso_session = s\nsso_account_id = 1\nsso_role_name = r\n\
              [profile helper]\ncredential_process = /helper\n\
              [sso-session s]\nsso_region = r\nsso_start_url = u\n\
              [profile sso]\nsso_session = s\nsso_account_id = 1\nsso_role_name = r\n\
@@ -330,7 +382,14 @@ mod tests {
             ("sso-gone", "sso_session"),
             ("env", "the environment"),
             // First here, but after an access key further on.
-            ("stray", "the environment"),
+            ("stray", "its credential_source and its aws_access_key_id"),
+            (
+                "token-box",
+                "its credential_source and its web_identity_token_file",
+            ),
+            ("sso-box", "its credential_source and its sso_account_id"),
+            ("itself-helper", "is its own source_profile"),
+            ("itself-sso", "is its own source_profile"),
             ("no-token", "web_identity_token_file"),
             ("both", "exactly one"),
             ("quoted", "[profile quoted]"),
@@ -340,7 +399,10 @@ mod tests {
         ] {
             assert!(find(first, true).contains(why), "{first}");
         }
+        assert_eq!(find("only-box", true), "Sdk");
         assert_eq!(find_for(&read["role"], "role-keys", false), "Sdk");
+        // What signs for any other role without a source, 1Password being off.
+        assert!(find_for(&read["sso-role"], "default", true).contains("role of sso-role"));
         assert!(find("sso-token", false).contains("sso_account_id"));
         assert_eq!(find("sso-token", true), "Sdk");
         // A container's role signs only where no profile says otherwise.
@@ -358,22 +420,25 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_access_key_of_its_own_is_that_of_a_role_naming_itself() {
+    async fn the_access_key_of_a_source_signs_where_the_sdk_would_assume_its_role() {
         const CONFIG: &str = "[profile itself]\nrole_arn = r\nsource_profile = itself\n\
              [profile half]\nrole_arn = r\nsource_profile = half\naws_access_key_id = a\n\
-             [profile other]\nrole_arn = r\nsource_profile = itself\naws_access_key_id = a\naws_secret_access_key = b\n\
-             [profile user]\nsource_profile = user\naws_access_key_id = a\naws_secret_access_key = b\n";
+             [profile to-itself]\nrole_arn = r\nsource_profile = itself\naws_access_key_id = a\naws_secret_access_key = b\n\
+             [profile user]\nsource_profile = user\naws_access_key_id = a\naws_secret_access_key = b\n\
+             [profile to-user]\nrole_arn = r\nsource_profile = user\n";
         const CREDENTIALS: &str = "[itself]\naws_access_key_id = id\naws_secret_access_key = the-secret\naws_session_token = the-token\n";
         let sdk = load_sdk(CONFIG, CREDENTIALS).await;
         let read = parse_aws_profiles(CONFIG, CREDENTIALS);
 
-        let own = find_own_access_key(&sdk, &read["itself"]).unwrap();
-        assert_eq!(own.access_key_id(), "id");
-        assert_eq!(own.secret_access_key(), "the-secret");
-        assert_eq!(own.session_token(), Some("the-token"));
-        assert!(!format!("{own:?}").contains("the-"));
-        for name in ["half", "other", "user"] {
-            assert!(find_own_access_key(&sdk, &read[name]).is_none(), "{name}");
+        for name in ["itself", "to-itself"] {
+            let key = find_source_key(&sdk, &read[name]).unwrap();
+            assert_eq!(key.access_key_id(), "id");
+            assert_eq!(key.secret_access_key(), "the-secret");
+            assert_eq!(key.session_token(), Some("the-token"));
+            assert!(!format!("{key:?}").contains("the-"));
+        }
+        for name in ["half", "user", "to-user"] {
+            assert!(find_source_key(&sdk, &read[name]).is_none(), "{name}");
         }
     }
 

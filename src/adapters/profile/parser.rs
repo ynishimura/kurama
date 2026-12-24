@@ -373,6 +373,17 @@ external_id = kurama:partner-1
             assert_eq!(admin.external_id(), Some("kurama:partner-1"));
         }
 
+        /// The AWS SDK reads its own from both files, or sends none.
+        #[test]
+        fn the_external_id_is_that_of_a_role_kurama_assumes() {
+            const CONFIG: &str = "[profile token]\nrole_arn = r\nweb_identity_token_file = t\nexternal_id = x\n\
+                 [profile sso]\nsso_account_id = 1\nexternal_id = x\n[profile both]\nexternal_id = x\n";
+            let profiles = parse_aws_profiles(CONFIG, "[both]\nrole_arn = r\n");
+            for name in ["token", "sso", "both"] {
+                assert_eq!(profiles[name].external_id(), None, "{name}");
+            }
+        }
+
         #[test]
         fn skips_unknown_sections() {
             let content = r#"
