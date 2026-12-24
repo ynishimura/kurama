@@ -85,14 +85,13 @@ impl InputError {
     pub fn hint(&self) -> Cow<'static, str> {
         let text = match self {
             Self::Taken { units, .. } => {
-                // A table below a fixed one, such as `agent.step_functions`,
-                // has no other name.
-                let below_fixed = |unit: &&String| {
-                    unit.split_once('.')
-                        .is_some_and(|(table, _)| FIXED.contains(&table))
+                // `[agent.step_functions]` or `[mcp]` has no other name.
+                let fixed = |unit: &&String| {
+                    let table = unit.split('.').next().unwrap_or_default();
+                    FIXED.contains(&table)
                 };
-                if let Some(unit) = units.iter().find(below_fixed) {
-                    return format!("`kurama config unset {unit}` removes the one there, or leave it out of the input; the file was not changed").into();
+                if let Some(unit) = units.iter().find(fixed) {
+                    return format!("`kurama config set {unit}.KEY VALUE` changes a key of the one there; leave it out of the input. The file was not changed").into();
                 }
                 "choose another name for the new section, or leave it out of the input; the file was not changed"
             }

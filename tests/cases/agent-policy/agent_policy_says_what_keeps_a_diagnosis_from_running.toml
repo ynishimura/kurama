@@ -29,7 +29,7 @@ api_calls = { count = 0 }
 [[expect.runs]]
 run = 0
 error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "[agent.step_functions] role_arn is not the role of the profile dev" }
-hint = "correct it in config.toml; `kurama config unset agent.step_functions` removes it, for a new one with `kurama config add`"
+hint = "a person corrects it in config.toml, for example with `kurama config set agent.step_functions.KEY VALUE`, or in the AWS files"
 stderr_excludes = ["PRIVATE_"]
 stdout = "empty"
 

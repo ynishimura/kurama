@@ -68,8 +68,9 @@ states = ["Charge"]
 }
 
 /// From nothing to a first answer: `config add` takes the section and an
-/// `[mcp]` without a token into a file with an `[agent]` table, when the
-/// section fits this user, and the ARN refused before is then read.
+/// `[mcp]` without a token into a file with an `[agent]` table, and the ARN
+/// refused before is then read. A key that does not fit is named and corrected
+/// with the commands of the hints.
 #[test]
 fn agent_policy_a_saved_section_allows_a_first_diagnosis() {
     const ARN: &str = "arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed";
@@ -101,11 +102,10 @@ tools = ["diagnose_execution"]
     let mut runs = vec![sandbox.run_cli(&["diagnose", ARN])];
     std::fs::write(&input, section(uid + 1)).unwrap();
     runs.push(sandbox.run_cli(&add));
-    let unchanged = std::fs::read_to_string(&config).unwrap() == EXISTING;
-    std::fs::write(&input, section(uid)).unwrap();
-    runs.push(sandbox.run_cli(&add));
     runs.push(sandbox.run_cli(&add));
     runs.push(sandbox.run_cli(&["config", "check"]));
+    let own = uid.to_string();
+    runs.push(sandbox.run_cli(&["config", "set", "agent.step_functions.uid", &own]));
     runs.push(sandbox.run_cli(&["diagnose", ARN]));
     std::fs::remove_file(&input).unwrap();
     let saved = std::fs::read_to_string(&config).unwrap();
@@ -116,30 +116,24 @@ tools = ["diagnose_execution"]
             .expect_stderr_contains("config.toml has no [agent.step_functions]")
             .expect_sts_actions(&[])
     });
-    v.keyed_run(1, "of another user", |v| {
-        v.expect_error("CONFIG_INVALID", 2)
-            .expect_stderr_contains("[agent.step_functions] uid is ")
-            .expect_stderr_contains("fix the input")
-    });
-    v.check(
-        "a section that does not fit is not saved",
-        unchanged,
-        "config.toml changed",
-    );
-    v.keyed_run(2, "added", |v| {
+    v.keyed_run(1, "added", |v| {
         v.expect_exit_code(0)
             .expect_stderr_contains("# added [agent.step_functions], [mcp] to ")
     });
-    v.keyed_run(3, "added twice", |v| {
+    v.keyed_run(2, "added twice", |v| {
         v.expect_error("CONFIG_INVALID", 2)
-            .expect_stderr_contains("`kurama config unset agent.step_functions` removes the one")
+            .expect_stderr_contains("`kurama config set agent.step_functions.KEY VALUE` changes")
+    });
+    v.keyed_run(3, "of another user", |v| {
+        v.expect_exit_code(2)
+            .expect_stdout_contains("[agent.step_functions] uid is ")
     });
     v.check(
         "the existing table keeps its own keys",
         saved == format!("{EXISTING}\n{}", section(uid)),
         format!("observed {saved:?}"),
     );
-    v.keyed_run(4, "checked", |v| v.expect_exit_code(0));
+    v.keyed_run(4, "corrected", |v| v.expect_exit_code(0));
     v.keyed_run(5, "diagnosed", |v| {
         v.expect_exit_code(0)
             .expect_stdout_contains("\"evidence\":\"withheld\"")

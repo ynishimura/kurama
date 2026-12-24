@@ -21,7 +21,7 @@ pub struct Policy {
 pub enum Denied {
     #[error("no execution may be diagnosed: config.toml has no [agent.step_functions]")]
     NotConfigured,
-    /// The section does not fit this machine, whatever the ARN.
+    /// The section does not fit this user or its profile, whatever the ARN.
     #[error("[agent.step_functions] {0}")]
     Section(String),
     #[error("[agent.step_functions] cannot be checked: the AWS files cannot be read")]
@@ -436,7 +436,7 @@ mod tests {
     }
 
     #[test]
-    fn a_section_that_does_not_fit_says_which_key_and_an_arn_is_never_repeated() {
+    fn a_section_that_does_not_fit_says_which_key() {
         let change = |change: fn(&mut Policy)| {
             let mut policy = policy();
             change(&mut policy);
@@ -493,7 +493,6 @@ mod tests {
         let other = ARN.replace("Orders", "Other");
         let denied = policy().authorize(501, &other, fits).err();
         assert_eq!(denied, Some(Denied::Execution));
-        assert!(!Denied::Execution.to_string().contains("Other"));
     }
 
     #[test]

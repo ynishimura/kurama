@@ -6,7 +6,6 @@ use std::time::Duration;
 use crate::adapters::aws::step_functions::read_failure;
 use crate::adapters::config::Config;
 use crate::adapters::config::references::check_diagnosis;
-use crate::adapters::profile::load_profiles;
 use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::step_functions::{Denied, Policy, ReadFailed, RoleUnavailable};
 use crate::domain::types::audit::Decision;
@@ -61,7 +60,7 @@ pub async fn run(arn: Secret, config: Config) -> anyhow::Result<()> {
         .as_ref()
         .ok_or(Denied::NotConfigured)?;
     let roles = AssumeRoleCredentials::new(Arc::clone(&config));
-    let profile = check_diagnosis(policy, &load_profiles().map_err(|_| Denied::Unchecked)?)?;
+    let profile = check_diagnosis(policy)?;
     let approved = policy.authorize(uid, arn.expose(), profile)?;
     audit::note_diagnosis(&request_id, uid, Decision::Allow);
     // A person may be typing an MFA code: only the reads have a deadline.

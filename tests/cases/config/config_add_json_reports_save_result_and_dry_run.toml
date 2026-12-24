@@ -44,7 +44,7 @@ files_written = ["kurama-config.toml"]
 run = 0
 exit_code = 0
 stderr_empty = true
-stdout_json = { "" = { length = 5 }, "/path" = { contains = "/kurama-config.toml" }, "/changed" = true, "/applied" = false, "/changes" = [{ section = "api.signed", action = "add" }], "/warnings" = ["/nonexistent/kurama-aws/config does not exist: the AWS profiles that config.toml names are not checked"] }
+stdout_json = { "" = { length = 5 }, "/path" = { contains = "/kurama-config.toml" }, "/changed" = true, "/applied" = false, "/changes" = [{ section = "api.signed", action = "add" }], "/warnings" = ["/nonexistent/kurama-aws/config does not exist: aws_profile references are not checked"] }
 
 [[expect.runs]]
 run = 1
@@ -56,10 +56,10 @@ stdout_json = { "/sections" = [{ name = "core", keys = ["log_level"] }] }
 run = 2
 exit_code = 0
 stdout = { contains = ["+[api.signed]\n+base_url = "] }
-stderr_contains = ["# warning: /nonexistent/kurama-aws/config does not exist: the AWS profiles that config.toml names are not checked", "nothing was written"]
+stderr_contains = ["# warning: /nonexistent/kurama-aws/config does not exist: aws_profile references are not checked", "nothing was written"]
 
 [[expect.runs]]
 run = 3
 exit_code = 0
 stderr_empty = true
-stdout_json = { "" = { length = 5 }, "/path" = { contains = "/kurama-config.toml" }, "/changed" = true, "/applied" = true, "/changes" = [{ section = "api.signed", action = "add" }], "/warnings" = ["/nonexistent/kurama-aws/config does not exist: the AWS profiles that config.toml names are not checked"] }
+stdout_json = { "" = { length = 5 }, "/path" = { contains = "/kurama-config.toml" }, "/changed" = true, "/applied" = true, "/changes" = [{ section = "api.signed", action = "add" }], "/warnings" = ["/nonexistent/kurama-aws/config does not exist: aws_profile references are not checked"] }

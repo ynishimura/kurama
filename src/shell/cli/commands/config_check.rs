@@ -14,7 +14,7 @@ use clap::{Arg, ArgAction, Command};
 use serde::Serialize;
 
 use crate::adapters::config::check::check;
-use crate::adapters::config::references::{DIAGNOSIS, check_aws};
+use crate::adapters::config::references::{DIAGNOSIS, check_aws, check_diagnosis};
 use crate::adapters::config::{Config, SpecSource};
 use crate::adapters::error::CoreError;
 use crate::adapters::openapi::{SpecCache, default_cache_dir};
@@ -276,9 +276,9 @@ fn warn_literal_secrets(
     }
 }
 
-/// `[auth.*]` names that `status` lists as AWS profiles too, and, when the AWS
-/// config exists, `aws_profile` values that name no profile and an
-/// `[agent.step_functions]` that does not fit its profile or this user. An
+/// `[auth.*]` names that `status` lists as AWS profiles too, an
+/// `[agent.step_functions]` that does not fit its profile or this user, and,
+/// when the AWS config exists, `aws_profile` values that name no profile. An
 /// `[auth.*]` or an `aws_profile` whose section has a diagnostic is left to it.
 async fn check_aws_references(
     config: &Config,
@@ -303,7 +303,8 @@ async fn check_aws_references(
             error.into(),
         ));
     }
-    if let Some(denied) = checked.diagnosis {
+    let policy = config.agent.step_functions.as_ref();
+    if let Some(Err(denied)) = policy.map(check_diagnosis) {
         diagnostics.push(Diagnostic::of(
             Severity::Error,
             Some(DIAGNOSIS.to_owned()),
@@ -446,7 +447,7 @@ fn render(report: &Report) -> String {
         if report.aws_config.exists {
             ""
         } else {
-            ", absent: the AWS profiles that config.toml names are not checked"
+            ", absent: aws_profile references are not checked"
         },
     );
     for spec in &report.openapi {
@@ -565,7 +566,7 @@ token_url = "https://example.com/token"
             text.lines().collect::<Vec<_>>()[..4],
             [
                 "config: /c/config.toml (KURAMA_CONFIG_PATH)",
-                "aws config: /h/.aws/config (default, absent: the AWS profiles that config.toml names are not checked)",
+                "aws config: /h/.aws/config (default, absent: aws_profile references are not checked)",
                 "openapi pets: https://x (not cached; unverified, the URL is not fetched)",
                 "error[CONFIG_INVALID] line 4: Configuration error: [api.a] boom",
             ]

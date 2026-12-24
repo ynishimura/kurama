@@ -1,7 +1,7 @@
 //! The checks between config.toml and the AWS profiles that `Config::parse` cannot make: an `[auth.*]` name that is also an AWS profile, an `aws_profile` that names none, and an `[agent.step_functions]` that does not fit its profile.
 //!
-//! `kurama config check` reports them and the config writer refuses a
-//! candidate that has them, so both read them from here.
+//! `kurama config check` reports them. The config writer refuses a candidate
+//! that has one of the first two, and `kurama diagnose` checks the last.
 
 use std::path::PathBuf;
 
@@ -25,9 +25,6 @@ pub struct AwsCheck {
     /// `aws_profile` references that name no profile, with their section;
     /// `None` when the AWS config does not exist and they were not checked.
     pub unknown: Option<Vec<(String, String)>>,
-    /// Why `[agent.step_functions]` lets nobody diagnose anything; not checked
-    /// either when `unknown` is `None`.
-    pub diagnosis: Option<Denied>,
     /// The AWS config file read (`AWS_CONFIG_FILE`, else `~/.aws/config`).
     pub aws_config: PathBuf,
 }
@@ -47,21 +44,17 @@ pub async fn check_aws(config: &Config) -> Result<AwsCheck> {
             .map(|(section, profile)| (section, profile.to_owned()))
             .collect()
     });
-    let policy = config.agent.step_functions.as_ref();
-    let diagnosis = policy
-        .filter(|_| aws_path.exists())
-        .and_then(|policy| check_diagnosis(policy, &profiles).err());
     Ok(AwsCheck {
         collisions,
         unknown,
-        diagnosis,
         aws_config: aws_path,
     })
 }
 
 /// The profile that `policy` names, when the section fits it and this user.
-pub fn check_diagnosis(policy: &Policy, profiles: &[Profile]) -> Result<Profile, Denied> {
-    let profile = find_profile(profiles, &policy.profile).ok_or_else(|| {
+pub fn check_diagnosis(policy: &Policy) -> Result<Profile, Denied> {
+    let profiles = load_profiles().map_err(|_| Denied::Unchecked)?;
+    let profile = find_profile(&profiles, &policy.profile).ok_or_else(|| {
         Denied::Section(format!(
             "profile {} is not in the AWS files",
             policy.profile
@@ -85,13 +78,8 @@ pub fn name_collisions(profiles: &[Profile], config: &Config) -> Vec<(String, Co
         .collect()
 }
 
-/// Whether anything in the configuration is checked against the AWS files.
-pub fn names_aws_profiles(config: &Config) -> bool {
-    !aws_references(config).is_empty() || config.agent.step_functions.is_some()
-}
-
 /// Every `aws_profile` the configuration names, with its section.
-fn aws_references(config: &Config) -> Vec<(String, &str)> {
+pub fn aws_references(config: &Config) -> Vec<(String, &str)> {
     let mut references = Vec::new();
     for (name, api) in &config.api {
         if let Some(profile) = &api.aws_profile {
@@ -149,16 +137,6 @@ mod tests {
         assert_eq!(collisions[0].0, "github");
         assert!(collisions[0].1.to_string().contains("[auth.github]"));
         assert!(name_collisions(&[Profile::new("dev")], &config).is_empty());
-    }
-
-    #[test]
-    fn a_diagnosis_names_an_aws_profile_as_the_other_sections_do() {
-        let names = |text: &str| names_aws_profiles(&Config::parse(text).unwrap());
-        assert!(names(
-            "[agent.step_functions]\nuid = 501\nprofile = \"dev\"\nrole_arn = \"r\"\nstate_machine_arn = \"m\"\n"
-        ));
-        assert!(names(CONFIG));
-        assert!(!names("[agent]\nexec_readonly = true\n"));
     }
 
     #[test]

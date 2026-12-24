@@ -33,7 +33,7 @@ use anyhow::Result;
 
 use super::edit::Edit;
 use super::input::{InputError, check_input};
-use super::references::{DIAGNOSIS, check_aws, names_aws_profiles};
+use super::references::{aws_references, check_aws};
 use super::saved::Saved;
 use super::{Config, line_of, read_error};
 use crate::adapters::error::CoreError;
@@ -314,17 +314,12 @@ impl ConfigFile {
 
 /// Every problem of `config`, in the order `kurama config check` finds
 /// them: the rules `Config::parse` applies, then an `[auth.*]` named like an
-/// AWS profile, an `aws_profile` naming none and an `[agent.step_functions]`
-/// that does not fit; and the warnings. Without an AWS config the second
-/// check is a warning, as in `kurama config check`.
+/// AWS profile and an `aws_profile` naming none; and the warnings. Without an
+/// AWS config the second check is a warning, as in `kurama config check`.
 async fn problems(config: &Config) -> Result<(Vec<(String, CoreError)>, Vec<String>)> {
     let mut found = config.problems();
     let aws = check_aws(config).await?;
     found.extend(aws.collisions);
-    found.extend(
-        aws.diagnosis
-            .map(|denied| (DIAGNOSIS.to_owned(), CoreError::config(denied.to_string()))),
-    );
     let mut warnings = Vec::new();
     match aws.unknown {
         Some(unknown) => found.extend(unknown.into_iter().map(|(section, profile)| {
@@ -334,8 +329,8 @@ async fn problems(config: &Config) -> Result<(Vec<(String, CoreError)>, Vec<Stri
             ));
             (section, error)
         })),
-        None if names_aws_profiles(config) => warnings.push(format!(
-            "{} does not exist: the AWS profiles that config.toml names are not checked",
+        None if !aws_references(config).is_empty() => warnings.push(format!(
+            "{} does not exist: aws_profile references are not checked",
             aws.aws_config.display()
         )),
         None => {}

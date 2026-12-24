@@ -1,9 +1,9 @@
 //! config.toml as it is saved, read for its syntax only: the units it holds, their keys, and their values with literal secrets redacted.
 //!
-//! A unit is what `kurama config add` adds whole and refuses to add twice: a
-//! fixed table (`core`, `aws`, `onepassword`, `openapi`) or one entry of a
-//! named table (`auth.github`, `api.github`, `data.lake`, `db.app`,
-//! `s3.assets`). Nothing here reads the file into [`super::Config`], so a file
+//! A unit is a fixed table (`core`, `aws`, `onepassword`, `openapi`) or one
+//! entry of a named table (`auth.github`, `api.github`, `data.lake`, `db.app`,
+//! `s3.assets`). `kurama config add` adds sections whole and refuses to add one
+//! twice: a unit, or a table below a fixed one. Nothing here reads the file into [`super::Config`], so a file
 //! that is valid TOML but not a valid configuration can still be shown.
 
 use std::str::FromStr;
@@ -113,20 +113,16 @@ impl Saved {
     /// named by the tables below it: `[agent.step_functions]` alone can go
     /// into a file that has `[agent]`.
     pub fn sections(&self) -> Vec<String> {
-        let below = |unit: &String| {
-            let table = self.get(unit)?.as_table()?;
-            let headless = table.is_implicit() && table.iter().all(|(_, item)| item.is_table());
-            (FIXED.contains(&unit.as_str()) && headless).then(|| {
-                let names = table.iter().map(|(name, _)| Key::new(name));
-                names
-                    .map(|name| format!("{unit}.{}", name.display_repr()))
-                    .collect::<Vec<_>>()
-            })
-        };
-        let units = self.units().into_iter();
-        units
-            .flat_map(|unit| below(&unit).unwrap_or_else(|| vec![unit]))
-            .collect()
+        let mut sections = Vec::new();
+        for unit in self.units() {
+            match self.get(&unit).and_then(Item::as_table) {
+                Some(table) if FIXED.contains(&unit.as_str()) => {
+                    name_sections(unit, table, &mut sections);
+                }
+                _ => sections.push(unit),
+            }
+        }
+        sections
     }
 
     /// The leaf keys under `unit`, dotted and relative to it.
@@ -276,6 +272,20 @@ pub(super) fn is_reference(item: &Item) -> bool {
         .is_some_and(|text| SecretRef::parse(text).is_ok_and(|secret| secret.is_reference()))
 }
 
+/// `path`, or the tables below it where it has no header of its own.
+fn name_sections(path: String, table: &Table, out: &mut Vec<String>) {
+    if !table.is_implicit() || !table.iter().all(|(_, item)| item.is_table()) {
+        out.push(path);
+        return;
+    }
+    for (name, item) in table.iter() {
+        if let Some(below) = item.as_table() {
+            let name = Key::new(name);
+            name_sections(format!("{path}.{}", name.display_repr()), below, out);
+        }
+    }
+}
+
 fn leaves(prefix: &str, table: &dyn TableLike, out: &mut Vec<String>) {
     for (key, item) in table.iter() {
         let key = Key::new(key).display_repr().into_owned();
@@ -388,6 +398,10 @@ token = "op://Agent/catalog/credential"
         assert_eq!(
             sections("[agent.step_functions]\nuid = 501\n[api.gh]\n"),
             ["agent.step_functions", "api.gh"]
+        );
+        assert_eq!(
+            sections("[mcp.clients.\"a.b\"]\ntools = []\n[mcp.clients.reader]\ntools = []\n"),
+            ["mcp.clients.\"a.b\"", "mcp.clients.reader"]
         );
         for whole in [
             "[agent]\n[agent.step_functions]\n",
