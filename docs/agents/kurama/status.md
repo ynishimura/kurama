@@ -54,8 +54,7 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   `refreshable` means an expired
   token can be refreshed without a person. `missing` is also what a token
   stored under another configuration of the source reports (its issuer,
-  client, grant or scopes were edited since, or an earlier kurama stored
-  it): no call uses it, and `status --ready` says so in `reason`.
+  client, grant or scopes were edited since): no call uses it, and `status --ready` says so in `reason`.
 - `auth_kind` is `oauth` (a grant issues the token, which is cached),
   `token` (a credential issued elsewhere, read from its secret store on every
   use) or `secrets` (several values for the environment of `exec`, each read

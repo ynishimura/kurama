@@ -505,7 +505,6 @@ impl Scenario {
         Self::new(id, "shell-integration", args)
             .with_fake_tools()
             .with_env("COMPLETE", "zsh")
-            .with_env("KURAMA_COMPLETION_PATHS", "shell")
             .with_env("_CLAP_COMPLETE_INDEX", index)
             .with_env("_CLAP_IFS", "\n")
     }
@@ -686,9 +685,8 @@ impl Scenario {
 
     /// A token in the store before the first run (implies the token store).
     /// Without a `binding` key it is stored as the `[auth.<name>]` the
-    /// scenario runs with stores it; with one it is written as it is: `null`
-    /// is an entry of an earlier kurama, an object another configuration
-    /// (`{server}` is the fake server).
+    /// scenario runs with stores it; with one it is written as it is:
+    /// another configuration (`{server}` is the fake server).
     pub fn with_stored_token(mut self, name: &'static str, token_json: &str) -> Self {
         self.token_store = true;
         self.stored_tokens.push((name, token_json.to_string()));
@@ -2296,6 +2294,22 @@ impl Sandbox {
                 format!("{} has mode {:o}", script.path, script.mode),
             );
         }
+        let asks_for_logs = self.extra_env.iter().any(|(name, _)| *name == "RUST_LOG")
+            || std::fs::read_to_string(self.kurama_config())
+                .is_ok_and(|config| config.contains("log_level"));
+        let unasked: Vec<&str> = verification
+            .observed
+            .runs
+            .iter()
+            // A terminal has both streams, recorded as one of them.
+            .flat_map(|run| run.stdout.lines().chain(run.stderr.lines()))
+            .filter(|line| !asks_for_logs && is_log_line(line))
+            .collect();
+        verification.check(
+            "nothing is logged unasked",
+            unasked.is_empty(),
+            format!("log lines: {unasked:?}"),
+        );
         let error_logs: Vec<String> = verification
             .observed
             .runs
@@ -2514,6 +2528,14 @@ fn error_tail(stderr: &str) -> Option<Vec<&str>> {
             .filter(|line| !line.is_empty() && !line.starts_with("hint:") && !is_trace(line))
             .collect(),
     )
+}
+
+/// `2026-01-01T00:00:00.000000Z  WARN ...`
+fn is_log_line(line: &str) -> bool {
+    let mut words = line.split_whitespace();
+    let time = words.next().is_some_and(|word| word.ends_with('Z'));
+    let levels = ["ERROR", "WARN", "INFO", "DEBUG", "TRACE"];
+    time && words.next().is_some_and(|word| levels.contains(&word))
 }
 
 /// `error[CODE]` lines and `ERROR` level log lines.

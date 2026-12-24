@@ -11,6 +11,7 @@ files = [
   "tests/scenarios/mfa_login.rs",
 ]
 scenarios = [
+  "mfa_a_missing_1password_cli_is_said_once",
   "mfa_code_is_asked_on_the_terminal",
   "mfa_code_is_asked_without_a_configuration",
   "mfa_question_stays_out_of_stdout",

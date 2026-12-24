@@ -1,6 +1,7 @@
 # A session cache that cannot be read does not fail status: the MFA profile
 # reports its session as unreadable and needing a person, the profiles with
-# no MFA device are reported as before.
+# no MFA device are reported as before. The table says `unreadable`, and a line
+# beside it why, which stderr of a JSON run has no place for.
 id = "status_reports_unreadable_cached_mfa_session"
 feature = "status"
 
@@ -10,7 +11,8 @@ session_cache = "unreadable"
 output = "json"
 
 [input]
-args = ["status", "--only", "aws", "--json"]
+args = ["status", "--only", "aws"]
+then_run = [["status", "--only", "aws", "--json"]]
 
 [fakes]
 op = "disabled"
@@ -21,3 +23,12 @@ exit_code = 0
 sts_actions = []
 op_calls = 0
 stdout_json = { "/0/name" = "default", "/0/session" = "not_required", "/1/name" = "dev", "/1/session" = "not_required", "/2/name" = "ops-mfa", "/2/session" = "unreadable", "/2/logged_in" = false, "/2/needs_human" = true, "/3" = "<null>" }
+
+[[expect.runs]]
+run = 0
+stdout = { line_containing = [["aws", "ops-mfa", "unreadable"]] }
+stderr_lines_containing = { "# unreadable: Invalid session cache data" = 1 }
+
+[[expect.runs]]
+run = 1
+stderr_empty = true

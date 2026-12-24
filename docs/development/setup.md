@@ -447,7 +447,8 @@ checkout the installed binary, run `cargo xtask install-signed` (see
 - `KURAMA_CONFIG_PATH=<file>` uses another kurama config instead of
   `~/.config/kurama/config.toml`.
 - `AWS_CONFIG_FILE=<file>` uses another AWS config file.
-- `RUST_LOG=kurama=debug` enables debug logging (stderr). It takes
+- `RUST_LOG=kurama=debug` enables debug logging (stderr); without it or `[core]
+  log_level` nothing is logged. It takes
   comma-separated `target=level` directives, a bare level for every target,
   or a bare target for all of it; the longest matching target decides.
 
@@ -578,9 +579,9 @@ file when the branch is merged. The configuration is still the shared
 binary refuse the whole file, so point the branch at a copy with
 `KURAMA_CONFIG_PATH` (`cargo xtask worktree add` prepares one per worktree).
 
-Entries written by earlier ad-hoc builds still carry the old requirement, so
-the first signed binary prompts once for each of them (the MFA session, every
-OAuth source). Approve them once — or run `kurama logout --all` first — and
+Entries an unsigned build wrote carry its own requirement, so the first
+signed binary prompts once for each of them (the MFA session, every OAuth
+source). Approve them once — or run `kurama logout --all` first — and
 they stay approved across rebuilds from then on.
 
 ## Branches and releases

@@ -13,7 +13,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::domain::types::Timestamp;
 use anyhow::Result;
-use tracing::warn;
 
 use super::connect_first::name_setup;
 use super::source::check_name_collisions;
@@ -212,7 +211,36 @@ pub async fn handle_status_command(
         let what = "MFA sessions and tokens are not kept between runs";
         report_not_kept(what, reason, "<profile>");
     }
+    if !json {
+        let reasons: BTreeSet<&str> = rows.iter().flat_map(find_unreadable).collect();
+        for why in reasons {
+            progress!("# unreadable: {why}");
+        }
+    }
     Ok(())
+}
+
+/// Why the session, the token or the pasted key of `row` cannot be read.
+fn find_unreadable(row: &StatusRow) -> Vec<&str> {
+    let (token, key) = match row {
+        StatusRow::Aws(ProfileStatus {
+            session: SessionState::Unreadable(why),
+            ..
+        }) => return vec![why],
+        StatusRow::Auth(auth)
+        | StatusRow::Api {
+            auth: Some(auth), ..
+        } => (&auth.token, &auth.pasted),
+        _ => return vec![],
+    };
+    let mut reasons = vec![];
+    if let TokenState::Unreadable(why) = token {
+        reasons.push(why.as_str());
+    }
+    if let Some(PastedKey::Unreadable(why)) = key {
+        reasons.push(why.as_str());
+    }
+    reasons
 }
 
 /// Why the store keeps nothing for `row`.
@@ -275,12 +303,9 @@ pub async fn gather_profile_statuses(
                 }
                 Err(SessionCacheError(StoreError::Denied(denied))) => {
                     log_denied(&format!("MFA session {serial}"), denied);
-                    SessionLookup::Unreadable
+                    SessionLookup::Unreadable(denied.to_string())
                 }
-                Err(error) => {
-                    warn!(serial, "Failed to read the cached MFA session: {error}");
-                    SessionLookup::Unreadable
-                }
+                Err(error) => SessionLookup::Unreadable(error.to_string()),
             };
             sessions.insert(serial.to_string(), lookup);
         }
@@ -329,15 +354,9 @@ pub async fn gather_auth_statuses(
                 }
                 Err(TokenStoreError(StoreError::Denied(denied))) => {
                     log_denied(&format!("token of [auth.{}]", client.name()), denied);
-                    Some(TokenLookup::Unreadable)
+                    Some(TokenLookup::Unreadable(denied.to_string()))
                 }
-                Err(error) => {
-                    warn!(
-                        name = client.name(),
-                        "Failed to read the stored token: {error}"
-                    );
-                    Some(TokenLookup::Unreadable)
-                }
+                Err(error) => Some(TokenLookup::Unreadable(error.to_string())),
             },
         };
         statuses.insert(
@@ -364,10 +383,7 @@ fn find_pasted_key(source: &AuthSource) -> Option<PastedKey> {
         Err(error @ PastedKeyError::NoStore { .. }) => {
             PastedKey::NoStore(format!("{error}; {}", error.hint()))
         }
-        Err(error) => {
-            warn!("{error}");
-            PastedKey::Unreadable(format!("{error}; {}", error.hint()))
-        }
+        Err(error) => PastedKey::Unreadable(format!("{error}; {}", error.hint())),
     })
 }
 
@@ -1058,6 +1074,6 @@ mod tests {
             .expect_load()
             .returning(|_| Err(TokenStoreError(StoreError::Backend("locked".into()))));
         let statuses = gather_auth_statuses(&[client], &locked, now()).await;
-        assert_eq!(statuses["svc"].token, TokenState::Unreadable);
+        assert!(matches!(&statuses["svc"].token, TokenState::Unreadable(why) if !why.is_empty()));
     }
 }

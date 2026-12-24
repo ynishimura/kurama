@@ -144,11 +144,14 @@ pub fn aws_readiness(
     now: Timestamp,
 ) -> SourceReadiness {
     let name = &status.name;
-    let (why, not_kept) = match status.session {
-        SessionState::Unreadable => ("the cached MFA session cannot be read".into(), None),
+    let (why, not_kept) = match &status.session {
+        SessionState::Unreadable(why) => (
+            format!("the cached MFA session cannot be read ({why})"),
+            None,
+        ),
         SessionState::CacheDisabled => ("the MFA session cache is disabled".into(), None),
         SessionState::NotKept(reason) => {
-            (format!("no MFA session is kept ({reason})"), Some(reason))
+            (format!("no MFA session is kept ({reason})"), Some(*reason))
         }
         _ => ("no MFA session is cached".into(), None),
     };
@@ -235,15 +238,14 @@ pub fn aws_readiness(
     condition.row(name, "aws", expires_at)
 }
 
-/// What reading a configured secret takes: nothing for a literal, 1Password
-/// for `op://`, the role of an AWS profile for `aws-*://`.
+/// What reading a configured secret takes: 1Password for `op://`, the role of
+/// an AWS profile for `aws-*://`.
 pub fn secret_condition(
     secret: &SecretRef,
     one_password: OnePassword,
     aws: &dyn Fn(&str) -> Condition,
 ) -> Condition {
     match secret {
-        SecretRef::Literal(_) => Condition::ready("the secret is written in the configuration"),
         SecretRef::OnePassword(_) if one_password.headless => {
             Condition::ready("the secret is read from 1Password with the service account")
         }
@@ -331,7 +333,7 @@ pub fn auth_readiness(
             };
             let why = match token {
                 TokenState::Expired { .. } => "the token expired and there is no refresh token",
-                TokenState::Unreadable => "the stored token cannot be read",
+                TokenState::Unreadable(why) => &format!("the stored token cannot be read ({why})"),
                 TokenState::OtherConfiguration => {
                     "the stored token was not issued under the current configuration"
                 }
@@ -725,7 +727,7 @@ mod tests {
         for token in [
             TokenState::Missing,
             TokenState::Expired { refreshable: false },
-            TokenState::Unreadable,
+            TokenState::Unreadable("why".into()),
         ] {
             let row = auth_readiness(&code, &status(token), HEADLESS, &no_aws, now());
             assert_eq!(row.state, Readiness::NeedsHuman);
@@ -857,11 +859,6 @@ mod tests {
         let headless = secret_condition(&op, HEADLESS, &no_aws);
         assert_eq!(headless.state, Readiness::Ready);
         assert!(!headless.reason.contains("op://"), "{}", headless.reason);
-        let literal = SecretRef::Literal("value".into());
-        assert_eq!(
-            secret_condition(&literal, PROMPTING, &no_aws).state,
-            Readiness::Ready
-        );
         let aws = SecretRef::parse("aws-ssm://ops/kurama/key").unwrap();
         let through = secret_condition(&aws, HEADLESS, &|profile| Condition {
             state: Readiness::NeedsHuman,

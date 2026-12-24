@@ -297,6 +297,39 @@ fn mfa_nothing_is_asked_when_the_keys_cannot_be_had() {
 }
 
 #[test]
+fn mfa_a_missing_1password_cli_is_said_once() {
+    // An item holds the code and 1Password's CLI is not installed. A rejected
+    // code asks every source again; the reason is on the screen already.
+    let missing = "# no MFA code from 1Password: /nonexistent/op is not installed";
+    let mut t = tui::launch_command(
+        Scenario::tui("mfa_a_missing_1password_cli_is_said_once")
+            .for_feature("mfa-login")
+            .with_config(
+                "[onepassword]\ncli_path = \"/nonexistent/op\"\n[onepassword.mappings]\n\
+                 \"arn:aws:iam::123456789012:mfa/agent\" = \"aws-agent\"\n",
+            )
+            .sts(StsFake::RejectsCode("604172")),
+        UNWRAPPED,
+        &["env", "ops-mfa"],
+    );
+    t.wait_for(missing)
+        .wait_for(QUESTION.trim_end())
+        .type_text("604172")
+        .key(Key::Enter)
+        .wait_for(&format!("{REJECTED} {}", QUESTION.trim_end()));
+    let said = t.screen_text().matches(missing).count();
+    t.type_text("839205").key(Key::Enter);
+    let mut v = t.exit();
+    v.expect_exit_code(0);
+    v.check(
+        "the reason is on the screen once",
+        said == 1,
+        said.to_string(),
+    );
+    v.finish();
+}
+
+#[test]
 fn mfa_keys_are_read_once_and_before_the_question() {
     // An item holds the keys of the source profile and none the code. The
     // keys are read before a person is asked, and that read is the one the

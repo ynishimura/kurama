@@ -1,6 +1,5 @@
-//! Secret resolver port: turns a `SecretRef` (an `op://` or `aws-*://`
-//! reference, or a literal) into the secret value when a token request or a
-//! database connection needs it.
+//! Secret resolver port: turns a `SecretRef` into the secret value when a
+//! token request or a database connection needs it.
 
 use std::sync::Arc;
 

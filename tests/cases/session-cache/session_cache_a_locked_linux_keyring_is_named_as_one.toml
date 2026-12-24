@@ -14,7 +14,7 @@ session_cache = "no-unlocked-keyring"
 [input]
 args = ["env", "ops-mfa"]
 then_run = [["login", "ops-mfa"], ["logout", "--all"]]
-env = { KURAMA_SECRET_SERVICE = "1", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+env = { KURAMA_SESSION_STORE = "secret-service", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
 
 [fakes]
 op = "enabled"
@@ -32,7 +32,7 @@ run = 0
 exit_code = 0
 sts_actions = ["GetSessionToken", "AssumeRole"]
 stdout = "export-script"
-stderr_lines_containing = { "sessions and tokens are used for this run only: no unlocked Linux desktop keyring (Secret Service) answers" = 1, "WARN" = 1 }
+stderr_lines_containing = { "sessions and tokens are used for this run only: no unlocked Linux desktop keyring (Secret Service) answers" = 1 }
 
 [[expect.runs]]
 run = 1

@@ -24,6 +24,7 @@ files = [
   "src/domain/functions/result_chart_tests.rs",
   "tests/scenarios/database.rs",
   "src/domain/types/database.rs",
+  "src/domain/types/db_user.rs",
   "src/domain/types/database_error.rs",
   "src/domain/types/database_output.rs",
   "src/adapters/config/db.rs",

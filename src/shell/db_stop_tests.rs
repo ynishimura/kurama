@@ -14,8 +14,8 @@ use super::{Waited, wait_for_statement};
 use crate::adapters::config::{DbAuth, DbEngine, DbTls, ServerDatabase};
 use crate::adapters::database::server::{ServerAccess, ServerPassword};
 use crate::adapters::database::{DbSession, DbTarget, Page};
-use crate::domain::types::SecretRef;
 use crate::domain::types::database::{DbLimits, DbStatement};
+use crate::domain::types::{DbUser, SecretRef};
 
 const CANCEL: &str = "run SELECT pg_cancel_backend($1)";
 
@@ -166,7 +166,7 @@ fn access(port: u16) -> ServerAccess {
             host: "db.example.com".into(),
             port,
             database: "app".into(),
-            username: SecretRef::Literal("reader".into()),
+            username: DbUser::Named("reader".into()),
             auth: DbAuth::Password(SecretRef::OnePassword("op://Agent/db/password".into())),
             tls: DbTls::Disable,
             ca_file: None,

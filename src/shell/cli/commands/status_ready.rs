@@ -19,6 +19,7 @@ use crate::domain::functions::source_readiness::{
     OnePassword, Readiness, SourceReadiness, auth_readiness, aws_readiness, dependent_readiness,
     named, secret_condition,
 };
+use crate::domain::types::DbUser;
 use crate::shell::cli::client::{json_line, tab_separated};
 
 /// The environment variable the 1Password CLI reads a service account from.
@@ -103,7 +104,12 @@ pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadines
     for (name, connection) in config.db_connections() {
         let needs = match connection {
             DbConnection::Server(server) => {
-                let mut needs = vec![secret_condition(&server.username, one_password, &aws)];
+                let mut needs = match &server.username {
+                    DbUser::Named(_) => vec![],
+                    DbUser::Kept(reference) => {
+                        vec![secret_condition(reference, one_password, &aws)]
+                    }
+                };
                 needs.push(match &server.auth {
                     DbAuth::Password(password) => secret_condition(password, one_password, &aws),
                     DbAuth::Iam(iam) => aws(&iam.aws_profile),

@@ -659,7 +659,7 @@ mod tests {
     use crate::adapters::config::{DbTls, ServerDatabase};
     use crate::adapters::database::qualified;
     use crate::adapters::database::server_access::takes_cleartext_token;
-    use crate::domain::types::SecretRef;
+    use crate::domain::types::{DbUser, SecretRef};
     use base64::Engine as _;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -670,7 +670,7 @@ mod tests {
                 host: host.to_owned(),
                 port: 5432,
                 database: "postgres".into(),
-                username: SecretRef::Literal("admin".into()),
+                username: DbUser::Named("admin".into()),
                 auth: DbAuth::Password(SecretRef::OnePassword("op://Agent/db/password".into())),
                 tls: DbTls::VerifyFull,
                 ca_file: None,

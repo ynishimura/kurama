@@ -85,7 +85,7 @@
   others wait for the lock and reuse it.
 - A rebuilt binary is not on the keychain's access list, and no terminal
   means no dialog to add it. Cached MFA sessions and stored tokens then read
-  as `macOS denied this build access to the keychain entry`, one warning per
+  as `macOS denied this build access to the keychain entry`, one line per
   process however many entries were refused (each is named at debug under
   `RUST_LOG=kurama=debug`): `status` shows
   the session as `unreadable`, `env` and `exec` fetch a fresh session (one

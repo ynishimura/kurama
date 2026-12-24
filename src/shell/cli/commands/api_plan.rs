@@ -373,7 +373,6 @@ fn secret_effects(
             )],
             Err(_) => Vec::new(),
         },
-        SecretRef::Literal(_) => Vec::new(),
     }
 }
 

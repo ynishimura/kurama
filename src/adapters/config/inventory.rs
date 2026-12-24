@@ -132,16 +132,12 @@ fn kind_of<T: DeserializeOwned>(
 
 /// What the type says about a string it cannot take.
 fn probed_kind<T: DeserializeOwned>(sample: &str, path: &[Step]) -> (String, Vec<String>) {
+    let unknown_scheme = probe::<T>(sample, path, "bogus://x");
+    if unknown_scheme.is_err_and(|message| message.contains("secret reference scheme")) {
+        return ("secret".into(), Vec::new());
+    }
     match probe::<T>(sample, path, PROBE) {
-        Ok(()) => {
-            // A string it takes: a plain one, or a secret reference whose
-            // scheme is checked.
-            let kind = match probe::<T>(sample, path, "bogus://x") {
-                Err(message) if message.contains("secret reference scheme") => "secret",
-                _ => "string",
-            };
-            (kind.into(), Vec::new())
-        }
+        Ok(()) => ("string".into(), Vec::new()),
         Err(message) if message.contains("unknown variant") => {
             ("enum".into(), expected_variants(&message))
         }

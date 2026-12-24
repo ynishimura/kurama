@@ -21,6 +21,7 @@ mod database_output;
 pub mod dataset;
 mod dataset_error;
 mod dataset_output;
+mod db_user;
 pub mod http;
 pub mod json_shape;
 pub mod limits;
@@ -46,6 +47,7 @@ pub mod token_source;
 // Re-export types
 pub use auth_source::{AuthKind, AuthSource, RequestAuth, SourceCredential, check_env_var};
 pub use credentials::Credentials;
+pub use db_user::DbUser;
 pub use http::{ApiHeaders, HttpRequest};
 pub use not_kept::NotKept;
 pub use oauth_client::{

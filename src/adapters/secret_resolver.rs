@@ -1,7 +1,6 @@
 //! `SecretResolver` over every reference kurama reads: `op://` through the
 //! 1Password CLI, `aws-secrets://` and `aws-ssm://` through AWS with the role
-//! of an AWS profile, `keychain://` from the pasted keys, and a literal as
-//! itself.
+//! of an AWS profile, `keychain://` from the pasted keys.
 //!
 //! One port, not three: a caller asks for the value behind a `SecretRef` and
 //! the reference itself says where it comes from. Each secret is read once per
@@ -243,7 +242,6 @@ fn kind_of(value: &serde_json::Value) -> &'static str {
 impl SecretResolver for ConfiguredSecrets {
     async fn resolve(&self, secret: &SecretRef) -> Result<Secret, SecretError> {
         match secret {
-            SecretRef::Literal(value) => Ok(Secret::new(value.as_str())),
             SecretRef::OnePassword(reference) => self.resolve_onepassword(reference).await,
             SecretRef::Aws(reference) => self.resolve_aws(reference).await,
             SecretRef::Keychain(name) => {
@@ -315,15 +313,6 @@ mod tests {
             error.to_string().contains("could not be assumed"),
             "{error}"
         );
-    }
-
-    #[tokio::test]
-    async fn a_literal_reaches_no_backend() {
-        let value = secrets(MockAwsProfileCredentials::new())
-            .resolve(&SecretRef::Literal("plain".into()))
-            .await
-            .unwrap();
-        assert_eq!(value.expose(), "plain");
     }
 
     /// The region the reference does not name comes from the AWS profile, and

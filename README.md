@@ -134,7 +134,7 @@ gets a new MFA session or OAuth token on every run, until
   or when kurama did not run for three days. Docker's default seccomp profile
   refuses this keyring. A container that is allowed to use it shares it with
   the same user id on the host and in other containers.
-- `export KURAMA_SESSION_STORE=secret-service` (or `KURAMA_SECRET_SERVICE=1`):
+- `export KURAMA_SESSION_STORE=secret-service`:
   the keyring of a desktop you trust. Install `libsecret-tools` and GNU
   coreutils and unlock the default Secret Service collection. Other
   applications with access to that collection may read the entries. SSH, agents
@@ -431,7 +431,7 @@ profile name, and `AWS_READONLY_SESSION` in read-only mode. Without the shell
 integration, `eval "$(command kurama env dev)"` does the same.
 
 Each switch first unsets stale credential and profile variables, including
-the legacy `AWS_CREDENTIAL_EXPIRATION` and `AWS_DEFAULT_PROFILE`.
+`AWS_CREDENTIAL_EXPIRATION` and `AWS_DEFAULT_PROFILE`.
 `AWS_CA_BUNDLE` is kept, because it controls TLS.
 
 For an `[auth.*]` source, `kurama env` exports the token into the source's
@@ -448,9 +448,7 @@ itself with that command. The exit code and signals are the command's own.
 `kurama console` hands the sign-in URL to the browser and prints it nowhere:
 for 15 minutes, whoever opens that URL is signed in with the role. When the
 browser does not open, or it is on another machine, `--no-browser` prints the
-URL on stdout instead; an agent's run is refused it. A script that read
-`# Console URL:` from stderr of an earlier version reads stdout of
-`kurama console <PROFILE> --no-browser` now.
+URL on stdout instead; an agent's run is refused it.
 
 ### Exit codes and error output
 
@@ -470,8 +468,11 @@ SIGHUP end a run within about a second, with the `op` and
 `session-manager-plugin` it started, and a shell reports 128 + the signal (130
 for `Ctrl-C`). While a `db` or `data` statement is running, `Ctrl-C` alone stops
 the statement instead, which is reported as `error[DB_FAILED]` or
-`error[DATA_FAILED]`. Set
-`KURAMA_LOG_FORMAT=json` to get one JSON log object per line on stderr.
+`error[DATA_FAILED]`.
+
+On stderr are kurama's own lines (`# ...`), the error and its hint. There are log
+lines only when you ask for them, with `RUST_LOG` or `[core] log_level`. Set
+`KURAMA_LOG_FORMAT=json` to get one JSON log object per line.
 `RUST_LOG` takes comma-separated `target=level` directives
 (`kurama=debug,hyper=trace`), a bare level for every target, or a bare target
 for everything it logs; a directive whose level is not one is named on stderr
@@ -643,18 +644,9 @@ of each `openapi` description. It reads a local file or a URL's cached copy,
 and fetches nothing. It exits 2 with `CONFIG_INVALID` when any problem is an
 error.
 
-An older OAuth source can store `client_secret` directly in the file.
-`CONFIG_LITERAL_SECRET` identifies the section without printing the value.
-The warning alone leaves the exit code at 0. To keep it in the login keychain, set
-the key to `keychain://legacy` and run `kurama login legacy`, which asks for the
-secret. Or store it in a secret manager, then preview replacing the old value with its reference. This example uses 1Password.
-
-```sh
-kurama config set auth.legacy.client_secret '"op://Agent/Legacy/client_secret"' --dry-run
-```
-
-Check the section and reference locally, then omit `--dry-run` to apply
-the change. Run `kurama config check` again. A check never edits the file.
+A secret written out in the file is such an error: only a
+[reference](#secret-references) names one, and the message does not repeat
+the value.
 
 The `config` subcommands also edit the file:
 
@@ -723,7 +715,7 @@ permissions that the provider refuses the read with HTTP 401.
 
 ```toml
 [core]
-log_level = "info"             # kurama's own log level; RUST_LOG wins
+log_level = "info"             # logs of kurama on stderr, none without it; RUST_LOG wins
 
 [aws]
 # Optional: the proxy kurama's own STS requests go through (see "STS through a proxy").
@@ -773,7 +765,7 @@ grant_type = "authorization_code"   # or device_code, client_credentials
 auth_url = "https://github.com/login/oauth/authorize"
 token_url = "https://github.com/login/oauth/access_token"
 client_id = "Iv1.xxxxxxxx"
-client_secret = "op://Agent/GitHub OAuth App/client_secret"   # op://, aws-secrets://, aws-ssm://, keychain://github or a literal
+client_secret = "op://Agent/GitHub OAuth App/client_secret"   # op://, aws-secrets://, aws-ssm:// or keychain://github
 scopes = ["repo", "read:user"]
 env_var = "GITHUB_TOKEN"       # kurama env / exec put the token here; default KURAMA_TOKEN
 # redirect_port = 8080         # fixed loopback port; default: an ephemeral port
@@ -1103,8 +1095,7 @@ changes that, as shown below. An entry records:
 - `exec`'s program (never its arguments);
 - the SHA-256 of the SQL for `db` and `data`.
 
-Plain requests omit the path. Older `path` fields are ignored when reading
-the log. Existing files are left in place and may still contain those values.
+Plain requests omit the path.
 The activity monitor can copy a static route, but leaves a request with no
 route or missing parameters off the clipboard.
 
@@ -1157,8 +1148,7 @@ binds a loopback address or reads the token, and the list of sections each
 offered tool reaches: `apis` for the API tools, `databases` for `query_db`,
 `workspaces` for `query_data`. Add only the tools and sections this client
 needs. Stdio still offers all available tools and every section when a list
-is omitted. If you already run `--listen`, add `apis = [...]` (and the
-other lists your tools need) before upgrading, or it stops with
+is omitted. A list that an offered tool needs and `[mcp]` does not have is
 `CONFIG_INVALID`.
 Use a dedicated configuration and a TLS reverse proxy. Set the upstream
 `Host` to the loopback listener (for example `127.0.0.1:8807`). Preserve
@@ -1220,7 +1210,7 @@ An omitted resource list grants no access to that kind. For example, only
 Remove a client or rotate its secret and restart to revoke its old token.
 The access log uses the configured name, so keep names free of private data.
 
-Before upgrading, check that your proxy rewrites Host. See the
+Check that your proxy rewrites Host. See the
 [listener review](docs/agents/kurama/mcp.md#listener-review-139) for rotation and access limits.
 
 | Client | Works | How the token is passed |
@@ -1297,10 +1287,8 @@ key, and it is kept in the login keychain under the service `kurama-secret` (on
 Linux in the keyring of the desktop). config.toml never holds the key itself.
 [SECURITY.md](SECURITY.md) says who can read it.
 
-A value shaped like `<scheme>://` whose scheme is none of the four is
-refused with its line, so a misspelled scheme never passes as a literal
-password. `[auth.*] client_secret` and `[db.*] username` also accept a
-literal value; `[db.*] password` and `[auth.*] token` refuse one outright.
+Anything else is refused with its line, and a value that may be the secret
+itself is not shown. Only `[db.*] username` also takes a name written out.
 
 Nothing is resolved by `kurama status`, by `--dry-run` or by shell
 completion. No resolved value is written to a file, a log or an error
@@ -1332,9 +1320,7 @@ section. After one of them is edited, the stored token is neither sent nor
 refreshed. A `client_credentials` source gets a new token on the next call;
 the other grants ask for `kurama login <source>`. The old entry stays in the
 keychain until the new token replaces it or `kurama logout <source>` removes
-it. Tokens stored by an earlier kurama name no configuration and are treated
-the same way: after upgrading, run `kurama login <source>` once for each
-source whose grant needs a person.
+it.
 
 `kurama api <API> <TARGET>` sends one request to `base_url` with the source's
 bearer token. `TARGET` is a path (`/user`), a URL on the origin of
@@ -1630,9 +1616,8 @@ response bodies. The parameter filter uses names such as `Authorization`,
 `X-Api-Key`, `token` and `password`. Keep sensitive values out of other
 parameters and favorite names.
 
-Older entries still load. Kurama ignores their bodies and leaves the original
-files untouched. To discard old entries, close kurama and remove the affected
-API's JSONL file. This also removes its favorites. Review backups separately.
+To discard the entries of an API, close kurama and remove its JSONL file. This
+also removes its favorites.
 
 On a JSON result, `t` switches to a tree view. The arrow keys move, Right
 and Left open and close a node (arrays and objects show their size), `y`

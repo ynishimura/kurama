@@ -28,17 +28,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn cached_session_reads_the_previous_releases_nanosecond_expiration() {
-        let old = r#"{"access_key_id":"test","secret_access_key":"fixture","session_token":"sample","expiration":"2030-01-01T12:00:00.123456789Z"}"#;
-        let session: CachedSession = serde_json::from_str(old).unwrap();
-        assert_eq!(
-            session.expiration,
-            Timestamp::from_timestamp(1_893_499_200, 123_456_789).unwrap()
-        );
-        assert_eq!(serde_json::to_string(&session).unwrap(), old);
-    }
-
-    #[test]
     fn cached_session_debug_redacts_credentials() {
         let session = CachedSession {
             access_key_id: "ASIAEXAMPLE123456".into(),

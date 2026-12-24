@@ -62,8 +62,7 @@ fn decide_store(run: &Run) -> Result<Store, NotKept> {
         }
         Some("secret-service") => true,
         Some(_) => return Err(NotKept::UnknownStore),
-        // The older spelling of `secret-service`.
-        None => run.text("KURAMA_SECRET_SERVICE").as_deref() == Some("1"),
+        None => false,
     };
     let bus = secret_service::find_bus(run, opted_in)?;
     Ok(Store::SecretService { bus })
@@ -232,7 +231,7 @@ mod tests {
     use super::*;
 
     const DESKTOP: [(&str, &str); 3] = [
-        ("KURAMA_SECRET_SERVICE", "1"),
+        ("KURAMA_SESSION_STORE", "secret-service"),
         ("DISPLAY", ":0"),
         ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus"),
     ];
@@ -285,7 +284,7 @@ mod tests {
         assert_eq!(decide("linux", true, &[], ""), Ok("secret_service"));
         let wayland = [("DISPLAY", ""), ("WAYLAND_DISPLAY", "wayland-0")];
         assert_eq!(decide("linux", true, &wayland, ""), Ok("secret_service"));
-        let opted_out = [("KURAMA_SECRET_SERVICE", "0")];
+        let opted_out = [("KURAMA_SESSION_STORE", "")];
         assert_eq!(
             decide("linux", true, &opted_out, ""),
             Err(NotKept::NotOptedIn)
@@ -312,8 +311,8 @@ mod tests {
     }
 
     /// Nothing about the run matters to the kernel, and nothing else is tried
-    /// where it refuses. The new name wins over the older opt-in. A keyring
-    /// with no room is the store all the same: `logout` empties it.
+    /// where it refuses. A keyring with no room is the store all the same:
+    /// `logout` empties it.
     #[test]
     fn the_kernel_keyring_serves_every_run_that_names_it() {
         let named = ("KURAMA_SESSION_STORE", "kernel");
@@ -321,7 +320,6 @@ mod tests {
             &[named][..],
             &[
                 named,
-                ("KURAMA_SECRET_SERVICE", ""),
                 ("KURAMA_AGENT", "1"),
                 ("SSH_CONNECTION", "x"),
                 ("DISPLAY", ""),
@@ -341,18 +339,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn secret_service_is_the_name_of_the_older_opt_in() {
-        let named = [
-            ("KURAMA_SESSION_STORE", "secret-service"),
-            ("KURAMA_SECRET_SERVICE", ""),
-        ];
-        assert_eq!(decide("linux", true, &named, ""), Ok("secret_service"));
-        let empty = [("KURAMA_SESSION_STORE", "")];
-        assert_eq!(decide("linux", true, &empty, ""), Ok("secret_service"));
-    }
-
-    /// Whatever else would have been found, and under the older opt-in too.
+    /// Whatever else would have been found.
     #[test]
     fn a_name_kurama_does_not_know_chooses_nothing() {
         for name in ["keychain", "Kernel", "secret_service"] {
@@ -407,8 +394,8 @@ mod tests {
                 "DBUS_SESSION_BUS_ADDRESS names no local bus",
             ),
         ] {
-            for opt_in in ["1", ""] {
-                let changes = [change, ("KURAMA_SECRET_SERVICE", opt_in)];
+            for opt_in in ["secret-service", ""] {
+                let changes = [change, ("KURAMA_SESSION_STORE", opt_in)];
                 assert_eq!(
                     decide("linux", stdin_is_a_terminal, &changes, ""),
                     Err(NotKept::OutOfReach(expected))

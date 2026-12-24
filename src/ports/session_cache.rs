@@ -40,7 +40,7 @@ impl From<NotKept> for StoreError {
 impl StoreError {
     /// The failure of the `store` in a sentence; `invalid` is the one for
     /// data that is not kurama's.
-    pub(super) fn describe(&self, store: &str, invalid: &str) -> String {
+    pub(crate) fn describe(&self, store: &str, invalid: &str) -> String {
         match self {
             Self::Backend(message) => format!("{store} backend: {message}"),
             Self::Denied(denied) => format!("{store} backend: {denied}"),

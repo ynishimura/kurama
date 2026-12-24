@@ -6,8 +6,8 @@ Secret references: a configured secret (`[auth.*] client_secret`,
 `[auth.*] token`, `[db.*]
 username` and `password`) is one string, parsed once at deserialization by
 `src/domain/types/secret_ref.rs` -- `op://`, `aws-secrets://`, `aws-ssm://`,
-`keychain://` or a literal, and a `<scheme>://` that is none of them is `CONFIG_INVALID`
-with its line rather than a password nobody notices. One `SecretResolver`
+`keychain://`, and anything else is `CONFIG_INVALID` with its line (a `[db.*]
+username` may also be the name itself, `DbUser`). One `SecretResolver`
 implementation (`src/adapters/secret_resolver.rs`) dispatches on the variant
 to `src/adapters/auth/secret.rs` (`op item get`, or `op read` for a section or an attribute) or `src/adapters/aws/
 secret_store.rs` (`GetSecretValue`, `GetParameter`), and holds each secret it

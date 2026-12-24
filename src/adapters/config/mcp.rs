@@ -135,19 +135,6 @@ impl McpConfig {
         if let Some(listen) = &self.listen {
             listen_address(listen)?;
         }
-        if self
-            .token
-            .as_ref()
-            .is_some_and(|token| !token.is_reference())
-        {
-            return Err(format!(
-                "token is the value itself; keep it in a secret store and name it ({})",
-                SecretRef::schemes()
-                    .map(|scheme| format!("{scheme}://"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ));
-        }
         if let Some(unknown) = self
             .tools
             .iter()
@@ -173,11 +160,6 @@ impl McpConfig {
                     "client names take 1 to 64 letters, digits, dots, hyphens or underscores"
                         .into(),
                 );
-            }
-            if !client.token.is_reference() {
-                return Err(format!(
-                    "clients.{name}.token must name a secret store entry"
-                ));
             }
             if client.tools.is_empty() {
                 return Err(format!("clients.{name}.tools must list at least one tool"));
@@ -379,14 +361,10 @@ mod tests {
             format!("{base}{client}databases = ['app']"),
             format!("{base}{client}workspaces = ['lake']"),
             format!("{base}{}", client.replace("ready", "query_db")),
-            format!(
-                "{base}{}",
-                client.replace("op://Agent/Reader/key", "PRIVATE_TOKEN")
-            ),
             format!("{base}{}", client.replace("reader", "'bad name'")),
         ] {
             let reason = error(&format!("{SECTIONS}{invalid}"));
-            assert!(reason.contains("mcp") && !reason.contains("PRIVATE_TOKEN"));
+            assert!(reason.contains("mcp"), "{reason}");
         }
     }
 
@@ -538,7 +516,6 @@ mod tests {
     #[case("listen = \"0.0.0.0:8807\"", "is not a loopback address")]
     #[case("listen = \"192.168.1.2:8807\"", "is not a loopback address")]
     #[case("listen = \"localhost:8807\"", "is not an address and port")]
-    #[case("token = \"plain-token-value\"", "token is the value itself")]
     #[case("tools = [\"exec\"]", "tools names \"exec\"")]
     #[case(
         "tools = [\"obsidian_read\"]",
@@ -555,6 +532,5 @@ mod tests {
         let message = error(&format!("[mcp]\n{line}\n"));
         assert!(message.contains("[mcp] "), "{message}");
         assert!(message.contains(expected), "{message}");
-        assert!(!message.contains("plain-token-value"), "{message}");
     }
 }

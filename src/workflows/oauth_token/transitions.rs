@@ -74,13 +74,16 @@ pub fn step(state: TokenState, event: TokenEvent) -> (TokenState, Vec<TokenEffec
             // The server judged the refresh token: the grant starts over.
             Err(error @ TokenError::Rejected { .. }) => {
                 let (state, mut effects) = start_grant(session);
-                effects.insert(
-                    0,
-                    TokenEffect::Log {
-                        level: LogLevel::Warn,
-                        message: format!("Token refresh rejected: {error}"),
-                    },
-                );
+                let log = |message: String| TokenEffect::Log {
+                    level: LogLevel::Warn,
+                    message,
+                };
+                // What the server wrote is for those who ask.
+                effects.insert(0, log(format!("Token refresh rejected: {error}")));
+                if !matches!(state, TokenState::Failed { .. }) {
+                    let said = "# The stored token was not renewed: getting a new one";
+                    effects.insert(0, log(said.to_owned()));
+                }
                 (state, effects)
             }
             // A bare status (a gateway 503) is not a judgement: the refresh
@@ -260,10 +263,10 @@ fn after_load(session: Session, token: Option<OAuthToken>) -> (TokenState, Vec<T
     match token {
         // The entry is keyed by the source's name, and the name says nothing
         // of who issued the token, to which client or for what: a token the
-        // configuration as it is now did not get -- the section was edited,
-        // or an earlier kurama stored it -- is not this source's to send, and
-        // its refresh token is not this token endpoint's to see. It stays in
-        // the store until a grant replaces it or `logout` removes it.
+        // configuration as it is now did not get -- the section was edited --
+        // is not this source's to send, and its refresh token is not this
+        // token endpoint's to see. It stays in the store until a grant
+        // replaces it or `logout` removes it.
         Some(token) if !token.is_issued_under(&session.input.client.binding()) => {
             let name = &session.input.client.name;
             let needs_a_person = format!(

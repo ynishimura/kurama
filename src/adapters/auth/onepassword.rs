@@ -12,6 +12,8 @@ use anyhow::Result;
 use async_trait::async_trait;
 use tracing::{debug, info, warn};
 
+use crate::console::progress_once;
+
 /// AWS credentials retrieved from 1Password
 #[derive(Clone)]
 pub struct OnePasswordAwsCredentials {
@@ -208,10 +210,8 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
 
         // Check if 1Password CLI is available - return None if not
         if !self.cli.is_available().await {
-            warn!(
-                cli_path = %self.config.cli_path,
-                "1Password CLI not found or not executable"
-            );
+            let cli = &self.config.cli_path;
+            progress_once!("# no MFA code from 1Password: {cli} is not installed or cannot be run");
             return Ok(None);
         }
 

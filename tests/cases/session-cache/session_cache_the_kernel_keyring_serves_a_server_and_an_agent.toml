@@ -15,7 +15,7 @@ token_store = "kernel"
 [input]
 args = ["login", "ops-mfa"]
 then_run = [["env", "ops-mfa"], ["status", "ops-mfa", "--json"], ["login", "svc"], ["api", "svc", "/items", "--dry-run", "--json"], ["logout", "--all"], ["env", "ops-mfa"]]
-env = { KURAMA_SESSION_STORE = "kernel", KURAMA_SECRET_SERVICE = "1", KURAMA_AGENT = "1", SSH_CONNECTION = "192.0.2.1 50000 192.0.2.2 22" }
+env = { KURAMA_SESSION_STORE = "kernel", KURAMA_AGENT = "1", SSH_CONNECTION = "192.0.2.1 50000 192.0.2.2 22" }
 config = """
 [auth.svc]
 kind = "oauth"
@@ -42,7 +42,7 @@ run = 0
 exit_code = 0
 sts_actions = ["GetSessionToken"]
 stderr_contains = ["# Logged in: MFA session for arn:aws:iam::123456789012:mfa/agent is valid for"]
-stderr_excludes = ["not kept", "WARN"]
+stderr_excludes = ["not kept", "for this run only"]
 
 [[expect.runs]]
 run = 1

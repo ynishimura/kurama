@@ -370,10 +370,6 @@ pub enum InvalidDb {
     AuroraDsqlSettings,
     #[error("cannot sign an IAM token: {0}")]
     IamTokenUnsignable(Detail),
-    #[error(
-        "password must be a reference (op://, aws-secrets://, aws-ssm://), never the password itself"
-    )]
-    PasswordMustBeAReference,
     #[error("ca_file must be an absolute file path")]
     CaFileMustBeAbsolute,
     #[error("ca_file has nothing to verify with tls = \"disable\"")]
@@ -428,9 +424,6 @@ impl InvalidDb {
                     "check the SQLite file path and its read permissions; kurama never creates one",
                 )
             }
-            Self::PasswordMustBeAReference => Some(
-                "write the reference of where the password is kept -- op://<vault>/<item>/<field>, aws-secrets://<aws-profile>/<secret-id>[#<json-key>] or aws-ssm://<aws-profile>/<parameter-name>; `kurama agent --kind db --json` shows the section",
-            ),
             Self::SqliteServerSettings
             | Self::ServerPath
             | Self::ServerHostRequired
