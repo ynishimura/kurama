@@ -173,6 +173,17 @@ pub enum S3Modal {
     Handoff(S3NextAction),
 }
 
+/// Who reads the next key. The last row and the key handler both ask, so that
+/// neither has an order of its own. A request that runs is not among them: it
+/// takes `Esc` alone, once nothing is open that `Esc` closes.
+pub enum KeyReader<'a> {
+    Modal(&'a S3Modal),
+    Form(&'a Form),
+    /// The filter of the rows.
+    Filter,
+    Pane(Focus),
+}
+
 pub struct S3Model {
     pub summary: S3Summary,
     /// Where the bucket on screen is read, once it answered.
@@ -220,6 +231,18 @@ impl S3Model {
             modal: None,
             notice: None,
             should_exit: false,
+        }
+    }
+
+    pub fn key_reader(&self) -> KeyReader<'_> {
+        if let Some(modal) = &self.modal {
+            KeyReader::Modal(modal)
+        } else if let Some(form) = &self.form {
+            KeyReader::Form(form)
+        } else if self.filtering {
+            KeyReader::Filter
+        } else {
+            KeyReader::Pane(self.focus)
         }
     }
 

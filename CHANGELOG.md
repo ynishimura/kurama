@@ -275,6 +275,15 @@ skips it.
   whose name then assumed the other role.
 - `[aws] sts_proxy` accepts internationalized and percent-encoded proxy
   host names with `socks5://` and `socks5h://` as it does with HTTP.
+- The last row of a screen says what the keys do while a request runs, too. In
+  the database, data and S3 explorers a form or a filter that is open reads the
+  keys first: `Esc` closes it, and the next `Esc` stops the request. It stopped the
+  request and left the form open.
+- `Ctrl-U`, `Ctrl-W`, `Ctrl-A` and `Ctrl-E` work in the filters of these explorers.
+- `F1` opens the help in these explorers too, also while a statement is typed.
+- `q` closes the help or an error on every screen, and quits where none is open. On
+  the home screen and in the API explorer it quit from there, and what was typed
+  into a form was lost.
 
 ## 0.4.1 - 2026-12-24
 

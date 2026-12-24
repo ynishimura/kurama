@@ -150,6 +150,32 @@ fn s3_esc_stops_the_search_keeps_what_arrived_and_moving_still_works() {
     assert!(model.modal.is_none() && model.running.is_none());
 }
 
+/// What is open reads the keys before the request that runs.
+#[test]
+fn s3_esc_closes_a_form_or_a_filter_before_it_stops_the_request() {
+    for open in [KeyCode::Char('b'), KeyCode::Char('g'), KeyCode::Char('/')] {
+        let mut model = fixtures::key_search_running();
+        send(&mut model, key(open));
+        assert!(model.form.is_some() || model.filtering);
+        assert!(send(&mut model, key(KeyCode::Esc)).is_empty(), "{open}");
+        assert!(model.form.is_none() && !model.filtering, "{open}");
+        let effects = send(&mut model, key(KeyCode::Esc));
+        assert!(matches!(effects.as_slice(), [S3Effect::Stop]), "{open}");
+    }
+}
+
+#[test]
+fn s3_the_filter_takes_the_editing_keys() {
+    let mut model = fixtures::filtering();
+    let rows = model.listing.rows.len();
+    assert!(model.filtered.len() < rows);
+    send(
+        &mut model,
+        S3Message::Key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL)),
+    );
+    assert_eq!((model.filter.as_str(), model.filtered.len()), ("", rows));
+}
+
 #[test]
 fn s3_a_search_that_hits_its_bound_says_so() {
     let model = fixtures::content_search();

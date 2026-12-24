@@ -13,7 +13,7 @@ use super::effects::{S3Ask, S3Effect};
 use super::form::{on_form_key, open_location_form, open_search_form};
 use super::messages::{Answer, Answered, Failure, Found, S3Message};
 use super::model::{
-    End, Focus, Listing, PreviewPane, Row, Running, S3Modal, S3Model, View, parent,
+    End, Focus, KeyReader, Listing, PreviewPane, Row, Running, S3Modal, S3Model, View, parent,
 };
 use crate::domain::functions::s3_handoff::{
     Observed, data_handoff, handoff_command, region_to_name,
@@ -22,8 +22,8 @@ use crate::domain::types::s3_browse::{S3Location, S3Position, S3Result};
 use crate::domain::types::s3_object::S3PreviewKind;
 use crate::shell::cli::client::safe_text;
 use crate::shell::tui::clicks::{ClickTarget, Pane};
-use crate::shell::tui::components::line_input::typed;
 use crate::shell::tui::components::list_navigation::{PAGE, moved_selection};
+use crate::shell::tui::components::{closes_box, opens_help};
 
 /// What the screen says when a key would start a second request.
 pub const BUSY: &str = "a request is running; Esc stops it";
@@ -283,42 +283,45 @@ fn on_key(model: &mut S3Model, key: KeyEvent) -> Vec<S3Effect> {
         model.should_exit = true;
         return Vec::new();
     }
-    if let Some(modal) = &model.modal {
-        if let (S3Modal::Handoff(action), KeyCode::Char('y')) = (modal, key.code) {
+    match model.key_reader() {
+        KeyReader::Modal(S3Modal::Handoff(action)) if key.code == KeyCode::Char('y') => {
             let text = handoff_command(action);
             model.modal = None;
-            return vec![S3Effect::CopyToClipboard { text }];
+            vec![S3Effect::CopyToClipboard { text }]
         }
-        if matches!(
-            key.code,
-            KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') | KeyCode::Char('?')
-        ) {
-            model.modal = None;
+        KeyReader::Modal(_) => {
+            if closes_box(key.code) {
+                model.modal = None;
+            }
+            Vec::new()
         }
-        return Vec::new();
-    }
-    if key.code == KeyCode::Esc
-        && let Some(running) = &mut model.running
-    {
-        if running.stopping {
-            return Vec::new();
+        KeyReader::Form(_) => on_form_key(model, key),
+        KeyReader::Filter => {
+            on_filter_key(model, key);
+            Vec::new()
         }
-        running.stopping = true;
-        return vec![S3Effect::Stop];
+        KeyReader::Pane(_) if key.code == KeyCode::Esc && model.running.is_some() => stop(model),
+        KeyReader::Pane(focus) => on_pane_key(model, focus, key),
     }
-    if model.form.is_some() {
-        return on_form_key(model, key);
+}
+
+fn stop(model: &mut S3Model) -> Vec<S3Effect> {
+    match &mut model.running {
+        Some(running) if !running.stopping => {
+            running.stopping = true;
+            vec![S3Effect::Stop]
+        }
+        _ => Vec::new(),
     }
-    if model.filtering {
-        on_filter_key(model, key);
-        return Vec::new();
-    }
+}
+
+fn on_pane_key(model: &mut S3Model, focus: Focus, key: KeyEvent) -> Vec<S3Effect> {
     match key.code {
         KeyCode::Char('q') => {
             model.should_exit = true;
             return Vec::new();
         }
-        KeyCode::Char('?') => {
+        code if opens_help(code) => {
             model.modal = Some(S3Modal::Help);
             return Vec::new();
         }
@@ -329,7 +332,7 @@ fn on_key(model: &mut S3Model, key: KeyEvent) -> Vec<S3Effect> {
         }
         _ => {}
     }
-    match model.focus {
+    match focus {
         Focus::List => on_list_key(model, key),
         Focus::Preview => on_preview_key(model, key),
     }
@@ -416,9 +419,7 @@ fn on_filter_key(model: &mut S3Model, key: KeyEvent) {
                 model.selected = index;
             }
         }
-        _ if (typed(key) || !matches!(key.code, KeyCode::Char(_)))
-            && model.filter.handle_key(key) =>
-        {
+        _ if model.filter.handle_key(key) => {
             model.selected = 0;
             model.apply_filter();
         }

@@ -122,7 +122,6 @@ pub struct HistoryModal {
 pub enum HistoryAction {
     Nothing,
     Close,
-    Quit,
     Open(HistoryEntry),
     /// Append this favorite.
     Save(HistoryEntry),
@@ -164,8 +163,7 @@ impl HistoryModal {
             return HistoryAction::Nothing;
         }
         match key.code {
-            KeyCode::Esc | KeyCode::Char('h') => HistoryAction::Close,
-            KeyCode::Char('q') => HistoryAction::Quit,
+            KeyCode::Esc | KeyCode::Char('h' | 'q') => HistoryAction::Close,
             KeyCode::Enter => match self.entries.get(self.selected) {
                 Some(entry) => HistoryAction::Open(entry.clone()),
                 None => HistoryAction::Nothing,
@@ -357,7 +355,7 @@ mod tests {
         ));
         assert!(matches!(
             press(&mut modal, KeyCode::Char('q')),
-            HistoryAction::Quit
+            HistoryAction::Close
         ));
     }
 }

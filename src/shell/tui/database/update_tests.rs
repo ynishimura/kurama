@@ -363,26 +363,30 @@ fn db_tui_quit_works_from_the_list_and_ctrl_c_from_the_sql_tab() {
     assert!(model.should_exit);
 }
 
-/// Every key the footer names does what it says, on every screen.
+#[test]
+fn db_tui_the_filter_and_the_column_search_take_the_editing_keys() {
+    let ctrl_u = || DbMessage::Key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+    let mut model = fixtures::searching();
+    assert!(model.filtered.len() < model.tables.len());
+    update(&mut model, ctrl_u());
+    assert_eq!(model.search.as_str(), "");
+    assert_eq!(model.filtered.len(), model.tables.len());
+
+    let mut model = fixtures::finding();
+    update(&mut model, ctrl_u());
+    assert!(model.finding && model.find.is_empty());
+}
+
+/// Every key the footer names does something, on every screen; what,
+/// `key_rules_tests` asks.
 #[test]
 fn db_tui_every_hinted_key_acts() {
     use crate::shell::tui::database::view::hints;
+    use crate::shell::tui::key_rules_tests::named_key;
     for (state, model) in fixtures::all() {
         let state_hints = hints(&model);
         for (key_name, action) in state_hints {
-            let codes: Vec<KeyEvent> = match *key_name {
-                "↑↓" | "←→" | "↑↓←→" | "type" => continue,
-                "Enter" => vec![KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)],
-                "Esc" => vec![KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)],
-                "Tab" => vec![KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)],
-                "^E" => vec![KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL)],
-                "^C" => vec![KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL)],
-                other => {
-                    let ch = other.chars().next().unwrap();
-                    vec![KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE)]
-                }
-            };
-            for code in codes {
+            if let Some(code) = named_key(key_name) {
                 let mut after = fixtures::all()
                     .into_iter()
                     .find(|(name, _)| *name == state)
