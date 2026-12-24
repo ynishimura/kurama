@@ -1,12 +1,11 @@
-//! A program run to its end: kurama itself for `kurama mcp`, or the Obsidian CLI; stdin fed and closed or null, stdout and stderr captured, ended at a deadline.
+//! A program run to its end: kurama itself for `kurama mcp`, or the Obsidian CLI; stdin fed and closed or null, stdout and stderr captured, told to end when its caller stops waiting.
 //!
 //! The child never shares this process's stdin: `kurama mcp` reads its
 //! protocol there, and a child that read it would take the next request.
 
-use std::io::{Error, ErrorKind, Result};
+use std::io::Result;
 use std::path::Path;
 use std::process::Stdio;
-use std::time::Duration;
 
 use rustix::process::{Pid, Signal, kill_process};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -20,13 +19,13 @@ pub struct OwnCommandOutput {
 }
 
 /// Run `program args` with `envs` added to this environment, `stdin` as its
-/// whole input, and end it when it has not ended after `deadline`.
+/// whole input. A caller with a deadline drops this, and the child is told to
+/// end.
 pub async fn run_own_command(
     program: &Path,
     args: &[String],
     envs: &[(&str, &str)],
     stdin: Option<&str>,
-    deadline: Duration,
 ) -> Result<OwnCommandOutput> {
     let mut command = Command::new(program);
     command
@@ -52,16 +51,11 @@ pub async fn run_own_command(
     let mut stdout_pipe = child.stdout.take().expect("piped");
     let mut stderr_pipe = child.stderr.take().expect("piped");
     let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
-    let ended = async {
-        tokio::try_join!(
-            child.wait(),
-            stdout_pipe.read_to_end(&mut stdout),
-            stderr_pipe.read_to_end(&mut stderr),
-        )
-    };
-    let (status, _, _) = tokio::time::timeout(deadline, ended)
-        .await
-        .map_err(|_| Error::new(ErrorKind::TimedOut, ended_late(deadline)))??;
+    let (status, _, _) = tokio::try_join!(
+        child.wait(),
+        stdout_pipe.read_to_end(&mut stdout),
+        stderr_pipe.read_to_end(&mut stderr),
+    )?;
     Ok(OwnCommandOutput {
         success: status.success(),
         stdout: String::from_utf8_lossy(&stdout).into_owned(),
@@ -83,35 +77,26 @@ impl Drop for Running {
     }
 }
 
-/// What a call that ran past `deadline` is answered with.
-pub fn ended_late(deadline: Duration) -> String {
-    format!("the call did not end within {} seconds", deadline.as_secs())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
-    async fn sh(script: &str, stdin: Option<&str>, deadline: Duration) -> Result<OwnCommandOutput> {
+    async fn sh(script: &str, stdin: Option<&str>) -> Result<OwnCommandOutput> {
         run_own_command(
             Path::new("/bin/sh"),
             &["-c".into(), script.into()],
             &[("OWN_COMMAND_TEST", "set")],
             stdin,
-            deadline,
         )
         .await
     }
 
     #[tokio::test]
     async fn stdin_reaches_the_child_and_both_streams_come_back() {
-        let output = sh(
-            "cat; echo \"$OWN_COMMAND_TEST\" >&2; exit 3",
-            Some("input"),
-            Duration::from_secs(5),
-        )
-        .await
-        .unwrap();
+        let output = sh("cat; echo \"$OWN_COMMAND_TEST\" >&2; exit 3", Some("input"))
+            .await
+            .unwrap();
         assert_eq!(output.stdout, "input");
         assert_eq!(output.stderr, "set\n");
         assert!(!output.success);
@@ -119,9 +104,7 @@ mod tests {
 
     #[tokio::test]
     async fn without_stdin_the_child_reads_nothing_rather_than_our_stdin() {
-        let output = sh("cat; echo end", None, Duration::from_secs(5))
-            .await
-            .unwrap();
+        let output = sh("cat; echo end", None).await.unwrap();
         assert_eq!(output.stdout, "end\n");
         assert!(output.success);
     }
@@ -131,7 +114,6 @@ mod tests {
         let output = sh(
             "head -c 300000 /dev/zero | tr '\\0' x",
             Some(&"y".repeat(300_000)),
-            Duration::from_secs(10),
         )
         .await
         .unwrap();
@@ -144,26 +126,12 @@ mod tests {
         let ended = tempfile::NamedTempFile::new().unwrap();
         let path = ended.path().display();
         let script = format!("trap 'kill $!; echo ended > {path}; exit' TERM; sleep 60 & wait");
-        let dropped = sh(&script, None, Duration::from_secs(1)).await;
+        let dropped = tokio::time::timeout(Duration::from_secs(1), sh(&script, None)).await;
         assert!(dropped.is_err());
         let limit = std::time::Instant::now() + Duration::from_secs(20);
         while std::fs::read(&ended).unwrap() != b"ended\n" {
             assert!(std::time::Instant::now() < limit, "the child was killed");
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-    }
-
-    #[tokio::test]
-    async fn a_call_that_does_not_end_is_killed_at_the_deadline() {
-        let started = std::time::Instant::now();
-        let error = sh("sleep 30", None, Duration::from_millis(300))
-            .await
-            .err()
-            .expect("killed");
-        assert_eq!(error.kind(), ErrorKind::TimedOut);
-        assert!(
-            started.elapsed() < Duration::from_secs(5),
-            "waited too long"
-        );
     }
 }

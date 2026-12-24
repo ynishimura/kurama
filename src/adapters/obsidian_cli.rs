@@ -7,7 +7,6 @@
 //! there. The argv comes from `domain::functions::obsidian`, the only
 //! place that builds one.
 
-use std::io::ErrorKind;
 use std::path::Path;
 use std::time::Duration;
 
@@ -52,16 +51,14 @@ pub async fn run_obsidian_cli(
     read: Option<&str>,
     timeout: Duration,
 ) -> Result<String, ObsidianCliError> {
-    let output = run_own_command(Path::new(cli), argv, &[], None, timeout)
+    let output = tokio::time::timeout(timeout, run_own_command(Path::new(cli), argv, &[], None))
         .await
-        .map_err(|source| match source.kind() {
-            ErrorKind::TimedOut => ObsidianCliError::NoAnswer {
-                seconds: timeout.as_secs(),
-            },
-            _ => ObsidianCliError::NotRunnable {
-                cli: cli.to_owned(),
-                source,
-            },
+        .map_err(|_| ObsidianCliError::NoAnswer {
+            seconds: timeout.as_secs(),
+        })?
+        .map_err(|source| ObsidianCliError::NotRunnable {
+            cli: cli.to_owned(),
+            source,
         })?;
     if !output.success {
         let message = match output.stderr.trim() {

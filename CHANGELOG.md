@@ -16,6 +16,11 @@ skips it.
 
 ### Added
 
+- The audit log connects each `kurama mcp` call to what it did. Every
+  `tools/call`, over stdio and with a shared token too, has an `mcp` entry with
+  the server's `decision` and a `call_id`, and the entry of the command it
+  started has the same `call_id`. A call stopped before its answer adds an entry
+  with the decision `interrupted`.
 - `kurama api --max-bytes BYTES` and `max_response_bytes` in an `[api.*]` limit
   how much of a response, or of a description's URL, is read. A longer 2xx
   response is the new `API_RESPONSE_TOO_LONG` (exit 1) with nothing on stdout.

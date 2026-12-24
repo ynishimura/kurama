@@ -30,7 +30,7 @@ const LABEL_WIDTH: usize = 10;
 /// `refused`, `999ms`.
 const TIME_WIDTH: u16 = 8;
 const COMMAND_WIDTH: u16 = 4;
-const STATUS_WIDTH: u16 = 7;
+const STATUS_WIDTH: u16 = 11;
 const DURATION_WIDTH: u16 = 6;
 /// The target column is as wide as the longest target, at most this and at
 /// most half of what the fixed columns leave; the request gets the rest.
@@ -178,7 +178,7 @@ fn detail_entries<'a>(entry: &AuditEntry) -> Vec<(String, Span<'a>)> {
         None => Span::styled(theme::NONE_TEXT, theme::absent()),
     };
     let rerun = rerun_command(entry);
-    vec![
+    let mut entries = vec![
         ("Time".into(), Span::raw(entry.time.utc_millis())),
         (
             "By".into(),
@@ -198,5 +198,9 @@ fn detail_entries<'a>(entry: &AuditEntry) -> Vec<(String, Span<'a>)> {
         ("Error".into(), optional(entry.error_code.clone())),
         ("Took".into(), Span::raw(duration_text(entry.duration_ms))),
         ("Run again".into(), optional(rerun)),
-    ]
+    ];
+    if entry.call_id.is_some() {
+        entries.push(("MCP call".into(), optional(entry.call_id.clone())));
+    }
+    entries
 }

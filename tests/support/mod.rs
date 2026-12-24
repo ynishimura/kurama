@@ -4476,7 +4476,8 @@ pub(crate) fn scan_for_secrets<'a>(
 
 /// The fields an audit line may hold: `AuditEntry`'s, and nothing a request
 /// carried beyond its method and the schema route.
-const AUDIT_FIELDS: [&str; 16] = [
+const AUDIT_FIELDS: [&str; 17] = [
+    "call_id",
     "client",
     "request_id",
     "decision",

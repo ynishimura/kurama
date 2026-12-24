@@ -8,7 +8,8 @@
 # asked for: a larger limit is lowered before the command runs, and a
 # request that names none is cut on the way out, while the columns of a
 # table, which no limit counts, come back whole. Only the four calls that
-# ran reach the API, the database and the audit log.
+# ran reach the API and the database; the audit log holds them and what the
+# server decided about each of the thirteen.
 id = "mcp_discovery_and_execution_share_resource_limits"
 feature = "mcp"
 
@@ -96,4 +97,4 @@ stdout_excludes = ['\"name\":\"payroll\"', "salaries of everyone", "\"name\":\"l
 [[expect.runs]]
 run = 1
 api_calls = { count = 0 }
-stdout_json = { "/entries" = { length = 4 }, "/entries/0/command" = "api", "/entries/0/target" = "pets", "/entries/1/command" = "db", "/entries/1/target" = "app", "/entries/2/command" = "db", "/entries/2/target" = "app" }
+stdout_json = { "/entries" = { length = 17 }, "/entries/2/target" = "call_api", "/entries/2/decision" = "deny", "/entries/5/command" = "api", "/entries/5/target" = "pets", "/entries/9/command" = "db", "/entries/9/target" = "app", "/entries/12/command" = "db", "/entries/12/target" = "app", "/entries/16/command" = "db" }

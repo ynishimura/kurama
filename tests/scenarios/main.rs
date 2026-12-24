@@ -20,6 +20,7 @@ mod agent_guide;
 mod agent_policy;
 mod api_client;
 mod api_explorer;
+mod audit;
 mod cli_entry;
 mod config;
 mod database;

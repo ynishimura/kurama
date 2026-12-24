@@ -1,5 +1,5 @@
 # Without [obsidian], tools/list offers no obsidian_* tool and a call of one
-# is refused before anything runs.
+# is refused before anything runs: only the refusal is written, to the audit log.
 id = "mcp_obsidian_tools_are_absent_without_an_obsidian_section"
 feature = "mcp"
 
@@ -19,7 +19,7 @@ stdin = """
 exit_code = 0
 stderr_empty = true
 obsidian_calls = []
-no_files_written = true
+files_written = ["home/.local/state/kurama/audit.jsonl"]
 stdout = { line_count = 2, line_containing = [
   ["\"id\":1", "\"name\":\"call_api\"", "\"name\":\"query_db\""],
   ["\"id\":2", "\"isError\":true", "no tool obsidian_read"],

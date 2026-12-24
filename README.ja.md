@@ -639,11 +639,17 @@ kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:fail
 対象は `arn:aws:states` の通常の実行 ARN で、ステートマシン名と実行名には半角英数字、ハイフン、アンダースコアを使えます。単純な Task、Lambda、Fail の履歴をたどれる場合のみステートを表示します。
 
 ### 監査ログ（`kurama audit`）
-<!-- en: e0dc95d94223 -->
+<!-- en: b0c27afe824d -->
 
 実際の `diagnose` ではローカル CLI でも既定で UID、許可・拒否、リクエスト ID を記録します。診断結果の `request_id` と `kurama audit --json` の同じ項目を照合できます。実行名、ステート名、履歴の内容は記録しません。
 
-名前付き HTTP クライアントの `tools/call` では、既定で `mcp` の記録が残ります。`client` は設定した名前、`target` は既知のツール名（不明なら `unknown`）、`decision` は実行前の判定です。`allow` の後でも、個別のコマンドが自身のポリシーで拒否することがあります。コマンドの結果は別の記録に残り、MCP の判定には終了コードが付きません。
+`kurama mcp` が受けた `tools/call` ごとに、既定で `mcp` の記録が残ります。stdio でも HTTP でも同じです。`target` は既知のツール名（不明なら `unknown`）、`client` は `[mcp.clients]` に設定した名前（ある場合）、`decision` は次のいずれかです。
+
+- `allow`: コマンドを起動しました。その後、コマンド自身の確認で拒否されることもあります。結果はコマンド自身の記録に残り、`call_id` が同じです。`ready` と一覧だけのツールには、コマンド自身の記録はありません。
+- `deny`: サーバーが拒否し、何も実行していません。
+- `interrupted`: 許可した呼び出しを、答えが出る前に止めました。`[mcp] call_timeout` に達したか、クライアントまたはサーバーがいなくなった場合で、2 つ目の記録として残ります。
+
+`call_id` はサーバーが作り、クライアントが送った値は使いません。`mcp` の記録には終了コードが付きません。
 
 既定では、エージェントの実行による `api`、`exec`、`db`、`data` の各呼び出しが `~/.local/state/kurama/audit.jsonl`（パーミッション 600）に追記されます。下の例のように `[audit] enabled` で変更できます。記録される内容は次のとおりです。
 
@@ -660,7 +666,7 @@ kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:fail
 
 ```toml
 [audit]
-enabled = true         # every run; false: none; absent: agent calls, diagnoses and named MCP decisions
+enabled = true         # every run; false: none; absent: agent calls, diagnoses and MCP decisions
 max_bytes = 1048576    # the default: past it the log moves to audit.jsonl.1
 ```
 

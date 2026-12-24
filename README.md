@@ -908,11 +908,19 @@ A live `diagnose` records the UID, decision and request ID by default,
 including local CLI calls. Match the result's `request_id` with that field
 in `kurama audit --json`. The execution name, state and event data are omitted.
 
-For a named HTTP client, a `tools/call` request adds an `mcp` entry by
-default. It records the configured `client`, the known tool in `target`
-(or `unknown`), and the dispatch `decision`. An `allow` lets the command
-start its own checks. It can still refuse the request. Look for a separate
-command entry for the outcome. The MCP entry has no exit code.
+Each `tools/call` that `kurama mcp` gets adds an `mcp` entry by default, over
+stdio and HTTP alike. It records the known tool in `target` (or `unknown`), the
+`client` when `[mcp.clients]` names one, and the `decision`:
+
+- `allow`: the command starts and does its own checks, so it can still refuse
+  the request. How it ended is in its own entry, which has the same `call_id`.
+  `ready` and the tools that only list have no entry of their own.
+- `deny`: the server refused the call and ran nothing.
+- `interrupted`: a second entry for an allowed call that was stopped before its
+  answer, at `[mcp] call_timeout` or because the client or the server went away.
+
+The server makes the `call_id`; one that a client sends is ignored. An `mcp`
+entry has no exit code.
 
 By default, each `api`, `exec`, `db` and `data` call of an agent run is
 appended to `~/.local/state/kurama/audit.jsonl` (mode 600). `[audit] enabled`
@@ -936,7 +944,7 @@ call itself does not fail.
 
 ```toml
 [audit]
-enabled = true         # every run; false: none; absent: agent calls, diagnoses and named MCP decisions
+enabled = true         # every run; false: none; absent: agent calls, diagnoses and MCP decisions
 max_bytes = 1048576    # the default: past it the log moves to audit.jsonl.1
 ```
 

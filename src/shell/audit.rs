@@ -5,17 +5,23 @@
 //! entry that cannot be written is one warning on stderr, and the command's
 //! own exit code stands. What an entry may hold is `AuditEntry`: the URL and
 //! request values never enter it.
+//!
+//! `kurama mcp` serves many calls and runs each as a command with an entry of
+//! its own: what it decides about them is an [`McpCall`], never the pending
+//! entry of the process.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use crate::adapters::audit_log::{append_entry, audit_file};
 use crate::adapters::config::Config;
+use crate::adapters::config::audit::AuditConfig;
 use crate::console::progress;
 use crate::domain::functions::agent_policy::diagnostic_method;
 use crate::domain::functions::audit::sql_fingerprint;
-use crate::domain::types::audit::AuditEntry;
+use crate::domain::types::audit::{AuditEntry, Decision};
 
 /// What `begin` knows, completed by the `note_*` calls.
 struct Pending {
@@ -53,7 +59,10 @@ pub fn begin(call: Call<'_>, config: &Config, agent_run: bool) {
         Ok(file) => file,
         Err(_) => return warn(),
     };
-    let entry = new_entry(call, agent_run);
+    let entry = AuditEntry {
+        call_id: std::env::var(MCP_CALL_ENV).ok(),
+        ..new_entry(call, agent_run)
+    };
     *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Pending {
         entry,
         started: Instant::now(),
@@ -80,24 +89,64 @@ fn new_entry(call: Call<'_>, agent_run: bool) -> AuditEntry {
         decision: None,
         caller_uid: None,
         client: None,
+        call_id: None,
     }
 }
 
-/// A listener serves concurrent calls, so a decision is a standalone record.
-/// Never put it in the pending slot of a CLI invocation.
-pub fn record_mcp_decision(
-    config: &crate::adapters::config::audit::AuditConfig,
-    client: &str,
-    tool: &str,
-    allowed: bool,
-) {
-    if config.enabled == Some(false) {
-        return;
+/// Where a command that `kurama mcp` starts finds the id of its call.
+pub const MCP_CALL_ENV: &str = "KURAMA_MCP_CALL_ID";
+
+/// A `tools/call` that `kurama mcp` let through. Dropped before it is
+/// `answered`, however that came about, it is recorded as interrupted.
+pub struct McpCall {
+    log: AuditConfig,
+    entry: AuditEntry,
+    started: Instant,
+    answered: bool,
+}
+
+impl McpCall {
+    pub fn allow(log: &AuditConfig, client: Option<&str>, tool: &str) -> Self {
+        let call = Self {
+            log: log.clone(),
+            entry: decided(Decision::Allow, client, tool),
+            started: Instant::now(),
+            answered: false,
+        };
+        record(log, &call.entry);
+        call
     }
-    let Ok(file) = audit_file() else {
-        return warn();
-    };
-    let mut entry = new_entry(
+
+    /// For [`MCP_CALL_ENV`].
+    pub fn id(&self) -> &str {
+        self.entry.call_id.as_deref().unwrap_or_default()
+    }
+
+    /// Its command ended, and has said how in an entry of its own.
+    pub fn answered(mut self) {
+        self.answered = true;
+    }
+}
+
+impl Drop for McpCall {
+    fn drop(&mut self) {
+        if !self.answered {
+            self.entry.time = crate::adapters::clock::now();
+            self.entry.decision = Some(Decision::Interrupted);
+            self.entry.duration_ms = self.started.elapsed().as_millis() as u64;
+            record(&self.log, &self.entry);
+        }
+    }
+}
+
+/// A `tools/call` that `kurama mcp` refused, with nothing run.
+pub fn record_mcp_refusal(log: &AuditConfig, client: Option<&str>, tool: &str) {
+    record(log, &decided(Decision::Deny, client, tool));
+}
+
+fn decided(decision: Decision, client: Option<&str>, tool: &str) -> AuditEntry {
+    static CALLS: AtomicU64 = AtomicU64::new(1);
+    let entry = new_entry(
         Call {
             command: "mcp",
             target: tool,
@@ -105,19 +154,36 @@ pub fn record_mcp_decision(
         },
         true,
     );
-    entry.client = Some(client.to_owned());
-    entry.decision = Some(if allowed { "allow" } else { "deny" }.to_owned());
-    if append_entry(&file, &entry, config.max_bytes).is_err() {
+    AuditEntry {
+        call_id: Some(format!(
+            "mcp-{}-{}-{}",
+            std::process::id(),
+            entry.time.unix_micros(),
+            CALLS.fetch_add(1, Ordering::Relaxed)
+        )),
+        client: client.map(str::to_owned),
+        decision: Some(decision),
+        ..entry
+    }
+}
+
+/// An MCP call is an agent's, so only `enabled = false` leaves it out.
+fn record(log: &AuditConfig, entry: &AuditEntry) {
+    if log.enabled == Some(false) {
+        return;
+    }
+    let written = audit_file().is_ok_and(|file| append_entry(&file, entry, log.max_bytes).is_ok());
+    if !written {
         warn();
     }
 }
 
 /// Record the local identity and decision without the execution name.
-pub fn note_diagnosis(request_id: &str, uid: u32, decision: &str) {
+pub fn note_diagnosis(request_id: &str, uid: u32, decision: Decision) {
     with_pending(|entry| {
         entry.request_id = Some(request_id.into());
         entry.caller_uid = Some(uid);
-        entry.decision = Some(decision.into());
+        entry.decision = Some(decision);
     });
 }
 

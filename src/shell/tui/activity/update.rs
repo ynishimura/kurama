@@ -188,6 +188,7 @@ mod tests {
             decision: None,
             caller_uid: None,
             client: None,
+            call_id: None,
         }
     }
 
