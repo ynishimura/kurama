@@ -51,6 +51,7 @@ scenarios = [
   "tui_db_esc_stops_a_running_statement_and_the_next_one_still_runs",
   "tui_db_an_unreachable_database_exits_without_opening_the_screen",
   "db_sigint_ends_the_wait_for_1password",
+  "db_tunnel_verifies_the_configured_host_name",
   "tui_db_no_color_keeps_the_selection_and_the_read_only_badge",
   "tui_db_a_summary_orders_a_sqlite_column_by_what_it_stores",
   "tui_db_dumb_terminal_exits_2_without_control_sequences",
@@ -118,6 +119,10 @@ mock = ["db_execute_reports_its_statements_and_a_cut_returning_is_partial", "db_
 [[database.real.contracts]]
 real = "db_real_refuses_a_wrong_password_and_an_unknown_certificate_authority"
 mock = ["db_server_that_does_not_answer_is_unreachable_after_its_secret_is_read"]
+
+[[database.real.contracts]]
+real = "db_real_verifies_the_configured_name_at_a_local_address"
+mock = ["db_tunnel_verifies_the_configured_host_name"]
 
 [[database.real.contracts]]
 real = "db_real_a_tunnel_carries_the_connection_and_leaves_nothing_behind"

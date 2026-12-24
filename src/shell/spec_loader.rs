@@ -2,8 +2,10 @@
 //!
 //! A file is read as is (`~` expanded). A URL is fetched through the API's
 //! HTTP client, with the API's own credential when `openapi_auth` is set,
-//! and cached under `~/.cache/kurama/openapi/`. Loads within the configured
-//! revalidation interval reuse the copy without I/O beyond reading the cache.
+//! and cached under `~/.cache/kurama/openapi/`: once for everyone when it is
+//! public, else for the account whose credential fetched it. Loads within the
+//! configured revalidation interval reuse the copy without I/O beyond reading
+//! the cache.
 //! Later loads send `ETag` / `Last-Modified` back; a 304 starts a new interval.
 //! When the server cannot be reached (or answers 5xx) the
 //! cached copy is used with a warning. `--refresh-spec` fetches without
@@ -16,7 +18,7 @@ use std::sync::Arc;
 use crate::domain::types::Timestamp;
 use anyhow::Result;
 
-use crate::adapters::config::{ApiProfile, SpecSource};
+use crate::adapters::config::{ApiDescription, ApiProfile, SpecSource};
 use crate::adapters::openapi::{self, CachedSpec, FileReadError, SpecCache};
 use crate::console::progress;
 use crate::domain::functions::api_request::diagnostic_origin;
@@ -108,11 +110,15 @@ impl std::fmt::Display for SpecOrigin {
 }
 
 /// Whether loading a description may use the API's credential.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SpecAccess {
+#[derive(Clone, Copy)]
+pub enum SpecAccess<'a> {
     /// A description behind `openapi_auth` is fetched with the API's
     /// credential, like any other request to the API.
     WithCredential,
+    /// An agent's target: as `WithCredential`, once this allows it. It is
+    /// asked when the description is about to be fetched, and is given the
+    /// copy in the cache, however old.
+    Checked(&'a (dyn Fn(Option<&ApiSpec>) -> Result<()> + Sync)),
     /// A dry run's target: a description behind `openapi_auth` is read from
     /// the cache as it is (`Unchecked`) and never fetched, so no credential
     /// source starts; without a cached copy the load fails. A description
@@ -142,18 +148,18 @@ pub async fn load_spec_with(
     api: &ApiProfile,
     refresh: bool,
     needed: &str,
-    access: SpecAccess,
+    access: SpecAccess<'_>,
 ) -> Result<LoadedSpec> {
-    let Some(source) = api.spec.as_ref().map(|spec| &spec.source) else {
+    let Some(spec) = &api.spec else {
         return Err(ApiError::SpecRequired {
             api: api.name.clone(),
             needed: needed.to_string(),
         }
         .into());
     };
-    match source {
+    match &spec.source {
         SpecSource::File(path) => load_file(api, path),
-        SpecSource::Url(url) => load_url(runtime, api, url, refresh, access).await,
+        SpecSource::Url(url) => load_url(runtime, api, spec, url, refresh, access).await,
     }
 }
 
@@ -164,7 +170,7 @@ pub async fn load_spec_verbose(
     api: &ApiProfile,
     refresh: bool,
     needed: &str,
-    access: SpecAccess,
+    access: SpecAccess<'_>,
     verbose: bool,
 ) -> Result<LoadedSpec> {
     let loaded = load_spec_with(runtime, api, refresh, needed, access).await?;
@@ -195,9 +201,10 @@ pub(crate) fn load_file(api: &ApiProfile, path: &str) -> Result<LoadedSpec> {
 async fn load_url(
     runtime: &ApiRuntime,
     api: &ApiProfile,
+    description: &ApiDescription,
     url: &str,
     refresh: bool,
-    access: SpecAccess,
+    access: SpecAccess<'_>,
 ) -> Result<LoadedSpec> {
     let unavailable = |message: String| ApiError::SpecUnavailable {
         api: api.name.clone(),
@@ -205,9 +212,11 @@ async fn load_url(
         location: diagnostic_origin(url),
         message,
     };
-    let cache = SpecCache::new(runtime.spec_cache_dir().to_path_buf());
-    let cached = if refresh { None } else { cache.load(url) };
-    if let Some(cached) = &cached
+    let account = description.account.as_deref();
+    let cache = SpecCache::new(runtime.spec_cache_dir(), account);
+    let copy = cache.load(url);
+    if let Some(cached) = &copy
+        && !refresh
         && cached.is_fresh(
             crate::adapters::clock::now(),
             runtime.spec_revalidation_interval(),
@@ -223,7 +232,14 @@ async fn load_url(
             },
         );
     }
-    if access == SpecAccess::CacheOnly {
+    if let SpecAccess::Checked(check) = access {
+        let known = copy
+            .as_ref()
+            .and_then(|copy| parse_spec(api, url, &copy.body).ok());
+        check(known.as_deref())?;
+    }
+    let cached = copy.filter(|_| !refresh);
+    if matches!(access, SpecAccess::CacheOnly) {
         return match cached {
             Some(cached) => cached_copy(
                 api,
@@ -238,14 +254,7 @@ async fn load_url(
             }
         };
     }
-    let graphql = matches!(
-        api.spec.as_ref().map(|spec| &spec.format),
-        Some(SpecFormat::GraphQl(_))
-    );
-    // GraphQL introspection is authenticated on most servers, so the schema
-    // always goes with the API's credential.
-    let with_credential = api.openapi_auth || graphql;
-    if with_credential && access == SpecAccess::WithoutCredential {
+    if account.is_some() && matches!(access, SpecAccess::WithoutCredential) {
         return match cached {
             Some(cached) => cached_copy(
                 api,
@@ -262,6 +271,7 @@ async fn load_url(
             .into()),
         };
     }
+    let graphql = matches!(description.format, SpecFormat::GraphQl(_));
     let mut request = if graphql {
         // A POST has no validators: an expired copy is introspected again.
         HttpRequest::new("POST", url)
@@ -282,7 +292,7 @@ async fn load_url(
             request = request.with_header("If-Modified-Since", last_modified.clone());
         }
     }
-    let outcome = if with_credential {
+    let outcome = if account.is_some() {
         runtime.call(api, request).await
     } else {
         runtime
@@ -477,6 +487,12 @@ mod tests {
             .unwrap()
     }
 
+    /// The part of `runtime`'s cache that holds `api`'s description.
+    fn cache_of(runtime: &ApiRuntime, api: &ApiProfile) -> SpecCache {
+        let account = api.spec.as_ref().unwrap().account.as_deref();
+        SpecCache::new(runtime.spec_cache_dir(), account)
+    }
+
     /// A runtime whose description cache lives in a directory removed with
     /// the returned guard.
     fn runtime(http: MockHttpClient) -> (ApiRuntime, tempfile::TempDir) {
@@ -630,9 +646,7 @@ auth = "pets"
             fetched_at: crate::adapters::clock::now(),
             body: PETSTORE.as_bytes().to_vec(),
         };
-        SpecCache::new(runtime.spec_cache_dir().to_path_buf())
-            .store(&cached)
-            .unwrap();
+        cache_of(&runtime, &api).store(&cached).unwrap();
         let loaded = load_spec(&runtime, &api, false, "--ops").await.unwrap();
         assert_eq!(loaded.spec.operations.len(), 5);
         assert_eq!(
@@ -720,9 +734,7 @@ auth = "pets"
         let first = load_spec(&runtime, &api, false, "--ops").await.unwrap();
         assert_eq!(first.origin, SpecOrigin::Fetched { url: URL.into() });
         assert_eq!(first.spec.operations.len(), 5);
-        let cached = SpecCache::new(runtime.spec_cache_dir().to_path_buf())
-            .load(URL)
-            .unwrap();
+        let cached = cache_of(&runtime, &api).load(URL).unwrap();
         assert_eq!(cached.etag.as_deref(), Some("\"v1\""));
 
         let second = load_spec(&runtime, &api, false, "--ops").await.unwrap();
@@ -736,9 +748,7 @@ auth = "pets"
 
         let third = load_spec(&runtime, &api, true, "--ops").await.unwrap();
         assert_eq!(third.origin, SpecOrigin::Fetched { url: URL.into() });
-        let cached = SpecCache::new(runtime.spec_cache_dir().to_path_buf())
-            .load(URL)
-            .unwrap();
+        let cached = cache_of(&runtime, &api).load(URL).unwrap();
         assert_eq!(cached.etag.as_deref(), Some("\"v2\""));
         assert_eq!(calls.load(Ordering::SeqCst), 3);
     }
@@ -747,7 +757,7 @@ auth = "pets"
     async fn a_delayed_304_does_not_roll_back_a_newer_cache_entry() {
         let dir = tempfile::tempdir().unwrap();
         let cache_path = dir.path().join("openapi");
-        let cache = SpecCache::new(cache_path.clone());
+        let cache = SpecCache::new(&cache_path, None);
         let old = CachedSpec {
             url: URL.into(),
             etag: Some("v1".into()),
@@ -769,7 +779,7 @@ auth = "pets"
         http.expect_send().times(1).returning(move |request| {
             assert_eq!(request.header("if-none-match"), Some("v1"));
             // A concurrent unconditional fetch finishes before the older 304 arrives.
-            SpecCache::new(destination.clone())
+            SpecCache::new(&destination, None)
                 .store(&replacement)
                 .unwrap();
             Ok(HttpResponse {
@@ -804,7 +814,7 @@ auth = "pets"
         http.expect_send().never();
         let (runtime, _cache) = runtime(http);
         let api = api(&format!(
-            "base_url = \"https://specs.example.com\"\nopenapi = \"{URL}\"\nopenapi_auth = true\n"
+            "base_url = \"https://specs.example.com\"\nopenapi = \"{URL}\"\nopenapi_auth = true\naws_profile = \"dev\"\n"
         ));
 
         let load = || {
@@ -831,9 +841,7 @@ auth = "pets"
             fetched_at: crate::adapters::clock::now() - crate::domain::types::TimeDelta::days(1),
             body: PETSTORE.as_bytes().to_vec(),
         };
-        SpecCache::new(runtime.spec_cache_dir().to_path_buf())
-            .store(&cached)
-            .unwrap();
+        cache_of(&runtime, &api).store(&cached).unwrap();
         let loaded = load().await.unwrap();
         assert_eq!(
             loaded.origin,
@@ -843,6 +851,51 @@ auth = "pets"
             }
         );
         assert_eq!(loaded.spec.operations.len(), 5);
+    }
+
+    #[tokio::test]
+    async fn a_check_is_asked_before_a_fetch_and_given_the_copy_however_old() {
+        let toml = format!("base_url = \"https://specs.example.com\"\nopenapi = \"{URL}\"\n");
+        let private = format!("{toml}openapi_auth = true\naws_profile = \"dev\"\n");
+        for api in [api(&toml), api(&private)] {
+            for (age_secs, refresh, asked) in [
+                (None, false, Some(None)),
+                (Some(0), false, None),
+                (Some(0), true, Some(Some(5))),
+                (Some(7200), false, Some(Some(5))),
+            ] {
+                // Empty mock expectations fail on any token, secret, AWS or HTTP access.
+                let (runtime, _guard) = with_cache_dir(ApiRuntime::test(
+                    Config::default(),
+                    MockHttpClient::new(),
+                    MockTokenStore::new(),
+                    MockSecretResolver::new(),
+                    MockAwsProfileCredentials::new(),
+                    false,
+                ));
+                if let Some(age_secs) = age_secs {
+                    cache_of(&runtime, &api)
+                        .store(&CachedSpec {
+                            url: URL.into(),
+                            etag: None,
+                            last_modified: None,
+                            fetched_at: crate::adapters::clock::now()
+                                - crate::domain::types::TimeDelta::seconds(age_secs),
+                            body: PETSTORE.as_bytes().to_vec(),
+                        })
+                        .unwrap();
+                }
+                let given = std::sync::Mutex::new(None);
+                let refuse = |copy: Option<&ApiSpec>| {
+                    *given.lock().unwrap() = Some(copy.map(|spec| spec.operations.len()));
+                    anyhow::bail!("refused")
+                };
+                let access = SpecAccess::Checked(&refuse);
+                let loaded = load_spec_with(&runtime, &api, refresh, "x", access).await;
+                assert_eq!(*given.lock().unwrap(), asked, "{age_secs:?} {refresh}");
+                assert_eq!(loaded.is_err(), asked.is_some(), "{age_secs:?} {refresh}");
+            }
+        }
     }
 
     #[tokio::test]
@@ -1032,9 +1085,7 @@ graphql = "/graphql"
             "{error:#}"
         );
         assert!(
-            SpecCache::new(runtime.spec_cache_dir().to_path_buf())
-                .load(ENDPOINT)
-                .is_none(),
+            cache_of(&runtime, &api).load(ENDPOINT).is_none(),
             "a refusal is not cached"
         );
         let loaded = load_spec(&runtime, &api, false, "--ops").await.unwrap();
@@ -1090,10 +1141,6 @@ graphql = "/graphql"
             matches!(error.downcast_ref::<ApiError>(), Some(ApiError::SpecInvalid { message, .. }) if message.contains("no `paths`")),
             "{error:#}"
         );
-        assert!(
-            SpecCache::new(runtime.spec_cache_dir().to_path_buf())
-                .load(URL)
-                .is_none()
-        );
+        assert!(cache_of(&runtime, &api).load(URL).is_none());
     }
 }

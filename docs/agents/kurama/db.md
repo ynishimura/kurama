@@ -135,10 +135,15 @@ as `kurama env`, and the order is deliberate: the Session Manager plugin is
 checked first, then AWS is asked for a session, and only then is the database
 password read -- a database nothing can reach is never worth a prompt. The
 plugin must be 1.2.536.0 or newer, because older releases take the session
-token on their command line where every process can read it. A tunnel makes
-the connection target a local port, so `tls` must be `"verify-ca"` or
-`"disable"`. `meta.tunnel` names the kind, the instance and the region, never
-the local port.
+token on their command line where every process can read it. The certificate
+is verified against the configured `host` through a tunnel too: `tls` is
+`"verify-full"` unless the section says `"verify-ca"` or `"disable"`.
+`meta.tunnel` names the kind, the instance and the region, never the local
+port.
+
+`ca_file` adds certificate authorities to the public web ones, which are always
+trusted; it does not replace them. `"verify-ca"` does not check the name, so a
+certificate for any host passes when one of those authorities signed it.
 
 `username` and `password` are references to where the secret is kept:
 `op://<vault>/<item>/<field>`, `aws-secrets://<aws-profile>/<secret-id>[#<key>]`
@@ -197,7 +202,12 @@ MySQL answers a stopped `SLEEP()` with a row. The server's own limit is set
 one second past `--timeout`, as a backstop for a client that went away.
 
 Errors: `DB_UNREACHABLE` (exit 1) means the connection never opened, so
-nothing was sent and `retry` is `read_only_retry`. `DB_INVALID` (exit 2) is the
+nothing was sent and `retry` is `read_only_retry`. It is `never` when the
+server's certificate does not carry the configured `host`, which is what a
+server that is not yours looks like too: the message names the host that was
+expected. The answer is a `host` the certificate carries. Do not set
+`tls = "verify-ca"` yourself: a person first confirms that the server is known
+under another name. `DB_INVALID` (exit 2) is the
 call itself -- an unknown database, a
 missing or conflicting operation, a file that is not a SQLite database, more
 than one statement, a statement with no columns, a cursor from another

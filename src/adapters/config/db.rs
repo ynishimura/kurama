@@ -102,11 +102,14 @@ pub enum DbAuth {
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum DbTls {
-    /// Check the chain and the host name. The default.
+    /// Check the chain and the configured host name, through a tunnel too.
+    /// The default.
     #[default]
     VerifyFull,
-    /// Check the chain only. For a server reached under a name its certificate
-    /// does not carry, which is what an internal alias or a tunnel gives.
+    /// Check the chain and not the name: a certificate for any host passes when
+    /// a trusted authority signed it, and the public web ones always are. For a
+    /// server whose certificate does not carry the configured name, which is
+    /// what an internal alias gives.
     VerifyCa,
     Disable,
 }
@@ -134,6 +137,8 @@ pub struct DbSection {
     /// is built. Keeping it an `Option` is what lets a SQLite section be told
     /// that `tls` is a setting of another engine.
     pub tls: Option<DbTls>,
+    /// Certificate authorities trusted on top of the public web ones, which
+    /// the driver always loads: it adds to them and does not replace them.
     pub ca_file: Option<String>,
     pub connect_timeout_secs: Option<u64>,
     /// Only a database that says so accepts `execute`.
@@ -387,12 +392,6 @@ impl DbSection {
             Some(section) => Some(section.validated()?),
             None => None,
         };
-        // A tunnel makes the TCP target a local port, and sqlx uses one name
-        // for the target and for the certificate. Checking the host name of a
-        // certificate against `localhost` cannot succeed.
-        if tunnel.is_some() && tls == DbTls::VerifyFull {
-            return Err(InvalidDb::TunnelNeedsVerifyCa.into());
-        }
         let connect_timeout_secs = match self.connect_timeout_secs {
             Some(0) => return Err(InvalidDb::PositiveLimits.into()),
             Some(seconds) => seconds,
@@ -459,6 +458,29 @@ mod tests {
                 connection.host().as_deref(),
                 Some(&format!("db.example.com:{port}")[..])
             );
+        }
+    }
+
+    /// A tunnel changes where the connection goes and not what it verifies: a
+    /// section that says nothing gets the strictest mode, and a weaker one
+    /// stays what was written.
+    #[test]
+    fn db_config_verifies_the_host_through_a_tunnel_unless_a_weaker_mode_is_written() {
+        for (tls, expected) in [
+            ("", DbTls::VerifyFull),
+            ("tls='verify-full'\n", DbTls::VerifyFull),
+            ("tls='verify-ca'\n", DbTls::VerifyCa),
+            ("tls='disable'\n", DbTls::Disable),
+        ] {
+            let DbConnection::Server(server) = connection(&format!(
+                "[db.one]\nengine='mysql'\nhost='db.example.com'\ndatabase='app'\n\
+                 username='reader'\npassword='op://Agent/item/password'\n{tls}\
+                 [db.one.tunnel]\nkind='ssm'\naws_profile='dev'\ninstance_name='bastion'\n"
+            )) else {
+                panic!("expected a server");
+            };
+            assert!(server.tunnel.is_some());
+            assert_eq!(server.tls, expected, "{tls}");
         }
     }
 
