@@ -11,11 +11,10 @@
 
 ## Verification
 
-<!-- What you ran and what it showed. The `branch gate (scenarios)`
-     check writes target/agent/verification-report.md to its job summary and
-     uploads it as the `branch-gate-report` artifact: every scenario that ran,
-     its result, the STS and 1Password calls it observed and whether any file
-     was written. Do not paste it here. -->
+<!-- What you ran and what it showed: `cargo xtask branch-check` runs the
+     scenarios your changes select and writes
+     target/agent/verification-report.md. Say how it ended; do not paste the
+     report. On Linux it leaves out the zsh scenarios: say so. -->
 
 ## Definition of done
 
@@ -23,7 +22,7 @@
 - [ ] Tests written first; `cargo test --features test-fakes -- <filters>` passes
 - [ ] User-visible change has a scenario in `tests/scenarios/`
 - [ ] `cargo xtask verify affected` passes (no secrets on disk, no error logs, no extra STS/op calls, clean stdout)
-- [ ] `cargo xtask check` passes
+- [ ] `cargo xtask branch-check` passes
 - [ ] `.agent/features/`, `AGENTS.md`, `README.md` updated where structure or behavior changed
 
 ## Not verified

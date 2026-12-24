@@ -80,6 +80,7 @@ pub fn release(args: &[String]) -> Result<(), String> {
         "{branch}: version, Cargo.lock, CHANGELOG.md and site/commands.json for {version}.\n\
          Next:\n  \
          git push -u origin {branch}\n  \
+         gh workflow run ci.yml --ref {branch} -f platform=all\n  \
          gh pr create --base main --title \"chore: release {version}\" --body \"Release {version}.\"\n\
          Once it is merged:\n  \
          git switch main && git pull && git tag v{version} && git push origin v{version}"

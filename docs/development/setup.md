@@ -142,7 +142,10 @@ into `target/`, so a run that restores no cache is the plain online build.
 #### Manual CI record
 
 The full gate stays manual; the light checks of `pr.yml` are what runs on
-every pull request (decided 2026-09-29, after the repository went public).
+every pull request (decided 2026-09-29, after the repository went public). A
+macOS job ran `branch-check` on them until 2026-12-24. On that day 4 of its 24
+runs finished, the others waited for a runner GitHub did not have or were
+replaced by a newer push, and the 3 that failed were tests that hung on timing.
 These runs are what moving more of the gate onto pull requests would be
 decided on; fill a row in when the run is made.
 
@@ -171,8 +174,7 @@ scenarios as ignored). Every scenario is also checked for role credentials
 written to disk and for error logs in successful runs. Each scenario records
 what it observed under `target/agent/scenarios/`, and `cargo xtask check` or
 `cargo xtask verify` turns those files into
-`target/agent/verification-report.md`, which the pull request's `branch gate`
-check writes to its job summary. A CLI command
+`target/agent/verification-report.md`. A CLI command
 that needs a terminal (an OAuth `login`) runs on the pseudo terminal through
 `tests/support/tui.rs` (`launch_command`).
 
