@@ -41,17 +41,25 @@ skips it.
   is asked and the exit code is still 3.
 - The home screen is one list: AWS profiles, APIs, sources without an API,
   databases, data and S3 connections together, and below them, marked `+`, what can
-  be connected. The tabs narrow it, with the new `0` for all of it, `/` searches it
-  whatever the kind, and the key hints name what Enter does to the selected row.
+  be connected. The tabs narrow it, with the new `0` for all of it, `/` finds the
+  kind, name and state of a row, and the key hints name what Enter does to the
+  selected one. The state is `ready`, with the time left where a login ends, what the
+  row needs first (`needs login`, `needs an MFA code`), or nothing where kurama does
+  not know; the details keep the words of `kurama status`.
 - Enter on an API whose login is missing or has ended runs `kurama login` first and
   then opens the explorer.
+- `Ctrl-C` while a command the home screen left for waits, for a login in the browser
+  or for an MFA code, gives that up and returns to the list; it ended kurama. The
+  lines of `kurama login` that say how long it waits name the key.
 - The home screen works without a configuration: it lists the SQLite, CSV,
   JSONL and Parquet files of the current directory, opens them in an explorer,
-  and lists AWS and the providers of `kurama preset` to connect.
-- The home screen adds a provider: Enter on it, `a` from everywhere, or `add github`
-  in the `Ctrl-K` palette writes the sections `kurama preset setup` writes, and
-  sends no request and installs no Agent Skill. It asks for what the preset needs,
-  shows the TOML, writes it on `Ctrl-S` and selects the new API.
+  and lists AWS and the providers of `kurama preset` to connect. A profile that
+  `aws configure` made meanwhile is listed once the box that names the command is
+  closed.
+- The home screen connects a provider: Enter on it, `a` from everywhere, or
+  `connect github` in the `Ctrl-K` palette writes the sections `kurama preset setup`
+  writes, and sends no request and installs no Agent Skill. It asks for what the
+  preset needs, shows the TOML, writes it on `Ctrl-S` and selects the new API.
 - Enter on an API without a description, or on a source without a login, opens a
   box that says what to do instead of one line that the next key cleared.
 - The screens fit a light terminal background: they ask the terminal for its

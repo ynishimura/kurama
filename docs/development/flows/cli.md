@@ -90,7 +90,11 @@ A signal that kurama was started with as ignored (`nohup`) stays ignored, for
 the command of `exec` as well. `catch_interrupts` takes SIGINT over for a
 statement that `db` or `data` is running, which has to be stopped where it runs
 and is reported as `DB_FAILED` or `DATA_FAILED`; until then Ctrl-C ends them as
-it ends every command. New work needs nothing of this unless it holds something
+it ends every command. `until_interrupted` takes it over for a command the home
+screen left for, whose future it drops to return to the list. One that blocks its
+thread, such as on a dialog of the keychain, ends once that is answered. A thread that
+reads stdin has to stop by itself then, as the one of `mfa_prompt.rs` does, or it
+takes keys from the list. New work needs nothing of this unless it holds something
 that `Drop` cannot close.
 
 JSON clients: a subcommand that answers an agent with one JSON document on

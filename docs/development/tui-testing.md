@@ -44,13 +44,14 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/shell/tui/components/line_input.rs` | Shared single-line input for home/explorer search, parameters and jq: UTF-8 cursor boundaries, editing keys and a display-width-aware window. MFA keeps its digits-only six-character rule. |
 | `src/shell/tui/tea/update.rs` | State and transitions of the home screen, pure. |
 | `src/shell/tui/tea/rows.rs` | The one row type of the home screen, `HomeRow`, and how each kind becomes one from the facts `kurama status` reports: state, details, and what Enter does. Pure. |
+| `src/shell/tui/tea/row_state.rs` | The words of the STATE column, for every kind: `ready` with the time left, what the row needs first, or nothing where kurama does not know. Pure. |
 | `src/shell/tui/tea/home_list.rs`, `list_keys.rs`, `home_view.rs` | The list of those rows: the tab, the search and the selected row; the keys that act on it; its title, table, details and hints. The commands Enter hands off run in `tui/mod.rs` after leaving the screen, before it opens again. Pure. |
 | `src/shell/tui/tea/row_loader.rs` | Gathers those rows in the order of the list: the profiles, the configuration, the session cache, the token store, and the files of the current directory (`adapters/working_directory.rs`, names and sizes only). Not pure. |
 | `src/shell/tui/tea/palette.rs`, `palette_view.rs` | The command palette (`Ctrl-K` / `:`): its candidates, ranked by `domain/functions/fuzzy_match.rs` (at most `MAX_MATCHES`), or by last use without a query. Pure. |
-| `src/shell/tui/tea/palette_items.rs` | What it offers of the model: a place for each row and an action for each key. Enter on an action shows its row and passes the key to `update_key`, so there is one code path; an operation is a `Handoff::Explore` that `tui/mod.rs` opens as the explorer on that form. Pure. |
+| `src/shell/tui/tea/palette_items.rs` | What it offers of the model: a place for each row and an action for each key. Enter on an action shows its row and passes the key to `update_key`, so there is one code path; a mode is for no row and leaves the selected one; an operation is a `Handoff::Explore` that `tui/mod.rs` opens as the explorer on that form. Pure. |
 | `src/shell/tui/tea/palette_loader.rs` | Reads the rest from the files kurama keeps: the descriptions, the explorer's history, and a person's entries of the audit log. |
-| `src/shell/tui/tea/connect_rows.rs` | What can be connected, as rows after the others: AWS without a profile and each preset without an API; and every preset as `add <PRESET>` in the palette (`a` types the `add`), from the catalog alone. Pure. |
-| `src/shell/tui/tea/add_provider.rs`, `add_provider_view.rs` | The dialog that adds one: its step (a question, the preview, a failure) and the answers before it. Pure. |
+| `src/shell/tui/tea/connect_rows.rs` | What can be connected, as rows after the others: AWS without a profile and each preset without an API; and every preset as `connect <PRESET>` in the palette (`a` types the `connect`), from the catalog alone. Pure. |
+| `src/shell/tui/tea/add_provider.rs`, `add_provider_view.rs` | The dialog that connects one: its step (a question, the preview, a failure) and the answers before it. Pure. |
 | `src/shell/tui/tea/provider_writer.rs` | What the dialog asks after every answer, with the plan and the checks of `kurama preset setup`: the next question, the answer to change, or the TOML; and the save of the sections it showed. |
 | `src/shell/tui/tea/view.rs` | What to show for a home model: composes layout and components. Pure. |
 | `src/shell/tui/tea/requests.rs` | What Enter and `o` ask AWS for, one request at a time. Pure. |
@@ -103,7 +104,7 @@ console on), `scrolled` (selection below the first page), `searching`,
 (the console URL opener failed), `mfa`, `help`,
 `assuming`, `opening_console`, `success`, `session_soon` and `session_expired` (the
 selected profile's MFA session in the header, under 15 minutes and gone),
-`signed_out_api` (Enter logs in first), `aws_tab`, `auth_tab`, `api_tab` (an API without a description), `explanation` (Enter on it), `db_tab`, `data_tab` (no
+`signed_out_api` (Enter logs in first), `sso`, `iam_user` (a profile without a role), `aws_tab`, `auth_tab`, `api_tab` (an API without a description), `explanation` (Enter on it), `db_tab`, `data_tab` (no
 section), `s3_tab`, `provider_palette` (`a`), `add_provider_secret` (the
 question with the longest help), `add_provider_refused`, `add_provider_name_taken`, `add_provider_preview` (longer
 than 80x24 shows), `add_provider_failed`, `palette` (operations and rows, `get` typed), `palette_no_match`, `palette_recent` (nothing typed, two uses), `palette_scrolled` (more matches than rows), `long_text`, `unicode`, `unicode_help` (a modal over

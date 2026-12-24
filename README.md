@@ -454,15 +454,19 @@ output of the command run by `exec`.
 
 - a header with the mode badges;
 - one list. First comes what you can use, whatever its kind: AWS profiles, APIs,
-  databases, data, S3 connections and the files found here. Each row has its state
-  as in `kurama status`, and a `*` when this shell holds its credential. What you
-  can connect follows, marked `+`;
-- a detail pane for the selected row, on terminals at least 100 columns wide;
+  databases, data, S3 connections and the files found here. Each row says whether
+  you can use it now: `ready`, with the time left where a login ends, or what it
+  needs first, such as `needs login` or `needs an MFA code`. It says nothing where
+  kurama does not know, such as for a key it reads on each use. A `*` marks what this
+  shell holds. What you can connect follows, marked `+`;
+- a detail pane for the selected row, on terminals at least 100 columns wide, with
+  its session or token as `kurama status` reports it;
 - one row of key hints, which names what Enter does to the selected row.
 
 Enter leads to the use of the row:
 
-- on an AWS profile, it exports the credentials of its role, like `kurama env`.
+- on an AWS profile, it exports the credentials of its role, like `kurama env`, or
+  the profile's own access keys when it has no role.
   When no 1Password item has the MFA code, a dialog asks for it. The header shows how
   long the selected profile's MFA session has left, with a warning under 15 minutes;
 - on an API, a database, a Data workspace or an S3 connection, it opens that
@@ -474,7 +478,8 @@ Enter leads to the use of the row:
   explorer for an API description, and the data explorer on the first rows of the
   others;
 - on a provider marked `+`, it connects it, as described below. On `aws`, which is
-  there while you have no profile, it says how to add one.
+  there while you have no profile, it says how to connect it, and the list is read
+  again once you close that.
 
 Tabs under the header narrow the list to AWS, Auth, API, DB, Data or S3 (keys
 `1`-`6`, or `Tab`), and `0` shows all of it again. An Auth source that an API uses is
@@ -488,7 +493,7 @@ not searched, and at most 1,000 files of a kind are listed.
 
 The providers to connect are the ones `kurama preset` ships sections for. One that
 has an API is not listed any more; `a` offers all of them in the palette, for a second
-account, where each is `add github`. Enter on one writes the sections
+account, where each is `connect github`. Enter on one writes the sections
 `kurama preset setup` writes, without the options. It stops there: it does not send
 a first request, and it does not install the Agent Skill for Claude Code.
 
@@ -506,7 +511,9 @@ a first request, and it does not install the Agent Skill for Claude Code.
    call it.
 
 A command that fails leaves its error and hint on the screen, and dismissing
-them returns to the row, search and modes you left.
+them returns to the row, search and modes you left. So does `Ctrl-C` while a login
+waits for the browser or a command asks for an MFA code: it gives that up, not
+kurama.
 
 The mouse works in every screen. The wheel moves the list, the result or the
 text under the pointer, and a click selects a row, a cell or a tab. A click
@@ -539,10 +546,10 @@ terminal that does not answer gets the colors for a dark one.
 | Key | Action |
 | --- | --- |
 | <kbd>↑</kbd> <kbd>↓</kbd> / <kbd>j</kbd> <kbd>k</kbd> | Move; <kbd>Home</kbd> <kbd>End</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> jump |
-| <kbd>/</kbd> | Search the list; type to filter, Backspace to edit, Esc to clear. <kbd>Enter</kbd> keeps the filter: <kbd>/</kbd> edits it again and <kbd>Esc</kbd> clears it |
+| <kbd>/</kbd> | Search the list by what its rows show: kind, name and state, in any order. Type to filter, Backspace to edit, Esc to clear. <kbd>Enter</kbd> selects the row it found and keeps the filter: <kbd>/</kbd> edits it again and <kbd>Esc</kbd> clears it |
 | <kbd>0</kbd>-<kbd>6</kbd> / <kbd>Tab</kbd> | Show all of the list, or its AWS, Auth, API, DB, Data or S3 rows alone |
-| <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | Go to any profile, source, API, operation, database or bucket, or run an action by name: `console dev`, `login github`, `add linear` |
-| <kbd>a</kbd> | Add a provider, or a second account of one |
+| <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | Go to any profile, source, API, operation, database or bucket, or run an action by name: `console dev`, `login github`, `connect linear` |
+| <kbd>a</kbd> | Connect a provider, or a second account of one |
 | <kbd>Enter</kbd> | Use the selected row, or connect it |
 | <kbd>r</kbd> | On an AWS profile: toggle read-only mode |
 | <kbd>Esc</kbd> | Stop a role that is being assumed or a console that is opening. Nothing of it reaches the shell |
@@ -1468,13 +1475,14 @@ supported: the operation says so, and a call to it is refused.
 
 On the home screen, `Ctrl-K` (or `:`) opens a palette that searches by any
 part of the name, its words in any order. It finds everything the list
-has, requests from the explorer's history, and operations of
-descriptions already on disk (a file, or the cached copy of a URL; nothing is
-fetched). It also finds what the keys do: `console dev`, `readonly dev`,
-`login github`, `open app.sqlite`. A name typed in full comes first. An action
-without a name is for the selected row. Enter does it as its
-key would, and the key is shown at the end of the line. An operation or a request opens the explorer on that form, and
-leaving it returns to the home screen.
+has, every provider to connect (`connect github`), requests from the explorer's
+history, and operations of descriptions already on disk (a file, or the cached copy
+of a URL; nothing is fetched). It also finds what the keys do: `console dev`,
+`readonly dev`, `login github`, `open app.sqlite`, `readonly mode`. A name typed in
+full comes first. An action of a row without its name is for the selected row. Enter
+does it as its key would, and the key is shown at the end of the line. An operation
+or a request opens the explorer on that form, and leaving it returns to the home
+screen.
 
 Before anything is typed, the palette lists what was used last: in this run,
 in the explorer's history, and in the audit log when it records your own
