@@ -170,6 +170,8 @@ pub enum StatementEnd {
     /// The statement ran to its end and the session rolled the change back
     /// before its next statement or its COMMIT, so nothing was kept.
     RolledBack,
+    /// The stop came before the statement was sent, so it did nothing.
+    NeverRan,
 }
 
 impl StatementEnd {
@@ -191,6 +193,7 @@ fn statement_end_text(end: StatementEnd) -> &'static str {
         StatementEnd::Stopped => "the database confirmed it stopped",
         StatementEnd::NotConfirmed => "the database was not confirmed to have stopped it",
         StatementEnd::RolledBack => "the change was rolled back, so nothing was kept",
+        StatementEnd::NeverRan => "the database never ran it",
     }
 }
 
@@ -599,6 +602,7 @@ mod tests {
             StatementEnd::Stopped,
             StatementEnd::NotConfirmed,
             StatementEnd::RolledBack,
+            StatementEnd::NeverRan,
         ]
         .map(statement_end_text);
         assert_eq!(
@@ -607,10 +611,11 @@ mod tests {
                 "the database confirmed it stopped",
                 "the database was not confirmed to have stopped it",
                 "the change was rolled back, so nothing was kept",
+                "the database never ran it",
             ]
         );
-        // Asking a cancel produces two of the three; the third is what the
-        // session does after the statement ended by itself.
+        // Asking a cancel produces the first two; the others are what the
+        // session does.
         assert_eq!(StatementEnd::after_a_cancel(true), StatementEnd::Stopped);
         assert_eq!(
             StatementEnd::after_a_cancel(false),

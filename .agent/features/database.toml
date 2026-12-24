@@ -10,6 +10,7 @@ files = [
   "src/shell/cli/commands/db_contract_tests.rs",
   "src/shell/cli/commands/db_render.rs",
   "src/shell/db_connection.rs",
+  "src/shell/db_stop_tests.rs",
   "src/shell/tui/database/",
   "src/shell/tui/components/result_table.rs",
   "src/shell/tui/components/bar_list.rs",

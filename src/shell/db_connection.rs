@@ -126,6 +126,8 @@ fn how_it_really_ended(asked: StatementEnd, session: StatementEnd) -> StatementE
         // the next statement or the COMMIT: nothing was kept, and no cancel
         // that was sent makes that a stop the database made.
         StatementEnd::RolledBack => StatementEnd::RolledBack,
+        // Nothing was running for a cancel to stop, whatever it got back.
+        StatementEnd::NeverRan => StatementEnd::NeverRan,
         // The engine itself reported the stop, whatever the cancel got back.
         StatementEnd::Stopped => StatementEnd::Stopped,
         // The session has nothing to add, so what the cancel reported stands.
@@ -278,6 +280,10 @@ pub fn resolve(name: &str, config: &Config) -> Result<DbConnection, DbError> {
         .cloned()
         .ok_or_else(|| InvalidDb::UnknownDatabase.into())
 }
+
+#[cfg(test)]
+#[path = "db_stop_tests.rs"]
+mod stop_tests;
 
 #[cfg(test)]
 mod tests {

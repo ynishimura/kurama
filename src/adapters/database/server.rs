@@ -20,6 +20,7 @@ use sqlx::{
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 pub(super) enum Wire {
     Postgres(Box<PgConnection>),
@@ -254,7 +255,9 @@ impl ServerSession {
         limits: &DbLimits,
     ) -> Result<DbResult, DbError> {
         let engine = self.access.database.engine;
-        let columns = self.prepare(&sql, params.len()).await?;
+        let columns = self
+            .prepare(&sql, params.len(), StatementEnd::NeverRan)
+            .await?;
         if columns.is_empty() {
             return Err(InvalidDb::NoColumns.into());
         }
@@ -286,10 +289,19 @@ impl ServerSession {
     ///
     /// Preparing is also the guard against a second statement: the server
     /// refuses a string that is two, here, before any of it runs.
-    async fn prepare(&mut self, sql: &str, parameters: usize) -> Result<Vec<ColumnInfo>, DbError> {
+    ///
+    /// A caller that asked to stop gets no statement to run: a cancel that
+    /// finds nothing running stops nothing. The failure then says `stopped`.
+    async fn prepare(
+        &mut self,
+        sql: &str,
+        parameters: usize,
+        stopped: StatementEnd,
+    ) -> Result<Vec<ColumnInfo>, DbError> {
+        self.refuse_after_a_stop(stopped)?;
         let engine = self.access.database.engine;
         let sql = AssertSqlSafe(sql.to_owned()).into_sql_str();
-        match &mut self.wire {
+        let columns = match &mut self.wire {
             Wire::Postgres(connection) => {
                 let text = <String as sqlx::Type<sqlx::Postgres>>::type_info();
                 let prepared = <&mut PgConnection as Executor>::prepare_with(
@@ -299,7 +311,7 @@ impl ServerSession {
                 )
                 .await
                 .map_err(|error| driver_error(engine, error))?;
-                Ok(statement_columns(prepared.columns()))
+                statement_columns(prepared.columns())
             }
             Wire::MySql(connection) => {
                 // MySQL infers nothing from where a parameter is used, so it
@@ -307,9 +319,11 @@ impl ServerSession {
                 let prepared = <&mut MySqlConnection as Executor>::prepare(&mut **connection, sql)
                     .await
                     .map_err(|error| driver_error(engine, error))?;
-                Ok(statement_columns(prepared.columns()))
+                statement_columns(prepared.columns())
             }
-        }
+        };
+        self.refuse_after_a_stop(stopped)?;
+        Ok(columns)
     }
 
     /// Every statement of one change, in one read-write transaction.
@@ -347,13 +361,9 @@ impl ServerSession {
         self.guarded = true;
         let mut done = Vec::with_capacity(statements.len());
         for (index, statement) in statements.iter().enumerate() {
-            let changed = match self.refuse_after_a_stop() {
-                Ok(()) => {
-                    self.one_change(index, statement, limits, max_affected_rows)
-                        .await
-                }
-                Err(stopped) => Err(stopped),
-            };
+            let changed = self
+                .one_change(index, statement, limits, max_affected_rows)
+                .await;
             match changed {
                 Ok(result) => done.push(result),
                 Err(error) => {
@@ -368,7 +378,7 @@ impl ServerSession {
             return Ok((done, DbOutcome::RolledBack));
         }
         // The last moment a stop can still mean "keep nothing".
-        if let Err(stopped) = self.refuse_after_a_stop() {
+        if let Err(stopped) = self.refuse_after_a_stop(StatementEnd::RolledBack) {
             let _ = self.run("ROLLBACK".to_owned()).await;
             return Err(stopped);
         }
@@ -384,18 +394,14 @@ impl ServerSession {
     }
 
     /// A caller that asked to stop gets no further statement and no COMMIT,
-    /// whether or not the server could be told: the caller rolls back, so
-    /// nothing is running and nothing is kept.
+    /// whether or not the server could be told.
     ///
-    /// The statement that ran before this is over, and nothing here says the
-    /// database stopped it -- on Aurora DSQL nothing could -- so what the
-    /// failure names is the rollback that follows it.
-    fn refuse_after_a_stop(&self) -> Result<(), DbError> {
+    /// A statement of a change that ran before this is over, and nothing here
+    /// says the database stopped it -- on Aurora DSQL nothing could -- so what
+    /// the failure of a change names is the rollback that follows it.
+    fn refuse_after_a_stop(&self, end: StatementEnd) -> Result<(), DbError> {
         if stop_was_asked(&self.stop_asked) {
-            return Err(DbFailure::Interrupted {
-                end: StatementEnd::RolledBack,
-            }
-            .into());
+            return Err(DbFailure::Interrupted { end }.into());
         }
         Ok(())
     }
@@ -408,7 +414,13 @@ impl ServerSession {
         max_affected_rows: Option<u64>,
     ) -> Result<DbStatementResult, DbError> {
         let engine = self.access.database.engine;
-        let columns = self.prepare(&statement.sql, statement.params.len()).await?;
+        let columns = self
+            .prepare(
+                &statement.sql,
+                statement.params.len(),
+                StatementEnd::RolledBack,
+            )
+            .await?;
         // A write that returns nothing is the ordinary case, so no column is
         // not a refusal here.
         let returns_rows = !columns.is_empty();
@@ -470,10 +482,18 @@ impl Canceller {
     }
 
     /// Stop the statement from a second connection. Dropping the first future
-    /// does not reach the server; this does, or says it did not.
+    /// does not reach the server; this does, or says it did not: also when the
+    /// server has not answered within the time a connection may take.
     pub async fn cancel(&self) -> bool {
         // First, and whatever follows: the session sends nothing more.
         self.stop_asked.store(true, Ordering::Relaxed);
+        let deadline = Duration::from_secs(self.access.database.connect_timeout_secs);
+        tokio::time::timeout(deadline, self.tell_the_server())
+            .await
+            .unwrap_or(false)
+    }
+
+    async fn tell_the_server(&self) -> bool {
         // Nothing to name the statement by is nothing to stop it with, and
         // saying so is the answer: the caller reports a stop nobody confirmed.
         let Some(backend) = self.backend else {
@@ -636,7 +656,6 @@ mod tests {
     use crate::adapters::database::qualified;
     use crate::adapters::database::server_access::takes_cleartext_token;
     use crate::domain::types::SecretRef;
-    use std::time::Duration;
 
     fn access(host: &str) -> ServerAccess {
         ServerAccess {
@@ -725,13 +744,11 @@ mod tests {
         assert!(!takes_cleartext_token(&access("db").database.auth));
     }
 
-    /// A stop the server cannot be told about -- Aurora DSQL has no cancel,
-    /// and a cancel between two statements stops neither -- still has to keep
-    /// the change from being committed. The session reads the flag the
-    /// canceller sets; a real server shows it in `tests/real_db.rs`, and this
-    /// keeps the check in front of every statement and of the COMMIT.
+    /// A stop the server cannot be told about -- Aurora DSQL has no cancel --
+    /// still has to keep a change from being committed: the session reads the
+    /// flag the canceller sets.
     #[tokio::test]
-    async fn db_server_asked_to_stop_sends_no_further_statement_and_no_commit() {
+    async fn db_server_that_cannot_be_told_to_stop_still_stops_the_session() {
         let canceller = Canceller {
             access: access("abcdefghijklmnopqrst.dsql.ap-northeast-1.on.aws"),
             backend: None,
@@ -743,27 +760,6 @@ mod tests {
         // The explorer keeps the session, so the next request forgets it.
         canceller.rearm();
         assert!(!stop_was_asked(&canceller.stop_asked));
-
-        let source = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("src/adapters/database/server.rs"),
-        )
-        .expect("this file");
-        let body = source
-            .split("pub async fn execute(")
-            .nth(1)
-            .expect("ServerSession::execute");
-        let body = &body[..body.find("\n    }\n").expect("the end of execute")];
-        let position = |text: &str| body.find(text).unwrap_or_else(|| panic!("{text}"));
-        // Once in front of each statement, and once more between the last
-        // of them and the COMMIT.
-        let (statements, commit) = body.split_at(position(".one_change("));
-        assert!(statements.contains("refuse_after_a_stop"), "{body}");
-        let before_commit = &commit[..commit.find("\"COMMIT\"").expect("a COMMIT")];
-        assert!(
-            before_commit.contains("refuse_after_a_stop"),
-            "COMMIT is sent only after the stop flag was read:\n{body}"
-        );
     }
 
     #[tokio::test]
