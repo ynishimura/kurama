@@ -720,7 +720,7 @@ base_url = "https://api.example.com"
 openapi = "~/specs/internal-swagger.yaml"   # a local file (absolute or ~): OpenAPI 3.x or Swagger 2.0, JSON or YAML
 # openapi = "https://api.example.com/openapi.json"
 # openapi_auth = true          # fetch the URL with the API's own credential; it must be on the origin of base_url
-# max_response_bytes = 1073741824   # the longest response that is read, of openapi's URL too; default 268435456 (256 MiB)
+# max_response_bytes = 1073741824   # the longest response that is read, of openapi's URL too; default 268435456 (256 MiB), none with --output
 auth = "google"                # a source with a different name than the API
 
 [api.apigw-dev]                # an AWS API: requests are SigV4-signed with the profile's role credentials
@@ -1181,6 +1181,10 @@ Other rules:
 - `--output PATH` with `--json` or `--jq` is refused (`API_ARGUMENT_INVALID`,
   exit 2), except in a dry run, which writes nothing and lists the write in
   its plan.
+- The body is written as it arrives, so its size is only limited by
+  `--max-bytes` or `max_response_bytes`, where you set one. `--timeout` is then
+  the longest pause, not the whole download. A GraphQL answer is read first and
+  has the limits of a printed one.
 - A file that cannot be written is `error[API_OUTPUT_FAILED]` (exit 1).
 
 `--pages N` fetches up to N pages instead of one. It follows the `Link`
@@ -1211,13 +1215,14 @@ description source and planned effects, with a redacted target and an
 origin-only request URL. See [sharing diagnostics](SECURITY.md#sharing-diagnostics).
 
 A response longer than `max_response_bytes` of the `[api.*]`, 256 MiB when it
-is not set, ends the call with `API_RESPONSE_TOO_LONG` (exit 1): nothing of it
-goes to stdout, and the file of `--output` stays as it was. The API has carried
-the request out by then, so do not repeat a write. `--max-bytes BYTES` sets
-another limit for one call. kurama holds the body in memory, and `--json` and
-`--jq` take several times its size. An error status keeps its own code,
-`API_HTTP_ERROR`, without an envelope on stdout. The limit also covers a description fetched from a URL, where
-a cached copy is used in its place with a warning.
+is not set (no limit with `--output PATH`), ends the call with
+`API_RESPONSE_TOO_LONG` (exit 1): nothing of it goes to stdout, and the file of
+`--output` stays as it was. The API has carried the request out by then, so do
+not repeat a write. `--max-bytes BYTES` sets another limit for one call. A body
+that is printed is held in memory, and `--json` and `--jq` take several times
+its size. An error status keeps its own code, `API_HTTP_ERROR`, without an
+envelope on stdout. The limit also covers a description fetched from a URL,
+where a cached copy is used in its place with a warning.
 
 The remaining options are `--timeout` (default 60 seconds), `-v` and `-k`.
 Use HTTPS with a trusted certificate for APIs with `auth` (including an

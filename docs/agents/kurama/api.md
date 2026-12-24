@@ -11,7 +11,7 @@ query or header parameter, placed where the description says), `--json`,
 `--jq FILTER`, `-o` / `--output PATH`, `--pages N`, `--cursor PATH=PARAM`,
 `--shape`, `--sample N`, `--dry-run`, `-v`, `-k` (anonymous calls only),
 `--timeout SECONDS` (60), `--max-bytes BYTES` (`max_response_bytes` of the
-`[api.*]`, else 256 MiB): a longer 2xx response is `API_RESPONSE_TOO_LONG`
+`[api.*]`, else 256 MiB, or no limit with `--output PATH`): a longer 2xx response is `API_RESPONSE_TOO_LONG`
 (exit 1) with nothing on stdout, after the API carried the request out -- narrow
 the request or raise the limit, and do not repeat a write. A longer error
 response is `API_HTTP_ERROR` without the envelope. Use verified HTTPS for authenticated APIs,
@@ -202,7 +202,11 @@ and again after the description changes.
   target and the other links are left alone), and the old file's mode does
   not carry over -- the new file has mode 600. A status outside 2xx, a
   timeout or a failed connection writes nothing and keeps an existing file.
-  There is no fsync, and a process killed during the write can leave a
+  The body is written as it arrives: its size is limited by `--max-bytes` or
+  `max_response_bytes` only where one is set, and `--timeout` is the longest
+  pause, not the whole download (a GraphQL answer is read first, with the
+  limits of a printed one).
+  There is no fsync, and a process killed (SIGKILL) during the write leaves a
   `.tmp` file beside PATH. A read-only file or a directory at PATH is
   `error[API_OUTPUT_FAILED]` (exit 1) before any request; a directory the
   file cannot be created in (missing, no write permission) is the same

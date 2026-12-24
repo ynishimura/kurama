@@ -6,7 +6,7 @@ use async_trait::async_trait;
 
 pub use crate::domain::types::http::{HttpRequest, HttpResponse};
 
-#[derive(Debug, Clone, thiserror::Error)]
+#[derive(Debug, thiserror::Error)]
 pub enum HttpError {
     #[error("request timed out after {seconds}s")]
     Timeout { seconds: u64 },
@@ -15,6 +15,9 @@ pub enum HttpError {
     /// None of the body is used: its beginning would look like all of it.
     #[error("the response (HTTP {status}) is longer than the limit of {limit} bytes")]
     TooLong { status: u16, limit: u64 },
+    /// The file of `save_to`; whatever was there is left as it was.
+    #[error("cannot write the response body: {source}")]
+    NotSaved { status: u16, source: std::io::Error },
     #[error("{0}")]
     Other(String),
 }

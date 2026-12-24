@@ -2,10 +2,9 @@
 //! `kurama api`. The `HttpClient` port sends them; nothing here does I/O.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use serde::{Deserialize, Deserializer, Serialize};
-
-use super::limits;
 
 /// One HTTP request. `Debug` masks the `Authorization` header.
 #[derive(Clone, PartialEq, Eq)]
@@ -14,8 +13,11 @@ pub struct HttpRequest {
     pub url: String,
     pub headers: Vec<(String, String)>,
     pub body: Option<Vec<u8>>,
-    /// The longest body the response may have.
-    pub max_response_bytes: u64,
+    /// The longest body the response may have, where someone said so. A body
+    /// that is kept in memory otherwise has `limits::HTTP.response_bytes`.
+    pub max_response_bytes: Option<u64>,
+    /// The file a 2xx body goes to, piece by piece, in place of the response.
+    pub save_to: Option<PathBuf>,
 }
 
 impl HttpRequest {
@@ -25,7 +27,8 @@ impl HttpRequest {
             url: url.into(),
             headers: Vec::new(),
             body: None,
-            max_response_bytes: limits::HTTP.response_bytes,
+            max_response_bytes: None,
+            save_to: None,
         }
     }
 

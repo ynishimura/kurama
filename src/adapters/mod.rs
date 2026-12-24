@@ -57,6 +57,7 @@ pub mod mcp_http;
 pub mod oauth;
 pub mod obsidian_cli;
 pub mod openapi;
+pub mod output_file;
 pub mod own_command;
 pub mod profile;
 pub mod profile_lock;

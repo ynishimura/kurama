@@ -418,7 +418,7 @@ pub(crate) fn command() -> Command {
             Arg::new("timeout")
                 .long("timeout")
                 .value_name("SECONDS")
-                .help("Request timeout")
+                .help("Request timeout; with --output PATH the longest pause of the download")
                 .value_hint(clap::ValueHint::Other)
                 .default_value("60")
                 .value_parser(clap::value_parser!(u64).range(1..)),
@@ -427,7 +427,7 @@ pub(crate) fn command() -> Command {
             Arg::new("max-bytes")
                 .long("max-bytes")
                 .value_name("BYTES")
-                .help("Longest response read, also of a description's URL; a longer one is an error without output [default: max_response_bytes of the [api.*], else 268435456]")
+                .help("Longest response read, also of a description's URL; a longer one is an error without output [default: max_response_bytes of the [api.*], else 268435456, or none with --output PATH]")
                 .value_hint(clap::ValueHint::Other)
                 .value_parser(clap::value_parser!(u64).range(1..)),
         )
