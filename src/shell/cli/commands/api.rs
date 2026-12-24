@@ -276,7 +276,7 @@ async fn describe_run(
         progress!("{}", dry_run_note(pages));
     }
     match input.agent {
-        AgentDecision::Allowed => progress!("# an agent's run may send this"),
+        AgentDecision::Allowed => progress!("# the [agent] rules let an agent's run send this"),
         AgentDecision::NeedsConfirm(reason) => {
             progress!("# an agent's run needs --confirm: {reason}")
         }

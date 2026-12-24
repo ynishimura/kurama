@@ -20,6 +20,8 @@ then_run = [
   ["api", "example", "/admin/users", "--dry-run"],
   ["api", "example", "/items/1", "--dry-run"],
   ["api", "{repo}/tests/fixtures/openapi/petstore.json", "GET /pets/9", "--base-url", "{server}/api", "--dry-run", "--json"],
+  ["api", "{repo}/tests/fixtures/openapi/petstore.json", "GET /pets/9", "--base-url", "{server}/api", "--dry-run"],
+  ["api", "writable", "DELETE /items/1", "--dry-run"],
   ["api", "example", "/admin/users"],
   ["api", "example", "DELETE /items/1"],
 ]
@@ -34,6 +36,12 @@ token = "op://Agent/Example/credential"
 
 [api.example]
 base_url = "{server}/api"
+
+[api.writable]
+base_url = "{server}/api"
+
+[api.writable.agent]
+allow_methods = ["DELETE"]
 """
 
 [fakes]
@@ -70,7 +78,7 @@ stderr_excludes = ["/admin"]
 [[expect.runs]]
 run = 4
 exit_code = 0
-stderr_contains = ["# an agent's run may send this\n"]
+stderr_contains = ["# the [agent] rules let an agent's run send this\n"]
 
 [[expect.runs]]
 run = 5
@@ -79,4 +87,14 @@ stdout_json = { "/agent/decision" = "refused", "/agent/reason" = "an agent's run
 
 [[expect.runs]]
 run = 6
+exit_code = 0
+stderr_contains = ["# refused in an agent's run: an agent's run sends requests to an [api.*] section, not to a description file\n"]
+
+[[expect.runs]]
+run = 7
+exit_code = 0
+stderr_contains = ["# the [agent] rules let an agent's run send this\n"]
+
+[[expect.runs]]
+run = 8
 error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses GET matches deny_paths" }

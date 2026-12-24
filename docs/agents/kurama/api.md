@@ -320,8 +320,11 @@ and again after the description changes.
   `agent` is what a `KURAMA_AGENT` run of the same call is told, by the rules it
   is held to (rules.md): `{"decision": "allowed" | "needs_confirm" | "refused",
   "reason"}`, `reason` where it is not allowed. It is a preview and lets nothing
-  through: on `needs_confirm` ask the person before you call. With `--pages` it
-  is about the first page. Without `--json` the last line on stderr says it.
+  through, whether or not `--confirm` is given: on `needs_confirm` ask the person
+  before you call. With `--pages` it is about the first page. With
+  `description.source.kind` `unchecked` it goes by an old copy, and the run reads
+  the description again: list it with `--ops --refresh-spec` first. Without
+  `--json` the last line on stderr says it.
   `effects` lists `{"effect", "performed", "network", "when",
   "may_require_human", "detail"}`: `performed: true` is what the dry run
   did (`description_fetch`, `filesystem`); `performed: false` with `when:

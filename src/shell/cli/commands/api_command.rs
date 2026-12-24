@@ -391,7 +391,7 @@ pub(crate) fn command() -> Command {
         .arg(
             Arg::new("dry-run")
                 .long("dry-run")
-                .help("Summarize the request on stderr without path, header values or body and send nothing; with --json, the plan (request, auth, description source, effects) as JSON on stdout")
+                .help("Summarize the request on stderr without path, header values or body and send nothing; with --json, the plan (request, auth, description source, the [agent] decision, effects) as JSON on stdout")
                 .action(ArgAction::SetTrue),
         )
         .arg(
