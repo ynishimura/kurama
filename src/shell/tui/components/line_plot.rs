@@ -13,8 +13,8 @@ use unicode_width::UnicodeWidthStr;
 use super::fit;
 use super::result_table::{cell_text, pad};
 use crate::domain::functions::result_chart::{LineChart, Point};
+use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::database::DbResult;
-use crate::shell::cli::client::safe_text;
 use crate::shell::tui::theme;
 
 /// The selected point, over the line.

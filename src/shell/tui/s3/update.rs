@@ -19,9 +19,9 @@ use super::model::{
 use crate::domain::functions::s3_handoff::{
     Observed, data_handoff, handoff_command, region_to_name,
 };
+use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::s3_browse::{S3Location, S3Position, S3Result};
 use crate::domain::types::s3_object::S3PreviewKind;
-use crate::shell::cli::client::safe_text;
 use crate::shell::tui::clicks::{ClickTarget, Pane};
 use crate::shell::tui::components::list_navigation::{PAGE, moved_selection};
 use crate::shell::tui::components::{closes_box, opens_help};

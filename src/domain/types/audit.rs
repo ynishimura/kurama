@@ -25,6 +25,14 @@ impl Decision {
     }
 }
 
+/// What the log holds, oldest first.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AuditLog {
+    pub entries: Vec<AuditEntry>,
+    /// Lines that are no entry: cut by a crash, or written by a later kurama.
+    pub unreadable: usize,
+}
+
 /// A call, as `kurama audit` lists it. Every field is something kurama
 /// decided or was named on the command line and holds no value a person
 /// would keep secret: an `exec` keeps its program and not its arguments,

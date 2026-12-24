@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::adapters::error::CoreResult;
 use crate::adapters::utils::path::get_home_dir;
-use crate::domain::types::audit::AuditEntry;
+use crate::domain::types::audit::{AuditEntry, AuditLog};
 
 /// The current log; the previous generation is this path with `.1`.
 pub fn audit_file() -> CoreResult<PathBuf> {
@@ -57,23 +57,23 @@ pub fn log_version(path: &Path) -> Option<(u64, std::time::SystemTime)> {
 }
 
 /// Every entry of the previous generation, then of the current one; no file
-/// is no entry, and a line that is not an entry (cut by a crash, written by
-/// a later version) is skipped.
-pub fn read_entries(path: &Path) -> io::Result<Vec<AuditEntry>> {
-    let mut entries = Vec::new();
+/// is no entry.
+pub fn read_log(path: &Path) -> io::Result<AuditLog> {
+    let mut log = AuditLog::default();
     for file in [previous(path), path.to_owned()] {
         let file = match std::fs::File::open(&file) {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
             Err(error) => return Err(error),
         };
-        for line in io::BufReader::new(file).lines() {
-            if let Ok(entry) = serde_json::from_str(&line?) {
-                entries.push(entry);
+        for line in io::BufReader::new(file).split(b'\n') {
+            match serde_json::from_slice(&line?) {
+                Ok(entry) => log.entries.push(entry),
+                Err(_) => log.unreadable += 1,
             }
         }
     }
-    Ok(entries)
+    Ok(log)
 }
 
 #[cfg(test)]
@@ -132,35 +132,30 @@ mod tests {
     }
 
     #[test]
-    fn entries_read_back_in_order_across_a_rotation_and_a_broken_line_is_skipped() {
+    fn entries_read_back_in_order_across_a_rotation_and_a_broken_line_is_counted() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("state").join("audit.jsonl");
-        assert_eq!(read_entries(&path).unwrap(), Vec::new(), "no file yet");
+        assert_eq!(read_log(&path).unwrap(), AuditLog::default(), "no file yet");
         append_entry(&path, &entry("a"), 1 << 20).unwrap();
         std::fs::OpenOptions::new()
             .append(true)
             .open(&path)
             .unwrap()
-            .write_all(b"{\"time\": \"cut\n")
+            .write_all(b"{\"time\": \"cut \xff\n")
             .unwrap();
         // The file is past a bound of 10 bytes, so `b` starts a new one.
         append_entry(&path, &entry("b"), 10).unwrap();
         append_entry(&path, &entry("c"), 1 << 20).unwrap();
         assert!(previous(&path).exists());
-        let targets: Vec<String> = read_entries(&path)
-            .unwrap()
-            .into_iter()
-            .map(|entry| entry.target)
-            .collect();
-        assert_eq!(targets, ["a", "b", "c"]);
+        let targets = || {
+            let log = read_log(&path).unwrap();
+            let targets: Vec<String> = log.entries.into_iter().map(|entry| entry.target).collect();
+            (targets.concat(), log.unreadable)
+        };
+        assert_eq!(targets(), ("abc".to_owned(), 1));
         // One more rotation drops the oldest generation.
         append_entry(&path, &entry("d"), 10).unwrap();
-        let targets: Vec<String> = read_entries(&path)
-            .unwrap()
-            .into_iter()
-            .map(|entry| entry.target)
-            .collect();
-        assert_eq!(targets, ["b", "c", "d"]);
+        assert_eq!(targets(), ("bcd".to_owned(), 0));
         use std::os::unix::fs::PermissionsExt;
         let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);

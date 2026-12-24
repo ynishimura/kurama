@@ -1,5 +1,5 @@
  鞍馬 kurama audit  watching ~/.local/state/kurama/audit.jsonl
-┏ Calls (6) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┏ Calls (6) since 2027-01-15 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃   UTC      CMD  TARGET REQUEST                            STATUS      TOOK   ┃
 ┃   08:05:05 api  pets   DELETE /v1/pets/7                  204         142ms  ┃
 ┃   08:04:04 exec dev    aws                                exec        812ms  ┃
@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  y copy command  Enter details  q quit
+ ↑↓ move  / search  y copy command  Enter details  q quit

@@ -4,7 +4,7 @@ use ratatui::text::{Line, Span};
 
 use super::components::fit;
 use super::theme;
-use crate::shell::cli::client_error::one_line;
+use crate::domain::functions::terminal_text::one_line;
 use crate::shell::cli::error_code::ErrorCode;
 
 /// The widest message a modal shows, in cells. The hint is below it, and a

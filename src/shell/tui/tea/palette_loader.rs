@@ -5,7 +5,7 @@
 use super::palette::{MAX_ITEMS, PaletteFiles, PaletteItem};
 use super::palette_items::PaletteTarget;
 use super::rows::{Kind, RowId};
-use crate::adapters::audit_log::{audit_file, read_entries};
+use crate::adapters::audit_log::{audit_file, read_log};
 use crate::adapters::config::Config;
 use crate::adapters::openapi::read_offline_spec;
 use crate::adapters::request_history::{history_file, read_history};
@@ -82,7 +82,7 @@ fn audited_calls(config: &Config) -> Vec<AuditEntry> {
         return Vec::new();
     }
     audit_file()
-        .and_then(|file| Ok(read_entries(&file)?))
+        .and_then(|file| Ok(read_log(&file)?.entries))
         .unwrap_or_default()
 }
 
