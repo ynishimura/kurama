@@ -144,8 +144,12 @@ skips it.
 - A profile that has a `source_profile` and no `role_arn` signs with its own
   keys, as in the AWS CLI. With 1Password off it signed with those of the other
   profile.
-- A `source_profile` in `~/.aws/credentials` counts, before the one in
-  `~/.aws/config`, as in the AWS CLI. It was ignored.
+- Every setting a profile has in `~/.aws/credentials` counts, before the one in
+  `~/.aws/config`, as in the AWS CLI: `role_arn` and its source, SSO settings,
+  `region`, `mfa_serial`, `duration_seconds` and `role_session_name`. They were
+  ignored, so a 1Password item could sign for a role or an SSO profile written
+  there. An IAM user with an `mfa_serial` in that file now asks for an MFA code and
+  gets a session.
 - A role with a `source_profile` and a `credential_source` stops with exit 3 and
   says that it needs exactly one of them. The AWS CLI refuses it too.
 - A profile of `~/.aws/config` that the AWS SDK drops, for a name with a space
@@ -153,7 +157,8 @@ skips it.
   (`[profile "web"]`), stops with exit 3 where the SDK is to get its credentials,
   and the message names the header. In a container or on an EC2 instance it got the
   keys of that one's role. A 1Password item still signs for an IAM user or a role
-  of such a name.
+  of such a name, and access keys `~/.aws/credentials` has under it for a role whose
+  `source_profile` names it.
 - A role that AWS denies no longer costs the cached MFA session, which other
   roles still use. A code is asked for once, as the role may want a newer
   session (the dialog of the home screen says why), and without one the error is
@@ -196,14 +201,15 @@ skips it.
   kurama when it fails: its error and hint are shown on the tab it was run from.
   The home screen keeps the selected row, the search and the modes across it.
 - A name only `~/.aws/credentials` has is an AWS profile, where it was
-  `PROFILE_NOT_FOUND`: an IAM user that signs with its own keys, never with a
-  1Password item, in the region of its section. An `[auth.*]` of the same name goes
+  `PROFILE_NOT_FOUND`. Its section says what it is, an IAM user, a role or an SSO
+  profile, and no 1Password item signs for it. An `[auth.*]` of the same name goes
   first, and the profile is then not listed. `default` still signs with the item of
   `[onepassword]`, whichever file has it; its region there counts for every profile
   without one. A credentials file that cannot be read is a warning.
 - `~/.aws/config` is read as the AWS CLI reads it: `[profile "work"]` in quotes is
-  `work`, a key counts in any letter case, and of `[default]` and
-  `[profile default]` the last one counts. It was one or the other by chance.
+  `work`, and a key counts in any letter case. Of `[default]` and
+  `[profile default]` the second counts, as in the AWS SDK. It was one or the other
+  by chance.
 - The home screen, `kurama status` and tab completion agree on the profiles, and
   list `default` only when an AWS file has it or, where they name no profile,
   1Password has keys for it. Commands still take the name `default` on such a

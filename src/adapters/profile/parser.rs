@@ -97,36 +97,25 @@ fn parse_key_value(line: &str) -> Option<(String, String)> {
     })
 }
 
-/// The settings that name what signs for the role of a profile, but for a
-/// `source_profile`. As in the AWS CLI, `~/.aws/credentials` may have all three,
-/// and counts first.
-const ROLE_SOURCES: [&str; 2] = ["web_identity_token_file", "credential_source"];
-
 /// The profiles of `~/.aws/config`, and one for each name only
-/// `~/.aws/credentials` has. What a profile is comes from the config file, but
-/// for the source of its role; of two sections of one profile from the last, as
-/// in the AWS CLI. One without a region takes that of `default`.
+/// `~/.aws/credentials` has. As the AWS tools read them, the settings a profile
+/// has in the second file count before those in the first. Of two sections of
+/// one profile the last counts, but `[default]` never does beside `[profile
+/// default]`. A profile without a region takes that of `default`.
 pub fn parse_aws_profiles(config: &str, credentials: &str) -> HashMap<String, Profile> {
     let mut profiles = HashMap::new();
     let credentials: HashMap<_, _> = parse_ini_content(credentials).into_iter().collect();
-    for (section, mut properties) in parse_ini_content(config) {
+    let mut config = parse_ini_content(config);
+    config.sort_by_key(|(section, _)| section != "default");
+    for (section, mut settings) in config {
         if let Some(name) = config_profile_name(&section) {
-            for key in ROLE_SOURCES.into_iter().chain(["source_profile"]) {
-                if let Some(value) = credentials.get(name).and_then(|own| own.get(key)) {
-                    properties.insert(key.to_owned(), value.clone());
-                }
-            }
-            let mut profile = Profile::new(name);
-            profile.set_auth(read_auth(|key| properties.get(key).map(String::as_str)));
-            for (key, value) in properties {
-                apply_profile_property(&mut profile, &key, &value);
-            }
-            profiles.insert(name.to_owned(), profile);
+            settings.extend(credentials.get(name).cloned().unwrap_or_default());
+            profiles.insert(name.to_owned(), with_settings(Profile::new(name), settings));
         }
     }
-    for (name, mut properties) in credentials {
+    for (name, settings) in credentials {
         if is_sdk_name(&name) && !profiles.contains_key(&name) {
-            let profile = Profile::of_credentials_file(&name, properties.remove("region"));
+            let profile = with_settings(Profile::of_credentials_file(&name), settings);
             profiles.insert(name, profile);
         }
     }
@@ -149,10 +138,9 @@ pub fn read_auth<'a>(get: impl Fn(&str) -> Option<&'a str>) -> ProfileAuth {
         account_id: own("sso_account_id"),
         role_name: own("sso_role_name"),
     };
+    let source = get("web_identity_token_file").or(get("credential_source"));
     match own("role_arn") {
-        Some(role_arn) if ROLE_SOURCES.iter().any(|key| get(key).is_some()) => {
-            ProfileAuth::SdkRole(role_arn)
-        }
+        Some(role_arn) if source.is_some() => ProfileAuth::SdkRole(role_arn),
         Some(role_arn) => ProfileAuth::Role(role_arn),
         None if sso != SsoRole::default() => ProfileAuth::Sso(sso),
         None => ProfileAuth::IamUser,
@@ -176,25 +164,24 @@ fn is_sdk_name(name: &str) -> bool {
         .all(|c| c.is_ascii_alphanumeric() || "_-/.%@:+".contains(c))
 }
 
-/// Apply a single property to a profile
-///
-/// Validates values where appropriate (e.g., duration_seconds).
-fn apply_profile_property(profile: &mut Profile, key: &str, value: &str) {
-    match key {
-        "source_profile" => profile.set_source_profile(value),
-        "mfa_serial" => profile.set_mfa_serial(value),
-        "region" => profile.set_region(value),
-        "role_session_name" => profile.set_role_session_name(value),
-        "duration_seconds" => {
-            if let Some(duration) = parse_duration_seconds(value) {
-                profile.set_duration_seconds(duration);
+/// `profile` with its settings, of which any other is ignored
+fn with_settings(mut profile: Profile, settings: HashMap<String, String>) -> Profile {
+    profile.set_auth(read_auth(|key| settings.get(key).map(String::as_str)));
+    for (key, value) in settings {
+        match key.as_str() {
+            "source_profile" => profile.set_source_profile(value),
+            "mfa_serial" => profile.set_mfa_serial(value),
+            "region" => profile.set_region(value),
+            "role_session_name" => profile.set_role_session_name(value),
+            "duration_seconds" => {
+                if let Some(duration) = parse_duration_seconds(&value) {
+                    profile.set_duration_seconds(duration);
+                }
             }
-        }
-        _ => {
-            // Unknown properties are silently ignored
-            // This allows forward compatibility with new AWS config options
+            _ => {}
         }
     }
+    profile
 }
 
 /// Parse and validate duration_seconds value
@@ -405,51 +392,37 @@ sso_start_url = https://example.awsapps.com/start
         }
 
         #[test]
-        fn the_credentials_file_adds_names_keys_and_a_region() {
-            let config = "[profile \"dev\"]\nRole_ARN = Dev\n[profile\tops]\n[other]\n";
-            let credentials = "[default]\nmfa_serial = Mfa\n[dev]\nrole_arn = Other\n\
-                 region = eu-west-1\n[ops]\nrole_arn = Other\ncredential_source = Environment\n\
-                 [a b]\n[profile work]\n\
-                 [client]\nregion = eu-west-2\nrole_arn = Other\n";
+        fn the_credentials_file_adds_names_and_counts_first() {
+            let config = "[profile \"dev\"]\nRole_ARN = Dev\nregion = a\nmfa_serial = Mfa\n\
+                 duration_seconds = 900\n[profile\tops]\n[other]\n";
+            let credentials = "[default]\nmfa_serial = Other\n[dev]\nrole_arn = Other\n\
+                 region = b\nduration_seconds = 1800\n[ops]\nsso_account_id = 1\n\
+                 [a b]\n[profile work]\n[client]\nregion = b\nrole_arn = Other\n";
             let profiles = parse_aws_profiles(config, credentials);
             let mut names: Vec<&String> = profiles.keys().collect();
             names.sort();
 
             assert_eq!(names, ["client", "default", "dev", "ops"]);
             assert!(profiles["client"].is_credentials_only());
-            assert_eq!(profiles["client"].region_raw(), Some("eu-west-2"));
-            assert!(!profiles["client"].can_assume_role());
+            assert_eq!(profiles["client"].region_raw(), Some("b"));
+            assert!(profiles["client"].can_assume_role());
             // A profile on every machine, whatever file names it.
             assert!(!profiles["default"].is_credentials_only());
-            assert!(!profiles["default"].requires_mfa());
+            assert_eq!(profiles["default"].mfa_serial_raw(), Some("Other"));
             assert!(!profiles["dev"].is_credentials_only());
-            assert_eq!(profiles["dev"].role_arn_raw(), Some("Dev"));
-            assert_eq!(profiles["dev"].region_raw(), None);
-            assert!(!profiles["ops"].is_credentials_only());
-            assert_eq!(profiles["ops"].auth(), &ProfileAuth::IamUser);
+            assert_eq!(profiles["dev"].role_arn_raw(), Some("Other"));
+            assert_eq!(profiles["dev"].region_raw(), Some("b"));
+            assert_eq!(profiles["dev"].duration_seconds(), Some(1800));
+            assert_eq!(profiles["dev"].mfa_serial_raw(), Some("Mfa"));
+            assert!(profiles["ops"].auth().sso().is_some());
         }
 
-        /// Its keys are there, and what the AWS tools get them by may be too.
-        #[test]
-        fn the_credentials_file_may_name_the_source_of_a_role() {
-            let config = "[profile dev]\nrole_arn = Dev\nsource_profile = config\n";
-            let dev = |credentials: &str| {
-                let credentials = format!("[dev]\n{credentials} = credentials\n");
-                parse_aws_profiles(config, &credentials)["dev"].clone()
-            };
-            assert_eq!(dev("source_profile").source_profile(), Some("credentials"));
-            for source in ["web_identity_token_file", "credential_source"] {
-                assert_eq!(dev(source).auth(), &ProfileAuth::SdkRole("Dev".into()));
-            }
-        }
-
-        /// As the AWS CLI does; in any order of a map it would be now one,
-        /// now the other.
+        /// But for `[default]`, which never does beside `[profile default]`.
         #[test]
         fn the_last_of_two_sections_of_one_profile_counts() {
             for (first, last) in [
                 ("[default]", "[profile default]"),
-                ("[profile default]", "[default]"),
+                ("[default]", "[default]"),
                 ("[profile \"default\"]", "[profile default]"),
             ] {
                 let content = format!("{first}\nrole_arn = First\n{last}\nrole_arn = Last\n");
@@ -462,6 +435,10 @@ sso_start_url = https://example.awsapps.com/start
                     );
                 }
             }
+            let content = "[profile default]\nrole_arn = A\n[default]\nrole_arn = B\nregion = r\n";
+            let default = &parse_aws_profiles(content, "")["default"];
+            assert_eq!(default.role_arn_raw(), Some("A"));
+            assert_eq!(default.region_raw(), None);
         }
     }
 }

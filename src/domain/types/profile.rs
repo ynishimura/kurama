@@ -126,12 +126,10 @@ impl Profile {
         }
     }
 
-    /// The profile of a name only `~/.aws/credentials` has: an IAM user whose
-    /// own keys sign. Besides those its section gives a region, nothing else.
-    /// `default` is a profile on every machine, so it is none of these.
-    pub fn of_credentials_file(name: &str, region: Option<String>) -> Self {
+    /// The profile of a name only `~/.aws/credentials` has. `default` is one on
+    /// every machine, so it is none of these.
+    pub fn of_credentials_file(name: &str) -> Self {
         Self {
-            region,
             credentials_only: name != "default",
             ..Self::new(name)
         }
@@ -218,7 +216,7 @@ impl Profile {
         }
     }
 
-    /// Whether only the profile's own keys in `~/.aws/credentials` sign for it
+    /// Whether what signs for the profile is in the AWS files, never in 1Password
     pub fn is_credentials_only(&self) -> bool {
         self.credentials_only
     }

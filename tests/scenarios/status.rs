@@ -19,7 +19,7 @@ struct Setup {
 #[derive(Clone, Copy, PartialEq)]
 enum Lack {
     /// The access key id that signs each request to STS, `none` where a token
-    /// stands in for it.
+    /// stands in for it, and last the one the command gets.
     Nothing(&'static [&'static str]),
     /// The AWS files have no keys. An instance may still give its role, which
     /// only the SDK finds out.
@@ -31,13 +31,13 @@ enum Lack {
 }
 
 const SETUPS: &[Setup] = &[
-    setup("user", KEYS, Lack::Nothing(&[])),
+    setup("user", KEYS, Lack::Nothing(&["AKIAUSER"])),
     setup("bare", "output = json", Lack::Keys),
     setup("half", "aws_access_key_id = AKIAHALF", Lack::Keys),
     setup(
         "role",
         "role_arn = {role}\nsource_profile = user",
-        Lack::Nothing(&["AKIAUSER"]),
+        Lack::Nothing(&["AKIAUSER", RESULT_ACCESS_KEY]),
     ),
     setup(
         "to-bare",
@@ -55,7 +55,7 @@ const SETUPS: &[Setup] = &[
         Lack::Setting("the role of"),
     ),
     // A source of its own.
-    setup("token", TOKEN, Lack::Nothing(&["none"])),
+    setup("token", TOKEN, Lack::Nothing(&["none", RESULT_ACCESS_KEY])),
     setup(
         "no-token",
         "role_arn = {role}\nweb_identity_token_file = {home}/none",
@@ -102,7 +102,7 @@ const SETUPS: &[Setup] = &[
         "split-source",
         "role_arn = {role}\nsource_profile = default",
         "source_profile = user",
-        Lack::Nothing(&["AKIAUSER"]),
+        Lack::Nothing(&["AKIAUSER", RESULT_ACCESS_KEY]),
     ),
     // The AWS SDK drops the section: an instance would give its own keys.
     setup("\"web\"", TOKEN, Lack::Setting("[profile web]")),
@@ -113,7 +113,29 @@ const SETUPS: &[Setup] = &[
         KEYS,
         Lack::Setting("[profile web-user]"),
     ),
-    split("\"quoted-user\"", "output = json", KEYS, Lack::Nothing(&[])),
+    split(
+        "\"quoted-user\"",
+        "output = json",
+        KEYS,
+        Lack::Nothing(&["AKIAUSER"]),
+    ),
+    // Its keys are enough for a role that names it.
+    split(
+        "\"quoted-role\"",
+        "role_arn = {role}\nsource_profile = user",
+        "aws_access_key_id = AKIAQUOTED\naws_secret_access_key = b",
+        Lack::Nothing(&["AKIAUSER", RESULT_ACCESS_KEY]),
+    ),
+    setup(
+        "to-quoted-role",
+        "role_arn = {role}\nsource_profile = quoted-role",
+        Lack::Nothing(&["AKIAQUOTED", RESULT_ACCESS_KEY]),
+    ),
+    setup(
+        "to-web-user",
+        "role_arn = {role}\nsource_profile = web-user",
+        Lack::Setting("[profile web-user]"),
+    ),
     setup(
         "\"instance\"",
         "role_arn = {role}\ncredential_source = Ec2InstanceMetadata",
@@ -135,21 +157,25 @@ const SETUPS: &[Setup] = &[
         Lack::Setting("login_session"),
     ),
     // IAM Identity Center.
-    setup("sso", "sso_session = valid\n{sso}", Lack::Nothing(&[])),
+    setup(
+        "sso",
+        "sso_session = valid\n{sso}",
+        Lack::Nothing(&[RESULT_ACCESS_KEY]),
+    ),
     setup(
         "legacy",
         "sso_start_url = https://valid\nsso_region = eu-west-1\n{sso}",
-        Lack::Nothing(&[]),
+        Lack::Nothing(&[RESULT_ACCESS_KEY]),
     ),
     setup(
         "to-sso",
         "role_arn = {role}\nsource_profile = sso",
-        Lack::Nothing(&[RESULT_ACCESS_KEY]),
+        Lack::Nothing(&[RESULT_ACCESS_KEY, RESULT_ACCESS_KEY]),
     ),
     setup(
         "renewed",
         "sso_session = renewed\n{sso}",
-        Lack::Nothing(&[]),
+        Lack::Nothing(&[RESULT_ACCESS_KEY]),
     ),
     setup("never", "sso_session = never\n{sso}", Lack::Login("never")),
     setup("ended", "sso_session = ended\n{sso}", Lack::Login("ended")),
@@ -222,23 +248,65 @@ const SETUPS: &[Setup] = &[
 
 /// The same with a 1Password item, which signs for what names no other source.
 const WITH_AN_ITEM: &[Setup] = &[
-    setup("user", KEYS, Lack::Nothing(&[])),
+    setup("user", KEYS, Lack::Nothing(&[OP_ACCESS_KEY])),
     setup(
         "role",
         "role_arn = {role}\nsource_profile = user",
-        Lack::Nothing(&[OP_ACCESS_KEY]),
+        Lack::Nothing(&[OP_ACCESS_KEY, RESULT_ACCESS_KEY]),
     ),
     setup(
         "\"quoted\"",
         "role_arn = {role}",
-        Lack::Nothing(&[OP_ACCESS_KEY]),
+        Lack::Nothing(&[OP_ACCESS_KEY, RESULT_ACCESS_KEY]),
     ),
-    setup("token", TOKEN, Lack::Nothing(&["none"])),
+    setup("token", TOKEN, Lack::Nothing(&["none", RESULT_ACCESS_KEY])),
     split(
         "split-source",
         "role_arn = {role}",
         "source_profile = token",
+        Lack::Nothing(&["none", RESULT_ACCESS_KEY, RESULT_ACCESS_KEY]),
+    ),
+    // What only ~/.aws/credentials says of a profile counts too.
+    split("k", "", SSO, Lack::Nothing(&[RESULT_ACCESS_KEY])),
+    setup(
+        "to-k",
+        "role_arn = {role}\nsource_profile = k",
+        Lack::Nothing(&[RESULT_ACCESS_KEY, RESULT_ACCESS_KEY]),
+    ),
+    split(
+        "k-token",
+        "",
+        TOKEN,
         Lack::Nothing(&["none", RESULT_ACCESS_KEY]),
+    ),
+    setup(
+        "to-k-token",
+        "role_arn = {role}\nsource_profile = k-token",
+        Lack::Nothing(&["none", RESULT_ACCESS_KEY, RESULT_ACCESS_KEY]),
+    ),
+    split(
+        "c",
+        "output = json",
+        SSO,
+        Lack::Nothing(&[RESULT_ACCESS_KEY]),
+    ),
+    split(
+        "c-token",
+        "output = json",
+        TOKEN,
+        Lack::Nothing(&["none", RESULT_ACCESS_KEY]),
+    ),
+    split(
+        "c-role",
+        "output = json",
+        "role_arn = {role}\nsource_profile = k",
+        Lack::Nothing(&[RESULT_ACCESS_KEY, RESULT_ACCESS_KEY]),
+    ),
+    split(
+        "c-item",
+        "output = json",
+        "role_arn = {role}\nsource_profile = user",
+        Lack::Nothing(&[OP_ACCESS_KEY, RESULT_ACCESS_KEY]),
     ),
     // To the AWS SDK an indented line goes on with the setting above it.
     setup(
@@ -264,7 +332,7 @@ const REFUSED: &[Setup] = &[
     setup(
         "role",
         "role_arn = {role}\nsource_profile = default",
-        Lack::Nothing(&[OP_ACCESS_KEY]),
+        Lack::Nothing(&[OP_ACCESS_KEY, RESULT_ACCESS_KEY]),
     ),
     setup("\"web\"", TOKEN, Lack::Setting("could not parse")),
     setup(
@@ -280,6 +348,7 @@ const REFUSED: &[Setup] = &[
 ];
 
 const KEYS: &str = "aws_access_key_id = AKIAUSER\naws_secret_access_key = b";
+const SSO: &str = "sso_session = valid\n{sso}";
 const TOKEN: &str = "role_arn = {role}\nweb_identity_token_file = {home}/token";
 
 const fn setup(name: &'static str, settings: &'static str, lack: Lack) -> Setup {
@@ -333,21 +402,26 @@ impl Table {
         }
         for (index, setup) in self.setups.iter().enumerate() {
             let name = setup.name;
-            let settings = setup
-                .settings
-                .replace("{role}", "arn:aws:iam::123456789012:role/Dev")
-                .replace(
-                    "{sso}",
-                    "sso_account_id = 111122223333\nsso_role_name = Reader",
-                );
-            config += &format!("[profile {name}]\nregion = us-east-1\n{settings}\n");
+            let filled = |settings: &str| {
+                settings
+                    .replace("{role}", "arn:aws:iam::123456789012:role/Dev")
+                    .replace(
+                        "{sso}",
+                        "sso_account_id = 111122223333\nsso_role_name = Reader",
+                    )
+            };
+            // Without settings only ~/.aws/credentials has it.
+            if !setup.settings.is_empty() {
+                let settings = filled(setup.settings);
+                config += &format!("[profile {name}]\nregion = us-east-1\n{settings}\n");
+            }
             let name = name.trim_matches('"');
             if !setup.credentials.is_empty() {
-                credentials += &format!("[{name}]\n{}\n", setup.credentials);
+                credentials += &format!("[{name}]\n{}\n", filled(setup.credentials));
             }
             apis += &format!(
                 "[api.p{index}]\nbase_url = \"https://example.com\"\naws_profile = \"{name}\"\n\
-             service = \"execute-api\"\n"
+             service = \"execute-api\"\nregion = \"us-east-1\"\n"
             );
         }
         config += self.odd_lines;
@@ -418,7 +492,14 @@ impl Table {
             let login = sandbox.run_cli(&["login", name]);
             let plan = ["api", &format!("p{index}"), "/", "--dry-run", "--json"];
             let plan = sandbox.run_cli(&plan);
-            let exec = sandbox.run_cli(&["exec", name, "--", "/usr/bin/true"]);
+            let exec = sandbox.run_cli(&[
+                "exec",
+                name,
+                "--",
+                "/bin/sh",
+                "-c",
+                "echo $AWS_ACCESS_KEY_ID",
+            ]);
 
             let (state, exit) = match lack {
                 Lack::Nothing(_) => ("ready", 0),
@@ -440,7 +521,8 @@ impl Table {
             let signers = exec
                 .sts_calls
                 .iter()
-                .map(|call| call.signing_access_key.as_deref().unwrap_or("none"));
+                .map(|call| call.signing_access_key.as_deref().unwrap_or("none"))
+                .chain(exec.stdout.lines());
             let expected = match lack {
                 Lack::Nothing(signers) => signers,
                 _ => &[][..],

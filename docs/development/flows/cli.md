@@ -8,9 +8,10 @@ CLI flow: `src/shell/cli/args.rs` (clap) -> `parser.rs` (`CliCommand`) ->
 (the only AssumeRole interpreter; the TUI calls it too) -> `src/adapters/*`.
 Inherited `AWS_*` credentials are cleared at the SDK boundary, in
 `src/adapters/aws/config_builder.rs`.
-What an AWS profile is comes from `~/.aws/config`; `~/.aws/credentials` adds
-the names only it has, as IAM users with their own keys and region, and may name
-the source of a role, `source_profile` included (`parse_aws_profiles`).
+An AWS profile is its section of `~/.aws/config` with that of
+`~/.aws/credentials` laid over it, as the AWS CLI and SDK read it
+(`parse_aws_profiles`); the test `kurama_reads_a_profile_as_the_sdk_does` compares
+the two over a grid of settings.
 `load_profiles` in `src/adapters/profile/manager.rs` returns them all, for an
 `aws_profile`; `list_profiles`, for whatever shows profiles or takes a name of
 config.toml too, leaves out what an `[auth.*]` is called.
@@ -21,8 +22,9 @@ decided from the profiles above alone: the item `OnePasswordConfig::keys_item`
 names, unless a profile along `source_profile` has a source of its own
 (`leads_to_own_source`). For the rest `find_keys` goes through the AWS files as the
 AWS SDK reads them, to the login `src/adapters/aws/sso_cache.rs` reads from the
-file of `aws sso login`; a profile the SDK dropped has no keys, whoever else could
-sign. `status`, `--ready`, the home screen, `kurama login`, `api --dry-run` and
+file of `aws sso login`. A profile the SDK dropped has no keys, whoever else could
+sign; only for a role that names it are those under its name in
+`~/.aws/credentials` enough. `status`, `--ready`, the home screen, `kurama login`, `api --dry-run` and
 `StsService` all read that one answer. `SigningKeys::lack` is what a person has to
 do; `StsService` sends nothing for a certain one.
 A profile without `role_arn` (`ProfileAuth::IamUser`) goes through the same

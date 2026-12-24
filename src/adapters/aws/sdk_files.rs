@@ -40,7 +40,7 @@ pub async fn read_signing_keys(
         }
         let first = onepassword.source_of(profile);
         let keys = match &sdk_profiles {
-            Ok(sdk_profiles) => find_keys(sdk_profiles, &profiles, first, in_container),
+            Ok(sdk_profiles) => find_keys(sdk_profiles, &profiles, profile, first, in_container),
             Err(error) => SigningKeys::Unusable(causes(error).replace("\n ", "")),
         };
         match (keys, &unreadable) {
@@ -62,22 +62,25 @@ fn leads_to_own_source(profiles: &HashMap<String, Profile>, first: &Profile) -> 
 /// provider (`resolve_chain` in `aws-config`): it goes from one
 /// `source_profile` to the next, as far as a profile with an access key or
 /// without a role. A container's role signs where the files leave it open.
-/// Nothing does for one of the `profiles` kurama reads that the SDK dropped.
+/// Nothing does for one of the `profiles` kurama reads that the SDK dropped, but
+/// its access key in `~/.aws/credentials` does for a role that names it.
 fn find_keys(
     sdk_profiles: &ProfileSet,
     profiles: &HashMap<String, Profile>,
+    profile: &Profile,
     first: &str,
     in_container: bool,
 ) -> SigningKeys {
+    let is_source = profile.source_profile().is_some();
     let mut last = first;
     let mut followed = vec![];
     loop {
         let found = sdk_profiles.get_profile(last);
         if let Some(read) = profiles.get(last)
             && found.is_none_or(|found| {
-                // ~/.aws/credentials may still have keys under the name.
                 read.auth() != &ProfileAuth::IamUser
                     && read_auth(|key| found.get(key)) == ProfileAuth::IamUser
+                    && !(is_source && read.can_assume_role() && has_access_key(found))
             })
         {
             return SigningKeys::Unusable(format!(
@@ -279,26 +282,21 @@ mod tests {
              [profile \"role-keys\"]\nrole_arn = r\nsource_profile = user\n";
         const CREDENTIALS: &str = "[keys]\naws_access_key_id = a\naws_secret_access_key = b\n\
              [role-keys]\naws_access_key_id = a\naws_secret_access_key = b\n";
-        let written = |text: &str| {
-            let file = tempfile::NamedTempFile::new().unwrap();
-            std::fs::write(&file, text).unwrap();
-            file
-        };
-        let (config, credentials) = (written(CONFIG), written(CREDENTIALS));
-        let path = |file: &tempfile::NamedTempFile| file.path().display().to_string();
-        let env = HashMap::from([
-            ("AWS_CONFIG_FILE".into(), path(&config)),
-            ("AWS_SHARED_CREDENTIALS_FILE".into(), path(&credentials)),
-        ]);
-        let (fs, files) = Default::default();
-        let sdk = load(&fs, &env.into(), &files, None).await.unwrap();
+        let sdk = load_sdk(CONFIG, CREDENTIALS).await;
         let read = parse_aws_profiles(CONFIG, CREDENTIALS);
-        let find = |first, in_container| match find_keys(&sdk, &read, first, in_container) {
+        let find_for = |profile: &Profile, first: &str, in_container| match find_keys(
+            &sdk,
+            &read,
+            profile,
+            first,
+            in_container,
+        ) {
             SigningKeys::Missing(name) => name,
             SigningKeys::Unusable(why) => why,
             SigningKeys::Sso { profile, .. } => format!("the login of {profile}"),
             keys => format!("{keys:?}"),
         };
+        let find = |first, in_container| find_for(&Profile::new(first), first, in_container);
 
         for first in "user role chained token instance helper to-login to-stray keys".split(' ') {
             assert_eq!(find(first, false), "Sdk", "{first}");
@@ -326,6 +324,7 @@ mod tests {
         ] {
             assert!(find(first, true).contains(why), "{first}");
         }
+        assert_eq!(find_for(&read["role"], "role-keys", false), "Sdk");
         assert!(find("sso-token", false).contains("sso_account_id"));
         assert_eq!(find("sso-token", true), "Sdk");
         // A container's role signs only where no profile says otherwise.
@@ -340,6 +339,68 @@ mod tests {
             assert_eq!(find(first, false), without, "{first}");
             assert_eq!(find(first, true), within, "{first}");
         }
+    }
+
+    /// What kurama takes a profile for is what the SDK gets credentials by, in
+    /// whichever file each setting is.
+    #[tokio::test]
+    async fn kurama_reads_a_profile_as_the_sdk_does() {
+        const SETTINGS: [&[&str]; 6] = [
+            &["role_arn"],
+            &["source_profile"],
+            &["credential_source"],
+            &["web_identity_token_file"],
+            &["sso_account_id", "sso_role_name"],
+            &["aws_access_key_id", "aws_secret_access_key", "region"],
+        ];
+        // A profile for every number: two bits say which files have a setting.
+        let written = |file: usize| {
+            let mut text = String::new();
+            for number in 0..1 << (2 * SETTINGS.len()) {
+                let has = |at: usize| number >> (2 * at + file) & 1 == 1;
+                let keys: Vec<_> = (0..SETTINGS.len())
+                    .filter(|at| has(*at))
+                    .flat_map(|at| SETTINGS[at])
+                    .collect();
+                if !keys.is_empty() {
+                    text += [&format!("[profile p{number}]\n"), &format!("[p{number}]\n")][file];
+                }
+                for key in keys {
+                    text += &format!("{key} = of-file-{file}\n");
+                }
+            }
+            text
+        };
+        let (config, credentials) = (written(0), written(1));
+        let sdk = load_sdk(&config, &credentials).await;
+        let read = parse_aws_profiles(&config, &credentials);
+
+        assert_eq!(read.len(), (1 << (2 * SETTINGS.len())) - 1);
+        for (name, read) in &read {
+            let found = sdk.get_profile(name).unwrap();
+            assert_eq!(read.auth(), &read_auth(|key| found.get(key)), "{found:?}");
+            assert_eq!(read.region_raw(), found.get("region"), "{found:?}");
+            if read.can_assume_role() {
+                let source = found.get("source_profile");
+                assert_eq!(read.source_profile(), source, "{found:?}");
+            }
+        }
+    }
+
+    async fn load_sdk(config: &str, credentials: &str) -> ProfileSet {
+        let written = |text: &str| {
+            let file = tempfile::NamedTempFile::new().unwrap();
+            std::fs::write(&file, text).unwrap();
+            file
+        };
+        let (config, credentials) = (written(config), written(credentials));
+        let path = |file: &tempfile::NamedTempFile| file.path().display().to_string();
+        let env = HashMap::from([
+            ("AWS_CONFIG_FILE".into(), path(&config)),
+            ("AWS_SHARED_CREDENTIALS_FILE".into(), path(&credentials)),
+        ]);
+        let (fs, files) = Default::default();
+        load(&fs, &env.into(), &files, None).await.unwrap()
     }
 
     /// Whatever the AWS SDK makes of the files: no item signs for these.

@@ -754,10 +754,10 @@ refuses, such as an `sso_region` beside an `sso_session`, are named with the
 reason by `kurama status --ready` and by the run. Nothing else signs
 for such a profile, and nothing narrows its role: `--readonly` is refused here too.
 
-The AWS profiles are those of `~/.aws/config`. A name only
-`~/.aws/credentials` has is one too: an IAM user that signs with its own keys,
-in the region of its section.
-Any other profile without `role_arn` is used as an IAM user: no AssumeRole, the
+The AWS profiles are those of `~/.aws/config` and `~/.aws/credentials`. Where both
+have a setting of a profile, the second file counts, as in the AWS CLI. No
+1Password item signs for a name only that file has.
+A profile without `role_arn` is used as an IAM user: no AssumeRole, the
 long-term keys it signs with (its 1Password item from `[onepassword]` /
 `[onepassword.mappings]`, else its own entry in `~/.aws/credentials`) are
 what `env` exports and `exec` hands over, with no session token. With
