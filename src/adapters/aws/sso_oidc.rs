@@ -23,8 +23,6 @@ use zeroize::Zeroizing;
 /// The path IAM Identity Center takes for a redirect to this machine.
 pub const REDIRECT_PATH: &str = "/oauth/callback";
 const DEVICE_CODE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
-/// What a login needs to get the credentials of a role.
-const ACCOUNT_ACCESS: &str = "sso:account:access";
 
 /// How long one request may take, with its retries. Other runs wait for the end
 /// of a renewal.
@@ -62,14 +60,9 @@ pub enum DevicePoll {
 }
 
 impl SsoOidc {
-    /// The requests of a sign-in for `profile` follow its settings: where a
-    /// login goes is not for `default` to say.
-    pub async fn new(profile: &str, portal: &SsoPortal) -> Self {
-        let settings = (AwsConfigBuilder::new())
-            .with_profile(profile)
-            .with_region(Some(&portal.region))
-            .build()
-            .await;
+    /// The requests of a sign-in, for `profile` where there is one yet.
+    pub async fn new(profile: Option<&str>, portal: &SsoPortal) -> Self {
+        let settings = AwsConfigBuilder::of_portal(profile, portal).build().await;
         let timeouts = TimeoutConfig::builder().operation_timeout(OPERATION_TIMEOUT);
         let config = aws_sdk_ssooidc::config::Builder::from(&settings)
             .timeout_config(timeouts.build())
@@ -86,7 +79,7 @@ impl SsoOidc {
     fn scopes(&self) -> Vec<String> {
         match (&self.portal.session, self.portal.scopes.as_slice()) {
             (None, _) => vec![],
-            (Some(_), []) => vec![ACCOUNT_ACCESS.into()],
+            (Some(_), []) => vec![SsoPortal::ACCOUNT_ACCESS.into()],
             (Some(_), scopes) => scopes.to_vec(),
         }
     }
@@ -346,9 +339,12 @@ mod tests {
             region: "eu-west-1".into(),
             scopes: vec![],
         };
-        let oidc = SsoOidc::new("corp", &portal).await;
+        let oidc = SsoOidc::new(Some("corp"), &portal).await;
+        let of_nobody = SsoOidc::new(None, &portal).await;
         test_env::set_or_remove("AWS_CONFIG_FILE", before);
 
+        // Before there is a profile, `default` is not asked where to go.
+        assert_eq!(of_nobody.settings.endpoint_url(), None);
         let registration = oidc.register_for_redirect().await.ok().unwrap();
         assert_eq!(of_default.received_requests().await.unwrap().len(), 0);
         assert_eq!(of_corp.received_requests().await.unwrap().len(), 1);

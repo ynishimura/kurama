@@ -36,6 +36,12 @@ pub struct SsoPortal {
     pub scopes: Vec<String>,
 }
 
+impl SsoPortal {
+    /// The scope a login needs to list the accounts and to get the credentials
+    /// of a role.
+    pub const ACCOUNT_ACCESS: &str = "sso:account:access";
+}
+
 /// The login of IAM Identity Center, which the AWS tools keep in a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SsoLogin {

@@ -2,6 +2,7 @@
 
 use crate::console::progress;
 use crate::domain::functions::export::AWS_ENV_VARS;
+use crate::domain::types::SsoPortal;
 use aws_config::identity::IdentityCache;
 use aws_config::{BehaviorVersion, Region, SdkConfig};
 use aws_credential_types::provider::{ProvideCredentials, SharedCredentialsProvider};
@@ -33,6 +34,15 @@ impl AwsConfigBuilder {
             behavior_version: BehaviorVersion::latest(),
             keys: None,
         }
+    }
+
+    /// The settings of the requests to IAM Identity Center for the SSO profile
+    /// `profile`. Before there is one they are those of a name no profile has:
+    /// where a login goes is not for `default` to say.
+    pub fn of_portal(profile: Option<&str>, portal: &SsoPortal) -> Self {
+        Self::new()
+            .with_profile(profile.unwrap_or_default())
+            .with_region(Some(&portal.region))
     }
 
     /// Clear AWS credential environment variables

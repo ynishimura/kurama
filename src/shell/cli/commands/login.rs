@@ -131,7 +131,7 @@ async fn login_without_mfa(
         profile, portal, ..
     } = keys
     {
-        let expires_at = ensure_sso_login(profile, portal, options)
+        let expires_at = ensure_sso_login(Some(profile), portal, options)
             .await
             .map_err(ExecutorError::from)?;
         progress!(
