@@ -318,6 +318,12 @@ skips it.
 
 ### Fixed
 
+- An OAuth source whose client secret is read through an AWS profile that gives
+  no credentials ended with `SECRET_FAILED` (exit 1) and the advice to check the
+  network. It now ends with the code of the cause, as every other source does:
+  `AWS_CREDENTIALS_MISSING` (exit 3) with the login to run,
+  `MFA_TOKEN_UNAVAILABLE` (exit 3) or `STS_ACCESS_DENIED` (exit 4). A profile
+  that does not exist is `PROFILE_NOT_FOUND`; it was `SECRET_INVALID`.
 - `kurama db --execute` said that nothing was kept of a change that was stopped
   or reached too many rows. On MySQL a statement such as `CREATE TABLE` commits
   by itself; the message now says that the change was rolled back. A `COMMIT`

@@ -4,9 +4,7 @@ use std::time::Instant;
 
 use crate::domain::types::Timestamp;
 
-use crate::domain::types::{
-    OAuthClientConfig, OAuthEndpoints, OAuthToken, Secret, SecretFailure, SecretRef,
-};
+use crate::domain::types::{OAuthClientConfig, OAuthEndpoints, OAuthToken, Secret, SecretRef};
 use crate::ports::TokenStoreError;
 use crate::workflows::common::LogLevel;
 
@@ -196,10 +194,6 @@ pub enum TokenEvent {
     SecretResolved {
         secret: Secret,
     },
-    SecretFailed {
-        failure: SecretFailure,
-        error: String,
-    },
     CallbackListening {
         redirect_uri: String,
     },
@@ -239,11 +233,6 @@ impl std::fmt::Debug for TokenEvent {
                 .field("error", error)
                 .finish(),
             Self::SecretResolved { .. } => f.write_str("SecretResolved([REDACTED])"),
-            Self::SecretFailed { failure, error } => f
-                .debug_struct("SecretFailed")
-                .field("failure", failure)
-                .field("error", error)
-                .finish(),
             Self::CallbackListening { redirect_uri } => f
                 .debug_struct("CallbackListening")
                 .field("redirect_uri", redirect_uri)
@@ -272,8 +261,6 @@ pub enum TokenFailure {
     Rejected,
     /// The server could not be reached or answered nonsense.
     Transport,
-    /// The client secret could not be resolved; the kind decides the code.
-    Secret(SecretFailure),
     /// The endpoints do not cover the grant.
     Config,
 }

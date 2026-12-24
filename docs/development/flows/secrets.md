@@ -16,12 +16,12 @@ read for the process whichever backend answered, so `#username` and
 one 1Password item are one `op item get` -- one biometric prompt. AWS credentials come through `AssumedRoles`
 (`src/shell/aws_profile_credentials.rs`), the shared cache in front of the
 `kurama env` AssumeRole path, so a tunnel, an IAM token and every reference
-naming one profile assume its role once. A failure carries a typed
-`SecretFailure` the whole way -- through the pure OAuth workflow too -- and
-that is what picks `SECRET_UNAVAILABLE` / `SECRET_INVALID` /
-`SECRET_REJECTED` / `SECRET_FAILED`. Getting the credentials is not one of
-them: `SecretError::credentials` keeps the AssumeRole chain, so a wrong TOTP
-stays `STS_*` and exit 3 instead of becoming a reference that is malformed.
+naming one profile assume its role once. A failure stays the one
+`SecretError` the whole way -- a token request that needed the value ends with
+it -- and its typed `SecretFailure` is what picks `SECRET_UNAVAILABLE` /
+`SECRET_INVALID` / `SECRET_REJECTED` / `SECRET_FAILED`. Getting the credentials is not one of
+them: `SecretError::unclassified` keeps the AssumeRole chain, so a wrong TOTP
+stays `STS_*` and exit 4 instead of becoming a reference that is malformed.
 The value comes back as a `Secret` (`src/domain/types/secret.rs`), which
 redacts `Debug` and `Display`, zeroizes on drop and is read through
 `expose()` only where a request, an export script or stdout takes it.
