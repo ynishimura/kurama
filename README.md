@@ -284,8 +284,9 @@ kurama api github /user
 The first time, kurama shows the page where the token is made and asks for it. The
 token is not shown while you paste it. kurama tries it with one read, keeps it in the
 login keychain, writes only its name into config.toml, and then answers your call.
-`linear`, `elevenlabs`, `openai`, `slack`, `contentful` and `fireworks` work the same
-way, and so do `kurama exec`, `env`, `token` and `login`. A provider that needs more
+`elevenlabs`, `openai`, `slack`, `contentful` and `fireworks` work the same way, and so
+do `kurama exec`, `env`, `token` and `login`. `linear` does too, but its key is kept
+before anything tried it: your call is the first to send it. A provider that needs more
 than a key, such as `jira`, ends with the command that takes the rest. Without a person
 at the terminal nothing is asked, and the error names the command to run.
 

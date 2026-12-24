@@ -39,7 +39,7 @@ use crate::console::progress;
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_body_fit::fit_body;
 use crate::domain::functions::api_request::{
-    body_as_json, indent_json, render_dry_run, response_envelope,
+    body_as_json, indent_json, parse_target, render_dry_run, response_envelope,
 };
 use crate::domain::functions::graphql_call::graphql_error_line;
 use crate::domain::functions::signing_target::SigningHint;
@@ -56,25 +56,15 @@ use crate::shell::spec_loader::{SpecAccess, SpecOrigin};
 use crate::shell::tui::explorer::handle_explorer_command;
 
 pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<()> {
-    let resolve = |config: &Config| resolve_api(config, &command.api, command.base_url.as_deref());
-    let (api, config) = match resolve(&config) {
+    let (api, config) = match select_api(&command, &config) {
         Err(unknown @ ApiError::NotFound(_)) => {
             let goes_on = command.goes_to_the_api();
-            let config = connect_first(&command.api, config, goes_on, unknown.into()).await?;
-            (resolve(&config)?, config)
+            let check = |config: &Config| Ok(check_arguments(&command, config)?);
+            let config = connect_first(&command.api, goes_on, check, unknown.into()).await?;
+            (select_api(&command, &config)?, config)
         }
         api => (api?, config),
     };
-    let mut api = apply_signing_options(api, &command.signing)?;
-    if let Some(max_bytes) = command.connection.max_bytes {
-        api.max_response_bytes = Some(max_bytes);
-    }
-    // Stop before even loading an operation description over unverified TLS.
-    if command.connection.insecure && (api.auth.is_some() || api.aws_profile.is_some()) {
-        return Err(
-            ApiError::ArgumentInvalid("remove --insecure when sending credentials".into()).into(),
-        );
-    }
     let params = parse_params(&command.request.params)?;
     // A dry run says what an agent's run is told, whoever asks for it.
     let policy = match command.output.dry_run {
@@ -130,6 +120,49 @@ pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<(
         return handle_missing_target(&command.spec, api, runtime, command.output.verbose).await;
     };
     execute_target(&runtime, &api, &command, target, &params, policy.as_ref()).await
+}
+
+/// The API of the command in `config`, with the options over its section.
+fn select_api(command: &ApiCommand, config: &Config) -> Result<ApiProfile, ApiError> {
+    let api = resolve_api(config, &command.api, command.base_url.as_deref())?;
+    let mut api = apply_signing_options(api, &command.signing)?;
+    if let Some(max_bytes) = command.connection.max_bytes {
+        api.max_response_bytes = Some(max_bytes);
+    }
+    // Stop before even loading an operation description over unverified TLS.
+    if command.connection.insecure && (api.auth.is_some() || api.aws_profile.is_some()) {
+        return Err(ApiError::ArgumentInvalid(
+            "remove --insecure when sending credentials".into(),
+        ));
+    }
+    Ok(api)
+}
+
+/// What the run refuses before it reads a description or a credential, for a
+/// person who is still to be asked for the one of `config`.
+fn check_arguments(command: &ApiCommand, config: &Config) -> Result<(), ApiError> {
+    let api = select_api(command, config)?;
+    let params = parse_params(&command.request.params)?;
+    let Some(target) = command.target.as_deref() else {
+        return Ok(());
+    };
+    command.output.check_output()?;
+    if let Some(path) = &command.output.output {
+        check_output_path(path)?;
+    }
+    let data = command.request.data.as_deref();
+    let input = TargetInput {
+        target,
+        options: &command.request,
+        params: &params,
+        // Stdin is read once.
+        body: read_body(data.filter(|data| *data != "@-"))?,
+    };
+    // An operationId needs the description.
+    if parse_target(target).is_ok() {
+        build_target_request(&api, &input, None)?;
+    }
+    Ok(())
 }
 
 fn create_runtime(

@@ -193,7 +193,7 @@ whence -w kurama   # kurama: function
 補完は、スクリプトを出力したバイナリを絶対パスで呼び出し、シェルのラッパーを通りません。バイナリを切り替えたら `eval` の行を実行し直してください。`fpath` を自分で管理している場合は、補完スクリプトだけを出力する `kurama init zsh --completion-only` を使えます。
 
 ### 最初の切り替え
-<!-- en: 2b5aea51604b -->
+<!-- en: f527346de3d2 -->
 
 ```bash
 kurama status                # See the profiles of ~/.aws/config and ~/.aws/credentials
@@ -209,7 +209,7 @@ API は、そのまま呼び出してください。事前の設定は要りま�
 kurama api github /user
 ```
 
-初回は、トークンを作るページを示し、トークンを尋ねます。貼り付けたトークンは画面に表示しません。kurama は 1 回の読み取りでトークンを試し、ログインキーチェーンに保存して、config.toml にはその名前だけを書き、続けて呼び出しの結果を表示します。`linear`、`elevenlabs`、`openai`、`slack`、`contentful`、`fireworks` も同じで、`kurama exec`、`env`、`token`、`login` でも同じように動きます。`jira` のようにキー以外の入力も必要なプロバイダーでは、残りを指定するコマンドをエラーが示します。端末に人がいない実行では何も尋ねず、エラーが実行すべきコマンドを示します。
+初回は、トークンを作るページを示し、トークンを尋ねます。貼り付けたトークンは画面に表示しません。kurama は 1 回の読み取りでトークンを試し、ログインキーチェーンに保存して、config.toml にはその名前だけを書き、続けて呼び出しの結果を表示します。`elevenlabs`、`openai`、`slack`、`contentful`、`fireworks` も同じで、`kurama exec`、`env`、`token`、`login` でも同じように動きます。`linear` も同じですが、キーは試さずに保存し、最初に送るのは入力した呼び出しです。`jira` のようにキー以外の入力も必要なプロバイダーでは、残りを指定するコマンドをエラーが示します。端末に人がいない実行では何も尋ねず、エラーが実行すべきコマンドを示します。
 
 `kurama preset setup github` は同じことを先に済ませ、Claude Code 用の kurama の Skill も追加し、どこで止まっても次に実行するコマンドを示します。トークンがすでに 1Password や AWS にある場合は、その[参照](#シークレットの参照)も指定できます（`--set secret=op://Agent/kurama-github/credential`）。
 

@@ -70,7 +70,7 @@ impl PastedKeyError {
             }
             Self::NobodyToAsk { command, .. } => format!("run `{command}` in a terminal"),
             Self::NothingPasted { command } => {
-                format!("copy the key where it was made and run `{command}` again")
+                format!("copy the key where it was made and run `{command}`")
             }
         }
     }

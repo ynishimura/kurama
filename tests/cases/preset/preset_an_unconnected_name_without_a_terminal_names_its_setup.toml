@@ -1,6 +1,7 @@
 # Nobody can be asked for a key without a terminal, so every command that finds
 # no section of a preset's name keeps its code and exit 2, and names the one
-# command a person runs. What only an AWS profile answers keeps its hint.
+# command a person runs, with what it has to be given. What only an AWS profile
+# answers, and a name that is no preset's, point to the names there are.
 id = "preset_an_unconnected_name_without_a_terminal_names_its_setup"
 feature = "preset"
 
@@ -20,6 +21,8 @@ then_run = [
   ["status", "github"],
   ["status", "github", "--json"],
   ["api", "github-oauth", "/user"],
+  ["api", "jira", "/rest/api/3/myself"],
+  ["api", "GitHub", "/user"],
   ["env", "github", "--json"],
   ["console", "github"],
 ]
@@ -30,7 +33,7 @@ log_level = "info"
 
 [expect]
 error = { code = "PROFILE_NOT_FOUND", exit = 2, message = "Profile not found: github" }
-hint = "run `kurama status` to see the profile, source and API names; `kurama agent` shows how to add one"
+hint = "run `kurama status` to see the profile, source and API names, or `kurama preset` for the providers to connect; `kurama agent` shows how to add another"
 op_calls = 0
 api_calls = { count = 0 }
 no_files_written = true
@@ -78,9 +81,19 @@ stderr_json = { "/error/next_actions/0/message" = "run `kurama preset setup gith
 [[expect.runs]]
 run = 8
 error = { code = "API_NOT_FOUND", exit = 2 }
-hint = "run `kurama preset setup github-oauth --as github-oauth"
+hint = "run `kurama preset setup github-oauth --as github-oauth --set 'client_id=<client-id>'` in a terminal"
 
 [[expect.runs]]
 run = 9
+error = { code = "API_NOT_FOUND", exit = 2 }
+hint = "run `kurama preset setup jira --set 'site=<site>' --set 'email=<email>'` in a terminal"
+
+[[expect.runs]]
+run = 10
+error = { code = "API_NOT_FOUND", exit = 2, message = "API not found: GitHub" }
+hint = "run `kurama status` to see the profile, source and API names, or `kurama preset` for the providers to connect; `kurama agent` shows how to add another"
+
+[[expect.runs]]
+run = 11
 json_error = { code = "PROFILE_NOT_FOUND", exit = 2 }
 stderr_json = { "/error/hint" = { contains = "run `kurama status`" } }

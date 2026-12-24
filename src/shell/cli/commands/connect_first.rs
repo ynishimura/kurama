@@ -6,13 +6,15 @@
 
 use anyhow::Result;
 
-use super::preset_configure::{Configured, configure};
-use super::preset_setup::{SetupMode, asking_command};
+use super::preset::plan_against_file;
+use super::preset_configure::{Configured, configure, plan_sections};
+use super::preset_setup::SetupMode;
 use crate::adapters::config::Config;
 use crate::console::progress;
-use crate::domain::functions::preset_render::PresetRequest;
+use crate::domain::functions::preset_render::{AuthAction, PresetError, PresetPlan, PresetRequest};
 use crate::domain::types::preset::{Preset, find_preset};
 use crate::shell::audit::forget_request;
+use crate::shell::key_proof::Proof;
 use crate::shell::tui::terminal::can_ask_a_person;
 
 /// The name is a preset's, and this is the command that connects it.
@@ -32,38 +34,49 @@ impl NotConnected {
 /// The configuration with `name` connected. `unknown` is the error of the
 /// command that does not find it, and stays the error where nobody is asked:
 /// also where the command does not go on with the credential (`goes_on`), and
-/// where a person wrote an `[auth.*]` of that name, which goes to no host they
-/// did not say.
+/// where the sections would use an `[auth.*]` that is there. That one is a
+/// person's: it is not changed, and its secret goes to no host they did not
+/// say. `check` refuses, before the question, what the command would refuse of
+/// the sections after it.
 pub async fn connect_first(
     name: &str,
-    config: Config,
     goes_on: bool,
+    check: impl FnOnce(&Config) -> Result<()>,
     unknown: anyhow::Error,
 ) -> Result<Config> {
-    let Some((preset, request)) = find_setup(name, &config) else {
+    let Some((preset, request, plan)) = find_setup(name) else {
         return Err(unknown);
     };
-    if !goes_on || config.auth.contains_key(name) || !can_ask_a_person() {
-        return Err(name_setup(name, &config, unknown));
+    let not_connected = NotConnected {
+        name: name.to_owned(),
+        command: plan.command,
+    };
+    if !goes_on || plan.auth_action == AuthAction::Reuse || !can_ask_a_person() {
+        return Err(unknown.context(not_connected));
     }
+    let planned = match plan_sections(preset, &request, &mut Configured::default()).await {
+        Ok(planned) => planned,
+        Err(error) if error.is::<PresetError>() => {
+            // The last step is the command, which the hint names.
+            for step in &plan.setup[..plan.setup.len() - 1] {
+                progress!("{step}");
+            }
+            return Err(error.context(not_connected));
+        }
+        Err(error) => return Err(error),
+    };
+    check(&planned.checked.validated.config()?)?;
     progress!("# '{name}' is not connected yet; connecting it first");
     let mut configured = Configured::default();
     let (step, error) = configure(preset, &request, SetupMode::Full, &mut configured).await;
     if let Some(error) = error {
-        let Some((_, plan)) = configured.needs else {
-            return Err(error);
-        };
-        // The last step is the command, which the hint names.
-        for step in &plan.setup[..plan.setup.len() - 1] {
-            progress!("{step}");
-        }
-        return Err(error.context(NotConnected {
-            name: name.to_owned(),
-            command: plan.command,
-        }));
+        return Err(error);
     }
     forget_request();
     progress!("# {}", step.detail);
+    if let Some(Proof::Limited(why)) = configured.proof {
+        progress!("# {why}");
+    }
     for warning in configured.warnings {
         progress!("# warning: {warning}");
     }
@@ -71,24 +84,25 @@ pub async fn connect_first(
 }
 
 /// `unknown`, with the command that connects `name` where a preset has it.
-pub fn name_setup(name: &str, config: &Config, unknown: anyhow::Error) -> anyhow::Error {
-    match find_setup(name, config) {
-        Some((preset, request)) => unknown.context(NotConnected {
+pub fn name_setup(name: &str, unknown: anyhow::Error) -> anyhow::Error {
+    match find_setup(name) {
+        Some((_, _, plan)) => unknown.context(NotConnected {
             name: name.to_owned(),
-            command: asking_command(preset, &request),
+            command: plan.command,
         }),
         None => unknown,
     }
 }
 
-/// The preset called `name`, for sections of that name: some presets have a
-/// section of another one. `None` where config.toml has the `[api.*]`, which a
-/// setup would keep as it is.
-fn find_setup(name: &str, config: &Config) -> Option<(&'static Preset, PresetRequest)> {
-    let preset = find_preset(name).filter(|_| !config.api.contains_key(name))?;
+/// The preset called `name` and its plan for sections of that name: some
+/// presets have a section of another one. `None` where config.toml has a
+/// section it cannot go beside.
+fn find_setup(name: &str) -> Option<(&'static Preset, PresetRequest, PresetPlan)> {
+    let preset = find_preset(name)?;
     let request = PresetRequest {
         api_name: (preset.api.name != name).then(|| name.to_owned()),
         ..PresetRequest::default()
     };
-    Some((preset, request))
+    let (_, plan) = plan_against_file(name, &request).ok()?;
+    Some((preset, request, plan))
 }

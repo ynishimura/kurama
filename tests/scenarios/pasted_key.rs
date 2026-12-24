@@ -308,7 +308,7 @@ fn secrets_a_second_paste_is_neither_shown_nor_used() {
             v.expect_error("API_HTTP_ERROR", 4)
                 .expect_stderr_contains("the token could not be tried, and nothing was kept")
                 .expect_stderr_contains(
-                    "hint: run `kurama preset setup github` again, or \
+                    "hint: run `kurama preset setup github` to try it again, or \
                      `kurama preset setup github --offline` to keep the token without trying it",
                 );
         }
@@ -363,7 +363,7 @@ fn secrets_a_setup_says_that_a_client_secret_is_untried() {
     );
     t.wait_for("Paste the client secret for 'zendesk' (not shown) and press Enter:")
         .paste_key(PASTED_KEY)
-        .wait_for("the client secret is in the login keychain, and this step did not try it")
+        .wait_for("the client secret is in the login keychain and was not tried yet")
         .wait_for_exit()
         .expect_restored_terminal();
     let mut v = t.exit();

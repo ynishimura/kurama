@@ -148,7 +148,7 @@ pub async fn handle_status_command(
             && !config.s3.contains_key(name)
         {
             let unknown = CliExecutorError::ProfileNotFound(name.to_string());
-            return Err(name_setup(name, config, unknown.into()));
+            return Err(name_setup(name, unknown.into()));
         }
     }
     profiles.sort_by(|a, b| a.name().cmp(b.name()));

@@ -61,8 +61,9 @@ scenarios = [
   "api_a_question_that_is_given_up_ends_the_command",
   "api_a_run_that_calls_nothing_and_an_agents_run_ask_nothing",
   "api_a_preset_that_needs_more_than_a_key_names_the_command",
-  "api_an_auth_a_person_wrote_is_sent_nowhere_unasked",
-  "api_a_second_api_of_a_provider_signs_in_with_the_first",
+  "api_a_section_that_is_there_is_not_used_unasked",
+  "api_what_is_refused_anyway_is_refused_before_the_question",
+  "preset_a_key_that_the_trial_left_open_says_so",
 ]
 notes = "The catalog's endpoints, scopes, headers and base URLs were taken from the providers' documentation on 2026-09-26; only Linear's personal API key header (`Authorization: <key>`, refused with `Bearer`) and, on 2026-10-10, Zendesk's client credentials grant (`/oauth/tokens`, then `/api/v2/users/me` on two accounts) were checked against the real service. Logging in and calling each provider is a manual check."
 

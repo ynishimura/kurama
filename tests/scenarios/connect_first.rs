@@ -2,7 +2,7 @@
 //! `tests/scenarios/main.rs` holds the naming rule and what each scenario writes.
 
 use crate::support::tui::{self, Key};
-use crate::support::{ApiFake, PASTED_KEY, REFUSED_KEY, Scenario};
+use crate::support::{ApiFake, LIMITED_KEY, PASTED_KEY, REFUSED_KEY, Scenario};
 
 const QUESTION: &str = "Paste the token for 'github' (not shown) and press Enter:";
 
@@ -134,7 +134,12 @@ fn api_a_question_that_is_given_up_ends_the_command() {
             .expect_pasted_keys(&[])
             .expect_no_files_written();
         match exit_code {
-            3 => v.expect_error("SECRET_UNAVAILABLE", 3),
+            // The setup it names is not what the person ran.
+            3 => v
+                .expect_error("SECRET_UNAVAILABLE", 3)
+                .expect_stderr_contains(
+                    "hint: copy the key where it was made and run `kurama preset setup github`\n",
+                ),
             code => v.expect_exit_code(code),
         };
         v.finish();
@@ -178,9 +183,7 @@ fn api_a_run_that_calls_nothing_and_an_agents_run_ask_nothing() {
         );
         let name = args.split(' ').nth(1).expect("the name follows the verb");
         t.wait_for(&format!("_NOT_FOUND]: '{name}' is not connected yet: "))
-            .expect_text(&format!(
-                "hint: run `kurama preset setup {name}` in a terminal"
-            ))
+            .expect_text(&format!("hint: run `kurama preset setup {name}"))
             .expect_no_text("Paste the token")
             .wait_for_exit();
         let mut v = t.exit();
@@ -218,60 +221,135 @@ fn api_a_preset_that_needs_more_than_a_key_names_the_command() {
     v.finish();
 }
 
-/// A secret that a person gave to a section of their own goes to no host they
-/// did not name.
+/// A section that is there is neither changed nor used for a host its writer
+/// did not name: with a wider scope, the login that works now would not.
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
-fn api_an_auth_a_person_wrote_is_sent_nowhere_unasked() {
-    let config = format!(
-        "{NOTHING_CONFIGURED}\n[auth.github]\nkind = \"token\"\ntoken = \"keychain://github\"\n"
-    );
-    let mut t = tui::launch_command(
-        Scenario::pasting_a_key("api_an_auth_a_person_wrote_is_sent_nowhere_unasked")
-            .for_feature("preset")
-            .with_config(&config)
-            .with_pasted_key("github"),
-        WIDE,
-        &["api", "github", "/user"],
-    );
-    t.wait_for("error[API_NOT_FOUND]: 'github' is not connected yet: ")
-        .expect_text("hint: run `kurama preset setup github` in a terminal")
+fn api_a_section_that_is_there_is_not_used_unasked() {
+    let google = |scope: &str| {
+        format!(
+            "[auth.google]\nkind = \"oauth\"\ngrant_type = \"authorization_code\"\n\
+             issuer = \"https://accounts.google.com\"\nclient_id = \"id-1\"\n\
+             client_secret = \"op://Agent/kurama-google/client_secret\"\n\
+             scopes = [\"https://www.googleapis.com/auth/{scope}.readonly\"]\nredirect_port = 8080\n\n\
+             [api.sheets]\nbase_url = \"https://sheets.googleapis.com\"\nauth = \"google\"\n"
+        )
+    };
+    let own = "[auth.github]\nkind = \"token\"\ntoken = \"keychain://github\"\n".to_owned();
+    for (section, name, path) in [
+        (own, "github", "/user"),
+        (google("spreadsheets"), "google-docs", "/v1/documents/d1"),
+        (google("documents"), "google-docs", "/v1/documents/d1"),
+    ] {
+        let mut t = tui::launch_command(
+            Scenario::pasting_a_key("api_a_section_that_is_there_is_not_used_unasked")
+                .for_feature("preset")
+                .with_config(&format!("{NOTHING_CONFIGURED}\n{section}"))
+                .api(ApiFake::Ok)
+                .with_pasted_key("github")
+                .with_stored_token(
+                    "google",
+                    r#"{"access_token":"ya29.old","token_type":"Bearer","refresh_token":null,"expires_at":"2099-01-01T00:00:00Z","scope":null}"#,
+                ),
+            WIDE,
+            &["api", name, path],
+        );
+        let before = t.config_file();
+        t.wait_for(&format!(
+            "error[API_NOT_FOUND]: '{name}' is not connected yet: "
+        ))
+        .expect_text(&format!(
+            "hint: run `kurama preset setup {name}` in a terminal"
+        ))
         .wait_for_exit();
-    let mut v = t.exit();
-    v.expect_exit_code(2)
-        .expect_api_calls(0, None)
-        .expect_no_files_written();
-    v.finish();
+        let after = t.config_file();
+        t.check("config.toml is as it was", after == before, after);
+        let mut v = t.exit();
+        v.expect_exit_code(2)
+            .expect_api_calls(0, None)
+            .expect_no_files_written();
+        v.finish();
+    }
 }
 
-/// The second API of a provider: nothing is missing, so nothing is asked.
+/// What the section will refuse, or the arguments say, is known before the key.
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
-fn api_a_second_api_of_a_provider_signs_in_with_the_first() {
-    let config = format!(
-        "{NOTHING_CONFIGURED}\n\
-         [auth.google]\nkind = \"oauth\"\ngrant_type = \"authorization_code\"\n\
-         issuer = \"https://accounts.google.com\"\nclient_id = \"id-1\"\n\
-         client_secret = \"op://Agent/kurama-google/client_secret\"\n\
-         scopes = [\"https://www.googleapis.com/auth/documents.readonly\"]\nredirect_port = 8080\n"
-    );
-    let mut t = tui::launch_command(
-        Scenario::pasting_a_key("api_a_second_api_of_a_provider_signs_in_with_the_first")
-            .for_feature("preset")
-            .with_config(&config)
-            .api(ApiFake::Ok)
-            .with_stored_token(
-                "google",
-                r#"{"access_token":"ya29.old","token_type":"Bearer","refresh_token":null,"expires_at":"2099-01-01T00:00:00Z","scope":null}"#,
-            ),
-        WIDE,
-        &["api", "google-docs", "/v1/documents/d1"],
-    );
-    t.wait_for("# added [api.google-docs] (reuses [auth.google]) to")
-        .expect_no_text("Paste the")
-        .wait_for_exit();
-    let mut v = t.exit();
-    v.expect_api_calls(1, Some("Bearer ya29.old"))
-        .expect_files_written(&["home/.cache/kurama/locks/google.lock", "kurama-config.toml"]);
-    v.finish();
+fn api_what_is_refused_anyway_is_refused_before_the_question() {
+    for (args, error) in [
+        (
+            "/user --base-url https://api.example.com",
+            "--base-url applies to a description file; [api.github] has its own base_url",
+        ),
+        (
+            "/user --insecure",
+            "remove --insecure when sending credentials",
+        ),
+        (
+            "/user --service s3",
+            "--service and --region apply to an API with aws_profile; [api.github] has none",
+        ),
+        ("users/get -P login", "-P \"login\" is not `name=value`"),
+        (
+            "/user --json --output body.json",
+            "--output PATH takes the response body",
+        ),
+        ("/user --output .", "is a directory"),
+        ("/user -d @missing.json", "-d @missing.json: "),
+        ("/user -H Accept", "header must be `Name: value`"),
+        ("https://github.com/octocat", "https://github.com"),
+        ("--insecure", "remove --insecure when sending credentials"),
+    ] {
+        let mut t = tui::launch_shell(
+            Scenario::pasting_a_key("api_what_is_refused_anyway_is_refused_before_the_question")
+                .for_feature("preset")
+                .with_config(NOTHING_CONFIGURED),
+            WIDE,
+            &format!("$KURAMA api github {args}"),
+        );
+        t.wait_for(error)
+            .expect_no_text("Paste the token")
+            .expect_no_text("connecting it first")
+            .wait_for_exit();
+        let mut v = t.exit();
+        v.expect_api_calls(0, None)
+            .expect_pasted_keys(&[])
+            .expect_no_files_written();
+        v.finish();
+    }
+}
+
+/// What the trial could not show is said, as in the report of the setup.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn preset_a_key_that_the_trial_left_open_says_so() {
+    for (command, name, key, said) in [
+        (
+            "login github",
+            "github",
+            LIMITED_KEY,
+            "# api.github.com knows the token, which may not do GET /user (HTTP 403)",
+        ),
+        (
+            "login linear",
+            "linear",
+            PASTED_KEY,
+            "; the token is in the login keychain and was not tried yet",
+        ),
+    ] {
+        let mut t = tui::launch_shell(
+            Scenario::pasting_a_key("preset_a_key_that_the_trial_left_open_says_so")
+                .for_feature("preset")
+                .with_config(NOTHING_CONFIGURED),
+            WIDE,
+            &format!("$KURAMA {command}"),
+        );
+        t.wait_for(&format!("Paste the token for '{name}' (not shown)"))
+            .paste_key(key)
+            .wait_for(said)
+            .wait_for_exit();
+        let mut v = t.exit();
+        v.expect_exit_code(0).expect_pasted_keys(&[name]);
+        v.finish();
+    }
 }

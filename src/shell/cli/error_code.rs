@@ -438,7 +438,7 @@ impl ErrorCode {
         }
         let hint = match self {
             Self::ProfileNotFound | Self::ApiNotFound => {
-                "run `kurama status` to see the profile, source and API names; `kurama agent` shows how to add one"
+                "run `kurama status` to see the profile, source and API names, or `kurama preset` for the providers to connect; `kurama agent` shows how to add another"
             }
             Self::PresetNotFound => "run `kurama preset` to list the presets",
             Self::ConfigInvalid | Self::ArgumentInvalid

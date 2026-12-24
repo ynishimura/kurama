@@ -51,7 +51,7 @@ pub async fn resolve_or_connect(
     };
     // The source of a preset such as `google-docs` has another name.
     let goes_on = goes_on && find_preset(name).is_some_and(|preset| preset.auth.name == name);
-    let config = connect_first(name, config, goes_on, unknown).await?;
+    let config = connect_first(name, goes_on, |_| Ok(()), unknown).await?;
     Ok((resolve_source(&config, name).await?, config))
 }
 

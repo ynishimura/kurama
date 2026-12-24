@@ -40,8 +40,8 @@ pub struct Configured {
     /// Hides a second paste until a client secret is tried, which the first
     /// read does.
     pub untried: Option<HiddenInput>,
-    /// What the sections still need, and the plan that says how to come by it.
-    pub needs: Option<(String, PresetPlan)>,
+    /// What the sections still need, and how to come by it.
+    needs: Option<(String, Vec<String>)>,
 }
 
 /// The `[api.*]` kept when config.toml has it, else the preset's sections
@@ -57,9 +57,9 @@ pub async fn configure(
         Ok(step) => (step, None),
         Err(error) => {
             let (failed, error) = failed_step("configure", error);
-            let step = match &configured.needs {
-                Some((needs, plan)) => {
-                    Step::new("configure", StepState::NeedsAction, needs).next(plan.setup.clone())
+            let step = match configured.needs.take() {
+                Some((needs, setup)) => {
+                    Step::new("configure", StepState::NeedsAction, needs).next(setup)
                 }
                 None => failed,
             };
@@ -131,7 +131,7 @@ async fn add_sections(
             let store = pasted_keys::find_store(&plan.auth)?;
             detail.push_str(&format!("; the {} is in the {store}", secret.noun));
             if configured.proof.is_none() {
-                detail.push_str(", and this step did not try it");
+                detail.push_str(" and was not tried yet");
             }
         }
         _ => file.save(checked.validated)?,
@@ -140,17 +140,17 @@ async fn add_sections(
 }
 
 /// The sections as they pass every check.
-struct Planned {
+pub(super) struct Planned {
     file: ConfigFile,
     plan: PresetPlan,
-    checked: CheckedPlan,
+    pub checked: CheckedPlan,
     /// The input of the key they name and a person is still to be asked for.
     asks: Option<(&'static Input, &'static ReferenceInput)>,
 }
 
 /// Plan the sections of `request`. A secret that is all they lack is planned
 /// as the key a person pastes, where one can be asked and it can be kept.
-async fn plan_sections(
+pub(super) async fn plan_sections(
     preset: &'static Preset,
     request: &PresetRequest,
     configured: &mut Configured,
@@ -184,7 +184,7 @@ async fn plan_sections(
                 _ => plan.fragment.clone().expect_err("matched above").into(),
             };
             let needs = format!("preset {id} needs {}", keys.join(", "));
-            configured.needs = Some((needs, plan));
+            configured.needs = Some((needs, plan.setup));
             return Err(error);
         };
         let mut request = request.clone();
