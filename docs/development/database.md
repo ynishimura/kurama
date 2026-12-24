@@ -18,7 +18,7 @@ A read is guarded three times, and each guard is independent of the others.
    permissions of the database user. A SQLite database is opened with
    `read_only(true)` and `create_if_missing(false)`
    (`adapters/database/sqlite.rs`). `INSERT`, `CREATE`, `DROP`, `VACUUM`,
-   `PRAGMA journal_mode`, `ATTACH` of a new file and `file:...?mode=rwc` are
+   `PRAGMA journal_mode`, `ATTACH` and `file:...?mode=rwc` are
    refused by SQLite itself, nothing is created on disk, and no statement the
    caller sends can lift it: `PRAGMA query_only = 0` is accepted and changes
    nothing, because the file handle is what refuses.
@@ -47,8 +47,8 @@ statement from becoming two, and a write from arriving as a read.
 ## The only FFI
 
 `sqlite3_prepare_v2`, `sqlite3_finalize`, `sqlite3_column_count`,
-`sqlite3_column_name`, `sqlite3_column_decltype` and `sqlite3_errmsg` are
-called in `sqlite_statements.rs` and nowhere else;
+`sqlite3_column_name`, `sqlite3_column_decltype`, `sqlite3_errmsg`,
+`sqlite3_db_config` and `sqlite3_limit` are called in `sqlite_statements.rs` and nowhere else;
 `tests/architecture/database.rs::only_reviewed_sqlite_entry_points_are_called` keeps it
 that way. `libsqlite3-sys` is a direct dependency pinned to the version
 `sqlx-sqlite` uses, so the `links` key keeps one copy of SQLite in the binary.
@@ -307,9 +307,17 @@ kind on every engine, and with `--rollback` on MySQL whatever it may commit by
 itself. It reads the first word only and refuses what stands before it when
 the engines read that differently, so a disagreement cannot hide a `COMMIT`.
 An agent may run `--rollback` without a person, so this is what keeps its
-change from staying. What no rollback undoes on any engine is outside it: a
-MySQL table without transactions (MyISAM), a PostgreSQL sequence, and what a
-function does outside the database. Give an agent a user that cannot do those.
+change from staying. Two settings hold the rest. A SQLite connection keeps its
+journal and attaches no other file (`sqlite_statements::confine_statements`):
+without a journal a rollback leaves in the file what was already written. MySQL
+runs a change with `autocommit = 0`, so what follows a statement it commits by
+itself is in a transaction again and is still rolled back by a failure; what
+came before it is kept, which only `--commit` can lead to.
+
+What no rollback undoes on any engine is outside all this: a MySQL table without
+transactions (MyISAM), a PostgreSQL sequence, a file a statement writes (`COPY
+... TO`, `INTO OUTFILE`), and what a function does outside the database. Give an
+agent a user that cannot do those.
 
 `max_affected_rows` is checked per statement, inside the
 transaction, so the rollback happens before the commit is even considered. It

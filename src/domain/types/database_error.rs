@@ -465,11 +465,11 @@ impl InvalidDb {
                 Some("leave the statement out; an execute is one transaction from start to end")
             }
             Self::CannotRollBack { .. } => Some(
-                "leave the statement out, or run it with --commit: MySQL cannot undo it afterwards",
+                "leave the statement out; only --commit runs it, and that keeps the whole change",
             ),
-            Self::StatementStart { .. } => {
-                Some("move a /* */ comment or a parenthesis behind the first word of the statement")
-            }
+            Self::StatementStart { .. } => Some(
+                "start the statement with a word such as DELETE; a /* */ comment can stand behind it",
+            ),
             Self::NoStatements | Self::TooManyStatements => {
                 Some("one execute is one transaction; split a longer change into several")
             }

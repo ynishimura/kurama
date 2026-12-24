@@ -42,8 +42,8 @@ pub struct SqliteSession {
 
 impl SqliteSession {
     /// Open the file read-only. This is the read guard: `INSERT`, `CREATE`,
-    /// `ATTACH` of a new file and `PRAGMA journal_mode` are all refused by
-    /// SQLite itself, and no caller statement can lift it.
+    /// `ATTACH` and `PRAGMA journal_mode` are all refused by SQLite itself,
+    /// and no caller statement can lift it.
     pub async fn open(path: &Path, limits: &DbLimits, write: bool) -> Result<Self, DbError> {
         let options = SqliteConnectOptions::new()
             .filename(path)
@@ -55,11 +55,10 @@ impl SqliteSession {
         let mut connection = options.connect().await.map_err(open_error)?;
         let cancel = Arc::new(AtomicBool::new(false));
         let flag = cancel.clone();
-        connection
-            .lock_handle()
-            .await
-            .map_err(driver_error)?
-            .set_progress_handler(PROGRESS_STEPS, move || !flag.load(Ordering::Relaxed));
+        let mut handle = connection.lock_handle().await.map_err(driver_error)?;
+        handle.set_progress_handler(PROGRESS_STEPS, move || !flag.load(Ordering::Relaxed));
+        sqlite_statements::confine_statements(handle.as_raw_handle());
+        drop(handle);
         let version: String = sqlx::query_scalar("SELECT sqlite_version()")
             .fetch_one(&mut connection)
             .await

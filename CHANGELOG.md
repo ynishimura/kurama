@@ -340,18 +340,30 @@ skips it.
   `stopping…`. A server that never answers the cancel is waited for no longer than
   `connect_timeout_secs`, where neither `Esc` nor `--timeout` ended the wait.
 
+### Security
+
+- `kurama db --execute --rollback` could keep the change, also in an agent's run,
+  where `--commit` needs a person's `--confirm`. All versions so far are
+  affected.
+  - A request with a `COMMIT` among its statements committed what stood before
+    it. A statement that begins, ends or divides a transaction is now
+    `DB_INVALID` (exit 2) before a connection is opened, with `--commit` too. A
+    `/* */` comment in front of a statement has to move behind its first word.
+  - On MySQL a statement the server commits by itself, such as `TRUNCATE`, did
+    the same. With `--rollback` only statements that MySQL can roll back are
+    accepted.
+  - In a SQLite file `PRAGMA journal_mode = OFF`, or an `ATTACH` of the same
+    file, left a part of a large change behind and could damage the file. The
+    setting has no effect now, and `ATTACH` is refused.
+- On MySQL `max_affected_rows` did not hold for a statement after one that MySQL
+  commits by itself: what it changed was kept although the call failed.
+- With `allow_write = true` an `ATTACH` could write to a SQLite file that no
+  section names.
+
 ## 0.4.1 - 2026-12-24
 
 ### Security
 
-- `kurama db --execute --rollback` could keep the change: a request with a
-  `COMMIT` among its statements committed what stood before it, also in an
-  agent's run, where `--commit` needs a person's `--confirm`. On MySQL a
-  statement the server commits by itself, such as `TRUNCATE`, did the same. A
-  statement that begins, ends or divides a transaction is now `DB_INVALID`
-  (exit 2) before a connection is opened, with `--commit` too, and so is one
-  that MySQL may commit by itself with `--rollback`. A `/* */` comment in front
-  of a statement to be run with `--execute` has to move behind its first word.
 - A path in an OpenAPI description that does not start with `/`, such as
   `@other.example/x`, continued the host of a `base_url` without a path of its
   own. `kurama api` then sent the request, its token included, to that other
