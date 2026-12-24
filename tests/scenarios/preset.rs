@@ -25,7 +25,6 @@ fn preset_setup_keeps_the_existing_comments_and_order() {
         "preset",
         &[],
     )
-    .with_session_cache()
     .with_config(EXISTING);
     let mut sandbox = Sandbox::create(&scenario);
     let config = sandbox.kurama_config().to_path_buf();

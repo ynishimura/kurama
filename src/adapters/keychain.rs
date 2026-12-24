@@ -201,6 +201,10 @@ pub fn say_denied(entry: &str, denied: KeychainDenied) {
         "# {denied}; until then kurama goes on without the entries it cannot \
          read (RUST_LOG=kurama=debug names them)"
     );
+    log_denied(entry, denied);
+}
+
+pub fn log_denied(entry: &str, denied: KeychainDenied) {
     tracing::debug!(
         entry,
         code = denied.code,

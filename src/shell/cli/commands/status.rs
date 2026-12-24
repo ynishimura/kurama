@@ -18,12 +18,12 @@ use super::connect_first::name_setup;
 use super::source::check_name_collisions;
 use crate::adapters::aws::sdk_files::read_signing_keys;
 use crate::adapters::config::{ApiProfile, Config};
-use crate::adapters::keychain::say_denied;
+use crate::adapters::keychain::log_denied;
 use crate::adapters::pasted_keys;
 use crate::adapters::profile::list_profiles;
 use crate::adapters::session_cache::create_session_cache;
 use crate::adapters::token_store::create_token_store;
-use crate::console::{progress, progress_once};
+use crate::console::progress;
 use crate::domain::Profile;
 use crate::domain::functions::auth_status::{
     AuthDetail, AuthStatus, PastedKey, TokenLookup, TokenState, auth_status, describe_token,
@@ -211,7 +211,36 @@ pub async fn handle_status_command(
         let what = "MFA sessions and tokens are not kept between runs";
         report_not_kept(what, reason, "<profile>");
     }
+    if !json {
+        let reasons: BTreeSet<&str> = rows.iter().filter_map(find_unreadable).collect();
+        for why in reasons {
+            progress!("# unreadable: {why}");
+        }
+    }
     Ok(())
+}
+
+/// Why the session or the token of `row` cannot be read.
+fn find_unreadable(row: &StatusRow) -> Option<&str> {
+    match row {
+        StatusRow::Aws(ProfileStatus {
+            session: SessionState::Unreadable(why),
+            ..
+        })
+        | StatusRow::Auth(AuthStatus {
+            token: TokenState::Unreadable(why),
+            ..
+        })
+        | StatusRow::Api {
+            auth:
+                Some(AuthStatus {
+                    token: TokenState::Unreadable(why),
+                    ..
+                }),
+            ..
+        } => Some(why),
+        _ => None,
+    }
 }
 
 /// Why the store keeps nothing for `row`.
@@ -273,13 +302,10 @@ pub async fn gather_profile_statuses(
                     SessionLookup::NotKept(reason)
                 }
                 Err(SessionCacheError(StoreError::Denied(denied))) => {
-                    say_denied(&format!("MFA session {serial}"), denied);
-                    SessionLookup::Unreadable
+                    log_denied(&format!("MFA session {serial}"), denied);
+                    SessionLookup::Unreadable(denied.to_string())
                 }
-                Err(error) => {
-                    progress_once!("# the MFA session of {serial} cannot be read: {error}");
-                    SessionLookup::Unreadable
-                }
+                Err(error) => SessionLookup::Unreadable(error.to_string()),
             };
             sessions.insert(serial.to_string(), lookup);
         }
@@ -327,14 +353,10 @@ pub async fn gather_auth_statuses(
                     Some(TokenLookup::NotKept(reason))
                 }
                 Err(TokenStoreError(StoreError::Denied(denied))) => {
-                    say_denied(&format!("token of [auth.{}]", client.name()), denied);
-                    Some(TokenLookup::Unreadable)
+                    log_denied(&format!("token of [auth.{}]", client.name()), denied);
+                    Some(TokenLookup::Unreadable(denied.to_string()))
                 }
-                Err(error) => {
-                    let name = client.name();
-                    progress_once!("# the stored token of [auth.{name}] cannot be read: {error}");
-                    Some(TokenLookup::Unreadable)
-                }
+                Err(error) => Some(TokenLookup::Unreadable(error.to_string())),
             },
         };
         statuses.insert(
@@ -361,11 +383,7 @@ fn find_pasted_key(source: &AuthSource) -> Option<PastedKey> {
         Err(error @ PastedKeyError::NoStore { .. }) => {
             PastedKey::NoStore(format!("{error}; {}", error.hint()))
         }
-        Err(error) => {
-            let why = format!("{error}; {}", error.hint());
-            progress_once!("# {why}");
-            PastedKey::Unreadable(why)
-        }
+        Err(error) => PastedKey::Unreadable(format!("{error}; {}", error.hint())),
     })
 }
 
@@ -1056,6 +1074,6 @@ mod tests {
             .expect_load()
             .returning(|_| Err(TokenStoreError(StoreError::Backend("locked".into()))));
         let statuses = gather_auth_statuses(&[client], &locked, now()).await;
-        assert_eq!(statuses["svc"].token, TokenState::Unreadable);
+        assert!(matches!(&statuses["svc"].token, TokenState::Unreadable(why) if !why.is_empty()));
     }
 }

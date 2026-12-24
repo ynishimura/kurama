@@ -14,8 +14,8 @@ use crate::domain::types::{KeysLack, NotKept, Profile, ProfileAuth, SigningKeys,
 pub enum SessionLookup {
     /// A session is stored; it may already be expired.
     Cached { expires_at: Timestamp },
-    /// The cache could not be read (for example a locked keychain).
-    Unreadable,
+    /// Why the cache could not be read (for example a locked keychain).
+    Unreadable(String),
     /// The cache keeps nothing in this run.
     NotKept(NotKept),
 }
@@ -29,8 +29,8 @@ pub enum SessionState {
     CacheDisabled,
     /// No session is kept between runs, so a login would not change it.
     NotKept(NotKept),
-    /// The cache could not be read.
-    Unreadable,
+    /// Why the cache could not be read.
+    Unreadable(String),
     /// No usable session is cached for the profile's MFA device.
     Missing,
     /// A usable session is cached.
@@ -58,7 +58,7 @@ impl SessionState {
             Self::NotRequired => "not_required",
             Self::CacheDisabled => "cache_disabled",
             Self::NotKept(_) => "not_kept",
-            Self::Unreadable => "unreadable",
+            Self::Unreadable(_) => "unreadable",
             Self::Missing | Self::Sso(SsoLogin::Missing) => "missing",
             Self::Valid { .. } | Self::Sso(SsoLogin::Valid { .. }) => "valid",
             Self::Sso(SsoLogin::Expired { .. }) => "expired",
@@ -130,7 +130,7 @@ pub fn profile_status(profile: &Profile, inputs: &StatusInputs) -> ProfileStatus
                     expires_at: *expires_at,
                 }
             }
-            Some(SessionLookup::Unreadable) => SessionState::Unreadable,
+            Some(SessionLookup::Unreadable(why)) => SessionState::Unreadable(why.clone()),
             Some(SessionLookup::NotKept(reason)) => SessionState::NotKept(*reason),
             _ => SessionState::Missing,
         },
@@ -158,7 +158,7 @@ pub fn describe_session(session: &SessionState, now: Timestamp) -> String {
         SessionState::NotRequired => "-".to_string(),
         SessionState::CacheDisabled => "cache disabled".to_string(),
         SessionState::NotKept(_) => "not kept".to_string(),
-        SessionState::Unreadable => "unreadable".to_string(),
+        SessionState::Unreadable(_) => "unreadable".to_string(),
         SessionState::Unusable => "unusable".to_string(),
         SessionState::Missing | SessionState::Sso(SsoLogin::Missing) => "none".to_string(),
         SessionState::Sso(SsoLogin::Expired { renewable: true }) => {
@@ -375,7 +375,7 @@ mod tests {
 
     #[rstest::rstest]
     #[case(None, true, SessionState::Missing)]
-    #[case(Some(SessionLookup::Unreadable), true, SessionState::Unreadable)]
+    #[case(Some(SessionLookup::Unreadable("why".into())), true, SessionState::Unreadable("why".into()))]
     #[case(None, false, SessionState::CacheDisabled)]
     #[case(
         Some(SessionLookup::NotKept(NotKept::NotOptedIn)),
@@ -398,7 +398,7 @@ mod tests {
     #[case(SessionState::NotRequired, "-")]
     #[case(SessionState::CacheDisabled, "cache disabled")]
     #[case(SessionState::NotKept(NotKept::NotOptedIn), "not kept")]
-    #[case(SessionState::Unreadable, "unreadable")]
+    #[case(SessionState::Unreadable("why".into()), "unreadable")]
     #[case(SessionState::Missing, "none")]
     #[case(SessionState::Unusable, "unusable")]
     #[case(SessionState::Sso(SsoLogin::Missing), "none")]

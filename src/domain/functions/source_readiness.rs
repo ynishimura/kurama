@@ -144,11 +144,14 @@ pub fn aws_readiness(
     now: Timestamp,
 ) -> SourceReadiness {
     let name = &status.name;
-    let (why, not_kept) = match status.session {
-        SessionState::Unreadable => ("the cached MFA session cannot be read".into(), None),
+    let (why, not_kept) = match &status.session {
+        SessionState::Unreadable(why) => (
+            format!("the cached MFA session cannot be read ({why})"),
+            None,
+        ),
         SessionState::CacheDisabled => ("the MFA session cache is disabled".into(), None),
         SessionState::NotKept(reason) => {
-            (format!("no MFA session is kept ({reason})"), Some(reason))
+            (format!("no MFA session is kept ({reason})"), Some(*reason))
         }
         _ => ("no MFA session is cached".into(), None),
     };
@@ -331,7 +334,7 @@ pub fn auth_readiness(
             };
             let why = match token {
                 TokenState::Expired { .. } => "the token expired and there is no refresh token",
-                TokenState::Unreadable => "the stored token cannot be read",
+                TokenState::Unreadable(why) => &format!("the stored token cannot be read ({why})"),
                 TokenState::OtherConfiguration => {
                     "the stored token was not issued under the current configuration"
                 }
@@ -725,7 +728,7 @@ mod tests {
         for token in [
             TokenState::Missing,
             TokenState::Expired { refreshable: false },
-            TokenState::Unreadable,
+            TokenState::Unreadable("why".into()),
         ] {
             let row = auth_readiness(&code, &status(token), HEADLESS, &no_aws, now());
             assert_eq!(row.state, Readiness::NeedsHuman);

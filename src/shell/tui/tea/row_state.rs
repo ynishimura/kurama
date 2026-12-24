@@ -40,7 +40,7 @@ pub fn state_of_source(status: &AuthStatus, now: Timestamp) -> String {
             TokenState::Expired { refreshable: false }
             | TokenState::Missing
             | TokenState::OtherConfiguration
-            | TokenState::Unreadable
+            | TokenState::Unreadable(_)
             | TokenState::NotChecked,
             _,
         ) => NEEDS_LOGIN,
@@ -149,7 +149,7 @@ mod tests {
             ),
             (TokenState::Missing, true, "needs login"),
             (TokenState::OtherConfiguration, true, "needs login"),
-            (TokenState::Unreadable, true, "needs login"),
+            (TokenState::Unreadable("why".into()), true, "needs login"),
             (TokenState::NotKept(not_kept), true, "login not kept"),
             (TokenState::Missing, false, ""),
             (TokenState::NotKept(not_kept), false, ""),

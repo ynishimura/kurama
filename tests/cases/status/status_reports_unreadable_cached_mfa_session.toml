@@ -27,7 +27,7 @@ stdout_json = { "/0/name" = "default", "/0/session" = "not_required", "/1/name" 
 [[expect.runs]]
 run = 0
 stdout = { line_containing = [["aws", "ops-mfa", "unreadable"]] }
-stderr_lines_containing = { "# the MFA session of arn:aws:iam::123456789012:mfa/agent cannot be read: " = 1 }
+stderr_lines_containing = { "# unreadable: Invalid session cache data" = 1 }
 
 [[expect.runs]]
 run = 1

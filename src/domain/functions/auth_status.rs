@@ -18,8 +18,8 @@ pub enum TokenLookup {
         /// under; none in an entry an earlier kurama stored.
         binding: Option<TokenBinding>,
     },
-    /// The store could not be read (for example a locked keychain).
-    Unreadable,
+    /// Why the store could not be read (for example a locked keychain).
+    Unreadable(String),
     /// The store keeps nothing in this run.
     NotKept(NotKept),
 }
@@ -53,7 +53,8 @@ pub enum TokenState {
     /// got it: the section was edited since, or an earlier kurama stored the
     /// entry. No call uses it.
     OtherConfiguration,
-    Unreadable,
+    /// Why the store could not be read.
+    Unreadable(String),
     /// No token is kept between runs, so a login would not change it.
     NotKept(NotKept),
     /// Nothing was looked up: a `kind = "token"` or `kind = "secrets"`
@@ -72,7 +73,7 @@ impl TokenState {
             // To a caller it is the same as no entry: there is no token to
             // use, and `status --ready` says why.
             Self::Missing | Self::OtherConfiguration => "missing",
-            Self::Unreadable => "unreadable",
+            Self::Unreadable(_) => "unreadable",
             Self::NotKept(_) => "not_kept",
             Self::NotChecked => "not_checked",
         }
@@ -141,7 +142,7 @@ pub fn auth_status(
             None => TokenState::NotChecked,
             Some(PastedKey::Kept) => TokenState::Stored,
             Some(PastedKey::Missing | PastedKey::NoStore(_)) => TokenState::Missing,
-            Some(PastedKey::Unreadable(_)) => TokenState::Unreadable,
+            Some(PastedKey::Unreadable(why)) => TokenState::Unreadable(why.clone()),
         },
         pasted: pasted.clone(),
         active,
@@ -158,7 +159,7 @@ pub fn auth_status(
     };
     let token = match lookup {
         None => TokenState::Missing,
-        Some(TokenLookup::Unreadable) => TokenState::Unreadable,
+        Some(TokenLookup::Unreadable(why)) => TokenState::Unreadable(why.clone()),
         Some(TokenLookup::NotKept(reason)) => TokenState::NotKept(*reason),
         Some(TokenLookup::Stored { binding, .. })
             if binding.as_ref() != Some(&client.binding()) =>
@@ -210,7 +211,7 @@ pub fn describe_token(state: &TokenState, now: Timestamp) -> String {
         TokenState::Expired { refreshable: false } => "expired".to_string(),
         TokenState::Missing => "none".to_string(),
         TokenState::OtherConfiguration => "none (other configuration)".to_string(),
-        TokenState::Unreadable => "unreadable".to_string(),
+        TokenState::Unreadable(_) => "unreadable".to_string(),
         TokenState::NotKept(_) => "not kept".to_string(),
         TokenState::NotChecked => "not_checked".to_string(),
     }
@@ -270,7 +271,7 @@ mod tests {
                 refreshable,
                 binding: Some(client.binding()),
             },
-            TokenLookup::Unreadable => TokenLookup::Unreadable,
+            TokenLookup::Unreadable(why) => TokenLookup::Unreadable(why),
             TokenLookup::NotKept(reason) => TokenLookup::NotKept(reason),
         }
     }
@@ -323,7 +324,7 @@ mod tests {
             ),
             (
                 PastedKey::Unreadable("w".into()),
-                TokenState::Unreadable,
+                TokenState::Unreadable("w".into()),
                 "unreadable",
                 true,
             ),
@@ -452,9 +453,9 @@ mod tests {
     #[case(None, GrantType::DeviceCode, TokenState::Missing, true)]
     #[case(None, GrantType::ClientCredentials, TokenState::Missing, false)]
     #[case(
-        Some(TokenLookup::Unreadable),
+        Some(TokenLookup::Unreadable("why".into())),
         GrantType::AuthorizationCode,
-        TokenState::Unreadable,
+        TokenState::Unreadable("why".into()),
         true
     )]
     #[case(
@@ -491,7 +492,7 @@ mod tests {
     #[case(TokenState::Expired { refreshable: true }, "expired (refreshable)")]
     #[case(TokenState::Expired { refreshable: false }, "expired")]
     #[case(TokenState::Missing, "none")]
-    #[case(TokenState::Unreadable, "unreadable")]
+    #[case(TokenState::Unreadable("why".into()), "unreadable")]
     #[case(TokenState::NotKept(NotKept::NotOptedIn), "not kept")]
     fn token_descriptions(#[case] state: TokenState, #[case] expected: &str) {
         assert_eq!(describe_token(&state, now()), expected);
