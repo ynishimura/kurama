@@ -6,7 +6,7 @@
 ┃ ┃                                                                                              ┃ ┃
 ┃ ┃  > connect ▏                                                                                 ┃ ┃
 ┃ ┃                                                                                              ┃ ┃
-┃ ┃  ▸ kurama   connect aws            AWS roles and credentials from ~/.aws                     ┃ ┃
+┃ ┃  ▸ kurama   connect aws            AWS roles for the shell and console                       ┃ ┃
 ┃ ┃    kurama   connect github         GitHub REST API with a personal access token              ┃ ┃
 ┃ ┃    kurama   connect github-oauth   GitHub REST API through an OAuth app (device f…           ┃ ┃
 ┃ ┃    kurama   connect google-sheets  Google Sheets API v4 (read-only scope)                    ┃ ┃

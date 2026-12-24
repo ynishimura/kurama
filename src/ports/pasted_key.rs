@@ -55,6 +55,14 @@ impl PastedKeyError {
                 why: StoreError::NotKept(reason),
                 ..
             } => reason.next_step(&shell_quote(name)),
+            Self::Unreadable {
+                why: StoreError::Backend(_),
+                ..
+            }
+            | Self::NotChanged { .. } => {
+                "unlock the login keychain (Keychain Access shows it) and run the command again"
+                    .to_owned()
+            }
             Self::Unreadable { name, .. } => {
                 let name = shell_quote(name);
                 format!(
@@ -64,10 +72,6 @@ impl PastedKeyError {
             Self::NoStore { name, .. } => format!(
                 "a key can be kept in the login keychain of macOS and, with KURAMA_SESSION_STORE=secret-service, in the keyring of a Linux desktop; elsewhere name where [auth.{name}] reads it: op://, aws-secrets:// or aws-ssm://"
             ),
-            Self::NotChanged { .. } => {
-                "unlock the login keychain (Keychain Access shows it) and run the command again"
-                    .to_owned()
-            }
             Self::NobodyToAsk { command, .. } => format!("run `{command}` in a terminal"),
             Self::NothingPasted { command } => {
                 format!("copy the key where it was made and run `{command}`")
@@ -79,13 +83,10 @@ impl PastedKeyError {
 fn tell_unreadable(name: &str, store: &str, why: &StoreError) -> String {
     let what = match why {
         // Whether it has one is not known either.
-        StoreError::NotKept(_) => {
+        StoreError::NotKept(_) | StoreError::Backend(_) => {
             format!("kurama cannot look into the {store} for the key of '{name}'")
         }
-        StoreError::Denied(_)
-        | StoreError::Backend(_)
-        | StoreError::TooLong(_)
-        | StoreError::InvalidData => {
+        StoreError::Denied(_) | StoreError::TooLong(_) | StoreError::InvalidData => {
             format!("the key of '{name}' is in the {store} and cannot be read")
         }
     };
@@ -160,6 +161,22 @@ mod tests {
                 assert!(!text.contains("--all"), "{text}");
             }
         }
+    }
+
+    /// A Mac without a login keychain answers this for every name.
+    #[test]
+    fn a_store_that_fails_says_nothing_about_the_key() {
+        let failed = PastedKeyError::Unreadable {
+            name: "gh".to_owned(),
+            store: "login keychain",
+            why: StoreError::Backend("A default keychain could not be found.".to_owned()),
+        };
+        let text = failed.to_string();
+        assert!(
+            text.starts_with("kurama cannot look into the login keychain for the key of 'gh'"),
+            "{text}"
+        );
+        assert!(!failed.hint().contains("logout"), "{}", failed.hint());
     }
 
     #[test]

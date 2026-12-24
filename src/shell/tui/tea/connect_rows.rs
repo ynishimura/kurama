@@ -7,11 +7,10 @@
 use super::palette::PaletteItem;
 use super::palette_items::{PaletteTarget, connect_item};
 use super::rows::{Enter, HomeRow, Kind};
-use crate::domain::functions::preset_render::input_keys;
 use crate::domain::types::preset::{PRESETS, Preset};
 
 const AWS: &str = "aws";
-const AWS_TITLE: &str = "AWS roles and credentials from ~/.aws";
+const AWS_TITLE: &str = "AWS roles for the shell and console";
 
 /// The rows of what is not connected yet. `apis`: the name and the base URL of
 /// each one there is.
@@ -63,7 +62,7 @@ fn connect_provider(preset: &'static Preset) -> HomeRow {
             ("Provider", preset.title.to_owned()),
             ("Signs in", preset.auth.kind.sign_in().to_owned()),
             ("Base URL", preset.api.base_url.to_owned()),
-            ("Asks for", input_keys(preset).join(", ")),
+            ("Asks for", asked_for(preset)),
             ("Page", preset.docs_url.to_owned()),
         ],
         verb: "connect",
@@ -75,6 +74,19 @@ fn connect_provider(preset: &'static Preset) -> HomeRow {
             "Enter connects it",
         )
     }
+}
+
+/// What a person has to have at hand, in the order of the preset.
+fn asked_for(preset: &Preset) -> String {
+    let asked: Vec<_> = preset
+        .inputs
+        .iter()
+        .map(|input| match &input.secret {
+            Some(secret) => format!("a {}", secret.noun),
+            None => input.help.to_owned(),
+        })
+        .collect();
+    asked.join("; ")
 }
 
 /// `connect aws`: for the first roles or for more.
@@ -103,6 +115,26 @@ mod tests {
             .collect();
         let rows = connect_rows(has_aws_profile, &apis);
         rows.into_iter().map(|row| row.id.name).collect()
+    }
+
+    /// A person reads it, so it never names the key of a `--set`.
+    #[test]
+    fn a_provider_says_what_it_asks_for_in_words() {
+        let asks_for = |id: &str| {
+            let rows = connect_rows(true, &[]);
+            let row = rows.into_iter().find(|row| row.id.name == id).unwrap();
+            let asked = row
+                .details
+                .into_iter()
+                .find(|(label, _)| *label == "Asks for");
+            asked.unwrap().1
+        };
+        assert_eq!(asks_for("github"), "a token");
+        assert_eq!(
+            asks_for("zendesk"),
+            "the OAuth client ID; a client secret; \
+             the account's subdomain, such as acme for https://acme.zendesk.com"
+        );
     }
 
     #[test]

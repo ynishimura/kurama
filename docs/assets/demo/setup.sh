@@ -4,10 +4,10 @@
 # no real account, profile or path. The tapes source the env.sh it writes.
 #
 #   docs/assets/demo/setup.sh [ROOT]      # default /tmp/kurama-demo
-#   vhs docs/assets/demo/cli.tape         # likewise tui.tape, explorer.tape
+#   vhs docs/assets/demo/tui.tape         # likewise explorer and first-run
 #
 # Then shrink each GIF (a 48-colour palette keeps the text crisp and makes it
-# about a third smaller):
+# about a third smaller), and each PNG (255 colours, no diff_mode):
 #   ffmpeg -i in.gif -vf "split[a][b];[a]palettegen=max_colors=48[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" out.gif
 #
 # kurama is taken from target/release, else target/debug, else PATH. The
@@ -19,7 +19,7 @@ repo="$(cd "$(dirname "$0")/../../.." && pwd)"
 home="$root/home"
 
 rm -rf "$root"
-mkdir -p "$home/.aws" "$home/.config/kurama" "$home/work" "$root/bin"
+mkdir -p "$home/.aws" "$home/.config/kurama" "$home/work" "$root/bin" "$root/new"
 
 for build in release debug; do
   if [[ -x "$repo/target/$build/kurama" ]]; then
@@ -50,6 +50,28 @@ region = ap-northeast-1
 role_arn = arn:aws:iam::345678901234:role/ReadOnly
 source_profile = ops-mfa
 region = ap-northeast-1
+
+[sso-session example]
+sso_start_url = https://example.awsapps.com/start
+sso_region = ap-northeast-1
+sso_registration_scopes = sso:account:access
+
+[profile analytics]
+sso_session = example
+sso_account_id = 456789012345
+sso_role_name = Analyst
+region = ap-northeast-1
+EOF
+
+# The example keys of the AWS documentation, which open nothing.
+cat > "$home/.aws/credentials" <<'EOF'
+[default]
+aws_access_key_id = AKIAIOSFODNN7EXAMPLE
+aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+
+[ops-mfa]
+aws_access_key_id = AKIAI44QH8DHBEXAMPLE
+aws_secret_access_key = je7MtGbClwBF/2Zp9Utk/h3yCo8nvbEXAMPLEKEY
 EOF
 
 cat > "$home/.config/kurama/config.toml" <<EOF

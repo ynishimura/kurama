@@ -3,7 +3,7 @@
 ┏ What you can use (1)  + 14 to connect ━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME          STATE                                  ┃┃ API         linear                                  ┃
 ┃ ▸   api  linear        needs a key                            ┃┃ Base URL    https://api.linear.app                  ┃
-┃   + aws  aws           AWS roles and credentials from ~/.aws  ┃┃ About       -                                       ┃
+┃   + aws  aws           AWS roles for the shell and console    ┃┃ About       -                                       ┃
 ┃   + api  github        GitHub REST API with a personal acces… ┃┃ Auth        linear                                  ┃
 ┃   + api  github-oauth  GitHub REST API through an OAuth app … ┃┃ Token       none                                    ┃
 ┃   + api  google-sheets Google Sheets API v4 (read-only scope) ┃┃ AWS profile -                                       ┃

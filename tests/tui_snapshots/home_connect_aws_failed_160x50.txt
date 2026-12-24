@@ -2,7 +2,7 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME          STATE                                                                 ┃┃ Asks for    the start URL of your company's IAM Identity     ┃
-┃ ▸ + aws  aws           AWS roles and credentials from ~/.aws                                 ┃┃             Center; or says how to use access keys           ┃
+┃ ▸ + aws  aws           AWS roles for the shell and console                                   ┃┃             Center; or says how to use access keys           ┃
 ┃   + api  github        GitHub REST API with a personal access token                          ┃┃ Gives       credentials of a role, for this shell or the     ┃
 ┃   + api  github-oauth  GitHub REST API through an OAuth app (device flow)                    ┃┃             console                                          ┃
 ┃   + api  google-sheets Google Sheets API v4 (read-only scope)                                ┃┃                                                              ┃
