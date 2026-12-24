@@ -25,6 +25,7 @@ use crate::domain::types::{
     GrantType, Profile, ProfileAuth, SecretRef, SigningKeys, TokenPlacement,
 };
 use crate::ports::HttpRequest;
+use crate::shell::agent_policy::AgentDecision;
 use crate::shell::api_runtime::ApiCredential;
 use crate::shell::spec_loader::SpecOrigin;
 
@@ -50,6 +51,8 @@ pub(crate) struct DryRunPlan<'a> {
     pub output: Option<&'a Path>,
     /// `--pages N`: the requests that may follow the first.
     pub pages: Option<&'a ApiPages>,
+    /// What an agent's run of the same call would be told.
+    pub agent: &'a AgentDecision,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -183,6 +186,7 @@ impl DryRunPlan<'_> {
                 "network": facts.network,
             })),
             "pages": self.pages.map(pages_json),
+            "agent": self.agent,
             "effects": effects,
         })
     }
@@ -545,6 +549,7 @@ mod tests {
             body_file: None,
             output: None,
             pages: None,
+            agent: &AgentDecision::Allowed,
         }
         .to_json()
     }
@@ -562,6 +567,7 @@ mod tests {
             body_file: None,
             output: Some(Path::new("/out/body.json")),
             pages: None,
+            agent: &AgentDecision::Allowed,
         }
         .to_json();
         assert_eq!(
@@ -590,6 +596,7 @@ mod tests {
                 body_file: None,
                 output: None,
                 pages: Some(pages),
+                agent: &AgentDecision::Allowed,
             }
             .to_json()
         };

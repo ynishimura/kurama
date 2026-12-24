@@ -1,8 +1,11 @@
 //! Which API the first argument of `kurama api` names: an `[api.*]` section, or a description file by its path. What only a section has is refused here.
 
 use crate::adapters::config::{ApiProfile, Config};
+use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::found_file::is_description_path;
 use crate::domain::types::api_spec::ApiSpec;
+use crate::ports::HttpRequest;
+use crate::shell::agent_policy::{AgentDecision, AgentPolicyDenied, check_api_request};
 use crate::shell::api_error::ApiError;
 
 /// The section called `name`, or the description file at that path with
@@ -42,6 +45,22 @@ pub fn check_sender(api: &ApiProfile, agent_run: bool) -> Result<(), ApiError> {
         return Err(ApiError::SectionRequired);
     }
     Ok(())
+}
+
+/// What an agent's run of `request` would be told, by the checks that run
+/// makes itself; `rules` are the ones it is held to.
+pub fn decide_for_agent(
+    api: &ApiProfile,
+    rules: Option<&AgentPolicy>,
+    request: &HttpRequest,
+) -> AgentDecision {
+    if let Err(refused) = check_sender(api, true) {
+        return AgentDecision::Refused(refused.to_string());
+    }
+    match check_api_request(rules, request) {
+        Ok(()) => AgentDecision::Allowed,
+        Err(AgentPolicyDenied(reason)) => AgentDecision::NeedsConfirm(reason),
+    }
 }
 
 #[cfg(test)]

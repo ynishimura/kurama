@@ -3,8 +3,8 @@
   "feature": "database",
   "status": "verified",
   "reason": null,
-  "commit": "b48be5e6038ef3e6659a1ec1a7b5414f61d9bcdd",
-  "feature_hash": "6b02cb590d23a039",
+  "commit": "40fd65bdb3942bc5b8e1793ada9e8b892e9fc8d2",
+  "feature_hash": "9365dcf9e9dab1e9",
   "diff_hash": "cbf29ce484222325",
   "environment": "local-docker",
   "access": "throwaway",
@@ -19,7 +19,7 @@
     "--",
     "--show-output"
   ],
-  "generated_at": "2026-12-24T06:13:10.822265+00:00",
+  "generated_at": "2026-12-24T06:28:27.484505+00:00",
   "observed": [
     {
       "test": "db_real_reads_every_value_as_the_server_stored_it",
@@ -94,6 +94,11 @@
         "db_execute_reports_its_statements_and_a_cut_returning_is_partial",
         "db_execute_is_refused_unless_the_database_and_the_call_both_allow_it"
       ]
+    },
+    {
+      "test": "db_real_a_commit_postgres_stopped_keeps_nothing",
+      "result": "passed",
+      "mock": []
     },
     {
       "test": "db_real_refuses_a_wrong_password_and_an_unknown_certificate_authority",

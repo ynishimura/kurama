@@ -29,6 +29,9 @@ skips it.
 - `kurama api --output PATH` writes the body as it arrives and no longer holds it
   in memory. `--timeout` is then the longest pause of the download; it used to
   end one that took longer than 60 seconds.
+- `kurama api <API> <TARGET> --dry-run` says what an agent's run of the call is
+  told by the `[agent]` rules: allowed, `--confirm` needed with the rule that
+  decides, or refused. `--dry-run --json` has it as `agent`.
 - Commands run in a terminal ask for the MFA code when 1Password has none:
   `MFA code for arn:aws:iam::123456789012:mfa/me:` on stderr. This covers
   `login`, `env`, `exec`, `console`, `token`, `s3`, `db`, `data`, `diagnose`, and
@@ -300,6 +303,18 @@ skips it.
 
 ### Fixed
 
+- `kurama db --execute` said that nothing was kept of a change that was stopped
+  or reached too many rows. On MySQL a statement such as `CREATE TABLE` commits
+  by itself; the message now says that the change was rolled back. A `COMMIT`
+  that the server stopped, or that another process kept out of a SQLite file, was
+  reported as one whose answer never arrived; the message now says what
+  happened.
+- A change to a SQLite file that was asked to stop while it waited to start, or
+  during a short statement, went on and was committed. It is rolled back.
+  `--timeout` is also how long such a call waits for a file that another process
+  holds; it was `query_timeout_secs` of the section.
+- A read stopped just as it started made the next read of the database explorer
+  fail on PostgreSQL with 25P02.
 - The audit log keeps the previous generation when several runs find the log full
   at once. The second one moved the new, nearly empty log over it.
 - The audit log no longer holds the text an agent or an MCP client gave as an API

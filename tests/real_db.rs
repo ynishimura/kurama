@@ -14,7 +14,7 @@ use kurama::adapters::database::Page;
 use kurama::adapters::database::server::{ServerAccess, ServerPassword, ServerSession};
 use kurama::domain::types::SecretRef;
 use kurama::domain::types::database::{
-    DbError, DbFailure, DbLimits, DbResult, DbStatement, DbStopReason, InvalidDb,
+    DbError, DbFailure, DbLimits, DbResult, DbStatement, DbStopReason, InvalidDb, StatementEnd,
 };
 use std::path::PathBuf;
 /// The tunnel tests set `PATH` and `KURAMA_*` for the whole process, so they
@@ -1019,6 +1019,70 @@ async fn db_real_execute_rolls_back_commits_and_stops_a_change_that_reaches_too_
             server.name()
         );
         assert_eq!(count(server).await, "2", "{}", server.name());
+    }
+}
+
+/// A deferred trigger runs inside the COMMIT, so the cancel stops the COMMIT
+/// itself. MySQL has no such thing: what its COMMIT waits for is a lock on the
+/// whole server, which would hold every other test.
+#[tokio::test]
+async fn db_real_a_commit_postgres_stopped_keeps_nothing() {
+    if !enabled("db_real_a_commit_postgres_stopped_keeps_nothing") {
+        return;
+    }
+    for server in [Server::Postgres17, Server::Postgres18] {
+        let limits = DbLimits::default();
+        let change = |sql: &[&str]| -> Vec<DbStatement> {
+            sql.iter()
+                .map(|sql| DbStatement {
+                    sql: (*sql).to_owned(),
+                    params: vec![],
+                })
+                .collect()
+        };
+        let made = change(&[
+            "DROP TABLE IF EXISTS slow_commit",
+            "CREATE TABLE slow_commit (id integer)",
+            "CREATE OR REPLACE FUNCTION wait_in_commit() RETURNS trigger LANGUAGE plpgsql \
+             AS $$ BEGIN PERFORM pg_sleep(30); RETURN NULL; END $$",
+            "CREATE CONSTRAINT TRIGGER slow AFTER INSERT ON slow_commit DEFERRABLE \
+             INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION wait_in_commit()",
+        ]);
+        let mut session = connect(server).await;
+        session
+            .execute(&made, &limits, true, None)
+            .await
+            .unwrap_or_else(|error| panic!("{}: {error}", server.name()));
+
+        let canceller = session.canceller();
+        let asked = tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            canceller.cancel().await
+        });
+        let insert = change(&["INSERT INTO slow_commit VALUES (1)"]);
+        let error = failure(
+            session.execute(&insert, &limits, true, None).await,
+            "a stopped COMMIT",
+        );
+        assert!(asked.await.expect("the cancel finished"));
+        assert!(
+            matches!(
+                error,
+                DbError::Failed(DbFailure::Interrupted {
+                    end: StatementEnd::RolledBack
+                })
+            ),
+            "{}: {error}",
+            server.name()
+        );
+        session.close().await;
+        let mut session = connect(server).await;
+        let kept = session
+            .query("SELECT id FROM slow_commit", &[], &limits)
+            .await
+            .expect("the table");
+        assert_eq!(kept.row_count, 0, "{}", server.name());
+        session.close().await;
     }
 }
 

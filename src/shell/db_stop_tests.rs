@@ -19,22 +19,34 @@ use crate::domain::types::database::{DbLimits, DbStatement};
 
 const CANCEL: &str = "run SELECT pg_cancel_backend($1)";
 
+/// What the cancel of the statement held at `stop_at` does.
+#[derive(Clone, Copy, PartialEq)]
+enum Cancel {
+    /// It comes too late: the statement ends as if nobody had asked.
+    Late,
+    /// The statement fails, and the transaction with it. Only a statement of
+    /// kurama's own, which has no parameters, is failed here.
+    Obeyed,
+    /// The server says nothing, to the cancel or to the statement.
+    Unanswered,
+}
+
 /// Holds its answer to `stop_at` until it was asked to cancel.
 struct StandIn {
     stop_at: &'static str,
-    answers_a_cancel: bool,
+    cancel: Cancel,
     seen: Mutex<Vec<String>>,
     reached: Notify,
     cancelled: Notify,
 }
 
 impl StandIn {
-    async fn start(stop_at: &'static str, answers_a_cancel: bool) -> (Arc<Self>, ServerAccess) {
+    async fn start(stop_at: &'static str, cancel: Cancel) -> (Arc<Self>, ServerAccess) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let access = access(listener.local_addr().unwrap().port());
         let server = Arc::new(Self {
             stop_at,
-            answers_a_cancel,
+            cancel,
             seen: Mutex::default(),
             reached: Notify::new(),
             cancelled: Notify::new(),
@@ -56,7 +68,7 @@ impl StandIn {
             self.cancelled.notified().await;
         } else if event == CANCEL {
             self.cancelled.notify_one();
-            if !self.answers_a_cancel {
+            if self.cancel == Cancel::Unanswered {
                 std::future::pending::<()>().await;
             }
         }
@@ -77,9 +89,15 @@ impl StandIn {
             };
             match kind {
                 b'Q' => {
-                    self.sees(format!("run {}", text(0))).await;
-                    send(&mut socket, b'C', b"DONE\0").await?;
-                    send(&mut socket, b'Z', b"T").await?;
+                    let event = format!("run {}", text(0));
+                    self.sees(event.clone()).await;
+                    if self.cancel == Cancel::Obeyed && event.starts_with(self.stop_at) {
+                        send(&mut socket, b'E', b"SERROR\0C57014\0Mcanceled\0\0").await?;
+                        send(&mut socket, b'Z', b"E").await?;
+                    } else {
+                        send(&mut socket, b'C', b"DONE\0").await?;
+                        send(&mut socket, b'Z', b"T").await?;
+                    }
                 }
                 b'P' => {
                     self.sees(format!("prepare {}", text(1))).await;
@@ -172,20 +190,21 @@ enum Work {
 }
 
 /// The failure of a statement stopped at `stop_at`, whether its connection is
-/// given up, and what the server saw of the statements and the transaction.
+/// given up, and what the server saw of the statements and the transaction. A
+/// read is ended the way the explorer ends it before the next one.
 async fn stopped_at(
     stop_at: &'static str,
-    answers_a_cancel: bool,
+    answer: Cancel,
     work: Work,
 ) -> (String, bool, Vec<String>) {
     let writes = matches!(work, Work::Change);
-    let (server, access) = StandIn::start(stop_at, answers_a_cancel).await;
-    let mut session = DbSession::open(DbTarget::Server(Box::new(access)), writes)
+    let limits = DbLimits::default();
+    let (server, access) = StandIn::start(stop_at, answer).await;
+    let mut session = DbSession::open(DbTarget::Server(Box::new(access)), &limits, writes)
         .await
         .unwrap();
     server.seen.lock().unwrap().clear();
     let cancel = session.cancellation();
-    let limits = DbLimits::default();
     let interrupt = server.reached.notified();
     let changes = ["DELETE FROM a", "DELETE FROM b"].map(|sql| DbStatement {
         sql: sql.into(),
@@ -214,6 +233,9 @@ async fn stopped_at(
     let Waited { outcome, abandoned } = tokio::time::timeout(Duration::from_secs(10), waited)
         .await
         .expect("a stop has an end");
+    if !writes && !abandoned {
+        session.end_request().await.unwrap();
+    }
     let seen = server.seen.lock().unwrap().clone();
     let seen = seen
         .into_iter()
@@ -226,15 +248,20 @@ async fn stopped_at(
 #[tokio::test]
 async fn db_a_statement_stopped_before_it_runs_is_not_sent() {
     const NEVER_RAN: &str = "the statement was interrupted and the database never ran it";
-    let (failure, abandoned, seen) = stopped_at("prepare SELECT slow", true, Work::Read).await;
-    assert_eq!(seen, ["run BEGIN READ ONLY", "prepare SELECT slow"]);
+    let (failure, abandoned, seen) =
+        stopped_at("prepare SELECT slow", Cancel::Late, Work::Read).await;
+    assert_eq!(
+        seen,
+        ["run BEGIN READ ONLY", "prepare SELECT slow", "run ROLLBACK"]
+    );
     assert_eq!((failure.as_str(), abandoned), (NEVER_RAN, false));
 
     // The lists of the screen are prepared once and in the same place.
-    let (failure, abandoned, seen) = stopped_at("prepare SELECT table", true, Work::List).await;
+    let (failure, abandoned, seen) =
+        stopped_at("prepare SELECT table", Cancel::Late, Work::List).await;
     assert_eq!(seen.len(), 1, "{seen:?}");
     assert_eq!((failure.as_str(), abandoned), (NEVER_RAN, false));
-    let (_, _, seen) = stopped_at("run SELECT table", true, Work::List).await;
+    let (_, _, seen) = stopped_at("run SELECT table", Cancel::Late, Work::List).await;
     assert_eq!(seen.len(), 2, "{seen:?}");
 }
 
@@ -250,20 +277,50 @@ async fn db_a_change_that_was_stopped_sends_no_further_statement_and_no_commit()
         "run DELETE FROM b",
     ];
     for (last, stop_at) in all.into_iter().enumerate() {
-        let (failure, _, seen) = stopped_at(stop_at, true, Work::Change).await;
+        let (failure, _, seen) = stopped_at(stop_at, Cancel::Late, Work::Change).await;
         let expected = [&all[..=last], &["run ROLLBACK"]].concat();
         assert_eq!(seen, expected, "{stop_at}");
         assert_eq!(
             failure,
-            "the statement was interrupted and the change was rolled back, so nothing was kept"
+            "the statement was interrupted and the change was rolled back"
         );
     }
+}
+
+/// The cancel fails a statement that opens the read guard. PostgreSQL then
+/// refuses everything until the transaction it is in ends, the next read too.
+#[tokio::test]
+async fn db_a_read_stopped_while_its_guard_opens_leaves_no_transaction() {
+    let (failure, _, seen) = stopped_at(
+        "run SET LOCAL statement_timeout",
+        Cancel::Obeyed,
+        Work::Read,
+    )
+    .await;
+    assert_eq!(seen, ["run BEGIN READ ONLY", "run ROLLBACK"]);
+    assert_eq!(
+        failure,
+        "the statement was interrupted and the database confirmed it stopped"
+    );
+}
+
+/// A server that answers its COMMIT with the cancel has said that it kept
+/// nothing: that is no unanswered commit.
+#[tokio::test]
+async fn db_a_commit_the_server_stopped_is_rolled_back() {
+    let (failure, _, seen) = stopped_at("run COMMIT", Cancel::Obeyed, Work::Change).await;
+    assert_eq!(seen.last().unwrap(), "run ROLLBACK");
+    assert_eq!(
+        failure,
+        "the statement was interrupted and the change was rolled back"
+    );
 }
 
 /// The server takes the second connection and the cancel, and says nothing.
 #[tokio::test]
 async fn db_a_cancel_without_an_answer_ends_the_wait() {
-    let (failure, abandoned, _) = stopped_at("run SELECT slow", false, Work::Read).await;
+    let (failure, abandoned, _) =
+        stopped_at("run SELECT slow", Cancel::Unanswered, Work::Read).await;
     assert_eq!(
         failure,
         "the statement was interrupted and the database was not confirmed to have stopped it"

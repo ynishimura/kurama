@@ -392,11 +392,11 @@ impl ErrorCode {
                     None => "the database refused the statement; its own message is above".to_owned(),
                 }),
                 DbError::Failed(DbFailure::Locked) => Some(
-                    "another process held the write lock for the whole wait; retry, or raise --timeout"
+                    "another process held the file for the whole wait; retry, or raise --timeout"
                         .to_owned(),
                 ),
                 DbError::Failed(DbFailure::AffectedRowsLimit { .. }) => Some(
-                    "nothing was kept; narrow the statement, or raise max_affected_rows when the count is intended"
+                    "narrow the statement, or raise max_affected_rows when the count is intended"
                         .to_owned(),
                 ),
                 DbError::Failed(DbFailure::CommitUnknown) => Some(

@@ -341,6 +341,11 @@ impl SqliteSession {
             self.run("ROLLBACK").await?;
             return Ok((done, DbOutcome::RolledBack));
         }
+        // The last moment a stop can still mean "keep nothing".
+        if let Err(stopped) = self.refuse_after_a_stop() {
+            let _ = self.run("ROLLBACK").await;
+            return Err(stopped);
+        }
         match after_commit(self.run("COMMIT").await) {
             Ok(outcome) => Ok((done, outcome)),
             // A refusal kept nothing, but the transaction is still open here.
@@ -353,6 +358,18 @@ impl SqliteSession {
         }
     }
 
+    /// The progress handler sees a stop only while a statement is busy: not in
+    /// a wait for the lock, and not in a short statement.
+    fn refuse_after_a_stop(&self) -> Result<(), DbError> {
+        if self.cancel.load(Ordering::Relaxed) {
+            return Err(DbFailure::Interrupted {
+                end: StatementEnd::RolledBack,
+            }
+            .into());
+        }
+        Ok(())
+    }
+
     async fn one_change(
         &mut self,
         index: usize,
@@ -360,6 +377,7 @@ impl SqliteSession {
         limits: &DbLimits,
         max_affected_rows: Option<u64>,
     ) -> Result<DbStatementResult, DbError> {
+        self.refuse_after_a_stop()?;
         let columns = self.one_statement(&statement.sql).await?;
         let returns_rows = !columns.is_empty();
         let mut query = sqlx::query::<Sqlite>(AssertSqlSafe(statement.sql.clone()));

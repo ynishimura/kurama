@@ -103,7 +103,7 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
     // prompt that nobody answers cannot be mistaken for an unreachable server.
     let (opened, tunnel) = open_target(&connection, &config).await?;
     output.meta.tunnel = tunnel.as_ref().map(OpenTunnel::reported);
-    let mut session = DbSession::open(opened, operation.writes()).await?;
+    let mut session = DbSession::open(opened, &limits, operation.writes()).await?;
     output.meta.engine = session.engine();
     output.meta.transaction = session.transaction();
     let cancel = session.cancellation();

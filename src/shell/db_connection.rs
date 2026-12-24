@@ -123,8 +123,8 @@ fn name_why_it_ended<T>(
 fn how_it_really_ended(asked: StatementEnd, session: StatementEnd) -> StatementEnd {
     match session {
         // The statement ran to its end and the change was rolled back before
-        // the next statement or the COMMIT: nothing was kept, and no cancel
-        // that was sent makes that a stop the database made.
+        // the next statement or the COMMIT, and no cancel that was sent
+        // makes that a stop the database made.
         StatementEnd::RolledBack => StatementEnd::RolledBack,
         // Nothing was running for a cancel to stop, whatever it got back.
         StatementEnd::NeverRan => StatementEnd::NeverRan,
@@ -398,7 +398,7 @@ mod tests {
     /// where a 2-second timeout on an 8-second statement read "the database
     /// confirmed it stopped" and DSQL had stopped nothing.
     #[test]
-    fn db_a_change_rolled_back_after_a_stop_nobody_confirmed_says_nothing_was_kept() {
+    fn db_a_change_rolled_back_after_a_stop_nobody_confirmed_says_it_was_rolled_back() {
         let rolled_back = || {
             Err::<(), _>(DbError::Failed(DbFailure::Interrupted {
                 end: StatementEnd::RolledBack,
@@ -415,8 +415,8 @@ mod tests {
         .expect_err("the change failed");
         assert_eq!(
             error.to_string(),
-            "the statement timed out after 2 seconds and the change was rolled back, \
-             so nothing was kept; narrow it or raise --timeout"
+            "the statement timed out after 2 seconds and the change was rolled back; \
+             narrow it or raise --timeout"
         );
         let error = name_why_it_ended(
             rolled_back(),
@@ -428,7 +428,7 @@ mod tests {
         .expect_err("the change failed");
         assert_eq!(
             error.to_string(),
-            "the statement was interrupted and the change was rolled back, so nothing was kept"
+            "the statement was interrupted and the change was rolled back"
         );
         // A cancel the engine did answer does not make it a stop either: the
         // statement ended by itself and the change is what was undone.

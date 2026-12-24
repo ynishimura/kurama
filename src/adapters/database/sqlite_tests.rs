@@ -715,19 +715,54 @@ async fn db_sqlite_counts_a_returning_change_past_the_rows_a_caller_sees() {
     assert_eq!(count_orders(&path).await, "3", "nothing was kept");
 }
 
+/// The progress handler sees a stop only while a statement is busy, so one that
+/// came during a wait or a short statement is read before the next step.
 #[tokio::test]
-async fn db_sqlite_a_file_another_writer_holds_is_a_failure_that_wrote_nothing() {
+async fn db_sqlite_a_change_that_was_stopped_runs_nothing_further() {
     let (_directory, path) = fixture(ORDERS).await;
-    // Another process is in the middle of a write and keeps the lock.
+    let limits = DbLimits::default();
+    let delete = DbStatement {
+        sql: "DELETE FROM orders".to_owned(),
+        params: vec![],
+    };
+    // Before the statement, and before a COMMIT with nothing left to run.
+    for (change, commit) in [(vec![delete], false), (vec![], true)] {
+        let mut writer = SqliteSession::open(&path, &limits, true).await.unwrap();
+        writer.cancellation().store(true, Ordering::Relaxed);
+        let error = failure(writer.execute(&change, &limits, commit, None).await);
+        assert!(
+            matches!(
+                error,
+                DbError::Failed(DbFailure::Interrupted {
+                    end: StatementEnd::RolledBack
+                })
+            ),
+            "{error}"
+        );
+        writer.close().await;
+        assert_eq!(count_orders(&path).await, "3");
+    }
+}
+
+/// A second writer keeps the change from starting, and a reader that is not
+/// done keeps its COMMIT out.
+#[rstest::rstest]
+#[case("BEGIN IMMEDIATE")]
+#[case("BEGIN; SELECT count(*) FROM orders")]
+#[tokio::test]
+async fn db_sqlite_a_file_another_process_holds_is_a_failure_that_wrote_nothing(
+    #[case] held: &'static str,
+) {
+    let (_directory, path) = fixture(ORDERS).await;
     let mut holder = SqliteConnectOptions::new()
         .filename(&path)
         .connect()
         .await
-        .expect("a second writer");
-    sqlx::query("BEGIN IMMEDIATE")
+        .expect("another process");
+    sqlx::raw_sql(held)
         .execute(&mut holder)
         .await
-        .expect("it takes the write lock");
+        .expect("it takes its lock");
 
     // The wait is the query deadline, so this one gives up in a second.
     let limits = DbLimits {
@@ -736,7 +771,7 @@ async fn db_sqlite_a_file_another_writer_holds_is_a_failure_that_wrote_nothing()
     };
     let mut writer = SqliteSession::open(&path, &limits, true)
         .await
-        .expect("opening is not blocked by a writer");
+        .expect("opening is not blocked by the lock");
     let waited = std::time::Instant::now();
     let error = failure(
         writer

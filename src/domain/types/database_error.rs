@@ -172,7 +172,9 @@ pub enum StatementEnd {
     /// DSQL, which has no cancel at all, can never say anything else.
     NotConfirmed,
     /// The statement ran to its end and the session rolled the change back
-    /// before its next statement or its COMMIT, so nothing was kept.
+    /// before its next statement or its COMMIT, or the database stopped that
+    /// COMMIT. MySQL keeps what a statement such as `CREATE TABLE` committed by
+    /// itself, so no text may add that nothing was kept.
     RolledBack,
     /// The stop came before the statement was sent, so it did nothing.
     NeverRan,
@@ -196,7 +198,7 @@ fn statement_end_text(end: StatementEnd) -> &'static str {
     match end {
         StatementEnd::Stopped => "the database confirmed it stopped",
         StatementEnd::NotConfirmed => "the database was not confirmed to have stopped it",
-        StatementEnd::RolledBack => "the change was rolled back, so nothing was kept",
+        StatementEnd::RolledBack => "the change was rolled back",
         StatementEnd::NeverRan => "the database never ran it",
     }
 }
@@ -207,7 +209,7 @@ pub enum DbFailure {
     Timeout { seconds: u64, end: StatementEnd },
     #[error("the statement was interrupted and {}", statement_end_text(*end))]
     Interrupted { end: StatementEnd },
-    #[error("the database file stayed locked for the whole wait; no statement was executed")]
+    #[error("the database file stayed locked for the whole wait; nothing was changed")]
     Locked,
     #[error("result display limit reached; narrow the statement or raise the display limits")]
     Incomplete,
@@ -220,7 +222,7 @@ pub enum DbFailure {
     #[error("the database connection ended during the read")]
     Disconnected,
     #[error(
-        "statement {index} would change {rows_affected} rows, more than the {max} it was allowed; nothing was kept"
+        "statement {index} would change {rows_affected} rows, more than the {max} it was allowed; the change was rolled back"
     )]
     AffectedRowsLimit {
         index: usize,
@@ -633,7 +635,7 @@ mod tests {
             [
                 "the database confirmed it stopped",
                 "the database was not confirmed to have stopped it",
-                "the change was rolled back, so nothing was kept",
+                "the change was rolled back",
                 "the database never ran it",
             ]
         );
