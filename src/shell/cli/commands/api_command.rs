@@ -107,6 +107,7 @@ impl ApiOutputOptions {
 pub(crate) struct ApiConnectionOptions {
     pub(crate) insecure: bool,
     pub(crate) timeout_secs: u64,
+    pub(crate) max_bytes: Option<u64>,
 }
 
 /// OpenAPI listing, description and cache controls.
@@ -166,6 +167,7 @@ impl ApiCommand {
                 timeout_secs: *api
                     .get_one::<u64>("timeout")
                     .expect("timeout has a default"),
+                max_bytes: api.get_one::<u64>("max-bytes").copied(),
             },
             signing: SigningHint {
                 service: api.get_one::<String>("service").cloned(),
@@ -419,6 +421,14 @@ pub(crate) fn command() -> Command {
                 .help("Request timeout")
                 .value_hint(clap::ValueHint::Other)
                 .default_value("60")
+                .value_parser(clap::value_parser!(u64).range(1..)),
+        )
+        .arg(
+            Arg::new("max-bytes")
+                .long("max-bytes")
+                .value_name("BYTES")
+                .help("Longest response read, also of a description's URL; a longer one is an error without output [default: max_response_bytes of the [api.*], else 268435456]")
+                .value_hint(clap::ValueHint::Other)
                 .value_parser(clap::value_parser!(u64).range(1..)),
         )
         .arg(

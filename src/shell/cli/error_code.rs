@@ -25,7 +25,7 @@ use crate::domain::functions::step_functions::RoleUnavailable;
 use crate::domain::types::dataset::DataError;
 use crate::domain::types::s3_browse::{S3Error, S3Invalid};
 use crate::domain::types::{NotKept, SecretFailure};
-use crate::ports::{SecretError, SessionCacheError, StoreError, TokenStoreError};
+use crate::ports::{HttpError, SecretError, SessionCacheError, StoreError, TokenStoreError};
 use crate::shell::api_error::ApiError;
 use crate::shell::cli::commands::preset::PresetInputRejected;
 use crate::shell::cli::executor::CliExecutorError;
@@ -66,6 +66,7 @@ pub enum ErrorCode {
     ApiArgumentInvalid,
     ApiHttpError,
     ApiRequestFailed,
+    ApiResponseTooLong,
     ApiSigningTargetRequired,
     ApiSpecRequired,
     ApiSpecUnavailable,
@@ -175,6 +176,7 @@ impl ErrorCode {
             Self::ApiArgumentInvalid => "API_ARGUMENT_INVALID",
             Self::ApiHttpError => "API_HTTP_ERROR",
             Self::ApiRequestFailed => "API_REQUEST_FAILED",
+            Self::ApiResponseTooLong => "API_RESPONSE_TOO_LONG",
             Self::ApiSigningTargetRequired => "API_SIGNING_TARGET_REQUIRED",
             Self::ApiSpecRequired => "API_SPEC_REQUIRED",
             Self::ApiSpecUnavailable => "API_SPEC_UNAVAILABLE",
@@ -264,6 +266,7 @@ impl ErrorCode {
             Self::StsServiceError
             | Self::OAuthFailed
             | Self::ApiRequestFailed
+            | Self::ApiResponseTooLong
             | Self::ApiSpecUnavailable
             | Self::ApiOutputFailed
             | Self::JqError
@@ -701,6 +704,9 @@ impl ErrorCode {
             Self::McpListenFailed => {
                 "choose another [mcp] listen port, or stop the process holding this one (lsof -nP -iTCP -sTCP:LISTEN)"
             }
+            Self::ApiResponseTooLong => {
+                "raise the limit with --max-bytes BYTES, or with max_response_bytes in the [api.*] section; if this answered a write, the write was carried out: do not repeat it"
+            }
             Self::ObsidianUnavailable => {
                 "start Obsidian and enable Settings > General > Command line interface, or set [obsidian] cli_path to the CLI (/Applications/Obsidian.app/Contents/MacOS/obsidian)"
             }
@@ -904,6 +910,10 @@ impl ErrorCode {
                     | ApiError::BaseUrlRequired
                     | ApiError::SectionRequired => Self::ApiArgumentInvalid,
                     ApiError::HttpStatus { .. } => Self::ApiHttpError,
+                    ApiError::RequestFailed(HttpError::TooLong { status, .. }) => match status {
+                        200..300 => Self::ApiResponseTooLong,
+                        _ => Self::ApiHttpError,
+                    },
                     ApiError::RequestFailed(_) => Self::ApiRequestFailed,
                     ApiError::Jq(_) => Self::JqError,
                     ApiError::OutputFailed { .. } => Self::ApiOutputFailed,

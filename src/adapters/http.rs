@@ -40,7 +40,7 @@ impl HttpClient for ReqwestHttpClient {
         if let Some(body) = request.body {
             builder = builder.body(body);
         }
-        let response = builder
+        let mut response = builder
             .send()
             .await
             .map_err(|error| classify(error, self.timeout))?;
@@ -55,11 +55,19 @@ impl HttpClient for ReqwestHttpClient {
                 )
             })
             .collect();
-        let body = response
-            .bytes()
+        let limit = request.max_response_bytes;
+        let announced = response.content_length().unwrap_or_default();
+        let mut body = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
             .await
             .map_err(|error| classify(error, self.timeout))?
-            .to_vec();
+        {
+            body.extend_from_slice(&chunk);
+            if announced.max(body.len() as u64) > limit {
+                return Err(HttpError::TooLong { status, limit });
+            }
+        }
         Ok(HttpResponse {
             status,
             headers,
@@ -128,6 +136,52 @@ mod tests {
             elsewhere.received_requests().await.unwrap().is_empty(),
             "the redirect target was called"
         );
+    }
+
+    /// Neither a length that says so nor a body without one is read past the
+    /// limit; at the limit it is whole.
+    #[tokio::test]
+    async fn a_response_is_read_up_to_the_limit() {
+        let client = ReqwestHttpClient::new(Duration::from_secs(5), false).unwrap();
+        let chunks = "4\r\nabcd\r\n".repeat(3);
+        let endless = format!("Transfer-Encoding: chunked\r\n\r\n{chunks}");
+        let whole = format!("{endless}0\r\n\r\n");
+        let long = "Content-Length: 1000000\r\n\r\nabcd".to_owned();
+        for (answer, limit, length) in [
+            (whole.clone(), 12, Some(12)),
+            (whole, 11, None),
+            (endless, 11, None),
+            (long, 999_999, None),
+        ] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let url = format!("http://{}/", listener.local_addr().unwrap());
+            let server = tokio::spawn(async move {
+                use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let _ = socket.read(&mut [0; 4096]).await;
+                let answer = format!("HTTP/1.1 201 Created\r\n{answer}");
+                socket.write_all(answer.as_bytes()).await.unwrap();
+                // Never more, and never the end.
+                std::future::pending::<()>().await;
+            });
+            let mut request = HttpRequest::new("GET", url);
+            request.max_response_bytes = limit;
+            let sent = client.send(request).await;
+            server.abort();
+            match (sent, length) {
+                (Ok(response), Some(length)) => assert_eq!(response.body.len(), length),
+                (
+                    Err(HttpError::TooLong {
+                        status: 201,
+                        limit: named,
+                    }),
+                    None,
+                ) => {
+                    assert_eq!(named, limit);
+                }
+                (sent, _) => panic!("{sent:?} at {limit}"),
+            }
+        }
     }
 
     /// reqwest names the URL in its error, and a `query` source's credential
