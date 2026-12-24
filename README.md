@@ -1804,6 +1804,9 @@ Writing uses `--execute`, and two checks refuse it before a connection is
 opened: the section needs `allow_write = true`, and the call needs
 `--rollback` or `--commit`. Nothing prompts. `--rollback` runs every
 statement and keeps nothing, so you can measure a change before you make it.
+A statement that would end the transaction itself, such as `COMMIT`, is
+refused, and with `--rollback` so is one that MySQL commits by itself, such as
+`CREATE TABLE`.
 `--max-affected-rows` rolls back a statement that changes more rows than
 intended, before the commit rather than after it.
 See [the guards, the bounds and what is unverified](docs/development/database.md).

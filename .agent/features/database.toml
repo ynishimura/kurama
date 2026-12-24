@@ -19,6 +19,7 @@ files = [
   "src/domain/functions/cell_key.rs",
   "src/domain/functions/declared_type.rs",
   "src/domain/functions/column_summary.rs",
+  "src/domain/functions/db_change.rs",
   "src/domain/functions/result_chart.rs",
   "src/domain/functions/result_chart_tests.rs",
   "tests/scenarios/database.rs",

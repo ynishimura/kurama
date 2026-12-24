@@ -930,6 +930,25 @@ async fn db_real_execute_rolls_back_commits_and_stops_a_change_that_reaches_too_
         );
         assert_eq!(count(server).await, "3", "{}", server.name());
 
+        // Nor when the server committed the statement before it by itself.
+        let mut writer = connect(server).await;
+        let error = failure(
+            writer
+                .execute(
+                    &[
+                        statement("CREATE TABLE IF NOT EXISTS scratch_kept (id integer)"),
+                        statement("DELETE FROM scratch"),
+                    ],
+                    &limits,
+                    true,
+                    Some(2),
+                )
+                .await,
+            "a change past its bound, after DDL",
+        );
+        writer.close().await;
+        assert_eq!(count(server).await, "3", "{}: {error}", server.name());
+
         // A stop asked between statements stops no statement, because none
         // is running, and Aurora DSQL can be told of none at all. The change
         // is not committed all the same: the session reads the request.

@@ -68,6 +68,15 @@ needs `--confirm`, which says a person agreed: without it the call is
 They run in one transaction, in order, at most 50 of them; one failure rolls
 back all. `--rollback` runs every statement and keeps nothing, which is how a
 change is measured before it is made -- the locks are still taken.
+A statement starts with its first word; only blank lines and `--` lines may
+stand before it. One that begins, ends or divides a transaction (`COMMIT`,
+`BEGIN`, `SAVEPOINT`, `PREPARE`) or takes its rollback away (`PRAGMA
+journal_mode`, `SET autocommit`) is `DB_INVALID` before a connection is opened,
+and so is an `ATTACH`: a change stays in the configured file. On MySQL
+`--rollback` takes only `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `REPLACE`,
+`WITH`, `VALUES` and `TABLE`: MySQL commits DDL and more by itself. With
+`--commit` such a statement and what stands before it are kept even when a later
+one fails.
 `max_affected_rows` rolls back and fails when a statement reaches further than
 that, so a forgotten `WHERE` is caught before the commit rather than after it.
 The `[db.*]` section sets it for every write it allows, and the call may only

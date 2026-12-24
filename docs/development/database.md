@@ -307,13 +307,36 @@ connection with `allow_write: false`, so no path is ever writable.
 file is opened read-only, so the read guard and the write path cannot be the
 same connection by accident. Every statement runs in one transaction, prepared
 one at a time so a second statement is still refused, and one failure rolls
-back all of them. `max_affected_rows` is checked per statement, inside the
-transaction, so the rollback happens before the commit is even considered. It
-is a limit like the display bounds: the section that granted `allow_write` sets
-it for every write it allows, and a call may only be stricter (`DbLimits`
-resolves both in one place and takes the smaller). A read reports no such
-bound, because none of them applies to it. A
-commit whose answer never arrives is `DbFailure::CommitUnknown` and
+back all of them.
+
+`functions/db_change.rs` keeps that true: before the connection it refuses a
+statement that would keep something of a change that is rolled back. An agent may
+run `--rollback` without a person, so this is what holds that limit too.
+
+- `COMMIT` and its kind end or divide the transaction.
+- `PRAGMA journal_mode`: without its journal SQLite leaves in the file what was
+  already written there, and a journal in memory is gone with a killed process.
+- `SET autocommit`: MySQL then commits each statement by itself.
+- `ATTACH`: a second connection to the same file breaks the journal, and one to
+  another file writes where no section allows it.
+- With `--rollback` on MySQL, whatever MySQL may commit by itself.
+
+It tells them by the first word, and refuses a statement when the engines read
+what stands before that word differently, so none can hide a `COMMIT`. MySQL runs
+a change with `autocommit = 0`: what follows a statement MySQL committed by
+itself, which only `--commit` lets through, is still rolled back by a failure.
+
+No rollback undoes a change to a MySQL table without transactions (MyISAM), a
+PostgreSQL sequence, a file a statement writes (`COPY ... TO`, `INTO OUTFILE`) or
+what a function does outside the database. Give an agent a user that cannot do
+those.
+
+`max_affected_rows` is checked per statement, inside the transaction, so the
+rollback happens before the commit is even considered. It is a limit like the
+display bounds: the section that granted `allow_write` sets it for every write it
+allows, and a call may only be stricter (`DbLimits` resolves both in one place
+and takes the smaller). A read reports no such bound, because none of them
+applies to it. A commit whose answer never arrives is `DbFailure::CommitUnknown` and
 `meta.transaction.outcome: "unknown"`: the only honest thing left to say.
 
 ## Bounds and completion
