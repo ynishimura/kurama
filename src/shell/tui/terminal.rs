@@ -2,6 +2,7 @@
 
 use crate::adapters::error::CoreError;
 use crate::console::may_ask;
+use crate::domain::functions::terminal_text::safe_lines;
 use crate::shell::agent_policy::is_agent_run;
 use crate::shell::tui::clicks::{ClickMap, ClickTarget};
 use crate::shell::tui::event::{start_reading, stop_reading};
@@ -48,6 +49,16 @@ pub fn rewrites_stderr_lines() -> bool {
 /// fewer logs; anyone else gets the bytes a pipe gets.
 pub fn stdout_is_interactive() -> bool {
     person_at(io::stdout().is_terminal())
+}
+
+/// `text` from a service or a file, for stdout: a person's terminal gets what
+/// it would obey written out, a pipe gets the text as it is.
+pub fn text_for_stdout(text: String) -> String {
+    if stdout_is_interactive() {
+        safe_lines(&text)
+    } else {
+        text
+    }
 }
 
 /// Whether a person could answer a login prompt, and so whether a JSON run

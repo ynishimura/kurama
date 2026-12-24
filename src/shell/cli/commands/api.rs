@@ -43,6 +43,7 @@ use crate::domain::functions::api_request::{
 };
 use crate::domain::functions::graphql_call::graphql_error_line;
 use crate::domain::functions::signing_target::SigningHint;
+use crate::domain::functions::terminal_text::safe_lines;
 use crate::domain::types::SecretRef;
 use crate::domain::types::api_spec::ApiSpec;
 use crate::domain::types::request_history::HistoryEntry;
@@ -54,6 +55,7 @@ use crate::shell::api_runtime::{ApiCredential, ApiRuntime, ApiRuntimeOptions, an
 use crate::shell::executor::ExecutorError;
 use crate::shell::spec_loader::{SpecAccess, SpecOrigin};
 use crate::shell::tui::explorer::handle_explorer_command;
+use crate::shell::tui::terminal::{stdout_is_interactive, text_for_stdout};
 
 pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<()> {
     let (api, config) = match select_api(&command, &config) {
@@ -366,11 +368,7 @@ async fn print_plan(
         Some(filter) => apply_filter(filter, &document, None).map_err(ApiError::Jq)?,
         None => vec![document.to_string()],
     };
-    let mut stdout = std::io::stdout().lock();
-    for line in lines {
-        writeln!(stdout, "{line}")?;
-    }
-    Ok(())
+    print_lines(lines)
 }
 
 /// The AWS profile the credential comes from, and where the keys are that sign
@@ -437,11 +435,7 @@ async fn execute_request(
         Some(path) if graphql => save_body(path, &response.body)
             .map_err(|source| ApiError::output_failed(path, Some(response.status), source))?,
         Some(_) => {}
-        None => write_output(
-            &fitted(&response, options),
-            options,
-            crate::shell::tui::terminal::stdout_is_interactive(),
-        )?,
+        None => write_output(&fitted(&response, options), options)?,
     }
     match failure {
         Some(failure) => Err(failure.into()),
@@ -559,41 +553,34 @@ fn save_body(path: &Path, body: &[u8]) -> std::io::Result<()> {
 
 /// The body, the `--jq` results, or the `--json` envelope on stdout.
 ///
-/// A person reading a JSON body on a terminal gets it laid out, and a
-/// terminal gets a final newline; a pipe or a file gets the server's bytes
-/// exactly, and `--json` and `--jq` one line per document.
-fn write_output(
-    response: &HttpResponse,
-    options: &ApiOutputOptions,
-    stdout_is_terminal: bool,
-) -> Result<()> {
+/// A person reading a body on a terminal gets it as text, JSON laid out, with
+/// a final newline; a pipe or a file gets the server's bytes exactly, and
+/// `--json` and `--jq` one line per document.
+fn write_output(response: &HttpResponse, options: &ApiOutputOptions) -> Result<()> {
     let Some(lines) = result_lines(response, options)? else {
-        let laid_out = stdout_is_terminal
-            .then(|| indent_json(&response.body))
-            .flatten();
         let mut stdout = std::io::stdout().lock();
-        match &laid_out {
-            Some(body) => {
-                stdout.write_all(body.as_bytes())?;
-                stdout.write_all(b"\n")?;
-            }
-            None => {
-                stdout.write_all(&response.body)?;
-                if stdout_is_terminal
-                    && !response.body.is_empty()
-                    && !response.body.ends_with(b"\n")
-                {
-                    stdout.write_all(b"\n")?;
-                }
-            }
+        if !stdout_is_interactive() {
+            return Ok(stdout.write_all(&response.body)?);
+        }
+        let body = indent_json(&response.body)
+            .unwrap_or_else(|| String::from_utf8_lossy(&response.body).into_owned());
+        stdout.write_all(safe_lines(&body).as_bytes())?;
+        if !body.is_empty() && !body.ends_with('\n') {
+            stdout.write_all(b"\n")?;
         }
         return Ok(());
     };
+    print_lines(lines)
+}
+
+/// The results of an answer on stdout, one line each, written before the next
+/// request is sent.
+pub(super) fn print_lines(lines: Vec<String>) -> Result<()> {
     let mut stdout = std::io::stdout().lock();
     for line in lines {
-        writeln!(stdout, "{line}")?;
+        writeln!(stdout, "{}", text_for_stdout(line))?;
     }
-    Ok(())
+    Ok(stdout.flush()?)
 }
 
 /// The response as printed: with `--shape` / `--sample`, its body cut to

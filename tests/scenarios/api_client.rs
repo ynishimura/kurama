@@ -367,6 +367,58 @@ fn api_output_refuses_a_read_only_directory_or_file_untouched() {
     );
     v.finish();
 }
+/// The fake answers with the bytes it was sent.
+#[test]
+fn api_an_answer_on_a_terminal_steers_nothing() {
+    let id = "api_an_answer_on_a_terminal_steers_nothing";
+    let sent = "a\u{7}\u{202e}b\r\nc\td\u{1b}[31me";
+    let mut t = tui::launch_command(
+        Scenario::tui(id)
+            .for_feature("api-client")
+            .api(ApiFake::Echo)
+            .with_extra_config(PUBLIC_API_CONFIG),
+        tui::STANDARD,
+        &["api", "public", "/echo", "-d", sent],
+    );
+    t.wait_for("c       d\\u{1b}[31me")
+        .expect_row_with(&["a\\u{7}\\u{202e}b"])
+        .expect_plain_output();
+    // A pipe gets the bytes; the harness allows no ESC there.
+    let to_a_pipe = "a\u{7}\u{202e}b\r\nc\td";
+    let mut v = t.exit_then_run(&[&["api", "public", "/echo", "-d", to_a_pipe]]);
+    let piped = v.observed.runs[1].stdout.clone();
+    v.check(
+        "a pipe gets the bytes of the server",
+        piped == to_a_pipe,
+        format!("{piped:?}"),
+    );
+    v.expect_exit_code(0);
+    v.finish();
+}
+#[test]
+fn api_a_jq_string_on_a_terminal_steers_nothing() {
+    let id = "api_a_jq_string_on_a_terminal_steers_nothing";
+    let mut t = tui::launch_command(
+        Scenario::tui(id)
+            .for_feature("api-client")
+            .api(ApiFake::Echo)
+            .with_extra_config(PUBLIC_API_CONFIG),
+        tui::STANDARD,
+        &[
+            "api",
+            "public",
+            "/echo",
+            "-d",
+            r#"{"name":"\u001b[31mred"}"#,
+            "--jq",
+            ".name",
+        ],
+    );
+    t.wait_for("\\u{1b}[31mred").expect_plain_output();
+    let mut v = t.exit();
+    v.expect_exit_code(0);
+    v.finish();
+}
 #[test]
 fn api_non_interactive_on_a_pty_prints_the_same_bytes_as_a_pipe() {
     // `api_terminal_lays_out_the_json_body` is the same call for a person.

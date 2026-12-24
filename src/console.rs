@@ -2,12 +2,16 @@
 //!
 //! While the TUI owns the terminal (`hold`), both are kept in memory and
 //! written to stderr once the terminal is restored, so nothing is printed
-//! over the alternate screen. Everywhere else they go to stderr at once.
+//! over the alternate screen. Everywhere else they go to stderr at once. A
+//! name or an answer in them is text: what a terminal would obey is written
+//! out.
 
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+use crate::domain::functions::terminal_text::{safe_lines, safe_text};
 
 static HELD: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 static SILENT: AtomicBool = AtomicBool::new(false);
@@ -52,7 +56,7 @@ pub fn write_line_once(line: &str) {
 }
 
 pub fn write_line(line: &str) {
-    write(format!("{line}\n").as_bytes());
+    write(format!("{}\n", safe_lines(line)).as_bytes());
 }
 
 fn write(bytes: &[u8]) {
@@ -87,7 +91,7 @@ impl ProgressLine {
 
     pub fn update(&mut self, line: &str) {
         self.written = true;
-        write(format!("\r{line}").as_bytes());
+        write(format!("\r{}", safe_text(line)).as_bytes());
     }
 }
 
@@ -103,7 +107,7 @@ impl Drop for ProgressLine {
 /// JSON run asks it too, unlike a progress line: the run waits for the
 /// answer, so it cannot leave the question out.
 pub fn ask(question: &str) {
-    let _ = std::io::stderr().write_all(question.as_bytes());
+    let _ = std::io::stderr().write_all(safe_lines(question).as_bytes());
 }
 
 /// Whether a question may still go to the terminal: not once a kurama screen

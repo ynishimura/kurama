@@ -19,6 +19,16 @@ pub fn safe_text(text: &str) -> String {
     safe
 }
 
+/// `safe_text` for text of several lines: their ends and the tabs stay.
+pub fn safe_lines(text: &str) -> String {
+    let lines = text.split('\n').map(|line| {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        let cells: Vec<String> = line.split('\t').map(safe_text).collect();
+        cells.join("\t")
+    });
+    lines.collect::<Vec<_>>().join("\n")
+}
+
 /// `text` with a space for what a terminal would obey: an error is one line.
 pub fn one_line(text: &str) -> String {
     text.chars()
@@ -41,5 +51,11 @@ mod tests {
             "\\u{1b}[31mred\\n\\u{202e}txt\\u{2069}"
         );
         assert_eq!(one_line(steering), " [31mred  txt ");
+    }
+
+    #[test]
+    fn lines_keep_their_ends_and_tabs() {
+        assert_eq!(safe_lines("a\tb\r\n\u{1b}c\rd\n"), "a\tb\n\\u{1b}c\\rd\n");
+        assert_eq!(safe_lines(""), "");
     }
 }

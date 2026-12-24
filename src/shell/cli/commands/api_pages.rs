@@ -10,12 +10,10 @@
 //! single request, its message starting `page N:`, in place of the report:
 //! every line already on stdout is a page that was fetched whole.
 
-use std::io::Write;
-
 use anyhow::{Context, Result};
 use serde_json::json;
 
-use super::api::{fitted, result_lines, send_request};
+use super::api::{fitted, print_lines, result_lines, send_request};
 use super::api_command::{ApiOutputOptions, ApiPages};
 use crate::adapters::config::ApiProfile;
 use crate::console::progress;
@@ -90,8 +88,7 @@ pub(super) async fn fetch_pages(
     }
 }
 
-/// One page on stdout, flushed so a reader sees it before the next request.
-/// A status outside 2xx prints only its `--json` envelope, as a single
+/// One page on stdout. A status outside 2xx prints only its `--json` envelope, as a single
 /// request does.
 fn print_page(response: &HttpResponse, options: &ApiOutputOptions) -> Result<()> {
     if !response.is_success() && !options.json {
@@ -101,12 +98,7 @@ fn print_page(response: &HttpResponse, options: &ApiOutputOptions) -> Result<()>
         Some(lines) => lines,
         None => vec![response_envelope(response)["body"].to_string()],
     };
-    let mut stdout = std::io::stdout().lock();
-    for line in lines {
-        writeln!(stdout, "{line}")?;
-    }
-    stdout.flush()?;
-    Ok(())
+    print_lines(lines)
 }
 
 /// Why paging stopped after `fetched` pages.

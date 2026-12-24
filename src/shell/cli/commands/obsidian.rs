@@ -21,6 +21,7 @@ use crate::domain::functions::obsidian::{
     Match, allowed_note, cut_note, files_argv, folders_to_read, listed_files, read_argv,
     search_argv, search_matches,
 };
+use crate::shell::tui::terminal::text_for_stdout;
 
 /// The files a search returns when `--limit` is not given.
 const DEFAULT_LIMIT: usize = 20;
@@ -185,7 +186,8 @@ pub async fn run(command: ObsidianCommand, config: &Config) -> Result<()> {
                 println!("{}", json!({ "matches": matches }));
             } else {
                 for found in &matches {
-                    println!("{}:{}: {}", found.path, found.line, found.text);
+                    let line = format!("{}:{}: {}", found.path, found.line, found.text);
+                    println!("{}", text_for_stdout(line));
                 }
             }
         }
@@ -199,7 +201,7 @@ pub async fn run(command: ObsidianCommand, config: &Config) -> Result<()> {
                     json!({ "path": path, "content": content, "truncated": truncated })
                 );
             } else {
-                print!("{content}");
+                print!("{}", text_for_stdout(content.to_string()));
                 if truncated {
                     // The cut ends mid-line: flushed first, and the note
                     // starts a line of its own, so it follows the text.
@@ -221,8 +223,8 @@ pub async fn run(command: ObsidianCommand, config: &Config) -> Result<()> {
             if command.json {
                 println!("{}", json!({ "files": files }));
             } else {
-                for file in &files {
-                    println!("{file}");
+                for file in files {
+                    println!("{}", text_for_stdout(file));
                 }
             }
         }

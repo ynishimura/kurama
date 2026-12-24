@@ -184,7 +184,7 @@ and again after the description changes.
 - On a terminal a JSON body is laid out over several lines (two-space
   indentation) for the person reading it: only the whitespace between tokens
   changes, so the values, the key order and the number notation stay the
-  server's. A pipe or a file gets the server's bytes exactly, with nothing
+  server's; a control character in any answer is written out (`\u{1b}`). A pipe or a file gets the server's bytes exactly, with nothing
   added (not even a final newline); a terminal gets a final newline. A
   `KURAMA_AGENT` run gets the pipe's bytes on a terminal too.
 - `--json` and `--jq` print the same thing wherever they run, but both build
