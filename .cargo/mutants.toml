@@ -8,19 +8,13 @@
 # (`path_run`, `run_of_diff`, `mutate_paths`, `render_report`), which are
 # mutated and tested.
 exclude_re = [
-  "xtask/src/mutate.rs:.*replace (mutate|mutate_branch|execute|out_dir|diff_run|branch_runs|count|write_branch_diff|new_file_diff|require_mutants) ",
+  "xtask/src/mutate.rs:.*replace (mutate|execute|out_dir|diff_run|branch_runs|count|write_branch_diff|new_file_diff|require_mutants) ",
   "xtask/src/mutate.rs:.*delete ! in execute",
-  "xtask/src/branch_check.rs:.*replace (branch_check|run_cargo|mutants_installed) ",
+  "xtask/src/branch_check.rs:.*replace (branch_check|run_cargo) ",
   "xtask/src/branch_check.rs:.* in branch_check$",
   # `check` is the gate itself: it runs every test, so a test of it is a
-  # gate inside a gate. The audit it adds is tested in architecture_audit.rs.
-  "xtask/src/main.rs:.*(replace check |in check$)",
-  # The fixture run starts cargo test; what it reads from the output is
-  # `outcomes`, mutated and tested with a recorded output.
-  "xtask/src/architecture_fixtures.rs:.*replace (run|run_tests) ",
-  "xtask/src/architecture_fixtures.rs:.* in run_tests$",
-  "xtask/src/architecture_audit.rs:.*replace gate_with_fixtures ",
-  "xtask/src/architecture_audit.rs:.* in gate_with_fixtures$",
+  # gate inside a gate.
+  "xtask/src/check_command.rs:.*(replace check |in check$)",
   # The probe run starts the probe; what is judged from its output is `judge`,
   # mutated and tested, and xtask/tests/verify_real.rs runs the rest.
   "xtask/src/verify_real.rs:.*replace run_probe ",
@@ -29,15 +23,14 @@ exclude_re = [
   # command runs them is `prelude_of`, mutated and tested, and the arguments
   # are constants a test pins. `tui_check` and `doctor` start cargo and the
   # toolchain the same way.
-  "xtask/src/static_checks.rs:.*replace (run|results|unused_dependencies|machete_command|machete_installed) ",
-  "xtask/src/static_checks.rs:.* in (run|unused_dependencies|machete_command)$",
-  "xtask/src/main.rs:.*replace (prelude|doctor) ",
+  "xtask/src/static_checks.rs:.*replace (run|results|unused_dependencies) ",
+  "xtask/src/static_checks.rs:.* in (run|unused_dependencies)$",
+  "xtask/src/main.rs:.*replace prelude ",
+  "xtask/src/doctor.rs:.*replace doctor ",
   "xtask/src/tui_check.rs:.*replace tui_check ",
-  # `impact` reads the branch from git and `inventory` from the built binary;
-  # what they decide from it is `impact_of` / `select_features` and `report`,
-  # mutated and tested.
+  # `impact` reads the branch from git; what it decides from it is
+  # `impact_of` / `select_features`, mutated and tested.
   "xtask/src/impact.rs:.*(replace (impact_command|default_base|compute_impact) |in (impact_command|compute_impact)$)",
-  "xtask/src/inventory.rs:.*(replace run_binary |in run_binary$)",
   # The no-op token store is compiled only off macOS, and every gate runs on
   # macOS, where no test can reach it.
   "src/adapters/token_store/mod.rs:.*NoopTokenStore",

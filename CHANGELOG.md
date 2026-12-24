@@ -275,6 +275,8 @@ skips it.
   whose name then assumed the other role.
 - `[aws] sts_proxy` accepts internationalized and percent-encoded proxy
   host names with `socks5://` and `socks5h://` as it does with HTTP.
+- `kurama audit --watch` obeys `[tui] mouse = false`, and reports a configuration
+  that does not load.
 
 ## 0.4.1 - 2026-12-24
 
