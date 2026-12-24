@@ -151,12 +151,17 @@ owns is what goes wrong without it:
   while `hostaddr` is the address on PostgreSQL, and from `tls_sni_servername`
   while `host` is the address on MySQL. The address is `127.0.0.1`, where the
   plugin listens, and not `localhost`, which is `[::1]` first and so anyone who
-  listens there. `hostaddr` also wins over a `PGHOSTADDR` in the environment.
+  listens there.
   The name is sent as SNI in every mode but `disable`, which is what Aurora DSQL
   finds a cluster by. rustls checks who signed the certificate before the name in
   it, so `DbError::CertificateName` is a server whose issuer is trusted: the
   failure names the expected host, no retry answers it, and no user name was
   sent.
+- **The variables of libpq are gone before the runtime starts.** sqlx reads
+  `PGHOSTADDR`, `PGSSLROOTCERT`, `PGSSLCERT`, `PGSSLKEY` and `PGOPTIONS` into
+  every connection and cannot unset them, so `main` removes each `PG...`
+  variable while it is the only thread
+  (`adapters/database/libpq_variables.rs`). `exec` keeps them for its command.
 - **`ca_file` adds, and `verify-ca` trusts every public authority.** sqlx
   starts from the web authorities of `webpki-roots` and adds the file to them
   (`connector` in sqlx-core's `net/tls/tls_rustls.rs`). With `verify-ca` a
@@ -268,9 +273,10 @@ And of the tunnel:
 | Claim | Held by |
 | --- | --- |
 | A certificate for another host is refused through a tunnel, on both engines, before a user name is sent, and `verify-ca` still accepts it | `db_tunnel_verifies_the_configured_host_name` |
-| An issuer nobody trusts is not reported as a wrong name, and `PGHOSTADDR` does not lead the connection away from the tunnel | `db_tunnel_verifies_the_configured_host_name` |
+| An issuer nobody trusts is not reported as a wrong name | `db_tunnel_verifies_the_configured_host_name` |
 | A tunnel without `tls` verifies the host | `db_config_verifies_the_host_through_a_tunnel_unless_a_weaker_mode_is_written` |
 | The connection that stops a statement verifies the host too | `db_server_cancel_verifies_the_configured_host_name` |
+| No variable of libpq says where a PostgreSQL connection goes, whom it trusts or what it presents | `db_postgres_ignores_the_connection_variables_of_libpq` |
 
 ## Cells
 
