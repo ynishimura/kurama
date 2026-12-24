@@ -15,7 +15,7 @@ use std::io::Write;
 use anyhow::{Context, Result};
 use serde_json::json;
 
-use super::api::{fitted, http_error, result_lines, send_request};
+use super::api::{fitted, result_lines, send_request};
 use super::api_command::{ApiOutputOptions, ApiPages};
 use crate::adapters::config::ApiProfile;
 use crate::console::progress;
@@ -47,7 +47,8 @@ pub(super) async fn fetch_pages(
             .with_context(|| format!("page {page}"))?;
         print_page(&fitted(&response, options), options).with_context(|| format!("page {page}"))?;
         if !response.is_success() {
-            return Err(anyhow::Error::from(http_error(&response)).context(format!("page {page}")));
+            let error = runtime.http_error(api, &response);
+            return Err(anyhow::Error::from(error).context(format!("page {page}")));
         }
         fetched = page;
         let next = next_page(&pages.style, &first_url, &request.url, &response, page == 1);

@@ -1,0 +1,40 @@
+ 鞍馬 kurama  AWS roles, APIs and data                                                            readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                                  ┃┃ Provider    GitHub REST API with a personal access  ┃
+┃   + aws  aws           AWS roles and credentials from ~/.aws  ┃┃             token                                   ┃
+┃ ▸ + api  github        GitHub REST API with a personal acces… ┃┃ Signs in    with a token                            ┃
+┃   + api  github-oauth  GitHub REST API through an OAuth app … ┃┃ Base URL    https://api.github.com                  ┃
+┃   + api  google-sheets Google Sheets API v4 (read-only scope) ┃┃ Asks for    secret                                  ┃
+┃   + api  google-docs   Google Docs API v1 (read-only scope)   ┃┃ Page        https://github.com/settings/personal-ac ┃
+┃   + api  google-drive  Google Drive API v3 (read-only scope)  ┃┃             cess-tokens/new                         ┃
+┃   + api  linear        Linear GraphQL API with a personal AP… ┃┃                                                     ┃
+┃   + api ┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃   + api ┃                                                                                                  ┃         ┃
+┃   + api ┃  This is not a reference, so it was discarded: not saved, not logged, not sent.                  ┃         ┃
+┃   + api ┃  > ▏                                                                                             ┃         ┃
+┃   + api ┃                                                                                                  ┃         ┃
+┃   + api ┃  Create a fine-grained personal access token with read access to what you will call:             ┃         ┃
+┃   + api ┃  https://github.com/settings/personal-access-tokens/new                                          ┃         ┃
+┃   + api ┃                                                                                                  ┃         ┃
+┃   + api ┃  In 1Password, add an API Credential named kurama-github and paste the token into its            ┃         ┃
+┃         ┃  credential field.                                                                               ┃         ┃
+┃         ┃                                                                                                  ┃         ┃
+┃         ┃  References kurama can read here look like:                                                      ┃         ┃
+┃         ┃    op://<vault>/kurama-github/credential                                                         ┃         ┃
+┃         ┃    aws-secrets://dev/kurama-github/credential                                                    ┃         ┃
+┃         ┃    aws-ssm://dev/kurama-github/credential                                                        ┃         ┃
+┃         ┃                                                                                                  ┃         ┃
+┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter continue  Esc back  ^C quit  ↑↓ scroll

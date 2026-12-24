@@ -1,10 +1,10 @@
 //! One macOS keychain entry per `(service, key)` with a JSON value in the
-//! password field. The session cache (service `kurama-session`) and the
-//! token store (`kurama-token`) share it. Headless callers get an error
-//! instead of waiting for a Keychain dialog. Runtime scenarios read raw
-//! secrets from a directory instead (`--features test-fakes` plus
-//! `KURAMA_TEST_KEYCHAIN_SECRET_DIR`, one file per `<service>/<key>`, byte
-//! for byte as the keychain would return it).
+//! password field. The session cache (service `kurama-session`), the
+//! token store (`kurama-token`) and the pasted keys (`kurama-secret`) share
+//! it. Headless callers get an error instead of waiting for a Keychain
+//! dialog. Runtime scenarios read raw secrets from a directory instead
+//! (`--features test-fakes` plus `KURAMA_TEST_KEYCHAIN_SECRET_DIR`, one file
+//! per `<service>/<key>`, byte for byte as the keychain would return it).
 //! Other platforms report that native keychain reads are unavailable; the
 //! file-backed secret fake remains available for their runtime scenarios.
 
@@ -59,9 +59,10 @@ pub fn store_text(service: &str, key: &str, text: &str) -> Result<(), StoreError
     })
 }
 
-/// An entry this build may not write is replaced rather than kept: both
-/// stores here are caches, and one that can be neither read nor overwritten
-/// would stay poisoned for every later run. macOS answers such a write with
+/// An entry this build may not write is replaced rather than kept: a session
+/// and a token are caches, and one that can be neither read nor overwritten
+/// would stay poisoned for every later run. A pasted key is no cache, and it
+/// is only written with the one a person just gave to replace it. macOS answers such a write with
 /// `errSecDuplicateItem` (the entry exists and this signature is not on its
 /// access list) or with the access-denied codes, and deleting it needs no
 /// grant, so a second attempt writes an entry this build owns.

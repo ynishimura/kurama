@@ -1,24 +1,24 @@
  鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                                                 ┃
 ┃ ┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
 ┃ ┃                                                                          ┃ ┃
-┃ ┃  This is not a reference, so it was discarded: not saved, not logged,    ┃ ┃
-┃ ┃  not sent. If it was a real token, it was visible here while you typed.  ┃ ┃
+┃ ┃  api.github.com refused that token (HTTP 401); nothing was changed.      ┃ ┃
+┃ ┃  Paste the token. It is kept in the login keychain, and config.toml      ┃ ┃
+┃ ┃  only names it.                                                          ┃ ┃
 ┃ ┃  > ▏                                                                     ┃ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┃  Create a fine-grained personal access token with read access to what    ┃ ┃
 ┃ ┃  you will call: https://github.com/settings/personal-access-tokens/new   ┃ ┃
 ┃ ┃                                                                          ┃ ┃
-┃ ┃  In 1Password, add an API Credential named kurama-github and paste the   ┃ ┃
-┃ ┃  token into its credential field.                                        ┃ ┃
-┃ ┃                                                                          ┃ ┃
-┃ ┃  References kurama can read here look like:                              ┃ ┃
+┃ ┃  Or type the reference of one that is kept already, such as:             ┃ ┃
 ┃ ┃    op://<vault>/kurama-github/credential                                 ┃ ┃
 ┃ ┃    aws-secrets://dev/kurama-github/credential                            ┃ ┃
 ┃ ┃    aws-ssm://dev/kurama-github/credential                                ┃ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
+┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
  Enter continue  Esc back  ^C quit  ↑↓ scroll

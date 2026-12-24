@@ -38,10 +38,7 @@ fn window(model: &DbModel, width: usize, height: usize) -> Vec<Line<'static>> {
         .take(height)
         .map(|(index, line)| {
             if index == row && model.types_sql() {
-                let (before, after) = line.split_at(column);
-                let before = safe_text(before);
-                let cursor = before.len();
-                LineInput::with_cursor(before + &safe_text(after), cursor).line(width)
+                LineInput::with_cursor(line.into(), column).line(width)
             } else {
                 Line::from(fit(&safe_text(line.trim_end()), width))
             }

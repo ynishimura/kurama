@@ -77,8 +77,8 @@ pub struct AuthToml {
     pub device_auth_url: Option<String>,
     #[serde(default)]
     pub client_id: Option<String>,
-    /// An `op://` reference or a literal; a literal is redacted in `Debug`.
-    #[serde(default)]
+    /// A reference or a literal; a literal is redacted in `Debug`.
+    #[serde(default, deserialize_with = "SecretRef::deserialize_or_pasted")]
     pub client_secret: Option<SecretRef>,
     #[serde(default)]
     pub scopes: Vec<String>,
@@ -86,7 +86,7 @@ pub struct AuthToml {
     pub redirect_port: Option<u16>,
     // `kind = "token"`
     /// The reference the issued credential is read from; never a literal.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "SecretRef::deserialize_or_pasted")]
     pub token: Option<SecretRef>,
     #[serde(default)]
     pub header: Option<String>,

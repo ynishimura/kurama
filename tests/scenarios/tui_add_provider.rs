@@ -6,7 +6,7 @@
 use std::os::unix::fs::PermissionsExt;
 
 use crate::support::tui::{self, Key};
-use crate::support::{OnePassword, Scenario};
+use crate::support::{LIMITED_KEY, OnePassword, PASTED_KEY, REFUSED_KEY, Scenario, THROTTLED_KEY};
 
 /// What the first run of a person has: a comment of their own, no section,
 /// and line endings only a file that is not written anew keeps.
@@ -50,13 +50,14 @@ fn tui_adds_a_provider_from_a_preset() {
         .key(Key::Enter)
         .wait_for("Connect github")
         .expect_text("https://github.com/settings/personal-access-tokens/new")
-        // Neither store is there to give an example of.
-        .expect_text("Install the 1Password CLI")
-        .expect_text("You can save now and install it")
+        // Neither 1Password nor AWS is there to give an example of.
+        .expect_text("Paste the token.")
+        .expect_no_text("1Password")
+        .expect_no_text("op://")
         .expect_footer_contains("Enter continue  Esc back")
         .snapshot("question")
         .type_text(GITHUB_REFERENCE)
-        .expect_text(GITHUB_REFERENCE)
+        .wait_for(GITHUB_REFERENCE)
         .key(Key::Enter)
         .wait_for("Ctrl-S writes this to")
         .expect_text("[auth.github]")
@@ -104,6 +105,201 @@ fn tui_adds_a_provider_from_a_preset() {
 
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_a_pasted_key_connects_a_provider() {
+    let mut t = tui::launch(
+        Scenario::pasting_a_key("tui_a_pasted_key_connects_a_provider")
+            .with_config(NOTHING_CONFIGURED),
+        tui::SMALL,
+    );
+    t.wait_for("Nothing is connected yet.")
+        .key(Key::Down)
+        .expect_row_with(&["▸", "+", "api", "github"])
+        .key(Key::Enter)
+        .wait_for("Paste the token")
+        .expect_text("https://github.com/settings/personal-access-tokens/new")
+        .expect_text("login keychain")
+        .snapshot("question")
+        .type_text(PASTED_KEY)
+        .wait_for(&"•".repeat(PASTED_KEY.len()))
+        .snapshot("dots")
+        .key(Key::Enter)
+        .wait_for("Ctrl-S")
+        .expect_text("api.github.com")
+        .expect_text("token = \"keychain://github\"")
+        .snapshot("preview");
+    let before = t.config_file();
+    t.check(
+        "the preview wrote nothing",
+        before == NOTHING_CONFIGURED,
+        "",
+    )
+    .key(Key::Ctrl('s'))
+    .wait_for("Connected. Enter opens the explorer")
+    .wait_for("What you can use (1)")
+    .expect_row_with(&["▸", "api", "github", "ready"])
+    .snapshot("connected");
+    let after = t.config_file();
+    t.check(
+        "config.toml holds the reference",
+        after.contains("[auth.github]\nkind = \"token\"\ntoken = \"keychain://github\"\n"),
+        after,
+    )
+    .key(Key::Char('q'));
+    let mut v = t.exit_then_run(&[&["api", "github", "/user"]]);
+    let bearer = format!("Bearer {PASTED_KEY}");
+    for run in [0, 1] {
+        v.keyed_run(run, "a read with the key", |v| {
+            v.expect_exit_code(0).expect_api_calls(1, Some(&bearer))
+        });
+    }
+    let path = v.observed.runs[0].api_calls[0].path.clone();
+    v.check(
+        "the key is proved at the provider's host",
+        path == "/api/api.github.com/user",
+        path,
+    )
+    .expect_pasted_keys(&["github"])
+    .expect_op_calls(0)
+    .expect_files_written(&["kurama-config.toml", "pasted-keys.json"]);
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_a_refused_key_is_asked_for_again() {
+    let mut t = tui::launch(
+        Scenario::pasting_a_key("tui_a_refused_key_is_asked_for_again")
+            .with_config(NOTHING_CONFIGURED),
+        tui::SMALL,
+    );
+    t.wait_for("Nothing is connected yet.")
+        .key(Key::Ctrl('k'))
+        .wait_for("Go to or run")
+        .type_text("connect jira")
+        .wait_for("▸ kurama   connect jira")
+        .key(Key::Enter)
+        .wait_for("Paste the token")
+        // The Enter of the paste answers the question.
+        .type_text(&format!(" {REFUSED_KEY}\r"))
+        .wait_for("site: ")
+        .type_text("acme")
+        .key(Key::Enter)
+        .wait_for("email: ")
+        .type_text("me@example.com")
+        .key(Key::Enter)
+        .wait_for("Ctrl-S")
+        .key(Key::Ctrl('s'))
+        .wait_for("acme.atlassian.net refused that token (HTTP 401)")
+        .expect_text("--offline")
+        .expect_no_text("•")
+        .snapshot("refused")
+        // The other answers are still there.
+        .type_text(PASTED_KEY)
+        .key(Key::Enter)
+        .wait_for("site: ")
+        .expect_text("> acme")
+        .key(Key::Esc)
+        .wait_for("Paste the token")
+        .key(Key::Esc)
+        .wait_for("Go to or run")
+        .key(Key::Esc);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_pasted_keys(&[])
+        .expect_no_files_written();
+    v.finish();
+}
+
+/// What a trial says besides yes and no: nothing of the key, which is not kept
+/// then, and that the key is known and may not do this read, which is no
+/// reason to refuse it.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_a_key_is_kept_when_the_provider_knows_it() {
+    let mut t = tui::launch(
+        Scenario::pasting_a_key("tui_a_key_is_kept_when_the_provider_knows_it")
+            .with_config(NOTHING_CONFIGURED)
+            .with_pasted_key("github"),
+        tui::SMALL,
+    );
+    t.wait_for("Nothing is connected yet.")
+        .key(Key::Down)
+        .key(Key::Enter)
+        .wait_for("Paste the token")
+        .paste_text(THROTTLED_KEY)
+        .key(Key::Enter)
+        .wait_for("A token is kept for 'github' already; the one you paste takes its")
+        .expect_footer_contains("try the key, then write")
+        .key(Key::Ctrl('s'))
+        .wait_for("HTTP 429")
+        .expect_text("nothing was kept")
+        .expect_text("kurama preset setup github --offline")
+        .snapshot("not tried")
+        .expect_pasted_key_is("github", PASTED_KEY)
+        .key(Key::Esc)
+        .wait_for("Paste the token")
+        .key(Key::Ctrl('u'))
+        .paste_text(LIMITED_KEY)
+        .key(Key::Enter)
+        .wait_for("Ctrl-S")
+        .key(Key::Ctrl('s'))
+        .wait_for("Saved. api.github.com knows the token")
+        .expect_text("(HTTP 403)")
+        .snapshot("limited")
+        .expect_pasted_key_is("github", LIMITED_KEY)
+        .key(Key::Esc)
+        .wait_for("What you can use (1)");
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_pasted_keys(&["github"])
+        .expect_files_written(&["kurama-config.toml", "pasted-keys.json"]);
+    v.finish();
+}
+
+/// Copied with a line below it, or with the character of an arrow key.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_a_line_end_in_a_paste_is_no_answer() {
+    let mut t = tui::launch(
+        Scenario::pasting_a_key("tui_a_line_end_in_a_paste_is_no_answer")
+            .with_config(NOTHING_CONFIGURED),
+        tui::SMALL,
+    );
+    t.wait_for("Nothing is connected yet.")
+        // On the list by mistake: its characters are no keys.
+        .paste_text("q3?\n")
+        .key(Key::Ctrl('k'))
+        .wait_for("Go to or run")
+        // The line end of what was copied opens nothing.
+        .paste_text("connect jira\n")
+        .wait_for("▸ kurama   connect jira")
+        .expect_text("Go to or run")
+        .key(Key::Enter)
+        .wait_for("Paste the token")
+        .paste_text(&format!("{PASTED_KEY}\nacme\n"))
+        .wait_for(&"•".repeat(PASTED_KEY.len() + 5))
+        .expect_no_text("site: ")
+        .key(Key::Enter)
+        .wait_for("it is more than one line: copy the key alone")
+        .expect_no_text("•")
+        .paste_text(&format!("{PASTED_KEY}\x1bOA"))
+        .key(Key::Enter)
+        .wait_for("it holds U+001B")
+        .paste_text(&format!("  {PASTED_KEY}\n"))
+        .key(Key::Enter)
+        .wait_for("site: ")
+        .key(Key::Esc)
+        .key(Key::Esc)
+        .key(Key::Esc);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_pasted_keys(&[])
+        .expect_no_files_written();
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_adding_an_oauth_provider_ends_on_its_login() {
     // `a` lists the providers from any row and tab; 1Password is
     // there, and is named without being asked.
@@ -135,8 +331,7 @@ fn tui_adding_an_oauth_provider_ends_on_its_login() {
         // Typed like any other character, not a command of the screen.
         .type_text("q:id")
         .key(Key::Enter)
-        .wait_for("Where is the client secret kept?")
-        .expect_text("add an API Credential named kurama-google")
+        .wait_for("Paste the client secret.")
         .expect_text("op://<vault>/kurama-google/client_secret")
         .expect_text("aws-ssm://default/kurama-google/client_secret")
         .snapshot("client_secret")
@@ -177,7 +372,7 @@ fn tui_a_cancelled_provider_setup_writes_nothing() {
         .type_text("connect jira")
         .wait_for("▸ kurama   connect jira")
         .key(Key::Enter)
-        .wait_for("Where is the token kept?")
+        .wait_for("Paste the token.")
         .type_text("aws-ssm://dev/jira")
         .key(Key::Enter)
         .wait_for("site: ")
@@ -200,7 +395,7 @@ fn tui_a_cancelled_provider_setup_writes_nothing() {
         .wait_for("site: ")
         .expect_text("> acme")
         .key(Key::Esc)
-        .wait_for("Where is the token kept?")
+        .wait_for("Paste the token.")
         .expect_text("> aws-ssm://dev/jira")
         // Forward again, with the answers given before.
         .key(Key::Enter)
@@ -212,7 +407,7 @@ fn tui_a_cancelled_provider_setup_writes_nothing() {
         .key(Key::Esc)
         .wait_for("site: ")
         .key(Key::Esc)
-        .wait_for("Where is the token kept?")
+        .wait_for("Paste the token.")
         .key(Key::Esc)
         .wait_for("Go to or run")
         .expect_text("> connect jira")
@@ -236,6 +431,8 @@ fn tui_adding_a_provider_refuses_a_literal_secret() {
         Scenario::tui("tui_adding_a_provider_refuses_a_literal_secret")
             .without_aws_files()
             .with_config(NOTHING_CONFIGURED)
+            // Where nothing would keep it.
+            .with_env("KURAMA_TEST_LINUX_STORE", "missing")
             .with_env("RUST_LOG", "trace"),
         tui::SMALL,
     );
@@ -244,10 +441,14 @@ fn tui_adding_a_provider_refuses_a_literal_secret() {
         .expect_row_with(&["▸", "+", "api", "github"])
         .key(Key::Enter)
         .wait_for("Where is the token kept?")
+        .expect_text("This machine has no store to keep the token in")
+        .expect_text("Install the 1Password CLI")
+        .expect_text("save now and install it later")
         .type_text(LITERAL)
+        .wait_for(&"•".repeat(LITERAL.len()))
+        .expect_no_text(LITERAL)
         .key(Key::Enter)
         .wait_for("This is not a reference, so it was discarded")
-        .expect_text("it was visible here while you typed")
         .expect_no_text(LITERAL)
         .snapshot("refused")
         .key(Key::Esc)
@@ -298,8 +499,8 @@ fn tui_adding_a_provider_asks_for_another_name_for_a_taken_one() {
         .key(Key::Backspace)
         .type_text("-work")
         .key(Key::Enter)
-        .wait_for("Where is the token kept?")
-        .expect_text("Secrets Manager")
+        .wait_for("Paste the token.")
+        .expect_text("Or type the reference of one that is kept already")
         // Not the place of the account that was there.
         .expect_text("aws-secrets://default/kurama-github-work/credential")
         .type_text("op://Agent/kurama-github-work/credential")
@@ -345,7 +546,7 @@ fn tui_adding_a_provider_survives_an_unwritable_configuration() {
         .key(Key::Down)
         .expect_row_with(&["▸", "+", "api", "github"])
         .key(Key::Enter)
-        .wait_for("Where is the token kept?")
+        .wait_for("Paste the token.")
         .type_text(GITHUB_REFERENCE)
         .key(Key::Enter)
         .wait_for("Ctrl-S writes this to");
@@ -386,16 +587,20 @@ fn tui_only_ctrl_s_writes_what_the_preview_shows() {
         .key(Key::Down)
         .expect_row_with(&["▸", "+", "api", "github"])
         .key(Key::Enter)
-        .wait_for("Where is the token kept?")
+        .wait_for("Paste the token.")
         .type_text("op://Private/kurama-github")
         .key(Key::Enter)
         .wait_for("names a vault, an item and a field")
-        // Pasted with a line break in it: neither half is a reference.
+        // Pasted with a line break in it: the second half could be a key, and
+        // gets as far as the preview.
         .type_text("op://Private/kurama-")
         .key(Key::Enter)
         .type_text("github/credential")
         .key(Key::Enter)
-        .wait_for("This is not a reference, so it was discarded")
+        .wait_for("Ctrl-S tries the token at api.github.com")
+        .key(Key::Esc)
+        .wait_for("Paste the token.")
+        .key(Key::Ctrl('u'))
         .expect_footer_contains("Enter continue")
         // Nothing on screen would show what is written after the reference.
         .type_text("op://Private/kurama-github/credential\u{202e}")
@@ -514,7 +719,7 @@ fn tui_an_api_without_a_description_says_how_to_call_it() {
         .type_text("backlog")
         .wait_for("▸ kurama   connect backlog")
         .key(Key::Enter)
-        .wait_for("Where is the token kept?")
+        .wait_for("Paste the token.")
         // As it is copied from a file, in quotation marks.
         .type_text("\"op://Agent/kurama-backlog/credential\"")
         .key(Key::Enter)
@@ -547,5 +752,45 @@ fn tui_an_api_without_a_description_says_how_to_call_it() {
     v.expect_exit_code(0)
         .expect_op_calls(0)
         .expect_files_written(&["kurama-config.toml"]);
+    v.finish();
+}
+
+/// Each frame of a screen takes milliseconds, so one for every character of a
+/// long paste would hold the screen for many seconds.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_a_long_paste_is_shown_at_once() {
+    const FRAME: &[u8] = b"\x1b[?2026h";
+    let mut t = tui::launch(
+        Scenario::pasting_a_key("tui_a_long_paste_is_shown_at_once")
+            .with_config("[onepassword]\nenabled = false\n"),
+        tui::STANDARD,
+    );
+    t.wait_for("Nothing is connected yet")
+        .key(Key::Ctrl('k'))
+        .paste_text("connect github")
+        .wait_for("▸ kurama   connect github")
+        .key(Key::Enter)
+        .wait_for("Paste the token");
+    let before = t.raw_output().len();
+    t.paste_text(&"k".repeat(4000)).wait_for("•••");
+    let output = t.raw_output();
+    let frames = output[before..]
+        .windows(FRAME.len())
+        .filter(|bytes| *bytes == FRAME)
+        .count();
+    // A tick can add one.
+    t.check(
+        "4000 characters are a few frames",
+        (1..=5).contains(&frames),
+        format!("{frames} frames"),
+    )
+    .key(Key::Enter)
+    .wait_for("Ctrl-S tries the token")
+    .key(Key::Esc)
+    .key(Key::Esc)
+    .key(Key::Esc);
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_pasted_keys(&[]);
     v.finish();
 }

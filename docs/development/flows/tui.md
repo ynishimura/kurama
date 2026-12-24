@@ -38,8 +38,9 @@ palette that is for no row, such as a mode, selects none. `Tab::All` leaves out 
 Auth tab has them. `tea/list_keys.rs` has the keys and `tea/home_view.rs` the title,
 the table, the details and the hints. The commands Enter runs are a
 `Handoff::Run`: `tui/mod.rs` leaves the screen, runs them in order until one fails,
-and opens the screen again with the same model. So an API without a login is
-`kurama login` and then `kurama api`. `way_out::until_interrupted` runs them: SIGINT
+and opens the screen again with the same model. So an API without a login, or
+without the key a person pastes, is `kurama login` and then `kurama api`.
+`way_out::until_interrupted` runs them: SIGINT
 drops their future in place of ending the process, and the list is back
 ([cli.md](cli.md)).
 The rows are read again when an error or a note is closed, as what it asks for may be
@@ -55,9 +56,20 @@ runtime holds the checked sections until `Ctrl-S` saves them (not Enter: the one
 gave the last answer may be held or come twice), and `ConfigFile::save` refuses a
 file that changed since. The configuration is then read again, and with
 it the rows. The plan reads config.toml, looks for `op` on `PATH` and starts
-nothing. What is typed may be a secret by mistake: the `Debug` of the question
-and of the effect leave it out, a refusal clears it, and `Esc` keeps every other
-answer for the way forward but not that one.
+nothing. A key pasted there is drawn as dots and stays in the model: its `Debug`
+leaves it out, and the plan and the effects get `keychain://<auth>` in its place.
+`Ctrl-S` then tries it on the request thread (`TuiEffect::TryKey`, stopped by
+`Esc`) with `src/shell/key_proof.rs`, as the command line does, before
+`SaveProvider` keeps it and writes the sections; one the provider refuses is
+cleared and asked for again with the other answers kept. A first character of a
+key or of a reference looks the same, so a reference is shown from its `://` on.
+A paste presses no Enter: `terminal.rs` has the terminal mark one (bracketed
+paste, off again wherever it is given back), and `run_application` types it as
+characters, its line ends included, for every input alike, and draws once at its
+end. What they mean is the
+input's to say: a key of two lines is refused, a statement of two lines runs.
+Where no input is open (`TuiApplication::takes_text`) a paste is dropped: its
+characters would be keys, and one of them quits.
 The same screen connects AWS, from the start URL of an IAM Identity Center to profiles
 in `~/.aws/config`. `tea/connect_aws.rs` is the dialog, a `Step` at a time;
 `tea/aws_connector.rs` does what it asks for; `tea/role_picker.rs` is the list of the

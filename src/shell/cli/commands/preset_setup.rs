@@ -8,7 +8,10 @@
 //!    config.toml already has the `[api.*]`, which is then kept as it is, so a
 //!    second run after a stop anywhere resumes instead of failing on a taken
 //!    name. Inputs still missing stop the run here with the preset's own setup
-//!    steps.
+//!    steps. The secret is none of them: a person at the terminal is asked for
+//!    it, and the first read is sent with what they pasted before it is kept
+//!    and anything is written (`key_proof`). Without a person the run stops
+//!    here with the command one runs.
 //! 2. `check`: config.toml is read again and the `[api.*]` typed.
 //! 3. `credential`: whether the API can be used now, from what `status`
 //!    reads: configured is not yet connected.
@@ -16,7 +19,8 @@
 //!    (`~/.claude/skills/kurama/SKILL.md`), as `agent install` writes it.
 //! 5. `first_read`: the preset's example, when it is a plain path, sent as a
 //!    GET through `ApiRuntime::call` -- the one request this command makes,
-//!    held to the `[agent]` policy and audited like `kurama api`. On a
+//!    not sent again when it proved a pasted key, held to the `[agent]` policy
+//!    and audited like `kurama api`. On a
 //!    terminal a grant that needs a person runs here; without one it stops
 //!    with the login hint.
 //!
@@ -34,22 +38,23 @@ use serde::Serialize;
 
 use super::agent::AGENT_SKILL;
 use super::agent_install::place;
-use super::api::http_error;
-use super::preset::{check_plan, plan_against_file};
+use super::preset_configure::{AuthOutcome, Configured, configure};
 use super::status_ready::readiness_rows;
 use crate::adapters::config::writer::ConfigFile;
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::utils::path::get_home_dir;
-use crate::domain::functions::api_request::{join_base_path, with_default_headers, with_headers};
-use crate::domain::functions::preset_render::{AuthAction, PresetError, PresetRequest};
+use crate::console::ask;
+use crate::domain::functions::operation_command::shell_quote;
+use crate::domain::functions::preset_render::{PresetError, PresetRequest};
 use crate::domain::functions::skill_install::{KURAMA_SKILL, SkillStatus};
 use crate::domain::functions::source_readiness::{Readiness, named};
-use crate::domain::types::HttpRequest;
 use crate::domain::types::preset::{Preset, find_preset};
-use crate::shell::agent_policy::{api_policy, check_api_request, is_agent_run};
+use crate::shell::agent_policy::{api_policy, is_agent_run};
 use crate::shell::api_runtime::{ApiRuntime, ApiRuntimeOptions};
 use crate::shell::cli::client::json_line;
 use crate::shell::cli::error_code::ErrorCode;
+use crate::shell::key_prompt::TRYING_THE_CLIENT_SECRET;
+use crate::shell::key_proof::{Proof, first_read, send_first_read};
 
 /// How far `preset setup` goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,7 +70,7 @@ pub enum SetupMode {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum StepState {
+pub(super) enum StepState {
     Done,
     /// `--dry-run`: checked, and what it would do is in the report.
     Planned,
@@ -89,7 +94,7 @@ impl StepState {
 }
 
 #[derive(Debug, Serialize)]
-struct Step {
+pub(super) struct Step {
     step: &'static str,
     state: StepState,
     detail: String,
@@ -98,7 +103,7 @@ struct Step {
 }
 
 impl Step {
-    fn new(step: &'static str, state: StepState, detail: impl Into<String>) -> Self {
+    pub fn new(step: &'static str, state: StepState, detail: impl Into<String>) -> Self {
         Self {
             step,
             state,
@@ -107,19 +112,10 @@ impl Step {
         }
     }
 
-    fn next(mut self, next: Vec<String>) -> Self {
+    pub fn next(mut self, next: Vec<String>) -> Self {
         self.next = next;
         self
     }
-}
-
-/// The `[auth.*]` the API uses and what `configure` did with it: `add`,
-/// `reuse` (a compatible one the file had), or `kept` (the `[api.*]` was
-/// already there, with whatever auth it names).
-#[derive(Debug, Serialize)]
-struct AuthOutcome {
-    name: Option<String>,
-    action: &'static str,
 }
 
 #[derive(Serialize)]
@@ -145,16 +141,6 @@ struct SetupReport {
 
 /// The steps in order, for the ones a stop or the mode leaves out.
 const STEPS: [&str; 5] = ["configure", "check", "credential", "agent", "first_read"];
-
-/// What `configure` did, for the report.
-#[derive(Default)]
-struct Configured {
-    path: Option<String>,
-    auth: Option<AuthOutcome>,
-    toml: Option<String>,
-    changes: Vec<String>,
-    warnings: Vec<String>,
-}
 
 pub async fn run(id: &str, request: &PresetRequest, mode: SetupMode, json: bool) -> Result<()> {
     let preset = find_preset(id).ok_or_else(|| PresetError::NotFound(id.to_owned()))?;
@@ -210,7 +196,7 @@ async fn run_steps(
     steps: &mut Vec<Step>,
     configured: &mut Configured,
 ) -> Option<anyhow::Error> {
-    let (step, stop) = configure(preset, request, api_name, mode, configured).await;
+    let (step, stop) = configure(preset, request, mode, configured).await;
     steps.push(step);
     if stop.is_some() || mode == SetupMode::DryRun {
         return stop;
@@ -266,13 +252,23 @@ async fn run_steps(
         );
         return failure;
     }
-    let (step, error) = first_read(preset, &api, config).await;
+    let (step, error) = match &configured.proof {
+        Some(Proof::Works(status)) => (answered(preset, &api, *status), None),
+        Some(Proof::Limited(why)) => (answered_with_403(&api, why), None),
+        Some(Proof::Refused(_)) | None => {
+            if configured.untried.is_some() {
+                ask(TRYING_THE_CLIENT_SECRET);
+            }
+            read_first(preset, &api, config).await
+        }
+    };
     steps.push(step);
     failure.or(error)
 }
 
 /// The command that runs the setup again for the same sections: the names
-/// it was given, not the inputs, which configure no longer needs.
+/// it was given, not the inputs, which configure no longer needs once it wrote
+/// them.
 fn resume_command(preset: &Preset, request: &PresetRequest) -> String {
     let mut command = format!("kurama preset setup {}", preset.id);
     for (flag, name) in [
@@ -286,6 +282,22 @@ fn resume_command(preset: &Preset, request: &PresetRequest) -> String {
     command
 }
 
+/// The command a person runs in a terminal to be asked for the secret.
+pub fn asking_command(preset: &Preset, request: &PresetRequest) -> String {
+    let secret = preset.secret_input().map(|(input, _)| input.key);
+    let mut command = resume_command(preset, request);
+    for (key, value) in &request.inputs {
+        if secret == Some(key) {
+            continue;
+        }
+        command.push_str(&format!(
+            " --set {}",
+            shell_quote(&format!("{key}={value}"))
+        ));
+    }
+    command
+}
+
 /// The step `name` as failed with `error`'s code and hint, pushed onto
 /// `steps`; the error.
 fn failed(steps: &mut Vec<Step>, name: &'static str, error: anyhow::Error) -> anyhow::Error {
@@ -295,114 +307,11 @@ fn failed(steps: &mut Vec<Step>, name: &'static str, error: anyhow::Error) -> an
 }
 
 /// The step `name` as failed with `error`'s code and hint, and the error.
-fn failed_step(name: &'static str, error: anyhow::Error) -> (Step, anyhow::Error) {
+pub(super) fn failed_step(name: &'static str, error: anyhow::Error) -> (Step, anyhow::Error) {
     let code = ErrorCode::classify(&error);
     let step = Step::new(name, StepState::Failed, format!("error[{}]", code.as_str()))
         .next(code.hint(&error).into_iter().collect());
     (step, error)
-}
-
-/// The `[api.*]` kept when config.toml has it, else the preset's sections
-/// appended (planned and checked only on a dry run); the error that stops
-/// the run.
-async fn configure(
-    preset: &'static Preset,
-    request: &PresetRequest,
-    api_name: &str,
-    mode: SetupMode,
-    configured: &mut Configured,
-) -> (Step, Option<anyhow::Error>) {
-    let stopped = |error| {
-        let (step, error) = failed_step("configure", error);
-        (step, Some(error))
-    };
-    let file = match ConfigFile::open() {
-        Ok(file) => file,
-        Err(error) => return stopped(error),
-    };
-    let path = file.path().display().to_string();
-    configured.path = Some(path.clone());
-    match Config::parse(file.content()) {
-        Ok(config) if config.api.contains_key(api_name) => {
-            configured.auth = Some(AuthOutcome {
-                name: config.api[api_name].auth.clone(),
-                action: "kept",
-            });
-            return (
-                Step::new(
-                    "configure",
-                    StepState::Done,
-                    format!("[api.{api_name}] is already in {path}; kept as it is"),
-                ),
-                None,
-            );
-        }
-        Ok(_) => {}
-        Err(error) => return stopped(error),
-    }
-    let plan = match plan_against_file(preset.id, request) {
-        Ok((_, plan)) => plan,
-        Err(error) => return stopped(error),
-    };
-    configured.auth = Some(AuthOutcome {
-        name: Some(plan.auth.clone()),
-        action: plan.auth_action.as_str(),
-    });
-    if let Err(PresetError::MissingInputs { keys, .. }) = &plan.fragment {
-        let error = plan.fragment.clone().expect_err("matched above");
-        return (
-            Step::new(
-                "configure",
-                StepState::NeedsAction,
-                format!("preset {} needs {}", preset.id, keys.join(", ")),
-            )
-            .next(plan.setup),
-            Some(error.into()),
-        );
-    }
-    let checked = match check_plan(&file, &plan).await {
-        Ok(checked) => checked,
-        Err(error) => return stopped(error),
-    };
-    configured.warnings = checked.validated.warnings.clone();
-    configured.toml = plan.fragment.as_ref().ok().cloned();
-    configured.changes = checked.changes;
-    let sections: Vec<String> = checked
-        .units
-        .iter()
-        .map(|unit| format!("[{unit}]"))
-        .collect();
-    let sections = sections.join(", ");
-    let what = match (plan.auth_action, &plan.scopes) {
-        (AuthAction::Add, _) => sections,
-        (AuthAction::Reuse, None) => format!("{sections} (reuses [auth.{}])", plan.auth),
-        (AuthAction::Reuse, Some(scopes)) => format!(
-            "{sections} (reuses [auth.{}], with the scope {} added)",
-            plan.auth,
-            scopes.new.join(", ")
-        ),
-    };
-    if mode == SetupMode::DryRun {
-        return (
-            Step::new(
-                "configure",
-                StepState::Planned,
-                format!("would add {what} to {path}; nothing was written"),
-            ),
-            None,
-        );
-    }
-    match file.save(checked.validated) {
-        Ok(()) => (
-            Step::new(
-                "configure",
-                StepState::Done,
-                format!("added {what} to {path}"),
-            ),
-            None,
-        ),
-        Err(error) => stopped(error.into()),
-    }
 }
 
 /// kurama's Agent Skill for Claude Code: written when it is missing or
@@ -426,15 +335,32 @@ fn register_skill() -> Result<Step> {
     ]))
 }
 
-/// The preset's example as a GET, when it is a plain path: the one request
-/// this command sends.
-async fn first_read(
+/// The first read, answered: by now, or when it proved a pasted key.
+fn answered(preset: &Preset, api: &ApiProfile, status: u16) -> Step {
+    let path = preset.api.example;
+    Step::new(
+        "first_read",
+        StepState::Done,
+        format!("GET {path} answered HTTP {status}"),
+    )
+    .next(vec![format!("kurama api {} {path}", api.name)])
+}
+
+/// The provider knows the key that was pasted, which is all that is asked of a
+/// setup. Which reads it may do, the person who made it knows.
+fn answered_with_403(api: &ApiProfile, why: &str) -> Step {
+    let next = format!("kurama api {} <PATH>  # one it may read", api.name);
+    Step::new("first_read", StepState::Done, why).next(vec![next])
+}
+
+/// The preset's example as a GET, when it is a plain path.
+async fn read_first(
     preset: &'static Preset,
     api: &ApiProfile,
     config: Config,
 ) -> (Step, Option<anyhow::Error>) {
     let path = preset.api.example;
-    if !path.starts_with('/') || path.contains(char::is_whitespace) {
+    let Some(request) = first_read(preset, api) else {
         return (
             Step::new(
                 "first_read",
@@ -444,34 +370,18 @@ async fn first_read(
             .next(vec![format!("kurama api {} {path}", api.name)]),
             None,
         );
-    }
-    let request = with_default_headers(with_headers(
-        HttpRequest::new("GET", join_base_path(&api.base_url.to_string(), path)),
-        api.headers.iter(),
-    ));
+    };
     let policy = api_policy(&config, &api.name, is_agent_run(), false);
     let sent = async {
-        check_api_request(policy.as_ref(), &request)?;
-        crate::shell::audit::note_request(&request.method, None);
         let runtime = ApiRuntime::from_config(Arc::new(config), ApiRuntimeOptions::default())?;
-        let response = runtime.call(api, request).await?;
-        crate::shell::audit::note_status(response.status);
-        if (200..300).contains(&response.status) {
-            Ok(response.status)
-        } else {
-            Err(http_error(&response).into())
+        let response = send_first_read(&runtime, api, policy.as_ref(), request).await?;
+        match response.is_success() {
+            true => Ok(response.status),
+            false => Err(runtime.http_error(api, &response).into()),
         }
     };
     match sent.await {
-        Ok(status) => (
-            Step::new(
-                "first_read",
-                StepState::Done,
-                format!("GET {path} answered HTTP {status}"),
-            )
-            .next(vec![format!("kurama api {} {path}", api.name)]),
-            None,
-        ),
+        Ok(status) => (answered(preset, api, status), None),
         Err(error) => {
             let (mut step, error) = failed_step("first_read", error);
             step.detail = format!("GET {path} failed: {}", step.detail);

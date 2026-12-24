@@ -7,7 +7,8 @@
 //! This function is completely pure - no I/O, no side effects.
 
 use super::add_provider::{
-    AddProvider, update_add_provider_key, update_provider_planned, update_provider_saved,
+    AddProvider, Step, update_add_provider_key, update_key_tried, update_provider_planned,
+    update_provider_saved,
 };
 use super::connect_aws::{ConnectAws, update_connect_aws, update_connect_aws_key};
 use super::effects::TuiEffect;
@@ -186,6 +187,22 @@ impl TuiModel {
         }
     }
 
+    /// Whether an input is open.
+    pub fn takes_text(&self) -> bool {
+        match &self.screen {
+            _ if self.palette.is_some() => true,
+            Screen::Home => self.list.searching,
+            Screen::MfaInput => true,
+            Screen::AddProvider(dialog) => matches!(dialog.step, Step::Ask(_)),
+            Screen::ConnectAws(dialog) => dialog.takes_text(),
+            Screen::Assuming(_)
+            | Screen::Success(_)
+            | Screen::Error(_)
+            | Screen::Help
+            | Screen::Explanation(_) => false,
+        }
+    }
+
     /// The list, with nothing being typed into it.
     fn shows_the_list(&self) -> bool {
         self.screen == Screen::Home && !self.list.searching && self.palette.is_none()
@@ -280,6 +297,7 @@ fn apply(model: TuiModel, msg: TuiMessage) -> UpdateResult {
             UpdateResult::no_effect(model)
         }
         TuiMessage::ProviderPlanned(planned) => update_provider_planned(model, planned),
+        TuiMessage::KeyTried(tried) => update_key_tried(model, tried),
         TuiMessage::ProviderSaved(saved) => update_provider_saved(model, saved),
         TuiMessage::ConnectAws(answer) => update_connect_aws(model, answer),
     }

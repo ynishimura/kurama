@@ -43,4 +43,6 @@ pub struct ResponseInfo {
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
     pub elapsed_ms: u128,
+    /// What to do about an answer that refused the key.
+    pub hint: Option<String>,
 }

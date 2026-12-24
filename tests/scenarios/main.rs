@@ -28,6 +28,8 @@ mod local_analytics;
 mod mcp;
 mod mfa_login;
 mod oauth;
+mod pasted_key;
+mod pasted_key_login;
 mod preset;
 mod s3_explorer;
 mod shell_integration;

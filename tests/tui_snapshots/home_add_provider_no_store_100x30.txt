@@ -1,0 +1,30 @@
+ 鞍馬 kurama  AWS roles, APIs and data                                        readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                       ┃┃ Provider    GitHub REST API with a         ┃
+┃   + aws  aws           AWS roles and credentials … ┃┃             personal access token          ┃
+┃ ▸ + api  github        GitHub REST API with a per… ┃┃ Signs in    with a token                   ┃
+┃ ┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
+┃ ┃                                                                                              ┃ ┃
+┃ ┃  Where is the token kept? Type a reference to it, not the token.                             ┃ ┃
+┃ ┃  > ▏                                                                                         ┃ ┃
+┃ ┃                                                                                              ┃ ┃
+┃ ┃  Create a fine-grained personal access token with read access to what you will call:         ┃ ┃
+┃ ┃  https://github.com/settings/personal-access-tokens/new                                      ┃ ┃
+┃ ┃                                                                                              ┃ ┃
+┃ ┃  In 1Password, add an API Credential named kurama-github and paste the token into its        ┃ ┃
+┃ ┃  credential field.                                                                           ┃ ┃
+┃ ┃                                                                                              ┃ ┃
+┃ ┃  References kurama can read here look like:                                                  ┃ ┃
+┃ ┃    op://<vault>/kurama-github/credential                                                     ┃ ┃
+┃ ┃    aws-secrets://dev/kurama-github/credential                                                ┃ ┃
+┃ ┃    aws-ssm://dev/kurama-github/credential                                                    ┃ ┃
+┃ ┃                                                                                              ┃ ┃
+┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter continue  Esc back  ^C quit  ↑↓ scroll

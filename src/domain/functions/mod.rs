@@ -80,6 +80,7 @@ pub mod operation_command;
 pub mod operation_lookup;
 pub mod operation_request;
 pub mod parquet_advice;
+pub mod pasted_key;
 pub mod preset_inputs;
 pub mod preset_render;
 pub mod profile_status;

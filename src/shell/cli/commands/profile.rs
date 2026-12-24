@@ -33,7 +33,9 @@ use crate::domain::functions::export::{
 };
 use crate::domain::types::AuthSource;
 use crate::domain::types::ProfileAuth;
-use crate::shell::agent_policy::{AgentPolicyDenied, ConsoleUrlDenied, exec_is_read_only};
+use crate::shell::agent_policy::{
+    AgentPolicyDenied, ConsoleUrlDenied, check_printing, exec_is_read_only, is_agent_run,
+};
 use crate::shell::api_runtime::ApiRuntimeOptions;
 use crate::shell::cli::effects::{ConsoleHandoff, ProfileEffect};
 use crate::shell::cli::executor::{CliExecutorError, exec_command, execute_profile_effects};
@@ -203,7 +205,10 @@ pub async fn handle_auth_profile_command(
     match config.action {
         ProfileAction::OpenConsole(_) => return Err(unsupported("console").into()),
         ProfileAction::Export(OutputFormat::Json) => return Err(unsupported("env --json").into()),
-        ProfileAction::Export(OutputFormat::Shell) | ProfileAction::Exec(_) => {}
+        ProfileAction::Export(OutputFormat::Shell) => {
+            check_printing(&source, "env", is_agent_run())?;
+        }
+        ProfileAction::Exec(_) => {}
     }
     let managed = managed_token_vars(&app_config);
     let options = ApiRuntimeOptions {

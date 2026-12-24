@@ -1,13 +1,13 @@
  鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ ┏ Connect github  2-17/18 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓━┓
+┏ ┏ Connect github  3-18/19 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓━┓
 ┃ ┃                                                                          ┃ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┃  # kurama preset: github (kurama 0.0.0, 2026-12-24)                      ┃ ┃
 ┃ ┃  # setup: https://github.com/settings/personal-access-tokens/new         ┃ ┃
 ┃ ┃  [auth.github]                                                           ┃ ┃
 ┃ ┃  kind = "token"                                                          ┃ ┃
-┃ ┃  token = "op://Agent/kurama-github/credential"                           ┃ ┃
+┃ ┃  token = "keychain://github"                                             ┃ ┃
 ┃ ┃  env_var = "GITHUB_TOKEN"                                                ┃ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┃  [api.github]                                                            ┃ ┃
@@ -21,4 +21,4 @@
 ┃ ┃                                                                          ┃ ┃
 ┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ^S write it  Esc back  ↑↓ scroll
+ ^S try the key, then write  Esc back  ↑↓ scroll

@@ -1,6 +1,7 @@
 //! `SecretResolver` over every reference kurama reads: `op://` through the
 //! 1Password CLI, `aws-secrets://` and `aws-ssm://` through AWS with the role
-//! of an AWS profile, and a literal as itself.
+//! of an AWS profile, `keychain://` from the pasted keys, and a literal as
+//! itself.
 //!
 //! One port, not three: a caller asks for the value behind a `SecretRef` and
 //! the reference itself says where it comes from. Each secret is read once per
@@ -21,6 +22,7 @@ use crate::adapters::auth::OnePasswordSecrets;
 use crate::adapters::auth::secret::{ItemField, item_field_value};
 use crate::adapters::aws::secret_store;
 use crate::adapters::config::OnePasswordConfig;
+use crate::adapters::pasted_keys;
 use crate::console::progress;
 use crate::domain::types::SecretFailure;
 use crate::domain::types::{AwsSecretRef, AwsSecretStore, Secret, SecretRef};
@@ -46,6 +48,8 @@ enum ReadSecret {
         region: String,
         id: String,
     },
+    /// The key pasted for this `[auth.*]`.
+    Keychain(String),
 }
 
 impl ReadSecret {
@@ -58,6 +62,7 @@ impl ReadSecret {
             Self::Aws {
                 store, region, id, ..
             } => format!("{} {id} ({region})", store.read_action()),
+            Self::Keychain(name) => format!("keychain://{name}"),
         }
     }
 }
@@ -90,6 +95,13 @@ impl ConfiguredSecrets {
             report_reads,
             ..self
         }
+    }
+
+    /// Answers `keychain://<name>` with `key`, which is kept nowhere yet: a
+    /// key a person just pasted is tried before it is stored.
+    pub fn holding(mut self, name: String, key: Secret) -> Self {
+        self.read.get_mut().insert(ReadSecret::Keychain(name), key);
+        self
     }
 
     fn report_read(&self, secret: &ReadSecret) {
@@ -234,6 +246,12 @@ impl SecretResolver for ConfiguredSecrets {
             SecretRef::Literal(value) => Ok(Secret::new(value.as_str())),
             SecretRef::OnePassword(reference) => self.resolve_onepassword(reference).await,
             SecretRef::Aws(reference) => self.resolve_aws(reference).await,
+            SecretRef::Keychain(name) => {
+                self.read_once(ReadSecret::Keychain(name.clone()), || async {
+                    pasted_keys::load(name).map_err(SecretError::no_pasted_key)
+                })
+                .await
+            }
         }
     }
 }

@@ -41,6 +41,9 @@ pub enum TuiMessage {
     /// What the answers of the dialog that connects a provider lead to
     ProviderPlanned(super::add_provider::PlannedProvider),
 
+    /// What the provider said of the pasted key, or why it was not asked
+    KeyTried(Result<crate::shell::key_proof::Proof, String>),
+
     /// The previewed sections were written and the rows read again, or why
     /// not
     ProviderSaved(Result<Option<&'static str>, String>),

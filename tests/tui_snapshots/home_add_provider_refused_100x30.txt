@@ -4,24 +4,24 @@
 ┃     KIND NAME          STATE                       ┃┃ Provider    GitHub REST API with a         ┃
 ┃   + aws  aws           AWS roles and credentials … ┃┃             personal access token          ┃
 ┃ ▸ + api  github        GitHub REST API with a per… ┃┃ Signs in    with a token                   ┃
+┃   + api  github-oauth  GitHub REST API through an… ┃┃ Base URL    https://api.github.com         ┃
 ┃ ┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
 ┃ ┃                                                                                              ┃ ┃
-┃ ┃  This is not a reference, so it was discarded: not saved, not logged, not sent. If it was a  ┃ ┃
-┃ ┃  real token, it was visible here while you typed.                                            ┃ ┃
+┃ ┃  api.github.com refused that token (HTTP 401); nothing was changed.                          ┃ ┃
+┃ ┃  Paste the token. It is kept in the login keychain, and config.toml only names it.           ┃ ┃
 ┃ ┃  > ▏                                                                                         ┃ ┃
 ┃ ┃                                                                                              ┃ ┃
 ┃ ┃  Create a fine-grained personal access token with read access to what you will call:         ┃ ┃
 ┃ ┃  https://github.com/settings/personal-access-tokens/new                                      ┃ ┃
 ┃ ┃                                                                                              ┃ ┃
-┃ ┃  In 1Password, add an API Credential named kurama-github and paste the token into its        ┃ ┃
-┃ ┃  credential field.                                                                           ┃ ┃
-┃ ┃                                                                                              ┃ ┃
-┃ ┃  References kurama can read here look like:                                                  ┃ ┃
+┃ ┃  Or type the reference of one that is kept already, such as:                                 ┃ ┃
 ┃ ┃    op://<vault>/kurama-github/credential                                                     ┃ ┃
 ┃ ┃    aws-secrets://dev/kurama-github/credential                                                ┃ ┃
 ┃ ┃    aws-ssm://dev/kurama-github/credential                                                    ┃ ┃
 ┃ ┃                                                                                              ┃ ┃
 ┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃

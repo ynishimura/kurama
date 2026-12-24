@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::operation_request::OperationRequestError;
 use crate::ports::HttpError;
 use crate::shell::agent_policy::AgentPolicyDenied;
@@ -18,7 +19,11 @@ pub enum ApiError {
     ArgumentInvalid(String),
     /// The API answered with a status outside 2xx.
     #[error("HTTP {status}{}", format_reason(.reason))]
-    HttpStatus { status: u16, reason: String },
+    HttpStatus {
+        status: u16,
+        reason: String,
+        refused_key: Option<RefusedKey>,
+    },
     #[error("request failed")]
     RequestFailed(#[source] HttpError),
     #[error("{0}")]
@@ -57,6 +62,7 @@ pub enum ApiError {
         key: Option<&'static str>,
         location: String,
         message: String,
+        refused_key: Option<RefusedKey>,
     },
     /// A dry run found no cached copy of a description that is fetched with
     /// the API's credential (`openapi_auth`), and a dry run uses none.
@@ -111,7 +117,47 @@ pub enum ApiError {
     GraphQl,
 }
 
+/// The `[auth.*]` whose key a person pasted, for a remote side that refused it
+/// (HTTP 401): only another one helps, and `kurama login` keeps the one it has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefusedKey(pub String);
+
+impl RefusedKey {
+    pub fn hint(&self) -> String {
+        format!(
+            "run `kurama login {} --force` in a terminal and paste another key: this one was refused",
+            shell_quote(&self.0)
+        )
+    }
+}
+
 impl ApiError {
+    pub fn refused_key(&self) -> Option<&RefusedKey> {
+        match self {
+            Self::HttpStatus { refused_key, .. } | Self::SpecUnavailable { refused_key, .. } => {
+                refused_key.as_ref()
+            }
+            Self::NotFound(_)
+            | Self::TargetRequired
+            | Self::ArgumentInvalid(_)
+            | Self::RequestFailed(_)
+            | Self::Jq(_)
+            | Self::OutputFailed { .. }
+            | Self::SigningTargetRequired { .. }
+            | Self::BaseUrlRequired
+            | Self::SectionRequired
+            | Self::SpecRequired { .. }
+            | Self::SpecNeedsCredential { .. }
+            | Self::OperationUndecided { .. }
+            | Self::CachedOperationDenied { .. }
+            | Self::SpecInvalid { .. }
+            | Self::OperationNotFound { .. }
+            | Self::OperationInput { .. }
+            | Self::IntrospectionRefused { .. }
+            | Self::GraphQl => None,
+        }
+    }
+
     /// The `[api.*]` section or the description file the failure names, when
     /// it names one.
     pub fn api(&self) -> Option<&str> {

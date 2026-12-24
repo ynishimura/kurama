@@ -72,18 +72,30 @@ impl EditedFile {
 
     /// Replace the file with `candidate`, unless it is no longer what was read.
     pub fn save(&self, candidate: &str) -> Result<(), WriteError> {
-        let target = &self.target;
-        let io = |source| WriteError::Io {
-            path: target.clone(),
+        self.lock()?.write(candidate)
+    }
+
+    fn io_error(&self, source: std::io::Error) -> WriteError {
+        WriteError::Io {
+            path: self.target.clone(),
             source,
-        };
-        let directory = match target.parent() {
+        }
+    }
+
+    fn directory(&self) -> &Path {
+        match self.target.parent() {
             Some(parent) if !parent.as_os_str().is_empty() => parent,
             _ => Path::new("."),
-        };
+        }
+    }
+
+    /// The right to write the file, unless it is no longer what was read. Two
+    /// kurama processes compare and replace one after the other.
+    pub fn lock(&self) -> Result<LockedFile<'_>, WriteError> {
+        let target = &self.target;
+        let io = |source| self.io_error(source);
+        let directory = self.directory();
         create_private_directory(directory).map_err(io)?;
-        // Held until this function returns: two kurama processes compare and
-        // replace one after the other.
         let lock = File::open(directory).map_err(io)?;
         lock.lock().map_err(io)?;
         let current = match fs::read_to_string(target) {
@@ -96,6 +108,23 @@ impl EditedFile {
                 path: target.clone(),
             });
         }
+        Ok(LockedFile {
+            file: self,
+            _lock: lock,
+        })
+    }
+}
+
+/// The file, which no other kurama process writes while this is there.
+pub struct LockedFile<'a> {
+    file: &'a EditedFile,
+    _lock: File,
+}
+
+impl LockedFile<'_> {
+    pub fn write(self, candidate: &str) -> Result<(), WriteError> {
+        let target = &self.file.target;
+        let directory = self.file.directory();
         let mode = match fs::metadata(target) {
             Ok(metadata) => metadata.permissions().mode() & 0o7777,
             Err(_) => 0o600,
@@ -110,7 +139,7 @@ impl EditedFile {
         if written.is_err() {
             let _ = fs::remove_file(&temporary);
         }
-        written.map_err(io)
+        written.map_err(|source| self.file.io_error(source))
     }
 }
 

@@ -32,7 +32,17 @@ pub fn hints(dialog: &AddProvider) -> &'static [(&'static str, &'static str)] {
             ("^C", "quit"),
             ("↑↓", "scroll"),
         ],
-        Step::Preview { .. } => &[("^S", "write it"), ("Esc", "back"), ("↑↓", "scroll")],
+        Step::Preview { trying: true, .. } => &[("Esc", "stop")],
+        Step::Preview {
+            tries_at: Some(_), ..
+        } => &[
+            ("^S", "try the key, then write"),
+            ("Esc", "back"),
+            ("↑↓", "scroll"),
+        ],
+        Step::Preview { tries_at: None, .. } => {
+            &[("^S", "write it"), ("Esc", "back"), ("↑↓", "scroll")]
+        }
         Step::Failed(_) => &[("Enter", "try again"), ("Esc", "back")],
     }
 }
@@ -111,7 +121,16 @@ pub(super) fn body(dialog: &AddProvider, width: usize) -> Body {
             let head = question_head(dialog.preset, question, width);
             (head, &question.help, question.scroll)
         }
-        Step::Preview { lines, scroll } => (Vec::new(), lines, *scroll),
+        Step::Preview {
+            lines,
+            scroll,
+            tries_at,
+            trying,
+        } => {
+            let host = tries_at.as_ref().filter(|_| *trying);
+            let waits = host.map(|host| Line::from(format!("Waiting for {host}…")));
+            (waits.into_iter().collect(), lines, *scroll)
+        }
         Step::Failed(_) => return Body::default(),
     };
     Body {
@@ -125,19 +144,26 @@ pub(super) fn body(dialog: &AddProvider, width: usize) -> Body {
 fn question_head(preset: &Preset, question: &Question, width: usize) -> Vec<Line<'static>> {
     let another = |name| format!("Pick another name for this credential, such as {name}-work");
     let asks = match question.asked {
-        Asked::Input(input) => match &input.secret {
-            Some(ReferenceInput { noun, .. }) => {
+        Asked::Input(input) => match (&input.secret, question.kept_in) {
+            (Some(ReferenceInput { noun, .. }), Some(store)) => format!(
+                "Paste the {noun}. It is kept in the {store}, and config.toml only names it."
+            ),
+            (Some(ReferenceInput { noun, .. }), None) => {
                 format!("Where is the {noun} kept? Type a reference to it, not the {noun}.")
             }
-            None => format!("{}: {}", input.key, input.help),
+            (None, _) => format!("{}: {}", input.key, input.help),
         },
         Asked::ApiName => another(preset.api.name),
         Asked::AuthName => another(preset.auth.name),
     };
-    let input = input_line(&question.input, width);
+    let input = match question.is_hidden() {
+        true => input_line(&question.input.as_dots(), width),
+        false => input_line(&question.input, width),
+    };
     let mut body = refusal_lines(question.refusal.as_deref(), width);
-    // Why an input was refused says what to type.
-    if question.refusal.is_none() || !matches!(question.asked, Asked::Input(_)) {
+    // Why an input was refused says what to type; a refused key does not.
+    let says_what = matches!(question.asked, Asked::Input(_)) && question.kept_in.is_none();
+    if question.refusal.is_none() || !says_what {
         body.extend(wrapped(&[asks], width));
     }
     body.push(input);

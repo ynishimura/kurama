@@ -143,6 +143,15 @@ pub enum KeyReader {
     Pane,
 }
 
+impl KeyReader {
+    pub fn takes_text(self) -> bool {
+        match self {
+            Self::Filter | Self::Find | Self::Sql => true,
+            Self::Modal | Self::Pane => false,
+        }
+    }
+}
+
 pub struct DbModel {
     pub summary: DbSummary,
     pub tables: Vec<TableEntry>,

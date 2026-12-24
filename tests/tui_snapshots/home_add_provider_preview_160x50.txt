@@ -14,13 +14,14 @@
 ┃   + api  openai        OpenAI API with an API key                                            ┃┃                                                              ┃
 ┃   + api  slack         Slack┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
 ┃   + api  contentful    Conte┃                                                                                                  ┃                             ┃
-┃   + api  fireworks     Firew┃  Ctrl-S writes this to /home/me/.config/kurama/config.toml:                                      ┃                             ┃
-┃   + api  jira          Jira ┃                                                                                                  ┃                             ┃
-┃   + api  zendesk       Zende┃  # kurama preset: github (kurama 0.0.0, 2026-12-24)                                              ┃                             ┃
-┃   + api  backlog       Backl┃  # setup: https://github.com/settings/personal-access-tokens/new                                 ┃                             ┃
+┃   + api  fireworks     Firew┃  Ctrl-S tries the token at api.github.com, keeps it in the login keychain and writes this to     ┃                             ┃
+┃   + api  jira          Jira ┃  /home/me/.config/kurama/config.toml:                                                            ┃                             ┃
+┃   + api  zendesk       Zende┃                                                                                                  ┃                             ┃
+┃   + api  backlog       Backl┃  # kurama preset: github (kurama 0.0.0, 2026-12-24)                                              ┃                             ┃
+┃                             ┃  # setup: https://github.com/settings/personal-access-tokens/new                                 ┃                             ┃
 ┃                             ┃  [auth.github]                                                                                   ┃                             ┃
 ┃                             ┃  kind = "token"                                                                                  ┃                             ┃
-┃                             ┃  token = "op://Agent/kurama-github/credential"                                                   ┃                             ┃
+┃                             ┃  token = "keychain://github"                                                                     ┃                             ┃
 ┃                             ┃  env_var = "GITHUB_TOKEN"                                                                        ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
 ┃                             ┃  [api.github]                                                                                    ┃                             ┃
@@ -45,6 +46,5 @@
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ^S write it  Esc back  ↑↓ scroll
+ ^S try the key, then write  Esc back  ↑↓ scroll

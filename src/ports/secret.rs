@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
+use super::pasted_key::PastedKeyError;
 use crate::domain::types::{AwsSecretStore, Secret, SecretFailure, SecretRef};
 
 /// A secret that could not be read. One type with a typed `failure`, because
@@ -72,6 +73,20 @@ impl SecretError {
             message,
             cause: Some(Arc::new(cause)),
         }
+    }
+
+    /// The key a person pastes is not at hand, and the typed error keeps
+    /// what to do about it.
+    pub fn no_pasted_key(error: PastedKeyError) -> Self {
+        Self {
+            failure: SecretFailure::NeedsAPerson,
+            message: error.to_string(),
+            cause: Some(Arc::new(error.into())),
+        }
+    }
+
+    pub fn as_pasted_key(&self) -> Option<&PastedKeyError> {
+        self.cause.as_ref()?.downcast_ref()
     }
 
     fn new(failure: SecretFailure, message: impl Into<String>) -> Self {

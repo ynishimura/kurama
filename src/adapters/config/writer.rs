@@ -29,7 +29,7 @@ use super::input::{InputError, check_input};
 use super::references::{aws_references, check_aws};
 use super::saved::Saved;
 use super::{Config, line_of, read_error};
-use crate::adapters::edited_file::{EditedFile, WriteError, separator};
+use crate::adapters::edited_file::{EditedFile, LockedFile, WriteError, separator};
 use crate::adapters::error::CoreError;
 
 /// config.toml as it was read before an edit.
@@ -49,6 +49,9 @@ pub struct Appended {
     pub units: Vec<String>,
 }
 
+/// The file, which no other kurama process writes while this is there.
+pub struct LockedConfig<'a>(LockedFile<'a>);
+
 /// A candidate [`ConfigFile::validate`] or [`ConfigFile::validate_edit`]
 /// passed; only this is saved.
 #[derive(Debug)]
@@ -56,6 +59,13 @@ pub struct Validated {
     text: String,
     /// What could not be checked (`aws_profile` without an AWS config).
     pub warnings: Vec<String>,
+}
+
+impl Validated {
+    /// The configuration the file will hold.
+    pub fn config(&self) -> Result<Config> {
+        Config::parse(&self.text)
+    }
 }
 
 impl ConfigFile {
@@ -212,7 +222,18 @@ impl ConfigFile {
     /// Replace the file with a validated candidate, unless the file is no
     /// longer what was read. See [`EditedFile`].
     pub fn save(&self, validated: Validated) -> Result<(), WriteError> {
-        self.0.save(&validated.text)
+        self.lock()?.write(validated)
+    }
+
+    /// The right to write the file, unless it is no longer what was read.
+    pub fn lock(&self) -> Result<LockedConfig<'_>, WriteError> {
+        Ok(LockedConfig(self.0.lock()?))
+    }
+}
+
+impl LockedConfig<'_> {
+    pub fn write(self, validated: Validated) -> Result<(), WriteError> {
+        self.0.write(&validated.text)
     }
 }
 

@@ -138,6 +138,14 @@ impl ConnectAws {
         }
     }
 
+    /// Whether an input is open.
+    pub fn takes_text(&self) -> bool {
+        matches!(
+            self.step,
+            Step::StartUrl { .. } | Step::Region { .. } | Step::Pick
+        )
+    }
+
     /// Where Esc leads; `None` out of the dialog.
     fn step_before(&self) -> Option<Step> {
         match &self.step {
@@ -243,8 +251,7 @@ pub fn update_connect_aws_key(mut model: TuiModel, key: KeyEvent) -> UpdateResul
     let Screen::ConnectAws(dialog) = &mut model.screen else {
         return UpdateResult::no_effect(model);
     };
-    let typing = dialog.step.is_question() || dialog.step == Step::Pick;
-    if key.code == KeyCode::Esc || (key.code == KeyCode::Char('q') && !typing) {
+    if key.code == KeyCode::Esc || (key.code == KeyCode::Char('q') && !dialog.takes_text()) {
         return go_back(model);
     }
     let effect = match &mut dialog.step {

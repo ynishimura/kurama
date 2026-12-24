@@ -136,6 +136,17 @@ pub const FAKE_CLIENT_SECRET: &str = "fake-client-secret";
 /// What `tests/fakes/op` hands out that no file may hold. Its TOTP is six
 /// digits any file could contain by chance, so the scan cannot look for it.
 const OP_SECRETS: [&str; 3] = [FAKE_CLIENT_SECRET, OP_ACCESS_KEY, OP_SECRET];
+/// The key a person pastes, which `ApiFake::OnlyPastedKey` takes. The store of
+/// pasted keys is the only place that may hold it.
+pub const PASTED_KEY: &str = "pasted-key-4f1c9e27";
+/// A key that fake refuses: 401.
+pub const REFUSED_KEY: &str = "refused-key-77ab03d1";
+/// One it knows and lets do nothing: 403.
+pub const LIMITED_KEY: &str = "limited-key-5be20c11";
+/// One it says nothing of: 429, after two seconds.
+pub const THROTTLED_KEY: &str = "throttled-key-90c4e6aa";
+/// Every key a scenario pastes.
+pub const PASTED_KEYS: [&str; 4] = [PASTED_KEY, REFUSED_KEY, LIMITED_KEY, THROTTLED_KEY];
 /// Code the fake browser sends to the loopback redirect.
 pub const FAKE_AUTH_CODE: &str = "fake-auth-code";
 /// User code of the fake device flow.
@@ -246,6 +257,9 @@ pub enum ApiFake {
     UnauthorizedOnce,
     /// 401 always.
     Unauthorized,
+    /// 401 unless a header of the request carries `PASTED_KEY`, or a key with
+    /// an answer of its own.
+    OnlyPastedKey,
     /// 404 with a JSON message.
     NotFound,
     /// 200 after a delay longer than a short `--timeout`.
@@ -371,6 +385,8 @@ pub struct Scenario {
     pub stored_tokens: Vec<(&'static str, String)>,
     /// The file-backed token store holds invalid JSON before the first run.
     pub corrupt_token_store: bool,
+    /// See [`Scenario::with_pasted_key`].
+    pub pasted_keys: Vec<&'static str>,
     /// After `runs`, start this many processes with these arguments at once
     /// and record them as one run.
     pub parallel: Option<(usize, &'static [&'static str])>,
@@ -445,6 +461,7 @@ impl Scenario {
             token_store: false,
             stored_tokens: Vec::new(),
             corrupt_token_store: false,
+            pasted_keys: Vec::new(),
             parallel: None,
             spec: SpecFake::Etag,
             seeded_spec: None,
@@ -499,6 +516,22 @@ impl Scenario {
         let mut scenario = Self::new(id, "tui", &[]);
         scenario.runs.clear();
         scenario
+    }
+
+    /// A person who has neither AWS nor 1Password and pastes a key. A request
+    /// to `https://<host>/<path>` of a provider goes to the fake API as
+    /// `/api/<host>/<path>`, so a check sees which host the key went to; it
+    /// takes `PASTED_KEY` alone.
+    pub fn pasting_a_key(id: &'static str) -> Self {
+        Self::tui(id)
+            .without_aws_files()
+            .with_token_store()
+            .with_env(
+                "KURAMA_TEST_PROVIDER_ENDPOINT",
+                "http://127.0.0.1:{server_port}/api",
+            )
+            .with_env("RUST_LOG", "trace")
+            .api(ApiFake::OnlyPastedKey)
     }
 
     /// Report the scenario under another feature (an explorer scenario on
@@ -659,6 +692,12 @@ impl Scenario {
     pub fn with_stored_token(mut self, name: &'static str, token_json: &str) -> Self {
         self.token_store = true;
         self.stored_tokens.push((name, token_json.to_string()));
+        self
+    }
+
+    /// `PASTED_KEY` in the store before the first run, for `[auth.<name>]`.
+    pub fn with_pasted_key(mut self, name: &'static str) -> Self {
+        self.pasted_keys.push(name);
         self
     }
 
@@ -1101,6 +1140,8 @@ pub struct Observed {
     /// name order (none when the file does not exist); `None` when the file
     /// is not a JSON object of tokens.
     pub token_store: Option<Vec<String>>,
+    /// The names in the store of pasted keys; none without the file.
+    pub pasted_keys: Option<Vec<String>>,
 }
 
 /// What the harness itself put in place before the run. Kept apart from
@@ -1188,6 +1229,7 @@ pub struct Sandbox {
     completion_stderr: PathBuf,
     session_cache_file: PathBuf,
     token_store_file: PathBuf,
+    pasted_keys_file: PathBuf,
     seeded_spec_fetched_at: Option<String>,
     /// Set only when the scenario seeded a service account token.
     keychain_secrets: Option<PathBuf>,
@@ -1251,6 +1293,7 @@ impl Sandbox {
 
         let session_cache_file = dir.path().join("session-cache.json");
         let token_store_file = dir.path().join("token-store.json");
+        let pasted_keys_file = dir.path().join("pasted-keys.json");
         let keychain_secrets = dir.path().join("keychain-secrets");
         if scenario.service_account_keychain {
             std::fs::create_dir_all(&keychain_secrets).unwrap();
@@ -1308,6 +1351,7 @@ impl Sandbox {
             .chain(OAUTH_SECRETS)
             .chain(AWS_SECRET_PREFIXES)
             .chain(OP_SECRETS)
+            .chain(PASTED_KEYS)
             .chain(identity_center::SECRETS)
             .map(str::to_string)
             .collect();
@@ -1339,6 +1383,13 @@ impl Sandbox {
                 serde_json::Value::Object(tokens).to_string(),
             )
             .unwrap();
+        }
+
+        if !scenario.pasted_keys.is_empty() {
+            let entry = |name: &&str| (name.to_string(), serde_json::json!({"key": PASTED_KEY}));
+            let keys: serde_json::Map<_, _> = scenario.pasted_keys.iter().map(entry).collect();
+            let keys = serde_json::Value::Object(keys).to_string();
+            std::fs::write(&pasted_keys_file, keys).unwrap();
         }
 
         // Scenarios that use the session cache or an `[auth.*]` source are
@@ -1403,6 +1454,7 @@ impl Sandbox {
             kurama_config,
             session_cache_file,
             token_store_file,
+            pasted_keys_file,
             seeded_spec_fetched_at,
             keychain_secrets: scenario
                 .service_account_keychain
@@ -1563,6 +1615,10 @@ impl Sandbox {
             "KURAMA_TEST_TOKEN_STORE_FILE".into(),
             self.token_store_file.clone().into(),
         ));
+        env.push((
+            "KURAMA_TEST_PASTED_KEYS_FILE".into(),
+            self.pasted_keys_file.clone().into(),
+        ));
         if let Some(dir) = &self.keychain_secrets {
             env.push(("KURAMA_TEST_KEYCHAIN_SECRET_DIR".into(), dir.clone().into()));
             // The entry is keyed by account too, so the lookup has to use it.
@@ -1624,6 +1680,10 @@ impl Sandbox {
             (
                 "KURAMA_TEST_TOKEN_STORE_FILE".into(),
                 self.token_store_file.clone().into(),
+            ),
+            (
+                "KURAMA_TEST_PASTED_KEYS_FILE".into(),
+                self.pasted_keys_file.clone().into(),
             ),
         ];
         // The keychain entry of the 1Password service account is read for
@@ -2021,13 +2081,15 @@ impl Sandbox {
             .filter(|path| !FAKE_LOGS.contains(&path.as_str()))
             .filter(|path| !(self.real_aws && is_op_cli_state(path)))
             .collect();
-        // The wrapper's env script, the test-only token store and the logins
-        // the AWS tools share hold credentials by design; on the real layer
-        // the file-backed session cache does too, and the secrets are not
-        // known in advance, so any file that looks like it holds one counts.
+        // The wrapper's env script, the test-only stores of tokens and of pasted
+        // keys and the logins the AWS tools share hold credentials by design; on
+        // the real layer the file-backed session cache does too, and the secrets
+        // are not known in advance, so any file that looks like it holds one
+        // counts.
         let scanned = after.keys().filter(|path| {
             Some(*path) != self.env_script.as_ref()
                 && **path != self.token_store_file
+                && **path != self.pasted_keys_file
                 && !relative(root, path).starts_with(identity_center::LOGINS)
                 && !(self.real_aws && **path == self.session_cache_file)
         });
@@ -2065,6 +2127,7 @@ impl Sandbox {
                 env_script,
                 screens,
                 token_store: stored_sources(&self.token_store_file),
+                pasted_keys: stored_sources(&self.pasted_keys_file),
             },
             seeded: Seeded {
                 spec_fetched_at: self.seeded_spec_fetched_at.clone(),
@@ -2192,6 +2255,27 @@ impl Sandbox {
             "credentials and tokens are not written to disk",
             secrets.is_empty(),
             format!("files containing secrets: {secrets:?}"),
+        );
+        // `token`, `env` and the command of `exec` print a credential on stdout.
+        let prints_a_key = |run: &Run| {
+            let shows = |text: &str| PASTED_KEYS.iter().any(|key| text.contains(key));
+            let by_design = run
+                .command
+                .get(1)
+                .is_some_and(|name| ["token", "env", "exec"].contains(&name.as_str()));
+            shows(&run.stderr) || (!by_design && shows(&run.stdout))
+        };
+        let printed: Vec<_> = verification
+            .observed
+            .runs
+            .iter()
+            .filter(|run| prints_a_key(run))
+            .map(|run| run.command.clone())
+            .collect();
+        verification.check(
+            "no run prints a pasted key",
+            printed.is_empty(),
+            format!("runs that did: {printed:?}"),
         );
         let audit_problems = audit_log_problems(&self.home.join(".local/state/kurama"));
         verification.check(
@@ -2416,15 +2500,18 @@ impl Sandbox {
 }
 /// Everything printed after the `error[...]` line, `hint:` excluded. A
 /// failure is one greppable line, so anything left here is sprawl: a message
-/// with embedded newlines, or a second line the caller has to read.
+/// with embedded newlines, or a second line the caller has to read. A trace
+/// record is none: a connection is closed on a thread of its own, which logs
+/// that before the line or after it.
 fn error_tail(stderr: &str) -> Option<Vec<&str>> {
+    let is_trace = |line: &str| line.split_whitespace().nth(1) == Some("TRACE");
     let lines: Vec<&str> = stderr.lines().collect();
     let start = lines.iter().position(|line| line.starts_with("error["))?;
     Some(
         lines[start + 1..]
             .iter()
             .copied()
-            .filter(|line| !line.is_empty() && !line.starts_with("hint:"))
+            .filter(|line| !line.is_empty() && !line.starts_with("hint:") && !is_trace(line))
             .collect(),
     )
 }
@@ -3138,6 +3225,16 @@ impl Verification {
         self.check(
             &format!("the token store holds exactly {sources:?}"),
             observed.as_deref() == Some(sources),
+            format!("observed {observed:?}"),
+        )
+    }
+
+    /// The keys a person pasted that are kept now: these names, nothing else.
+    pub fn expect_pasted_keys(&mut self, names: &[&str]) -> &mut Self {
+        let observed = self.observed.pasted_keys.clone().unwrap_or_default();
+        self.check(
+            &format!("the store of pasted keys holds exactly {names:?}"),
+            observed == names,
             format!("observed {observed:?}"),
         )
     }
@@ -3888,6 +3985,27 @@ impl Respond for ApiEndpoint {
         };
         match self.fake {
             ApiFake::Unauthorized => return unauthorized(),
+            // Not the answer below: it shows the header the key came in.
+            ApiFake::OnlyPastedKey => {
+                let answer = |status, message| {
+                    ResponseTemplate::new(status)
+                        .set_body_json(serde_json::json!({ "login": message }))
+                };
+                let given = |key: &str| {
+                    let has = |value: &http::HeaderValue| {
+                        value.to_str().is_ok_and(|value| value.contains(key))
+                    };
+                    request.headers.values().any(has)
+                };
+                return match () {
+                    () if given(PASTED_KEY) => answer(200, "octocat"),
+                    () if given(LIMITED_KEY) => answer(403, "Forbidden"),
+                    () if given(THROTTLED_KEY) => {
+                        answer(429, "Slow down").set_delay(Duration::from_secs(2))
+                    }
+                    () => unauthorized(),
+                };
+            }
             ApiFake::UnauthorizedOnce if call == 0 => return unauthorized(),
             ApiFake::NotFound => {
                 return ResponseTemplate::new(404)

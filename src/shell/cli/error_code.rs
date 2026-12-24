@@ -25,10 +25,13 @@ use crate::domain::functions::step_functions::{Denied, RoleUnavailable};
 use crate::domain::types::dataset::DataError;
 use crate::domain::types::s3_browse::{S3Error, S3Invalid};
 use crate::domain::types::{NotKept, Remedy, SecretFailure};
-use crate::ports::{HttpError, SecretError, SessionCacheError, StoreError, TokenStoreError};
-use crate::shell::api_error::ApiError;
+use crate::ports::{
+    HttpError, PastedKeyError, SecretError, SessionCacheError, StoreError, TokenStoreError,
+};
+use crate::shell::api_error::{ApiError, RefusedKey};
 use crate::shell::cli::executor::CliExecutorError;
 use crate::shell::executor::ExecutorError;
+use crate::shell::key_proof::KeyNotTried;
 use crate::shell::oauth_executor::OAuthError;
 
 /// `strum::VariantArray` gives `ErrorCode::VARIANTS`, every code in
@@ -312,6 +315,15 @@ impl ErrorCode {
         if let Some(hint) = error.chain().find_map(s3_hint) {
             return Hint::derived(hint.to_owned());
         }
+        if let Some(error) = error.chain().find_map(find_pasted_key_error) {
+            return Hint::derived(error.hint());
+        }
+        if let Some(refused) = error.chain().find_map(find_refused_key) {
+            return Hint::derived(refused.hint());
+        }
+        if let Some(not_tried) = error.downcast_ref::<KeyNotTried>() {
+            return Hint::derived(not_tried.hint());
+        }
         if let Some(ExecutorError::SessionDenied { .. }) = error.downcast_ref() {
             return Hint::Fixed(
                 "a role may ask for a newer MFA session than the cached one: `kurama login --force <profile>` starts one",
@@ -504,6 +516,7 @@ impl ErrorCode {
                     .find_map(|cause| match cause.downcast_ref::<OAuthError>()? {
                         OAuthError::LoginRequired { profile, .. } => Some(profile.as_str()),
                         OAuthError::Rejected(_)
+                        | OAuthError::PastedSecretRejected { .. }
                         | OAuthError::Failed(_)
                         | OAuthError::Config(_)
                         | OAuthError::UnexpectedState(_) => None,
@@ -734,6 +747,11 @@ impl ErrorCode {
                         "ask a person to run it themselves in a terminal; `kurama exec` runs a command with the role for an agent".to_owned(),
                     );
                 }
+                if let Some(denied) = error.chain().find_map(|cause| {
+                    cause.downcast_ref::<crate::shell::agent_policy::PastedKeyDenied>()
+                }) {
+                    return Hint::derived(denied.hint());
+                }
                 let ask = "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml";
                 if let Some(ApiError::CachedOperationDenied { api, .. }) = error.downcast_ref() {
                     let api = shell_quote(api);
@@ -866,7 +884,9 @@ impl ErrorCode {
             if let Some(error) = cause.downcast_ref::<OAuthError>() {
                 return match error {
                     OAuthError::LoginRequired { .. } => Self::OAuthLoginRequired,
-                    OAuthError::Rejected(_) => Self::OAuthRejected,
+                    OAuthError::Rejected(_) | OAuthError::PastedSecretRejected { .. } => {
+                        Self::OAuthRejected
+                    }
                     OAuthError::Failed(_) => Self::OAuthFailed,
                     OAuthError::Config(_) => Self::ConfigInvalid,
                     OAuthError::UnexpectedState(_) => Self::Internal,
@@ -948,6 +968,9 @@ impl ErrorCode {
                     .filter(|code| *code != Self::Internal)
                     .unwrap_or_else(|| Self::from_secret_failure(error.failure));
             }
+            if cause.downcast_ref::<PastedKeyError>().is_some() {
+                return Self::SecretUnavailable;
+            }
             if cause.downcast_ref::<TokenStoreError>().is_some() {
                 return Self::TokenStoreError;
             }
@@ -1016,6 +1039,9 @@ impl ErrorCode {
                 .is_some()
                 || cause
                     .downcast_ref::<crate::shell::agent_policy::ConsoleUrlDenied>()
+                    .is_some()
+                || cause
+                    .downcast_ref::<crate::shell::agent_policy::PastedKeyDenied>()
                     .is_some()
             {
                 return Self::AgentPolicyDenied;
@@ -1136,6 +1162,24 @@ fn find_lacking_keys(error: &anyhow::Error) -> Option<Option<&Remedy>> {
         };
         Some(remedy.as_ref())
     })
+}
+
+/// The pasted key that a provider refused.
+fn find_refused_key<'a>(cause: &'a (dyn std::error::Error + 'static)) -> Option<&'a RefusedKey> {
+    if let Some(OAuthError::PastedSecretRejected { key, .. }) = cause.downcast_ref() {
+        return Some(key);
+    }
+    cause.downcast_ref::<ApiError>()?.refused_key()
+}
+
+/// A pasted key that is not at hand, on its own or as the reason a reference
+/// could not be read.
+fn find_pasted_key_error<'a>(
+    cause: &'a (dyn std::error::Error + 'static),
+) -> Option<&'a PastedKeyError> {
+    cause
+        .downcast_ref()
+        .or_else(|| cause.downcast_ref::<SecretError>()?.as_pasted_key())
 }
 
 /// What to do about a `kurama s3` failure; each variant has one fixed text.
@@ -1413,6 +1457,7 @@ mod tests {
                 ApiError::HttpStatus {
                     status: 404,
                     reason: "Not Found".into(),
+                    refused_key: None,
                 }
                 .into(),
                 ErrorCode::ApiHttpError,
@@ -1504,6 +1549,7 @@ mod tests {
                     key: Some("openapi"),
                     location: "https://x".into(),
                     message: "refused".into(),
+                    refused_key: None,
                 }
                 .into(),
                 ErrorCode::ApiSpecUnavailable,
@@ -1627,6 +1673,7 @@ mod tests {
             key: Some("openapi"),
             location: "/home/me/specs/x.yaml".into(),
             message: "No such file".into(),
+            refused_key: None,
         }
         .into();
         assert_eq!(
@@ -1638,6 +1685,7 @@ mod tests {
             key: Some("openapi"),
             location: "https://x/openapi.json".into(),
             message: "refused".into(),
+            refused_key: None,
         }
         .into();
         assert_eq!(
@@ -1652,6 +1700,7 @@ mod tests {
             key: Some("discovery"),
             location: "/home/me/sheets.json".into(),
             message: "No such file".into(),
+            refused_key: None,
         }
         .into();
         assert_eq!(
@@ -1685,6 +1734,7 @@ mod tests {
                 key: None,
                 location: location.into(),
                 message: "No such file".into(),
+                refused_key: None,
             })
         };
         assert_eq!(

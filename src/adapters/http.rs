@@ -37,6 +37,8 @@ impl HttpClient for ReqwestHttpClient {
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse, HttpError> {
         let method = reqwest::Method::from_bytes(request.method.as_bytes())
             .map_err(|_| HttpError::Other(format!("invalid HTTP method {:?}", request.method)))?;
+        #[cfg(feature = "test-fakes")]
+        let request = to_the_stand_in(request);
         let mut builder = self.client.request(method, &request.url);
         for (name, value) in &request.headers {
             builder = builder.header(name, value);
@@ -102,6 +104,19 @@ impl HttpClient for ReqwestHttpClient {
             body,
         })
     }
+}
+
+/// With `KURAMA_TEST_PROVIDER_ENDPOINT`, `https://<host>/<path>` goes to
+/// `<endpoint>/<host>/<path>`, so that a scenario can use a shipped preset and
+/// see which host a request was for.
+#[cfg(feature = "test-fakes")]
+fn to_the_stand_in(mut request: HttpRequest) -> HttpRequest {
+    #[cfg(feature = "test-fakes")]
+    let endpoint = std::env::var("KURAMA_TEST_PROVIDER_ENDPOINT");
+    if let (Ok(endpoint), Some(rest)) = (endpoint, request.url.strip_prefix("https://")) {
+        request.url = format!("{endpoint}/{rest}");
+    }
+    request
 }
 
 /// The request URL can contain credentials in any component.

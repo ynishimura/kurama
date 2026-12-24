@@ -1,4 +1,4 @@
-//! The store that keeps MFA sessions and tokens between runs, chosen once per process, or why there is none.
+//! The store that keeps MFA sessions, tokens and pasted keys between runs, chosen once per process, or why there is none.
 //!
 //! `decide_store` is the whole choice, from plain arguments. A new store is
 //! a variant of `Store`, an adapter file, and its own reasons in `NotKept`.
@@ -128,7 +128,17 @@ impl Store {
         }
     }
 
-    /// What to do when it fails and `NotKept` does not say why.
+    /// Whether what it keeps is still there after a reboot.
+    pub fn is_lasting(&self) -> bool {
+        match self {
+            Self::Keychain | Self::SecretService { .. } => true,
+            Self::KernelKeyring => false,
+            #[cfg(feature = "test-fakes")]
+            Self::File(file) => file.stands_for.is_lasting(),
+        }
+    }
+
+    /// What to do when a cache in it fails and `NotKept` does not say why.
     pub fn next_step(&self) -> String {
         match self {
             // Nobody locks it.

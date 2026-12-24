@@ -3,7 +3,7 @@
 //! know. What `kurama status` calls the session or the token is in the
 //! details. Pure.
 
-use crate::domain::functions::auth_status::{AuthStatus, TokenState};
+use crate::domain::functions::auth_status::{AuthStatus, PastedKey, TokenState};
 use crate::domain::functions::profile_status::{ProfileStatus, describe_remaining};
 use crate::domain::types::{SigningKeys, Timestamp};
 
@@ -27,18 +27,25 @@ pub fn state_of_profile(status: &ProfileStatus, now: Timestamp) -> String {
 
 /// Of a source, and of the API that signs in with it.
 pub fn state_of_source(status: &AuthStatus, now: Timestamp) -> String {
-    match status.token {
-        TokenState::Valid { expires_at } => ready_until(expires_at, now),
-        TokenState::Expired { refreshable: true } => READY.to_owned(),
+    let state = match (&status.token, &status.pasted) {
+        (TokenState::Valid { expires_at }, _) => return ready_until(*expires_at, now),
+        (_, Some(PastedKey::Missing)) => "needs a key",
+        (_, Some(PastedKey::Unreadable(_))) => "key unreadable",
+        (_, Some(PastedKey::NoStore(_))) => "key not kept",
+        (TokenState::Stored | TokenState::Expired { refreshable: true }, _) => READY,
         // A run gets it, or reads it, on its own.
-        _ if !status.needs_human => String::new(),
-        TokenState::NotKept(_) => "login not kept".to_owned(),
-        TokenState::Expired { refreshable: false }
-        | TokenState::Missing
-        | TokenState::OtherConfiguration
-        | TokenState::Unreadable
-        | TokenState::NotChecked => NEEDS_LOGIN.to_owned(),
-    }
+        _ if !status.needs_human => "",
+        (TokenState::NotKept(_), _) => "login not kept",
+        (
+            TokenState::Expired { refreshable: false }
+            | TokenState::Missing
+            | TokenState::OtherConfiguration
+            | TokenState::Unreadable
+            | TokenState::NotChecked,
+            _,
+        ) => NEEDS_LOGIN,
+    };
+    state.to_owned()
 }
 
 fn ready_until(end: Option<Timestamp>, now: Timestamp) -> String {
@@ -51,9 +58,10 @@ fn ready_until(end: Option<Timestamp>, now: Timestamp) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::functions::auth_status::AuthDetail;
+    use crate::adapters::config::Config;
+    use crate::domain::functions::auth_status::{AuthDetail, auth_status};
     use crate::domain::functions::profile_status::SessionState;
-    use crate::domain::types::{GrantType, NotKept, SsoLogin, TimeDelta};
+    use crate::domain::types::{AuthSource, GrantType, NotKept, SsoLogin, TimeDelta};
     use crate::shell::tui::testing::fixtures::{now, profile};
 
     #[test]
@@ -115,6 +123,7 @@ mod tests {
     fn a_source_says_nothing_of_what_a_run_gets_on_its_own() {
         let state = |token, needs_human| {
             let status = AuthStatus {
+                pasted: None,
                 name: "github".into(),
                 detail: AuthDetail::OAuth {
                     grant_type: GrantType::AuthorizationCode,
@@ -131,6 +140,7 @@ mod tests {
         for (token, needs_human, expected) in [
             (TokenState::Valid { expires_at }, false, "ready (59m)"),
             (TokenState::Valid { expires_at: None }, false, "ready"),
+            (TokenState::Stored, false, "ready"),
             (TokenState::Expired { refreshable: true }, false, "ready"),
             (
                 TokenState::Expired { refreshable: false },
@@ -147,5 +157,29 @@ mod tests {
         ] {
             assert_eq!(state(token.clone(), needs_human), expected, "{token:?}");
         }
+    }
+
+    /// Of a token, and of the client secret that every login needs.
+    #[test]
+    fn a_source_says_what_its_pasted_key_lacks() {
+        const CONFIG: &str = "[auth.a]\nkind = 'token'\ntoken = 'keychain://a'\n\
+            [auth.b]\nkind = 'oauth'\ngrant_type = 'client_credentials'\nclient_id = 'k'\n\
+            token_url = 'https://b.example/t'\nclient_secret = 'keychain://b'\n";
+        let sources = Config::parse(CONFIG).unwrap().auth_sources();
+        let state = |source: &AuthSource, pasted: PastedKey| {
+            state_of_source(&auth_status(source, None, Some(pasted), None, now()), now())
+        };
+        for (pasted, expected) in [
+            (PastedKey::Missing, "needs a key"),
+            (PastedKey::Unreadable("why".into()), "key unreadable"),
+            (PastedKey::NoStore("why".into()), "key not kept"),
+        ] {
+            for source in &sources {
+                assert_eq!(state(source, pasted.clone()), expected, "{}", source.name());
+            }
+        }
+        assert_eq!(state(&sources[0], PastedKey::Kept), "ready");
+        // A run gets the token with it.
+        assert_eq!(state(&sources[1], PastedKey::Kept), "");
     }
 }

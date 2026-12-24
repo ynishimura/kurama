@@ -15,8 +15,9 @@ What it needs:
   that function's log group. A dedicated read-only role is the smallest;
   ReadOnlyAccess covers it.
 - `[api.github]` with a fine-grained token that reads the repository
-  (Contents and Metadata: read): `kurama preset setup github --set
-  secret=op://<vault>/<item>/credential`.
+  (Contents and Metadata: read): the person runs `kurama preset setup github` in
+  a terminal and pastes the token, or you run it with `--set
+  secret=op://<vault>/<item>/credential` when 1Password has one.
 - Run as an agent (`KURAMA_AGENT=1`): every `kurama exec` on the AWS profile
   then attaches ReadOnlyAccess, and `kurama api` sends GET and HEAD only, so
   no step below can write -- a write is `AccessDenied` from AWS or
