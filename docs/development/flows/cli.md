@@ -74,7 +74,8 @@ turns it into the command. The runtime hears of a signal only when it next
 waits, so a handler of kurama's own notes each one, and `give_signals_back`
 looks right before exec(2): no command starts after a signal. SIGINT, SIGTERM
 and SIGHUP drop the command's future where it waits, and that puts in order what
-it holds: a guard's `Drop` gives the terminal back, removes temporary files and
+it holds: a guard's `Drop` gives the terminal back (with its echo, which
+`key_prompt.rs` turns off for a pasted key), removes temporary files and
 ends `op` and `session-manager-plugin` (`kill_on_drop`); a child kurama is told
 with SIGTERM, since it has programs of its own. What takes the network or
 another thread to close goes to `finish_before_exit`

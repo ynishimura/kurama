@@ -30,9 +30,13 @@ runtime holds the checked sections until `Ctrl-S` saves them (not Enter: the one
 gave the last answer may be held or come twice), and `ConfigFile::save` refuses a
 file that changed since. The configuration is then read again, and with
 it the rows. The plan reads config.toml, looks for `op` on `PATH` and starts
-nothing. What is typed may be a secret by mistake: the `Debug` of the question
-and of the effect leave it out, a refusal clears it, and `Esc` keeps every other
-answer for the way forward but not that one.
+nothing. A key pasted there is drawn as dots and stays in the model: its `Debug`
+leaves it out, and the plan and the effects get `keychain://<auth>` in its place.
+`Ctrl-S` then tries it on the request thread (`TuiEffect::TryKey`, stopped by
+`Esc`) with `src/shell/key_proof.rs`, as the command line does, before
+`SaveProvider` keeps it and writes the sections; one the provider refuses is
+cleared and asked for again with the other answers kept. A first character of a
+key or of a reference looks the same, so a reference is shown from its `://` on.
 The database explorer (`database/runtime.rs`) is the one screen whose
 requests do not hold it: a spawned task owns the connection and the
 tunnel, takes one request at a time over a channel, and the screen reads

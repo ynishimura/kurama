@@ -82,9 +82,11 @@ Every command, with its options: `cargo xtask --help`, or
 ## Invariants
 
 1. The keychain is a cache, never a requirement: a token that cannot be
-   stored is still used; an unreadable entry counts as absent.
-2. Role credentials and tokens never touch a file: stdout, the wrapper's
-   mode-600 temp file, or the `exec`ed command's environment only.
+   stored is still used; an unreadable entry counts as absent. A key a person
+   pasted (`keychain://`) is no cache: unreadable is an error, and only a
+   person replaces it.
+2. Role credentials, tokens and pasted keys never touch a file: stdout, the
+   wrapper's mode-600 temp file, or the `exec`ed command's environment only.
 3. stdout carries only data; progress, prompts, logs and errors go to
    stderr; no ANSI sequences when piped.
 4. Secrets never appear in `Debug`, `Display`, logs, `--dry-run` or `-v`.

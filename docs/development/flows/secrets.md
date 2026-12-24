@@ -5,8 +5,8 @@ How a configured secret reference is parsed, resolved once per process and class
 Secret references: a configured secret (`[auth.*] client_secret`,
 `[auth.*] token`, `[db.*]
 username` and `password`) is one string, parsed once at deserialization by
-`src/domain/types/secret_ref.rs` -- `op://`, `aws-secrets://`, `aws-ssm://`
-or a literal, and a `<scheme>://` that is none of them is `CONFIG_INVALID`
+`src/domain/types/secret_ref.rs` -- `op://`, `aws-secrets://`, `aws-ssm://`,
+`keychain://` or a literal, and a `<scheme>://` that is none of them is `CONFIG_INVALID`
 with its line rather than a password nobody notices. One `SecretResolver`
 implementation (`src/adapters/secret_resolver.rs`) dispatches on the variant
 to `src/adapters/auth/secret.rs` (`op item get`, or `op read` for a section or an attribute) or `src/adapters/aws/
@@ -26,6 +26,47 @@ The value comes back as a `Secret` (`src/domain/types/secret.rs`), which
 redacts `Debug` and `Display`, zeroizes on drop and is read through
 `expose()` only where a request, an export script or stdout takes it.
 The files: `cargo xtask map secrets`.
+
+## A key a person pastes
+
+`keychain://<name>` is read by the same resolver from
+`src/adapters/pasted_keys.rs`: the credential store of the run under the service
+`kurama-secret`, where that store lasts (`Store::is_lasting`). Only the `token` and
+the `client_secret` of the `[auth.<name>]` itself take it
+(`SecretRef::deserialize_or_pasted`, `check_owner`), because `kurama login <name>`
+is what puts a key there.
+
+There is one way to ask for a key, one place that proves it and one that stores
+it, and the command line and the home screen share them:
+
+- `domain/functions/pasted_key.rs` tells a key from a reference and refuses a
+  hidden character without showing the text.
+- `shell/key_prompt.rs` asks at the terminal: the echo is off before the
+  question is shown, the bytes are read past the buffer of `Stdin`, and the
+  terminal is put back when the guard drops, which Ctrl-C and a signal do too
+  (`docs/development/flows/cli.md`). It asks nobody in an agent's run, without a
+  terminal, or while a screen is open. The dialog of the home screen holds what
+  is typed in its model (`LineInput` wipes its memory) and draws dots.
+- `shell/key_proof.rs` sends the preset's example with the key, which
+  `ConfiguredSecrets::holding` answers with for that one source. A 401, a 403 or
+  Slack's `"ok": false` is a refusal; every other failure is an error that keeps
+  nothing. An OAuth client secret and an example that is no plain GET are not
+  tried, and no text says that they work.
+- `key_proof::keep_key` stores the key and then writes config.toml, and takes the
+  key back when the write fails.
+
+`PastedKeyError` (`src/ports/pasted_key.rs`) says why a key is not at hand, each
+with what to do, and is `SECRET_UNAVAILABLE` (exit 3) on every path.
+
+| Claim | Held by |
+| --- | --- |
+| A key is tried at the provider's host before it is kept or config.toml is written | `secrets_a_refused_key_is_not_kept` |
+| Without an answer of the provider nothing is kept | `secrets_a_key_that_could_not_be_tried_is_not_kept` |
+| The dialog's key is in no effect and no `Debug` | `a_pasted_key_is_tried_before_the_save_and_leaves_the_model_with_neither` |
+| An agent's run is not asked for a key | `secrets_an_agents_run_cannot_paste_a_key` |
+| `logout --all` leaves a pasted key | `secrets_a_pasted_key_is_kept_in_the_keychain` |
+
+## 1Password
 
 Every `op` call goes through `src/adapters/auth/op_cli.rs`: it passes a
 1Password service account token (the environment wins, else the keychain

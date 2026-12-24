@@ -104,7 +104,9 @@ console on), `scrolled` (selection below the first page), `searching`,
 selected profile's MFA session in the header, under 15 minutes and gone),
 `auth_tab`, `api_tab` (an API without a description), `explanation` (Enter on it), `db_tab`, `data_tab` (no
 section), `provider_offers` (an API tab without an API), `provider_palette` (`a`), `add_provider_secret` (the
-question with the longest help), `add_provider_refused`, `add_provider_name_taken`, `add_provider_preview` (longer
+question with the longest help), `add_provider_key` (a pasted key, as dots), `add_provider_trying` (the
+provider is asked), `add_provider_refused` (it refused the key), `add_provider_no_store` (only a reference
+helps), `add_provider_not_kept` (a key was typed there), `add_provider_name_taken`, `add_provider_preview` (longer
 than 80x24 shows), `add_provider_failed`, `palette` (operations and rows, `get` typed), `palette_no_match`, `palette_recent` (nothing typed, two uses), `palette_scrolled` (more matches than rows), `long_text`, `unicode`, `unicode_help` (a modal over
 full-width names).
 

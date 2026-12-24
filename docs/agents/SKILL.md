@@ -12,9 +12,10 @@ fields, `kurama api`, the exit codes, and the Setup chapter for adding an
 
 Two rules hold whatever the task is:
 
-- Never write a secret into `config.toml`. `client_secret` takes an
-  `op://<vault>/<item>/<field>` reference; ask the person to put the secret
-  in 1Password when it is not there yet.
+- Never write a secret into `config.toml`, and never ask for one in the
+  conversation. `token` and `client_secret` take a reference: `op://`,
+  `aws-secrets://`, `aws-ssm://`, or `keychain://<source>`, for which the person
+  runs `kurama login <source>` in a terminal and pastes the key.
 - Before calling an `[api.*]` profile that has an OpenAPI description,
   read its contract with `kurama api <API> --schema [OP]`: the parameters,
   body schemas and `limitations` come from there, not from guesses.

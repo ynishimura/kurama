@@ -42,6 +42,29 @@ Use the private reporting channel above if you suspect disclosure.
   A failed write gives a warning and preserves the command exit status.
   A gap in the log does not establish that no call took place.
 
+## What is kept on this machine
+
+| What | Where | Kept until |
+| --- | --- | --- |
+| MFA sessions and OAuth tokens | the login keychain, services `kurama-session` and `kurama-token` | they expire, or `kurama logout` |
+| An API key or OAuth client secret you pasted | the login keychain, service `kurama-secret` | `kurama logout <source>`; `--all` leaves it |
+| Role credentials, and secrets read from 1Password or AWS | nowhere: the memory of the run, and the environment of the command `exec` starts | the run ends |
+
+- On Linux nothing is kept until `KURAMA_SESSION_STORE` names a store, and a
+  pasted key is kept only in the keyring of a desktop (`secret-service`).
+- `config.toml` holds references (`keychain://<source>` for a pasted key), and
+  kurama writes no secret into a file.
+- Who can read a pasted key: macOS gives it to the kurama that wrote it and asks
+  you before it gives it to another program, a new build of kurama included.
+  On Linux every program with access to the unlocked keyring can read it.
+- An agent that runs kurama as you can use the key: `kurama api` sends it to the
+  host of the `[api.*]`, and a command under `kurama exec` has it in its
+  environment and can print it. `kurama token` and `kurama env` do not print a
+  pasted key in an agent's run (`KURAMA_AGENT=1`). That variable is a declaration
+  of the run and no boundary against a program that leaves it out.
+- The terminal does not show a key while you paste it. Before it is kept it is
+  sent to one host at most, the one the preset's section names.
+
 ## What is in scope
 
 - A credential, token, client secret or API key written to a file, printed on

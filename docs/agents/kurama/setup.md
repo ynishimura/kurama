@@ -25,8 +25,11 @@ below).
    where each value is kept, and the variable it goes in. Never write a
    secret literally: `client_secret` takes a reference, and `token` and
    every `env` value take nothing else.
-   Three stores are read (see **Secret references** below); ask the person
-   to create the item, secret or parameter if it does not exist yet.
+   Three stores are read (see **Secret references** below). When the person has
+   the key in none of them, write `keychain://<name>` for the `token` or the
+   `client_secret` of `[auth.<name>]`: they then run `kurama login <name>` in a
+   terminal, which asks for the key without showing it and keeps it in the login
+   keychain. Never take the key yourself.
 2. Append the sections, with `kurama preset setup <ID> --set <key>=<value>...
    --json` when a preset covers the provider (see **Presets**), else with
    `kurama config add --file - --json` (see **Adding sections**). Names are
@@ -45,14 +48,14 @@ below).
    grant_type = "authorization_code"   # or device_code, client_credentials
    issuer = "https://accounts.example.com"   # OpenID Connect discovery; or write the URLs: token_url (always), auth_url (authorization_code), device_auth_url (device_code); client_credentials needs token_url alone; https only, http just for localhost / a loopback address
    client_id = "..."
-   client_secret = "op://Agent/<item>/client_secret"   # or aws-secrets:// / aws-ssm://; omit for a public client
+   client_secret = "op://Agent/<item>/client_secret"   # or aws-secrets:// / aws-ssm:// / keychain://<name>; omit for a public client
    scopes = ["openid", "email"]          # plural, an array
    env_var = "EXAMPLE_TOKEN"            # kurama env / exec put the token here; default KURAMA_TOKEN
    # redirect_port = 8080               # authorization_code: a fixed loopback port when the provider needs one
 
    [auth.example]                       # the other kind, under a name of its own
    kind = "token"                       # an API key issued elsewhere: no grant, nothing cached
-   token = "aws-secrets://<aws-profile>/<secret-id>"   # or op:// / aws-ssm://; a literal is CONFIG_INVALID
+   token = "aws-secrets://<aws-profile>/<secret-id>"   # or op:// / aws-ssm:// / keychain://example; a literal is CONFIG_INVALID
    header = "X-API-Key"                 # default Authorization
    format = "{token}"                   # default "Bearer {token}"; {token} is the only placeholder
    # username = "me@example.com"        # instead of header/format: HTTP Basic, the credential as the password
@@ -181,6 +184,7 @@ never the secret itself:
 op://<vault>/<item>/<field>
 aws-secrets://<aws-profile>/<secret-id>[?region=<region>][#<json-key>]
 aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
+keychain://<name>
 ```
 
 `op://` is read through the 1Password CLI. The two `aws-` forms are read with
@@ -195,7 +199,16 @@ two keys of one secret is one `GetSecretValue`. The region is the ARN's, then
 `CONFIG_INVALID`. `SecureString` and `SecretBinary`: a parameter is always
 decrypted, and binary is refused, because bytes are not a password.
 
-A value shaped like `<scheme>://` that is not one of these three is
+`keychain://<name>` is the key a person pasted for `[auth.<name>]`: only the
+`token` and the `client_secret` of that section take it, and anything else is
+`CONFIG_INVALID`. `kurama login <name>` in a terminal asks for the key without
+showing it and keeps it in the login keychain (on Linux, in the keyring of a
+desktop with `KURAMA_SESSION_STORE=secret-service`), and `--force` asks for a new
+one. `kurama status` says `stored`, `missing` or `unreadable`. A key that is
+missing or cannot be read is `SECRET_UNAVAILABLE` (exit 3) with what the person
+does. Your run uses the key and can neither write it nor print it.
+
+A value shaped like `<scheme>://` that is not one of these four is
 `CONFIG_INVALID` with its line, so `aws-secret://` (one letter short) never
 passes as a literal password. A value that is not shaped like a scheme is the
 literal, which `[db.*] password` and `[auth.*] token` refuse and the other
@@ -233,9 +246,13 @@ what to run next (`next`). Run it again after any stop: it resumes.
    the config writer (the file's own bytes, comments and order are kept; the
    whole result is checked before the one write) -- unless config.toml
    already has the `[api.*]`, which is kept as it is. Missing inputs stop
-   here with the preset's own steps, the last one the
-   `kurama preset setup <ID> --set <key>=op://<vault>/<item>/<field>` to rerun
-   (exit 2).
+   here with the preset's own steps, the last one the command to rerun (exit 2).
+   A person at a terminal is asked for a secret that was not given: it is tried
+   with the first read, kept in the login keychain, and written as
+   `keychain://<auth>`. Your run is not: `SECRET_UNAVAILABLE` (exit 3) with the
+   command the person runs. Or give `--set <key>=op://<vault>/<item>/<field>` when
+   1Password or AWS has it, or `--set <key>=keychain://<auth>`, after which
+   `credential` names the `kurama login <auth>` they run.
 2. `check`: config.toml is read again and the `[api.*]` typed.
 3. `credential`: whether the API can be used now, from what `status` reads --
    whether it is configured is not whether it can connect; a login a person
@@ -264,14 +281,15 @@ for a missing login, `API_HTTP_ERROR` for a rejected credential,
 cannot be saved). For GitHub and Claude Code:
 
 ```sh
-kurama preset setup github --set secret=op://Agent/kurama-github/credential
+kurama preset setup github   # by the person, in a terminal: it asks for the token
+kurama preset setup github --set secret=op://Agent/kurama-github/credential   # by you
 ```
 
 Every rule below holds for the `configure` step, `--dry-run` included; a
 refusal writes nothing.
 
-- Every input is given with `--set`; secret inputs (`secret`,
-  `client_secret`) take a whole reference, and a value that is not one is
+- Every input is given with `--set`, except the secret a person pastes; secret
+  inputs (`secret`, `client_secret`) take a whole reference, and a value that is not one is
   `ARGUMENT_INVALID` naming the key, before anything else is checked. So is
   an input that goes into a URL (`site`, `subdomain`, `host`) and is not a
   host name: give `acme`, not `https://acme.atlassian.net`, and any input

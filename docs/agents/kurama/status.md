@@ -50,7 +50,7 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   (keychain error), `cache_disabled`, `not_kept`, or `unusable` where a setting
   keeps every session from the profile, such as an `mfa_serial` where a role
   signs. `token` (auth) is `valid`,
-  `expired`, `missing`, `unreadable`, `not_kept` or `not_checked`;
+  `expired`, `missing`, `unreadable`, `not_kept`, `stored` or `not_checked`;
   `refreshable` means an expired
   token can be refreshed without a person. `missing` is also what a token
   stored under another configuration of the source reports (its issuer,
@@ -61,7 +61,10 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   use) or `secrets` (several values for the environment of `exec`, each read
   from its secret store on every use). A `token` or `secrets` source reports
   `"token":"not_checked"` and never `"missing"`: `status` does not read
-  secret stores, and there is nothing to log in to. `grant_type` is null for
+  secret stores, and there is nothing to log in to. The exception is a `token`
+  source with a `keychain://` reference: `stored` when the key a person pasted
+  is there, `missing` or `unreadable` otherwise, with `needs_human`. `grant_type`
+  is null for
   both; `header` names the header a `token` source's credential is sent in
   and is null for the other kinds. `env_vars` lists the variables `env` /
   `exec` set; `env_var` is the one of an `oauth` or `token` source and null

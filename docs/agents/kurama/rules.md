@@ -55,9 +55,16 @@
 - The keychain is a cache, not a requirement. macOS grants access per build
   signature, so a rebuilt kurama cannot read the entries an older one wrote.
   A token that cannot be cached is still returned and used, and the next run
-  fetches a new one; an unreadable MFA session is fetched again. Only the
+  fetches a new one; an unreadable MFA session is fetched again. The
   service account token has no fallback, so an unreadable entry there leaves
-  `op` asking a person, which the deadline then ends.
+  `op` asking a person, which the deadline then ends. The key a person pasted
+  (`keychain://<source>`) has none either: a run that cannot read it stops with
+  `SECRET_UNAVAILABLE` (exit code 3), and the hint is for the person.
+- A key is pasted by a person at a terminal and never by you: do not ask for it
+  in the conversation, on a command line or in a file. Write the section with
+  `keychain://<source>` and ask them to run `kurama login <source>`. You use the
+  key with `kurama api` and `kurama exec`; `kurama token` and `kurama env`, which
+  would print it, are `AGENT_POLICY_DENIED` for it under `KURAMA_AGENT=1`.
 - On Linux your runs keep and find a session or a token only with
   `KURAMA_SESSION_STORE=kernel` in their environment, and a person's
   `kurama login` reaches you only with the same setting in theirs. Every
@@ -84,7 +91,8 @@
   hint, while a `client_credentials` source fetches a new token and succeeds.
   Ask the person to run kurama once in a terminal and choose Always Allow, or
   to install it with `cargo xtask install-signed` so the signature stops
-  changing. Either way you can keep working: the keychain is a cache.
+  changing. Either way you can keep working: the keychain is a cache, except for
+  a pasted key, which waits for that one approval.
 - A run whose environment sets `KURAMA_AGENT` (to anything but empty or `0`)
   is held to the `[agent]` policy; a person's run never is. `api` sends only
   the methods in `allow_methods` (default `GET`, `HEAD`), to paths no

@@ -16,6 +16,28 @@ skips it.
 
 ### Added
 
+- Paste an API key and it is kept in the login keychain (service `kurama-secret`;
+  on Linux the keyring of a desktop with `KURAMA_SESSION_STORE=secret-service`).
+  1Password or AWS are no longer needed to connect a provider.
+  - `kurama preset setup <ID>` in a terminal asks for the token or client secret that
+    `--set` does not name, without showing it. It tries a token with the preset's
+    first read: one the provider refuses is asked for again, and nothing is kept
+    or written before the provider took it.
+  - The home screen takes a key in the same dialog as a reference, as dots, and
+    tries it on `Ctrl-S`.
+  - `token = "keychain://<name>"` and `client_secret = "keychain://<name>"` of
+    `[auth.<name>]` name such a key. `kurama login <name>` asks for it, `--force`
+    for a new one, and `kurama logout <name>` removes it. `logout --all` leaves it
+    and says so.
+  - `kurama status` says of such a source `stored`, `missing` or `unreadable`, and
+    names `kurama login <name>`.
+  - An agent's run uses the key with `kurama api` and `kurama exec` and is never
+    asked for one: `SECRET_UNAVAILABLE` (exit 3) with the command a person runs.
+    Under `KURAMA_AGENT=1`, `kurama token` and `kurama env`, which would print it,
+    are `AGENT_POLICY_DENIED`.
+  - A key that is there and cannot be read (a locked keychain, a new build of
+    kurama that macOS has not been told to allow) is `SECRET_UNAVAILABLE` too, and
+    is never replaced without you.
 - The audit log connects each `kurama mcp` call to what it did. Every
   `tools/call`, over stdio and with a shared token too, has an `mcp` entry with
   the server's `decision` and a `call_id`, and the entry of the command it
@@ -43,7 +65,7 @@ skips it.
   JSONL and Parquet files of the current directory, opens them in an explorer,
   and starts on the first tab that has a row. An empty tab says how to fill it.
 - The home screen adds a provider: it writes the sections `kurama preset setup`
-  writes, and sends no request and installs no Agent Skill. An Auth or API tab
+  writes, and installs no Agent Skill. An Auth or API tab
   with nothing configured lists the providers; elsewhere `a` on these tabs and
   `add github` in the `Ctrl-K` palette do. It asks for what the preset needs, shows
   the TOML, writes it on `Ctrl-S` and selects the new row.
@@ -150,6 +172,10 @@ skips it.
 
 ### Changed
 
+- `kurama preset setup` without a person at a terminal, when the token or client
+  secret is all that is missing, is `SECRET_UNAVAILABLE` (exit 3) with the command
+  to run in a terminal; it was `ARGUMENT_INVALID` (exit 2). Where a pasted key
+  cannot be kept, it is as before.
 - `kurama preset setup` adds the scopes an `[auth.*]` it reuses lacks, in the same save,
   and the warning says that what uses it needs `kurama login` again. A second Google API
   needed a `kurama config set` of its own first. `--json` shows the changed lines in

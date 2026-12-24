@@ -452,7 +452,8 @@ checkout the installed binary, run `cargo xtask install-signed` (see
 ## Keychain prompts
 
 The MFA session cache lives in the login keychain (service `kurama-session`),
-the OAuth token store next to it (service `kurama-token`).
+the OAuth token store and the pasted keys next to it (services `kurama-token`
+and `kurama-secret`).
 macOS grants access per binary code signature: the entry stores the designated
 requirement of the binary that created it. The linker ad-hoc signs every build
 with a new hash, so each new build prompts once on its first cache read. Click
@@ -468,7 +469,9 @@ wrong password, which `src/adapters/keychain.rs` replaces with that line.
 A failed read of the MFA session is not fatal: it counts as absent and a new
 session is fetched. An unreachable OAuth token is not as harmless — the grant
 that produced it has to run again, and an authorization code grant needs a
-person.
+person. A pasted key that cannot be read stops the run with
+`SECRET_UNAVAILABLE`: allowing the new build once in a terminal
+(`kurama login <source>` reads it) is enough, and nothing has to be pasted again.
 
 ### A stable signature for the installed binary
 
@@ -487,7 +490,7 @@ for a signature without an Apple team ID, macOS records **Always Allow** there
 as `cdhash:<hash>`, which the next build changes. A run without a terminal is
 then denied (`error -25293`) even though the requirement matches. So
 `install-signed` ends by adding the new build's `cdhash` to the list of every
-`kurama-token` and `kurama-session` entry and of the entry
+`kurama-token`, `kurama-session` and `kurama-secret` entry and of the entry
 `[onepassword] service_account_keychain` names, keeping the hashes already
 there (a `--as NAME` build beside the daily one still reads them). It asks for
 the login keychain password once and passes it to
