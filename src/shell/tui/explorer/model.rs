@@ -116,6 +116,8 @@ pub struct ResultModel {
     pub params: Vec<(String, String)>,
     pub body_sent: Option<String>,
     pub status: u16,
+    /// What to do about it, over the body.
+    pub hint: Option<String>,
     pub elapsed_ms: u128,
     pub headers: Vec<(String, String)>,
     pub raw_body: Vec<u8>,
@@ -207,11 +209,16 @@ pub fn form_params(operation: &Operation, form: &FormModel) -> Vec<(String, Stri
         .collect()
 }
 
-/// The lines the result pane shows: the headers when asked for, then the
+/// The lines the result pane shows: what to do about a refused key, the
+/// headers when asked for, then the
 /// jq output (or its error, or that it is still running) or the body. Borrowed where possible: a large
 /// body is not copied for every key press.
 pub fn result_lines(result: &ResultModel) -> Vec<Cow<'_, str>> {
     let mut lines: Vec<Cow<'_, str>> = Vec::new();
+    if let Some(hint) = &result.hint {
+        lines.push(Cow::Owned(format!("hint: {hint}")));
+        lines.push(Cow::Borrowed(""));
+    }
     if result.show_headers {
         for (name, value) in &result.headers {
             lines.push(Cow::Owned(format!("{name}: {value}")));

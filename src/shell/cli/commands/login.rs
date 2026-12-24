@@ -41,7 +41,7 @@ use crate::domain::Profile;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::pasted_key::Pasted;
 use crate::domain::functions::profile_status::describe_remaining;
-use crate::domain::types::{AuthSource, OAuthClientConfig, SigningKeys, SsoLogin};
+use crate::domain::types::{AuthSource, EndpointSource, OAuthClientConfig, SigningKeys, SsoLogin};
 use crate::ports::sts::StsError;
 use crate::ports::{PastedKeyError, StoreError, TokenStoreError};
 use crate::shell::api_runtime::ApiRuntimeOptions;
@@ -65,7 +65,7 @@ pub async fn handle_login_command(
         CredentialSource::Auth(source) => {
             let pasted = source.pasted_noun();
             if let Some(noun) = pasted {
-                ensure_pasted_key(source.name(), noun, force).await?;
+                ensure_pasted_key(&source, noun, force, &config).await?;
             }
             match source {
                 AuthSource::OAuth(client) => {
@@ -85,9 +85,15 @@ pub async fn handle_login_command(
     }
 }
 
-/// Keep the key a person pastes for the source `name`, unless one is there and
-/// no new one is asked for.
-async fn ensure_pasted_key(name: &str, noun: &str, force: bool) -> Result<(), PastedKeyError> {
+/// Keep the key a person pastes for `source`, unless one is there and no new one
+/// is asked for.
+async fn ensure_pasted_key(
+    source: &AuthSource,
+    noun: &str,
+    force: bool,
+    config: &Config,
+) -> Result<(), PastedKeyError> {
+    let name = source.name();
     let store = pasted_keys::find_store(name)?;
     let mut command = format!("kurama login {}", shell_quote(name));
     if force {
@@ -110,8 +116,10 @@ async fn ensure_pasted_key(name: &str, noun: &str, force: bool) -> Result<(), Pa
         name,
         command: &command,
     };
+    let hidden = question.hide_input()?;
+    ask(&format!("{}\n", name_recipients(source, config)));
     loop {
-        match question.ask().await? {
+        match question.ask(&hidden).await? {
             Pasted::Key(key) => {
                 pasted_keys::store(name, &key)?;
                 progress!(
@@ -124,6 +132,32 @@ async fn ensure_pasted_key(name: &str, noun: &str, force: bool) -> Result<(), Pa
                 shell_quote(&format!("auth.{name}.{}", noun.replace(' ', "_")))
             )),
         }
+    }
+}
+
+/// Who gets the key of `source`: config.toml decides it, and the person may not
+/// have written it.
+fn name_recipients(source: &AuthSource, config: &Config) -> String {
+    let host = |url: &str| {
+        let url = url::Url::parse(url).ok();
+        url.and_then(|url| url.host_str().map(str::to_owned))
+            .unwrap_or_default()
+    };
+    let recipients: Vec<String> = match source {
+        AuthSource::OAuth(client) => vec![match &client.endpoints {
+            EndpointSource::Issuer(issuer) => host(issuer),
+            EndpointSource::Explicit(endpoints) => host(&endpoints.token_url),
+        }],
+        AuthSource::Token(_) | AuthSource::Secrets(_) => config
+            .api_profiles()
+            .iter()
+            .filter(|api| api.auth.as_deref() == Some(source.name()))
+            .map(|api| format!("{} ([api.{}])", host(&api.base_url.to_string()), api.name))
+            .collect(),
+    };
+    match recipients.is_empty() {
+        true => "No [api.*] of config.toml sends it anywhere yet.".to_owned(),
+        false => format!("config.toml sends it to {}.", recipients.join(" and ")),
     }
 }
 

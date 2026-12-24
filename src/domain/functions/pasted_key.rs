@@ -24,7 +24,16 @@ pub fn parse_pasted(text: &str) -> Result<Option<Pasted>, String> {
     if let Some(why) = describe_hidden(text) {
         return Err(why);
     }
+    if ["https://", "http://"]
+        .iter()
+        .any(|scheme| text.starts_with(scheme))
+    {
+        return Err("it is the address of a web page".to_owned());
+    }
     if SecretRef::is_value(text) {
+        if let Some(why) = describe_unsendable(text) {
+            return Err(why);
+        }
         return Ok(Some(Pasted::Key(Secret::new(text))));
     }
     if let Some(why) = reference_problem(text) {
@@ -50,6 +59,14 @@ pub fn describe_hidden(text: &str) -> Option<String> {
     let code = u32::from(text.chars().find(|c| is_hidden(*c))?);
     Some(format!(
         "it holds U+{code:04X}, a character that is not shown: type it again without it"
+    ))
+}
+
+/// The character of the key `text` that no header can carry, and no key has.
+fn describe_unsendable(text: &str) -> Option<String> {
+    let code = u32::from(text.chars().find(|c| !matches!(c, ' '..='~'))?);
+    Some(format!(
+        "it holds U+{code:04X}, and a key has letters, digits and signs of ASCII alone: copy it again"
     ))
 }
 
@@ -89,7 +106,8 @@ mod tests {
             ("s3cret\nmore", "more than one line"),
             ("s3cret\u{1b}[A", "U+001B"),
             ("s3cret\u{200b}x", "U+200B"),
-            ("https://s3cret.example", "scheme \"https://\""),
+            ("https://s3cret.example", "address of a web page"),
+            ("s3cret\u{ff0d}x", "U+FF0D"),
             ("keychain://s3cret", "paste the key"),
         ] {
             let refusal = parse_pasted(text).unwrap_err();

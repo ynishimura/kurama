@@ -79,6 +79,7 @@ fn machine<'a>(config: &'a Config, aws_profile: Option<&'a str>) -> Machine<'a> 
         config,
         aws_profile,
         keeps_keys_in: None,
+        has_key: |_| false,
     }
 }
 

@@ -270,6 +270,9 @@ pub enum TokenFailure {
     LoginRequired,
     /// The authorization server rejected the request.
     Rejected,
+    /// It rejected the client, its id or its secret: `invalid_client`, or
+    /// HTTP 401 alone.
+    ClientRejected,
     /// The server could not be reached or answered nonsense.
     Transport,
     /// The client secret could not be resolved; the kind decides the code.

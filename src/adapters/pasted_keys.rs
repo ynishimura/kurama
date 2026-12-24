@@ -58,6 +58,14 @@ pub fn load(name: &str) -> Result<Secret, PastedKeyError> {
     }
 }
 
+/// Whether there is a key for `name`, one that cannot be read included.
+pub fn is_kept(name: &str) -> bool {
+    !matches!(
+        load(name),
+        Err(PastedKeyError::Missing { .. } | PastedKeyError::NoStore { .. })
+    )
+}
+
 /// Keep the key a person just gave, in place of the one that was there.
 pub fn store(name: &str, key: &Secret) -> Result<(), PastedKeyError> {
     let store = find_store(name)?;

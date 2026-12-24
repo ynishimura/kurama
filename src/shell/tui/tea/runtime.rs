@@ -218,6 +218,7 @@ impl TeaRuntime {
                     keeps_keys_in: can_ask_a_person()
                         .then(|| pasted_keys::find_store(preset.auth.name).ok())
                         .flatten(),
+                    has_key: pasted_keys::is_kept,
                 };
                 let (planned, previewed) = plan_provider(preset, &request, &machine).await;
                 self.previewed = previewed;
@@ -225,10 +226,14 @@ impl TeaRuntime {
             }
 
             TuiEffect::TryKey => {
-                if let (Some(sections), Some(key)) = (&self.previewed, self.pasted_key()) {
-                    let tried = sections.try_key(key);
+                let trial = self
+                    .previewed
+                    .as_ref()
+                    .and_then(|checked| checked.trial.clone());
+                if let (Some(trial), Some(key)) = (trial, self.pasted_key()) {
                     self.start_request(async move {
-                        TuiMessage::KeyTried(tried.await.map_err(|error| describe(&error)))
+                        let tried = trial.run(key).await;
+                        TuiMessage::KeyTried(tried.map_err(|error| describe(&error)))
                     });
                 }
                 Ok(())

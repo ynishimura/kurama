@@ -31,19 +31,20 @@ use crate::adapters::sigv4::sign_request;
 use crate::adapters::token_store::create_token_store;
 use crate::adapters::utils::path;
 use crate::console::progress;
+use crate::domain::functions::api_request::reason_phrase;
 use crate::domain::functions::oauth::base64url;
 use crate::domain::functions::signing_target::{SigningTarget, resolve_signing_target};
 use crate::domain::types::http::is_secret_header;
 use crate::domain::types::oauth_client::check_credential_url;
 use crate::domain::types::{
-    Credentials, OAuthClientConfig, OAuthToken, Profile, RequestAuth, Secret, SecretRef,
-    SecretsSourceConfig, SigningKeys, SourceCredential, TokenSourceConfig,
+    AuthSource, Credentials, OAuthClientConfig, OAuthToken, Profile, RequestAuth, Secret,
+    SecretRef, SecretsSourceConfig, SigningKeys, SourceCredential, TokenSourceConfig,
 };
 use crate::ports::{
     AwsProfileCredentials, HttpClient, HttpError, HttpRequest, HttpResponse, SecretResolver,
     TokenStore,
 };
-use crate::shell::api_error::ApiError;
+use crate::shell::api_error::{ApiError, RefusedKey};
 use crate::shell::aws_profile_credentials::AssumedRoles;
 use crate::shell::oauth_executor::{OAuthError, execute_token_workflow};
 use crate::workflows::oauth_token::{TokenInput, TokenMode, TokenOutput};
@@ -446,6 +447,25 @@ impl ApiRuntime {
         }
         let token = retry?;
         self.send(with_bearer(request, &token.token)).await
+    }
+
+    /// The error of an answer outside 2xx.
+    pub fn http_error(&self, api: &ApiProfile, response: &HttpResponse) -> ApiError {
+        ApiError::HttpStatus {
+            status: response.status,
+            reason: reason_phrase(response.status).to_string(),
+            refused_key: self.refused_key(api, response.status),
+        }
+    }
+
+    /// The pasted key an answer with `status` refused. A pasted client secret
+    /// is no such key: the API got a token.
+    pub fn refused_key(&self, api: &ApiProfile, status: u16) -> Option<RefusedKey> {
+        let AuthSource::Token(source) = self.config.auth_source(api.auth.as_deref()?)? else {
+            return None;
+        };
+        (status == 401 && matches!(source.token, SecretRef::Keychain(_)))
+            .then(|| RefusedKey(source.name.clone()))
     }
 
     /// A preview signed separately from `call`, with placeholder credentials:

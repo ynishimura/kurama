@@ -20,6 +20,17 @@ const PETSTORE_URL_CONFIG: &str = "\
 base_url = \"{server}/api\"
 openapi = \"{server}/spec/petstore.json\"
 ";
+/// A key that a person pasted, with the petstore description on its API.
+const PASTED_KEY_CONFIG: &str = "\
+[auth.own]
+kind = \"token\"
+token = \"keychain://own\"
+
+[api.own]
+base_url = \"{server}/api\"
+auth = \"own\"
+openapi = \"{fixtures}/petstore.json\"
+";
 /// The github source with the petstore description on its API.
 const GITHUB_SPEC_CONFIG: &str = "\
 [auth.github]
@@ -739,6 +750,33 @@ fn tui_explorer_shows_a_rejected_call_with_its_status() {
     );
     v.finish();
 }
+/// Another key is what helps, and the answer does not say how to give one.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_explorer_names_the_login_for_a_refused_key() {
+    let mut t = tui::launch_command(
+        Scenario::tui("tui_explorer_names_the_login_for_a_refused_key")
+            .for_feature("api-explorer")
+            .api(ApiFake::Unauthorized)
+            .with_token_store()
+            .with_pasted_key("own")
+            .with_config(PASTED_KEY_CONFIG),
+        tui::STANDARD,
+        &["api", "own"],
+    );
+    t.wait_for("Operations (5)")
+        .key(Key::Enter)
+        .wait_for("┏ pets/list  GET /pets ")
+        .key(Key::Enter)
+        .wait_for("HTTP 401 Unauthorized")
+        .expect_text("hint: run `kurama login own --force` in a terminal")
+        .expect_text("\"message\": \"Bad credentials\"")
+        .snapshot("result-401");
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_pasted_keys(&["own"]);
+    v.finish();
+}
+
 #[test]
 fn completion_jq_uses_response_schemas_without_io() {
     let config = COMPLETION_CONFIG.replace("petstore.json", "responses.json");

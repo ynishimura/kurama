@@ -7,9 +7,10 @@
 //! kind `token` stored nothing, so there is nothing to remove and `--all`
 //! does not name it.
 //!
-//! The key a person pasted for a source goes with `logout <NAME>` alone.
-//! `--all` repairs a broken cache, and a pasted key is none: it leaves them
-//! and says so.
+//! The key a person pasted for a source goes with `logout <NAME>` alone,
+//! whatever config.toml says of the name by now: with the section gone nothing
+//! else would reach the key. An agent's run removes none. `--all` repairs a
+//! broken cache, and a pasted key is none: it leaves them and says so.
 //!
 //! A run that keeps nothing has nothing to remove, and says so. A store the
 //! person asked for and that failed is an error.
@@ -30,6 +31,7 @@ use crate::domain::Profile;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::AuthSource;
 use crate::ports::{PastedKeyError, SessionCache, SessionCacheError, TokenStore, TokenStoreError};
+use crate::shell::agent_policy::{PastedKeyDenied, is_agent_run};
 use crate::shell::cli::executor::CliExecutorError;
 
 /// Which credentials to remove.
@@ -47,29 +49,24 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
     check_name_collisions(&profiles, config)?;
     let (aws_profiles, auth_names): (Vec<Profile>, Vec<String>) = match target {
         LogoutTarget::All => (profiles, stored_token_sources(config)),
-        LogoutTarget::Profile(name) if config.auth.contains_key(name) => {
-            let has_pasted = pasted_key_sources(config).contains(name);
-            if has_pasted {
-                remove_pasted_key(name)?;
-            }
-            if !stored_token_sources(config).contains(name) {
-                if has_pasted {
-                    return Ok(());
-                }
-                progress!(
-                    "# Source '{name}' uses a credential issued elsewhere; there is nothing to remove"
-                );
+        LogoutTarget::Profile(name) => {
+            let removed = remove_pasted_key(name)?;
+            if stored_token_sources(config).contains(name) {
+                (vec![], vec![name.clone()])
+            } else if let Some(profile) = find_profile(&profiles, name) {
+                (vec![profile], vec![])
+            } else if removed {
                 return Ok(());
+            } else if config.auth.contains_key(name) {
+                progress!("{}", say_nothing_kept(name, config));
+                return Ok(());
+            } else {
+                let error = CliExecutorError::ProfileNotFound(name.clone());
+                return Err(
+                    anyhow::Error::from(error).context(format!("nothing was kept for '{name}'"))
+                );
             }
-            (vec![], vec![name.clone()])
         }
-        LogoutTarget::Profile(name) => (
-            vec![
-                find_profile(&profiles, name)
-                    .ok_or_else(|| CliExecutorError::ProfileNotFound(name.clone()))?,
-            ],
-            vec![],
-        ),
     };
     if let Err(reason) = choose_store()
         && !reason.is_failure()
@@ -100,32 +97,46 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
     Ok(())
 }
 
-/// Without a store nothing is kept, and nothing is to be removed.
-fn remove_pasted_key(name: &str) -> Result<(), PastedKeyError> {
-    match pasted_keys::remove(name) {
-        Ok(()) => progress!("# Removed the pasted key of '{name}'"),
-        Err(PastedKeyError::NoStore { why, .. }) => {
-            progress!("# No key of '{name}' to remove: {why}");
-        }
-        Err(error) => return Err(error),
+/// Whether there was one.
+fn remove_pasted_key(name: &str) -> Result<bool> {
+    if !pasted_keys::is_kept(name) {
+        return Ok(false);
     }
-    Ok(())
+    if is_agent_run() {
+        return Err(PastedKeyDenied::Remove(name.to_owned()).into());
+    }
+    pasted_keys::remove(name)?;
+    progress!("# Removed the pasted key of '{name}'");
+    Ok(true)
+}
+
+fn say_nothing_kept(name: &str, config: &Config) -> String {
+    if !pasted_key_sources(config)
+        .iter()
+        .any(|source| source == name)
+    {
+        return format!(
+            "# Source '{name}' uses a credential issued elsewhere; there is nothing to remove"
+        );
+    }
+    match pasted_keys::find_store(name) {
+        Err(PastedKeyError::NoStore { why, .. }) => {
+            format!("# Nothing was removed for '{name}': {why}")
+        }
+        _ => format!("# Nothing was kept for '{name}'"),
+    }
 }
 
 /// What removes each pasted key that is there, one that cannot be read included.
 fn name_removals(config: &Config) -> Vec<String> {
     let mut names = pasted_key_sources(config);
-    names.retain(|name| {
-        !matches!(
-            pasted_keys::load(name),
-            Err(PastedKeyError::Missing { .. } | PastedKeyError::NoStore { .. })
-        )
-    });
+    names.retain(|name| pasted_keys::is_kept(name));
     let command = |name: &String| format!("`kurama logout {}`", shell_quote(name));
     names.iter().map(command).collect()
 }
 
-fn pasted_key_sources(config: &Config) -> Vec<String> {
+/// The sources whose key a person pastes, by name.
+pub fn pasted_key_sources(config: &Config) -> Vec<String> {
     let mut sources = config.auth_sources();
     sources.retain(|source| source.pasted_noun().is_some());
     sources

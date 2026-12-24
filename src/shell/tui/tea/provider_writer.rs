@@ -18,7 +18,8 @@ use crate::domain::functions::preset_render::{
 use crate::domain::types::preset::{Preset, ReferenceInput};
 use crate::domain::types::{Secret, SecretRef};
 use crate::shell::cli::commands::preset::{check_plan, plan_against_file};
-use crate::shell::key_proof::{Proof, keep_key, proving_host, try_key};
+use crate::shell::cli::commands::preset_setup::asking_command;
+use crate::shell::key_proof::{Trial, keep_key, say_replaced};
 use crate::shell::tui::failure::describe;
 
 /// The first step where the secret is in 1Password and `op` is not there.
@@ -31,26 +32,22 @@ pub struct Machine<'a> {
     pub aws_profile: Option<&'a str>,
     /// The store that would keep a pasted key.
     pub keeps_keys_in: Option<&'static str>,
+    /// Whether it keeps one for this name.
+    pub has_key: fn(&str) -> bool,
 }
 
 /// Sections that passed every check, and the file they passed them with.
 pub struct CheckedSections {
-    preset: &'static Preset,
-    api: String,
     auth: String,
     file: ConfigFile,
     validated: Validated,
+    /// What tries a pasted key before the save.
+    pub trial: Option<Trial>,
     /// What the person has to do before the sections work.
     pub first_step: Option<&'static str>,
 }
 
 impl CheckedSections {
-    /// Send the first read with `key`, which is kept nowhere yet.
-    pub fn try_key(&self, key: Secret) -> impl Future<Output = Result<Proof>> + Send + 'static {
-        let (preset, config, api) = (self.preset, self.validated.config(), self.api.clone());
-        async move { try_key(preset, config?, &api, key).await }
-    }
-
     /// Write them, unless the file changed since they were shown, and keep
     /// `key`; the configuration with them.
     pub async fn save(self, key: Option<Secret>) -> Result<Config> {
@@ -116,23 +113,24 @@ async fn plan(
     }
     texts.extend(validated.warnings.iter().cloned());
     let path = file.path().display();
-    let config = validated.config()?;
-    let api = config
-        .api_profile(&plan.api)
-        .expect("the plan adds this section");
     let given = preset
         .secret_input()
         .and_then(|(input, secret)| Some((request.inputs.get(input.key)?, secret.noun)));
-    let mut tries_at = None;
-    texts.push(match (given, machine.keeps_keys_in) {
+    let mut trial = None;
+    let writes = match (given, machine.keeps_keys_in) {
         (Some((reference, noun)), Some(store))
             if *reference == SecretRef::name_pasted_key(&plan.auth) =>
         {
-            tries_at = proving_host(preset, api);
-            match &tries_at {
-                Some(host) => format!(
-                    "Ctrl-S tries the {noun} at {host}, keeps it in the {store} and writes this \
-                     to {path}:"
+            let command = asking_command(preset, request);
+            trial = Trial::plan(preset, validated.config()?, &plan.api, command);
+            if (machine.has_key)(&plan.auth) {
+                texts.push(say_replaced(noun, &plan.auth));
+            }
+            match &trial {
+                Some(trial) => format!(
+                    "Ctrl-S tries the {noun} at {}, keeps it in the {store} and writes this to \
+                     {path}:",
+                    trial.host()
                 ),
                 None => {
                     format!("Ctrl-S keeps the {noun} in the {store} and writes this to {path}:")
@@ -140,7 +138,8 @@ async fn plan(
             }
         }
         _ => format!("Ctrl-S writes this to {path}:"),
-    });
+    };
+    texts.push(writes);
     if !checked.changes.is_empty() {
         texts.push(checked.changes.join("\n"));
     }
@@ -150,14 +149,13 @@ async fn plan(
     texts.push(fragment);
     let previews = PlannedProvider::Previews {
         lines: lines_of(&texts),
-        tries_at,
+        tries_at: trial.as_ref().map(|trial| trial.host().to_owned()),
     };
     let sections = CheckedSections {
-        preset,
-        api: plan.api,
         auth: plan.auth,
         file,
         validated,
+        trial,
         first_step: needs_op.then_some(INSTALL_OP),
     };
     Ok((previews, Some(sections)))

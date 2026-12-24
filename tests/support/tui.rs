@@ -20,8 +20,8 @@ use unicode_width::UnicodeWidthStr;
 
 use super::terminal_replies::{TerminalKind, TerminalReplies};
 use super::{
-    PASTED_KEY, REFUSED_KEY, RESULT_SECRET, RESULT_TOKEN, Run, SESSION_SECRET, SESSION_TOKEN,
-    SOURCE_SECRET, Sandbox, Scenario, ScreenRecord, Verification, agent_dir, is_error_line, png,
+    PASTED_KEYS, RESULT_SECRET, RESULT_TOKEN, Run, SESSION_SECRET, SESSION_TOKEN, SOURCE_SECRET,
+    Sandbox, Scenario, ScreenRecord, Verification, agent_dir, is_error_line, png,
 };
 
 mod mouse;
@@ -114,9 +114,11 @@ const QUIET_PERIOD: Duration = Duration::from_millis(60);
 
 /// Secrets the fakes hand out; a screen must never show one (the access key
 /// id is not a secret and the success modal shows it).
-const SCREEN_SECRETS: [&str; 7] = [
-    PASTED_KEY,
-    REFUSED_KEY,
+const SCREEN_SECRETS: [&str; 9] = [
+    PASTED_KEYS[0],
+    PASTED_KEYS[1],
+    PASTED_KEYS[2],
+    PASTED_KEYS[3],
     RESULT_SECRET,
     RESULT_TOKEN,
     SESSION_SECRET,
@@ -560,6 +562,19 @@ impl Tui {
         self
     }
 
+    /// Paste `text` as a terminal does: with a carriage return for a line end,
+    /// and between two marks where the program asked for them.
+    pub fn paste_text(&mut self, text: &str) -> &mut Self {
+        let text = text.replace('\n', "\r");
+        let marked = self.parser.lock().unwrap().screen().bracketed_paste();
+        let sent = match marked {
+            true => format!("\x1b[200~{text}\x1b[201~"),
+            false => text,
+        };
+        self.write_keys(sent.as_bytes());
+        self
+    }
+
     /// Resize the terminal; the process receives SIGWINCH and redraws.
     /// Scenarios `wait_for` the layout they expect afterwards.
     pub fn resize(&mut self, size: Size) -> &mut Self {
@@ -689,8 +704,13 @@ impl Tui {
     /// line discipline in canonical mode (raw mode clears `ICANON`). Read
     /// after the process has exited, from the emulator and the PTY itself.
     pub fn expect_restored_terminal(&mut self) -> &mut Self {
-        let alternate = self.parser.lock().unwrap().screen().alternate_screen();
+        let (alternate, marks_pastes) = {
+            let parser = self.parser.lock().unwrap();
+            let screen = parser.screen();
+            (screen.alternate_screen(), screen.bracketed_paste())
+        };
         self.check("the terminal left the alternate screen", !alternate, "");
+        self.check("the terminal marks no paste any more", !marks_pastes, "");
         let flags = self.local_flags();
         let has = |name: &str| flags.iter().any(|flag| flag == name);
         self.check(
@@ -725,6 +745,18 @@ impl Tui {
     /// scenario that checks what the binary wrote while it still runs.
     pub fn home_file(&self, relative: &str) -> String {
         std::fs::read_to_string(self.sandbox.home.join(relative)).unwrap_or_default()
+    }
+
+    /// The pasted key kept for `name` now is `key`.
+    pub fn expect_pasted_key_is(&mut self, name: &str, key: &str) -> &mut Self {
+        let kept = std::fs::read_to_string(&self.sandbox.pasted_keys_file).unwrap_or_default();
+        let kept: serde_json::Value = serde_json::from_str(&kept).unwrap_or_default();
+        let is_kept = kept[name]["key"] == key;
+        self.check(
+            &format!("the key kept for {name} is the expected one"),
+            is_kept,
+            "another one, or none",
+        )
     }
 
     /// The file `KURAMA_CONFIG_PATH` names.
@@ -936,7 +968,7 @@ impl Tui {
             verification.check(&name, ok, detail);
         }
         // What a later redraw wiped off the screen counts too.
-        let shown = [PASTED_KEY, REFUSED_KEY]
+        let shown = PASTED_KEYS
             .into_iter()
             .filter(|key| completion_output.contains(key))
             .count();

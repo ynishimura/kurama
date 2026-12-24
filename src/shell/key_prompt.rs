@@ -1,18 +1,20 @@
 //! Asks the person at the terminal for a key, for every command that keeps one.
 //!
-//! The question goes to stderr, so stdout keeps only data. The echo is off
-//! while the key is typed. So is the line mode, which on macOS cuts a line at
-//! 1024 bytes; the editing keys it gives are done here. The terminal is put
-//! back when the future is dropped, which is also how a signal ends a run
-//! (`way_out`), and what is left of a paste goes with it: it would be typed
-//! into the shell. Ctrl-Z does nothing here, as it would leave a shell that
-//! shows nothing of what is typed.
+//! The question goes to stderr, so stdout keeps only data. The echo is off from
+//! the first question until its answer was tried (`HiddenInput`): a person who
+//! sees nothing happen pastes again. So is the line mode, which on macOS cuts a
+//! line at 1024 bytes; the editing keys it gives are done here. The terminal is
+//! put back when the future is dropped, which is also how a signal ends a run
+//! (`way_out`), and what was typed that no question took goes with it: it would
+//! be typed into the shell. Ctrl-Z does nothing here, as it would leave a shell
+//! that shows nothing of what is typed.
 
 use std::io::Stdin;
 use std::os::fd::AsFd;
 
 use rustix::termios::{
-    LocalModes, OptionalActions, SpecialCodeIndex, Termios, tcgetattr, tcsetattr,
+    LocalModes, OptionalActions, QueueSelector, SpecialCodeIndex, Termios, tcflush, tcgetattr,
+    tcsetattr,
 };
 use tokio::sync::oneshot;
 use zeroize::Zeroizing;
@@ -44,18 +46,25 @@ pub fn can_ask_for_a_key() -> bool {
 }
 
 impl KeyQuestion<'_> {
-    pub async fn ask(&self) -> Result<Pasted, PastedKeyError> {
-        let command = || self.command.to_owned();
-        if !can_ask_for_a_key() {
-            return Err(PastedKeyError::NobodyToAsk {
+    /// Show nothing of what is typed from here on, for a person who is asked.
+    pub fn hide_input(&self) -> Result<HiddenInput, PastedKeyError> {
+        let hidden = can_ask_for_a_key().then(HiddenInput::start);
+        // Without a terminal the person is gone.
+        hidden
+            .and_then(Result::ok)
+            .ok_or_else(|| PastedKeyError::NobodyToAsk {
                 noun: self.noun.to_owned(),
                 name: self.name.to_owned(),
-                command: command(),
-            });
-        }
+                command: self.command.to_owned(),
+            })
+    }
+
+    pub async fn ask(&self, hidden: &HiddenInput) -> Result<Pasted, PastedKeyError> {
+        let command = || self.command.to_owned();
         loop {
             let question = format!("Paste the {} for '{}' (not shown): ", self.noun, self.name);
-            let typed = read_without_echo(&question).await;
+            hidden.drop_typed();
+            let typed = read_typed_line(&question).await;
             let pasted = match std::str::from_utf8(&typed) {
                 Ok(text) => parse_pasted(text),
                 Err(_) => Err("it is not text".to_owned()),
@@ -71,12 +80,7 @@ impl KeyQuestion<'_> {
 
 /// What a person types until Enter, or nothing. The read has a thread of its
 /// own, so Ctrl-C ends the run.
-async fn read_without_echo(question: &str) -> Zeroizing<Vec<u8>> {
-    let Ok(_hidden) = HiddenInput::start() else {
-        // The terminal is gone, and so is the person.
-        return Zeroizing::default();
-    };
-    // After the echo is off: a paste may follow at once.
+async fn read_typed_line(question: &str) -> Zeroizing<Vec<u8>> {
     ask(question);
     let (sender, typed) = oneshot::channel();
     std::thread::spawn(move || {
@@ -129,7 +133,7 @@ fn edit(typed: &mut Vec<u8>, keys: &[u8]) -> bool {
 }
 
 /// The terminal shows nothing of what is typed until this is dropped.
-struct HiddenInput {
+pub struct HiddenInput {
     stdin: Stdin,
     /// How it was.
     before: Termios,
@@ -150,8 +154,13 @@ impl HiddenInput {
         for stops in [SpecialCodeIndex::VSUSP, SpecialCodeIndex::VQUIT] {
             hidden.special_codes[stops] = libc::_POSIX_VDISABLE;
         }
-        tcsetattr(stdin.as_fd(), OptionalActions::Flush, &hidden)?;
+        tcsetattr(stdin.as_fd(), OptionalActions::Now, &hidden)?;
         Ok(Self { stdin, before })
+    }
+
+    /// What was typed before a question is no answer to it.
+    fn drop_typed(&self) {
+        let _ = tcflush(self.stdin.as_fd(), QueueSelector::IFlush);
     }
 }
 

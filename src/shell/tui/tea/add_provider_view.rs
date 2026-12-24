@@ -40,7 +40,16 @@ pub fn hints(dialog: &AddProvider) -> &'static [(&'static str, &'static str)] {
             ("↑↓", "scroll"),
         ],
         Step::Preview { trying: true, .. } => &[("Esc", "stop")],
-        Step::Preview { .. } => &[("^S", "write it"), ("Esc", "back"), ("↑↓", "scroll")],
+        Step::Preview {
+            tries_at: Some(_), ..
+        } => &[
+            ("^S", "try the key, then write"),
+            ("Esc", "back"),
+            ("↑↓", "scroll"),
+        ],
+        Step::Preview { tries_at: None, .. } => {
+            &[("^S", "write it"), ("Esc", "back"), ("↑↓", "scroll")]
+        }
         Step::Failed(_) => &[("Enter", "try again"), ("Esc", "back")],
     }
 }

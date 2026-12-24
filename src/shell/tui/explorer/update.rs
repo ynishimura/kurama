@@ -208,6 +208,7 @@ fn on_response(model: &mut ExplorerModel, info: ResponseInfo) {
         body_sent: form_body(form).map(str::to_string),
         form: form.clone(),
         status: info.status,
+        hint: info.hint,
         elapsed_ms: info.elapsed_ms,
         headers: info.headers,
         raw_body: info.body,

@@ -38,21 +38,21 @@ use serde::Serialize;
 
 use super::agent::AGENT_SKILL;
 use super::agent_install::place;
-use super::api::http_error;
 use super::preset_configure::{AuthOutcome, Configured, configure};
 use super::status_ready::readiness_rows;
 use crate::adapters::config::writer::ConfigFile;
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::utils::path::get_home_dir;
+use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::preset_render::{PresetError, PresetRequest};
 use crate::domain::functions::skill_install::{KURAMA_SKILL, SkillStatus};
 use crate::domain::functions::source_readiness::{Readiness, named};
 use crate::domain::types::preset::{Preset, find_preset};
-use crate::shell::agent_policy::{api_policy, check_api_request, is_agent_run};
+use crate::shell::agent_policy::{api_policy, is_agent_run};
 use crate::shell::api_runtime::{ApiRuntime, ApiRuntimeOptions};
 use crate::shell::cli::client::json_line;
 use crate::shell::cli::error_code::ErrorCode;
-use crate::shell::key_proof::{Proof, first_read};
+use crate::shell::key_proof::{Proof, first_read, send_first_read};
 
 /// How far `preset setup` goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -250,11 +250,10 @@ async fn run_steps(
         );
         return failure;
     }
-    let (step, error) = match configured.proof {
-        Some(Proof::Works(status)) => (answered(preset, &api, status), None),
-        Some(Proof::Untried | Proof::Refused(_)) | None => {
-            send_first_read(preset, &api, config).await
-        }
+    let (step, error) = match &configured.proof {
+        Some(Proof::Works(status)) => (answered(preset, &api, *status), None),
+        Some(Proof::Limited(why)) => (answered_with_403(&api, why), None),
+        Some(Proof::Refused(_)) | None => read_first(preset, &api, config).await,
     };
     steps.push(step);
     failure.or(error)
@@ -263,7 +262,7 @@ async fn run_steps(
 /// The command that runs the setup again for the same sections: the names
 /// it was given, not the inputs, which configure no longer needs once it wrote
 /// them.
-pub(super) fn resume_command(preset: &Preset, request: &PresetRequest) -> String {
+fn resume_command(preset: &Preset, request: &PresetRequest) -> String {
     let mut command = format!("kurama preset setup {}", preset.id);
     for (flag, name) in [
         ("--as", &request.api_name),
@@ -272,6 +271,22 @@ pub(super) fn resume_command(preset: &Preset, request: &PresetRequest) -> String
         if let Some(name) = name {
             command.push_str(&format!(" {flag} {name}"));
         }
+    }
+    command
+}
+
+/// The command a person runs in a terminal to be asked for the secret.
+pub fn asking_command(preset: &Preset, request: &PresetRequest) -> String {
+    let secret = preset.secret_input().map(|(input, _)| input.key);
+    let mut command = resume_command(preset, request);
+    for (key, value) in &request.inputs {
+        if secret == Some(key) {
+            continue;
+        }
+        command.push_str(&format!(
+            " --set {}",
+            shell_quote(&format!("{key}={value}"))
+        ));
     }
     command
 }
@@ -324,8 +339,15 @@ fn answered(preset: &Preset, api: &ApiProfile, status: u16) -> Step {
     .next(vec![format!("kurama api {} {path}", api.name)])
 }
 
+/// The provider knows the key that was pasted, which is all that is asked of a
+/// setup. Which reads it may do, the person who made it knows.
+fn answered_with_403(api: &ApiProfile, why: &str) -> Step {
+    let next = format!("kurama api {} <PATH>  # one it may read", api.name);
+    Step::new("first_read", StepState::Done, why).next(vec![next])
+}
+
 /// The preset's example as a GET, when it is a plain path.
-async fn send_first_read(
+async fn read_first(
     preset: &'static Preset,
     api: &ApiProfile,
     config: Config,
@@ -344,15 +366,11 @@ async fn send_first_read(
     };
     let policy = api_policy(&config, &api.name, is_agent_run(), false);
     let sent = async {
-        check_api_request(policy.as_ref(), &request)?;
-        crate::shell::audit::note_request(&request.method, None);
         let runtime = ApiRuntime::from_config(Arc::new(config), ApiRuntimeOptions::default())?;
-        let response = runtime.call(api, request).await?;
-        crate::shell::audit::note_status(response.status);
-        if (200..300).contains(&response.status) {
-            Ok(response.status)
-        } else {
-            Err(http_error(&response).into())
+        let response = send_first_read(&runtime, api, policy.as_ref(), request).await?;
+        match response.is_success() {
+            true => Ok(response.status),
+            false => Err(runtime.http_error(api, &response).into()),
         }
     };
     match sent.await {

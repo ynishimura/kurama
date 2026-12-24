@@ -32,8 +32,8 @@ pub struct AddProvider {
     answered: Vec<Question>,
     /// What `Esc` went back from, asked again with what was typed.
     left: Vec<Question>,
-    /// The provider answered a read with the key that was pasted.
-    proved: bool,
+    /// What the provider said of the key that was pasted.
+    proof: Option<Proof>,
     /// The palette the provider was chosen in, open again after the last
     /// `Esc`.
     pub chosen_in: Option<Palette>,
@@ -267,7 +267,7 @@ pub fn start_adding(mut model: TuiModel, preset: &'static Preset) -> UpdateResul
         step: Step::Reading,
         answered: Vec::new(),
         left: Vec::new(),
-        proved: false,
+        proof: None,
         chosen_in: None,
     };
     let plan = dialog.plan();
@@ -414,8 +414,8 @@ pub fn update_key_tried(mut model: TuiModel, tried: Result<Proof, String>) -> Up
     };
     match tried {
         Ok(Proof::Refused(why)) => dialog.ask_for_another_key(why),
-        Ok(proof @ (Proof::Works(_) | Proof::Untried)) => {
-            dialog.proved = matches!(proof, Proof::Works(_));
+        Ok(proof @ (Proof::Works(_) | Proof::Limited(_))) => {
+            dialog.proof = Some(proof);
             return UpdateResult::with_effect(model, TuiEffect::SaveProvider);
         }
         Err(why) => dialog.step = Step::Failed(why),
@@ -443,10 +443,17 @@ pub fn update_provider_saved(
     let (api, auth) = (dialog.api_name(), dialog.auth_name());
     let example = dialog.preset.api.example;
     let noun = dialog.preset.secret_input().map(|(_, secret)| secret.noun);
-    let added = match (noun, dialog.pasted_key().is_some(), dialog.proved) {
-        (Some(noun), true, true) => format!("Added, and the {noun} works."),
-        (Some(noun), true, false) => format!("Added; nothing has tried the {noun} yet."),
-        _ => "Added.".to_owned(),
+    let mut limited = false;
+    let added = match (noun, dialog.pasted_key(), &dialog.proof) {
+        (Some(noun), Some(_), Some(Proof::Works(_))) => format!("Added, and the {noun} works."),
+        (Some(_), Some(_), Some(Proof::Limited(why))) => {
+            limited = true;
+            format!("Added. {why}.")
+        }
+        (Some(noun), Some(_), Some(Proof::Refused(_)) | None) => {
+            format!("Added; nothing has tried the {noun} yet.")
+        }
+        (None, _, _) | (_, None, _) => "Added.".to_owned(),
     };
     let shell = format!("it from a shell:\n\n  kurama api {api} {example}");
     model.screen = Screen::ProfileList;
@@ -470,6 +477,10 @@ pub fn update_provider_saved(
         });
     let explain = |text| Screen::Explanation(format!("{added} {text}"));
     match (first_step, run) {
+        // Too long for one line.
+        (None, Some(next)) if limited => {
+            model.screen = Screen::Explanation(format!("{added}\n\n{next}"));
+        }
         (None, Some(next)) => model.notice = Some(format!("{added} {next}")),
         (None, None) => model.screen = explain(format!("Call {shell}")),
         (Some(first), Some(next)) => {

@@ -4,19 +4,18 @@ use anyhow::Result;
 use serde::Serialize;
 
 use super::preset::{CheckedPlan, check_plan, plan_against_file};
-use super::preset_setup::{SetupMode, Step, StepState, failed_step, resume_command};
+use super::preset_setup::{SetupMode, Step, StepState, asking_command, failed_step};
 use crate::adapters::config::Config;
 use crate::adapters::config::writer::ConfigFile;
 use crate::adapters::pasted_keys;
 use crate::console::ask;
-use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::pasted_key::Pasted;
 use crate::domain::functions::preset_render::{AuthAction, PresetError, PresetPlan, PresetRequest};
 use crate::domain::types::preset::{Input, Preset, ReferenceInput};
 use crate::domain::types::{Secret, SecretRef};
 use crate::ports::PastedKeyError;
 use crate::shell::key_prompt::{KeyQuestion, can_ask_for_a_key};
-use crate::shell::key_proof::{Proof, keep_key, proving_host, try_key};
+use crate::shell::key_proof::{Proof, Trial, keep_key, say_replaced};
 
 /// The `[auth.*]` the API uses and what `configure` did with it: `add`,
 /// `reuse` (a compatible one the file had), or `kept` (the `[api.*]` was
@@ -91,7 +90,7 @@ async fn add_sections(
         match ask_for_the_secret(preset, secret, request, &planned, mode).await? {
             Given::Key(pasted, proof) => {
                 key = Some(pasted);
-                configured.proof = Some(proof);
+                configured.proof = proof;
             }
             Given::Reference(reference) => {
                 let mut request = request.clone();
@@ -206,20 +205,9 @@ fn describe_sections(plan: &PresetPlan, units: &[String]) -> String {
     }
 }
 
-/// The command a person runs in a terminal to be asked for the secret.
-fn asking_command(preset: &Preset, request: &PresetRequest) -> String {
-    let mut command = resume_command(preset, request);
-    for (key, value) in &request.inputs {
-        command.push_str(&format!(
-            " --set {}",
-            shell_quote(&format!("{key}={value}"))
-        ));
-    }
-    command
-}
-
 enum Given {
-    Key(Secret, Proof),
+    /// With what the provider said of it, when it was tried.
+    Key(Secret, Option<Proof>),
     Reference(String),
 }
 
@@ -240,32 +228,40 @@ async fn ask_for_the_secret(
         name: &plan.auth,
         command: &command,
     };
-    let host = config
-        .api_profile(&plan.api)
-        .and_then(|api| proving_host(preset, api))
-        .filter(|_| mode == SetupMode::Full);
+    let trial = match mode {
+        SetupMode::Offline => None,
+        SetupMode::Full | SetupMode::DryRun => {
+            Trial::plan(preset, config, &plan.api, command.clone())
+        }
+    };
+    // Until what was pasted last is tried.
+    let hidden = question.hide_input()?;
     ask(&format!(
         "{}\n{}It is kept in the {}, and config.toml only names it.\n",
         plan.at_provider.join("\n"),
-        host.map_or_else(String::new, |host| format!(
-            "kurama tries the {noun} at {host} first. "
+        trial.as_ref().map_or_else(String::new, |trial| format!(
+            "kurama tries the {noun} at {} first. ",
+            trial.host()
         )),
         pasted_keys::find_store(&plan.auth)?
     ));
+    if pasted_keys::is_kept(&plan.auth) {
+        ask(&format!("{}\n", say_replaced(noun, &plan.auth)));
+    }
     loop {
-        let key = match question.ask().await? {
+        let key = match question.ask(&hidden).await? {
             Pasted::Reference(reference) => return Ok(Given::Reference(reference)),
             Pasted::Key(key) => key,
         };
-        let proof = match mode {
-            SetupMode::Offline => Proof::Untried,
-            SetupMode::Full | SetupMode::DryRun => {
-                try_key(preset, config.clone(), &plan.api, key.clone()).await?
-            }
+        let Some(trial) = trial.clone() else {
+            return Ok(Given::Key(key, None));
         };
-        match proof {
+        ask(&format!("Trying it at {} ...\n", trial.host()));
+        match trial.run(key.clone()).await? {
             Proof::Refused(why) => ask(&format!("{why}\n")),
-            proof => return Ok(Given::Key(key, proof)),
+            proof @ (Proof::Works(_) | Proof::Limited(_)) => {
+                return Ok(Given::Key(key, Some(proof)));
+            }
         }
     }
 }

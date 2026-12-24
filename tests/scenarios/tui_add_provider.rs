@@ -6,7 +6,7 @@
 use std::os::unix::fs::PermissionsExt;
 
 use crate::support::tui::{self, Key};
-use crate::support::{OnePassword, PASTED_KEY, REFUSED_KEY, Scenario};
+use crate::support::{LIMITED_KEY, OnePassword, PASTED_KEY, REFUSED_KEY, Scenario, THROTTLED_KEY};
 
 /// What the first run of a person has: a comment of their own, no section,
 /// and line endings only a file that is not written anew keeps.
@@ -191,6 +191,7 @@ fn tui_a_refused_key_is_asked_for_again() {
         .wait_for("Ctrl-S")
         .key(Key::Ctrl('s'))
         .wait_for("acme.atlassian.net refused that token (HTTP 401)")
+        .expect_text("--offline")
         .expect_no_text("•")
         .snapshot("refused")
         // The other answers are still there.
@@ -202,6 +203,93 @@ fn tui_a_refused_key_is_asked_for_again() {
         .wait_for("Paste the token")
         .key(Key::Esc)
         .wait_for("Go to or run")
+        .key(Key::Esc);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_pasted_keys(&[])
+        .expect_no_files_written();
+    v.finish();
+}
+
+/// What a trial says besides yes and no: nothing of the key, which is not kept
+/// then, and that the key is known and may not do this read, which is no
+/// reason to refuse it.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_a_key_is_kept_when_the_provider_knows_it() {
+    let mut t = tui::launch(
+        Scenario::pasting_a_key("tui_a_key_is_kept_when_the_provider_knows_it")
+            .with_config(NOTHING_CONFIGURED)
+            .with_pasted_key("github"),
+        tui::SMALL,
+    );
+    t.wait_for("No AWS profiles yet.")
+        .key(Key::Char('3'))
+        .wait_for("Providers you can connect")
+        .key(Key::Enter)
+        .wait_for("Paste the token")
+        .paste_text(THROTTLED_KEY)
+        .key(Key::Enter)
+        .wait_for("A token is kept for 'github' already; the one you paste takes its")
+        .expect_footer_contains("try the key, then write")
+        .key(Key::Ctrl('s'))
+        .wait_for("HTTP 429")
+        .expect_text("nothing was kept")
+        .expect_text("kurama preset setup github --offline")
+        .snapshot("not tried")
+        .expect_pasted_key_is("github", PASTED_KEY)
+        .key(Key::Esc)
+        .wait_for("Paste the token")
+        .key(Key::Ctrl('u'))
+        .paste_text(LIMITED_KEY)
+        .key(Key::Enter)
+        .wait_for("Ctrl-S")
+        .key(Key::Ctrl('s'))
+        .wait_for("Added. api.github.com knows the token")
+        .expect_text("(HTTP 403)")
+        .snapshot("limited")
+        .expect_pasted_key_is("github", LIMITED_KEY)
+        .key(Key::Esc)
+        .wait_for("APIs (1)");
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_pasted_keys(&["github"])
+        .expect_files_written(&["kurama-config.toml", "pasted-keys.json"]);
+    v.finish();
+}
+
+/// Copied with a line below it, or with the character of an arrow key.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_a_line_end_in_a_paste_is_no_answer() {
+    let mut t = tui::launch(
+        Scenario::pasting_a_key("tui_a_line_end_in_a_paste_is_no_answer")
+            .with_config(NOTHING_CONFIGURED),
+        tui::SMALL,
+    );
+    t.wait_for("No AWS profiles yet.")
+        .key(Key::Ctrl('k'))
+        .wait_for("Go to or run")
+        // The line end of what was copied opens nothing.
+        .paste_text("add jira\n")
+        .wait_for("▸ kurama   add jira")
+        .expect_text("Go to or run")
+        .key(Key::Enter)
+        .wait_for("Paste the token")
+        .paste_text(&format!("{PASTED_KEY}\nacme\n"))
+        .wait_for(&"•".repeat(PASTED_KEY.len() + 5))
+        .expect_no_text("site: ")
+        .key(Key::Enter)
+        .wait_for("it is more than one line: copy the key alone")
+        .expect_no_text("•")
+        .paste_text(&format!("{PASTED_KEY}\x1bOA"))
+        .key(Key::Enter)
+        .wait_for("it holds U+001B")
+        .paste_text(&format!("  {PASTED_KEY}\n"))
+        .key(Key::Enter)
+        .wait_for("site: ")
+        .key(Key::Esc)
+        .key(Key::Esc)
         .key(Key::Esc);
     let mut v = t.quit();
     v.expect_exit_code(0)

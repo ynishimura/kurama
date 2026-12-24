@@ -38,7 +38,7 @@ use crate::console::progress;
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_body_fit::fit_body;
 use crate::domain::functions::api_request::{
-    body_as_json, indent_json, reason_phrase, render_dry_run, response_envelope,
+    body_as_json, indent_json, render_dry_run, response_envelope,
 };
 use crate::domain::functions::graphql_call::graphql_error_line;
 use crate::domain::functions::signing_target::SigningHint;
@@ -383,7 +383,7 @@ async fn execute_request(
     let response = send_request(runtime, api, options.verbose, request).await?;
     // A GraphQL server answers a failed operation with 200 and `errors`.
     let failure = if !response.is_success() {
-        Some(http_error(&response))
+        Some(runtime.http_error(api, &response))
     } else if graphql {
         graphql_error_line(&response.body).map(|_| ApiError::GraphQl)
     } else {
@@ -410,7 +410,7 @@ async fn execute_request(
 }
 
 /// Send one request, with a metadata-only summary in verbose mode.
-pub(super) async fn send_request(
+pub(crate) async fn send_request(
     runtime: &ApiRuntime,
     api: &ApiProfile,
     verbose: bool,
@@ -477,13 +477,6 @@ fn read_body(data: Option<&str>) -> Result<Option<Vec<u8>>, ApiError> {
             .map(Some)
             .map_err(|error| ApiError::ArgumentInvalid(format!("-d @{path}: {error}"))),
         None => Ok(Some(data.as_bytes().to_vec())),
-    }
-}
-
-pub(crate) fn http_error(response: &HttpResponse) -> ApiError {
-    ApiError::HttpStatus {
-        status: response.status,
-        reason: reason_phrase(response.status).to_string(),
     }
 }
 
@@ -709,24 +702,5 @@ mod tests {
         assert!(!options(false, Some("."), false, Some("/tmp/x")));
         assert!(options(true, Some("."), true, Some("/tmp/x")));
         assert!(options(true, Some("."), false, None));
-    }
-
-    #[test]
-    fn http_errors_keep_the_status_without_the_body() {
-        let error = http_error(&HttpResponse {
-            status: 404,
-            headers: vec![],
-            body: b"{\n \"message\": \"Not Found\"\n}".to_vec(),
-        });
-        assert_eq!(error.to_string(), "HTTP 404 Not Found");
-        assert_eq!(
-            http_error(&HttpResponse {
-                status: 599,
-                headers: vec![],
-                body: vec![],
-            })
-            .to_string(),
-            "HTTP 599"
-        );
     }
 }

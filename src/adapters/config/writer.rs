@@ -76,6 +76,13 @@ pub struct Appended {
     pub units: Vec<String>,
 }
 
+/// The file, which no other kurama process writes while this is there.
+#[derive(Debug)]
+pub struct LockedFile<'a> {
+    file: &'a ConfigFile,
+    _lock: File,
+}
+
 /// A candidate [`ConfigFile::validate`] or [`ConfigFile::validate_edit`]
 /// passed; only this is saved.
 #[derive(Debug)]
@@ -286,19 +293,30 @@ impl ConfigFile {
     /// Replace the file with a validated candidate, unless the file is no
     /// longer what was read. See the module documentation.
     pub fn save(&self, validated: Validated) -> Result<(), WriteError> {
-        let candidate = validated.text.as_str();
-        let target = &self.target;
-        let io = |source| WriteError::Io {
-            path: target.clone(),
+        self.lock()?.write(validated)
+    }
+
+    fn io_error(&self, source: std::io::Error) -> WriteError {
+        WriteError::Io {
+            path: self.target.clone(),
             source,
-        };
-        let directory = match target.parent() {
+        }
+    }
+
+    fn directory(&self) -> &Path {
+        match self.target.parent() {
             Some(parent) if !parent.as_os_str().is_empty() => parent,
             _ => Path::new("."),
-        };
+        }
+    }
+
+    /// The right to write the file, unless it is no longer what was read. Two
+    /// kurama processes compare and replace one after the other.
+    pub fn lock(&self) -> Result<LockedFile<'_>, WriteError> {
+        let target = &self.target;
+        let io = |source| self.io_error(source);
+        let directory = self.directory();
         fs::create_dir_all(directory).map_err(io)?;
-        // Held until this function returns: two kurama processes compare and
-        // replace one after the other.
         let lock = File::open(directory).map_err(io)?;
         lock.lock().map_err(io)?;
         let current = match fs::read_to_string(target) {
@@ -311,6 +329,18 @@ impl ConfigFile {
                 path: target.clone(),
             });
         }
+        Ok(LockedFile {
+            file: self,
+            _lock: lock,
+        })
+    }
+}
+
+impl LockedFile<'_> {
+    pub fn write(self, validated: Validated) -> Result<(), WriteError> {
+        let candidate = validated.text.as_str();
+        let target = &self.file.target;
+        let directory = self.file.directory();
         let mode = match fs::metadata(target) {
             Ok(metadata) => metadata.permissions().mode() & 0o7777,
             Err(_) => 0o600,
@@ -325,7 +355,7 @@ impl ConfigFile {
         if written.is_err() {
             let _ = fs::remove_file(&temporary);
         }
-        written.map_err(io)
+        written.map_err(|source| self.file.io_error(source))
     }
 }
 

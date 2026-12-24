@@ -140,8 +140,14 @@ const OP_SECRETS: [&str; 3] = [FAKE_CLIENT_SECRET, OP_ACCESS_KEY, OP_SECRET];
 /// The key a person pastes, which `ApiFake::OnlyPastedKey` takes. The store of
 /// pasted keys is the only place that may hold it.
 pub const PASTED_KEY: &str = "pasted-key-4f1c9e27";
-/// A key that fake refuses: it is kept nowhere.
+/// A key that fake refuses: 401.
 pub const REFUSED_KEY: &str = "refused-key-77ab03d1";
+/// One it knows and lets do nothing: 403.
+pub const LIMITED_KEY: &str = "limited-key-5be20c11";
+/// One it says nothing of: 429, after two seconds.
+pub const THROTTLED_KEY: &str = "throttled-key-90c4e6aa";
+/// Every key a scenario pastes.
+pub const PASTED_KEYS: [&str; 4] = [PASTED_KEY, REFUSED_KEY, LIMITED_KEY, THROTTLED_KEY];
 /// Code the fake browser sends to the loopback redirect.
 pub const FAKE_AUTH_CODE: &str = "fake-auth-code";
 /// User code of the fake device flow.
@@ -252,7 +258,8 @@ pub enum ApiFake {
     UnauthorizedOnce,
     /// 401 always.
     Unauthorized,
-    /// 401 unless a header of the request carries `PASTED_KEY`.
+    /// 401 unless a header of the request carries `PASTED_KEY`, or a key with
+    /// an answer of its own.
     OnlyPastedKey,
     /// 404 with a JSON message.
     NotFound,
@@ -1327,7 +1334,7 @@ impl Sandbox {
             .chain(OAUTH_SECRETS)
             .chain(AWS_SECRET_PREFIXES)
             .chain(OP_SECRETS)
-            .chain([PASTED_KEY, REFUSED_KEY])
+            .chain(PASTED_KEYS)
             .map(str::to_string)
             .collect();
         if scenario.corrupt_token_store {
@@ -2220,7 +2227,7 @@ impl Sandbox {
         );
         // `token`, `env` and the command of `exec` print a credential on stdout.
         let prints_a_key = |run: &Run| {
-            let shows = |text: &str| text.contains(PASTED_KEY) || text.contains(REFUSED_KEY);
+            let shows = |text: &str| PASTED_KEYS.iter().any(|key| text.contains(key));
             let by_design = run
                 .command
                 .get(1)
@@ -3946,13 +3953,23 @@ impl Respond for ApiEndpoint {
             ApiFake::Unauthorized => return unauthorized(),
             // Not the answer below: it shows the header the key came in.
             ApiFake::OnlyPastedKey => {
-                let given = |value: &http::HeaderValue| {
-                    value.to_str().is_ok_and(|value| value.contains(PASTED_KEY))
+                let answer = |status, message| {
+                    ResponseTemplate::new(status)
+                        .set_body_json(serde_json::json!({ "login": message }))
                 };
-                return match request.headers.values().any(given) {
-                    true => ResponseTemplate::new(200)
-                        .set_body_json(serde_json::json!({"login": "octocat"})),
-                    false => unauthorized(),
+                let given = |key: &str| {
+                    let has = |value: &http::HeaderValue| {
+                        value.to_str().is_ok_and(|value| value.contains(key))
+                    };
+                    request.headers.values().any(has)
+                };
+                return match () {
+                    () if given(PASTED_KEY) => answer(200, "octocat"),
+                    () if given(LIMITED_KEY) => answer(403, "Forbidden"),
+                    () if given(THROTTLED_KEY) => {
+                        answer(429, "Slow down").set_delay(Duration::from_secs(2))
+                    }
+                    () => unauthorized(),
                 };
             }
             ApiFake::UnauthorizedOnce if call == 0 => return unauthorized(),

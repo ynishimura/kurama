@@ -206,6 +206,9 @@ impl ExplorerRuntime {
                     ExplorerMessage::ResponseReceived(
                         answer
                             .map(|response| ResponseInfo {
+                                hint: runtime
+                                    .refused_key(&api, response.status)
+                                    .map(|refused| refused.hint()),
                                 status: response.status,
                                 headers: response.headers,
                                 body: response.body,
