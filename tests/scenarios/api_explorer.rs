@@ -637,6 +637,48 @@ fn tui_explorer_shows_a_failed_call_as_a_modal() {
     v.finish();
 }
 #[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_explorer_esc_stops_a_request_and_keeps_the_form() {
+    // The API takes three seconds. The screen follows a resize meanwhile, Esc
+    // leads back to what was typed, and Enter sends it again.
+    let id = "tui_explorer_esc_stops_a_request_and_keeps_the_form";
+    let mut t = tui::launch_command(
+        Scenario::tui(id)
+            .for_feature("api-explorer")
+            .api(ApiFake::Slow)
+            .with_extra_config(PETSTORE_FILE_CONFIG),
+        tui::STANDARD,
+        &["api", "pets"],
+    );
+    t.wait_for("Operations (5)")
+        .key(Key::Enter)
+        .wait_for("┏ pets/list  GET /pets ")
+        .type_text("7")
+        .key(Key::Enter)
+        .wait_for("┏ Sending ")
+        .expect_footer_contains("Esc stop")
+        .wait_for("limit=7 1 s")
+        .resize(tui::SMALL)
+        .wait_for("┏ Sending ")
+        .snapshot("sending")
+        .key(Key::Esc)
+        .wait_for("Stopped; the API may have received it")
+        .expect_no_text("┏ Sending ")
+        .expect_text("7")
+        .snapshot("stopped")
+        .key(Key::Enter)
+        .wait_for("HTTP 200 OK");
+    let mut v = t.quit();
+    v.expect_exit_code(0);
+    let calls = v.observed.last().api_calls.clone();
+    v.check(
+        "each Enter sent the request once",
+        calls.len() == 2 && calls.iter().all(|call| call.path == "/api/pets?limit=7"),
+        format!("{calls:?}"),
+    );
+    v.finish();
+}
+#[test]
 fn tui_explorer_prints_the_description_warnings_after_exit() {
     let id = "tui_explorer_prints_the_description_warnings_after_exit";
     let mut t = tui::launch_command(
@@ -1462,8 +1504,9 @@ fn tui_explorer_tree_copies_the_path_of_a_node() {
 /// no credential and runs no grant; without a cached result it is silent.
 #[test]
 fn api_graphql_introspection_is_cached_and_completion_calls_nothing() {
+    // The harness seeds a public copy, so `linear` has no credential.
     const GRAPHQL_CONFIG: &str = "\
-[auth.linear]
+[auth.uncached]
 kind = \"token\"
 token = \"op://Agent/linear/credential\"
 [api.linear]

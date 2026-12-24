@@ -68,10 +68,8 @@ the same bytes every time. `agent --json` takes no `--jq`: pipe it to `jq`
 Prefer `exec` and `api`. The credentials go only into the command's
 environment or the request; `env --json` (AWS) and `token` print them on
 stdout, so use those two only to feed a program. `status --json`, `token --fingerprint` and `api ...
---dry-run` check a source without printing a secret (`--dry-run` on an
-operation target still fetches the description, with the API's credential
-when it sets `openapi_auth`), and a printed token never goes into a report,
-a log or a message.
+--dry-run` check a source without printing a secret, and a printed token never
+goes into a report, a log or a message.
 Add `-r` / `--readonly` to `exec` or `env` on an AWS profile to attach the
 `ReadOnlyAccess` policy. `exec` replaces kurama with the command, so its exit
 code is the command's.

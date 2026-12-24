@@ -83,7 +83,12 @@ pub enum Screen {
 pub enum ExplorerModal {
     Help,
     Error(String),
-    Processing(String),
+    /// The request that was sent, until the API answers.
+    Sending {
+        /// Its method and URL.
+        request: String,
+        started: Timestamp,
+    },
     /// The filter being typed.
     JqInput(JqInputModel),
     /// Sent requests and favorites.

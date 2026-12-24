@@ -3,6 +3,7 @@
 
 use crate::domain::functions::operation_request::OperationRequestError;
 use crate::ports::HttpError;
+use crate::shell::agent_policy::AgentPolicyDenied;
 
 /// Failures of `kurama api` that are not OAuth failures.
 #[derive(Debug, thiserror::Error)]
@@ -59,6 +60,19 @@ pub enum ApiError {
         "the API description {location} is fetched with the API's credential (openapi_auth) and a dry run uses none; no copy is cached"
     )]
     SpecNeedsCredential { api: String, location: String },
+    /// An agent's operation the policy cannot be asked about: only a
+    /// description fetched with the credential says its method and path.
+    #[error(
+        "the [agent] policy cannot decide on an operation that no cached API description has, and fetching one takes the API's credential"
+    )]
+    OperationUndecided { api: String },
+    /// An agent's operationId the policy refuses at the method and path a
+    /// cached description gives it, which the API may have moved since.
+    #[error("{denied}")]
+    CachedOperationDenied {
+        api: String,
+        denied: AgentPolicyDenied,
+    },
     /// The description parsed or normalized with an error.
     #[error("the API description {location} is not usable: {message}")]
     SpecInvalid {
@@ -102,6 +116,8 @@ impl ApiError {
             | Self::SpecRequired { api, .. }
             | Self::SpecUnavailable { api, .. }
             | Self::SpecNeedsCredential { api, .. }
+            | Self::OperationUndecided { api }
+            | Self::CachedOperationDenied { api, .. }
             | Self::SpecInvalid { api, .. }
             | Self::OperationNotFound { api, .. }
             | Self::OperationInput { api, .. }

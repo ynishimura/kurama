@@ -1,0 +1,27 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "Shop", "version": "2"},
+  "paths": {
+    "/pets": {
+      "get": {
+        "operationId": "list",
+        "parameters": [{"name": "limit", "in": "query", "schema": {"type": "integer"}}],
+        "responses": {}
+      }
+    },
+    "/admin/pets/{petId}": {
+      "get": {
+        "operationId": "show",
+        "parameters": [{"name": "petId", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {}
+      }
+    },
+    "/owners/{ownerId}": {
+      "get": {
+        "operationId": "owner",
+        "parameters": [{"name": "ownerId", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {}
+      }
+    }
+  }
+}

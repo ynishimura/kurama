@@ -583,9 +583,11 @@ OpenID Connect Discovery を使う場合は、パスや末尾のスラッシュ�
 `kurama exec` は親プロセスの `OP_SERVICE_ACCOUNT_TOKEN` を除いてから、選択したソースの変数を設定します。ソース側で同名の変数を明示的に指定することはできます。ほかの環境変数は引き継がれる場合があり、実行したコマンドは受け取った値を出力できます。自律型エージェントには専用の OS アカウントを用意し、ロールと保管庫へのアクセスを必要最小限に絞ってください。重要な操作には、エージェントから独立した承認手続きを設けてください。
 
 ### エージェント向けのガードレール（`[agent]`）
-<!-- en: 4e1dad29925d -->
+<!-- en: ef1c689b4ea7 -->
 
 環境変数 `KURAMA_AGENT` が空でも `0` でもない値に設定された実行は、エージェントによる実行として扱われます。たとえばエージェント自身の設定で指定してください。エージェントの実行には `[agent]` ポリシーが適用され、人の実行には適用されません。拒否された呼び出しは、認証情報を読む前に `error[AGENT_POLICY_DENIED]`（終了コード 3）で終わります。人が `--confirm` を付ければ通せます。
+
+`operationId` だけではメソッドもパスもわからないため、kurama は API の定義で調べます。定義の取得に API の認証情報が必要な場合（`openapi_auth`）は、取得する前に、キャッシュした定義がどれだけ古くてもそれで判断します。キャッシュにないオペレーションは `error[API_SPEC_UNAVAILABLE]`（終了コード 1）で終わり、キャッシュした後に移動したオペレーションは、元のパスで拒否されることがあります。どちらの場合も、`kurama api <API> --ops --refresh-spec` を実行してからやり直してください。その認証情報で定義を取得し、オペレーションを一覧にするコマンドで、エージェントも実行できます。対象を `METHOD /path/{param}` の形で指定すれば、定義を調べる必要はありません。拒否対象のメソッドやパスへ移ったオペレーションだけは、定義を取得し直してから拒否します。リクエストは送りません。
 
 エージェントの実行は、ストリームが何であっても非対話として扱われます。これは、ハーネスが疑似端末を与えるエージェントで意味を持ちます。TUI は開かず、stdout にはパイプのときと同じバイト列が出力され、進行表示が行を書き換えることも、MFA コードを尋ねることもありません。OAuth のログインと 1Password のプロンプトには影響しません。
 
@@ -849,13 +851,13 @@ kurama api custom-domain /items --service execute-api --region ap-northeast-1
 ```
 
 ## OpenAPI エクスプローラー
-<!-- en: 1d497e3c3a0a -->
+<!-- en: 39e9fcb5db2d -->
 
 `[api.<name>]` の `openapi` には、API の OpenAPI 3.0 / 3.1 または Swagger 2.0 の定義を指定します。URL か、ローカルの JSON / YAML ファイル（絶対パス、または `~` で始まるパス）のどちらかです。ローカルファイルは使うたびに読み直します。
 
 URL の場合は API の HTTP クライアントで取得し、`~/.cache/kurama/openapi/` にキャッシュします。キャッシュは 1 時間、リクエストなしで再利用します。この間隔は `[openapi] revalidate_after` に秒数で設定でき、`0` にすると毎回再検証します。間隔が過ぎると、kurama は `ETag` / `Last-Modified` を送って更新を確認し、304 が返れば次の間隔が始まります。サーバーに届かない場合は、期限切れのキャッシュを警告付きで使います。`--refresh-spec` は、単独でも `--ops`、`--describe`、TARGET と併用しても、常に取得し直します。`-v` を付けると、定義の取得元と取得日時を表示します。
 
-`openapi_auth = true` にすると、URL の取得に API 自身のベアラートークンか SigV4 署名を使います。その場合、URL は `base_url` と同じオリジンでなければなりません。認証情報を送るのはこのホストだけです。キャッシュに入るのはドキュメントだけで、認証情報は含みません。
+`openapi_auth = true` にすると、URL の取得に API 自身のベアラートークンか SigV4 署名を使います。その場合、URL は `base_url` と同じオリジンでなければなりません。認証情報を送るのはこのホストだけです。キャッシュは、取得に使った設定のものです。設定とは、config.toml に書かれた `[auth.*]` セクション、または AWS プロファイルの名前です。別のソースも、クライアントやトークンの参照を変えた同じソースも、自分用に取得し直します。同じプロファイル名のまま `role_arn` を変えた、別のアカウントでログインした、同じ `op://` の参照が別の 1Password アカウントを指すようになった、といった設定の先の変化は、kurama にはわかりません。その場合は `--refresh-spec` で取得し直してください。認証情報なしで取得した定義のキャッシュは 1 つで、すべてのセクションが共有します。キャッシュに入るのはドキュメントだけで、認証情報は含みません。ファイルのモードは 600 です。
 
 <p align="center">
   <img src="docs/assets/kurama-explorer.png" alt="Swagger Petstore を開いた OpenAPI エクスプローラー。左に 19 個のオペレーション、getPetById を選択中で、右にそのリクエスト、スコープ、パラメーター、レスポンスの形" width="100%">
@@ -1035,7 +1037,7 @@ kurama status --kind s3 --json    # the [s3.*] connections, nothing reached
 
 ロールは画面を開く前に引き受け、認証情報の残り時間が 1 分を切ったときだけ引き受け直します。
 ## データベース
-<!-- en: 4f1727f960e0 -->
+<!-- en: c11ec080cedd -->
 
 `kurama db` は、設定したデータベースか、パスで指定した SQLite ファイルを読みます。DSN を組み立てたり、パスワードを探したり、`mysql` のコマンドラインを手で書いたりする必要はありません。
 
@@ -1074,7 +1076,7 @@ host = "db.internal.example.com"
 database = "app"
 username = "app_reader"
 password = "op://Agent/<item-id>/password"   # a reference, never the password
-tls = "verify-full"            # "verify-ca" for a server reached under an alias
+tls = "verify-full"            # the default; "verify-ca" does not check the host
 
 [db.managed]                   # the two fields of one RDS managed secret
 engine = "postgresql"
@@ -1089,7 +1091,6 @@ host = "rds.internal.example.com"
 database = "app"
 username = "op://Agent/<item-id>/username"
 password = "op://Agent/<item-id>/password"
-tls = "verify-ca"              # a tunnel connects to a local port
 allow_write = false
 
 [db.orders-dev.tunnel]            # reached only through a bastion
@@ -1109,7 +1110,7 @@ aws_profile = "dev"
 
 読み取りで書き込みは起きず、1 つの文が 2 つに化けることもありません。SQLite ファイルは読み取り専用で開き、SQLite がどの文も実行する前に文の数を数えるので、`SELECT 1; DROP TABLE t` が実行されることはありません。サーバーでは、文を読み取り専用トランザクションの中で実行します。パラメーターはバインドするため、値が SQL として解釈されることはありません。セルの値はどれもデータベースが保存している文字列のまま返すので、整数や小数の桁が欠けることはありません。`--schemas` と `--tables` はページ単位で返します（`--limit` と、次のページ用のカーソル）。`--query` には行数とバイト数の上限があり、途中で止めた場合はそう伝えます。タイムアウトしたときは、接続をただ切るのではなく、2 本目の接続から文をキャンセルします。
 
-踏み台からしか届かないデータベースには、AWS Systems Manager（SSM）でトンネルを張ります。kurama は踏み台を `Name` タグで探し（`instance_id` を指定することもできます）、SSM エージェントがオンラインでない踏み台は使いません。Session Manager プラグインにはセッショントークンをコマンドラインではなく環境変数で渡し、呼び出しがどう終わってもセッションとプラグインを終了させます。
+踏み台からしか届かないデータベースには、AWS Systems Manager（SSM）でトンネルを張ります。kurama は踏み台を `Name` タグで探し（`instance_id` を指定することもできます）、SSM エージェントがオンラインでない踏み台は使いません。Session Manager プラグインにはセッショントークンをコマンドラインではなく環境変数で渡し、呼び出しがどう終わってもセッションとプラグインを終了させます。接続先はローカルのポートですが、サーバーの証明書には、直接接続するときと同じく、設定した `host` が載っている必要があります。載っていない場合（CNAME、別名、IP アドレスなど）、kurama はユーザー名を送る前に止まり、期待したホスト名をエラーに示します。`host` を証明書に載っている名前にしてください。別の名前で知っているサーバーなら、`tls = "verify-ca"` で名前の確認を省けます。その場合は、信頼する認証局が署名していれば、どのホストの証明書でも通ります。公開の Web 認証局は常に信頼され、`ca_file` はそこに追加されます。
 
 IAM で認証するユーザーには、保存しておくパスワードが要りません。`[db.<name>.iam]` に AWS プロファイルを指定すると、そのプロファイルのロールが 15 分間有効なトークンに署名します。RDS、Aurora、Aurora DSQL はこのトークンをパスワードとして受け付けます。トークンはローカルで作られ、送り先はデータベースだけです。ロールには、データベースユーザーに対する `rds-db:connect`（RDS、Aurora）か `dsql:DbConnect` / `dsql:DbConnectAdmin`（Aurora DSQL）の権限が必要です。権限がない場合、ログインを拒否するのは AWS ではなくデータベースです。
 

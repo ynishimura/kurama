@@ -17,7 +17,6 @@ mod palette_loader;
 pub mod palette_view;
 pub mod provider_offers;
 mod provider_writer;
-pub mod request_thread;
 pub mod requests;
 pub mod runtime;
 pub mod source_loader;

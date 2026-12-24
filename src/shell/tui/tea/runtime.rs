@@ -15,7 +15,6 @@ use super::messages::{
 };
 use super::palette_loader::read_palette_files;
 use super::provider_writer::{CheckedSections, plan_provider};
-use super::request_thread::RequestThread;
 use super::source_loader::load_sources;
 use super::update::{ErrorModel, Handoff, Screen, TuiModel, tea_update};
 use crate::adapters::aws::federation::FederationService;
@@ -31,6 +30,7 @@ use crate::shell::executor::{ExecutorError, assume_role_for_profile};
 use crate::shell::runtime::Runtime;
 use crate::shell::tui::event::{Event, EventHandler};
 use crate::shell::tui::failure::describe;
+use crate::shell::tui::request_thread::RequestThread;
 use crate::shell::tui::session::TuiApplication;
 use crate::shell::tui::terminal::Terminal;
 use std::sync::mpsc;
@@ -47,7 +47,7 @@ pub struct TeaRuntime {
     /// Credential output is held until the alternate screen is restored.
     pending_output: Option<String>,
     /// The request the model waits for.
-    request: Option<RequestThread>,
+    request: Option<RequestThread<TuiMessage>>,
     /// Wakes the event loop when `request` has its answer.
     waker: mpsc::Sender<Event>,
 }

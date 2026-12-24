@@ -119,15 +119,7 @@ pub fn build_operation_request(
         given.push(parameter.name.as_str());
         match parameter.location {
             ParameterLocation::Path => {
-                path = path
-                    .replace(
-                        &format!("{{{}}}", parameter.name),
-                        &encode_path_segment(value, false),
-                    )
-                    .replace(
-                        &format!("{{+{}}}", parameter.name),
-                        &encode_path_segment(value, true),
-                    );
+                path = fill_path_parameter(&path, &parameter.name, value);
             }
             ParameterLocation::Query => query.push((parameter.name.clone(), value.clone())),
             ParameterLocation::Header => headers.push((parameter.name.clone(), value.clone())),
@@ -170,6 +162,12 @@ pub fn build_operation_request(
         request = request.with_body(body);
     }
     Ok(request)
+}
+
+/// The template `path` with `value` in place of `{name}` and `{+name}`.
+pub fn fill_path_parameter(path: &str, name: &str, value: &str) -> String {
+    path.replace(&format!("{{{name}}}"), &encode_path_segment(value, false))
+        .replace(&format!("{{+{name}}}"), &encode_path_segment(value, true))
 }
 
 /// Whether `value` (as typed on the command line) fits the parameter's
@@ -339,6 +337,13 @@ mod tests {
     /// RFC 6570 reserved expansion (`{+name}`, Google Discovery): `/`, `!`
     /// and the other reserved characters go as they are; a space or `%`
     /// is still encoded.
+    #[test]
+    fn a_template_takes_the_value_where_the_name_is() {
+        let fill = |value| fill_path_parameter("/{a}/{+a}/{b}", "a", value);
+        assert_eq!(fill("x/y"), "/x%2Fy/x/y/{b}");
+        assert_eq!(fill("{b}"), "/%7Bb%7D/%7Bb%7D/{b}");
+    }
+
     #[test]
     fn a_reserved_expansion_keeps_reserved_characters() {
         let operation = Operation {

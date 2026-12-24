@@ -165,6 +165,17 @@ mod tests {
     }
 
     #[test]
+    fn a_secret_itself_is_told_from_a_reference() {
+        for literal in ["ghp_literal", "\"ghp_literal\""] {
+            assert!(is_literal_secret(literal), "{literal}");
+            refusal("github", "secret", literal);
+        }
+        for reference in ["op://V/i/f", "'aws-ssm://dev/x'", "OP://V/i/f"] {
+            assert!(!is_literal_secret(reference), "{reference}");
+        }
+    }
+
+    #[test]
     fn a_reference_is_complete_and_loses_its_quotation_marks() {
         for whole in ["op://V/i/f", "op://V/i/section/f", "aws-ssm://dev/x"] {
             for quoted in [
