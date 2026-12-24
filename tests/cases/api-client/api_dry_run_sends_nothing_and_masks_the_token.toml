@@ -32,8 +32,8 @@ stderr_contains = [
   "# dry run: nothing is sent",
   "# an agent's run needs --confirm: POST is not in allow_methods\n",
   "> POST http://",
-  "> Authorization: Bearer ****",
-  "> body (7 bytes)",
+  "\n> Authorization: Bearer ****\n",
+  "\n> body (7 bytes)\n",
 ]
 stderr_excludes = ["/api/user", "X-Trace", "application/json", "{\"x\":1}"]
 api_calls = { count = 0 }

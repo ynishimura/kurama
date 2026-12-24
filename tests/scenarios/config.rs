@@ -7,7 +7,7 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use crate::support::{OnePassword, Sandbox, Scenario};
+use crate::support::{OnePassword, Sandbox, Scenario, tui};
 
 const FRAGMENT: &str = "[auth.svc]\nkind = \"token\"\ntoken = \"op://Agent/svc/credential\"\n\n\
                         [api.svc]\nbase_url = \"https://svc.example.com\"\nauth = \"svc\"\n";
@@ -649,5 +649,27 @@ fn config_remove_api_keeps_a_shared_auth() {
     .expect_op_calls(0)
     .expect_api_call_count(0)
     .expect_files_written(&["home/.claude/skills/kurama/SKILL.md", "kurama-config.toml"]);
+    v.finish();
+}
+
+/// What a person reads before they accept a change is what the file says; a
+/// pipe gets the text of the file.
+#[test]
+fn config_show_on_a_terminal_steers_nothing() {
+    let mut t = tui::launch_command(
+        Scenario::tui("config_show_on_a_terminal_steers_nothing")
+            .for_feature("config")
+            .with_extra_config(
+                "[api.site]\nbase_url = \"https://api.example.com\"\nopenapi = \"a\u{202e}b.yaml\"\n",
+            ),
+        tui::STANDARD,
+        &["config", "show", "api.site"],
+    );
+    t.wait_for("openapi = \"a\\u202eb.yaml\"")
+        .expect_row_with(&["base_url = \"https://api.example.com\""]);
+    let mut v = t.exit_then_run(&[&["config", "show", "api.site"]]);
+    v.expect_stdout_contains("openapi = \"a\u{202e}b.yaml\"\n")
+        .expect_exit_code(0)
+        .expect_no_files_written();
     v.finish();
 }

@@ -130,7 +130,7 @@ mod tests {
             render_parquet(&parquet),
             concat!(
                 "parquet: 2 file(s) (+1 not read), 4 row group(s) (at most 3 per file), 7000 rows",
-                "; largest column body\\u{1b}[31m at 900 compressed bytes",
+                "; largest column body\\u001b[31m at 900 compressed bytes",
                 "; 1 column(s) without min/max statistics",
                 "; 3 column(s) not measured\n"
             )
@@ -139,7 +139,7 @@ mod tests {
 
     #[test]
     fn data_text_escapes_control_characters_without_quoting_strings() {
-        assert_eq!(safe_text("a\tb\n\x1b[31m日本語"), r"a\tb\n\u{1b}[31m日本語");
+        assert_eq!(safe_text("a\tb\n\x1b[31m日本語"), r"a\tb\n\u001b[31m日本語");
     }
 
     #[test]

@@ -15,7 +15,7 @@ env = { RUST_LOG = "kurama=debug" }
 
 [expect]
 exit_code = 0
-stdout = { equals = "note\nfirst\\norder\\u{1b}[31m\\t\n" }
+stdout = { equals = "note\nfirst\\norder\\u001b[31m\\t\n" }
 stdout_excludes = ["\u001b"]
 stderr_contains = ["DEBUG", "Parsed command"]
 stderr_excludes = ["SELECT 'first'"]

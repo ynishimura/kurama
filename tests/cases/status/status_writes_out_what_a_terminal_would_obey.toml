@@ -1,0 +1,43 @@
+# Names in the files of the AWS CLI and of kurama that hold control characters
+# are text wherever a person reads them: the table of `status`, the lines of
+# `config check` and a progress line.
+id = "status_writes_out_what_a_terminal_would_obey"
+feature = "status"
+
+[combination]
+command = "status"
+
+[input]
+args = ["status"]
+then_run = [["config", "check"], ["logout", "--all"]]
+aws_config = """
+[default]
+region = us-east-1
+
+[profile \u001b(0dev]
+role_arn = arn:aws:iam::123456789012:role/\u001b(0Dev
+source_profile = default
+mfa_serial = arn:aws:iam::123456789012:mfa/\u001b(0agent
+region = ap-northeast-1
+"""
+config = """
+[api.site]
+base_url = "https://api.example.com"
+aws_profile = "\\u001b(0gone"
+"""
+
+[fakes]
+session_cache = true
+
+[expect]
+exit_code = 0
+stderr_contains = ["# Cleared MFA session: arn:aws:iam::123456789012:mfa/\\u001b(0agent"]
+
+[[expect.runs]]
+run = 0
+stdout = { line_containing = [["\\u001b(0dev", "role/\\u001b(0Dev"], ["site", "aws_profile=\\u001b(0gone"]] }
+
+[[expect.runs]]
+run = 1
+exit_code = 2
+stdout = { contains = ["\\u001b(0gone"] }

@@ -289,11 +289,8 @@ mod tests {
             assert!(input.handle_key(key(KeyCode::Char(ch))));
         }
         check(&input, "a\n\u{1b}b", 4);
-        assert_eq!(
-            input.line(20).to_string(),
-            format!("a\\n\\u{{1b}}b{CURSOR}")
-        );
-        assert_eq!(input.line(4).to_string(), format!("…}}b{CURSOR}"));
+        assert_eq!(input.line(20).to_string(), format!("a\\n\\u001bb{CURSOR}"));
+        assert_eq!(input.line(4).to_string(), format!("…bb{CURSOR}"));
     }
 
     #[test]

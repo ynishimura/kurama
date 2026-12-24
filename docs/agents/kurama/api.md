@@ -184,10 +184,11 @@ and again after the description changes.
 - On a terminal a JSON body is laid out over several lines (two-space
   indentation) for the person reading it: only the whitespace between tokens
   changes, so the values, the key order and the number notation stay the
-  server's. A pipe or a file gets the server's bytes exactly, with nothing
+  server's. A control character in any answer is written out as JSON does
+  (`\u001b`). A pipe or a file gets the server's bytes exactly, with nothing
   added (not even a final newline); a terminal gets a final newline. A
   `KURAMA_AGENT` run gets the pipe's bytes on a terminal too.
-- `--json` and `--jq` print the same thing wherever they run, but both build
+- `--json` and `--jq` print the same results wherever they run, but both build
   their output from the parsed body rather than from its bytes: `10.00` comes
   back as `10.0`. Integers up to 64 bits (ids included) are exact; one beyond
   that becomes a double and loses digits, and a number outside a double's

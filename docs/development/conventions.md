@@ -33,7 +33,12 @@ The full text, with the reasons, of what AGENTS.md lists in one line each.
    or the error. No ANSI sequences when
    piped. A response body `kurama api` prints without `--json` / `--jq` is
    the server's bytes in a pipe; on a terminal a JSON body is re-indented
-   (`indent_json`), which changes its whitespace and nothing else.
+   (`indent_json`), which changes its whitespace and nothing else. Text that
+   is not kurama's own (a name, a cell, an answer) steers no terminal:
+   `print!` and `println!` are the crate's own (`src/stdout.rs`) and write out
+   what a person's terminal would obey, as `progress!`, `ask` and an
+   `error[CODE]` line do. A cell of a table goes through `safe_text`
+   (`domain/functions/terminal_text.rs`), which keeps it on its line.
 4. Secrets never appear in `Debug`, `Display` or logs. Credential and token
    types derive `Zeroize` and redact `Debug`; `Authorization` headers are
    masked in `--dry-run` and `-v`. A value the resolver read, or a credential

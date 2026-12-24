@@ -311,7 +311,7 @@ mod tests {
         };
         let listing = render_listing(&[named]);
         assert_eq!(listing.lines().count(), 2, "{listing}");
-        let shown = "\\u{1b}[31mred\\n\\u{202e}\u{65e5}\u{672c}";
+        let shown = "\\u001b[31mred\\n\\u202e\u{65e5}\u{672c}";
         assert!(listing.contains(shown), "{listing}");
     }
 
