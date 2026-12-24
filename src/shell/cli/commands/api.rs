@@ -33,6 +33,7 @@ use super::api_target::{
 };
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::jq::apply_filter;
+use crate::adapters::output_file::OutputFile;
 use crate::console::progress;
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_body_fit::fit_body;
@@ -55,7 +56,7 @@ pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<(
     let api = resolve_api(&config, &command.api, command.base_url.as_deref())?;
     let mut api = apply_signing_options(api, &command.signing)?;
     if let Some(max_bytes) = command.connection.max_bytes {
-        api.max_response_bytes = max_bytes;
+        api.max_response_bytes = Some(max_bytes);
     }
     // Stop before even loading an operation description over unverified TLS.
     if command.connection.insecure && (api.auth.is_some() || api.aws_profile.is_some()) {
@@ -320,7 +321,7 @@ async fn execute_request(
     runtime: &ApiRuntime,
     api: &ApiProfile,
     options: &ApiOutputOptions,
-    request: HttpRequest,
+    mut request: HttpRequest,
     pages: Option<&ApiPages>,
     graphql: bool,
 ) -> Result<()> {
@@ -342,6 +343,9 @@ async fn execute_request(
         }
         return Ok(());
     }
+    // Whether a GraphQL operation failed is in the body, so that one is read
+    // before it is saved.
+    request.save_to = options.output.clone().filter(|_| !graphql);
     let response = send_request(runtime, api, options.verbose, request).await?;
     // A GraphQL server answers a failed operation with 200 and `errors`.
     let failure = if !response.is_success() {
@@ -356,7 +360,9 @@ async fn execute_request(
         failure => failure,
     };
     match &options.output {
-        Some(path) => save_body(path, &response.body)?,
+        Some(path) if graphql => save_body(path, &response.body)
+            .map_err(|source| ApiError::output_failed(path, source))?,
+        Some(_) => {}
         None => write_output(
             &fitted(&response, options),
             options,
@@ -450,10 +456,11 @@ pub(super) fn http_error(response: &HttpResponse) -> ApiError {
 /// directory.
 fn check_output_path(path: &Path) -> Result<(), ApiError> {
     match std::fs::metadata(path) {
-        Ok(metadata) if metadata.is_dir() => {
-            Err(output_failed(path, std::io::ErrorKind::IsADirectory.into()))
-        }
-        Ok(metadata) if metadata.permissions().readonly() => Err(output_failed(
+        Ok(metadata) if metadata.is_dir() => Err(ApiError::output_failed(
+            path,
+            std::io::ErrorKind::IsADirectory.into(),
+        )),
+        Ok(metadata) if metadata.permissions().readonly() => Err(ApiError::output_failed(
             path,
             std::io::ErrorKind::PermissionDenied.into(),
         )),
@@ -461,41 +468,10 @@ fn check_output_path(path: &Path) -> Result<(), ApiError> {
     }
 }
 
-/// `--output PATH`: the body's bytes in a temporary file beside PATH,
-/// renamed over it once all of them are written, so PATH is either what it
-/// was or the whole body. PATH is replaced, not written through: a symlink
-/// or a hard link there is replaced by the new file, and its mode is not
-/// carried over -- the file has the temporary file's mode 600. No fsync:
-/// the rename is atomic against a failed request or write, not against a
-/// power loss, and a process killed mid-write may leave the `.tmp` file.
-fn save_body(path: &Path, body: &[u8]) -> Result<(), ApiError> {
-    let failed = |source| output_failed(path, source);
-    let mut file = tempfile::NamedTempFile::new_in(output_directory(path)).map_err(failed)?;
-    file.write_all(body).map_err(failed)?;
-    file.persist(path).map_err(|error| failed(error.error))?;
-    Ok(())
-}
-
-/// The directory the temporary file goes in: PATH's own, `.` for a bare
-/// name.
-fn output_directory(path: &Path) -> &Path {
-    path.parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or(Path::new("."))
-}
-
-/// The failure with the path a person named. tempfile wraps an OS error in
-/// one that ends with the temporary file's random path; the kind is kept
-/// and that path dropped.
-fn output_failed(path: &Path, source: std::io::Error) -> ApiError {
-    let source = match source.raw_os_error() {
-        Some(_) => source,
-        None => std::io::Error::from(source.kind()),
-    };
-    ApiError::OutputFailed {
-        path: path.display().to_string(),
-        source,
-    }
+fn save_body(path: &Path, body: &[u8]) -> std::io::Result<()> {
+    let mut file = OutputFile::create(path.to_owned())?;
+    file.write(body)?;
+    file.keep()
 }
 
 /// The body, the `--jq` results, or the `--json` envelope on stdout.
@@ -585,7 +561,7 @@ mod tests {
             signing: SigningHint::default(),
             spec: None,
             headers: ApiHeaders::default(),
-            max_response_bytes: 1024,
+            max_response_bytes: None,
         }
     }
 
@@ -602,7 +578,7 @@ mod tests {
             },
             spec: None,
             headers: ApiHeaders::default(),
-            max_response_bytes: 1024,
+            max_response_bytes: None,
         }
     }
 
@@ -654,46 +630,6 @@ mod tests {
             read_body(Some("@/nonexistent/body.json")).unwrap_err(),
             ApiError::ArgumentInvalid(_)
         ));
-    }
-
-    #[test]
-    fn a_saved_body_replaces_the_file_whole_and_a_failure_leaves_nothing() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("body.bin");
-        std::fs::write(&path, b"the previous, longer content").unwrap();
-        save_body(&path, b"\x00\xffnew").unwrap();
-        assert_eq!(std::fs::read(&path).unwrap(), b"\x00\xffnew");
-
-        let missing = directory.path().join("missing/body.bin");
-        let error = save_body(&missing, b"x").unwrap_err();
-
-        assert!(matches!(
-            &error,
-            ApiError::OutputFailed { path, source }
-                if path == &missing.display().to_string()
-                    && source.kind() == std::io::ErrorKind::NotFound
-        ));
-        let message =
-            error.to_string() + ": " + &std::error::Error::source(&error).unwrap().to_string();
-        assert!(
-            !message.contains("missing/.tmp"),
-            "the temporary file's path stays out of the message: {message}"
-        );
-        let left: Vec<_> = std::fs::read_dir(directory.path())
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name())
-            .collect();
-        assert_eq!(left, ["body.bin"]);
-    }
-
-    #[test]
-    fn a_bare_name_is_written_in_the_current_directory() {
-        assert_eq!(output_directory(Path::new("body.json")), Path::new("."));
-        assert_eq!(
-            output_directory(Path::new("out/body.json")),
-            Path::new("out")
-        );
-        assert_eq!(output_directory(Path::new("/body.json")), Path::new("/"));
     }
 
     #[test]

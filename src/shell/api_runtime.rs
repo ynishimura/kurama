@@ -477,11 +477,11 @@ impl ApiRuntime {
     }
 
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse> {
-        Ok(self
-            .http
-            .send(request)
-            .await
-            .map_err(ApiError::RequestFailed)?)
+        let path = request.save_to.clone().unwrap_or_default();
+        Ok(self.http.send(request).await.map_err(|error| match error {
+            HttpError::NotSaved(source) => ApiError::output_failed(&path, source),
+            error => ApiError::RequestFailed(error),
+        })?)
     }
 }
 

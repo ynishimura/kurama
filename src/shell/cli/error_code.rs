@@ -705,7 +705,7 @@ impl ErrorCode {
                 "choose another [mcp] listen port, or stop the process holding this one (lsof -nP -iTCP -sTCP:LISTEN)"
             }
             Self::ApiResponseTooLong => {
-                "raise the limit with --max-bytes BYTES, or with max_response_bytes in the [api.*] section; if this answered a write, the write was carried out: do not repeat it"
+                "raise the limit with --max-bytes BYTES, or with max_response_bytes in the [api.*] section, or save the body with --output PATH; if this answered a write, the write was carried out: do not repeat it"
             }
             Self::ObsidianUnavailable => {
                 "start Obsidian and enable Settings > General > Command line interface, or set [obsidian] cli_path to the CLI (/Applications/Obsidian.app/Contents/MacOS/obsidian)"
