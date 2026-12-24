@@ -20,6 +20,7 @@ use crate::adapters::error::CoreError;
 use crate::adapters::openapi::{SpecCache, default_cache_dir};
 use crate::adapters::profile::loader::AwsConfigLoader;
 use crate::domain::functions::api_request::diagnostic_origin;
+use crate::domain::functions::terminal_text::safe_text;
 use crate::shell::api_error::ApiError;
 use crate::shell::cli::error_code::ErrorCode;
 use crate::shell::cli::executor::CliExecutorError;
@@ -422,7 +423,8 @@ fn render(report: &Report) -> String {
         };
         out.push_str(&format!(
             "openapi {}: {} ({state})\n",
-            spec.api, spec.location
+            safe_text(&spec.api),
+            safe_text(&spec.location)
         ));
     }
     for diagnostic in &report.diagnostics {
@@ -439,10 +441,11 @@ fn render(report: &Report) -> String {
         };
         out.push_str(&format!(
             "{severity}[{}]{place}: {}\n",
-            diagnostic.code, diagnostic.message
+            diagnostic.code,
+            safe_text(&diagnostic.message)
         ));
         if let Some(hint) = &diagnostic.hint {
-            out.push_str(&format!("  hint: {hint}\n"));
+            out.push_str(&format!("  hint: {}\n", safe_text(hint)));
         }
     }
     let errors = count(report, Severity::Error);

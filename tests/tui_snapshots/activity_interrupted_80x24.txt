@@ -1,5 +1,5 @@
  鞍馬 kurama audit  watching ~/.local/state/kurama/audit.jsonl
-┏ Calls (3) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┏ Calls (3) since 2027-01-15 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃   UTC      CMD  TARGET   REQUEST                          STATUS      TOOK   ┃
 ┃   08:00:25 api  pets     GET /v1/pets                     exit 143    25.0s  ┃
 ┃ ▸ 08:00:25 mcp  call_api client=reader                    interrupted 25.0s  ┃
@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  y copy command  Enter details  q quit
+ ↑↓ move  / search  y copy command  Enter details  q quit

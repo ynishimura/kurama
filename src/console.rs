@@ -2,12 +2,16 @@
 //!
 //! While the TUI owns the terminal (`hold`), both are kept in memory and
 //! written to stderr once the terminal is restored, so nothing is printed
-//! over the alternate screen. Everywhere else they go to stderr at once.
+//! over the alternate screen. Everywhere else they go to stderr at once. A
+//! name or an answer in them is text: what a terminal would obey is written
+//! out.
 
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+use crate::domain::functions::terminal_text::{safe_lines, safe_text};
 
 static HELD: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 static SILENT: AtomicBool = AtomicBool::new(false);
@@ -52,7 +56,7 @@ pub fn write_line_once(line: &str) {
 }
 
 pub fn write_line(line: &str) {
-    write(format!("{line}\n").as_bytes());
+    write(format!("{}\n", safe_text(line)).as_bytes());
 }
 
 fn write(bytes: &[u8]) {
@@ -103,7 +107,7 @@ impl Drop for ProgressLine {
 /// JSON run asks it too, unlike a progress line: the run waits for the
 /// answer, so it cannot leave the question out.
 pub fn ask(question: &str) {
-    let _ = std::io::stderr().write_all(question.as_bytes());
+    let _ = std::io::stderr().write_all(safe_lines(question).as_bytes());
 }
 
 /// Whether a question may still go to the terminal: not once a kurama screen
@@ -180,11 +184,15 @@ mod tests {
         let _serial = serially();
         let guard = hold();
         progress!("# held {}", 1);
+        // An answer does not get a line of its own that looks like kurama's.
+        progress!("# the code {}", "AB\n# Logged in\u{1b}[2K");
+        let shown = "# the code AB\\n# Logged in\\u001b[2K\n";
         LogWriter::new().write(b"log line\n");
         LogWriter { silent: true }.write(b"silenced cleanup\n");
         // Tests running in parallel may add lines of their own meanwhile.
         let buffered = String::from_utf8(HELD.lock().unwrap().clone().unwrap()).unwrap();
         assert!(buffered.contains("# held 1\n"), "{buffered}");
+        assert!(buffered.contains(shown), "{buffered}");
         assert!(!buffered.contains("silenced cleanup"));
         assert!(buffered.contains("log line\n"), "{buffered}");
         drop(guard);

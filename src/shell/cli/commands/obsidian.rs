@@ -17,6 +17,7 @@ use crate::adapters::config::Config;
 use crate::adapters::config::obsidian::ObsidianConfig;
 use crate::adapters::error::CoreError;
 use crate::adapters::obsidian_cli::{ObsidianCliError, run_obsidian_cli};
+use crate::console::progress;
 use crate::domain::functions::obsidian::{
     Match, allowed_note, cut_note, files_argv, folders_to_read, listed_files, read_argv,
     search_argv, search_matches,
@@ -204,11 +205,13 @@ pub async fn run(command: ObsidianCommand, config: &Config) -> Result<()> {
                     // The cut ends mid-line: flushed first, and the note
                     // starts a line of its own, so it follows the text.
                     std::io::stdout().flush()?;
-                    let newline = if content.ends_with('\n') { "" } else { "\n" };
-                    crate::console::write_line(&format!(
-                        "{newline}# cut at {} bytes ([obsidian] max_read_bytes)",
+                    if !content.ends_with('\n') {
+                        progress!("");
+                    }
+                    progress!(
+                        "# cut at {} bytes ([obsidian] max_read_bytes)",
                         obsidian.max_read_bytes
-                    ));
+                    );
                 }
             }
         }

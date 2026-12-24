@@ -10,18 +10,17 @@
 //! single request, its message starting `page N:`, in place of the report:
 //! every line already on stdout is a page that was fetched whole.
 
-use std::io::Write;
-
 use anyhow::{Context, Result};
 use serde_json::json;
 
-use super::api::{fitted, result_lines, send_request};
+use super::api::{fitted, print_lines, result_lines, send_request};
 use super::api_command::{ApiOutputOptions, ApiPages};
 use crate::adapters::config::ApiProfile;
 use crate::console::progress;
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_pages::{NextPage, PageStyle, StopReason, next_page};
 use crate::domain::functions::api_request::response_envelope;
+use crate::domain::functions::terminal_text::safe_text;
 use crate::ports::{HttpRequest, HttpResponse};
 use crate::shell::agent_policy::check_api_request;
 use crate::shell::api_runtime::ApiRuntime;
@@ -82,7 +81,7 @@ pub(super) async fn fetch_pages(
         if options.json || options.jq.is_some() {
             // Written past the console: a JSON run silences progress lines,
             // and this one is the run's answer about the pages.
-            eprintln!("{}", report.to_json());
+            eprintln!("{}", safe_text(&report.to_json().to_string()));
         } else {
             progress!("{}", report.to_text());
         }
@@ -90,9 +89,8 @@ pub(super) async fn fetch_pages(
     }
 }
 
-/// One page on stdout, flushed so a reader sees it before the next request.
-/// A status outside 2xx prints only its `--json` envelope, as a single
-/// request does.
+/// One page on stdout. A status outside 2xx prints only its `--json`
+/// envelope, as a single request does.
 fn print_page(response: &HttpResponse, options: &ApiOutputOptions) -> Result<()> {
     if !response.is_success() && !options.json {
         return Ok(());
@@ -101,12 +99,7 @@ fn print_page(response: &HttpResponse, options: &ApiOutputOptions) -> Result<()>
         Some(lines) => lines,
         None => vec![response_envelope(response)["body"].to_string()],
     };
-    let mut stdout = std::io::stdout().lock();
-    for line in lines {
-        writeln!(stdout, "{line}")?;
-    }
-    stdout.flush()?;
-    Ok(())
+    print_lines(lines)
 }
 
 /// Why paging stopped after `fetched` pages.

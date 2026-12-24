@@ -100,7 +100,7 @@ fn activity_monitor_shows_the_command_that_makes_the_call_again() {
 fn activity_monitor_draws_an_escape_sequence_escaped() {
     let text = buffer_text(&render_buffer(&fixtures::long_text(), 160, 50));
     assert!(!text.contains('\u{1b}'), "{text}");
-    assert!(text.contains("\\u{1b}[31m"), "{text}");
+    assert!(text.contains("\\u001b[31m"), "{text}");
 }
 
 /// On a compact terminal the details replace the list while they have the

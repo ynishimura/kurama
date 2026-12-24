@@ -1103,6 +1103,23 @@ No secret, header or body is written. `kurama audit [--since 12h] [--json]`
 lists the log. If the log cannot be written, kurama prints one warning; the
 call itself does not fail.
 
+`kurama audit --watch` shows the calls while an agent works, newest first. `/`
+keeps the ones that have every word you type, also as a part of a longer one: who
+(`agent`, `person`), an MCP client, a command, a target, a path, or how it ended
+(`ok`, `failed`, `refused`, `404`).
+Here an agent tried to write, and the `[agent]` policy stopped it:
+
+```text
+┏ Calls 1/6  /agent refused ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃   UTC      CMD  TARGET REQUEST              STATUS      TOOK   ┃
+┃ ▸ 08:01:01 api  pets   POST /v1/pets        refused     3ms    ┃
+```
+
+A call that is missing there may still have been made: the log starts on the day
+in the title, since only two files of `max_bytes` are kept, of your own calls only
+`diagnose` is in it unless `enabled = true`, and a line that cannot be read is
+counted, not shown.
+
 ```toml
 [audit]
 enabled = true         # every run; false: none; absent: agent calls, diagnoses and MCP decisions
@@ -1331,7 +1348,8 @@ when `-d` is given.
 
 The response body goes to stdout. On a terminal, a JSON body is indented
 for reading, keeping the values, key order and number notation the server
-sent. In a pipe or a file you get the exact bytes, with nothing added.
+sent, and control characters in any answer are written out, such as `\u001b`.
+In a pipe or a file you get the exact bytes, with nothing added.
 `--json` prints `{"status", "headers", "body"}` instead. `--jq` runs a jq
 filter on the body, or on that envelope with `--json`; the filter runs in
 process, through [jaq](https://github.com/01mf02/jaq).

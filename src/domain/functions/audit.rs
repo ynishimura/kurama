@@ -1,5 +1,8 @@
 //! The pure parts of the audit log: a URL cut to its path, the SQL fingerprint, `--since`, the listing `kurama audit` prints, and how an entry's request and outcome are worded.
 
+use std::collections::HashMap;
+
+use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::{TimeDelta, Timestamp};
 use sha2::{Digest, Sha256};
 
@@ -88,6 +91,51 @@ pub fn request_text(entry: &AuditEntry) -> String {
     }
 }
 
+/// Says that the log is not whole; `None` when every line is an entry.
+pub fn unreadable_text(lines: usize) -> Option<String> {
+    match lines {
+        0 => None,
+        1 => Some("could not read 1 line of the audit log".to_owned()),
+        _ => Some(format!("could not read {lines} lines of the audit log")),
+    }
+}
+
+/// The MCP client of each call id. The log has it on the decision only, not
+/// on the entry of the command the call started.
+pub fn clients_by_call(entries: &[AuditEntry]) -> HashMap<String, String> {
+    let named = |entry: &AuditEntry| entry.call_id.clone().zip(entry.client.clone());
+    entries.iter().filter_map(named).collect()
+}
+
+/// Who made the call.
+pub fn caller_text(entry: &AuditEntry) -> &'static str {
+    if entry.agent { "agent" } else { "person" }
+}
+
+/// What a person can look for in an entry: who, the `client` of its MCP call,
+/// the command, its target and request, and how it ended, in words and as the
+/// code.
+pub fn search_text(entry: &AuditEntry, client: Option<&str>) -> String {
+    let ended = match outcome(entry) {
+        AuditOutcome::Refused => "refused",
+        AuditOutcome::Failed => "failed",
+        AuditOutcome::Succeeded => "ok",
+        AuditOutcome::HandedOff => "",
+    };
+    [
+        caller_text(entry),
+        &entry.command,
+        &entry.target,
+        &request_text(entry),
+        ended,
+        &outcome_text(entry),
+        entry.error_code.as_deref().unwrap_or_default(),
+        client.unwrap_or_default(),
+    ]
+    .join(" ")
+    .to_lowercase()
+}
+
 /// The error code of a call the `[agent]` policy refused.
 pub const POLICY_REFUSAL_CODE: &str = "AGENT_POLICY_DENIED";
 
@@ -148,7 +196,8 @@ pub fn duration_text(milliseconds: u64) -> String {
 }
 
 /// One line per entry, oldest first: time, who, command, target, what, and
-/// how it ended.
+/// how it ended. An agent chose some of the names, so what a terminal would
+/// obey is written out.
 pub fn render_listing(entries: &[AuditEntry]) -> String {
     let rows: Vec<[String; 7]> = entries
         .iter()
@@ -157,7 +206,7 @@ pub fn render_listing(entries: &[AuditEntry]) -> String {
             let optional = |value: Option<String>| value.unwrap_or_else(|| "-".to_owned());
             [
                 entry.time.utc_seconds(),
-                if entry.agent { "agent" } else { "person" }.to_owned(),
+                caller_text(entry).to_owned(),
                 entry.command.clone(),
                 entry.target.clone(),
                 what,
@@ -168,6 +217,7 @@ pub fn render_listing(entries: &[AuditEntry]) -> String {
                 },
                 optional(entry.exit_code.map(|code| code.to_string())),
             ]
+            .map(|cell| safe_text(&cell))
         })
         .collect();
     let header = [
@@ -220,6 +270,87 @@ mod tests {
             client: None,
             call_id: None,
         }
+    }
+
+    #[test]
+    fn a_log_that_is_not_whole_says_so() {
+        assert_eq!(unreadable_text(0), None);
+        let text = |lines| unreadable_text(lines).unwrap();
+        assert_eq!(text(1), "could not read 1 line of the audit log");
+        assert_eq!(text(2), "could not read 2 lines of the audit log");
+    }
+
+    /// Two calls, of which only the first names its client.
+    #[test]
+    fn a_client_is_known_by_the_id_of_its_call() {
+        let with = |command: &str, id: &str, client: Option<&str>| AuditEntry {
+            command: command.into(),
+            call_id: Some(id.into()),
+            client: client.map(str::to_owned),
+            ..entry(1, Some("GET"))
+        };
+        let entries = [
+            with("mcp", "mcp-1", Some("reader")),
+            with("api", "mcp-1", None),
+            with("mcp", "mcp-2", None),
+            with("api", "mcp-2", None),
+            entry(2, Some("GET")),
+        ];
+        let clients = clients_by_call(&entries);
+        assert_eq!(clients.len(), 1);
+        assert_eq!(clients["mcp-1"], "reader");
+        assert!(search_text(&entries[1], Some("reader")).contains("reader"));
+    }
+
+    /// A row stays one row, whatever an agent named its target.
+    #[test]
+    fn the_listing_writes_out_what_a_terminal_would_obey() {
+        let named = AuditEntry {
+            target: "\u{1b}[31mred\n\u{202e}\u{65e5}\u{672c}".into(),
+            ..entry(1, Some("GET"))
+        };
+        let listing = render_listing(&[named]);
+        assert_eq!(listing.lines().count(), 2, "{listing}");
+        let shown = "\\u001b[31mred\\n\\u202e\u{65e5}\u{672c}";
+        assert!(listing.contains(shown), "{listing}");
+    }
+
+    /// The words a person has for a call, whatever way the entry says it.
+    #[test]
+    fn an_entry_is_found_by_who_made_it_what_it_was_and_how_it_ended() {
+        let has = |entry: &AuditEntry, words: &[&str]| {
+            let text = search_text(entry, None);
+            words.iter().all(|word| text.contains(word))
+        };
+        let read = entry(1, Some("GET"));
+        assert_eq!(caller_text(&read), "agent");
+        assert!(has(
+            &read,
+            &["agent", "api", "pets", "get /pets", "ok", "200"]
+        ));
+        assert!(!has(&read, &["person"]) && !has(&read, &["refused"]));
+        let refused = ended(Some(3), Some(POLICY_REFUSAL_CODE), None);
+        assert!(has(&refused, &["refused", "agent_policy_denied"]));
+        assert!(has(&ended(Some(4), None, Some(404)), &["failed", "404"]));
+        let decided = |decision| AuditEntry {
+            command: "mcp".into(),
+            decision: Some(decision),
+            client: Some("Reader".into()),
+            call_id: Some("mcp-1".into()),
+            ..entry(1, None)
+        };
+        assert!(has(
+            &decided(Decision::Deny),
+            &["refused", "deny", "reader"]
+        ));
+        let let_through = decided(Decision::Allow);
+        assert!(has(&let_through, &["allow"]) && !has(&let_through, &["ok"]));
+        assert!(!has(&let_through, &["mcp-1"]), "an id is made of numbers");
+        let by_hand = AuditEntry {
+            agent: false,
+            ..read
+        };
+        assert_eq!(caller_text(&by_hand), "person");
     }
 
     fn ended(exit_code: Option<u8>, error_code: Option<&str>, status: Option<u16>) -> AuditEntry {

@@ -2,8 +2,11 @@
 use crate::{
     adapters::aws::{s3_data::BucketClients, s3_object},
     domain::{
-        functions::s3_text::{
-            Decoded, GunzipEnd, decode_text, find_lines, gunzip, text_format, well_formed,
+        functions::{
+            s3_text::{
+                Decoded, GunzipEnd, decode_text, find_lines, gunzip, text_format, well_formed,
+            },
+            terminal_text::safe_text,
         },
         types::{
             limits::S3_READ,
@@ -14,7 +17,7 @@ use crate::{
             },
         },
     },
-    shell::cli::client::{safe_text, tab_separated},
+    shell::cli::client::tab_separated,
 };
 use serde_json::Value;
 

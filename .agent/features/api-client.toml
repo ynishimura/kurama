@@ -30,6 +30,8 @@ scenarios = [
   "config_api_refuses_remote_http_with_credentials",
   "api_verbose_reports_each_secret_read",
   "api_terminal_lays_out_the_json_body",
+  "api_an_answer_on_a_terminal_steers_nothing",
+  "api_a_jq_string_on_a_terminal_steers_nothing",
   "api_non_interactive_on_a_pty_prints_the_same_bytes_as_a_pipe",
   "api_terminal_json_envelope_stays_one_line",
   "api_ctrl_c_ends_the_read_of_a_body",

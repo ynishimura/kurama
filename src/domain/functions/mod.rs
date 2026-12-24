@@ -94,6 +94,7 @@ pub mod source_readiness;
 pub mod spec_output;
 pub mod start_url;
 pub mod step_functions;
+pub mod terminal_text;
 pub mod validation;
 
 // Re-export commonly used functions

@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 
 use super::update::{ActivityEffect, ActivityMessage, ActivityModel, update};
-use crate::adapters::audit_log::{log_version, read_entries};
+use crate::adapters::audit_log::{log_version, read_log};
 use crate::adapters::clipboard::copy_to_clipboard;
 use crate::adapters::error::CoreError;
 use crate::shell::tui::event::{Event, EventHandler};
@@ -41,7 +41,7 @@ impl ActivityRuntime {
         }
         self.read = Some(version);
         Some(ActivityMessage::Read(
-            read_entries(&self.file).map_err(|error| error.to_string()),
+            read_log(&self.file).map_err(|error| error.to_string()),
         ))
     }
 
@@ -76,7 +76,7 @@ impl TuiApplication for ActivityRuntime {
     }
 
     fn takes_text(&self) -> bool {
-        false
+        self.model.searching
     }
 
     fn draw(&self, terminal: &mut Terminal) -> Result<(), CoreError> {

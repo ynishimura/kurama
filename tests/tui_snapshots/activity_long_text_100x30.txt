@@ -1,5 +1,5 @@
  鞍馬 kurama audit  watching ~/.local/state/kurama/audit.jsonl
-┏ Calls (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Call ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┏ Calls (2) since 2027-01-15 ━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Call ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃   UTC      CMD  TARGET  REQUEST STATUS      TOOK   ┃┃ Time      2027-01-15T08:00:00.000Z         ┃
 ┃   08:00:01 api  pets    GET /v… 200         142ms  ┃┃ By        agent                            ┃
 ┃ ▸ 08:00:00 api  an-api… GET /v… 200         142ms  ┃┃ Command   api                              ┃
@@ -8,7 +8,7 @@
 ┃                                                    ┃┃ Request   GET                              ┃
 ┃                                                    ┃┃           /v1/organizations/1234567890/pro ┃
 ┃                                                    ┃┃           jects/0987654321/members/ユーザ  ┃
-┃                                                    ┃┃           ー\u{1b}[31m                     ┃
+┃                                                    ┃┃           ー\u001b[31m                     ┃
 ┃                                                    ┃┃ Status    200                              ┃
 ┃                                                    ┃┃ Exit code 0                                ┃
 ┃                                                    ┃┃ Error     -                                ┃
@@ -18,7 +18,7 @@
 ┃                                                    ┃┃           -its-column                      ┃
 ┃                                                    ┃┃           '/v1/organizations/1234567890/pr ┃
 ┃                                                    ┃┃           ojects/0987654321/members/ユーザ ┃
-┃                                                    ┃┃           ー\u{1b}[31m'                    ┃
+┃                                                    ┃┃           ー\u001b[31m'                    ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
@@ -27,4 +27,4 @@
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  y copy command  Enter details  q quit
+ ↑↓ move  / search  y copy command  Enter details  q quit
