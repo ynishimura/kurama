@@ -300,18 +300,10 @@ mod tests {
         let values: Vec<&str> = form.values.iter().map(LineInput::as_str).collect();
         assert_eq!(values, ["p 1", "t1"]);
 
-        let legacy: HistoryEntry = serde_json::from_str(
-            r#"{"operation":"pets/create","body":"private text","name":"new pet"}"#,
-        )
-        .unwrap();
-        let form = form_from(&spec, &legacy).unwrap();
+        let form = form_from(&spec, &entry("pets/create", &[], None)).unwrap();
         assert_eq!(
             form.body,
             new_form(form.operation, &spec.operations[form.operation]).body
-        );
-        assert_eq!(
-            serde_json::to_value(legacy).unwrap(),
-            serde_json::json!({"operation":"pets/create", "params":[], "name":"new pet"})
         );
         assert!(form_from(&spec, &entry("gone/away", &[], None)).is_none());
     }

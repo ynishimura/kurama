@@ -14,7 +14,7 @@ token_store = "unlocked-late"
 [input]
 args = ["login", "svc"]
 then_run = [["login", "ops-mfa"]]
-env = { KURAMA_SECRET_SERVICE = "1", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+env = { KURAMA_SESSION_STORE = "secret-service", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
 config = """
 [auth.svc]
 kind = "oauth"

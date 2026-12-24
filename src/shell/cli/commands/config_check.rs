@@ -7,7 +7,7 @@
 //! `error`, the run fails as every configuration error does -- one
 //! `CONFIG_INVALID` line (a JSON error document under `--json`) on stderr and
 //! exit 2, whatever codes the diagnostics carry. Warnings alone leave the
-//! run successful, including a legacy literal OAuth client secret.
+//! run successful.
 
 use anyhow::Result;
 use clap::{Arg, ArgAction, Command};
@@ -38,8 +38,7 @@ pub fn command() -> Command {
              and each [api.*] openapi (a file is read and normalized; a URL is not fetched,\n\
              only its cached copy is read). Each [auth.*], [api.*], [data.*], [db.*] and\n\
              [s3.*] section is read on its own, so one run reports one problem per section;\n\
-             a syntax error is reported alone. A literal OAuth client_secret produces a\n\
-             warning. No secret is resolved or printed.\n\n\
+             a syntax error is reported alone. No secret is resolved or printed.\n\n\
              Exit 0 when nothing is an error; otherwise CONFIG_INVALID (exit 2) on stderr,\n\
              with the problems on stdout.",
         )
@@ -209,7 +208,6 @@ async fn inspect() -> Result<Report> {
     let mut openapi = Vec::new();
     if let (Some(config), Some(checked)) = (&config, &lines) {
         check_aws_references(config, &mut diagnostics, |section| checked.line(section)).await;
-        warn_literal_secrets(config, &mut diagnostics, |section| checked.line(section));
         openapi = check_openapi(config, &mut diagnostics, |section| checked.line(section))?;
     }
     diagnostics.sort_by_key(|diagnostic| diagnostic.line.unwrap_or(usize::MAX));
@@ -241,39 +239,6 @@ fn diagnosed(diagnostics: &[Diagnostic], section: &str) -> bool {
     diagnostics
         .iter()
         .any(|diagnostic| diagnostic.section.as_deref() == Some(section))
-}
-
-/// Older files may store a literal OAuth client secret. An invalid section
-/// keeps its error, so a migration warning cannot mask a failure.
-fn warn_literal_secrets(
-    config: &Config,
-    diagnostics: &mut Vec<Diagnostic>,
-    line: impl Fn(&str) -> Option<usize>,
-) {
-    for (name, source) in &config.auth {
-        if source
-            .client_secret
-            .as_ref()
-            .is_none_or(|secret| secret.is_reference())
-        {
-            continue;
-        }
-        let section = format!("auth.{name}");
-        if diagnosed(diagnostics, &section) {
-            continue;
-        }
-        diagnostics.push(Diagnostic {
-            severity: Severity::Warning,
-            code: "CONFIG_LITERAL_SECRET",
-            line: line(&section),
-            message: format!("[{section}] stores client_secret directly in the file"),
-            section: Some(section),
-            hint: Some(
-                "move client_secret to a secret store and replace it with a secret reference"
-                    .into(),
-            ),
-        });
-    }
 }
 
 /// `[auth.*]` names that `status` lists as AWS profiles too, an
@@ -520,30 +485,6 @@ mod tests {
             )],
             diagnostics,
         }
-    }
-
-    #[test]
-    fn a_secret_warning_never_replaces_an_existing_error() {
-        let checked = check(
-            r#"
-[auth.legacy]
-kind = "oauth"
-grant_type = "client_credentials"
-client_id = "app"
-client_secret = "PRIVATE_VALUE"
-token_url = "https://example.com/token"
-"#,
-        );
-        let config = checked.config.unwrap();
-        let mut diagnostics = vec![Diagnostic::of(
-            Severity::Error,
-            Some("auth.legacy".into()),
-            None,
-            CoreError::config("profile name collision").into(),
-        )];
-        warn_literal_secrets(&config, &mut diagnostics, |_| None);
-        assert_eq!(diagnostics.len(), 1);
-        assert_eq!(diagnostics[0].severity, Severity::Error);
     }
 
     #[test]

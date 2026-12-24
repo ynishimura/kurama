@@ -77,7 +77,6 @@ pub struct AuthToml {
     pub device_auth_url: Option<String>,
     #[serde(default)]
     pub client_id: Option<String>,
-    /// A reference or a literal; a literal is redacted in `Debug`.
     #[serde(default, deserialize_with = "SecretRef::deserialize_or_pasted")]
     pub client_secret: Option<SecretRef>,
     #[serde(default)]
@@ -85,7 +84,7 @@ pub struct AuthToml {
     #[serde(default)]
     pub redirect_port: Option<u16>,
     // `kind = "token"`
-    /// The reference the issued credential is read from; never a literal.
+    /// The reference the issued credential is read from.
     #[serde(default, deserialize_with = "SecretRef::deserialize_or_pasted")]
     pub token: Option<SecretRef>,
     #[serde(default)]
@@ -124,8 +123,7 @@ impl AuthToml {
 impl AuthToml {
     /// `[auth.<name>]` as the file writes it, which stands for its account: by
     /// name and reference, so what changes behind a reference is not seen.
-    /// `client_secret` is left out: it may be the secret itself, and a new one
-    /// is the same client's.
+    /// `client_secret` is left out: a new one is the same client's.
     pub fn account(&self, name: &str) -> Result<String, String> {
         let shown = Self {
             client_secret: None,
@@ -371,7 +369,10 @@ env_var = "GITHUB_TOKEN"
         assert!(github.starts_with("[github]\n"), "{github}");
         assert!(!github.contains("client_secret"), "{github}");
         let edited = |from: &str, to: &str| account(&GITHUB.replace(from, to), "github");
-        assert_eq!(edited("op://Agent/GitHub/client_secret", "PRIVATE"), github);
+        assert_eq!(
+            edited("op://Agent/GitHub/client_secret", "op://v/i/f"),
+            github
+        );
         for (from, to) in [
             ("Iv1.abc", "Iv1.def"),
             ("https://github.com/login/oauth/access_token", "https://x/t"),
@@ -535,10 +536,6 @@ env_var = "GITHUB_TOKEN"
     )]
     #[case("kind = \"token\"\n", "token is required")]
     #[case(
-        "kind = \"token\"\ntoken = \"plain-api-key\"\n",
-        "token must be a secret reference"
-    )]
-    #[case(
         "kind = \"token\"\ntoken = \"op://Agent/x/y\"\nformat = \"{token}{api_key}\"\n",
         "takes no placeholder besides {token}"
     )]
@@ -582,18 +579,22 @@ env_var = "GITHUB_TOKEN"
     }
 
     #[test]
-    fn a_literal_client_secret_is_redacted_in_debug() {
-        let section = auth(
-            "kind = \"oauth\"\ngrant_type = \"client_credentials\"\ntoken_url = \"https://as.example.com/token\"\nclient_id = \"id\"\nclient_secret = \"plain-secret\"\n",
-        );
-        assert!(!format!("{section:?}").contains("plain-secret"));
-        let AuthSource::OAuth(client) = section.typed("svc").unwrap() else {
-            panic!("expected an oauth source");
-        };
-        assert_eq!(
-            client.client_secret,
-            Some(SecretRef::Literal("plain-secret".into()))
-        );
+    fn a_secret_written_out_is_refused_without_its_value() {
+        for written in [
+            "client_secret = \"987654321\"",
+            "client_secret = 987654321",
+            "token = \"987654321\"",
+            "env = { SITE_PASS = \"987654321\" }",
+        ] {
+            let refused = toml::from_str::<AuthToml>(&format!("kind = \"oauth\"\n{written}\n"));
+            let refused = refused.unwrap_err();
+            let message = refused.message();
+            assert!(
+                message.contains("a secret is named by a reference"),
+                "{message}"
+            );
+            assert!(!message.contains("987654321"), "{message}");
+        }
     }
 
     #[test]
@@ -712,10 +713,6 @@ env_var = "GITHUB_TOKEN"
     )]
     #[case("kind = \"secrets\"\n", "env is required")]
     #[case("kind = \"secrets\"\n[env]\n", "at least one variable")]
-    #[case(
-        "kind = \"secrets\"\n[env]\nA = \"plain\"\n",
-        "env.A must be a secret reference"
-    )]
     #[case(
         "kind = \"secrets\"\n[env]\nAWS_PROFILE = \"op://v/i/f\"\n",
         "env.AWS_PROFILE: variables starting with AWS_"

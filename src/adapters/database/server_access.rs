@@ -172,8 +172,8 @@ fn find_name_mismatch(error: &sqlx::Error) -> Option<&rustls::CertificateError> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::types::SecretRef;
     use crate::domain::types::database::DbLimits;
+    use crate::domain::types::{DbUser, SecretRef};
 
     fn access(engine: DbEngine) -> ServerAccess {
         ServerAccess {
@@ -182,8 +182,8 @@ mod tests {
                 host: "db.example.com".into(),
                 port: 5432,
                 database: "app".into(),
-                username: SecretRef::Literal("reader".into()),
-                auth: DbAuth::Password(SecretRef::Literal("unused".into())),
+                username: DbUser::Named("reader".into()),
+                auth: DbAuth::Password(SecretRef::Keychain("unused".into())),
                 tls: DbTls::VerifyCa,
                 ca_file: None,
                 connect_timeout_secs: 1,

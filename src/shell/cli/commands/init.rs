@@ -28,7 +28,7 @@ const BASH_COMPLETION: &str = r#"_kurama() {
         [[ $candidate =~ ^[[:alnum:]_./:@%+=,-]+$ ]] || continue
         COMPREPLY+=("$candidate")
     done < <(_CLAP_IFS=$'\013' _CLAP_COMPLETE_INDEX="$index" COMPLETE=bash \
-        KURAMA_COMPLETION_PATHS=shell command {binary} -- "${words[@]}" 2>/dev/null)
+        command {binary} -- "${words[@]}" 2>/dev/null)
     if [[ ${COMPREPLY[0]-} == *[=/] ]]; then
         compopt -o nospace 2>/dev/null || :
     fi

@@ -6,7 +6,7 @@
 //! source's grant runs, which for `authorization_code` and `device_code`
 //! needs a person and therefore a terminal. A stored token counts only when
 //! the configuration as it is now got it (`TokenBinding`): one issued under
-//! an edited section, or stored by an earlier kurama, is as good as none.
+//! an edited section is as good as none.
 //!
 //! ```text
 //! Start -> LoadToken --usable--> Completed { reused: true }

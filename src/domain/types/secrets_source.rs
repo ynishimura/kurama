@@ -32,16 +32,7 @@ impl SecretsSourceConfig {
                     .to_string(),
             );
         }
-        for (var, reference) in &self.env {
-            check_variable_name(var)?;
-            if !reference.is_reference() {
-                return Err(format!(
-                    "env.{var} must be a secret reference, not the value itself: op://<vault>/<item>/<field>, \
-                     aws-secrets://<aws-profile>/<secret-id> or aws-ssm://<aws-profile>/<parameter-name>"
-                ));
-            }
-        }
-        Ok(())
+        self.variables().try_for_each(check_variable_name)
     }
 
     /// The variables, in the order `env` / `exec` set them.
@@ -105,15 +96,6 @@ mod tests {
     fn an_empty_table_is_refused() {
         let error = source(&[]).validate().unwrap_err();
         assert!(error.contains("at least one variable"), "{error}");
-    }
-
-    /// A literal would live in the file and every backup of it; the message
-    /// names the variable and does not print the value back.
-    #[test]
-    fn a_literal_value_is_refused_without_echoing_it() {
-        let error = source(&[("SITE_PASS", "hunter2")]).validate().unwrap_err();
-        assert!(error.contains("env.SITE_PASS must be a secret reference"));
-        assert!(!error.contains("hunter2"), "{error}");
     }
 
     #[rstest::rstest]

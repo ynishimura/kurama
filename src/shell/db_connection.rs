@@ -9,8 +9,8 @@ use crate::adapters::database::server::{ServerAccess, ServerPassword};
 use crate::adapters::database::{Cancellation, DbTarget};
 use crate::adapters::secret_resolver::ConfiguredSecrets;
 use crate::domain::functions::signing_target::infer_from_host;
-use crate::domain::types::Profile;
 use crate::domain::types::database::{DbError, DbFailure, InvalidDb, StatementEnd};
+use crate::domain::types::{DbUser, Profile};
 use crate::ports::{AwsProfileCredentials, SecretResolver};
 use crate::shell::aws_profile_credentials::AssumedRoles;
 use crate::shell::cli::commands::db_command::is_sqlite_file;
@@ -175,8 +175,10 @@ pub async fn open_target(
     );
     // A user name is who connects, not a credential: the IAM token is signed
     // for it and a refusal names it.
-    let username = secrets.resolve(&database.username).await?;
-    let username = username.expose().to_owned();
+    let username = match &database.username {
+        DbUser::Named(name) => name.clone(),
+        DbUser::Kept(reference) => secrets.resolve(reference).await?.expose().to_owned(),
+    };
     // A token is signed for the database's own host and port even behind a
     // tunnel, because that is the name the database checks; AWS is asked for
     // the role and for nothing else, once when the tunnel took the same one.

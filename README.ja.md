@@ -117,14 +117,14 @@ kurama data 's3://my-bucket/orders/2026-08.parquet' --aws-profile ops --query 'S
 - **ローカルデータ** — [手元のファイルに SQL を実行](#ファイルの分析)できます。クラウドの設定は不要です。
 
 ### 動作環境
-<!-- en: 249339349b88 -->
+<!-- en: 2f61e8745391 -->
 
 kurama は macOS と zsh（macOS の既定のシェル）を対象にしています。MFA セッションキャッシュ、OAuth トークン、貼り付けた API キーの保存先は、ログインキーチェーンです。
 
 Linux（`x86_64` と `aarch64`、glibc）でもビルドと実行ができます。既定では MFA セッションと OAuth トークンを毎回取得します。`KURAMA_SESSION_STORE` で保存先を指定すると、次の実行でも使えます。
 
 - `export KURAMA_SESSION_STORE=kernel`: Linux カーネルのメモリ（ユーザーごとの永続キーリング）に保存します。デスクトップもパッケージも不要で、SSH やエージェントからも使えます。同じユーザーのプログラムはどれも中身を読み取れます。MFA セッションとトークンは期限が来ると消えます。リフレッシュトークン付きのトークンは `kurama logout` まで残ります。再起動するか、kurama を 3 日間使わないとすべて消えます。Docker の既定の seccomp プロファイルでは使えません。コンテナに使用を許可すると、ホストや他のコンテナの同じユーザー ID とキーリングを共有します。
-- `export KURAMA_SESSION_STORE=secret-service`（または `KURAMA_SECRET_SERVICE=1`）: 信頼できるデスクトップのキーリングに保存します。`libsecret-tools` と GNU coreutils を導入し、Secret Service の既定のコレクションを解錠してください。同じコレクションにアクセスできる他のアプリからも読み取れる場合があります。SSH、エージェント、標準入力が端末でない場合には利用しません。Linux では、貼り付けたキーを保存できるのはここだけです。そのため、こうした実行では 1Password や AWS への[参照](#シークレットの参照)を使ってください。
+- `export KURAMA_SESSION_STORE=secret-service`: 信頼できるデスクトップのキーリングに保存します。`libsecret-tools` と GNU coreutils を導入し、Secret Service の既定のコレクションを解錠してください。同じコレクションにアクセスできる他のアプリからも読み取れる場合があります。SSH、エージェント、標準入力が端末でない場合には利用しません。Linux では、貼り付けたキーを保存できるのはここだけです。そのため、こうした実行では 1Password や AWS への[参照](#シークレットの参照)を使ってください。
 
 `kurama login` が保存したものを `kurama logout` で削除できるように、シェルの設定ファイルに書いておきます。設定の解除だけでは削除されません。macOS ではこの変数は無視されます。
 
@@ -250,7 +250,7 @@ brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 </details>
 
 ## 使い方
-<!-- en: e0ddad14b429 -->
+<!-- en: 943f89fa680d -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
@@ -323,7 +323,7 @@ kurama agent install    # kurama/SKILL.md and kurama-api-<name>/SKILL.md under ~
 
 AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`、`AWS_SESSION_TOKEN`、`AWS_SESSION_EXPIRATION`、`AWS_REGION`、`AWS_DEFAULT_REGION` をエクスポートします。あわせて `KURAMA_AWS` にプロファイル名を設定し、読み取り専用モードでは `AWS_READONLY_SESSION` も設定します。シェル統合を使わない場合は、`eval "$(command kurama env dev)"` で同じことができます。
 
-切り替えのたびに、まず古い認証情報とプロファイルの変数を削除します。旧来の `AWS_CREDENTIAL_EXPIRATION` と `AWS_DEFAULT_PROFILE` も対象です。`AWS_CA_BUNDLE` は TLS を制御する変数なので残します。
+切り替えのたびに、まず古い認証情報とプロファイルの変数を削除します。`AWS_CREDENTIAL_EXPIRATION` と `AWS_DEFAULT_PROFILE` も対象です。`AWS_CA_BUNDLE` は TLS を制御する変数なので残します。
 
 `[auth.*]` ソースの場合、`kurama env` はトークンをソースの `env_var` にエクスポートします。`kind = "secrets"` のソースでは、各シークレットをそれぞれの変数にエクスポートします。あわせて `KURAMA_AUTH` にソース名を、`KURAMA_AUTH_VAR` に変数名を（空白区切りで）設定します。こうしておくと、設定で変数の名前を変えたり削除したりした後でも、`kurama unset` で消せます。
 
@@ -331,7 +331,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 
 </details>
 
-`kurama console` はサインイン URL をブラウザにだけ渡し、どこにも出力しません。この URL は、15 分のあいだ、開いた人をそのロールでサインインさせるためです。ブラウザが開かないときや、ブラウザが別のマシンにあるときは、`--no-browser` を付けると URL を stdout に出力します。エージェントの実行ではこれを拒否します。以前のバージョンの stderr から `# Console URL:` を読んでいたスクリプトは、`kurama console <PROFILE> --no-browser` の stdout を読むようにしてください。
+`kurama console` はサインイン URL をブラウザにだけ渡し、どこにも出力しません。この URL は、15 分のあいだ、開いた人をそのロールでサインインさせるためです。ブラウザが開かないときや、ブラウザが別のマシンにあるときは、`--no-browser` を付けると URL を stdout に出力します。エージェントの実行ではこれを拒否します。
 
 ### 終了コードとエラー出力
 <!-- en: f35bef3b4006 -->
@@ -420,7 +420,7 @@ mouse = false
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了。ヘルプやエラーの上では <kbd>q</kbd> はそれを閉じる |
 
 ## 設定
-<!-- en: 3a706e8764e0 -->
+<!-- en: 605192b4c376 -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -435,13 +435,7 @@ kurama は `~/.config/kurama/config.toml` を読みます。別のファイル�
 
 `kurama config check`（エージェントや CI 向けには `--json`）は、1 回の実行ですべての問題を列挙します。問題はセクションごとに 1 件ずつ、行番号と、失敗するコマンドが出すはずのコードを添えて示されます。使用中のファイルとそれが選ばれた理由、各 `openapi` 定義の状態も報告します。読むのはローカルファイルか URL のキャッシュだけで、何も取得しません。エラーに当たる問題が 1 つでもあれば、`CONFIG_INVALID` で終了コード 2 を返します。
 
-古い OAuth 設定に `client_secret` が直接書かれていると、`CONFIG_LITERAL_SECRET` の警告で値を表示せずにセクションを知らせます。警告だけなら終了コードは 0 です。ログインキーチェーンに保存するには、このキーの値を `keychain://legacy` に変えて `kurama login legacy` を実行し、尋ねられたらシークレットを貼り付けます。シークレットマネージャーを使う場合は、登録してから参照への置き換えをプレビューします。次は 1Password の例です。
-
-```sh
-kurama config set auth.legacy.client_secret '"op://Agent/Legacy/client_secret"' --dry-run
-```
-
-セクションと参照を手元で確認し、`--dry-run` を外して反映したら、もう一度 `kurama config check` を実行します。チェックだけで設定が書き換わることはありません。
+ファイルに直接書かれたシークレットもエラーです。シークレットは[参照](#シークレットの参照)でだけ指定でき、エラーメッセージに値は出ません。
 
 `config` のサブコマンドではファイルの編集もできます。
 
@@ -526,7 +520,7 @@ grant_type = "authorization_code"   # or device_code, client_credentials
 auth_url = "https://github.com/login/oauth/authorize"
 token_url = "https://github.com/login/oauth/access_token"
 client_id = "Iv1.xxxxxxxx"
-client_secret = "op://Agent/GitHub OAuth App/client_secret"   # op://, aws-secrets://, aws-ssm://, keychain://github or a literal
+client_secret = "op://Agent/GitHub OAuth App/client_secret"   # op://, aws-secrets://, aws-ssm:// or keychain://github
 scopes = ["repo", "read:user"]
 env_var = "GITHUB_TOKEN"       # kurama env / exec put the token here; default KURAMA_TOKEN
 # redirect_port = 8080         # fixed loopback port; default: an ephemeral port
@@ -689,7 +683,7 @@ kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:fail
 対象は `arn:aws:states` の通常の実行 ARN で、ステートマシン名と実行名には半角英数字、ハイフン、アンダースコアを使えます。単純な Task、Lambda、Fail の履歴をたどれる場合のみステートを表示します。
 
 ### 監査ログ（`kurama audit`）
-<!-- en: 02a8b2860364 -->
+<!-- en: 9eff399a4676 -->
 
 実際の `diagnose` ではローカル CLI でも既定で UID、許可・拒否、リクエスト ID を記録します。診断結果の `request_id` と `kurama audit --json` の同じ項目を照合できます。実行名、ステート名、履歴の内容は記録しません。
 
@@ -710,7 +704,7 @@ kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:fail
 - `exec` のプログラム（引数は記録しない）
 - `db` と `data` の SQL の SHA-256
 
-直接指定したパスは記録しません。旧ログの `path` は読み飛ばします。既存ファイルには当時の値が残るため、共有前に確認してください。監査画面では固定ルートをコピーできます。ルートがない場合や未指定のパラメーターがある場合はコピーできません。
+直接指定したパスは記録しません。監査画面では固定ルートをコピーできます。ルートがない場合や未指定のパラメーターがある場合はコピーできません。
 
 シークレット、ヘッダー、本文は一切書き込みません。`kurama audit [--since 12h] [--json]` でログを一覧表示できます。ログを書き込めない場合、kurama は警告を 1 つ出しますが、呼び出し自体は失敗しません。
 
@@ -820,7 +814,7 @@ kurama obsidian files Daily                          # one path per line
 絶対パス、`..` を含むパス、`allow_paths` の外のパスは、CLI を実行する前に `OBSIDIAN_PATH_REFUSED` になります。`--listen` 経由で読んだノートは、ほかのツールの結果と同じくクライアントをホストするサービスのログに残ります。そこに渡ってよいフォルダだけを挙げてください。
 
 ### シークレットの参照
-<!-- en: 16893e41976c -->
+<!-- en: 6dbf3f12d744 -->
 
 `[auth.*] client_secret`、`[auth.*] token`、`[auth.*.env]` の各値、`[db.*] username`、`[db.*] password`、`[mcp]` と `[mcp.clients.*]` のトークンには、シークレットの保管場所への参照を使います。
 
@@ -839,11 +833,11 @@ keychain://<source>
 
 `keychain://<source>` は、`[auth.<source>]` のために貼り付けたキーです。使えるのは、そのセクションの `token` と `client_secret` だけです。`kurama login <source>` がキーを尋ね、ログインキーチェーンのサービス `kurama-secret` に保存します（Linux ではデスクトップのキーリング）。config.toml にキーそのものを書くことはありません。だれが読み取れるかは [SECURITY.md](SECURITY.md) にあります。
 
-`<scheme>://` の形をしていて、スキームが 4 つのどれでもない値は行番号付きで拒否されます。スキームのつづりを間違えても、リテラルのパスワードとして通ってしまうことはありません。`[auth.*] client_secret` と `[db.*] username` はリテラルの値も受け付けますが、`[db.*] password` と `[auth.*] token` はリテラルを一切受け付けません。
+これ以外の値は行番号付きで拒否されます。シークレットそのものかもしれない値は表示しません。名前を直接書けるのは `[db.*] username` だけです。
 
 `kurama status`、`--dry-run`、シェル補完では何も解決しません。解決した値をファイル、ログ、エラーメッセージに書き込むこともありません。
 ## OAuth ソースと `kurama api`
-<!-- en: a217a219e1ac -->
+<!-- en: a1507cee95ab -->
 
 `kurama login <source>` はソースのグラントを実行し、取得したトークンをログインキーチェーンのサービス `kurama-token` に保存します。グラントごとに動作が違います。
 
@@ -855,7 +849,7 @@ keychain://<source>
 
 保存済みのトークンは有効な間は再利用され、リフレッシュトークンがあれば更新されます。そのため、たいていは `login` でやることはありません。端末がない場合、人の操作が必要なグラントは終了コード 3 と `hint: run \`kurama login <source>\` in a terminal` で止まります。
 
-保存済みのトークンは、それを取得した設定のものです。設定とは、その `[auth.*]` セクションの `issuer`（または `token_url`）、`client_id`、`grant_type`、`scopes` を指します。どれかを書き換えると、保存済みのトークンは送信もリフレッシュもされません。`client_credentials` のソースは次の呼び出しで新しいトークンを取得し、それ以外のグラントは `kurama login <source>` を求めます。古いエントリは、新しいトークンで置き換わるか `kurama logout <source>` で削除するまでキーチェーンに残ります。以前のバージョンの kurama が保存したトークンには設定の記録がないため、同じ扱いになります。アップグレード後は、人の操作が必要なグラントのソースごとに一度 `kurama login <source>` を実行してください。
+保存済みのトークンは、それを取得した設定のものです。設定とは、その `[auth.*]` セクションの `issuer`（または `token_url`）、`client_id`、`grant_type`、`scopes` を指します。どれかを書き換えると、保存済みのトークンは送信もリフレッシュもされません。`client_credentials` のソースは次の呼び出しで新しいトークンを取得し、それ以外のグラントは `kurama login <source>` を求めます。古いエントリは、新しいトークンで置き換わるか `kurama logout <source>` で削除するまでキーチェーンに残ります。
 
 `kurama api <API> <TARGET>` は、ソースのベアラートークンを付けて `base_url` にリクエストを 1 つ送ります。`TARGET` にはパス（`/user`）、`base_url` と同じオリジンの URL、または `METHOD /path` を指定します。トークンが別のホストに送られることはありません。`-X`、`-H`、`-d` は curl と同じように使えます。`-d` には `@file` や、stdin を表す `@-` も渡せます。`Accept` の既定値は `application/json` で、`-d` を指定したときは `Content-Type` も同じ既定値になります。
 
@@ -909,7 +903,7 @@ kurama api custom-domain /items --service execute-api --region ap-northeast-1
 ```
 
 ## OpenAPI エクスプローラー
-<!-- en: 841a3fd02d2b -->
+<!-- en: f9cac7158398 -->
 
 `[api.<name>]` の `openapi` には、API の OpenAPI 3.0 / 3.1 または Swagger 2.0 の定義を指定します。URL か、ローカルの JSON / YAML ファイル（絶対パス、または `~` で始まるパス）のどちらかです。ローカルファイルは使うたびに読み直します。
 
@@ -989,7 +983,7 @@ TARGET が `operationId`、または定義のパステンプレートどおり�
 
 エクスプローラーは操作名とフィルターを通ったパラメーターの値を `~/.local/state/kurama/history/<api>.jsonl` に追記します（作成時のモードは 600）。`h` で最近のリクエストとお気に入りを表示し、`s` で選択した項目に名前を付けて保存できます。Enter で保存済みのパラメーターと新しい本文テンプレートが入ったフォームを開きます。開くだけでは送信されません。履歴とお気に入りにはリクエストやレスポンスの本文を保存しません。パラメーターは `Authorization`、`X-Api-Key`、`token`、`password` などの名前で判定します。ほかのパラメーターやお気に入りの名前に機密情報を入れないでください。
 
-旧バージョンの履歴を読み込む際は本文を無視します。既存ファイルは書き換えません。古い履歴を破棄するには、kurama を終了し、対象 API の JSONL ファイルを削除してください。その API のお気に入りも削除されます。バックアップは別途確認してください。
+ある API の履歴を破棄するには、kurama を終了し、その JSONL ファイルを削除してください。その API のお気に入りも削除されます。
 
 JSON の結果では、`t` でツリー表示に切り替わります。矢印キーで移動し、Right と Left でノードを開閉します（配列とオブジェクトにはサイズが表示されます）。`y` で選択中のノードの jq パス（`.items[3].name`）をコピーし、`j` でそのパスを入れた jq 入力を開きます。ツリーがたどるのは開いているノードだけです。1 ノードあたりの子は最大 500 件、全体で最大 2000 行まで表示し、jq のプレビューと同じく 1 MiB を超えるレスポンスでは使えません。数値はパースした値で表示します（`10.00` は `10.0` になります）。テキスト表示ではサーバーが送った桁のままです。
 

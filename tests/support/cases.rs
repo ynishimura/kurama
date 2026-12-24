@@ -48,7 +48,7 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::expect_detail::ApiRequestMatch;
 use super::identity_center::SSO_TOKEN;
@@ -214,26 +214,15 @@ struct StoredToken {
     issued_under: Option<IssuedUnder>,
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum IssuedUnder {
-    /// `"earlier-kurama"`: the entry names no configuration.
-    Unrecorded(EarlierKurama),
-    /// What `[auth.<source>]` said when the token was issued.
-    Configuration {
-        /// The issuer, or the token endpoint (`{server}` is the fake server).
-        authority: String,
-        client_id: String,
-        grant_type: String,
-        #[serde(default)]
-        scopes: Vec<String>,
-    },
-}
-
-#[derive(Deserialize)]
-enum EarlierKurama {
-    #[serde(rename = "earlier-kurama")]
-    EarlierKurama,
+/// What `[auth.<source>]` said when the token was issued.
+#[derive(Deserialize, Serialize)]
+struct IssuedUnder {
+    /// The issuer, or the token endpoint (`{server}` is the fake server).
+    authority: String,
+    client_id: String,
+    grant_type: String,
+    #[serde(default)]
+    scopes: Vec<String>,
 }
 
 /// How the fakes answer; every field has the harness's default.
@@ -1190,24 +1179,8 @@ fn scenario(case: &Case, layer: Option<&Layer>) -> Scenario {
             token.refreshable,
         ))
         .unwrap();
-        match &token.issued_under {
-            None => {}
-            Some(IssuedUnder::Unrecorded(EarlierKurama::EarlierKurama)) => {
-                json["binding"] = serde_json::Value::Null;
-            }
-            Some(IssuedUnder::Configuration {
-                authority,
-                client_id,
-                grant_type,
-                scopes,
-            }) => {
-                json["binding"] = serde_json::json!({
-                    "authority": authority,
-                    "client_id": client_id,
-                    "grant_type": grant_type,
-                    "scopes": scopes,
-                });
-            }
+        if let Some(configuration) = &token.issued_under {
+            json["binding"] = serde_json::to_value(configuration).unwrap();
         }
         scenario = scenario.with_stored_token(leak(token.source.clone()), &json.to_string());
     }
@@ -1860,9 +1833,6 @@ api_calls = { count = 1, headers = { "x-a" = "1" } }
             let json = scenario(&case, None).stored_tokens[0].1.clone();
             serde_json::from_str::<serde_json::Value>(&json).unwrap()
         };
-        let earlier = stored("\"earlier-kurama\"");
-        assert!(earlier.as_object().unwrap().contains_key("binding"));
-        assert!(earlier["binding"].is_null());
         let other = stored(
             "{ authority = \"{server}/oauth/token\", client_id = \"c\", grant_type = \"device_code\" }",
         );

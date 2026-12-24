@@ -269,7 +269,7 @@ impl Saved {
 /// A string that parses as a reference to a secret store.
 pub(super) fn is_reference(item: &Item) -> bool {
     item.as_str()
-        .is_some_and(|text| SecretRef::parse(text).is_ok_and(|secret| secret.is_reference()))
+        .is_some_and(|text| SecretRef::parse(text).is_ok())
 }
 
 /// `path`, or the tables below it where it has no header of its own.

@@ -21,8 +21,6 @@ pub const DEFAULT_TOKEN_FORMAT: &str = "Bearer {token}";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TokenSourceConfig {
     pub name: String,
-    /// Always a reference: a literal would live in the configuration file and
-    /// in every backup of it.
     pub token: SecretRef,
     /// Where the credential goes in a request.
     pub placement: TokenPlacement,
@@ -59,14 +57,6 @@ impl TokenPlacement {
 impl TokenSourceConfig {
     /// The rules a valid entry follows; the message names the offending key.
     pub fn validate(&self) -> Result<(), String> {
-        if !self.token.is_reference() {
-            return Err(
-                "token must be a secret reference, not the value itself: keychain://<its name>, \
-                 op://<vault>/<item>/<field>, aws-secrets://<aws-profile>/<secret-id> or \
-                 aws-ssm://<aws-profile>/<parameter-name>"
-                    .to_string(),
-            );
-        }
         self.token.check_owner(&self.name)?;
         match &self.placement {
             TokenPlacement::Header { name, format } => {
@@ -221,25 +211,6 @@ mod tests {
         let prefixed = source(reference(), "X-API-Key", "token {token}");
         assert!(prefixed.validate().is_ok());
         assert_eq!(header_value(&prefixed, "abc123"), "token abc123");
-    }
-
-    #[test]
-    fn a_literal_token_is_refused_because_it_would_live_in_the_file() {
-        let message = source(
-            SecretRef::parse("plain-api-key").unwrap(),
-            DEFAULT_TOKEN_HEADER,
-            DEFAULT_TOKEN_FORMAT,
-        )
-        .validate()
-        .unwrap_err();
-        assert!(
-            message.contains("token must be a secret reference"),
-            "{message}"
-        );
-        assert!(message.contains("op://"), "{message}");
-        assert!(message.contains("aws-secrets://"), "{message}");
-        assert!(message.contains("aws-ssm://"), "{message}");
-        assert!(!message.contains("plain-api-key"), "{message}");
     }
 
     #[rstest::rstest]

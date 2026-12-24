@@ -40,8 +40,8 @@ pub struct OAuthToken {
     #[serde(default)]
     #[zeroize(skip)]
     pub scope: Option<String>,
-    /// Absent in an entry an earlier kurama stored, which no configuration
-    /// can claim.
+    /// The configuration that got it; the workflow names it before it stores
+    /// the token.
     #[serde(default)]
     #[zeroize(skip)]
     pub binding: Option<TokenBinding>,
@@ -102,17 +102,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn oauth_token_reads_the_previous_releases_fractional_expiration() {
-        let old = r#"{"access_token":"example","token_type":"Bearer","refresh_token":null,"expires_at":"2030-01-01T12:00:00.123400Z","scope":null,"binding":null}"#;
-        let token: OAuthToken = serde_json::from_str(old).unwrap();
-        assert_eq!(
-            token.expires_at,
-            Timestamp::from_timestamp(1_893_499_200, 123_400_000)
-        );
-        assert_eq!(serde_json::to_string(&token).unwrap(), old);
-    }
-
-    #[test]
     fn debug_redacts_both_tokens() {
         let mut token = OAuthToken::bearer("access-secret");
         token.refresh_token = Some("refresh-secret".into());
@@ -132,7 +121,7 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_of_an_earlier_kurama_is_issued_under_no_configuration() {
+    fn a_token_is_issued_under_the_configuration_it_names() {
         let binding = TokenBinding {
             authority: "https://as.example.com/token".into(),
             client_id: "client-1".into(),

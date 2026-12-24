@@ -116,11 +116,7 @@ fn build_analytics() {
     }
     if supplied.is_some() || !matches_hash(&output, hash) {
         let partial = output.with_extension("part");
-        let legacy = directory.join("httpfs.duckdb_extension.gz");
-        let copy = supplied
-            .as_deref()
-            .or_else(|| matches_hash(&legacy, hash).then_some(legacy.as_path()));
-        if let Some(archive) = copy {
+        if let Some(archive) = &supplied {
             fs::copy(archive, &partial).expect("copy httpfs archive to staging file");
         } else {
             let url = format!(

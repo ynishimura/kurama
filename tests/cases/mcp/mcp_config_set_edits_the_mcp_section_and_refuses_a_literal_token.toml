@@ -34,5 +34,5 @@ exit_code = 0
 [[expect.runs]]
 run = 1
 error = { code = "CONFIG_INVALID", exit = 2 }
-stderr_contains = ["[mcp] token is the value itself"]
+stderr_contains = ["a secret is named by a reference, not written out"]
 stderr_excludes = ["plain-mcp-token-value"]

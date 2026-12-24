@@ -29,8 +29,8 @@ AssumeRole executor as `env`). Ports: `HttpClient` (reqwest), `TokenStore`
 A stored token carries the `TokenBinding` of the configuration that got it
 (`OAuthClientConfig::binding`: the issuer or token endpoint, the client, the
 grant and the sorted scopes). The workflow's `after_load` uses an entry only
-when that binding is the current configuration's: any other entry, one of
-an earlier kurama included, is neither reused nor refreshed, and the grant
+when that binding is the current configuration's: any other entry is
+neither reused nor refreshed, and the grant
 starts over. `status` reads the same binding (`auth_status`), so it reports
 no token where a call would find none. Nothing removes such an entry but a
 new grant's store or `logout`.
