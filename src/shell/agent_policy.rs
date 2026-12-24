@@ -1,14 +1,13 @@
-//! Whether this run is an agent's (`KURAMA_AGENT`), and the `[agent]` refusal of a call made without `--confirm`.
+//! Whether this run is an agent's, and the `[agent]` refusal of a call made without `--confirm`.
 //!
-//! A person at a terminal is never held to the policy: only a process whose
-//! environment sets `KURAMA_AGENT` to anything but empty or `0` is. The
-//! decision is made before any credential is read, so a refused call reaches
-//! no STS, no 1Password and no API.
+//! A person is never held to the policy: only a process whose environment
+//! `find_agent_mark` recognises is. The decision is made before any credential
+//! is read, so a refused call reaches no STS, no 1Password and no API.
 
 use serde::Serialize;
 
 use crate::adapters::config::Config;
-use crate::domain::functions::agent_policy::{AgentPolicy, describe_refusal, marks_an_agent};
+use crate::domain::functions::agent_policy::{AgentPolicy, describe_refusal, find_agent_mark};
 use crate::domain::functions::audit::path_of;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::http::HttpRequest;
@@ -16,9 +15,14 @@ use crate::domain::types::{AuthSource, SecretRef};
 
 pub use crate::domain::functions::agent_policy::AGENT_ENV;
 
+/// The variable that marks this process as an agent's.
+pub fn agent_mark() -> Option<&'static str> {
+    find_agent_mark(|name| std::env::var_os(name))
+}
+
 /// Whether this process runs for an agent.
 pub fn is_agent_run() -> bool {
-    marks_an_agent(std::env::var_os(AGENT_ENV).as_deref())
+    agent_mark().is_some()
 }
 
 /// A call the `[agent]` policy does not let an agent make on its own.
@@ -216,16 +220,11 @@ mod tests {
 
     #[test]
     #[serial_test::serial]
-    fn an_empty_or_zero_variable_is_not_an_agent_run() {
+    fn the_environment_says_whose_run_it_is() {
         let previous = std::env::var_os(AGENT_ENV);
-        for (value, expected) in [
-            (None, false),
-            (Some(""), false),
-            (Some("0"), false),
-            (Some("1"), true),
-        ] {
-            test_env::set_or_remove(AGENT_ENV, value);
-            assert_eq!(is_agent_run(), expected, "{value:?}");
+        for (value, expected) in [("0", None), ("1", Some(AGENT_ENV))] {
+            test_env::set_or_remove(AGENT_ENV, Some(value));
+            assert_eq!(agent_mark(), expected, "{value:?}");
         }
         test_env::set_or_remove(AGENT_ENV, previous.as_ref());
     }

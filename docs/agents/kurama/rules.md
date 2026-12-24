@@ -29,7 +29,8 @@
 - Always pass a command. Plain `kurama` is the TUI and exits 2 without a
   terminal; `kurama api <API>` without a `TARGET` (the explorer) exits 2
   too. `--ops`, `--describe`, `--schema` and `--skill` are the explorer for scripts.
-- Set `KURAMA_AGENT=1` when your harness runs commands on a pseudo terminal
+- Set `KURAMA_AGENT=1` when your harness is neither Claude Code nor Codex and
+  runs commands on a pseudo terminal
   (a PTY, tmux, `script`): such a run is non-interactive whatever its
   streams are. No TUI opens (the exit 2 above), stdout is the same bytes a
   pipe gets (no laid-out JSON body), no progress line is rewritten, and no
@@ -65,7 +66,7 @@
   `keychain://<source>` and ask them to run `kurama login <source>`. You use the
   key with `kurama api` and `kurama exec`; `kurama token` and `kurama env`, which
   would print it, and `kurama logout`, which would remove it for good, are
-  `AGENT_POLICY_DENIED` for it under `KURAMA_AGENT=1`. When the provider refuses it
+  `AGENT_POLICY_DENIED` for it in your run. When the provider refuses it
   (`API_HTTP_ERROR` with HTTP 401, `OAUTH_REJECTED`), ask for the
   `kurama login <source> --force` of the hint.
 - On Linux your runs keep and find a session or a token only with
@@ -96,8 +97,10 @@
   to install it with `cargo xtask install-signed` so the signature stops
   changing. Either way you can keep working: the keychain is a cache, except for
   a pasted key, which waits for that one approval.
-- A run whose environment sets `KURAMA_AGENT` (to anything but empty or `0`)
-  is held to the `[agent]` policy; a person's run never is. `api` sends only
+- An agent's run is held to the `[agent]` policy; a person's run never is. Yours
+  is one when your harness is Claude Code or Codex, or when the environment sets
+  `KURAMA_AGENT` (to anything but empty or `0`). `KURAMA_AGENT=0` is for a person;
+  never set it yourself. `api` sends only
   the methods in `allow_methods` (default `GET`, `HEAD`), to paths no
   `deny_paths` pattern matches and, when `allow_paths` is set, one of its
   patterns does (`*` is any run of characters; the query is never matched).

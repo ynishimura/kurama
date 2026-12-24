@@ -18,7 +18,7 @@ What it needs:
   (Contents and Metadata: read): the person runs `kurama preset setup github` in
   a terminal and pastes the token, or you run it with `--set
   secret=op://<vault>/<item>/credential` when 1Password has one.
-- Run as an agent (`KURAMA_AGENT=1`): every `kurama exec` on the AWS profile
+- Run as an agent (`KURAMA_AGENT=1`, unless your harness is Claude Code or Codex): every `kurama exec` on the AWS profile
   then attaches ReadOnlyAccess, and `kurama api` sends GET and HEAD only, so
   no step below can write -- a write is `AccessDenied` from AWS or
   `AGENT_POLICY_DENIED` from kurama. Never add `--confirm` for this recipe.

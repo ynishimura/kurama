@@ -327,13 +327,8 @@ mod tests {
     #[serial_test::serial]
     fn an_agent_run_is_no_person_whatever_its_streams_are() {
         let before = std::env::var_os(AGENT_ENV);
-        for (value, person) in [
-            (None, true),
-            (Some("0"), true),
-            (Some(""), true),
-            (Some("1"), false),
-        ] {
-            test_env::set_or_remove(AGENT_ENV, value);
+        for (value, person) in [("0", true), ("1", false)] {
+            test_env::set_or_remove(AGENT_ENV, Some(value));
             assert_eq!(person_at(true), person, "KURAMA_AGENT={value:?}");
             assert!(
                 !person_at(false),

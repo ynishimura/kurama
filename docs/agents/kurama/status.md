@@ -73,7 +73,7 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   none finds the one of another run. `not_kept_because`, a field only such a
   row has, says why. No store was asked for: `not_opted_in` (a desktop whose
   keyring needs `KURAMA_SESSION_STORE=secret-service`) or
-  `keyring_out_of_reach` (under `KURAMA_AGENT`, over SSH, without a terminal
+  `keyring_out_of_reach` (in an agent's run, over SSH, without a terminal
   on stdin, or without a desktop). The one asked for fails: `tool_missing`,
   `no_unlocked_keyring` (none runs, it is locked, or it does not answer),
   `kernel_keyring_refused` (as in a container with Docker's default seccomp

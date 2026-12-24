@@ -28,6 +28,7 @@ use crate::domain::types::{NotKept, Remedy, SecretFailure};
 use crate::ports::{
     HttpError, PastedKeyError, SecretError, SessionCacheError, StoreError, TokenStoreError,
 };
+use crate::shell::agent_policy::{AGENT_ENV, agent_mark};
 use crate::shell::api_error::{ApiError, RefusedKey};
 use crate::shell::cli::commands::connect_first::NotConnected;
 use crate::shell::cli::executor::CliExecutorError;
@@ -567,7 +568,7 @@ impl ErrorCode {
                 "name a file in a directory that exists and is writable, not a directory or a read-only file; nothing at the path was changed"
             }
             Self::ApiTargetRequired => {
-                "pass a TARGET (/path or operationId), or use --ops; the explorer requires a terminal with TERM other than dumb, in a run without KURAMA_AGENT"
+                "pass a TARGET (/path or operationId), or use --ops; the explorer requires a terminal with TERM other than dumb, in a run that is not an agent's (KURAMA_AGENT)"
             }
             Self::ApiSpecRequired => {
                 let api = api_named(error);
@@ -759,14 +760,18 @@ impl ErrorCode {
                 }) {
                     return Hint::derived(denied.hint());
                 }
-                let ask = "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml";
+                let mut ask = "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml".to_owned();
+                // Nobody set this one, so a person may not know why.
+                if let Some(mark) = agent_mark().filter(|mark| *mark != AGENT_ENV) {
+                    ask.push_str(&format!("; an agent runs this command: {mark} is set"));
+                }
                 if let Some(ApiError::CachedOperationDenied { api, .. }) = error.downcast_ref() {
                     let api = shell_quote(api);
                     return Hint::derived(format!(
                         "{ask}; an operation that has moved since its description was cached needs `kurama api {api} --ops --refresh-spec` first, which an agent may run"
                     ));
                 }
-                ask
+                return Hint::derived(ask);
             }
             Self::AwsCredentialsMissing => match find_lacking_keys(error) {
                 Some(Some(remedy)) => {

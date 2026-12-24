@@ -5,7 +5,7 @@
 //! tests; `credential_store` chooses it on Linux only.
 
 use super::credential_store::Run;
-use crate::domain::functions::agent_policy::{AGENT_ENV, marks_an_agent};
+use crate::domain::functions::agent_policy::find_agent_mark;
 use crate::domain::types::NotKept;
 use crate::ports::StoreError;
 use serde::{Serialize, de::DeserializeOwned};
@@ -23,8 +23,8 @@ const MAX_VALUE_BYTES: usize = 8192;
 /// from any keyring is named before the opt-in, which would not help there.
 pub fn find_bus(run: &Run, opted_in: bool) -> Result<String, NotKept> {
     let out_of_reach = |found| Err(NotKept::OutOfReach(found));
-    if marks_an_agent((run.var)(AGENT_ENV).as_deref()) {
-        return out_of_reach("KURAMA_AGENT is set");
+    if find_agent_mark(run.var).is_some() {
+        return out_of_reach("an agent runs this command");
     }
     if run.text("SSH_CONNECTION").is_some() {
         return out_of_reach("SSH_CONNECTION is set");

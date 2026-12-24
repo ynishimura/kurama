@@ -1,0 +1,52 @@
+# Claude Code sets CLAUDE_CODE_CHILD_SESSION on each command it runs. That alone
+# makes the run an agent's: a write is refused before the credential is read,
+# `exec` gets ReadOnlyAccess, and the audit log has both. The refusal says what
+# marked the run, for a person who did not expect it.
+id = "agent_policy_knows_a_command_of_claude_code"
+feature = "agent-policy"
+
+[combination]
+command = "api"
+source = "token"
+secret = "op"
+agent = "default-policy"
+
+[input]
+args = ["api", "example", "DELETE /items/1"]
+then_run = [
+  ["exec", "dev", "--", "/bin/sh", "-c", "exit 0"],
+  ["audit", "--json"],
+]
+env = { CLAUDE_CODE_CHILD_SESSION = "1" }
+config = """
+[auth.example]
+kind = "token"
+token = "op://Agent/Example/credential"
+
+[api.example]
+base_url = "{server}/api"
+"""
+
+[fakes]
+op = "enabled"
+
+[expect]
+token_grants = []
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+
+[[expect.runs]]
+run = 0
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses DELETE is not in allow_methods" }
+hint = "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml; an agent runs this command: CLAUDE_CODE_CHILD_SESSION is set"
+op_calls = 0
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+sts_calls = [{ action = "AssumeRole", policy_arns = ["arn:aws:iam::aws:policy/ReadOnlyAccess"] }]
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { contains = ["\"agent\":true", "\"command\":\"api\"", "\"command\":\"exec\""] }

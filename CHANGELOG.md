@@ -225,6 +225,16 @@ skips it.
 
 ### Changed
 
+- **Breaking:** a command that Claude Code or Codex runs is an agent's run without
+  `KURAMA_AGENT`. kurama knows it by what each sets on its commands,
+  `CLAUDE_CODE_CHILD_SESSION` and `CODEX_THREAD_ID`. So the `[agent]` policy holds
+  for it: `kurama api` sends GET and HEAD alone, `kurama exec` gets ReadOnlyAccess,
+  and the audit log has the call. Before, an agent whose settings did not have the
+  variable could do all that you can.
+  - What you agree to goes through with `--confirm`, and `[agent]` in config.toml
+    widens the policy for every run (`allow_methods`, `exec_readonly = false`).
+  - `KURAMA_AGENT=0` in the environment makes the run a person's again.
+  - The hint of `AGENT_POLICY_DENIED` names the variable that marked the run.
 - An edit of `config.toml` leaves a file you made read-only alone and says so
   (`CONFIG_WRITE_FAILED`). It replaced the file where its directory let it.
 - A refused `kurama diagnose` says whether `[agent.step_functions]` is missing, which

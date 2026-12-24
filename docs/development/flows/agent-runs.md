@@ -2,8 +2,9 @@
 
 How `KURAMA_AGENT` and the `[agent]` policy gate a run, and what the audit log records.
 
-Agent runs: `KURAMA_AGENT` (anything but empty or `0`) marks a run as an
-agent's (`src/shell/agent_policy.rs`). The `[agent]` policy
+Agent runs: `KURAMA_AGENT` (anything but empty or `0`) marks a run as an agent's.
+Where it is unset, so does what Claude Code and Codex set on each command they
+run (`find_agent_mark`, `src/domain/functions/agent_policy.rs`). The `[agent]` policy
 (`src/domain/functions/agent_policy.rs`, `[api.<name>.agent]` replacing
 its keys) refuses an `api` request, a `db --commit` and `exec`'s full
 permissions as `AGENT_POLICY_DENIED` before any credential is read, unless

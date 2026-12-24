@@ -943,11 +943,16 @@ approval step for sensitive actions.
 
 ### Guardrails for agents (`[agent]`)
 
-A run whose environment sets `KURAMA_AGENT` to anything but empty or `0` is
-an agent run; set it, for example, in the agent's own settings. An agent run
-is held to the `[agent]` policy; a person's run never is. A refused call ends
-with `error[AGENT_POLICY_DENIED]` (exit code 3) before any credential is read.
-The person can let it through with `--confirm`.
+Every command that Claude Code or Codex runs is an agent run, without any setup:
+kurama knows it by the variable each of them sets on its commands
+(`CLAUDE_CODE_CHILD_SESSION` and `CODEX_THREAD_ID`). For another agent, set
+`KURAMA_AGENT=1` in its own settings. `KURAMA_AGENT=0` makes the run a person's,
+whatever else is set. An agent can change these too, so they are no boundary
+against one that means to.
+
+An agent run is held to the `[agent]` policy; a person's run never is. A refused
+call ends with `error[AGENT_POLICY_DENIED]` (exit code 3) before any credential is
+read. The person can let it through with `--confirm`.
 
 An `operationId` says neither its method nor its path, so kurama looks it up in
 the API description. Where fetching that takes the API's credential
