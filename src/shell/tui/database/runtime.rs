@@ -16,7 +16,7 @@
 
 use std::time::Instant;
 
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 use super::effects::{DbAsk, DbEffect};
 use super::messages::{Answer, Answered, DbMessage, Failure};
@@ -33,13 +33,14 @@ use crate::domain::types::limits;
 use crate::shell::db_connection::{Waited, wait_for_statement};
 use crate::shell::tui::event::{Event, EventHandler};
 use crate::shell::tui::failure::describe;
-use crate::shell::tui::session::TuiApplication;
+use crate::shell::tui::session::{StopSignal, TuiApplication};
 use crate::shell::tui::terminal::Terminal;
 
 pub struct DbRuntime {
     model: DbModel,
-    asks: mpsc::UnboundedSender<DbAsk>,
-    stops: mpsc::UnboundedSender<()>,
+    asks: mpsc::UnboundedSender<(DbAsk, StopSignal)>,
+    /// Dropping it stops the request that was sent last.
+    running: Option<oneshot::Sender<()>>,
     answers: mpsc::UnboundedReceiver<Answer>,
     /// When the running request was sent; the update gets whole seconds.
     started: Option<Instant>,
@@ -47,27 +48,24 @@ pub struct DbRuntime {
 
 /// The ends of the channels the task that reads the tables holds.
 pub struct WorkerChannels {
-    pub asks: mpsc::UnboundedReceiver<DbAsk>,
-    pub stops: mpsc::UnboundedReceiver<()>,
+    pub asks: mpsc::UnboundedReceiver<(DbAsk, StopSignal)>,
     pub answers: mpsc::UnboundedSender<Answer>,
 }
 
 impl DbRuntime {
     pub fn new(model: DbModel) -> (Self, WorkerChannels) {
         let (asks, ask_rx) = mpsc::unbounded_channel();
-        let (stops, stop_rx) = mpsc::unbounded_channel();
         let (answer_tx, answers) = mpsc::unbounded_channel();
         (
             Self {
                 model,
                 asks,
-                stops,
+                running: None,
                 answers,
                 started: None,
             },
             WorkerChannels {
                 asks: ask_rx,
-                stops: stop_rx,
                 answers: answer_tx,
             },
         )
@@ -102,11 +100,13 @@ impl DbRuntime {
                 self.started = Some(Instant::now());
                 // The task ends only after the screen does, so the send
                 // cannot fail while the screen runs.
-                let _ = self.asks.send(ask);
+                let (running, stop) = oneshot::channel();
+                self.running = Some(running);
+                let _ = self.asks.send((ask, stop));
                 None
             }
             DbEffect::Stop => {
-                let _ = self.stops.send(());
+                self.running = None;
                 None
             }
             DbEffect::CopyToClipboard { text } => Some(DbMessage::Copied(
@@ -190,13 +190,8 @@ impl TuiApplication for DbRuntime {
 /// What the screen's requests are read from.
 #[async_trait::async_trait]
 pub trait Tables: Send {
-    /// Run one request under the bounds of the CLI. A message on `stops`,
-    /// or its end (the screen going away), stops it.
-    async fn answer(
-        &mut self,
-        ask: &DbAsk,
-        stops: &mut mpsc::UnboundedReceiver<()>,
-    ) -> anyhow::Result<Answered>;
+    /// Run one request under the bounds of the CLI, until `stop`.
+    async fn answer(&mut self, ask: &DbAsk, stop: StopSignal) -> anyhow::Result<Answered>;
 
     /// Whether `answer` failed because it was stopped.
     fn was_stopped(&self, error: &anyhow::Error) -> bool;
@@ -206,11 +201,9 @@ pub trait Tables: Send {
 
 /// Answer requests, one at a time, until the screen closes.
 pub async fn serve(mut tables: impl Tables, mut channels: WorkerChannels) {
-    while let Some(ask) = channels.asks.recv().await {
+    while let Some((ask, stop)) = channels.asks.recv().await {
         let started = Instant::now();
-        // A stop that arrived after the previous answer was meant for it.
-        while channels.stops.try_recv().is_ok() {}
-        let outcome = tables.answer(&ask, &mut channels.stops).await;
+        let outcome = tables.answer(&ask, stop).await;
         let answer = Answer {
             ask,
             outcome: outcome.map_err(|error| Failure {
@@ -238,11 +231,7 @@ pub struct Connected {
 
 #[async_trait::async_trait]
 impl Tables for Connected {
-    async fn answer(
-        &mut self,
-        ask: &DbAsk,
-        stops: &mut mpsc::UnboundedReceiver<()>,
-    ) -> anyhow::Result<Answered> {
+    async fn answer(&mut self, ask: &DbAsk, stop: StopSignal) -> anyhow::Result<Answered> {
         if self.session.is_none() {
             self.session = Some(DbSession::open(self.target.clone(), false).await?);
         }
@@ -254,7 +243,7 @@ impl Tables for Connected {
             &cancel,
             self.limits.query_timeout_secs,
             async {
-                let _ = stops.recv().await;
+                let _ = stop.await;
             },
             false,
         )

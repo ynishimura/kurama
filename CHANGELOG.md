@@ -282,8 +282,9 @@ skips it.
 - In the S3 explorer a search, a location or a level that is opened while a request
   runs stops that request and starts. It was refused until `Esc` had stopped the
   request.
-- In the database explorer an answer that arrives while a filter is typed waits on
-  its tab. It took the place of the list, and the filter went on reading the keys.
+- In these explorers an answer that arrives while a filter is typed leaves the list
+  in sight and says where it waits. On a narrow terminal it took the place of the
+  list, and the filter went on reading the keys.
 - `Ctrl-U`, `Ctrl-W`, `Ctrl-A` and `Ctrl-E` work in the filters of these explorers.
 - `F1` opens the help in these explorers too, also while a statement is typed.
 - `q`, `Esc` and `Enter` close the help or an error on every screen, `q` a list of

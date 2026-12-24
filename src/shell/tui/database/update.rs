@@ -85,12 +85,9 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
         elapsed_ms,
     } = answer;
     // What is being typed is not interrupted, unless it is what was asked for.
-    let awaited = matches!(&ask, DbAsk::Query { sql } if sql == model.sql.as_str());
-    let typing = match model.key_reader() {
-        KeyReader::Filter | KeyReader::Find => true,
-        KeyReader::Sql => !awaited,
-        KeyReader::Modal | KeyReader::Pane => false,
-    };
+    let filtering = model.searching || model.finding;
+    let awaited = !filtering && matches!(&ask, DbAsk::Query { sql } if sql == model.sql.as_str());
+    let typing = model.types_sql() && !awaited;
     match outcome {
         Err(Failure {
             message,
@@ -100,8 +97,6 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
             if stopped {
                 // The SQL and the last result stay; the stop is the answer.
                 model.last_stop = Some(message);
-            } else if typing {
-                model.last_stop = message.lines().next().map(str::to_owned);
             } else if let Some(fault) = sql_fault.filter(|_| awaited) {
                 if let Some(at) = fault.at {
                     let sql = model.sql.as_str().to_owned();
@@ -110,6 +105,8 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
                 model.sql_fault = Some(fault);
                 model.tab = Tab::Sql;
                 model.focus = Focus::Detail;
+            } else if typing {
+                model.last_stop = message.lines().next().map(str::to_owned);
             } else {
                 model.modal = Some(DbModal::Error(message));
             }
@@ -160,7 +157,7 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
                 Tab::Preview => model.preview = grid,
                 Tab::Result | Tab::Sql => model.result = grid,
             }
-            if typing {
+            if filtering || typing {
                 model.notice = Some(format!("{} is ready on its tab", tab.title()));
             } else {
                 model.tab = tab;

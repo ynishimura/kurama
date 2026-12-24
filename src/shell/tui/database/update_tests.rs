@@ -301,11 +301,16 @@ fn db_tui_a_statement_is_typed_while_a_preview_runs() {
     for ch in "select 1 q".chars() {
         assert!(key(&mut model, KeyCode::Char(ch)).is_empty(), "{ch}");
     }
+    // Also under the help, which leads back to the statement.
+    key(&mut model, KeyCode::F(1));
     let rows = fixtures::preview().preview.unwrap().result;
     answer(&mut model, preview, Ok(Answered::Rows(rows, None)));
+    assert!(matches!(model.modal, Some(DbModal::Help)));
+    let notice = model.notice.clone();
+    key(&mut model, KeyCode::Esc);
     assert_eq!((model.tab, model.focus), (Tab::Sql, Focus::Detail));
     assert!(model.preview.is_some());
-    assert!(model.notice.as_deref().unwrap().starts_with("Preview"));
+    assert!(notice.unwrap().starts_with("Preview"));
     assert!(!model.should_exit);
     assert_eq!(model.sql.as_str(), "select 1 q");
 
@@ -355,6 +360,23 @@ fn db_tui_an_answer_leaves_the_filter_that_is_typed_alone() {
         assert_eq!((model.tab, model.focus), (Tab::Columns, pane));
         assert!(model.notice.as_deref().unwrap().starts_with("Preview"));
         assert!(key(&mut model, KeyCode::Char('q')).is_empty() && !model.should_exit);
+
+        // A failure has no tab to wait on, and a narrow screen no row for it.
+        let ask = DbAsk::Tables { after: None };
+        model.running = Some(Running {
+            ask: ask.clone(),
+            elapsed_secs: 0,
+            stopping: false,
+        });
+        let failure = Failure {
+            message: "DB_TIMEOUT: the read took over 1 s".into(),
+            stopped: false,
+            sql_fault: None,
+        };
+        answer(&mut model, ask, Err(failure));
+        assert!(matches!(model.modal, Some(DbModal::Error(_))));
+        key(&mut model, KeyCode::Esc);
+        assert!(model.searching || model.finding, "the filter goes on");
     }
 }
 

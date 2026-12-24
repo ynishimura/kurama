@@ -209,6 +209,25 @@ fn s3_a_new_list_replaces_the_request_that_runs() {
     assert_eq!((model.listing.view, model.listing.end), (View::Level, None));
 }
 
+/// A filter and a form keep the keys and stay in sight.
+#[test]
+fn s3_a_preview_leaves_what_is_typed_alone() {
+    for open in [KeyCode::Char('/'), KeyCode::Char('b')] {
+        let mut model = fixtures::selected();
+        send(&mut model, key(KeyCode::Enter));
+        send(&mut model, key(open));
+        let result = fixtures::preview().preview.unwrap().result;
+        answer(&mut model, Ok(Answered::Preview(Box::new(result))));
+        assert_eq!(model.focus, Focus::List, "{open}");
+        assert!(model.preview.is_some() && model.notice.is_some());
+        send(&mut model, key(KeyCode::Char('q')));
+        assert!(!model.should_exit);
+        send(&mut model, key(KeyCode::Esc));
+        send(&mut model, key(KeyCode::Tab));
+        assert_eq!(model.focus, Focus::Preview, "{open}");
+    }
+}
+
 #[test]
 fn s3_the_filter_takes_the_editing_keys() {
     let mut model = fixtures::filtering();
