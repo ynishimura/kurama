@@ -207,9 +207,11 @@ impl Calls {
                 self.deadline.as_secs()
             ));
         };
-        call.answered();
         match ended {
-            Ok(output) => tool_answer(tool, access, output.success, &output.stdout, &output.stderr),
+            Ok(output) => {
+                call.answered();
+                tool_answer(tool, access, output.success, &output.stdout, &output.stderr)
+            }
             Err(_) => failure(&format!("{tool}: kurama could not run the command")),
         }
     }

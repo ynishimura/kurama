@@ -24,8 +24,8 @@ Both transports hand a message to `Calls` in `commands/mcp.rs`, which
 records what is decided about a tools/call before it runs the command. An
 unknown tool name becomes a fixed label. An allowed call is an
 `audit::McpCall`: its id goes to the command as `KURAMA_MCP_CALL_ID`, for
-that entry, and a call dropped before its answer, by the deadline, a closed
-connection or the end of the server, records itself as interrupted.
+that entry, and a call dropped before its command ended, by the deadline, a
+closed connection or the end of the server, records itself as interrupted.
 The client identity never comes from JSON-RPC arguments. Named clients cannot coexist with
 a shared token. The listener rejects duplicate resolved tokens at startup.
 `domain/functions/mcp_http.rs` decides each response (token first, then

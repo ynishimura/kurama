@@ -25,11 +25,13 @@ fn previous(path: &Path) -> PathBuf {
 
 /// Append one entry, creating the file (mode 600) and its directory. A file
 /// that has reached `max_bytes` first replaces the previous generation, so
-/// the two together hold at most about twice the bound.
+/// the two together hold at most about twice the bound. Writers take turns:
+/// two that found the file full would each move one away.
 pub fn append_entry(path: &Path, entry: &AuditEntry, max_bytes: u64) -> io::Result<()> {
-    if let Some(directory) = path.parent() {
-        std::fs::create_dir_all(directory)?;
-    }
+    let directory = path.parent().unwrap_or(Path::new("."));
+    std::fs::create_dir_all(directory)?;
+    let turn = std::fs::File::open(directory)?;
+    turn.lock()?;
     match std::fs::metadata(path) {
         Ok(metadata) if metadata.len() >= max_bytes => std::fs::rename(path, previous(path))?,
         Ok(_) => {}
@@ -105,6 +107,27 @@ mod tests {
         let entry: AuditEntry = serde_json::from_str(line).unwrap();
         assert_eq!(serde_json::to_string(&entry).unwrap(), line);
         assert_eq!(entry.time.utc_seconds(), "2026-09-27T10:01:00Z");
+    }
+
+    /// Without a lock two writers both find the file full, and the second
+    /// moves the first's new file over the generation it had just kept.
+    #[test]
+    fn writers_at_once_rotate_a_full_log_once() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("audit.jsonl");
+        let bound = 2_000;
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    for _ in 0..200 {
+                        append_entry(&path, &entry("a"), bound).unwrap();
+                        if let Ok(kept) = std::fs::metadata(previous(&path)) {
+                            assert!(kept.len() >= bound, "{} bytes were kept", kept.len());
+                        }
+                    }
+                });
+            }
+        });
     }
 
     #[test]

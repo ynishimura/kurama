@@ -1,0 +1,31 @@
+# On stdio `kurama mcp` prints no progress line on stderr. A log that cannot be
+# written is said there all the same, once for the server's own entry of the
+# call, and the call is still answered.
+id = "audit_mcp_says_that_the_log_cannot_be_written"
+feature = "audit"
+
+[combination]
+command = "mcp"
+transport = "stdio"
+audit = "write-failure"
+
+[input]
+args = ["mcp"]
+stdin = """
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"pets","target":"/pet/findByStatus?status=available"}}}
+"""
+config = """
+[api.pets]
+base_url = "{server}/api"
+"""
+
+[input.home_files]
+".local/state/kurama" = "a file where the state directory would be"
+
+[expect]
+exit_code = 0
+# The file seeded where the directory would go is all there is.
+no_files_written = true
+api_calls = { count = 1 }
+stdout = { line_count = 1, line_containing = [["\"id\":1", "\"isError\":false", "\"status\":200"]] }
+stderr_lines_containing = { "# warning: the audit log could not be written" = 1 }

@@ -908,16 +908,18 @@ A live `diagnose` records the UID, decision and request ID by default,
 including local CLI calls. Match the result's `request_id` with that field
 in `kurama audit --json`. The execution name, state and event data are omitted.
 
-Each `tools/call` that `kurama mcp` gets adds an `mcp` entry by default, over
+Each `tools/call` that `kurama mcp` answers adds an `mcp` entry by default, over
 stdio and HTTP alike. It records the known tool in `target` (or `unknown`), the
 `client` when `[mcp.clients]` names one, and the `decision`:
 
 - `allow`: the command starts and does its own checks, so it can still refuse
   the request. How it ended is in its own entry, which has the same `call_id`.
-  `ready` and the tools that only list have no entry of their own.
+  `ready` and `list_apis` have no such entry, nor has a command that finds the
+  configuration invalid.
 - `deny`: the server refused the call and ran nothing.
-- `interrupted`: a second entry for an allowed call that was stopped before its
-  answer, at `[mcp] call_timeout` or because the client or the server went away.
+- `interrupted`: a second entry for an allowed call whose command did not end:
+  `[mcp] call_timeout` came, the client or the server went away, or the command
+  could not be started.
 
 The server makes the `call_id`; one that a client sends is ignored. An `mcp`
 entry has no exit code.
@@ -926,7 +928,8 @@ By default, each `api`, `exec`, `db` and `data` call of an agent run is
 appended to `~/.local/state/kurama/audit.jsonl` (mode 600). `[audit] enabled`
 changes that, as shown below. An entry records:
 
-- the time, the command, and the API, source, database or workspace;
+- the time, the command, and the API, source, database or workspace (`ad-hoc`
+  for what an agent named that is no section of the configuration);
 - the HTTP method and, for an OpenAPI operation, the unexpanded route template in `route`;
 - the status, the exit code and the duration;
 - whether an agent ran it;

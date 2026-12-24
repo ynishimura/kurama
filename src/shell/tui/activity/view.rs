@@ -27,7 +27,7 @@ const DETAIL_TITLE: &str = "Call";
 const LABEL_WIDTH: usize = 10;
 
 /// Column widths: `HH:MM:SS` (UTC, as `kurama audit` prints it), `exec`,
-/// `refused`, `999ms`.
+/// `interrupted`, `999ms`.
 const TIME_WIDTH: u16 = 8;
 const COMMAND_WIDTH: u16 = 4;
 const STATUS_WIDTH: u16 = 11;

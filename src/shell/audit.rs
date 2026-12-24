@@ -20,7 +20,7 @@ use crate::adapters::config::Config;
 use crate::adapters::config::audit::AuditConfig;
 use crate::console::progress;
 use crate::domain::functions::agent_policy::diagnostic_method;
-use crate::domain::functions::audit::sql_fingerprint;
+use crate::domain::functions::audit::{sql_fingerprint, target_text};
 use crate::domain::types::audit::{AuditEntry, Decision};
 
 /// What `begin` knows, completed by the `note_*` calls.
@@ -58,6 +58,16 @@ pub fn begin(call: Call<'_>, config: &Config, agent_run: bool) {
     let file = match audit_file() {
         Ok(file) => file,
         Err(_) => return warn(),
+    };
+    let is_section = match call.command {
+        "api" => config.api.contains_key(call.target),
+        "db" => config.db.contains_key(call.target),
+        "data" => config.data.contains_key(call.target),
+        _ => true,
+    };
+    let call = Call {
+        target: target_text(call.target, is_section, agent_run),
+        ..call
     };
     let entry = AuditEntry {
         call_id: std::env::var(MCP_CALL_ENV).ok(),
@@ -122,7 +132,7 @@ impl McpCall {
         self.entry.call_id.as_deref().unwrap_or_default()
     }
 
-    /// Its command ended, and has said how in an entry of its own.
+    /// Its command ended, and how is for an entry of its own to say.
     pub fn answered(mut self) {
         self.answered = true;
     }
@@ -167,14 +177,15 @@ fn decided(decision: Decision, client: Option<&str>, tool: &str) -> AuditEntry {
     }
 }
 
-/// An MCP call is an agent's, so only `enabled = false` leaves it out.
+/// An MCP call is an agent's, so only `enabled = false` leaves it out. The
+/// warning is printed past the console, which `kurama mcp` silences on stdio.
 fn record(log: &AuditConfig, entry: &AuditEntry) {
     if log.enabled == Some(false) {
         return;
     }
     let written = audit_file().is_ok_and(|file| append_entry(&file, entry, log.max_bytes).is_ok());
     if !written {
-        warn();
+        eprintln!("{NOT_WRITTEN}");
     }
 }
 
@@ -223,8 +234,8 @@ pub fn finish(exit_code: Option<u8>, error_code: Option<&str>) {
     }
 }
 
+const NOT_WRITTEN: &str = "# warning: the audit log could not be written. Check the state directory permissions and free space.";
+
 fn warn() {
-    progress!(
-        "# warning: the audit log could not be written. Check the state directory permissions and free space."
-    );
+    progress!("{NOT_WRITTEN}");
 }

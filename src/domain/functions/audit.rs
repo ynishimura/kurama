@@ -14,6 +14,20 @@ pub fn path_of(url: &str) -> String {
     }
 }
 
+/// What an entry calls a target that is no section of the configuration.
+pub const AD_HOC: &str = "ad-hoc";
+
+/// The `target` of an entry: the section's name. What else an agent, or a
+/// client of `kurama mcp`, wrote there is any text at all and is left out; a
+/// person's is the file they opened, or a URL, which keeps no query.
+pub fn target_text(target: &str, is_section: bool, agent_run: bool) -> &str {
+    match (is_section, agent_run) {
+        (true, _) => target,
+        (false, true) => AD_HOC,
+        (false, false) => target.split(['?', '#']).next().unwrap_or_default(),
+    }
+}
+
 /// `sha256:<hex>` of a statement: tells two runs of one SQL apart from two
 /// runs of different ones without keeping either.
 pub fn sql_fingerprint(sql: &str) -> String {
@@ -286,6 +300,26 @@ mod tests {
     #[case("not a url?token=secret", "not a url")]
     fn the_path_never_keeps_the_query(#[case] url: &str, #[case] path: &str) {
         assert_eq!(path_of(url), path);
+    }
+
+    #[rstest::rstest]
+    #[case("pets", true, true, "pets")]
+    #[case("pets", true, false, "pets")]
+    #[case("/private/x.sqlite3", false, true, "ad-hoc")]
+    #[case("./x.sqlite3", false, false, "./x.sqlite3")]
+    #[case(
+        "https://api.example.com/openapi.json?sig=secret",
+        false,
+        false,
+        "https://api.example.com/openapi.json"
+    )]
+    fn a_target_is_a_section_or_what_a_person_opened(
+        #[case] target: &str,
+        #[case] is_section: bool,
+        #[case] agent_run: bool,
+        #[case] text: &str,
+    ) {
+        assert_eq!(target_text(target, is_section, agent_run), text);
     }
 
     #[test]

@@ -2,6 +2,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
+use crate::domain::functions::audit::AD_HOC;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::audit::AuditEntry;
 use crate::shell::tui::clicks::ClickTarget;
@@ -57,6 +58,9 @@ impl ActivityModel {
 
 /// The command a person runs to make the call of an entry again. A template with missing parameters cannot safely be copied for execution.
 pub fn rerun_command(entry: &AuditEntry) -> Option<String> {
+    if entry.target == AD_HOC {
+        return None;
+    }
     let target = shell_quote(&entry.target);
     match entry.command.as_str() {
         "api" => {

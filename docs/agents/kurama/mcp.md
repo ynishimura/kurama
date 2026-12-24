@@ -148,7 +148,7 @@ status alone does not tell you whether a tool was allowed.
 `kurama audit --json` has an `mcp` entry for each call, on both transports,
 unless auditing is off: `target` is the tool, `client` the configured name when
 there is one, and `decision` is `allow`, `deny`, or `interrupted` for a second
-entry when an allowed call was stopped before its answer. An `allow` applies only
+entry when the command of an allowed call did not end. An `allow` applies only
 to dispatch. The command applies its own policy and logs separately, with the
 same `call_id`. The server makes that id and ignores one a client sends.
 Stdio uses the global lists without client authentication.

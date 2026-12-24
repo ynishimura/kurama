@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 const CONFIG: &str = r#"
 [mcp]
-tools = ["list_apis", "call_api"]
+tools = ["list_apis", "call_api", "query_db"]
 call_timeout = {seconds}
 
 [api.pets]
@@ -18,10 +18,11 @@ base_url = "{server}/api"
 const CALL_GET: &str = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"pets","target":"/pet/findByStatus?status=available"},"_meta":{"call_id":"forged-meta"}}}"#;
 const CALL_POST: &str = r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"pets","target":"/pet","body":{"name":"x"}}}}"#;
 const CALL_UNKNOWN: &str = r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"rm -rf /private","arguments":{}}}"#;
+const CALL_FILE: &str = r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"query_db","arguments":{"database":"/private/x.sqlite3","request":{"operation":"tables"}}}}"#;
 const CALL_LIST: &str = r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_apis","arguments":{}}}"#;
 
 /// An allowed call, one its command's `[agent]` policy refuses, one the server
-/// refuses and one whose command leaves no entry: what belongs together has
+/// refuses, one of a file by its path and one whose command leaves no entry: what belongs together has
 /// the same id, and no id is the client's or the environment's.
 #[test]
 fn audit_mcp_decision_and_outcome_share_an_id() {
@@ -32,7 +33,7 @@ fn audit_mcp_decision_and_outcome_share_an_id() {
     )
     .with_extra_config(&CONFIG.replace("{seconds}", "60"))
     .with_env("KURAMA_MCP_CALL_ID", "forged-env")
-    .with_stdin([CALL_GET, CALL_POST, CALL_UNKNOWN, CALL_LIST, ""].join("\n"))
+    .with_stdin([CALL_GET, CALL_POST, CALL_UNKNOWN, CALL_FILE, CALL_LIST, ""].join("\n"))
     .then_run(&["audit", "--json"]));
     v.expect_exit_code(0);
     let log = v.observed.runs[1].stdout.clone();
@@ -56,6 +57,8 @@ fn audit_mcp_decision_and_outcome_share_an_id() {
         json!(["mcp", "call_api", "allow", null]),
         json!(["api", "pets", null, 3]),
         json!(["mcp", "unknown", "deny", null]),
+        json!(["mcp", "query_db", "allow", null]),
+        json!(["db", "ad-hoc", null, 2]),
         json!(["mcp", "list_apis", "allow", null]),
     ];
     v.check(
@@ -69,7 +72,8 @@ fn audit_mcp_decision_and_outcome_share_an_id() {
             && id(0).starts_with("mcp-")
             && id(0) == id(1)
             && id(2) == id(3)
-            && std::collections::BTreeSet::from([id(0), id(2), id(4), id(5)]).len() == 4,
+            && id(5) == id(6)
+            && std::collections::BTreeSet::from([id(0), id(2), id(4), id(5), id(7)]).len() == 5,
         &log,
     )
     .check(

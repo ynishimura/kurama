@@ -17,6 +17,7 @@ scenarios = [
   "audit_write_failure_does_not_fail_the_command",
   "audit_mcp_decision_and_outcome_share_an_id",
   "audit_records_a_call_stopped_at_its_deadline",
+  "audit_mcp_says_that_the_log_cannot_be_written",
   "mcp_lists_the_tools_and_calls_an_api",
   "audit_watch_without_a_terminal_exits_2_with_hint",
   "tui_activity_shows_audit_entries_as_they_are_appended",

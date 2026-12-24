@@ -9,8 +9,9 @@ use serde::{Deserialize, Serialize};
 pub enum Decision {
     Allow,
     Deny,
-    /// `kurama mcp` let the call through and gave up on it before its answer:
-    /// at the deadline, or because the client or the server went away.
+    /// `kurama mcp` let the call through and its command did not end: the
+    /// deadline came, the client or the server went away, or it could not be
+    /// started.
     Interrupted,
 }
 
