@@ -233,7 +233,7 @@ pub struct Connected {
 impl Tables for Connected {
     async fn answer(&mut self, ask: &DbAsk, stop: StopSignal) -> anyhow::Result<Answered> {
         if self.session.is_none() {
-            self.session = Some(DbSession::open(self.target.clone(), false).await?);
+            self.session = Some(DbSession::open(self.target.clone(), &self.limits, false).await?);
         }
         let session = self.session.as_mut().expect("opened above");
         let cancel = session.cancellation();

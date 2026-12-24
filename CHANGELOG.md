@@ -210,8 +210,13 @@ skips it.
 - `kurama db --execute` said that nothing was kept of a change that was stopped
   or reached too many rows. On MySQL a statement such as `CREATE TABLE` commits
   by itself; the message now says that the change was rolled back. A `COMMIT`
-  that the server stopped, or that a SQLite file held by another process kept
-  out, was reported as `unknown` though it kept nothing: it is `rolled_back`.
+  that the server stopped, or that another process kept out of a SQLite file, was
+  reported as one whose answer never arrived; the message now says what
+  happened.
+- A change to a SQLite file that was asked to stop while it waited for the file,
+  or during a short statement, went on and was committed. It is rolled back.
+  `--timeout` is also how long such a call waits for a file that another process
+  holds; it was `query_timeout_secs` of the section.
 - A read stopped just as it started made the next read of the database explorer
   fail on PostgreSQL with 25P02.
 - Behind an SSM tunnel `kurama db` connected to `localhost`, so another local

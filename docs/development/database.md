@@ -238,7 +238,7 @@ token under one AWS profile cost one AssumeRole.
   A read that outlives `--timeout` there is abandoned and fails as not
   confirmed to have stopped; DSQL's own limit on a transaction is what ends
   it. An `execute` is waited for, rolled back and reported as a change that
-  was rolled back with nothing kept, which is the one true thing to say when
+  was rolled back, which is the one true thing to say when
   the statement ran to its end and no stop reached it. The isolation reported
   is `repeatable read`, the one level DSQL has.
 
@@ -397,9 +397,9 @@ have a test against a real database of its kind
   deadline path itself -- the command's deadline, the cancel, the failure it
   reports -- runs against PostgreSQL 17 (`pg_sleep`) and MySQL 8.4 (`SLEEP`)
   in the local layer of `db_server_query_deadline_exercises_cancellation`.
-- The lock path (`DB_FAILED` with `retry: "read_only_retry"`) is reachable
-  only when another process holds the write lock; the unit tests cover the
-  classification, not a contended file.
+- The lock path (`DB_FAILED` with `retry: "read_only_retry"`) is reached when
+  another process writes the file, or reads it when the change is to commit; the
+  unit tests hold a file both ways.
 - IAM authentication was verified against real servers on 2026-09-21: an
   Aurora DSQL cluster (both actions, every operation, a write, the guards),
   and the RDS PostgreSQL 17.9 and RDS MySQL 8.4.9 of `tests/db/rds-iam.yaml`,

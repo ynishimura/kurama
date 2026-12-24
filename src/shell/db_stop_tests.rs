@@ -198,13 +198,13 @@ async fn stopped_at(
     work: Work,
 ) -> (String, bool, Vec<String>) {
     let writes = matches!(work, Work::Change);
+    let limits = DbLimits::default();
     let (server, access) = StandIn::start(stop_at, answer).await;
-    let mut session = DbSession::open(DbTarget::Server(Box::new(access)), writes)
+    let mut session = DbSession::open(DbTarget::Server(Box::new(access)), &limits, writes)
         .await
         .unwrap();
     server.seen.lock().unwrap().clear();
     let cancel = session.cancellation();
-    let limits = DbLimits::default();
     let interrupt = server.reached.notified();
     let changes = ["DELETE FROM a", "DELETE FROM b"].map(|sql| DbStatement {
         sql: sql.into(),

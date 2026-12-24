@@ -128,10 +128,11 @@ pub enum DbSession {
 }
 
 impl DbSession {
-    pub async fn open(target: DbTarget, write: bool) -> Result<Self, DbError> {
+    /// `limits` are the call's: SQLite waits for a lock as long as they say.
+    pub async fn open(target: DbTarget, limits: &DbLimits, write: bool) -> Result<Self, DbError> {
         match target {
             DbTarget::Sqlite(database) => {
-                sqlite::SqliteSession::open(&database.path, &database.limits, write)
+                sqlite::SqliteSession::open(&database.path, limits, write)
                     .await
                     .map(Self::Sqlite)
             }
