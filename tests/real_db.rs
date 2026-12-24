@@ -12,10 +12,10 @@ use kurama::adapters::closing::wait_for_closings;
 use kurama::adapters::config::{DbAuth, DbEngine, DbTls, ServerDatabase};
 use kurama::adapters::database::Page;
 use kurama::adapters::database::server::{ServerAccess, ServerPassword, ServerSession};
-use kurama::domain::types::SecretRef;
 use kurama::domain::types::database::{
     DbError, DbFailure, DbLimits, DbResult, DbStatement, DbStopReason, InvalidDb, StatementEnd,
 };
+use kurama::domain::types::{DbUser, SecretRef};
 use std::path::PathBuf;
 /// The tunnel tests set `PATH` and `KURAMA_*` for the whole process, so they
 /// take turns. Without this they ran beside each other and each saw the
@@ -142,7 +142,7 @@ impl Server {
                 host: "127.0.0.1".into(),
                 port,
                 database: "app".into(),
-                username: SecretRef::Literal("kurama".into()),
+                username: DbUser::Named("kurama".into()),
                 auth: DbAuth::Password(SecretRef::OnePassword("op://Agent/db/password".into())),
                 // The certificate does not carry this address, which is the
                 // situation verify-ca exists for.

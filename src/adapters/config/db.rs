@@ -1,8 +1,8 @@
 //! Named database connections: one `[db.*]` section per database, converted
 //! once into the settings its engine actually has.
 use crate::domain::functions::signing_target::names_aurora_dsql;
-use crate::domain::types::SecretRef;
 use crate::domain::types::database::{DbError, DbLimits, InvalidDb};
+use crate::domain::types::{DbUser, SecretRef};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -126,10 +126,7 @@ pub struct DbSection {
     pub host: Option<String>,
     pub port: Option<u16>,
     pub database: Option<String>,
-    /// A literal name, or a reference: `op://`, `aws-secrets://`, `aws-ssm://`.
-    pub username: Option<SecretRef>,
-    /// A reference only: a password in configuration is a password in every
-    /// backup of it.
+    pub username: Option<DbUser>,
     pub password: Option<SecretRef>,
     /// In place of `password`, for an RDS user that authenticates with IAM.
     pub iam: Option<IamSection>,
@@ -169,7 +166,7 @@ pub struct ServerDatabase {
     pub host: String,
     pub port: u16,
     pub database: String,
-    pub username: SecretRef,
+    pub username: DbUser,
     pub auth: DbAuth,
     pub tls: DbTls,
     pub ca_file: Option<PathBuf>,
@@ -356,9 +353,7 @@ impl DbSection {
             .ok_or(InvalidDb::ServerUsernameRequired)?;
         let auth = match (&self.password, &self.iam) {
             (Some(_), Some(_)) => return Err(InvalidDb::PasswordAndIam.into()),
-            (Some(password), None) if password.is_reference() => DbAuth::Password(password.clone()),
-            // A literal password would live in the file and in every copy of it.
-            (Some(_), None) => return Err(InvalidDb::PasswordMustBeAReference.into()),
+            (Some(password), None) => DbAuth::Password(password.clone()),
             (None, Some(iam)) => {
                 iam.validate()?;
                 DbAuth::Iam(iam.clone())
@@ -450,7 +445,7 @@ mod tests {
             assert_eq!(server.connect_timeout_secs, 10);
             assert_eq!(
                 server.username,
-                SecretRef::Literal("reader".into()),
+                DbUser::Named("reader".into()),
                 "a username may be written out"
             );
             assert_eq!(connection.database(), "app");
@@ -646,7 +641,7 @@ mod tests {
         }
         // The value itself, and a scheme that is one letter off a real one.
         for (refused, says) in [
-            ("hunter2", "password must be a reference"),
+            ("hunter2", "a secret is named by a reference"),
             ("aws-secret://dev/app/db", "unknown secret reference scheme"),
         ] {
             let error =
@@ -661,7 +656,7 @@ mod tests {
         ) else {
             panic!("expected a server");
         };
-        assert!(server.username.is_reference());
+        assert!(matches!(server.username, DbUser::Kept(_)));
     }
 
     #[test]
@@ -672,8 +667,6 @@ mod tests {
         );
         let printed = format!("{connection:?}");
         assert!(printed.contains("op://Agent/item/password"), "{printed}");
-        let literal = SecretRef::Literal("hunter2".into());
-        assert!(!format!("{literal:?}").contains("hunter2"));
         let from_aws = super::tests::connection(
             "[db.one]\nengine='mysql'\nhost='db'\ndatabase='app'\n\
              username='reader'\npassword='aws-secrets://dev/app/db#password'\n",

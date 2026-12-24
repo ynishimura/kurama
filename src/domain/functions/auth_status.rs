@@ -14,8 +14,7 @@ pub enum TokenLookup {
     Stored {
         expires_at: Option<Timestamp>,
         refreshable: bool,
-        /// The configuration the entry names as the one it was issued
-        /// under; none in an entry an earlier kurama stored.
+        /// The configuration the entry names as the one it was issued under.
         binding: Option<TokenBinding>,
     },
     /// Why the store could not be read (for example a locked keychain).
@@ -50,8 +49,7 @@ pub enum TokenState {
     },
     Missing,
     /// A token is stored under the source's name, but another configuration
-    /// got it: the section was edited since, or an earlier kurama stored the
-    /// entry. No call uses it.
+    /// got it: the section was edited since. No call uses it.
     OtherConfiguration,
     /// Why the store could not be read.
     Unreadable(String),
@@ -247,7 +245,7 @@ mod tests {
         })
     }
 
-    /// An entry of an earlier kurama: no configuration is named in it.
+    /// An entry that names no configuration.
     fn stored(expires_at: Option<Timestamp>, refreshable: bool) -> TokenLookup {
         TokenLookup::Stored {
             expires_at,
@@ -396,8 +394,8 @@ mod tests {
     }
 
     /// A token usable for hours, with a refresh token besides, is no token
-    /// of a source whose section was edited since, or of one an earlier
-    /// kurama stored the entry for: the row says what a call would find.
+    /// of a source whose section was edited since: the row says what a call
+    /// would find.
     #[test]
     fn a_token_issued_under_another_configuration_is_not_this_sources() {
         let fresh = stored(Some(now() + TimeDelta::hours(2)), true);

@@ -17,12 +17,6 @@ pub const CONTINUE_WORD: &str = "kurama-continue-word";
 pub const FILES: &str = "\tfiles";
 pub const DIRECTORIES: &str = "\tdirectories";
 
-/// Whether the script that asks knows `FILES`. A shell opened before an update
-/// still has the one of the older kurama, which would insert the word.
-pub fn shell_completes_paths() -> bool {
-    std::env::var_os("KURAMA_COMPLETION_PATHS").is_some()
-}
-
 /// The zsh script that decodes kurama's candidate protocol.
 ///
 /// This is shared by `kurama init zsh` and clap's `COMPLETE=zsh` registration
@@ -46,7 +40,7 @@ _kurama() {
     local suffix_pattern='^([^:\\]|\\.)*[=/](:|$)'
     local result=1
     local -a completions=("${(@f)$(_CLAP_IFS=$'\n' _CLAP_COMPLETE_INDEX=$((CURRENT - 1)) COMPLETE=zsh \
-        KURAMA_COMPLETION_PATHS=shell command {binary} -- "${completion_words[@]}" 2>>"${KURAMA_COMPLETION_STDERR:-/dev/null}")}")
+        command {binary} -- "${completion_words[@]}" 2>>"${KURAMA_COMPLETION_STDERR:-/dev/null}")}")
     for completion in "${completions[@]}"; do
         [[ -n "$completion" ]] || continue
         if [[ "$completion" == *$'\tfiles' ]]; then

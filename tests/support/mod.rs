@@ -505,7 +505,6 @@ impl Scenario {
         Self::new(id, "shell-integration", args)
             .with_fake_tools()
             .with_env("COMPLETE", "zsh")
-            .with_env("KURAMA_COMPLETION_PATHS", "shell")
             .with_env("_CLAP_COMPLETE_INDEX", index)
             .with_env("_CLAP_IFS", "\n")
     }
@@ -686,9 +685,8 @@ impl Scenario {
 
     /// A token in the store before the first run (implies the token store).
     /// Without a `binding` key it is stored as the `[auth.<name>]` the
-    /// scenario runs with stores it; with one it is written as it is: `null`
-    /// is an entry of an earlier kurama, an object another configuration
-    /// (`{server}` is the fake server).
+    /// scenario runs with stores it; with one it is written as it is:
+    /// another configuration (`{server}` is the fake server).
     pub fn with_stored_token(mut self, name: &'static str, token_json: &str) -> Self {
         self.token_store = true;
         self.stored_tokens.push((name, token_json.to_string()));

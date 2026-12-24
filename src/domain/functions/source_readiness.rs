@@ -238,15 +238,14 @@ pub fn aws_readiness(
     condition.row(name, "aws", expires_at)
 }
 
-/// What reading a configured secret takes: nothing for a literal, 1Password
-/// for `op://`, the role of an AWS profile for `aws-*://`.
+/// What reading a configured secret takes: 1Password for `op://`, the role of
+/// an AWS profile for `aws-*://`.
 pub fn secret_condition(
     secret: &SecretRef,
     one_password: OnePassword,
     aws: &dyn Fn(&str) -> Condition,
 ) -> Condition {
     match secret {
-        SecretRef::Literal(_) => Condition::ready("the secret is written in the configuration"),
         SecretRef::OnePassword(_) if one_password.headless => {
             Condition::ready("the secret is read from 1Password with the service account")
         }
@@ -860,11 +859,6 @@ mod tests {
         let headless = secret_condition(&op, HEADLESS, &no_aws);
         assert_eq!(headless.state, Readiness::Ready);
         assert!(!headless.reason.contains("op://"), "{}", headless.reason);
-        let literal = SecretRef::Literal("value".into());
-        assert_eq!(
-            secret_condition(&literal, PROMPTING, &no_aws).state,
-            Readiness::Ready
-        );
         let aws = SecretRef::parse("aws-ssm://ops/kurama/key").unwrap();
         let through = secret_condition(&aws, HEADLESS, &|profile| Condition {
             state: Readiness::NeedsHuman,

@@ -1,5 +1,5 @@
 # Over SSH the desktop keyring is not this run's, whatever
-# KURAMA_SECRET_SERVICE says: `login` names what it found and what works
+# KURAMA_SESSION_STORE says: `login` names what it found and what works
 # there, `status` shows the session as not kept with the same reason, in the
 # table and as data, and `env` gets a session of its own without a warning.
 id = "session_cache_over_ssh_names_the_reason"
@@ -14,7 +14,7 @@ session_cache = "out-of-reach"
 [input]
 args = ["login", "ops-mfa"]
 then_run = [["status", "ops-mfa"], ["status", "ops-mfa", "--json"], ["env", "ops-mfa"]]
-env = { KURAMA_SECRET_SERVICE = "1", SSH_CONNECTION = "192.0.2.1 50000 192.0.2.2 22", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+env = { KURAMA_SESSION_STORE = "secret-service", SSH_CONNECTION = "192.0.2.1 50000 192.0.2.2 22", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
 
 [fakes]
 op = "enabled"
@@ -37,7 +37,7 @@ stderr_contains = [
   "# Next: export KURAMA_SESSION_STORE=kernel and run `kurama login ops-mfa`: the kernel keeps logins until a reboot, and every program of this user can read them",
   "# Or `kurama env ops-mfa`, which asks once: other programs in this shell then have the credentials until they expire",
 ]
-stderr_excludes = ["Logged in", "KURAMA_SECRET_SERVICE"]
+stderr_excludes = ["Logged in", "secret-service"]
 
 [[expect.runs]]
 run = 1

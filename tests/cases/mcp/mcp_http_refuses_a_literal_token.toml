@@ -21,7 +21,7 @@ op = "enabled"
 
 [expect]
 error = { code = "CONFIG_INVALID", exit = 2 }
-stderr_contains = ["[mcp] token is the value itself"]
+stderr_contains = ["config.toml line ", "a secret is named by a reference, not written out"]
 stderr_excludes = ["plain-mcp-token-value"]
 stdout = "empty"
 op_calls = 0

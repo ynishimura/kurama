@@ -13,7 +13,7 @@ api_response = "unauthorized-once"
 
 [input]
 args = ["api", "svc", "/items"]
-env = { KURAMA_SECRET_SERVICE = "1", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+env = { KURAMA_SESSION_STORE = "secret-service", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
 config = """
 [auth.svc]
 kind = "oauth"

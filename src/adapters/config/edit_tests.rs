@@ -120,7 +120,7 @@ fn a_set_outside_an_existing_entry_or_of_a_whole_unit_is_refused() {
 }
 
 #[test]
-fn a_value_that_is_not_toml_or_a_literal_secret_is_refused_and_not_echoed() {
+fn a_value_that_is_not_toml_is_refused_and_not_echoed() {
     let mut edit = edit();
     match edit.set("core.log_level", "debug-unquoted") {
         Err(InputError::Invalid(message)) => {
@@ -129,21 +129,6 @@ fn a_value_that_is_not_toml_or_a_literal_secret_is_refused_and_not_echoed() {
         }
         other => panic!("{other:?}"),
     }
-    match edit.set("auth.google.client_secret", "\"hunter2\"") {
-        Err(error @ InputError::LiteralSecret { .. }) => {
-            assert!(!error.to_string().contains("hunter2"));
-            assert!(
-                error
-                    .to_string()
-                    .starts_with("auth.google.client_secret must be")
-            );
-        }
-        other => panic!("{other:?}"),
-    }
-    assert!(matches!(
-        edit.set("db.app.password", "12345"),
-        Err(InputError::LiteralSecret { .. })
-    ));
     edit.set("db.app.password", "\"op://Agent/app/password\"")
         .unwrap();
     assert_eq!(
@@ -206,12 +191,6 @@ fn a_replacement_adds_an_omitted_fixed_table_but_no_new_entry() {
     assert!(matches!(
         edit.replace("[api.docs]\nbase_url = \"https://d\"\n[api.new]\nbase_url = \"https://n\"\n"),
         Err(InputError::Absent { units, .. }) if units == ["api.new"]
-    ));
-    assert!(matches!(
-        edit.replace(
-            "[api.docs]\nbase_url = \"https://d\"\nauth = 42\n[auth.x]\ntoken = \"plain\"\n"
-        ),
-        Err(InputError::LiteralSecret { .. })
     ));
     assert_eq!(edit.text(), FILE);
     edit.replace("[onepassword]\ntimeout = 5\n").unwrap();
@@ -462,40 +441,5 @@ fn a_removed_section_before_an_array_entry_keeps_its_comment() {
     assert_eq!(
         edited(file, |edit| edit.remove(&["api.a".into()]).unwrap()),
         "# the lake\n[[data.lake.sources]]\nname = \"x\"\n"
-    );
-}
-
-/// Every value of `[auth.<name>.env]` is a secret: one variable set to a
-/// literal is refused by its path, and so is the whole table set with a
-/// literal anywhere in it; references are written.
-#[test]
-fn a_secrets_table_takes_references_only_one_by_one_or_whole() {
-    let file = "[auth.site]\nkind = \"secrets\"\n[auth.site.env]\nSITE_USER = \"op://Agent/site/username\"\n";
-    let mut edit = Edit::new(Path::new("/c.toml"), file).unwrap();
-    match edit.set("auth.site.env.SITE_PASS", "\"hunter2\"") {
-        Err(error @ InputError::LiteralSecret { .. }) => {
-            assert!(
-                error
-                    .to_string()
-                    .starts_with("auth.site.env.SITE_PASS must be")
-            );
-            assert!(!error.to_string().contains("hunter2"));
-        }
-        other => panic!("{other:?}"),
-    }
-    assert!(matches!(
-        edit.set(
-            "auth.site.env",
-            "{ SITE_USER = \"op://Agent/site/username\", SITE_PASS = \"hunter2\" }"
-        ),
-        Err(InputError::LiteralSecret { .. })
-    ));
-    edit.set("auth.site.env.SITE_PASS", "\"op://Agent/site/password\"")
-        .unwrap();
-    assert!(
-        edit.text()
-            .contains("SITE_PASS = \"op://Agent/site/password\""),
-        "{}",
-        edit.text()
     );
 }

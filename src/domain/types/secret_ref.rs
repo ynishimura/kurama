@@ -1,5 +1,5 @@
-//! Where a secret in configuration is read from: a `<scheme>://` reference or
-//! the value itself, parsed once when the file is read.
+//! Where a secret in configuration is read from: a `<scheme>://` reference,
+//! parsed once when the file is read.
 
 /// The AWS service an `aws-*://` reference reads from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -107,7 +107,8 @@ impl std::fmt::Display for AwsSecretRef {
     }
 }
 
-/// A secret: a reference resolved when it is needed, or the value itself.
+/// Where a secret is kept. It is read when it is needed; the secret itself is
+/// never written in the configuration.
 #[derive(Clone, PartialEq, Eq)]
 pub enum SecretRef {
     /// `op://<vault>/<item>/<field>`, read through the 1Password CLI.
@@ -119,7 +120,6 @@ pub enum SecretRef {
     /// `keychain://<name>`: the key a person pasted for `[auth.<name>]`, kept
     /// in the credential store of this machine.
     Keychain(String),
-    Literal(String),
 }
 
 /// Reads what follows `<scheme>://`, given the whole value too.
@@ -148,19 +148,22 @@ const SCHEMES: [(&str, SchemeParser); 4] = [
 
 const KEYCHAIN: &str = "keychain";
 
+const WRITTEN_OUT: &str = "a secret is named by a reference, not written out: \
+    op://<vault>/<item>/<field>, aws-secrets://<aws-profile>/<secret-id>, \
+    aws-ssm://<aws-profile>/<parameter-name>, or keychain://<name> in [auth.<name>] \
+    for one you paste; the value is not shown";
+
 impl SecretRef {
     /// The schemes `parse` reads as a reference.
     pub fn schemes() -> impl Iterator<Item = &'static str> {
         SCHEMES.iter().map(|(scheme, _)| *scheme)
     }
 
-    /// A configured value: a known scheme is a reference, anything that is not
-    /// shaped like a scheme is the value itself, and a scheme kurama does not
-    /// know is an error -- otherwise `aws-secret://` (an `s` short of the real
-    /// one) would pass silently as a literal password.
+    /// The reference `value` is. The error of a secret written out does not
+    /// repeat it.
     pub fn parse(value: &str) -> Result<Self, String> {
         let Some(scheme) = scheme_of(value) else {
-            return Ok(Self::Literal(value.to_owned()));
+            return Err(WRITTEN_OUT.to_owned());
         };
         let rest = &value[scheme.len() + "://".len()..];
         match SCHEMES.iter().find(|(known, _)| *known == scheme) {
@@ -176,16 +179,9 @@ impl SecretRef {
         }
     }
 
-    /// Whether `parse` takes `text` for the value itself.
+    /// Whether `text` is a value and not shaped like a reference.
     pub fn is_value(text: &str) -> bool {
         scheme_of(text).is_none()
-    }
-
-    /// Whether the value is a reference rather than the secret itself. A
-    /// `[db.*]` password has to be one: a literal lives in the file and in
-    /// every backup of it.
-    pub fn is_reference(&self) -> bool {
-        !matches!(self, Self::Literal(_))
     }
 
     /// What config.toml says for the key pasted for `[auth.<name>]`.
@@ -198,10 +194,11 @@ impl SecretRef {
     /// source losing the key of another would surprise both.
     pub fn check_owner(&self, name: &str) -> Result<(), String> {
         match self {
+            // What is there instead may be the key itself.
             Self::Keychain(owner) if owner != name => Err(format!(
-                "keychain://{owner} is the key of [auth.{owner}]; the one of [auth.{name}] is keychain://{name}"
+                "the one keychain:// reference of [auth.{name}] is keychain://{name}, the key `kurama login {name}` asks for; the value is not shown"
             )),
-            Self::Keychain(_) | Self::OnePassword(_) | Self::Aws(_) | Self::Literal(_) => Ok(()),
+            Self::Keychain(_) | Self::OnePassword(_) | Self::Aws(_) => Ok(()),
         }
     }
 
@@ -215,7 +212,9 @@ impl SecretRef {
 }
 
 fn parse_written<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<SecretRef, D::Error> {
-    let value = <String as serde::Deserialize>::deserialize(deserializer)?;
+    // The error of the type would repeat a number that is the secret.
+    let value = <String as serde::Deserialize>::deserialize(deserializer)
+        .map_err(|_| serde::de::Error::custom(WRITTEN_OUT))?;
     SecretRef::parse(&value).map_err(serde::de::Error::custom)
 }
 
@@ -316,7 +315,7 @@ fn parse_region_query<'a>(scheme: &str, query: &'a str) -> Result<&'a str, Strin
         // SDK instead of a CONFIG_INVALID with its line.
         Some(("region", region)) if !region.is_empty() && !region.contains('&') => Ok(region),
         _ => Err(format!(
-            "{scheme}://: the only option is ?region=<region>, got \"?{query}\""
+            "{scheme}://: the only option is ?region=<region>; the value is not shown"
         )),
     }
 }
@@ -335,23 +334,21 @@ impl std::fmt::Debug for SecretRef {
             Self::OnePassword(reference) => write!(f, "OnePassword({reference})"),
             Self::Aws(reference) => write!(f, "Aws({reference})"),
             Self::Keychain(name) => write!(f, "Keychain({name})"),
-            Self::Literal(_) => f.write_str("Literal([REDACTED])"),
         }
     }
 }
 
-/// In configuration a secret is one string: a reference or the literal value.
-/// Parsing at deserialization keeps a literal out of every `Debug` of the
-/// configuration, and makes a misspelled scheme a `CONFIG_INVALID` with its
-/// line instead of a password nobody notices. `keychain://` is refused here,
+/// In configuration a secret is one string, the reference. Parsing at
+/// deserialization makes a value written out or a misspelled scheme a
+/// `CONFIG_INVALID` with its line. `keychain://` is refused here,
 /// so wherever nobody could paste a key none is named; see
 /// [`SecretRef::deserialize_or_pasted`].
 impl<'de> serde::Deserialize<'de> for SecretRef {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         match parse_written(deserializer)? {
-            Self::Keychain(name) => Err(serde::de::Error::custom(format!(
-                "keychain://{name} names a key a person pastes for the token or the client_secret of an [auth.*] and is read nowhere else; use op://, aws-secrets:// or aws-ssm:// here"
-            ))),
+            Self::Keychain(_) => Err(serde::de::Error::custom(
+                "keychain:// names a key a person pastes for the token or the client_secret of an [auth.*] and is read nowhere else; use op://, aws-secrets:// or aws-ssm:// here",
+            )),
             secret => Ok(secret),
         }
     }
@@ -363,13 +360,6 @@ impl serde::Serialize for SecretRef {
             Self::OnePassword(value) => serializer.serialize_str(value),
             Self::Aws(reference) => serializer.collect_str(reference),
             Self::Keychain(name) => serializer.serialize_str(&Self::name_pasted_key(name)),
-            // A literal is the secret itself. `Debug` redacts it because it
-            // must not be printed; writing it out would print it, so writing
-            // it out is refused rather than quietly undoing the redaction
-            // three lines above.
-            Self::Literal(_) => Err(serde::ser::Error::custom(
-                "a literal secret is never written out; keep it in op://, aws-secrets:// or aws-ssm://",
-            )),
         }
     }
 }

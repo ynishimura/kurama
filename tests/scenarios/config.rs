@@ -166,22 +166,14 @@ fn config_add_preserves_a_config_symlink() {
 
 /// A directory the new file cannot be written into (mode 0500), or a file a
 /// person made read-only, is CONFIG_WRITE_FAILED, exit 1, with the path in the
-/// message and in the hint. The file keeps every byte, including the literal secret it already
-/// held, and that secret appears nowhere in the output.
+/// message and in the hint. The file keeps every byte.
 #[test]
-fn config_add_reports_write_failure_without_exposing_secrets() {
-    const SECRET: &str = "literal-secret-already-in-the-file";
-    let existing = format!(
-        "[auth.legacy]\nkind = \"oauth\"\ngrant_type = \"client_credentials\"\n\
-         token_url = \"https://as.example.com/token\"\nclient_id = \"legacy\"\nclient_secret = \"{SECRET}\"\n"
-    );
-    let scenario = Scenario::new(
-        "config_add_reports_write_failure_without_exposing_secrets",
-        "config",
-        &[],
-    )
-    .with_config(&existing)
-    .with_stdin(FRAGMENT.to_owned());
+fn config_add_reports_a_write_failure() {
+    let existing = "[auth.legacy]\nkind = \"oauth\"\ngrant_type = \"client_credentials\"\n\
+         token_url = \"https://as.example.com/token\"\nclient_id = \"legacy\"\n";
+    let scenario = Scenario::new("config_add_reports_a_write_failure", "config", &[])
+        .with_config(existing)
+        .with_stdin(FRAGMENT.to_owned());
     let mut sandbox = Sandbox::create(&scenario);
     let config = sandbox.kurama_config().to_path_buf();
     let before = std::fs::read(&config).unwrap();
@@ -206,7 +198,6 @@ fn config_add_reports_write_failure_without_exposing_secrets() {
             .expect_stderr_contains(&format!(
                 "hint: check that {path} and its directory are writable"
             ))
-            .expect_stderr_excludes(SECRET)
             .expect_stderr_excludes("op://Agent/svc/credential")
     });
     v.keyed_run(2, "read-only", |v| {
@@ -216,7 +207,6 @@ fn config_add_reports_write_failure_without_exposing_secrets() {
     v.keyed_run(1, "json", |v| {
         v.expect_json_error("CONFIG_WRITE_FAILED", 1)
             .expect_stdout_empty()
-            .expect_stderr_excludes(SECRET)
     });
     v.check(
         "the file is byte for byte what it was",

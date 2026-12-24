@@ -91,7 +91,7 @@ hint = "`kurama config list` shows the sections the file has, and `kurama config
 [[expect.runs]]
 run = 3
 error = { code = "CONFIG_INVALID", exit = 2 }
-stderr_contains = ["auth.svc.token must be a secret reference", "the value is not shown"]
+stderr_contains = ["after the edit, config.toml line ", "a secret is named by a reference", "the value is not shown"]
 stderr_excludes = ["plain-token-value"]
 
 [[expect.runs]]

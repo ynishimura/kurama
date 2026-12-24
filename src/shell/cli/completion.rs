@@ -7,9 +7,7 @@ use clap_complete::engine::{ArgValueCandidates, ArgValueCompleter, CompletionCan
 
 use super::args::build_command;
 use crate::adapters::completion;
-use crate::adapters::completion_protocol::{
-    CONTINUE_WORD, DIRECTORIES, FILES, shell_completes_paths,
-};
+use crate::adapters::completion_protocol::{CONTINUE_WORD, DIRECTORIES, FILES};
 use crate::domain::functions::completion_candidates::{self, Candidate, ProfileScope};
 use crate::domain::functions::jq_completion;
 use crate::domain::functions::operation_lookup::{
@@ -19,12 +17,7 @@ use crate::domain::types::json_shape::JsonShape;
 
 /// The command line as a shell completes it.
 pub fn build_completed_command() -> Command {
-    let command = build_command();
-    if shell_completes_paths() {
-        leave_paths_to_the_shell(command)
-    } else {
-        command
-    }
+    leave_paths_to_the_shell(build_command())
 }
 
 /// An argument that takes a path offers the names it has, or else has the

@@ -406,7 +406,7 @@ fn reference_aws_profile(credential: &ApiCredential) -> Option<&str> {
     };
     match secret {
         SecretRef::Aws(reference) => Some(&reference.aws_profile),
-        SecretRef::OnePassword(_) | SecretRef::Keychain(_) | SecretRef::Literal(_) => None,
+        SecretRef::OnePassword(_) | SecretRef::Keychain(_) => None,
     }
 }
 

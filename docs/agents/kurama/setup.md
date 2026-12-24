@@ -23,8 +23,8 @@ below).
    environment rather than a request (`kind = "secrets"`: a login screen's
    username, password and one-time password for a browser automation tool):
    where each value is kept, and the variable it goes in. Never write a
-   secret literally: `client_secret` takes a reference, and `token` and
-   every `env` value take nothing else.
+   secret literally: `client_secret`, `token` and every `env` value take a
+   reference and nothing else.
    Three stores are read (see **Secret references** below). When the person has
    the key in none of them, write `keychain://<name>` for the `token` or the
    `client_secret` of `[auth.<name>]`: they then run `kurama login <name>` in a
@@ -208,11 +208,9 @@ one. `kurama status` says `stored`, `missing` or `unreadable`. A key that is
 missing or cannot be read is `SECRET_UNAVAILABLE` (exit 3) with what the person
 does. Your run uses the key and can neither write it nor print it.
 
-A value shaped like `<scheme>://` that is not one of these four is
-`CONFIG_INVALID` with its line, so `aws-secret://` (one letter short) never
-passes as a literal password. A value that is not shaped like a scheme is the
-literal, which `[db.*] password` and `[auth.*] token` refuse and the other
-two accept.
+Any other value is `CONFIG_INVALID` with its line, and one that may be the
+secret itself is not shown. Only `[db.*] username` also takes a name written
+out.
 
 The role needs `secretsmanager:GetSecretValue` or `ssm:GetParameter`, plus
 `kms:Decrypt` for a customer-managed key or a `SecureString`. A refusal is
@@ -357,7 +355,7 @@ and `kurama config add --file new.toml --json` appends it.
   has `[agent]` or other clients.
 - `client_secret`, `token` and `password` take a secret reference only;
   anything else -- a literal string, a number -- is `CONFIG_INVALID` naming
-  the key, and its value is not printed back.
+  its line, and its value is not printed back.
 - A refusal of the input names the input's own line (`the input line 3:`)
   and its hint says to fix the input; the file was not changed. A mistake in
   the file itself names `config.toml` and its line.

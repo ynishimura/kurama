@@ -10,14 +10,10 @@ fn parsed(value: &str) -> AwsSecretRef {
 }
 
 #[test]
-fn secret_reference_schemes_name_their_store_and_anything_else_is_the_value() {
+fn secret_reference_schemes_name_their_store() {
     assert_eq!(
         SecretRef::parse("op://Agent/GitHub/secret").unwrap(),
         SecretRef::OnePassword("op://Agent/GitHub/secret".into())
-    );
-    assert_eq!(
-        SecretRef::parse("hunter2").unwrap(),
-        SecretRef::Literal("hunter2".into())
     );
     assert_eq!(
         parsed("aws-secrets://dev/app/db").store,
@@ -27,9 +23,6 @@ fn secret_reference_schemes_name_their_store_and_anything_else_is_the_value() {
         parsed("aws-ssm://dev/app/db").store,
         AwsSecretStore::ParameterStore
     );
-    assert!(SecretRef::parse("op://x/y/z").unwrap().is_reference());
-    assert!(SecretRef::parse("aws-ssm://dev/p").unwrap().is_reference());
-    assert!(!SecretRef::parse("plain").unwrap().is_reference());
 }
 
 /// The table `parse` dispatches through is what the unknown-scheme error
@@ -43,18 +36,14 @@ fn the_unknown_scheme_error_names_every_scheme_parse_reads() {
     for scheme in schemes {
         assert!(error.contains(&format!(" {scheme}://")), "{error}");
         let reference = format!("{scheme}://profile/item");
-        assert!(
-            SecretRef::parse(&reference)
-                .expect(&reference)
-                .is_reference()
-        );
+        SecretRef::parse(&reference).expect(&reference);
     }
 }
 
-/// A misspelled scheme used to become a literal password: the value went
-/// to the database as the password and nothing said why it failed.
+/// A misspelled scheme is named; anything else may be the secret itself, which
+/// the error leaves out.
 #[test]
-fn secret_reference_with_an_unknown_scheme_is_an_error_and_never_a_literal() {
+fn what_is_no_reference_is_an_error_that_does_not_show_a_secret() {
     for unknown in [
         "aws-secret://dev/app/db",
         "aws-ssms://dev/app/db",
@@ -64,13 +53,9 @@ fn secret_reference_with_an_unknown_scheme_is_an_error_and_never_a_literal() {
         let error = SecretRef::parse(unknown).expect_err(unknown);
         assert!(error.contains("unknown secret reference scheme"), "{error}");
     }
-    // Only a value shaped like a scheme is held to that rule.
-    for literal in ["hunter2", "a/b/c", "1://x", "-op://x", "://x", "op:/x"] {
-        assert_eq!(
-            SecretRef::parse(literal).unwrap(),
-            SecretRef::Literal(literal.into()),
-            "{literal}"
-        );
+    for value in ["hunter2", "a/b/c", "1://x", "-op://x", "://x", "op:/x"] {
+        assert!(SecretRef::is_value(value));
+        assert_eq!(SecretRef::parse(value), Err(WRITTEN_OUT.to_owned()));
     }
 }
 
@@ -267,12 +252,8 @@ fn every_combination_of_the_grammar_survives_a_round_trip() {
     assert!(accepted >= 50, "only {accepted} combinations were accepted");
 }
 
-/// `Debug` redacts a literal because it must not be printed. Writing it
-/// out is printing it, so the one path that could undo that redaction
-/// refuses instead of quietly carrying the password into whatever reads
-/// the configuration back.
 #[test]
-fn a_reference_writes_itself_and_a_literal_is_never_written_out() {
+fn a_reference_writes_itself() {
     assert_eq!(
         serde_json::to_string(&SecretRef::OnePassword("op://Agent/item/field".into())).unwrap(),
         "\"op://Agent/item/field\""
@@ -281,13 +262,10 @@ fn a_reference_writes_itself_and_a_literal_is_never_written_out() {
         serde_json::to_string(&SecretRef::parse("aws-ssm://dev/app/db").unwrap()).unwrap(),
         "\"aws-ssm://dev/app/db\""
     );
-    let refused = serde_json::to_string(&SecretRef::Literal("hunter2".into()))
-        .expect_err("a literal is not written out");
-    assert!(!refused.to_string().contains("hunter2"), "{refused}");
 }
 
 #[test]
-fn secret_reference_debug_shows_the_reference_and_hides_a_literal() {
+fn secret_reference_debug_shows_the_reference() {
     assert_eq!(
         format!(
             "{:?}",
@@ -301,10 +279,6 @@ fn secret_reference_debug_shows_the_reference_and_hides_a_literal() {
             SecretRef::parse("aws-secrets://dev/app/db#password").unwrap()
         ),
         "Aws(aws-secrets://dev/app/db#password)"
-    );
-    assert_eq!(
-        format!("{:?}", SecretRef::parse("plain-secret").unwrap()),
-        "Literal([REDACTED])"
     );
 }
 
@@ -343,7 +317,6 @@ fn a_pasted_key_is_named_only_under_the_auth_it_is_for() {
     let read: Auth = toml::from_str("token = \"keychain://github\"").unwrap();
     let token = read.token.unwrap();
     assert_eq!(token, SecretRef::Keychain("github".into()));
-    assert!(token.is_reference());
     assert_eq!(format!("{token:?}"), "Keychain(github)");
     assert_eq!(
         serde_json::to_string(&token).unwrap(),
@@ -351,7 +324,8 @@ fn a_pasted_key_is_named_only_under_the_auth_it_is_for() {
     );
     assert_eq!(token.check_owner("github"), Ok(()));
     let refused = token.check_owner("work").unwrap_err();
-    assert!(refused.ends_with("is keychain://work"), "{refused}");
+    assert!(refused.contains("is keychain://work"), "{refused}");
+    assert!(!refused.contains("github"), "{refused}");
     assert_eq!(
         SecretRef::parse("op://v/i/f").unwrap().check_owner("work"),
         Ok(())
@@ -362,6 +336,7 @@ fn a_pasted_key_is_named_only_under_the_auth_it_is_for() {
         .unwrap()
         .to_string();
     assert!(refused.contains("is read nowhere else"), "{refused}");
+    assert!(!refused.contains("keychain://github is"), "{refused}");
     let nameless = SecretRef::parse("keychain://").unwrap_err();
     assert!(nameless.contains("name"), "{nameless}");
 }

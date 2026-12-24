@@ -41,7 +41,7 @@ pub struct AuditEntry {
     /// The HTTP method of the request `api` built.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub method: Option<String>,
-    /// The API description's route template. Ignore legacy concrete paths on read.
+    /// The API description's route template.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<String>,
     /// The HTTP status of the last response.

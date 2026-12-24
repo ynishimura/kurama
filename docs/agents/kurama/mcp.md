@@ -101,8 +101,8 @@ For a client that runs in the cloud and cannot start a local process
 connector), `--listen` serves MCP Streamable HTTP on `[mcp] listen`: JSON
 responses only, no session, no SSE stream. Use a TLS reverse proxy that
 sets the upstream `Host` to the loopback listener, for example
-`127.0.0.1:8807`. Preserve `Authorization` and `Origin`. Forwarding a
-public Host unchanged will result in 403 after upgrading.
+`127.0.0.1:8807`. Preserve `Authorization` and `Origin`. A public Host
+forwarded unchanged is answered with 403.
 
 ```toml
 [mcp]

@@ -167,25 +167,6 @@ mod tests {
     }
 
     #[test]
-    fn legacy_paths_stay_private_across_rotation_and_readback() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("audit.jsonl");
-        let mut old = serde_json::to_value(entry("pets")).unwrap();
-        old["path"] = "/aws%2Fkey?token=oauth-code".into();
-        let restored: AuditEntry = serde_json::from_value(old).unwrap();
-        append_entry(&path, &restored, 1).unwrap();
-        append_entry(&path, &restored, 1).unwrap();
-        for file in [previous(&path), path.clone()] {
-            let contents = std::fs::read_to_string(file).unwrap();
-            assert!(contents.contains("pets") && contents.contains("200"));
-            assert!(!contents.contains("aws%2Fkey") && !contents.contains("oauth-code"));
-        }
-        let entries = read_entries(&path).unwrap();
-        assert_eq!(entries.len(), 2);
-        assert!(!crate::domain::functions::audit::render_listing(&entries).contains("aws%2Fkey"));
-    }
-
-    #[test]
     fn the_version_changes_with_every_append() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("audit.jsonl");

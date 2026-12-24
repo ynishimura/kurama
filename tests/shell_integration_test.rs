@@ -117,26 +117,18 @@ fn init_bash_completes_and_sources_exports_without_leaving_a_script() {
     assert!(result.status.success(), "{result:?}");
 }
 
-/// A shell that was open before an update still has the script of the older
-/// kurama, which would insert the word `directories`.
 #[test]
-fn a_script_that_knows_no_path_marker_gets_none() {
+fn zsh_is_told_to_complete_a_directory_itself() {
     let home = tempfile::tempdir().unwrap();
     std::fs::create_dir(home.path().join("docs")).unwrap();
-    let complete = |knows_paths: bool| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_kurama"));
-        command
-            .env_clear()
-            .env("HOME", home.path())
-            .current_dir(home.path())
-            .env("COMPLETE", "zsh")
-            .env("_CLAP_COMPLETE_INDEX", "4")
-            .args(["--", "kurama", "agent", "install", "--dir", ""]);
-        if knows_paths {
-            command.env("KURAMA_COMPLETION_PATHS", "shell");
-        }
-        String::from_utf8(command.output().unwrap().stdout).unwrap()
-    };
-    assert_eq!(complete(true), "\tdirectories");
-    assert_eq!(complete(false), ".\ndocs/");
+    let output = Command::new(env!("CARGO_BIN_EXE_kurama"))
+        .env_clear()
+        .env("HOME", home.path())
+        .current_dir(home.path())
+        .env("COMPLETE", "zsh")
+        .env("_CLAP_COMPLETE_INDEX", "4")
+        .args(["--", "kurama", "agent", "install", "--dir", ""])
+        .output()
+        .unwrap();
+    assert_eq!(output.stdout, b"\tdirectories");
 }

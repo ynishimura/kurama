@@ -181,9 +181,8 @@ skips it.
   DuckDB httpfs archive on x86_64 and aarch64.
 - `kurama init bash` installs the export wrapper and offline completion in Bash.
   Use `--completion-only` for completion alone.
-- `kurama config check` warns about legacy literal OAuth client secrets
-  without displaying their values. `config show` masks literal shared and
-  named MCP tokens even when reading a file that needs correction.
+- `kurama config show` masks literal shared and named MCP tokens even when
+  reading a file that needs correction.
 - `kurama mcp --listen` accepts separate tokens and tool and resource
   lists in `[mcp.clients.NAME]`. Remove the shared `[mcp] token` before
   enabling named clients. Restart after removing a client or rotating a token.
@@ -212,9 +211,8 @@ skips it.
   with the same user id that may use the keyring, which Docker's default seccomp
   profile refuses. `kurama login` and `status --ready` name the setting where
   nothing is kept.
-- On Linux desktops, `KURAMA_SESSION_STORE=secret-service` (or
-  `KURAMA_SECRET_SERVICE=1`) opts into Secret Service storage for MFA sessions
-  and OAuth tokens. Any other name is `ARGUMENT_INVALID` (exit code 2). macOS
+- On Linux desktops, `KURAMA_SESSION_STORE=secret-service` opts into Secret
+  Service storage for MFA sessions and OAuth tokens. Any other name is `ARGUMENT_INVALID` (exit code 2). macOS
   ignores the variable.
 - `Tab` completes the file of `kurama api ./op` and `kurama db ./app`, and the
   workspaces of `kurama data`. Where a name from the configuration begins with the
@@ -232,6 +230,9 @@ skips it.
   `# AWS rejected the MFA code, waiting 12s for the next one`, a stored token or MFA
   session that cannot be read, a missing `op` or 1Password service account token.
   These are no log records any more; for the others set `RUST_LOG=kurama=info`.
+- A `client_secret` written out in `config.toml` is `CONFIG_INVALID` with its line,
+  as a `token` and a `password` were already. Name it with `op://`, `aws-secrets://`,
+  `aws-ssm://` or `keychain://<name>`. The message does not show the value.
 - An edit of `config.toml` leaves a file you made read-only alone and says so
   (`CONFIG_WRITE_FAILED`). It replaced the file where its directory let it.
 - A refused `kurama diagnose` says whether `[agent.step_functions]` is missing, which
@@ -469,7 +470,7 @@ skips it.
   and the hint of `OAUTH_LOGIN_REQUIRED` no longer ask for a `kurama login`
   alone where the next run would not find what it gets, and the hints of
   `SESSION_CACHE_ERROR` and `TOKEN_STORE_ERROR` name the Linux keyring in use
-  instead of the macOS keychain. After `KURAMA_SECRET_SERVICE=1`, a keyring
+  instead of the macOS keychain. With `KURAMA_SESSION_STORE=secret-service`, a keyring
   that is locked, not running or not installed still makes `kurama login` exit
   3, and the reason is said; over SSH, for an agent and without a desktop it
   exits 0 now. `kurama logout` no longer says `Cleared` where there is no store
@@ -585,6 +586,9 @@ skips it.
 
 ### Security
 
+- A secret written in `config.toml` where a table belongs (`env = "..."` in an
+  `[auth.*]`), or pasted into a reference, was repeated by the message that refuses
+  it. No message repeats such a value now.
 - `kurama db --execute --rollback` could keep the change, also in an agent's run,
   where `--commit` needs a person's `--confirm`. All versions so far are
   affected.

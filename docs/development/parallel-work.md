@@ -94,7 +94,7 @@ naming a feature the map does not hold, is an error and not a verdict:
 The line holds names and commas only: a note written on it is reported
 as a line that cannot be read, so the note goes on the next line.
 
-`## Scenarios` (older issues: `## シナリオ`) in an issue body: the runtime scenarios that issue is done by,
+`## Scenarios` in an issue body: the runtime scenarios that issue is done by,
 one `- [ ] <feature>_<behavior>` checklist item each, so the first test to
 write is read off the issue. The prose acceptance criteria stay; only what
 runtime verification shows moves into the section. No command reads it: the

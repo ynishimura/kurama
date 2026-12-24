@@ -20,8 +20,8 @@ token = "plain-api-key"
 [expect]
 error = { code = "CONFIG_INVALID", exit = 2 }
 stderr_contains = [
-  "[auth.example]",
-  "token must be a secret reference",
+  "config.toml line 3: ",
+  "a secret is named by a reference, not written out",
   "op://",
   "aws-secrets://",
   "aws-ssm://",

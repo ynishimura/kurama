@@ -31,23 +31,6 @@ pub const FIXED: [&str; 9] = [
 /// The top-level tables whose entries are units of their own.
 pub const NAMED: [&str; 5] = ["auth", "api", "data", "db", "s3"];
 
-/// Where an entry of a named table keeps a secret: under one key, or as
-/// every value of a table (`[auth.<name>.env]`, one reference per variable).
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum SecretSlot {
-    Key(&'static str),
-    EveryValueOf(&'static str),
-}
-
-/// The secret slots, under the named table they belong to. A literal value
-/// there is the secret itself.
-pub(super) const SECRET_SLOTS: [(&str, SecretSlot); 4] = [
-    ("auth", SecretSlot::Key("client_secret")),
-    ("auth", SecretSlot::Key("token")),
-    ("auth", SecretSlot::EveryValueOf("env")),
-    ("db", SecretSlot::Key("password")),
-];
-
 /// What a literal secret is shown as.
 pub const REDACTED: &str = "<redacted>";
 
@@ -151,76 +134,25 @@ impl Saved {
         })
     }
 
-    /// Every secret that is anything but a secret reference -- the secret
-    /// itself, a number, a table -- as `auth.<name>.client_secret` or
-    /// `auth.<name>.env.<VAR>`.
-    pub fn literal_secrets(&self) -> Vec<String> {
-        let mut found = Vec::new();
-        self.clone().visit_secrets(|path, item| {
-            if !is_reference(item) {
-                found.push(path);
-            }
-        });
-        found
-    }
-
     /// Replace every secret that is no reference with [`REDACTED`], keeping
-    /// a value's comments.
+    /// a value's comments. The file may be one kurama refuses.
     pub fn redact(&mut self) {
-        self.visit_secrets(|_, item| {
-            if is_reference(item) {
-                return;
-            }
-            let mut redacted = Value::from(REDACTED);
-            if let Some(value) = item.as_value() {
-                *redacted.decor_mut() = value.decor().clone();
-            }
-            *item = Item::Value(redacted);
-        });
-    }
-
-    /// Visit secret slots in named sections and the fixed MCP table.
-    /// Check a literal in place of a table of secrets as one value.
-    fn visit_secrets(&mut self, mut visit: impl FnMut(String, &mut Item)) {
-        // A table is asked, not its `Item`, which adds the key it is asked for.
-        if let Some(mcp) = self.doc.get_mut("mcp").and_then(Item::as_table_like_mut) {
-            if let Some(token) = mcp.get_mut("token") {
-                visit("mcp.token".into(), token);
-            }
-            if let Some(clients) = mcp.get_mut("clients").and_then(Item::as_table_like_mut) {
-                for (name, client) in clients.iter_mut() {
-                    let client = client.as_table_like_mut();
-                    if let Some(token) = client.and_then(|client| client.get_mut("token")) {
-                        let name = Key::new(name.get());
-                        visit(format!("mcp.clients.{}.token", name.display_repr()), token);
-                    }
-                }
+        let file: &mut dyn TableLike = self.doc.as_table_mut();
+        for source in entries(file, "auth") {
+            redact_key(source, "client_secret");
+            redact_key(source, "token");
+            match source.get_mut("env").map(|env| env.as_table_like_mut()) {
+                Some(Some(env)) => env.iter_mut().for_each(|(_, value)| redact(value)),
+                _ => redact_key(source, "env"),
             }
         }
-        for (kind, slot) in SECRET_SLOTS {
-            let Some(entries) = self.doc.get_mut(kind).and_then(Item::as_table_like_mut) else {
-                continue;
-            };
-            for (name, entry) in entries.iter_mut() {
-                let (SecretSlot::Key(key) | SecretSlot::EveryValueOf(key)) = slot;
-                let Some(item) = entry
-                    .as_table_like_mut()
-                    .and_then(|entry| entry.get_mut(key))
-                else {
-                    continue;
-                };
-                let path = format!("{kind}.{}.{key}", Key::new(name.get()).display_repr());
-                match (slot, item.as_table_like_mut()) {
-                    (SecretSlot::EveryValueOf(_), Some(table)) => {
-                        for (var, value) in table.iter_mut() {
-                            visit(
-                                format!("{path}.{}", Key::new(var.get()).display_repr()),
-                                value,
-                            );
-                        }
-                    }
-                    _ => visit(path, item),
-                }
+        for database in entries(file, "db") {
+            redact_key(database, "password");
+        }
+        if let Some(mcp) = table_at(file, "mcp") {
+            redact_key(mcp, "token");
+            for client in entries(mcp, "clients") {
+                redact_key(client, "token");
             }
         }
     }
@@ -269,7 +201,46 @@ impl Saved {
 /// A string that parses as a reference to a secret store.
 pub(super) fn is_reference(item: &Item) -> bool {
     item.as_str()
-        .is_some_and(|text| SecretRef::parse(text).is_ok_and(|secret| secret.is_reference()))
+        .is_some_and(|text| SecretRef::parse(text).is_ok())
+}
+
+/// The table at `key` of `table`; what is there in place of one is redacted. A
+/// table is asked, not its `Item`, which adds the key it is asked for.
+fn table_at<'a>(table: &'a mut dyn TableLike, key: &str) -> Option<&'a mut dyn TableLike> {
+    as_table(table.get_mut(key)?)
+}
+
+/// The tables in the one at `key`.
+fn entries<'a>(
+    table: &'a mut dyn TableLike,
+    key: &str,
+) -> impl Iterator<Item = &'a mut dyn TableLike> {
+    let named = table_at(table, key).into_iter();
+    named.flat_map(|named| named.iter_mut().filter_map(|(_, entry)| as_table(entry)))
+}
+
+fn as_table(item: &mut Item) -> Option<&mut dyn TableLike> {
+    if !item.is_table_like() {
+        redact(item);
+    }
+    item.as_table_like_mut()
+}
+
+fn redact_key(table: &mut dyn TableLike, key: &str) {
+    if let Some(item) = table.get_mut(key) {
+        redact(item);
+    }
+}
+
+fn redact(item: &mut Item) {
+    if is_reference(item) {
+        return;
+    }
+    let mut redacted = Value::from(REDACTED);
+    if let Some(value) = item.as_value() {
+        *redacted.decor_mut() = value.decor().clone();
+    }
+    *item = Item::Value(redacted);
 }
 
 /// `path`, or the tables below it where it has no header of its own.
@@ -377,17 +348,12 @@ token = "op://Agent/catalog/credential"
 "#,
         )
         .unwrap();
-        assert_eq!(
-            saved.literal_secrets(),
-            ["mcp.token", "mcp.clients.reader.token"]
-        );
         saved.redact();
         assert!(!saved.text().contains("PRIVATE_"));
         assert!(saved.text().contains("op://Agent/catalog/credential"));
 
         const NO_TOKEN: &str = "[mcp]\ntools = [\"kurama_status\"]\n[mcp.clients.reader]\n";
         let mut saved = Saved::parse(NO_TOKEN).unwrap();
-        assert!(saved.literal_secrets().is_empty());
         saved.redact();
         assert_eq!(saved.text(), NO_TOKEN);
     }
@@ -412,12 +378,8 @@ token = "op://Agent/catalog/credential"
     }
 
     #[test]
-    fn literal_secrets_are_found_and_redacted_in_place() {
+    fn literal_secrets_are_redacted_in_place() {
         let mut saved = saved();
-        assert_eq!(
-            saved.literal_secrets(),
-            ["auth.svc.client_secret", "db.app.password"]
-        );
         saved.redact();
         let text = saved.text();
         assert!(!text.contains("hunter2-literal"), "{text}");
@@ -435,8 +397,8 @@ token = "op://Agent/catalog/credential"
     }
 
     /// Every value of `[auth.<name>.env]` is a secret of its own: a literal
-    /// is found and redacted by its variable, a reference is kept, and a
-    /// literal written in place of the table is found whole.
+    /// is redacted by its variable, a reference is kept, and a literal written
+    /// in place of the table is redacted whole.
     #[test]
     fn every_value_of_a_secrets_table_is_a_secret() {
         let mut saved = Saved::parse(
@@ -444,10 +406,6 @@ token = "op://Agent/catalog/credential"
              SITE_PASS = \"hunter2-literal\" # keep\n[auth.flat]\nkind = \"secrets\"\nenv = \"plain-literal\"\n",
         )
         .unwrap();
-        assert_eq!(
-            saved.literal_secrets(),
-            ["auth.site.env.SITE_PASS", "auth.flat.env"]
-        );
         saved.redact();
         let text = saved.text();
         assert!(
@@ -462,24 +420,15 @@ token = "op://Agent/catalog/credential"
     }
 
     /// A number or a table where a reference belongs is not a reference
-    /// either: it is found and redacted like a string, so no message or
-    /// output repeats it.
+    /// either: it is redacted like a string.
     #[test]
     fn a_secret_key_holding_no_reference_is_a_literal_whatever_its_type() {
         let mut saved = Saved::parse(
             "[auth.n]\ntoken = 987654321\n[auth.t]\ntoken = { a = \"b\" }\n\
-             [auth.u]\ntoken = \"aws-secret://dev/x\"\n[db.p]\npassword = 12345678 # pin\n",
+             [auth.u]\ntoken = \"aws-secret://dev/x\"\n[db.p]\npassword = 12345678 # pin\n\
+             [[auth.l]]\ntoken = \"987654321\"\n[mcp.clients]\nx = \"987654321\"\n",
         )
         .unwrap();
-        assert_eq!(
-            saved.literal_secrets(),
-            [
-                "auth.n.token",
-                "auth.t.token",
-                "auth.u.token",
-                "db.p.password"
-            ]
-        );
         saved.redact();
         let text = saved.text();
         assert!(
@@ -487,6 +436,26 @@ token = "op://Agent/catalog/credential"
             "{text}"
         );
         assert!(text.contains("password = \"<redacted>\" # pin"), "{text}");
+    }
+
+    #[test]
+    fn what_stands_in_place_of_a_table_that_holds_secrets_is_redacted() {
+        for written in [
+            "auth = \"987654321\"\n",
+            "mcp = 987654321\n",
+            "[[auth]]\ntoken = \"987654321\"\n",
+            "[[auth.x]]\ntoken = \"987654321\"\n",
+            "[[db]]\npassword = \"987654321\"\n",
+            "[[mcp]]\ntoken = \"987654321\"\n",
+            "[mcp]\nclients = \"987654321\"\n",
+            "[[mcp.clients]]\ntoken = \"987654321\"\n",
+        ] {
+            let mut saved = Saved::parse(written).unwrap();
+            saved.redact();
+            let text = saved.text();
+            assert!(text.contains(REDACTED), "{text}");
+            assert!(!text.contains("987654321"), "{text}");
+        }
     }
 
     #[test]

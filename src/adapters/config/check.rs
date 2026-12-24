@@ -167,6 +167,10 @@ fn follows_an_unread_section(config: &Config, section: &str, unread: &BTreeSet<S
     let named = |kind: &str, name: Option<&String>| {
         name.is_some_and(|name| unread.contains(kind) || unread.contains(&format!("{kind}.{name}")))
     };
+    let listed = |kind: &str, names: &Option<Vec<String>>, read: &dyn Fn(&String) -> bool| {
+        let mut missing = names.iter().flatten().filter(|name| !read(name));
+        missing.all(|name| named(kind, Some(name)))
+    };
     match section.split_once('.') {
         Some(("api", name)) => config
             .api
@@ -177,6 +181,15 @@ fn follows_an_unread_section(config: &Config, section: &str, unread: &BTreeSet<S
             .get(name)
             .is_some_and(|workspace| named("s3", workspace.s3_source.as_ref())),
         Some(("mcp", "tools")) => unread.contains("obsidian"),
+        Some(("mcp", "apis")) => listed("api", &config.mcp.apis, &|name| {
+            config.api.contains_key(name)
+        }),
+        Some(("mcp", "databases")) => listed("db", &config.mcp.databases, &|name| {
+            config.db.contains_key(name)
+        }),
+        Some(("mcp", "workspaces")) => listed("data", &config.mcp.workspaces, &|name| {
+            config.data.contains_key(name)
+        }),
         _ => false,
     }
 }
@@ -208,6 +221,55 @@ mod tests {
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert_eq!(problems[0].0.as_deref(), Some("mcp.tools"));
         assert_eq!(problems[0].1, Some(1));
+    }
+
+    #[test]
+    fn a_section_listed_for_mcp_that_did_not_read_is_one_problem() {
+        for (list, section) in [("apis", "api"), ("databases", "db"), ("workspaces", "data")] {
+            let mcp = format!("[mcp]\n{list} = [\"x\"]\n");
+            let problems = found(&format!("{mcp}\n[{section}.x]\nno_such_key = 1\n"));
+            assert_eq!(problems.len(), 1, "{problems:?}");
+            assert_eq!(problems[0].0, Some(format!("{section}.x")));
+            let problems = found(&mcp);
+            assert_eq!(problems.len(), 1, "{problems:?}");
+            assert_eq!(problems[0].0, Some(format!("mcp.{list}")));
+            // Another name that is not there at all is still reported.
+            let problems = found(&format!(
+                "[mcp]\n{list} = [\"nope\", \"x\"]\n\n[{section}.x]\nno_such_key = 1\n"
+            ));
+            assert!(
+                problems.iter().any(|(_, _, text)| text.contains("nope")),
+                "{problems:?}"
+            );
+        }
+    }
+
+    /// What is written where a table or a reference belongs may be the secret.
+    #[test]
+    fn no_problem_repeats_a_value_that_may_be_a_secret() {
+        for written in [
+            "[auth]\nx = \"987654321\"\n",
+            "[auth]\nx = [\"987654321\"]\n",
+            "[[auth]]\ntoken = \"987654321\"\n",
+            "[auth.x]\nkind = \"secrets\"\nenv = \"987654321\"\n",
+            "[auth.x]\nkind = \"secrets\"\nenv = 987654321\n",
+            "[auth.x]\nkind = \"token\"\ntoken = \"keychain://987654321\"\n",
+            "[auth.x]\nkind = \"token\"\ntoken = \"aws-ssm://dev/x?987654321\"\n",
+            "[db]\nx = 987654321.5\n",
+            "[db.x]\npassword = \"keychain://987654321\"\n",
+            "[mcp]\nclients = \"987654321\"\n",
+            "[mcp.clients]\nx = \"987654321\"\n",
+        ] {
+            let problems = found(written);
+            assert_eq!(problems.len(), 1, "{written}: {problems:?}");
+            assert!(!problems[0].2.contains("987654321"), "{}", problems[0].2);
+        }
+    }
+
+    #[test]
+    fn a_digit_separator_out_of_place_is_named() {
+        let problems = found("[aws.session_cache]\nduration = 1__0\n");
+        assert!(problems[0].2.contains("`_` may only"), "{problems:?}");
     }
 
     #[test]
