@@ -23,7 +23,7 @@ linux_store = "full"
 exit_code = 0
 sts_actions = []
 stderr_contains = ["# Cleared MFA session: arn:aws:iam::123456789012:mfa/agent"]
-stderr_excludes = ["WARN"]
+stderr_excludes = ["for this run only"]
 files_written = ["session-cache.json"]
 
 [[expect.runs]]
@@ -31,7 +31,7 @@ run = 0
 exit_code = 0
 sts_actions = ["GetSessionToken", "AssumeRole"]
 stdout = "export-script"
-stderr_lines_containing = { "sessions and tokens are used for this run only: the kernel keyring of this user is full" = 1, "WARN" = 1 }
+stderr_lines_containing = { "sessions and tokens are used for this run only: the kernel keyring of this user is full" = 1 }
 
 [[expect.runs]]
 run = 1

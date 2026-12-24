@@ -23,7 +23,7 @@ use crate::workflows::assume_role::{
 use crate::workflows::common::{LogLevel, MfaCodeSource};
 
 use super::runtime::Runtime;
-use crate::console::progress;
+use crate::console::{progress, progress_once};
 use crate::ports::mfa::MfaError;
 use crate::ports::{SessionCacheError, StoreError, StsError};
 use tracing::{debug, info, warn};
@@ -100,7 +100,7 @@ pub(crate) async fn load_usable_session(
             session.filter(|s| crate::domain::functions::session_cache::is_session_usable(s, now))
         }
         Err(SessionCacheError(StoreError::Denied(denied))) => {
-            crate::adapters::keychain::log_denied(&format!("MFA session {mfa_serial}"), denied);
+            crate::adapters::keychain::say_denied(&format!("MFA session {mfa_serial}"), denied);
             None
         }
         // Keeping the new one may still work, and says it when it does not.
@@ -109,7 +109,7 @@ pub(crate) async fn load_usable_session(
             None
         }
         Err(error) => {
-            warn!("Failed to load MFA session: {error}");
+            progress_once!("# the MFA session of {mfa_serial} cannot be read: {error}");
             None
         }
     }
@@ -226,9 +226,9 @@ pub async fn execute_assume_role(
                 } => match runtime.session_cache.store(&mfa_serial, &session).await {
                     Ok(()) => {}
                     Err(SessionCacheError(StoreError::NotKept(reason))) => {
-                        super::not_kept::log_not_kept(reason);
+                        super::not_kept::say_not_kept(reason);
                     }
-                    Err(error) => warn!("Failed to store MFA session: {error}"),
+                    Err(error) => super::not_kept::say_used_once(&error.to_string()),
                 },
                 AssumeRoleEffect::InvalidateSession { mfa_serial } => {
                     if let Err(error) = runtime.session_cache.remove(&mfa_serial).await {
@@ -346,12 +346,13 @@ pub(crate) async fn request_session_token(
     }
 }
 
-/// Sleep until the next 30-second TOTP window, announcing it on stderr.
+/// AWS rejected a code of 1Password: sleep until the next 30-second TOTP
+/// window has another one.
 pub(crate) async fn wait_for_next_totp_window() {
     let seconds = crate::domain::functions::totp_window::secs_until_next_totp_window(
         crate::adapters::clock::now().unix_seconds() as u64,
     );
-    progress!("# MFA code already used, waiting {seconds}s for the next one");
+    progress!("# AWS rejected the MFA code, waiting {seconds}s for the next one");
     tokio::time::sleep(std::time::Duration::from_secs(seconds)).await;
 }
 

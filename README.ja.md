@@ -334,7 +334,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 `kurama console` はサインイン URL をブラウザにだけ渡し、どこにも出力しません。この URL は、15 分のあいだ、開いた人をそのロールでサインインさせるためです。ブラウザが開かないときや、ブラウザが別のマシンにあるときは、`--no-browser` を付けると URL を stdout に出力します。エージェントの実行ではこれを拒否します。以前のバージョンの stderr から `# Console URL:` を読んでいたスクリプトは、`kurama console <PROFILE> --no-browser` の stdout を読むようにしてください。
 
 ### 終了コードとエラー出力
-<!-- en: 30c2c188d715 -->
+<!-- en: f35bef3b4006 -->
 
 失敗すると、stderr に `error[CODE]: message` の行が 1 行出力され、場合によってはその後に `hint:` の行が続きます。
 
@@ -346,7 +346,9 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 | `3` | 人の操作が必要です。hint に従ってください（端末での `kurama login <source>` や `kurama preset setup <ID>`、`op signin`、キーチェーンのロック解除） |
 | `4` | リモート側がリクエストを拒否しました: AWS、認可サーバー、または 2xx 以外の HTTP ステータス |
 
-`exec` は起動したコマンド自身の終了コードを返します。`Ctrl-C`、SIGTERM、SIGHUP を受け取ると、起動した `op` や `session-manager-plugin` も含めて 1 秒ほどで終了し、シェルには 128 + シグナル番号（`Ctrl-C` なら 130）が渡ります。例外は `db` と `data` のステートメントを実行している間の `Ctrl-C` だけで、ステートメントを止めて `error[DB_FAILED]` または `error[DATA_FAILED]` として報告します。SIGTERM と SIGHUP は、このときも実行を終了します。`KURAMA_LOG_FORMAT=json` を設定すると、stderr のログが 1 行 1 つの JSON オブジェクトになります。`RUST_LOG` には `target=level` の指定をカンマ区切りで書きます（`kurama=debug,hyper=trace`）。レベルだけを書くと全ターゲットに適用され、ターゲットだけを書くとそのターゲットのすべてのログが出ます。レベルとして読めない指定は stderr に示したうえで無視します。AWS SDK の `trace` のログには秘密の値が入ることがあるため、出力しません。stdout に出るのはデータだけです。エクスポート用のスクリプト、JSON、ステータスの表、または `exec` で実行したコマンドの出力です。
+`exec` は起動したコマンド自身の終了コードを返します。`Ctrl-C`、SIGTERM、SIGHUP を受け取ると、起動した `op` や `session-manager-plugin` も含めて 1 秒ほどで終了し、シェルには 128 + シグナル番号（`Ctrl-C` なら 130）が渡ります。例外は `db` と `data` のステートメントを実行している間の `Ctrl-C` だけで、ステートメントを止めて `error[DB_FAILED]` または `error[DATA_FAILED]` として報告します。SIGTERM と SIGHUP は、このときも実行を終了します。
+
+stderr に出るのは、kurama 自身の行（`# ...`）と、エラーとそのヒントです。ログは `RUST_LOG` か `[core] log_level` を指定したときだけ出ます。`KURAMA_LOG_FORMAT=json` を設定すると、ログが 1 行 1 つの JSON オブジェクトになります。`RUST_LOG` には `target=level` の指定をカンマ区切りで書きます（`kurama=debug,hyper=trace`）。レベルだけを書くと全ターゲットに適用され、ターゲットだけを書くとそのターゲットのすべてのログが出ます。レベルとして読めない指定は stderr に示したうえで無視します。AWS SDK の `trace` のログには秘密の値が入ることがあるため、出力しません。stdout に出るのはデータだけです。エクスポート用のスクリプト、JSON、ステータスの表、または `exec` で実行したコマンドの出力です。
 
 ### TUI モード
 <!-- en: d3f7ed643c94 -->
@@ -418,7 +420,7 @@ mouse = false
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了。ヘルプやエラーの上では <kbd>q</kbd> はそれを閉じる |
 
 ## 設定
-<!-- en: 8e2e29af662b -->
+<!-- en: 3a706e8764e0 -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -474,7 +476,7 @@ kurama config set auth.legacy.client_secret '"op://Agent/Legacy/client_secret"' 
 
 ```toml
 [core]
-log_level = "info"             # kurama's own log level; RUST_LOG wins
+log_level = "info"             # logs of kurama on stderr, none without it; RUST_LOG wins
 
 [aws]
 # Optional: the proxy kurama's own STS requests go through (see "STS through a proxy").

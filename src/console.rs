@@ -4,6 +4,7 @@
 //! written to stderr once the terminal is restored, so nothing is printed
 //! over the alternate screen. Everywhere else they go to stderr at once.
 
+use std::collections::BTreeSet;
 use std::io::Write;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,6 +31,25 @@ macro_rules! progress {
     };
 }
 pub(crate) use progress;
+
+/// `progress!` for what a run may meet several times, as the home screen does
+/// with each reload: one text is written once per process.
+macro_rules! progress_once {
+    ($($arg:tt)*) => {
+        $crate::console::write_line_once(&format!($($arg)*))
+    };
+}
+pub(crate) use progress_once;
+
+pub fn write_line_once(line: &str) {
+    static WRITTEN: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    let mut written = WRITTEN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if written.insert(line.to_owned()) {
+        write_line(line);
+    }
+}
 
 pub fn write_line(line: &str) {
     write(format!("{line}\n").as_bytes());

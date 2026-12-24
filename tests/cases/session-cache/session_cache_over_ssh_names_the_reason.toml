@@ -24,7 +24,7 @@ linux_store = "works"
 exit_code = 0
 sts_actions = ["GetSessionToken", "AssumeRole"]
 stdout = "export-script"
-stderr_excludes = ["WARN", "keyring"]
+stderr_excludes = ["for this run only", "keyring"]
 no_files_written = true
 
 [[expect.runs]]

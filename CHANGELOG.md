@@ -225,6 +225,13 @@ skips it.
 
 ### Changed
 
+- kurama prints log lines only when asked (`RUST_LOG`, `[core] log_level`). Until now
+  a failure at a terminal came after up to three `WARN` lines that said the same, and
+  a run in a pipe printed `INFO` lines. What you have to know while a run goes on is a
+  line of kurama: `# sessions and tokens are used for this run only: …`,
+  `# AWS rejected the MFA code, waiting 12s for the next one`, a stored token or MFA
+  session that cannot be read, a missing `op` or 1Password service account token.
+  These are no log records any more; for the others set `RUST_LOG=kurama=info`.
 - An edit of `config.toml` leaves a file you made read-only alone and says so
   (`CONFIG_WRITE_FAILED`). It replaced the file where its directory let it.
 - A refused `kurama diagnose` says whether `[agent.step_functions]` is missing, which

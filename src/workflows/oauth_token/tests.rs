@@ -465,6 +465,14 @@ fn rejected_refresh_needs_a_person_without_a_terminal_and_restarts_the_grant_wit
         ));
         let (state, _) = load_issued(state, expired_refreshable_token());
         let (state, effects) = step(state, responded(400, r#"{"error":"invalid_grant"}"#));
+        // A person reads that a new one is fetched only where it is.
+        assert_eq!(
+            effects.iter().any(|e| matches!(
+                e,
+                TokenEffect::Log { message, .. } if message.starts_with("# The stored token was not renewed")
+            )),
+            interactive
+        );
         if interactive {
             assert!(matches!(state, TokenState::ListeningForCallback(_)));
             assert!(

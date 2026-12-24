@@ -74,13 +74,16 @@ pub fn step(state: TokenState, event: TokenEvent) -> (TokenState, Vec<TokenEffec
             // The server judged the refresh token: the grant starts over.
             Err(error @ TokenError::Rejected { .. }) => {
                 let (state, mut effects) = start_grant(session);
-                effects.insert(
-                    0,
-                    TokenEffect::Log {
-                        level: LogLevel::Warn,
-                        message: format!("Token refresh rejected: {error}"),
-                    },
-                );
+                let log = |message: String| TokenEffect::Log {
+                    level: LogLevel::Warn,
+                    message,
+                };
+                // What the server wrote is for those who ask.
+                effects.insert(0, log(format!("Token refresh rejected: {error}")));
+                if !matches!(state, TokenState::Failed { .. }) {
+                    let said = "# The stored token was not renewed: getting a new one";
+                    effects.insert(0, log(said.to_owned()));
+                }
                 (state, effects)
             }
             // A bare status (a gateway 503) is not a judgement: the refresh

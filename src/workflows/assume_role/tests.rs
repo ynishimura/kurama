@@ -238,7 +238,6 @@ fn assert_retry(state: AssumeRoleState, effects: &[AssumeRoleEffect]) {
     assert!(matches!(
         effects,
         [
-            AssumeRoleEffect::Log { .. },
             AssumeRoleEffect::WaitForNextTotpWindow,
             AssumeRoleEffect::GetMfaToken { .. }
         ]

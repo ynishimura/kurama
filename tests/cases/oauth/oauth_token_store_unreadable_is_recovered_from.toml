@@ -40,7 +40,7 @@ stdout = { contains = ["{granted_access_token}"] }
 run = 0
 exit_code = 0
 token_grants = ["client_credentials"]
-stderr_contains = ["Failed to load the stored token", "the token could not be cached"]
+stderr_contains = ["# the stored token of [auth.svc] cannot be read: ", "# sessions and tokens are used for this run only: "]
 
 [[expect.runs]]
 run = 1

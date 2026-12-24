@@ -81,20 +81,10 @@ fn mfa_rejected(
     code: SentCode,
     error: String,
 ) -> (LoginState, Vec<LoginEffect>) {
-    let log = |level, message: &str| LoginEffect::Log {
-        level,
-        message: message.into(),
-    };
     let first = match code.after_rejection() {
         None => return failed(error, FailureKind::Sts(StsErrorKind::InvalidMfaToken)),
         Some(NextCode::AskedAgain) => vec![],
-        Some(NextCode::InTheNextWindow) => vec![
-            log(
-                LogLevel::Warn,
-                "MFA code rejected; retrying with the next code",
-            ),
-            LoginEffect::WaitForNextTotpWindow,
-        ],
+        Some(NextCode::InTheNextWindow) => vec![LoginEffect::WaitForNextTotpWindow],
     };
     let (state, mut effects) = wait_for_mfa(input, code.rejected_before + 1);
     effects.splice(0..0, first);
