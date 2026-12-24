@@ -402,3 +402,22 @@ async fn cache_miss_with_no_provider_requests_manual_mfa() {
         matches!(result, Err(ExecutorError::MfaRequired { serial }) if serial.ends_with("mfa/user"))
     );
 }
+
+/// The mocks take no call: a session in the cache is not one that the keys of the
+/// profile got, and no one is asked for a code that helps nobody.
+#[tokio::test]
+async fn nobody_is_asked_for_a_profile_whose_keys_get_it_nothing() {
+    let mut runtime = runtime(
+        MockStsOperations::new(),
+        MockMfaProvider::new(),
+        MockSessionCache::new(),
+    );
+    runtime.lack = Some(crate::domain::types::KeysLack {
+        reason: "a role signs".into(),
+        command: None,
+    });
+    let error = execute_assume_role(&runtime, input(true))
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("a role signs"), "{error}");
+}

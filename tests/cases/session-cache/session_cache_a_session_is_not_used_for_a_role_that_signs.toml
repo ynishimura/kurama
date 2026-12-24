@@ -1,0 +1,95 @@
+# `by-user` and `by-role` name the MFA device of one IAM user, but the role of an
+# IAM Identity Center login signs for `by-role`, and AWS gives a role no MFA
+# session. Before any run, and once `by-user` has left a session in the cache,
+# every command says the same: an AWS file has to change. That session signs for
+# nothing it was not got for.
+id = "session_cache_a_session_is_not_used_for_a_role_that_signs"
+feature = "session-cache"
+
+[combination]
+command = "exec"
+source = "aws-profile"
+mfa = "onepassword"
+session_cache = "reused"
+
+[input]
+args = ["exec", "by-role", "--", "/bin/sh", "-c", "echo started"]
+then_run = [
+  ["status", "--ready", "--json"],
+  ["exec", "by-user", "--", "/usr/bin/true"],
+  ["exec", "by-role", "--", "/bin/sh", "-c", "echo started"],
+  ["login", "by-role"],
+  ["status", "--ready", "--json"],
+  ["status", "--json"],
+]
+aws_config = """
+[default]
+region = us-east-1
+
+[profile by-user]
+role_arn = arn:aws:iam::123456789012:role/Dev
+source_profile = default
+mfa_serial = arn:aws:iam::123456789012:mfa/user
+
+[profile by-role]
+role_arn = arn:aws:iam::123456789012:role/Dev
+source_profile = corp
+mfa_serial = arn:aws:iam::123456789012:mfa/user
+
+[profile corp]
+sso_session = valid
+sso_account_id = 111122223333
+sso_role_name = Reader
+
+[sso-session valid]
+sso_start_url = https://valid.example.com/start
+sso_region = eu-west-1
+"""
+
+[input.home_files]
+".aws/sso/cache/bec262808ffd307630f5d167bb7aaf470eabbe6b.json" = '{"accessToken":"{sso_token}","expiresAt":"2099-01-01T00:00:00Z"}'
+
+[fakes]
+op = "enabled"
+session_cache = true
+
+[expect]
+exit_code = 0
+stdout_json = { "/0/name" = "by-role", "/0/session" = "unusable", "/0/needs_human" = true, "/1/name" = "by-user", "/1/session" = "valid", "/1/needs_human" = false }
+files_written = ["session-cache.json"]
+
+[[expect.runs]]
+run = 0
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "the mfa_serial of by-role is the device of an IAM user, but corp signs for it with a role" }
+stdout = "empty"
+stderr_contains = ["hint: correct the AWS settings the message names"]
+sts_actions = []
+op_calls = 0
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout_json = { "/sources/0/name" = "by-role", "/sources/0/state" = "needs_human", "/sources/0/reason" = "the mfa_serial of by-role is the device of an IAM user, but corp signs for it with a role", "/sources/0/next_actions" = [], "/sources/0/expires_at" = "<null>" }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+sts_actions = ["GetSessionToken", "AssumeRole"]
+
+[[expect.runs]]
+run = 3
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "the mfa_serial of by-role is the device of an IAM user, but corp signs for it with a role" }
+stdout = "empty"
+sts_actions = []
+op_calls = 0
+
+[[expect.runs]]
+run = 4
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "MFA login failed: the mfa_serial of by-role is the device of an IAM user, but corp signs for it with a role" }
+sts_actions = []
+op_calls = 0
+
+[[expect.runs]]
+run = 5
+exit_code = 0
+stdout_json = { "/sources/0/name" = "by-role", "/sources/0/state" = "needs_human", "/sources/0/reason" = "the mfa_serial of by-role is the device of an IAM user, but corp signs for it with a role", "/sources/0/next_actions" = [], "/sources/0/expires_at" = "<null>", "/sources/1/name" = "by-user", "/sources/1/state" = "ready" }

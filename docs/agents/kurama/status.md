@@ -47,7 +47,9 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   to no login. `expired` with `"needs_human":false` is renewed by
   the next run. Its token is never shown.
 - `session` (aws) is `not_required` (no MFA), `valid`, `missing`, `unreadable`
-  (keychain error), `cache_disabled` or `not_kept`. `token` (auth) is `valid`,
+  (keychain error), `cache_disabled`, `not_kept`, or `unusable` where a setting
+  keeps every session from the profile, such as an `mfa_serial` where a role
+  signs. `token` (auth) is `valid`,
   `expired`, `missing`, `unreadable`, `not_kept` or `not_checked`;
   `refreshable` means an expired
   token can be refreshed without a person. `missing` is also what a token
@@ -84,8 +86,8 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   needs nobody (`client_credentials`, 1Password with a service account) works
   as usual.
 - `needs_human: true` means `exec`, `env`, `token` and `api` will stop your
-  run with exit code 3. For an AWS profile without a valid MFA session, either
-  nothing signs for it: `status --ready` has the `reason`, and in
+  run with exit code 3. For an AWS profile, either nothing signs for it, which no
+  cached MFA session changes: `status --ready` has the `reason`, and in
   `next_actions` the command a person runs, `aws sso login --profile
   <profile>` for a login that is missing or has ended. The role of an EC2
   instance is not seen: on one, a profile without keys that names no

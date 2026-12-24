@@ -1,7 +1,8 @@
 # No login is kept for `corp`, so no request of `signed` or `voices` can be
-# sent: the dry run stops like the run, as text and as a document. An MFA
-# session (`mfa`) or an OAuth token (`oauth`) may be cached from before, even
-# where no AWS file has the profile of its client secret any more (`gone`).
+# sent: the dry run stops like the run, as text and as a document. So it does for
+# `mfa`, whose MFA device is no use to the role that signs. An OAuth token
+# (`oauth`) may be stored from before, even where no AWS file has the profile of
+# its client secret any more (`gone`).
 id = "api_dry_run_stops_where_no_run_gets_aws_keys"
 feature = "api-client"
 
@@ -95,8 +96,9 @@ stdout_lines = 0
 
 [[expect.runs]]
 run = 2
-exit_code = 0
-stdout_json = { "/schema_version" = 1 }
+exit_code = 3
+stderr_contains = ["AWS_CREDENTIALS_MISSING", "the mfa_serial of ops is the device of an IAM user, but corp signs for it with a role"]
+stdout_lines = 0
 
 [[expect.runs]]
 run = 3

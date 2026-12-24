@@ -37,7 +37,7 @@ pub enum SessionState {
     Valid { expires_at: Timestamp },
     /// The login of an SSO profile.
     Sso(SsoLogin),
-    /// The settings of an SSO profile lead to no login.
+    /// The settings of a profile that needs one lead to none.
     Unusable,
 }
 
@@ -99,13 +99,9 @@ pub struct StatusInputs<'a> {
 }
 
 impl ProfileStatus {
-    /// Why no keys sign for the profile. A cached MFA session does in their
-    /// place.
+    /// Why no keys sign for the profile.
     pub fn lack(&self) -> Option<KeysLack> {
-        match self.session {
-            SessionState::Valid { .. } => None,
-            _ => self.keys.lack(),
-        }
+        self.keys.lack()
     }
 
     /// `kurama env` would ask a person for the code, or stop with exit code 3
@@ -123,10 +119,12 @@ pub fn profile_status(profile: &Profile, inputs: &StatusInputs) -> ProfileStatus
             (ProfileAuth::Sso(_), SigningKeys::Unusable(_)) => SessionState::Unusable,
             _ => SessionState::NotRequired,
         },
+        Some(_) if matches!(keys, SigningKeys::Unusable(_)) => SessionState::Unusable,
         Some(_) if !inputs.session_cache_enabled => SessionState::CacheDisabled,
         Some(serial) => match inputs.sessions.get(serial) {
+            // Without keys of its own the session is one that others got.
             Some(SessionLookup::Cached { expires_at })
-                if *expires_at - inputs.now > SESSION_REUSE_MARGIN =>
+                if *expires_at - inputs.now > SESSION_REUSE_MARGIN && keys.lack().is_none() =>
             {
                 SessionState::Valid {
                     expires_at: *expires_at,
@@ -296,7 +294,7 @@ mod tests {
     }
 
     /// An SSO profile without a login to speak of is told apart from one that
-    /// a login helps; a cached MFA session signs where no keys do.
+    /// a login helps; a cached MFA session signs for no profile whose keys do not.
     #[test]
     fn the_keys_decide_with_the_session() {
         let status = |profile: &Profile, keys: SigningKeys, sessions: &BTreeMap<_, _>| {
@@ -330,8 +328,17 @@ mod tests {
         }
         let expires_at = now() + TimeDelta::hours(2);
         let cached = [(SERIAL.to_string(), SessionLookup::Cached { expires_at })].into();
-        assert!(!status(&mfa_profile(), unusable.clone(), &cached).needs_human());
-        assert!(status(&mfa_profile(), unusable, &none).needs_human());
+        let missing = SigningKeys::Missing("default".into());
+        for (keys, session) in [
+            (unusable, SessionState::Unusable),
+            (missing, SessionState::Missing),
+        ] {
+            for sessions in [&none, &cached] {
+                let status = status(&mfa_profile(), keys.clone(), sessions);
+                assert_eq!(status.session, session);
+                assert!(status.needs_human());
+            }
+        }
     }
 
     #[test]

@@ -79,7 +79,7 @@ async fn login_aws(profile: &Profile, force: bool, config: Config) -> Result<()>
     let profile_name = profile.name();
     let Some(mfa_serial) = profile.mfa_serial_raw().map(str::to_string) else {
         return check_keys(
-            profile_name,
+            profile,
             read_signing_keys(&config.onepassword).await(profile),
         );
     };
@@ -123,8 +123,8 @@ async fn login_aws(profile: &Profile, force: bool, config: Config) -> Result<()>
 
 /// Say how long the login lasts that gives the profile `name` its keys. What
 /// stops every run, a login among it, stops this too.
-fn check_keys(name: &str, keys: SigningKeys) -> Result<()> {
-    if let Some(lack) = keys.certain_lack() {
+fn check_keys(profile: &Profile, keys: SigningKeys) -> Result<()> {
+    if let Some(lack) = keys.lack_for(profile) {
         return Err(ExecutorError::from(StsError::KeysLacking(lack)).into());
     }
     match keys {
@@ -139,7 +139,10 @@ fn check_keys(name: &str, keys: SigningKeys) -> Result<()> {
         SigningKeys::Sso { profile, .. } => progress!(
             "# The IAM Identity Center login of profile '{profile}' has ended; the next run renews it"
         ),
-        _ => progress!("# Profile '{name}' has no mfa_serial; nothing to log in to"),
+        _ => progress!(
+            "# Profile '{}' has no mfa_serial; nothing to log in to",
+            profile.name()
+        ),
     }
     Ok(())
 }

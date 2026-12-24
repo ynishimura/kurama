@@ -37,17 +37,6 @@ pub(super) struct Signing {
     pub keys: SigningKeys,
 }
 
-impl Signing {
-    /// Refuse what no request is worth sending for: a broken setting, or a
-    /// login that is not there or has ended.
-    fn check(&self) -> Result<(), StsError> {
-        match self.keys.certain_lack() {
-            Some(lack) => Err(StsError::KeysLacking(lack)),
-            None => Ok(()),
-        }
-    }
-}
-
 /// The port's error for a request that failed. Only what STS answered is read
 /// for its meaning: the text of a request that got no answer holds words of a
 /// TLS library, a proxy or a credential helper ("invalid", "expired", "not
@@ -117,7 +106,7 @@ fn refusal(error: &impl ProvideErrorMetadata, resource: &str, operation: &str) -
 /// keys are there, and AWS refused them. One that could not be reached is the
 /// network.
 ///
-/// `Signing::check` has seen the login of an SSO profile. A failure that is not
+/// `Runtime::check_keys` has seen the login of an SSO profile. A failure that is not
 /// about it is no reason to log in again, nor to store keys.
 fn unsigned(error: &(dyn std::error::Error + 'static), signing: &Signing) -> Option<StsError> {
     let signer = signing.profile.as_str();
@@ -322,6 +311,11 @@ impl StsService {
         Self::from_sdk_config(&config, signing, kurama_config.aws.sts_proxy.clone())
     }
 
+    /// Where the keys are that sign its requests.
+    pub fn signing_keys(&self) -> &SigningKeys {
+        &self.signing.keys
+    }
+
     /// The STS client of `config`, sending every request through `proxy`
     /// when there is one; without one the client is the SDK's own.
     pub(super) fn from_sdk_config(
@@ -443,7 +437,6 @@ impl StsOperations for StsService {
         &self,
         request: crate::ports::sts::GetSessionTokenRequest,
     ) -> Result<StsCredentials, StsError> {
-        self.signing.check()?;
         let response = self
             .client
             .get_session_token()
@@ -495,8 +488,6 @@ impl StsOperations for StsService {
         });
         if session_service.is_some() {
             (request.mfa_serial, request.mfa_token) = (None, None);
-        } else {
-            self.signing.check()?;
         }
         session_service
             .as_ref()
@@ -508,7 +499,6 @@ impl StsOperations for StsService {
 
     async fn read_signing_keys(&self) -> Result<crate::domain::Credentials, StsError> {
         use aws_credential_types::provider::ProvideCredentials;
-        self.signing.check()?;
         let provider = self
             .keys
             .as_ref()

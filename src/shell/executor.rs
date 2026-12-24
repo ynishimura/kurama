@@ -173,6 +173,7 @@ pub async fn execute_assume_role(
     runtime: &Runtime,
     input: AssumeRoleInput,
 ) -> Result<AssumeRoleOutput, ExecutorError> {
+    runtime.check_keys()?;
     let mut state = AssumeRoleState::Initial;
     let mut current_event = AssumeRoleEvent::Start { input };
 
