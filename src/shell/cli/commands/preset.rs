@@ -289,18 +289,21 @@ pub struct CheckedPlan {
 
 /// The scopes a reused auth lacks put behind the ones it has and the plan's
 /// TOML appended, validated whole as a save would take it; an input
-/// the plan still needs is the error.
+/// the plan still needs is the error. The file keeps its bytes where no scope
+/// is added.
 pub async fn check_plan(file: &ConfigFile, plan: &PresetPlan) -> Result<CheckedPlan> {
     let fragment = plan.fragment.clone()?;
-    let mut edit = file.edit()?;
+    let mut content = file.content().to_owned();
     let mut changes = Vec::new();
     if let Some(scopes) = &plan.scopes {
+        let mut edit = file.edit()?;
         edit.extend(&format!("auth.{}.scopes", plan.auth), &scopes.new)?;
         changes.push(format!("[auth.{}]", plan.auth));
         let is_changed = |line: &String| line.starts_with(['-', '+']);
         changes.extend(edit.diff().into_iter().filter(is_changed));
+        content = edit.text();
     }
-    let appended = file.append_to(&edit.text(), &fragment)?;
+    let appended = file.append_to(&content, &fragment)?;
     let mut validated = file.validate(&appended).await?;
     let login_again = plan.scopes.iter().flat_map(|scopes| &scopes.login_again);
     validated.warnings.extend(login_again.cloned());

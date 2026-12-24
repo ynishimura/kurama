@@ -8,9 +8,10 @@ use std::os::unix::fs::PermissionsExt;
 use crate::support::tui::{self, Key};
 use crate::support::{OnePassword, Scenario};
 
-/// What the first run of a person has: a comment of their own, no section.
+/// What the first run of a person has: a comment of their own, no section,
+/// and line endings only a file that is not written anew keeps.
 /// The scenarios' `PATH` has no `op`.
-const NOTHING_CONFIGURED: &str = "# my own note\n[onepassword]\nenabled = false\n";
+const NOTHING_CONFIGURED: &str = "# my own note\r\n[onepassword]\r\nenabled = false\r\n";
 
 const GITHUB_REFERENCE: &str = "aws-secrets://dev/kurama-github/credential";
 
@@ -294,6 +295,7 @@ fn tui_adding_a_provider_asks_for_another_name_for_a_taken_one() {
         .type_text("-work")
         .key(Key::Enter)
         .wait_for("Where is the token kept?")
+        .expect_text("Secrets Manager")
         // Not the place of the account that was there.
         .expect_text("aws-secrets://default/kurama-github-work/credential")
         .type_text("op://Agent/kurama-github-work/credential")

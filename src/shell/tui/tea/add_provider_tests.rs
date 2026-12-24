@@ -178,6 +178,7 @@ fn what_was_typed_is_there_when_a_question_is_asked_again() {
         question(&model).input.as_str().to_owned()
     };
     assert_eq!(answered("op://V/i"), "op://V/i");
+    assert_eq!(answered("\"op://V/i/f\""), "\"op://V/i/f\"");
     assert_eq!(answered("ATATT-literal"), "");
 }
 
@@ -319,7 +320,11 @@ fn the_new_row_with_the_first_thing_to_do_is_on_screen() {
             row("google", "none", run("login")),
             None
         ),
-        (Tab::Auth, does_it.clone(), 1)
+        (
+            Tab::Auth,
+            format!("{does_it}; then 3 shows its API google-sheets"),
+            1
+        )
     );
     assert_eq!(
         added(

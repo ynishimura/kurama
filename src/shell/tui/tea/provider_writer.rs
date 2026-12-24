@@ -125,6 +125,13 @@ fn secret_help(
         examples.push(format!("op://{vault}/{item}/{field}"));
     }
     if let Some(profile) = aws_profile {
+        if examples.is_empty() {
+            texts.push(format!(
+                "kurama never stores the {noun}; it reads it from AWS. First create a secret in \
+                 Secrets Manager, or a SecureString in Parameter Store, that the profile \
+                 {profile} can read."
+            ));
+        }
         let example = |scheme| format!("{scheme}://{profile}/{item}/{field}");
         examples.extend(["aws-secrets", "aws-ssm"].map(example));
     }

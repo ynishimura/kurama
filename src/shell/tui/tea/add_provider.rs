@@ -11,8 +11,8 @@ use super::palette::Palette;
 use super::palette_items::{Place, show};
 use super::sources::{Enter, SourceRow, Tab};
 use super::update::{Screen, TuiModel, UpdateResult};
+use crate::domain::functions::preset_inputs::is_literal_secret;
 use crate::domain::functions::preset_render::PresetRequest;
-use crate::domain::types::SecretRef;
 use crate::domain::types::preset::{Input, Preset};
 use crate::shell::cli::commands::preset::parse_name;
 use crate::shell::tui::components::LineInput;
@@ -125,8 +125,7 @@ impl Question {
 
     /// A secret typed in place of its reference.
     fn is_literal(&self) -> bool {
-        self.asked.is_secret()
-            && matches!(SecretRef::parse(self.answer()), Ok(SecretRef::Literal(_)))
+        self.asked.is_secret() && is_literal_secret(self.answer())
     }
 
     fn answer(&self) -> &str {
@@ -354,7 +353,7 @@ pub fn update_provider_saved(
     // The new API may have a description on disk.
     model.palette_files = None;
     let place = |tab, name| Place::Row { tab, name };
-    show(&mut model, &place(Tab::Api, api));
+    show(&mut model, &place(Tab::Api, api.clone()));
     let wants_login = |row: &SourceRow| {
         row.name == auth && matches!(row.enter, Enter::Run(_)) && !row.state.starts_with("valid")
     };
@@ -363,13 +362,18 @@ pub fn update_provider_saved(
     }
     let list = model.sources.list(model.tab);
     let row = list.and_then(|list| list.rows.get(list.selected));
-    let run = row.filter(|row| matches!(row.enter, Enter::Run(_)));
+    let run = row
+        .filter(|row| matches!(row.enter, Enter::Run(_)))
+        .map(|row| match model.tab {
+            Tab::Auth => format!("{}; then 3 shows its API {api}", row.next),
+            _ => row.next.clone(),
+        });
     let explain = |text| Screen::Explanation(format!("Added. {text}"));
     match (first_step, run) {
-        (None, Some(row)) => model.notice = Some(format!("Added. {}", row.next)),
+        (None, Some(next)) => model.notice = Some(format!("Added. {next}")),
         (None, None) => model.screen = explain(format!("Call {shell}")),
-        (Some(first), Some(row)) => {
-            model.screen = explain(format!("First {first}\n\nThen {}", row.next));
+        (Some(first), Some(next)) => {
+            model.screen = explain(format!("First {first}\n\nThen {next}"));
         }
         (Some(first), None) => {
             model.screen = explain(format!("First {first}\n\nThen call {shell}"));

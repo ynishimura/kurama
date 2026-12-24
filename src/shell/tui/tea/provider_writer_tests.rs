@@ -193,6 +193,7 @@ async fn the_references_shown_are_the_ones_this_machine_can_read() {
         aws.contains("\n  aws-secrets://dev/kurama-github/credential\n"),
         "{aws}"
     );
+    assert!(aws.contains("First create a secret in Secrets Manager"));
     assert!(
         !aws.contains("op://") && !aws.contains("1Password"),
         "{aws}"

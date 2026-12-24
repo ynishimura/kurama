@@ -14,7 +14,7 @@ setup steps and the TOML. `domain/functions/preset_inputs.rs` checks the inputs
 first: a secret is a whole reference, and what goes into a URL is a host name, so
 that the credential is sent to no other host. `plan_against_file` and
 `check_plan` run the plan against config.toml through the config writer: the
-scopes with `Edit::set`, as `config set` writes them, then the TOML with
+scopes, if any, with `Edit::extend`, then the TOML with
 `append_to` and `validate`, and `ConfigFile::save`
 writes what passed -- except on `--dry-run`, which reports the TOML and
 stops. An `[api.*]` the file already has is kept, so a rerun resumes. The

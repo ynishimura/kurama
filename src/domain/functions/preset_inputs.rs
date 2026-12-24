@@ -29,10 +29,10 @@ pub fn check_inputs(
         let (value, problem) = if hidden.is_some() {
             (value.as_str(), hidden)
         } else if input.secret.is_some() {
-            let value = without_quotes(value);
-            if let Ok(SecretRef::Literal(_)) = SecretRef::parse(value) {
+            if is_literal_secret(value) {
                 return Err(PresetError::LiteralSecret { key: key.clone() });
             }
+            let value = without_quotes(value);
             (value, reference_problem(value))
         } else {
             (value.as_str(), host_problem(preset, input, value))
@@ -46,6 +46,14 @@ pub fn check_inputs(
         inputs.insert(key.clone(), value.to_owned());
     }
     Ok(inputs)
+}
+
+/// A secret itself, given where a reference to it belongs.
+pub fn is_literal_secret(value: &str) -> bool {
+    matches!(
+        SecretRef::parse(without_quotes(value)),
+        Ok(SecretRef::Literal(_))
+    )
 }
 
 fn without_quotes(value: &str) -> &str {
