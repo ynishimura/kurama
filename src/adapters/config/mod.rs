@@ -454,11 +454,12 @@ pub(crate) fn read_error(content: &str, error: &toml::de::Error) -> CoreError {
 }
 
 /// What serde refuses, on one line and without the value it quotes, which may
-/// be a secret in the wrong place. An unknown key is named.
+/// be a secret in the wrong place. An unknown key is named, and so is the sign
+/// a message of the parser begins with (`` `_` may only go between digits ``).
 pub(crate) fn describe(error: &toml::de::Error) -> String {
     let message = error.message().replace(['\r', '\n'], " ");
     match message.rsplit_once(", expected ") {
-        Some((found, expected)) if unknown_key(&message).is_none() => {
+        Some((found, expected)) if unknown_key(found).is_none() && !found.starts_with('`') => {
             let kind = found.split(['"', '`']).next().unwrap_or_default();
             format!("{}, expected {expected}", kind.trim_end())
         }

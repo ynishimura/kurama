@@ -267,6 +267,12 @@ mod tests {
     }
 
     #[test]
+    fn a_digit_separator_out_of_place_is_named() {
+        let problems = found("[aws.session_cache]\nduration = 1__0\n");
+        assert!(problems[0].2.contains("`_` may only"), "{problems:?}");
+    }
+
+    #[test]
     fn a_valid_file_has_no_problem_and_reads_whole() {
         let checked = check(
             "[aws.session_cache]\nduration = 3600\n\n[auth.gh]\nkind = \"token\"\ntoken = \"op://Agent/x/y\"\n\n\
