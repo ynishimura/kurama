@@ -753,9 +753,13 @@ impl ErrorCode {
                 }
                 ask
             }
-            Self::AwsCredentialsMissing => {
-                "run `aws configure` to store access keys or `aws sso login` to sign in, for this profile or for the one its source_profile names"
-            }
+            Self::AwsCredentialsMissing => match find_lacking_keys(error) {
+                Some(Some(command)) => return Hint::derived(format!("run `{command}`")),
+                Some(None) => "correct the AWS settings the message names",
+                None => {
+                    "run `aws configure` to store access keys or `aws sso login` to sign in, for this profile or for the one its source_profile names"
+                }
+            },
             Self::ApiArgumentInvalid => {
                 return Hint::Derived(error.chain().find_map(|cause| {
                     Some(
@@ -1061,7 +1065,9 @@ impl ErrorCode {
             StsErrorKind::RoleNotFound => Self::StsRoleNotFound,
             StsErrorKind::MfaRequired => Self::StsMfaRequired,
             StsErrorKind::ServiceError => Self::StsServiceError,
-            StsErrorKind::CredentialsMissing => Self::AwsCredentialsMissing,
+            StsErrorKind::CredentialsMissing | StsErrorKind::KeysLacking { .. } => {
+                Self::AwsCredentialsMissing
+            }
             StsErrorKind::KeysUnreadable => Self::SecretUnavailable,
         }
     }
@@ -1119,6 +1125,25 @@ fn find_store_error<'a>(cause: &'a (dyn std::error::Error + 'static)) -> Option<
     }
     let TokenStoreError(error) = cause.downcast_ref()?;
     Some(error)
+}
+
+/// Whether the settings or the login of a profile give no keys and, within,
+/// the command that changes it. A secret read with its role keeps that failure
+/// apart from the chain.
+fn find_lacking_keys(error: &anyhow::Error) -> Option<Option<&str>> {
+    error.chain().find_map(|cause| {
+        if let Some(secret) = cause.downcast_ref::<SecretError>() {
+            return find_lacking_keys(secret.cause.as_deref()?);
+        }
+        let ExecutorError::StsFailed {
+            kind: StsErrorKind::KeysLacking { command },
+            ..
+        } = cause.downcast_ref()?
+        else {
+            return None;
+        };
+        Some(command.as_deref())
+    })
 }
 
 /// What to do about a `kurama s3` failure; each variant has one fixed text.

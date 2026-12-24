@@ -17,10 +17,9 @@
 //! `{result_access_key}`, `{result_secret_key}`, `{result_session_token}`,
 //! `{session_access_key}`,
 //! `{second_session_access_key}`, `{op_access_key}`, `{op_totp}`,
-//! `{op_json_totp}`, `{signin_token}`) and `{sha256:<text>}` are replaced in
-//! the whole file before it is read; `{home}` in an argument, stdin or an `env`
-//! value is the
-//! sandbox HOME, `{server}` in an argument the fake server, `{server_port}` in
+//! `{op_json_totp}`, `{signin_token}`), `{sso_token}` and `{sha256:<text>}` are replaced in
+//! the whole file before it is read; `{home}` in an argument, stdin, the
+//! `aws_config`, `home_files` or an `env` value is the sandbox HOME, `{server}` in an argument the fake server, `{server_port}` in
 //! an `env` value its port and `{proxy}` in the config the fake proxy's
 //! `host:port`, which the harness fills in once they exist.
 //! `[expect]` speaks of the last run; `[[expect.runs]]` with `run = N` says
@@ -56,8 +55,8 @@ use super::{
     ApiCallExpect, ApiFake, AwsSecrets, FAKE_CLIENT_SECRET, GRANTED_ACCESS_TOKEN, JsonExpect,
     OAuthFake, OP_ACCESS_KEY, OP_JSON_TOTP, OP_TOTP, OnePassword, REFRESHED_ACCESS_TOKEN,
     RESULT_ACCESS_KEY, RESULT_SECRET, RESULT_TOKEN, SECOND_SESSION_ACCESS_KEY, SESSION_ACCESS_KEY,
-    SIGNIN_TOKEN, SOURCE_ACCESS_KEY, STORED_ACCESS_TOKEN, Scenario, SpecFake, StsCallExpect,
-    StsFake, Verification, run, sha256_fingerprint, stored_token_json,
+    SIGNIN_TOKEN, SOURCE_ACCESS_KEY, SSO_TOKEN, STORED_ACCESS_TOKEN, Scenario, SpecFake,
+    StsCallExpect, StsFake, Verification, run, sha256_fingerprint, stored_token_json,
 };
 
 /// One case file.
@@ -1082,6 +1081,7 @@ fn expand_placeholders(text: &str) -> String {
         .replace("{op_totp}", OP_TOTP)
         .replace("{op_json_totp}", OP_JSON_TOTP)
         .replace("{signin_token}", SIGNIN_TOKEN)
+        .replace("{sso_token}", SSO_TOKEN)
         .replace("{repo}", env!("CARGO_MANIFEST_DIR"));
     for (placeholder, value) in local_database_placeholders() {
         out = out.replace(placeholder, &value);

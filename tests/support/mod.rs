@@ -103,6 +103,8 @@ pub const RESULT_ACCESS_KEY: &str = "ASIARESULTKEY000001";
 pub const RESULT_SECRET: &str = "result-secret-key";
 pub const RESULT_TOKEN: &str = "result-session-token";
 pub const SIGNIN_TOKEN: &str = "fake-signin-token";
+/// Access token of an `aws sso login` the fake portal knows.
+pub const SSO_TOKEN: &str = "fake-sso-token";
 /// Access token the fake authorization server issues for a grant.
 pub const GRANTED_ACCESS_TOKEN: &str = "fake-granted-access-token";
 /// Access token the fake authorization server issues for a refresh.
@@ -1213,7 +1215,10 @@ impl Sandbox {
             std::fs::create_dir_all(directory).unwrap();
         }
         if !scenario.no_aws_files {
-            std::fs::write(aws_dir.join("config"), scenario.aws_config).unwrap();
+            let config = scenario
+                .aws_config
+                .replace("{home}", home.to_str().unwrap());
+            std::fs::write(aws_dir.join("config"), config).unwrap();
             std::fs::write(
                 aws_dir.join("credentials"),
                 format!(
@@ -1337,7 +1342,10 @@ impl Sandbox {
             let path = home.join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             let content = match std::str::from_utf8(content) {
-                Ok(text) => text.replace("{server}", &server.uri()).into_bytes(),
+                Ok(text) => text
+                    .replace("{server}", &server.uri())
+                    .replace("{home}", home.to_str().unwrap())
+                    .into_bytes(),
                 Err(_) => content.to_vec(),
             };
             std::fs::write(path, content).unwrap();
@@ -1455,6 +1463,8 @@ impl Sandbox {
                 self.kurama_config.clone().into(),
             ),
             ("AWS_ENDPOINT_URL_STS".into(), self.server.uri().into()),
+            ("AWS_ENDPOINT_URL_SSO".into(), self.server.uri().into()),
+            ("AWS_ENDPOINT_URL_SSO_OIDC".into(), self.server.uri().into()),
             ("KURAMA_TEST_S3_ENDPOINT".into(), self.server.uri().into()),
             (
                 "KURAMA_TEST_STATES_ENDPOINT".into(),
@@ -4023,6 +4033,15 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
             };
             Mock::given(method("POST"))
                 .and(path("/"))
+                .and(body_string_contains("Action=AssumeRoleWithWebIdentity"))
+                .respond_with(ResponseTemplate::new(200).set_body_string(response_xml(
+                    "AssumeRoleWithWebIdentity",
+                    &credentials_xml(RESULT_ACCESS_KEY, RESULT_SECRET, RESULT_TOKEN),
+                )))
+                .mount(&server)
+                .await;
+            Mock::given(method("POST"))
+                .and(path("/"))
                 .and(body_string_contains("Action=AssumeRole"))
                 .respond_with(move |_: &Request| {
                     let credentials =
@@ -4091,6 +4110,7 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
             .await;
     }
     mount_secret_stores(&server, scenario.aws_secrets).await;
+    mount_sso_portal(&server).await;
     let federation = if scenario.federation_fails {
         ResponseTemplate::new(500)
     } else if scenario.federation_invalid_json {
@@ -4320,6 +4340,67 @@ impl SpecEndpoint {
                 .set_body_bytes(body),
         )
     }
+}
+
+/// The IAM Identity Center portal: the credentials of `Reader` in one account
+/// for `SSO_TOKEN`, a role that is not there or that waits for its turn, and
+/// `UnauthorizedException` for all else. A login that can be renewed gets
+/// `SSO_TOKEN`.
+async fn mount_sso_portal(server: &MockServer) {
+    let portal = || Mock::given(method("GET")).and(path("/federation/credentials"));
+    for (role, status, code) in [
+        ("Absent", 404, "ResourceNotFoundException"),
+        ("Throttled", 429, "TooManyRequestsException"),
+    ] {
+        portal()
+            .and(wiremock::matchers::query_param("role_name", role))
+            .respond_with(
+                ResponseTemplate::new(status)
+                    .insert_header("x-amzn-ErrorType", code)
+                    .set_body_json(
+                        serde_json::json!({ "message": format!("the answer {status}") }),
+                    ),
+            )
+            .mount(server)
+            .await;
+    }
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "accessToken": SSO_TOKEN, "expiresIn": 3600, "tokenType": "Bearer",
+        })))
+        .mount(server)
+        .await;
+    portal()
+        .and(wiremock::matchers::header(
+            "x-amz-sso_bearer_token",
+            SSO_TOKEN,
+        ))
+        .and(wiremock::matchers::query_param(
+            "account_id",
+            "111122223333",
+        ))
+        .and(wiremock::matchers::query_param("role_name", "Reader"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "roleCredentials": {
+                "accessKeyId": RESULT_ACCESS_KEY,
+                "secretAccessKey": RESULT_SECRET,
+                "sessionToken": RESULT_TOKEN,
+                "expiration": 1_893_499_200_000_i64,
+            }
+        })))
+        .mount(server)
+        .await;
+    portal()
+        .respond_with(
+            ResponseTemplate::new(401)
+                .insert_header("x-amzn-ErrorType", "UnauthorizedException")
+                .set_body_json(serde_json::json!({
+                    "message": "Session token not found or invalid"
+                })),
+        )
+        .mount(server)
+        .await;
 }
 
 /// GetSessionToken answering the nth call of a scenario with the session key

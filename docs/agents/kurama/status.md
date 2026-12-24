@@ -5,7 +5,8 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
 
 ```json
 [{"name":"ops","kind":"aws","active":false,"auth":"role",
-  "role_arn":"arn:aws:iam::123456789012:role/Ops","region":"ap-northeast-1",
+  "role_arn":"arn:aws:iam::123456789012:role/Ops","sso_account_id":null,
+  "sso_role_name":null,"region":"ap-northeast-1",
   "mfa_serial":"arn:aws:iam::123456789012:mfa/me","external_id":null,"session":"valid",
   "logged_in":true,"expires_at":"2026-09-17T03:00:00Z","needs_human":false},
  {"name":"github","kind":"auth","auth_kind":"oauth","grant_type":"authorization_code",
@@ -27,16 +28,24 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   "description":null,"auth":null,"auth_status":null,"aws_profile":"dev"}]
 ```
 
-- The AWS profiles are those of `~/.aws/config`, and the names only
-  `~/.aws/credentials` has: IAM users that sign with their own keys, in the
-  region of their section. Such a name is not listed where an `[auth.*]` has
-  it. `default` signs with its 1Password item, if it has one, whichever file
+- The AWS profiles are those of `~/.aws/config` and `~/.aws/credentials`; the
+  second file counts first for the region and for where the credentials come from,
+  and the AWS SDK assumes a role only it names. No 1Password
+  item signs for a name only the second has, and it is not listed where an
+  `[auth.*]` has it. `default` signs with its 1Password item, if it has one, whichever file
   names it, and is listed for that item alone where there is no profile (by
   the settings; 1Password is not asked).
-- `auth` (aws) is `role` (the role is assumed) or `iam_user` (no
-  `role_arn`: the IAM user's own long-term keys, or with `mfa_serial` its MFA
-  session, are the credentials; `role_arn` is null).
-- `external_id` (aws) is the one the profile sends with its AssumeRole, or null.
+- `auth` (aws) is `role` (the role is assumed), `sso` (IAM Identity Center
+  gives the role `sso_role_name` in `sso_account_id`, which are null for the
+  others) or `iam_user` (none of them: the IAM user's own long-term keys, or
+  with `mfa_serial` its MFA session, are the credentials). `role_arn` is null
+  for all but `role`.
+- `external_id` (aws) is the one kurama sends with the AssumeRole, or null; it is
+  null for a role the AWS SDK assumes, too.
+- `session` of an `sso` profile is the login `aws sso login` keeps: `valid`,
+  `expired` or `missing`, or `unusable` where the settings of the profile lead
+  to no login. `expired` with `"needs_human":false` is renewed by
+  the next run. Its token is never shown.
 - `session` (aws) is `not_required` (no MFA), `valid`, `missing`, `unreadable`
   (keychain error), `cache_disabled` or `not_kept`. `token` (auth) is `valid`,
   `expired`, `missing`, `unreadable`, `not_kept` or `not_checked`;
@@ -75,8 +84,14 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   needs nobody (`client_credentials`, 1Password with a service account) works
   as usual.
 - `needs_human: true` means `exec`, `env`, `token` and `api` will stop your
-  run with exit code 3. For an AWS profile: MFA is required, no cached session is
-  valid and no 1Password item has the code; ask a person to run
+  run with exit code 3. For an AWS profile without a valid MFA session, either
+  nothing signs for it: `status --ready` has the `reason`, and in
+  `next_actions` the command a person runs, `aws sso login --profile
+  <profile>` for a login that is missing or has ended. The role of an EC2
+  instance is not seen: on one, a profile without keys that names no
+  `credential_source` says `true`, although the run works. No command mends a
+  setting, `"session":"unusable"` among them: tell the person the `reason`.
+  Or MFA is required and no 1Password item has the code; ask a person to run
   `kurama login <profile>` in a terminal, which asks for the code, or to set up
   `[onepassword]`. With `"session":"cache_disabled"` there is no session to
   keep and `kurama login` refuses: ask them to run the command itself. For an auth source: no usable token and the grant needs a browser or a code; ask a
@@ -122,7 +137,9 @@ person can be asked before the first exit code 3:
   person to approve a read first: no service account is configured),
   `needs_human` (only a person can go on: your run exits 3 until one runs
   `next_actions`, `aws configure` where neither the AWS files nor 1Password
-  has keys for the profile; with none, `reason` says what to change, or that
+  has keys for the profile, `aws sso login --profile <name>` where the login of
+  an SSO profile, or of the one a role goes through, is missing or has ended;
+  with none, `reason` says what to change, or that
   no login helps and a person runs the command itself in a terminal, where it
   asks for an MFA code; `kurama env <profile>`, where no session is kept, is
   for the programs of the shell it runs in, not for kurama) or
@@ -136,8 +153,13 @@ person can be asked before the first exit code 3:
 - Keys are judged by the AWS files as the AWS SDK reads them, along
   `source_profile` to the last one: the role of a container is seen by its
   variables (`AWS_CONTAINER_CREDENTIALS_*`), that of an EC2 instance is not.
-  An SSO session that ended, a `credential_process` that fails and a
-  `credential_source` that is not there are still `ready`.
+  A `web_identity_token_file` that cannot be read is `needs_human`, and so are
+  a `credential_source = Environment`, whose AWS keys kurama clears, SSO
+  settings the SDK refuses (an `sso_region` beside an `sso_session`), and a
+  section it drops for its header (`[profile "web"]`, `[profile my sso]`). A
+  `credential_source = Ec2InstanceMetadata` is `ready` off an instance too, where
+  `exec` exits 3. So is a `credential_process` that fails, and an SSO login AWS
+  ended before the time its file names.
 - An `[api.*]` or `[db.*]` is as ready as the least ready of what it goes
   through: its `[auth.*]`, its `aws_profile`, the references of its
   username and password, its IAM or tunnel profile.

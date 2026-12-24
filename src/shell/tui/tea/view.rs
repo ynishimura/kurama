@@ -309,8 +309,15 @@ fn header(model: &TuiModel) -> Header<'static> {
     let time_left = model
         .selected_row()
         .filter(|_| model.tab == Tab::Aws)
-        .and_then(|row| row.session_expires_at)
-        .map(|expires_at| describe_time_left("MFA", expires_at, model.now));
+        .and_then(|row| {
+            let label = if row.auth.sso().is_some() {
+                "SSO"
+            } else {
+                "MFA"
+            };
+            let expires_at = row.session_expires_at?;
+            Some(describe_time_left(label, expires_at, model.now))
+        });
     let ended = model.next_screen.as_ref().map(|screen| match screen {
         Screen::MfaInput => "The console needs an MFA code".to_owned(),
         _ => "Failed: Esc shows why".to_owned(),

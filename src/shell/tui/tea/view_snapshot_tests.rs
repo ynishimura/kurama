@@ -64,6 +64,13 @@ fn compact_terminals_show_one_pane_and_wider_ones_add_the_detail_pane() {
     );
 }
 
+/// The SSO profile whose login lasts.
+fn sso_selected() -> crate::shell::tui::tea::update::TuiModel {
+    let mut model = fixtures::sso();
+    model.profiles.selected_index = 0;
+    model
+}
+
 #[test]
 fn the_header_shows_the_selected_session_time_left_in_the_color_of_its_expiry() {
     use crate::domain::functions::profile_status::Expiry;
@@ -75,6 +82,7 @@ fn the_header_shows_the_selected_session_time_left_in_the_color_of_its_expiry() 
             "MFA expired",
             Some(Expiry::Expired),
         ),
+        (sso_selected(), "SSO 59m", Some(Expiry::Later)),
         // `default` has no MFA device: nothing to count down.
         (fixtures::loaded(), "MFA", None),
     ];

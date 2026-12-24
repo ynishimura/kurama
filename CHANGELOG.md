@@ -104,6 +104,16 @@ skips it.
   workflow. `[agent.step_functions]` binds the caller and role to the target.
   A failed read returns `DIAGNOSIS_FAILED` (exit 1).
 
+- SSO profiles, with an `sso_session` or an `sso_start_url`, are shown as what
+  they are. `kurama status` prints `sso account=111122223333 role=Admin` and how
+  long the login of `aws sso login` lasts, `--json` has `"auth": "sso"`,
+  `sso_account_id`, `sso_role_name` and the `session` value `expired`, and the
+  home screen shows the same. A login that is missing or has ended is
+  `needs_human`, and a run that needs it still fails as `AWS_CREDENTIALS_MISSING`
+  (exit 3); both name `aws sso login --profile NAME`, also for a role whose
+  `source_profile` is an SSO profile. `kurama login` says until when the login is
+  valid and fails the same way without one, where it said that there was nothing
+  to log in to.
 - On Linux, `KURAMA_SESSION_STORE=kernel` keeps MFA sessions and OAuth tokens
   in the persistent keyring the kernel holds for your user: without a desktop,
   over SSH and for an agent. Each ends when it expires, a token with a refresh
@@ -155,6 +165,34 @@ skips it.
 - A profile that has a `source_profile` and no `role_arn` signs with its own
   keys, as in the AWS CLI. With 1Password off it signed with those of the other
   profile.
+- `role_arn`, `source_profile` and the other settings that say where the
+  credentials of a profile come from, and `region`, count in
+  `~/.aws/credentials` too, before `~/.aws/config`, as in the AWS CLI. They were
+  ignored there: such a role or SSO profile was taken for an IAM user, and `exec`
+  could hand out the keys of its 1Password item.
+- The AWS SDK assumes a role that only `~/.aws/credentials` names. No 1Password
+  item signs for it any more, nor for a role in `~/.aws/config` whose
+  `source_profile` names it. Where the keys are in 1Password alone, both stop with
+  `AWS_CREDENTIALS_MISSING` (exit 3): move the role to `[profile NAME]` in
+  `~/.aws/config`, and the item signs. The same move is needed where the role asks
+  for MFA: `mfa_serial` does not count for a role the SDK assumes.
+- The access key of a `source_profile` signs even where that profile has a role of
+  its own, as in the AWS CLI. That role was assumed first, so a role that is its
+  own `source_profile` was assumed twice, which AWS refuses unless the role trusts
+  itself. Such a role without an access key, but with a `credential_process` or an
+  SSO login, stops with exit 3.
+- A profile that says twice where its credentials come from stops with exit 3 and
+  names the settings: a role with a `source_profile` and a `credential_source`, a
+  `credential_source` beside a token file, SSO settings or keys, and a role beside
+  SSO settings that names no source.
+- A profile of `~/.aws/config` that the AWS SDK drops, for a name with a space
+  or another character it does not take or for quotation marks in its header
+  (`[profile "web"]`), stops with exit 3 where the SDK is to get its credentials,
+  and the message names the header. In a container or on an EC2 instance it got the
+  keys of that one's role. A 1Password item still signs for an IAM user or a role
+  of such a name. The access keys `~/.aws/credentials` has under the name still sign
+  for a role whose `source_profile` names it, unless the dropped section has a token
+  file, a `credential_source` or SSO settings.
 - A role that AWS denies no longer costs the cached MFA session, which other
   roles still use. A code is asked for once, as the role may want a newer
   session (the dialog of the home screen says why), and without one the error is
@@ -165,21 +203,49 @@ skips it.
   reason and the commands to run. It was `STS_SERVICE_ERROR` (exit 1), carried
   the AWS SDK's Debug text, and was called a network error for a profile with a
   role. When AWS refuses to give the keys of a source role, the error is
-  `STS_ACCESS_DENIED` (exit 4) with the answer.
+  `STS_ACCESS_DENIED` (exit 4) with the answer. A role that signs with that of an
+  EC2 instance (`credential_source`) fails so off one, where it was a network
+  error, and its message names the setting.
+- A role with a `web_identity_token_file` or a `credential_source`, in
+  `~/.aws/config` or `~/.aws/credentials`, gets its credentials from that source
+  alone, in one request of the AWS SDK. With
+  1Password off it signed with the keys of `[default]`, with an item with those of
+  1Password, and otherwise the role was assumed twice. The same holds for a role
+  whose `source_profile` leads to such a profile. Its session lasts an hour,
+  whatever `duration_seconds` says, `--readonly` is refused with the reason
+  (`PROFILE_INVALID`, exit 2), and an agent's `exec` needs `--confirm`. The
+  request no longer goes through `[aws] sts_proxy`, which carried the AssumeRole
+  kurama sent, so a policy that allows only the proxy's address refuses it.
+  Such a role with `credential_source = Environment` stops with exit 3: kurama
+  clears the AWS variables of its environment, as before. Without a
+  `role_arn` it changes nothing: the 1Password item of an IAM user signs.
+- `kurama status`, `status --ready`, `kurama login`, `api --dry-run`, the home
+  screen and the run agree on whether anything signs for an AWS profile.
+  `needs_human` of `status --json` is `true` too where neither the AWS files nor
+  1Password has keys, and where a setting gives none: a token file that cannot be
+  read, a container's `credential_source` outside one, SSO settings the AWS SDK
+  refuses. For such a setting the run sends nothing and names it, and `api
+  --dry-run` stops with the same error, unless an MFA session may be cached. Where
+  only the keys are missing the dry run prints the plan: the role of an EC2
+  instance may sign.
+- No 1Password item signs for an SSO profile, or for a role that goes through
+  one, and `kurama console` opens for it. It was taken for an IAM user, whose
+  item came first and who has no console.
 - AWS access keys that 1Password does not give fail as `SECRET_UNAVAILABLE`
   (exit 3) and say why. It was `STS_SERVICE_ERROR` (exit 1) without the reason.
 - A command the home screen runs for a row (a login, an explorer) no longer ends
   kurama when it fails: its error and hint are shown on the tab it was run from.
   The home screen keeps the selected row, the search and the modes across it.
 - A name only `~/.aws/credentials` has is an AWS profile, where it was
-  `PROFILE_NOT_FOUND`: an IAM user that signs with its own keys, never with a
-  1Password item, in the region of its section. An `[auth.*]` of the same name goes
+  `PROFILE_NOT_FOUND`. Its section says what it is, an IAM user, a role or an SSO
+  profile, and no 1Password item signs for it. An `[auth.*]` of the same name goes
   first, and the profile is then not listed. `default` still signs with the item of
   `[onepassword]`, whichever file has it; its region there counts for every profile
   without one. A credentials file that cannot be read is a warning.
 - `~/.aws/config` is read as the AWS CLI reads it: `[profile "work"]` in quotes is
-  `work`, a key counts in any letter case, and of `[default]` and
-  `[profile default]` the last one counts. It was one or the other by chance.
+  `work`, and a key counts in any letter case. Of `[default]` and
+  `[profile default]` the second counts, as in the AWS SDK. It was one or the other
+  by chance.
 - The home screen, `kurama status` and tab completion agree on the profiles, and
   list `default` only when an AWS file has it or, where they name no profile,
   1Password has keys for it. Commands still take the name `default` on such a
