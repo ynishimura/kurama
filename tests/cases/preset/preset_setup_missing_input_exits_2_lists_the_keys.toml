@@ -1,6 +1,7 @@
 # An input the sections need and nobody gave stops `configure` with every
 # missing key; no placeholder is written as configuration, the file is not
-# touched and no later step runs, so no Skill is written either.
+# touched and no later step runs, so no Skill is written either. When the
+# secret alone is missing, a person gives it: the run says so and exits 3.
 id = "preset_setup_missing_input_exits_2_lists_the_keys"
 feature = "preset"
 
@@ -17,9 +18,9 @@ log_level = "info"
 """
 
 [expect]
-json_error = { code = "ARGUMENT_INVALID", exit = 2 }
+json_error = { code = "SECRET_UNAVAILABLE", exit = 3 }
 stderr_lines = 1
-stderr_json = { "/error/message" = "preset google-sheets needs client_secret; give each with --set <key>=<value>" }
+stderr_json = { "/error/message" = "the client secret of 'google' is pasted by a person at a terminal" }
 stdout_json = { "/steps/0/state" = "needs_action", "/steps/0/detail" = "preset google-sheets needs client_secret", "/steps/3/step" = "agent", "/steps/3/state" = "skipped", "/toml" = "<null>" }
 op_calls = 0
 api_calls = { count = 0 }

@@ -35,6 +35,7 @@ pub mod data_analysis;
 pub mod db_connection;
 pub mod executor;
 pub mod key_prompt;
+pub mod key_proof;
 pub mod mfa_login_executor;
 pub mod mfa_prompt;
 pub mod not_kept;
