@@ -595,6 +595,9 @@ skips it.
   agent could name a profile or a program with terminal escapes and so recolor, move
   or hide lines of the table a person reads. An `error[CODE]` line and its hint have
   no control characters either, whatever a name or the answer of a service holds.
+  The text output of `db`, `data` and `s3`, which already did so for control
+  characters, now also writes out the ones that turn the direction of text; `--json`
+  is unchanged.
 - A secret written in `config.toml` where a table belongs (`env = "..."` in an
   `[auth.*]`), or pasted into a reference, was repeated by the message that refuses
   it. No message repeats such a value now.
