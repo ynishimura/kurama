@@ -7,14 +7,15 @@ use crate::domain::functions::audit::{entries_since, parse_since, render_listing
 
 pub fn command() -> Command {
     Command::new("audit")
-        .about("List recorded calls and named MCP client decisions")
+        .about("List recorded calls and MCP decisions")
         .long_about(
-            "List recorded calls and named MCP client decisions, oldest first.\n\n\
+            "List recorded calls and what kurama mcp decided about its own, oldest first.\n\n\
              The log is ~/.local/state/kurama/audit.jsonl (and audit.jsonl.1, the generation\n\
-             before it). By default, agent calls, live diagnoses and named MCP client\n\
-             decisions are logged. Set [audit] enabled to true for all audited commands\n\
-             or false for none. MCP decisions record the client, known tool and allow or\n\
-             deny before dispatch, separately from any command result. A call records the\n\
+             before it). By default, agent calls, live diagnoses and MCP decisions are\n\
+             logged. Set [audit] enabled to true for all audited commands or false for\n\
+             none. An MCP decision records the known tool, the client if it has a name, and\n\
+             allow, deny, or interrupted for an allowed call whose command did not end. The\n\
+             entry of that command has the same call_id (--json). A call records the\n\
              time, the command, the API, source, database or workspace, the method and route\n\
              (only a schema template), the status, the exit code and the error code, the duration,\n\
              whether an agent ran it, exec's program (never its arguments) and the SHA-256\n\

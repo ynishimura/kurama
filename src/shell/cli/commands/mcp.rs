@@ -10,7 +10,7 @@
 
 use std::io::{BufRead, Write};
 use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -20,8 +20,9 @@ use serde_json::Value;
 use tokio::sync::Semaphore;
 
 use crate::adapters::config::Config;
-use crate::adapters::mcp_http::{Endpoint, HttpClient, RunTool, bind, serve};
-use crate::adapters::own_command::{ended_late, run_own_command};
+use crate::adapters::config::audit::AuditConfig;
+use crate::adapters::mcp_http::{Endpoint, HttpClient, bind, serve};
+use crate::adapters::own_command::run_own_command;
 use crate::adapters::secret_resolver::ConfiguredSecrets;
 use crate::domain::functions::mcp::{Incoming, ToolRun, read_message, result};
 use crate::domain::functions::mcp_access::Access;
@@ -31,6 +32,7 @@ use crate::domain::types::limits::MCP_HTTP;
 use crate::ports::secret::SecretError;
 use crate::ports::{AwsProfileCredentials, SecretResolver};
 use crate::shell::agent_policy::AGENT_ENV;
+use crate::shell::audit::{MCP_CALL_ENV, McpCall, record_mcp_refusal};
 use crate::shell::aws_profile_credentials::AssumedRoles;
 
 /// The address `[mcp] listen` names could not be listened on.
@@ -78,10 +80,14 @@ pub fn command() -> Command {
 }
 
 pub async fn run(listen: bool, config: &Config) -> Result<()> {
-    let program = std::env::current_exe()?;
-    let deadline = Duration::from_secs(config.mcp.call_timeout);
+    let calls = Calls {
+        program: std::env::current_exe()?,
+        deadline: Duration::from_secs(config.mcp.call_timeout),
+        slots: Semaphore::new(config.mcp.max_concurrent_calls),
+        audit: config.audit.clone(),
+    };
     if listen {
-        return run_http(config, program, deadline).await;
+        return run_http(config, calls).await;
     }
     let exposed = config.mcp.exposed_tools(config.obsidian.is_some());
     let access = config.mcp.access();
@@ -92,13 +98,9 @@ pub async fn run(listen: bool, config: &Config) -> Result<()> {
         if line.trim().is_empty() {
             continue;
         }
-        let answer = match read_message(&line, &exposed, &access) {
-            Incoming::Nothing => continue,
-            Incoming::Answer(answer) | Incoming::Refused { answer, .. } => answer,
-            Incoming::Call { id, tool, run } => result(
-                id,
-                call_tool(&program, &tool, &run, &access, deadline).await,
-            ),
+        let message = read_message(&line, &exposed, &access);
+        let Some(answer) = calls.answer(None, &access, message).await else {
+            continue;
         };
         let mut stdout = std::io::stdout().lock();
         writeln!(stdout, "{answer}")?;
@@ -107,7 +109,7 @@ pub async fn run(listen: bool, config: &Config) -> Result<()> {
     Ok(())
 }
 
-async fn run_http(config: &Config, program: PathBuf, deadline: Duration) -> Result<()> {
+async fn run_http(config: &Config, calls: Calls) -> Result<()> {
     let listen = config.mcp.listening()?;
     // Bound first: a port another process holds is not worth a 1Password
     // prompt.
@@ -121,49 +123,34 @@ async fn run_http(config: &Config, program: PathBuf, deadline: Duration) -> Resu
     let roles: Arc<dyn AwsProfileCredentials> =
         Arc::new(AssumedRoles::of_config(Arc::new(config.clone())));
     let secrets = ConfiguredSecrets::new(&config.onepassword, roles);
-    let mut clients = Vec::<HttpClient>::new();
+    let mut clients = Vec::<Arc<HttpClient>>::new();
     for scope in listen.clients {
         let token = McpToken::new(secrets.resolve(scope.token).await?)
             .ok_or_else(|| SecretError::invalid("[mcp] token holds an empty value"))?;
         if clients.iter().any(|client| client.token == token) {
             return Err(SecretError::invalid("[mcp] each client needs a distinct token").into());
         }
-        clients.push(HttpClient {
+        clients.push(Arc::new(HttpClient {
             name: scope.name.map(str::to_owned),
             token,
             exposed: scope.tools.to_vec(),
-            access: Arc::new(scope.access),
-        });
+            access: scope.access,
+        }));
     }
     crate::console::write_line(&format!("listening on {address}"));
-    let slots = Arc::new(Semaphore::new(config.mcp.max_concurrent_calls));
-    let program = Arc::new(program);
-    let run_tool: RunTool = Arc::new(move |tool: String, run: ToolRun, access| {
-        let (slots, program) = (Arc::clone(&slots), Arc::clone(&program));
-        Box::pin(async move {
-            // The wait for a slot counts toward the call's deadline: a
-            // client gives up after its own, whatever the server is doing.
-            let call = async {
-                let _slot = slots
-                    .acquire_owned()
-                    .await
-                    .expect("the slots are never closed");
-                call_tool(&program, &tool, &run, &access, deadline).await
-            };
-            tokio::time::timeout(deadline, call)
-                .await
-                .unwrap_or_else(|_| failure(&ended_late(deadline)))
-        })
-    });
-    let audit = config.audit.clone();
+    let calls = Arc::new(calls);
     serve(
         listener,
         Arc::new(Endpoint {
-            record_decision: Arc::new(move |name, tool, allowed| {
-                crate::shell::audit::record_mcp_decision(&audit, name, tool, allowed);
-            }),
             clients,
-            run_tool,
+            answer_message: Arc::new(move |client, message| {
+                let calls = Arc::clone(&calls);
+                Box::pin(async move {
+                    calls
+                        .answer(client.name.as_deref(), &client.access, message)
+                        .await
+                })
+            }),
             limits: MCP_HTTP,
         }),
     )
@@ -171,30 +158,61 @@ async fn run_http(config: &Config, program: PathBuf, deadline: Duration) -> Resu
     Ok(())
 }
 
-/// Run one tool call as kurama's own command, and answer what the tool's
-/// output policy permits of it. Why the command could not be run is the
-/// system's text, which names this binary's path: the answer says only that
-/// it was not run, or that it did not end in time.
-async fn call_tool(
-    program: &Path,
-    tool: &str,
-    run: &ToolRun,
-    access: &Access,
+/// What a tools/call goes through, whichever transport brought it.
+struct Calls {
+    program: PathBuf,
     deadline: Duration,
-) -> Value {
-    match run_own_command(
-        program,
-        &run.args,
-        &[(AGENT_ENV, "1")],
-        run.stdin.as_deref(),
-        deadline,
-    )
-    .await
-    {
-        Ok(output) => tool_answer(tool, access, output.success, &output.stdout, &output.stderr),
-        Err(error) if error.kind() == std::io::ErrorKind::TimedOut => {
-            failure(&ended_late(deadline))
+    slots: Semaphore,
+    audit: AuditConfig,
+}
+
+impl Calls {
+    /// Do what `message` asks for; `None` for one that takes no answer.
+    /// `client` is the configured name the token selected.
+    async fn answer(
+        &self,
+        client: Option<&str>,
+        access: &Access,
+        message: Incoming,
+    ) -> Option<Value> {
+        match message {
+            Incoming::Nothing => None,
+            Incoming::Answer(answer) => Some(answer),
+            Incoming::Refused { tool, answer } => {
+                record_mcp_refusal(&self.audit, client, tool);
+                Some(answer)
+            }
+            Incoming::Call { id, tool, run } => {
+                let call = McpCall::allow(&self.audit, client, &tool);
+                Some(result(id, self.run(call, &tool, &run, access).await))
+            }
         }
-        Err(_) => failure(&format!("{tool}: kurama could not run the command")),
+    }
+
+    /// Run one tool call as kurama's own command, and answer what the tool's
+    /// output policy permits of it. Why the command could not be run is the
+    /// system's text, which names this binary's path: the answer says only
+    /// that it was not run, or that it did not end in time.
+    async fn run(&self, call: McpCall, tool: &str, run: &ToolRun, access: &Access) -> Value {
+        let command = async {
+            // The wait for a slot counts toward the call's deadline: a client
+            // gives up after its own, whatever the server is doing.
+            let _slot = self.slots.acquire().await;
+            let env = [(AGENT_ENV, "1"), (MCP_CALL_ENV, call.id())];
+            run_own_command(&self.program, &run.args, &env, run.stdin.as_deref()).await
+        };
+        let Ok(ended) = tokio::time::timeout(self.deadline, command).await else {
+            return failure(&format!(
+                "the call did not end within {} seconds",
+                self.deadline.as_secs()
+            ));
+        };
+        match ended {
+            Ok(output) => {
+                call.answered();
+                tool_answer(tool, access, output.success, &output.stdout, &output.stderr)
+            }
+            Err(_) => failure(&format!("{tool}: kurama could not run the command")),
+        }
     }
 }

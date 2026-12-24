@@ -16,6 +16,11 @@ skips it.
 
 ### Added
 
+- The audit log connects each `kurama mcp` call to what it did. Every
+  `tools/call`, over stdio and with a shared token too, has an `mcp` entry with
+  the server's `decision` and a `call_id`, and the entry of the command it
+  started has the same `call_id`. A call whose command did not end adds an entry
+  with the decision `interrupted`.
 - `kurama api --max-bytes BYTES` and `max_response_bytes` in an `[api.*]` limit
   how much of a response, or of a description's URL, is read. A longer 2xx
   response is the new `API_RESPONSE_TOO_LONG` (exit 1) with nothing on stdout.
@@ -295,6 +300,13 @@ skips it.
 
 ### Fixed
 
+- The audit log keeps the previous generation when several runs find the log full
+  at once. The second one moved the new, nearly empty log over it.
+- The audit log no longer holds the text an agent or an MCP client gave as an API
+  or a database that is not in the configuration: the `target` is `ad-hoc`. The
+  URL of a description a person opened is written without its query.
+- `kurama mcp` on stdio says on stderr when the audit log cannot be written.
+- The activity monitor shows `exit 143` whole.
 - `kurama db` no longer reads the variables of libpq. On a direct PostgreSQL
   connection `PGHOSTADDR` replaced the `host` of the section without a word, and
   with `verify-ca` or `disable` the login went there. `PGSSLROOTCERT` added a

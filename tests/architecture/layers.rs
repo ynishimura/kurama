@@ -119,8 +119,8 @@ fn tui_view_update_layout_theme_and_components_are_pure() {
 pub(crate) const FILES_THAT_SPAWN: [Allowed; 8] = [
     (
         "src/adapters/own_command.rs",
-        "kurama itself for `kurama mcp` and the Obsidian CLI, with stdin fed or null, both streams captured and a deadline",
-        "a_call_that_does_not_end_is_killed_at_the_deadline",
+        "kurama itself for `kurama mcp` and the Obsidian CLI, with stdin fed or null, both streams captured, told to end when its caller stops waiting",
+        "a_child_nobody_waits_for_can_end_its_own_programs",
     ),
     (
         "src/adapters/auth/op_cli.rs",

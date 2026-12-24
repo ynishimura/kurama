@@ -4,7 +4,7 @@
 # a POST the default [agent] policy refuses is the AGENT_POLICY_DENIED error
 # document with nothing sent; `query_db` reads the SQLite fixture. The server
 # never set KURAMA_AGENT in its own environment, yet the audit log records
-# every call as an agent's.
+# every call as an agent's, after the server's own entry about it.
 id = "mcp_lists_the_tools_and_calls_an_api"
 feature = "mcp"
 
@@ -54,7 +54,7 @@ stdout = { line_count = 5, lines_start_with = ["{\"jsonrpc\":\"2.0\""], line_con
 [[expect.runs]]
 run = 1
 api_calls = { count = 0 }
-stdout_json = { "/entries" = { length = 3 }, "/entries/0/command" = "api", "/entries/0/agent" = true, "/entries/0/method" = "GET", "/entries/0/status" = 200, "/entries/0/exit_code" = 0, "/entries/1/method" = "POST", "/entries/1/status" = "<null>", "/entries/1/exit_code" = 3, "/entries/2/command" = "db", "/entries/2/target" = "app", "/entries/2/agent" = true, "/entries/2/exit_code" = 0 }
+stdout_json = { "/entries" = { length = 6 }, "/entries/0/command" = "mcp", "/entries/0/target" = "call_api", "/entries/0/decision" = "allow", "/entries/1/command" = "api", "/entries/1/agent" = true, "/entries/1/method" = "GET", "/entries/1/status" = 200, "/entries/1/exit_code" = 0, "/entries/3/method" = "POST", "/entries/3/status" = "<null>", "/entries/3/exit_code" = 3, "/entries/5/command" = "db", "/entries/5/target" = "app", "/entries/5/agent" = true, "/entries/5/exit_code" = 0 }
 
 # The same session against the public Swagger Petstore v3 (no credential):
 # the GET is answered by the real API, the POST is still refused before it
@@ -88,4 +88,4 @@ stdout = { line_count = 5, line_containing = [
 
 [[real.expect.runs]]
 run = 1
-stdout_json = { "/entries" = { length = 3 }, "/entries/0/agent" = true, "/entries/0/status" = 200, "/entries/1/method" = "POST", "/entries/1/exit_code" = 3, "/entries/2/command" = "db" }
+stdout_json = { "/entries" = { length = 6 }, "/entries/1/agent" = true, "/entries/1/status" = 200, "/entries/3/method" = "POST", "/entries/3/exit_code" = 3, "/entries/5/command" = "db" }

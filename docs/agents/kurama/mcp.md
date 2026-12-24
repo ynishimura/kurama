@@ -20,7 +20,7 @@ the command `kurama mcp`. stdout carries the protocol only.
 
 Each call is kurama run again with `KURAMA_AGENT=1`, whatever the server's
 own environment says: the `[agent]` policy applies, the audit log records
-the call, and the result is the fields of that command's JSON the tool is
+the call and what the server decided about it, and the result is the fields of that command's JSON the tool is
 permitted (below), once as text and once as `structuredContent` when it is
 an object. A failure is a tool result with `isError: true` and the
 command's error document, `next_actions` included, as
@@ -145,11 +145,12 @@ outside the listener's lists and two references resolving to the same token.
 Limits and API method and path rules remain shared. Only the bearer selects
 the client. An admitted HTTP request logs the configured name. Its HTTP
 status alone does not tell you whether a tool was allowed.
-For named clients, `kurama audit --json` includes `mcp` decisions before
-dispatch unless auditing is off. Match `client` to the configured name and
-`target` to the tool. An `allow` applies only to dispatch. Child commands
-apply their own policy and log separately. Concurrent commands cannot be
-matched reliably by line order.
+`kurama audit --json` has an `mcp` entry for each call, on both transports,
+unless auditing is off: `target` is the tool, `client` the configured name when
+there is one, and `decision` is `allow`, `deny`, or `interrupted` for a second
+entry when the command of an allowed call did not end. An `allow` applies only
+to dispatch. The command applies its own policy and logs separately, with the
+same `call_id`. The server makes that id and ignores one a client sends.
 Stdio uses the global lists without client authentication.
 
 ### Listener review (#139)

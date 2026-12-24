@@ -37,4 +37,4 @@ stdout = { line_count = 1, line_containing = [
 [[expect.runs]]
 run = 1
 obsidian_calls = []
-stdout_json = { "/entries" = { length = 1 }, "/entries/0/command" = "obsidian", "/entries/0/target" = "Wiki/kurama.md", "/entries/0/agent" = true, "/entries/0/exit_code" = 0 }
+stdout_json = { "/entries" = { length = 2 }, "/entries/0/target" = "obsidian_read", "/entries/1/command" = "obsidian", "/entries/1/target" = "Wiki/kurama.md", "/entries/1/agent" = true, "/entries/1/exit_code" = 0 }

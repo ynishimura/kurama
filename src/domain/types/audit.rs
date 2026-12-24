@@ -3,6 +3,28 @@
 use crate::domain::types::Timestamp;
 use serde::{Deserialize, Serialize};
 
+/// What was decided about a call before its command had a result.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Decision {
+    Allow,
+    Deny,
+    /// `kurama mcp` let the call through and its command did not end: the
+    /// deadline came, the client or the server went away, or it could not be
+    /// started.
+    Interrupted,
+}
+
+impl Decision {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Allow => "allow",
+            Self::Deny => "deny",
+            Self::Interrupted => "interrupted",
+        }
+    }
+}
+
 /// A call, as `kurama audit` lists it. Every field is something kurama
 /// decided or was named on the command line and holds no value a person
 /// would keep secret: an `exec` keeps its program and not its arguments,
@@ -10,7 +32,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuditEntry {
     pub time: Timestamp,
-    /// An audited command or an MCP dispatch decision.
+    /// An audited command, or `mcp` for what `kurama mcp` decided about a call.
     pub command: String,
     /// The named resource, or the known MCP tool (unknown tools use a fixed label).
     pub target: String,
@@ -31,7 +53,7 @@ pub struct AuditEntry {
     /// `db` / `data`: `sha256:<hex>` of the SQL written on the command line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sql_sha256: Option<String>,
-    /// No exit code for an MCP dispatch decision or a handed-off exec.
+    /// No exit code for an MCP decision or a handed-off exec.
     pub exit_code: Option<u8>,
     /// The `error[CODE]` a failed call ended with, such as
     /// `AGENT_POLICY_DENIED`: a name, never the message.
@@ -42,10 +64,14 @@ pub struct AuditEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub decision: Option<String>,
+    pub decision: Option<Decision>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_uid: Option<u32>,
     /// The configured name selected by the HTTP bearer. Never a tool argument.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
+    /// The id `kurama mcp` made for a call: on its decision and on the entry
+    /// of the command it started. Never one a client sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call_id: Option<String>,
 }
