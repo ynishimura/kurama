@@ -26,12 +26,13 @@ fn previous(path: &Path) -> PathBuf {
 /// Append one entry, creating the file (mode 600) and its directory. A file
 /// that has reached `max_bytes` first replaces the previous generation, so
 /// the two together hold at most about twice the bound. Writers take turns:
-/// two that found the file full would each move one away.
+/// two that found the file full would each move one away. A file system without
+/// locks is written to all the same.
 pub fn append_entry(path: &Path, entry: &AuditEntry, max_bytes: u64) -> io::Result<()> {
     let directory = path.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(directory)?;
     let turn = std::fs::File::open(directory)?;
-    turn.lock()?;
+    let _ = turn.lock();
     match std::fs::metadata(path) {
         Ok(metadata) if metadata.len() >= max_bytes => std::fs::rename(path, previous(path))?,
         Ok(_) => {}

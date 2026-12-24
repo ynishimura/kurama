@@ -10,6 +10,7 @@
 //! its own: what it decides about them is an [`McpCall`], never the pending
 //! entry of the process.
 
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -185,7 +186,7 @@ fn record(log: &AuditConfig, entry: &AuditEntry) {
     }
     let written = audit_file().is_ok_and(|file| append_entry(&file, entry, log.max_bytes).is_ok());
     if !written {
-        eprintln!("{NOT_WRITTEN}");
+        let _ = writeln!(std::io::stderr(), "{NOT_WRITTEN}");
     }
 }
 

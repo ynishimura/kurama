@@ -24,7 +24,10 @@ pub fn target_text(target: &str, is_section: bool, agent_run: bool) -> &str {
     match (is_section, agent_run) {
         (true, _) => target,
         (false, true) => AD_HOC,
-        (false, false) => target.split(['?', '#']).next().unwrap_or_default(),
+        (false, false) if target.contains("://") => {
+            target.split(['?', '#']).next().unwrap_or_default()
+        }
+        (false, false) => target,
     }
 }
 
@@ -307,6 +310,7 @@ mod tests {
     #[case("pets", true, false, "pets")]
     #[case("/private/x.sqlite3", false, true, "ad-hoc")]
     #[case("./x.sqlite3", false, false, "./x.sqlite3")]
+    #[case("./my#1.sqlite3", false, false, "./my#1.sqlite3")]
     #[case(
         "https://api.example.com/openapi.json?sig=secret",
         false,
