@@ -55,6 +55,23 @@ const SETUPS: &[Setup] = &[
         "role_arn = {role}\nsource_profile = loop",
         Lack::Setting("the role of"),
     ),
+    // Its own keys sign for its role, which is assumed once.
+    split(
+        "itself",
+        "role_arn = {role}\nsource_profile = itself",
+        "aws_access_key_id = AKIAITSELF\naws_secret_access_key = b",
+        Lack::Nothing(&["AKIAITSELF", RESULT_ACCESS_KEY]),
+    ),
+    setup(
+        "itself-bare",
+        "role_arn = {role}\nsource_profile = itself-bare",
+        Lack::Keys,
+    ),
+    setup(
+        "to-itself",
+        "role_arn = {role}\nsource_profile = itself",
+        Lack::Nothing(&["AKIAITSELF", RESULT_ACCESS_KEY, RESULT_ACCESS_KEY]),
+    ),
     // A source of its own.
     setup("token", TOKEN, Lack::Nothing(&["none", RESULT_ACCESS_KEY])),
     setup(
@@ -290,6 +307,12 @@ const WITH_AN_ITEM: &[Setup] = &[
     setup(
         "role",
         "role_arn = {role}\nsource_profile = user",
+        Lack::Nothing(&[OP_ACCESS_KEY, RESULT_ACCESS_KEY]),
+    ),
+    split(
+        "itself",
+        "role_arn = {role}\nsource_profile = itself",
+        KEYS,
         Lack::Nothing(&[OP_ACCESS_KEY, RESULT_ACCESS_KEY]),
     ),
     setup(

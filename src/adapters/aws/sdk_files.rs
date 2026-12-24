@@ -1,6 +1,7 @@
 //! Whether the keys that sign for a profile can be had, by the rules of the AWS SDK: from the 1Password settings, the two AWS files as the SDK reads them and the login `aws sso login` keeps. No process, 1Password, SSO or STS is asked for any.
 
 use aws_config::profile::{Profile as SdkProfile, ProfileSet, load};
+use aws_credential_types::Credentials;
 use std::collections::HashMap;
 
 use super::sso_cache::{LoginName, read_sso_login};
@@ -48,6 +49,21 @@ pub async fn read_signing_keys(
             (keys, _) => keys,
         }
     }
+}
+
+/// The access key of a role that is its own `source_profile`. Handed the profile,
+/// the SDK would assume the role before kurama does.
+pub async fn read_own_access_key(profile: &Profile) -> Option<Credentials> {
+    let (fs, env, files) = Default::default();
+    find_own_access_key(&load(&fs, &env, &files, None).await.ok()?, profile)
+}
+
+fn find_own_access_key(profiles: &ProfileSet, profile: &Profile) -> Option<Credentials> {
+    let source = profiles.get_profile(profile.source_profile()?)?;
+    let get = |key: &str| source.get(key).filter(|_| source.name() == profile.name());
+    let token = get("aws_session_token").map(str::to_owned);
+    let (id, secret) = (get("aws_access_key_id")?, get("aws_secret_access_key")?);
+    Some(Credentials::new(id, secret, token, None, "own access key"))
 }
 
 /// Whether `first` or a profile its `source_profile` leads to has a source of
@@ -338,6 +354,26 @@ mod tests {
         ] {
             assert_eq!(find(first, false), without, "{first}");
             assert_eq!(find(first, true), within, "{first}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_access_key_of_its_own_is_that_of_a_role_naming_itself() {
+        const CONFIG: &str = "[profile itself]\nrole_arn = r\nsource_profile = itself\n\
+             [profile half]\nrole_arn = r\nsource_profile = half\naws_access_key_id = a\n\
+             [profile other]\nrole_arn = r\nsource_profile = itself\naws_access_key_id = a\naws_secret_access_key = b\n\
+             [profile user]\nsource_profile = user\naws_access_key_id = a\naws_secret_access_key = b\n";
+        const CREDENTIALS: &str = "[itself]\naws_access_key_id = id\naws_secret_access_key = the-secret\naws_session_token = the-token\n";
+        let sdk = load_sdk(CONFIG, CREDENTIALS).await;
+        let read = parse_aws_profiles(CONFIG, CREDENTIALS);
+
+        let own = find_own_access_key(&sdk, &read["itself"]).unwrap();
+        assert_eq!(own.access_key_id(), "id");
+        assert_eq!(own.secret_access_key(), "the-secret");
+        assert_eq!(own.session_token(), Some("the-token"));
+        assert!(!format!("{own:?}").contains("the-"));
+        for name in ["half", "other", "user"] {
+            assert!(find_own_access_key(&sdk, &read[name]).is_none(), "{name}");
         }
     }
 

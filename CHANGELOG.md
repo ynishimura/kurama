@@ -155,6 +155,9 @@ skips it.
   `AWS_CREDENTIALS_MISSING` (exit 3): move the role to `[profile NAME]` in
   `~/.aws/config`, and the item signs. The same move is needed where the role asks
   for MFA: `mfa_serial` does not count for a role the SDK assumes.
+- A role whose `source_profile` is the profile itself is assumed once, with the
+  profile's own access key, as in the AWS CLI. It was assumed twice, which AWS
+  refuses unless the role trusts itself.
 - A role with a `source_profile` and a `credential_source` stops with exit 3 and
   says that it needs exactly one of them. The AWS CLI refuses it too.
 - A profile of `~/.aws/config` that the AWS SDK drops, for a name with a space

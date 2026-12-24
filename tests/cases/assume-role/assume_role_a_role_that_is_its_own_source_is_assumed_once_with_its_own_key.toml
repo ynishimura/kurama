@@ -1,0 +1,40 @@
+# `dev` names itself as its `source_profile`: its own access key signs, as in the
+# AWS CLI, and kurama assumes the role as any other, with the MFA code and the
+# session policy. Handed the profile, the AWS SDK would assume the role first, and
+# AWS refuses the second time unless the role trusts itself.
+id = "assume_role_a_role_that_is_its_own_source_is_assumed_once_with_its_own_key"
+feature = "assume-role"
+
+[combination]
+command = "exec"
+source = "aws-profile"
+role = "readonly"
+mfa = "onepassword"
+onepassword = "enabled"
+
+[input]
+args = ["exec", "dev", "--readonly", "--", "/usr/bin/true"]
+config = """
+[onepassword.mappings]
+"arn:aws:iam::123456789012:mfa/agent" = "codes"
+"""
+aws_config = """
+[profile dev]
+role_arn = arn:aws:iam::123456789012:role/Dev
+source_profile = dev
+mfa_serial = arn:aws:iam::123456789012:mfa/agent
+region = us-east-1
+"""
+home_files = { ".aws/credentials" = """
+[dev]
+aws_access_key_id = AKIADEVKEY0000000001
+aws_secret_access_key = dev-secret-key
+""" }
+
+[fakes]
+op = "no-item"
+
+[expect]
+exit_code = 0
+sts_calls = [{ action = "AssumeRole", role_arn = "arn:aws:iam::123456789012:role/Dev", serial_number = "arn:aws:iam::123456789012:mfa/agent", signing_access_key = "AKIADEVKEY0000000001", policy_arns = ["arn:aws:iam::aws:policy/ReadOnlyAccess"] }]
+no_files_written = true
