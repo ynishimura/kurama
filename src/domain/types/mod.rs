@@ -28,6 +28,7 @@ pub mod not_kept;
 pub mod oauth_client;
 pub mod oauth_token;
 pub mod output_format;
+pub mod portal_role;
 pub mod preset;
 pub mod profile;
 pub mod request_history;

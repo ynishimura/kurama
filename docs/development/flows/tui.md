@@ -29,7 +29,7 @@ nothing where kurama does not know; what `kurama status` calls it is in the deta
 A new kind of thing to use is one more `Kind` with its tab's
 title, and one more constructor; the keys act on the `Enter`. After what
 there is come the rows of `tea/connect_rows.rs`: AWS while there is no profile, and
-each preset without an API. `tea/home_list.rs` holds the rows, the tab, the search
+each preset without an API; the palette has all of them. `tea/home_list.rs` holds the rows, the tab, the search
 and the selected `RowId`; what is shown is worked out from them each time. Only a
 person changes the selected row, by moving, by Enter in the search or by using a row.
 A tab or a search that does not show it highlights its own first row and leaves it
@@ -70,6 +70,28 @@ end. What they mean is the
 input's to say: a key of two lines is refused, a statement of two lines runs.
 Where no input is open (`TuiApplication::takes_text`) a paste is dropped: its
 characters would be keys, and one of them quits.
+The same screen connects AWS, from the start URL of an IAM Identity Center to profiles
+in `~/.aws/config`. `tea/connect_aws.rs` is the dialog, a `Step` at a time;
+`tea/aws_connector.rs` does what it asks for; `tea/role_picker.rs` is the list of the
+roles. `parse_start_url` (`domain/functions/start_url.rs`) reads the region where the
+URL has it; else `find_portal` (`src/adapters/profile/role_profiles.rs`) takes the one
+of an `[sso-session]` with that URL, or the person is asked. No other region is ever
+tried: a refused sign-in brings the question back with the answer, and a login that
+cannot be kept (`StsError::LoginNotKept`) is said as it is. For the sign-in the
+screen is left with `Handoff::ConnectAws`, which ends in the `ensure_sso_login` of
+[cli.md](cli.md), without a profile. The accounts and then the roles, five accounts at
+a time, are read with that login by `src/adapters/aws/sso_accounts.rs`; the list opens
+with the first roles and grows, counts the accounts that could not be read, and signs in
+again on `Ctrl-R`, as the preview does. Text of the portal is data: a role AWS would not take is
+left out, an account's name is cleaned for the screen, and `PortalRole::profile_name`
+keeps letters and digits of it, so none can add a line to the file. `plan_role_profiles`
+makes the sections from the files as they are after the choice, under names that no
+header, however it is written, and no `sso_session` has; what it would write is read
+again first, and refused (`WriteError::Refused`) where a section is there twice or a new
+profile is not. The preview shows the sections and `Ctrl-S` appends them through the
+`EditedFile` that config.toml is saved with (`src/adapters/edited_file.rs`). When the
+session got another name than the one that was signed in to, `move_login_file` takes the
+login along.
 The database explorer (`database/runtime.rs`) is the one screen whose
 requests do not hold it: a spawned task owns the connection and the
 tunnel, takes one request at a time over a channel, and the screen reads

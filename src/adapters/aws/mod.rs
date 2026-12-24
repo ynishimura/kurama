@@ -11,6 +11,7 @@ pub mod s3_object;
 pub mod sdk_files;
 pub mod secret_store;
 pub mod ssm_tunnel;
+pub mod sso_accounts;
 pub mod sso_cache;
 pub mod sso_oidc;
 pub mod step_functions;

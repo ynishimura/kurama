@@ -89,7 +89,7 @@ fn preset_setup_keeps_the_existing_comments_and_order() {
             .expect_stdout_contains("configure    failed        error[CONFIG_WRITE_FAILED]\n")
             .expect_stderr_contains(&format!("cannot save {path}: Permission denied"))
             .expect_stderr_contains(&format!(
-                "hint: check that the directory of {path} exists and is writable"
+                "hint: check that {path} and its directory are writable"
             ))
     });
     v.check(

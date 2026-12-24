@@ -37,6 +37,7 @@ mod sso_sign_in;
 mod status;
 mod tui;
 mod tui_add_provider;
+mod tui_connect_aws;
 mod tui_home;
 mod tui_terminal;
 mod verification_harness;

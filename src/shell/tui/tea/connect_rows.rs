@@ -1,7 +1,8 @@
-//! What the home screen can connect: AWS while there is no profile, and the
-//! providers of the `kurama preset` catalog. They are rows after the ones in
-//! use, each provider until it has an API, and `connect <PRESET>` in the
-//! palette, where one that is connected gets a second account. Pure.
+//! What the home screen can connect: AWS and the providers of the `kurama
+//! preset` catalog. They are rows after the ones in use, AWS until there is a
+//! profile and each provider until it has an API, and `connect <NAME>` in the
+//! palette, where one that is connected gets more roles or a second account.
+//! Pure.
 
 use super::palette::PaletteItem;
 use super::palette_items::{PaletteTarget, connect_item};
@@ -9,19 +10,8 @@ use super::rows::{Enter, HomeRow, Kind};
 use crate::domain::functions::preset_render::input_keys;
 use crate::domain::types::preset::{PRESETS, Preset};
 
-/// What Enter on the AWS row says.
-pub const HOW_TO_CONNECT_AWS: &str = "\
-To connect AWS, run this in another terminal:
-
-  aws configure
-
-and name the role to assume in ~/.aws/config:
-
-  [profile dev]
-  role_arn = arn:aws:iam::<account>:role/<role>
-  source_profile = default
-
-Then close this: the list is read again.";
+const AWS: &str = "aws";
+const AWS_TITLE: &str = "AWS roles and credentials from ~/.aws";
 
 /// The rows of what is not connected yet. `apis`: the name and the base URL of
 /// each one there is.
@@ -46,8 +36,10 @@ fn connect_aws() -> HomeRow {
     HomeRow {
         details: vec![
             (
-                "Reads",
-                "the profiles of ~/.aws/config and ~/.aws/credentials".to_owned(),
+                "Asks for",
+                "the start URL of your company's IAM Identity Center; or says how to use \
+                 access keys"
+                    .to_owned(),
             ),
             (
                 "Gives",
@@ -57,10 +49,10 @@ fn connect_aws() -> HomeRow {
         verb: "connect",
         ..HomeRow::new(
             Kind::Aws,
-            "aws",
-            "AWS roles and credentials from ~/.aws",
+            AWS,
+            AWS_TITLE,
             Enter::ConnectAws,
-            "Enter says how to connect it",
+            "Enter connects it",
         )
     }
 }
@@ -83,6 +75,11 @@ fn connect_provider(preset: &'static Preset) -> HomeRow {
             "Enter connects it",
         )
     }
+}
+
+/// `connect aws`: for the first roles or for more.
+pub fn aws_item() -> PaletteItem {
+    connect_item(AWS, AWS_TITLE, PaletteTarget::ConnectAws)
 }
 
 /// `connect <PRESET>` for each provider.

@@ -53,6 +53,8 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/shell/tui/tea/connect_rows.rs` | What can be connected, as rows after the others: AWS without a profile and each preset without an API; and every preset as `connect <PRESET>` in the palette (`a` types the `connect`), from the catalog alone. Pure. |
 | `src/shell/tui/tea/add_provider.rs`, `add_provider_view.rs` | The dialog that connects one: its step (a question, the preview, a failure) and the answers before it. Pure. |
 | `src/shell/tui/tea/provider_writer.rs` | What the dialog asks after every answer, with the plan and the checks of `kurama preset setup`: the next question, the answer to change, or the TOML; and the save of the sections it showed. |
+| `src/shell/tui/tea/connect_aws.rs`, `connect_aws_view.rs`, `role_picker.rs` | The dialog that connects AWS: its `Step`, from the start URL to the lines to write, and the list of the roles with its marks and its search. Pure. |
+| `src/shell/tui/tea/aws_connector.rs` | What that dialog asks of `~/.aws/config` and of IAM Identity Center. |
 | `src/shell/tui/tea/view.rs` | What to show for a home model: composes layout and components. Pure. |
 | `src/shell/tui/tea/requests.rs` | What Enter and `o` ask AWS for, one request at a time. Pure. |
 | `src/shell/tui/request_thread.rs` | The thread a request of the home screen or the API explorer runs on beside the event loop. `Esc` drops it; a panic of one that is waited for ends the screen. |
@@ -100,7 +102,7 @@ margin, and exactly as tall as their wrapped text plus padding.
 
 Fixture states: `loading`, `loaded`, `selected` (later row, readonly and
 console on), `scrolled` (selection below the first page), `searching`,
-`empty` (search without a match), `nothing_configured`, `connect_row` (a provider selected), `how_to_connect_aws` (Enter on the AWS row), `error`, `browser_failed`
+`empty` (search without a match), `nothing_configured`, `connect_row` (a provider selected), `connect_aws_start_url`, `connect_aws_start_url_refused`, `connect_aws_region`, `connect_aws_region_refused`, `connect_aws_signing_in`, `connect_aws_reading`, `connect_aws_pick` (two marked, more accounts to read), `connect_aws_search`, `connect_aws_preview`, `connect_aws_failed`, `error`, `browser_failed`
 (the console URL opener failed), `mfa`, `help`,
 `assuming`, `opening_console`, `success`, `session_soon` and `session_expired` (the
 selected profile's MFA session in the header, under 15 minutes and gone),

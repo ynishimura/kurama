@@ -8,7 +8,9 @@ files = [
   "src/domain/functions/fuzzy_match.rs",
   "src/domain/functions/found_file.rs",
   "src/adapters/working_directory.rs",
+  "src/domain/functions/start_url.rs",
   "tests/scenarios/tui_add_provider.rs",
+  "tests/scenarios/tui_connect_aws.rs",
   "tests/scenarios/tui_home.rs",
   "tests/tui_snapshots/",
 ]
@@ -91,6 +93,14 @@ scenarios = [
   "tui_home_finds_the_profile_added_beside_it",
   "tui_home_moves_the_selection_only_for_a_person",
   "tui_home_keeps_the_profiles_it_cannot_read_again",
+  "tui_connects_aws_from_a_start_url",
+  "tui_connect_aws_asks_for_a_region_again_that_gave_no_login",
+  "tui_connect_aws_adds_the_marked_roles_to_the_file_that_is_there",
+  "tui_connect_aws_does_not_write_over_a_change_beside_it",
+  "tui_connect_aws_takes_no_name_that_is_in_the_files",
+  "tui_connect_aws_logs_in_again_for_the_accounts_it_could_not_read",
+  "tui_connect_aws_says_that_the_login_cannot_be_kept",
+  "tui_connect_aws_without_a_browser_shows_a_code",
 ]
 notes = "Render regression: src/shell/tui/tea/view_snapshot_tests.rs draws every fixture state at 80x24, 100x30, 120x40 and 160x50 with ratatui's TestBackend, compares with tests/tui_snapshots/ and checks the UI contract, text and styles (src/shell/tui/testing.rs); tests/architecture/ keeps view, update, layout, theme and components free of I/O. Runtime: the tui_* scenarios drive the real binary on a pseudo terminal (tests/support/tui.rs) with keys, resizes, the readonly toggle and inherited AWS_* variables, and write screen.txt / screen.ansi / screen.png under target/agent/tui/ (checked for secrets). The console launch (c) through federation to the browser has its own PTY scenario, and one where the URL opener fails and the TUI stays up. The console shortcut (o) has one that opens two roles without a shell export; two more check that the profile's row shows a newly cached MFA session, after o and after Esc on the success screen, because returning to the list reads the rows again; 1Password TOTP through the TUI is covered by the CLI scenarios of the shared executor only"
 

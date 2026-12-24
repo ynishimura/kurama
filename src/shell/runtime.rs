@@ -82,7 +82,9 @@ impl Runtime {
                 force: false,
                 no_browser: self.no_browser,
             };
-            return ensure_sso_login(profile, portal, options).await.map(drop);
+            return ensure_sso_login(Some(profile), portal, options)
+                .await
+                .map(drop);
         }
         match &self.lack {
             Some(lack) => Err(StsError::KeysLacking(lack.clone())),

@@ -10,7 +10,7 @@
 ┃     api  internal ┃  /            search the list                            ┃                   ┃
 ┃     api  notes    ┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                   ┃
 ┃     auth deploy   ┃  Ctrl-K or :  find and run anything: console dev         ┃                   ┃
-┃     db   app      ┃  a            connect a provider, or a second account    ┃s the role         ┃
+┃     db   app      ┃  a            connect AWS or an API, or more of one      ┃s the role         ┃
 ┃     s3   assets   ┃  o            AWS: open the console and keep browsing    ┃                   ┃
 ┃     s3   public   ┃  s            AWS: browse S3 as the selected profile     ┃                   ┃
 ┃     api  ./openapi┃  r            AWS: toggle readonly mode                  ┃                   ┃

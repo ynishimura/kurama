@@ -37,9 +37,10 @@ impl LoginOptions {
     }
 }
 
-/// Until when the login is valid that gives the SSO profile `profile` its keys.
+/// Until when the login of `portal` is valid, which gives the SSO profile
+/// `profile` its keys, or the ones of a person who has none yet.
 pub async fn ensure_sso_login(
-    profile: &str,
+    profile: Option<&str>,
     portal: &SsoPortal,
     options: LoginOptions,
 ) -> Result<Timestamp, StsError> {
@@ -67,16 +68,23 @@ pub async fn ensure_sso_login(
         }
     }
     if !can_ask_a_person() {
-        return Err(StsError::KeysLacking(if options.force {
-            let reason = format!("a new login for profile {profile} takes a person at a terminal");
-            KeysLack::of_login(profile, Some("--force"), reason)
-        } else {
-            KeysLack::of_unusable_login(profile, login)
-        }));
+        let by = whom(" for profile ", profile);
+        return Err(match profile {
+            Some(profile) if !options.force => {
+                StsError::KeysLacking(KeysLack::of_unusable_login(profile, login))
+            }
+            _ => {
+                let reason = format!("a new login{by} takes a person at a terminal");
+                lacking(profile, Some("--force"), reason)
+            }
+        });
     }
     // They open one page too. This lock is one of its own, as a person can take
     // minutes: a run that has nobody to ask never waits for it.
-    let waiting = format!("# Waiting for the run of kurama that is signing in profile {profile}");
+    let waiting = format!(
+        "# Waiting for the run of kurama that is signing in{}",
+        whom(" profile ", profile)
+    );
     let _lock = lock_login(portal, " sign-in", move || progress!("{waiting}")).await;
     if let Some(until) = options.keeps(read()) {
         return Ok(until);
@@ -89,12 +97,26 @@ pub async fn ensure_sso_login(
     keep(portal, file)
 }
 
+/// ` for profile dev`, or nothing.
+fn whom(lead: &str, profile: Option<&str>) -> String {
+    profile
+        .map(|profile| format!("{lead}{profile}"))
+        .unwrap_or_default()
+}
+
+/// Why there is no login; the command that gives one takes a profile.
+fn lacking(profile: Option<&str>, option: Option<&'static str>, reason: String) -> StsError {
+    StsError::KeysLacking(match profile {
+        Some(profile) => KeysLack::of_login(profile, option, reason),
+        None => KeysLack {
+            reason,
+            remedy: None,
+        },
+    })
+}
+
 fn keep(portal: &SsoPortal, file: LoginFile) -> Result<Timestamp, StsError> {
-    write_login_file(portal, &file).map_err(|error| {
-        StsError::SignInFailed(format!(
-            "the login could not be written to ~/.aws/sso/cache: {error}"
-        ))
-    })?;
+    write_login_file(portal, &file).map_err(|error| StsError::LoginNotKept(error.into()))?;
     match read_sso_login(portal, clock::now()) {
         SsoLogin::Valid { expires_at } => Ok(expires_at),
         _ => Err(StsError::SignInFailed(
@@ -120,9 +142,11 @@ async fn lock_login(
 const WAITING: &str = "# Waiting for the approval; Ctrl-C to give up";
 
 /// The page leads back to this machine with a code.
-async fn approve_in_the_browser(oidc: &SsoOidc, profile: &str) -> Result<LoginFile, StsError> {
-    let stopped =
-        |option, reason| StsError::KeysLacking(KeysLack::of_login(profile, option, reason));
+async fn approve_in_the_browser(
+    oidc: &SsoOidc,
+    profile: Option<&str>,
+) -> Result<LoginFile, StsError> {
+    let stopped = |option, reason| lacking(profile, option, reason);
     let elsewhere = Some("--no-browser");
     let listener = CallbackListener::bind(None, REDIRECT_PATH)
         .await
@@ -137,7 +161,18 @@ async fn approve_in_the_browser(oidc: &SsoOidc, profile: &str) -> Result<LoginFi
         .authorization_url(&registration, &redirect_uri, &state, &verifier)
         .await?;
     announce_page(profile, "", &url);
-    open_page(profile, &url)?;
+    match open_page(profile, &url) {
+        // Nobody can run `kurama login <PROFILE> --no-browser` yet.
+        Err(_) if profile.is_none() => {
+            progress!("# The browser did not open; another device can sign in:");
+            let options = LoginOptions {
+                no_browser: true,
+                ..LoginOptions::default()
+            };
+            return approve_with_a_code(oidc, profile, options).await;
+        }
+        opened => opened?,
+    }
     progress!("{WAITING}");
     let query = listener
         .wait(Duration::from_secs(AUTHORIZATION_TIMEOUT_SECS))
@@ -155,7 +190,7 @@ async fn approve_in_the_browser(oidc: &SsoOidc, profile: &str) -> Result<LoginFi
 /// when the code has ended.
 async fn approve_with_a_code(
     oidc: &SsoOidc,
-    profile: &str,
+    profile: Option<&str>,
     options: LoginOptions,
 ) -> Result<LoginFile, StsError> {
     let elsewhere = options.no_browser.then_some("--no-browser");
@@ -179,23 +214,23 @@ async fn approve_with_a_code(
             DevicePoll::SlowDown => interval += Duration::from_secs(5),
             DevicePoll::Ended(reason) => {
                 let reason = format!("the sign-in to IAM Identity Center {reason}");
-                let lack = KeysLack::of_login(profile, elsewhere, reason);
-                return Err(StsError::KeysLacking(lack));
+                return Err(lacking(profile, elsewhere, reason));
             }
         }
     }
 }
 
-fn announce_page(profile: &str, instruction: &str, url: &str) {
+fn announce_page(profile: Option<&str>, instruction: &str, url: &str) {
+    let by = whom(" for profile ", profile);
     progress!(
-        "# Opening the browser to sign in to IAM Identity Center for profile {profile}{instruction}; if nothing opens, visit:"
+        "# Opening the browser to sign in to IAM Identity Center{by}{instruction}; if nothing opens, visit:"
     );
     progress!("# {url}");
 }
 
-fn open_page(profile: &str, url: &str) -> Result<(), StsError> {
+fn open_page(profile: Option<&str>, url: &str) -> Result<(), StsError> {
     open_url(url).map_err(|error| {
         let reason = format!("the browser did not open: {error}");
-        StsError::KeysLacking(KeysLack::of_login(profile, Some("--no-browser"), reason))
+        lacking(profile, Some("--no-browser"), reason)
     })
 }

@@ -13,9 +13,9 @@
 ┃   + api  elevenlab┃  /home/me/.config/kurama/config.toml: Permission denied  ┃                   ┃
 ┃   + api  openai   ┃  (os error 13)                                           ┃                   ┃
 ┃   + api  slack    ┃                                                          ┃                   ┃
-┃   + api  contentfu┃  hint: check that the directory of                       ┃                   ┃
-┃   + api  fireworks┃  /home/me/.config/kurama/config.toml exists and is       ┃                   ┃
-┃   + api  jira     ┃  writable; the file was not changed                      ┃                   ┃
+┃   + api  contentfu┃  hint: check that /home/me/.config/kurama/config.toml    ┃                   ┃
+┃   + api  fireworks┃  and its directory are writable; the file was not        ┃                   ┃
+┃   + api  jira     ┃  changed                                                 ┃                   ┃
 ┃   + api  zendesk  ┃                                                          ┃                   ┃
 ┃   + api  backlog  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃
 ┃                                                    ┃┃                                            ┃

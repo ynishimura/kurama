@@ -47,6 +47,9 @@ pub enum TuiMessage {
     /// The previewed sections were written and the rows read again, or why
     /// not
     ProviderSaved(Result<Option<&'static str>, String>),
+
+    /// What the dialog that connects AWS asked for
+    ConnectAws(super::connect_aws::ConnectAwsAnswer),
 }
 
 /// Result of assume role operation

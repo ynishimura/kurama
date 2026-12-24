@@ -1,0 +1,40 @@
+ 鞍馬 kurama  AWS roles, APIs and data                                                            readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                                  ┃┃ Asks for    the start URL of your company's IAM     ┃
+┃ ▸ + aws  aws           AWS roles and credentials from ~/.aws  ┃┃             Identity Center; or says how to use     ┃
+┃   + api  github        GitHub REST API with a personal acces… ┃┃             access keys                             ┃
+┃   + api  github-oauth  GitHub REST API through an OAuth app … ┃┃ Gives       credentials of a role, for this shell   ┃
+┃   + api  google-sheets Google Sheets API v4 (read-only scope) ┃┃             or the console                          ┃
+┃   + api  google-docs   Google Docs API v1 (read-only scope)   ┃┃                                                     ┃
+┃   + api  google-drive  Google Drive API v3 (read-only scope)  ┃┃ Next        Enter connects it                       ┃
+┃   + api  linear        Linear GraphQL API with a personal AP… ┃┃                                                     ┃
+┃   + api  linear-oauth  Linear GraphQL API through an OAuth a… ┃┃                                                     ┃
+┃   + api  elevenlabs    ElevenLabs API with an API key         ┃┃                                                     ┃
+┃   + api  openai        OpenAI API with an API key             ┃┃                                                     ┃
+┃   + api ┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃   + api ┃                                                                                                  ┃         ┃
+┃   + api ┃  Which roles do you use? Tab marks more than one.                                                ┃         ┃
+┃   + api ┃  > eu read▏                                                                                      ┃         ┃
+┃   + api ┃                                                                                                  ┃         ┃
+┃   + api ┃  ▸ [ ] Production (EU) / Reader  222244446666                                                    ┃         ┃
+┃         ┃                                                                                                  ┃         ┃
+┃         ┃  1 of 10 roles · 2 marked                                                                        ┃         ┃
+┃         ┃  2 accounts could not be read. Ctrl-R logs in again.                                             ┃         ┃
+┃         ┃  IAM Identity Center did not list the roles of Website: Session token not found or invalid       ┃         ┃
+┃         ┃                                                                                                  ┃         ┃
+┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter continue  Tab mark  Esc clear  ^R log in again  ^C quit  ↑↓ move

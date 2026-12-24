@@ -1,8 +1,8 @@
 //! Parses the text of the AWS files into profiles; no I/O.
 
 use crate::domain::Profile;
-use crate::domain::types::{ProfileAuth, SessionDuration, SsoRole};
-use std::collections::HashMap;
+use crate::domain::types::{ProfileAuth, SessionDuration, SsoPortal, SsoRole};
+use std::collections::{HashMap, HashSet};
 
 // ============================================================================
 // Types
@@ -159,6 +159,72 @@ fn config_profile_name(section: &str) -> Option<&str> {
     (kind == "profile").then(|| name.trim().trim_matches(['"', '\'']))
 }
 
+/// The kind and the name in every section header of an AWS file,
+/// `("profile", "dev")`, or `("", "dev")` where it has a name alone. A header
+/// counts however it is written: the AWS CLI takes some that `parse_ini_content`
+/// does not, and refuses the whole file when one is there twice.
+pub fn section_names(content: &str) -> Vec<(String, String)> {
+    let named = |line: &str| {
+        let header = line.trim().strip_prefix('[')?.replace(['"', '\''], "");
+        let header = header.split(']').next()?.trim();
+        let (kind, name) = header
+            .split_once(char::is_whitespace)
+            .unwrap_or(("", header));
+        Some((kind.to_owned(), name.trim().to_owned()))
+    };
+    content.lines().filter_map(named).collect()
+}
+
+/// Every name an `[sso-session]` has, and the ones profiles expect one to have.
+pub fn sso_session_names(config: &str) -> HashSet<String> {
+    let sections = section_names(config).into_iter();
+    let sessions = sections.filter(|(kind, _)| kind == "sso-session");
+    let settings = config.lines().filter_map(parse_key_value);
+    let expected = settings.filter(|(key, _)| key == "sso_session");
+    let first_word = |(_, name): (_, String)| name.split_whitespace().next().map(str::to_owned);
+    sessions.chain(expected).filter_map(first_word).collect()
+}
+
+/// The `[sso-session]` sections of `~/.aws/config` that a login can come from.
+pub fn parse_sso_sessions(config: &str) -> Vec<SsoPortal> {
+    let sections = parse_ini_content(config).into_iter();
+    let portal = |(section, settings): (String, HashMap<String, String>)| {
+        let (kind, name) = section.split_once(char::is_whitespace)?;
+        let name = name.trim();
+        let setting = |key: &str| settings.get(key).cloned();
+        let is_session = kind == "sso-session" && is_sdk_name(name);
+        Some(SsoPortal {
+            start_url: setting("sso_start_url").filter(|_| is_session)?,
+            region: setting("sso_region")?,
+            session: Some(name.to_owned()),
+            scopes: split_scopes(&setting("sso_registration_scopes").unwrap_or_default()),
+        })
+    };
+    sections.filter_map(portal).collect()
+}
+
+/// The scopes of an `sso_registration_scopes`.
+pub fn split_scopes(scopes: &str) -> Vec<String> {
+    let scopes = scopes.split(',').map(|scope| scope.trim().to_owned());
+    scopes.filter(|scope| !scope.is_empty()).collect()
+}
+
+/// The profile that gets `role` with the login of `session`.
+pub fn find_sso_profile(config: &str, session: &str, role: &SsoRole) -> Option<String> {
+    let is_it = |settings: &HashMap<String, String>| {
+        let get = |key: &str| settings.get(key).map(String::as_str);
+        // The AWS SDK refuses either beside a session, whatever it says.
+        let refused = ["sso_region", "sso_start_url"].map(get);
+        get("sso_session") == Some(session)
+            && refused == [None, None]
+            && read_auth(get) == ProfileAuth::Sso(role.clone())
+    };
+    parse_ini_content(config)
+        .iter()
+        .filter(|(_, settings)| is_it(settings))
+        .find_map(|(section, _)| config_profile_name(section).map(str::to_owned))
+}
+
 /// Whether the AWS SDK takes a profile of this name; it drops the section of
 /// any other.
 fn is_sdk_name(name: &str) -> bool {
@@ -220,6 +286,54 @@ fn parse_duration_seconds(value: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sso_sessions_and_the_profile_of_a_role_are_found() {
+        let config = "\
+            [sso-session corp]\nsso_start_url = https://corp.awsapps.com/start\n\
+            sso_region = eu-west-1\nsso_registration_scopes = sso:account:access, x:y\n\
+            [sso-session half]\nsso_region = eu-west-1\n\
+            [sso-session \"quoted\"]\nsso_start_url = u\nsso_region = r\n\
+            [profile old]\nsso_start_url = u\nsso_region = r\n\
+            sso_account_id = 1\nsso_role_name = Reader\n\
+            [profile reader]\nsso_session = corp\nsso_account_id = 1\nsso_role_name = Reader\n";
+        let corp = SsoPortal {
+            start_url: "https://corp.awsapps.com/start".into(),
+            region: "eu-west-1".into(),
+            session: Some("corp".into()),
+            scopes: vec!["sso:account:access".into(), "x:y".into()],
+        };
+        assert_eq!(parse_sso_sessions(config), [corp]);
+        let find = |session: &str, role: &str| {
+            let role = SsoRole {
+                account_id: Some("1".into()),
+                role_name: Some(role.into()),
+            };
+            find_sso_profile(config, session, &role)
+        };
+        assert_eq!(find("corp", "Reader").as_deref(), Some("reader"));
+        assert_eq!(find("corp", "Admin"), None);
+        assert_eq!(find("other", "Reader"), None);
+    }
+
+    #[test]
+    fn a_header_names_its_section_however_it_is_written() {
+        for (header, kind, name) in [
+            ("[default]", "", "default"),
+            ("[profile dev]", "profile", "dev"),
+            ("  [ profile\t\"dev\" ] # daily", "profile", "dev"),
+            ("[profile 'a b']", "profile", "a b"),
+            ("[sso-session corp] live", "sso-session", "corp"),
+            ("[sso-session corp", "sso-session", "corp"),
+        ] {
+            let named = section_names(&format!("# [x]\n{header}\nregion = [y]\n"));
+            assert_eq!(named, [(kind.to_owned(), name.to_owned())], "{header}");
+        }
+        let config =
+            "[sso-session a] x\n[profile dev]\nSSO_Session = b # main\n[sso-session \"c\"]\n";
+        let names = ["a", "b", "c"].map(str::to_owned);
+        assert_eq!(sso_session_names(config), HashSet::from(names));
+    }
 
     /// A source without a role to get is none: the IAM user keeps its MFA
     /// device and its 1Password item.

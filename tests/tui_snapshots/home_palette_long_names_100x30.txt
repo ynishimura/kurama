@@ -9,6 +9,7 @@
 ┃ ┃  ▸ aws      console acme-corp-produ…strator-ap-northeast-1  the AWS console in th…        o  ┃ ┃
 ┃ ┃    aws      console acme-corp-stagi…strator-ap-northeast-1  the AWS console in th…        o  ┃ ┃
 ┃ ┃    kurama   auto-open console                               off: turn it on               c  ┃ ┃
+┃ ┃    kurama   connect aws                                     AWS roles and credent…           ┃ ┃
 ┃ ┃    kurama   connect google-sheets                           Google Sheets API v4 …           ┃ ┃
 ┃ ┃    kurama   connect google-docs                             Google Docs API v1 (r…           ┃ ┃
 ┃ ┃    kurama   connect linear                                  Linear GraphQL API wi…           ┃ ┃
@@ -19,7 +20,6 @@
 ┃ ┃    aws      acme-corp-staging-administrator-ap-northeast-1  arn:aws:iam::12345678…           ┃ ┃
 ┃ ┃    aws      s3 acme-corp-production…strator-ap-northeast-1  browse S3 as this pro…        s  ┃ ┃
 ┃ ┃    aws      s3 acme-corp-staging-ad…strator-ap-northeast-1  browse S3 as this pro…        s  ┃ ┃
-┃ ┃    aws      assume acme-corp-produc…strator-ap-northeast-1  credentials for this …    Enter  ┃ ┃
 ┃ ┃                                                                                              ┃ ┃
 ┃ ┃  console acme-corp-production-administrator-ap-northeast-1                                   ┃ ┃
 ┃ ┃                                                                                              ┃ ┃

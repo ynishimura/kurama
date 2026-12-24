@@ -1,0 +1,24 @@
+ 鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                                                 ┃
+┃ ▸ + aws  aws           AWS roles and credentials from ~/.aws                 ┃
+┃   + api  github        GitHub REST API with a personal access token          ┃
+┃   + api  github-oauth  GitHub REST API through an OAuth app (device flow)    ┃
+┃   + api ┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃   + api ┃                                                          ┃         ┃
+┃   + api ┃  CONFIG_WRITE_FAILED: /home/me/.aws/config changed       ┃         ┃
+┃   + api ┃  after kurama read it; nothing was written               ┃         ┃
+┃   + api ┃                                                          ┃on       ┃
+┃   + api ┃  hint: /home/me/.aws/config was changed by something     ┃         ┃
+┃   + api ┃  else after kurama read it; try again to start from the  ┃         ┃
+┃   + api ┃  current file                                            ┃         ┃
+┃   + api ┃                                                          ┃onal ac… ┃
+┃   + api ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
+┃   + api  jira          Jira Cloud REST API with an API token                 ┃
+┃   + api  zendesk       Zendesk Support API with an OAuth client credentials… ┃
+┃   + api  backlog       Backlog API with an API key                           ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter try again  Esc back

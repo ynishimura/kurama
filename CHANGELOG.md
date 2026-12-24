@@ -92,6 +92,14 @@ skips it.
 - `Ctrl-C` while a command the home screen left for waits, for a login in the browser,
   a key or an MFA code, gives that up and returns to the list; it ended kurama. The
   lines of `kurama login` that say how long it waits name the key.
+- The home screen connects AWS: Enter on `+ aws`, `a`, or `connect aws` in the
+  `Ctrl-K` palette asks for the start URL of your company's IAM Identity Center,
+  signs in with the browser, lists your accounts and roles and adds a profile for
+  each role you mark to `~/.aws/config`, after it showed the lines. It asks for the
+  region where the URL does not have it, uses an `[sso-session]` of the same start
+  URL again, and changes nothing else in the file: a name that is there in any form is
+  not given again, and a file with a section twice is left alone
+  (`CONFIG_WRITE_FAILED`). `Ctrl-R` among the roles logs in again. No AWS CLI is needed.
 - The home screen works without a configuration: it lists the SQLite, CSV,
   JSONL and Parquet files of the current directory, opens them in an explorer,
   and lists AWS and the providers of `kurama preset` to connect. A profile that
@@ -202,6 +210,8 @@ skips it.
 
 ### Changed
 
+- An edit of `config.toml` leaves a file you made read-only alone and says so
+  (`CONFIG_WRITE_FAILED`). It replaced the file where its directory let it.
 - A refused `kurama diagnose` says whether `[agent.step_functions]` is missing, which
   of its keys does not fit, or that the ARN is of another state machine; one message
   stood for all of them. `kurama config check` finds a section that does not fit
@@ -371,6 +381,8 @@ skips it.
 
 ### Fixed
 
+- A `~/` in `AWS_CONFIG_FILE` that the shell left alone, as in quotes, is your home
+  directory, as the AWS CLI takes it. kurama found no profiles.
 - An OAuth source whose client secret is read through an AWS profile that gives
   no credentials ended with `SECRET_FAILED` (exit 1) and the advice to check the
   network. It now ends with the code of the cause, as every other source does:

@@ -30,7 +30,8 @@ sign; only for a role that names it are those under its name in
 `StsService` all read that one answer. `SigningKeys::lack` is what a person has to
 do, `lack_for` what of it stops a run. That is in `Runtime::get_keys`, before the session cache is read. An SSO
 login goes through `ensure_sso_login` (`src/shell/sso_login.rs`) there: valid, renewed, or a person signs in
-(`src/adapters/aws/sso_oidc.rs`), which the home screen leaves to `kurama login` with `Handoff::SignIn`. A
+(`src/adapters/aws/sso_oidc.rs`), which the home screen leaves to `kurama login` with `Handoff::SignIn`. It takes
+the portal alone where there is no profile yet ([tui.md](tui.md)). A
 session in the cache was got with other keys, those of another profile with the same
 `mfa_serial`. An `mfa_serial` where a role signs is such a lack too
 (`sdk_files::find_keys`), as STS gives a role no MFA session.

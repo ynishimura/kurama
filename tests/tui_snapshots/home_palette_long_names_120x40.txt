@@ -14,17 +14,17 @@
 ┃   + api ┃  ▸ aws      console acme-corp-produc…nistrator-ap-northeast-1  the AWS console in the…        o  ┃         ┃
 ┃   + api ┃    aws      console acme-corp-stagin…nistrator-ap-northeast-1  the AWS console in the…        o  ┃         ┃
 ┃   + api ┃    kurama   auto-open console                                  off: turn it on                c  ┃         ┃
+┃   + api ┃    kurama   connect aws                                        AWS roles and credenti…           ┃         ┃
 ┃   + api ┃    kurama   connect google-sheets                              Google Sheets API v4 (…           ┃         ┃
 ┃   + api ┃    kurama   connect google-docs                                Google Docs API v1 (re…           ┃         ┃
 ┃   + api ┃    kurama   connect linear                                     Linear GraphQL API wit…           ┃         ┃
 ┃   + api ┃    kurama   connect contentful                                 Contentful Content Man…           ┃         ┃
-┃   + api ┃    kurama   connect github                                     GitHub REST API with a…           ┃         ┃
+┃         ┃    kurama   connect github                                     GitHub REST API with a…           ┃         ┃
 ┃         ┃    kurama   connect zendesk                                    Zendesk Support API wi…           ┃         ┃
 ┃         ┃    aws      acme-corp-production-administrator-ap-northeast-1  arn:aws:iam::123456789…           ┃         ┃
 ┃         ┃    aws      acme-corp-staging-administrator-ap-northeast-1     arn:aws:iam::123456789…           ┃         ┃
 ┃         ┃    aws      s3 acme-corp-production-…nistrator-ap-northeast-1  browse S3 as this prof…        s  ┃         ┃
 ┃         ┃    aws      s3 acme-corp-staging-administrator-ap-northeast-1  browse S3 as this prof…        s  ┃         ┃
-┃         ┃    aws      assume acme-corp-product…nistrator-ap-northeast-1  credentials for this s…    Enter  ┃         ┃
 ┃         ┃                                                                                                  ┃         ┃
 ┃         ┃  console acme-corp-production-administrator-ap-northeast-1                                       ┃         ┃
 ┃         ┃                                                                                                  ┃         ┃

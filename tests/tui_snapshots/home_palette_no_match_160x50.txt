@@ -24,7 +24,7 @@
 ┃   + api  openai         Open┃                                                                                                  ┃                             ┃
 ┃   + api  slack          Slac┃  Nothing matches.                                                                                ┃                             ┃
 ┃   + api  contentful     Cont┃                                                                                                  ┃                             ┃
-┃   + api  fireworks      Fire┃  0 of 64                                                                                         ┃                             ┃
+┃   + api  fireworks      Fire┃  0 of 65                                                                                         ┃                             ┃
 ┃   + api  jira           Jira┃                                                                                                  ┃                             ┃
 ┃   + api  zendesk        Zend┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
 ┃   + api  backlog        Backlog API with an API key                                          ┃┃                                                              ┃

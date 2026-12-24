@@ -26,10 +26,13 @@ pub enum StsError {
     #[error("STS service error: {0}")]
     ServiceError(String),
 
-    /// IAM Identity Center could not be asked for a login or refused one, or
-    /// the login could not be kept.
+    /// IAM Identity Center could not be asked for a login or refused one.
     #[error("{0}")]
     SignInFailed(String),
+
+    /// It gave a login, which cannot be used without its file.
+    #[error("the login could not be written to ~/.aws/sso/cache: {0}")]
+    LoginNotKept(std::sync::Arc<std::io::Error>),
 
     /// Nothing to sign with, and why. No request was sent.
     #[error("{0}")]

@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 use zeroize::Zeroizing;
 
+use crate::adapters::edited_file::create_private_directory;
 use crate::adapters::output_file::OutputFile;
 use crate::adapters::utils::path::get_aws_config_dir;
 use crate::domain::types::{SsoLogin, SsoPortal, Timestamp};
@@ -48,11 +49,26 @@ pub fn read_login_file(portal: &SsoPortal) -> Option<LoginFile> {
 pub fn write_login_file(portal: &SsoPortal, file: &LoginFile) -> std::io::Result<()> {
     let path = path_of(portal)?;
     if let Some(directory) = path.parent() {
-        std::fs::create_dir_all(directory)?;
+        create_private_directory(directory)?;
     }
     let mut output = OutputFile::create(path)?;
     output.write(&serde_json::to_vec(file)?)?;
     output.keep()
+}
+
+/// Whether the login the AWS tools have under the name of `portal` is one of it.
+pub fn is_login_of(file: &LoginFile, portal: &SsoPortal) -> bool {
+    file.start_url.as_ref() == Some(&portal.start_url)
+        && file.region.as_ref() == Some(&portal.region)
+}
+
+/// Give the login of `from` to `to`, the same portal under another session name.
+/// One that another tool put there since stays.
+pub fn move_login_file(from: &SsoPortal, to: &SsoPortal) -> std::io::Result<()> {
+    match read_login_file(from) {
+        Some(file) if is_login_of(&file, from) => std::fs::rename(path_of(from)?, path_of(to)?),
+        _ => Ok(()),
+    }
 }
 
 /// The AWS tools name the file after the SHA-1 of what names the login: the
@@ -156,8 +172,17 @@ mod tests {
         test_env::set("HOME", home.path());
         let portal = SsoPortal {
             start_url: "https://corp.awsapps.com/start".into(),
+            region: "eu-west-1".into(),
             session: Some("corp".into()),
             ..SsoPortal::default()
+        };
+        let other = SsoPortal {
+            region: "us-east-1".into(),
+            ..portal.clone()
+        };
+        let renamed = SsoPortal {
+            session: Some("corp-2".into()),
+            ..portal.clone()
         };
         let file = LoginFile {
             start_url: Some(portal.start_url.clone()),
@@ -171,8 +196,18 @@ mod tests {
         };
         let written = write_login_file(&portal, &file);
         let login = read_sso_login(&portal, crate::adapters::clock::now());
+        // Not the login of the portal it is asked to move.
+        let kept = move_login_file(&other, &renamed).map(|()| read_login_file(&renamed).is_none());
+        let moved = move_login_file(&portal, &renamed).map(|()| {
+            read_login_file(&portal).is_none()
+                && read_login_file(&renamed).is_some_and(|file| is_login_of(&file, &portal))
+        });
+        let back = move_login_file(&renamed, &portal);
         test_env::set_or_remove("HOME", previous.as_ref());
         written.unwrap();
+        assert!(kept.unwrap());
+        assert!(moved.unwrap());
+        back.unwrap();
         assert!(matches!(login, SsoLogin::Valid { .. }));
         let path = home
             .path()

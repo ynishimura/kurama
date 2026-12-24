@@ -6,7 +6,8 @@
 use crossterm::event::{KeyCode, KeyEvent};
 
 use super::add_provider::start_adding;
-use super::connect_rows::provider_items;
+use super::connect_aws::start_connecting_aws;
+use super::connect_rows::{aws_item, provider_items};
 use super::home_list::Tab;
 use super::list_keys::switch_mode;
 use super::palette::PaletteItem;
@@ -34,6 +35,8 @@ pub enum PaletteTarget {
     Switch(Mode),
     /// Connect the provider, or a second account of it.
     Connect(&'static Preset),
+    /// Connect AWS, or more roles.
+    ConnectAws,
     /// Open the API explorer on this entry's form.
     Explore {
         api: String,
@@ -52,7 +55,7 @@ impl PaletteTarget {
             Self::Show(row) | Self::AssumeReadonly(row) => Some(row.clone()),
             Self::Press { at, .. } => at.clone(),
             Self::Explore { api, .. } => Some(RowId::new(Kind::Api, api)),
-            Self::Switch(_) | Self::Connect(_) => None,
+            Self::Switch(_) | Self::Connect(_) | Self::ConnectAws => None,
         }
     }
 }
@@ -67,10 +70,7 @@ pub fn model_items(model: &TuiModel) -> Vec<PaletteItem> {
         let mut of_row = match &row.enter {
             Enter::Assume(profile) => profile_items(row, profile, model.mode.readonly),
             Enter::Run(_) | Enter::LogIn { .. } | Enter::Explain(_) => row_items(row),
-            Enter::ConnectAws => {
-                let enter = PaletteTarget::press(row.id.clone(), KeyCode::Enter);
-                vec![connect_item(&row.id.name, &row.state, enter)]
-            }
+            Enter::ConnectAws => vec![aws_item()],
             // Every provider is offered below, one that is connected too.
             Enter::Connect(_) => Vec::new(),
         };
@@ -80,6 +80,9 @@ pub fn model_items(model: &TuiModel) -> Vec<PaletteItem> {
         items.append(&mut of_row);
     }
     items.extend(screen_items(model));
+    if !(model.list.rows.iter()).any(|row| row.enter == Enter::ConnectAws) {
+        items.push(aws_item());
+    }
     items.extend(provider_items(selected));
     items.sort_by_key(|item| !item.of_selected_row);
     items
@@ -215,6 +218,7 @@ pub fn run_target(mut model: TuiModel, target: PaletteTarget) -> UpdateResult {
         }
         PaletteTarget::Switch(mode) => switch_mode(model, mode),
         PaletteTarget::Connect(preset) => start_adding(model, preset),
+        PaletteTarget::ConnectAws => start_connecting_aws(model),
         PaletteTarget::Explore { ref api, ref entry } => {
             let form = Handoff::Explore {
                 api: api.clone(),

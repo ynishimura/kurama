@@ -165,9 +165,10 @@ binary is published. Windows is unsupported.
 What you need depends on what you connect. An API key needs neither 1Password nor
 AWS: kurama asks for it and keeps it.
 
-- For AWS: role profiles in `~/.aws/config`, with access to their source credentials,
-  SSO profiles of IAM Identity Center, where kurama signs in, or IAM user
-  profiles (no `role_arn`) whose own keys are the credentials
+- For AWS: the start URL of your company's IAM Identity Center, from which the
+  [home screen](#interactive-tui-mode) signs in and makes the profiles. Or what
+  `~/.aws/config` has already: role profiles, with access to their source credentials,
+  SSO profiles, or IAM user profiles (no `role_arn`) whose own keys are the credentials
 - Optional: the [1Password CLI](https://developer.1password.com/docs/cli/) (`op`)
   for `op://` secrets, and to fill in MFA codes; the item is set up in
   [Configuration](#configuration). Without an item, kurama
@@ -270,8 +271,9 @@ kurama env dev               # Export temporary credentials into this shell
 kurama unset                 # Clear the credentials when you are done
 ```
 
-Prefer a profile picker? Run `kurama` in a terminal. In scripts and agents,
-start with `kurama exec dev -- <command>`.
+No profile yet, or prefer a picker? Run `kurama` in a terminal: Enter on `aws`
+[connects it](#interactive-tui-mode) from the start URL of your company's IAM Identity
+Center. In scripts and agents, start with `kurama exec dev -- <command>`.
 
 For an API and Claude Code, one command takes a preset from nothing to a
 first answer -- the sections, a check, the credential, kurama's Skill for
@@ -499,9 +501,8 @@ Enter leads to the use of the row:
 - on a file found here, it opens the database explorer for SQLite, the OpenAPI
   explorer for an API description, and the data explorer on the first rows of the
   others;
-- on a provider marked `+`, it connects it, as described below. On `aws`, which is
-  there while you have no profile, it says how to connect it, and the list is read
-  again once you close that.
+- on what is marked `+`, it connects it, as described below. `aws` is there while you
+  have no profile.
 
 Tabs under the header narrow the list to AWS, Auth, API, DB, Data or S3 (keys
 `1`-`6`, or `Tab`), and `0` shows all of it again. An Auth source that an API uses is
@@ -512,6 +513,31 @@ Nothing has to be configured first: the SQLite, CSV, JSONL and Parquet files of 
 current directory are listed, and its `openapi.*` and `swagger.*` files (JSON or
 YAML), marked `found here`. Only their names and sizes are read, subdirectories are
 not searched, and at most 1,000 files of a kind are listed.
+
+To connect AWS, you need the start URL of your company's IAM Identity Center, which is
+the page where you choose an AWS account. No AWS CLI is needed and no file is edited by
+hand:
+
+1. Paste the start URL. Where it does not say the region, such as
+   `https://<company>.awsapps.com/start`, kurama asks for it and says where it is shown.
+   A region that is not the one of the Identity Center brings the question back.
+2. Approve the sign-in in the browser. Where none opens, there is a page and a code to
+   use on another machine.
+3. Mark the roles you use with <kbd>Tab</kbd>, and type to find one; <kbd>Enter</kbd>
+   goes on. With one role in all there is nothing to choose. <kbd>Ctrl-R</kbd> logs in
+   again, for when the browser was signed in as somebody else, or the login ended and
+   the screen says how many accounts could not be read.
+4. <kbd>Ctrl-S</kbd> adds the lines on the screen to `~/.aws/config` (or
+   `AWS_CONFIG_FILE`): the `[sso-session]`, unless it is there already, and a profile for
+   each role, named after its account and the role, such as `acme-prod-reader`. Its
+   region is that of your `[default]` profile, or else that of the Identity Center. They
+   are the lines `aws configure sso` writes, and what the file had stays as it is. The
+   first new profile is then selected, and <kbd>Enter</kbd> gives its credentials.
+
+With access keys in place of Identity Center, the same dialog says what to run, and the
+list is read again once you close it. In the China regions, run `aws configure sso`.
+`a` and `connect aws` in the palette connect more roles, or another Identity Center,
+later.
 
 The providers to connect are the ones `kurama preset` ships sections for. One that
 has an API is not listed any more; `a` offers all of them in the palette, for a second
@@ -574,7 +600,7 @@ terminal that does not answer gets the colors for a dark one.
 | <kbd>/</kbd> | Search the list by kind and name, and a provider to connect by its description too, in any order. Type to filter, Backspace to edit, Esc to clear. <kbd>Enter</kbd> selects the row it found and keeps the filter: <kbd>/</kbd> edits it again and <kbd>Esc</kbd> clears it |
 | <kbd>0</kbd>-<kbd>6</kbd> / <kbd>Tab</kbd> | Show all of the list, or its AWS, Auth, API, DB, Data or S3 rows alone |
 | <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | Go to any profile, source, API, operation, database or bucket, or run an action by name: `console dev`, `login github`, `connect linear` |
-| <kbd>a</kbd> | Connect a provider, or a second account of one |
+| <kbd>a</kbd> | Connect AWS or a provider, or more of one that is connected |
 | <kbd>Enter</kbd> | Use the selected row, or connect it |
 | <kbd>r</kbd> | On an AWS profile: toggle read-only mode |
 | <kbd>Esc</kbd> | Stop a role that is being assumed or a console that is opening. Nothing of it reaches the shell |
@@ -638,8 +664,8 @@ The `config` subcommands also edit the file:
 An edit changes only what it names: the other values, comments and order
 stay. The whole result is checked once, before the single write. `--dry-run`
 prints the changed lines, with literal secrets redacted, and writes nothing.
-The file's mode and a symbolic link at its path are kept. A save that fails
-is `CONFIG_WRITE_FAILED` (exit 1).
+The file's mode and a symbolic link at its path are kept, and a file you made
+read-only is not replaced. A save that fails is `CONFIG_WRITE_FAILED` (exit 1).
 
 `kurama preset` lists the providers kurama ships sections for:
 
@@ -817,7 +843,8 @@ lasts an hour), no MFA code and no policy, so `--readonly` is refused
 (`PROFILE_INVALID`).
 
 A profile with `sso_account_id` and `sso_role_name` gets its role from IAM
-Identity Center, with an `sso_session` or with an `sso_start_url` of its own.
+Identity Center, with an `sso_session` or with an `sso_start_url` of its own. The
+[home screen](#interactive-tui-mode) makes such profiles from the start URL.
 Where its login is missing or has ended, a run at a terminal opens the browser
 and goes on once you approve it there; after some minutes without an answer it
 gives up. `kurama login NAME` signs in up front, `--force` even where the login is still valid. Add
@@ -1543,7 +1570,7 @@ supported: the operation says so, and a call to it is refused.
 
 On the home screen, `Ctrl-K` (or `:`) opens a palette that searches by any
 part of the name, its words in any order. It finds everything the list
-has, every provider to connect (`connect github`), requests from the explorer's
+has, what there is to connect (`connect aws`, `connect github`), requests from the explorer's
 history, and operations of descriptions already on disk (a file, or the cached copy
 of a URL; nothing is fetched). It also finds what the keys do: `console dev`,
 `readonly dev`, `login github`, `open app.sqlite`, `readonly mode`. A name typed in

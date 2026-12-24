@@ -31,7 +31,7 @@
 ┃                             ┃    aws      assume ops-mfa    credentials for this shell                                  Enter  ┃                             ┃
 ┃                             ┃    aws      console ops-mfa   the AWS console in the browser                                  o  ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
-┃                             ┃  64 of 64 · Enter runs it · the last used first                                                  ┃                             ┃
+┃                             ┃  65 of 65 · Enter runs it · the last used first                                                  ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
 ┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
 ┃                                                                                              ┃┃                                                              ┃

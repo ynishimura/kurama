@@ -89,7 +89,7 @@ fn check_clicks<M>(fixtures: &[fn() -> M], render: Render<M>, click: fn(M, Click
 
 #[test]
 fn a_click_on_the_home_screen_selects_the_tab_or_the_row_under_it() {
-    use home::fixtures;
+    use home::{connect_aws, fixtures};
     check_clicks(
         &[
             fixtures::loaded,
@@ -103,6 +103,8 @@ fn a_click_on_the_home_screen_selects_the_tab_or_the_row_under_it() {
             fixtures::palette,
             fixtures::palette_recent,
             fixtures::palette_scrolled,
+            connect_aws::pick,
+            connect_aws::search,
         ],
         tea::view::render,
         |model, target| {

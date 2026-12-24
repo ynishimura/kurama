@@ -29,6 +29,7 @@
 //! - `own_command` - kurama run again as a child, for `kurama mcp`, and the Obsidian CLI
 //! - `obsidian_cli` - the official Obsidian CLI, for `kurama obsidian`
 //! - `clipboard` - copy text to the clipboard
+//! - `edited_file` - a settings file read, edited and replaced whole
 //! - `editor` - edit a text in `$EDITOR`
 //! - `request_history` - the explorer's request history file
 
@@ -47,6 +48,7 @@ pub mod data_inputs;
 pub mod database;
 #[cfg(feature = "analytics")]
 pub mod duckdb;
+pub mod edited_file;
 pub mod editor;
 pub mod env_script;
 pub mod error;

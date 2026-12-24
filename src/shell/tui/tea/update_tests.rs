@@ -534,8 +534,10 @@ mod palette {
             ("linear", "aws", "linear"),
         ] {
             let mut chosen = choose(on(from), query).model;
-            if let Screen::AddProvider(dialog) = &mut chosen.screen {
-                dialog.chosen_in = None;
+            match &mut chosen.screen {
+                Screen::AddProvider(dialog) => dialog.chosen_in = None,
+                Screen::ConnectAws(dialog) => dialog.chosen_in = None,
+                other => panic!("{other:?}"),
             }
             let entered = press(on(name), KeyCode::Enter).model;
             assert_eq!(chosen.screen, entered.screen, "{query} from {from}");

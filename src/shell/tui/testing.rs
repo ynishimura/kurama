@@ -251,16 +251,23 @@ pub fn selection_violations(buffer: &Buffer, lines: &[String], name: &str) -> Ve
 
 /// Title and tone of the modal the screen shows, if any.
 fn modal_title(model: &TuiModel) -> Option<(String, Tone)> {
-    use crate::shell::tui::tea::{add_provider_view, palette_view};
+    use crate::shell::tui::tea::{
+        add_provider, add_provider_view, connect_aws, connect_aws_view, palette_view,
+    };
     if model.palette.is_some() {
         return Some((palette_view::TITLE.into(), Tone::Info));
     }
     let (title, tone) = match &model.screen {
         Screen::Home => return None,
         Screen::AddProvider(dialog) => {
-            let title = add_provider_view::title(dialog);
-            return Some((title, add_provider_view::tone(dialog)));
+            let failed = matches!(dialog.step, add_provider::Step::Failed(_));
+            let tone = if failed { Tone::Danger } else { Tone::Info };
+            return Some((add_provider_view::title(dialog), tone));
         }
+        Screen::ConnectAws(dialog) => match dialog.step {
+            connect_aws::Step::Failed(_) => (connect_aws_view::TITLE, Tone::Danger),
+            _ => (connect_aws_view::TITLE, Tone::Info),
+        },
         Screen::MfaInput => ("MFA code", Tone::Warning),
         Screen::Assuming(_) => ("Assuming role", Tone::Info),
         Screen::Success(_) => ("Success", Tone::Success),
@@ -347,6 +354,8 @@ pub fn every_frame(sizes: &[(u16, u16)]) -> Vec<Buffer> {
     ]
     .concat()
 }
+
+pub mod connect_aws;
 
 /// Every home screen state the view is verified in.
 pub mod fixtures {
@@ -641,11 +650,6 @@ region = 'us-east-1'
     /// What a new user sees.
     pub fn nothing_configured() -> TuiModel {
         home("", Facts::default())
-    }
-
-    /// Enter on its first row.
-    pub fn how_to_connect_aws() -> TuiModel {
-        press(nothing_configured(), KeyCode::Enter)
     }
 
     pub fn error() -> TuiModel {
@@ -981,8 +985,8 @@ auth = 'linear'
     pub fn add_provider_failed() -> TuiModel {
         adding_github(vec![PlannedProvider::Failed(
             "CONFIG_WRITE_FAILED: cannot save /home/me/.config/kurama/config.toml: Permission \
-             denied (os error 13)\nhint: check that the directory of \
-             /home/me/.config/kurama/config.toml exists and is writable; the file was not changed"
+             denied (os error 13)\nhint: check that /home/me/.config/kurama/config.toml and \
+             its directory are writable; the file was not changed"
                 .into(),
         )])
     }
@@ -1077,7 +1081,6 @@ auth = 'linear'
             ("kept_filter", kept_filter()),
             ("kept_filter_empty", kept_filter_empty()),
             ("nothing_configured", nothing_configured()),
-            ("how_to_connect_aws", how_to_connect_aws()),
             ("error", error()),
             ("browser_failed", browser_failed()),
             ("mfa", mfa()),
@@ -1117,6 +1120,9 @@ auth = 'linear'
             ("add_provider_failed", add_provider_failed()),
             ("s3_tab", s3_tab()),
         ]
+        .into_iter()
+        .chain(super::connect_aws::all())
+        .collect()
     }
 }
 

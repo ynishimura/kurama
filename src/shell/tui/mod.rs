@@ -84,6 +84,10 @@ async fn run_handoff(handoff: Handoff, config: Config) -> Result<Option<RoleRequ
             run_command(&login(&source), config).await?;
             Ok(Some(then))
         }
+        Handoff::ConnectAws { portal, force } => {
+            tea::sign_in(&portal, force).await?;
+            Ok(None)
+        }
         Handoff::Explore { api, entry } => {
             crate::shell::cli::commands::api::handle_explorer_at(&api, entry, config).await?;
             Ok(None)

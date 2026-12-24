@@ -14,8 +14,8 @@ use crate::adapters::aws::federation::FederationError;
 use crate::adapters::browser::BrowserError;
 use crate::adapters::config::Config;
 use crate::adapters::config::input::InputError;
-use crate::adapters::config::writer::WriteError;
 use crate::adapters::credential_store::choose_store;
+use crate::adapters::edited_file::WriteError;
 use crate::adapters::error::CoreError;
 use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::operation_command::shell_quote;
@@ -663,13 +663,16 @@ impl ErrorCode {
                         .find_map(|cause| cause.downcast_ref::<WriteError>())
                         .map(|error| match error {
                             WriteError::Io { path, .. } => format!(
-                                "check that the directory of {} exists and is writable; the file was not changed",
+                                "check that {} and its directory are writable; the file was not changed",
                                 path.display()
                             ),
                             WriteError::Changed { path } => format!(
                                 "{} was changed by something else after kurama read it; try again to start from the current file",
                                 path.display()
                             ),
+                            WriteError::Refused { .. } => {
+                                "correct that file, then try again".to_owned()
+                            }
                         }),
                 );
             }
