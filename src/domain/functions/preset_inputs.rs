@@ -168,7 +168,8 @@ mod tests {
     fn a_secret_itself_is_told_from_a_reference() {
         for literal in ["ghp_literal", "\"ghp_literal\""] {
             assert!(is_literal_secret(literal), "{literal}");
-            refusal("github", "secret", literal);
+            let refused = check("github", "secret", literal);
+            assert!(matches!(refused, Err(PresetError::LiteralSecret { .. })));
         }
         for reference in ["op://V/i/f", "'aws-ssm://dev/x'", "OP://V/i/f"] {
             assert!(!is_literal_secret(reference), "{reference}");
