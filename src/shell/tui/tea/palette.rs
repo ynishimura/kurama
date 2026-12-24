@@ -35,7 +35,7 @@ pub struct PaletteItem {
     /// The key that does the same without the palette, or nothing.
     pub key: &'static str,
     pub target: PaletteTarget,
-    /// It is for the row its tab has selected.
+    /// It is for the selected row.
     pub of_selected_row: bool,
     /// What the query is matched against, in lower case: the name, then
     /// the detail.
@@ -248,14 +248,10 @@ pub fn update_palette_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shell::tui::tea::palette_items::Place;
-    use crate::shell::tui::tea::sources::Tab;
+    use crate::shell::tui::tea::rows::{Kind, RowId};
 
     fn op(api: &str, id: &str) -> PaletteItem {
-        let row = Place::Row {
-            tab: Tab::Api,
-            name: id.into(),
-        };
+        let row = RowId::new(Kind::Api, id);
         let detail = format!("{api}  GET /{id}");
         PaletteItem::new("op", "", id, &detail, PaletteTarget::Show(row))
     }
@@ -287,7 +283,7 @@ mod tests {
     #[test]
     fn words_match_in_any_order_and_the_whole_subject_wins() {
         let item = |verb, subject| {
-            let place = PaletteTarget::Show(Place::Profile(String::new()));
+            let place = PaletteTarget::Show(RowId::new(Kind::Aws, ""));
             PaletteItem::new("aws", verb, subject, "in the browser", place)
         };
         let items = [
@@ -316,7 +312,7 @@ mod tests {
     #[test]
     fn the_selected_row_gives_way_to_a_name_and_takes_a_verb_alone() {
         let item = |verb, subject, of_selected_row| {
-            let place = PaletteTarget::Show(Place::Profile(String::new()));
+            let place = PaletteTarget::Show(RowId::new(Kind::Aws, ""));
             PaletteItem {
                 of_selected_row,
                 ..PaletteItem::new("aws", verb, subject, "in the browser", place)
@@ -343,7 +339,7 @@ mod tests {
     #[test]
     fn the_plainest_spelling_of_a_name_wins() {
         let first = |names: &[(&str, &str)], query: &str| {
-            let place = PaletteTarget::Show(Place::Profile(String::new()));
+            let place = PaletteTarget::Show(RowId::new(Kind::Aws, ""));
             let items: Vec<_> = names
                 .iter()
                 .map(|(verb, subject)| PaletteItem::new("", verb, subject, "", place.clone()))

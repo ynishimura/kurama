@@ -1,4 +1,4 @@
-//! One row of numbered tabs, the one on screen in the selection style.
+//! One row of tabs with their digit, the one on screen in the selection style.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -31,7 +31,7 @@ impl<'a> Tabs<'a> {
     }
 
     fn text(&self, index: usize) -> String {
-        format!(" {} {} ", index + 1, self.labels[index])
+        format!(" {index} {} ", self.labels[index])
     }
 }
 
@@ -62,14 +62,14 @@ mod tests {
     fn every_tab_is_numbered_and_the_selected_one_is_highlighted() {
         let area = Rect::new(0, 0, 40, 1);
         let buffer = render_frame(40, 1, |frame| {
-            frame.render_widget(Tabs::new(&["AWS", "Auth", "API"], 1), area)
+            frame.render_widget(Tabs::new(&["All", "AWS", "Auth"], 1), area)
         });
         let line: String = (0..40).map(|x| buffer[(x, 0)].symbol()).collect();
-        assert_eq!(line, "  1 AWS   2 Auth   3 API                ");
+        assert_eq!(line, "  0 All   1 AWS   2 Auth                ");
         let selected = |x: usize| {
             crate::shell::tui::testing::has_style(&buffer[(x as u16, 0)], theme::selection())
         };
-        assert!(selected(line.find("2 Auth").unwrap()));
-        assert!(!selected(line.find("1 AWS").unwrap()));
+        assert!(selected(line.find("1 AWS").unwrap()));
+        assert!(!selected(line.find("0 All").unwrap()));
     }
 }

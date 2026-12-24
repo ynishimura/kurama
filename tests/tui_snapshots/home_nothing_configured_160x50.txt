@@ -1,23 +1,23 @@
- 鞍馬 kurama  AWS credential switcher                                                                                                     readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (0) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ No AWS profiles yet. The other tabs work without one: Auth and API list the providers you    ┃┃ No profile selected.                                         ┃
-┃ can connect. To add a profile, store your access keys:                                       ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃   aws configure                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃ and name the role to assume in ~/.aws/config:                                                ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃   [profile dev]                                                                              ┃┃                                                              ┃
-┃   role_arn = arn:aws:iam::<account>:role/<role>                                              ┃┃                                                              ┃
-┃   source_profile = default                                                                   ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
+ 鞍馬 kurama  AWS roles, APIs and data                                                                                                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                                                                 ┃┃ Reads       the profiles of ~/.aws/config and                ┃
+┃ ▸ + aws  aws           AWS roles and credentials from ~/.aws                                 ┃┃             ~/.aws/credentials                               ┃
+┃   + api  github        GitHub REST API with a personal access token                          ┃┃ Gives       credentials of a role, for this shell or the     ┃
+┃   + api  github-oauth  GitHub REST API through an OAuth app (device flow)                    ┃┃             console                                          ┃
+┃   + api  google-sheets Google Sheets API v4 (read-only scope)                                ┃┃                                                              ┃
+┃   + api  google-docs   Google Docs API v1 (read-only scope)                                  ┃┃ Next        Enter says how to connect it                     ┃
+┃   + api  google-drive  Google Drive API v3 (read-only scope)                                 ┃┃                                                              ┃
+┃   + api  linear        Linear GraphQL API with a personal API key                            ┃┃                                                              ┃
+┃   + api  linear-oauth  Linear GraphQL API through an OAuth application                       ┃┃                                                              ┃
+┃   + api  elevenlabs    ElevenLabs API with an API key                                        ┃┃                                                              ┃
+┃   + api  openai        OpenAI API with an API key                                            ┃┃                                                              ┃
+┃   + api  slack         Slack Web API with a bot token                                        ┃┃                                                              ┃
+┃   + api  contentful    Contentful Content Management API with a personal access token        ┃┃                                                              ┃
+┃   + api  fireworks     Fireworks AI inference API with an API key                            ┃┃                                                              ┃
+┃   + api  jira          Jira Cloud REST API with an API token                                 ┃┃                                                              ┃
+┃   + api  zendesk       Zendesk Support API with an OAuth client credentials grant            ┃┃                                                              ┃
+┃   + api  backlog       Backlog API with an API key                                           ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
@@ -47,4 +47,4 @@
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Tab next tab  ^K go to  ? help  q quit
+ ↑↓ move  Enter connect  q quit  / search  ^K go to  ? help  a connect more  Tab next tab

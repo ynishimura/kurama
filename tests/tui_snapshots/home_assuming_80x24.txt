@@ -1,24 +1,24 @@
- 鞍馬 kurama  AWS credential switcher                     readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (4) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROFILE     SESSION                                                 ┃
-┃     aws  default     -                                                       ┃
-┃ ▸   aws  dev         -                                                       ┃
-┃   * aws  ops-mfa     valid (11h 59m)                                         ┃
-┃     aws  sandbox-mfa none                                                    ┃
-┃                                                                              ┃
-┃         ┏ Assuming role ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
-┃         ┃                                                          ┃         ┃
-┃         ┃  Assuming the role of dev… 3 s                           ┃         ┃
-┃         ┃                                                          ┃         ┃
-┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
+ 鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME           STATE                                                ┃
+┃     aws  default        ready                                                ┃
+┃ ▸   aws  dev            ready                                                ┃
+┃   * aws  ops-mfa        ready (11h 59m)                                      ┃
+┃     aws  sandbox-mfa    needs an MFA code                                    ┃
+┃   * api  github         ready (59m)                                          ┃
+┃     api ┏ Assuming role ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃     api ┃                                                          ┃         ┃
+┃     auth┃  Assuming the role of dev… 3 s                           ┃         ┃
+┃     db  ┃                                                          ┃         ┃
+┃     s3  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
+┃     s3   public         ready (11h 59m)                                      ┃
+┃     api  ./openapi.yaml found here                                           ┃
+┃     data ./orders.csv   found here                                           ┃
+┃   + api  google-sheets  Google Sheets API v4 (read-only scope)               ┃
+┃   + api  google-docs    Google Docs API v1 (read-only scope)                 ┃
+┃   + api  google-drive   Google Drive API v3 (read-only scope)                ┃
+┃   + api  linear         Linear GraphQL API with a personal API key           ┃
+┃   + api  linear-oauth   Linear GraphQL API through an OAuth application      ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
  Esc stop

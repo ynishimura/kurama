@@ -1,24 +1,24 @@
- 鞍馬 kurama  AWS credential switcher                     readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (4) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROFILE                   SESSION                                   ┃
-┃   * aws  本番環境-管理者           valid (1h 30m)                            ┃
-┃     aws  開発環境                  -                                         ┃
-┃ ▸   aws  ステージング-読み取り専用 none                                      ┃
-┃     aws  naïve-café                -                                         ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
+ 鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (4)  + 15 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME                      STATE                                     ┃
+┃   * aws  本番環境-管理者           ready (1h 30m)                            ┃
+┃     aws  開発環境                  ready                                     ┃
+┃ ▸   aws  ステージング-読み取り専用 needs an MFA code                         ┃
+┃     aws  naïve-café                ready                                     ┃
+┃   + api  github                    GitHub REST API with a personal access t… ┃
+┃   + api  github-oauth              GitHub REST API through an OAuth app (de… ┃
+┃   + api  google-sheets             Google Sheets API v4 (read-only scope)    ┃
+┃   + api  google-docs               Google Docs API v1 (read-only scope)      ┃
+┃   + api  google-drive              Google Drive API v3 (read-only scope)     ┃
+┃   + api  linear                    Linear GraphQL API with a personal API k… ┃
+┃   + api  linear-oauth              Linear GraphQL API through an OAuth appl… ┃
+┃   + api  elevenlabs                ElevenLabs API with an API key            ┃
+┃   + api  openai                    OpenAI API with an API key                ┃
+┃   + api  slack                     Slack Web API with a bot token            ┃
+┃   + api  contentful                Contentful Content Management API with a… ┃
+┃   + api  fireworks                 Fireworks AI inference API with an API k… ┃
+┃   + api  jira                      Jira Cloud REST API with an API token     ┃
+┃   + api  zendesk                   Zendesk Support API with an OAuth client… ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
  ↑↓ move  Enter assume  o console  s S3  q quit  / search  ^K go to  ? help

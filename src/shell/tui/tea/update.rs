@@ -10,21 +10,20 @@ use super::add_provider::{
     AddProvider, update_add_provider_key, update_provider_planned, update_provider_saved,
 };
 use super::effects::TuiEffect;
-use super::messages::{CodeAsked, ProfileRow, ProfilesLoadedResult, TuiMessage};
+use super::home_list::{HomeList, LoadedRows, Tab};
+use super::list_keys::update_list_key;
+use super::messages::{CodeAsked, TuiMessage};
 use super::palette::{Palette, PaletteFiles, update_palette_key};
 use super::palette_items::{PaletteTarget, model_items};
 use super::requests::{
-    Assuming, Opening, RoleRequest, browse_s3, request_role, start_profile_action, stop_request,
-    update_assume_role_completed, update_browser_opened, update_console_url_generated,
+    Assuming, Opening, RoleRequest, request_role, stop_request, update_assume_role_completed,
+    update_browser_opened, update_console_url_generated,
 };
-use super::sources::{Sources, Tab, update_source_key};
 use crate::domain::types::Timestamp;
 use crate::domain::types::request_history::HistoryEntry;
 use crate::shell::tui::clicks::ClickTarget;
-use crate::shell::tui::components::list_navigation::moved_selection;
-use crate::shell::tui::components::{LineInput, closes_box, opens_help};
+use crate::shell::tui::components::closes_box;
 use crossterm::event::{KeyCode, KeyModifiers};
-use strum::VariantArray;
 
 /// Length of a TOTP code.
 pub const MFA_CODE_LEN: usize = 6;
@@ -34,24 +33,18 @@ pub const MFA_CODE_LEN: usize = 6;
 pub struct TuiModel {
     /// Current screen/view state
     pub screen: Screen,
-    /// Profile data
-    pub profiles: ProfileListModel,
+    /// Everything that can be used or connected.
+    pub list: HomeList,
+    /// Why the profiles could not be read the last time, which is said once.
+    pub profiles_failed: Option<String>,
     /// MFA input state
     pub mfa_input: MfaInputModel,
     /// Application mode settings
     pub mode: AppMode,
-    /// Current profile search query.
-    pub search_query: LineInput,
-    /// Whether profile-list keys edit the search query.
-    pub searching: bool,
     /// Whether the app should exit
     pub should_exit: bool,
     /// The clock as of the last tick, for the time a session has left.
     pub now: Timestamp,
-    /// The tab on screen.
-    pub tab: Tab,
-    /// The rows of every tab but AWS.
-    pub sources: Sources,
     /// One line in the header until the next key.
     pub notice: Option<String>,
     /// What to run once the screen is left, before it opens again.
@@ -72,10 +65,11 @@ pub struct TuiModel {
 /// A command the home screen leaves to, and opens again after.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Handoff {
-    /// `kurama <args>` (`login`, the API or database explorer).
-    Run(Vec<String>),
-    /// `kurama login <login>`, and then the role that was asked for.
-    SignIn { login: String, then: RoleRequest },
+    /// `kurama <args>` for each (`login`, the API or database explorer), until
+    /// one fails.
+    Run(Vec<Vec<String>>),
+    /// `kurama login <source>`, and then the role that was asked for.
+    SignIn { source: String, then: RoleRequest },
     /// `kurama api <API>` with the form of `entry` open.
     Explore { api: String, entry: HistoryEntry },
 }
@@ -83,7 +77,8 @@ pub enum Handoff {
 /// Current screen being displayed
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Screen {
-    ProfileList,
+    /// The list, with nothing over it.
+    Home,
     MfaInput,
     Assuming(Assuming),
     Success(SuccessModel),
@@ -92,21 +87,6 @@ pub enum Screen {
     /// What to know of a row Enter has nothing to run for, until it is closed.
     Explanation(String),
     AddProvider(AddProvider),
-}
-
-/// Profile list model
-#[derive(Debug, Clone, Default)]
-pub struct ProfileListModel {
-    /// All available profiles, sorted by name
-    pub all_profiles: Vec<ProfileRow>,
-    /// Filtered profiles (based on search)
-    pub filtered_profiles: Vec<ProfileRow>,
-    /// Currently selected index
-    pub selected_index: usize,
-    /// See `layout::first_shown`.
-    pub first: usize,
-    /// Loading state
-    pub loading: bool,
 }
 
 /// MFA input model
@@ -164,32 +144,33 @@ pub struct ConsoleFallback {
 }
 
 /// Application mode settings
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AppMode {
     pub readonly: bool,
     pub console_launch: bool,
+}
+
+/// One of the settings of [`AppMode`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Readonly,
+    AutoOpen,
 }
 
 impl TuiModel {
     /// Create a new TUI model with initial state
     pub fn new(readonly: bool, console_launch: bool) -> Self {
         Self {
-            screen: Screen::ProfileList,
-            profiles: ProfileListModel {
-                loading: true,
-                ..Default::default()
-            },
+            screen: Screen::Home,
+            list: HomeList::default(),
+            profiles_failed: None,
             mfa_input: MfaInputModel::default(),
             mode: AppMode {
                 readonly,
                 console_launch,
             },
-            search_query: LineInput::default(),
-            searching: false,
             should_exit: false,
             now: Timestamp::UNIX_EPOCH,
-            tab: Tab::Aws,
-            sources: Sources::default(),
             notice: None,
             handoff: None,
             palette: None,
@@ -202,24 +183,13 @@ impl TuiModel {
 
     /// The list, with nothing being typed into it.
     fn shows_the_list(&self) -> bool {
-        self.screen == Screen::ProfileList && !self.searching && self.palette.is_none()
+        self.screen == Screen::Home && !self.list.searching && self.palette.is_none()
     }
 
     /// Put `action` first among what the palette offers without a query.
     pub fn remember(&mut self, action: PaletteTarget) {
         self.used.retain(|used| *used != action);
         self.used.insert(0, action);
-    }
-
-    pub fn selected_row(&self) -> Option<&ProfileRow> {
-        self.profiles
-            .filtered_profiles
-            .get(self.profiles.selected_index)
-    }
-
-    /// Get the currently selected profile name
-    pub fn selected_profile(&self) -> Option<&str> {
-        self.selected_row().map(|row| row.name.as_str())
     }
 }
 
@@ -270,11 +240,7 @@ pub fn tea_update(model: TuiModel, msg: TuiMessage) -> UpdateResult {
         model.screen = screen;
     }
     // See `layout::first_shown`.
-    let profiles = &mut model.profiles;
-    profiles.first = profiles.first.min(profiles.selected_index);
-    if let Some(list) = model.sources.list_mut(model.tab) {
-        list.first = list.first.min(list.selected);
-    }
+    model.list.first = model.list.first.min(model.list.selected_index());
     if let Some(palette) = &mut model.palette {
         palette.first = palette.first.min(palette.selected);
     }
@@ -296,24 +262,10 @@ fn apply(model: TuiModel, msg: TuiMessage) -> UpdateResult {
             model.now = now;
             UpdateResult::no_effect(model)
         }
-        TuiMessage::ProfilesLoaded(result) => update_profiles_loaded(model, result),
+        TuiMessage::RowsLoaded(loaded) => update_rows_loaded(model, loaded),
         TuiMessage::AssumeRoleCompleted(result) => update_assume_role_completed(model, result),
         TuiMessage::ConsoleUrlGenerated(result) => update_console_url_generated(model, result),
         TuiMessage::BrowserOpened(result) => update_browser_opened(model, result),
-        TuiMessage::SourcesLoaded(mut sources) => {
-            let mut model = model;
-            sources.keep_selection_from(&model.sources);
-            model.sources = sources;
-            // Without a profile the AWS tab has nothing to press Enter on.
-            if model.tab == Tab::Aws
-                && model.screen == Screen::ProfileList
-                && model.profiles.all_profiles.is_empty()
-                && let Some(tab) = model.sources.first_with_rows()
-            {
-                model.tab = tab;
-            }
-            UpdateResult::no_effect(model)
-        }
         TuiMessage::PaletteFilesRead(files) => {
             let mut model = model;
             if let Some(palette) = &mut model.palette {
@@ -346,11 +298,11 @@ pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
         (key.code, key.modifiers),
         (KeyCode::Char('k'), KeyModifiers::CONTROL) | (KeyCode::Char(':'), _)
     );
-    if palette_key && model.screen == Screen::ProfileList && !model.searching {
+    if palette_key && model.screen == Screen::Home && !model.list.searching {
         return open_palette(model, "");
     }
     let q_quits = match model.screen {
-        Screen::ProfileList => !model.searching,
+        Screen::Home => !model.list.searching,
         Screen::Help | Screen::Error(_) | Screen::Explanation(_) | Screen::AddProvider(_) => false,
         Screen::MfaInput | Screen::Assuming(_) | Screen::Success(_) => true,
     };
@@ -358,20 +310,8 @@ pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
         return update_quit(model);
     }
 
-    if model.screen == Screen::ProfileList && !model.searching {
-        if key.code == KeyCode::Esc && model.opening.is_some() {
-            return stop_request(model);
-        }
-        if let Some(tab) = model.tab.for_key(key.code) {
-            model.tab = tab;
-            return UpdateResult::no_effect(model);
-        }
-        if model.tab != Tab::Aws {
-            return update_source_key(model, key);
-        }
-    }
     match model.screen {
-        Screen::ProfileList => update_profile_list_key(model, key),
+        Screen::Home => update_list_key(model, key),
         Screen::MfaInput => update_mfa_input_key(model, key),
         Screen::Help | Screen::Error(_) | Screen::Explanation(_) => update_box_key(model, key),
         Screen::Success(_) => update_success_key(model, key),
@@ -385,18 +325,18 @@ pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
 /// tab or a row of its list. A search being typed is kept as its filter.
 fn update_click(model: &mut TuiModel, target: ClickTarget) {
     model.notice = None;
-    model.searching = false;
+    if model.list.searching {
+        model.list.keep_search();
+    }
     match target {
-        ClickTarget::Tab(index) => model.tab = Tab::VARIANTS[index],
+        ClickTarget::Tab(index) => model.list.tab = Tab::every().nth(index).unwrap_or_default(),
         ClickTarget::Row { row, first } => {
             if let Some(palette) = &mut model.palette {
                 (palette.selected, palette.first) = (row, first);
                 return;
             }
-            match model.sources.list_mut(model.tab) {
-                Some(list) => (list.selected, list.first) = (row, first),
-                None => (model.profiles.selected_index, model.profiles.first) = (row, first),
-            }
+            model.list.select(row);
+            model.list.first = first;
         }
         ClickTarget::Cell { .. } | ClickTarget::Wheel { .. } => {}
     }
@@ -416,112 +356,11 @@ pub(super) fn open_palette(mut model: TuiModel, query: &str) -> UpdateResult {
     }
 }
 
-/// Handle key events in profile list screen
-fn update_profile_list_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> UpdateResult {
-    if model.searching {
-        return update_search_key(model, key);
-    }
-
-    let total = model.profiles.filtered_profiles.len();
-
-    match key.code {
-        // Navigation
-        code if let Some(index) = moved_selection(code, model.profiles.selected_index, total) => {
-            model.profiles.selected_index = index;
-            UpdateResult::no_effect(model)
-        }
-
-        // Selection
-        KeyCode::Enter => start_profile_action(model, false),
-        KeyCode::Char('o') if key.modifiers == KeyModifiers::NONE => {
-            start_profile_action(model, true)
-        }
-        KeyCode::Char('s') if key.modifiers == KeyModifiers::NONE => browse_s3(model),
-
-        // Help
-        code if opens_help(code) => {
-            model.screen = Screen::Help;
-            UpdateResult::no_effect(model)
-        }
-
-        // Search, or edit the search Enter kept
-        KeyCode::Char('/') => {
-            model.searching = true;
-            UpdateResult::no_effect(model)
-        }
-        KeyCode::Esc if !model.search_query.is_empty() => {
-            model.search_query.clear();
-            apply_search(&mut model);
-            UpdateResult::no_effect(model)
-        }
-
-        // Toggle readonly mode
-        KeyCode::Char('r') => {
-            model.mode.readonly = !model.mode.readonly;
-            let msg = if model.mode.readonly {
-                "Readonly mode enabled"
-            } else {
-                "Readonly mode disabled"
-            };
-            UpdateResult::with_effect(model, TuiEffect::debug(msg))
-        }
-
-        // Toggle console launch mode
-        KeyCode::Char('c') if key.modifiers == KeyModifiers::NONE => {
-            model.mode.console_launch = !model.mode.console_launch;
-            let msg = if model.mode.console_launch {
-                "Console launch enabled"
-            } else {
-                "Console launch disabled"
-            };
-            UpdateResult::with_effect(model, TuiEffect::debug(msg))
-        }
-
-        _ => UpdateResult::no_effect(model),
-    }
-}
-
-fn update_search_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> UpdateResult {
-    match key.code {
-        KeyCode::Esc => {
-            model.searching = false;
-            model.search_query.clear();
-            apply_search(&mut model);
-        }
-        KeyCode::Enter => {
-            model.searching = false;
-        }
-        KeyCode::Up | KeyCode::Down => {
-            let total = model.profiles.filtered_profiles.len();
-            model.profiles.selected_index =
-                moved_selection(key.code, model.profiles.selected_index, total).unwrap_or(0);
-        }
-        _ => {
-            if model.search_query.handle_key(key) {
-                apply_search(&mut model);
-            }
-        }
-    }
-    UpdateResult::no_effect(model)
-}
-
-fn apply_search(model: &mut TuiModel) {
-    let query = model.search_query.as_str().to_lowercase();
-    model.profiles.filtered_profiles = model
-        .profiles
-        .all_profiles
-        .iter()
-        .filter(|row| query.is_empty() || row.name.to_lowercase().contains(&query))
-        .cloned()
-        .collect();
-    model.profiles.selected_index = 0;
-}
-
 /// Handle key events in MFA input screen
 fn update_mfa_input_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> UpdateResult {
     match key.code {
         KeyCode::Esc => {
-            model.screen = Screen::ProfileList;
+            model.screen = Screen::Home;
             model.mfa_input = MfaInputModel::default();
             UpdateResult::no_effect(model)
         }
@@ -559,10 +398,14 @@ fn update_mfa_input_key(mut model: TuiModel, key: crossterm::event::KeyEvent) ->
 
 /// Handle key events over a box that only shows something
 fn update_box_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> UpdateResult {
-    if closes_box(key.code) {
-        model.screen = Screen::ProfileList;
+    if !closes_box(key.code) {
+        return UpdateResult::no_effect(model);
     }
-    UpdateResult::no_effect(model)
+    let is_help = matches!(model.screen, Screen::Help);
+    model.screen = Screen::Home;
+    // What it asked for may be done in another terminal by now.
+    let effect = (!is_help).then_some(TuiEffect::LoadRows);
+    UpdateResult::with_effects(model, effect.into_iter().collect())
 }
 
 /// Handle key events in success screen
@@ -575,46 +418,26 @@ fn update_success_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> U
         // Back on the list: read the rows again for the MFA session the
         // assume may have cached.
         KeyCode::Esc => {
-            model.screen = Screen::ProfileList;
-            UpdateResult::with_effect(model, TuiEffect::LoadProfiles)
+            model.screen = Screen::Home;
+            UpdateResult::with_effect(model, TuiEffect::LoadRows)
         }
         _ => UpdateResult::no_effect(model),
     }
 }
 
-/// Handle profiles loaded message
-fn update_profiles_loaded(mut model: TuiModel, result: ProfilesLoadedResult) -> UpdateResult {
-    model.profiles.loading = false;
-
-    match result.profiles {
-        Ok(profiles) => {
-            // A reload keeps the search and the selected profile.
-            let selected = model.selected_profile().map(str::to_owned);
-            model.profiles.all_profiles = profiles;
-            apply_search(&mut model);
-            if let Some(index) = selected.and_then(|name| {
-                model
-                    .profiles
-                    .filtered_profiles
-                    .iter()
-                    .position(|row| row.name == name)
-            }) {
-                model.profiles.selected_index = index;
-            }
-            let count = model.profiles.all_profiles.len();
-            UpdateResult::with_effect(
-                model,
-                TuiEffect::debug(format!("Loaded {} profiles", count)),
-            )
-        }
-        Err(err) => {
+/// Every row was read, for the first time or again.
+fn update_rows_loaded(mut model: TuiModel, loaded: LoadedRows) -> UpdateResult {
+    model.list.load(loaded.rows, loaded.more);
+    if loaded.profiles_failed != model.profiles_failed {
+        model.profiles_failed = loaded.profiles_failed;
+        if let Some(message) = model.profiles_failed.clone() {
             model.next_screen = Some(Screen::Error(ErrorModel {
-                message: err,
+                message,
                 console_fallback: None,
             }));
-            UpdateResult::no_effect(model)
         }
     }
+    UpdateResult::no_effect(model)
 }
 
 #[cfg(test)]

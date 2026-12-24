@@ -22,8 +22,8 @@ fn tui_light_background_uses_the_light_palette() {
             .in_terminal(TerminalKind::Light),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
-        .wait_for_text_colors("Profiles (3)", LIGHT_HIGHLIGHT, TerminalOwn)
+    t.wait_for("What you can use (3)")
+        .wait_for_text_colors("What you can use (3)", LIGHT_HIGHLIGHT, TerminalOwn)
         .wait_for_text_colors("move", Rgb(0x59, 0x54, 0x55), TerminalOwn)
         // The selection is its own ground, and stays.
         .wait_for_text_colors("▸", Rgb(0xEA, 0xF4, 0xFC), Rgb(0x1E, 0x50, 0xA2))
@@ -49,8 +49,8 @@ fn tui_a_terminal_that_answers_nothing_keeps_the_dark_palette() {
             .in_terminal(TerminalKind::Silent),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
-        .wait_for_text_colors("Profiles (3)", HIGHLIGHT, TerminalOwn)
+    t.wait_for("What you can use (3)")
+        .wait_for_text_colors("What you can use (3)", HIGHLIGHT, TerminalOwn)
         .key(Key::Down)
         .expect_row_with(&["▸", "aws", "dev"])
         .snapshot("home");
@@ -73,7 +73,7 @@ fn tui_quits_while_a_host_name_is_looked_up() {
                 .with_env("AWS_ENDPOINT_URL_STS", "https://sts.example.com"),
             tui::STANDARD,
         );
-        t.wait_for("Profiles (3)")
+        t.wait_for("What you can use (3)")
             .key(Key::Down)
             .key(Key::Enter)
             .wait_for("Assuming the role of dev")
@@ -133,13 +133,13 @@ fn tui_leaving_while_the_wheel_turns_types_nothing_into_the_shell() {
     );
     t.type_text("kurama; print -r -- \"quit=$?\"")
         .key(Key::Enter)
-        .wait_for("Profiles (3)")
+        .wait_for("What you can use (3)")
         .key(Key::Char('q'))
         .wait_for("quit=0")
         .type_text("kurama; print -r -- \"signal=$?\"")
         .expect_command_line("kurama; print -r -- \"signal=$?\"")
         .key(Key::Enter)
-        .wait_for("Profiles (3)")
+        .wait_for("What you can use (3)")
         .send_sigterm()
         .wait_for("signal=143")
         .type_text("print -r -- after")
@@ -158,7 +158,7 @@ fn tui_sigterm_gives_the_terminal_back() {
         Scenario::tui("tui_sigterm_gives_the_terminal_back"),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)");
+    t.wait_for("What you can use (3)");
     let mut v = t.end_by_sigterm();
     v.expect_sts_actions(&[]);
     v.finish();
@@ -172,10 +172,10 @@ fn tui_every_frame_is_one_synchronized_update() {
         Scenario::tui("tui_every_frame_is_one_synchronized_update"),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .key(Key::Down)
         .key(Key::Tab)
-        .wait_for("Providers you can connect");
+        .wait_for("AWS profiles (3)");
     let output = String::from_utf8_lossy(&t.raw_output()).into_owned();
     let mut updates = output.split("\x1b[?2026h");
     let mut outside = updates.next().unwrap_or_default().to_owned();
@@ -205,30 +205,31 @@ fn tui_mouse_selects_a_row_and_a_tab() {
         Scenario::tui("tui_mouse_selects_a_row_and_a_tab"),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .mouse(Mouse::Click, "ops-mfa")
         .expect_row_with(&["▸", "aws", "ops-mfa"])
         .mouse(Mouse::Click, "ops-mfa")
-        .expect_text("Profiles (3)")
+        .expect_text("What you can use (3)")
         .snapshot("row")
-        .mouse(Mouse::WheelUp, "Profiles")
+        .mouse(Mouse::WheelUp, "What you can use")
         .expect_row_with(&["▸", "aws", "dev"])
         // The details do not scroll.
         .mouse(Mouse::WheelUp, "Details")
         .expect_row_with(&["▸", "aws", "dev"])
-        .mouse(Mouse::WheelDown, "Profiles")
+        .mouse(Mouse::WheelDown, "What you can use")
         .expect_row_with(&["▸", "aws", "ops-mfa"])
-        .mouse(Mouse::Click, " 2 Auth ")
-        .wait_for("Providers you can connect")
+        .mouse(Mouse::Click, " 3 API ")
+        .wait_for("APIs (0)")
         .snapshot("tab")
         // A click on a provider selects it and asks nothing.
         .mouse(Mouse::Click, "linear-oauth")
-        .expect_row_with(&["▸", "auth", "linear-oauth"])
+        .expect_row_with(&["▸", "api", "linear-oauth"])
         // A click beside every row and tab selects nothing.
         .mouse(Mouse::Click, "鞍馬")
-        .expect_row_with(&["▸", "auth", "linear-oauth"])
+        .expect_row_with(&["▸", "api", "linear-oauth"])
         .mouse(Mouse::Click, " 1 AWS ")
-        .wait_for("Profiles (3)")
+        .wait_for("AWS profiles (3)")
+        .mouse(Mouse::Click, "ops-mfa")
         .key(Key::Char('?'))
         .wait_for("Shift-drag")
         // The list under the help is out of reach.
@@ -253,7 +254,7 @@ fn tui_mouse_false_leaves_the_mouse_to_the_terminal() {
             .with_extra_config("\n[tui]\nmouse = false\n"),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .mouse(Mouse::Click, "ops-mfa")
         .expect_row_with(&["▸", "aws", "default"])
         .expect_mouse_captures(&[])

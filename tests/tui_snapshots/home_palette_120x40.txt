@@ -1,33 +1,33 @@
- 鞍馬 kurama  AWS credential switcher                                                             readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (4) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROFILE     SESSION                                  ┃┃ Profile default                                     ┃
-┃ ▸   aws  default     -                                        ┃┃ Kind    aws                                         ┃
-┃     aws  dev         -                                        ┃┃ Role    arn:aws:iam::123456789012:role/default      ┃
-┃   * aws  ops-mfa     valid (11h 59m)                          ┃┃ Region  ap-northeast-1                              ┃
-┃     aws  sandbox-mfa none                                     ┃┃ MFA     -                                           ┃
-┃                                                               ┃┃ Session -                                           ┃
-┃                                                               ┃┃ Shell   not active                                  ┃
-┃                                                               ┃┃                                                     ┃
-┃         ┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
-┃         ┃                                                                                                  ┃         ┃
-┃         ┃  > get▏                                                                                          ┃         ┃
-┃         ┃                                                                                                  ┃         ┃
-┃         ┃    op       pets/get              pets  GET /pets/{petId}                                        ┃         ┃
-┃         ┃  ▸ op       repos/get             github  GET /repos/{owner}/{repo}                              ┃         ┃
-┃         ┃    kurama   add google-sheets     Google Sheets API v4 (read-only scope)                         ┃         ┃
-┃         ┃    auth     login openai          openai uses a credential issued elsewhere; there is…    Enter  ┃         ┃
-┃         ┃    kurama   add github            GitHub REST API with a personal access token                   ┃         ┃
-┃         ┃    kurama   add github-oauth      GitHub REST API through an OAuth app (device flow)             ┃         ┃
-┃         ┃    op       issues/list-for-repo  github  GET /repos/{owner}/{repo}/issues                       ┃         ┃
-┃         ┃    kurama   add contentful        Contentful Content Management API with a personal a…           ┃         ┃
-┃         ┃    db       open app              postgres  db.internal:5432                              Enter  ┃         ┃
-┃         ┃                                                                                                  ┃         ┃
-┃         ┃  9 of 58 · Enter runs it                                                                         ┃         ┃
-┃         ┃                                                                                                  ┃         ┃
-┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
-┃                                                               ┃┃                                                     ┃
-┃                                                               ┃┃                                                     ┃
+ 鞍馬 kurama  AWS roles, APIs and data                                                            readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME           STATE                                 ┃┃ Profile     default                                 ┃
+┃ ▸   aws  default        ready                                 ┃┃ Kind        aws                                     ┃
+┃     aws  dev            ready                                 ┃┃ Role        arn:aws:iam::123456789012:role/default  ┃
+┃   * aws  ops-mfa        ready (11h 59m)                       ┃┃ Region      ap-northeast-1                          ┃
+┃     aws  sandbox-mfa    needs an MFA code                     ┃┃ MFA         -                                       ┃
+┃   * api  github         ready (59m)                           ┃┃ Session     -                                       ┃
+┃     api  internal                                             ┃┃ Shell       not active                              ┃
+┃     api  notes          needs login                           ┃┃                                                     ┃
+┃     auth┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃     db  ┃                                                                                                  ┃         ┃
+┃     s3  ┃  > get▏                                                                                          ┃         ┃
+┃     s3  ┃                                                                                                  ┃         ┃
+┃     api ┃    op       pets/get               pets  GET /pets/{petId}                                       ┃         ┃
+┃     data┃  ▸ op       repos/get              github  GET /repos/{owner}/{repo}                             ┃         ┃
+┃   + api ┃    kurama   connect google-sheets  Google Sheets API v4 (read-only scope)                        ┃         ┃
+┃   + api ┃    auth     login deploy           deploy uses a credential issued elsewhere; there i…    Enter  ┃         ┃
+┃   + api ┃    auth     login notes            oauth  none                                            Enter  ┃         ┃
+┃   + api ┃    op       issues/list-for-repo   github  GET /repos/{owner}/{repo}/issues                      ┃         ┃
+┃   + api ┃    kurama   connect contentful     Contentful Content Management API with a personal …           ┃         ┃
+┃   + api ┃    kurama   connect github         GitHub REST API with a personal access token                  ┃         ┃
+┃   + api ┃    kurama   connect github-oauth   GitHub REST API through an OAuth app (device flow)            ┃         ┃
+┃   + api ┃    db       open app               postgresql  db.internal:5432                           Enter  ┃         ┃
+┃   + api ┃                                                                                                  ┃         ┃
+┃   + api ┃  10 of 64 · Enter runs it                                                                        ┃         ┃
+┃   + api ┃                                                                                                  ┃         ┃
+┃   + api ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
+┃   + api  backlog        Backlog API with an API key           ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃

@@ -139,7 +139,7 @@ fn tui_data_opens_a_found_file_on_its_rows() {
             .with_config("[onepassword]\nenabled = false\n"),
         tui::STANDARD,
     );
-    t.wait_for("Databases (1)")
+    t.wait_for("What you can use (3)")
         .key(Key::Char('5'))
         .wait_for("Data (2)")
         .expect_row_with(&["▸", "data", "orders.csv", "found here"])

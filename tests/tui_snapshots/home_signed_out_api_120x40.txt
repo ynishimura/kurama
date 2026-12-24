@@ -1,0 +1,40 @@
+ 鞍馬 kurama  AWS roles, APIs and data                                                            readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME           STATE                                 ┃┃ API         notes                                   ┃
+┃     aws  default        ready                                 ┃┃ Base URL    https://notes.example.com/api           ┃
+┃     aws  dev            ready                                 ┃┃ About       -                                       ┃
+┃   * aws  ops-mfa        ready (11h 59m)                       ┃┃ Auth        notes                                   ┃
+┃     aws  sandbox-mfa    needs an MFA code                     ┃┃ Token       none                                    ┃
+┃   * api  github         ready (59m)                           ┃┃ AWS profile -                                       ┃
+┃     api  internal                                             ┃┃ OpenAPI     https://notes.example.com/openapi.json  ┃
+┃ ▸   api  notes          needs login                           ┃┃ Shell       not active                              ┃
+┃     auth deploy                                               ┃┃                                                     ┃
+┃     db   app                                                  ┃┃ Next        Enter logs in, then explores it         ┃
+┃     s3   assets         ready                                 ┃┃                                                     ┃
+┃     s3   public         ready (11h 59m)                       ┃┃                                                     ┃
+┃     api  ./openapi.yaml found here                            ┃┃                                                     ┃
+┃     data ./orders.csv   found here                            ┃┃                                                     ┃
+┃   + api  google-sheets  Google Sheets API v4 (read-only scop… ┃┃                                                     ┃
+┃   + api  google-docs    Google Docs API v1 (read-only scope)  ┃┃                                                     ┃
+┃   + api  google-drive   Google Drive API v3 (read-only scope) ┃┃                                                     ┃
+┃   + api  linear         Linear GraphQL API with a personal A… ┃┃                                                     ┃
+┃   + api  linear-oauth   Linear GraphQL API through an OAuth … ┃┃                                                     ┃
+┃   + api  elevenlabs     ElevenLabs API with an API key        ┃┃                                                     ┃
+┃   + api  openai         OpenAI API with an API key            ┃┃                                                     ┃
+┃   + api  slack          Slack Web API with a bot token        ┃┃                                                     ┃
+┃   + api  contentful     Contentful Content Management API wi… ┃┃                                                     ┃
+┃   + api  fireworks      Fireworks AI inference API with an A… ┃┃                                                     ┃
+┃   + api  jira           Jira Cloud REST API with an API token ┃┃                                                     ┃
+┃   + api  zendesk        Zendesk Support API with an OAuth cl… ┃┃                                                     ┃
+┃   + api  backlog        Backlog API with an API key           ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ ↑↓ move  Enter log in and explore  q quit  / search  ^K go to  ? help  a connect more  Tab next tab

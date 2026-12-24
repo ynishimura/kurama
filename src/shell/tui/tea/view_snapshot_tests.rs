@@ -8,6 +8,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::shell::tui::tea::rows::Kind;
 use crate::shell::tui::testing::{
     SIZES, buffer_lines, buffer_text, check_contract, fixtures, render_buffer, snapshot_dir,
     snapshot_mismatch,
@@ -53,22 +54,15 @@ fn compact_terminals_show_one_pane_and_wider_ones_add_the_detail_pane() {
     let normal = buffer_lines(&render_buffer(&model, 120, 40));
     let top = &normal[2];
     assert!(
-        top.contains("┏ Profiles (4) ") && top.contains("┏ Details "),
+        top.contains("┏ What you can use (13)  + 13 to connect ") && top.contains("┏ Details "),
         "{top}"
     );
     assert!(
         normal
             .iter()
-            .any(|line| line.contains("Role    arn:aws:iam::123456789012:role/ops-mfa")),
+            .any(|line| line.contains("Role        arn:aws:iam::123456789012:role/ops-mfa")),
         "{normal:#?}"
     );
-}
-
-/// The SSO profile whose login lasts.
-fn sso_selected() -> crate::shell::tui::tea::update::TuiModel {
-    let mut model = fixtures::sso();
-    model.profiles.selected_index = 0;
-    model
 }
 
 #[test]
@@ -82,9 +76,14 @@ fn the_header_shows_the_selected_session_time_left_in_the_color_of_its_expiry() 
             "MFA expired",
             Some(Expiry::Expired),
         ),
-        (sso_selected(), "SSO 59m", Some(Expiry::Later)),
-        // `default` has no MFA device: nothing to count down.
+        (
+            fixtures::at(fixtures::sso(), Kind::Aws, "corp"),
+            "SSO 59m",
+            Some(Expiry::Later),
+        ),
+        // `default` has no MFA device, and an API no session of AWS.
         (fixtures::loaded(), "MFA", None),
+        (fixtures::signed_out_api(), "MFA", None),
     ];
     for (model, text, expiry) in cases {
         let buffer = render_buffer(&model, 120, 40);

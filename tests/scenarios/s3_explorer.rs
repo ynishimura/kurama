@@ -23,7 +23,7 @@ fn tui_s3_browses_buckets_prefixes_and_objects() {
         scenario("tui_s3_browses_buckets_prefixes_and_objects"),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (")
+    t.wait_for("What you can use (")
         .key(Key::Char('6'))
         .wait_for("S3 connections (3)")
         .key(Key::Down)
@@ -396,9 +396,9 @@ fn tui_s3_renews_the_role_before_it_expires() {
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_s3_tab_shows_the_session_of_its_aws_profile() {
     // `login` caches an MFA session for ops-mfa first. The S3 tab's STATE is
-    // the SESSION the AWS tab shows for each connection's aws_profile -- a
-    // valid session, `-` for a profile that needs no MFA -- and says so when
-    // ~/.aws/config has no such profile. Nothing is assumed to show it.
+    // the STATE its aws_profile has among the AWS profiles -- ready, for as
+    // long as a cached session lasts -- and says so when ~/.aws/config has no
+    // such profile. Nothing is assumed to show it.
     let mut t = tui::launch(
         scenario("tui_s3_tab_shows_the_session_of_its_aws_profile")
             .onepassword(OnePassword::Enabled)
@@ -409,12 +409,12 @@ fn tui_s3_tab_shows_the_session_of_its_aws_profile() {
             .then_run(&["login", "ops-mfa"]),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
-        .expect_row_with(&["ops-mfa", "valid ("])
+    t.wait_for("What you can use (8)")
+        .expect_row_with(&["ops-mfa", "ready ("])
         .key(Key::Char('6'))
         .wait_for("S3 connections (5)")
-        .expect_row_with(&["s3", "mfa", "valid ("])
-        .expect_row_with(&["s3", "assets", "-"])
+        .expect_row_with(&["s3", "mfa", "ready ("])
+        .expect_row_with(&["s3", "assets", "ready"])
         .expect_row_with(&["s3", "gone", "unknown profile"])
         .expect_no_text("not_checked");
     let mut v = t.quit();
@@ -434,7 +434,7 @@ fn tui_s3_asks_for_the_mfa_code_before_it_opens() {
         scenario("tui_s3_asks_for_the_mfa_code_before_it_opens").with_extra_config(MFA_CONNECTION),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (")
+    t.wait_for("What you can use (")
         .key(Key::Char('6'))
         .wait_for("S3 connections (4)")
         .key(Key::Down)
@@ -460,26 +460,34 @@ fn tui_s3_asks_for_the_mfa_code_before_it_opens() {
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_s3_ctrl_c_at_the_mfa_question_gives_the_terminal_back() {
-    // Ctrl-C ends kurama and also the question, after which the home screen
-    // would open again. It must not turn raw mode on for the shell; without
-    // the lock against it, it did in about every second run.
+    // Ctrl-C gives the question up, not kurama, and the next key is the
+    // list's: whatever read the answer reads no more. A signal that does end
+    // kurama there leaves the shell a terminal that is not in raw mode.
     let mut t = tui::launch(
         scenario("tui_s3_ctrl_c_at_the_mfa_question_gives_the_terminal_back")
             .with_extra_config(MFA_CONNECTION),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (")
+    t.wait_for("What you can use (")
         .key(Key::Char('6'))
         .wait_for("S3 connections (4)")
         .key(Key::Down)
         .expect_row_with(&["▸", "s3", "guarded"])
         .key(Key::Enter)
         .wait_for("MFA code for arn:aws:iam::123456789012:mfa/agent:")
+        .type_text("12")
         .key(Key::Ctrl('c'))
+        .wait_for("Stopped with Ctrl-C")
+        .key(Key::Up)
+        .key(Key::Down)
+        .expect_row_with(&["▸", "s3", "guarded"])
+        .key(Key::Enter)
+        .wait_for("MFA code for arn:aws:iam::123456789012:mfa/agent:")
+        .send_sigterm()
         .wait_for_exit()
         .expect_restored_terminal();
     let mut v = t.exit();
-    v.expect_exit_code(130).expect_sts_actions(&[]);
+    v.expect_exit_code(143).expect_sts_actions(&[]);
     v.finish();
 }
 
@@ -586,7 +594,7 @@ fn tui_opens_s3_for_the_selected_profile() {
         .for_feature("s3-explorer")
         .listing_buckets();
     let mut t = tui::launch(scenario, tui::STANDARD);
-    t.wait_for("Profiles (")
+    t.wait_for("What you can use (")
         .key(Key::Char('/'))
         .type_text("dev")
         .key(Key::Enter)
@@ -600,7 +608,7 @@ fn tui_opens_s3_for_the_selected_profile() {
         .wait_for("s3://browse-bucket/")
         .wait_for("reports/")
         .key(Key::Char('q'))
-        .wait_for("Profiles 1/3  /dev")
+        .wait_for("Found 2 of 18  /dev")
         .expect_row_with(&["▸", "aws", "dev"]);
     let mut v = t.quit();
     v.expect_exit_code(0)

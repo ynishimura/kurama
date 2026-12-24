@@ -1,0 +1,24 @@
+ 鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                                                 ┃
+┃ ▸ + aws ┏ Next ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃   + api ┃                                                          ┃         ┃
+┃   + api ┃  To connect AWS, run this in another terminal:           ┃flow)    ┃
+┃   + api ┃                                                          ┃         ┃
+┃   + api ┃    aws configure                                         ┃         ┃
+┃   + api ┃                                                          ┃         ┃
+┃   + api ┃  and name the role to assume in ~/.aws/config:           ┃         ┃
+┃   + api ┃                                                          ┃on       ┃
+┃   + api ┃    [profile dev]                                         ┃         ┃
+┃   + api ┃    role_arn = arn:aws:iam::<account>:role/<role>         ┃         ┃
+┃   + api ┃    source_profile = default                              ┃         ┃
+┃   + api ┃                                                          ┃onal ac… ┃
+┃   + api ┃  Then close this: the list is read again.                ┃         ┃
+┃   + api ┃                                                          ┃         ┃
+┃   + api ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛entials… ┃
+┃   + api  backlog       Backlog API with an API key                           ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Esc close

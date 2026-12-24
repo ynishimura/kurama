@@ -2,8 +2,10 @@
 
 use super::*;
 use crate::shell::tui::tea::messages::{CodeAsked, TuiMessage};
+use crate::shell::tui::tea::rows::Kind;
 use crate::shell::tui::tea::update::tea_update;
-use crate::shell::tui::testing::{buffer_text, fixtures, render_buffer};
+use crate::shell::tui::testing::fixtures::{self, at};
+use crate::shell::tui::testing::{buffer_text, render_buffer};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 fn press(model: TuiModel, code: KeyCode) -> UpdateResult {
@@ -15,7 +17,11 @@ fn press(model: TuiModel, code: KeyCode) -> UpdateResult {
 
 /// The list with `dev` selected.
 fn on_dev() -> TuiModel {
-    press(fixtures::loaded(), KeyCode::Down).model
+    at(fixtures::loaded(), Kind::Aws, "dev")
+}
+
+fn selected(model: &TuiModel) -> &str {
+    &model.list.selected_row().unwrap().id.name
 }
 
 /// `dev` selected and auto-open on, its role asked for with Enter.
@@ -103,21 +109,21 @@ fn a_role_that_needs_a_sign_in_leaves_for_it_with_what_was_asked_for() {
         let answer = TuiMessage::AssumeRoleCompleted(AssumeRoleResult {
             profile_name: "dev".into(),
             result: Err(AssumeRoleError::SignInNeeded {
-                login: "corp".into(),
+                source: "corp".into(),
             }),
         });
         let left = tea_update(asked, answer);
 
         assert!(matches!(left.effects[..], [TuiEffect::Exit]), "{key:?}");
-        assert_eq!(left.model.screen, Screen::ProfileList);
+        assert_eq!(left.model.screen, Screen::Home);
         assert!(left.model.opening.is_none());
         let then = RoleRequest {
             profile: "dev".into(),
             console_only,
             readonly: true,
         };
-        let login = "corp".into();
-        assert_eq!(left.model.handoff, Some(Handoff::SignIn { login, then }));
+        let source = "corp".into();
+        assert_eq!(left.model.handoff, Some(Handoff::SignIn { source, then }));
     }
 }
 
@@ -148,8 +154,8 @@ fn esc_stops_a_role_for_the_shell_and_leaves_the_list_ready() {
         stopped.effects.as_slice(),
         [TuiEffect::StopRequest]
     ));
-    assert_eq!(stopped.model.screen, Screen::ProfileList);
-    assert_eq!(stopped.model.selected_profile(), Some("dev"));
+    assert_eq!(stopped.model.screen, Screen::Home);
+    assert_eq!(selected(&stopped.model), "dev");
     let again = press(stopped.model, KeyCode::Enter);
     assert!(matches!(
         again.effects.as_slice(),
@@ -176,7 +182,7 @@ fn auto_open_exports_only_after_the_browser_step() {
         stopped.effects.as_slice(),
         [TuiEffect::StopRequest]
     ));
-    assert_eq!(stopped.model.screen, Screen::ProfileList);
+    assert_eq!(stopped.model.screen, Screen::Home);
 
     let signed_in = tea_update(assumed_role.model, url(Ok("https://signin.example/login")));
     assert!(matches!(
@@ -200,6 +206,15 @@ fn auto_open_exports_only_after_the_browser_step() {
             }),
         })
     );
+}
+
+#[test]
+fn auto_open_opens_nothing_for_a_profile_without_a_role() {
+    let model = press(fixtures::iam_user(), KeyCode::Char('c')).model;
+    let given = tea_update(press(model, KeyCode::Enter).model, assumed("default"));
+    assert!(console_url_effects(&given.effects).is_empty());
+    assert_eq!(exported(&given.effects), ["default"]);
+    assert!(matches!(given.model.screen, Screen::Success(_)));
 }
 
 #[test]
@@ -234,9 +249,9 @@ fn a_role_that_fails_exports_nothing() {
 #[test]
 fn the_list_stays_usable_while_a_console_opens() {
     let opening = press(on_dev(), KeyCode::Char('o')).model;
-    assert_eq!(opening.screen, Screen::ProfileList);
+    assert_eq!(opening.screen, Screen::Home);
     let moved = press(opening, KeyCode::Down).model;
-    assert_ne!(moved.selected_profile(), Some("dev"));
+    assert_ne!(selected(&moved), "dev");
 
     // One request at a time, and the notice says how to get to the next.
     for code in [KeyCode::Enter, KeyCode::Char('o')] {
@@ -270,7 +285,7 @@ fn esc_leaves_a_search_before_it_stops_a_console() {
     let searching = press(press(opening, KeyCode::Char('/')).model, KeyCode::Char('d')).model;
     let left = press(searching, KeyCode::Esc);
     assert!(left.effects.is_empty(), "{:?}", left.effects);
-    assert!(!left.model.searching);
+    assert!(!left.model.list.searching);
     assert!(left.model.opening.is_some());
     let stopped = press(left.model, KeyCode::Esc);
     assert!(stopped.model.opening.is_none());
@@ -278,8 +293,7 @@ fn esc_leaves_a_search_before_it_stops_a_console() {
 
 #[test]
 fn open_console_uses_the_selected_role_without_exporting_and_returns_to_the_list() {
-    let model = press(fixtures::loaded(), KeyCode::Down).model;
-    let model = press(model, KeyCode::Char('r')).model;
+    let model = press(on_dev(), KeyCode::Char('r')).model;
     let started = press(model, KeyCode::Char('o'));
     assert!(matches!(
         started.effects.as_slice(),
@@ -295,7 +309,7 @@ fn open_console_uses_the_selected_role_without_exporting_and_returns_to_the_list
     );
     // The rows are read again after the browser step, for the MFA session
     // the assume may have cached.
-    assert!(matches!(role.effects.last(), Some(TuiEffect::LoadProfiles)));
+    assert!(matches!(role.effects.last(), Some(TuiEffect::LoadRows)));
 
     let federated = tea_update(
         role.model,
@@ -327,8 +341,8 @@ fn open_console_uses_the_selected_role_without_exporting_and_returns_to_the_list
         federated.model,
         TuiMessage::BrowserOpened(BrowserOpenResult { result: Ok(()) }),
     );
-    assert_eq!(opened.model.screen, Screen::ProfileList);
-    assert_eq!(opened.model.selected_profile(), Some("dev"));
+    assert_eq!(opened.model.screen, Screen::Home);
+    assert_eq!(selected(&opened.model), "dev");
     assert_eq!(
         opened.model.notice.as_deref(),
         Some("Opened console for dev")
@@ -339,8 +353,8 @@ fn open_console_uses_the_selected_role_without_exporting_and_returns_to_the_list
 
 #[test]
 fn cancelling_console_mfa_leaves_enter_as_a_shell_action() {
-    let selected = press(fixtures::loaded(), KeyCode::End).model;
-    let started = press(selected, KeyCode::Char('o'));
+    let model = at(fixtures::loaded(), Kind::Aws, "sandbox-mfa");
+    let started = press(model, KeyCode::Char('o'));
     let mfa = tea_update(started.model, needs_mfa("sandbox-mfa"));
     assert_eq!(mfa.model.screen, Screen::MfaInput);
 
@@ -363,7 +377,7 @@ fn cancelling_console_mfa_leaves_enter_as_a_shell_action() {
     );
 
     let cancelled = press(mfa.model, KeyCode::Esc);
-    assert_eq!(cancelled.model.screen, Screen::ProfileList);
+    assert_eq!(cancelled.model.screen, Screen::Home);
     let started = press(cancelled.model, KeyCode::Enter);
     let role = tea_update(started.model, assumed("sandbox-mfa"));
     assert!(console_url_effects(&role.effects).is_empty());
@@ -376,11 +390,8 @@ fn cancelling_console_mfa_leaves_enter_as_a_shell_action() {
 
 #[test]
 fn open_console_on_an_iam_user_explains_the_role_requirement_without_effects() {
-    let mut model = fixtures::loaded();
-    model.profiles.filtered_profiles[0].auth = Default::default();
-    model.profiles.selected_index = 0;
-    let result = press(model, KeyCode::Char('o'));
-    assert_eq!(result.model.screen, Screen::ProfileList);
+    let result = press(fixtures::iam_user(), KeyCode::Char('o'));
+    assert_eq!(result.model.screen, Screen::Home);
     assert!(
         result
             .model
@@ -447,11 +458,11 @@ fn what_a_console_ends_in_waits_for_the_search_to_end() {
         let model = press(model, KeyCode::Char('/')).model;
         let model = press(model, KeyCode::Char('s')).model;
         let model = tea_update(model, answer).model;
-        assert_eq!(model.screen, Screen::ProfileList, "{notice}");
+        assert_eq!(model.screen, Screen::Home, "{notice}");
         assert!(buffer_text(&render_buffer(&model, 80, 24)).contains(notice));
         let model = press(model, KeyCode::Char('q')).model;
         assert!(!model.should_exit);
-        assert_eq!(model.search_query.as_str(), "sq");
+        assert_eq!(model.list.search.as_str(), "sq");
         let model = press(model, KeyCode::Enter).model;
         assert!(
             matches!(model.screen, Screen::MfaInput | Screen::Error(_)),
@@ -466,9 +477,8 @@ fn what_a_console_ends_in_waits_for_the_search_to_end() {
 /// browser window would open on top of the other command.
 #[test]
 fn nothing_leaves_the_screen_while_a_console_opens() {
-    let mut model = press(on_dev(), KeyCode::Char('o')).model;
-    model.sources = fixtures::sources();
-    model.tab = crate::shell::tui::tea::sources::Tab::Db;
+    let model = press(on_dev(), KeyCode::Char('o')).model;
+    let model = at(model, Kind::Db, "app");
     let refused = press(model, KeyCode::Enter);
     assert_eq!(refused.model.handoff, None);
     assert!(!refused.model.should_exit);
@@ -494,7 +504,7 @@ fn the_footer_names_what_esc_does_first() {
     let footer = text.lines().last().unwrap();
     assert!(footer.contains("Esc stop"), "{footer}");
     let stopped = press(model, KeyCode::Esc).model;
-    assert_eq!(stopped.search_query.as_str(), "dev");
+    assert_eq!(stopped.list.search.as_str(), "dev");
     let text = buffer_text(&render_buffer(&stopped, 80, 24));
     assert!(text.lines().last().unwrap().contains("Esc clear"));
 }
@@ -503,7 +513,7 @@ fn the_footer_names_what_esc_does_first() {
 fn s_opens_s3_with_the_selected_profile_unless_a_console_opens() {
     let result = press(on_dev(), KeyCode::Char('s'));
     let args = ["s3", "--aws-profile", "dev"].map(String::from).to_vec();
-    assert_eq!(result.model.handoff, Some(Handoff::Run(args)));
+    assert_eq!(result.model.handoff, Some(Handoff::Run(vec![args])));
     assert!(matches!(result.effects.as_slice(), [TuiEffect::Exit]));
 
     let model = press(on_dev(), KeyCode::Char('o')).model;

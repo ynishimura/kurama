@@ -1,24 +1,24 @@
- 鞍馬 kurama  AWS credential switcher                     readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (4) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+ 鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ ┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┃  > get▏                                                                  ┃ ┃
 ┃ ┃                                                                          ┃ ┃
-┃ ┃    op       pets/get              pets  GET /pets/{petId}                ┃ ┃
-┃ ┃  ▸ op       repos/get             github  GET /repos/{owner}/…           ┃ ┃
-┃ ┃    kurama   add google-sheets     Google Sheets API v4 (read-…           ┃ ┃
-┃ ┃    auth     login openai          openai uses a credential is…    Enter  ┃ ┃
-┃ ┃    kurama   add github            GitHub REST API with a pers…           ┃ ┃
-┃ ┃    kurama   add github-oauth      GitHub REST API through an …           ┃ ┃
-┃ ┃    op       issues/list-for-repo  github  GET /repos/{owner}/…           ┃ ┃
-┃ ┃    kurama   add contentful        Contentful Content Manageme…           ┃ ┃
-┃ ┃    db       open app              postgres  db.internal:5432      Enter  ┃ ┃
+┃ ┃    op       pets/get               pets  GET /pets/{petId}               ┃ ┃
+┃ ┃  ▸ op       repos/get              github  GET /repos/{owner}…           ┃ ┃
+┃ ┃    kurama   connect google-sheets  Google Sheets API v4 (read…           ┃ ┃
+┃ ┃    auth     login deploy           deploy uses a credential i…    Enter  ┃ ┃
+┃ ┃    auth     login notes            oauth  none                    Enter  ┃ ┃
+┃ ┃    op       issues/list-for-repo   github  GET /repos/{owner}…           ┃ ┃
+┃ ┃    kurama   connect contentful     Contentful Content Managem…           ┃ ┃
+┃ ┃    kurama   connect github         GitHub REST API with a per…           ┃ ┃
+┃ ┃    kurama   connect github-oauth   GitHub REST API through an…           ┃ ┃
+┃ ┃    db       open app               postgresql  db.internal:54…    Enter  ┃ ┃
 ┃ ┃                                                                          ┃ ┃
-┃ ┃  9 of 58 · Enter runs it                                                 ┃ ┃
+┃ ┃  10 of 64 · Enter runs it                                                ┃ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
-┃                                                                              ┃
-┃                                                                              ┃
+┃   + api  linear-oauth   Linear GraphQL API through an OAuth application      ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
  type search  Enter go or run  Esc close  ↑↓ select
