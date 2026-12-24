@@ -255,7 +255,7 @@ fn keys_that_take_too_long_are_not_the_network() {
 }
 
 /// A new login helps when IAM Identity Center did not take this one, and with
-/// nothing else: `Signing::check` found it valid.
+/// nothing else: `Runtime::check_keys` found it valid.
 #[test]
 fn only_a_refused_login_asks_for_a_new_one() {
     use aws_sdk_sso::types::error::{TooManyRequestsException, UnauthorizedException};

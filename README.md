@@ -1830,6 +1830,14 @@ with no further TOTP lookup. A session lasts 12 hours by default, and one
 with a minute or less remaining is refreshed. Only the final role
 credentials reach the JSON output or the shell export script.
 
+A device belongs to an IAM user, and AWS gives a role no MFA session. So where a
+role signs for a profile with an `mfa_serial`, as its `source_profile` is an SSO
+profile or a role without an access key, kurama stops before it reads the cache and
+names the setting: remove the `mfa_serial`, or name a profile with the user's access
+key. A session is not used either where the AWS files and 1Password have no keys for
+the profile. Temporary keys that another tool wrote to an AWS file are not told from
+a user's: AWS gives them no new session, but a cached one is still used.
+
 The code for a new session comes from the 1Password item. When no item holds
 it, a command run in a terminal asks for it:
 

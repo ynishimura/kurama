@@ -15,7 +15,8 @@ use std::sync::Arc;
 use crate::adapters::auth::OnePasswordManager;
 use crate::adapters::aws::sts::service::StsService;
 use crate::adapters::config::{Config, OnePasswordConfig};
-use crate::domain::types::Profile;
+use crate::domain::types::{KeysLack, Profile};
+use crate::ports::sts::StsError;
 use crate::ports::{MfaProvider, StsOperations};
 use crate::shell::mfa_prompt::TerminalPrompt;
 use crate::workflows::common::MfaCodeSource;
@@ -35,6 +36,9 @@ pub struct Runtime {
     /// Application configuration
     pub config: Arc<Config>,
     pub session_cache: Arc<dyn crate::ports::SessionCache>,
+
+    /// Why the keys of the profile get it nothing.
+    pub lack: Option<KeysLack>,
 }
 
 impl Runtime {
@@ -42,9 +46,12 @@ impl Runtime {
     /// 1Password and then from the terminal, session cache
     /// backend per configuration.
     pub async fn from_config(config: Config, profile: &Profile) -> Self {
-        let sts: Arc<dyn StsOperations> = Arc::new(StsService::from_config(&config, profile).await);
+        let service = StsService::from_config(&config, profile).await;
+        let lack = service.signing_keys().lack_for(profile);
+        let sts: Arc<dyn StsOperations> = Arc::new(service);
 
         Self {
+            lack,
             session_cache: crate::adapters::session_cache::create_session_cache(
                 config.aws.session_cache.enabled,
             ),
@@ -54,10 +61,22 @@ impl Runtime {
         }
     }
 
+    /// Refuse a run whose keys get it nothing: a setting that is wrong, a login
+    /// that has ended, or an MFA device no user signs for. This comes before the
+    /// session cache is read, as a session in there would be one that other keys
+    /// got.
+    pub fn check_keys(&self) -> Result<(), StsError> {
+        match &self.lack {
+            Some(lack) => Err(StsError::KeysLacking(lack.clone())),
+            None => Ok(()),
+        }
+    }
+
     /// Create a test runtime with mock dependencies
     #[cfg(test)]
     pub fn test(sts: impl StsOperations + 'static, mfa: impl MfaProvider + 'static) -> Self {
         Self {
+            lack: None,
             session_cache: Arc::new(crate::adapters::session_cache::NoopSessionCache),
             sts: Arc::new(sts),
             mfa_sources: vec![(MfaCodeSource::Provider, Arc::new(mfa))],

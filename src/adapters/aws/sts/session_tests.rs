@@ -179,44 +179,6 @@ async fn signing_keys_are_the_providers_and_no_request_is_sent() {
     assert!(captured.try_recv().is_err());
 }
 
-/// No request leaves with a login that has ended, or with settings that lead
-/// to no keys. A cached MFA session signs in their place.
-#[tokio::test]
-async fn nothing_is_sent_for_keys_that_are_known_to_be_lacking() {
-    let ended = SigningKeys::Sso {
-        profile: "corp".into(),
-        login: crate::domain::types::SsoLogin::Expired { renewable: false },
-    };
-    for keys in [ended, SigningKeys::Unusable("no sso_region".into())] {
-        let (mut service, captured) = service("AssumeRole", None);
-        service.signing.keys = keys;
-        let mut role = AssumeRoleRequest::new("arn:aws:iam::123456789012:role/R", "s");
-        let session = GetSessionTokenRequest {
-            mfa_serial: "serial".into(),
-            mfa_token: "123456".into(),
-            duration_seconds: 43200,
-        };
-        for refused in [
-            service.read_signing_keys().await.err(),
-            service.get_session_token(session).await.err(),
-            service.assume_role(role.clone()).await.err(),
-        ] {
-            assert!(
-                matches!(refused, Some(StsError::KeysLacking(_))),
-                "{refused:?}"
-            );
-        }
-        assert!(captured.try_recv().is_err());
-        role.source_credentials = Some(SourceCredentials {
-            access_key_id: "ASIACACHED".into(),
-            secret_access_key: "s".into(),
-            session_token: "t".into(),
-        });
-        service.assume_role(role).await.unwrap();
-        assert!(captured.try_recv().is_ok());
-    }
-}
-
 fn service_with(keys: Option<SharedCredentialsProvider>) -> StsService {
     StsService {
         client: StsClient::from_conf(

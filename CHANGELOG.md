@@ -475,6 +475,16 @@ skips it.
   it was started (`Esc`, Ctrl-C) is not sent any more; it ran to its end while the screen said
   `stopping…`. A server that never answers the cancel is waited for no longer than
   `connect_timeout_secs`, where neither `Esc` nor `--timeout` ended the wait.
+- A cached MFA session signs no more for a profile that has no keys, or whose keys
+  are those of a role. The cache goes by the `mfa_serial` alone, so a profile that
+  names the device of an IAM user, but whose `source_profile` is an SSO profile or a
+  role without an access key, failed with an empty cache and ran with the session
+  another profile had left there. It now stops before the cache is read and before
+  1Password or a person is asked for a code, with `AWS_CREDENTIALS_MISSING` (exit 3)
+  and the setting to change. `status`, `--ready`, the home screen and `api --dry-run`
+  say the same with a full and an empty cache. Remove the `mfa_serial`, or name a
+  profile with the user's access key as the `source_profile`. Temporary keys in an AWS
+  file are not told from a user's, so a cached session still signs for those.
 
 ### Security
 

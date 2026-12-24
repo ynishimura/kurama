@@ -78,13 +78,47 @@ fn leads_to_own_source(profiles: &HashMap<String, Profile>, first: &Profile) -> 
         .any(|profile| profile.auth().has_own_source())
 }
 
+/// Where the SDK gets the keys from `first` on that sign for `profile`. With an
+/// `mfa_serial` they are those of an IAM user, as STS gives a role no MFA session.
+fn find_keys(
+    sdk_profiles: &ProfileSet,
+    profiles: &HashMap<String, Profile>,
+    profile: &Profile,
+    first: &str,
+    in_container: bool,
+) -> SigningKeys {
+    let keys = follow_sources(sdk_profiles, profiles, profile, first, in_container);
+    let is_role = match &keys {
+        SigningKeys::Sso { .. } => true,
+        SigningKeys::Sdk => !may_be_user(sdk_profiles, profile, first),
+        _ => false,
+    };
+    if is_role && profile.requires_mfa() {
+        return SigningKeys::Unusable(format!(
+            "the mfa_serial of {} is the device of an IAM user, but the keys of {first} are those of a role",
+            profile.name()
+        ));
+    }
+    keys
+}
+
+/// Whether what `first` has is an access key or what a `credential_process`
+/// prints, and no role that is assumed with it.
+fn may_be_user(profiles: &ProfileSet, profile: &Profile, first: &str) -> bool {
+    find_source_key(profiles, profile).is_some()
+        || profiles.get_profile(first).is_some_and(|signer| {
+            signer.get("role_arn").is_none()
+                && (has_access_key(signer) || signer.get("credential_process").is_some())
+        })
+}
+
 /// Where the SDK gets keys from `first` on, by the rules of its profile
 /// provider (`resolve_chain` in `aws-config`): it goes from one
 /// `source_profile` to the next, as far as a profile with an access key or
 /// without a role. A container's role signs where the files leave it open.
 /// Nothing does for one of the `profiles` kurama reads that the SDK dropped, but
 /// its access key in `~/.aws/credentials` does for a role that names it.
-fn find_keys(
+fn follow_sources(
     sdk_profiles: &ProfileSet,
     profiles: &HashMap<String, Profile>,
     profile: &Profile,
@@ -400,6 +434,24 @@ mod tests {
             assert!(find(first, true).contains(why), "{first}");
         }
         assert_eq!(find("only-box", true), "Sdk");
+        // An MFA device belongs to an IAM user, whom a role is not.
+        let with_mfa = |first: &str, in_container| {
+            let profile = Profile::new("dev").with_mfa_serial_raw("arn:mfa");
+            find_for(&profile, first, in_container)
+        };
+        for first in ["user", "helper", "keys"] {
+            assert_eq!(with_mfa(first, false), "Sdk", "{first}");
+        }
+        for first in "role chained token instance sso to-sso box bare".split(' ') {
+            let why = with_mfa(first, true);
+            assert!(
+                why.ends_with(&format!("the keys of {first} are those of a role")),
+                "{why}"
+            );
+        }
+        assert_eq!(with_mfa("bare", false), "bare");
+        let own_key = read["role"].clone().with_mfa_serial_raw("arn:mfa");
+        assert_eq!(find_for(&own_key, "user", false), "Sdk");
         assert_eq!(find_for(&read["role"], "role-keys", false), "Sdk");
         // What signs for any other role without a source, 1Password being off.
         assert!(find_for(&read["sso-role"], "default", true).contains("role of sso-role"));

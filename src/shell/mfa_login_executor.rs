@@ -23,6 +23,7 @@ use crate::workflows::mfa_login::{
 /// Errors keep their type in the chain: `ExecutorError` for MFA and STS
 /// failures, `SessionCacheError` when the session cannot be stored.
 pub async fn execute_mfa_login(runtime: &Runtime, input: LoginInput) -> Result<LoginOutput> {
+    runtime.check_keys().map_err(ExecutorError::from)?;
     let mut state = LoginState::Initial;
     let mut event = LoginEvent::Start { input };
 

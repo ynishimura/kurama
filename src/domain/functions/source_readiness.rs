@@ -503,7 +503,7 @@ mod tests {
             &profile(SessionState::Valid {
                 expires_at: now() + crate::domain::types::TimeDelta::minutes(90),
             }),
-            SigningKeys::Missing("ops".into()),
+            SigningKeys::OnePassword,
             PROMPTING,
             now(),
         );
