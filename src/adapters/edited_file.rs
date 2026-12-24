@@ -18,6 +18,9 @@ pub enum WriteError {
     },
     #[error("{} changed after kurama read it; nothing was written", path.display())]
     Changed { path: PathBuf },
+    /// The new text would not be what the save is for.
+    #[error("nothing was written to {}: {why}", path.display())]
+    Refused { path: PathBuf, why: String },
 }
 
 /// The file as it was read before an edit.
@@ -98,7 +101,9 @@ impl EditedFile {
         create_private_directory(directory).map_err(io)?;
         let lock = File::open(directory).map_err(io)?;
         lock.lock().map_err(io)?;
-        let current = match fs::read_to_string(target) {
+        // For writing too: a file that a person made read-only stays theirs.
+        let opened = OpenOptions::new().read(true).write(true).open(target);
+        let current = match opened.and_then(std::io::read_to_string) {
             Ok(content) => Some(content),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
             Err(error) => return Err(io(error)),
@@ -269,6 +274,19 @@ mod tests {
             fs::read_to_string(&path).unwrap(),
             "[core]\n# edited elsewhere\n"
         );
+    }
+
+    /// Its directory would let it be replaced.
+    #[test]
+    fn a_file_a_person_made_read_only_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = file_with(dir.path(), Some(EXISTING));
+        fs::set_permissions(&path, Permissions::from_mode(0o444)).unwrap();
+        let file = EditedFile::read(path.clone()).unwrap();
+        let error = file.save(EDITED).unwrap_err();
+        assert!(matches!(error, WriteError::Io { .. }), "{error}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), EXISTING);
+        assert_eq!(mode_of(&path), 0o444);
     }
 
     #[test]

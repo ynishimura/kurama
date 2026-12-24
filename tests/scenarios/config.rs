@@ -164,9 +164,9 @@ fn config_add_preserves_a_config_symlink() {
     v.finish();
 }
 
-/// A directory the new file cannot be written into (mode 0500) is
-/// CONFIG_WRITE_FAILED, exit 1, with the path in the message and in the
-/// hint. The file keeps every byte, including the literal secret it already
+/// A directory the new file cannot be written into (mode 0500), or a file a
+/// person made read-only, is CONFIG_WRITE_FAILED, exit 1, with the path in the
+/// message and in the hint. The file keeps every byte, including the literal secret it already
 /// held, and that secret appears nowhere in the output.
 #[test]
 fn config_add_reports_write_failure_without_exposing_secrets() {
@@ -187,11 +187,14 @@ fn config_add_reports_write_failure_without_exposing_secrets() {
     let before = std::fs::read(&config).unwrap();
     let directory = config.parent().unwrap().to_path_buf();
     SET_MODE(&directory, 0o500);
-    let runs = vec![
+    let mut runs = vec![
         sandbox.run_cli(&["config", "add", "--file", "-"]),
         sandbox.run_cli(&["config", "add", "--file", "-", "--json"]),
     ];
     SET_MODE(&directory, 0o700);
+    SET_MODE(&config, 0o444);
+    runs.push(sandbox.run_cli(&["config", "add", "--file", "-"]));
+    SET_MODE(&config, 0o600);
     let path = config.display().to_string();
     let after = std::fs::read(&config).unwrap_or_default();
 
@@ -201,10 +204,14 @@ fn config_add_reports_write_failure_without_exposing_secrets() {
             .expect_stdout_empty()
             .expect_stderr_contains(&format!("cannot save {path}: Permission denied"))
             .expect_stderr_contains(&format!(
-                "hint: check that the directory of {path} exists and is writable"
+                "hint: check that {path} and its directory are writable"
             ))
             .expect_stderr_excludes(SECRET)
             .expect_stderr_excludes("op://Agent/svc/credential")
+    });
+    v.keyed_run(2, "read-only", |v| {
+        v.expect_error("CONFIG_WRITE_FAILED", 1)
+            .expect_stderr_contains(&format!("cannot save {path}: Permission denied"))
     });
     v.keyed_run(1, "json", |v| {
         v.expect_json_error("CONFIG_WRITE_FAILED", 1)

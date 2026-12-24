@@ -985,8 +985,8 @@ auth = 'linear'
     pub fn add_provider_failed() -> TuiModel {
         adding_github(vec![PlannedProvider::Failed(
             "CONFIG_WRITE_FAILED: cannot save /home/me/.config/kurama/config.toml: Permission \
-             denied (os error 13)\nhint: check that the directory of \
-             /home/me/.config/kurama/config.toml exists and is writable; the file was not changed"
+             denied (os error 13)\nhint: check that /home/me/.config/kurama/config.toml and \
+             its directory are writable; the file was not changed"
                 .into(),
         )])
     }

@@ -82,15 +82,10 @@ impl AwsConfigLoader {
     }
 
     /// The shared credentials file the AWS SDK reads, empty when there is none.
-    fn read_credentials_file(&self) -> std::io::Result<String> {
-        let path = match std::env::var("AWS_SHARED_CREDENTIALS_FILE") {
-            // The SDK expands a `~` the shell left alone.
-            Ok(path) => match path.strip_prefix("~/") {
-                Some(rest) => self.aws_dir.with_file_name(rest),
-                None => PathBuf::from(path),
-            },
-            Err(_) => self.aws_dir.join("credentials"),
-        };
+    pub(super) fn read_credentials_file(&self) -> std::io::Result<String> {
+        let path = self
+            .path_of_env("AWS_SHARED_CREDENTIALS_FILE")
+            .unwrap_or_else(|| self.aws_dir.join("credentials"));
         match std::fs::read_to_string(&path) {
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(String::new()),
             read => read.map_err(|error| {
@@ -111,12 +106,20 @@ impl AwsConfigLoader {
 
     /// The config file and whether `AWS_CONFIG_FILE` named it.
     pub(crate) fn config_source(&self) -> (PathBuf, bool) {
-        if let Ok(custom_path) = std::env::var("AWS_CONFIG_FILE") {
-            debug!("Using custom AWS config path: {}", custom_path);
-            (PathBuf::from(custom_path), true)
-        } else {
-            (self.aws_dir.join("config"), false)
+        match self.path_of_env("AWS_CONFIG_FILE") {
+            Some(path) => (path, true),
+            None => (self.aws_dir.join("config"), false),
         }
+    }
+
+    /// The path in the variable `name`. Like the AWS tools it takes a `~` that
+    /// the shell left alone for the home directory.
+    fn path_of_env(&self, name: &str) -> Option<PathBuf> {
+        let path = std::env::var(name).ok()?;
+        Some(match path.strip_prefix("~/") {
+            Some(rest) => self.aws_dir.with_file_name(rest),
+            None => path.into(),
+        })
     }
 }
 
@@ -168,9 +171,13 @@ mod tests {
     fn aws_config_file_names_the_file_and_says_so() {
         let loader = AwsConfigLoader::with_dir(PathBuf::from("/home/user/.aws"));
         let previous = std::env::var_os("AWS_CONFIG_FILE");
-        test_env::set_or_remove("AWS_CONFIG_FILE", Some("/elsewhere/aws.ini"));
-        let source = loader.config_source();
+        let sources = ["/elsewhere/aws.ini", "~/.aws/work"].map(|file| {
+            test_env::set("AWS_CONFIG_FILE", file);
+            loader.config_source()
+        });
         test_env::set_or_remove("AWS_CONFIG_FILE", previous.as_ref());
-        assert_eq!(source, (PathBuf::from("/elsewhere/aws.ini"), true));
+        // The shell leaves the `~` of a quoted value alone.
+        let paths = ["/elsewhere/aws.ini", "/home/user/.aws/work"];
+        assert_eq!(sources, paths.map(|path| (PathBuf::from(path), true)));
     }
 }

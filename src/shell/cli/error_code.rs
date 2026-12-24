@@ -663,11 +663,15 @@ impl ErrorCode {
                         .find_map(|cause| cause.downcast_ref::<WriteError>())
                         .map(|error| match error {
                             WriteError::Io { path, .. } => format!(
-                                "check that the directory of {} exists and is writable; the file was not changed",
+                                "check that {} and its directory are writable; the file was not changed",
                                 path.display()
                             ),
                             WriteError::Changed { path } => format!(
                                 "{} was changed by something else after kurama read it; try again to start from the current file",
+                                path.display()
+                            ),
+                            WriteError::Refused { path, .. } => format!(
+                                "correct {} in an editor, then try again",
                                 path.display()
                             ),
                         }),

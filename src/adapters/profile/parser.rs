@@ -2,7 +2,7 @@
 
 use crate::domain::Profile;
 use crate::domain::types::{ProfileAuth, SessionDuration, SsoPortal, SsoRole};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 // ============================================================================
 // Types
@@ -159,6 +159,32 @@ fn config_profile_name(section: &str) -> Option<&str> {
     (kind == "profile").then(|| name.trim().trim_matches(['"', '\'']))
 }
 
+/// The kind and the name in every section header of an AWS file,
+/// `("profile", "dev")`, or `("", "dev")` where it has a name alone. A header
+/// counts however it is written: the AWS CLI takes some that `parse_ini_content`
+/// does not, and refuses the whole file when one is there twice.
+pub fn section_names(content: &str) -> Vec<(String, String)> {
+    let named = |line: &str| {
+        let header = line.trim().strip_prefix('[')?.replace(['"', '\''], "");
+        let header = header.split(']').next()?.trim();
+        let (kind, name) = header
+            .split_once(char::is_whitespace)
+            .unwrap_or(("", header));
+        Some((kind.to_owned(), name.trim().to_owned()))
+    };
+    content.lines().filter_map(named).collect()
+}
+
+/// Every name an `[sso-session]` has, and the ones profiles expect one to have.
+pub fn sso_session_names(config: &str) -> HashSet<String> {
+    let sections = section_names(config).into_iter();
+    let sessions = sections.filter(|(kind, _)| kind == "sso-session");
+    let settings = config.lines().filter_map(parse_key_value);
+    let expected = settings.filter(|(key, _)| key == "sso_session");
+    let first_word = |(_, name): (_, String)| name.split_whitespace().next().map(str::to_owned);
+    sessions.chain(expected).filter_map(first_word).collect()
+}
+
 /// The `[sso-session]` sections of `~/.aws/config` that a login can come from.
 pub fn parse_sso_sessions(config: &str) -> Vec<SsoPortal> {
     let sections = parse_ini_content(config).into_iter();
@@ -284,6 +310,25 @@ mod tests {
         assert_eq!(find("corp", "Reader").as_deref(), Some("reader"));
         assert_eq!(find("corp", "Admin"), None);
         assert_eq!(find("other", "Reader"), None);
+    }
+
+    #[test]
+    fn a_header_names_its_section_however_it_is_written() {
+        for (header, kind, name) in [
+            ("[default]", "", "default"),
+            ("[profile dev]", "profile", "dev"),
+            ("  [ profile\t\"dev\" ] # daily", "profile", "dev"),
+            ("[profile 'a b']", "profile", "a b"),
+            ("[sso-session corp] live", "sso-session", "corp"),
+            ("[sso-session corp", "sso-session", "corp"),
+        ] {
+            let named = section_names(&format!("# [x]\n{header}\nregion = [y]\n"));
+            assert_eq!(named, [(kind.to_owned(), name.to_owned())], "{header}");
+        }
+        let config =
+            "[sso-session a] x\n[profile dev]\nSSO_Session = b # main\n[sso-session \"c\"]\n";
+        let names = ["a", "b", "c"].map(str::to_owned);
+        assert_eq!(sso_session_names(config), HashSet::from(names));
     }
 
     /// A source without a role to get is none: the IAM user keeps its MFA
