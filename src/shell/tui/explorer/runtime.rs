@@ -15,7 +15,7 @@ use super::jq_input::{
 };
 use super::messages::{ExplorerMessage, ResponseInfo};
 use super::model::{ApiSummary, ExplorerModel};
-use super::update::{start, update};
+use super::update::update;
 use crate::adapters::browser::open_url;
 use crate::adapters::clipboard::copy_to_clipboard;
 use crate::adapters::config::ApiProfile;
@@ -323,8 +323,8 @@ impl TuiApplication for ExplorerRuntime {
         terminal: &mut Terminal,
         events: &mut EventHandler,
     ) -> Result<(), CoreError> {
-        let effects = start(&self.model);
-        self.run_effects(effects, terminal, events).await
+        self.run_effects(vec![ExplorerEffect::LoadSpec], terminal, events)
+            .await
     }
 
     async fn handle_event(

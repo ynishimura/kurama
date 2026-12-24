@@ -4,7 +4,7 @@ use crate::adapters::error::CoreError;
 use crate::shell::agent_policy::is_agent_run;
 use crate::shell::tui::clicks::{ClickMap, ClickTarget};
 use crate::shell::tui::event::{start_reading, stop_reading};
-use crate::shell::tui::request_thread::REQUEST_THREAD;
+use crate::shell::tui::request_thread::keep_panic;
 use crate::shell::tui::terminal_query::{ask, ask_ground};
 use crate::shell::tui::theme::Palette;
 use crossterm::{
@@ -106,17 +106,18 @@ pub fn leave_screen(output: &mut impl Write) -> io::Result<()> {
 }
 
 /// From now on a panic that ends a screen is reported after leaving it: the
-/// alternate screen would take the report along. One on a thread that runs no
-/// request of a screen does not end it.
+/// alternate screen would take the report along. One on another thread does not
+/// end the screen.
 fn report_panics_below_the_screen() {
     static REPORTED: Once = Once::new();
     REPORTED.call_once(|| {
         let report = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |panic| {
-            let ends_the_screen = matches!(
-                std::thread::current().name(),
-                Some("main" | REQUEST_THREAD)
-            ) && is_raw_mode_enabled().unwrap_or(false);
+            if keep_panic(panic) {
+                return;
+            }
+            let ends_the_screen = std::thread::current().name() == Some("main")
+                && is_raw_mode_enabled().unwrap_or(false);
             if ends_the_screen {
                 let _ = leave_screen(&mut io::stdout());
             }

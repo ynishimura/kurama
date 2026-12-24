@@ -43,6 +43,7 @@ const LIST_HINTS: [(&str, &str); 8] = [
     ("c", "copy"),
     ("o", "docs"),
 ];
+const LOADING_HINTS: [(&str, &str); 2] = [("q", "quit"), ("?", "help")];
 const SEARCH_HINTS: [(&str, &str); 4] = [
     ("type", "filter"),
     ("Enter", "keep"),
@@ -206,6 +207,7 @@ pub fn hints(model: &ExplorerModel) -> &'static [(&'static str, &'static str)] {
         None => {}
     }
     match &model.screen {
+        Screen::List if model.loading => &LOADING_HINTS,
         Screen::List if model.searching => &SEARCH_HINTS,
         Screen::List => &LIST_HINTS,
         Screen::Form(form) if form.body.is_some() && form.focus == form.values.len() => &FORM_HINTS,

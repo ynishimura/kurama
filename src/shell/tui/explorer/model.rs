@@ -63,8 +63,8 @@ pub struct ExplorerModel {
     /// The request history of this API as read at start, oldest first, plus
     /// what was sent or saved since. A description file has only the latter.
     pub history: Vec<HistoryEntry>,
-    /// The form to open once the description is loaded: from the home
-    /// screen's palette, or chosen from the history meanwhile.
+    /// The form to open once the description is loaded (from the home
+    /// screen's palette).
     pub start: Option<HistoryEntry>,
     /// The clock as of the last tick, for the time the token has left.
     pub now: Timestamp,
