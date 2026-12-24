@@ -41,9 +41,9 @@ const LIST_HINTS: [(&str, &str); 10] = [
     ("/", "filter"),
     ("b", "go to"),
     ("s", "key search"),
+    ("q", "quit"),
     ("g", "content search"),
     ("d", "as data"),
-    ("q", "quit"),
     ("?", "help"),
 ];
 const PREVIEW_HINTS: [(&str, &str); 6] = [
@@ -57,7 +57,12 @@ const PREVIEW_HINTS: [(&str, &str); 6] = [
 const FILTER_HINTS: [(&str, &str); 3] = [("type", "filter"), ("Enter", "keep"), ("Esc", "clear")];
 const FORM_HINTS: [(&str, &str); 3] = [("Enter", "start"), ("Tab", "field"), ("Esc", "cancel")];
 const LOCATION_HINTS: [(&str, &str); 2] = [("Enter", "open"), ("Esc", "cancel")];
-const RUNNING_HINTS: [(&str, &str); 3] = [("Esc", "stop"), ("↑↓", "move"), ("q", "quit")];
+const RUNNING_HINTS: [(&str, &str); 4] = [
+    ("Esc", "stop"),
+    ("↑↓", "move"),
+    ("q", "quit"),
+    ("?", "help"),
+];
 const HANDOFF_HINTS: [(&str, &str); 2] = [("y", "copy command"), ("Esc", "close")];
 const MODAL_HINTS: [(&str, &str); 1] = [("Esc", "close")];
 

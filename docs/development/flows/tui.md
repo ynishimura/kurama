@@ -63,9 +63,10 @@ Each frame is one synchronized update (mode 2026), which a terminal shows
 whole.
 The mouse is captured unless `[tui] mouse = false` (buttons and wheel only,
 modes 1000 and 1006). `leave_screen` in `terminal.rs` releases it with the
-alternate screen and raw mode: from `Terminal::restore`, so on exit, on a panic
-on a failed start and on a signal, which drops the screen (`way_out.rs`,
-[cli.md](cli.md)), and from `suspend` while `$EDITOR` is open. A terminal that
+alternate screen and raw mode: from `Terminal::restore`, so on exit, on a failed
+start and on a signal, which drops the screen (`way_out.rs`, [cli.md](cli.md)),
+from `suspend` while `$EDITOR` is open, and from the hook of a panic, whose
+message is then read in the shell. A terminal that
 reads nothing any more is given up on two seconds after a signal.
 `q` and Ctrl-C end a screen within a second whatever it waits for: requests of
 the home, table and S3 screens run beside the event loop, and the API explorer,

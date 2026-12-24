@@ -346,6 +346,7 @@ impl ErrorCode {
             Some(
                 DataError::Sql(_)
                 | DataError::Engine(_)
+                | DataError::Refused(_)
                 | DataError::Timeout(_)
                 | DataError::Interrupted(_)
                 | DataError::Incomplete
@@ -805,6 +806,7 @@ impl ErrorCode {
                     | DataError::S3OtherRegion { .. }
                     | DataError::S3Redirected { .. } => Self::DataRejected,
                     DataError::Engine(_)
+                    | DataError::Refused(_)
                     | DataError::LeadingLines { .. }
                     | DataError::Timeout(_)
                     | DataError::Interrupted(_)

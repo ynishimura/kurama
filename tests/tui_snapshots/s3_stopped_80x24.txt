@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃ 200 scanned · stopped by Esc; partial result                                 ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter open  ← up  / filter  b go to  s key search  g content search
+ ↑↓ move  Enter open  ← up  / filter  b go to  s key search  q quit  ? help

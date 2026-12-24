@@ -160,7 +160,7 @@ impl Connection {
             // Binding reads the head of each source again.
             return Err(match error["exception_type"].as_str() {
                 Some("HTTP") => s3_error(&error),
-                Some("IO") => DataError::Engine("source schema"),
+                Some("IO" | "Out of Memory") => DataError::Engine("source schema"),
                 _ => explain(&error).into(),
             });
         }
@@ -281,6 +281,8 @@ fn result_error(result: &mut ResultSet, stage: &'static str) -> DataError {
             // SAFETY: the result holds its error until it is destroyed.
             s3_error(&unsafe { engine_error(ffi::duckdb_result_error(&mut result.0)) })
         }
+        ffi::duckdb_error_type_DUCKDB_ERROR_CATALOG
+        | ffi::duckdb_error_type_DUCKDB_ERROR_INVALID_INPUT => DataError::Refused(stage),
         _ => DataError::Engine(stage),
     }
 }

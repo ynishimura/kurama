@@ -27,4 +27,4 @@
 ┃                                                    ┃┃                                            ┃
 ┃ listing… 0 s  Esc stops it  0 scanned · arriving…  ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Esc stop  ↑↓ move  q quit
+ Esc stop  ↑↓ move  q quit  ? help

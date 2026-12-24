@@ -246,6 +246,59 @@ mod tests {
         }
     }
 
+    /// The last row names the key of the help on every screen that has one.
+    #[test]
+    fn every_screen_with_a_help_names_its_key() {
+        use crate::shell::tui::{database, explorer, s3, tea, testing};
+        use crossterm::event::{KeyCode, KeyEvent};
+
+        fn silent<M>(
+            fixtures: fn() -> Vec<(&'static str, M)>,
+            hints: fn(&M) -> &'static [(&'static str, &'static str)],
+            press: fn(M, KeyEvent) -> M,
+        ) -> Vec<&'static str> {
+            const OPEN_HELP: [(&str, &str); 1] = [("Esc", "close")];
+            let mut silent = Vec::new();
+            for key in [KeyCode::Char('?'), KeyCode::F(1)] {
+                for (state, model) in fixtures() {
+                    let named = hints(&model);
+                    let opens = named != OPEN_HELP && hints(&press(model, key.into())) == OPEN_HELP;
+                    if opens && !named.iter().any(|(_, action)| *action == "help") {
+                        silent.push(state);
+                    }
+                }
+            }
+            silent
+        }
+        let home = silent(testing::fixtures::all, tea::view::hints, |model, key| {
+            tea::update::update_key(model, key).model
+        });
+        let api = silent(
+            explorer::testing::fixtures::all,
+            explorer::view::hints,
+            |model, key| {
+                explorer::update::update(model, explorer::messages::ExplorerMessage::Key(key)).0
+            },
+        );
+        let tables = silent(
+            database::testing::fixtures::all,
+            database::view::hints,
+            |mut model, key| {
+                database::update::update(&mut model, database::messages::DbMessage::Key(key));
+                model
+            },
+        );
+        let s3 = silent(
+            s3::testing::fixtures::all,
+            s3::view::hints,
+            |mut model, key| {
+                s3::update::update(&mut model, s3::messages::S3Message::Key(key));
+                model
+            },
+        );
+        assert_eq!([home, api, tables, s3], [const { Vec::<&str>::new() }; 4]);
+    }
+
     fn contains(outer: Rect, inner: Rect) -> bool {
         inner.x >= outer.x
             && inner.y >= outer.y
