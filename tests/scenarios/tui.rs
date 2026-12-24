@@ -1096,7 +1096,7 @@ fn tui_without_configuration_lists_the_files_found_here() {
     );
     t.wait_for("What you can use (3)  + 16 to connect")
         .expect_row_with(&["▸", "db", "app.sqlite3", "found here"])
-        .expect_row_with(&["+", "aws", "~/.aws"])
+        .expect_row_with(&["+", "aws", "AWS roles"])
         .key(Key::Char('4'))
         .wait_for("Databases (1)")
         .expect_row_with(&["▸", "db", "app.sqlite3", "found here"])
@@ -1170,7 +1170,7 @@ fn tui_without_profiles_offers_no_default_row() {
         .expect_no_text("default")
         .key(Key::Char('1'))
         .wait_for("AWS profiles (0)  + 1 to connect")
-        .expect_row_with(&["▸", "+", "aws", "~/.aws"])
+        .expect_row_with(&["▸", "+", "aws", "AWS roles"])
         .snapshot("aws")
         .key(Key::Enter)
         .wait_for("Connect AWS")
