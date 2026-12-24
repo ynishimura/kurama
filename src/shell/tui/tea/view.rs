@@ -16,15 +16,15 @@ use super::messages::CodeAsked;
 use super::sources::{SourceList, Tab};
 use super::update::{MFA_CODE_LEN, Screen, TuiModel};
 use crate::domain::functions::profile_status::describe_time_left;
-use crate::domain::types::Timestamp;
 use crate::shell::mfa_prompt::CODE_REJECTED;
 use crate::shell::tui::clicks::{ClickMap, ClickTarget, ListRows};
 use crate::shell::tui::components::{
-    Badge, DetailPane, Header, KeyHints, KeyValues, MOUSE_HELP, Modal, PROFILE_COLUMNS,
-    ProfileTable, TableRow, Tabs, fit,
+    Badge, DetailPane, Header, KeyHints, KeyValues, Modal, PROFILE_COLUMNS, ProfileTable, TableRow,
+    Tabs, fit, help,
 };
 use crate::shell::tui::failure;
 use crate::shell::tui::layout::{HomeLayout, home_tabs_layout};
+use crate::shell::tui::request_thread::waited;
 use crate::shell::tui::theme::{self, Tone};
 
 pub const APP_TITLE: &str = "鞍馬 kurama";
@@ -294,14 +294,6 @@ pub fn hints(model: &TuiModel) -> &'static [(&'static str, &'static str)] {
     }
 }
 
-/// How long a request has run, once that is a second or more.
-fn waited(started: Timestamp, now: Timestamp) -> String {
-    match (now - started).num_seconds() {
-        seconds @ 1.. => format!(" {seconds} s"),
-        _ => String::new(),
-    }
-}
-
 fn tab_is_empty(model: &TuiModel) -> bool {
     // Nothing is known to be missing yet, and the footer must not blink.
     if model.profiles.loading {
@@ -466,32 +458,23 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
                 body,
             }
         }
-        Screen::Help => Modal {
-            title: "Help",
-            tone: Tone::Info,
-            body: [
+        Screen::Help => {
+            let tab_keys = format!("1-{} or Tab", Tab::VARIANTS.len());
+            let tabs = Tab::VARIANTS.iter().map(|tab| tab.label());
+            let tabs = format!("switch tabs: {}", tabs.collect::<Vec<_>>().join(" "));
+            help(&[
                 ("↑↓ or j/k", "move through profiles"),
                 ("Enter", "assume the selected role"),
                 ("/", "search profiles"),
-                ("1-6 or Tab", "switch tabs: AWS Auth API DB Data S3"),
+                (&tab_keys, &tabs),
                 ("Ctrl-K or :", "find and run anything: console dev"),
                 ("r", "toggle readonly mode"),
                 ("o", "open console and keep browsing"),
                 ("s", "browse S3 as the selected profile"),
                 ("c", "toggle console launch on Enter"),
                 ("? or F1", "show this help"),
-                ("q or Ctrl-C", "quit"),
-            ]
-            .into_iter()
-            .chain(MOUSE_HELP)
-            .map(|(key, action)| {
-                Line::from(vec![
-                    Span::styled(format!("{key:<13}"), theme::key()),
-                    Span::raw(action),
-                ])
-            })
-            .collect(),
-        },
+            ])
+        }
     };
     Some(modal)
 }
@@ -501,24 +484,6 @@ fn entry(label: &'static str, value: String) -> Line<'static> {
         Span::styled(format!("{label:<12}"), theme::label()),
         Span::raw(value),
     ])
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::domain::types::TimeDelta;
-
-    /// Not the difference of two clock readings cut to seconds: that says
-    /// `1 s` a moment after a request that started just before the second.
-    #[test]
-    fn a_request_has_waited_a_second_once_a_whole_one_has_passed() {
-        let started = Timestamp::from_timestamp(100, 900_000_000).unwrap();
-        let after =
-            |millis: i64| waited(started, started + TimeDelta::microseconds(millis * 1_000));
-        assert_eq!(after(999), "");
-        assert_eq!(after(1_000), " 1 s");
-        assert_eq!(after(61_500), " 61 s");
-    }
 }
 
 #[cfg(test)]

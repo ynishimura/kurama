@@ -4,6 +4,7 @@ use crate::adapters::error::CoreError;
 use crate::shell::agent_policy::is_agent_run;
 use crate::shell::tui::clicks::{ClickMap, ClickTarget};
 use crate::shell::tui::event::{start_reading, stop_reading};
+use crate::shell::tui::request_thread::keep_panic;
 use crate::shell::tui::terminal_query::{ask, ask_ground};
 use crate::shell::tui::theme::Palette;
 use crossterm::{
@@ -112,6 +113,9 @@ fn report_panics_below_the_screen() {
     REPORTED.call_once(|| {
         let report = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |panic| {
+            if keep_panic(panic) {
+                return;
+            }
             let ends_the_screen = std::thread::current().name() == Some("main")
                 && is_raw_mode_enabled().unwrap_or(false);
             if ends_the_screen {
@@ -275,9 +279,9 @@ impl Drop for PartialSetup {
 
 /// A scenario makes the step `KURAMA_TEST_TERMINAL_FAILS_AT` names fail,
 /// since a real terminal cannot be made to: one of the initialization, or
-/// `draw`, which panics.
+/// `draw` or `request`, which panic.
 #[cfg(feature = "test-fakes")]
-fn injected_failure(step: &str) -> Result<(), CoreError> {
+pub fn injected_failure(step: &str) -> Result<(), CoreError> {
     if std::env::var("KURAMA_TEST_TERMINAL_FAILS_AT").is_ok_and(|failing| failing == step) {
         return Err(CoreError::Other(format!(
             "Terminal I/O error: injected failure at {step}"
@@ -287,7 +291,7 @@ fn injected_failure(step: &str) -> Result<(), CoreError> {
 }
 
 #[cfg(not(feature = "test-fakes"))]
-fn injected_failure(_step: &str) -> Result<(), CoreError> {
+pub fn injected_failure(_step: &str) -> Result<(), CoreError> {
     Ok(())
 }
 

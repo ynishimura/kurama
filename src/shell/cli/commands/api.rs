@@ -19,14 +19,17 @@ use std::time::Duration;
 use anyhow::Result;
 
 use super::api_command::{
-    ApiCommand, ApiConnectionOptions, ApiOutputOptions, ApiPages, ApiRequestOptions, ApiSpecOptions,
+    ApiCommand, ApiConnectionOptions, ApiOutputOptions, ApiPages, ApiSpecOptions,
 };
 use super::api_pages::{dry_run_note, fetch_pages};
 use super::api_plan::{AwsProfile, DryRunPlan};
-use super::api_source::{check_sender, request_base_url, resolve_api};
+use super::api_source::{check_sender, resolve_api};
 use super::api_spec::{
-    OperationInput, SpecLoad, TargetKind, describe_operation, list_operations, operation_request,
-    parse_params, print_schema, print_skill, refresh_spec, select_needs_graphql, target_kind,
+    describe_operation, list_operations, print_schema, print_skill, refresh_spec,
+};
+use super::api_target::{
+    SpecLoad, TargetInput, TargetRequest, build_target_request, check_before_fetch, check_request,
+    load_target_description, parse_params,
 };
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::jq::apply_filter;
@@ -34,20 +37,20 @@ use crate::console::progress;
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_body_fit::fit_body;
 use crate::domain::functions::api_request::{
-    body_as_json, indent_json, parse_target, reason_phrase, render_dry_run, resolve_url,
-    response_envelope, with_default_headers, with_headers,
+    body_as_json, indent_json, reason_phrase, render_dry_run, response_envelope,
 };
 use crate::domain::functions::graphql_call::graphql_error_line;
 use crate::domain::functions::signing_target::SigningHint;
 use crate::domain::types::SecretRef;
+use crate::domain::types::api_spec::ApiSpec;
 use crate::domain::types::request_history::HistoryEntry;
 use crate::ports::sts::StsError;
 use crate::ports::{HttpRequest, HttpResponse};
-use crate::shell::agent_policy::{api_policy, check_api_request, is_agent_run};
+use crate::shell::agent_policy::{api_policy, is_agent_run};
 use crate::shell::api_error::ApiError;
 use crate::shell::api_runtime::{ApiCredential, ApiRuntime, ApiRuntimeOptions};
 use crate::shell::executor::ExecutorError;
-use crate::shell::spec_loader::{LoadedSpec, SpecAccess, SpecOrigin, load_spec_verbose};
+use crate::shell::spec_loader::{SpecAccess, SpecOrigin};
 use crate::shell::tui::explorer::handle_explorer_command;
 
 pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<()> {
@@ -179,82 +182,43 @@ async fn execute_target(
     if let Some(path) = &output_options.output {
         check_output_path(path)?;
     }
-    let body = read_body(request_options.data.as_deref())?;
-    // A dry run sends nothing with the API's credential, the description
-    // fetch included.
-    let access = if output_options.dry_run {
-        SpecAccess::WithoutCredential
-    } else {
-        SpecAccess::WithCredential
+    let input = TargetInput {
+        target,
+        options: request_options,
+        params,
+        body: read_body(request_options.data.as_deref())?,
     };
-    let mut route = None;
-    let mut graphql = false;
-    let (request, description) = match target_kind(api, target) {
-        TargetKind::Operation => {
-            let call = operation_request(
-                runtime,
-                api,
-                target,
-                OperationInput {
-                    params,
-                    body: body.clone(),
-                    select: request_options.select.as_deref(),
-                },
-                SpecLoad {
-                    refresh: spec_options.refresh,
-                    access,
-                    verbose: output_options.verbose,
-                },
-            )
-            .await?;
-            route = call.route;
-            graphql = call.graphql;
-            let request = match call.request {
-                Some(request) => apply_options(request, api, request_options)?,
-                None => build_request(api, Some(&call.loaded), request_options, target, body)?,
-            };
-            (request, Some(call.loaded.origin))
-        }
-        TargetKind::Plain if !params.is_empty() => {
-            return Err(ApiError::ArgumentInvalid(
-                "-P applies to an operation of the API description; TARGET is a plain request"
-                    .to_owned(),
-            )
-            .into());
-        }
-        TargetKind::Plain if request_options.select.is_some() => {
-            return Err(select_needs_graphql(target).into());
-        }
-        TargetKind::Plain => {
-            let loaded = if spec_options.refresh {
-                Some(refresh_spec(runtime, api, access).await?)
-            } else if !api.base_url.is_configured() {
-                // The file named is read even where `--base-url` makes it
-                // needless, so that a mistyped path sends nothing.
-                let verbose = output_options.verbose;
-                Some(load_spec_verbose(runtime, api, false, target, access, verbose).await?)
-            } else {
-                None
-            };
-            (
-                build_request(api, loaded.as_ref(), request_options, target, body)?,
-                loaded.map(|loaded| loaded.origin),
-            )
-        }
+    let check = |copy: Option<&ApiSpec>| check_before_fetch(api, &input, policy, copy);
+    let access = match policy {
+        // A dry run sends nothing with the API's credential, the description
+        // fetch included.
+        _ if output_options.dry_run => SpecAccess::WithoutCredential,
+        Some(_) => SpecAccess::Checked(&check),
+        None => SpecAccess::WithCredential,
     };
-    if pages.is_some() && request.method != "GET" {
+    let load = SpecLoad {
+        refresh: spec_options.refresh,
+        access,
+        verbose: output_options.verbose,
+    };
+    let loaded = load_target_description(runtime, api, &input, load).await?;
+    let spec = loaded.as_ref().map(|loaded| &*loaded.spec);
+    let call = build_target_request(api, &input, spec)?;
+    if pages.is_some() && call.request.method != "GET" {
         return Err(ApiError::ArgumentInvalid(format!(
             "--pages sends the request once per page, so it takes a GET only; this request is {}",
-            request.method
+            call.request.method
         ))
         .into());
     }
-    // Before any credential is read: a refused call reaches nothing. A dry
-    // run sends nothing, so it shows what would be refused.
+    // Before the request's credential is read: a refused call reaches nothing.
+    // A dry run sends nothing, so it shows what would be refused.
     if !output_options.dry_run {
-        crate::shell::audit::note_request(&request.method, route.as_deref());
-        check_api_request(policy, &request)?;
+        check_request(&call.request, call.route.as_deref(), policy)?;
     }
+    let TargetRequest {
+        request, graphql, ..
+    } = call;
     if output_options.plan_requested() {
         let body_file = request_options
             .data
@@ -266,7 +230,7 @@ async fn execute_target(
             api,
             output_options,
             PlanInput {
-                description: description.as_ref(),
+                description: loaded.as_ref().map(|loaded| &loaded.origin),
                 refresh: spec_options.refresh,
                 body_file,
                 pages,
@@ -452,57 +416,6 @@ pub(super) async fn send_request(
     Ok(response)
 }
 
-/// The request from the profile, the TARGET and the options; `-X` wins over
-/// a method in the TARGET, and a body makes the default method POST.
-/// `loaded` is the description, when it was read.
-fn build_request(
-    api: &ApiProfile,
-    loaded: Option<&LoadedSpec>,
-    options: &ApiRequestOptions,
-    target: &str,
-    body: Option<Vec<u8>>,
-) -> Result<HttpRequest, ApiError> {
-    let target = parse_target(target).map_err(ApiError::ArgumentInvalid)?;
-    let base_url = request_base_url(api, loaded.map(|loaded| &*loaded.spec))?;
-    let url = resolve_url(&base_url, &target.location).map_err(ApiError::ArgumentInvalid)?;
-    let method = target
-        .method
-        .unwrap_or_else(|| if body.is_some() { "POST" } else { "GET" }.to_string());
-    let mut request = HttpRequest::new(method, url);
-    if let Some(body) = body {
-        request = request.with_body(body);
-    }
-    apply_options(request, api, options)
-}
-
-/// `-X`, `-H`, the API's `headers` and the defaults on a request: the
-/// method option wins, `headers` replace the ones of the same name, `-H`
-/// replaces both, `Accept` defaults to JSON and so does `Content-Type` when
-/// there is a body.
-fn apply_options(
-    mut request: HttpRequest,
-    api: &ApiProfile,
-    options: &ApiRequestOptions,
-) -> Result<HttpRequest, ApiError> {
-    if let Some(method) = options.method.as_deref() {
-        request.method = method.to_ascii_uppercase();
-    } else {
-        request.method = request.method.to_ascii_uppercase();
-    }
-    let headers = options
-        .headers
-        .iter()
-        .map(|header| {
-            let (name, value) = header
-                .split_once(':')
-                .ok_or_else(|| ApiError::ArgumentInvalid("header must be `Name: value`".into()))?;
-            Ok((name.trim(), value.trim()))
-        })
-        .collect::<Result<Vec<_>, ApiError>>()?;
-    let request = with_headers(with_headers(request, api.headers.iter()), headers);
-    Ok(with_default_headers(request))
-}
-
 /// `--service` / `--region` over the profile's `service` / `region`. They
 /// belong to an `aws_profile` API; on any other they are a mistake.
 fn apply_signing_options(
@@ -682,43 +595,6 @@ mod tests {
     use crate::domain::types::ApiHeaders;
     use crate::domain::types::base_url::BaseUrl;
 
-    fn command(target: Option<&str>) -> ApiCommand {
-        ApiCommand {
-            api: "svc".into(),
-            base_url: None,
-            target: target.map(str::to_string),
-            request: ApiRequestOptions {
-                method: None,
-                headers: vec![],
-                data: None,
-                params: vec![],
-                confirm: false,
-                select: None,
-            },
-            output: ApiOutputOptions {
-                jq: None,
-                json: false,
-                dry_run: false,
-                verbose: false,
-                output: None,
-                fit: None,
-            },
-            connection: ApiConnectionOptions {
-                insecure: false,
-                timeout_secs: 60,
-            },
-            signing: SigningHint::default(),
-            spec: ApiSpecOptions {
-                ops: None,
-                describe: None,
-                schema: None,
-                skill: false,
-                refresh: false,
-            },
-            pages: None,
-        }
-    }
-
     fn api() -> ApiProfile {
         ApiProfile {
             name: "svc".into(),
@@ -728,7 +604,6 @@ mod tests {
             aws_profile: None,
             signing: SigningHint::default(),
             spec: None,
-            openapi_auth: false,
             headers: ApiHeaders::default(),
         }
     }
@@ -745,18 +620,19 @@ mod tests {
                 region: region.map(str::to_string),
             },
             spec: None,
-            openapi_auth: false,
             headers: ApiHeaders::default(),
         }
     }
 
     #[test]
     fn service_and_region_options_win_over_the_profile_and_need_aws_profile() {
-        let mut with_region = command(None);
-        with_region.signing.region = Some("us-east-1".into());
+        let with_region = SigningHint {
+            region: Some("us-east-1".into()),
+            ..SigningHint::default()
+        };
         let overridden = apply_signing_options(
             aws_api(Some("execute-api"), Some("ap-northeast-1")),
-            &with_region.signing,
+            &with_region,
         )
         .unwrap();
         assert_eq!(
@@ -767,147 +643,18 @@ mod tests {
             }
         );
         assert_eq!(
-            apply_signing_options(aws_api(None, None), &command(None).signing)
+            apply_signing_options(aws_api(None, None), &SigningHint::default())
                 .unwrap()
                 .signing,
             SigningHint::default()
         );
         assert_eq!(
-            apply_signing_options(api(), &command(None).signing).unwrap(),
+            apply_signing_options(api(), &SigningHint::default()).unwrap(),
             api()
         );
         assert!(matches!(
-            apply_signing_options(api(), &with_region.signing).unwrap_err(),
+            apply_signing_options(api(), &with_region).unwrap_err(),
             ApiError::ArgumentInvalid(message) if message.contains("[api.svc] has none")
-        ));
-    }
-
-    #[test]
-    fn a_path_becomes_a_get_under_the_base_url_with_json_accept() {
-        let command = command(None);
-        let request = build_request(&api(), None, &command.request, "/items", None).unwrap();
-        assert_eq!(request.method, "GET");
-        assert_eq!(request.url, "https://api.example.com/v1/items");
-        assert_eq!(request.header("accept"), Some("application/json"));
-        assert!(request.body.is_none());
-    }
-
-    #[test]
-    fn a_body_defaults_to_post_and_json_and_explicit_options_win() {
-        let mut with_body = command(None);
-        with_body.request.headers = vec!["X-Trace: 1".into(), "accept: text/plain".into()];
-        let request = build_request(
-            &api(),
-            None,
-            &with_body.request,
-            "/items",
-            Some(b"{}".to_vec()),
-        )
-        .unwrap();
-        assert_eq!(request.method, "POST");
-        assert_eq!(request.header("content-type"), Some("application/json"));
-        assert_eq!(request.header("accept"), Some("text/plain"));
-        assert_eq!(request.header("x-trace"), Some("1"));
-
-        let mut explicit = command(None);
-        explicit.request.method = Some("patch".into());
-        let request =
-            build_request(&api(), None, &explicit.request, "DELETE /items/1", None).unwrap();
-        assert_eq!(request.method, "PATCH");
-        let command = command(None);
-        let request =
-            build_request(&api(), None, &command.request, "DELETE /items/1", None).unwrap();
-        assert_eq!(request.method, "DELETE");
-    }
-
-    /// The API's `headers` go on every request, over the defaults and over
-    /// what an operation sets; `-H` replaces one of them by name.
-    #[test]
-    fn configured_headers_are_sent_and_an_option_replaces_them_by_name() {
-        let mut configured = api();
-        configured.headers = ApiHeaders::new(
-            [
-                (
-                    "Accept".to_string(),
-                    "application/vnd.github+json".to_string(),
-                ),
-                ("X-Api-Version".to_string(), "1".to_string()),
-            ]
-            .into(),
-        )
-        .unwrap();
-        let request =
-            build_request(&configured, None, &command(None).request, "/items", None).unwrap();
-        assert_eq!(
-            request.header("accept"),
-            Some("application/vnd.github+json")
-        );
-        assert_eq!(request.header("x-api-version"), Some("1"));
-        let mut with_header = command(None);
-        with_header.request.headers = vec!["x-api-version: 2".into()];
-        let request = apply_options(
-            HttpRequest::new("get", "https://x/items").with_header("Accept", "text/csv"),
-            &configured,
-            &with_header.request,
-        )
-        .unwrap();
-        assert_eq!(
-            request.header("accept"),
-            Some("application/vnd.github+json")
-        );
-        assert_eq!(request.header("x-api-version"), Some("2"));
-        assert_eq!(request.headers.len(), 2);
-    }
-
-    #[test]
-    fn options_on_an_operation_request_replace_its_headers_by_name() {
-        let mut with_headers = command(None);
-        with_headers.request.headers = vec!["X-Trace: 2".into()];
-        let request = apply_options(
-            HttpRequest::new("post", "https://x/items")
-                .with_header("X-Trace", "1")
-                .with_header("Content-Type", "application/vnd.item+json")
-                .with_body(b"{}".to_vec()),
-            &api(),
-            &with_headers.request,
-        )
-        .unwrap();
-        assert_eq!(request.method, "POST");
-        assert_eq!(
-            request
-                .headers
-                .iter()
-                .filter(|(n, _)| n == "X-Trace")
-                .count(),
-            1
-        );
-        assert_eq!(request.header("x-trace"), Some("2"));
-        assert_eq!(
-            request.header("content-type"),
-            Some("application/vnd.item+json"),
-            "the operation's media type stays"
-        );
-        assert_eq!(request.header("accept"), Some("application/json"));
-    }
-
-    #[test]
-    fn bad_targets_and_headers_are_argument_errors() {
-        assert!(matches!(
-            build_request(
-                &api(),
-                None,
-                &command(None).request,
-                "items",
-                None
-            )
-            .unwrap_err(),
-            ApiError::ArgumentInvalid(message) if message.contains("TARGET")
-        ));
-        let mut bad_header = command(None);
-        bad_header.request.headers = vec!["NoColon".into()];
-        assert!(matches!(
-            build_request(&api(), None, &bad_header.request, "/x", None).unwrap_err(),
-            ApiError::ArgumentInvalid(message) if message.contains("Name: value") && !message.contains("NoColon")
         ));
     }
 

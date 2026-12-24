@@ -173,9 +173,7 @@ impl ApiRuntime {
         let name = client.name.clone();
         let lock = tokio::task::spawn_blocking(move || {
             ProfileLock::acquire(&locks_dir, &name, || {
-                progress!(
-                    "# Waiting for another kurama process that is getting a token for '{name}'"
-                )
+                progress!("# Waiting for the run of kurama that is getting a token for '{name}'")
             })
         })
         .await

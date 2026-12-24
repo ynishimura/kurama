@@ -27,9 +27,13 @@ use crate::domain::functions::operation_request::build_operation_request;
 use crate::shell::tui::clicks::ClickTarget;
 use crate::shell::tui::components::line_input::typed;
 use crate::shell::tui::components::list_navigation::{PAGE, moved_selection};
+use crate::shell::tui::components::{closes_box, opens_help};
 
 /// The form's error when a description file says nowhere to send to.
 pub const NO_SERVER_URL: &str = "no server URL in the description; reopen it with --base-url URL";
+
+/// Nothing says how far a request came that was stopped on its way.
+pub const STOPPED: &str = "Stopped; the API may have received it";
 
 /// Add a sent request or a favorite to the history. It is written to disk
 /// for a section only: a file at some path is not an API of this machine.
@@ -270,6 +274,10 @@ fn on_list_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> 
     }
     match key.code {
         KeyCode::Char('q') => return quit(model),
+        code if opens_help(code) => model.modal = Some(ExplorerModal::Help),
+        // There is nothing to act on yet, and what is typed would go into the
+        // form that may open with the description.
+        _ if model.loading => {}
         code if let Some(index) = moved_selection(code, model.selected, model.filtered.len()) => {
             model.selected = index;
         }
@@ -284,7 +292,6 @@ fn on_list_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> 
         KeyCode::Char('h') => {
             model.modal = Some(ExplorerModal::History(HistoryModal::new(&model.history)));
         }
-        KeyCode::Char('?') | KeyCode::F(1) => model.modal = Some(ExplorerModal::Help),
         KeyCode::Char('c') | KeyCode::Char('Y') => match model.selected_operation() {
             Some(operation) => {
                 return vec![ExplorerEffect::CopyToClipboard {
@@ -427,10 +434,10 @@ fn on_form_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> 
                     let request =
                         with_default_headers(with_headers(request, model.api.headers.iter()));
                     form.error = None;
-                    model.modal = Some(ExplorerModal::Processing(format!(
-                        "{} {}",
-                        request.method, request.url
-                    )));
+                    model.modal = Some(ExplorerModal::Sending {
+                        request: format!("{} {}", request.method, request.url),
+                        started: model.now,
+                    });
                     let mut effects = vec![ExplorerEffect::SendRequest(request)];
                     effects.extend(keep_in_history(model, entry_for(operation, &params)));
                     effects
@@ -521,7 +528,7 @@ fn on_result_text_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerE
                 text: result_command(model.api.argument(), operation, result),
             }];
         }
-        KeyCode::Char('?') | KeyCode::F(1) => model.modal = Some(ExplorerModal::Help),
+        code if opens_help(code) => model.modal = Some(ExplorerModal::Help),
         _ => {}
     }
     Vec::new()
@@ -533,29 +540,23 @@ fn on_modal_key(
     key: KeyEvent,
 ) -> Vec<ExplorerEffect> {
     match modal {
-        ExplorerModal::Help => {
-            if matches!(
-                key.code,
-                KeyCode::Esc | KeyCode::Enter | KeyCode::Char('?') | KeyCode::F(1)
-            ) {
+        ExplorerModal::Help | ExplorerModal::Error(_) => {
+            if closes_box(key.code) {
                 model.modal = None;
-            } else if key.code == KeyCode::Char('q') {
-                // The help lists q as quit, so it does what it says.
-                return quit(model);
             }
         }
-        ExplorerModal::Error(_) => {
-            if matches!(key.code, KeyCode::Esc | KeyCode::Enter) {
+        ExplorerModal::Sending { .. } => match key.code {
+            KeyCode::Esc => {
                 model.modal = None;
-            } else if key.code == KeyCode::Char('q') {
-                return quit(model);
+                model.notice = Some(STOPPED.into());
+                return vec![ExplorerEffect::StopRequest];
             }
-        }
-        ExplorerModal::Processing(_) => {}
+            KeyCode::Char('q') => return quit(model),
+            _ => {}
+        },
         ExplorerModal::History(mut history) => match history.handle_key(key) {
             HistoryAction::Nothing => model.modal = Some(ExplorerModal::History(history)),
             HistoryAction::Close => model.modal = None,
-            HistoryAction::Quit => return quit(model),
             HistoryAction::Open(entry) => {
                 model.modal = None;
                 open_entry(model, &entry);

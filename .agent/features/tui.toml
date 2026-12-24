@@ -63,6 +63,7 @@ scenarios = [
   "tui_mouse_false_leaves_the_mouse_to_the_terminal",
   "tui_mouse_is_released_while_the_editor_is_open",
   "tui_a_panic_gives_the_terminal_back",
+  "tui_a_panic_of_a_request_ends_the_screen",
   "tui_a_failed_start_gives_the_mouse_back",
   "tui_mouse_selects_a_table_a_cell_and_a_tab",
   "tui_mouse_on_s3_rows_sends_no_request",

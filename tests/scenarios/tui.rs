@@ -804,7 +804,7 @@ fn tui_help_modal_and_unicode_names_on_a_small_terminal() {
         .snapshot("unicode-80x24")
         .key(Key::F1)
         .wait_for("┏ Help ")
-        .expect_text("q or Ctrl-C  quit")
+        .expect_text("q or Ctrl-C  quit; q closes a box")
         .expect_footer_contains("Esc close")
         .snapshot("help")
         .key(Key::Esc)

@@ -362,6 +362,7 @@ enum Secrets {
 enum Spec {
     #[default]
     Etag,
+    Revised,
     Down,
 }
 
@@ -1245,6 +1246,7 @@ fn scenario(case: &Case, layer: Option<&Layer>) -> Scenario {
     });
     scenario = scenario.spec(match fakes.spec {
         Spec::Etag => SpecFake::Etag,
+        Spec::Revised => SpecFake::Revised,
         Spec::Down => SpecFake::Down,
     });
     if fakes.session_cache {

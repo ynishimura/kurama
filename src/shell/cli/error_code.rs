@@ -370,6 +370,10 @@ impl ErrorCode {
                     "check the host, the port and that the database accepts connections from here; no statement was sent"
                         .to_owned(),
                 ),
+                DbError::CertificateName(_) => Some(
+                    "in the [db.*] section, set host to a name the certificate carries; tls = \"verify-ca\" does not check the name and is only for a server a person confirms is known under another one"
+                        .to_owned(),
+                ),
                 DbError::TunnelUnavailable(_) => Some(
                     "the bastion is what could not be reached, not the database: check that its SSM agent is online and that the tunnel names the right instance; no statement was sent"
                         .to_owned(),
@@ -579,6 +583,17 @@ impl ErrorCode {
                     "run `kurama api {api} --refresh-spec` without --dry-run to cache the description, then dry-run again"
                 ));
             }
+            Self::ApiSpecUnavailable
+                if matches!(
+                    error.downcast_ref(),
+                    Some(ApiError::OperationUndecided { .. })
+                ) =>
+            {
+                let api = shell_quote(api_named(error));
+                return Hint::derived(format!(
+                    "run `kurama api {api} --ops --refresh-spec`, which fetches the description with the API's credential and lists its operations, then run this command again with one of them, or give the target as `METHOD /path`"
+                ));
+            }
             Self::ApiSpecUnavailable => {
                 // Reading one variant's fields, not a choice per variant.
                 let Some((key, from_url)) = error.chain().find_map(|cause| {
@@ -723,7 +738,14 @@ impl ErrorCode {
                         "ask a person to run it themselves in a terminal; `kurama exec` runs a command with the role for an agent".to_owned(),
                     );
                 }
-                "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml"
+                let ask = "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml";
+                if let Some(ApiError::CachedOperationDenied { api, .. }) = error.downcast_ref() {
+                    let api = shell_quote(api);
+                    return Hint::derived(format!(
+                        "{ask}; an operation that has moved since its description was cached needs `kurama api {api} --ops --refresh-spec` first, which an agent may run"
+                    ));
+                }
+                ask
             }
             Self::AwsCredentialsMissing => match find_lacking_keys(error) {
                 Some(Some(command)) => return Hint::derived(format!("run `{command}`")),
@@ -798,7 +820,9 @@ impl ErrorCode {
                 use crate::domain::types::database::DbError;
                 return match error {
                     DbError::Invalid(_) => Self::DbInvalid,
-                    DbError::Unreachable(_) | DbError::TunnelUnavailable(_) => Self::DbUnreachable,
+                    DbError::Unreachable(_)
+                    | DbError::TunnelUnavailable(_)
+                    | DbError::CertificateName(_) => Self::DbUnreachable,
                     DbError::Rejected(_) => Self::DbRejected,
                     DbError::Failed(_) | DbError::Io { .. } => Self::DbFailed,
                 };
@@ -889,9 +913,10 @@ impl ErrorCode {
                     ApiError::OutputFailed { .. } => Self::ApiOutputFailed,
                     ApiError::SigningTargetRequired { .. } => Self::ApiSigningTargetRequired,
                     ApiError::SpecRequired { .. } => Self::ApiSpecRequired,
-                    ApiError::SpecUnavailable { .. } | ApiError::SpecNeedsCredential { .. } => {
-                        Self::ApiSpecUnavailable
-                    }
+                    ApiError::SpecUnavailable { .. }
+                    | ApiError::SpecNeedsCredential { .. }
+                    | ApiError::OperationUndecided { .. } => Self::ApiSpecUnavailable,
+                    ApiError::CachedOperationDenied { .. } => Self::AgentPolicyDenied,
                     ApiError::SpecInvalid { .. } => Self::ApiSpecInvalid,
                     ApiError::OperationNotFound { .. } => Self::ApiOperationNotFound,
                     ApiError::OperationInput {

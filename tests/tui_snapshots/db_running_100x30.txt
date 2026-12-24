@@ -27,4 +27,4 @@
 ┃                              ┃┃                                                                  ┃
 ┃                              ┃┃ running the statement… 3 s  Esc stops it                         ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Esc stop  Tab result  ^C quit
+ Esc stop  Tab result  ^C quit  F1 help

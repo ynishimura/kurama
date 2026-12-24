@@ -1,0 +1,78 @@
+# Fetching a public description takes no credential, so the fetched document
+# decides an operationId and the old copy does not: an operation that moved to
+# an allowed path is sent, as in a person's run, and one that is still denied
+# is refused after the fetch without a secret read. `METHOD /path` says itself
+# what it is and is refused before the fetch.
+id = "agent_policy_sends_a_public_operation_that_moved_to_an_allowed_path"
+feature = "agent-policy"
+
+[combination]
+command = "api"
+source = "token"
+secret = "op"
+openapi = "url"
+agent = "path-rules"
+target = "operation-method-path-and-path"
+cache = "expired"
+
+[input]
+args = ["api", "shop", "--ops"]
+then_run = [
+  ["api", "shop", "GET /pets/{petId}", "-P", "petId=1"],
+  ["api", "shop", "show", "-P", "petId=1"],
+  ["api", "shop", "list"],
+]
+env = { KURAMA_AGENT = "1" }
+config = """
+[agent]
+allow_paths = ["/api/admin/*"]
+
+[openapi]
+revalidate_after = 0
+
+[auth.shop]
+kind = "token"
+token = "op://Agent/shop/credential"
+
+[api.shop]
+base_url = "{server}/api"
+auth = "shop"
+openapi = "{server}/spec/shop.json"
+"""
+
+[fakes]
+op = "enabled"
+spec = "revised"
+
+[expect]
+token_grants = []
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+op_calls = 0
+spec_calls = { count = 1, status = 200 }
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 1
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses GET matches no allow_paths pattern" }
+op_calls = 0
+spec_calls = { count = 0 }
+api_calls = { count = 0 }
+
+# `show` was at /pets/{petId} and is at /admin/pets/{petId}.
+[[expect.runs]]
+run = 2
+exit_code = 0
+spec_calls = { count = 1, conditional = true, status = 200 }
+api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = [{ method = "GET", path = "/api/admin/pets/1" }] }
+
+[[expect.runs]]
+run = 3
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses GET matches no allow_paths pattern" }
+hint = "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml"
+stderr_excludes = ["has moved"]
+op_calls = 0
+spec_calls = { count = 1, conditional = true, status = 304 }
+api_calls = { count = 0 }

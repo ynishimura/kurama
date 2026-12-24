@@ -523,7 +523,7 @@ terminal that does not answer gets the colors for a dark one.
 | <kbd>o</kbd> | Open the selected role’s AWS Console and keep browsing profiles. Select another role and press <kbd>o</kbd> again to open it too. A role in another AWS account opens only when multi-session support is turned on in the AWS Console. |
 | <kbd>c</kbd> | Toggle opening the console when <kbd>Enter</kbd> assumes a role for the shell |
 | <kbd>?</kbd> / <kbd>F1</kbd> | Show help |
-| <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | Quit |
+| <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | Quit; over the help or an error, <kbd>q</kbd> closes it |
 
 ## Configuration
 
@@ -823,6 +823,17 @@ an agent run; set it, for example, in the agent's own settings. An agent run
 is held to the `[agent]` policy; a person's run never is. A refused call ends
 with `error[AGENT_POLICY_DENIED]` (exit code 3) before any credential is read.
 The person can let it through with `--confirm`.
+
+An `operationId` says neither its method nor its path, so kurama looks it up in
+the API description. Where fetching that takes the API's credential
+(`openapi_auth`), the cached copy decides before the fetch, however old it is.
+An operation the copy does not have ends with `error[API_SPEC_UNAVAILABLE]`
+(exit code 1), and one that has moved since may be refused at its old path. For
+both, run `kurama api <API> --ops --refresh-spec`, which fetches the description
+with that credential, lists the operations and is open to an agent, then try
+again. A target given as `METHOD /path/{param}` needs no lookup. An operation
+that has moved to a denied method or path is refused only after the description
+was fetched again; it is not sent.
 
 An agent run is also non-interactive, whatever its streams are. This matters
 for an agent whose harness gives it a pseudo terminal: no TUI opens, stdout
@@ -1295,8 +1306,15 @@ description came from and when it was fetched.
 
 With `openapi_auth = true`, the URL is fetched with the API's own bearer
 token or SigV4 signature. It must then be on the origin of `base_url`, the
-only host the credential goes to. The cache holds the document only, never
-a credential.
+only host the credential goes to. The cached copy belongs to the settings it
+was fetched with: the `[auth.*]` section as config.toml has it, or the name of
+the AWS profile. Another source, or this one with another client or token
+reference, fetches its own. kurama does not see a change behind those
+settings, such as a new `role_arn` under the same profile name, another login,
+or another 1Password account behind the same `op://` reference:
+`--refresh-spec` fetches the copy again. A description fetched
+without a credential has one copy for every section. The cache holds the
+document only, never a credential, and its files have mode 600.
 
 <p align="center">
   <img src="docs/assets/kurama-explorer.png" alt="The OpenAPI explorer on the Swagger Petstore: nineteen operations on the left, getPetById selected, its request, scopes, parameters and response shape on the right" width="100%">
@@ -1670,7 +1688,7 @@ host = "db.internal.example.com"
 database = "app"
 username = "app_reader"
 password = "op://Agent/<item-id>/password"   # a reference, never the password
-tls = "verify-full"            # "verify-ca" for a server reached under an alias
+tls = "verify-full"            # the default; "verify-ca" does not check the host
 
 [db.managed]                   # the two fields of one RDS managed secret
 engine = "postgresql"
@@ -1685,7 +1703,6 @@ host = "rds.internal.example.com"
 database = "app"
 username = "op://Agent/<item-id>/username"
 password = "op://Agent/<item-id>/password"
-tls = "verify-ca"              # a tunnel connects to a local port
 allow_write = false
 
 [db.orders-dev.tunnel]            # reached only through a bastion
@@ -1718,6 +1735,13 @@ Manager (SSM). kurama finds the bastion by its `Name` tag (or takes its
 `instance_id`) and refuses one whose SSM agent is not online. It runs the
 Session Manager plugin with the session token in the environment, not on the
 command line, and ends the session and the plugin however the call finishes.
+The connection goes to a local port, and the server's certificate still has to
+carry the configured `host`, as on a direct connection. When it does not (a
+CNAME, an alias, an IP address), kurama stops before it sends a user name and
+names the host it expected. Set `host` to a name the certificate carries. If
+you know the server under another name, `tls = "verify-ca"` skips the name: a
+certificate for any host then passes when a trusted authority signed it. The
+public web authorities are always trusted, and `ca_file` adds to them.
 
 A user that authenticates with IAM needs no stored password.
 `[db.<name>.iam]` names an AWS profile, and that profile's role signs a

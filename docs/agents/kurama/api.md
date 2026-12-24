@@ -28,6 +28,10 @@ revalidate the copy, and a 304 starts a new interval. An expired cached copy
 is used with a `# warning:` line when the server is unreachable.
 `--refresh-spec` ignores the interval, and `-v` prints the source and cache
 timestamp. Local JSON / YAML files, absolute or under `~`, are always reread.
+A copy fetched with a credential (`openapi_auth`, `graphql`) belongs to the
+`[auth.*]` section as config.toml has it, or to the name of the AWS profile. What
+changes behind them (a `role_arn`, a login, the value of a secret reference) is
+not seen: run `--refresh-spec` then. A public description has one copy for all.
 
 `<API>` is an `[api.<name>]` section, or a path to a description file: a value
 that names no section and has a `/` or ends in `.json`, `.yaml` or `.yml`
@@ -52,8 +56,8 @@ its `/` and `!` as they are. The document-level parameters (`fields`,
 (`kurama api sheets '/v4/spreadsheets/<id>?fields=properties.title'`).
 A GraphQL API names its endpoint instead: `graphql = "/graphql"` (the path
 under `base_url`; exclusive with `openapi` and `discovery`). Its schema is
-introspected -- one POST of the introspection query, always with the API's
-credential -- and cached like a description (a POST has no validators, so an
+introspected -- one POST of the introspection query, with the API's
+credential when it has one -- and cached like a description (a POST has no validators, so an
 expired copy is introspected again). Every field of the Query and Mutation
 types is an operation `query.<field>` / `mutation.<field>`, `POST
 <endpoint>`; `--describe` gives its arguments as the `request_body` (the
@@ -332,7 +336,8 @@ and again after the description changes.
   `openapi` under `[api.<name>]`, `--ops`, `--describe`, `--schema`,
   `--skill`, `--refresh-spec` and the explorer are `error[API_SPEC_REQUIRED]` (exit 2). A description
   that cannot be read or fetched (and is not cached) is
-  `error[API_SPEC_UNAVAILABLE]` (exit 1); one that is not OpenAPI 3.x /
+  `error[API_SPEC_UNAVAILABLE]` (exit 1), and so is, in an agent's run, an
+  `operationId` in no cached copy where the fetch takes the credential (rules.md); one that is not OpenAPI 3.x /
   Swagger 2.0 (or, under `discovery`, not a Google Discovery Document) is
   `error[API_SPEC_INVALID]` (exit 2).
 - A `METHOD /path` that the description does not know is sent as a plain

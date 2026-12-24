@@ -3,9 +3,9 @@
   "feature": "database",
   "status": "verified",
   "reason": null,
-  "commit": "948762658eaef4a6815bfad12f38df276809e9f2",
-  "feature_hash": "2ef7ab785c103475",
-  "diff_hash": "2774954b66e65238",
+  "commit": "a698bfa3d37af678f78c065c942b019d4c7b031f",
+  "feature_hash": "1d20bae5e152c666",
+  "diff_hash": "cbf29ce484222325",
   "environment": "local-docker",
   "access": "throwaway",
   "command": [
@@ -19,7 +19,7 @@
     "--",
     "--show-output"
   ],
-  "generated_at": "2026-12-23T05:56:31.093404+00:00",
+  "generated_at": "2026-12-23T22:42:22.710342+00:00",
   "observed": [
     {
       "test": "db_real_reads_every_value_as_the_server_stored_it",
@@ -100,6 +100,13 @@
       "result": "passed",
       "mock": [
         "db_server_that_does_not_answer_is_unreachable_after_its_secret_is_read"
+      ]
+    },
+    {
+      "test": "db_real_verifies_the_configured_name_at_a_local_address",
+      "result": "passed",
+      "mock": [
+        "db_tunnel_verifies_the_configured_host_name"
       ]
     },
     {

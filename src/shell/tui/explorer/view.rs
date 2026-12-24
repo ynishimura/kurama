@@ -19,11 +19,12 @@ use crate::domain::functions::spec_output::first_paragraph;
 use crate::domain::types::api_spec::{Operation, Parameter, RequestBody, Response};
 use crate::shell::tui::clicks::{ClickMap, ListRows};
 use crate::shell::tui::components::{
-    Badge, Form, FormBody, FormField, Header, KeyHints, KeyValues, MOUSE_HELP, Modal, OperationRow,
-    OperationTable, TextView, fit,
+    Badge, Form, FormBody, FormField, Header, KeyHints, KeyValues, Modal, OperationRow,
+    OperationTable, TextView, fit, help,
 };
 use crate::shell::tui::failure;
 use crate::shell::tui::layout::{self, HomeLayout, home_layout};
+use crate::shell::tui::request_thread::waited;
 use crate::shell::tui::theme::{self, Tone};
 
 pub const APP_TITLE: &str = "鞍馬 kurama api";
@@ -42,6 +43,7 @@ const LIST_HINTS: [(&str, &str); 8] = [
     ("c", "copy"),
     ("o", "docs"),
 ];
+const LOADING_HINTS: [(&str, &str); 2] = [("q", "quit"), ("?", "help")];
 const SEARCH_HINTS: [(&str, &str); 4] = [
     ("type", "filter"),
     ("Enter", "keep"),
@@ -96,7 +98,7 @@ const HISTORY_HINTS: [(&str, &str); 4] = [
 ];
 const NAMING_HINTS: [(&str, &str); 2] = [("Enter", "save"), ("Esc", "cancel")];
 const ERROR_HINTS: [(&str, &str); 1] = [("Enter", "back")];
-const PROCESSING_HINTS: [(&str, &str); 1] = [("q", "quit")];
+const SENDING_HINTS: [(&str, &str); 2] = [("Esc", "stop"), ("q", "quit")];
 const JQ_HINTS: [(&str, &str); 5] = [
     ("Tab", "complete"),
     ("Enter", "apply"),
@@ -187,7 +189,7 @@ pub fn hints(model: &ExplorerModel) -> &'static [(&'static str, &'static str)] {
     match &model.modal {
         Some(ExplorerModal::Help) => return &HELP_HINTS,
         Some(ExplorerModal::Error(_)) => return &ERROR_HINTS,
-        Some(ExplorerModal::Processing(_)) => return &PROCESSING_HINTS,
+        Some(ExplorerModal::Sending { .. }) => return &SENDING_HINTS,
         Some(ExplorerModal::History(history)) => {
             return if history.naming.is_some() {
                 &NAMING_HINTS
@@ -205,6 +207,7 @@ pub fn hints(model: &ExplorerModel) -> &'static [(&'static str, &'static str)] {
         None => {}
     }
     match &model.screen {
+        Screen::List if model.loading => &LOADING_HINTS,
         Screen::List if model.searching => &SEARCH_HINTS,
         Screen::List => &LIST_HINTS,
         Screen::Form(form) if form.body.is_some() && form.focus == form.values.len() => &FORM_HINTS,
@@ -536,45 +539,34 @@ fn render_result(
 /// Draw the modal; says where the rows of one that lists something are.
 fn render_modal(frame: &mut Frame, model: &ExplorerModel, modal: &ExplorerModal) -> ListRows {
     let modal = match modal {
-        ExplorerModal::Help => Modal {
-            title: "Help",
-            tone: Tone::Info,
-            body: [
-                ("↑↓ or j/k", "move through operations"),
-                ("/", "search by id, path, summary or tag"),
-                ("Enter", "open the form; Enter again sends"),
-                ("h", "sent requests and favorites (on the list)"),
-                ("Tab", "next field; letters go into it"),
-                ("Ctrl-A/E", "move to the start/end of input"),
-                ("e or Ctrl-E", "edit the focused body row in $EDITOR"),
-                ("c or Ctrl-Y", "copy the CLI command (Ctrl-Y in the form)"),
-                ("j", "jq filter on the result"),
-                ("h", "show the response headers"),
-                ("t", "the response as a tree; y copies a path"),
-                ("o", "open the documentation link"),
-                ("? or F1", "this help (F1 in the form)"),
-                ("Esc", "back"),
-                ("q or Ctrl-C", "quit (Ctrl-C in the form)"),
-            ]
-            .into_iter()
-            .chain(MOUSE_HELP)
-            .map(|(key, action)| {
-                Line::from(vec![
-                    Span::styled(format!("{key:<13}"), theme::key()),
-                    Span::raw(action),
-                ])
-            })
-            .collect(),
-        },
+        ExplorerModal::Help => help(&[
+            ("↑↓ or j/k", "move through operations"),
+            ("/", "search by id, path, summary or tag"),
+            ("Enter", "open the form; Enter again sends"),
+            ("h", "sent requests and favorites (on the list)"),
+            ("Tab", "next field; letters go into it"),
+            ("Ctrl-A/E", "move to the start/end of input"),
+            ("e or Ctrl-E", "edit the focused body row in $EDITOR"),
+            ("c or Ctrl-Y", "copy the CLI command (Ctrl-Y in the form)"),
+            ("j", "jq filter on the result"),
+            ("h", "show the response headers"),
+            ("t", "the response as a tree; y copies a path"),
+            ("o", "open the documentation link"),
+            ("? or F1", "this help (F1 in the form)"),
+            ("Esc", "back"),
+        ]),
         ExplorerModal::Error(message) => Modal {
             title: "Error",
             tone: Tone::Danger,
             body: failure::body(message),
         },
-        ExplorerModal::Processing(message) => Modal {
+        ExplorerModal::Sending { request, started } => Modal {
             title: "Sending",
             tone: Tone::Info,
-            body: vec![Line::from(message.clone())],
+            body: vec![Line::from(format!(
+                "{request}{}",
+                waited(*started, model.now)
+            ))],
         },
         ExplorerModal::JqInput(input) => return super::jq_view::render(input, frame),
         ExplorerModal::History(history) => {
