@@ -37,7 +37,7 @@ sts_actions = []
 op_calls = 0
 api_calls = { count = 0 }
 no_files_written = true
-stderr_json = { "/error/code" = "DB_FAILED", "/error/message" = { contains = "nothing was kept" } }
+stderr_json = { "/error/code" = "DB_FAILED", "/error/message" = { contains = "the change was rolled back" } }
 files_unchanged = ["{repo}/target/agent/fixtures/db_write.sqlite3"]
 paths_absent = ["{repo}/target/agent/fixtures/db_write.sqlite3-journal"]
 

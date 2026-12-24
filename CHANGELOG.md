@@ -207,6 +207,13 @@ skips it.
 
 ### Fixed
 
+- `kurama db --execute` said that nothing was kept of a change that was stopped
+  or reached too many rows. On MySQL a statement such as `CREATE TABLE` commits
+  by itself; the message now says that the change was rolled back. A `COMMIT`
+  that the server stopped, or that a SQLite file held by another process kept
+  out, was reported as `unknown` though it kept nothing: it is `rolled_back`.
+- A read stopped just as it started made the next read of the database explorer
+  fail on PostgreSQL with 25P02.
 - Behind an SSM tunnel `kurama db` connected to `localhost`, so another local
   process listening on `[::1]` at the tunnel's port got the connection, and with
   `verify-ca` the login too if it had a certificate of any trusted authority. On

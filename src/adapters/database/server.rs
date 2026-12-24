@@ -191,6 +191,9 @@ impl ServerSession {
     /// caller's: a statement can turn the guard off, and there is no second
     /// one in this connection for it to profit from.
     async fn guard(&mut self, limits: &DbLimits) -> Result<(), DbError> {
+        // Before the first statement: one that fails leaves the transaction
+        // open too, and PostgreSQL refuses everything until it ends.
+        self.guarded = true;
         let millis = server_limit_millis(limits.query_timeout_secs);
         let engine = self.access.database.engine;
         let timeout = postgres_statement_timeout(self.access.database.aurora_dsql, millis);
@@ -219,7 +222,6 @@ impl ServerSession {
                 }
             }
         }
-        self.guarded = true;
         Ok(())
     }
 
