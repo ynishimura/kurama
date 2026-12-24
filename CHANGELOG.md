@@ -290,6 +290,8 @@ skips it.
 - `q`, `Esc` and `Enter` close the help or an error on every screen, `q` a list of
   requests too, and `q` quits where none is open. On the home screen and in the API
   explorer `q` quit from there, and what was typed into a form was lost.
+- `kurama audit --watch` obeys `[tui] mouse = false`, and reports a configuration
+  that does not load.
 
 ## 0.4.1 - 2026-12-24
 

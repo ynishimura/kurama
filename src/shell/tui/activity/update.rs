@@ -53,14 +53,9 @@ impl ActivityModel {
     pub fn selected_entry(&self) -> Option<&AuditEntry> {
         self.entries.get(self.selected)
     }
-
-    /// The command a person runs to make the selected call again.
-    pub fn rerun(&self, entry: &AuditEntry) -> Option<String> {
-        rerun_command(entry)
-    }
 }
 
-/// A template with missing parameters cannot safely be copied for execution.
+/// The command a person runs to make the call of an entry again. A template with missing parameters cannot safely be copied for execution.
 pub fn rerun_command(entry: &AuditEntry) -> Option<String> {
     let target = shell_quote(&entry.target);
     match entry.command.as_str() {
@@ -155,7 +150,7 @@ fn update_key(model: &mut ActivityModel, key: KeyEvent) -> Vec<ActivityEffect> {
         KeyCode::Esc => model.focus = Focus::List,
         KeyCode::Char('y') => {
             if let Some(entry) = model.selected_entry() {
-                match model.rerun(entry) {
+                match rerun_command(entry) {
                     Some(text) => return vec![ActivityEffect::CopyToClipboard { text }],
                     None => {
                         model.notice =

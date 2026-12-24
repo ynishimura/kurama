@@ -398,14 +398,10 @@ async fn content_search(
             read: run.searched.len(),
         }));
     }
-    let complete = listed.resume.is_none()
-        && run.stop.is_none()
-        && run.skipped.is_empty()
-        && run.searched.iter().all(|searched| searched.full);
-    let listing_stop = listed.resume.map(|_| S3StopReason::MaxObjects);
+    let (complete, stop_reason) = run.completeness(listed.resume.is_none());
     Ok(Answered::Searched {
         complete,
-        stop_reason: run.stop.or(listing_stop),
+        stop_reason,
         skipped: run.skipped.len() + run.searched.iter().filter(|s| !s.full).count(),
     })
 }
