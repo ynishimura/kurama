@@ -19,8 +19,11 @@ skips it.
 - `kurama api --max-bytes BYTES` and `max_response_bytes` in an `[api.*]` limit
   how much of a response, or of a description's URL, is read. A longer 2xx
   response is the new `API_RESPONSE_TOO_LONG` (exit 1) with nothing on stdout.
-  The default is 256 MiB, where there was no limit before: a longer download
-  with `--output` needs one of the two.
+  The default is 256 MiB, where there was no limit before, and still none with
+  `--output PATH`.
+- `kurama api --output PATH` writes the body as it arrives and no longer holds it
+  in memory. `--timeout` is then the longest pause of the download; it used to
+  end one that took longer than 60 seconds.
 - Commands run in a terminal ask for the MFA code when 1Password has none:
   `MFA code for arn:aws:iam::123456789012:mfa/me:` on stderr. This covers
   `login`, `env`, `exec`, `console`, `token`, `s3`, `db`, `data`, `diagnose`, and

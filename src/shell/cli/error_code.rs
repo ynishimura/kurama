@@ -1482,6 +1482,7 @@ mod tests {
             (
                 ApiError::OutputFailed {
                     path: "/x/body.json".into(),
+                    status: None,
                     source: std::io::ErrorKind::PermissionDenied.into(),
                 }
                 .into(),

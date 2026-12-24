@@ -483,11 +483,13 @@ impl ApiRuntime {
     }
 
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse> {
-        Ok(self
-            .http
-            .send(request)
-            .await
-            .map_err(ApiError::RequestFailed)?)
+        let path = request.save_to.clone().unwrap_or_default();
+        Ok(self.http.send(request).await.map_err(|error| match error {
+            HttpError::NotSaved { status, source } => {
+                ApiError::output_failed(&path, Some(status), source)
+            }
+            error => ApiError::RequestFailed(error),
+        })?)
     }
 }
 
@@ -525,12 +527,13 @@ fn signing_failed(message: String) -> ApiError {
 }
 
 /// The status the API answered with, also where the body was too long to be
-/// read.
+/// read or could not be saved.
 pub(crate) fn answered_status(answer: &Result<HttpResponse>) -> Option<u16> {
     match answer {
         Ok(response) => Some(response.status),
         Err(error) => error.chain().find_map(|cause| match cause.downcast_ref() {
             Some(ApiError::RequestFailed(HttpError::TooLong { status, .. })) => Some(*status),
+            Some(ApiError::OutputFailed { status, .. }) => *status,
             _ => None,
         }),
     }
