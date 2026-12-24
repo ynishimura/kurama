@@ -156,7 +156,7 @@ both databases are up. Point [db.*] sections at them:
   [db.rds-pg.iam]
   aws_profile = "<the profile this ran with>"
 
-and, to go through the bastion instead, add tls = "verify-ca" and:
+and, to go through the bastion instead, add:
 
   [db.rds-pg.tunnel]
   kind = "ssm"

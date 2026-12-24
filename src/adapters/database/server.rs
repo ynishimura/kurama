@@ -636,15 +636,16 @@ mod tests {
     use crate::adapters::database::qualified;
     use crate::adapters::database::server_access::takes_cleartext_token;
     use crate::domain::types::SecretRef;
+    use base64::Engine as _;
     use std::time::Duration;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     fn access(host: &str) -> ServerAccess {
         ServerAccess {
             database: ServerDatabase {
                 engine: DbEngine::Postgresql,
                 host: host.to_owned(),
-                // Nothing listens here, so a test that connects fails.
-                port: 1,
+                port: 5432,
                 database: "postgres".into(),
                 username: SecretRef::Literal("admin".into()),
                 auth: DbAuth::Password(SecretRef::OnePassword("op://Agent/db/password".into())),
@@ -656,8 +657,8 @@ mod tests {
                 limits: DbLimits::default(),
                 aurora_dsql: crate::domain::functions::signing_target::names_aurora_dsql(host),
             },
-            host: "127.0.0.1".into(),
-            port: 1,
+            // Nothing listens here, so a test that connects fails.
+            tunnel_port: Some(1),
             username: "admin".into(),
             password: ServerPassword::Fixed("unused".into()),
         }
@@ -772,7 +773,7 @@ mod tests {
         // a refused connection answers `false` as well.
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let mut access = access("abcdefghijklmnopqrst.dsql.ap-northeast-1.on.aws");
-        access.port = listener.local_addr().unwrap().port();
+        access.tunnel_port = Some(listener.local_addr().unwrap().port());
         let named = Canceller {
             access: access.clone(),
             backend: Some(1),
@@ -798,6 +799,54 @@ mod tests {
             seen
         });
         assert!(!stopped && seen);
+    }
+
+    /// The connection that stops a statement checks the server the way the
+    /// first one did: a certificate for another host ends it at the handshake.
+    #[tokio::test]
+    async fn db_server_cancel_verifies_the_configured_host_name() {
+        for (named, accepted) in [("db.example.com", true), ("other.example.com", false)] {
+            let certified = rcgen::generate_simple_self_signed(vec![named.to_owned()]).unwrap();
+            let certificate = certified.cert.der();
+            let ca_file = tempfile::NamedTempFile::new().unwrap();
+            let encoded = base64::engine::general_purpose::STANDARD.encode(certificate);
+            std::fs::write(
+                &ca_file,
+                format!("-----BEGIN CERTIFICATE-----\n{encoded}\n-----END CERTIFICATE-----\n"),
+            )
+            .unwrap();
+            let key = rustls::pki_types::PrivateKeyDer::Pkcs8(
+                certified.signing_key.serialize_der().into(),
+            );
+            let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+            let server = rustls::ServerConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(vec![certificate.clone()], key)
+                .unwrap();
+            let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(server));
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let mut access = access("db.example.com");
+            access.tunnel_port = Some(listener.local_addr().unwrap().port());
+            access.database.ca_file = Some(ca_file.path().into());
+            let canceller = Canceller {
+                access,
+                backend: Some(1),
+                stop_asked: Arc::default(),
+            };
+            let server = tokio::spawn(async move {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                stream.read_exact(&mut [0; 8]).await.unwrap(); // SSLRequest
+                stream.write_all(b"S").await.unwrap();
+                acceptor.accept(stream).await.is_ok()
+            });
+            assert!(!canceller.cancel().await, "nobody confirmed a stop");
+            // The client has given up, so a server still waiting saw no login.
+            server.abort();
+            let handshake = server.await.is_ok_and(|completed| completed);
+            assert_eq!(handshake, accepted, "{named}");
+        }
     }
 
     /// What the two engines disagree about in the SQL kurama writes, checked

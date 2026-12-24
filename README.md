@@ -1665,7 +1665,7 @@ host = "db.internal.example.com"
 database = "app"
 username = "app_reader"
 password = "op://Agent/<item-id>/password"   # a reference, never the password
-tls = "verify-full"            # "verify-ca" for a server reached under an alias
+tls = "verify-full"            # the default; "verify-ca" does not check the host
 
 [db.managed]                   # the two fields of one RDS managed secret
 engine = "postgresql"
@@ -1680,7 +1680,6 @@ host = "rds.internal.example.com"
 database = "app"
 username = "op://Agent/<item-id>/username"
 password = "op://Agent/<item-id>/password"
-tls = "verify-ca"              # a tunnel connects to a local port
 allow_write = false
 
 [db.orders-dev.tunnel]            # reached only through a bastion
@@ -1713,6 +1712,13 @@ Manager (SSM). kurama finds the bastion by its `Name` tag (or takes its
 `instance_id`) and refuses one whose SSM agent is not online. It runs the
 Session Manager plugin with the session token in the environment, not on the
 command line, and ends the session and the plugin however the call finishes.
+The connection goes to a local port, and the server's certificate still has to
+carry the configured `host`, as on a direct connection. When it does not (a
+CNAME, an alias, an IP address), kurama stops before it sends a user name and
+names the host it expected. Set `host` to a name the certificate carries. If
+you know the server under another name, `tls = "verify-ca"` skips the name: a
+certificate for any host then passes when a trusted authority signed it. The
+public web authorities are always trusted, and `ca_file` adds to them.
 
 A user that authenticates with IAM needs no stored password.
 `[db.<name>.iam]` names an AWS profile, and that profile's role signs a

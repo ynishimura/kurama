@@ -370,6 +370,10 @@ impl ErrorCode {
                     "check the host, the port and that the database accepts connections from here; no statement was sent"
                         .to_owned(),
                 ),
+                DbError::CertificateName(_) => Some(
+                    "in the [db.*] section, set host to a name the certificate carries; tls = \"verify-ca\" does not check the name and is only for a server a person confirms is known under another one"
+                        .to_owned(),
+                ),
                 DbError::TunnelUnavailable(_) => Some(
                     "the bastion is what could not be reached, not the database: check that its SSM agent is online and that the tunnel names the right instance; no statement was sent"
                         .to_owned(),
@@ -812,7 +816,9 @@ impl ErrorCode {
                 use crate::domain::types::database::DbError;
                 return match error {
                     DbError::Invalid(_) => Self::DbInvalid,
-                    DbError::Unreachable(_) | DbError::TunnelUnavailable(_) => Self::DbUnreachable,
+                    DbError::Unreachable(_)
+                    | DbError::TunnelUnavailable(_)
+                    | DbError::CertificateName(_) => Self::DbUnreachable,
                     DbError::Rejected(_) => Self::DbRejected,
                     DbError::Failed(_) | DbError::Io { .. } => Self::DbFailed,
                 };
