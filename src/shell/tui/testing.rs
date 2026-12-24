@@ -251,16 +251,23 @@ pub fn selection_violations(buffer: &Buffer, lines: &[String], name: &str) -> Ve
 
 /// Title and tone of the modal the screen shows, if any.
 fn modal_title(model: &TuiModel) -> Option<(String, Tone)> {
-    use crate::shell::tui::tea::{add_provider_view, palette_view};
+    use crate::shell::tui::tea::{
+        add_provider, add_provider_view, connect_aws, connect_aws_view, palette_view,
+    };
     if model.palette.is_some() {
         return Some((palette_view::TITLE.into(), Tone::Info));
     }
     let (title, tone) = match &model.screen {
         Screen::Home => return None,
         Screen::AddProvider(dialog) => {
-            let title = add_provider_view::title(dialog);
-            return Some((title, add_provider_view::tone(dialog)));
+            let failed = matches!(dialog.step, add_provider::Step::Failed(_));
+            let tone = if failed { Tone::Danger } else { Tone::Info };
+            return Some((add_provider_view::title(dialog), tone));
         }
+        Screen::ConnectAws(dialog) => match dialog.step {
+            connect_aws::Step::Failed(_) => (connect_aws_view::TITLE, Tone::Danger),
+            _ => (connect_aws_view::TITLE, Tone::Info),
+        },
         Screen::MfaInput => ("MFA code", Tone::Warning),
         Screen::Assuming(_) => ("Assuming role", Tone::Info),
         Screen::Success(_) => ("Success", Tone::Success),
@@ -348,12 +355,14 @@ pub fn every_frame(sizes: &[(u16, u16)]) -> Vec<Buffer> {
     .concat()
 }
 
+pub mod connect_aws;
+
 /// Every home screen state the view is verified in.
 pub mod fixtures {
     use super::*;
     use crate::adapters::config::Config;
     use crate::adapters::working_directory::{FoundFile, FoundFiles, WorkingDirectory};
-    use crate::domain::functions::auth_status::{TokenLookup, auth_status};
+    use crate::domain::functions::auth_status::{PastedKey, TokenLookup, auth_status};
     use crate::domain::functions::found_file::found_kind;
     use crate::domain::functions::profile_status::{ProfileStatus, SessionState};
     use crate::domain::types::preset::find_preset;
@@ -361,9 +370,8 @@ pub mod fixtures {
     use crate::domain::types::{
         AuthSource, ProfileAuth, SigningKeys, SsoLogin, SsoRole, TimeDelta, Timestamp,
     };
-    use crate::shell::tui::tea::add_provider::{
-        Asked, PlannedProvider, literal_refusal, start_adding,
-    };
+    use crate::shell::key_proof::Proof;
+    use crate::shell::tui::tea::add_provider::{Asked, NOT_KEPT, PlannedProvider, start_adding};
     use crate::shell::tui::tea::messages::{CodeAsked, TuiMessage};
     use crate::shell::tui::tea::palette::{PaletteFiles, PaletteItem};
     use crate::shell::tui::tea::palette_items::PaletteTarget;
@@ -414,7 +422,8 @@ pub mod fixtures {
         tea_update(model, TuiMessage::RowsLoaded(rows)).model
     }
 
-    /// The sources of `config` with a token of `signed_in` for 59 minutes.
+    /// The sources of `config` with a token of `signed_in` for 59 minutes, or
+    /// the key a person pasted for it.
     pub fn sources(config: &str, signed_in: &str) -> Facts {
         let sources = Config::parse(config).unwrap().auth_sources();
         let status = |source: &AuthSource| {
@@ -428,7 +437,13 @@ pub mod fixtures {
                 }
                 _ => None,
             };
-            let status = auth_status(source, lookup.as_ref(), Some(signed_in), now());
+            let kept = if source.name() == signed_in {
+                PastedKey::Kept
+            } else {
+                PastedKey::Missing
+            };
+            let pasted = source.pasted_noun().map(|_| kept);
+            let status = auth_status(source, lookup.as_ref(), pasted, Some(signed_in), now());
             (source.name().to_owned(), status)
         };
         Facts {
@@ -637,11 +652,6 @@ region = 'us-east-1'
         home("", Facts::default())
     }
 
-    /// Enter on its first row.
-    pub fn how_to_connect_aws() -> TuiModel {
-        press(nothing_configured(), KeyCode::Enter)
-    }
-
     pub fn error() -> TuiModel {
         let mut model = loaded();
         model.screen = Screen::Error(ErrorModel {
@@ -798,6 +808,20 @@ region = 'us-east-1'
         at(loaded(), Kind::Api, "notes")
     }
 
+    /// An API whose key is not kept on this Mac, as after a move to a new one.
+    pub fn key_needed() -> TuiModel {
+        const LINEAR: &str = "
+[auth.linear]
+kind = 'token'
+token = 'keychain://linear'
+[api.linear]
+base_url = 'https://api.linear.app'
+graphql = '/graphql'
+auth = 'linear'
+";
+        at(home(LINEAR, sources(LINEAR, "")), Kind::Api, "linear")
+    }
+
     pub fn db_tab() -> TuiModel {
         on_tab(loaded(), '4')
     }
@@ -856,38 +880,75 @@ region = 'us-east-1'
         text.lines().map(str::to_owned).collect()
     }
 
-    /// Everything there is to say about a secret: how to make it, to keep it
-    /// and to name it.
-    fn asks_for_the_secret() -> PlannedProvider {
+    /// The secret, on a machine that reads it from each store there is, and
+    /// keeps a pasted one in `kept_in`.
+    fn asks_for_the_secret(kept_in: Option<&'static str>) -> PlannedProvider {
+        let references = match kept_in {
+            Some(_) => "Or type the reference of one that is kept already, such as:",
+            None => {
+                "In 1Password, add an API Credential named kurama-github and paste the token \
+                 into its credential field.\n\nReferences kurama can read here look like:"
+            }
+        };
         PlannedProvider::Asks {
             input: find_preset("github").unwrap().input("secret").unwrap(),
-            help: lines(
+            help: lines(&format!(
                 "Create a fine-grained personal access token with read access to what you will \
-                 call: https://github.com/settings/personal-access-tokens/new\n\n\
-                 In 1Password, add an API Credential named kurama-github and paste the token \
-                 into its credential field.\n\n\
-                 References kurama can read here look like:\n\
+                 call: https://github.com/settings/personal-access-tokens/new\n\n{references}\n\
                  \u{20} op://<vault>/kurama-github/credential\n\
                  \u{20} aws-secrets://dev/kurama-github/credential\n\
                  \u{20} aws-ssm://dev/kurama-github/credential",
-            ),
+            )),
+            kept_in,
         }
     }
 
+    const KEYCHAIN: Option<&str> = Some("login keychain");
+
     pub fn add_provider_secret() -> TuiModel {
-        let model = adding_github(vec![asks_for_the_secret()]);
-        type_text(model, "op://Agent/kurama-gi")
+        type_text(
+            adding_github(vec![asks_for_the_secret(KEYCHAIN)]),
+            "op://Agent/kurama-gi",
+        )
+    }
+
+    pub fn add_provider_key() -> TuiModel {
+        type_text(
+            adding_github(vec![asks_for_the_secret(KEYCHAIN)]),
+            "github_pat_fixture",
+        )
+    }
+
+    pub fn add_provider_no_store() -> TuiModel {
+        adding_github(vec![asks_for_the_secret(None)])
+    }
+
+    /// A secret where only a reference helps.
+    pub fn add_provider_not_kept() -> TuiModel {
+        let secret = find_preset("github").unwrap().input("secret").unwrap();
+        adding_github(vec![
+            asks_for_the_secret(None),
+            PlannedProvider::Refuses {
+                asked: Asked::Input(secret),
+                why: NOT_KEPT.into(),
+            },
+        ])
+    }
+
+    /// `Ctrl-S` on the preview, with the key on its way to the provider.
+    pub fn add_provider_trying() -> TuiModel {
+        let planned = TuiMessage::ProviderPlanned(preview_of_a_key());
+        let model = tea_update(press(add_provider_key(), KeyCode::Enter), planned).model;
+        press(
+            model,
+            KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL),
+        )
     }
 
     pub fn add_provider_refused() -> TuiModel {
-        let secret = find_preset("github").unwrap().input("secret").unwrap();
-        adding_github(vec![
-            asks_for_the_secret(),
-            PlannedProvider::Refuses {
-                asked: Asked::Input(secret),
-                why: literal_refusal("token"),
-            },
-        ])
+        let why = "api.github.com refused that token (HTTP 401); nothing was changed.";
+        let refused = TuiMessage::KeyTried(Ok(Proof::Refused(why.into())));
+        tea_update(add_provider_trying(), refused).model
     }
 
     pub fn add_provider_name_taken() -> TuiModel {
@@ -899,26 +960,33 @@ region = 'us-east-1'
 
     /// Longer than 80x24 shows at once, scrolled by a line.
     pub fn add_provider_preview() -> TuiModel {
-        let sections = "Ctrl-S writes this to /home/me/.config/kurama/config.toml:\n\n\
+        press(adding_github(vec![preview_of_a_key()]), KeyCode::Down)
+    }
+
+    fn preview_of_a_key() -> PlannedProvider {
+        let sections = "Ctrl-S tries the token at api.github.com, keeps it in the login keychain \
+             and writes this to /home/me/.config/kurama/config.toml:\n\n\
              # kurama preset: github (kurama 0.0.0, 2026-12-24)\n\
              # setup: https://github.com/settings/personal-access-tokens/new\n\
              [auth.github]\nkind = \"token\"\n\
-             token = \"op://Agent/kurama-github/credential\"\nenv_var = \"GITHUB_TOKEN\"\n\n\
+             token = \"keychain://github\"\nenv_var = \"GITHUB_TOKEN\"\n\n\
              [api.github]\ndescription = \"GitHub REST API\"\n\
              base_url = \"https://api.github.com\"\nauth = \"github\"\n\
              openapi = \"https://raw.githubusercontent.com/github/rest-api-description/main/\
              descriptions/api.github.com/api.github.com.2026-03-10.json\"\n\
              headers = { \"Accept\" = \"application/vnd.github+json\", \
              \"X-GitHub-Api-Version\" = \"2026-03-10\" }";
-        let model = adding_github(vec![PlannedProvider::Previews(lines(sections))]);
-        press(model, KeyCode::Down)
+        PlannedProvider::Previews {
+            lines: lines(sections),
+            tries_at: Some("api.github.com".into()),
+        }
     }
 
     pub fn add_provider_failed() -> TuiModel {
         adding_github(vec![PlannedProvider::Failed(
             "CONFIG_WRITE_FAILED: cannot save /home/me/.config/kurama/config.toml: Permission \
-             denied (os error 13)\nhint: check that the directory of \
-             /home/me/.config/kurama/config.toml exists and is writable; the file was not changed"
+             denied (os error 13)\nhint: check that /home/me/.config/kurama/config.toml and \
+             its directory are writable; the file was not changed"
                 .into(),
         )])
     }
@@ -1013,7 +1081,6 @@ region = 'us-east-1'
             ("kept_filter", kept_filter()),
             ("kept_filter_empty", kept_filter_empty()),
             ("nothing_configured", nothing_configured()),
-            ("how_to_connect_aws", how_to_connect_aws()),
             ("error", error()),
             ("browser_failed", browser_failed()),
             ("mfa", mfa()),
@@ -1035,6 +1102,7 @@ region = 'us-east-1'
             ("api_tab", api_tab()),
             ("explanation", explanation()),
             ("signed_out_api", signed_out_api()),
+            ("key_needed", key_needed()),
             ("db_tab", db_tab()),
             ("data_tab", data_tab()),
             ("found_here", found_here()),
@@ -1042,12 +1110,19 @@ region = 'us-east-1'
             ("connect_row", connect_row()),
             ("provider_palette", provider_palette()),
             ("add_provider_secret", add_provider_secret()),
+            ("add_provider_key", add_provider_key()),
+            ("add_provider_no_store", add_provider_no_store()),
+            ("add_provider_not_kept", add_provider_not_kept()),
+            ("add_provider_trying", add_provider_trying()),
             ("add_provider_refused", add_provider_refused()),
             ("add_provider_name_taken", add_provider_name_taken()),
             ("add_provider_preview", add_provider_preview()),
             ("add_provider_failed", add_provider_failed()),
             ("s3_tab", s3_tab()),
         ]
+        .into_iter()
+        .chain(super::connect_aws::all())
+        .collect()
     }
 }
 

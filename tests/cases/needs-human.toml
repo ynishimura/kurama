@@ -20,7 +20,7 @@ grant = "device_code"
 
 [[needs_human]]
 reason = "a sign-in to IAM Identity Center is approved by a person with an account there; the fakes play the approval"
-prepare = "run `kurama login <profile> --force` once on a terminal for a profile with an sso_session, approve it in the browser, then run `aws sts get-caller-identity --profile <profile>`, which reads the login kurama wrote"
+prepare = "run `kurama login <profile> --force` once on a terminal for a profile with an sso_session, approve it in the browser, then run `aws sts get-caller-identity --profile <profile>`, which reads the login kurama wrote. For the dialog of the home screen, run `env HOME=$(mktemp -d) kurama`, press Enter on `aws`, paste the start URL, answer with a region that is not the one of the Identity Center first (the question has to come back) and then with the right one, mark two roles, save, and press Enter on the new row"
 [needs_human.combination]
 sign_in = "identity-center"
 

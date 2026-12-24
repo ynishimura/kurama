@@ -10,7 +10,7 @@
 ┃   + api  github-oa┃  /            search the list                            ┃                   ┃
 ┃   + api  google-sh┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                   ┃
 ┃   + api  google-do┃  Ctrl-K or :  find and run anything: console dev         ┃                   ┃
-┃   + api  google-dr┃  a            connect a provider, or a second account    ┃                   ┃
+┃   + api  google-dr┃  a            connect AWS or an API, or more of one      ┃                   ┃
 ┃   + api  linear   ┃  o            AWS: open the console and keep browsing    ┃or the MFA code    ┃
 ┃   + api  linear-oa┃  s            AWS: browse S3 as the selected profile     ┃sword)             ┃
 ┃   + api  elevenlab┃  r            AWS: toggle readonly mode                  ┃                   ┃

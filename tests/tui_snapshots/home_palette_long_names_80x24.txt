@@ -8,13 +8,13 @@
 ┃ ┃  ▸ aws      console acme-cor…r-ap-northeast-1  the AWS consol…        o  ┃ ┃
 ┃ ┃    aws      console acme-cor…r-ap-northeast-1  the AWS consol…        o  ┃ ┃
 ┃ ┃    kurama   auto-open console                  off: turn it on        c  ┃ ┃
+┃ ┃    kurama   connect aws                        AWS roles and …           ┃ ┃
 ┃ ┃    kurama   connect google-sheets              Google Sheets …           ┃ ┃
 ┃ ┃    kurama   connect google-docs                Google Docs AP…           ┃ ┃
 ┃ ┃    kurama   connect linear                     Linear GraphQL…           ┃ ┃
 ┃ ┃    kurama   connect contentful                 Contentful Con…           ┃ ┃
 ┃ ┃    kurama   connect github                     GitHub REST AP…           ┃ ┃
 ┃ ┃    kurama   connect zendesk                    Zendesk Suppor…           ┃ ┃
-┃ ┃    aws      acme-corp-produc…r-ap-northeast-1  arn:aws:iam::1…           ┃ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┃  console acme-corp-production-administrator-ap-northeast-1               ┃ ┃
 ┃ ┃                                                                          ┃ ┃

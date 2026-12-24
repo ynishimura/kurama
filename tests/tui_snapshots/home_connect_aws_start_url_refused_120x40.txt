@@ -1,0 +1,40 @@
+ 鞍馬 kurama  AWS roles, APIs and data                                                            readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                                  ┃┃ Asks for    the start URL of your company's IAM     ┃
+┃ ▸ + aws  aws           AWS roles and credentials from ~/.aws  ┃┃             Identity Center; or says how to use     ┃
+┃   + api  github        GitHub REST API with a personal acces… ┃┃             access keys                             ┃
+┃   + api  github-oauth  GitHub REST API through an OAuth app … ┃┃ Gives       credentials of a role, for this shell   ┃
+┃   + api  google-sheets Google Sheets API v4 (read-only scope) ┃┃             or the console                          ┃
+┃   + api  google-docs   Google Docs API v1 (read-only scope)   ┃┃                                                     ┃
+┃   + api ┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃   + api ┃                                                                                                  ┃         ┃
+┃   + api ┃  This is not the start URL of an IAM Identity Center: one ends in .awsapps.com/start or has      ┃         ┃
+┃   + api ┃  .portal. in it.                                                                                 ┃         ┃
+┃   + api ┃  What is the start URL of your company's IAM Identity Center?                                    ┃         ┃
+┃   + api ┃  > https://corp.example.com/start▏                                                               ┃         ┃
+┃   + api ┃                                                                                                  ┃         ┃
+┃   + api ┃  It is the page where you choose an AWS account, and looks like                                  ┃         ┃
+┃   + api ┃    https://<company>.awsapps.com/start                                                           ┃         ┃
+┃   + api ┃    https://<id>.portal.<region>.app.aws                                                          ┃         ┃
+┃   + api ┃  The browser opens to sign in; then you choose your roles here.                                  ┃         ┃
+┃         ┃                                                                                                  ┃         ┃
+┃         ┃  With access keys instead, run this in another terminal:                                         ┃         ┃
+┃         ┃    aws configure                                                                                 ┃         ┃
+┃         ┃  and name the role to assume in ~/.aws/config:                                                   ┃         ┃
+┃         ┃    [profile dev]                                                                                 ┃         ┃
+┃         ┃    role_arn = arn:aws:iam::<account>:role/<role>                                                 ┃         ┃
+┃         ┃    source_profile = default                                                                      ┃         ┃
+┃         ┃  Then press Esc: the list is read again.                                                         ┃         ┃
+┃         ┃                                                                                                  ┃         ┃
+┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter continue  Esc back  ^C quit  ↑↓ scroll

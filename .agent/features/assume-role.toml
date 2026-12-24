@@ -18,6 +18,7 @@ files = [
   "src/adapters/aws/mod.rs",
   "src/adapters/aws/test_client.rs",
   "src/adapters/aws/sso_oidc.rs",
+  "src/adapters/aws/sso_accounts.rs",
   "src/shell/executor.rs",
   "src/shell/runtime.rs",
   "src/shell/sso_login.rs",

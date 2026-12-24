@@ -4,7 +4,9 @@
 //! writes.
 
 use crate::support::tui::{self, Key};
-use crate::support::{OAuthFake, STORED_ACCESS_TOKEN, Scenario, StsCallExpect, stored_token_json};
+use crate::support::{
+    OAuthFake, PASTED_KEY, STORED_ACCESS_TOKEN, Scenario, StsCallExpect, stored_token_json,
+};
 
 /// Every provider the catalog can connect.
 const PROVIDERS: [&str; 15] = [
@@ -57,7 +59,7 @@ fn tui_home_with_nothing_configured_lists_what_to_connect() {
     .expect_row_with(&["▸", "+", "api", "github", "GitHub REST API"])
     .expect_footer_contains("Enter connect")
     .key(Key::Enter)
-    .wait_for("Where is the token kept?")
+    .wait_for("Paste the token")
     .expect_text("Connect github")
     .snapshot("github")
     .key(Key::Esc)
@@ -322,6 +324,66 @@ fn tui_ctrl_c_gives_up_a_login_and_keeps_the_list() {
     v.expect_exit_code(0)
         .expect_sts_actions(&[])
         .expect_token_grants(&[]);
+    v.finish();
+}
+
+/// A pasted key of a Mac this configuration was copied to.
+const PASTED_CONFIG: &str = "\
+[onepassword]
+enabled = false
+
+[auth.example]
+kind = \"token\"
+token = \"keychain://example\"
+
+[api.example]
+base_url = \"{server}/api\"
+auth = \"example\"
+openapi = \"{fixtures}/petstore.json\"
+";
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_ctrl_c_gives_up_a_key_and_keeps_the_list() {
+    // What reads the key at the terminal is gone with the question: the next
+    // key is the list's, and what was typed of the other one is nobody's.
+    let mut t = tui::launch(
+        Scenario::pasting_a_key("tui_ctrl_c_gives_up_a_key_and_keeps_the_list")
+            .with_config(PASTED_CONFIG),
+        tui::STANDARD,
+    );
+    t.wait_for("What you can use (1)");
+    for _ in 0..2 {
+        t.expect_row_with(&["▸", "api", "example", "needs a key"])
+            .expect_footer_contains("Enter paste the key and explore")
+            .key(Key::Enter)
+            .wait_for("Paste the token for 'example' (not shown) and press Enter:")
+            .expect_no_echo()
+            .type_text("half-of-a-key")
+            .key(Key::Ctrl('c'))
+            .wait_for("Stopped with Ctrl-C")
+            .key(Key::Char('/'))
+            .type_text("exam")
+            .wait_for("/exam_")
+            .key(Key::Esc)
+            .wait_for("What you can use (1)");
+    }
+    t.key(Key::Enter)
+        .wait_for("Paste the token for 'example' (not shown) and press Enter:")
+        .type_text(&format!("{PASTED_KEY}\r"))
+        .wait_for("鞍馬 kurama api")
+        .wait_for("Operations (5)")
+        .key(Key::Char('q'))
+        .wait_for("What you can use (1)")
+        .expect_row_with(&["▸", "api", "example", "ready"])
+        .expect_footer_contains("Enter explore")
+        .key(Key::Char('q'))
+        .wait_for_exit()
+        .expect_restored_terminal();
+    let mut v = t.exit();
+    v.expect_exit_code(0)
+        .expect_pasted_keys(&["example"])
+        .expect_files_written(&["pasted-keys.json"]);
     v.finish();
 }
 

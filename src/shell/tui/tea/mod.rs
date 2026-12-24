@@ -9,6 +9,9 @@
 
 pub mod add_provider;
 pub mod add_provider_view;
+mod aws_connector;
+pub mod connect_aws;
+pub mod connect_aws_view;
 pub mod connect_rows;
 pub mod effects;
 pub mod home_list;
@@ -21,6 +24,7 @@ mod palette_loader;
 pub mod palette_view;
 mod provider_writer;
 pub mod requests;
+pub mod role_picker;
 pub mod row_loader;
 mod row_state;
 pub mod rows;
@@ -28,4 +32,5 @@ pub mod runtime;
 pub mod update;
 pub mod view;
 
+pub use aws_connector::sign_in;
 pub use runtime::TeaRuntime;

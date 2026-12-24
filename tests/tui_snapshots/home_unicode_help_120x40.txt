@@ -15,7 +15,7 @@
 ┃   + api  linear-oauth       ┃  /            search the list                            ┃                             ┃
 ┃   + api  elevenlabs         ┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                             ┃
 ┃   + api  openai             ┃  Ctrl-K or :  find and run anything: console dev         ┃                             ┃
-┃   + api  slack              ┃  a            connect a provider, or a second account    ┃                             ┃
+┃   + api  slack              ┃  a            connect AWS or an API, or more of one      ┃                             ┃
 ┃   + api  contentful         ┃  o            AWS: open the console and keep browsing    ┃                             ┃
 ┃   + api  fireworks          ┃  s            AWS: browse S3 as the selected profile     ┃                             ┃
 ┃   + api  jira               ┃  r            AWS: toggle readonly mode                  ┃                             ┃

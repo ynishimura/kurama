@@ -9,18 +9,23 @@ The full text, with the reasons, of what AGENTS.md lists in one line each.
    wrote. A token that cannot be stored is still returned and used, an
    unreadable stored token counts as none, and an unreadable MFA session is
    fetched again; `cargo xtask install-signed` is what makes the grant stick.
-2. Role credentials and tokens never touch a file. Both go to stdout
+   The key a person pasted for an `[auth.*]` (`keychain://<name>`, service
+   `kurama-secret`) is the exception, because kurama cannot fetch it again:
+   one that is there and cannot be read is `SECRET_UNAVAILABLE` and never a
+   missing key, only a person who gives a new one replaces it, and
+   `logout --all` leaves it. Where no lasting store is there, none is asked for.
+2. Role credentials, tokens and pasted keys never touch a file. They go to stdout
    (`env`: export script or JSON; `token`: the bearer token), to the
    wrapper's temp file named by `KURAMA_ENV_SCRIPT` (mode 600), or into the
    environment of the command `kurama exec` replaces itself with; an OAuth
-   token otherwise lives in the keychain, and the credential of a
-   `kind = "token"` source lives nowhere -- it is read from its reference
-   each time, so there is nothing to cache and nothing for `logout` to
-   remove. The one exception is the login of IAM Identity Center: the AWS CLI
-   and SDKs share it as a file in `~/.aws/sso/cache`, where kurama's own SDK
-   reads it, so `sso_cache.rs` writes it there as they do (mode 600). The
-   harness checks every scenario for role credentials and tokens on disk
-   anywhere else and lists the files written.
+   token and a pasted key otherwise live in the keychain, and the credential of a
+   `kind = "token"` source with another reference lives nowhere -- it is read
+   from its reference each time, so there is nothing to cache and nothing for
+   `logout` to remove. The one exception is the login of IAM Identity Center: the
+   AWS CLI and SDKs share it as a file in `~/.aws/sso/cache`, where kurama's own
+   SDK reads it, so `sso_cache.rs` writes it there as they do (mode 600). The
+   harness checks every scenario for role credentials, tokens and pasted keys on
+   disk anywhere else and lists the files written.
 3. stdout carries only data: the export script, a JSON document, the `status`
    table, the API response, or the output of the command run by `exec`.
    Progress, prompts, logs and errors go to stderr. No ANSI sequences when

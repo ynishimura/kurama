@@ -6,7 +6,8 @@
 ┃ ┃                                                                                              ┃ ┃
 ┃ ┃  > connect ▏                                                                                 ┃ ┃
 ┃ ┃                                                                                              ┃ ┃
-┃ ┃  ▸ kurama   connect github         GitHub REST API with a personal access token              ┃ ┃
+┃ ┃  ▸ kurama   connect aws            AWS roles and credentials from ~/.aws                     ┃ ┃
+┃ ┃    kurama   connect github         GitHub REST API with a personal access token              ┃ ┃
 ┃ ┃    kurama   connect github-oauth   GitHub REST API through an OAuth app (device f…           ┃ ┃
 ┃ ┃    kurama   connect google-sheets  Google Sheets API v4 (read-only scope)                    ┃ ┃
 ┃ ┃    kurama   connect google-docs    Google Docs API v1 (read-only scope)                      ┃ ┃
@@ -19,9 +20,8 @@
 ┃ ┃    kurama   connect contentful     Contentful Content Management API with a perso…           ┃ ┃
 ┃ ┃    kurama   connect fireworks      Fireworks AI inference API with an API key                ┃ ┃
 ┃ ┃    kurama   connect jira           Jira Cloud REST API with an API token                     ┃ ┃
-┃ ┃    kurama   connect zendesk        Zendesk Support API with an OAuth client crede…           ┃ ┃
 ┃ ┃                                                                                              ┃ ┃
-┃ ┃  16 of 61 · Enter connects it                                                                ┃ ┃
+┃ ┃  17 of 62 · Enter connects it                                                                ┃ ┃
 ┃ ┃                                                                                              ┃ ┃
 ┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
 ┃   + api  fireworks      Fireworks AI inference AP… ┃┃                                            ┃

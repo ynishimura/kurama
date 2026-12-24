@@ -15,6 +15,7 @@ use serde_json::json;
 use super::preset_setup::SetupMode;
 use crate::adapters::config::Config;
 use crate::adapters::config::writer::{ConfigFile, Validated};
+use crate::adapters::pasted_keys;
 use crate::domain::functions::preset_render::{
     Existing, PresetError, PresetPlan, PresetRequest, input_keys, plan_preset,
 };
@@ -55,7 +56,10 @@ pub fn command() -> Command {
                      check config.toml, report whether the credential can be used, write kurama's\n\
                      Agent Skill for Claude Code, and send the preset's example as one GET. Each\n\
                      step says whether it is done and what to run next; run it again after a stop\n\
-                     and it resumes. Secret inputs take a reference (op://, aws-secrets://, aws-ssm://).",
+                     and it resumes. In a terminal it asks for the token or client secret without\n\
+                     showing it, tries a token with that GET, and keeps it in the login keychain.\n\
+                     One that 1Password or AWS has is given as its reference instead:\n\
+                     --set secret=op://<vault>/<item>/<field> (or aws-secrets://, aws-ssm://).",
                 )
                 .args(request_args())
                 .arg(
@@ -69,7 +73,7 @@ pub fn command() -> Command {
                     Arg::new("offline")
                         .long("offline")
                         .action(ArgAction::SetTrue)
-                        .help("Every step but the first read: no secret is read and nothing is sent"),
+                        .help("Every step but the first read: no secret is read, nothing is sent and a pasted key is kept untried"),
                 )
                 .arg(json_arg("Print one JSON document")),
         )
@@ -270,6 +274,7 @@ pub fn plan_against_file(id: &str, request: &PresetRequest) -> Result<(ConfigFil
         auth,
         vault: config.onepassword.vault.as_deref(),
         config_path: &path,
+        keeps_keys: pasted_keys::find_store(request.auth_name(preset)).is_ok(),
     };
     let today = crate::adapters::clock::local_date();
     let plan = plan_preset(preset, request, &existing, &today)?;
@@ -363,6 +368,7 @@ mod tests {
                 auth,
                 vault: Some("Agent"),
                 config_path: "/c.toml",
+                keeps_keys: false,
             },
             "2026-09-26",
         )

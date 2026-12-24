@@ -5,6 +5,8 @@
 //! - Converting external events (I/O) into messages
 //! - Running the main application loop
 
+use super::aws_connector::{AwsConnector, Ran, reason};
+use super::connect_aws::{ConnectAwsAnswer, Step};
 use super::effects::{
     AssumeRoleEffect, ConsoleUrlEffect, LogEffect, NotificationEffect, TuiEffect,
     WriteCredentialsEffect,
@@ -13,7 +15,7 @@ use super::messages::{
     AssumeRoleError, AssumeRoleResult, CodeAsked, ConsoleUrlResult, CredentialsInfo, TuiMessage,
 };
 use super::palette_loader::read_palette_files;
-use super::provider_writer::{CheckedSections, plan_provider};
+use super::provider_writer::{CheckedSections, Machine, plan_provider};
 use super::requests::{RoleRequest, request_role};
 use super::row_loader::load_rows;
 use super::update::{ErrorModel, Handoff, Screen, TuiModel, tea_update};
@@ -22,12 +24,14 @@ use crate::adapters::browser::open_url;
 use crate::adapters::config::Config;
 use crate::adapters::env_script::output_shell_script;
 use crate::adapters::error::CoreError;
+use crate::adapters::pasted_keys;
 use crate::adapters::profile::{find_profile, load_profiles};
 use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::export::generate_export_script;
 use crate::domain::functions::profile_status::ProfileStatus;
-use crate::domain::types::Remedy;
+use crate::domain::types::{Remedy, Secret};
 use crate::domain::{Credentials, Profile};
+use crate::ports::StsError;
 use crate::shell::executor::{ExecutorError, assume_role_for_profile};
 use crate::shell::runtime::Runtime;
 use crate::shell::tui::event::{Event, EventHandler};
@@ -48,6 +52,7 @@ pub struct TeaRuntime {
     /// The sections the dialog that connects a provider shows, until they are
     /// written or planned again.
     previewed: Option<CheckedSections>,
+    aws: AwsConnector,
     /// Credential output is held until the alternate screen is restored.
     pending_output: Option<String>,
     /// The request the model waits for.
@@ -67,6 +72,7 @@ impl TeaRuntime {
             config,
             profiles: Vec::new(),
             previewed: None,
+            aws: AwsConnector::default(),
             pending_output: None,
             request: None,
             // Replaced by the event loop's own once that runs.
@@ -96,8 +102,18 @@ impl TeaRuntime {
         self.resumed = request;
     }
 
-    /// Open the screen on `error`: what a handoff failed with.
+    /// Open the screen on `error`: what a handoff failed with. A dialog that
+    /// was left for it asks again.
     pub fn show_failure(&mut self, error: &anyhow::Error) {
+        if let Screen::ConnectAws(dialog) = &mut self.model.screen {
+            // The person did sign in: another answer would not help.
+            if let Some(StsError::LoginNotKept(_)) = error.downcast_ref() {
+                dialog.step = Step::Failed(reason(error));
+            } else {
+                dialog.refuse_sign_in(Some(reason(error)));
+            }
+            return;
+        }
         self.model.screen = Screen::Error(ErrorModel {
             message: describe(error),
             console_fallback: None,
@@ -107,6 +123,9 @@ impl TeaRuntime {
     /// Open the list again after Ctrl-C ended a handoff, whatever was to be
     /// said once it is done.
     pub fn show_stopped(&mut self) {
+        if let Screen::ConnectAws(dialog) = &mut self.model.screen {
+            return dialog.refuse_sign_in(None);
+        }
         self.model.screen = Screen::Home;
         self.model.notice = Some("Stopped with Ctrl-C".into());
     }
@@ -121,6 +140,12 @@ impl TeaRuntime {
         self.dispatch(TuiMessage::Tick(crate::adapters::clock::now()))
             .await?;
         self.execute_effect(TuiEffect::LoadRows).await?;
+        if let Screen::ConnectAws(dialog) = &self.model.screen
+            && dialog.step == Step::SigningIn
+        {
+            let signed_in = TuiMessage::ConnectAws(ConnectAwsAnswer::SignedIn);
+            return self.dispatch(signed_in).await;
+        }
         let Some(request) = self.resumed.take() else {
             return Ok(());
         };
@@ -232,11 +257,30 @@ impl TeaRuntime {
 
             TuiEffect::PlanProvider { preset, request } => {
                 let profile = self.model.list.nearest_profile();
-                let aws_profile = profile.map(|row| row.id.name.as_str());
-                let (planned, previewed) =
-                    plan_provider(preset, &request, &self.config, aws_profile).await;
+                let machine = Machine {
+                    config: &self.config,
+                    aws_profile: profile.map(|row| row.id.name.as_str()),
+                    // Only a person has this screen.
+                    keeps_keys_in: pasted_keys::find_store(preset.auth.name).ok(),
+                    has_key: |name| Ok(pasted_keys::find(name)?.is_some()),
+                };
+                let (planned, previewed) = plan_provider(preset, &request, &machine).await;
                 self.previewed = previewed;
                 Box::pin(self.dispatch(TuiMessage::ProviderPlanned(planned))).await
+            }
+
+            TuiEffect::TryKey => {
+                let trial = self
+                    .previewed
+                    .as_ref()
+                    .and_then(|checked| checked.trial.clone());
+                if let (Some(trial), Some(key)) = (trial, self.pasted_key()) {
+                    self.start_request(async move {
+                        let tried = trial.run(key).await;
+                        TuiMessage::KeyTried(tried.map_err(|error| describe(&error)))
+                    });
+                }
+                Ok(())
             }
 
             TuiEffect::SaveProvider => {
@@ -244,7 +288,7 @@ impl TeaRuntime {
                     return Ok(());
                 };
                 let first_step = sections.first_step;
-                let saved = match sections.save().await {
+                let saved = match sections.save(self.pasted_key()).await {
                     Ok(config) => {
                         self.config = config;
                         Box::pin(self.execute_effect(TuiEffect::LoadRows)).await?;
@@ -254,6 +298,19 @@ impl TeaRuntime {
                 };
                 Box::pin(self.dispatch(TuiMessage::ProviderSaved(saved))).await
             }
+
+            TuiEffect::ConnectAws(effect) => match self.aws.run(effect, &self.config) {
+                Ran::Answered(answer) => {
+                    if matches!(answer, ConnectAwsAnswer::Saved(Ok(()))) {
+                        Box::pin(self.execute_effect(TuiEffect::LoadRows)).await?;
+                    }
+                    Box::pin(self.dispatch(TuiMessage::ConnectAws(answer))).await
+                }
+                Ran::Asking(asking) => {
+                    self.start_request(async { TuiMessage::ConnectAws(asking.await) });
+                    Ok(())
+                }
+            },
 
             TuiEffect::WriteCredentials(effect) => {
                 self.pending_output = Some(self.credential_output(effect));
@@ -274,6 +331,14 @@ impl TeaRuntime {
                 // Exit is handled by the main loop checking should_exit
                 Ok(())
             }
+        }
+    }
+
+    /// The key in the open dialog.
+    fn pasted_key(&self) -> Option<Secret> {
+        match &self.model.screen {
+            Screen::AddProvider(dialog) => dialog.pasted_key(),
+            _ => None,
         }
     }
 
@@ -310,6 +375,10 @@ impl TuiApplication for TeaRuntime {
         self.should_exit()
     }
 
+    fn takes_text(&self) -> bool {
+        self.model.takes_text()
+    }
+
     fn draw(&self, terminal: &mut Terminal) -> Result<(), CoreError> {
         terminal.draw(|frame| super::view::render(frame, &self.model))
     }
@@ -335,6 +404,7 @@ impl TuiApplication for TeaRuntime {
                 Some(target) => TuiMessage::Clicked(target),
                 None => return Ok(()),
             },
+            Event::Paste(_) => return Ok(()),
             Event::Resize => TuiMessage::Resize,
             Event::Tick => TuiMessage::Tick(crate::adapters::clock::now()),
             Event::Answered => {

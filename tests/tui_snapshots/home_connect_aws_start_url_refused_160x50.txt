@@ -1,0 +1,50 @@
+ 鞍馬 kurama  AWS roles, APIs and data                                                                                                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                                                                 ┃┃ Asks for    the start URL of your company's IAM Identity     ┃
+┃ ▸ + aws  aws           AWS roles and credentials from ~/.aws                                 ┃┃             Center; or says how to use access keys           ┃
+┃   + api  github        GitHub REST API with a personal access token                          ┃┃ Gives       credentials of a role, for this shell or the     ┃
+┃   + api  github-oauth  GitHub REST API through an OAuth app (device flow)                    ┃┃             console                                          ┃
+┃   + api  google-sheets Google Sheets API v4 (read-only scope)                                ┃┃                                                              ┃
+┃   + api  google-docs   Google Docs API v1 (read-only scope)                                  ┃┃ Next        Enter connects it                                ┃
+┃   + api  google-drive  Google Drive API v3 (read-only scope)                                 ┃┃                                                              ┃
+┃   + api  linear        Linear GraphQL API with a personal API key                            ┃┃                                                              ┃
+┃   + api  linear-oauth  Linear GraphQL API through an OAuth application                       ┃┃                                                              ┃
+┃   + api  elevenlabs    ElevenLabs API with an API key                                        ┃┃                                                              ┃
+┃   + api  openai        OpenAI API with an API key                                            ┃┃                                                              ┃
+┃   + api  slack         Slack┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃   + api  contentful    Conte┃                                                                                                  ┃                             ┃
+┃   + api  fireworks     Firew┃  This is not the start URL of an IAM Identity Center: one ends in .awsapps.com/start or has      ┃                             ┃
+┃   + api  jira          Jira ┃  .portal. in it.                                                                                 ┃                             ┃
+┃   + api  zendesk       Zende┃  What is the start URL of your company's IAM Identity Center?                                    ┃                             ┃
+┃   + api  backlog       Backl┃  > https://corp.example.com/start▏                                                               ┃                             ┃
+┃                             ┃                                                                                                  ┃                             ┃
+┃                             ┃  It is the page where you choose an AWS account, and looks like                                  ┃                             ┃
+┃                             ┃    https://<company>.awsapps.com/start                                                           ┃                             ┃
+┃                             ┃    https://<id>.portal.<region>.app.aws                                                          ┃                             ┃
+┃                             ┃  The browser opens to sign in; then you choose your roles here.                                  ┃                             ┃
+┃                             ┃                                                                                                  ┃                             ┃
+┃                             ┃  With access keys instead, run this in another terminal:                                         ┃                             ┃
+┃                             ┃    aws configure                                                                                 ┃                             ┃
+┃                             ┃  and name the role to assume in ~/.aws/config:                                                   ┃                             ┃
+┃                             ┃    [profile dev]                                                                                 ┃                             ┃
+┃                             ┃    role_arn = arn:aws:iam::<account>:role/<role>                                                 ┃                             ┃
+┃                             ┃    source_profile = default                                                                      ┃                             ┃
+┃                             ┃  Then press Esc: the list is read again.                                                         ┃                             ┃
+┃                             ┃                                                                                                  ┃                             ┃
+┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter continue  Esc back  ^C quit  ↑↓ scroll

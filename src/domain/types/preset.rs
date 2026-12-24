@@ -149,6 +149,12 @@ impl Preset {
     pub fn input(&self, key: &str) -> Option<&Input> {
         self.inputs.iter().find(|input| input.key == key)
     }
+
+    /// The input that is the credential itself: one at most.
+    pub fn secret_input(&self) -> Option<(&'static Input, &'static ReferenceInput)> {
+        let mut inputs = self.inputs.iter();
+        inputs.find_map(|input| Some((input, input.secret.as_ref()?)))
+    }
 }
 
 impl AuthPresetKind {
@@ -194,7 +200,7 @@ const STORE_CLIENT: &str = "In 1Password, add an API Credential named {item}, ad
 
 const SECRET: Input = Input {
     key: "secret",
-    help: "reference to the token, such as op://<vault>/<item>/credential",
+    help: "reference to a token 1Password or AWS has, such as op://<vault>/<item>/credential; asked for in a terminal without it",
     secret: Some(ReferenceInput {
         noun: "token",
         field: "credential",
@@ -209,7 +215,7 @@ const CLIENT_ID: Input = Input {
 
 const CLIENT_SECRET: Input = Input {
     key: "client_secret",
-    help: "reference to the OAuth client secret, such as op://<vault>/<item>/client_secret",
+    help: "reference to a client secret 1Password or AWS has, such as op://<vault>/<item>/client_secret; asked for in a terminal without it",
     secret: Some(ReferenceInput {
         noun: "client secret",
         field: "client_secret",

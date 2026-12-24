@@ -4,7 +4,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::add_provider::start_adding;
-use super::connect_rows::HOW_TO_CONNECT_AWS;
+use super::connect_aws::start_connecting_aws;
 use super::effects::TuiEffect;
 use super::palette_items::PaletteTarget;
 use super::requests::{browse_s3, leave_to, start_profile_action, stop_request};
@@ -85,7 +85,7 @@ fn press_enter(mut model: TuiModel, row: HomeRow) -> UpdateResult {
             return result;
         }
         Enter::Connect(preset) => return start_adding(model, preset),
-        Enter::ConnectAws => model.screen = Screen::Explanation(HOW_TO_CONNECT_AWS.into()),
+        Enter::ConnectAws => return start_connecting_aws(model),
         Enter::Explain(text) => model.screen = Screen::Explanation(text),
     }
     UpdateResult::no_effect(model)

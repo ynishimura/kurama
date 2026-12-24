@@ -768,3 +768,37 @@ fn bearer_replaces_an_existing_authorization_header() {
     assert_eq!(random_value().len(), 43);
     assert_ne!(random_value(), random_value());
 }
+
+#[test]
+fn a_refused_call_names_its_status_and_the_pasted_key() {
+    let config = Config::parse(
+        "[auth.pasted]\nkind = \"token\"\ntoken = \"keychain://pasted\"\n\
+         [auth.stored]\nkind = \"token\"\ntoken = \"op://Agent/stored/credential\"\n\
+         [api.pasted]\nbase_url = \"https://a.example\"\nauth = \"pasted\"\n\
+         [api.stored]\nbase_url = \"https://a.example\"\nauth = \"stored\"\n\
+         [api.open]\nbase_url = \"https://a.example\"\n",
+    )
+    .unwrap();
+    let runtime =
+        ApiRuntime::from_config(Arc::new(config.clone()), ApiRuntimeOptions::default()).unwrap();
+    for (name, status, message, names_the_key) in [
+        ("pasted", 401, "HTTP 401 Unauthorized", true),
+        ("pasted", 403, "HTTP 403 Forbidden", false),
+        ("pasted", 599, "HTTP 599", false),
+        ("stored", 401, "HTTP 401 Unauthorized", false),
+        ("open", 404, "HTTP 404 Not Found", false),
+    ] {
+        let response = HttpResponse {
+            status,
+            headers: Vec::new(),
+            body: Vec::new(),
+        };
+        let error = runtime.http_error(config.api_profile(name).unwrap(), &response);
+        assert_eq!(error.to_string().trim_end(), message, "{name}");
+        assert_eq!(
+            error.refused_key().is_some(),
+            names_the_key,
+            "{name} {status}"
+        );
+    }
+}

@@ -42,6 +42,42 @@ Use the private reporting channel above if you suspect disclosure.
   A failed write gives a warning and preserves the command exit status.
   A gap in the log does not establish that no call took place.
 
+## What is kept on this machine
+
+| What | Where | Kept until |
+| --- | --- | --- |
+| MFA sessions and OAuth tokens | the login keychain, services `kurama-session` and `kurama-token` | they expire, or `kurama logout` |
+| An API key or OAuth client secret you pasted | the login keychain, service `kurama-secret` | `kurama logout <source>`; `--all` leaves it |
+| The login to IAM Identity Center that `kurama login` or a run got for you | `~/.aws/sso/cache` (mode 600), where the AWS CLI and the AWS SDKs keep and read theirs | it ends; `kurama logout` leaves it |
+| Role credentials, and secrets read from 1Password or AWS | nowhere: the memory of the run, and the environment of the command `exec` starts | the run ends |
+
+- On Linux nothing is kept until `KURAMA_SESSION_STORE` names a store, and a
+  pasted key is kept only in the keyring of a desktop (`secret-service`).
+- `config.toml` holds references (`keychain://<source>` for a pasted key). Beside the
+  login to IAM Identity Center, the one file that kurama writes a credential into is
+  the export script of `kurama env`: the shell function hands over a temporary file
+  that only you can read (mode 600) and removes it as soon as the shell has read it.
+- `config.toml` decides where a key is sent: a pasted one goes to the host of every
+  `[api.*]` that names its source, and a client secret to the `token_url` and the
+  `device_auth_url` of its source or, with an `issuer`, to the servers that the
+  issuer names. A key of 1Password or AWS goes there likewise. Read a `config.toml`
+  that someone else wrote, or that `KURAMA_CONFIG_PATH` points to, before you use it.
+  `kurama login <source>` names the hosts, or the issuer, before it asks for a key,
+  and a section name with a character that is not shown is refused, so it cannot
+  change that line.
+- Who can read a pasted key: macOS gives it to the kurama that wrote it and asks
+  you before it gives it to another program, a new build of kurama included.
+  On Linux every program with access to the unlocked keyring can read it.
+- An agent that runs kurama as you can use the key: `kurama api` sends it to the
+  host of the `[api.*]`, and a command under `kurama exec` has it in its
+  environment and can print it. In an agent's run (`KURAMA_AGENT=1`) `kurama token`
+  and `kurama env` do not print a pasted key, and `kurama logout` does not remove
+  one. That variable is a declaration of the run and no boundary against a program
+  that leaves it out.
+- The terminal does not show a key while you paste it, nor what you type until it
+  was tried. Before it is kept it is sent to one host at most, the one the
+  preset's section names.
+
 ## What is in scope
 
 - A credential, token, client secret or API key written to a file, printed on

@@ -9,7 +9,8 @@ AWS profile or an `[auth.*]` source (one namespace; a shared name is
 `login` / `token` / `env` / `exec` on an `oauth` source and for `api`;
 `ApiRuntime::call` adds the bearer token and retries once after a 401. A
 `kind = "token"` source (`src/domain/types/token_source.rs`) has no grant
-and no store: `ApiRuntime::ensure_credential` reads its `token` reference,
+and no token store: `ApiRuntime::ensure_credential` reads its `token` reference
+(`keychain://<name>` is a key a person pasted, `docs/development/flows/secrets.md`),
 `with_credential_header` puts the value in the `header` the source names
 through its `format`, and the request is sent once -- a retry would read
 the same value again. `AuthSource` (`src/domain/types/auth_source.rs`) is

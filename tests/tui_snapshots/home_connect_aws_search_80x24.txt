@@ -1,0 +1,24 @@
+ 鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                                                 ┃
+┃ ▸ + aws  aws           AWS roles and credentials from ~/.aws                 ┃
+┃ ┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃  Which roles do you use? Tab marks more than one.                        ┃ ┃
+┃ ┃  > eu read▏                                                              ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃  ▸ [ ] Production (EU) / Reader  222244446666                            ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃  1 of 10 roles · 2 marked                                                ┃ ┃
+┃ ┃  2 accounts could not be read. Ctrl-R logs in again.                     ┃ ┃
+┃ ┃  IAM Identity Center did not list the roles of Website: Session token    ┃ ┃
+┃ ┃  not found or invalid                                                    ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
+┃   + api  zendesk       Zendesk Support API with an OAuth client credentials… ┃
+┃   + api  backlog       Backlog API with an API key                           ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter continue  Tab mark  Esc clear  ^R log in again  ^C quit  ↑↓ move

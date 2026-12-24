@@ -5,7 +5,8 @@
 ┃ ┃                                                                          ┃ ┃
 ┃ ┃  > connect ▏                                                             ┃ ┃
 ┃ ┃                                                                          ┃ ┃
-┃ ┃  ▸ kurama   connect github         GitHub REST API with a per…           ┃ ┃
+┃ ┃  ▸ kurama   connect aws            AWS roles and credentials …           ┃ ┃
+┃ ┃    kurama   connect github         GitHub REST API with a per…           ┃ ┃
 ┃ ┃    kurama   connect github-oauth   GitHub REST API through an…           ┃ ┃
 ┃ ┃    kurama   connect google-sheets  Google Sheets API v4 (read…           ┃ ┃
 ┃ ┃    kurama   connect google-docs    Google Docs API v1 (read-o…           ┃ ┃
@@ -14,9 +15,8 @@
 ┃ ┃    kurama   connect linear-oauth   Linear GraphQL API through…           ┃ ┃
 ┃ ┃    kurama   connect elevenlabs     ElevenLabs API with an API…           ┃ ┃
 ┃ ┃    kurama   connect openai         OpenAI API with an API key            ┃ ┃
-┃ ┃    kurama   connect slack          Slack Web API with a bot t…           ┃ ┃
 ┃ ┃                                                                          ┃ ┃
-┃ ┃  16 of 61 · Enter connects it                                            ┃ ┃
+┃ ┃  17 of 62 · Enter connects it                                            ┃ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
 ┃   + api  linear-oauth   Linear GraphQL API through an OAuth application      ┃

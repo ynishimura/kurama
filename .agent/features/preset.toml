@@ -1,9 +1,10 @@
 [preset]
-summary = "`kurama preset [--json]`: the bundled provider catalog (GitHub, Google, Linear, ...), listed without reading configuration; `kurama preset setup <ID> [--as NAME] [--auth-as NAME] [--set k=v]... [--dry-run | --offline] [--json]`: one preset expanded into [auth.*] / [api.*] TOML, reusing only a compatible [auth.*], checked with config.toml and appended through the config writer (an [api.*] already there is kept), then the file read back, the credential readiness, kurama's Claude Code Skill and one GET of the preset's example, each step reported with what to run next; --dry-run only plans and checks, --offline sends nothing"
+summary = "`kurama preset [--json]`: the bundled provider catalog (GitHub, Google, Linear, ...), listed without reading configuration; `kurama preset setup <ID> [--as NAME] [--auth-as NAME] [--set k=v]... [--dry-run | --offline] [--json]`: a secret that was not given is asked of the person at the terminal; one preset expanded into [auth.*] / [api.*] TOML, reusing only a compatible [auth.*], checked with config.toml and appended through the config writer (an [api.*] already there is kept), then the file read back, the credential readiness, kurama's Claude Code Skill and one GET of the preset's example, each step reported with what to run next; --dry-run only plans and checks, --offline sends nothing"
 entry = "src/shell/cli/commands/preset.rs"
 docs = ["docs/development/flows/preset.md"]
 files = [
   "src/shell/cli/commands/preset_setup.rs",
+  "src/shell/cli/commands/preset_configure.rs",
   "src/domain/types/preset.rs",
   "src/domain/functions/preset_inputs.rs",
   "src/domain/functions/preset_render.rs",
@@ -44,7 +45,11 @@ scenarios = [
   "preset_setup_checks_auth_names_against_aws_profiles",
   "preset_setup_as_reuses_the_default_auth_without_renaming_it",
   "config_remove_api_keeps_a_shared_auth",
+  "preset_setup_without_a_store_asks_where_the_secret_is",
+  "secrets_a_pasted_key_is_kept_in_the_keychain",
+  "secrets_a_refused_key_is_not_kept",
   "tui_adds_a_provider_from_a_preset",
+  "tui_a_pasted_key_connects_a_provider",
   "tui_a_cancelled_provider_setup_writes_nothing",
   "tui_adding_a_provider_refuses_a_literal_secret",
   "tui_adding_a_provider_asks_for_another_name_for_a_taken_one",

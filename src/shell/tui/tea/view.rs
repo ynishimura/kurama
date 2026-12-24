@@ -13,7 +13,7 @@ use super::home_list::Tab;
 use super::messages::CodeAsked;
 use super::rows::HomeRow;
 use super::update::{MFA_CODE_LEN, Screen, TuiModel};
-use super::{add_provider_view, home_view};
+use super::{add_provider_view, connect_aws_view, home_view};
 use crate::domain::functions::profile_status::describe_time_left;
 use crate::shell::mfa_prompt::CODE_REJECTED;
 use crate::shell::tui::clicks::{ClickMap, ClickTarget};
@@ -73,6 +73,9 @@ pub fn render(frame: &mut Frame, model: &TuiModel) -> ClickMap {
     if let Screen::AddProvider(dialog) = &model.screen {
         clicks = add_provider_view::render(frame, dialog);
     }
+    if let Screen::ConnectAws(dialog) = &model.screen {
+        clicks = connect_aws_view::render(frame, dialog);
+    }
     if let Some(modal) = modal(model) {
         modal.render(frame, frame.area());
         clicks = ClickMap::default();
@@ -100,6 +103,7 @@ pub fn hints(model: &TuiModel) -> Vec<(&'static str, &'static str)> {
         Screen::Error(_) => ERROR_HINTS.to_vec(),
         Screen::Help | Screen::Explanation(_) => HELP_HINTS.to_vec(),
         Screen::AddProvider(ref dialog) => add_provider_view::hints(dialog).to_vec(),
+        Screen::ConnectAws(ref dialog) => connect_aws_view::hints(dialog).to_vec(),
     }
 }
 
@@ -146,7 +150,7 @@ fn header(model: &TuiModel) -> Header<'static> {
 
 fn modal(model: &TuiModel) -> Option<Modal<'static>> {
     let modal = match &model.screen {
-        Screen::Home | Screen::AddProvider(_) => return None,
+        Screen::Home | Screen::AddProvider(_) | Screen::ConnectAws(_) => return None,
         Screen::MfaInput => {
             let typed = model.mfa_input.value.len().min(MFA_CODE_LEN);
             let code = format!("{}{}", "*".repeat(typed), "_".repeat(MFA_CODE_LEN - typed));
@@ -236,7 +240,7 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
                     &format!("switch tabs: {}", tabs.join(" ")),
                 ),
                 ("Ctrl-K or :", "find and run anything: console dev"),
-                ("a", "connect a provider, or a second account"),
+                ("a", "connect AWS or an API, or more of one"),
                 ("o", "AWS: open the console and keep browsing"),
                 ("s", "AWS: browse S3 as the selected profile"),
                 ("r", "AWS: toggle readonly mode"),

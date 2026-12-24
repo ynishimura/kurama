@@ -206,6 +206,9 @@ impl ExplorerRuntime {
                     ExplorerMessage::ResponseReceived(
                         answer
                             .map(|response| ResponseInfo {
+                                hint: runtime
+                                    .refused_key(&api, response.status)
+                                    .map(|refused| refused.hint()),
                                 status: response.status,
                                 headers: response.headers,
                                 body: response.body,
@@ -314,6 +317,10 @@ impl TuiApplication for ExplorerRuntime {
         self.model.should_exit
     }
 
+    fn takes_text(&self) -> bool {
+        self.model.takes_text()
+    }
+
     fn draw(&self, terminal: &mut Terminal) -> Result<(), CoreError> {
         terminal.draw(|frame| super::view::render(frame, &self.model))
     }
@@ -348,6 +355,7 @@ impl TuiApplication for ExplorerRuntime {
                 Some(target) => ExplorerMessage::Clicked(target),
                 None => return Ok(()),
             },
+            Event::Paste(_) => return Ok(()),
             Event::Resize => ExplorerMessage::Resize,
             // Only its own event leads to the answer: what was queued before
             // it, an `Esc` too, comes first.

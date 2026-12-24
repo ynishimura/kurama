@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::adapters::config::Config;
+use crate::domain::functions::auth_status::{PastedKey, auth_status};
 use crate::domain::functions::profile_status::SessionState;
 use crate::domain::types::{NotKept, SigningKeys, SsoLogin, TimeDelta};
 use crate::shell::cli::commands::{data_contract, db_contract, s3_status};
@@ -146,6 +147,60 @@ fn a_source_whose_token_is_not_kept_offers_no_login() {
     assert!(why.ends_with(&reason.next_step("github")), "{why}");
     let row = HomeRow::from_api(&api, Some(&status), now());
     assert_eq!(row.enter, run(&["api github"]));
+}
+
+/// Enter asks for a key that is not at hand, and never for one that is there or
+/// that nothing would keep.
+#[test]
+fn enter_asks_for_a_pasted_key_that_is_not_kept() {
+    const CONFIG: &str = "[auth.linear]\nkind = 'token'\ntoken = 'keychain://linear'\n\
+        [api.linear]\nbase_url = 'https://api.linear.app'\ngraphql = '/graphql'\nauth = 'linear'\n";
+    let api = Config::parse(CONFIG).unwrap().api_profiles().remove(0);
+    let rows = |pasted| {
+        let source = &Config::parse(CONFIG).unwrap().auth_sources()[0];
+        let status = auth_status(source, None, Some(pasted), None, now());
+        let row = HomeRow::from_auth(&status, true, now());
+        (row, HomeRow::from_api(&api, Some(&status), now()))
+    };
+    let open = run(&["api linear"]);
+    let login_then_open = run(&["login linear", "api linear"]);
+
+    let (source, api_row) = rows(PastedKey::Missing);
+    assert_eq!(source.enter, run(&["login linear"]));
+    assert_eq!(source.next, "Enter asks for the key and keeps it");
+    assert_eq!(api_row.enter, login_then_open);
+    assert_eq!(
+        (api_row.verb, api_row.next.as_str()),
+        (
+            "paste the key and explore",
+            "Enter asks for the key, then explores it"
+        )
+    );
+
+    // The login says why it cannot be read, or finds that it can by now.
+    let (source, api_row) = rows(PastedKey::Unreadable("the keychain is locked".into()));
+    assert_eq!(source.enter, run(&["login linear"]));
+    assert_eq!(source.next, "Enter tries to read the key again");
+    assert_eq!(api_row.enter, login_then_open);
+    assert_eq!(
+        (api_row.verb, api_row.next.as_str()),
+        (
+            "log in and explore",
+            "Enter tries to read the key again, then explores it"
+        )
+    );
+
+    let (source, api_row) = rows(PastedKey::NoStore("nothing keeps it".into()));
+    assert_eq!(source.enter, Enter::Explain("nothing keeps it".into()));
+    assert_eq!(api_row.enter, open);
+
+    let (source, api_row) = rows(PastedKey::Kept);
+    let Enter::Explain(kept) = &source.enter else {
+        panic!("a key that is there is not asked for");
+    };
+    assert!(kept.contains("kurama login linear --force"), "{kept}");
+    assert_eq!(source.verb, "how to replace the key");
+    assert_eq!((api_row.enter, api_row.verb), (open, "explore"));
 }
 
 /// The login of an API is a step of Enter only while it is missing and needs a

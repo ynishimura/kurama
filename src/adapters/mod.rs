@@ -10,9 +10,10 @@
 //! - `config/` - Configuration loaders
 //! - `profile/` - Profile management
 //! - `env_script` - Export script hand-off to the shell wrapper
-//! - `credential_store/` - the store this run keeps sessions and tokens in, or why none
+//! - `credential_store/` - the store this run keeps sessions, tokens and pasted keys in, or why none
 //! - `session_cache/` - MFA session cache, in that store
 //! - `token_store/` - OAuth token store, in that store
+//! - `pasted_keys` - the keys a person pasted, in that store
 //! - `keychain` - the entries of the macOS keychain
 //! - `kernel_keyring` - the entries of the keyring the Linux kernel holds for a user
 //! - `secret_service` - the entries of a Linux desktop keyring
@@ -22,12 +23,13 @@
 //! - `browser` - open a URL
 //! - `jq` - jq filters through jaq
 //! - `sigv4` - SigV4 request signing on aws-sigv4
-//! - `secret_resolver` - op:// and aws-*:// references resolved to their values
+//! - `secret_resolver` - op://, aws-*:// and keychain:// references resolved to their values
 //! - `openapi` - OpenAPI documents (JSON / YAML) and their cache
 //! - `mcp_http` - the HTTP listener of `kurama mcp --listen`
 //! - `own_command` - kurama run again as a child, for `kurama mcp`, and the Obsidian CLI
 //! - `obsidian_cli` - the official Obsidian CLI, for `kurama obsidian`
 //! - `clipboard` - copy text to the clipboard
+//! - `edited_file` - a settings file read, edited and replaced whole
 //! - `editor` - edit a text in `$EDITOR`
 //! - `request_history` - the explorer's request history file
 
@@ -46,6 +48,7 @@ pub mod data_inputs;
 pub mod database;
 #[cfg(feature = "analytics")]
 pub mod duckdb;
+pub mod edited_file;
 pub mod editor;
 pub mod env_script;
 pub mod error;
@@ -59,6 +62,7 @@ pub mod obsidian_cli;
 pub mod openapi;
 pub mod output_file;
 pub mod own_command;
+pub mod pasted_keys;
 pub mod profile;
 pub mod profile_lock;
 pub mod request_history;

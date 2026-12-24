@@ -293,6 +293,7 @@ pub mod fixtures {
                 ],
                 body: body.as_bytes().to_vec(),
                 elapsed_ms: 42,
+                hint: None,
             })),
         )
         .0

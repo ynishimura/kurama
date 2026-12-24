@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 use zeroize::Zeroizing;
 
+use crate::adapters::edited_file::create_private_directory;
 use crate::adapters::output_file::OutputFile;
 use crate::adapters::utils::path::get_aws_config_dir;
 use crate::domain::types::{SsoLogin, SsoPortal, Timestamp};
@@ -48,11 +49,16 @@ pub fn read_login_file(portal: &SsoPortal) -> Option<LoginFile> {
 pub fn write_login_file(portal: &SsoPortal, file: &LoginFile) -> std::io::Result<()> {
     let path = path_of(portal)?;
     if let Some(directory) = path.parent() {
-        std::fs::create_dir_all(directory)?;
+        create_private_directory(directory)?;
     }
     let mut output = OutputFile::create(path)?;
     output.write(&serde_json::to_vec(file)?)?;
     output.keep()
+}
+
+/// Give the login of `from` to `to`, the same portal under another session name.
+pub fn move_login_file(from: &SsoPortal, to: &SsoPortal) -> std::io::Result<()> {
+    std::fs::rename(path_of(from)?, path_of(to)?)
 }
 
 /// The AWS tools name the file after the SHA-1 of what names the login: the

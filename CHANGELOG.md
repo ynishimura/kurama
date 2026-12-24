@@ -16,6 +16,41 @@ skips it.
 
 ### Added
 
+- Paste an API key and it is kept in the login keychain (service `kurama-secret`;
+  on Linux the keyring of a desktop with `KURAMA_SESSION_STORE=secret-service`).
+  1Password or AWS are no longer needed to connect a provider.
+  - `kurama preset setup <ID>` in a terminal asks for the token or client secret that
+    `--set` does not name, without showing it. It tries a token with the preset's
+    first read: one the provider refuses is asked for again, and nothing is kept
+    or written before the provider took it. A token that is known and may not do
+    that read (HTTP 403) is kept, and `--offline` keeps one untried. A token that
+    was there before is still there when the setup fails.
+  - The home screen takes a key in the same dialog as a reference, as dots, and
+    tries it on `Ctrl-S`. An API whose key is not kept says `needs a key`, and Enter
+    asks for it and then opens the explorer.
+  - `token = "keychain://<name>"` and `client_secret = "keychain://<name>"` of
+    `[auth.<name>]` name such a key. `kurama login <name>` says which hosts
+    config.toml sends it to, or which issuer names them, and asks for it. `--force`
+    asks for a new one, and Enter alone leaves the one that is there. A client secret
+    is kept once the grant with it worked. `kurama
+    logout <name>` removes the key, whatever config.toml says of the name. `logout --all`
+    leaves it and says so, and an edit that takes the last `keychain://<name>` out
+    of config.toml names the command that removes it.
+  - `kurama status` shows such a source as `stored`, `none` or `unreadable`, and
+    `--ready` names `kurama login <name>`.
+  - Where a provider refuses such a key (HTTP 401, or `OAUTH_REJECTED` for a client
+    secret), the hint and the API explorer name `kurama login <name> --force`.
+  - An agent's run uses the key with `kurama api` and `kurama exec` and is never
+    asked for one: `SECRET_UNAVAILABLE` (exit 3) with the command a person runs.
+    Under `KURAMA_AGENT=1`, `kurama token` and `kurama env`, which would print it,
+    and `kurama logout`, which would remove it, are `AGENT_POLICY_DENIED`.
+  - A key that is there and cannot be read (a locked keychain, a new build of
+    kurama that macOS has not been told to allow) is `SECRET_UNAVAILABLE` too, and
+    is never replaced without you: `kurama preset setup` and the home screen say so
+    before they ask for another one.
+- A paste into an input of a screen is text and presses no key: its line end no
+  longer answers the question or runs the statement, and a statement of several
+  lines is taken whole. Where no input is open, a paste does nothing.
 - kurama signs in to IAM Identity Center itself; the AWS CLI is not needed for
   it. Where the login of an SSO profile is missing or has ended, a run at a
   terminal and Enter on the home screen open the browser, wait for you to approve
@@ -54,9 +89,17 @@ skips it.
   not know; the details keep the words of `kurama status`.
 - Enter on an API whose login is missing or has ended runs `kurama login` first and
   then opens the explorer.
-- `Ctrl-C` while a command the home screen left for waits, for a login in the browser
-  or for an MFA code, gives that up and returns to the list; it ended kurama. The
+- `Ctrl-C` while a command the home screen left for waits, for a login in the browser,
+  a key or an MFA code, gives that up and returns to the list; it ended kurama. The
   lines of `kurama login` that say how long it waits name the key.
+- The home screen connects AWS: Enter on `+ aws`, `a`, or `connect aws` in the
+  `Ctrl-K` palette asks for the start URL of your company's IAM Identity Center,
+  signs in with the browser, lists your accounts and roles and adds a profile for
+  each role you mark to `~/.aws/config`, after it showed the lines. It asks for the
+  region where the URL does not have it, uses an `[sso-session]` of the same start
+  URL again, and changes nothing else in the file: a name that is there in any form is
+  not given again, and a file with a section twice is left alone
+  (`CONFIG_WRITE_FAILED`). `Ctrl-R` among the roles logs in again. No AWS CLI is needed.
 - The home screen works without a configuration: it lists the SQLite, CSV,
   JSONL and Parquet files of the current directory, opens them in an explorer,
   and lists AWS and the providers of `kurama preset` to connect. A profile that
@@ -64,8 +107,8 @@ skips it.
   closed.
 - The home screen connects a provider: Enter on it, `a` from everywhere, or
   `connect github` in the `Ctrl-K` palette writes the sections `kurama preset setup`
-  writes, and sends no request and installs no Agent Skill. It asks for what the
-  preset needs, shows the TOML, writes it on `Ctrl-S` and selects the new API.
+  writes, and installs no Agent Skill. It asks for what the preset needs, shows the
+  TOML, writes it on `Ctrl-S` and selects the new API.
 - Enter on an API without a description, or on a source without a login, opens a
   box that says what to do instead of one line that the next key cleared.
 - The screens fit a light terminal background: they ask the terminal for its
@@ -167,6 +210,8 @@ skips it.
 
 ### Changed
 
+- An edit of `config.toml` leaves a file you made read-only alone and says so
+  (`CONFIG_WRITE_FAILED`). It replaced the file where its directory let it.
 - A refused `kurama diagnose` says whether `[agent.step_functions]` is missing, which
   of its keys does not fit, or that the ARN is of another state machine; one message
   stood for all of them. `kurama config check` finds a section that does not fit
@@ -177,6 +222,12 @@ skips it.
 - `kurama config add` takes an `[mcp]` without a `token`, such as the one in the
   README. It asked for a secret reference, and `config show` listed a token that was
   not there.
+- `kurama preset setup` without a person at a terminal, when the token or client
+  secret is all that is missing, is `SECRET_UNAVAILABLE` (exit 3) with the command
+  to run in a terminal; it was `ARGUMENT_INVALID` (exit 2). Where a pasted key
+  cannot be kept, it is as before.
+- A section of `config.toml` whose name holds a control character, or another one that
+  no terminal shows, is `CONFIG_INVALID`: it could change what a line about it says.
 - `kurama preset setup` adds the scopes an `[auth.*]` it reuses lacks, in the same save,
   and the warning says that what uses it needs `kurama login` again. A second Google API
   needed a `kurama config set` of its own first. `--json` shows the changed lines in
@@ -330,6 +381,8 @@ skips it.
 
 ### Fixed
 
+- A `~/` in `AWS_CONFIG_FILE` that the shell left alone, as in quotes, is your home
+  directory, as the AWS CLI takes it. kurama found no profiles.
 - An OAuth source whose client secret is read through an AWS profile that gives
   no credentials ended with `SECRET_FAILED` (exit 1) and the advice to check the
   network. It now ends with the code of the cause, as every other source does:

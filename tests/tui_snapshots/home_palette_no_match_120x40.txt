@@ -19,7 +19,7 @@
 ┃   + api ┃                                                                                                  ┃         ┃
 ┃   + api ┃  Nothing matches.                                                                                ┃         ┃
 ┃   + api ┃                                                                                                  ┃         ┃
-┃   + api ┃  0 of 64                                                                                         ┃         ┃
+┃   + api ┃  0 of 65                                                                                         ┃         ┃
 ┃   + api ┃                                                                                                  ┃         ┃
 ┃   + api ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
 ┃   + api  slack          Slack Web API with a bot token        ┃┃                                                     ┃

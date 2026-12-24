@@ -11,10 +11,11 @@
 ┃     api ┃                                                                                                  ┃         ┃
 ┃     auth┃  > connect ▏                                                                                     ┃         ┃
 ┃     db  ┃                                                                                                  ┃         ┃
-┃     s3  ┃  ▸ kurama   connect github         GitHub REST API with a personal access token                  ┃         ┃
-┃     s3  ┃    kurama   connect github-oauth   GitHub REST API through an OAuth app (device flow)            ┃         ┃
-┃     api ┃    kurama   connect google-sheets  Google Sheets API v4 (read-only scope)                        ┃         ┃
-┃     data┃    kurama   connect google-docs    Google Docs API v1 (read-only scope)                          ┃         ┃
+┃     s3  ┃  ▸ kurama   connect aws            AWS roles and credentials from ~/.aws                         ┃         ┃
+┃     s3  ┃    kurama   connect github         GitHub REST API with a personal access token                  ┃         ┃
+┃     api ┃    kurama   connect github-oauth   GitHub REST API through an OAuth app (device flow)            ┃         ┃
+┃     data┃    kurama   connect google-sheets  Google Sheets API v4 (read-only scope)                        ┃         ┃
+┃   + api ┃    kurama   connect google-docs    Google Docs API v1 (read-only scope)                          ┃         ┃
 ┃   + api ┃    kurama   connect google-drive   Google Drive API v3 (read-only scope)                         ┃         ┃
 ┃   + api ┃    kurama   connect linear         Linear GraphQL API with a personal API key                    ┃         ┃
 ┃   + api ┃    kurama   connect linear-oauth   Linear GraphQL API through an OAuth application               ┃         ┃
@@ -24,9 +25,8 @@
 ┃   + api ┃    kurama   connect contentful     Contentful Content Management API with a personal …           ┃         ┃
 ┃   + api ┃    kurama   connect fireworks      Fireworks AI inference API with an API key                    ┃         ┃
 ┃   + api ┃    kurama   connect jira           Jira Cloud REST API with an API token                         ┃         ┃
-┃   + api ┃    kurama   connect zendesk        Zendesk Support API with an OAuth client credentia…           ┃         ┃
 ┃   + api ┃                                                                                                  ┃         ┃
-┃   + api ┃  16 of 61 · Enter connects it                                                                    ┃         ┃
+┃   + api ┃  17 of 62 · Enter connects it                                                                    ┃         ┃
 ┃   + api ┃                                                                                                  ┃         ┃
 ┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
 ┃                                                               ┃┃                                                     ┃

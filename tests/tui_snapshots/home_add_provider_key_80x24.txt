@@ -1,0 +1,24 @@
+ 鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                                                 ┃
+┃ ┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃  Paste the token. It is kept in the login keychain, and config.toml      ┃ ┃
+┃ ┃  only names it.                                                          ┃ ┃
+┃ ┃  > ••••••••••••••••••▏                                                   ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃  Create a fine-grained personal access token with read access to what    ┃ ┃
+┃ ┃  you will call: https://github.com/settings/personal-access-tokens/new   ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃  Or type the reference of one that is kept already, such as:             ┃ ┃
+┃ ┃    op://<vault>/kurama-github/credential                                 ┃ ┃
+┃ ┃    aws-secrets://dev/kurama-github/credential                            ┃ ┃
+┃ ┃    aws-ssm://dev/kurama-github/credential                                ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
+┃   + api  backlog       Backlog API with an API key                           ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter continue  Esc back  ^C quit  ↑↓ scroll

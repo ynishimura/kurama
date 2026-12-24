@@ -5,7 +5,9 @@
 use super::row_state::{state_of_profile, state_of_source};
 use crate::adapters::config::{ApiProfile, SpecSource};
 use crate::adapters::working_directory::FoundFile;
-use crate::domain::functions::auth_status::{AuthDetail, AuthStatus, TokenState, describe_token};
+use crate::domain::functions::auth_status::{
+    AuthDetail, AuthStatus, PastedKey, TokenState, describe_token,
+};
 use crate::domain::functions::found_file::FoundKind;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::profile_status::{ProfileStatus, describe_session};
@@ -265,25 +267,37 @@ impl HomeRow {
         let explain = |why: String| (Enter::Explain(why.clone()), "why no login", why);
         let read_each_time =
             |what: &str| explain(format!("{name} uses {what}; there is nothing to log in to"));
+        let say_how = |how: String| (Enter::Explain(how.clone()), "how to replace the key", how);
+        let run_login = |next| (Enter::Run(vec![login(name)]), Kind::Auth.verb(), next);
         let (grant_or_header, (enter, verb, next)) = match &status.detail {
             AuthDetail::OAuth { grant_type } => (
                 ("Grant", grant_type.as_str().to_string()),
-                match status.token {
+                match (&status.token, &status.pasted) {
                     // No run after the login would find what it got.
-                    TokenState::NotKept(reason) => explain(format!(
+                    (TokenState::NotKept(reason), _) => explain(format!(
                         "No token is kept ({reason}); {}",
                         reason.next_step(&shell_quote(name))
                     )),
-                    _ => (
-                        Enter::Run(vec![login(name)]),
-                        Kind::Auth.verb(),
-                        format!("Enter runs kurama login {name}"),
-                    ),
+                    (_, Some(PastedKey::NoStore(why))) => explain(why.clone()),
+                    _ => run_login(format!("Enter runs kurama login {name}")),
                 },
             ),
             AuthDetail::Token { header } => (
                 ("Header", or_none(header.as_deref())),
-                read_each_time("a credential issued elsewhere"),
+                match &status.pasted {
+                    None => read_each_time("a credential issued elsewhere"),
+                    Some(PastedKey::Kept) => say_how(format!(
+                        "{name} uses the key you pasted; kurama login {} --force replaces it",
+                        shell_quote(name)
+                    )),
+                    Some(PastedKey::NoStore(why)) => explain(why.clone()),
+                    Some(PastedKey::Missing) => {
+                        run_login("Enter asks for the key and keeps it".to_owned())
+                    }
+                    Some(PastedKey::Unreadable(_)) => {
+                        run_login("Enter tries to read the key again".to_owned())
+                    }
+                },
             ),
             AuthDetail::Secrets => (
                 ("Secrets", status.env_vars.len().to_string()),
@@ -321,9 +335,16 @@ impl HomeRow {
         let description = profile.spec.as_ref().map(|spec| match &spec.source {
             SpecSource::Url(source) | SpecSource::File(source) => source.as_str(),
         });
-        let login_first = auth
-            .filter(|auth| auth.needs_human && !matches!(auth.token, TokenState::NotKept(_)))
-            .map(|auth| auth.name.clone());
+        let login_first = auth.filter(|auth| auth.needs_human && keeps_a_login(auth));
+        let key = login_first.and_then(|auth| auth.pasted.as_ref());
+        let lacks_key = matches!(key, Some(PastedKey::Missing));
+        let first = match key {
+            Some(PastedKey::Missing) => "asks for the key",
+            // macOS may let kurama this time.
+            Some(PastedKey::Unreadable(_)) => "tries to read the key again",
+            Some(PastedKey::Kept | PastedKey::NoStore(_)) | None => "logs in",
+        };
+        let login_first = login_first.map(|auth| auth.name.clone());
         let explore = vec!["api".to_owned(), name.clone()];
         let call = format!(
             "Call it: kurama api {} /<path> (it has no description to explore)",
@@ -337,13 +358,17 @@ impl HomeRow {
             ),
             (Some(source), Some(_)) => (
                 Enter::Run(vec![login(&source), explore]),
-                "log in and explore",
-                "Enter logs in, then explores it".to_owned(),
+                if lacks_key {
+                    "paste the key and explore"
+                } else {
+                    "log in and explore"
+                },
+                format!("Enter {first}, then explores it"),
             ),
             (Some(source), None) => (
                 Enter::LogIn { source, then: call },
-                "log in",
-                "Enter logs in, then shows the call".to_owned(),
+                if lacks_key { "paste the key" } else { "log in" },
+                format!("Enter {first}, then shows the call"),
             ),
             (None, None) => (Enter::Explain(call.clone()), "how to call it", call),
         };
@@ -465,6 +490,12 @@ impl HomeRow {
             ..Self::opened_by(kind, &path, "found here", args, opens)
         }
     }
+}
+
+/// Whether a run after a login finds what the login got.
+fn keeps_a_login(status: &AuthStatus) -> bool {
+    !matches!(status.token, TokenState::NotKept(_))
+        && !matches!(status.pasted, Some(PastedKey::NoStore(_)))
 }
 
 fn next_of_profile(status: &ProfileStatus) -> String {

@@ -19,20 +19,21 @@ use super::source::check_name_collisions;
 use crate::adapters::aws::sdk_files::read_signing_keys;
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::keychain::log_denied;
+use crate::adapters::pasted_keys;
 use crate::adapters::profile::list_profiles;
 use crate::adapters::session_cache::create_session_cache;
 use crate::adapters::token_store::create_token_store;
 use crate::console::progress;
 use crate::domain::Profile;
 use crate::domain::functions::auth_status::{
-    AuthDetail, AuthStatus, TokenLookup, TokenState, auth_status, describe_token,
+    AuthDetail, AuthStatus, PastedKey, TokenLookup, TokenState, auth_status, describe_token,
 };
 use crate::domain::functions::export::{ACTIVE_AUTH_VAR, ACTIVE_AWS_PROFILE_VAR};
 use crate::domain::functions::profile_status::{
     ProfileStatus, SessionLookup, SessionState, StatusInputs, describe_session, profile_status,
 };
 use crate::domain::types::{AuthSource, NotKept, ProfileAuth};
-use crate::ports::{SessionCacheError, StoreError, TokenStore, TokenStoreError};
+use crate::ports::{PastedKeyError, SessionCacheError, StoreError, TokenStore, TokenStoreError};
 use crate::shell::cli::executor::CliExecutorError;
 use crate::shell::not_kept::report_not_kept;
 
@@ -339,10 +340,33 @@ pub async fn gather_auth_statuses(
         };
         statuses.insert(
             client.name().to_string(),
-            auth_status(client, lookup.as_ref(), active_auth.as_deref(), now),
+            auth_status(
+                client,
+                lookup.as_ref(),
+                find_pasted_key(client),
+                active_auth.as_deref(),
+                now,
+            ),
         );
     }
     statuses
+}
+
+/// Whether the key a person pastes for `source` is there; nothing for a
+/// source that reads none.
+fn find_pasted_key(source: &AuthSource) -> Option<PastedKey> {
+    source.pasted_noun()?;
+    Some(match pasted_keys::load(source.name()) {
+        Ok(_) => PastedKey::Kept,
+        Err(PastedKeyError::Missing { .. }) => PastedKey::Missing,
+        Err(error @ PastedKeyError::NoStore { .. }) => {
+            PastedKey::NoStore(format!("{error}; {}", error.hint()))
+        }
+        Err(error) => {
+            warn!("{error}");
+            PastedKey::Unreadable(format!("{error}; {}", error.hint()))
+        }
+    })
 }
 
 /// Aligned plain-text table; `*` marks what the shell holds.
@@ -498,7 +522,7 @@ fn auth_json_fields(status: &AuthStatus) -> serde_json::Map<String, serde_json::
     fields.insert("token".into(), status.token.as_str().into());
     fields.insert(
         "logged_in".into(),
-        matches!(status.token, TokenState::Valid { .. }).into(),
+        matches!(status.token, TokenState::Valid { .. } | TokenState::Stored).into(),
     );
     fields.insert("expires_at".into(), expires_at.into());
     fields.insert(
@@ -742,6 +766,7 @@ mod tests {
             token: TokenState::Valid {
                 expires_at: Some(now() + TimeDelta::minutes(112)),
             },
+            pasted: None,
             active: true,
             needs_human: false,
         }
@@ -755,6 +780,7 @@ mod tests {
             },
             env_vars: vec!["EXAMPLE_TOKEN".into()],
             token: TokenState::NotChecked,
+            pasted: None,
             active: false,
             needs_human: false,
         }

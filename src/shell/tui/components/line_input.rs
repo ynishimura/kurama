@@ -3,12 +3,18 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
+use zeroize::Zeroize;
 
+use crate::shell::cli::client::safe_text;
 use crate::shell::tui::theme;
 
 pub const CURSOR: &str = "▏";
+/// Stands for one character of a secret.
+const DOT: &str = "•";
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// What is typed may be a secret, so no memory it was in is given back with
+/// it: not when this is dropped, and not when the text outgrows its place.
+#[derive(Debug, Clone, Default, PartialEq, Eq, zeroize::ZeroizeOnDrop)]
 pub struct LineInput {
     text: String,
     cursor: usize,
@@ -48,13 +54,25 @@ impl LineInput {
         self.cursor
     }
 
-    pub fn cursor_column(&self) -> usize {
-        self.text[..self.cursor].width()
+    pub fn clear(&mut self) {
+        self.text.zeroize();
+        self.cursor = 0;
     }
 
-    pub fn clear(&mut self) {
-        self.text.clear();
-        self.cursor = 0;
+    /// The same line with a dot for each character, to draw a secret as.
+    pub fn as_dots(&self) -> Self {
+        let dots = |text: &str| DOT.repeat(text.chars().count());
+        Self::with_cursor(dots(&self.text), dots(&self.text[..self.cursor]).len())
+    }
+
+    fn insert(&mut self, ch: char) {
+        if self.text.len() + ch.len_utf8() > self.text.capacity() {
+            let mut roomier = String::with_capacity(64.max(self.text.len() * 2));
+            roomier.push_str(&self.text);
+            std::mem::replace(&mut self.text, roomier).zeroize();
+        }
+        self.text.insert(self.cursor, ch);
+        self.cursor += ch.len_utf8();
     }
 
     /// Apply an editing key; return whether the text changed. Cursor movement
@@ -73,10 +91,8 @@ impl LineInput {
                 self.delete_before(start);
             }
             (code, _) if typed(key) => match code {
-                KeyCode::Char(ch) if !ch.is_control() => {
-                    self.text.insert(self.cursor, ch);
-                    self.cursor += ch.len_utf8();
-                }
+                // Only a paste has a control character in it.
+                KeyCode::Char(ch) => self.insert(ch),
                 KeyCode::Backspace => self.delete_before(self.previous()),
                 KeyCode::Delete => {
                     self.text.drain(self.cursor..self.next());
@@ -112,17 +128,18 @@ impl LineInput {
         self.cursor = start;
     }
 
-    /// Visible text on each side of the cursor, including ellipses when clipped.
-    /// `width` includes the cursor's one column.
+    /// Visible text on each side of the cursor, including ellipses when clipped,
+    /// with a line end written out. `width` includes the cursor's one column.
     pub fn visible_parts(&self, width: usize) -> (String, String) {
         let (before, after) = self.as_str().split_at(self.cursor());
+        let (before, after) = (safe_text(before), safe_text(after));
         let available = width.saturating_sub(1);
-        if self.cursor_column() + after.width() <= available {
-            return (before.into(), after.into());
+        if before.width() + after.width() <= available {
+            return (before, after);
         }
-        let right = super::fit(after, available / 2);
-        let left = clip_start(before, available.saturating_sub(right.width()));
-        let right = super::fit(after, available.saturating_sub(left.width()));
+        let right = super::fit(&after, available / 2);
+        let left = clip_start(&before, available.saturating_sub(right.width()));
+        let right = super::fit(&after, available.saturating_sub(left.width()));
         (left, right)
     }
 
@@ -176,7 +193,6 @@ mod tests {
         assert_eq!(input.as_str(), text);
         assert_eq!(input.cursor(), cursor);
         assert!(text.is_char_boundary(cursor));
-        assert_eq!(input.cursor_column(), text[..cursor].width());
     }
 
     #[test]
@@ -187,7 +203,6 @@ mod tests {
             assert!(input.as_str().is_char_boundary(input.cursor()));
         }
         check(&input, "a界\u{1f600}e\u{301}", 11);
-        assert_eq!(input.cursor_column(), 6);
         assert!(!input.handle_key(key(KeyCode::Left)));
         check(&input, "a界\u{1f600}e\u{301}", 9);
         assert!(input.handle_key(key(KeyCode::Backspace)));
@@ -238,18 +253,33 @@ mod tests {
     }
 
     #[test]
-    fn line_input_accepts_shift_but_not_shortcuts_or_control_characters() {
+    fn line_input_accepts_shift_but_not_shortcuts() {
         let mut input = LineInput::default();
         assert!(input.handle_key(KeyEvent::new(KeyCode::Char('A'), KeyModifiers::SHIFT)));
         for event in [
             control('c'),
             KeyEvent::new(KeyCode::Char('x'), KeyModifiers::ALT),
-            key(KeyCode::Char('\n')),
+            key(KeyCode::Enter),
             key(KeyCode::Tab),
         ] {
             assert!(!input.handle_key(event));
         }
         check(&input, "A", 1);
+    }
+
+    /// What a paste brought along is seen, and the text has it as it was.
+    #[test]
+    fn line_input_writes_out_a_pasted_line_end() {
+        let mut input = LineInput::default();
+        for ch in "a\n\u{1b}b".chars() {
+            assert!(input.handle_key(key(KeyCode::Char(ch))));
+        }
+        check(&input, "a\n\u{1b}b", 4);
+        assert_eq!(
+            input.line(20).to_string(),
+            format!("a\\n\\u{{1b}}b{CURSOR}")
+        );
+        assert_eq!(input.line(4).to_string(), format!("…}}b{CURSOR}"));
     }
 
     #[test]

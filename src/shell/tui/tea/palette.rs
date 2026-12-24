@@ -224,8 +224,10 @@ pub fn update_palette_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
                 let target = item.target.clone();
                 let palette = model.palette.take();
                 let mut result = run_target(model, target);
-                if let Screen::AddProvider(dialog) = &mut result.model.screen {
-                    dialog.chosen_in = palette;
+                match &mut result.model.screen {
+                    Screen::AddProvider(dialog) => dialog.chosen_in = palette,
+                    Screen::ConnectAws(dialog) => dialog.chosen_in = palette,
+                    _ => {}
                 }
                 return result;
             }

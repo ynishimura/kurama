@@ -10,7 +10,9 @@ use serde::Serialize;
 use crate::adapters::config::Config;
 use crate::domain::functions::agent_policy::{AgentPolicy, describe_refusal, marks_an_agent};
 use crate::domain::functions::audit::path_of;
+use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::http::HttpRequest;
+use crate::domain::types::{AuthSource, SecretRef};
 
 pub use crate::domain::functions::agent_policy::AGENT_ENV;
 
@@ -32,6 +34,53 @@ pub struct AgentPolicyDenied(pub String);
     "the [agent] policy refuses console --no-browser on '{0}': the sign-in URL is a person's to open"
 )]
 pub struct ConsoleUrlDenied(pub String);
+
+/// What an agent's run may not do with the key a person pasted. An agent uses
+/// it, through `api` or in the environment of the command it runs.
+#[derive(Debug, thiserror::Error)]
+pub enum PastedKeyDenied {
+    /// `token` and `env`.
+    #[error(
+        "the [agent] policy refuses {verb} on '{name}': it would print the key a person pasted"
+    )]
+    Print { verb: &'static str, name: String },
+    #[error(
+        "the [agent] policy refuses logout on '{0}': it would remove the key a person pasted, which kurama cannot fetch again"
+    )]
+    Remove(String),
+}
+
+impl PastedKeyDenied {
+    pub fn hint(&self) -> String {
+        match self {
+            Self::Print { name, .. } => format!(
+                "use the key without seeing it: `kurama api`, or `kurama exec {} -- <command>`",
+                shell_quote(name)
+            ),
+            Self::Remove(name) => format!(
+                "ask a person to run `kurama logout {}` themselves in a terminal",
+                shell_quote(name)
+            ),
+        }
+    }
+}
+
+/// Whether `verb` may print the credential of `source`.
+pub fn check_printing(
+    source: &AuthSource,
+    verb: &'static str,
+    agent_run: bool,
+) -> Result<(), PastedKeyDenied> {
+    match source {
+        AuthSource::Token(token) if agent_run && matches!(token.token, SecretRef::Keychain(_)) => {
+            Err(PastedKeyDenied::Print {
+                verb,
+                name: token.name.clone(),
+            })
+        }
+        AuthSource::Token(_) | AuthSource::OAuth(_) | AuthSource::Secrets(_) => Ok(()),
+    }
+}
 
 /// What an agent's run of a call would be told, for a plan that sends nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

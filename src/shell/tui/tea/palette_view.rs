@@ -111,7 +111,7 @@ fn caption(palette: &Palette) -> String {
     };
     let enter = match palette.selected_item().map(|item| &item.target) {
         Some(PaletteTarget::Show(_)) => " · Enter goes there",
-        Some(PaletteTarget::Connect(_)) => " · Enter connects it",
+        Some(PaletteTarget::Connect(_) | PaletteTarget::ConnectAws) => " · Enter connects it",
         Some(_) => " · Enter runs it",
         None => "",
     };

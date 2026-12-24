@@ -15,18 +15,11 @@
 //!    the input adds or changes is an [`InputError`]; one in the rest of the
 //!    file is a configuration error.
 //! 4. [`ConfigFile::save`] takes only a [`Validated`] candidate, so nothing
-//!    unchecked is written. It takes a short lock beside the file, refuses
-//!    when the file is no longer what was read, and renames a temporary file
-//!    from the same directory over it: the mode it had (0600 for a new file)
-//!    is kept, and a symbolic link at the path keeps pointing where it did,
-//!    even at a file that does not exist yet.
+//!    unchecked is written, and replaces the file as an [`EditedFile`] does.
 //!
 //! Nothing here resolves a secret or reaches the network; the AWS config is
 //! only read.
 
-use std::fs::{self, File, OpenOptions, Permissions};
-use std::io::Write;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -36,32 +29,12 @@ use super::input::{InputError, check_input};
 use super::references::{aws_references, check_aws};
 use super::saved::Saved;
 use super::{Config, line_of, read_error};
+use crate::adapters::edited_file::{EditedFile, LockedFile, WriteError, separator};
 use crate::adapters::error::CoreError;
-
-/// A save that did not happen. The file was not changed either way.
-#[derive(Debug, thiserror::Error)]
-pub enum WriteError {
-    #[error("cannot save {}", path.display())]
-    Io {
-        path: PathBuf,
-        #[source]
-        source: std::io::Error,
-    },
-    #[error("{} changed after kurama read it; nothing was written", path.display())]
-    Changed { path: PathBuf },
-}
 
 /// config.toml as it was read before an edit.
 #[derive(Debug)]
-pub struct ConfigFile {
-    /// The path kurama was given.
-    path: PathBuf,
-    /// The file that is replaced: `path`, or where a symbolic link at `path`
-    /// points.
-    target: PathBuf,
-    /// What was read; `None` when there was no file.
-    original: Option<String>,
-}
+pub struct ConfigFile(EditedFile);
 
 /// `fragment` put after the file.
 #[derive(Debug)]
@@ -76,6 +49,9 @@ pub struct Appended {
     pub units: Vec<String>,
 }
 
+/// The file, which no other kurama process writes while this is there.
+pub struct LockedConfig<'a>(LockedFile<'a>);
+
 /// A candidate [`ConfigFile::validate`] or [`ConfigFile::validate_edit`]
 /// passed; only this is saved.
 #[derive(Debug)]
@@ -83,6 +59,13 @@ pub struct Validated {
     text: String,
     /// What could not be checked (`aws_profile` without an AWS config).
     pub warnings: Vec<String>,
+}
+
+impl Validated {
+    /// The configuration the file will hold.
+    pub fn config(&self) -> Result<Config> {
+        Config::parse(&self.text)
+    }
 }
 
 impl ConfigFile {
@@ -93,38 +76,16 @@ impl ConfigFile {
 
     /// The file at `path`; an absent one is empty.
     pub fn read(path: PathBuf) -> Result<Self> {
-        // A link to a file that does not exist yet keeps pointing there: the
-        // file is created where it points.
-        let target = match fs::read_link(&path) {
-            Ok(link) => fs::canonicalize(&path).unwrap_or_else(|_| match path.parent() {
-                Some(parent) => parent.join(link),
-                None => link,
-            }),
-            Err(_) => path.clone(),
-        };
-        let original = match fs::read_to_string(&target) {
-            Ok(content) => Some(content),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(error) => {
-                return Err(
-                    CoreError::config(format!("cannot read {}: {error}", path.display())).into(),
-                );
-            }
-        };
-        Ok(Self {
-            path,
-            target,
-            original,
-        })
+        Ok(Self(EditedFile::read(path)?))
     }
 
     pub fn path(&self) -> &Path {
-        &self.path
+        self.0.path()
     }
 
     /// The text read; empty when there was no file.
     pub fn content(&self) -> &str {
-        self.original.as_deref().unwrap_or_default()
+        self.0.content()
     }
 
     /// The file with `fragment` after it: TOML that passes
@@ -146,20 +107,12 @@ impl ConfigFile {
             .collect();
         if !taken.is_empty() {
             return Err(InputError::Taken {
-                path: self.path.clone(),
+                path: self.path().to_owned(),
                 units: taken,
             }
             .into());
         }
-        let mut added = String::new();
-        if !content.is_empty() {
-            if !content.ends_with('\n') {
-                added.push('\n');
-            }
-            if !content.ends_with("\n\n") {
-                added.push('\n');
-            }
-        }
+        let mut added = separator(content).to_owned();
         let input_start = content.len() + added.len();
         added.push_str(fragment);
         if !fragment.ends_with('\n') {
@@ -198,7 +151,7 @@ impl ConfigFile {
     /// The file's document, to edit in place. A file that is not TOML is not
     /// edited: its syntax error is the file's own `CONFIG_INVALID`.
     pub fn edit(&self) -> Result<Edit> {
-        Ok(Edit::new(&self.path, self.content()).map_err(CoreError::from)?)
+        Ok(Edit::new(self.path(), self.content()).map_err(CoreError::from)?)
     }
 
     /// The edited document read as `Config::parse` reads it, then checked
@@ -267,48 +220,20 @@ impl ConfigFile {
     }
 
     /// Replace the file with a validated candidate, unless the file is no
-    /// longer what was read. See the module documentation.
+    /// longer what was read. See [`EditedFile`].
     pub fn save(&self, validated: Validated) -> Result<(), WriteError> {
-        let candidate = validated.text.as_str();
-        let target = &self.target;
-        let io = |source| WriteError::Io {
-            path: target.clone(),
-            source,
-        };
-        let directory = match target.parent() {
-            Some(parent) if !parent.as_os_str().is_empty() => parent,
-            _ => Path::new("."),
-        };
-        fs::create_dir_all(directory).map_err(io)?;
-        // Held until this function returns: two kurama processes compare and
-        // replace one after the other.
-        let lock = File::open(directory).map_err(io)?;
-        lock.lock().map_err(io)?;
-        let current = match fs::read_to_string(target) {
-            Ok(content) => Some(content),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(error) => return Err(io(error)),
-        };
-        if current != self.original {
-            return Err(WriteError::Changed {
-                path: target.clone(),
-            });
-        }
-        let mode = match fs::metadata(target) {
-            Ok(metadata) => metadata.permissions().mode() & 0o7777,
-            Err(_) => 0o600,
-        };
-        let name = target
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let temporary = directory.join(format!(".{name}.{}.tmp", std::process::id()));
-        let written =
-            write_file(&temporary, candidate, mode).and_then(|()| fs::rename(&temporary, target));
-        if written.is_err() {
-            let _ = fs::remove_file(&temporary);
-        }
-        written.map_err(io)
+        self.lock()?.write(validated)
+    }
+
+    /// The right to write the file, unless it is no longer what was read.
+    pub fn lock(&self) -> Result<LockedConfig<'_>, WriteError> {
+        Ok(LockedConfig(self.0.lock()?))
+    }
+}
+
+impl LockedConfig<'_> {
+    pub fn write(self, validated: Validated) -> Result<(), WriteError> {
+        self.0.write(&validated.text)
     }
 }
 
@@ -346,17 +271,6 @@ async fn messages_of(file: &Result<Config, toml::de::Error>) -> Result<Option<Ve
     Ok(Some(messages.collect()))
 }
 
-fn write_file(path: &Path, content: &str, mode: u32) -> std::io::Result<()> {
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)?;
-    file.write_all(content.as_bytes())?;
-    file.set_permissions(Permissions::from_mode(mode))?;
-    file.sync_all()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -368,17 +282,9 @@ mod tests {
     fn file_with(dir: &Path, content: Option<&str>) -> PathBuf {
         let path = dir.join("config.toml");
         if let Some(content) = content {
-            fs::write(&path, content).unwrap();
+            std::fs::write(&path, content).unwrap();
         }
         path
-    }
-
-    /// What `validate` would hand `save`, for a test of `save` alone.
-    fn validated(text: &str) -> Validated {
-        Validated {
-            text: text.to_owned(),
-            warnings: Vec::new(),
-        }
     }
 
     #[test]
@@ -496,103 +402,5 @@ mod tests {
         }
         let syntax = ConfigFile::read(file_with(dir.path(), Some("[core\n"))).unwrap();
         assert!(syntax.edit().is_err());
-    }
-
-    #[test]
-    fn a_save_replaces_the_file_and_keeps_its_mode() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = file_with(dir.path(), Some(EXISTING));
-        fs::set_permissions(&path, Permissions::from_mode(0o640)).unwrap();
-        let file = ConfigFile::read(path.clone()).unwrap();
-        let candidate = file.append(FRAGMENT).unwrap().candidate;
-        file.save(validated(&candidate)).unwrap();
-        assert_eq!(fs::read_to_string(&path).unwrap(), candidate);
-        assert_eq!(
-            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
-            0o640
-        );
-        let left: Vec<_> = fs::read_dir(dir.path()).unwrap().collect();
-        assert_eq!(left.len(), 1, "no temporary file is left");
-    }
-
-    #[test]
-    fn a_new_file_and_its_directory_are_created_for_the_owner_only() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("kurama").join("config.toml");
-        let file = ConfigFile::read(path.clone()).unwrap();
-        file.save(validated(FRAGMENT)).unwrap();
-        assert_eq!(fs::read_to_string(&path).unwrap(), FRAGMENT);
-        assert_eq!(
-            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
-            0o600
-        );
-    }
-
-    #[test]
-    fn a_symbolic_link_keeps_pointing_at_the_file_it_named() {
-        let dir = tempfile::tempdir().unwrap();
-        let real = dir.path().join("dotfiles.toml");
-        fs::write(&real, EXISTING).unwrap();
-        let link = dir.path().join("config.toml");
-        std::os::unix::fs::symlink(&real, &link).unwrap();
-        let file = ConfigFile::read(link.clone()).unwrap();
-        let candidate = file.append(FRAGMENT).unwrap().candidate;
-        file.save(validated(&candidate)).unwrap();
-        assert!(
-            fs::symlink_metadata(&link)
-                .unwrap()
-                .file_type()
-                .is_symlink()
-        );
-        assert_eq!(fs::read_to_string(&real).unwrap(), candidate);
-    }
-
-    #[test]
-    fn a_link_to_a_file_that_does_not_exist_yet_creates_it_where_it_points() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join("dotfiles")).unwrap();
-        let link = dir.path().join("config.toml");
-        std::os::unix::fs::symlink("dotfiles/kurama.toml", &link).unwrap();
-        let file = ConfigFile::read(link.clone()).unwrap();
-        file.save(validated(FRAGMENT)).unwrap();
-        assert!(
-            fs::symlink_metadata(&link)
-                .unwrap()
-                .file_type()
-                .is_symlink()
-        );
-        assert_eq!(
-            fs::read_to_string(dir.path().join("dotfiles/kurama.toml")).unwrap(),
-            FRAGMENT
-        );
-    }
-
-    #[test]
-    fn a_file_changed_after_it_was_read_is_not_overwritten() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = file_with(dir.path(), Some(EXISTING));
-        let file = ConfigFile::read(path.clone()).unwrap();
-        fs::write(&path, "[core]\n# edited elsewhere\n").unwrap();
-        let error = file.save(validated(FRAGMENT)).unwrap_err();
-        assert!(
-            matches!(&error, WriteError::Changed { path: named } if *named == path),
-            "{error}"
-        );
-        assert_eq!(
-            fs::read_to_string(&path).unwrap(),
-            "[core]\n# edited elsewhere\n"
-        );
-    }
-
-    #[test]
-    fn a_directory_that_cannot_be_written_fails_and_leaves_the_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = file_with(dir.path(), Some(EXISTING));
-        let file = ConfigFile::read(path.clone()).unwrap();
-        fs::set_permissions(dir.path(), Permissions::from_mode(0o500)).unwrap();
-        let error = file.save(validated(FRAGMENT)).unwrap_err();
-        fs::set_permissions(dir.path(), Permissions::from_mode(0o700)).unwrap();
-        assert!(matches!(error, WriteError::Io { .. }), "{error}");
-        assert_eq!(fs::read_to_string(&path).unwrap(), EXISTING);
     }
 }

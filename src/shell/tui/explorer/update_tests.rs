@@ -268,6 +268,7 @@ fn the_form_takes_values_validates_and_sends_the_request() {
             headers: vec![("content-type".into(), "application/json".into())],
             body: br#"{"path":"/v1/pets/p%201","login":"octocat"}"#.to_vec(),
             elapsed_ms: 12,
+            hint: None,
         })),
     );
     assert!(model.modal.is_none());
@@ -355,6 +356,7 @@ fn the_result_scrolls_toggles_headers_filters_with_jq_and_goes_back() {
             headers: vec![("x-a".into(), "1".into())],
             body: format!("[{}]", body.join(",")).into_bytes(),
             elapsed_ms: 3,
+            hint: None,
         })),
     );
     let (model, _) = press(model, KeyCode::PageDown);
@@ -697,6 +699,7 @@ fn oversized_or_non_json_responses_never_request_a_live_preview() {
                 headers: vec![],
                 body,
                 elapsed_ms: 1,
+                hint: None,
             })),
         );
         let (model, effects) = press(model, KeyCode::Char('j'));
@@ -748,6 +751,7 @@ fn jq_history_recalls_applied_filters_after_another_response() {
             headers: vec![],
             body: br#"{"name":"Milo"}"#.to_vec(),
             elapsed_ms: 1,
+            hint: None,
         })),
     );
     let (model, _) = press(model, KeyCode::Char('j'));
@@ -900,6 +904,7 @@ fn result_with_body(body: &[u8]) -> ExplorerModel {
             headers: Vec::new(),
             body: body.to_vec(),
             elapsed_ms: 1,
+            hint: None,
         })),
     )
     .0

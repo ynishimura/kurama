@@ -26,6 +26,8 @@ trait Screen: Sized {
     fn hints(&self) -> Hints;
     fn draw(&self) -> Buffer;
     fn press(self, key: KeyEvent) -> Pressed;
+    fn after(self, key: KeyEvent) -> Self;
+    fn takes_text(&self) -> bool;
 }
 
 /// Each fixture, and each again with a request running.
@@ -68,6 +70,12 @@ impl Screen for tea::update::TuiModel {
             shows_help: after.model.screen == tea::update::Screen::Help,
         }
     }
+    fn after(self, key: KeyEvent) -> Self {
+        tea::update::update_key(self, key).model
+    }
+    fn takes_text(&self) -> bool {
+        self.takes_text()
+    }
 }
 
 impl Screen for explorer::model::ExplorerModel {
@@ -92,6 +100,12 @@ impl Screen for explorer::model::ExplorerModel {
             stops: effects.contains(&explorer::effects::ExplorerEffect::StopRequest),
             shows_help: after.modal == Some(explorer::model::ExplorerModal::Help),
         }
+    }
+    fn after(self, key: KeyEvent) -> Self {
+        explorer::update::update(self, explorer::messages::ExplorerMessage::Key(key)).0
+    }
+    fn takes_text(&self) -> bool {
+        self.takes_text()
     }
 }
 
@@ -121,6 +135,13 @@ impl Screen for database::model::DbModel {
             shows_help: matches!(self.modal, Some(database::model::DbModal::Help)),
         }
     }
+    fn after(mut self, key: KeyEvent) -> Self {
+        database::update::update(&mut self, database::messages::DbMessage::Key(key));
+        self
+    }
+    fn takes_text(&self) -> bool {
+        self.key_reader().takes_text()
+    }
 }
 
 impl Screen for s3::model::S3Model {
@@ -149,6 +170,13 @@ impl Screen for s3::model::S3Model {
             stops: matches!(effects.as_slice(), [s3::effects::S3Effect::Stop]),
             shows_help: matches!(self.modal, Some(s3::model::S3Modal::Help)),
         }
+    }
+    fn after(mut self, key: KeyEvent) -> Self {
+        s3::update::update(&mut self, s3::messages::S3Message::Key(key));
+        self
+    }
+    fn takes_text(&self) -> bool {
+        self.key_reader().takes_text()
     }
 }
 
@@ -225,6 +253,32 @@ fn broken_promises<S: Screen>() -> Vec<String> {
         }
     }
     broken
+}
+
+/// Every state that takes a paste without an input to show it in, or has one
+/// that takes none. An input shows each key of its text, and the second press
+/// of a key that is none leads nowhere new.
+fn misplaced_pastes<S: Screen>() -> Vec<String> {
+    let twice = S::states().into_iter().zip(S::states());
+    let misplaced = twice.filter_map(|((state, once), (_, twice))| {
+        let key = KeyCode::Char('7').into();
+        let takes_text = once.takes_text();
+        let shows_text = once.after(key).draw() != twice.after(key).after(key).draw();
+        (takes_text != shows_text).then(|| format!("{state}: takes a paste: {takes_text}"))
+    });
+    misplaced.collect()
+}
+
+#[test]
+fn a_paste_goes_into_an_input_or_nowhere() {
+    let misplaced = [
+        misplaced_pastes::<tea::update::TuiModel>(),
+        misplaced_pastes::<explorer::model::ExplorerModel>(),
+        misplaced_pastes::<database::model::DbModel>(),
+        misplaced_pastes::<s3::model::S3Model>(),
+    ]
+    .concat();
+    assert!(misplaced.is_empty(), "{}", misplaced.join("\n"));
 }
 
 #[test]

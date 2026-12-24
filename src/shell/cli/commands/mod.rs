@@ -44,6 +44,7 @@ pub mod logout;
 pub mod mcp;
 pub mod obsidian;
 pub mod preset;
+mod preset_configure;
 pub mod preset_setup;
 pub mod profile;
 pub mod s3;
