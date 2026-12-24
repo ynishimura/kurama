@@ -234,11 +234,13 @@ skips it.
     included: `[api.<name>.agent] allow_methods = ["GET", "POST"]` allows it.
   - `kurama exec` on an AWS profile gets ReadOnlyAccess, and is refused where there
     is no role to narrow (an IAM user, IAM Identity Center, a web identity).
-  - `db --commit`, `console --no-browser`, `s3 --aws-profile` and what prints or
-    removes a pasted key (`token`, `env`, `logout`) are refused. The audit log has
-    each `api`, `exec`, `db` and `data` call.
-  - What you agree to goes through with `--confirm`, and `[agent]` in config.toml
-    widens the policy for every run (`allow_methods`, `exec_readonly = false`).
+  - `db --commit` is refused. The audit log has each `api`, `exec`, `db` and `data`
+    call.
+  - What you agree to of these goes through with `--confirm`, and `[agent]` in
+    config.toml widens the policy for every run (`allow_methods`,
+    `exec_readonly = false`).
+  - `console --no-browser`, `s3 --aws-profile` and what prints or removes a pasted key
+    (`token`, `env`, `logout`) are refused and are yours to run.
   - `KURAMA_AGENT=0` before a command makes that run a person's again. In a terminal
     that an agent opened, each hint names the variable that marks it.
 - An edit of `config.toml` leaves a file you made read-only alone and says so

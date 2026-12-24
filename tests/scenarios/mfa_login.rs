@@ -8,7 +8,7 @@ use crate::support::{OnePassword, RESULT_ACCESS_KEY, SOURCE_ACCESS_KEY, Scenario
 
 /// Wide enough for the hint, which names the configuration file.
 const UNWRAPPED: tui::Size = tui::Size {
-    cols: 240,
+    cols: 400,
     rows: 40,
 };
 const QUESTION: &str = "MFA code for arn:aws:iam::123456789012:mfa/agent: ";

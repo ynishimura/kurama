@@ -99,7 +99,8 @@
 - An agent's run is held to the `[agent]` policy; a person's run never is. Yours
   is one when your harness is Claude Code or Codex, or when the environment sets
   `KURAMA_AGENT` (to anything but empty or `0`). `KURAMA_AGENT=0` is for a person;
-  never set it yourself. `api` sends only
+  never set it yourself, and never unset what marks your run
+  (`CLAUDE_CODE_CHILD_SESSION`, `CODEX_THREAD_ID`). `api` sends only
   the methods in `allow_methods` (default `GET`, `HEAD`), to paths no
   `deny_paths` pattern matches and, when `allow_paths` is set, one of its
   patterns does (`*` is any run of characters; the query is never matched).

@@ -28,7 +28,6 @@ use crate::domain::types::{NotKept, Remedy, SecretFailure};
 use crate::ports::{
     HttpError, PastedKeyError, SecretError, SessionCacheError, StoreError, TokenStoreError,
 };
-use crate::shell::agent_policy::explain_inherited_mark;
 use crate::shell::api_error::{ApiError, RefusedKey};
 use crate::shell::cli::commands::connect_first::NotConnected;
 use crate::shell::cli::executor::CliExecutorError;
@@ -300,12 +299,11 @@ impl ErrorCode {
     /// What a person has to do before retrying, for exit code 3 and usage
     /// errors. `error` supplies the profile name where the hint names one.
     pub fn hint(self, error: &anyhow::Error) -> Option<String> {
-        let hint = match self.hint_of(error) {
+        match self.hint_of(error) {
             Hint::None => None,
             Hint::Fixed(text) => Some(text.to_owned()),
             Hint::Derived(text) => text,
-        };
-        hint.map(|hint| hint + &explain_inherited_mark())
+        }
     }
 
     /// The hint and what kind it is. A `Fixed` hint is the same text every

@@ -23,6 +23,7 @@ pub fn agent_mark() -> Option<&'static str> {
 
 /// What to add to a hint at a terminal that is taken for an agent's: a person
 /// may type there, as an agent's command can open one that has its variables.
+/// The JSON documents, which are for the agent, do not have it.
 pub fn explain_inherited_mark() -> String {
     match agent_mark().filter(|_| stderr_is_a_terminal()) {
         Some(mark) => format!(
