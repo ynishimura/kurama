@@ -36,7 +36,7 @@ kurama agent
 *デモには架空のデータを使っています。[デモページ](https://ynishimura.github.io/kurama/?lang=ja#watch)では例を選んで、一時停止、再生、コマンドのコピーができます。*
 
 ## 機能
-<!-- en: 28e2f1439ee0 -->
+<!-- en: 7b7fd441b4bb -->
 
 | やりたいこと | コマンド | 設定と使い方 |
 | --- | --- | --- |
@@ -55,7 +55,7 @@ kurama agent
 <summary>TUI と OpenAPI エクスプローラーの操作を GIF で見る</summary>
 
 <p align="center">
-  <img src="docs/assets/kurama-tui.gif" alt="kurama のホーム画面で AWS、Auth、API、DB、Data の各タブを移動し、Ctrl-K で app データベースをデータベースエクスプローラーで開いてテーブルをプレビューし、GROUP BY クエリを実行する" width="100%">
+  <img src="docs/assets/kurama-tui.gif" alt="kurama のホーム画面。AWS プロファイル、API、データベース、バケット、ファイルが 1 つの一覧に並び、google で検索する。続いて Ctrl-K で app データベースをデータベースエクスプローラーで開いてテーブルをプレビューし、GROUP BY クエリを実行する" width="100%">
 </p>
 
 <p align="center">
@@ -193,7 +193,7 @@ whence -w kurama   # kurama: function
 補完は、スクリプトを出力したバイナリを絶対パスで呼び出し、シェルのラッパーを通りません。バイナリを切り替えたら `eval` の行を実行し直してください。`fpath` を自分で管理している場合は、補完スクリプトだけを出力する `kurama init zsh --completion-only` を使えます。
 
 ### 最初の切り替え
-<!-- en: f527346de3d2 -->
+<!-- en: 048b96830f10 -->
 
 ```bash
 kurama status                # See the profiles of ~/.aws/config and ~/.aws/credentials
@@ -202,6 +202,10 @@ kurama unset                 # Clear the credentials when you are done
 ```
 
 プロファイルがまだない場合や、一覧から選びたい場合は、ターミナルで `kurama` を実行してください。`aws` の行で Enter を押すと、会社の IAM Identity Center の開始 URL から[接続できます](#tui-モード)。スクリプトやエージェントからは、まず `kurama exec dev -- <command>` を使います。
+
+<p align="center">
+  <img src="docs/assets/kurama-first-run.png" alt="何も設定していない kurama: AWS と 15 のプロバイダーが接続先として並び、aws を選択中。右側に尋ねる内容と得られるもの" width="100%">
+</p>
 
 API は、そのまま呼び出してください。事前の設定は要りません。
 
@@ -345,7 +349,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 `exec` は起動したコマンド自身の終了コードを返します。`Ctrl-C`、SIGTERM、SIGHUP を受け取ると、起動した `op` や `session-manager-plugin` も含めて 1 秒ほどで終了し、シェルには 128 + シグナル番号（`Ctrl-C` なら 130）が渡ります。例外は `db` と `data` のステートメントを実行している間の `Ctrl-C` だけで、ステートメントを止めて `error[DB_FAILED]` または `error[DATA_FAILED]` として報告します。SIGTERM と SIGHUP は、このときも実行を終了します。`KURAMA_LOG_FORMAT=json` を設定すると、stderr のログが 1 行 1 つの JSON オブジェクトになります。`RUST_LOG` には `target=level` の指定をカンマ区切りで書きます（`kurama=debug,hyper=trace`）。レベルだけを書くと全ターゲットに適用され、ターゲットだけを書くとそのターゲットのすべてのログが出ます。レベルとして読めない指定は stderr に示したうえで無視します。AWS SDK の `trace` のログには秘密の値が入ることがあるため、出力しません。stdout に出るのはデータだけです。エクスポート用のスクリプト、JSON、ステータスの表、または `exec` で実行したコマンドの出力です。
 
 ### TUI モード
-<!-- en: 261a52e56070 -->
+<!-- en: d3f7ed643c94 -->
 
 コマンドを付けずに `kurama` を実行すると、ホーム画面が開きます。表示されるものは次のとおりです。
 
@@ -393,7 +397,7 @@ mouse = false
 `NO_COLOR=1` を設定すると、ホーム画面とエクスプローラーを色なしで使えます。選択中の項目と有効なバッジは太字のままです。`NO_COLOR` が空の場合は通常の配色になります。`TERM=dumb` の環境や `KURAMA_AGENT` の実行では、TUI の入口はどれも端末を占有する前に hint を出して終了コード 2 で終わります。その環境では代わりに `kurama status`、`kurama env <profile>`、`kurama api <API> --ops`、`kurama db <DB> --tables` を使ってください。
 
 <p align="center">
-  <img src="docs/assets/kurama-home.png" alt="kurama のホーム画面: 5 つのプロファイルが並ぶ AWS タブ。瑠璃色で選択された dev と、右側にそのロール、リージョン、セッション、下にキー操作のヒント" width="100%">
+  <img src="docs/assets/kurama-home.png" alt="kurama のホーム画面: 6 つの AWS プロファイル、3 つの API、データベース、バケット、CSV ファイルが状態とともに 1 つの一覧に並び、その下に接続できるプロバイダーが続く。瑠璃色で選択された dev と、右側にそのロールとリージョン、下にキー操作のヒント" width="100%">
 </p>
 
 画面は日本の伝統色による 24 ビットカラーで描かれます。タイトルと選択には瑠璃色、枠には露草色、キーとタイトルには浅葱色、状態の表示には若竹色、山吹色、紅色を使います。明るい背景では、同系統の濃い色に切り替わります。kurama は最初の画面を開くときに端末へ背景色を問い合わせます。答えない端末では、暗い背景用の配色になります。
@@ -1246,7 +1250,7 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
 目指しているのは、開発者が対象のアカウントと操作を確認し、調査に必要な情報だけをエージェントに渡せる環境です。現在の機能は[使い方](#使い方)に、今後試したいことは[ビジョン](VISION.md)、[設計原則](PRINCIPLES.md)、[ロードマップ](ROADMAP.md)にまとめています。
 
 ## 開発
-<!-- en: 439bf16a0d6c -->
+<!-- en: 5927fd38cdf4 -->
 
 <p align="center">
   <a href="https://github.com/ynishimura/kurama/actions/workflows/pr.yml"><img src="https://img.shields.io/github/actions/workflow/status/ynishimura/kurama/pr.yml?branch=main&amp;label=PR%20checks&amp;style=flat-square&amp;logo=githubactions&amp;logoColor=38a1db&amp;labelColor=222d3d&amp;color=384557" alt="main の PR チェック"></a>
@@ -1275,7 +1279,7 @@ mise run sweep              # drop incremental caches, then the oldest artifacts
 
 対話型の TUI は、非対話のプロファイルコマンドと同じ TEA ランタイムと AssumeRole 実行器を使います。画面は 2 つの方法で検証しています。1 つ目として、すべての状態を 80x24、100x30、120x40、160x50 で描画し、`tests/tui_snapshots/` と比べます。2 つ目として、`tui_*` シナリオが疑似端末上で実際のバイナリを操作し、`target/agent/tui/` の下に `screen.txt`、`screen.ansi`、`screen.png` を書き出します。[docs/development/tui-testing.md](docs/development/tui-testing.md) を参照してください。
 
-この README のスクリーンショットと GIF は [VHS](https://github.com/charmbracelet/vhs)（0.12.1 以降。0.12.0 はファイルを書き出しません）で録画しています。録画は架空のプロファイルを入れたサンドボックスで行うので、実在のアカウントは映りません。撮り直すには、`docs/assets/demo/setup.sh` を実行してから、リポジトリのルートで `vhs docs/assets/demo/<name>.tape` を実行します。`<name>` は `cli`、`tui`、`explorer` のいずれかです。
+この README のスクリーンショットと GIF は [VHS](https://github.com/charmbracelet/vhs)（0.12.1 以降。0.12.0 はファイルを書き出しません）で録画しています。録画は架空のプロファイルを入れたサンドボックスで行うので、実在のアカウントは映りません。撮り直すには、`docs/assets/demo/setup.sh` を実行してから、リポジトリのルートで `vhs docs/assets/demo/<name>.tape` を実行します。`<name>` は `tui`、`explorer`、`first-run` のいずれかです。
 
 ### AI エージェントと開発する
 <!-- en: 9cd245578a5a -->

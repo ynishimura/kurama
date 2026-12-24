@@ -41,7 +41,7 @@ fn tui_home_with_nothing_configured_lists_what_to_connect() {
         tui::SMALL,
     );
     t.wait_for("Nothing is connected yet. Choose one, then Enter")
-        .expect_row_with(&["▸", "+", "aws", "~/.aws"])
+        .expect_row_with(&["▸", "+", "aws", "AWS roles"])
         .expect_footer_contains("Enter connect")
         .snapshot("home");
     let shown = t.home_rows();

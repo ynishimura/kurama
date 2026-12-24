@@ -55,7 +55,7 @@ Run `kurama status` to see them. For a local query, use the path to your own fil
 <summary>Watch the terminal UI and OpenAPI explorer in action</summary>
 
 <p align="center">
-  <img src="docs/assets/kurama-tui.gif" alt="The kurama home screen moving through its AWS, Auth, API, DB and Data tabs, then Ctrl-K opening the app database in the database explorer, previewing a table and running a GROUP BY query" width="100%">
+  <img src="docs/assets/kurama-tui.gif" alt="The kurama home screen: one list of AWS profiles, APIs, a database, a bucket and a file, searched for google, then Ctrl-K opening the app database in the database explorer, previewing a table and running a GROUP BY query" width="100%">
 </p>
 
 <p align="center">
@@ -274,6 +274,10 @@ kurama unset                 # Clear the credentials when you are done
 No profile yet, or prefer a picker? Run `kurama` in a terminal: Enter on `aws`
 [connects it](#interactive-tui-mode) from the start URL of your company's IAM Identity
 Center. In scripts and agents, start with `kurama exec dev -- <command>`.
+
+<p align="center">
+  <img src="docs/assets/kurama-first-run.png" alt="kurama with nothing configured: a list of AWS and fifteen providers to connect, aws selected, what it asks for and what it gives on the right" width="100%">
+</p>
 
 For an API, call it. Nothing has to be configured first:
 
@@ -590,7 +594,7 @@ use `kurama status`, `kurama env <profile>`, `kurama api <API> --ops` or
 `kurama db <DB> --tables` instead.
 
 <p align="center">
-  <img src="docs/assets/kurama-home.png" alt="The kurama home screen: the AWS tab with five profiles, dev selected in lapis, its role, region and session on the right, key hints below" width="100%">
+  <img src="docs/assets/kurama-home.png" alt="The kurama home screen: one list of six AWS profiles, three APIs, a database, a bucket and a CSV file with the state of each, then the providers to connect; dev selected in lapis, its role and region on the right, key hints below" width="100%">
 </p>
 
 The screens use 24-bit color from a traditional Japanese palette: lapis
@@ -2139,7 +2143,7 @@ The screenshots and GIFs in this README are recorded with
 no file). They run in a sandbox of made-up profiles, so they show no real
 account. To re-record one, run `docs/assets/demo/setup.sh`, then
 `vhs docs/assets/demo/<name>.tape` from the repository root, where `<name>`
-is `cli`, `tui` or `explorer`.
+is `tui`, `explorer` or `first-run`.
 
 ### Contributing with an AI agent
 

@@ -2,10 +2,10 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ Nothing is connected yet. Choose one, then Enter ━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME          STATE                       ┃┃ Provider    GitHub REST API with a         ┃
-┃   + aws  aws           AWS roles and credentials … ┃┃             personal access token          ┃
+┃   + aws  aws           AWS roles for the shell an… ┃┃             personal access token          ┃
 ┃ ▸ + api  github        GitHub REST API with a per… ┃┃ Signs in    with a token                   ┃
 ┃   + api  github-oauth  GitHub REST API through an… ┃┃ Base URL    https://api.github.com         ┃
-┃   + api  google-sheets Google Sheets API v4 (read… ┃┃ Asks for    secret                         ┃
+┃   + api  google-sheets Google Sheets API v4 (read… ┃┃ Asks for    a token                        ┃
 ┃   + api  google-docs   Google Docs API v1 (read-o… ┃┃ Page        https://github.com/settings/pe ┃
 ┃   + api  google-drive  Google Drive API v3 (read-… ┃┃             rsonal-access-tokens/new       ┃
 ┃   + api  linear        Linear GraphQL API with a … ┃┃                                            ┃

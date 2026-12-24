@@ -2,9 +2,9 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME          STATE                                                                 ┃┃ Provider    GitHub REST API with a personal access token     ┃
-┃   + aws  aws           AWS roles and credentials from ~/.aws                                 ┃┃ Signs in    with a token                                     ┃
+┃   + aws  aws           AWS roles for the shell and console                                   ┃┃ Signs in    with a token                                     ┃
 ┃ ▸ + api  github        GitHub REST API with a personal access token                          ┃┃ Base URL    https://api.github.com                           ┃
-┃   + api  github-oauth  GitHub REST API through an OAuth app (device flow)                    ┃┃ Asks for    secret                                           ┃
+┃   + api  github-oauth  GitHub REST API through an OAuth app (device flow)                    ┃┃ Asks for    a token                                          ┃
 ┃   + api  google-sheets Google Sheets API v4 (read-only scope)                                ┃┃ Page        https://github.com/settings/personal-access-toke ┃
 ┃   + api  google-docs   Google Docs API v1 (read-only scope)                                  ┃┃             ns/new                                           ┃
 ┃   + api  google-drive  Google Drive API v3 (read-only scope)                                 ┃┃                                                              ┃

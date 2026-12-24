@@ -2,7 +2,7 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ Nothing is connected yet. Choose one, then Enter ━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME          STATE                       ┃┃ Asks for    the start URL of your          ┃
-┃ ▸ + aws  aws           AWS roles and credentials … ┃┃             company's IAM Identity Center; ┃
+┃ ▸ + aws  aws           AWS roles for the shell an… ┃┃             company's IAM Identity Center; ┃
 ┃ ┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
 ┃ ┃                                                                                              ┃ ┃
 ┃ ┃  Which roles do you use? Tab marks more than one.                                            ┃ ┃
