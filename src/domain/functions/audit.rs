@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::{TimeDelta, Timestamp};
 use sha2::{Digest, Sha256};
 
@@ -73,7 +74,7 @@ pub fn entries_since(entries: Vec<AuditEntry>, cutoff: Option<Timestamp>) -> Vec
 /// What an entry did: `METHOD /path`, exec's program, the SQL fingerprint,
 /// or `-`.
 pub fn request_text(entry: &AuditEntry) -> String {
-    if let Some(client) = entry.client.as_ref().filter(|_| entry.command == "mcp") {
+    if let Some(client) = &entry.client {
         return format!("client={client}");
     }
     match (
@@ -99,17 +100,11 @@ pub fn unreadable_text(lines: usize) -> Option<String> {
     }
 }
 
-/// Names the MCP client on the entry of the command its call started, too: in
-/// the log only the decision has it, with the same call id.
-pub fn name_clients(entries: &mut [AuditEntry]) {
-    let clients: HashMap<String, String> = entries
-        .iter()
-        .filter_map(|entry| entry.call_id.clone().zip(entry.client.clone()))
-        .collect();
-    for entry in entries {
-        let id = entry.call_id.as_ref();
-        entry.client = id.and_then(|id| clients.get(id)).cloned();
-    }
+/// The MCP client of each call id. The log has it on the decision only, not
+/// on the entry of the command the call started.
+pub fn clients_by_call(entries: &[AuditEntry]) -> HashMap<String, String> {
+    let named = |entry: &AuditEntry| entry.call_id.clone().zip(entry.client.clone());
+    entries.iter().filter_map(named).collect()
 }
 
 /// Who made the call.
@@ -117,9 +112,10 @@ pub fn caller_text(entry: &AuditEntry) -> &'static str {
     if entry.agent { "agent" } else { "person" }
 }
 
-/// What a person can look for in an entry: who, the MCP client, the command,
-/// its target and request, and how it ended, in words and as the code.
-pub fn search_text(entry: &AuditEntry) -> String {
+/// What a person can look for in an entry: who, the `client` of its MCP call,
+/// the command, its target and request, and how it ended, in words and as the
+/// code.
+pub fn search_text(entry: &AuditEntry, client: Option<&str>) -> String {
     let ended = match outcome(entry) {
         AuditOutcome::Refused => "refused",
         AuditOutcome::Failed => "failed",
@@ -134,7 +130,7 @@ pub fn search_text(entry: &AuditEntry) -> String {
         ended,
         &outcome_text(entry),
         entry.error_code.as_deref().unwrap_or_default(),
-        entry.client.as_deref().unwrap_or_default(),
+        client.unwrap_or_default(),
     ]
     .join(" ")
     .to_lowercase()
@@ -201,7 +197,7 @@ pub fn duration_text(milliseconds: u64) -> String {
 
 /// One line per entry, oldest first: time, who, command, target, what, and
 /// how it ended. An agent chose some of the names, so what a terminal would
-/// obey or not show is written out.
+/// obey is written out.
 pub fn render_listing(entries: &[AuditEntry]) -> String {
     let rows: Vec<[String; 7]> = entries
         .iter()
@@ -221,7 +217,7 @@ pub fn render_listing(entries: &[AuditEntry]) -> String {
                 },
                 optional(entry.exit_code.map(|code| code.to_string())),
             ]
-            .map(|cell| cell.escape_debug().to_string())
+            .map(|cell| safe_text(&cell))
         })
         .collect();
     let header = [
@@ -286,25 +282,24 @@ mod tests {
 
     /// Two calls, of which only the first names its client.
     #[test]
-    fn the_command_of_a_call_gets_the_client_its_decision_names() {
+    fn a_client_is_known_by_the_id_of_its_call() {
         let with = |command: &str, id: &str, client: Option<&str>| AuditEntry {
             command: command.into(),
             call_id: Some(id.into()),
             client: client.map(str::to_owned),
             ..entry(1, Some("GET"))
         };
-        let mut entries = vec![
+        let entries = [
             with("mcp", "mcp-1", Some("reader")),
             with("api", "mcp-1", None),
             with("mcp", "mcp-2", None),
             with("api", "mcp-2", None),
             entry(2, Some("GET")),
         ];
-        name_clients(&mut entries);
-        let clients: Vec<_> = entries.iter().map(|e| e.client.as_deref()).collect();
-        assert_eq!(clients, [Some("reader"), Some("reader"), None, None, None]);
-        assert_eq!(request_text(&entries[1]), "GET /pets");
-        assert!(search_text(&entries[1]).contains("reader"));
+        let clients = clients_by_call(&entries);
+        assert_eq!(clients.len(), 1);
+        assert_eq!(clients["mcp-1"], "reader");
+        assert!(search_text(&entries[1], Some("reader")).contains("reader"));
     }
 
     /// A row stays one row, whatever an agent named its target.
@@ -324,7 +319,7 @@ mod tests {
     #[test]
     fn an_entry_is_found_by_who_made_it_what_it_was_and_how_it_ended() {
         let has = |entry: &AuditEntry, words: &[&str]| {
-            let text = search_text(entry);
+            let text = search_text(entry, None);
             words.iter().all(|word| text.contains(word))
         };
         let read = entry(1, Some("GET"));

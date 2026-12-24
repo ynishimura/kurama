@@ -1,9 +1,10 @@
 //! Render typed data output as JSON or terminal-safe text without running analysis.
+use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::{
     functions::parquet_advice,
     types::dataset::{DataOperation, DataOutput, ParquetSummary},
 };
-use crate::shell::cli::client::{json_line, safe_text, tab_separated};
+use crate::shell::cli::client::{json_line, tab_separated};
 
 /// One document on stdout: JSON, or the rows as text.
 pub(super) fn print_result(output: &DataOutput, json: bool) {

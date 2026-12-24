@@ -3,6 +3,7 @@
 //! code its usage failures carry, reading a typed request,
 //! projecting the result envelope with `--jq`, and the text form of its rows.
 use super::error_code::ErrorCode;
+use crate::domain::functions::terminal_text::safe_text;
 use clap::{Arg, ArgAction, Command, ValueHint};
 use serde_json::Value;
 use std::ffi::OsString;
@@ -300,20 +301,6 @@ pub fn tab_separated<'a>(names: impl Iterator<Item = &'a str>, rows: &[Vec<Value
         text.push('\n');
     }
     text
-}
-
-/// Names and cells come from a database or a file, so a control character in
-/// one never reaches the terminal as a control character.
-pub fn safe_text(text: &str) -> String {
-    text.chars()
-        .flat_map(|c| {
-            if c.is_control() {
-                c.escape_default().collect::<Vec<_>>()
-            } else {
-                vec![c]
-            }
-        })
-        .collect()
 }
 
 /// Project a result envelope to exactly one JSON value.

@@ -5,7 +5,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 use zeroize::Zeroize;
 
-use crate::shell::cli::client::safe_text;
+use crate::domain::functions::terminal_text::safe_text;
 use crate::shell::tui::theme;
 
 pub const CURSOR: &str = "▏";

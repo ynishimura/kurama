@@ -1,8 +1,10 @@
 //! State and keys of the activity monitor (`kurama audit --watch`): the audit log's entries, newest first, the search that narrows them, the selected one, what a key does, and the command that makes a call again. Pure: the runtime reads the log and runs the copy.
 
+use std::collections::HashMap;
+
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use crate::domain::functions::audit::{AD_HOC, name_clients, search_text};
+use crate::domain::functions::audit::{AD_HOC, clients_by_call, search_text};
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::audit::{AuditEntry, AuditLog};
 use crate::shell::tui::clicks::ClickTarget;
@@ -21,6 +23,8 @@ pub enum Focus {
 pub struct ActivityModel {
     /// Every entry of the log, newest first.
     pub entries: Vec<AuditEntry>,
+    /// The MCP client of each call id.
+    pub clients: HashMap<String, String>,
     /// Lines of the log that are no entry.
     pub unreadable: usize,
     pub search: LineInput,
@@ -62,10 +66,16 @@ impl ActivityModel {
         self.entries.get(*self.shown.get(self.selected)?)
     }
 
+    /// The MCP client whose call made the entry.
+    pub fn client_of(&self, entry: &AuditEntry) -> Option<&str> {
+        let client = self.clients.get(entry.call_id.as_ref()?)?;
+        Some(client)
+    }
+
     fn apply_search(&mut self) {
         let query = self.search.as_str().to_lowercase();
         let has_every_word = |entry: &AuditEntry| {
-            let text = search_text(entry);
+            let text = search_text(entry, self.client_of(entry));
             query.split_whitespace().all(|word| text.contains(word))
         };
         let numbered = self.entries.iter().enumerate();
@@ -142,7 +152,7 @@ fn apply(model: &mut ActivityModel, message: ActivityMessage) -> Vec<ActivityEff
                 .cloned();
             model.entries = log.entries;
             model.entries.reverse();
-            name_clients(&mut model.entries);
+            model.clients = clients_by_call(&model.entries);
             model.unreadable = log.unreadable;
             model.apply_search();
             model.selected = match kept {
@@ -447,6 +457,12 @@ mod tests {
         update(&mut model, read(vec![decision, refused, entry(3, "/c")]));
         typed(&mut model, "reader refused");
         assert_eq!(model.shown.len(), 1);
+        assert_eq!(model.selected_entry().unwrap().route.as_deref(), Some("/b"));
+        // The decision moves out of the log; the selection stays.
+        update(&mut model, key(KeyCode::Esc));
+        assert_eq!(model.selected, 1);
+        let kept = model.entries[1].clone();
+        update(&mut model, read(vec![kept, entry(3, "/c"), entry(4, "/d")]));
         assert_eq!(model.selected_entry().unwrap().route.as_deref(), Some("/b"));
     }
 

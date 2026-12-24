@@ -18,7 +18,7 @@ use super::grid_render::render_grid;
 use super::grid_view::GridView;
 use super::model::{DbModal, DbModel, Focus, KeyReader, Reads, Tab, result_status};
 use super::statement::statement_lines;
-use crate::shell::cli::client::safe_text;
+use crate::domain::functions::terminal_text::safe_text;
 use crate::shell::tui::clicks::{ClickMap, ClickTarget, ListRows, Pane};
 use crate::shell::tui::components::{
     Badge, Header, KeyHints, Modal, fit, help, panel, title_area, wrap,

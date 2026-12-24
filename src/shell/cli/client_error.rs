@@ -1,6 +1,7 @@
 //! The structured error contract every JSON client shares, and redacted clap
 //! usage diagnostics.
 use super::error_code::ErrorCode;
+use crate::domain::functions::terminal_text::one_line;
 use crate::domain::types::{
     database::ServerError,
     dataset::{DataError, SqlFault},
@@ -145,14 +146,6 @@ pub(super) fn document(
 
 pub(crate) fn schema() -> serde_json::Value {
     serde_json::to_value(schemars::schema_for!(ErrorDocument)).expect("error schema serializes")
-}
-
-/// `text` with every control character replaced: an error is one line, and
-/// a name or an answer in it cannot steer the terminal.
-pub fn one_line(text: &str) -> String {
-    text.chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect()
 }
 
 pub(super) fn usage_message(error: &clap::Error, subcommand: &str) -> String {

@@ -51,6 +51,6 @@ pub use adapters::completion_protocol::ZshCompletion;
 pub use adapters::database::libpq_variables::forget_libpq_variables;
 pub use shell::cli::{
     ClientInvocation, ClientKind, ErrorCode, JsonErrorKind, build_command, build_completed_command,
-    classify_invocation, one_line, run,
+    classify_invocation, run,
 };
 pub use shell::way_out::run_to_the_end;

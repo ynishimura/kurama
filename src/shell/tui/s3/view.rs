@@ -19,8 +19,8 @@ use super::model::{
     listing_status, location_uri,
 };
 use crate::domain::functions::s3_handoff::handoff_command;
+use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::s3_browse::S3Source;
-use crate::shell::cli::client::safe_text;
 use crate::shell::tui::clicks::{ClickMap, ListRows, Pane};
 use crate::shell::tui::components::{
     Badge, Header, KeyHints, KeyValues, Modal, TextView, fit, help, panel,

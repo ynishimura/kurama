@@ -15,8 +15,8 @@ use super::update::{ActivityModel, Focus, rerun_command};
 use crate::domain::functions::audit::{
     caller_text, duration_text, outcome, outcome_text, request_text, unreadable_text,
 };
+use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::audit::{AuditEntry, Decision};
-use crate::shell::cli::client::safe_text;
 use crate::shell::tui::clicks::{ClickMap, ListRows};
 use crate::shell::tui::components::{Header, KeyHints, KeyValues, fit, panel};
 use crate::shell::tui::layout::{below, first_shown, home_layout};
@@ -211,12 +211,12 @@ fn render_detail(frame: &mut Frame, area: Rect, model: &ActivityModel) {
     KeyValues {
         title: DETAIL_TITLE,
         label_width: LABEL_WIDTH,
-        entries: detail_entries(entry),
+        entries: detail_entries(entry, model.client_of(entry)),
     }
     .render(frame, area);
 }
 
-fn detail_entries<'a>(entry: &AuditEntry) -> Vec<(String, Span<'a>)> {
+fn detail_entries<'a>(entry: &AuditEntry, client: Option<&str>) -> Vec<(String, Span<'a>)> {
     let optional = |value: Option<String>| match value {
         Some(value) => Span::raw(safe_text(&value)),
         None => Span::styled(theme::NONE_TEXT, theme::absent()),
@@ -241,8 +241,10 @@ fn detail_entries<'a>(entry: &AuditEntry) -> Vec<(String, Span<'a>)> {
         ("Run again".into(), optional(rerun)),
     ];
     if let Some(id) = &entry.call_id {
-        let client = entry.client.iter().map(|name| format!(" of client {name}"));
-        let call = id.clone() + &client.collect::<String>();
+        let call = match client {
+            Some(client) => format!("{id} of client {client}"),
+            None => id.clone(),
+        };
         entries.push(("MCP call".into(), optional(Some(call))));
     }
     if let Some(decision) = entry.decision.filter(|_| entry.command == "mcp") {

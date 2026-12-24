@@ -44,8 +44,8 @@ pub struct ResultTable<'a> {
 pub fn cell_text(value: &Value) -> String {
     match value {
         Value::Null => NULL_TEXT.to_owned(),
-        Value::String(text) => crate::shell::cli::client::safe_text(text),
-        other => crate::shell::cli::client::safe_text(&other.to_string()),
+        Value::String(text) => crate::domain::functions::terminal_text::safe_text(text),
+        other => crate::domain::functions::terminal_text::safe_text(&other.to_string()),
     }
 }
 

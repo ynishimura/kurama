@@ -14,8 +14,8 @@ use super::fit;
 use super::result_table::{cell_text, pad};
 use crate::domain::functions::cell_key::share_of_span;
 use crate::domain::functions::result_chart::{Bar, BarChart};
+use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::database::DbResult;
-use crate::shell::cli::client::safe_text;
 use crate::shell::tui::theme;
 
 /// Between the names a bar is made of.
