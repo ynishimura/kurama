@@ -56,6 +56,15 @@ fn read_token_expiry(model: &ExplorerModel) -> Vec<ExplorerEffect> {
     }
 }
 
+/// The history is read first: it is there while the description loads.
+pub fn start(model: &ExplorerModel) -> Vec<ExplorerEffect> {
+    if model.api.base_url.is_configured() {
+        vec![ExplorerEffect::LoadHistory, ExplorerEffect::LoadSpec]
+    } else {
+        vec![ExplorerEffect::LoadSpec]
+    }
+}
+
 pub fn update(
     mut model: ExplorerModel,
     message: ExplorerMessage,
@@ -80,12 +89,8 @@ pub fn update(
         }
         ExplorerMessage::SpecLoaded(result) => {
             model.loading = false;
-            let mut effects = read_token_expiry(&model);
             match result {
                 Ok(spec) => {
-                    if model.api.base_url.is_configured() {
-                        effects.push(ExplorerEffect::LoadHistory);
-                    }
                     let warnings = spec.warnings.len();
                     model.spec = Some(spec);
                     model.apply_search();
@@ -100,7 +105,7 @@ pub fn update(
                 }
                 Err(message) => model.modal = Some(ExplorerModal::Error(message)),
             }
-            effects
+            read_token_expiry(&model)
         }
         ExplorerMessage::ResponseReceived(result) => {
             model.modal = None;
@@ -604,6 +609,10 @@ fn on_modal_key(
 
 /// The form of a history entry (or of an operation with no values).
 fn open_entry(model: &mut ExplorerModel, entry: &HistoryEntry) {
+    if model.loading {
+        model.start = Some(entry.clone());
+        return;
+    }
     match model.spec.as_ref().and_then(|spec| form_from(spec, entry)) {
         Some(form) => model.screen = Screen::Form(form),
         None => {

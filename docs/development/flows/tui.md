@@ -58,8 +58,8 @@ from `suspend` while `$EDITOR` is open, and from the hook of a panic, whose
 message is then read in the shell. A terminal that
 reads nothing any more is given up on two seconds after a signal.
 `q` and Ctrl-C end a screen within a second whatever it waits for, and `Esc` stops
-a request: those of every screen run beside the event loop, of the home screen
-and the API explorer on a `RequestThread`.
+the request whose box or row says so: every request runs beside the event loop,
+one of the home screen or the API explorer on a `RequestThread`.
 Whoever gets the terminal next, the shell or `$EDITOR`, would read as typed text
 the mouse reports sent before the terminal knew of the release. So `leave_screen`
 stops the event reader first and asks for the status last. With `mouse = false`

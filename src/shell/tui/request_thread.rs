@@ -3,22 +3,41 @@
 //! the screen has to keep drawing, stopping and quitting meanwhile.
 
 use std::sync::mpsc;
+use std::thread::JoinHandle;
 
-use tokio::sync::oneshot;
+use tokio::sync::oneshot::{self, error::TryRecvError};
 
 use crate::adapters::closing::finish_before_exit;
 use crate::domain::types::Timestamp;
 use crate::shell::tui::event::Event;
+use crate::shell::tui::terminal::injected_failure;
+
+/// The name of the thread; a panic on it ends the screen.
+pub const REQUEST_THREAD: &str = "request";
+
+/// As much as the main thread has: a description can nest deep.
+const STACK_BYTES: usize = 8 * 1024 * 1024;
 
 /// A request that is running. Dropping it stops the request at its next
 /// await, and an answer that comes anyway has nowhere to go.
 pub struct RequestThread<M> {
     answer: oneshot::Receiver<M>,
+    thread: Option<JoinHandle<()>>,
     _stop: oneshot::Sender<()>,
 }
 
+/// Wakes the event loop when the thread ends, however it does.
+struct WakeAtTheEnd(mpsc::Sender<Event>);
+
+impl Drop for WakeAtTheEnd {
+    fn drop(&mut self) {
+        // The screen may be gone: then nobody is waiting.
+        let _ = self.0.send(Event::Answered);
+    }
+}
+
 impl<M: Send + 'static> RequestThread<M> {
-    /// Run `request`; `wake` gets an event once its answer is there.
+    /// Run `request`; `wake` gets an event once it has ended.
     pub fn start(
         request: impl Future<Output = M> + Send + 'static,
         wake: mpsc::Sender<Event>,
@@ -31,29 +50,40 @@ impl<M: Send + 'static> RequestThread<M> {
         finish_before_exit(async {
             let _ = ended.await;
         });
-        std::thread::spawn(move || {
+        let thread = std::thread::Builder::new()
+            .name(REQUEST_THREAD.to_owned())
+            .stack_size(STACK_BYTES);
+        let run = move || {
+            let _wake = WakeAtTheEnd(wake);
             let _running = running;
+            injected_failure("request").expect("a request can run");
             runtime.block_on(async {
                 tokio::select! {
                     biased;
                     _ = stopped => {}
                     message = request => {
-                        // The screen may be gone: then nobody is waiting.
                         let _ = sender.send(message);
-                        let _ = wake.send(Event::Answered);
                     }
                 }
             });
-        });
+        };
         Self {
             answer,
+            thread: Some(thread.spawn(run).expect("a thread starts")),
             _stop: stop,
         }
     }
 
-    /// The answer, once.
+    /// The answer, once. A panic of the request goes on here, on the thread
+    /// whose end is the end of the process.
     pub fn answer(&mut self) -> Option<M> {
-        self.answer.try_recv().ok()
+        let answer = self.answer.try_recv();
+        if let Err(TryRecvError::Closed) = answer
+            && let Some(Err(panic)) = self.thread.take().map(JoinHandle::join)
+        {
+            std::panic::resume_unwind(panic);
+        }
+        answer.ok()
     }
 }
 
@@ -98,6 +128,16 @@ mod tests {
         assert!(request.answer().is_none());
     }
 
+    /// The loop would go on waiting for an answer that never comes.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_panic_of_the_request_reaches_the_loop() {
+        let (wake, woken) = mpsc::channel();
+        let mut request = RequestThread::<()>::start(async { panic!("boom") }, wake);
+        assert!(woken.recv_timeout(Duration::from_secs(10)).is_ok());
+        let answered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| request.answer()));
+        assert_eq!(answered.unwrap_err().downcast_ref(), Some(&"boom"));
+    }
+
     /// What the request holds, its `op`, is gone before the process is.
     #[tokio::test(flavor = "multi_thread")]
     #[serial_test::serial]
@@ -137,11 +177,8 @@ mod tests {
             wake,
         );
         drop(request);
-        // The thread has ended once it let go of its sender.
-        assert!(matches!(
-            woken.recv_timeout(Duration::from_secs(10)),
-            Err(mpsc::RecvTimeoutError::Disconnected)
-        ));
+        // The thread has ended.
+        assert!(woken.recv_timeout(Duration::from_secs(10)).is_ok());
         assert!(open.send(()).is_err(), "the request was dropped");
         assert!(!reached.load(Ordering::SeqCst));
     }

@@ -49,7 +49,8 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/shell/tui/tea/palette_items.rs` | What it offers of the model: a place for each row and an action for each key. Enter on an action shows its row and passes the key to `update_key`, so there is one code path; an operation is a `Handoff::Explore` that `tui/mod.rs` opens as the explorer on that form. Pure. |
 | `src/shell/tui/tea/palette_loader.rs` | Reads the rest from the files kurama keeps: the descriptions, the explorer's history, and a person's entries of the audit log. |
 | `src/shell/tui/tea/view.rs` | What to show for a home model: composes layout and components. Pure. |
-| `src/shell/tui/tea/requests.rs`, `request_thread.rs` | What Enter and `o` ask AWS for, one request at a time: the pure transitions, and the thread each request runs on beside the event loop. `Esc` drops it. |
+| `src/shell/tui/tea/requests.rs` | What Enter and `o` ask AWS for, one request at a time. Pure. |
+| `src/shell/tui/request_thread.rs` | The thread a request of the home screen or the API explorer runs on beside the event loop. `Esc` drops it; a panic on it ends the screen. |
 | `src/shell/tui/tea/runtime.rs` | Effects and the event loop: draws once after every event and once more after its effects, never while idle. |
 | `src/shell/tui/explorer/update.rs`, `view.rs` | The same for `kurama api <API>`: the list with search and detail, the form, the result with headers and a jq filter, the help / error / sending / jq-input modals. Pure. |
 | `src/shell/tui/explorer/jq_input.rs`, `jq_view.rs` | Pure jq completion/examples/history state and rendering. Preview effects reuse the parsed response through `Arc<Value>`; `layout::jq_modal_rows` caps choice and preview rows. |

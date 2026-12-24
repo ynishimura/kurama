@@ -767,6 +767,28 @@ fn jq_history_recalls_applied_filters_after_another_response() {
     );
 }
 
+/// `h` works while a description loads, and what is chosen opens after it.
+#[test]
+fn the_history_is_there_before_the_description() {
+    let loading = crate::shell::tui::explorer::testing::fixtures::loading();
+    assert_eq!(
+        start(&loading),
+        [ExplorerEffect::LoadHistory, ExplorerEffect::LoadSpec]
+    );
+    let entry = HistoryEntry {
+        operation: "pets/list".into(),
+        params: vec![("limit".into(), "2".into())],
+        name: None,
+    };
+    let (mut model, _) = update(loading, ExplorerMessage::HistoryLoaded(vec![entry]));
+    for key in [KeyCode::Char('h'), KeyCode::Enter] {
+        model = press(model, key).0;
+    }
+    assert!(model.modal.is_none() && model.notice.is_none());
+    let (model, _) = update(model, ExplorerMessage::SpecLoaded(Ok(spec())));
+    assert!(matches!(model.screen, Screen::Form(_)));
+}
+
 #[test]
 fn the_token_is_read_after_the_description_and_after_every_call_only_with_auth() {
     use crate::domain::types::{TimeDelta, Timestamp};
@@ -774,10 +796,7 @@ fn the_token_is_read_after_the_description_and_after_every_call_only_with_auth()
         crate::shell::tui::explorer::testing::fixtures::loading(),
         ExplorerMessage::SpecLoaded(Ok(spec())),
     );
-    assert_eq!(
-        effects,
-        [ExplorerEffect::ReadTokenExpiry, ExplorerEffect::LoadHistory]
-    );
+    assert_eq!(effects, [ExplorerEffect::ReadTokenExpiry]);
     let (_, effects) = update(
         model.clone(),
         ExplorerMessage::ResponseReceived(Err("boom".into())),
@@ -787,7 +806,7 @@ fn the_token_is_read_after_the_description_and_after_every_call_only_with_auth()
     let mut without_auth = crate::shell::tui::explorer::testing::fixtures::loading();
     without_auth.api.auth = None;
     let (_, effects) = update(without_auth, ExplorerMessage::SpecLoaded(Ok(spec())));
-    assert_eq!(effects, [ExplorerEffect::LoadHistory]);
+    assert!(effects.is_empty());
 
     let now = Timestamp::from_timestamp(1_800_000_000, 0).unwrap();
     let (model, _) = update(model, ExplorerMessage::Tick(now));
