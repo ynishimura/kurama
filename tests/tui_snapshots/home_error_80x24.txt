@@ -2,10 +2,10 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME           STATE                                                ┃
-┃ ▸   aws  default        -                                                    ┃
-┃     aws  dev            -                                                    ┃
-┃   * aws  ops-mfa        valid (11h 59m)                                      ┃
-┃     aws  sandbox-mfa    none                                                 ┃
+┃ ▸   aws  default        ready                                                ┃
+┃     aws  dev            ready                                                ┃
+┃   * aws  ops-mfa        ready (11h 59m)                                      ┃
+┃     aws  sandbox-mfa    needs an MFA code                                    ┃
 ┃   * api ┏ Error ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
 ┃     api ┃                                                          ┃         ┃
 ┃     api ┃  STS AssumeRole failed: User:                            ┃         ┃

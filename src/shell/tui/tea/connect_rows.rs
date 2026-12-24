@@ -1,17 +1,17 @@
 //! What the home screen can connect: AWS while there is no profile, and the
 //! providers of the `kurama preset` catalog. They are rows after the ones in
-//! use, each provider until it has an API, and `add <PRESET>` in the palette,
-//! where one that is connected gets a second account. Pure.
+//! use, each provider until it has an API, and `connect <PRESET>` in the
+//! palette, where one that is connected gets a second account. Pure.
 
 use super::palette::PaletteItem;
-use super::palette_items::PaletteTarget;
+use super::palette_items::{PaletteTarget, connect_item};
 use super::rows::{Enter, HomeRow, Kind};
 use crate::domain::functions::preset_render::input_keys;
 use crate::domain::types::preset::{PRESETS, Preset};
 
 /// What Enter on the AWS row says.
 pub const HOW_TO_CONNECT_AWS: &str = "\
-To add an AWS profile, store your access keys:
+To connect AWS, run this in another terminal:
 
   aws configure
 
@@ -19,7 +19,9 @@ and name the role to assume in ~/.aws/config:
 
   [profile dev]
   role_arn = arn:aws:iam::<account>:role/<role>
-  source_profile = default";
+  source_profile = default
+
+Then close this: the list is read again.";
 
 /// The rows of what is not connected yet. `apis`: the name and the base URL of
 /// each one there is.
@@ -52,13 +54,13 @@ fn connect_aws() -> HomeRow {
                 "credentials of a role, for this shell or the console".to_owned(),
             ),
         ],
-        verb: "how to connect",
+        verb: "connect",
         ..HomeRow::new(
             Kind::Aws,
             "aws",
             "AWS roles and credentials from ~/.aws",
             Enter::ConnectAws,
-            "Enter says how to add a profile",
+            "Enter says how to connect it",
         )
     }
 }
@@ -83,11 +85,13 @@ fn connect_provider(preset: &'static Preset) -> HomeRow {
     }
 }
 
-/// `add <PRESET>` for each provider.
-pub fn add_items() -> impl Iterator<Item = PaletteItem> {
-    PRESETS.iter().map(|preset| {
-        let add = PaletteTarget::Add(preset);
-        PaletteItem::new("kurama", "add", preset.id, preset.title, add)
+/// `connect <PRESET>` for each provider.
+pub fn provider_items(selected: Option<&HomeRow>) -> impl Iterator<Item = PaletteItem> {
+    PRESETS.iter().map(move |preset| {
+        let mut item = connect_item(preset.id, preset.title, PaletteTarget::Connect(preset));
+        let enter = Enter::Connect(preset);
+        item.of_selected_row = selected.is_some_and(|row| row.enter == enter);
+        item
     })
 }
 

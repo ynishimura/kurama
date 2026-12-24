@@ -1,8 +1,9 @@
 //! The one list of the home screen: every row there is, the tab and the
 //! search that narrow it, and the selected row. What is shown is worked out
-//! from these each time, and the selected row is remembered by what it is, not
-//! by its place, so that a reload, a tab or a search leaves it selected
-//! wherever it is still shown. Pure.
+//! from these each time. The selected row is remembered by what it is, not by
+//! its place, and only a person changes it, by moving, searching or using a
+//! row, or the row being gone: a tab or a search that hides it highlights its
+//! own first row meanwhile. Pure.
 
 use crossterm::event::KeyCode;
 use strum::VariantArray;
@@ -74,8 +75,8 @@ pub struct HomeList {
     pub search: LineInput,
     /// Whether keys edit the search.
     pub searching: bool,
-    /// The row that was last moved to; the first one until then, and while
-    /// this one is not shown.
+    /// `None` until rows are read. While it is not shown, the first row that
+    /// is shown stands in for it.
     selected: Option<RowId>,
     /// See `layout::first_shown`.
     pub first: usize,
@@ -103,10 +104,15 @@ impl HomeList {
     }
 
     pub fn shown(&self) -> Vec<&HomeRow> {
+        self.rows.iter().filter(|row| self.shows(row)).collect()
+    }
+
+    /// Whether the tab has the row, and its line every word of the search.
+    fn shows(&self, row: &HomeRow) -> bool {
+        let (kind, name) = (row.id.kind.column(), &row.id.name);
+        let line = format!("{kind} {name} {}", row.state).to_lowercase();
         let query = self.search.as_str().to_lowercase();
-        self.of_tab()
-            .filter(|row| row.id.name.to_lowercase().contains(&query))
-            .collect()
+        self.tab.shows(row) && query.split_whitespace().all(|word| line.contains(word))
     }
 
     /// The place of the selected row among the ones shown.
@@ -125,6 +131,17 @@ impl HomeList {
         }
     }
 
+    /// Select the row that is highlighted, as a person goes on with it.
+    pub fn settle(&mut self) {
+        self.select(self.selected_index());
+    }
+
+    /// Stop typing into the search and keep it as a filter.
+    pub fn keep_search(&mut self) {
+        self.searching = false;
+        self.settle();
+    }
+
     /// Move the selection, if `key` does that.
     pub fn move_selection(&mut self, key: KeyCode) -> bool {
         let index = moved_selection(key, self.selected_index(), self.shown().len());
@@ -138,12 +155,23 @@ impl HomeList {
         profiles.into_iter().find(|row| row.aws_profile().is_some())
     }
 
-    /// Take the rows that were read again. The selected one stays selected.
+    /// Take the rows that were read, for the first time or again. Once the
+    /// selected one is gone, the nearest is selected: one that is shown rather
+    /// than one that is not, then one of its kind, then by its place.
     pub fn load(&mut self, rows: Vec<HomeRow>, more: Vec<Kind>) {
-        if let Some(row) = self.selected_row() {
-            self.selected = Some(row.id.clone());
-        }
-        (self.rows, self.more, self.loading) = (rows, more, false);
+        let before = std::mem::replace(&mut self.rows, rows);
+        (self.more, self.loading) = (more, false);
+        let Some(selected) = self.selected.take() else {
+            return self.settle();
+        };
+        let place = before.iter().position(|row| row.id == selected);
+        let distance = |(index, row): &(usize, &HomeRow)| {
+            let other_kind = row.id.kind != selected.kind;
+            let steps = index.abs_diff(place.unwrap_or_default());
+            (row.id != selected, !self.shows(row), other_kind, steps)
+        };
+        let nearest = self.rows.iter().enumerate().min_by_key(distance);
+        self.selected = nearest.map(|(_, row)| row.id.clone());
     }
 
     /// Select the row, with as much of the search and the tab given up as

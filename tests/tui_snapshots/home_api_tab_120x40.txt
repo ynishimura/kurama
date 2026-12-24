@@ -2,9 +2,9 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ APIs (4)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME           STATE                                 ┃┃ API         internal                                ┃
-┃   * api  github         valid (59m)                           ┃┃ Base URL    https://internal.example.com            ┃
-┃ ▸   api  internal       -                                     ┃┃ About       -                                       ┃
-┃     api  notes          none                                  ┃┃ Auth        -                                       ┃
+┃   * api  github         ready (59m)                           ┃┃ Base URL    https://internal.example.com            ┃
+┃ ▸   api  internal                                             ┃┃ About       -                                       ┃
+┃     api  notes          needs login                           ┃┃ Auth        -                                       ┃
 ┃     api  ./openapi.yaml found here                            ┃┃ Token       -                                       ┃
 ┃   + api  google-sheets  Google Sheets API v4 (read-only scop… ┃┃ AWS profile -                                       ┃
 ┃   + api  google-docs    Google Docs API v1 (read-only scope)  ┃┃ OpenAPI     -                                       ┃
@@ -37,4 +37,4 @@
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter how to call it  q quit  / search  ^K go to  ? help  a add provider  Tab next tab
+ ↑↓ move  Enter how to call it  q quit  / search  ^K go to  ? help  a connect more  Tab next tab

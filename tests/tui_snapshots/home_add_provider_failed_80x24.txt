@@ -4,7 +4,7 @@
 ┃     KIND NAME          STATE                                                 ┃
 ┃   + aws  aws           AWS roles and credentials from ~/.aws                 ┃
 ┃ ▸ + api  github        GitHub REST API with a personal access token          ┃
-┃   + api ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓flow)    ┃
+┃   + api ┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓flow)    ┃
 ┃   + api ┃                                                          ┃         ┃
 ┃   + api ┃  CONFIG_WRITE_FAILED: cannot save                        ┃         ┃
 ┃   + api ┃  /home/me/.config/kurama/config.toml: Permission denied  ┃         ┃

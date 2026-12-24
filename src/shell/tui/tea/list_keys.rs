@@ -9,7 +9,7 @@ use super::effects::TuiEffect;
 use super::palette_items::PaletteTarget;
 use super::requests::{browse_s3, leave_to, start_profile_action, stop_request};
 use super::rows::{AwsProfile, Enter, HomeRow, RowId, login};
-use super::update::{Handoff, Screen, TuiModel, UpdateResult, open_palette};
+use super::update::{Handoff, Mode, Screen, TuiModel, UpdateResult, open_palette};
 use crate::shell::tui::components::opens_help;
 
 pub fn update_list_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
@@ -23,11 +23,12 @@ pub fn update_list_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
         KeyCode::Esc => list.search.clear(),
         // Search, or edit the search Enter kept.
         KeyCode::Char('/') => list.searching = true,
-        KeyCode::Char('a') => return open_palette(model, "add "),
+        KeyCode::Char('a') => return open_palette(model, "connect "),
         code if opens_help(code) => model.screen = Screen::Help,
         code if let Some(tab) = list.tab.for_key(code) => list.tab = tab,
         code if list.move_selection(code) => {}
         KeyCode::Enter => {
+            list.settle();
             if let Some(row) = list.selected_row().cloned() {
                 return press_enter(model, row);
             }
@@ -46,15 +47,26 @@ pub fn update_list_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
 
 /// A letter on an AWS profile. They do nothing on another row.
 fn press_letter(mut model: TuiModel, at: RowId, profile: AwsProfile, letter: char) -> UpdateResult {
-    let (mode, name) = match letter {
-        'o' => return start_profile_action(model, at, &profile, true),
-        's' => return browse_s3(model, at),
-        'r' => (&mut model.mode.readonly, "Readonly mode"),
-        'c' => (&mut model.mode.console_launch, "Console launch"),
-        _ => return UpdateResult::no_effect(model),
+    if matches!(letter, 'o' | 's') {
+        model.list.settle();
+    }
+    match letter {
+        'o' => start_profile_action(model, at, &profile, true),
+        's' => browse_s3(model, at),
+        'r' => switch_mode(model, Mode::Readonly),
+        'c' => switch_mode(model, Mode::AutoOpen),
+        _ => UpdateResult::no_effect(model),
+    }
+}
+
+/// Turn the mode on, or off.
+pub fn switch_mode(mut model: TuiModel, mode: Mode) -> UpdateResult {
+    let (is_on, name) = match mode {
+        Mode::Readonly => (&mut model.mode.readonly, "Readonly mode"),
+        Mode::AutoOpen => (&mut model.mode.console_launch, "Console launch"),
     };
-    *mode = !*mode;
-    let message = format!("{name} {}", if *mode { "enabled" } else { "disabled" });
+    *is_on = !*is_on;
+    let message = format!("{name} {}", if *is_on { "enabled" } else { "disabled" });
     UpdateResult::with_effect(model, TuiEffect::debug(message))
 }
 
@@ -86,7 +98,7 @@ fn update_search(model: &mut TuiModel, key: KeyEvent) {
             list.searching = false;
             list.search.clear();
         }
-        KeyCode::Enter => list.searching = false,
+        KeyCode::Enter => list.keep_search(),
         KeyCode::Up | KeyCode::Down => {
             list.move_selection(key.code);
         }

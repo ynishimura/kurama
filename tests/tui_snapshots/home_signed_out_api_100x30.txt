@@ -2,17 +2,17 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME           STATE                      ┃┃ API         notes                          ┃
-┃     aws  default        -                          ┃┃ Base URL    https://notes.example.com/api  ┃
-┃     aws  dev            -                          ┃┃ About       -                              ┃
-┃   * aws  ops-mfa        valid (11h 59m)            ┃┃ Auth        notes                          ┃
-┃     aws  sandbox-mfa    none                       ┃┃ Token       none                           ┃
-┃   * api  github         valid (59m)                ┃┃ AWS profile -                              ┃
-┃     api  internal       -                          ┃┃ OpenAPI     https://notes.example.com/open ┃
-┃ ▸   api  notes          none                       ┃┃             api.json                       ┃
-┃     auth deploy         not_checked                ┃┃ Shell       not active                     ┃
-┃     db   app            unknown                    ┃┃                                            ┃
-┃     s3   assets         -                          ┃┃ Next        Enter logs in, then explores   ┃
-┃     s3   public         valid (11h 59m)            ┃┃             it                             ┃
+┃     aws  default        ready                      ┃┃ Base URL    https://notes.example.com/api  ┃
+┃     aws  dev            ready                      ┃┃ About       -                              ┃
+┃   * aws  ops-mfa        ready (11h 59m)            ┃┃ Auth        notes                          ┃
+┃     aws  sandbox-mfa    needs an MFA code          ┃┃ Token       none                           ┃
+┃   * api  github         ready (59m)                ┃┃ AWS profile -                              ┃
+┃     api  internal                                  ┃┃ OpenAPI     https://notes.example.com/open ┃
+┃ ▸   api  notes          needs login                ┃┃             api.json                       ┃
+┃     auth deploy                                    ┃┃ Shell       not active                     ┃
+┃     db   app                                       ┃┃                                            ┃
+┃     s3   assets         ready                      ┃┃ Next        Enter logs in, then explores   ┃
+┃     s3   public         ready (11h 59m)            ┃┃             it                             ┃
 ┃     api  ./openapi.yaml found here                 ┃┃                                            ┃
 ┃     data ./orders.csv   found here                 ┃┃                                            ┃
 ┃   + api  google-sheets  Google Sheets API v4 (rea… ┃┃                                            ┃
@@ -27,4 +27,4 @@
 ┃   + api  fireworks      Fireworks AI inference AP… ┃┃                                            ┃
 ┃   + api  jira           Jira Cloud REST API with … ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter log in and explore  q quit  / search  ^K go to  ? help  a add provider  Tab next tab
+ ↑↓ move  Enter log in and explore  q quit  / search  ^K go to  ? help  a connect more  Tab next tab

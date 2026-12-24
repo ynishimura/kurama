@@ -1,4 +1,4 @@
-//! Runtime verification scenarios of the dialog that adds a provider on the
+//! Runtime verification scenarios of the dialog that connects a provider on the
 //! home screen: what `kurama preset setup` writes, without its options.
 //! `tests/scenarios/main.rs` holds the naming rule and what each scenario
 //! writes.
@@ -48,7 +48,7 @@ fn tui_adds_a_provider_from_a_preset() {
         .expect_footer_contains("Enter connect")
         .snapshot("offers")
         .key(Key::Enter)
-        .wait_for("Add github")
+        .wait_for("Connect github")
         .expect_text("https://github.com/settings/personal-access-tokens/new")
         // Neither store is there to give an example of.
         .expect_text("Install the 1Password CLI")
@@ -70,9 +70,10 @@ fn tui_adds_a_provider_from_a_preset() {
         "",
     )
     .key(Key::Ctrl('s'))
-    .wait_for("Added. Enter opens the explorer")
+    .wait_for("Saved. Enter opens the explorer")
     .wait_for("What you can use (1)")
-    .expect_row_with(&["▸", "api", "github", "not_checked"])
+    .expect_row_with(&["▸", "api", "github"])
+    .expect_no_text("not_checked")
     .expect_no_text("GitHub REST API")
     .snapshot("added");
     let after = t.config_file();
@@ -118,12 +119,12 @@ fn tui_adding_an_oauth_provider_ends_on_its_login() {
         .wait_for("APIs (1)")
         .key(Key::Down)
         .expect_row_with(&["▸", "+", "api", "github"])
-        .expect_footer_contains("a add provider")
+        .expect_footer_contains("a connect more")
         .key(Key::Char('a'))
         .wait_for("Go to or run")
-        .expect_text("> add ")
+        .expect_text("> connect ")
         .type_text("sheets")
-        .wait_for("add google-sheets")
+        .wait_for("connect google-sheets")
         .snapshot("choose")
         .key(Key::Enter)
         .wait_for("client_id: the OAuth client ID")
@@ -145,13 +146,13 @@ fn tui_adding_an_oauth_provider_ends_on_its_login() {
         .expect_text("client_id = \"q:id\"")
         .snapshot("preview")
         .key(Key::Ctrl('s'))
-        .wait_for("Added. Enter logs in, then explores it")
+        .wait_for("Saved. Enter logs in, then explores it")
         .wait_for("APIs (2)")
-        .expect_row_with(&["▸", "api", "google-sheets", "none"])
+        .expect_row_with(&["▸", "api", "google-sheets", "needs login"])
         .snapshot("added")
         .key(Key::Char('2'))
         .wait_for("Auth sources (1)")
-        .expect_row_with(&["▸", "auth", "google", "none"]);
+        .expect_row_with(&["▸", "auth", "google", "needs login"]);
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_sts_actions(&[])
@@ -173,8 +174,8 @@ fn tui_a_cancelled_provider_setup_writes_nothing() {
     t.wait_for("What you can use (4)")
         .key(Key::Ctrl('k'))
         .wait_for("Go to or run")
-        .type_text("add jira")
-        .wait_for("▸ kurama   add jira")
+        .type_text("connect jira")
+        .wait_for("▸ kurama   connect jira")
         .key(Key::Enter)
         .wait_for("Where is the token kept?")
         .type_text("aws-ssm://dev/jira")
@@ -214,7 +215,7 @@ fn tui_a_cancelled_provider_setup_writes_nothing() {
         .wait_for("Where is the token kept?")
         .key(Key::Esc)
         .wait_for("Go to or run")
-        .expect_text("> add jira")
+        .expect_text("> connect jira")
         .key(Key::Esc)
         .wait_for("What you can use (4)")
         .expect_no_text("Go to or run");
@@ -283,8 +284,8 @@ fn tui_adding_a_provider_asks_for_another_name_for_a_taken_one() {
     t.wait_for("What you can use (4)")
         .key(Key::Ctrl('k'))
         .wait_for("Go to or run")
-        .type_text("add github")
-        .wait_for("▸ kurama   add github ")
+        .type_text("connect github")
+        .wait_for("▸ kurama   connect github ")
         .key(Key::Enter)
         .wait_for("[api.github] is already in")
         .expect_text("Pick another name for this credential, such as github-work")
@@ -306,7 +307,7 @@ fn tui_adding_a_provider_asks_for_another_name_for_a_taken_one() {
         .wait_for("Ctrl-S writes this to")
         .key(Key::Ctrl('s'))
         // `op` reads that reference, and is not on this machine.
-        .wait_for("Added. First install the 1Password CLI")
+        .wait_for("Saved. First install the 1Password CLI")
         .expect_text("Then Enter opens the explorer")
         .snapshot("added")
         .key(Key::Esc)
@@ -363,7 +364,7 @@ fn tui_adding_a_provider_survives_an_unwritable_configuration() {
         .key(Key::Enter)
         .wait_for("Ctrl-S writes this to")
         .key(Key::Ctrl('s'))
-        .wait_for("Added. Enter opens the explorer");
+        .wait_for("Saved. Enter opens the explorer");
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_op_calls(0)
@@ -451,11 +452,11 @@ fn tui_a_second_google_api_adds_its_scope_and_ends_on_the_login() {
     t.wait_for("What you can use (4)")
         .key(Key::Char('2'))
         .wait_for("Auth sources (1)")
-        .expect_row_with(&["auth", "google", "valid"])
+        .expect_row_with(&["auth", "google", "ready"])
         .key(Key::Char('a'))
         .wait_for("Go to or run")
         .type_text("google-docs")
-        .wait_for("▸ kurama   add google-docs");
+        .wait_for("▸ kurama   connect google-docs");
     // Held.
     for _ in 0..5 {
         t.key(Key::Enter);
@@ -475,9 +476,9 @@ fn tui_a_second_google_api_adds_its_scope_and_ends_on_the_login() {
         .key(Key::Home)
         .wait_for("Ctrl-S writes this to")
         .key(Key::Ctrl('s'))
-        .wait_for("Added. Enter logs in, then explores it")
+        .wait_for("Saved. Enter logs in, then explores it")
         .wait_for("What you can use (5)")
-        .expect_row_with(&["▸", "api", "google-docs", "other"])
+        .expect_row_with(&["▸", "api", "google-docs", "needs login"])
         .snapshot("added");
     let written = t.config_file();
     t.check(
@@ -511,7 +512,7 @@ fn tui_an_api_without_a_description_says_how_to_call_it() {
         .wait_for("APIs (0)")
         .key(Key::Char('a'))
         .type_text("backlog")
-        .wait_for("▸ kurama   add backlog")
+        .wait_for("▸ kurama   connect backlog")
         .key(Key::Enter)
         .wait_for("Where is the token kept?")
         // As it is copied from a file, in quotation marks.

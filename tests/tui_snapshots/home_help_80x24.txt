@@ -8,7 +8,7 @@
 ┃     aws ┃  /            search the list                            ┃         ┃
 ┃   * api ┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃         ┃
 ┃     api ┃  Ctrl-K or :  find and run anything: console dev         ┃         ┃
-┃     api ┃  a            add a provider, or a second account        ┃         ┃
+┃     api ┃  a            connect a provider, or a second account    ┃         ┃
 ┃     auth┃  o            AWS: open the console and keep browsing    ┃         ┃
 ┃     db  ┃  s            AWS: browse S3 as the selected profile     ┃         ┃
 ┃     s3  ┃  r            AWS: toggle readonly mode                  ┃         ┃

@@ -2,17 +2,17 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME           STATE                                                                ┃┃ Profile     default                                          ┃
-┃ ▸   aws  default        -                                                                    ┃┃ Kind        aws                                              ┃
-┃     aws  dev            -                                                                    ┃┃ Role        arn:aws:iam::123456789012:role/default           ┃
-┃   * aws  ops-mfa        valid (11h 59m)                                                      ┃┃ Region      ap-northeast-1                                   ┃
-┃     aws  sandbox-mfa    none                                                                 ┃┃ MFA         -                                                ┃
-┃   * api  github         valid (59m)                                                          ┃┃ Session     -                                                ┃
-┃     api  internal       -                                                                    ┃┃ Shell       not active                                       ┃
-┃     api  notes          none                                                                 ┃┃                                                              ┃
-┃     auth deploy         not_checked                                                          ┃┃ Next        Enter assumes the role                           ┃
-┃     db   app            unknown                                                              ┃┃                                                              ┃
-┃     s3   assets         -                                                                    ┃┃                                                              ┃
-┃     s3   public         valid (11h 59m)                                                      ┃┃                                                              ┃
+┃ ▸   aws  default        ready                                                                ┃┃ Kind        aws                                              ┃
+┃     aws  dev            ready                                                                ┃┃ Role        arn:aws:iam::123456789012:role/default           ┃
+┃   * aws  ops-mfa        ready (11h 59m)                                                      ┃┃ Region      ap-northeast-1                                   ┃
+┃     aws  sandbox-mfa    needs an MFA code                                                    ┃┃ MFA         -                                                ┃
+┃   * api  github         ready (59m)                                                          ┃┃ Session     -                                                ┃
+┃     api  internal                                                                            ┃┃ Shell       not active                                       ┃
+┃     api  notes          needs login                                                          ┃┃                                                              ┃
+┃     auth deploy                                                                              ┃┃ Next        Enter assumes the role                           ┃
+┃     db   app                                                                                 ┃┃                                                              ┃
+┃     s3   assets         ready                                                                ┃┃                                                              ┃
+┃     s3   public         ready (11h 59m)                                                      ┃┃                                                              ┃
 ┃     api  ./openapi.yaml found here                                                           ┃┃                                                              ┃
 ┃     data ./orders.csv   found here              ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                                 ┃
 ┃   + api  google-sheets  Google Sheets API v4 (re┃                                                          ┃                                                 ┃
@@ -21,7 +21,7 @@
 ┃   + api  linear         Linear GraphQL API with ┃  /            search the list                            ┃                                                 ┃
 ┃   + api  linear-oauth   Linear GraphQL API throu┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                                                 ┃
 ┃   + api  elevenlabs     ElevenLabs API with an A┃  Ctrl-K or :  find and run anything: console dev         ┃                                                 ┃
-┃   + api  openai         OpenAI API with an API k┃  a            add a provider, or a second account        ┃                                                 ┃
+┃   + api  openai         OpenAI API with an API k┃  a            connect a provider, or a second account    ┃                                                 ┃
 ┃   + api  slack          Slack Web API with a bot┃  o            AWS: open the console and keep browsing    ┃                                                 ┃
 ┃   + api  contentful     Contentful Content Manag┃  s            AWS: browse S3 as the selected profile     ┃                                                 ┃
 ┃   + api  fireworks      Fireworks AI inference A┃  r            AWS: toggle readonly mode                  ┃                                                 ┃

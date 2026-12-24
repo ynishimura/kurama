@@ -9,7 +9,7 @@
 ┃   + api  google-docs   Google Docs API v1 (read-o… ┃┃ Page        https://github.com/settings/pe ┃
 ┃   + api  google-drive  Google Drive API v3 (read-… ┃┃             rsonal-access-tokens/new       ┃
 ┃   + api  linear        Linear GraphQL API with a … ┃┃                                            ┃
-┃ ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
+┃ ┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
 ┃ ┃                                                                                              ┃ ┃
 ┃ ┃  [api.github] is already in /home/me/.config/kurama/config.toml                              ┃ ┃
 ┃ ┃  Pick another name for this credential, such as github-work                                  ┃ ┃

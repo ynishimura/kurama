@@ -209,7 +209,7 @@ async fn execute_effects(
                     .into());
                 };
                 progress!(
-                    "# Waiting for the browser (up to {} minutes)",
+                    "# Waiting for the browser (up to {} minutes); Ctrl-C to give up",
                     AUTHORIZATION_TIMEOUT_SECS / 60
                 );
                 effect_event = Some(
@@ -237,7 +237,7 @@ async fn execute_effects(
                     }
                 }
                 progress!(
-                    "# Waiting for the code to be entered (up to {} minutes)",
+                    "# Waiting for the code to be entered (up to {} minutes); Ctrl-C to give up",
                     AUTHORIZATION_TIMEOUT_SECS / 60
                 );
             }

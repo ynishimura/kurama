@@ -90,9 +90,11 @@ fn enter_with_nothing_to_run_says_why_until_it_is_closed() {
     let model = press(result.model, KeyCode::Up).model;
     assert_eq!(model.screen, explained);
     for key in [KeyCode::Enter, KeyCode::Esc, KeyCode::Char('q')] {
-        let closed = press(model.clone(), key).model;
-        assert_eq!(closed.screen, Screen::Home);
-        assert!(!closed.should_exit, "{key}");
+        let closed = press(model.clone(), key);
+        assert_eq!(closed.model.screen, Screen::Home);
+        assert!(!closed.model.should_exit, "{key}");
+        // What it said to do elsewhere may be done by now.
+        assert!(matches!(closed.effects.as_slice(), [TuiEffect::LoadRows]));
     }
 }
 
@@ -132,7 +134,7 @@ fn the_letters_of_a_profile_do_nothing_on_another_row() {
     for row in fixtures::loaded().list.shown() {
         let model = at(fixtures::loaded(), row.id.kind, &row.id.name);
         let palette = press(model, KeyCode::Char('a')).model.palette.unwrap();
-        assert_eq!(palette.input.as_str(), "add ");
+        assert_eq!(palette.input.as_str(), "connect ");
     }
 }
 
@@ -159,7 +161,7 @@ fn digits_and_tab_switch_tabs_without_an_effect() {
 
 #[test]
 fn the_search_is_typed_kept_edited_and_cleared() {
-    for (query, found) in [("DE", 5), ("zzz", 0)] {
+    for (query, found) in [("DEV", 1), ("zzz", 0)] {
         let all = fixtures::loaded().list.shown().len();
         let model = press(fixtures::loaded(), KeyCode::Char('/')).model;
         let model = type_text(model, query);
@@ -173,6 +175,53 @@ fn the_search_is_typed_kept_edited_and_cleared() {
         assert_eq!(result.model.list.shown().len(), all, "{query}");
         assert!(!result.model.should_exit, "{query}");
         assert!(result.effects.is_empty(), "{query}: {:?}", result.effects);
+    }
+}
+
+/// What was found is what a person goes on with; a search that is given up
+/// leaves them where they were.
+#[test]
+fn enter_in_the_search_selects_the_row_it_found() {
+    let at_dev = || at(fixtures::loaded(), Kind::Aws, "dev");
+    let search = |text| type_text(press(at_dev(), KeyCode::Char('/')).model, text);
+    let kept = press(search("sandbox"), KeyCode::Enter).model;
+    assert_eq!(selected(&kept), "sandbox-mfa");
+    let cleared = press(kept, KeyCode::Esc).model;
+    assert_eq!(selected(&cleared), "sandbox-mfa");
+
+    let given_up = press(search("sandbox"), KeyCode::Esc).model;
+    assert_eq!(selected(&given_up), "dev");
+    // Nothing was found, so nothing else is selected.
+    let kept = press(search("zzz"), KeyCode::Enter).model;
+    assert_eq!(selected(&press(kept, KeyCode::Esc).model), "dev");
+    // A click keeps the search as Enter does.
+    let all = TuiMessage::Clicked(crate::shell::tui::clicks::ClickTarget::Tab(0));
+    let kept = tea_update(search("sandbox"), all).model;
+    assert_eq!(selected(&press(kept, KeyCode::Esc).model), "sandbox-mfa");
+}
+
+/// The first row of a tab is only highlighted, until something is done to it.
+#[test]
+fn the_row_that_was_used_is_the_selected_one() {
+    let model = at(fixtures::loaded(), Kind::Aws, "dev");
+    let model = press(model, KeyCode::Char('3')).model;
+    assert_eq!(selected(&model), "github");
+    let back = press(model.clone(), KeyCode::Char('0')).model;
+    assert_eq!(selected(&back), "dev");
+    let used = press(model, KeyCode::Enter).model;
+    assert_eq!(selected(&press(used, KeyCode::Char('0')).model), "github");
+
+    let on_a_profile = || press(at(fixtures::loaded(), Kind::Db, "app"), KeyCode::Char('1')).model;
+    for (letter, expected) in [
+        ('o', "default"),
+        ('s', "default"),
+        ('r', "app"),
+        ('x', "app"),
+    ] {
+        let after = press(on_a_profile(), KeyCode::Char(letter)).model;
+        assert_eq!(selected(&after), "default", "{letter}");
+        let back = press(after, KeyCode::Char('0')).model;
+        assert_eq!(selected(&back), expected, "{letter}");
     }
 }
 

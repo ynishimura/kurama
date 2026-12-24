@@ -2,8 +2,8 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ S3 connections (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME   STATE                                         ┃┃ Connection  assets                                  ┃
-┃ ▸   s3   assets -                                             ┃┃ AWS profile dev                                     ┃
-┃     s3   public valid (11h 59m)                               ┃┃ Session     -                                       ┃
+┃ ▸   s3   assets ready                                         ┃┃ AWS profile dev                                     ┃
+┃     s3   public ready (11h 59m)                               ┃┃ Session     -                                       ┃
 ┃                                                               ┃┃ Region      -                                       ┃
 ┃                                                               ┃┃ Start       s3://example-assets/reports/            ┃
 ┃                                                               ┃┃                                                     ┃
@@ -37,4 +37,4 @@
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter open  q quit  / search  ^K go to  ? help  a add provider  Tab next tab
+ ↑↓ move  Enter open  q quit  / search  ^K go to  ? help  a connect more  Tab next tab

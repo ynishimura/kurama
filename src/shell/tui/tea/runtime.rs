@@ -23,6 +23,7 @@ use crate::adapters::env_script::output_shell_script;
 use crate::adapters::error::CoreError;
 use crate::adapters::profile::{find_profile, load_profiles};
 use crate::domain::functions::export::generate_export_script;
+use crate::domain::functions::profile_status::ProfileStatus;
 use crate::domain::{Credentials, Profile};
 use crate::shell::executor::{ExecutorError, assume_role_for_profile};
 use crate::shell::runtime::Runtime;
@@ -39,7 +40,9 @@ pub struct TeaRuntime {
     model: TuiModel,
     /// Configuration used to create a profile-specific Runtime on demand.
     config: Config,
-    /// The sections the dialog that adds a provider shows, until they are
+    /// The profiles as they could last be read.
+    profiles: Vec<ProfileStatus>,
+    /// The sections the dialog that connects a provider shows, until they are
     /// written or planned again.
     previewed: Option<CheckedSections>,
     /// Credential output is held until the alternate screen is restored.
@@ -57,6 +60,7 @@ impl TeaRuntime {
         Self {
             model: TuiModel::new(false, false),
             config,
+            profiles: Vec::new(),
             previewed: None,
             pending_output: None,
             request: None,
@@ -65,7 +69,7 @@ impl TeaRuntime {
         }
     }
 
-    /// The configuration as it is now: with the providers added here.
+    /// The configuration as it is now: with the providers connected here.
     pub fn config(&self) -> &Config {
         &self.config
     }
@@ -87,6 +91,13 @@ impl TeaRuntime {
             message: describe(error),
             console_fallback: None,
         });
+    }
+
+    /// Open the list again after Ctrl-C ended a handoff, whatever was to be
+    /// said once it is done.
+    pub fn show_stopped(&mut self) {
+        self.model.screen = Screen::Home;
+        self.model.notice = Some("Stopped with Ctrl-C".into());
     }
 
     /// Check if the application should exit
@@ -148,7 +159,8 @@ impl TeaRuntime {
     async fn execute_effect(&mut self, effect: TuiEffect) -> Result<(), CoreError> {
         match effect {
             TuiEffect::LoadRows => {
-                let loaded = load_rows(&self.config, crate::adapters::clock::now()).await;
+                let now = crate::adapters::clock::now();
+                let loaded = load_rows(&self.config, &mut self.profiles, now).await;
                 Box::pin(self.dispatch(TuiMessage::RowsLoaded(loaded))).await
             }
 

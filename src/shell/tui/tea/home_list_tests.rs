@@ -51,19 +51,32 @@ fn a_tab_shows_its_kind_and_all_shows_no_login_twice() {
 }
 
 #[test]
-fn the_search_finds_every_kind_in_any_case() {
+fn the_search_finds_what_a_row_shows_in_any_case_and_order() {
     let mut list = loaded();
-    list.search = "AS".into();
-    assert_eq!(names(&list), ["assets"]);
-    list.search = "de".into();
-    // One of them is not connected yet.
-    assert_eq!(
-        names(&list),
-        ["default", "dev", "deploy", "./orders.csv", "zendesk"]
-    );
+    for (query, found) in [
+        ("ASS", vec!["assets"]),
+        ("dev", vec!["dev"]),
+        ("dev aws", vec!["dev"]),
+        ("needs login", vec!["notes"]),
+        // The text of a row to connect.
+        ("sheets api", vec!["google-sheets"]),
+        ("credentials grant", vec!["zendesk"]),
+        ("zzz", vec![]),
+    ] {
+        list.search = query.into();
+        assert_eq!(names(&list), found, "{query}");
+    }
+    list.search = "dev".into();
     list.tab = Tab::Only(Kind::S3);
     assert_eq!(names(&list), Vec::<&str>::new());
     assert!(list.selected_row().is_none());
+}
+
+/// The rows of `list` are read again, without the ones of these names.
+fn reload_without(list: &mut HomeList, gone: &[&str]) {
+    let mut rows = loaded().rows;
+    rows.retain(|row| !gone.contains(&row.id.name.as_str()));
+    list.load(rows, Vec::new());
 }
 
 #[test]
@@ -73,26 +86,56 @@ fn the_row_stays_selected_through_a_reload_a_tab_and_a_search() {
     list.select(5);
     assert_eq!(selected(&list), "internal");
 
-    // Another tab and a search that hide it select their first row, and it is
-    // selected again after them.
+    // Another tab and a search that hide it highlight their first row, and it
+    // is selected again after them, whatever was read meanwhile.
     list.tab = Tab::Only(Kind::Api);
     assert_eq!((list.selected_index(), selected(&list)), (1, "internal"));
     list.tab = Tab::Only(Kind::Auth);
     assert_eq!(selected(&list), "deploy");
+    reload_without(&mut list, &[]);
     list.tab = Tab::All;
     list.search = "app".into();
     assert_eq!(selected(&list), "app");
+    reload_without(&mut list, &["default", "dev"]);
     list.search.clear();
-    assert_eq!(selected(&list), "internal");
+    assert_eq!((list.selected_index(), selected(&list)), (3, "internal"));
+}
 
-    // What is above it is gone after a reload, and later it is itself.
+#[test]
+fn the_nearest_row_is_selected_once_the_selected_one_is_gone() {
+    for (kind, name, search, gone, nearest) in [
+        (Kind::Aws, "ops-mfa", "", vec!["ops-mfa"], "sandbox-mfa"),
+        // One of its kind, though another is nearer.
+        (
+            Kind::Aws,
+            "ops-mfa",
+            "",
+            vec!["ops-mfa", "sandbox-mfa"],
+            "dev",
+        ),
+        // It was the only one of its kind.
+        (Kind::Db, "app", "", vec!["app"], "assets"),
+        // One that the search shows, though another is nearer.
+        (Kind::Aws, "ops-mfa", "dev", vec!["ops-mfa"], "dev"),
+    ] {
+        let mut list = loaded();
+        list.show(&RowId::new(kind, name));
+        list.search = search.into();
+        reload_without(&mut list, &gone);
+        list.search.clear();
+        assert_eq!(selected(&list), nearest, "{name} {search}");
+    }
+}
+
+/// Its first profile takes the place of the row that says how to connect AWS.
+#[test]
+fn the_first_profile_is_selected_in_place_of_the_row_that_connects_aws() {
+    let mut list = fixtures::nothing_configured().list;
+    assert_eq!(selected(&list), "aws");
     let mut rows = list.rows.clone();
-    rows.retain(|row| row.id.kind != Kind::Aws);
-    list.load(rows.clone(), Vec::new());
-    assert_eq!((list.selected_index(), selected(&list)), (1, "internal"));
-    rows.retain(|row| row.id.name != "internal");
+    rows[0] = fixtures::profile_row("default");
     list.load(rows, Vec::new());
-    assert_eq!(selected(&list), "github");
+    assert_eq!(selected(&list), "default");
 }
 
 /// The row nobody moved to is the one that is worked on all the same.

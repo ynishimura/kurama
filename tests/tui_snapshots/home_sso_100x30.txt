@@ -2,9 +2,9 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ What you can use (3)  + 15 to connect ━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME          STATE                       ┃┃ Profile     corp-legacy                    ┃
-┃     aws  corp          valid (59m)                 ┃┃ Kind        aws sso                        ┃
-┃ ▸   aws  corp-legacy   expired                     ┃┃ Account     111122223333                   ┃
-┃     aws  dev           -                           ┃┃ Role        Reader                         ┃
+┃     aws  corp          ready (59m)                 ┃┃ Kind        aws sso                        ┃
+┃ ▸   aws  corp-legacy   needs login                 ┃┃ Account     111122223333                   ┃
+┃     aws  dev           ready                       ┃┃ Role        Reader                         ┃
 ┃   + api  github        GitHub REST API with a per… ┃┃ Region      ap-northeast-1                 ┃
 ┃   + api  github-oauth  GitHub REST API through an… ┃┃ Session     expired                        ┃
 ┃   + api  google-sheets Google Sheets API v4 (read… ┃┃ Shell       not active                     ┃

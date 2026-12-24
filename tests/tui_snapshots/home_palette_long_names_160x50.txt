@@ -1,39 +1,39 @@
  鞍馬 kurama  AWS roles, APIs and data                                                                                                    readonly   auto-open
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ What you can use (2)  + 15 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND NAME                                              STATE                             ┃┃ Profile     acme-corp-production-administrator-ap-northeast- ┃
-┃ ▸   aws  acme-corp-production-administrator-ap-northeast-1 -                                 ┃┃             1                                                ┃
-┃     aws  acme-corp-staging-administrator-ap-northeast-1    -                                 ┃┃ Kind        aws                                              ┃
-┃   + api  github                                            GitHub REST API with a personal … ┃┃ Role        arn:aws:iam::123456789012:role/acme-corp-product ┃
-┃   + api  github-oauth                                      GitHub REST API through an OAuth… ┃┃             ion-administrator-ap-northeast-1                 ┃
-┃   + api  google-sheets                                     Google Sheets API v4 (read-only … ┃┃ Region      ap-northeast-1                                   ┃
-┃   + api  google-docs                                       Google Docs API v1 (read-only sc… ┃┃ MFA         -                                                ┃
-┃   + api  google-drive                                      Google Drive API v3 (read-only s… ┃┃ Session     -                                                ┃
-┃   + api  linear                                            Linear GraphQL API with a person… ┃┃ Shell       not active                                       ┃
-┃   + api  linear-oauth                                      Linear GraphQL API through an OA… ┃┃                                                              ┃
-┃   + api  elevenlabs                                        ElevenLabs API with an API key    ┃┃ Next        Enter assumes the role                           ┃
-┃   + api  openai                                            OpenAI API with an API key        ┃┃                                                              ┃
-┃   + api  slack              ┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
-┃   + api  contentful         ┃                                                                                                  ┃                             ┃
-┃   + api  fireworks          ┃  > console▏                                                                                      ┃                             ┃
-┃   + api  jira               ┃                                                                                                  ┃                             ┃
-┃   + api  zendesk            ┃  ▸ aws      console acme-corp-produc…nistrator-ap-northeast-1  the AWS console in the…        o  ┃                             ┃
-┃   + api  backlog            ┃    aws      console acme-corp-stagin…nistrator-ap-northeast-1  the AWS console in the…        o  ┃                             ┃
-┃                             ┃    kurama   auto-open console                                  off: turn it on                c  ┃                             ┃
-┃                             ┃    kurama   add contentful                                     Contentful Content Man…           ┃                             ┃
+┃     KIND NAME                                      STATE                                     ┃┃ Profile     acme-corp-production-administrator-ap-northeast- ┃
+┃ ▸   aws  acme-corp-production-administrator-ap-no… ready                                     ┃┃             1                                                ┃
+┃     aws  acme-corp-staging-administrator-ap-north… ready                                     ┃┃ Kind        aws                                              ┃
+┃   + api  github                                    GitHub REST API with a personal access t… ┃┃ Role        arn:aws:iam::123456789012:role/acme-corp-product ┃
+┃   + api  github-oauth                              GitHub REST API through an OAuth app (de… ┃┃             ion-administrator-ap-northeast-1                 ┃
+┃   + api  google-sheets                             Google Sheets API v4 (read-only scope)    ┃┃ Region      ap-northeast-1                                   ┃
+┃   + api  google-docs                               Google Docs API v1 (read-only scope)      ┃┃ MFA         -                                                ┃
+┃   + api  google-drive                              Google Drive API v3 (read-only scope)     ┃┃ Session     -                                                ┃
+┃   + api  linear                                    Linear GraphQL API with a personal API k… ┃┃ Shell       not active                                       ┃
+┃   + api  linear-oauth                              Linear GraphQL API through an OAuth appl… ┃┃                                                              ┃
+┃   + api  elevenlabs                                ElevenLabs API with an API key            ┃┃ Next        Enter assumes the role                           ┃
+┃   + api  openai             ┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃   + api  slack              ┃                                                                                                  ┃                             ┃
+┃   + api  contentful         ┃  > console▏                                                                                      ┃                             ┃
+┃   + api  fireworks          ┃                                                                                                  ┃                             ┃
+┃   + api  jira               ┃  ▸ aws      console acme-corp-produc…nistrator-ap-northeast-1  the AWS console in the…        o  ┃                             ┃
+┃   + api  zendesk            ┃    aws      console acme-corp-stagin…nistrator-ap-northeast-1  the AWS console in the…        o  ┃                             ┃
+┃   + api  backlog            ┃    kurama   auto-open console                                  off: turn it on                c  ┃                             ┃
+┃                             ┃    kurama   connect google-sheets                              Google Sheets API v4 (…           ┃                             ┃
+┃                             ┃    kurama   connect google-docs                                Google Docs API v1 (re…           ┃                             ┃
+┃                             ┃    kurama   connect linear                                     Linear GraphQL API wit…           ┃                             ┃
+┃                             ┃    kurama   connect contentful                                 Contentful Content Man…           ┃                             ┃
+┃                             ┃    kurama   connect github                                     GitHub REST API with a…           ┃                             ┃
+┃                             ┃    kurama   connect zendesk                                    Zendesk Support API wi…           ┃                             ┃
 ┃                             ┃    aws      acme-corp-production-administrator-ap-northeast-1  arn:aws:iam::123456789…           ┃                             ┃
 ┃                             ┃    aws      acme-corp-staging-administrator-ap-northeast-1     arn:aws:iam::123456789…           ┃                             ┃
 ┃                             ┃    aws      s3 acme-corp-production-…nistrator-ap-northeast-1  browse S3 as this prof…        s  ┃                             ┃
 ┃                             ┃    aws      s3 acme-corp-staging-administrator-ap-northeast-1  browse S3 as this prof…        s  ┃                             ┃
 ┃                             ┃    aws      assume acme-corp-product…nistrator-ap-northeast-1  credentials for this s…    Enter  ┃                             ┃
-┃                             ┃    aws      assume acme-corp-staging…nistrator-ap-northeast-1  credentials for this s…    Enter  ┃                             ┃
-┃                             ┃    aws      readonly acme-corp-produ…nistrator-ap-northeast-1  credentials that can o…  r Enter  ┃                             ┃
-┃                             ┃    aws      readonly acme-corp-stagi…nistrator-ap-northeast-1  credentials that can o…  r Enter  ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
 ┃                             ┃  console acme-corp-production-administrator-ap-northeast-1                                       ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
 ┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
-┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃

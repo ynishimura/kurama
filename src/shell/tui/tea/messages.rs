@@ -38,7 +38,7 @@ pub enum TuiMessage {
     /// What the palette lists and ranks from the files on disk
     PaletteFilesRead(super::palette::PaletteFiles),
 
-    /// What the answers of the dialog that adds a provider lead to
+    /// What the answers of the dialog that connects a provider lead to
     ProviderPlanned(super::add_provider::PlannedProvider),
 
     /// The previewed sections were written and the rows read again, or why

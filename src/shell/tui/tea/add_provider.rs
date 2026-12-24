@@ -1,4 +1,4 @@
-//! The dialog that adds a provider: what `kurama preset setup` needs, asked
+//! The dialog that connects a provider: what `kurama preset setup` needs, asked
 //! one at a time, then the sections it would write, then the save. Pure: what
 //! to ask next, what is refused and what would be written are the answers of
 //! the command line's own plan (`provider_writer`), asked for after every
@@ -356,9 +356,9 @@ pub fn update_provider_saved(
     let run = row
         .filter(|row| !matches!(row.enter, Enter::Explain(_)))
         .map(|row| row.next.clone());
-    let explain = |text| Screen::Explanation(format!("Added. {text}"));
+    let explain = |text| Screen::Explanation(format!("Saved. {text}"));
     match (first_step, run) {
-        (None, Some(next)) => model.notice = Some(format!("Added. {next}")),
+        (None, Some(next)) => model.notice = Some(format!("Saved. {next}")),
         (None, None) => model.screen = explain(format!("Call {shell}")),
         (Some(first), Some(next)) => {
             model.screen = explain(format!("First {first}\n\nThen {next}"));

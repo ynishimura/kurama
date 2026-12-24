@@ -1,4 +1,4 @@
-//! What the dialog that adds a provider asks of config.toml, with the
+//! What the dialog that connects a provider asks of config.toml, with the
 //! functions of `kurama preset setup`: the plan of the answers so far, checked
 //! with the whole file, and the save of the sections it showed. The plan
 //! writes nothing, reads no secret and starts no program.

@@ -14,11 +14,6 @@ use crate::shell::tui::tea::rows::HomeRow;
 use crate::shell::tui::theme;
 
 const KIND_WIDTH: u16 = 4;
-/// `valid (11h 59m)` is the longest state of a credential; it always fits.
-const STATE_MIN_WIDTH: u16 = 15;
-/// Below this width the name column shows an ellipsis instead of squeezing
-/// the state column.
-const NAME_MIN_WIDTH: u16 = 8;
 
 const COLUMNS: [&str; 4] = ["", "KIND", "NAME", "STATE"];
 
@@ -66,20 +61,18 @@ impl HomeTable<'_> {
 
         let marker_width = theme::SELECTION_MARKER.width() as u16;
         let column_gaps = 3;
-        let fixed = marker_width + 1 + KIND_WIDTH + STATE_MIN_WIDTH + column_gaps;
-        let longest_name = self
-            .rows
-            .iter()
-            .map(|row| row.id.name.width() as u16)
-            .chain(std::iter::once(COLUMNS[2].width() as u16))
-            .max()
-            .unwrap_or(0);
-        let name_width = longest_name
-            .min(inner.width.saturating_sub(fixed))
-            .max(NAME_MIN_WIDTH.min(longest_name));
-        let state_width = inner
-            .width
-            .saturating_sub(fixed - STATE_MIN_WIDTH + name_width);
+        let fixed = marker_width + 1 + KIND_WIDTH + column_gaps;
+        let available = inner.width.saturating_sub(fixed);
+        let longest = |column: usize, text: fn(&HomeRow) -> &str| {
+            let texts = self.rows.iter().map(|row| text(row));
+            let widths = texts.chain([COLUMNS[column]]).map(UnicodeWidthStr::width);
+            widths.max().unwrap_or_default() as u16
+        };
+        let (name, state) = (longest(2, |row| &row.id.name), longest(3, |row| &row.state));
+        // Where both do not fit, no text of one leaves the other less than
+        // half.
+        let name_width = name.min(available.saturating_sub(state).max(available / 2));
+        let state_width = available - name_width;
 
         let rows = self.rows.iter().map(|row| {
             let marker = match row {
@@ -103,7 +96,7 @@ impl HomeTable<'_> {
                 Constraint::Length(1),
                 Constraint::Length(KIND_WIDTH),
                 Constraint::Length(name_width),
-                Constraint::Min(STATE_MIN_WIDTH),
+                Constraint::Length(state_width),
             ],
         )
         .header(Row::new(COLUMNS).style(theme::table_header()))
@@ -129,8 +122,7 @@ mod tests {
     use crate::shell::tui::testing::fixtures::profile_row;
     use crate::shell::tui::testing::render_lines;
 
-    fn render(names: &[&str], selected: usize, height: u16) -> Vec<String> {
-        let rows: Vec<HomeRow> = names.iter().map(|name| profile_row(name)).collect();
+    fn render(rows: &[HomeRow], selected: usize, height: u16) -> Vec<String> {
         let table = HomeTable {
             title: "AWS profiles",
             rows: rows.iter().collect(),
@@ -144,18 +136,46 @@ mod tests {
         })
     }
 
+    /// Each column gets what it needs; where both need more than there is, no
+    /// single long text leaves the other column less than half.
     #[test]
-    fn long_names_are_cut_with_an_ellipsis_and_the_state_stays_visible() {
-        let lines = render(&["a-very-long-profile-name-that-does-not-fit"], 0, 4);
-        assert_eq!(lines[1], "┃     KIND NAME        STATE           ┃");
-        assert_eq!(lines[2], "┃ ▸   aws  a-very-lon… -               ┃");
+    fn a_long_name_and_a_long_state_share_the_width() {
+        let lines = |name, state: &str| {
+            let row = HomeRow {
+                state: state.to_owned(),
+                ..profile_row(name)
+            };
+            render(&[row], 0, 4)[1..3].to_vec()
+        };
+        let (long, text) = ("a-very-long-profile-name", "a description that is long");
+        assert_eq!(
+            lines(long, "ready"),
+            [
+                "┃     KIND NAME                  STATE ┃",
+                "┃ ▸   aws  a-very-long-profile-… ready ┃",
+            ]
+        );
+        assert_eq!(
+            lines("dev", text),
+            [
+                "┃     KIND NAME STATE                  ┃",
+                "┃ ▸   aws  dev  a description that is… ┃",
+            ]
+        );
+        assert_eq!(
+            lines(long, text),
+            [
+                "┃     KIND NAME          STATE         ┃",
+                "┃ ▸   aws  a-very-long-… a descriptio… ┃",
+            ]
+        );
     }
 
     #[test]
     fn the_selected_row_scrolls_into_view() {
-        let names: Vec<String> = (0..20).map(|i| format!("profile-{i:02}")).collect();
-        let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        let lines = render(&names, 19, 6);
+        let row = |index| profile_row(&format!("profile-{index:02}"));
+        let rows: Vec<HomeRow> = (0..20).map(row).collect();
+        let lines = render(&rows, 19, 6);
         assert!(
             lines
                 .iter()

@@ -2,9 +2,9 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ Auth sources (3) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME   STATE                                                        ┃
-┃ ▸   auth deploy not_checked                                                  ┃
-┃   * auth github valid (59m)                                                  ┃
-┃     auth notes  none                                                         ┃
+┃ ▸   auth deploy                                                              ┃
+┃   * auth github ready (59m)                                                  ┃
+┃     auth notes  needs login                                                  ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter why no login  q quit  / search  ^K go to  ? help  a add provider
+ ↑↓ move  Enter why no login  q quit  / search  ^K go to  ? help  a connect more

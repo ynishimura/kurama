@@ -19,7 +19,7 @@
 ┃   + api  zendesk       Zendesk Support API with an OAuth client credentials grant            ┃┃                                                              ┃
 ┃   + api  backlog       Backlog API with an API key                                           ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
-┃                             ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃                             ┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
 ┃                             ┃  [api.github] is already in /home/me/.config/kurama/config.toml                                  ┃                             ┃
 ┃                             ┃  Pick another name for this credential, such as github-work                                      ┃                             ┃

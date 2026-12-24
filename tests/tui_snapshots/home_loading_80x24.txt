@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- q quit  / search  ^K go to  ? help  a add provider  Tab next tab
+ q quit  / search  ^K go to  ? help  a connect more  Tab next tab

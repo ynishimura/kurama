@@ -9,7 +9,7 @@
 ┃   + api  google-docs   Google Docs API v1 (read-only scope)   ┃┃ Page        https://github.com/settings/personal-ac ┃
 ┃   + api  google-drive  Google Drive API v3 (read-only scope)  ┃┃             cess-tokens/new                         ┃
 ┃   + api  linear        Linear GraphQL API with a personal AP… ┃┃                                                     ┃
-┃   + api ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃   + api ┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
 ┃   + api ┃                                                                                                  ┃         ┃
 ┃   + api ┃  This is not a reference, so it was discarded: not saved, not logged, not sent. If it was a      ┃         ┃
 ┃   + api ┃  real token, it was visible here while you typed.                                                ┃         ┃

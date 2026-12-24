@@ -2,8 +2,8 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ S3 connections (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME   STATE                                                        ┃
-┃ ▸   s3   assets -                                                            ┃
-┃     s3   public valid (11h 59m)                                              ┃
+┃ ▸   s3   assets ready                                                        ┃
+┃     s3   public ready (11h 59m)                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter open  q quit  / search  ^K go to  ? help  a add provider
+ ↑↓ move  Enter open  q quit  / search  ^K go to  ? help  a connect more

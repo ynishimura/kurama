@@ -5,21 +5,21 @@
 ┃ ▸ + aws  aws           AWS roles and credentials … ┃┃             and ~/.aws/credentials         ┃
 ┃   + api  github        GitHub REST API with a per… ┃┃ Gives       credentials of a role, for     ┃
 ┃   + api  github-oauth  GitHub REST API through an… ┃┃             this shell or the console      ┃
-┃   + api  google-sheets Google Sheets API v4 (read… ┃┃                                            ┃
-┃   + api  google-do┏ Next ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ow to add a        ┃
-┃   + api  google-dr┃                                                          ┃                   ┃
-┃   + api  linear   ┃  To add an AWS profile, store your access keys:          ┃                   ┃
-┃   + api  linear-oa┃                                                          ┃                   ┃
-┃   + api  elevenlab┃    aws configure                                         ┃                   ┃
-┃   + api  openai   ┃                                                          ┃                   ┃
-┃   + api  slack    ┃  and name the role to assume in ~/.aws/config:           ┃                   ┃
-┃   + api  contentfu┃                                                          ┃                   ┃
-┃   + api  fireworks┃    [profile dev]                                         ┃                   ┃
-┃   + api  jira     ┃    role_arn = arn:aws:iam::<account>:role/<role>         ┃                   ┃
-┃   + api  zendesk  ┃    source_profile = default                              ┃                   ┃
-┃   + api  backlog  ┃                                                          ┃                   ┃
+┃   + api  google-sh┏ Next ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                   ┃
+┃   + api  google-do┃                                                          ┃ow to connect it   ┃
+┃   + api  google-dr┃  To connect AWS, run this in another terminal:           ┃                   ┃
+┃   + api  linear   ┃                                                          ┃                   ┃
+┃   + api  linear-oa┃    aws configure                                         ┃                   ┃
+┃   + api  elevenlab┃                                                          ┃                   ┃
+┃   + api  openai   ┃  and name the role to assume in ~/.aws/config:           ┃                   ┃
+┃   + api  slack    ┃                                                          ┃                   ┃
+┃   + api  contentfu┃    [profile dev]                                         ┃                   ┃
+┃   + api  fireworks┃    role_arn = arn:aws:iam::<account>:role/<role>         ┃                   ┃
+┃   + api  jira     ┃    source_profile = default                              ┃                   ┃
+┃   + api  zendesk  ┃                                                          ┃                   ┃
+┃   + api  backlog  ┃  Then close this: the list is read again.                ┃                   ┃
+┃                   ┃                                                          ┃                   ┃
 ┃                   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃
-┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃

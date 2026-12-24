@@ -7,7 +7,7 @@
 ┃   + api  github-oauth  GitHub REST API through an OAuth app … ┃┃ Base URL    https://api.github.com                  ┃
 ┃   + api  google-sheets Google Sheets API v4 (read-only scope) ┃┃ Asks for    secret                                  ┃
 ┃   + api  google-docs   Google Docs API v1 (read-only scope)   ┃┃ Page        https://github.com/settings/personal-ac ┃
-┃   + api ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃   + api ┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
 ┃   + api ┃                                                                                                  ┃         ┃
 ┃   + api ┃  Ctrl-S writes this to /home/me/.config/kurama/config.toml:                                      ┃         ┃
 ┃   + api ┃                                                                                                  ┃         ┃

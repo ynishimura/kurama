@@ -15,7 +15,7 @@ use super::update::{
     ConsoleFallback, ErrorModel, Handoff, MfaInputModel, Screen, SuccessModel, TuiModel,
     UpdateResult,
 };
-use crate::domain::types::{ProfileAuth, Timestamp};
+use crate::domain::types::Timestamp;
 use crossterm::event::KeyCode;
 
 /// Enter: the credentials are for the shell, and nothing else can be asked
@@ -51,7 +51,7 @@ pub fn start_profile_action(
         model.notice = Some(notice);
         return UpdateResult::no_effect(model);
     }
-    if console_only && profile.auth == ProfileAuth::IamUser {
+    if console_only && !profile.opens_the_console() {
         model.notice = Some("Choose a profile with a role_arn".into());
         return UpdateResult::no_effect(model);
     }

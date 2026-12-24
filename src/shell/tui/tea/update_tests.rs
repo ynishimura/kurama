@@ -151,19 +151,22 @@ fn rows_read_again_keep_the_tab_the_search_and_the_selected_row() {
         let row = model.list.selected_row().unwrap();
         (row.id.name.clone(), row.state.clone())
     };
-    assert_eq!(selected(&model), ("sandbox-mfa".into(), "none".into()));
+    assert_eq!(
+        selected(&model),
+        ("sandbox-mfa".into(), "needs an MFA code".into())
+    );
 
     let mut rows = model.list.rows.clone();
     rows.insert(0, fixtures::profile_row("added-mfa"));
     let row = rows.iter_mut().find(|row| row.id.name == "sandbox-mfa");
-    row.unwrap().state = "valid (11h 59m)".into();
+    row.unwrap().state = "ready (11h 59m)".into();
     let loaded = LoadedRows {
         rows,
         ..LoadedRows::default()
     };
     let model = tea_update(model, TuiMessage::RowsLoaded(loaded)).model;
 
-    let expected = ("sandbox-mfa".into(), "valid (11h 59m)".into());
+    let expected = ("sandbox-mfa".into(), "ready (11h 59m)".into());
     assert_eq!(selected(&model), expected);
     assert_eq!(model.list.tab, Tab::Only(Kind::Aws));
     assert_eq!(model.list.search.as_str(), "mfa");
@@ -378,13 +381,6 @@ mod palette {
             ("explore github", row(Kind::Api, "github"), KeyCode::Enter),
             ("explore notes", row(Kind::Api, "notes"), KeyCode::Enter),
             ("open app", row(Kind::Db, "app"), KeyCode::Enter),
-            // A mode is toggled on a profile, the first one from elsewhere.
-            (
-                "readonly mode",
-                row(Kind::Aws, "default"),
-                KeyCode::Char('r'),
-            ),
-            ("auto-open", row(Kind::Aws, "default"), KeyCode::Char('c')),
             ("search", None, KeyCode::Char('/')),
             ("help", None, KeyCode::Char('?')),
             ("quit", None, KeyCode::Char('q')),
@@ -405,6 +401,40 @@ mod palette {
                 format!("{:?}", pressed.effects),
                 "{query}"
             );
+        }
+    }
+
+    /// No row is needed for a mode, so none is selected for it: the next
+    /// Enter is for the one the person is on.
+    #[test]
+    fn a_mode_is_switched_where_the_person_is() {
+        let mut start = at(with_files(), Kind::S3, "assets");
+        start.list.tab = Tab::Only(Kind::S3);
+        start.list.search = "ass".into();
+        let place = |model: &TuiModel| {
+            let list = &model.list;
+            (list.tab, list.search.as_str().to_owned(), selected(model))
+        };
+        for (query, mode) in [
+            (
+                "readonly mode",
+                AppMode {
+                    readonly: true,
+                    console_launch: false,
+                },
+            ),
+            (
+                "auto-open",
+                AppMode {
+                    readonly: false,
+                    console_launch: true,
+                },
+            ),
+        ] {
+            let on = choose(start.clone(), query).model;
+            assert_eq!((&on.mode, place(&on)), (&mode, place(&start)), "{query}");
+            let off = choose(on, query).model;
+            assert_eq!((&off.mode, place(&off)), (&start.mode, place(&start)));
         }
     }
 
@@ -445,16 +475,41 @@ mod palette {
         assert_eq!(result.model.list.selected_row().unwrap().id.name, "dev");
     }
 
-    /// What is not there yet is offered as `add`, once; the modes only where
-    /// a profile has a use for them.
+    /// What is not there yet is offered as `connect`, once; the modes only
+    /// where a profile has a use for them.
     #[test]
     fn what_can_be_connected_is_offered_as_an_action_alone() {
         let items = model_items(&fixtures::nothing_configured());
         let names: Vec<&str> = items.iter().map(|item| item.name.as_str()).collect();
         let github = names.iter().filter(|name| name.ends_with("github"));
-        assert_eq!(github.collect::<Vec<_>>(), [&"add github"]);
+        assert_eq!(github.collect::<Vec<_>>(), [&"connect github"]);
+        let aws = names.iter().filter(|name| name.ends_with("aws"));
+        assert_eq!(aws.collect::<Vec<_>>(), [&"connect aws"]);
         assert!(!names.contains(&"readonly mode"), "{names:?}");
         assert!(names.contains(&"tab All"), "{names:?}");
+    }
+
+    /// `connect` alone is for the selected row too, and does what Enter does.
+    #[test]
+    fn a_row_to_connect_is_found_by_its_verb_and_its_name() {
+        let on = |name| {
+            let kind = if name == "aws" { Kind::Aws } else { Kind::Api };
+            at(fixtures::nothing_configured(), kind, name)
+        };
+        for (query, from, name) in [
+            ("connect", "linear", "linear"),
+            ("connect", "aws", "aws"),
+            ("connect linear", "aws", "linear"),
+            ("aws", "linear", "aws"),
+            ("linear", "aws", "linear"),
+        ] {
+            let mut chosen = choose(on(from), query).model;
+            if let Screen::AddProvider(dialog) = &mut chosen.screen {
+                dialog.chosen_in = None;
+            }
+            let entered = press(on(name), KeyCode::Enter).model;
+            assert_eq!(chosen.screen, entered.screen, "{query} from {from}");
+        }
     }
 
     /// The rows are read again while the palette is open: what it offered of a

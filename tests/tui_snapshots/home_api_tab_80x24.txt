@@ -2,9 +2,9 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ APIs (4)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME           STATE                                                ┃
-┃   * api  github         valid (59m)                                          ┃
-┃ ▸   api  internal       -                                                    ┃
-┃     api  notes          none                                                 ┃
+┃   * api  github         ready (59m)                                          ┃
+┃ ▸   api  internal                                                            ┃
+┃     api  notes          needs login                                          ┃
 ┃     api  ./openapi.yaml found here                                           ┃
 ┃   + api  google-sheets  Google Sheets API v4 (read-only scope)               ┃
 ┃   + api  google-docs    Google Docs API v1 (read-only scope)                 ┃

@@ -14,7 +14,7 @@
 ┃   + api  openai        OpenAI API with an API key             ┃┃                                                     ┃
 ┃   + api  slack         Slack Web API with a bot token         ┃┃                                                     ┃
 ┃   + api  contentful    Contentful Content Management API wit… ┃┃                                                     ┃
-┃   + api ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃   + api ┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
 ┃   + api ┃                                                                                                  ┃         ┃
 ┃   + api ┃  [api.github] is already in /home/me/.config/kurama/config.toml                                  ┃         ┃
 ┃   + api ┃  Pick another name for this credential, such as github-work                                      ┃         ┃

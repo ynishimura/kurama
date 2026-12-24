@@ -2,9 +2,9 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ Auth sources (3) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME   STATE                                                                        ┃┃ Source      deploy                                           ┃
-┃ ▸   auth deploy not_checked                                                                  ┃┃ Kind        token                                            ┃
-┃   * auth github valid (59m)                                                                  ┃┃ Header      Authorization                                    ┃
-┃     auth notes  none                                                                         ┃┃ Env var     KURAMA_TOKEN                                     ┃
+┃ ▸   auth deploy                                                                              ┃┃ Kind        token                                            ┃
+┃   * auth github ready (59m)                                                                  ┃┃ Header      Authorization                                    ┃
+┃     auth notes  needs login                                                                  ┃┃ Env var     KURAMA_TOKEN                                     ┃
 ┃                                                                                              ┃┃ Token       not_checked                                      ┃
 ┃                                                                                              ┃┃ Expires     -                                                ┃
 ┃                                                                                              ┃┃ Shell       not active                                       ┃
@@ -47,4 +47,4 @@
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter why no login  q quit  / search  ^K go to  ? help  a add provider  Tab next tab
+ ↑↓ move  Enter why no login  q quit  / search  ^K go to  ? help  a connect more  Tab next tab

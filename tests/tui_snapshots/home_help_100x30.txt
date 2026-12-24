@@ -2,8 +2,8 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME           STATE                      ┃┃ Profile     default                        ┃
-┃ ▸   aws  default        -                          ┃┃ Kind        aws                            ┃
-┃     aws  dev            -                          ┃┃ Role        arn:aws:iam::123456789012:role ┃
+┃ ▸   aws  default        ready                      ┃┃ Kind        aws                            ┃
+┃     aws  dev            ready                      ┃┃ Role        arn:aws:iam::123456789012:role ┃
 ┃   * aws  ops-mfa  ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                   ┃
 ┃     aws  sandbox-m┃                                                          ┃-1                 ┃
 ┃   * api  github   ┃  ↑↓ or j/k    move through the list                      ┃                   ┃
@@ -11,7 +11,7 @@
 ┃     api  notes    ┃  /            search the list                            ┃                   ┃
 ┃     auth deploy   ┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                   ┃
 ┃     db   app      ┃  Ctrl-K or :  find and run anything: console dev         ┃s the role         ┃
-┃     s3   assets   ┃  a            add a provider, or a second account        ┃                   ┃
+┃     s3   assets   ┃  a            connect a provider, or a second account    ┃                   ┃
 ┃     s3   public   ┃  o            AWS: open the console and keep browsing    ┃                   ┃
 ┃     api  ./openapi┃  s            AWS: browse S3 as the selected profile     ┃                   ┃
 ┃     data ./orders.┃  r            AWS: toggle readonly mode                  ┃                   ┃

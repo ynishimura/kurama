@@ -1,6 +1,6 @@
  鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ What you can use 0/26  /zzz ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┏ Found 0 of 26  /zzz ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Nothing here matches "zzz". Esc clears the search.                           ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Esc clear  / edit  q quit  ^K go to  ? help  a add provider  Tab next tab
+ Esc clear  / edit  q quit  ^K go to  ? help  a connect more  Tab next tab

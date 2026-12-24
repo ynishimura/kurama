@@ -6,7 +6,7 @@ use ratatui::text::Span;
 use unicode_width::UnicodeWidthStr;
 
 use super::home_list::{HomeList, Tab};
-use super::rows::{HomeRow, Kind};
+use super::rows::{AwsProfile, HomeRow, Kind};
 use crate::shell::tui::clicks::ListRows;
 use crate::shell::tui::components::{HomeTable, KeyValues, fit};
 use crate::shell::tui::layout::HomeLayout;
@@ -75,7 +75,8 @@ fn title(list: &HomeList, width: usize) -> String {
         return what.to_owned();
     }
     if list.searching || !list.search.is_empty() {
-        let found = format!("{what} {}/{}  /", list.shown().len(), list.of_tab().count());
+        let (shown, all) = (list.shown().len(), list.of_tab().count());
+        let found = format!("Found {shown} of {all}  /");
         let available = width.saturating_sub(found.width() + 4);
         let query = if list.searching {
             let (before, after) = list.search.visible_parts(available);
@@ -136,7 +137,7 @@ fn empty_message(list: &HomeList) -> String {
 pub fn hints(list: &HomeList) -> Vec<(&'static str, &'static str)> {
     let mut hints = Vec::new();
     let row = list.selected_row();
-    let is_profile = row.is_some_and(|row| row.aws_profile().is_some());
+    let profile = row.and_then(HomeRow::aws_profile);
     if let Some(row) = row {
         hints.extend([("↑↓", "move"), ("Enter", row.verb)]);
     }
@@ -144,17 +145,18 @@ pub fn hints(list: &HomeList) -> Vec<(&'static str, &'static str)> {
     if is_narrowed {
         hints.extend([("Esc", "clear"), ("/", "edit")]);
     }
-    if is_profile {
-        hints.extend([("o", "console"), ("s", "S3")]);
+    if let Some(profile) = profile {
+        hints.extend(profile.opens_the_console().then_some(("o", "console")));
+        hints.push(("s", "S3"));
     }
     hints.push(("q", "quit"));
     if !is_narrowed {
         hints.push(("/", "search"));
     }
     hints.extend([("^K", "go to"), ("?", "help")]);
-    if is_profile {
+    if profile.is_some_and(AwsProfile::opens_the_console) {
         hints.extend([("r", "readonly"), ("c", "auto-open")]);
     }
-    hints.extend([("a", "add provider"), ("Tab", "next tab")]);
+    hints.extend([("a", "connect more"), ("Tab", "next tab")]);
     hints
 }

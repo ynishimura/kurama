@@ -4,7 +4,7 @@
 //! writes.
 
 use crate::support::tui::{self, Key};
-use crate::support::{STORED_ACCESS_TOKEN, Scenario, stored_token_json};
+use crate::support::{OAuthFake, STORED_ACCESS_TOKEN, Scenario, StsCallExpect, stored_token_json};
 
 /// Every provider the catalog can connect.
 const PROVIDERS: [&str; 15] = [
@@ -39,7 +39,7 @@ fn tui_home_with_nothing_configured_lists_what_to_connect() {
     );
     t.wait_for("Nothing is connected yet. Choose one, then Enter")
         .expect_row_with(&["▸", "+", "aws", "~/.aws"])
-        .expect_footer_contains("Enter how to connect")
+        .expect_footer_contains("Enter connect")
         .snapshot("home");
     let shown = t.home_rows();
     let offered = PROVIDERS.map(|provider| format!("api {provider}"));
@@ -58,7 +58,7 @@ fn tui_home_with_nothing_configured_lists_what_to_connect() {
     .expect_footer_contains("Enter connect")
     .key(Key::Enter)
     .wait_for("Where is the token kept?")
-    .expect_text("Add github")
+    .expect_text("Connect github")
     .snapshot("github")
     .key(Key::Esc)
     .wait_for("Nothing is connected yet")
@@ -117,8 +117,8 @@ fn tui_home_lists_every_kind_in_one_list() {
     );
     t.wait_for("What you can use (11)  + 13 to connect")
         .expect_row_with(&["▸", "aws", "default"])
-        .expect_row_with(&["api", "github", "valid ("])
-        .expect_footer_contains("Enter assume")
+        .expect_row_with(&["api", "github", "ready ("])
+        .expect_footer_contains("Enter use its keys")
         .snapshot("all");
     let shown = t.home_rows();
     let mine = [
@@ -141,20 +141,22 @@ fn tui_home_lists_every_kind_in_one_list() {
     )
     .key(Key::Char('2'))
     .wait_for("Auth sources (2)")
-    .expect_row_with(&["▸", "auth", "deploy", "not_checked"])
-    .expect_row_with(&["auth", "github", "valid ("])
+    .expect_row_with(&["▸", "auth", "deploy"])
+    .expect_row_with(&["auth", "github", "ready ("])
+    // What kurama does not know it does not say, but in the details.
+    .expect_text("Token       not_checked")
     .key(Key::Char('4'))
     .wait_for("Databases (2)")
     .key(Key::Char('/'))
     .type_text("sqlite")
-    .wait_for("Databases 1/2  /sqlite_")
+    .wait_for("Found 1 of 2  /sqlite_")
     .key(Key::Enter)
     .expect_row_with(&["▸", "db", "./app.sqlite3"])
     .expect_footer_contains("Enter open")
     .key(Key::Enter)
     .wait_for("Tables (")
     .key(Key::Char('q'))
-    .wait_for("Databases 1/2  /sqlite ")
+    .wait_for("Found 1 of 2  /sqlite ")
     .expect_row_with(&["▸", "db", "./app.sqlite3"])
     // The row stays the selected one when the rest is back.
     .key(Key::Esc)
@@ -163,11 +165,11 @@ fn tui_home_lists_every_kind_in_one_list() {
     .key(Key::Char('0'))
     .wait_for("What you can use (11)")
     .expect_row_with(&["▸", "db", "./app.sqlite3"])
-    // A provider that is connected can be added for a second account.
+    // A provider that is connected can be connected for a second account.
     .key(Key::Char('a'))
     .wait_for("Go to or run")
     .type_text("github")
-    .wait_for("▸ kurama   add github ")
+    .wait_for("▸ kurama   connect github ")
     .key(Key::Esc);
     let mut v = t.quit();
     v.expect_exit_code(0)
@@ -232,7 +234,7 @@ fn tui_enter_on_an_api_signs_in_first() {
     t.wait_for("What you can use (6)")
         .key(Key::Char('3'))
         .wait_for("APIs (3)")
-        .expect_row_with(&["▸", "api", "github", "none"])
+        .expect_row_with(&["▸", "api", "github", "needs login"])
         .expect_text("Next        Enter logs in, then explores it")
         .expect_footer_contains("Enter log in and explore")
         .snapshot("signed-out")
@@ -241,24 +243,24 @@ fn tui_enter_on_an_api_signs_in_first() {
         .wait_for("Operations (5)")
         .key(Key::Char('q'))
         .wait_for("APIs (3)")
-        .expect_row_with(&["▸", "api", "github", "valid ("])
+        .expect_row_with(&["▸", "api", "github", "ready ("])
         .expect_footer_contains("Enter explore")
         .snapshot("signed-in")
         .key(Key::Down)
-        .expect_row_with(&["▸", "api", "notes", "none"])
+        .expect_row_with(&["▸", "api", "notes", "needs login"])
         .key(Key::Enter)
         .wait_for("Call it: kurama api notes /<path>")
-        .expect_row_with(&["▸", "api", "notes", "valid ("])
+        .expect_row_with(&["▸", "api", "notes", "ready ("])
         .snapshot("how-to-call")
         .key(Key::Esc)
         .key(Key::Down)
-        .expect_row_with(&["▸", "api", "zeta", "none"])
+        .expect_row_with(&["▸", "api", "zeta", "needs login"])
         .key(Key::Enter)
         .wait_for("SECRET_INVALID")
         .expect_no_text("鞍馬 kurama api")
         .snapshot("failed")
         .key(Key::Esc)
-        .expect_row_with(&["▸", "api", "zeta", "none"]);
+        .expect_row_with(&["▸", "api", "zeta", "needs login"]);
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_sts_actions(&[])
@@ -271,5 +273,164 @@ fn tui_enter_on_an_api_signs_in_first() {
             && opened[1].contains("client_id=notes-client"),
         format!("{opened:?}"),
     );
+    v.finish();
+}
+
+const DEVICE_CONFIG: &str = "\
+[auth.github]
+kind = \"oauth\"
+grant_type = \"device_code\"
+device_auth_url = \"{server}/oauth/device\"
+token_url = \"{server}/oauth/token\"
+client_id = \"device-client\"
+
+[api.github]
+base_url = \"{server}/api\"
+openapi = \"{fixtures}/petstore.json\"
+";
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_ctrl_c_gives_up_a_login_and_keeps_the_list() {
+    // Nobody approves the login, which would wait for minutes. It names the
+    // key that ends it, and the list is back with nothing opened.
+    let mut t = tui::launch(
+        Scenario::tui("tui_ctrl_c_gives_up_a_login_and_keeps_the_list")
+            .with_fake_browser()
+            .with_token_store()
+            .with_extra_config(DEVICE_CONFIG)
+            .oauth(OAuthFake::DevicePending {
+                expires_in: 300,
+                interval: 60,
+            }),
+        tui::STANDARD,
+    );
+    t.wait_for("What you can use (4)")
+        .key(Key::Char('3'))
+        .wait_for("APIs (1)");
+    for _ in 0..2 {
+        t.key(Key::Enter)
+            .wait_for("Ctrl-C to give up")
+            .expect_restored_terminal()
+            .key(Key::Ctrl('c'))
+            .wait_for("Stopped with Ctrl-C")
+            .wait_for("APIs (1)")
+            .expect_row_with(&["▸", "api", "github", "needs login"])
+            .expect_footer_contains("Enter log in and explore");
+    }
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_token_grants(&[]);
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_home_finds_the_profile_added_beside_it() {
+    // The box of the `aws` row says what to run in another terminal. The
+    // profile that made is selected once the box is closed.
+    let mut t = tui::launch(
+        Scenario::tui("tui_home_finds_the_profile_added_beside_it")
+            .without_aws_files()
+            .with_config("[onepassword]\nenabled = false\n"),
+        tui::SMALL,
+    );
+    t.wait_for("Nothing is connected yet.")
+        .key(Key::Enter)
+        .wait_for("aws configure")
+        .expect_text("the list is read again")
+        .snapshot("box")
+        .write_home_file(
+            ".aws/credentials",
+            "[default]\naws_access_key_id = AKIAADDED\naws_secret_access_key = added\n",
+        )
+        .key(Key::Esc)
+        .wait_for("What you can use (1)  + 15 to connect")
+        .expect_row_with(&["▸", "aws", "default", "ready"])
+        .expect_footer_contains("Enter use its keys")
+        .expect_no_text("o console")
+        .snapshot("found");
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0);
+    v.finish();
+}
+
+#[test]
+// The federation endpoint is the fake only in a `test-fakes` build.
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_home_moves_the_selection_only_for_a_person() {
+    // What a search found stays selected without it, a mode is switched where
+    // the person is, and the rows that are read again after a console opened
+    // move nothing, whatever tab is on screen meanwhile.
+    let mut t = tui::launch(
+        Scenario::tui("tui_home_moves_the_selection_only_for_a_person").with_fake_browser(),
+        tui::STANDARD,
+    );
+    t.wait_for("What you can use (3)")
+        .expect_row_with(&["▸", "aws", "default"])
+        .key(Key::Char('/'))
+        .type_text("aws dev")
+        .key(Key::Enter)
+        .wait_for("Found 1 of 18  /aws dev ")
+        .key(Key::Ctrl('k'))
+        .wait_for("Go to or run")
+        .type_text("readonly mode")
+        .key(Key::Enter)
+        .wait_for("Found 1 of 18  /aws dev ")
+        .expect_row_with(&["▸", "aws", "dev"])
+        .key(Key::Esc)
+        .wait_for("What you can use (3)")
+        .expect_row_with(&["▸", "aws", "dev"])
+        .key(Key::Char('o'))
+        .key(Key::Char('3'))
+        .wait_for("APIs (0)")
+        .wait_for("Opened console for dev")
+        .key(Key::Char('1'))
+        .wait_for("AWS profiles (3)")
+        .expect_row_with(&["▸", "aws", "dev"]);
+    let mut v = t.quit();
+    // The mode was on: the console is a read-only one.
+    let assume = StsCallExpect {
+        action: Some("AssumeRole".into()),
+        role_arn: Some("arn:aws:iam::123456789012:role/Dev".into()),
+        policy_arns: Some(vec!["arn:aws:iam::aws:policy/ReadOnlyAccess".into()]),
+        ..Default::default()
+    };
+    v.expect_exit_code(0).expect_sts_calls(&[assume]);
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_home_keeps_the_profiles_it_cannot_read_again() {
+    // An editor leaves `~/.aws/config` unreadable while kurama is open: the
+    // reload says so, and nothing goes away under the person.
+    let mut t = tui::launch(
+        Scenario::tui("tui_home_keeps_the_profiles_it_cannot_read_again")
+            .with_extra_config("[api.internal]\nbase_url = \"{server}/api\"\n"),
+        tui::STANDARD,
+    );
+    t.wait_for("What you can use (4)")
+        .key(Key::Char('/'))
+        .type_text("internal")
+        .key(Key::Enter)
+        .key(Key::Enter)
+        .wait_for("Call it: kurama api internal")
+        .write_home_file(".aws/config", b"[profile \xff]\n")
+        .key(Key::Esc)
+        .wait_for("Failed to load profiles")
+        .key(Key::Enter)
+        .wait_until("the box is closed", |screen| {
+            !screen.contains("Failed to load")
+        })
+        .expect_row_with(&["▸", "api", "internal"])
+        .key(Key::Esc)
+        .wait_for("What you can use (4)")
+        .expect_row_with(&["aws", "dev", "ready"]);
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_sts_actions(&[]);
     v.finish();
 }

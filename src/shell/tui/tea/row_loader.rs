@@ -35,14 +35,23 @@ pub struct Facts {
     pub found: WorkingDirectory,
 }
 
-pub async fn load_rows(config: &Config, now: Timestamp) -> LoadedRows {
-    let (profiles, profiles_failed) = match read_profiles(config, now).await {
-        Ok(profiles) => (profiles, None),
-        Err(error) => (Vec::new(), Some(describe(&error))),
+/// `profiles` are the ones that were read last: they stay as they are while
+/// the AWS files cannot be read.
+pub async fn load_rows(
+    config: &Config,
+    profiles: &mut Vec<ProfileStatus>,
+    now: Timestamp,
+) -> LoadedRows {
+    let profiles_failed = match read_profiles(config, now).await {
+        Ok(read) => {
+            *profiles = read;
+            None
+        }
+        Err(error) => Some(describe(&error)),
     };
     let (sources, store) = (config.auth_sources(), create_token_store());
     let facts = Facts {
-        profiles,
+        profiles: profiles.clone(),
         sources: gather_auth_statuses(&sources, store.as_ref(), now).await,
         found: find_unnamed_files(config),
     };
@@ -61,13 +70,6 @@ pub fn build_rows(config: &Config, facts: &Facts, now: Timestamp) -> LoadedRows 
     let mut rows: Vec<HomeRow> = profiles
         .map(|status| HomeRow::from_profile(status, now))
         .collect();
-    // An S3 connection shows the session of its AWS profile, as the profile's
-    // own row does.
-    let sessions: BTreeMap<_, _> = rows
-        .iter()
-        .map(|row| (row.id.name.clone(), row.state.clone()))
-        .collect();
-
     let apis = config.api_profiles();
     rows.extend(apis.iter().map(|api| {
         let source = api.auth.as_ref().and_then(|name| facts.sources.get(name));
@@ -85,8 +87,8 @@ pub fn build_rows(config: &Config, facts: &Facts, now: Timestamp) -> LoadedRows 
     rows.extend(workspaces.iter().map(HomeRow::from_data));
     let connections = s3_status::status_rows(config, None);
     rows.extend(connections.iter().map(|connection| {
-        let session = sessions.get(&connection.aws_profile);
-        HomeRow::from_s3(connection, session.map(String::as_str))
+        let is_its = |profile: &&ProfileStatus| profile.name == connection.aws_profile;
+        HomeRow::from_s3(connection, facts.profiles.iter().find(is_its), now)
     }));
 
     let mut more = Vec::new();

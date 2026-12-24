@@ -27,7 +27,7 @@ const FORBIDDEN_IN_PURE_LAYERS: [&str; 17] = [
 ];
 
 /// The TUI's pure files: they draw a model and change state, nothing else.
-const TUI_PURE_PATHS: [&str; 30] = [
+const TUI_PURE_PATHS: [&str; 31] = [
     "src/shell/tui/components",
     "src/shell/tui/layout.rs",
     "src/shell/tui/theme.rs",
@@ -37,6 +37,7 @@ const TUI_PURE_PATHS: [&str; 30] = [
     "src/shell/tui/tea/home_list.rs",
     "src/shell/tui/tea/list_keys.rs",
     "src/shell/tui/tea/home_view.rs",
+    "src/shell/tui/tea/row_state.rs",
     "src/shell/tui/tea/add_provider.rs",
     "src/shell/tui/tea/add_provider_view.rs",
     "src/shell/tui/explorer/update.rs",

@@ -7,7 +7,7 @@
 ┃   + api  github-oauth  GitHub REST API through an… ┃┃ Base URL    https://api.github.com         ┃
 ┃   + api  google-sheets Google Sheets API v4 (read… ┃┃ Asks for    secret                         ┃
 ┃   + api  google-docs   Google Docs API v1 (read-o… ┃┃ Page        https://github.com/settings/pe ┃
-┃   + api  google-dr┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓s-tokens/new       ┃
+┃   + api  google-dr┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓s-tokens/new       ┃
 ┃   + api  linear   ┃                                                          ┃                   ┃
 ┃   + api  linear-oa┃  CONFIG_WRITE_FAILED: cannot save                        ┃ts it              ┃
 ┃   + api  elevenlab┃  /home/me/.config/kurama/config.toml: Permission denied  ┃                   ┃

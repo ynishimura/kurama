@@ -2,21 +2,21 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME           STATE                                 ┃┃ Profile     default                                 ┃
-┃ ▸   aws  default        -                                     ┃┃ Kind        aws                                     ┃
-┃     aws  dev            -                                     ┃┃ Role        arn:aws:iam::123456789012:role/default  ┃
-┃   * aws  ops-mfa        valid (11h 59m)                       ┃┃ Region      ap-northeast-1                          ┃
-┃     aws  sandbox-mfa    none                                  ┃┃ MFA         -                                       ┃
-┃   * api  github         valid (59m)                           ┃┃ Session     -                                       ┃
-┃     api  internal       -                                     ┃┃ Shell       not active                              ┃
-┃     api  notes          none                                  ┃┃                                                     ┃
-┃     auth deploy         not_┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓es the role                  ┃
-┃     db   app            unkn┃                                                          ┃                             ┃
-┃     s3   assets         -   ┃  ↑↓ or j/k    move through the list                      ┃                             ┃
-┃     s3   public         vali┃  Enter        use or connect the selected row            ┃                             ┃
+┃ ▸   aws  default        ready                                 ┃┃ Kind        aws                                     ┃
+┃     aws  dev            ready                                 ┃┃ Role        arn:aws:iam::123456789012:role/default  ┃
+┃   * aws  ops-mfa        ready (11h 59m)                       ┃┃ Region      ap-northeast-1                          ┃
+┃     aws  sandbox-mfa    needs an MFA code                     ┃┃ MFA         -                                       ┃
+┃   * api  github         ready (59m)                           ┃┃ Session     -                                       ┃
+┃     api  internal                                             ┃┃ Shell       not active                              ┃
+┃     api  notes          needs login                           ┃┃                                                     ┃
+┃     auth deploy             ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓es the role                  ┃
+┃     db   app                ┃                                                          ┃                             ┃
+┃     s3   assets         read┃  ↑↓ or j/k    move through the list                      ┃                             ┃
+┃     s3   public         read┃  Enter        use or connect the selected row            ┃                             ┃
 ┃     api  ./openapi.yaml foun┃  /            search the list                            ┃                             ┃
 ┃     data ./orders.csv   foun┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                             ┃
 ┃   + api  google-sheets  Goog┃  Ctrl-K or :  find and run anything: console dev         ┃                             ┃
-┃   + api  google-docs    Goog┃  a            add a provider, or a second account        ┃                             ┃
+┃   + api  google-docs    Goog┃  a            connect a provider, or a second account    ┃                             ┃
 ┃   + api  google-drive   Goog┃  o            AWS: open the console and keep browsing    ┃                             ┃
 ┃   + api  linear         Line┃  s            AWS: browse S3 as the selected profile     ┃                             ┃
 ┃   + api  linear-oauth   Line┃  r            AWS: toggle readonly mode                  ┃                             ┃

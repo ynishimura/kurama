@@ -12,7 +12,7 @@
 ┃   + api  linear-oauth  Linear GraphQL API through an OAuth application                       ┃┃                                                              ┃
 ┃   + api  elevenlabs    ElevenLabs API with an API key                                        ┃┃                                                              ┃
 ┃   + api  openai        OpenAI API with an API key                                            ┃┃                                                              ┃
-┃   + api  slack         Slack┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃   + api  slack         Slack┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
 ┃   + api  contentful    Conte┃                                                                                                  ┃                             ┃
 ┃   + api  fireworks     Firew┃  Ctrl-S writes this to /home/me/.config/kurama/config.toml:                                      ┃                             ┃
 ┃   + api  jira          Jira ┃                                                                                                  ┃                             ┃

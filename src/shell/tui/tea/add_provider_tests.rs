@@ -1,4 +1,4 @@
-//! Tests of the dialog that adds a provider: what each key and each answer
+//! Tests of the dialog that connects a provider: what each key and each answer
 //! of the plan leads to.
 
 use super::*;
@@ -145,7 +145,7 @@ fn esc_goes_one_step_back_and_then_out_of_the_dialog() {
     }
     // The palette is open again on the provider it was chosen from.
     let palette = back.model.palette.as_ref().unwrap();
-    assert_eq!(palette.input.as_str(), "add linear-oauth");
+    assert_eq!(palette.input.as_str(), "connect linear-oauth");
     assert_eq!(back.model.screen, Screen::Home);
     let model = press(back.model, KeyCode::Esc).model;
     assert!(model.palette.is_none());
@@ -306,9 +306,9 @@ fn the_new_api_is_selected_and_says_what_to_do_first() {
     let described = "openapi = '/p.json'";
     assert_eq!(
         added("google-sheets", LOGIN, described, "", None),
-        "Added. Enter logs in, then explores it"
+        "Saved. Enter logs in, then explores it"
     );
-    let opens = "Added. Enter opens the explorer";
+    let opens = "Saved. Enter opens the explorer";
     assert_eq!(
         added("google-sheets", LOGIN, described, "main", None),
         opens
@@ -316,13 +316,13 @@ fn the_new_api_is_selected_and_says_what_to_do_first() {
     assert_eq!(added("github", KEY, described, "", None), opens);
     assert_eq!(
         added("slack", LOGIN, "", "", None),
-        "Added. Enter logs in, then shows the call"
+        "Saved. Enter logs in, then shows the call"
     );
     // Without a description Enter has nothing to open.
     let call = "call it from a shell:\n\n  kurama api slack /auth.test";
     assert_eq!(
         added("slack", KEY, "", "", None),
-        format!("Added. C{}", &call[1..])
+        format!("Saved. C{}", &call[1..])
     );
     // What the call would fail without comes first.
     for (id, openapi, then) in [
@@ -330,7 +330,7 @@ fn the_new_api_is_selected_and_says_what_to_do_first() {
         ("github", described, "Enter opens the explorer"),
     ] {
         let said = added(id, KEY, openapi, "", Some("get op"));
-        assert_eq!(said, format!("Added. First get op\n\nThen {then}"));
+        assert_eq!(said, format!("Saved. First get op\n\nThen {then}"));
     }
 }
 
@@ -361,9 +361,11 @@ fn a_offers_every_provider_also_a_connected_one() {
         .find(|row| row.id.name == "github");
     assert!(github.is_some_and(|row| !row.connects()));
     let palette = press(model, KeyCode::Char('a')).model.palette.unwrap();
-    assert_eq!(palette.input.as_str(), "add ");
+    assert_eq!(palette.input.as_str(), "connect ");
     let listed = palette.matches.iter().map(|index| &palette.items[*index]);
     let names: Vec<&str> = listed.map(|item| item.name.as_str()).collect();
-    let adds = PRESETS.iter().map(|preset| format!("add {}", preset.id));
+    let adds = PRESETS
+        .iter()
+        .map(|preset| format!("connect {}", preset.id));
     assert_eq!(names[..PRESETS.len()], adds.collect::<Vec<_>>());
 }

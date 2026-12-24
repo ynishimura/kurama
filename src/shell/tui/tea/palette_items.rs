@@ -1,19 +1,24 @@
 //! What the command palette offers of the model: a place for each row, and
 //! every action a key starts, as the key it is short for. Choosing an action
-//! selects its row and presses that key, so it runs what the key runs.
+//! of a row selects the row and presses that key, so it runs what the key
+//! runs; one that is for no row leaves the selected one as it is.
 
 use crossterm::event::{KeyCode, KeyEvent};
 
 use super::add_provider::start_adding;
-use super::connect_rows::add_items;
+use super::connect_rows::provider_items;
 use super::home_list::Tab;
+use super::list_keys::switch_mode;
 use super::palette::PaletteItem;
 use super::requests::leave_to;
-use super::rows::{AwsProfile, HomeRow, Kind, RowId};
-use super::update::{Handoff, TuiModel, UpdateResult, update_key};
+use super::rows::{AwsProfile, Enter, HomeRow, Kind, RowId};
+use super::update::{AppMode, Handoff, Mode, TuiModel, UpdateResult, update_key};
 use crate::domain::types::ProfileAuth;
 use crate::domain::types::preset::Preset;
 use crate::domain::types::request_history::HistoryEntry;
+
+/// The keys of the tabs.
+const DIGITS: &str = "0123456789";
 
 /// What choosing a candidate does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,8 +31,9 @@ pub enum PaletteTarget {
     },
     /// Enter on the profile, as it is while the readonly mode is on.
     AssumeReadonly(RowId),
-    /// Set the provider up in the dialog that adds one.
-    Add(&'static Preset),
+    Switch(Mode),
+    /// Connect the provider, or a second account of it.
+    Connect(&'static Preset),
     /// Open the API explorer on this entry's form.
     Explore {
         api: String,
@@ -46,7 +52,7 @@ impl PaletteTarget {
             Self::Show(row) | Self::AssumeReadonly(row) => Some(row.clone()),
             Self::Press { at, .. } => at.clone(),
             Self::Explore { api, .. } => Some(RowId::new(Kind::Api, api)),
-            Self::Add(_) => None,
+            Self::Switch(_) | Self::Connect(_) => None,
         }
     }
 }
@@ -57,11 +63,16 @@ impl PaletteTarget {
 pub fn model_items(model: &TuiModel) -> Vec<PaletteItem> {
     let selected = model.list.selected_row();
     let mut items: Vec<PaletteItem> = Vec::new();
-    // What could be connected is offered once, below.
-    for row in model.list.rows.iter().filter(|row| !row.connects()) {
-        let mut of_row = match row.aws_profile() {
-            Some(profile) => profile_items(row, profile, model.mode.readonly),
-            None => row_items(row),
+    for row in &model.list.rows {
+        let mut of_row = match &row.enter {
+            Enter::Assume(profile) => profile_items(row, profile, model.mode.readonly),
+            Enter::Run(_) | Enter::LogIn { .. } | Enter::Explain(_) => row_items(row),
+            Enter::ConnectAws => {
+                let enter = PaletteTarget::press(row.id.clone(), KeyCode::Enter);
+                vec![connect_item(&row.id.name, &row.state, enter)]
+            }
+            // Every provider is offered below, one that is connected too.
+            Enter::Connect(_) => Vec::new(),
         };
         for item in &mut of_row {
             item.of_selected_row = selected == Some(row);
@@ -69,9 +80,14 @@ pub fn model_items(model: &TuiModel) -> Vec<PaletteItem> {
         items.append(&mut of_row);
     }
     items.extend(screen_items(model));
-    items.extend(add_items());
+    items.extend(provider_items(selected));
     items.sort_by_key(|item| !item.of_selected_row);
     items
+}
+
+/// `connect <NAME>`
+pub fn connect_item(name: &str, what: &str, target: PaletteTarget) -> PaletteItem {
+    PaletteItem::new("kurama", "connect", name, what, target)
 }
 
 fn row_items(row: &HomeRow) -> Vec<PaletteItem> {
@@ -103,19 +119,20 @@ fn profile_items(row: &HomeRow, profile: &AwsProfile, readonly: bool) -> Vec<Pal
         item("", &role, "", PaletteTarget::Show(id.clone())),
         item(
             "assume",
-            if readonly {
-                read_only
-            } else {
-                "credentials for this shell"
+            match profile.auth {
+                _ if readonly => read_only,
+                ProfileAuth::IamUser => "its access keys, for this shell",
+                _ => "credentials for this shell",
             },
             "Enter",
             PaletteTarget::press(id.clone(), KeyCode::Enter),
         ),
         item(
             "console",
-            match profile.auth {
-                ProfileAuth::IamUser => "refused: this profile has no role_arn",
-                _ => "the AWS console in the browser",
+            if profile.opens_the_console() {
+                "the AWS console in the browser"
+            } else {
+                "refused: this profile has no role_arn"
             },
             "o",
             PaletteTarget::press(id.clone(), KeyCode::Char('o')),
@@ -135,12 +152,12 @@ fn profile_items(row: &HomeRow, profile: &AwsProfile, readonly: bool) -> Vec<Pal
     ]
 }
 
-/// What the keys do that are not for one row. The modes are toggled on a
-/// profile: with none there is nothing they change.
+/// What the keys do that are not for one row. The modes are for a profile:
+/// with none there is nothing they change.
 fn screen_items(model: &TuiModel) -> Vec<PaletteItem> {
-    let item = |at: Option<&HomeRow>, verb, name, detail, key: &'static str| {
+    let item = |verb, name, detail, key: &'static str| {
         let press = PaletteTarget::Press {
-            at: at.map(|row| row.id.clone()),
+            at: None,
             key: KeyCode::Char(key.as_bytes()[0].into()),
         };
         PaletteItem::new("kurama", verb, name, detail, press).with_key(key)
@@ -152,27 +169,28 @@ fn screen_items(model: &TuiModel) -> Vec<PaletteItem> {
             "off: turn it on"
         }
     };
-    let mode = &model.mode;
+    let mode_item = |name, is_on, key, mode| {
+        let target = PaletteTarget::Switch(mode);
+        PaletteItem::new("kurama", "", name, switch(is_on), target).with_key(key)
+    };
+    let AppMode {
+        readonly,
+        console_launch,
+    } = model.mode;
     let mut items = Vec::new();
-    if let profile @ Some(_) = model.list.nearest_profile() {
+    if model.list.nearest_profile().is_some() {
         items.extend([
-            item(profile, "", "readonly mode", switch(mode.readonly), "r"),
-            item(
-                profile,
-                "",
-                "auto-open console",
-                switch(mode.console_launch),
-                "c",
-            ),
+            mode_item("readonly mode", readonly, "r", Mode::Readonly),
+            mode_item("auto-open console", console_launch, "c", Mode::AutoOpen),
         ]);
     }
     items.extend([
-        item(None, "", "search", "find a row by its name", "/"),
-        item(None, "", "help", "every key", "?"),
-        item(None, "", "quit", "leave kurama", "q"),
+        item("", "search", "find a row by what it shows", "/"),
+        item("", "help", "every key", "?"),
+        item("", "quit", "leave kurama", "q"),
     ]);
-    for (tab, key) in Tab::every().zip(["0", "1", "2", "3", "4", "5", "6"]) {
-        items.push(item(None, "tab", tab.label(), "switch to it", key));
+    for (tab, key) in Tab::every().zip(0..) {
+        items.push(item("tab", tab.label(), "switch to it", &DIGITS[key..=key]));
     }
     items
 }
@@ -195,7 +213,8 @@ pub fn run_target(mut model: TuiModel, target: PaletteTarget) -> UpdateResult {
             result.model.mode.readonly = mode;
             result
         }
-        PaletteTarget::Add(preset) => start_adding(model, preset),
+        PaletteTarget::Switch(mode) => switch_mode(model, mode),
+        PaletteTarget::Connect(preset) => start_adding(model, preset),
         PaletteTarget::Explore { ref api, ref entry } => {
             let form = Handoff::Explore {
                 api: api.clone(),

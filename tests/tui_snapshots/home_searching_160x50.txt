@@ -1,13 +1,13 @@
  鞍馬 kurama  AWS roles, APIs and data                                                                                                    readonly   auto-open
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ What you can use 5/26  /de_ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┏ Found 6 of 26  /de_ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME         STATE                                                                  ┃┃ Profile     default                                          ┃
-┃ ▸   aws  default      -                                                                      ┃┃ Kind        aws                                              ┃
-┃     aws  dev          -                                                                      ┃┃ Role        arn:aws:iam::123456789012:role/default           ┃
-┃     auth deploy       not_checked                                                            ┃┃ Region      ap-northeast-1                                   ┃
-┃     data ./orders.csv found here                                                             ┃┃ MFA         -                                                ┃
-┃   + api  zendesk      Zendesk Support API with an OAuth client credentials grant             ┃┃ Session     -                                                ┃
-┃                                                                                              ┃┃ Shell       not active                                       ┃
+┃ ▸   aws  default      ready                                                                  ┃┃ Kind        aws                                              ┃
+┃     aws  dev          ready                                                                  ┃┃ Role        arn:aws:iam::123456789012:role/default           ┃
+┃     aws  sandbox-mfa  needs an MFA code                                                      ┃┃ Region      ap-northeast-1                                   ┃
+┃     auth deploy                                                                              ┃┃ MFA         -                                                ┃
+┃     data ./orders.csv found here                                                             ┃┃ Session     -                                                ┃
+┃   + api  zendesk      Zendesk Support API with an OAuth client credentials grant             ┃┃ Shell       not active                                       ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃ Next        Enter assumes the role                           ┃
 ┃                                                                                              ┃┃                                                              ┃

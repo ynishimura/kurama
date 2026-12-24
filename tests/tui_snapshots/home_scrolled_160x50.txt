@@ -2,49 +2,49 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ What you can use (40)  + 15 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME          STATE                                                                 ┃┃ Profile     account-37                                       ┃
-┃     aws  account-01    -                                                                     ┃┃ Kind        aws                                              ┃
-┃     aws  account-02    -                                                                     ┃┃ Role        arn:aws:iam::123456789012:role/account-37        ┃
-┃     aws  account-03    -                                                                     ┃┃ Region      ap-northeast-1                                   ┃
-┃     aws  account-04    -                                                                     ┃┃ MFA         -                                                ┃
-┃     aws  account-05    -                                                                     ┃┃ Session     -                                                ┃
-┃     aws  account-06    -                                                                     ┃┃ Shell       this shell holds its credentials                 ┃
-┃     aws  account-07    -                                                                     ┃┃                                                              ┃
-┃     aws  account-08    -                                                                     ┃┃ Next        Enter assumes the role                           ┃
-┃     aws  account-09    -                                                                     ┃┃                                                              ┃
-┃     aws  account-10    -                                                                     ┃┃                                                              ┃
-┃     aws  account-11    -                                                                     ┃┃                                                              ┃
-┃     aws  account-12    -                                                                     ┃┃                                                              ┃
-┃     aws  account-13    -                                                                     ┃┃                                                              ┃
-┃     aws  account-14    -                                                                     ┃┃                                                              ┃
-┃     aws  account-15    -                                                                     ┃┃                                                              ┃
-┃     aws  account-16    -                                                                     ┃┃                                                              ┃
-┃     aws  account-17    -                                                                     ┃┃                                                              ┃
-┃     aws  account-18    -                                                                     ┃┃                                                              ┃
-┃     aws  account-19    -                                                                     ┃┃                                                              ┃
-┃     aws  account-20    -                                                                     ┃┃                                                              ┃
-┃     aws  account-21    -                                                                     ┃┃                                                              ┃
-┃     aws  account-22    -                                                                     ┃┃                                                              ┃
-┃     aws  account-23    -                                                                     ┃┃                                                              ┃
-┃     aws  account-24    -                                                                     ┃┃                                                              ┃
-┃     aws  account-25    -                                                                     ┃┃                                                              ┃
-┃     aws  account-26    -                                                                     ┃┃                                                              ┃
-┃     aws  account-27    -                                                                     ┃┃                                                              ┃
-┃     aws  account-28    -                                                                     ┃┃                                                              ┃
-┃     aws  account-29    -                                                                     ┃┃                                                              ┃
-┃     aws  account-30    -                                                                     ┃┃                                                              ┃
-┃     aws  account-31    -                                                                     ┃┃                                                              ┃
-┃     aws  account-32    -                                                                     ┃┃                                                              ┃
-┃     aws  account-33    -                                                                     ┃┃                                                              ┃
-┃     aws  account-34    -                                                                     ┃┃                                                              ┃
-┃     aws  account-35    -                                                                     ┃┃                                                              ┃
-┃     aws  account-36    -                                                                     ┃┃                                                              ┃
-┃ ▸ * aws  account-37    -                                                                     ┃┃                                                              ┃
-┃     aws  account-38    -                                                                     ┃┃                                                              ┃
-┃     aws  account-39    -                                                                     ┃┃                                                              ┃
-┃     aws  account-40    -                                                                     ┃┃                                                              ┃
+┃     aws  account-01    ready                                                                 ┃┃ Kind        aws                                              ┃
+┃     aws  account-02    ready                                                                 ┃┃ Role        arn:aws:iam::123456789012:role/account-37        ┃
+┃     aws  account-03    ready                                                                 ┃┃ Region      ap-northeast-1                                   ┃
+┃     aws  account-04    ready                                                                 ┃┃ MFA         -                                                ┃
+┃     aws  account-05    ready                                                                 ┃┃ Session     -                                                ┃
+┃     aws  account-06    ready                                                                 ┃┃ Shell       this shell holds its credentials                 ┃
+┃     aws  account-07    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-08    ready                                                                 ┃┃ Next        Enter assumes the role                           ┃
+┃     aws  account-09    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-10    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-11    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-12    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-13    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-14    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-15    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-16    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-17    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-18    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-19    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-20    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-21    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-22    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-23    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-24    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-25    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-26    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-27    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-28    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-29    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-30    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-31    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-32    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-33    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-34    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-35    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-36    ready                                                                 ┃┃                                                              ┃
+┃ ▸ * aws  account-37    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-38    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-39    ready                                                                 ┃┃                                                              ┃
+┃     aws  account-40    ready                                                                 ┃┃                                                              ┃
 ┃   + api  github        GitHub REST API with a personal access token                          ┃┃                                                              ┃
 ┃   + api  github-oauth  GitHub REST API through an OAuth app (device flow)                    ┃┃                                                              ┃
 ┃   + api  google-sheets Google Sheets API v4 (read-only scope)                                ┃┃                                                              ┃
 ┃   + api  google-docs   Google Docs API v1 (read-only scope)                                  ┃┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter assume  o console  s S3  q quit  / search  ^K go to  ? help  r readonly  c auto-open  a add provider  Tab next tab
+ ↑↓ move  Enter assume  o console  s S3  q quit  / search  ^K go to  ? help  r readonly  c auto-open  a connect more  Tab next tab

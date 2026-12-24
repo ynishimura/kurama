@@ -6,7 +6,7 @@
 ┃   + api  github        GitHub REST API with a personal access token                          ┃┃ Gives       credentials of a role, for this shell or the     ┃
 ┃   + api  github-oauth  GitHub REST API through an OAuth app (device flow)                    ┃┃             console                                          ┃
 ┃   + api  google-sheets Google Sheets API v4 (read-only scope)                                ┃┃                                                              ┃
-┃   + api  google-docs   Google Docs API v1 (read-only scope)                                  ┃┃ Next        Enter says how to add a profile                  ┃
+┃   + api  google-docs   Google Docs API v1 (read-only scope)                                  ┃┃ Next        Enter says how to connect it                     ┃
 ┃   + api  google-drive  Google Drive API v3 (read-only scope)                                 ┃┃                                                              ┃
 ┃   + api  linear        Linear GraphQL API with a personal API key                            ┃┃                                                              ┃
 ┃   + api  linear-oauth  Linear GraphQL API through an OAuth application                       ┃┃                                                              ┃
@@ -15,10 +15,9 @@
 ┃   + api  slack         Slack Web API with a bot token                                        ┃┃                                                              ┃
 ┃   + api  contentful    Contentful Content Management API with a personal access token        ┃┃                                                              ┃
 ┃   + api  fireworks     Fireworks AI inference API with an API key                            ┃┃                                                              ┃
-┃   + api  jira          Jira Cloud REST API with an API token                                 ┃┃                                                              ┃
-┃   + api  zendesk       Zendesk Support API with ┏ Next ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                                 ┃
-┃   + api  backlog       Backlog API with an API k┃                                                          ┃                                                 ┃
-┃                                                 ┃  To add an AWS profile, store your access keys:          ┃                                                 ┃
+┃   + api  jira          Jira Cloud REST API with ┏ Next ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                                 ┃
+┃   + api  zendesk       Zendesk Support API with ┃                                                          ┃                                                 ┃
+┃   + api  backlog       Backlog API with an API k┃  To connect AWS, run this in another terminal:           ┃                                                 ┃
 ┃                                                 ┃                                                          ┃                                                 ┃
 ┃                                                 ┃    aws configure                                         ┃                                                 ┃
 ┃                                                 ┃                                                          ┃                                                 ┃
@@ -28,8 +27,9 @@
 ┃                                                 ┃    role_arn = arn:aws:iam::<account>:role/<role>         ┃                                                 ┃
 ┃                                                 ┃    source_profile = default                              ┃                                                 ┃
 ┃                                                 ┃                                                          ┃                                                 ┃
+┃                                                 ┃  Then close this: the list is read again.                ┃                                                 ┃
+┃                                                 ┃                                                          ┃                                                 ┃
 ┃                                                 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                                                 ┃
-┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃

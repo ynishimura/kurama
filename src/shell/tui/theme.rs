@@ -262,11 +262,12 @@ impl Tone {
     }
 }
 
-/// Color of a session column value, as `kurama status` describes it.
+/// Color of the state of a session, a token or a row of the home screen, as
+/// `kurama status` or `row_state` describes it.
 pub fn session_style(session: &str) -> Style {
-    if session.starts_with("valid") {
+    if session.starts_with("valid") || session.starts_with("ready") {
         Style::new().fg(SUCCESS)
-    } else if session == "none" || session == "expired" {
+    } else if session == "none" || session == "expired" || session.starts_with("needs ") {
         Style::new().fg(WARNING)
     } else if session == "unreadable" || session == "unusable" {
         Style::new().fg(DANGER)
@@ -423,6 +424,8 @@ mod tests {
     #[test]
     fn session_colors_follow_the_status_words() {
         assert_eq!(session_style("valid (1h 30m)").fg, Some(SUCCESS));
+        assert_eq!(session_style("ready").fg, Some(SUCCESS));
+        assert_eq!(session_style("needs login").fg, Some(WARNING));
         assert_eq!(session_style("none").fg, Some(WARNING));
         assert_eq!(session_style("expired").fg, Some(WARNING));
         assert_eq!(session_style("unreadable").fg, Some(DANGER));

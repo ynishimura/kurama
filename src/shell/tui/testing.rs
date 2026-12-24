@@ -1025,6 +1025,7 @@ region = 'us-east-1'
             ("session_soon", session_soon()),
             ("session_expired", session_expired()),
             ("sso", sso()),
+            ("iam_user", iam_user()),
             ("long_text", long_text()),
             ("unicode", unicode()),
             ("unicode_help", unicode_help()),

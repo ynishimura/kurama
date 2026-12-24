@@ -146,6 +146,13 @@ pub struct AppMode {
     pub console_launch: bool,
 }
 
+/// One of the settings of [`AppMode`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Readonly,
+    AutoOpen,
+}
+
 impl TuiModel {
     /// Create a new TUI model with initial state
     pub fn new(readonly: bool, console_launch: bool) -> Self {
@@ -313,7 +320,9 @@ pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
 /// tab or a row of its list. A search being typed is kept as its filter.
 fn update_click(model: &mut TuiModel, target: ClickTarget) {
     model.notice = None;
-    model.list.searching = false;
+    if model.list.searching {
+        model.list.keep_search();
+    }
     match target {
         ClickTarget::Tab(index) => model.list.tab = Tab::every().nth(index).unwrap_or_default(),
         ClickTarget::Row { row, first } => {
@@ -384,10 +393,14 @@ fn update_mfa_input_key(mut model: TuiModel, key: crossterm::event::KeyEvent) ->
 
 /// Handle key events over a box that only shows something
 fn update_box_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> UpdateResult {
-    if closes_box(key.code) {
-        model.screen = Screen::Home;
+    if !closes_box(key.code) {
+        return UpdateResult::no_effect(model);
     }
-    UpdateResult::no_effect(model)
+    let is_explained = matches!(model.screen, Screen::Explanation(_));
+    model.screen = Screen::Home;
+    // What it said to do in another terminal may be done by now.
+    let effect = is_explained.then_some(TuiEffect::LoadRows);
+    UpdateResult::with_effects(model, effect.into_iter().collect())
 }
 
 /// Handle key events in success screen

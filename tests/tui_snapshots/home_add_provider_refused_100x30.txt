@@ -4,7 +4,7 @@
 ┃     KIND NAME          STATE                       ┃┃ Provider    GitHub REST API with a         ┃
 ┃   + aws  aws           AWS roles and credentials … ┃┃             personal access token          ┃
 ┃ ▸ + api  github        GitHub REST API with a per… ┃┃ Signs in    with a token                   ┃
-┃ ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
+┃ ┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
 ┃ ┃                                                                                              ┃ ┃
 ┃ ┃  This is not a reference, so it was discarded: not saved, not logged, not sent. If it was a  ┃ ┃
 ┃ ┃  real token, it was visible here while you typed.                                            ┃ ┃

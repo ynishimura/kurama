@@ -5,16 +5,16 @@
 ┃ ┃                                                                          ┃ ┃
 ┃ ┃  > get▏                                                                  ┃ ┃
 ┃ ┃                                                                          ┃ ┃
-┃ ┃    op       pets/get              pets  GET /pets/{petId}                ┃ ┃
-┃ ┃  ▸ op       repos/get             github  GET /repos/{owner}/…           ┃ ┃
-┃ ┃    kurama   add google-sheets     Google Sheets API v4 (read-…           ┃ ┃
-┃ ┃    auth     login deploy          deploy uses a credential is…    Enter  ┃ ┃
-┃ ┃    auth     login notes           oauth  none                     Enter  ┃ ┃
-┃ ┃    kurama   add github            GitHub REST API with a pers…           ┃ ┃
-┃ ┃    kurama   add github-oauth      GitHub REST API through an …           ┃ ┃
-┃ ┃    op       issues/list-for-repo  github  GET /repos/{owner}/…           ┃ ┃
-┃ ┃    kurama   add contentful        Contentful Content Manageme…           ┃ ┃
-┃ ┃    db       open app              postgresql  db.internal:5432    Enter  ┃ ┃
+┃ ┃    op       pets/get               pets  GET /pets/{petId}               ┃ ┃
+┃ ┃  ▸ op       repos/get              github  GET /repos/{owner}…           ┃ ┃
+┃ ┃    kurama   connect google-sheets  Google Sheets API v4 (read…           ┃ ┃
+┃ ┃    auth     login deploy           deploy uses a credential i…    Enter  ┃ ┃
+┃ ┃    auth     login notes            oauth  none                    Enter  ┃ ┃
+┃ ┃    op       issues/list-for-repo   github  GET /repos/{owner}…           ┃ ┃
+┃ ┃    kurama   connect contentful     Contentful Content Managem…           ┃ ┃
+┃ ┃    kurama   connect github         GitHub REST API with a per…           ┃ ┃
+┃ ┃    kurama   connect github-oauth   GitHub REST API through an…           ┃ ┃
+┃ ┃    db       open app               postgresql  db.internal:54…    Enter  ┃ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┃  10 of 64 · Enter runs it                                                ┃ ┃
 ┃ ┃                                                                          ┃ ┃

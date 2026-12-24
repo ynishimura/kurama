@@ -2,6 +2,7 @@
 //! what Enter does to it and what `Next` says of that. Built from the facts
 //! `kurama status` reports and the files found here. Pure.
 
+use super::row_state::{state_of_profile, state_of_source};
 use crate::adapters::config::{ApiProfile, SpecSource};
 use crate::adapters::working_directory::FoundFile;
 use crate::domain::functions::auth_status::{AuthDetail, AuthStatus, TokenState, describe_token};
@@ -89,9 +90,9 @@ pub enum Enter {
     LogIn { source: String, then: String },
     /// Nothing to run: say why, or what to do.
     Explain(String),
-    /// Say how to add an AWS profile.
+    /// Say how to connect AWS.
     ConnectAws,
-    /// Set the provider up.
+    /// Connect the provider in its dialog.
     Connect(&'static Preset),
 }
 
@@ -106,8 +107,8 @@ pub struct AwsProfile {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HomeRow {
     pub id: RowId,
-    /// The STATE column, as `kurama status` words it; what a row that can be
-    /// connected connects.
+    /// The STATE column, see `row_state`; what a row that can be connected
+    /// connects.
     pub state: String,
     /// The shell holds its credential.
     pub active: bool,
@@ -155,6 +156,13 @@ pub fn login(source: &str) -> Vec<String> {
 
 fn holds(active: bool, what: &str) -> String {
     if active { what } else { "not active" }.into()
+}
+
+impl AwsProfile {
+    /// The console opens for a role alone.
+    pub fn opens_the_console(&self) -> bool {
+        self.auth != ProfileAuth::IamUser
+    }
 }
 
 impl HomeRow {
@@ -206,7 +214,6 @@ impl HomeRow {
     }
 
     pub fn from_profile(status: &ProfileStatus, now: Timestamp) -> Self {
-        let session = describe_session(&status.session, now);
         let region = ("Region", or_none(status.region.as_deref()));
         let mut details = vec![("Profile", status.name.clone())];
         details.extend(match status.auth.sso() {
@@ -226,7 +233,7 @@ impl HomeRow {
         // Few roles ask for one, so its line is there only when it is set.
         details.extend(status.external_id.clone().map(|id| ("External ID", id)));
         details.extend([
-            ("Session", session.clone()),
+            ("Session", describe_session(&status.session, now)),
             (
                 "Shell",
                 holds(status.active, "this shell holds its credentials"),
@@ -236,12 +243,19 @@ impl HomeRow {
             auth: status.auth.clone(),
             session_expires_at: status.session.expires_at(),
         });
+        let state = state_of_profile(status, now);
         let next = next_of_profile(status);
         Self {
             active: status.active,
             details,
+            verb: match status.auth {
+                ProfileAuth::IamUser => "use its keys",
+                ProfileAuth::Role(_) | ProfileAuth::SdkRole(_) | ProfileAuth::Sso(_) => {
+                    Kind::Aws.verb()
+                }
+            },
             needs_person: status.needs_human(),
-            ..Self::new(Kind::Aws, &status.name, &session, assume, &next)
+            ..Self::new(Kind::Aws, &status.name, &state, assume, &next)
         }
     }
 
@@ -275,7 +289,7 @@ impl HomeRow {
                 read_each_time("secrets read on each use"),
             ),
         };
-        let state = describe_token(&status.token, now);
+        let state = state_of_source(status, now);
         let expires = match status.token {
             TokenState::Valid {
                 expires_at: Some(at),
@@ -290,7 +304,7 @@ impl HomeRow {
                 ("Kind", status.detail.kind().as_str().to_string()),
                 grant_or_header,
                 ("Env var", status.env_vars.join(" ")),
-                ("Token", state.clone()),
+                ("Token", describe_token(&status.token, now)),
                 ("Expires", expires),
                 ("Shell", holds(status.active, "holds its token")),
             ],
@@ -332,14 +346,15 @@ impl HomeRow {
             ),
             (None, None) => (Enter::Explain(call.clone()), "how to call it", call),
         };
-        let state = auth.map_or_else(|| "-".to_string(), |auth| describe_token(&auth.token, now));
+        let state = auth.map(|auth| state_of_source(auth, now));
+        let token = auth.map(|auth| describe_token(&auth.token, now));
         let active = auth.is_some_and(|auth| auth.active);
         let mut details = vec![
             ("API", name.clone()),
             ("Base URL", profile.base_url.to_string()),
             ("About", or_none(profile.description.as_deref())),
             ("Auth", or_none(profile.auth.as_deref())),
-            ("Token", state.clone()),
+            ("Token", or_none(token.as_deref())),
             ("AWS profile", or_none(profile.aws_profile.as_deref())),
             ("OpenAPI", or_none(description)),
         ];
@@ -350,7 +365,7 @@ impl HomeRow {
             active,
             details,
             verb,
-            ..Self::new(Kind::Api, name, &state, enter, &next)
+            ..Self::new(Kind::Api, name, &state.unwrap_or_default(), enter, &next)
         }
     }
 
@@ -364,7 +379,7 @@ impl HomeRow {
                 ("Host", or_none(status.host.as_deref())),
                 ("Allow write", status.allow_write.to_string()),
             ],
-            ..Self::opened_by(Kind::Db, name, "unknown", &["db", name], DATABASE)
+            ..Self::opened_by(Kind::Db, name, "", &["db", name], DATABASE)
         }
     }
 
@@ -378,25 +393,32 @@ impl HomeRow {
                 ("AWS profile", or_none(status.aws_profile.as_deref())),
                 ("Region", or_none(status.region.as_deref())),
             ],
-            ..Self::opened_by(Kind::Data, name, "not_checked", &["data", name], DATA)
+            ..Self::opened_by(Kind::Data, name, "", &["data", name], DATA)
         }
     }
 
-    /// `session` is the state of the connection's `aws_profile`, or `None`
-    /// when no AWS file has such a profile.
-    pub fn from_s3(status: &S3StatusRow, session: Option<&str>) -> Self {
+    /// `profile` is the connection's `aws_profile`, whose state it has, or
+    /// `None` when no AWS file has such a profile.
+    pub fn from_s3(status: &S3StatusRow, profile: Option<&ProfileStatus>, now: Timestamp) -> Self {
         let name = &status.name;
-        let state = session.unwrap_or("unknown profile");
+        let state = profile.map(|profile| state_of_profile(profile, now));
+        let session = profile.map(|profile| describe_session(&profile.session, now));
         let start = status.start();
         Self {
             details: vec![
                 ("Connection", name.clone()),
                 ("AWS profile", status.aws_profile.clone()),
-                ("Session", state.to_owned()),
+                ("Session", or_none(session.as_deref())),
                 ("Region", or_none(status.region.as_deref())),
                 ("Start", start.unwrap_or_else(|| "the bucket list".into())),
             ],
-            ..Self::opened_by(Kind::S3, name, state, &["s3", name], "S3 explorer")
+            ..Self::opened_by(
+                Kind::S3,
+                name,
+                state.as_deref().unwrap_or("unknown profile"),
+                &["s3", name],
+                "S3 explorer",
+            )
         }
     }
 
@@ -456,7 +478,8 @@ fn next_of_profile(status: &ProfileStatus) -> String {
         (Some(KeysLack { reason, .. }), _) => format!("Correct ~/.aws: {reason}"),
         (None, _) if status.needs_code => "Enter asks for the MFA code (not in 1Password)".into(),
         (None, ProfileAuth::Sso(_)) => "Enter gets its credentials".into(),
-        (None, _) => "Enter assumes the role".into(),
+        (None, ProfileAuth::IamUser) => "Enter gives this shell its access keys".into(),
+        (None, ProfileAuth::Role(_) | ProfileAuth::SdkRole(_)) => "Enter assumes the role".into(),
     }
 }
 

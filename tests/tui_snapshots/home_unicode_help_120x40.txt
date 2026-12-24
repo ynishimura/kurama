@@ -2,10 +2,10 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ What you can use (4)  + 15 to connect ━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME                      STATE                      ┃┃ Profile     ステージング-読み取り専用               ┃
-┃   * aws  本番環境-管理者           valid (1h 30m)             ┃┃ Kind        aws                                     ┃
-┃     aws  開発環境                  -                          ┃┃ Role        arn:aws:iam::123456789012:role/ステージ ┃
-┃ ▸   aws  ステージング-読み取り専用 none                       ┃┃             ング-読み取り専用                       ┃
-┃     aws  naïve-café                -                          ┃┃ Region      ap-northeast-1                          ┃
+┃   * aws  本番環境-管理者           ready (1h 30m)             ┃┃ Kind        aws                                     ┃
+┃     aws  開発環境                  ready                      ┃┃ Role        arn:aws:iam::123456789012:role/ステージ ┃
+┃ ▸   aws  ステージング-読み取り専用 needs an MFA code          ┃┃             ング-読み取り専用                       ┃
+┃     aws  naïve-café                ready                      ┃┃ Region      ap-northeast-1                          ┃
 ┃   + api  github                    GitHub REST API with a pe… ┃┃ MFA         arn:aws:iam::123456789012:mfa/agent     ┃
 ┃   + api  github-oauth              GitHub REST API through a… ┃┃ Session     none                                    ┃
 ┃   + api  google-sheets             Google Sheets API v4 (rea… ┃┃ Shell       not active                              ┃
@@ -16,7 +16,7 @@
 ┃   + api  elevenlabs         ┃  /            search the list                            ┃                             ┃
 ┃   + api  openai             ┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                             ┃
 ┃   + api  slack              ┃  Ctrl-K or :  find and run anything: console dev         ┃                             ┃
-┃   + api  contentful         ┃  a            add a provider, or a second account        ┃                             ┃
+┃   + api  contentful         ┃  a            connect a provider, or a second account    ┃                             ┃
 ┃   + api  fireworks          ┃  o            AWS: open the console and keep browsing    ┃                             ┃
 ┃   + api  jira               ┃  s            AWS: browse S3 as the selected profile     ┃                             ┃
 ┃   + api  zendesk            ┃  r            AWS: toggle readonly mode                  ┃                             ┃

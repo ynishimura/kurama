@@ -14,7 +14,7 @@
 ┃   + api  openai        OpenAI API with an API key                                            ┃┃                                                              ┃
 ┃   + api  slack         Slack Web API with a bot token                                        ┃┃                                                              ┃
 ┃   + api  contentful    Contentful Content Management API with a personal access token        ┃┃                                                              ┃
-┃   + api  fireworks     Firew┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃   + api  fireworks     Firew┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
 ┃   + api  jira          Jira ┃                                                                                                  ┃                             ┃
 ┃   + api  zendesk       Zende┃  This is not a reference, so it was discarded: not saved, not logged, not sent. If it was a      ┃                             ┃
 ┃   + api  backlog       Backl┃  real token, it was visible here while you typed.                                                ┃                             ┃

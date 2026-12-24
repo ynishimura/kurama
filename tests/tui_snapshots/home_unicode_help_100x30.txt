@@ -1,9 +1,9 @@
  鞍馬 kurama  AWS roles, APIs and data                                        readonly   auto-open
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ What you can use (4)  + 15 to connect ━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND NAME                      STATE           ┃┃ Profile     ステージング-読み取り専用      ┃
-┃   * aws  本番環境-管理者           valid (1h 30m)  ┃┃ Kind        aws                            ┃
-┃     aws  開発環境                  -               ┃┃ Role        arn:aws:iam::123456789012:role ┃
+┃     KIND NAME                 STATE                ┃┃ Profile     ステージング-読み取り専用      ┃
+┃   * aws  本番環境-管理者      ready (1h 30m)       ┃┃ Kind        aws                            ┃
+┃     aws  開発環境             ready                ┃┃ Role        arn:aws:iam::123456789012:role ┃
 ┃ ▸   aws  ステージ ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ -読み取り専用     ┃
 ┃     aws  naïve-caf┃                                                          ┃-1                 ┃
 ┃   + api  github   ┃  ↑↓ or j/k    move through the list                      ┃:123456789012:mfa/ ┃
@@ -11,7 +11,7 @@
 ┃   + api  google-sh┃  /            search the list                            ┃                   ┃
 ┃   + api  google-do┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                   ┃
 ┃   + api  google-dr┃  Ctrl-K or :  find and run anything: console dev         ┃                   ┃
-┃   + api  linear   ┃  a            add a provider, or a second account        ┃or the MFA code    ┃
+┃   + api  linear   ┃  a            connect a provider, or a second account    ┃or the MFA code    ┃
 ┃   + api  linear-oa┃  o            AWS: open the console and keep browsing    ┃sword)             ┃
 ┃   + api  elevenlab┃  s            AWS: browse S3 as the selected profile     ┃                   ┃
 ┃   + api  openai   ┃  r            AWS: toggle readonly mode                  ┃                   ┃

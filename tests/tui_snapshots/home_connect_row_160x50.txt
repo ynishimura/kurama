@@ -2,17 +2,17 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME           STATE                                                                ┃┃ Provider    Google Sheets API v4 (read-only scope)           ┃
-┃     aws  default        -                                                                    ┃┃ Signs in    through the browser                              ┃
-┃     aws  dev            -                                                                    ┃┃ Base URL    https://sheets.googleapis.com                    ┃
-┃   * aws  ops-mfa        valid (11h 59m)                                                      ┃┃ Asks for    client_id, client_secret                         ┃
-┃     aws  sandbox-mfa    none                                                                 ┃┃ Page        https://console.cloud.google.com/apis/credential ┃
-┃   * api  github         valid (59m)                                                          ┃┃             s                                                ┃
-┃     api  internal       -                                                                    ┃┃                                                              ┃
-┃     api  notes          none                                                                 ┃┃ Next        Enter connects it                                ┃
-┃     auth deploy         not_checked                                                          ┃┃                                                              ┃
-┃     db   app            unknown                                                              ┃┃                                                              ┃
-┃     s3   assets         -                                                                    ┃┃                                                              ┃
-┃     s3   public         valid (11h 59m)                                                      ┃┃                                                              ┃
+┃     aws  default        ready                                                                ┃┃ Signs in    through the browser                              ┃
+┃     aws  dev            ready                                                                ┃┃ Base URL    https://sheets.googleapis.com                    ┃
+┃   * aws  ops-mfa        ready (11h 59m)                                                      ┃┃ Asks for    client_id, client_secret                         ┃
+┃     aws  sandbox-mfa    needs an MFA code                                                    ┃┃ Page        https://console.cloud.google.com/apis/credential ┃
+┃   * api  github         ready (59m)                                                          ┃┃             s                                                ┃
+┃     api  internal                                                                            ┃┃                                                              ┃
+┃     api  notes          needs login                                                          ┃┃ Next        Enter connects it                                ┃
+┃     auth deploy                                                                              ┃┃                                                              ┃
+┃     db   app                                                                                 ┃┃                                                              ┃
+┃     s3   assets         ready                                                                ┃┃                                                              ┃
+┃     s3   public         ready (11h 59m)                                                      ┃┃                                                              ┃
 ┃     api  ./openapi.yaml found here                                                           ┃┃                                                              ┃
 ┃     data ./orders.csv   found here                                                           ┃┃                                                              ┃
 ┃ ▸ + api  google-sheets  Google Sheets API v4 (read-only scope)                               ┃┃                                                              ┃
@@ -47,4 +47,4 @@
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter connect  q quit  / search  ^K go to  ? help  a add provider  Tab next tab
+ ↑↓ move  Enter connect  q quit  / search  ^K go to  ? help  a connect more  Tab next tab

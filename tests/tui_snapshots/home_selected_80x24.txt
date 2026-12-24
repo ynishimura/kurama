@@ -2,17 +2,17 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME           STATE                                                ┃
-┃     aws  default        -                                                    ┃
-┃     aws  dev            -                                                    ┃
-┃ ▸ * aws  ops-mfa        valid (11h 59m)                                      ┃
-┃     aws  sandbox-mfa    none                                                 ┃
-┃   * api  github         valid (59m)                                          ┃
-┃     api  internal       -                                                    ┃
-┃     api  notes          none                                                 ┃
-┃     auth deploy         not_checked                                          ┃
-┃     db   app            unknown                                              ┃
-┃     s3   assets         -                                                    ┃
-┃     s3   public         valid (11h 59m)                                      ┃
+┃     aws  default        ready                                                ┃
+┃     aws  dev            ready                                                ┃
+┃ ▸ * aws  ops-mfa        ready (11h 59m)                                      ┃
+┃     aws  sandbox-mfa    needs an MFA code                                    ┃
+┃   * api  github         ready (59m)                                          ┃
+┃     api  internal                                                            ┃
+┃     api  notes          needs login                                          ┃
+┃     auth deploy                                                              ┃
+┃     db   app                                                                 ┃
+┃     s3   assets         ready                                                ┃
+┃     s3   public         ready (11h 59m)                                      ┃
 ┃     api  ./openapi.yaml found here                                           ┃
 ┃     data ./orders.csv   found here                                           ┃
 ┃   + api  google-sheets  Google Sheets API v4 (read-only scope)               ┃

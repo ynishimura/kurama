@@ -6,8 +6,8 @@
 ┃   + api  github        GitHub REST API with a per… ┃┃ Gives       credentials of a role, for     ┃
 ┃   + api  github-oauth  GitHub REST API through an… ┃┃             this shell or the console      ┃
 ┃   + api  google-sheets Google Sheets API v4 (read… ┃┃                                            ┃
-┃   + api  google-docs   Google Docs API v1 (read-o… ┃┃ Next        Enter says how to add a        ┃
-┃   + api  google-drive  Google Drive API v3 (read-… ┃┃             profile                        ┃
+┃   + api  google-docs   Google Docs API v1 (read-o… ┃┃ Next        Enter says how to connect it   ┃
+┃   + api  google-drive  Google Drive API v3 (read-… ┃┃                                            ┃
 ┃   + api  linear        Linear GraphQL API with a … ┃┃                                            ┃
 ┃   + api  linear-oauth  Linear GraphQL API through… ┃┃                                            ┃
 ┃   + api  elevenlabs    ElevenLabs API with an API… ┃┃                                            ┃
@@ -27,4 +27,4 @@
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter how to connect  q quit  / search  ^K go to  ? help  a add provider  Tab next tab
+ ↑↓ move  Enter connect  q quit  / search  ^K go to  ? help  a connect more  Tab next tab

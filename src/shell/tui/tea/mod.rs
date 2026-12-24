@@ -22,6 +22,7 @@ pub mod palette_view;
 mod provider_writer;
 pub mod requests;
 pub mod row_loader;
+mod row_state;
 pub mod rows;
 pub mod runtime;
 pub mod update;

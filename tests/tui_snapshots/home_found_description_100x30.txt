@@ -2,9 +2,9 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ APIs (4)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME           STATE                      ┃┃ File        /Users/me/work/openapi.yaml    ┃
-┃   * api  github         valid (59m)                ┃┃ Format      yaml                           ┃
-┃     api  internal       -                          ┃┃ Size        20480 bytes                    ┃
-┃     api  notes          none                       ┃┃ Access      no configured credential is    ┃
+┃   * api  github         ready (59m)                ┃┃ Format      yaml                           ┃
+┃     api  internal                                  ┃┃ Size        20480 bytes                    ┃
+┃     api  notes          needs login                ┃┃ Access      no configured credential is    ┃
 ┃ ▸   api  ./openapi.yaml found here                 ┃┃             sent, no section needed        ┃
 ┃   + api  google-sheets  Google Sheets API v4 (rea… ┃┃                                            ┃
 ┃   + api  google-docs    Google Docs API v1 (read-… ┃┃ Next        Enter opens the explorer       ┃
@@ -27,4 +27,4 @@
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter explore  q quit  / search  ^K go to  ? help  a add provider  Tab next tab
+ ↑↓ move  Enter explore  q quit  / search  ^K go to  ? help  a connect more  Tab next tab

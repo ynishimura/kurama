@@ -46,7 +46,8 @@ fn tui_home_lists_profiles_with_session_state_and_quits() {
         .expect_row_with(&["KIND", "NAME", "STATE"])
         .expect_row_with(&["▸", "aws", "default"])
         .expect_row_with(&["*", "aws", "dev"])
-        .expect_row_with(&["ops-mfa", "valid ("])
+        .expect_row_with(&["ops-mfa", "ready ("])
+        .expect_row_with(&["aws", "dev", "ready"])
         .expect_text("┏ Details ")
         .expect_text("Shell       not active")
         .expect_footer_contains("↑↓ move")
@@ -146,21 +147,23 @@ fn tui_home_switches_between_the_source_tabs() {
         .expect_text("0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3")
         .key(Key::Char('2'))
         .wait_for("Auth sources (1)")
-        .expect_row_with(&["▸", "auth", "github", "valid ("])
+        .expect_row_with(&["▸", "auth", "github", "ready ("])
         .expect_footer_contains("Enter login")
         .snapshot("auth")
         .key(Key::Char('3'))
         .wait_for("APIs (1)")
-        .expect_row_with(&["▸", "api", "github", "valid ("])
+        .expect_row_with(&["▸", "api", "github", "ready ("])
         .expect_footer_contains("Enter explore")
         .snapshot("api")
         .key(Key::Char('\t'))
         .wait_for("Databases (1)")
-        .expect_row_with(&["▸", "db", "app", "unknown"])
+        .expect_row_with(&["▸", "db", "app"])
+        .expect_no_text("unknown")
         .snapshot("db")
         .key(Key::Char('5'))
         .wait_for("Data (1)")
-        .expect_row_with(&["▸", "data", "events", "not_checked"])
+        .expect_row_with(&["▸", "data", "events"])
+        .expect_no_text("not_checked")
         .expect_footer_contains("Enter open")
         .snapshot("data")
         .resize(tui::STANDARD)
@@ -402,7 +405,7 @@ fn tui_search_filters_profiles_and_esc_clears() {
         .key(Key::Char('/'))
         .expect_footer_contains("Esc clear")
         .type_text("ops")
-        .wait_for("What you can use 1/18  /ops_")
+        .wait_for("Found 1 of 18  /ops_")
         .expect_row_with(&["▸", "aws", "ops-mfa"])
         .expect_no_text("aws  dev")
         .snapshot("filtered")
@@ -412,7 +415,7 @@ fn tui_search_filters_profiles_and_esc_clears() {
         .key(Key::Backspace)
         .key(Key::Backspace)
         .key(Key::Backspace)
-        .wait_for("What you can use 1/18  /ops_")
+        .wait_for("Found 1 of 18  /ops_")
         .expect_row_with(&["▸", "aws", "ops-mfa"])
         .key(Key::Esc)
         .wait_for("What you can use (3)")
@@ -422,15 +425,17 @@ fn tui_search_filters_profiles_and_esc_clears() {
         .key(Key::Char('/'))
         .type_text("ops")
         .key(Key::Enter)
-        .wait_for("What you can use 1/18  /ops ")
+        .wait_for("Found 1 of 18  /ops ")
         .expect_footer_contains("Esc clear")
         .expect_footer_contains("/ edit")
         .key(Key::Char('/'))
-        .wait_for("What you can use 1/18  /ops_")
+        .wait_for("Found 1 of 18  /ops_")
         .key(Key::Enter)
-        .wait_for("What you can use 1/18  /ops ")
+        .wait_for("Found 1 of 18  /ops ")
         .key(Key::Esc)
         .wait_for("What you can use (3)")
+        // What it found stays selected, as Enter chose it.
+        .expect_row_with(&["▸", "aws", "ops-mfa"])
         .expect_row_with(&["aws", "dev"])
         // A kept filter that matches nothing clears the same way, and a
         // compact terminal still shows how.
@@ -438,14 +443,14 @@ fn tui_search_filters_profiles_and_esc_clears() {
         .key(Key::Char('/'))
         .type_text("zzz")
         .key(Key::Enter)
-        .wait_for("What you can use 0/18  /zzz ")
+        .wait_for("Found 0 of 18  /zzz ")
         .expect_text("Nothing here matches \"zzz\". Esc clears the search.")
         .expect_footer_contains("Esc clear")
         .expect_footer_contains("/ edit")
         .snapshot("kept_empty")
         .key(Key::Esc)
         .wait_for("What you can use (3)")
-        .expect_row_with(&["▸", "aws", "default"])
+        .expect_row_with(&["▸", "aws", "ops-mfa"])
         .expect_row_with(&["aws", "dev"]);
     let mut v = t.quit();
     v.expect_exit_code(0).expect_sts_actions(&[]);
@@ -502,11 +507,14 @@ fn tui_opens_two_consoles_without_exporting_shell_credentials() {
         tui::SMALL,
     );
     t.wait_for("What you can use (3)")
-        .expect_footer_contains("o console")
+        // No console opens without a role: `o` says so and the footer does
+        // not offer it.
+        .expect_footer_contains("Enter use its keys  s S3")
         .key(Key::Char('o'))
         .wait_for("role_arn")
         .expect_row_with(&["▸", "aws", "default"])
         .key(Key::Down)
+        .expect_footer_contains("Enter assume  o console")
         .key(Key::Char('r'))
         .key(Key::Char('o'))
         .wait_for("Opened console for dev")
@@ -561,7 +569,7 @@ fn tui_opening_a_console_shows_the_mfa_session_it_cached() {
         tui::SMALL,
     );
     t.wait_for("What you can use (3)")
-        .expect_row_with(&["ops-mfa", "none"])
+        .expect_row_with(&["ops-mfa", "needs an MFA code"])
         .key(Key::Char('/'))
         .type_text("ops")
         .key(Key::Enter)
@@ -570,9 +578,9 @@ fn tui_opening_a_console_shows_the_mfa_session_it_cached() {
         .type_text("123456")
         .key(Key::Enter)
         .wait_for("Opened console for ops-mfa")
-        .wait_for("valid (")
-        .expect_row_with(&["▸", "aws", "ops-mfa", "valid ("])
-        .expect_text("What you can use 1/18")
+        .wait_for("ready (")
+        .expect_row_with(&["▸", "aws", "ops-mfa", "ready ("])
+        .expect_text("Found 1 of 18  /ops ")
         .snapshot("cached");
 
     let mut v = t.quit();
@@ -591,7 +599,7 @@ fn tui_returning_from_success_shows_the_mfa_session_it_cached() {
         tui::SMALL,
     );
     t.wait_for("What you can use (3)")
-        .expect_row_with(&["ops-mfa", "none"])
+        .expect_row_with(&["ops-mfa", "needs an MFA code"])
         .key(Key::Char('1'))
         .key(Key::End)
         .key(Key::Enter)
@@ -600,8 +608,8 @@ fn tui_returning_from_success_shows_the_mfa_session_it_cached() {
         .key(Key::Enter)
         .wait_for("┏ Success ")
         .key(Key::Esc)
-        .wait_for("valid (")
-        .expect_row_with(&["▸", "aws", "ops-mfa", "valid ("])
+        .wait_for("ready (")
+        .expect_row_with(&["▸", "aws", "ops-mfa", "ready ("])
         .snapshot("back_on_the_list");
 
     let mut v = t.quit();
@@ -804,9 +812,9 @@ fn tui_help_modal_and_unicode_names_on_a_small_terminal() {
         tui::SMALL,
     );
     t.wait_for("What you can use (4)")
-        .expect_row_with(&["aws", "本番環境-管理者", "cache disabled"])
-        .expect_row_with(&["aws", "開発環境", "-"])
-        .expect_row_with(&["aws", "platform-engineering-production", "…", "-"])
+        .expect_row_with(&["aws", "本番環境-管理者", "needs an MFA code"])
+        .expect_row_with(&["aws", "開発環境", "ready"])
+        .expect_row_with(&["aws", "platform-engineering-production", "…", "ready"])
         .expect_footer_contains("q quit")
         .snapshot("unicode-80x24")
         .key(Key::F1)
@@ -1165,7 +1173,7 @@ fn tui_without_profiles_offers_no_default_row() {
         .expect_row_with(&["▸", "+", "aws", "~/.aws"])
         .snapshot("aws")
         .key(Key::Enter)
-        .wait_for("To add an AWS profile")
+        .wait_for("To connect AWS")
         .expect_text("aws configure")
         .key(Key::Esc)
         .key(Key::Char('4'))
@@ -1176,7 +1184,7 @@ fn tui_without_profiles_offers_no_default_row() {
         .key(Key::Char('2'))
         .wait_for("Auth sources (0)")
         .expect_text("No sources yet.")
-        .expect_footer_contains("a add provider")
+        .expect_footer_contains("a connect more")
         .snapshot("auth");
     let mut v = t.quit();
     v.expect_exit_code(0)
@@ -1251,7 +1259,7 @@ fn tui_an_sso_profile_without_a_login_names_the_command() {
         tui::SMALL,
     );
     t.wait_for("What you can use (2)")
-        .expect_row_with(&["aws", "corp", "none"])
+        .expect_row_with(&["aws", "corp", "needs login"])
         .key(Key::Enter)
         .wait_for("AWS_CREDENTIALS_MISSING")
         .expect_text("profile corp is not logged in")
@@ -1295,10 +1303,10 @@ client_secret = "op://Agent/Service/client_secret"
         .key(Key::Char('/'))
         .type_text("sv")
         .key(Key::Enter)
-        .wait_for("Auth sources 1/1  /sv ")
+        .wait_for("Found 1 of 1  /sv ")
         .key(Key::Enter)
         .wait_for("SECRET_UNAVAILABLE")
-        .expect_text("Auth sources 1/1  /sv ")
+        .expect_text("Found 1 of 1  /sv ")
         .expect_text("run `op signin`")
         .snapshot("login")
         .key(Key::Esc)

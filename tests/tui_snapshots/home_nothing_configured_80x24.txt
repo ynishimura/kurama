@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter how to connect  q quit  / search  ^K go to  ? help
+ ↑↓ move  Enter connect  q quit  / search  ^K go to  ? help  a connect more

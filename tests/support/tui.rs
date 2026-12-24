@@ -731,6 +731,12 @@ impl Tui {
         std::fs::read_to_string(self.config_path()).unwrap_or_default()
     }
 
+    /// Write a file as another terminal would while the screen is open.
+    pub fn write_home_file(&mut self, relative: &str, text: impl AsRef<[u8]>) -> &mut Self {
+        std::fs::write(self.sandbox.home.join(relative), text).unwrap();
+        self
+    }
+
     /// Take away a file the screen was opened on: from here on, whatever
     /// reads it again fails where the scenario can see it.
     pub fn remove_home_file(&mut self, relative: &str) -> &mut Self {

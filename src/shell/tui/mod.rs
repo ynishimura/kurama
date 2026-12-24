@@ -32,14 +32,15 @@ pub mod theme;
 use crate::adapters::config::Config;
 use anyhow::Result;
 
+use crate::shell::way_out::until_interrupted;
 use session::TuiSession;
 use tea::update::Handoff;
 
 /// Run the TUI application. A row that hands off to other commands
 /// (`login`, the API or database explorer) leaves the screen, runs each
-/// command as `kurama <args>` would until one fails, and opens the same screen
-/// again, with the error on it. The palette's operation or
-/// history entry opens the explorer on that form.
+/// command as `kurama <args>` would until one fails or Ctrl-C gives it up, and
+/// opens the same screen again, with the error on it. The palette's operation
+/// or history entry opens the explorer on that form.
 pub async fn handle_tui_command(config: Config) -> Result<()> {
     // The CLI and the tests use the same TEA implementation. The Runtime is
     // created per selected profile so source-profile credentials stay
@@ -58,27 +59,30 @@ pub async fn handle_tui_command(config: Config) -> Result<()> {
         };
         crate::console::allow_asking();
         let config = app.config().clone();
-        let finished = match handoff {
-            Handoff::Run(commands) => run_commands(&commands, config).await,
-            Handoff::Explore { api, entry } => {
-                crate::shell::cli::commands::api::handle_explorer_at(&api, entry, config).await
-            }
-        };
-        if let Err(error) = finished {
-            app.show_failure(&error);
+        match until_interrupted(run_handoff(handoff, config)).await {
+            Some(Ok(())) => {}
+            Some(Err(error)) => app.show_failure(&error),
+            None => app.show_stopped(),
         }
     }
 }
 
-async fn run_commands(commands: &[Vec<String>], config: Config) -> Result<()> {
-    for args in commands {
-        run_handoff(args, config.clone()).await?;
+async fn run_handoff(handoff: Handoff, config: Config) -> Result<()> {
+    match handoff {
+        Handoff::Run(commands) => {
+            for args in commands {
+                run_command(&args, config.clone()).await?;
+            }
+            Ok(())
+        }
+        Handoff::Explore { api, entry } => {
+            crate::shell::cli::commands::api::handle_explorer_at(&api, entry, config).await
+        }
     }
-    Ok(())
 }
 
 /// `kurama <args>`, parsed and dispatched as the command line would be.
-async fn run_handoff(args: &[String], config: Config) -> Result<()> {
+async fn run_command(args: &[String], config: Config) -> Result<()> {
     let matches = crate::shell::cli::build_command()
         .try_get_matches_from(std::iter::once("kurama").chain(args.iter().map(String::as_str)))?;
     let command = crate::shell::cli::parser::parse_cli_command(&matches);

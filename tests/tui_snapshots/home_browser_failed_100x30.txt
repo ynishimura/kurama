@@ -2,12 +2,12 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME           STATE                      ┃┃ Profile     dev                            ┃
-┃     aws  default        -                          ┃┃ Kind        aws                            ┃
-┃ ▸   aws  dev            -                          ┃┃ Role        arn:aws:iam::123456789012:role ┃
-┃   * aws  ops-mfa        valid (11h 59m)            ┃┃             /dev                           ┃
-┃     aws  sandbox-mfa    none                       ┃┃ Region      ap-northeast-1                 ┃
-┃   * api  github         valid (59m)                ┃┃ MFA         -                              ┃
-┃     api  internal       -                          ┃┃ Session     -                              ┃
+┃     aws  default        ready                      ┃┃ Kind        aws                            ┃
+┃ ▸   aws  dev            ready                      ┃┃ Role        arn:aws:iam::123456789012:role ┃
+┃   * aws  ops-mfa        ready (11h 59m)            ┃┃             /dev                           ┃
+┃     aws  sandbox-mfa    needs an MFA code          ┃┃ Region      ap-northeast-1                 ┃
+┃   * api  github         ready (59m)                ┃┃ MFA         -                              ┃
+┃     api  internal                                  ┃┃ Session     -                              ┃
 ┃     api  notes    ┏ Error ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                   ┃
 ┃     auth deploy   ┃                                                          ┃                   ┃
 ┃     db   app      ┃  Failed to open the browser: `open` exited with exit     ┃s the role         ┃

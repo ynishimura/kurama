@@ -236,7 +236,7 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
                     &format!("switch tabs: {}", tabs.join(" ")),
                 ),
                 ("Ctrl-K or :", "find and run anything: console dev"),
-                ("a", "add a provider, or a second account"),
+                ("a", "connect a provider, or a second account"),
                 ("o", "AWS: open the console and keep browsing"),
                 ("s", "AWS: browse S3 as the selected profile"),
                 ("r", "AWS: toggle readonly mode"),

@@ -2,31 +2,31 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME           STATE                                 ┃┃ Profile     default                                 ┃
-┃ ▸   aws  default        -                                     ┃┃ Kind        aws                                     ┃
-┃     aws  dev            -                                     ┃┃ Role        arn:aws:iam::123456789012:role/default  ┃
-┃   * aws  ops-mfa        valid (11h 59m)                       ┃┃ Region      ap-northeast-1                          ┃
-┃     aws  sandbox-mfa    none                                  ┃┃ MFA         -                                       ┃
-┃   * api  github         valid (59m)                           ┃┃ Session     -                                       ┃
+┃ ▸   aws  default        ready                                 ┃┃ Kind        aws                                     ┃
+┃     aws  dev            ready                                 ┃┃ Role        arn:aws:iam::123456789012:role/default  ┃
+┃   * aws  ops-mfa        ready (11h 59m)                       ┃┃ Region      ap-northeast-1                          ┃
+┃     aws  sandbox-mfa    needs an MFA code                     ┃┃ MFA         -                                       ┃
+┃   * api  github         ready (59m)                           ┃┃ Session     -                                       ┃
 ┃     api ┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
 ┃     api ┃                                                                                                  ┃         ┃
-┃     auth┃  > add ▏                                                                                         ┃         ┃
+┃     auth┃  > connect ▏                                                                                     ┃         ┃
 ┃     db  ┃                                                                                                  ┃         ┃
-┃     s3  ┃  ▸ kurama   add github         GitHub REST API with a personal access token                      ┃         ┃
-┃     s3  ┃    kurama   add github-oauth   GitHub REST API through an OAuth app (device flow)                ┃         ┃
-┃     api ┃    kurama   add google-sheets  Google Sheets API v4 (read-only scope)                            ┃         ┃
-┃     data┃    kurama   add google-docs    Google Docs API v1 (read-only scope)                              ┃         ┃
-┃   + api ┃    kurama   add google-drive   Google Drive API v3 (read-only scope)                             ┃         ┃
-┃   + api ┃    kurama   add linear         Linear GraphQL API with a personal API key                        ┃         ┃
-┃   + api ┃    kurama   add linear-oauth   Linear GraphQL API through an OAuth application                   ┃         ┃
-┃   + api ┃    kurama   add elevenlabs     ElevenLabs API with an API key                                    ┃         ┃
-┃   + api ┃    kurama   add openai         OpenAI API with an API key                                        ┃         ┃
-┃   + api ┃    kurama   add slack          Slack Web API with a bot token                                    ┃         ┃
-┃   + api ┃    kurama   add contentful     Contentful Content Management API with a personal acce…           ┃         ┃
-┃   + api ┃    kurama   add fireworks      Fireworks AI inference API with an API key                        ┃         ┃
-┃   + api ┃    kurama   add jira           Jira Cloud REST API with an API token                             ┃         ┃
-┃   + api ┃    kurama   add zendesk        Zendesk Support API with an OAuth client credentials g…           ┃         ┃
+┃     s3  ┃  ▸ kurama   connect github         GitHub REST API with a personal access token                  ┃         ┃
+┃     s3  ┃    kurama   connect github-oauth   GitHub REST API through an OAuth app (device flow)            ┃         ┃
+┃     api ┃    kurama   connect google-sheets  Google Sheets API v4 (read-only scope)                        ┃         ┃
+┃     data┃    kurama   connect google-docs    Google Docs API v1 (read-only scope)                          ┃         ┃
+┃   + api ┃    kurama   connect google-drive   Google Drive API v3 (read-only scope)                         ┃         ┃
+┃   + api ┃    kurama   connect linear         Linear GraphQL API with a personal API key                    ┃         ┃
+┃   + api ┃    kurama   connect linear-oauth   Linear GraphQL API through an OAuth application               ┃         ┃
+┃   + api ┃    kurama   connect elevenlabs     ElevenLabs API with an API key                                ┃         ┃
+┃   + api ┃    kurama   connect openai         OpenAI API with an API key                                    ┃         ┃
+┃   + api ┃    kurama   connect slack          Slack Web API with a bot token                                ┃         ┃
+┃   + api ┃    kurama   connect contentful     Contentful Content Management API with a personal …           ┃         ┃
+┃   + api ┃    kurama   connect fireworks      Fireworks AI inference API with an API key                    ┃         ┃
+┃   + api ┃    kurama   connect jira           Jira Cloud REST API with an API token                         ┃         ┃
+┃   + api ┃    kurama   connect zendesk        Zendesk Support API with an OAuth client credentia…           ┃         ┃
 ┃   + api ┃                                                                                                  ┃         ┃
-┃   + api ┃  26 of 61 · Enter sets it up                                                                     ┃         ┃
+┃   + api ┃  16 of 61 · Enter connects it                                                                    ┃         ┃
 ┃   + api ┃                                                                                                  ┃         ┃
 ┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
 ┃                                                               ┃┃                                                     ┃

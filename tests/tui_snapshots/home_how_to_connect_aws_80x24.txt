@@ -2,21 +2,21 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME          STATE                                                 ┃
-┃ ▸ + aws  aws           AWS roles and credentials from ~/.aws                 ┃
-┃   + api ┏ Next ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
-┃   + api ┃                                                          ┃flow)    ┃
-┃   + api ┃  To add an AWS profile, store your access keys:          ┃         ┃
+┃ ▸ + aws ┏ Next ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃   + api ┃                                                          ┃         ┃
+┃   + api ┃  To connect AWS, run this in another terminal:           ┃flow)    ┃
 ┃   + api ┃                                                          ┃         ┃
 ┃   + api ┃    aws configure                                         ┃         ┃
 ┃   + api ┃                                                          ┃         ┃
-┃   + api ┃  and name the role to assume in ~/.aws/config:           ┃on       ┃
-┃   + api ┃                                                          ┃         ┃
+┃   + api ┃  and name the role to assume in ~/.aws/config:           ┃         ┃
+┃   + api ┃                                                          ┃on       ┃
 ┃   + api ┃    [profile dev]                                         ┃         ┃
 ┃   + api ┃    role_arn = arn:aws:iam::<account>:role/<role>         ┃         ┃
-┃   + api ┃    source_profile = default                              ┃onal ac… ┃
+┃   + api ┃    source_profile = default                              ┃         ┃
+┃   + api ┃                                                          ┃onal ac… ┃
+┃   + api ┃  Then close this: the list is read again.                ┃         ┃
 ┃   + api ┃                                                          ┃         ┃
-┃   + api ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
-┃   + api  zendesk       Zendesk Support API with an OAuth client credentials… ┃
+┃   + api ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛entials… ┃
 ┃   + api  backlog       Backlog API with an API key                           ┃
 ┃                                                                              ┃
 ┃                                                                              ┃

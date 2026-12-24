@@ -6,7 +6,7 @@
 ┃ ▸ + api  github        GitHub REST API with a personal access token          ┃
 ┃   + api  github-oauth  GitHub REST API through an OAuth app (device flow)    ┃
 ┃   + api  google-sheets Google Sheets API v4 (read-only scope)                ┃
-┃ ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
+┃ ┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┃  [api.github] is already in /home/me/.config/kurama/config.toml          ┃ ┃
 ┃ ┃  Pick another name for this credential, such as github-work              ┃ ┃

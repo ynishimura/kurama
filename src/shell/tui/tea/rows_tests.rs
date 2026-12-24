@@ -3,7 +3,7 @@
 use super::*;
 use crate::adapters::config::Config;
 use crate::domain::functions::profile_status::SessionState;
-use crate::domain::types::{NotKept, SigningKeys, SsoLogin};
+use crate::domain::types::{NotKept, SigningKeys, SsoLogin, TimeDelta};
 use crate::shell::cli::commands::{data_contract, db_contract, s3_status};
 use crate::shell::tui::testing::fixtures::{now, profile, sources};
 
@@ -19,7 +19,6 @@ fn detail<'a>(row: &'a HomeRow, label: &str) -> Option<&'a str> {
 
 #[test]
 fn a_profile_shows_what_status_reports_of_it() {
-    use crate::domain::types::TimeDelta;
     let expires_at = now() + TimeDelta::minutes(90);
     let status = ProfileStatus {
         active: true,
@@ -29,7 +28,7 @@ fn a_profile_shows_what_status_reports_of_it() {
     let row = HomeRow::from_profile(&status, now());
     let arn = "arn:aws:iam::123456789012:";
     assert_eq!(row.id, RowId::new(Kind::Aws, "ops-mfa"));
-    assert_eq!((row.state.as_str(), row.active), ("valid (1h 30m)", true));
+    assert_eq!((row.state.as_str(), row.active), ("ready (1h 30m)", true));
     assert_eq!(
         row.details,
         [
@@ -46,6 +45,34 @@ fn a_profile_shows_what_status_reports_of_it() {
     let profile = row.aws_profile().unwrap();
     assert_eq!(profile.auth, status.auth);
     assert_eq!(profile.session_expires_at, Some(expires_at));
+}
+
+/// Without a role Enter hands over the keys of the profile itself, and `o` has
+/// nothing to open.
+#[test]
+fn a_profile_without_a_role_says_what_enter_does_with_its_keys() {
+    let row = |auth| {
+        let status = ProfileStatus {
+            auth,
+            ..profile("default", SessionState::NotRequired)
+        };
+        HomeRow::from_profile(&status, now())
+    };
+    let keys = row(ProfileAuth::IamUser);
+    assert_eq!(
+        (keys.verb, keys.next.as_str()),
+        ("use its keys", "Enter gives this shell its access keys")
+    );
+    assert!(!keys.aws_profile().unwrap().opens_the_console());
+    let arn = "arn:aws:iam::123456789012:role/Dev".to_owned();
+    for auth in [ProfileAuth::Role(arn.clone()), ProfileAuth::SdkRole(arn)] {
+        let role = row(auth);
+        assert_eq!(
+            (role.verb, role.next.as_str()),
+            ("assume", "Enter assumes the role")
+        );
+        assert!(role.aws_profile().unwrap().opens_the_console());
+    }
 }
 
 #[test]
@@ -98,7 +125,7 @@ fn a_source_whose_token_is_not_kept_offers_no_login() {
     assert_eq!(row.enter, run(&["login github", "api github"]));
     assert_eq!(
         (row.state.as_str(), row.verb),
-        ("none", "log in and explore")
+        ("needs login", "log in and explore")
     );
 
     let reason = NotKept::OutOfReach("SSH_CONNECTION is set");
@@ -165,25 +192,22 @@ fn enter_opens_each_kind_in_its_explorer() {
     )
     .unwrap();
     let api = HomeRow::from_api(&config.api_profiles()[0], None, now());
-    assert_eq!((&api.enter, api.state.as_str()), (&run(&["api pets"]), "-"));
+    assert_eq!((&api.enter, api.state.as_str()), (&run(&["api pets"]), ""));
     assert_eq!(detail(&api, "Shell"), None, "it has no token to hold");
 
     let db = HomeRow::from_db(&db_contract::status_rows(&config, None)[0]);
-    assert_eq!(
-        (&db.enter, db.state.as_str()),
-        (&run(&["db app"]), "unknown")
-    );
+    assert_eq!((&db.enter, db.state.as_str()), (&run(&["db app"]), ""));
     let data = HomeRow::from_data(&data_contract::status_rows(&config, None)[0]);
     let expected = run(&["data logs"]);
-    assert_eq!(
-        (&data.enter, data.state.as_str()),
-        (&expected, "not_checked")
-    );
+    assert_eq!((&data.enter, data.state.as_str()), (&expected, ""));
 
     let connection = &s3_status::status_rows(&config, None)[0];
-    let s3 = HomeRow::from_s3(connection, Some("valid (11h 59m)"));
+    let expires_at = now() + TimeDelta::minutes(719);
+    let dev = profile("dev", SessionState::Valid { expires_at });
+    let s3 = HomeRow::from_s3(connection, Some(&dev), now());
     assert_eq!(s3.enter, run(&["s3 assets"]));
-    assert_eq!(s3.state, "valid (11h 59m)");
+    assert_eq!(s3.state, "ready (11h 59m)");
     assert_eq!(detail(&s3, "Session"), Some("valid (11h 59m)"));
-    assert_eq!(HomeRow::from_s3(connection, None).state, "unknown profile");
+    let nobody = HomeRow::from_s3(connection, None, now());
+    assert_eq!(nobody.state, "unknown profile");
 }
