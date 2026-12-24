@@ -354,6 +354,10 @@ skips it.
   explorer `q` quit from there, and what was typed into a form was lost.
 - `kurama audit --watch` obeys `[tui] mouse = false`, and reports a configuration
   that does not load.
+- `kurama db`: a statement or a listing on a server that is stopped right after
+  it was started (`Esc`, Ctrl-C) is not sent any more; it ran to its end while the screen said
+  `stopping…`. A server that never answers the cancel is waited for no longer than
+  `connect_timeout_secs`, where neither `Esc` nor `--timeout` ended the wait.
 
 ## 0.4.1 - 2026-12-24
 
