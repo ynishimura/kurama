@@ -30,7 +30,8 @@ config.toml. `ConfigFile::open` reads it (absent is empty), the caller
 builds the whole candidate (`ConfigFile::append` for new units, keeping
 the file's bytes), `validate` runs `Config::parse` and the checks against
 `~/.aws/config` that `config check` shares
-(`src/adapters/config/references.rs`), and `ConfigFile::save` locks the
+(`src/adapters/config/references.rs`), and `ConfigFile::save`
+(`src/adapters/edited_file.rs`, which saves `~/.aws/config` too) locks the
 directory, refuses a file changed since the read (`CONFIG_WRITE_FAILED`)
 and renames a temporary file from the same directory over the target of a
 symbolic link, keeping its mode. `src/adapters/config/saved.rs` reads the
