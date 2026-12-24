@@ -36,20 +36,20 @@ kurama agent
 *デモには架空のデータを使っています。[デモページ](https://ynishimura.github.io/kurama/?lang=ja#watch)では例を選んで、一時停止、再生、コマンドのコピーができます。*
 
 ## 機能
-<!-- en: 60959a895f02 -->
+<!-- en: 28e2f1439ee0 -->
 
 | やりたいこと | コマンド | 設定と使い方 |
 | --- | --- | --- |
 | プロファイルを探し、リージョンを確認してロールを切り替える | `kurama` を開いて `Ctrl-K` | [TUI モード](#tui-モード) |
 | 指定したアカウントで AWS CLI を実行する | `kurama exec dev -- aws s3 ls` | [AWS プロファイルと MFA](#設定) |
 | 選んだロールで AWS コンソールを開く | `kurama console dev` | [シェルとコンソール](#使い方) |
-| トークンを貼らずに GitHub のユーザー名を確認する | `kurama api github /user --jq .login` | [GitHub プリセット](#最初の切り替え) |
+| GitHub のユーザー名を確認する | `kurama api github /user --jq .login` | 不要。[初回だけトークンを尋ねます](#最初の切り替え) |
 | API を試して再実行用のコマンドをコピーする | `kurama api github` | [OpenAPI エクスプローラー](#openapi-エクスプローラー) |
 | 内蔵の DuckDB で行数を数える | `kurama data orders.csv --query 'SELECT count(*) FROM data'` | [CSV、JSONL、Parquet](#ファイルの分析) |
 | バケットの中身を見る | `kurama` のあと `s` | [S3 の閲覧](#s3-の閲覧) |
 | データベースのテーブルを一覧表示する | `kurama db app --tables` | [SQLite、PostgreSQL、MySQL、Aurora DSQL](#データベース) |
 
-`dev`、`github`、`app` は設定済みの名前に読み替えてください。`kurama status` で一覧を確認できます。ローカルファイルの集計には、手元のファイルのパスを指定します。
+`dev` と `app` は設定済みの名前に読み替えてください。`kurama status` で一覧を確認できます。ローカルファイルの集計には、手元のファイルのパスを指定します。
 
 <details>
 <summary>TUI と OpenAPI エクスプローラーの操作を GIF で見る</summary>
@@ -108,11 +108,11 @@ kurama data 's3://my-bucket/orders/2026-08.parquet' --aws-profile ops --query 'S
 </details>
 
 ## クイックスタート
-<!-- en: 5a1a7efb01d6 -->
+<!-- en: ccc0b8bdcef4 -->
 
 インストールしたら、やりたいことに合わせて始めましょう。
 
-- **API** — [GitHub を接続](#最初の切り替え)します。GitHub のページでトークンを作り、貼り付けるだけです。kurama が 1 回の読み取りで試します。次のリクエストは `--dry-run --json` で事前に確認できます。
+- **API** — `kurama api github /user` を実行します。初回だけ kurama が[トークンを尋ね](#最初の切り替え)、続けて結果を表示します。次のリクエストは `--dry-run --json` で事前に確認できます。
 - **AWS** — シェルごと切り替える場合は [zsh 連携](#インストール)を有効にします。1 コマンドだけなら `kurama exec dev -- <command>` を使います。以下の例では既存のロール名を `dev` としています。
 - **ローカルデータ** — [手元のファイルに SQL を実行](#ファイルの分析)できます。クラウドの設定は不要です。
 
@@ -193,7 +193,7 @@ whence -w kurama   # kurama: function
 補完は、スクリプトを出力したバイナリを絶対パスで呼び出し、シェルのラッパーを通りません。バイナリを切り替えたら `eval` の行を実行し直してください。`fpath` を自分で管理している場合は、補完スクリプトだけを出力する `kurama init zsh --completion-only` を使えます。
 
 ### 最初の切り替え
-<!-- en: 0abaacb1d02c -->
+<!-- en: 2b5aea51604b -->
 
 ```bash
 kurama status                # See the profiles of ~/.aws/config and ~/.aws/credentials
@@ -203,13 +203,15 @@ kurama unset                 # Clear the credentials when you are done
 
 プロファイルがまだない場合や、一覧から選びたい場合は、ターミナルで `kurama` を実行してください。`aws` の行で Enter を押すと、会社の IAM Identity Center の開始 URL から[接続できます](#tui-モード)。スクリプトやエージェントからは、まず `kurama exec dev -- <command>` を使います。
 
-API と Claude Code を使う場合は、1 つのコマンドでプリセットを何もない状態から最初の応答まで進められます。設定の追加、検証、認証情報の確認、Claude Code 用の kurama の Skill、1 回の読み取りを順に行い、どこで止まっても次に実行するコマンドを示します。
+API は、そのまま呼び出してください。事前の設定は要りません。
 
 ```bash
-kurama preset setup github
+kurama api github /user
 ```
 
-トークンを作るページを示し、トークンを尋ねます。貼り付けたトークンは画面に表示しません。kurama は上の 1 回の読み取りでトークンを試し、ログインキーチェーンに保存して、config.toml にはその名前だけを書きます。トークンがすでに 1Password や AWS にある場合は、代わりに[参照](#シークレットの参照)を指定します（`--set secret=op://Agent/kurama-github/credential`）。
+初回は、トークンを作るページを示し、トークンを尋ねます。貼り付けたトークンは画面に表示しません。kurama は 1 回の読み取りでトークンを試し、ログインキーチェーンに保存して、config.toml にはその名前だけを書き、続けて呼び出しの結果を表示します。`linear`、`elevenlabs`、`openai`、`slack`、`contentful`、`fireworks` も同じで、`kurama exec`、`env`、`token`、`login` でも同じように動きます。`jira` のようにキー以外の入力も必要なプロバイダーでは、残りを指定するコマンドをエラーが示します。端末に人がいない実行では何も尋ねず、エラーが実行すべきコマンドを示します。
+
+`kurama preset setup github` は同じことを先に済ませ、Claude Code 用の kurama の Skill も追加し、どこで止まっても次に実行するコマンドを示します。トークンがすでに 1Password や AWS にある場合は、その[参照](#シークレットの参照)も指定できます（`--set secret=op://Agent/kurama-github/credential`）。
 
 その後、`kurama agent` がエージェント向けのレシピを出力します。たとえば、AWS Lambda 関数が失敗する原因を、ログとリポジトリの最近の変更から読み取りだけで調べる手順です。
 

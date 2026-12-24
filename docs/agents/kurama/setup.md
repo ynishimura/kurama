@@ -266,6 +266,11 @@ what to run next (`next`). Run it again after any stop: it resumes.
    only request the command sends, held to the `[agent]` policy and audited
    like `kurama api`. On a terminal a grant that needs a person runs here.
 
+A person's `kurama api github /user` runs `configure` by itself where nothing has
+that name yet, asks for the key and goes on. Yours ends with `API_NOT_FOUND`
+(`PROFILE_NOT_FOUND` for `exec`, `login` and `status`, exit 2), and the hint is the
+`kurama preset setup <ID>` the person runs in a terminal.
+
 `--dry-run` plans and checks `configure` only: nothing is written, no secret
 is read and nothing is sent; the TOML that would be appended is in the
 report (text: after `# would append to <path>:`, and scopes a reused

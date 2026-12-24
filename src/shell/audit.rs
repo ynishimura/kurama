@@ -220,6 +220,16 @@ pub fn note_status(status: u16) {
     with_pending(|entry| entry.status = Some(status));
 }
 
+/// The request so far connected the provider first: the command, which the
+/// entry is about, has yet to send its own.
+pub fn forget_request() {
+    with_pending(|entry| {
+        entry.method = None;
+        entry.route = None;
+        entry.status = None;
+    });
+}
+
 /// Append the entry with the exit code the process ends with (`None` when
 /// kurama is about to replace itself with an `exec` command) and the code of
 /// the error it failed with.

@@ -1,0 +1,86 @@
+# Nobody can be asked for a key without a terminal, so every command that finds
+# no section of a preset's name keeps its code and exit 2, and names the one
+# command a person runs. What only an AWS profile answers keeps its hint.
+id = "preset_an_unconnected_name_without_a_terminal_names_its_setup"
+feature = "preset"
+
+[combination]
+command = "api"
+api = "unknown"
+preset = "github"
+
+[input]
+args = ["api", "github", "/user"]
+then_run = [
+  ["api", "github", "/user", "--json"],
+  ["token", "github"],
+  ["env", "github"],
+  ["exec", "github", "--", "true"],
+  ["login", "github"],
+  ["status", "github"],
+  ["status", "github", "--json"],
+  ["api", "github-oauth", "/user"],
+  ["env", "github", "--json"],
+  ["console", "github"],
+]
+config = """
+[core]
+log_level = "info"
+"""
+
+[expect]
+error = { code = "PROFILE_NOT_FOUND", exit = 2, message = "Profile not found: github" }
+hint = "run `kurama status` to see the profile, source and API names; `kurama agent` shows how to add one"
+op_calls = 0
+api_calls = { count = 0 }
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+error = { code = "API_NOT_FOUND", exit = 2, message = "'github' is not connected yet: API not found: github" }
+hint = "run `kurama preset setup github` in a terminal"
+
+[[expect.runs]]
+run = 1
+json_error = { code = "API_NOT_FOUND", exit = 2 }
+stderr_json = { "/error/category" = "usage", "/error/hint" = "run `kurama preset setup github` in a terminal", "/error/next_actions/0/message" = "run `kurama preset setup github` in a terminal" }
+
+[[expect.runs]]
+run = 2
+error = { code = "PROFILE_NOT_FOUND", exit = 2, message = "'github' is not connected yet: Profile not found: github" }
+hint = "run `kurama preset setup github` in a terminal"
+
+[[expect.runs]]
+run = 3
+error = { code = "PROFILE_NOT_FOUND", exit = 2 }
+hint = "run `kurama preset setup github` in a terminal"
+
+[[expect.runs]]
+run = 4
+error = { code = "PROFILE_NOT_FOUND", exit = 2 }
+hint = "run `kurama preset setup github` in a terminal"
+
+[[expect.runs]]
+run = 5
+error = { code = "PROFILE_NOT_FOUND", exit = 2 }
+hint = "run `kurama preset setup github` in a terminal"
+
+[[expect.runs]]
+run = 6
+error = { code = "PROFILE_NOT_FOUND", exit = 2 }
+hint = "run `kurama preset setup github` in a terminal"
+
+[[expect.runs]]
+run = 7
+json_error = { code = "PROFILE_NOT_FOUND", exit = 2 }
+stderr_json = { "/error/next_actions/0/message" = "run `kurama preset setup github` in a terminal" }
+
+[[expect.runs]]
+run = 8
+error = { code = "API_NOT_FOUND", exit = 2 }
+hint = "run `kurama preset setup github-oauth --as github-oauth"
+
+[[expect.runs]]
+run = 9
+json_error = { code = "PROFILE_NOT_FOUND", exit = 2 }
+stderr_json = { "/error/hint" = { contains = "run `kurama status`" } }

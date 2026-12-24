@@ -97,7 +97,7 @@ impl StepState {
 pub(super) struct Step {
     step: &'static str,
     state: StepState,
-    detail: String,
+    pub detail: String,
     /// What a person runs or does next, in order.
     next: Vec<String>,
 }

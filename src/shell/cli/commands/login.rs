@@ -29,7 +29,7 @@
 
 use anyhow::{Context, Result};
 
-use super::source::{CredentialSource, ensure_source_token, resolve_source};
+use super::source::{CredentialSource, ensure_source_token, resolve_or_connect};
 use crate::adapters::aws::sdk_files::read_signing_keys;
 use crate::adapters::config::Config;
 use crate::adapters::credential_store::choose_store;
@@ -63,7 +63,9 @@ pub async fn handle_login_command(
     verbose: bool,
     config: Config,
 ) -> Result<()> {
-    match resolve_source(&config, profile_name).await? {
+    // `--force` replaces a login, and would ask again for the key pasted for it.
+    let (source, config) = resolve_or_connect(config, profile_name, !force).await?;
+    match source {
         CredentialSource::Aws(profile) => {
             login_aws(&profile, LoginOptions { force, no_browser }, config).await
         }

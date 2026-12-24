@@ -31,6 +31,7 @@ use super::api_target::{
     SpecLoad, TargetInput, build_target_request, check_before_fetch, check_request,
     load_target_description, parse_params,
 };
+use super::connect_first::connect_first;
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::jq::apply_filter;
 use crate::adapters::output_file::OutputFile;
@@ -55,7 +56,15 @@ use crate::shell::spec_loader::{SpecAccess, SpecOrigin};
 use crate::shell::tui::explorer::handle_explorer_command;
 
 pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<()> {
-    let api = resolve_api(&config, &command.api, command.base_url.as_deref())?;
+    let resolve = |config: &Config| resolve_api(config, &command.api, command.base_url.as_deref());
+    let (api, config) = match resolve(&config) {
+        Err(unknown @ ApiError::NotFound(_)) => {
+            let goes_on = command.goes_to_the_api();
+            let config = connect_first(&command.api, config, goes_on, unknown.into()).await?;
+            (resolve(&config)?, config)
+        }
+        api => (api?, config),
+    };
     let mut api = apply_signing_options(api, &command.signing)?;
     if let Some(max_bytes) = command.connection.max_bytes {
         api.max_response_bytes = Some(max_bytes);

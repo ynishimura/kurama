@@ -42,13 +42,13 @@ kurama agent
 | Find a profile, check its region, and switch roles | `kurama` then `Ctrl-K` | [Interactive TUI](#interactive-tui-mode) |
 | Run the AWS CLI in one account | `kurama exec dev -- aws s3 ls` | [AWS profiles and MFA](#configuration) |
 | Open the AWS console as a role | `kurama console dev` | [Shell and console](#usage) |
-| See your GitHub login without pasting a token | `kurama api github /user --jq .login` | [GitHub preset](#make-your-first-switch) |
+| See your GitHub login | `kurama api github /user --jq .login` | None: [it asks for a token once](#make-your-first-switch) |
 | Explore endpoints and copy a repeatable command | `kurama api github` | [OpenAPI explorer](#openapi-explorer) |
 | Count rows with embedded DuckDB | `kurama data orders.csv --query 'SELECT count(*) FROM data'` | [CSV, JSONL and Parquet](#file-analysis) |
 | Browse a bucket | `kurama` then `s` | [S3 browsing](#s3-browsing) |
 | List tables in a database | `kurama db app --tables` | [SQLite, PostgreSQL, MySQL, Aurora DSQL](#databases) |
 
-Replace `dev`, `github`, and `app` with your configured names.
+Replace `dev` and `app` with your configured names.
 Run `kurama status` to see them. For a local query, use the path to your own file.
 
 <details>
@@ -113,7 +113,7 @@ kurama data 's3://my-bucket/orders/2026-08.parquet' --aws-profile ops --query 'S
 
 After installation, choose the workflow you need.
 
-- **API** — [Connect GitHub](#make-your-first-switch): make a token on GitHub's page and paste it. kurama tries it with one read. Use `--dry-run --json` to preview later requests.
+- **API** — Run `kurama api github /user`. The first time, kurama [asks for a token](#make-your-first-switch) and then prints the answer. Use `--dry-run --json` to preview later requests.
 - **AWS** — Enable the [zsh integration](#installation) for shell switching, or run a single command with `kurama exec dev -- <command>`. The examples use an existing role named `dev`.
 - **Local data** — [Query a file](#file-analysis) directly. No cloud setup is required.
 
@@ -275,18 +275,23 @@ No profile yet, or prefer a picker? Run `kurama` in a terminal: Enter on `aws`
 [connects it](#interactive-tui-mode) from the start URL of your company's IAM Identity
 Center. In scripts and agents, start with `kurama exec dev -- <command>`.
 
-For an API and Claude Code, one command takes a preset from nothing to a
-first answer -- the sections, a check, the credential, kurama's Skill for
-Claude Code and one read -- and says what to run next wherever it stops:
+For an API, call it. Nothing has to be configured first:
 
 ```bash
-kurama preset setup github
+kurama api github /user
 ```
 
-It shows the page where the token is made and asks for it. The token is not shown
-while you paste it. kurama tries it with that one read, keeps it in the login
-keychain, and writes only its name into config.toml. A token that 1Password or AWS
-has already is given as its [reference](#secret-references) instead:
+The first time, kurama shows the page where the token is made and asks for it. The
+token is not shown while you paste it. kurama tries it with one read, keeps it in the
+login keychain, writes only its name into config.toml, and then answers your call.
+`linear`, `elevenlabs`, `openai`, `slack`, `contentful` and `fireworks` work the same
+way, and so do `kurama exec`, `env`, `token` and `login`. A provider that needs more
+than a key, such as `jira`, ends with the command that takes the rest. Without a person
+at the terminal nothing is asked, and the error names the command to run.
+
+`kurama preset setup github` does the same up front, adds kurama's Skill for Claude
+Code, and says what to run next wherever it stops. It also takes a token that
+1Password or AWS has already, as its [reference](#secret-references):
 `--set secret=op://Agent/kurama-github/credential`.
 
 Then `kurama agent` prints the recipes an agent can follow, such as finding

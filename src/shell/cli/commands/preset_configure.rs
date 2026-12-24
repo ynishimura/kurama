@@ -40,8 +40,8 @@ pub struct Configured {
     /// Hides a second paste until a client secret is tried, which the first
     /// read does.
     pub untried: Option<HiddenInput>,
-    /// What the sections still need, and how to come by it.
-    needs: Option<(String, Vec<String>)>,
+    /// What the sections still need, and the plan that says how to come by it.
+    pub needs: Option<(String, PresetPlan)>,
 }
 
 /// The `[api.*]` kept when config.toml has it, else the preset's sections
@@ -57,9 +57,9 @@ pub async fn configure(
         Ok(step) => (step, None),
         Err(error) => {
             let (failed, error) = failed_step("configure", error);
-            let step = match configured.needs.take() {
-                Some((needs, setup)) => {
-                    Step::new("configure", StepState::NeedsAction, needs).next(setup)
+            let step = match &configured.needs {
+                Some((needs, plan)) => {
+                    Step::new("configure", StepState::NeedsAction, needs).next(plan.setup.clone())
                 }
                 None => failed,
             };
@@ -184,7 +184,7 @@ async fn plan_sections(
                 _ => plan.fragment.clone().expect_err("matched above").into(),
             };
             let needs = format!("preset {id} needs {}", keys.join(", "));
-            configured.needs = Some((needs, plan.setup));
+            configured.needs = Some((needs, plan));
             return Err(error);
         };
         let mut request = request.clone();

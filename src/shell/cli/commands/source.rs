@@ -7,10 +7,12 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 
+use super::connect_first::connect_first;
 use crate::adapters::config::Config;
 use crate::adapters::config::references::name_collisions;
 use crate::adapters::profile::{find_profile, list_profiles};
 use crate::domain::Profile;
+use crate::domain::types::preset::find_preset;
 use crate::domain::types::{
     AuthSource, OAuthClientConfig, RequestAuth, Secret, SecretsSourceConfig, SourceCredential,
 };
@@ -33,6 +35,31 @@ pub async fn resolve_source(config: &Config, name: &str) -> Result<CredentialSou
     find_profile(&profiles, name)
         .map(CredentialSource::Aws)
         .ok_or_else(|| CliExecutorError::ProfileNotFound(name.to_string()).into())
+}
+
+/// `resolve_source` for a command that goes on with a credential, where
+/// `goes_on`: a preset of that name that is no source yet is connected first.
+/// The configuration is the one that has it.
+pub async fn resolve_or_connect(
+    config: Config,
+    name: &str,
+    goes_on: bool,
+) -> Result<(CredentialSource, Config)> {
+    let unknown = match resolve_source(&config, name).await {
+        Err(error) if is_unknown(&error) => error,
+        source => return Ok((source?, config)),
+    };
+    // The source of a preset such as `google-docs` has another name.
+    let goes_on = goes_on && find_preset(name).is_some_and(|preset| preset.auth.name == name);
+    let config = connect_first(name, config, goes_on, unknown).await?;
+    Ok((resolve_source(&config, name).await?, config))
+}
+
+fn is_unknown(error: &anyhow::Error) -> bool {
+    matches!(
+        error.downcast_ref(),
+        Some(CliExecutorError::ProfileNotFound(_))
+    )
 }
 
 /// A usable token for an OAuth `client` through a fresh `ApiRuntime`: the

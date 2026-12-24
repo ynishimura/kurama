@@ -30,6 +30,14 @@ later steps reuse other features rather than copy them: `check` types the
 `cli/mod.rs` opens for it. The first failed step's error is returned as it
 is, so `ErrorCode::classify` gives it the code it has everywhere. A preset is
 never read at runtime: what it writes is ordinary configuration.
+A command that finds no section of a preset's name runs the `configure` step first
+(`commands/connect_first.rs`) and goes on with the file as it is then: `api` from
+`commands/api.rs`, and `token`, `login`, `env` and `exec` from
+`resolve_or_connect` of `commands/source.rs`. Only a person at the terminal is asked
+(`can_ask_a_person`), only where the command goes to the API or needs the credential,
+and never where config.toml has an `[auth.*]` of that name, whose secret would go to a
+host its writer did not name. Everybody else gets the error of the unknown name with
+`NotConnected` in its chain, which `ErrorCode::hint_of` turns into the command to run.
 The home screen runs the `configure` step without the options, with the same
 `plan_against_file`, `check_plan`, `key_proof` and `ConfigFile::save`; see
 `docs/development/flows/tui.md`. `PresetPlan::at_provider` and `store` are the

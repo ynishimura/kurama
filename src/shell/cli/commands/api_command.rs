@@ -12,6 +12,7 @@ use crate::domain::functions::signing_target::SigningHint;
 use crate::shell::api_error::ApiError;
 use crate::shell::cli::arguments::{ArgumentFacts, visible_arguments};
 use crate::shell::cli::completion;
+use crate::shell::tui::terminal::supports_tui;
 
 use super::api_spec::ListingFormat;
 
@@ -126,6 +127,22 @@ pub(crate) struct ApiSpecOptions {
 }
 
 impl ApiCommand {
+    /// Whether the run goes to the API: with a request, or with the explorer
+    /// on a terminal that shows one. A dry run and what is read off the
+    /// description alone do not.
+    pub(crate) fn goes_to_the_api(&self) -> bool {
+        let ApiSpecOptions {
+            ops,
+            describe,
+            schema,
+            skill,
+            refresh,
+        } = &self.spec;
+        let is_listing =
+            ops.is_some() || describe.is_some() || schema.is_some() || *skill || *refresh;
+        !self.output.dry_run && (self.target.is_some() || !is_listing && supports_tui())
+    }
+
     pub(crate) fn parse(api: &ArgMatches) -> Self {
         Self {
             api: api
@@ -239,7 +256,7 @@ pub(crate) fn command() -> Command {
                 .add(ArgValueCandidates::new(completion::apis))
                 .value_name("API")
                 .value_hint(clap::ValueHint::AnyPath)
-                .help("[api.*] profile in config.toml, or the path of an OpenAPI, Swagger or Google Discovery file (./openapi.yaml), whose requests carry no configured credential")
+                .help("[api.*] profile in config.toml, the name of a preset (github), which is connected first, or the path of an OpenAPI, Swagger or Google Discovery file (./openapi.yaml), whose requests carry no configured credential")
                 .required(true),
         )
         .arg(
