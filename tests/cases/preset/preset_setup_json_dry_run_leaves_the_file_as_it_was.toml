@@ -34,4 +34,4 @@ no_files_written = true
 run = 0
 exit_code = 0
 stderr_empty = true
-stdout_json = { "" = { length = 11 }, "/kind" = "preset_setup", "/preset" = "openai", "/api" = "openai", "/path" = { contains = "/kurama-config.toml" }, "/dry_run" = true, "/complete" = false, "/auth" = { name = "openai", action = "add" }, "/steps/0/state" = "planned", "/steps/0/detail" = { contains = "would add [auth.openai], [api.openai] to " }, "/toml" = { contains = ["[auth.openai]\n", "[api.openai]\n"] }, "/warnings" = [] }
+stdout_json = { "" = { length = 12 }, "/kind" = "preset_setup", "/preset" = "openai", "/api" = "openai", "/path" = { contains = "/kurama-config.toml" }, "/dry_run" = true, "/complete" = false, "/auth" = { name = "openai", action = "add" }, "/steps/0/state" = "planned", "/steps/0/detail" = { contains = "would add [auth.openai], [api.openai] to " }, "/toml" = { contains = ["[auth.openai]\n", "[api.openai]\n"] }, "/warnings" = [] }

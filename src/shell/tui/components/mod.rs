@@ -90,18 +90,16 @@ pub fn fit_middle(text: &str, width: usize) -> String {
     fit(&format!("{head}…{tail}"), width)
 }
 
-/// Greedy word wrap by display width; a word wider than a line is cut.
+/// Greedy word wrap by display width; a word wider than a line is cut. A
+/// break stands for one space, and every other space is kept.
 pub fn wrap(text: &str, width: usize) -> Vec<String> {
     let mut lines: Vec<String> = vec![String::new()];
-    for word in text.split(' ') {
-        let mut rest = word.to_string();
+    for (index, word) in text.split(' ').enumerate() {
+        let gap = if index == 0 { "" } else { " " };
+        let mut rest = format!("{gap}{word}");
         while !rest.is_empty() {
             let line = lines.last_mut().unwrap();
-            let gap = usize::from(!line.is_empty());
-            if line.width() + gap + rest.width() <= width {
-                if gap == 1 {
-                    line.push(' ');
-                }
+            if line.width() + rest.width() <= width {
                 line.push_str(&rest);
                 rest.clear();
             } else if line.is_empty() {
@@ -117,6 +115,9 @@ pub fn wrap(text: &str, width: usize) -> Vec<String> {
                 lines.push(String::new());
             } else {
                 lines.push(String::new());
+                if rest.starts_with(' ') {
+                    rest.remove(0);
+                }
             }
         }
     }
@@ -165,6 +166,10 @@ mod tests {
             ["this shell holds its", "credentials"]
         );
         assert_eq!(wrap("", 10), [""]);
+        // A break stands for one space; the others are on the screen.
+        assert_eq!(wrap("a  b", 10), ["a  b"]);
+        assert_eq!(wrap("  scopes  = [", 9), ["  scopes ", "= ["]);
+        assert_eq!(wrap("abc  def ", 5), ["abc ", "def "]);
         assert_eq!(
             wrap("本番環境の管理者", 5),
             ["本番", "環境", "の管", "理者"]

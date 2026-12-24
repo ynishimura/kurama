@@ -866,7 +866,7 @@ fn tui_palette_runs_an_action_on_a_profile() {
     );
     t.wait_for("Profiles (3)")
         .key(Key::Char('2'))
-        .wait_for("Auth sources (0)")
+        .wait_for("Providers you can connect")
         .key(Key::Ctrl('k'))
         .wait_for("┏ Go to or run ")
         .type_text("dev console")
@@ -1155,8 +1155,9 @@ fn tui_without_profiles_offers_no_default_row() {
         .expect_text("kurama db ./app.sqlite")
         .snapshot("db")
         .key(Key::Char('2'))
-        .wait_for("Auth sources (0)")
-        .expect_text("kurama preset")
+        .wait_for("Providers you can connect")
+        .expect_row_with(&["▸", "auth", "github", "GitHub REST API"])
+        .expect_footer_contains("Enter set up")
         .snapshot("auth");
     let mut v = t.quit();
     v.expect_exit_code(0)
@@ -1209,6 +1210,32 @@ fn tui_missing_credentials_show_a_cause_and_a_next_step() {
         .snapshot("error")
         .key(Key::Esc)
         .wait_for("Profiles (3)");
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_no_files_written();
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_an_sso_profile_without_a_login_names_the_command() {
+    // Before Enter in the row, after it with the code `kurama login` has.
+    let mut t = tui::launch(
+        Scenario::tui("tui_an_sso_profile_without_a_login_names_the_command").with_aws_config(
+            "[profile corp]\nsso_start_url = https://corp.example.com/start\n\
+                 sso_region = eu-west-1\nsso_account_id = 111122223333\nsso_role_name = Reader\n",
+        ),
+        tui::SMALL,
+    );
+    t.wait_for("Profiles (2)")
+        .expect_row_with(&["aws", "corp", "none"])
+        .key(Key::Enter)
+        .wait_for("AWS_CREDENTIALS_MISSING")
+        .expect_text("profile corp is not logged in")
+        .expect_text("aws sso login --profile corp")
+        .key(Key::Esc)
+        .wait_for("Profiles (2)");
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_sts_actions(&[])
@@ -1328,7 +1355,7 @@ fn tui_browsing_continues_while_a_console_opens() {
         .expect_row_with(&["▸", "aws", "ops-mfa"])
         .snapshot("browsing")
         .key(Key::Char('2'))
-        .wait_for("Auth sources (0)")
+        .wait_for("Providers you can connect")
         .expect_text("Opening console…")
         .key(Key::Char('1'))
         // One request at a time: this one waits for a person's decision.

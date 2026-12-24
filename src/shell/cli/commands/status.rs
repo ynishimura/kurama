@@ -16,6 +16,7 @@ use anyhow::Result;
 use tracing::warn;
 
 use super::source::check_name_collisions;
+use crate::adapters::aws::sdk_files::read_signing_keys;
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::keychain::log_denied;
 use crate::adapters::profile::list_profiles;
@@ -30,7 +31,7 @@ use crate::domain::functions::export::{ACTIVE_AUTH_VAR, ACTIVE_AWS_PROFILE_VAR};
 use crate::domain::functions::profile_status::{
     ProfileStatus, SessionLookup, SessionState, StatusInputs, describe_session, profile_status,
 };
-use crate::domain::types::{AuthSource, NotKept};
+use crate::domain::types::{AuthSource, NotKept, ProfileAuth};
 use crate::ports::{SessionCacheError, StoreError, TokenStore, TokenStoreError};
 use crate::shell::cli::executor::CliExecutorError;
 use crate::shell::not_kept::report_not_kept;
@@ -244,8 +245,9 @@ pub fn print_rows(rows: &[StatusRow], now: Timestamp, json: bool) {
     print!("{output}");
 }
 
-/// Status of each AWS profile from the session cache and `KURAMA_AWS`. A
-/// session that cannot be read is reported as unreadable instead of failing.
+/// Status of each AWS profile from the session cache, the logins of `aws sso
+/// login` and `KURAMA_AWS`. A session that cannot be read is reported as
+/// unreadable instead of failing.
 pub async fn gather_profile_statuses(
     profiles: &[Profile],
     config: &Config,
@@ -281,11 +283,13 @@ pub async fn gather_profile_statuses(
         }
     }
     let active_profile = std::env::var(ACTIVE_AWS_PROFILE_VAR).ok();
+    let find_keys = read_signing_keys(&config.onepassword).await;
     let inputs = StatusInputs {
         sessions: &sessions,
         active_profile: active_profile.as_deref(),
         session_cache_enabled,
         has_code_item: &|serial| config.onepassword.code_item(serial).is_some(),
+        find_keys: &find_keys,
         now,
     };
     profiles
@@ -360,10 +364,11 @@ pub fn render_status_table(rows: &[StatusRow], now: Timestamp) -> String {
                         kind.clone(),
                         status.name.clone(),
                         describe_session(&status.session, now),
-                        status
-                            .role_arn
-                            .clone()
-                            .unwrap_or_else(|| "iam user (no role_arn)".to_string()),
+                        match &status.auth {
+                            ProfileAuth::Role(arn) | ProfileAuth::SdkRole(arn) => arn.clone(),
+                            ProfileAuth::Sso(role) => role.to_string(),
+                            ProfileAuth::IamUser => "iam user (no role_arn)".to_string(),
+                        },
                     ],
                 ),
                 StatusRow::Auth(status) => (
@@ -512,22 +517,23 @@ pub fn render_status_json(rows: &[StatusRow]) -> String {
             let kind = row.kind().as_str();
             let mut item = match row {
             StatusRow::Aws(status) => {
-                let expires_at = match &status.session {
-                    SessionState::Valid { expires_at } => Some(expires_at.utc_seconds()),
-                    _ => None,
-                };
+                let expires_at = status.session.expires_at().map(Timestamp::utc_seconds);
+                let sso = status.auth.sso();
                 serde_json::json!({
                     "name": status.name,
                     "kind": kind,
                     "active": status.active,
-                    "auth": status.auth().as_str(),
-                    "role_arn": status.role_arn,
+                    "auth": status.auth.as_str(),
+                    "role_arn": status.auth.role_arn(),
+                    "sso_account_id": sso.and_then(|role| role.account_id.as_deref()),
+                    "sso_role_name": sso.and_then(|role| role.role_name.as_deref()),
                     "region": status.region,
                     "mfa_serial": status.mfa_serial,
+                    "external_id": status.external_id,
                     "session": status.session.as_str(),
                     "logged_in": expires_at.is_some(),
                     "expires_at": expires_at,
-                    "needs_human": status.needs_human,
+                    "needs_human": status.needs_human(),
                 })
             }
             StatusRow::Auth(status) => {
@@ -611,6 +617,7 @@ pub fn render_status_json(rows: &[StatusRow]) -> String {
 mod tests {
     use super::*;
     use crate::domain::types::GrantType;
+    use crate::domain::types::SigningKeys;
     use crate::domain::types::TimeDelta;
     use crate::domain::types::base_url::BaseUrl;
 
@@ -622,32 +629,38 @@ mod tests {
         vec![
             StatusRow::Aws(ProfileStatus {
                 name: "dev".into(),
-                role_arn: Some("arn:aws:iam::123456789012:role/Dev".into()),
+                auth: ProfileAuth::Role("arn:aws:iam::123456789012:role/Dev".into()),
                 region: Some("ap-northeast-1".into()),
                 mfa_serial: None,
+                external_id: None,
                 active: false,
                 session: SessionState::NotRequired,
-                needs_human: false,
+                keys: SigningKeys::Sdk,
+                needs_code: false,
             }),
             StatusRow::Aws(ProfileStatus {
                 name: "ops-mfa".into(),
-                role_arn: Some("arn:aws:iam::123456789012:role/Ops".into()),
+                auth: ProfileAuth::Role("arn:aws:iam::123456789012:role/Ops".into()),
                 region: None,
                 mfa_serial: Some("arn:aws:iam::123456789012:mfa/agent".into()),
+                external_id: None,
                 active: true,
                 session: SessionState::Valid {
                     expires_at: now() + TimeDelta::minutes(90),
                 },
-                needs_human: false,
+                keys: SigningKeys::Sdk,
+                needs_code: false,
             }),
             StatusRow::Aws(ProfileStatus {
                 name: "default".into(),
-                role_arn: None,
+                auth: ProfileAuth::IamUser,
                 region: None,
                 mfa_serial: None,
+                external_id: None,
                 active: false,
                 session: SessionState::NotRequired,
-                needs_human: false,
+                keys: SigningKeys::Sdk,
+                needs_code: false,
             }),
         ]
     }
@@ -760,7 +773,7 @@ mod tests {
                 signing: Default::default(),
                 spec: None,
                 headers: Default::default(),
-                max_response_bytes: 1024,
+                max_response_bytes: None,
             }),
             auth: Some(github_status()),
         });
@@ -774,7 +787,7 @@ mod tests {
                 signing: Default::default(),
                 spec: None,
                 headers: Default::default(),
-                max_response_bytes: 1024,
+                max_response_bytes: None,
             }),
             auth: None,
         });
@@ -790,7 +803,7 @@ mod tests {
                 signing: Default::default(),
                 spec: None,
                 headers: Default::default(),
-                max_response_bytes: 1024,
+                max_response_bytes: None,
             }),
             auth: None,
         });

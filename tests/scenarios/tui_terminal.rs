@@ -175,7 +175,7 @@ fn tui_every_frame_is_one_synchronized_update() {
     t.wait_for("Profiles (3)")
         .key(Key::Down)
         .key(Key::Tab)
-        .wait_for("Auth sources");
+        .wait_for("Providers you can connect");
     let output = String::from_utf8_lossy(&t.raw_output()).into_owned();
     let mut updates = output.split("\x1b[?2026h");
     let mut outside = updates.next().unwrap_or_default().to_owned();
@@ -219,11 +219,14 @@ fn tui_mouse_selects_a_row_and_a_tab() {
         .mouse(Mouse::WheelDown, "Profiles")
         .expect_row_with(&["▸", "aws", "ops-mfa"])
         .mouse(Mouse::Click, " 2 Auth ")
-        .wait_for("Auth sources")
+        .wait_for("Providers you can connect")
         .snapshot("tab")
+        // A click on a provider selects it and asks nothing.
+        .mouse(Mouse::Click, "linear-oauth")
+        .expect_row_with(&["▸", "auth", "linear-oauth"])
         // A click beside every row and tab selects nothing.
         .mouse(Mouse::Click, "鞍馬")
-        .expect_text("Auth sources")
+        .expect_row_with(&["▸", "auth", "linear-oauth"])
         .mouse(Mouse::Click, " 1 AWS ")
         .wait_for("Profiles (3)")
         .key(Key::Char('?'))

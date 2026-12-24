@@ -39,18 +39,24 @@ const SUPPORTED_VERSIONS: &str = "OpenAPI 3.x and Swagger 2.0";
 /// characters before it can reach a terminal, a diagnostic or a completion
 /// description.
 pub(super) fn sanitize_text(text: &str) -> String {
-    text.chars()
-        .filter(|c| {
-            !c.is_control()
-                && !matches!(
-                    c,
-                    '\u{200b}'..='\u{200f}'
-                        | '\u{202a}'..='\u{202e}'
-                        | '\u{2066}'..='\u{2069}'
-                        | '\u{feff}'
-                )
-        })
-        .collect()
+    text.chars().filter(|c| !is_hidden(*c)).collect()
+}
+
+/// A control or a formatting character, which no terminal shows.
+pub(super) fn is_hidden(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{ad}'
+                | '\u{61c}'
+                | '\u{180e}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2060}'..='\u{206f}'
+                | '\u{feff}'
+                | '\u{fff9}'..='\u{fffb}'
+                | '\u{e0000}'..='\u{e007f}'
+        )
 }
 
 /// Descriptions keep paragraph boundaries; every other control is removed.

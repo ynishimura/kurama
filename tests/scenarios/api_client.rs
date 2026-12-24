@@ -4,6 +4,7 @@
 
 use crate::support::tui::{self};
 use crate::support::{ApiFake, AwsSecrets, OnePassword, PUBLIC_API_CONFIG, Sandbox, Scenario, run};
+use std::io::{Read, Write};
 
 #[test]
 fn api_terminal_lays_out_the_json_body() {
@@ -266,6 +267,44 @@ fn api_output_writes_the_body_bytes_to_the_path() {
         "home/out/empty",
         "home/out/replaced.json",
     ]);
+    v.finish();
+}
+
+/// `--timeout` of a saved body is the longest pause: one that keeps arriving
+/// may take longer than that.
+#[test]
+fn api_output_waits_as_long_as_the_body_arrives() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        let _ = socket.read(&mut [0; 4096]);
+        let head = "HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n";
+        for piece in [head, "abcd", "abcd", "abcd", "abcd", "abcd"] {
+            socket.write_all(piece.as_bytes()).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    });
+    let config = format!("[api.slow]\nbase_url = \"http://{address}\"\n");
+    let scenario = Scenario::new(
+        "api_output_waits_as_long_as_the_body_arrives",
+        "api-client",
+        &[
+            "api",
+            "slow",
+            "/x",
+            "--timeout",
+            "2",
+            "--output",
+            "{home}/body",
+        ],
+    )
+    .with_extra_config(&config);
+    let mut v = run(scenario);
+    v.expect_exit_code(0)
+        .expect_stdout_empty()
+        .expect_stderr_empty()
+        .expect_files_written(&["home/body"]);
     v.finish();
 }
 

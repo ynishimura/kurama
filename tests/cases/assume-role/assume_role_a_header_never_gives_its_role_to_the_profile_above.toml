@@ -1,7 +1,8 @@
 # A profile whose name holds `#`, one with a comment after its header, and a
 # header with its bracket missing. Each names a role of another account, and
 # `dev` above them must keep its own. 1Password has the keys: the AWS SDK
-# refuses the whole file when it has to read them from it.
+# refuses the whole file when it has to read them from it, which stops `web`:
+# the item is not what signs for a role with a token.
 id = "assume_role_a_header_never_gives_its_role_to_the_profile_above"
 feature = "assume-role"
 
@@ -14,6 +15,7 @@ onepassword = "enabled"
 
 [input]
 args = ["env", "dev"]
+then_run = [["env", "web"]]
 aws_config = """
 [default]
 region = us-east-1
@@ -22,6 +24,10 @@ region = us-east-1
 role_arn = arn:aws:iam::123456789012:role/Dev
 source_profile = default
 region = us-east-1
+
+[profile web]
+role_arn = arn:aws:iam::123456789012:role/Web
+web_identity_token_file = /dev/null
 
 [profile team#prod]
 role_arn = arn:aws:iam::999999999999:role/TeamProd
@@ -40,5 +46,12 @@ source_profile = default
 op = "enabled"
 
 [expect]
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3 }
+stderr_contains = ["Profile definition must end with"]
+op_calls = 0
+sts_actions = []
+
+[[expect.runs]]
+run = 0
 exit_code = 0
 sts_calls = [{ action = "AssumeRole", role_arn = "arn:aws:iam::123456789012:role/Dev" }]

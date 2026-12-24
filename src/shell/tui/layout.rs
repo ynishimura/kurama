@@ -191,6 +191,13 @@ pub fn palette_rows(height: u16) -> usize {
     usize::from(height.saturating_sub(14)).clamp(1, 14)
 }
 
+/// Lines a dialog of text shows at once: its borders and padding take four
+/// rows, and the header, the tabs, the border of the panel under it and the
+/// footer stay in view.
+pub fn dialog_rows(height: u16) -> usize {
+    usize::from(height.saturating_sub(8)).max(1)
+}
+
 /// Entries the history modal lists at once: the rest of the modal (borders,
 /// padding, the caption) takes six rows, and the screen keeps a margin.
 pub fn history_modal_rows(height: u16) -> usize {

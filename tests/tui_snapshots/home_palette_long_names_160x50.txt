@@ -20,6 +20,7 @@
 ┃                             ┃  ▸ aws      console acme-corp-produc…nistrator-ap-northeast-1  the AWS console in the…        o  ┃                             ┃
 ┃                             ┃    aws      console acme-corp-stagin…nistrator-ap-northeast-1  the AWS console in the…        o  ┃                             ┃
 ┃                             ┃    kurama   auto-open console                                  off: turn it on                c  ┃                             ┃
+┃                             ┃    kurama   add contentful                                     Contentful Content Man…           ┃                             ┃
 ┃                             ┃    aws      acme-corp-production-administrator-ap-northeast-1  arn:aws:iam::123456789…           ┃                             ┃
 ┃                             ┃    aws      acme-corp-staging-administrator-ap-northeast-1     arn:aws:iam::123456789…           ┃                             ┃
 ┃                             ┃    aws      s3 acme-corp-production-…nistrator-ap-northeast-1  browse S3 as this prof…        s  ┃                             ┃
@@ -32,7 +33,6 @@
 ┃                             ┃  console acme-corp-production-administrator-ap-northeast-1                                       ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
 ┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
-┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃

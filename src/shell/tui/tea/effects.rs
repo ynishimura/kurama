@@ -3,6 +3,9 @@
 //! Effects represent all side effects that need to be performed.
 //! They are returned by the pure `update` function and executed by the runtime.
 
+use crate::domain::functions::preset_render::PresetRequest;
+use crate::domain::types::preset::Preset;
+
 /// All possible effects in the TUI application
 #[derive(Clone)]
 pub enum TuiEffect {
@@ -24,6 +27,15 @@ pub enum TuiEffect {
     /// Read the palette's operations (descriptions on disk only) and the
     /// explorer's history
     ReadPaletteFiles,
+
+    /// Plan a provider with the answers so far; nothing is written
+    PlanProvider {
+        preset: &'static Preset,
+        request: PresetRequest,
+    },
+
+    /// Write the sections of the last plan
+    SaveProvider,
 
     /// Write credentials to environment
     WriteCredentials(WriteCredentialsEffect),
@@ -52,6 +64,13 @@ impl std::fmt::Debug for TuiEffect {
                 .debug_struct("OpenBrowser")
                 .field("url", &"[REDACTED]")
                 .finish(),
+            // An answer may be a secret typed in place of its reference.
+            Self::PlanProvider { preset, request: _ } => f
+                .debug_struct("PlanProvider")
+                .field("preset", &preset.id)
+                .field("request", &"[REDACTED]")
+                .finish(),
+            Self::SaveProvider => f.write_str("SaveProvider"),
             Self::WriteCredentials(effect) => {
                 f.debug_tuple("WriteCredentials").field(effect).finish()
             }

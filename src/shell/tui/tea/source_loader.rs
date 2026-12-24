@@ -1,7 +1,8 @@
 //! Gathers the rows of the source tabs: what `kurama status` reads -- the
 //! configuration and the token store -- and the files of the current
 //! directory that `kurama api`, `kurama db` and `kurama data` open by their
-//! path. Nothing is called, and no file is opened.
+//! path. An Auth or API tab with none of these lists the providers kurama can
+//! set up. Nothing is called, and no file is opened.
 
 use std::cell::LazyCell;
 use std::collections::HashMap;
@@ -9,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use glob::{MatchOptions, Pattern};
 
+use super::provider_offers::offer_rows;
 use super::sources::{SourceList, SourceRow, Sources};
 use crate::adapters::config::{Config, DbConnection, SpecSource};
 use crate::adapters::openapi::expand_home;
@@ -42,7 +44,7 @@ pub async fn load_sources(
             ..list(rows)
         }
     };
-    Sources {
+    let mut sources = Sources {
         api: list_with(
             apis.iter()
                 .map(|api| {
@@ -79,7 +81,13 @@ pub async fn load_sources(
                 })
                 .collect(),
         ),
+    };
+    for (kind, list) in [("auth", &mut sources.auth), ("api", &mut sources.api)] {
+        if list.rows.is_empty() {
+            list.rows = offer_rows(kind);
+        }
     }
+    sources
 }
 
 /// The files found here without the ones a section already reads: those are

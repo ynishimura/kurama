@@ -6,7 +6,7 @@
 use crossterm::event::{KeyCode, KeyEvent};
 
 use super::palette_items::{PaletteTarget, is_use_of, run_target};
-use super::update::{TuiModel, UpdateResult};
+use super::update::{Screen, TuiModel, UpdateResult};
 use crate::domain::functions::fuzzy_match::fuzzy_score;
 use crate::shell::tui::components::LineInput;
 use crate::shell::tui::components::list_navigation::moved_selection;
@@ -147,10 +147,11 @@ pub struct Palette {
 }
 
 impl Palette {
-    pub fn new(items: Vec<PaletteItem>, used: Vec<PaletteTarget>) -> Self {
+    /// Open with `query` typed.
+    pub fn new(items: Vec<PaletteItem>, query: &str, used: Vec<PaletteTarget>) -> Self {
         let mut palette = Self {
             items,
-            input: LineInput::default(),
+            input: query.into(),
             matches: Vec::new(),
             selected: 0,
             first: 0,
@@ -221,8 +222,12 @@ pub fn update_palette_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
         KeyCode::Enter => {
             if let Some(item) = palette.selected_item() {
                 let target = item.target.clone();
-                model.palette = None;
-                return run_target(model, target);
+                let palette = model.palette.take();
+                let mut result = run_target(model, target);
+                if let Screen::AddProvider(dialog) = &mut result.model.screen {
+                    dialog.chosen_in = palette;
+                }
+                return result;
             }
         }
         KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown => {
