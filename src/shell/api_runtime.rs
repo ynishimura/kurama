@@ -221,8 +221,10 @@ impl ApiRuntime {
     /// signature.
     pub(crate) async fn send_public_request(
         &self,
-        request: HttpRequest,
+        api: &ApiProfile,
+        mut request: HttpRequest,
     ) -> std::result::Result<HttpResponse, ApiError> {
+        request.max_response_bytes = api.max_response_bytes;
         self.http
             .send(request)
             .await
@@ -364,7 +366,8 @@ impl ApiRuntime {
     /// again; a second failure is the caller's to report. A token another
     /// process stored meanwhile is sent as is, so parallel calls that were
     /// rejected together refresh once.
-    pub async fn call(&self, api: &ApiProfile, request: HttpRequest) -> Result<HttpResponse> {
+    pub async fn call(&self, api: &ApiProfile, mut request: HttpRequest) -> Result<HttpResponse> {
+        request.max_response_bytes = api.max_response_bytes;
         // Check the final URL and user-supplied credential headers too. This
         // covers the explorer, authenticated descriptions and every page.
         if api.auth.is_some()

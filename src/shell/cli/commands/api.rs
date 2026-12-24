@@ -53,7 +53,10 @@ use crate::shell::tui::explorer::handle_explorer_command;
 
 pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<()> {
     let api = resolve_api(&config, &command.api, command.base_url.as_deref())?;
-    let api = apply_signing_options(api, &command.signing)?;
+    let mut api = apply_signing_options(api, &command.signing)?;
+    if let Some(max_bytes) = command.connection.max_bytes {
+        api.max_response_bytes = max_bytes;
+    }
     // Stop before even loading an operation description over unverified TLS.
     if command.connection.insecure && (api.auth.is_some() || api.aws_profile.is_some()) {
         return Err(
@@ -579,6 +582,7 @@ mod tests {
             signing: SigningHint::default(),
             spec: None,
             headers: ApiHeaders::default(),
+            max_response_bytes: 1024,
         }
     }
 
@@ -595,6 +599,7 @@ mod tests {
             },
             spec: None,
             headers: ApiHeaders::default(),
+            max_response_bytes: 1024,
         }
     }
 

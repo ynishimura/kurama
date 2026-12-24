@@ -12,6 +12,9 @@ pub enum HttpError {
     Timeout { seconds: u64 },
     #[error("could not connect: {0}")]
     Connect(String),
+    /// None of the body is used: its beginning would look like all of it.
+    #[error("the response (HTTP {status}) is longer than the limit of {limit} bytes")]
+    TooLong { status: u16, limit: u64 },
     #[error("{0}")]
     Other(String),
 }

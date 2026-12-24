@@ -10,7 +10,10 @@ the default method POST), `-P name=value` (repeatable; an operation's path,
 query or header parameter, placed where the description says), `--json`,
 `--jq FILTER`, `-o` / `--output PATH`, `--pages N`, `--cursor PATH=PARAM`,
 `--shape`, `--sample N`, `--dry-run`, `-v`, `-k` (anonymous calls only),
-`--timeout SECONDS` (60). Use verified HTTPS for authenticated APIs,
+`--timeout SECONDS` (60), `--max-bytes BYTES` (`max_response_bytes` of the
+`[api.*]`, else 256 MiB): a longer response is `API_RESPONSE_TOO_LONG` (exit 1)
+with nothing on stdout, after the API carried the request out -- narrow the
+request, or raise the limit; do not repeat a write. Use verified HTTPS for authenticated APIs,
 descriptions and pagination. HTTP is allowed for credentials only on loopback.
 `-v` also prints one `< secret read: ...` line on stderr each time a secret
 is read from its store -- `ssm:GetParameter <id> (<region>)`,

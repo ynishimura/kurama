@@ -1,0 +1,50 @@
+# A description that has grown past the limit is not read: the cached copy
+# stands with a warning, and without one the error names the limit.
+id = "api_spec_over_the_limit_keeps_the_cached_copy"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+openapi = "url"
+cache = "revalidate-every-time"
+
+[input]
+args = ["api", "shop", "--ops"]
+then_run = [
+  ["api", "shop", "--ops", "--max-bytes", "100"],
+  ["api", "other", "--ops", "--max-bytes", "100"],
+]
+config = """
+[api.shop]
+base_url = "{server}/api"
+openapi = "{server}/spec/shop.json"
+
+[api.other]
+base_url = "{server}/api"
+openapi = "{server}/spec/petstore.json"
+
+[openapi]
+revalidate_after = 0
+"""
+
+[fakes]
+spec = "revised"
+
+[expect]
+error = { code = "API_SPEC_UNAVAILABLE", exit = 1 }
+stderr_contains = ["the response (HTTP 200) is longer than the limit of 100 bytes"]
+stdout = "empty"
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { contains = ["/pets/{petId}"] }
+spec_calls = { count = 1, status = 200 }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { contains = ["/pets/{petId}"] }
+spec_calls = { count = 1, conditional = true, status = 200 }
+stderr_contains = ["# warning: using the cached API description of [api.shop] from ", "(the response (HTTP 200) is longer than the limit of 100 bytes)"]

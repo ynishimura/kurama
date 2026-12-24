@@ -296,7 +296,7 @@ async fn load_url(
         runtime.call(api, request).await
     } else {
         runtime
-            .send_public_request(request)
+            .send_public_request(api, request)
             .await
             .map_err(Into::into)
     };
