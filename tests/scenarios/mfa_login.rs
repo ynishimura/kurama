@@ -142,9 +142,10 @@ fn mfa_question_stays_out_of_stdout() {
 
 #[test]
 fn mfa_nothing_is_asked_without_a_terminal_or_for_an_agent() {
+    const AUDIT_LOG: &str = "home/.local/state/kurama/audit.jsonl";
     // Each run ends at once with the error of a run nobody can answer: stdin
     // is no terminal, stderr is none, or the run on the terminal is an
-    // agent's (whose `exec` leaves an audit entry).
+    // agent's (which leaves an audit entry).
     for (script, written) in [
         ("\"$KURAMA\" env ops-mfa < /dev/null", &[][..]),
         (
@@ -152,10 +153,10 @@ fn mfa_nothing_is_asked_without_a_terminal_or_for_an_agent() {
              rm \"$TMPDIR/said\"; exit $code",
             &[],
         ),
-        ("KURAMA_AGENT=1 \"$KURAMA\" env ops-mfa", &[]),
+        ("KURAMA_AGENT=1 \"$KURAMA\" env ops-mfa", &[AUDIT_LOG]),
         (
             "KURAMA_AGENT=1 \"$KURAMA\" exec ops-mfa -- true",
-            &["home/.local/state/kurama/audit.jsonl"],
+            &[AUDIT_LOG],
         ),
     ] {
         let mut t = tui::launch_shell(

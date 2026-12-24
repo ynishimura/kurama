@@ -140,7 +140,7 @@ fn assume_role_sso_an_agents_run_does_not_sign_in() {
         ("\"$KURAMA\" env corp < /dev/null", None),
         ("\"$KURAMA\" login corp < /dev/null", None),
         (
-            "KURAMA_AGENT=1 \"$KURAMA\" env corp",
+            "KURAMA_AGENT=1 \"$KURAMA\" env corp --confirm",
             Some("; KURAMA_AGENT is set, which makes this an agent's run"),
         ),
         (
@@ -236,7 +236,7 @@ fn assume_role_sso_a_run_does_not_wait_for_anothers_sign_in() {
             .with_home_file(in_home(WAITING_LOGIN), ENDED_LOGIN),
         UNWRAPPED,
         "\"$KURAMA\" login waiting --no-browser < /dev/tty & read go; \
-         KURAMA_AGENT=1 \"$KURAMA\" env waiting; code=$?; kill $!; exit $code",
+         KURAMA_AGENT=1 \"$KURAMA\" env waiting --confirm; code=$?; kill $!; exit $code",
     );
     t.wait_for(SSO_USER_CODE)
         .key(Key::Enter)
