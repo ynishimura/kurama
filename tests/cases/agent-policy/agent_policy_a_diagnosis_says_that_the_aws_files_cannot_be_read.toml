@@ -1,0 +1,36 @@
+# The AWS config is a folder, so nothing tells whether the section fits. That
+# is a refusal like the others, before any call, and `config check` says what
+# is wrong with the files.
+id = "agent_policy_a_diagnosis_says_that_the_aws_files_cannot_be_read"
+feature = "agent-policy"
+
+[combination]
+command = "diagnose"
+
+[input]
+args = ["diagnose", "arn:aws:states:ap-northeast-1:123456789012:execution:Orders:PRIVATE_NAME"]
+then_run = [["config", "check"]]
+env = { AWS_CONFIG_FILE = "/" }
+replace_config = """
+[agent.step_functions]
+uid = {uid}
+profile = "dev"
+role_arn = "arn:aws:iam::123456789012:role/Dev"
+state_machine_arn = "arn:aws:states:ap-northeast-1:123456789012:stateMachine:Orders"
+"""
+
+[expect]
+sts_actions = []
+op_calls = 0
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "[agent.step_functions] cannot be checked: the AWS files cannot be read" }
+hint = "`kurama config check` says why they cannot be read"
+stdout = "empty"
+
+[[expect.runs]]
+run = 1
+exit_code = 2
+stdout = { contains = ["Is a directory"] }

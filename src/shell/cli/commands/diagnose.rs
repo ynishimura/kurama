@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use crate::adapters::aws::step_functions::read_failure;
 use crate::adapters::config::Config;
+use crate::adapters::config::references::check_diagnosis;
 use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::step_functions::{Denied, Policy, ReadFailed, RoleUnavailable};
 use crate::domain::types::audit::Decision;
@@ -13,7 +14,7 @@ use crate::ports::AwsProfileCredentials;
 use crate::shell::audit;
 use crate::shell::aws_profile_credentials::AssumeRoleCredentials;
 use crate::shell::executor::ExecutorError;
-use clap::{Arg, ArgAction, Command, ValueHint};
+use clap::{Arg, ArgAction, ArgGroup, Command, ValueHint};
 use serde_json::json;
 
 pub fn command() -> Command {
@@ -21,7 +22,6 @@ pub fn command() -> Command {
         .about("Diagnose a failed Standard execution allowed by [agent.step_functions] (JSON)")
         .arg(
             Arg::new("execution")
-                .required_unless_present("sample")
                 .value_name("ARN")
                 .value_hint(ValueHint::Other)
                 .help("AWS Step Functions execution ARN"),
@@ -30,8 +30,12 @@ pub fn command() -> Command {
             Arg::new("sample")
                 .long("sample")
                 .action(ArgAction::SetTrue)
-                .conflicts_with("execution")
                 .help("Try synthetic successes and refusals offline, without configuration or AWS"),
+        )
+        .group(
+            ArgGroup::new("subject")
+                .args(["execution", "sample"])
+                .required(true),
         )
         .arg(
             Arg::new("json")
@@ -50,12 +54,13 @@ pub async fn run(arn: Secret, config: Config) -> anyhow::Result<()> {
     );
     audit::note_diagnosis(&request_id, uid, Decision::Deny);
     let config = Arc::new(config);
-    let policy = config.agent.step_functions.as_ref().ok_or(Denied)?;
+    let policy = config
+        .agent
+        .step_functions
+        .as_ref()
+        .ok_or(Denied::NotConfigured)?;
     let roles = AssumeRoleCredentials::new(Arc::clone(&config));
-    let profile = roles
-        .load_profile(&policy.profile)
-        .await
-        .map_err(|_| Denied)?;
+    let profile = check_diagnosis(policy)?;
     let approved = policy.authorize(uid, arn.expose(), profile)?;
     audit::note_diagnosis(&request_id, uid, Decision::Allow);
     // A person may be typing an MFA code: only the reads have a deadline.
