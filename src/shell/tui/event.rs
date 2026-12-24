@@ -2,9 +2,7 @@
 
 use crate::adapters::config::constants;
 use crate::adapters::error::CoreError;
-use crossterm::event::{
-    self, Event as CrosstermEvent, KeyCode, KeyEvent, KeyModifiers, MouseEvent,
-};
+use crossterm::event::{self, Event as CrosstermEvent, KeyEvent, MouseEvent};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
@@ -12,9 +10,6 @@ use std::time::Duration;
 
 /// `stop_reading` takes at most this long.
 const LONGEST_POLL: Duration = Duration::from_millis(20);
-
-/// How long a waiting screen leaves a key unread.
-const EVENTS_WAIT: Duration = Duration::from_millis(50);
 
 /// Held while the reader thread, of which a process has one at a time, is in
 /// `poll`: crossterm reads and queues a key there on its own.
@@ -122,24 +117,6 @@ impl EventHandler {
         }
     }
 
-    /// What `work` answers, or nothing once `q` or Ctrl-C was pressed. The
-    /// other keys belong to the screen that shows that it waits, not to the
-    /// one that follows.
-    pub async fn unless_quit<T>(&mut self, work: impl Future<Output = T>) -> Option<T> {
-        let mut work = std::pin::pin!(work);
-        loop {
-            while let Ok(event) = self.rx.try_recv() {
-                if matches!(event, Event::Key(key) if is_quit_key(&key)) {
-                    return None;
-                }
-            }
-            if let Ok(answer) = tokio::time::timeout(EVENTS_WAIT, &mut work).await {
-                while self.rx.try_recv().is_ok() {}
-                return Some(answer);
-            }
-        }
-    }
-
     /// A sender for work done off the event loop: `Answered` sent through it
     /// wakes the loop at once instead of at the next tick.
     pub fn waker(&self) -> mpsc::Sender<Event> {
@@ -156,14 +133,6 @@ impl EventHandler {
             )),
         }
     }
-}
-
-/// Whether the key ends a screen on which nothing is typed.
-pub fn is_quit_key(key: &KeyEvent) -> bool {
-    matches!(
-        (key.code, key.modifiers),
-        (KeyCode::Char('c'), KeyModifiers::CONTROL) | (KeyCode::Char('q'), KeyModifiers::NONE)
-    )
 }
 
 /// What arrives within `limit`, of what the screens act on.

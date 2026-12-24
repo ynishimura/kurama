@@ -1,8 +1,8 @@
 //! The explorer's event loop and effects: load the description, send the
 //! request through `ApiRuntime`, run `$EDITOR`, the clipboard, the browser
 //! and jq. Draws once after every message and once more after its
-//! effects, never while idle. An applied jq filter runs on its own thread
-//! and is polled on every event, so keys still act while it runs.
+//! effects, never while idle. The description, a request and an applied jq
+//! filter are waited for beside the loop, so keys still act meanwhile.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,6 +31,7 @@ use crate::shell::cli::commands::api_spec::print_warnings;
 use crate::shell::spec_loader::load_spec_verbose;
 use crate::shell::tui::event::{Event, EventHandler};
 use crate::shell::tui::failure::describe;
+use crate::shell::tui::request_thread::RequestThread;
 use crate::shell::tui::session::TuiApplication;
 use crate::shell::tui::terminal::Terminal;
 
@@ -39,6 +40,8 @@ pub struct ExplorerRuntime {
     api: ApiProfile,
     runtime: ApiRuntime,
     verbose: bool,
+    /// The description or the answer the model waits for.
+    request: Option<RequestThread<ExplorerMessage>>,
     preview_input: Option<(Arc<serde_json::Value>, Arc<ParsedInput>)>,
     pending_jq: Option<PendingJq>,
 }
@@ -108,6 +111,7 @@ impl ExplorerRuntime {
             api,
             runtime,
             verbose,
+            request: None,
             preview_input: None,
             pending_jq: None,
         }
@@ -166,48 +170,56 @@ impl ExplorerRuntime {
     ) -> Result<Option<ExplorerMessage>, CoreError> {
         let message = match effect {
             ExplorerEffect::LoadSpec => {
-                let loading = load_spec_verbose(
-                    &self.runtime,
-                    &self.api,
-                    false,
-                    "the explorer",
-                    crate::shell::spec_loader::SpecAccess::WithCredential,
-                    self.verbose,
-                );
-                let Some(result) = events.unless_quit(loading).await else {
-                    self.model.should_exit = true;
-                    return Ok(None);
+                let (runtime, api, verbose) =
+                    (self.runtime.clone(), self.api.clone(), self.verbose);
+                let loading = async move {
+                    let loaded = load_spec_verbose(
+                        &runtime,
+                        &api,
+                        false,
+                        "the explorer",
+                        crate::shell::spec_loader::SpecAccess::WithCredential,
+                        verbose,
+                    )
+                    .await;
+                    ExplorerMessage::SpecLoaded(
+                        loaded
+                            .map(|loaded| {
+                                // Held while the TUI owns the terminal: printed after exit.
+                                print_warnings(&loaded.spec);
+                                loaded.spec
+                            })
+                            .map_err(|error| describe(&error)),
+                    )
                 };
-                ExplorerMessage::SpecLoaded(
-                    result
-                        .map(|loaded| {
-                            // Held while the TUI owns the terminal: printed after exit.
-                            print_warnings(&loaded.spec);
-                            loaded.spec
-                        })
-                        .map_err(|error| describe(&error)),
-                )
+                self.request = Some(RequestThread::start(loading, events.waker()));
+                return Ok(None);
             }
             ExplorerEffect::ReadTokenExpiry => {
                 ExplorerMessage::TokenRead(token_expiry(&self.runtime, &self.api).await)
             }
             ExplorerEffect::SendRequest(request) => {
-                let started = Instant::now();
-                let sending = self.runtime.call(&self.api, request);
-                let Some(result) = events.unless_quit(sending).await else {
-                    self.model.should_exit = true;
-                    return Ok(None);
+                let (runtime, api) = (self.runtime.clone(), self.api.clone());
+                let sending = async move {
+                    let started = Instant::now();
+                    let answer = runtime.call(&api, request).await;
+                    ExplorerMessage::ResponseReceived(
+                        answer
+                            .map(|response| ResponseInfo {
+                                status: response.status,
+                                headers: response.headers,
+                                body: response.body,
+                                elapsed_ms: started.elapsed().as_millis(),
+                            })
+                            .map_err(|error| describe(&error)),
+                    )
                 };
-                ExplorerMessage::ResponseReceived(
-                    result
-                        .map(|response| ResponseInfo {
-                            status: response.status,
-                            headers: response.headers,
-                            body: response.body,
-                            elapsed_ms: started.elapsed().as_millis(),
-                        })
-                        .map_err(|error| describe(&error)),
-                )
+                self.request = Some(RequestThread::start(sending, events.waker()));
+                return Ok(None);
+            }
+            ExplorerEffect::StopRequest => {
+                self.request = None;
+                return Ok(None);
             }
             ExplorerEffect::EditBody { text, suffix } => {
                 // The editor owns the terminal and stdin meanwhile.
@@ -337,6 +349,14 @@ impl TuiApplication for ExplorerRuntime {
                 None => return Ok(()),
             },
             Event::Resize => ExplorerMessage::Resize,
+            // Only its own event leads to the answer: what was queued before
+            // it, an `Esc` too, comes first.
+            Event::Answered
+                if let Some(answer) = self.request.as_mut().and_then(RequestThread::answer) =>
+            {
+                self.request = None;
+                answer
+            }
             Event::Tick | Event::Answered => ExplorerMessage::Tick(crate::adapters::clock::now()),
         };
         self.handle(message, terminal, events).await

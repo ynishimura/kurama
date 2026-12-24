@@ -45,7 +45,7 @@ pub fn check_contract(model: &ExplorerModel, buffer: &Buffer) -> Vec<String> {
     let modal = match &model.modal {
         Some(ExplorerModal::Help) => Some(("Help", Tone::Info)),
         Some(ExplorerModal::Error(_)) => Some(("Error", Tone::Danger)),
-        Some(ExplorerModal::Processing(_)) => Some(("Sending", Tone::Info)),
+        Some(ExplorerModal::Sending { .. }) => Some(("Sending", Tone::Info)),
         Some(ExplorerModal::JqInput(_)) => Some(("jq filter", Tone::Info)),
         Some(ExplorerModal::History(_)) => Some((super::history_view::TITLE, Tone::Info)),
         None => None,

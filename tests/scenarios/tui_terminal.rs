@@ -346,6 +346,28 @@ fn tui_a_panic_gives_the_terminal_back() {
     v.finish();
 }
 
+/// Nothing would answer the screen any more.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_a_panic_of_a_request_ends_the_screen() {
+    let mut t = tui::launch_command(
+        Scenario::tui("tui_a_panic_of_a_request_ends_the_screen")
+            .with_extra_config(
+                "[api.public]\nbase_url = \"{server}/api\"\nopenapi = \"/nowhere.json\"\n",
+            )
+            .with_env("KURAMA_TEST_TERMINAL_FAILS_AT", "request"),
+        tui::STANDARD,
+        &["api", "public"],
+    );
+    t.wait_for_exit()
+        .expect_restored_terminal()
+        .expect_text("injected failure at request")
+        .expect_text("This is a bug in kurama. Report the lines above, less anything private, at");
+    let mut v = t.exit();
+    v.expect_exit_code(101).expect_no_files_written();
+    v.finish();
+}
+
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_a_failed_start_gives_the_mouse_back() {

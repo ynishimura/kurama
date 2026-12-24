@@ -12,6 +12,8 @@ pub enum ExplorerEffect {
     ReadTokenExpiry,
     /// Send the request through `ApiRuntime::call`, which adds the credential.
     SendRequest(HttpRequest),
+    /// Wait no longer for the request that was sent.
+    StopRequest,
     /// Open `$EDITOR` on the text, as a file of the given type (`json`,
     /// `txt`), and return what was saved.
     EditBody {

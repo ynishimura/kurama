@@ -16,7 +16,6 @@ use super::messages::CodeAsked;
 use super::sources::{SourceList, Tab};
 use super::update::{MFA_CODE_LEN, Screen, TuiModel};
 use crate::domain::functions::profile_status::describe_time_left;
-use crate::domain::types::Timestamp;
 use crate::shell::mfa_prompt::CODE_REJECTED;
 use crate::shell::tui::clicks::{ClickMap, ClickTarget, ListRows};
 use crate::shell::tui::components::{
@@ -25,6 +24,7 @@ use crate::shell::tui::components::{
 };
 use crate::shell::tui::failure;
 use crate::shell::tui::layout::{HomeLayout, home_tabs_layout};
+use crate::shell::tui::request_thread::waited;
 use crate::shell::tui::theme::{self, Tone};
 
 pub const APP_TITLE: &str = "鞍馬 kurama";
@@ -294,14 +294,6 @@ pub fn hints(model: &TuiModel) -> &'static [(&'static str, &'static str)] {
     }
 }
 
-/// How long a request has run, once that is a second or more.
-fn waited(started: Timestamp, now: Timestamp) -> String {
-    match (now - started).num_seconds() {
-        seconds @ 1.. => format!(" {seconds} s"),
-        _ => String::new(),
-    }
-}
-
 fn tab_is_empty(model: &TuiModel) -> bool {
     // Nothing is known to be missing yet, and the footer must not blink.
     if model.profiles.loading {
@@ -485,24 +477,6 @@ fn entry(label: &'static str, value: String) -> Line<'static> {
         Span::styled(format!("{label:<12}"), theme::label()),
         Span::raw(value),
     ])
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::domain::types::TimeDelta;
-
-    /// Not the difference of two clock readings cut to seconds: that says
-    /// `1 s` a moment after a request that started just before the second.
-    #[test]
-    fn a_request_has_waited_a_second_once_a_whole_one_has_passed() {
-        let started = Timestamp::from_timestamp(100, 900_000_000).unwrap();
-        let after =
-            |millis: i64| waited(started, started + TimeDelta::microseconds(millis * 1_000));
-        assert_eq!(after(999), "");
-        assert_eq!(after(1_000), " 1 s");
-        assert_eq!(after(61_500), " 61 s");
-    }
 }
 
 #[cfg(test)]

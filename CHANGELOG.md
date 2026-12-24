@@ -64,6 +64,9 @@ skips it.
   may not list the buckets is asked for one.
 - In the database and data explorers the next statement can be typed while a request
   runs. Its rows wait on their tab.
+- `Esc` stops a request in the API explorer and leads back to the form as it was;
+  the box counts the seconds, and the screen follows a resize. The only way out was
+  `q`, which left the explorer. The API may have received the request before that.
 - The home screen stays live while a role is assumed or a console opens. It shows
   the seconds waited, `Esc` stops the request, closes a 1Password prompt it waits
   for and exports nothing, and the list can be moved, searched and left for
