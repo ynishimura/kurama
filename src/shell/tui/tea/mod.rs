@@ -13,7 +13,6 @@ pub mod palette;
 pub mod palette_items;
 mod palette_loader;
 pub mod palette_view;
-pub mod request_thread;
 pub mod requests;
 pub mod runtime;
 pub mod source_loader;
