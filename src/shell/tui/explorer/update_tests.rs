@@ -605,12 +605,16 @@ fn lines_of_a_filter_that_was_cleared_meanwhile_are_dropped() {
     assert_eq!(result.jq_output, None);
 }
 
+/// A form's values stay under a box that `q` closes.
 #[test]
-fn q_in_help_quits_as_the_help_says() {
-    let (model, _) = press(loaded(), KeyCode::Char('?'));
-    let (model, effects) = press(model, KeyCode::Char('q'));
-    assert!(model.should_exit);
-    assert!(matches!(effects.as_slice(), [ExplorerEffect::Exit]));
+fn q_over_the_help_of_a_form_leads_back_to_it() {
+    let form = super::super::testing::fixtures::form();
+    let screen = form.screen.clone();
+    let (model, _) = press(form, KeyCode::F(1));
+    assert_eq!(model.modal, Some(ExplorerModal::Help));
+    let (model, _) = press(model, KeyCode::Char('q'));
+    assert!(model.modal.is_none() && !model.should_exit);
+    assert_eq!(model.screen, screen);
 }
 
 #[test]

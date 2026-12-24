@@ -208,6 +208,15 @@ fn tui_s3_esc_stops_the_search_and_keeps_the_partial_result() {
         .resize(tui::SMALL)
         .expect_text("searching the keys…")
         .snapshot("running")
+        // Esc closes the form that is open, as its footer says, and the
+        // search goes on.
+        .key(Key::Char('b'))
+        .wait_for("┏ Go to")
+        .expect_footer_contains("Esc cancel")
+        .key(Key::Esc)
+        .wait_until("the form is closed", |screen| !screen.contains("┏ Go to"))
+        .expect_footer_contains("Esc stop")
+        .expect_text("searching the keys…")
         .key(Key::Esc)
         .wait_for("stopped by Esc; partial result")
         .expect_row_with(&["k1.log"])
