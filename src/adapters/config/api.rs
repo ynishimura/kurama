@@ -42,7 +42,7 @@ use crate::domain::functions::signing_target::SigningHint;
 use crate::domain::types::api_spec::{GraphQlEndpoint, SpecFormat};
 use crate::domain::types::base_url::{BaseUrl, check_base_url};
 use crate::domain::types::oauth_client::{check_credential_url, check_http_url};
-use crate::domain::types::{ApiHeaders, AuthKind};
+use crate::domain::types::{ApiHeaders, AuthKind, limits};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -87,6 +87,9 @@ pub struct ApiToml {
     /// or SigV4); default: fetched without one.
     #[serde(default)]
     pub openapi_auth: bool,
+    /// The longest response, and the longest description, that is read.
+    #[serde(default)]
+    pub max_response_bytes: Option<u64>,
     /// Sent with every request; checked as they are read.
     #[serde(default)]
     pub headers: ApiHeaders,
@@ -110,6 +113,8 @@ pub struct ApiProfile {
     /// The description `openapi` or `discovery` names.
     pub spec: Option<ApiDescription>,
     pub headers: ApiHeaders,
+    /// `max_response_bytes`, or `--max-bytes` over it.
+    pub max_response_bytes: u64,
 }
 
 impl ApiProfile {
@@ -137,6 +142,7 @@ impl ApiProfile {
                 account: None,
             }),
             headers: ApiHeaders::default(),
+            max_response_bytes: limits::HTTP.response_bytes,
         })
     }
 
@@ -282,6 +288,9 @@ impl ApiToml {
         if let Some(agent) = &self.agent {
             agent.validate()?;
         }
+        if self.max_response_bytes == Some(0) {
+            return Err("max_response_bytes must be at least 1".to_string());
+        }
         let auth = match (&self.auth, &self.aws_profile) {
             (Some(_), Some(_)) => {
                 return Err("auth and aws_profile are exclusive: keep one of them".to_string());
@@ -390,6 +399,9 @@ impl ApiToml {
             },
             spec,
             headers: self.headers.clone(),
+            max_response_bytes: self
+                .max_response_bytes
+                .unwrap_or(limits::HTTP.response_bytes),
         })
     }
 }
@@ -510,6 +522,22 @@ mod tests {
         assert_eq!(
             stray.typed("x", &sources).unwrap_err(),
             "service and region apply to aws_profile only"
+        );
+    }
+
+    #[test]
+    fn the_longest_response_is_at_least_a_byte() {
+        let limit = |line: &str| {
+            let api: ApiToml =
+                toml::from_str(&format!("base_url = \"https://x\"\n{line}")).unwrap();
+            api.typed("x", &BTreeMap::new())
+                .map(|profile| profile.max_response_bytes)
+        };
+        assert_eq!(limit("max_response_bytes = 1"), Ok(1));
+        assert_eq!(limit(""), Ok(limits::HTTP.response_bytes));
+        assert_eq!(
+            limit("max_response_bytes = 0").unwrap_err(),
+            "max_response_bytes must be at least 1"
         );
     }
 

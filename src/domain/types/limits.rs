@@ -21,6 +21,18 @@ pub const SHAPE: ShapeLimits = ShapeLimits {
     sample_chars: 48,
 };
 
+/// How much of one HTTP answer is read into memory: a response, or an API
+/// description, neither of which has to say how long it is.
+pub struct HttpLimits {
+    /// What is read when `max_response_bytes` and `--max-bytes` do not say.
+    /// More than any description or page of JSON; an export can be larger.
+    pub response_bytes: u64,
+}
+
+pub const HTTP: HttpLimits = HttpLimits {
+    response_bytes: 256 * 1024 * 1024,
+};
+
 /// How far a GraphQL type is expanded into the `Schema` of an operation.
 ///
 /// GraphQL object types reference each other everywhere (an issue has an
@@ -210,6 +222,11 @@ mod tests {
         assert_eq!(depth, 6, "changing this changes what --describe prints");
         // `json_shape::tests` pins the 48th and 49th character.
         assert_eq!(sample_chars, 48, "a candidate's sample is one line of it");
+
+        let HttpLimits { response_bytes } = HTTP;
+        // `api_response_over_the_limit_is_refused` sees a lower one refuse;
+        // GitHub's description is 12 MB.
+        assert_eq!(response_bytes, 268_435_456, "README names this default");
 
         let WriteLimits { statements } = WRITE;
         // One statement past the bound is refused before the transaction
