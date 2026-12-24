@@ -89,7 +89,8 @@ and anything a later
 version adds to a command's JSON until it is listed here. An error's
 `message` and `hint` are kurama's own text, passed on as written: they can
 name a configuration file, an input path or a host the command could not
-reach. A `call_api` that the API answered outside 2xx holds the response
+reach. Where the hint of `call_api` names `kurama api API --ops --refresh-spec`,
+call `list_operations`, which fetches the description then. A `call_api` that the API answered outside 2xx holds the response
 (`status`, `headers`, `body`) and the `error` beside it. The command line
 prints its own JSON unchanged.
 

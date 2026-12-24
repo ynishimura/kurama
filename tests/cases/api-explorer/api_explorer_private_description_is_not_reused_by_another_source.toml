@@ -1,0 +1,96 @@
+# Three sections name one description URL. What a source's credential
+# fetched stays with that source: the other one finds no copy, with the
+# network (it fetches its own) and without it (a dry run, which starts no
+# credential source), and neither does a section that fetches it publicly.
+# The public copy is one: the next public section sends no request.
+id = "api_explorer_private_description_is_not_reused_by_another_source"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+source = "token"
+secret = "op"
+openapi = "url"
+openapi_auth = "both"
+cache = "fresh"
+
+[input]
+args = ["api", "first", "--ops"]
+then_run = [
+  ["api", "second", "pets/list", "--dry-run"],
+  ["api", "second", "--ops"],
+  ["api", "open", "--ops"],
+  ["api", "mirror", "--ops"],
+  ["api", "first", "--ops"],
+]
+config = """
+[auth.first]
+kind = "token"
+token = "op://Agent/pets/credential"
+
+[auth.second]
+kind = "token"
+token = "op://Agent/pets/credential"
+
+[api.first]
+base_url = "{server}/api"
+openapi = "{server}/spec/petstore.json"
+openapi_auth = true
+
+[api.second]
+base_url = "{server}/api"
+openapi = "{server}/spec/petstore.json"
+openapi_auth = true
+
+[api.open]
+base_url = "{server}/api"
+openapi = "{server}/spec/petstore.json"
+
+[api.mirror]
+base_url = "{server}/api"
+openapi = "{server}/spec/petstore.json"
+"""
+
+[fakes]
+op = "enabled"
+
+[expect]
+api_calls = { count = 0 }
+token_grants = []
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+op_calls = 1
+spec_calls = { count = 1, status = 200, authorization = "Bearer {fake_client_secret}" }
+
+[[expect.runs]]
+run = 1
+error = { code = "API_SPEC_UNAVAILABLE", exit = 1 }
+stderr_contains = ["no copy is cached"]
+op_calls = 0
+spec_calls = { count = 0 }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+op_calls = 1
+spec_calls = { count = 1, status = 200, authorization = "Bearer {fake_client_secret}" }
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+op_calls = 0
+spec_calls = { count = 1, status = 200 }
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+op_calls = 0
+spec_calls = { count = 0 }
+
+[[expect.runs]]
+run = 5
+exit_code = 0
+op_calls = 0
+spec_calls = { count = 0 }

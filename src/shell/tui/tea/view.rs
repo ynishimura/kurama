@@ -20,8 +20,8 @@ use crate::domain::types::Timestamp;
 use crate::shell::mfa_prompt::CODE_REJECTED;
 use crate::shell::tui::clicks::{ClickMap, ClickTarget, ListRows};
 use crate::shell::tui::components::{
-    Badge, DetailPane, Header, KeyHints, KeyValues, MOUSE_HELP, Modal, PROFILE_COLUMNS,
-    ProfileTable, TableRow, Tabs, fit,
+    Badge, DetailPane, Header, KeyHints, KeyValues, Modal, PROFILE_COLUMNS, ProfileTable, TableRow,
+    Tabs, fit, help,
 };
 use crate::shell::tui::failure;
 use crate::shell::tui::layout::{HomeLayout, home_tabs_layout};
@@ -105,20 +105,22 @@ const ERROR_HINTS: [(&str, &str); 1] = [("Enter", "back")];
 const SUCCESS_HINTS: [(&str, &str); 2] = [("Enter", "exit"), ("Esc", "back")];
 const ASSUMING_HINTS: [(&str, &str); 1] = [("Esc", "stop")];
 /// While a console opens beside the list.
-const OPENING_SOURCE_HINTS: [(&str, &str); 5] = [
+const OPENING_SOURCE_HINTS: [(&str, &str); 6] = [
     ("Esc", "stop"),
     ("↑↓", "move"),
     ("Tab", "next tab"),
     ("^K", "go to"),
     ("q", "quit"),
+    ("?", "help"),
 ];
-const OPENING_HINTS: [(&str, &str); 6] = [
+const OPENING_HINTS: [(&str, &str); 7] = [
     ("Esc", "stop"),
     ("↑↓", "move"),
     ("/", "search"),
     ("Tab", "next tab"),
     ("^K", "go to"),
     ("q", "quit"),
+    ("?", "help"),
 ];
 
 /// Render the current model without reading external state or changing it;
@@ -457,32 +459,23 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
                 body,
             }
         }
-        Screen::Help => Modal {
-            title: "Help",
-            tone: Tone::Info,
-            body: [
+        Screen::Help => {
+            let tab_keys = format!("1-{} or Tab", Tab::VARIANTS.len());
+            let tabs = Tab::VARIANTS.iter().map(|tab| tab.label());
+            let tabs = format!("switch tabs: {}", tabs.collect::<Vec<_>>().join(" "));
+            help(&[
                 ("↑↓ or j/k", "move through profiles"),
                 ("Enter", "assume the selected role"),
                 ("/", "search profiles"),
-                ("1-6 or Tab", "switch tabs: AWS Auth API DB Data S3"),
+                (&tab_keys, &tabs),
                 ("Ctrl-K or :", "find and run anything: console dev"),
                 ("r", "toggle readonly mode"),
                 ("o", "open console and keep browsing"),
                 ("s", "browse S3 as the selected profile"),
                 ("c", "toggle console launch on Enter"),
                 ("? or F1", "show this help"),
-                ("q or Ctrl-C", "quit"),
-            ]
-            .into_iter()
-            .chain(MOUSE_HELP)
-            .map(|(key, action)| {
-                Line::from(vec![
-                    Span::styled(format!("{key:<13}"), theme::key()),
-                    Span::raw(action),
-                ])
-            })
-            .collect(),
-        },
+            ])
+        }
     };
     Some(modal)
 }

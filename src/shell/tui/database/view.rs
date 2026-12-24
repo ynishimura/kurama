@@ -16,12 +16,12 @@ use unicode_width::UnicodeWidthStr;
 
 use super::grid_render::render_grid;
 use super::grid_view::GridView;
-use super::model::{DbModal, DbModel, Focus, Reads, Tab, result_status};
+use super::model::{DbModal, DbModel, Focus, KeyReader, Reads, Tab, result_status};
 use super::statement::statement_lines;
 use crate::shell::cli::client::safe_text;
 use crate::shell::tui::clicks::{ClickMap, ClickTarget, ListRows, Pane};
 use crate::shell::tui::components::{
-    Badge, Header, KeyHints, MOUSE_HELP, Modal, fit, panel, title_area, wrap,
+    Badge, Header, KeyHints, Modal, fit, help, panel, title_area, wrap,
 };
 use crate::shell::tui::failure;
 use crate::shell::tui::layout::{db_layout, first_shown};
@@ -95,11 +95,12 @@ const SUMMARY_HINTS: [(&str, &str); 7] = [
     ("?", "help"),
 ];
 // Letters are typed into the statement, so its own keys carry no letter.
-const SQL_HINTS: [(&str, &str); 4] = [
+const SQL_HINTS: [(&str, &str); 5] = [
     ("Enter", "run"),
     ("^E", "$EDITOR"),
     ("Tab", "result"),
     ("Esc", "tables"),
+    ("F1", "help"),
 ];
 // Nothing is selected: the keys that act on a table are left out.
 const NO_TABLE_HINTS: [(&str, &str); 4] =
@@ -117,9 +118,14 @@ const EMPTY_TAB_HINTS: [(&str, &str); 4] = [
     ("q", "quit"),
     ("?", "help"),
 ];
-const RUNNING_HINTS: [(&str, &str); 2] = [("Esc", "stop"), ("q", "quit")];
+const RUNNING_HINTS: [(&str, &str); 3] = [("Esc", "stop"), ("q", "quit"), ("?", "help")];
 // The next statement can be typed meanwhile, q included.
-const RUNNING_SQL_HINTS: [(&str, &str); 3] = [("Esc", "stop"), ("Tab", "result"), ("^C", "quit")];
+const RUNNING_SQL_HINTS: [(&str, &str); 4] = [
+    ("Esc", "stop"),
+    ("Tab", "result"),
+    ("^C", "quit"),
+    ("F1", "help"),
+];
 const MODAL_HINTS: [(&str, &str); 1] = [("Esc", "close")];
 
 /// Draw the model; says what a click on the frame selects.
@@ -147,30 +153,22 @@ pub fn render(frame: &mut Frame, model: &DbModel) -> ClickMap {
 
 /// Key hints for the current state, most important first.
 pub fn hints(model: &DbModel) -> &'static [(&'static str, &'static str)] {
-    if model.modal.is_some() {
-        return &MODAL_HINTS;
+    match model.key_reader() {
+        KeyReader::Modal => return &MODAL_HINTS,
+        KeyReader::Filter => return &SEARCH_HINTS,
+        KeyReader::Find => return &FIND_HINTS,
+        KeyReader::Sql if model.running.is_some() => return &RUNNING_SQL_HINTS,
+        KeyReader::Sql => return &SQL_HINTS,
+        KeyReader::Pane if model.running.is_some() => return &RUNNING_HINTS,
+        KeyReader::Pane => {}
     }
-    if model.running.is_some() {
-        return if model.types_sql() {
-            &RUNNING_SQL_HINTS
-        } else {
-            &RUNNING_HINTS
-        };
-    }
-    if model.searching {
-        return &SEARCH_HINTS;
-    }
-    if model.finding {
-        return &FIND_HINTS;
-    }
-    match (model.focus, model.tab) {
-        (Focus::Tables, _) if model.selected_table().is_none() => &NO_TABLE_HINTS,
-        (Focus::Tables, _) => &TABLES_HINTS,
-        (Focus::Detail, Tab::Sql) => &SQL_HINTS,
-        (Focus::Detail, tab) => match model.grid() {
+    match model.focus {
+        Focus::Tables if model.selected_table().is_none() => &NO_TABLE_HINTS,
+        Focus::Tables => &TABLES_HINTS,
+        Focus::Detail => match model.grid() {
             Some(grid) if grid.result.rows.is_empty() => &EMPTY_TAB_HINTS,
             None => &EMPTY_TAB_HINTS,
-            Some(_) if tab == Tab::Columns => &COLUMNS_HINTS,
+            Some(_) if model.tab == Tab::Columns => &COLUMNS_HINTS,
             Some(grid) => match &grid.view {
                 GridView::Table => &ROWS_HINTS,
                 GridView::Chart(view) if view.chart().is_none() => &NO_CHART_HINTS,
@@ -399,11 +397,11 @@ fn status_line(model: &DbModel, cut: bool, width: usize) -> Line<'static> {
         let text = if running.stopping {
             format!("stopping… {} s", running.elapsed_secs)
         } else {
-            format!(
-                "{}… {} s  Esc stops it",
-                running.ask.label(),
-                running.elapsed_secs
-            )
+            let esc = match model.key_reader() {
+                KeyReader::Pane | KeyReader::Sql => "  Esc stops it",
+                _ => "",
+            };
+            format!("{}… {} s{esc}", running.ask.label(), running.elapsed_secs)
         };
         return Line::from(Span::styled(fit(&text, width), Tone::Info.style()));
     }
@@ -443,35 +441,22 @@ fn status_line(model: &DbModel, cut: bool, width: usize) -> Line<'static> {
 
 fn modal(model: &DbModel) -> Option<Modal<'static>> {
     let modal = match model.modal.as_ref()? {
-        DbModal::Help => Modal {
-            title: "Help",
-            tone: Tone::Info,
-            body: [
-                ("↑↓ or j/k", "move through the tables or the rows"),
-                ("/", "filter the tables fetched so far"),
-                ("Enter", "columns of a table; a cell in full"),
-                ("p", "first rows of the table"),
-                ("s", "type one statement; Enter or F5 runs it"),
-                ("e or Ctrl-E", "edit the statement in $EDITOR"),
-                ("/ then n", "find a column of a result, then the next"),
-                ("Tab", "the result side, then the next tab"),
-                ("←→", "move through the columns of a result"),
-                ("v", "chart the rows, then a summary, then back"),
-                ("y / Y", "copy the cell / the row as TSV"),
-                ("c", "copy the kurama command of what is shown"),
-                ("Esc", "stop what runs; close a chart; the tables"),
-                ("q or Ctrl-C", "quit (Ctrl-C while typing SQL)"),
-            ]
-            .into_iter()
-            .chain(MOUSE_HELP)
-            .map(|(key, action)| {
-                Line::from(vec![
-                    Span::styled(format!("{key:<13}"), theme::key()),
-                    Span::raw(action),
-                ])
-            })
-            .collect(),
-        },
+        DbModal::Help => help(&[
+            ("↑↓ or j/k", "move through the tables or the rows"),
+            ("/", "filter the tables fetched so far"),
+            ("Enter", "columns of a table; a cell in full"),
+            ("p", "first rows of the table"),
+            ("s", "type one statement; Enter or F5 runs it"),
+            ("e or Ctrl-E", "edit the statement in $EDITOR"),
+            ("/ then n", "find a column of a result, then the next"),
+            ("Tab", "the result side, then the next tab"),
+            ("←→", "move through the columns of a result"),
+            ("v", "chart the rows, then a summary, then back"),
+            ("y / Y", "copy the cell / the row as TSV"),
+            ("c", "copy the kurama command of what is shown"),
+            ("Esc", "stop what runs; close a chart; the tables"),
+            ("? or F1", "this help (F1 while typing SQL)"),
+        ]),
         DbModal::Cell(cell) => {
             let mut body = vec![
                 Line::from(vec![

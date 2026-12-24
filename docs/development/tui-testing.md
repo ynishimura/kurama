@@ -39,7 +39,7 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/shell/tui/terminal_query.rs` | Asks the terminal a question and reads stdin until it has answered: its background color as the first screen opens, and only its status as one is left, to drop the mouse reports still on their way. |
 | `src/shell/tui/clicks.rs` | What a click on the frame on screen selects and which pane the wheel moves: every `render` returns the map, filled from the areas it draws into. Pure. |
 | `src/shell/tui/layout.rs` | Breakpoints and regions: `home_layout(area)` returns header, list, detail, footer rectangles; `modal_area` centers and clamps a box. Pure, tested as rectangles. |
-| `src/shell/tui/components/` | `Header` (title, subtitle, badges), `KeyHints` (one row, drops trailing hints instead of wrapping), `panel` (bordered block), `ProfileTable` (selection, loading and empty states, name truncation with `…`), `DetailPane` (label/value rows, values wrap under the label), `Modal` (centered box sized to its wrapped body). |
+| `src/shell/tui/components/` | `Header` (title, subtitle, badges), `KeyHints` (one row, drops trailing hints but `help` instead of wrapping), `panel` (bordered block), `ProfileTable` (selection, loading and empty states, name truncation with `…`), `DetailPane` (label/value rows, values wrap under the label), `Modal` (centered box sized to its wrapped body). |
 | `src/shell/tui/components/` (explorer) | `KeyValues` (label/value rows for anything), `OperationTable` (method and id, dimmed when deprecated), `Form` (parameter fields with a cursor on the focused one, the body below, the last error), `TextView` (a scrollable text, the visible range in the title). |
 | `src/shell/tui/components/line_input.rs` | Shared single-line input for home/explorer search, parameters and jq: UTF-8 cursor boundaries, editing keys and a display-width-aware window. MFA keeps its digits-only six-character rule. |
 | `src/shell/tui/tea/update.rs` | State and transitions of the home screen, pure. |
@@ -200,6 +200,11 @@ verify the stream separation.
   terminals at least 60 columns wide, each drawn in its on or off style
 - the last row holds the key hints and shows the primary hint of the current
   screen (`↑↓ move`, `Esc clear`, `Enter back`, ...)
+- a key does what the last row says of it: `quit` ends the screen, `stop` stops
+  the request, `cancel`, `clear` and `close` end what is open and nothing else,
+  `help` opens the help, and a help that opens is named. `key_rules_tests.rs`
+  presses the keys on every recorded state, the database and S3 ones also with
+  a request running
 - the row above the footer is a panel bottom border: the footer is one row
   and the panels end above it
 - the selected profile is marked with `▸` on a visible row (the table scrolls

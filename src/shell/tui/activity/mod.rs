@@ -2,10 +2,7 @@
 //!
 //! The same TEA shape as the explorers: `update` and `view` are pure,
 //! `runtime` reads the log and runs the clipboard. The screen reads the log
-//! and never writes it; the configuration is read only for the `base_url`
-//! of each `[api.*]`, so the command it copies names the path the way
-//! `kurama api` takes it, and a configuration that does not load leaves the
-//! whole path in it.
+//! and never writes it; of the configuration it reads `[tui]` only.
 
 pub mod runtime;
 #[cfg(test)]

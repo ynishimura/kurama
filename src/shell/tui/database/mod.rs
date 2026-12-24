@@ -65,8 +65,8 @@ pub async fn handle_db_explorer(
 }
 
 /// Show the tables until the person leaves. Whatever ended the screen, the
-/// running statement is stopped (the task reads the closed stop channel as a
-/// stop) and what it read from is closed. A network can hold that up, so only
+/// running statement is stopped (its stop signal goes with the screen) and
+/// what it read from is closed. A network can hold that up, so only
 /// the exit waits for it, and not for long.
 pub async fn browse(
     summary: DbSummary,

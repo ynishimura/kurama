@@ -204,6 +204,26 @@ skips it.
   `verify-ca` the login too if it had a certificate of any trusted authority. On
   PostgreSQL a `PGHOSTADDR` in the environment also replaced the tunnel. The
   connection now goes to `127.0.0.1`, where the plugin listens.
+- An agent's operation that the policy refuses reads no secret and makes no
+  call when the API description takes a credential (`openapi_auth`). It was
+  looked up in a fetched description first. kurama decides from the cached one,
+  or from a `METHOD /path` target; only an operation that has moved to a denied
+  path is refused after the description was fetched again. An `operationId`
+  that no cached description has is `API_SPEC_UNAVAILABLE` (exit 1). Its hint, and
+  that of an operation refused by the cached description, names
+  `kurama api <API> --ops --refresh-spec`, which an agent may run.
+- An API description fetched with a credential is cached for the settings that
+  fetched it: the `[auth.*]` section, or the name of the AWS profile. Another
+  section with the same URL and another source read that copy, offline included.
+  After a change behind the settings (a new `role_arn` under the same profile
+  name, another 1Password account behind the same `op://` reference),
+  `--refresh-spec` fetches it again. The files of the cache have mode 600. Each
+  description is fetched again once, which deletes its old copy. The copies of
+  URLs you no longer use stay directly in `~/.cache/kurama/openapi/`, readable by
+  others: `rm ~/.cache/kurama/openapi/*.*` deletes them.
+- `--dry-run` of a GraphQL operation fetches the schema of an API without a
+  credential, as it does every public description. It failed with
+  `API_SPEC_UNAVAILABLE` when no copy was cached.
 - On Linux, `kurama login` says when the session or token it got is not kept
   after the command, why, and what to do, instead of `Logged in`; it still
   exits 0. `kurama status` shows `not kept` with the reason, and as JSON
@@ -242,6 +262,11 @@ skips it.
 - `kurama data --comment CHAR`, `comment` in a workspace source and in the request
   schema: the character that begins a comment in a CSV, or `''` for a file without
   comments.
+- A CSV that does not open with the options of `kurama data` names them and what
+  they take: `data cannot be read with delimiter "abcdef" (at most 4 bytes)`. It was
+  `SQL must be one read-only SELECT` for a command without SQL, or `data operation
+  failed` with exit code 1, depending on the operation; it is `DATA_INVALID` (exit
+  code 2) now. A file that cannot be read stays `DATA_FAILED`.
 - Without an item in `[onepassword]` (no configuration at all, for one), an
   MFA profile signs with the keys of its `source_profile`. The AWS SDK assumed
   the role on its own first, without a code, and the missing item was reported
@@ -252,6 +277,11 @@ skips it.
 - The home screen no longer loses the first key pressed after an explorer ends.
 - A screen is no longer shown half drawn on a terminal with synchronized updates.
 - A screen ended by SIGTERM, SIGINT or SIGHUP leaves the terminal as it found it.
+- After a crash inside a screen the shell shows what happened and where to report it.
+  The message was lost with the screen, and only exit code 101 was left.
+- Every screen that has a help names its key on the last row. On a narrow terminal
+  another key gives way: on 80 columns a data file, a database table and an S3
+  listing did not name it, and the answer of an API call did at no width.
 - `q` and `Ctrl-C` end every screen within a second. A slow name lookup held
   the process until the system gave up on it, and the API explorer read no key
   while it loaded the description or sent a request.
@@ -280,6 +310,23 @@ skips it.
   whose name then assumed the other role.
 - `[aws] sts_proxy` accepts internationalized and percent-encoded proxy
   host names with `socks5://` and `socks5h://` as it does with HTTP.
+- The last row of a screen says what the keys do while a request runs, too. In
+  the database, data and S3 explorers a form or a filter that is open reads the
+  keys first: `Esc` closes it, and the next `Esc` stops the request. It stopped the
+  request and left the form open.
+- In the S3 explorer a search, a location or a level that is opened while a request
+  runs stops that request and starts. It was refused until `Esc` had stopped the
+  request.
+- In these explorers an answer that arrives while a filter or a form is typed leaves
+  the list in sight and says where it waits. On a narrow terminal it took the place of the
+  list, and the filter went on reading the keys.
+- `Ctrl-U`, `Ctrl-W`, `Ctrl-A` and `Ctrl-E` work in the filters of these explorers.
+- `F1` opens the help in these explorers too, also while a statement is typed.
+- `q`, `Esc` and `Enter` close the help or an error on every screen, `q` a list of
+  requests too, and `q` quits where none is open. On the home screen and in the API
+  explorer `q` quit from there, and what was typed into a form was lost.
+- `kurama audit --watch` obeys `[tui] mouse = false`, and reports a configuration
+  that does not load.
 
 ## 0.4.1 - 2026-12-24
 

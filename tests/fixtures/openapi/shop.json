@@ -1,0 +1,14 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "Shop", "version": "1"},
+  "paths": {
+    "/pets": {"get": {"operationId": "list", "responses": {}}},
+    "/pets/{petId}": {
+      "get": {
+        "operationId": "show",
+        "parameters": [{"name": "petId", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {}
+      }
+    }
+  }
+}

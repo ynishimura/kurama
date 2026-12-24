@@ -138,8 +138,9 @@ pub fn execute(
         cancel.check()?;
         let of_source = |file: &&InputFile| file.source == source.name;
         let files: Vec<_> = analysis.files.iter().filter(of_source).collect();
-        unread_text::note_unread(&connection, &analysis.request, tree, source, &files)?;
-        connection.execute(&sql::view_sql(source, &files), "source schema")?;
+        unread_text::note_unread(&connection, &analysis.request, tree, source, &files)
+            .and_then(|()| connection.execute(&sql::view_sql(source, &files), "source schema"))
+            .map_err(|error| name_csv_options(error, source))?;
     }
     if let Some((sql, tree)) = &statement {
         connection.bind_select(sql, tree)?;
@@ -403,6 +404,57 @@ fn load_s3(
         connection.execute(&sql, "temporary S3 credentials")?;
     }
     Ok(())
+}
+
+/// The statements that open a source are kurama's own, so what the engine refuses
+/// in one is not the person's SQL. Where a CSV was given options, they are named
+/// with what each of them takes.
+fn name_csv_options(error: DataError, source: &DataSource) -> DataError {
+    if !matches!(error, DataError::Sql(_) | DataError::Refused(_)) {
+        return error;
+    }
+    let types: Vec<_> = source
+        .types
+        .iter()
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect();
+    let types = types.join(", ");
+    let texts = [
+        ("delimiter", source.delimiter.as_deref(), "at most 4 bytes"),
+        (
+            "comment",
+            source.comment.as_deref(),
+            "one ASCII character that is not in the delimiter, or empty",
+        ),
+        (
+            "date format",
+            source.date_format.as_deref(),
+            "codes such as %d/%m/%Y",
+        ),
+        (
+            "timestamp format",
+            source.timestamp_format.as_deref(),
+            "codes such as %d/%m/%Y %H:%M:%S",
+        ),
+        (
+            "types",
+            (!types.is_empty()).then_some(types.as_str()),
+            "a column of the file and a DuckDB type, such as amount=DECIMAL(18,2)",
+        ),
+    ];
+    let header = source.header.map(|header| format!("header {header}"));
+    let texts = texts
+        .into_iter()
+        .filter_map(|(name, value, takes)| Some(format!("{name} {:?} ({takes})", value?)));
+    let options: Vec<_> = header.into_iter().chain(texts).collect();
+    if options.is_empty() || source.format != Some(DataFormat::Csv) {
+        return DataError::Refused("source schema");
+    }
+    InvalidInput::CsvOptions {
+        source_name: source.name.clone(),
+        options: options.join(", "),
+    }
+    .into()
 }
 
 #[cfg(test)]

@@ -24,6 +24,7 @@ scenarios = [
   "tui_s3_preview_shows_the_fetched_range_and_its_limits",
   "tui_s3_content_search_starts_only_from_a_confirmed_form",
   "tui_s3_esc_stops_the_search_and_keeps_the_partial_result",
+  "tui_s3_a_new_search_replaces_the_one_that_runs",
   "tui_s3_open_as_data_hands_the_uri_to_data",
   "tui_s3_no_color_keeps_the_selection",
   "tui_s3_renews_the_role_before_it_expires",
