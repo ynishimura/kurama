@@ -366,7 +366,11 @@ mod tests {
     #[test]
     fn a_run_the_keyring_is_not_for_names_what_it_found() {
         for (stdin_is_a_terminal, change, expected) in [
-            (true, ("KURAMA_AGENT", "1"), "KURAMA_AGENT is set"),
+            (
+                true,
+                ("CODEX_THREAD_ID", "0199"),
+                "an agent runs this command",
+            ),
             (true, ("SSH_CONNECTION", "x"), "SSH_CONNECTION is set"),
             (false, ("SSH_CONNECTION", ""), "stdin is not a terminal"),
             (

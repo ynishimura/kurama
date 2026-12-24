@@ -5,7 +5,7 @@
 //! allow_methods = ["GET", "HEAD"]   # the default
 //! allow_paths = []                  # empty: every path
 //! deny_paths = ["/admin*"]
-//! exec_readonly = true              # the default: exec attaches ReadOnlyAccess
+//! exec_readonly = true              # the default: exec and env attach ReadOnlyAccess
 //!
 //! [api.github.agent]                # each key named replaces the [agent] one
 //! allow_methods = ["GET", "POST"]

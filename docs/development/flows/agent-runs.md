@@ -2,11 +2,12 @@
 
 How `KURAMA_AGENT` and the `[agent]` policy gate a run, and what the audit log records.
 
-Agent runs: `KURAMA_AGENT` (anything but empty or `0`) marks a run as an
-agent's (`src/shell/agent_policy.rs`). The `[agent]` policy
+Agent runs: `KURAMA_AGENT` (anything but empty or `0`) marks a run as an agent's.
+Where it is unset, so does what Claude Code and Codex set on each command they
+run (`find_agent_mark`, `src/domain/functions/agent_policy.rs`). The `[agent]` policy
 (`src/domain/functions/agent_policy.rs`, `[api.<name>.agent]` replacing
-its keys) refuses an `api` request, a `db --commit` and `exec`'s full
-permissions as `AGENT_POLICY_DENIED` before any credential is read, unless
+its keys) refuses an `api` request, a `db --commit` and the full
+permissions of an AWS profile (`exec`, `env`) as `AGENT_POLICY_DENIED` before any credential is read, unless
 `--confirm`; `console --no-browser`, whose URL signs its holder in to the
 console, is refused whatever the policy says.
 
@@ -33,7 +34,7 @@ there is no second reading of the rules. The run can still differ where it fetch
 a description with a credential: a dry run goes by the cached copy.
 
 `src/shell/cli/mod.rs` opens one audit entry per `api`,
-`exec`, `db` and `data` run (`src/shell/audit.rs`), the commands note the
+`exec`, `env`, `db` and `data` run (`src/shell/audit.rs`), the commands note the
 method and optional unexpanded OpenAPI route, the status and the SQL fingerprint, and
 the entry is appended to `~/.local/state/kurama/audit.jsonl` when the run
 ends -- or before `exec` replaces kurama. A write failure is a warning.

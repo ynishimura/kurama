@@ -1,5 +1,5 @@
 [audit]
-summary = "`kurama audit [--since] [--json]`: the api, exec, db and data calls recorded in ~/.local/state/kurama/audit.jsonl, without a secret, a query string, a header or a body; `--watch` opens the activity monitor (src/shell/tui/activity/, feature tui) on them"
+summary = "`kurama audit [--since] [--json]`: the api, exec, env, db and data calls recorded in ~/.local/state/kurama/audit.jsonl, without a secret, a query string, a header or a body; `--watch` opens the activity monitor (src/shell/tui/activity/, feature tui) on them"
 entry = "src/shell/audit.rs"
 docs = ["docs/development/flows/agent-runs.md"]
 files = [
@@ -26,7 +26,7 @@ scenarios = [
   "tui_activity_obeys_mouse_false",
   "agent_policy_exec_on_an_iam_user_needs_confirm",
 ]
-notes = "Recorded by default for a KURAMA_AGENT run only ([audit] enabled = true: every run, false: none). An exec entry is written before kurama replaces itself, so it has no exit code, and an exec that fails to start leaves none. db / data keep the SHA-256 of SQL written on the command line; a --file or --request statement leaves sql_sha256 empty. `kurama mcp` writes what it decided about each tools/call, as `mcp` with a call_id that the entry of the command it started has too (KURAMA_MCP_CALL_ID). The harness holds every audit line of every scenario to a path without a query and to the fields AuditEntry names"
+notes = "Recorded by default for an agent's run only ([audit] enabled = true: every run, false: none). An exec entry is written before kurama replaces itself, so it has no exit code, and an exec that fails to start leaves none. db / data keep the SHA-256 of SQL written on the command line; a --file or --request statement leaves sql_sha256 empty. `kurama mcp` writes what it decided about each tools/call, as `mcp` with a call_id that the entry of the command it started has too (KURAMA_MCP_CALL_ID). The harness holds every audit line of every scenario to a path without a query and to the fields AuditEntry names"
 
 [audit.real]
 not_applicable = "writes and reads a local file; the calls it records are the api-client, exec and database ones, verified there"

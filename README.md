@@ -589,7 +589,7 @@ mouse = false
 
 Set `NO_COLOR=1` to use the home screen and the explorers without colors.
 Selections and enabled badges stay bold. An empty `NO_COLOR` keeps the normal
-palette. With `TERM=dumb`, or in a `KURAMA_AGENT` run, every TUI entry point
+palette. With `TERM=dumb`, or in an agent's run, every TUI entry point
 exits 2 with a hint before it takes over the terminal. In that environment,
 use `kurama status`, `kurama env <profile>`, `kurama api <API> --ops` or
 `kurama db <DB> --tables` instead.
@@ -911,7 +911,7 @@ With `token = "keychain://<source>"` the key is the one you paste:
   --all` leaves it and says so;
 - `kurama status` shows `stored`, `none` or `unreadable`, and `--ready` the command
   that asks for it;
-- under `KURAMA_AGENT=1`, `kurama api` and `kurama exec` use it, and `kurama token`
+- in an agent's run, `kurama api` and `kurama exec` use it, and `kurama token`
   and `kurama env`, which would print it, and `kurama logout`, which would remove
   it, are refused.
 
@@ -939,11 +939,18 @@ approval step for sensitive actions.
 
 ### Guardrails for agents (`[agent]`)
 
-A run whose environment sets `KURAMA_AGENT` to anything but empty or `0` is
-an agent run; set it, for example, in the agent's own settings. An agent run
-is held to the `[agent]` policy; a person's run never is. A refused call ends
-with `error[AGENT_POLICY_DENIED]` (exit code 3) before any credential is read.
-The person can let it through with `--confirm`.
+Every command that Claude Code or Codex runs is an agent run, without any setup:
+kurama knows it by the variable each of them sets on its commands
+(`CLAUDE_CODE_CHILD_SESSION`, since Claude Code 2.1.172, and `CODEX_THREAD_ID`).
+For another agent, set `KURAMA_AGENT=1` in its own settings; so too for an MCP
+server that runs kurama, unless it is `kurama mcp`. `KURAMA_AGENT=0` before a
+command makes that run a person's. Do not export it: an agent you start from that
+shell would have it too. An agent can change these variables and config.toml itself,
+so they are no boundary against one that means to.
+
+An agent run is held to the `[agent]` policy; a person's run never is. A refused
+call ends with `error[AGENT_POLICY_DENIED]` (exit code 3) before any credential is
+read. The person can let it through with `--confirm`.
 
 An `operationId` says neither its method nor its path, so kurama looks it up in
 the API description. Where fetching that takes the API's credential
@@ -966,7 +973,7 @@ code is asked for. OAuth logins and 1Password prompts are not affected.
 allow_methods = ["GET", "HEAD"]  # the default: what `kurama api` may send
 allow_paths = []                 # empty: every path; `*` is any run of characters
 deny_paths = ["/admin*"]         # matched against the URL path, never the query
-exec_readonly = true             # the default: `exec` on an AWS profile attaches ReadOnlyAccess
+exec_readonly = true             # the default: `exec` and `env` of an AWS profile attach ReadOnlyAccess
 
 [api.github]
 base_url = "https://api.github.com"
@@ -985,10 +992,14 @@ In an agent run, `db --execute --commit` needs `--confirm` whatever
 `allow_write` says. `--rollback` and every `--dry-run` need nothing. To try your
 rules, run `kurama api <API> <TARGET> --dry-run` yourself: it says whether an
 agent's run may send the request, needs `--confirm` or is refused, and which rule
-decides. An
-`exec` on a profile without `role_arn` (an IAM user) or with a source of its
-own has no role session kurama could attach ReadOnlyAccess to, so with
-`exec_readonly` it is refused and needs `--confirm` too.
+decides. With
+`exec_readonly`, `exec` and `env` of an AWS profile get the role with
+ReadOnlyAccess, and `--confirm` keeps its own permissions. A profile without
+`role_arn` (an IAM user) or with a source of its own has no role session kurama
+could attach it to, so there both are refused and need `--confirm`. A
+`credential_process = kurama env <profile> --json` in `~/.aws/config` is held to
+this when an agent runs the tool; what the tool may then do with the role's own
+permissions needs the `--confirm` in that line.
 
 ### Diagnose a failed Step Functions execution
 
@@ -1072,7 +1083,7 @@ stdio and HTTP alike. It records the known tool in `target` (or `unknown`), the
 The server makes the `call_id`; one that a client sends is ignored. An `mcp`
 entry has no exit code.
 
-By default, each `api`, `exec`, `db` and `data` call of an agent run is
+By default, each `api`, `exec`, `env`, `db` and `data` call of an agent run is
 appended to `~/.local/state/kurama/audit.jsonl` (mode 600). `[audit] enabled`
 changes that, as shown below. An entry records:
 
@@ -1528,7 +1539,7 @@ kurama api ./openapi.yaml getPet -P petId=7 --base-url http://localhost:8080
   the same base URL. Pass a header yourself with `-H`.
 - The explorer keeps no history file for it. `h` lists what you sent until you
   quit.
-- A `KURAMA_AGENT` run can read the description. To send a request it needs an
+- An agent's run can read the description. To send a request it needs an
   `[api.*]` section, and `--confirm` does not change that.
 - `--skill` needs a section too, because the skill an agent gets has to name one.
 
@@ -1970,7 +1981,7 @@ of stdin. An empty line or `Ctrl-C` ends the run. The AWS keys are read first,
 and a run that cannot get them (an item holds them and `op` is not installed)
 ends without asking. `kurama api` asks for a request on the command line; its
 explorer opens without the role. Nothing is asked when stdin or stderr is not a
-terminal, in an agent's run (`KURAMA_AGENT`), or once an explorer was opened:
+terminal, in an agent's run, or once an explorer was opened:
 the request ends with `MFA_TOKEN_UNAVAILABLE` (exit code 3).
 
 ```bash

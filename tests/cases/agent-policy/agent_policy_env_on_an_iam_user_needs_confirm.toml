@@ -1,0 +1,42 @@
+# The keys of an IAM user cannot be narrowed: an agent's `env` is refused
+# before 1Password or STS is asked, and `--confirm` exports them.
+id = "agent_policy_env_on_an_iam_user_needs_confirm"
+feature = "agent-policy"
+
+[combination]
+command = "env"
+source = "aws-profile"
+role = "iam-user"
+agent = "exec-readonly"
+
+[input]
+args = ["env", "uploader"]
+then_run = [["env", "uploader", "--confirm"]]
+env = { KURAMA_AGENT = "1" }
+aws_config = """
+[default]
+region = us-east-1
+
+[profile uploader]
+region = ap-northeast-1
+"""
+
+[fakes]
+op = "enabled"
+
+[expect]
+exit_code = 0
+sts_actions = []
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+
+[[expect.runs]]
+run = 0
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+op_calls = 0
+stdout = "empty"
+stderr_contains = ["env on 'uploader': the profile has no role_arn", "hint: ask a person"]
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { contains = ["{op_access_key}"] }

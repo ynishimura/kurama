@@ -1,4 +1,4 @@
-//! The `[agent]` policy: which HTTP requests a run under `KURAMA_AGENT` may send without `--confirm`.
+//! The `[agent]` policy: whose run it is, and which HTTP requests an agent's may send without `--confirm`.
 //!
 //! A request passes when its method is one of `allow_methods`, its path
 //! matches no `deny_paths` pattern, and `allow_paths` is empty or one of its
@@ -6,17 +6,27 @@
 //! of characters, `/` included; the query is never part of the path. A path is
 //! held to the rules as it is sent and as a server may read it.
 
-use std::ffi::OsStr;
+use std::ffi::OsString;
 
 use percent_encoding::percent_decode_str;
 
-/// The variable that marks a run as an agent's.
+/// The variable that says whose run it is: an agent's, or with `0` a person's.
 pub const AGENT_ENV: &str = "KURAMA_AGENT";
 
-/// Whether this value of `AGENT_ENV` marks the run as an agent's: any but an
-/// empty one and `0`.
-pub fn marks_an_agent(value: Option<&OsStr>) -> bool {
-    value.is_some_and(|value| !value.is_empty() && value != "0")
+/// What Claude Code and Codex set on each command they run. Not `CLAUDECODE`:
+/// the terminal of an IDE has it too, and there a person types.
+const SET_BY_AGENTS: [&str; 2] = ["CLAUDE_CODE_CHILD_SESSION", "CODEX_THREAD_ID"];
+
+/// The variable that marks this run as an agent's. An empty one counts as
+/// unset.
+pub fn find_agent_mark(var: impl Fn(&str) -> Option<OsString>) -> Option<&'static str> {
+    let value_of = |name| var(name).filter(|value| !value.is_empty());
+    match value_of(AGENT_ENV) {
+        Some(value) => (value != "0").then_some(AGENT_ENV),
+        None => SET_BY_AGENTS
+            .into_iter()
+            .find(|name| value_of(name).is_some()),
+    }
 }
 
 /// The methods an agent run may send when the configuration names none.
@@ -198,14 +208,28 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_or_zero_value_marks_no_agent() {
-        for (value, expected) in [
-            (None, false),
-            (Some(""), false),
-            (Some("0"), false),
-            (Some("1"), true),
+    fn kurama_agent_decides_and_what_an_agent_sets_does_without_it() {
+        const CLAUDE: &str = "CLAUDE_CODE_CHILD_SESSION";
+        const CODEX: &str = "CODEX_THREAD_ID";
+        let none: &[(&str, &str)] = &[];
+        for (set, expected) in [
+            (none, None),
+            (&[(AGENT_ENV, "")], None),
+            (&[(AGENT_ENV, "0")], None),
+            (&[(AGENT_ENV, "1")], Some(AGENT_ENV)),
+            (&[(CLAUDE, "1")], Some(CLAUDE)),
+            (&[(CODEX, "0199")], Some(CODEX)),
+            (&[(AGENT_ENV, ""), (CLAUDE, "1")], Some(CLAUDE)),
+            (&[(AGENT_ENV, "0"), (CLAUDE, "1")], None),
+            (&[(CLAUDE, "")], None),
+            // A person types in the terminal of an IDE that has this one.
+            (&[("CLAUDECODE", "1")], None),
         ] {
-            assert_eq!(marks_an_agent(value.map(OsStr::new)), expected, "{value:?}");
+            let var = |name: &str| {
+                let found = set.iter().find(|(key, _)| *key == name);
+                found.map(|(_, value)| value.into())
+            };
+            assert_eq!(find_agent_mark(var), expected, "{set:?}");
         }
     }
 

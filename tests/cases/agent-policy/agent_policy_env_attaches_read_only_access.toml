@@ -1,0 +1,38 @@
+# The credentials an agent gets out of `env` are those of its `exec`: the role
+# with ReadOnlyAccess, also as the JSON a credential_process asks for.
+# `--confirm` says a person agreed and keeps the role's own permissions. The
+# audit log has each of them.
+id = "agent_policy_env_attaches_read_only_access"
+feature = "agent-policy"
+
+[combination]
+command = "env"
+source = "aws-profile"
+role = "assume-role"
+agent = "exec-readonly"
+
+[input]
+args = ["env", "dev"]
+then_run = [["env", "dev", "--json"], ["env", "dev", "--confirm"], ["audit", "--json"]]
+env = { KURAMA_AGENT = "1" }
+
+[expect]
+exit_code = 0
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+stdout_json = { "/entries" = { length = 3 }, "/entries/2/command" = "env", "/entries/2/target" = "dev", "/entries/2/agent" = true, "/entries/2/exit_code" = 0 }
+
+[[expect.runs]]
+run = 0
+sts_calls = [{ action = "AssumeRole", policy_arns = ["arn:aws:iam::aws:policy/ReadOnlyAccess"] }]
+stdout = "export-script"
+stderr_contains = ["# An agent runs this: the role gets ReadOnlyAccess. --confirm", "# Running in readonly mode"]
+
+[[expect.runs]]
+run = 1
+sts_calls = [{ action = "AssumeRole", policy_arns = ["arn:aws:iam::aws:policy/ReadOnlyAccess"] }]
+stderr_empty = true
+
+[[expect.runs]]
+run = 2
+sts_calls = [{ action = "AssumeRole", policy_arns = [] }]
+stderr_excludes = ["ReadOnlyAccess", "# Running in readonly mode"]

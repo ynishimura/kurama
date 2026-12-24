@@ -138,8 +138,7 @@ fn render_list(frame: &mut Frame, area: Rect, model: &ActivityModel) -> ListRows
                 .to_owned(),
         ),
         (None, true, true) => Some(
-            "Nothing recorded yet. A run of api, exec, db or data under KURAMA_AGENT is \
-             recorded, and every run with [audit] enabled = true; it appears here as it ends."
+            "Nothing recorded yet. An agent's run of api, exec, env, db or data is recorded, and every run with [audit] enabled = true; it appears here as it ends."
                 .to_owned(),
         ),
         _ => None,

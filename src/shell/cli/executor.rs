@@ -63,7 +63,7 @@ pub enum CliExecutorError {
     CredentialsNotAvailable(String),
 
     #[error(
-        "the TUI needs a terminal on stdin and stdout with TERM other than dumb, in a run without KURAMA_AGENT"
+        "the TUI needs a terminal on stdin and stdout with TERM other than dumb, in a run that is not an agent's"
     )]
     TerminalRequired,
 

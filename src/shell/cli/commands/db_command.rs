@@ -198,7 +198,7 @@ pub fn command() -> Command {
         ("commit", "Keep the change when every statement succeeded"),
         (
             "confirm",
-            "A person agreed to this --commit: a KURAMA_AGENT run needs it to keep a change",
+            "A person agreed to this --commit: an agent's run needs it to keep a change",
         ),
     ] {
         command = command.arg(

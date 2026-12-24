@@ -228,6 +228,27 @@ skips it.
 
 ### Changed
 
+- **Breaking:** a command that Claude Code or Codex runs is an agent's run without
+  `KURAMA_AGENT`. kurama knows it by what each sets on its commands,
+  `CLAUDE_CODE_CHILD_SESSION` and `CODEX_THREAD_ID`. So the `[agent]` policy holds
+  for it, and before it did not: an agent whose settings did not have the variable
+  could do all that you can.
+  - `kurama api` sends GET and HEAD alone. A GraphQL call is a POST, a query
+    included: `[api.<name>.agent] allow_methods = ["GET", "POST"]` allows it.
+  - `kurama exec` on an AWS profile gets ReadOnlyAccess, and is refused where there
+    is no role to narrow (an IAM user, IAM Identity Center, a web identity).
+    `kurama env`, which handed an agent all that the role may do, follows the same
+    rule and takes `--confirm` too. A `credential_process = kurama env … --json` needs
+    it in that line where an agent's tools may use the role's own permissions.
+  - `db --commit` is refused. The audit log has each `api`, `exec`, `db` and `data`
+    call, and each `env` now too.
+  - What you agree to of these goes through with `--confirm`, and `[agent]` in
+    config.toml widens the policy for every run (`allow_methods`,
+    `exec_readonly = false`).
+  - `console --no-browser`, `s3 --aws-profile` and what prints or removes a pasted key
+    (`token`, `env`, `logout`) are refused and are yours to run.
+  - `KURAMA_AGENT=0` before a command makes that run a person's again. In a terminal
+    that an agent opened, each hint names the variable that marks it.
 - kurama prints log lines only when asked (`RUST_LOG`, `[core] log_level`). Until now
   a failure at a terminal came after up to three `WARN` lines that said the same, and
   a run in a pipe printed `INFO` lines. What you have to know while a run goes on is a
@@ -346,7 +367,7 @@ skips it.
   1Password, and otherwise the role was assumed twice. The same holds for a role
   whose `source_profile` leads to such a profile. Its session lasts an hour,
   whatever `duration_seconds` says, `--readonly` is refused with the reason
-  (`PROFILE_INVALID`, exit 2), and an agent's `exec` needs `--confirm`. The
+  (`PROFILE_INVALID`, exit 2), and an agent's `exec` and `env` need `--confirm`. The
   request no longer goes through `[aws] sts_proxy`, which carried the AssumeRole
   kurama sent, so a policy that allows only the proxy's address refuses it.
   Such a role with `credential_source = Environment` stops with exit 3: kurama

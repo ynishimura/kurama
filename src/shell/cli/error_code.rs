@@ -567,7 +567,7 @@ impl ErrorCode {
                 "name a file in a directory that exists and is writable, not a directory or a read-only file; nothing at the path was changed"
             }
             Self::ApiTargetRequired => {
-                "pass a TARGET (/path or operationId), or use --ops; the explorer requires a terminal with TERM other than dumb, in a run without KURAMA_AGENT"
+                "pass a TARGET (/path or operationId), or use --ops; the explorer requires a terminal with TERM other than dumb, in a run that is not an agent's"
             }
             Self::ApiSpecRequired => {
                 let api = api_named(error);

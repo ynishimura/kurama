@@ -1,5 +1,5 @@
 [agent-policy]
-summary = "`[agent.step_functions]` authorizes a limited execution diagnosis on CLI and stdio MCP. `[agent]` / `[api.<name>.agent]`: in a run whose environment sets KURAMA_AGENT, api requests outside the policy, db --commit and exec's full permissions need --confirm, and console --no-browser is refused"
+summary = "`[agent.step_functions]` authorizes a limited execution diagnosis on CLI and stdio MCP. `[agent]` / `[api.<name>.agent]`: in an agent's run, api requests outside the policy, db --commit and exec's full permissions need --confirm, and console --no-browser is refused"
 entry = "src/shell/agent_policy.rs"
 docs = ["docs/development/flows/agent-runs.md"]
 files = [
@@ -21,10 +21,12 @@ scenarios = [
   "agent_policy_allows_what_the_api_section_widens",
   "agent_policy_a_dry_run_says_what_an_agent_may_do",
   "agent_policy_exec_attaches_read_only_access",
+  "agent_policy_env_attaches_read_only_access",
+  "agent_policy_env_on_an_iam_user_needs_confirm",
   "agent_policy_db_commit_needs_a_persons_confirmation",
   "mcp_lists_the_tools_and_calls_an_api",
 ]
-notes = "An agent run is KURAMA_AGENT set to anything but empty or 0; a person's run, a pipe included, is never held to the policy. An operation TARGET is decided by its own METHOD /path before the description is fetched, an operationId by the cached copy where the fetch takes the credential (commands/api_target.rs, asked by shell/spec_loader.rs), and both again once it is loaded; a plain TARGET is decided before anything is read"
+notes = "An agent run is KURAMA_AGENT set to anything but empty or 0, or without it a variable Claude Code or Codex sets on its commands; a person's run, a pipe included, is never held to the policy. An operation TARGET is decided by its own METHOD /path before the description is fetched, an operationId by the cached copy where the fetch takes the credential (commands/api_target.rs, asked by shell/spec_loader.rs), and both again once it is loaded; a plain TARGET is decided before anything is read"
 
 [agent-policy.real]
 not_applicable = "Policy decisions are local. The Step Functions pilot uses synthetic execution histories and signed requests against a fake endpoint. No production execution is a test fixture."

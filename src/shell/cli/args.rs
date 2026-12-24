@@ -103,6 +103,7 @@ fn build_env_command() -> Command {
         )
         .arg(profile_arg(SOURCE_HELP, ProfileScope::All))
         .arg(readonly_arg())
+        .arg(confirm_arg())
         .arg(verbose_arg())
         .arg(
             Arg::new("json")
@@ -110,6 +111,13 @@ fn build_env_command() -> Command {
                 .help("Print JSON on stdout instead of the export script (credential_process for AWS)")
                 .action(ArgAction::SetTrue),
         )
+}
+
+fn confirm_arg() -> Arg {
+    Arg::new("confirm")
+        .long("confirm")
+        .help("A person agreed: in an agent's run, keep the role's own permissions instead of the ReadOnlyAccess [agent] exec_readonly attaches")
+        .action(ArgAction::SetTrue)
 }
 
 fn build_exec_command() -> Command {
@@ -122,12 +130,7 @@ fn build_exec_command() -> Command {
         )
         .arg(profile_arg(SOURCE_HELP, ProfileScope::All))
         .arg(readonly_arg())
-        .arg(
-            Arg::new("confirm")
-                .long("confirm")
-                .help("A person agreed: in a KURAMA_AGENT run, keep the role's own permissions instead of the ReadOnlyAccess [agent] exec_readonly attaches")
-                .action(ArgAction::SetTrue),
-        )
+        .arg(confirm_arg())
         .arg(verbose_arg())
         .arg(
             Arg::new("command")
@@ -208,7 +211,7 @@ fn build_console_command() -> Command {
              The sign-in URL goes to the browser only: for 15 minutes, whoever opens\n\
              it is signed in with the role, so stderr never repeats it. For a browser\n\
              on another machine, --no-browser prints the URL on stdout instead of\n\
-             opening it; an agent's run (KURAMA_AGENT) is refused that.",
+             opening it; an agent's run is refused that.",
         )
         .arg(profile_arg(
             "AWS profile in ~/.aws",

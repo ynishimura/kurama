@@ -225,14 +225,14 @@ impl<'a> Run<'a> {
         Ok(run)
     }
 
-    /// `kurama exec <profile> -- <command...>` from the repository root,
-    /// with the run's variables.
+    /// `kurama exec <profile> --confirm -- <command...>` from the repository
+    /// root, with the run's variables. `--yes` is a person's word, so an agent
+    /// that starts the run is not held to reads.
     fn command(&self, command: &[&str]) -> Command {
         let mut process = Command::new(&self.binary);
         process
             .arg("exec")
-            .arg(&self.profile)
-            .arg("--")
+            .args([&self.profile, "--confirm", "--"])
             .args(command)
             .current_dir(&self.root)
             .env("KURAMA_TEST_SESSION_CACHE_FILE", &self.session_cache)
@@ -256,6 +256,7 @@ impl<'a> Run<'a> {
         line.push(quote(&self.binary.display().to_string()));
         line.push("exec".into());
         line.push(quote(&self.profile));
+        line.push("--confirm".into());
         line.push("--".into());
         line.push(quote(&self.root.join(stack.down).display().to_string()));
         line.join(" ")

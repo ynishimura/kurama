@@ -38,11 +38,15 @@ fn cli_non_interactive_on_a_pty_exits_2_instead_of_opening_the_tui() {
         Scenario::tui("cli_non_interactive_on_a_pty_exits_2_instead_of_opening_the_tui")
             .for_feature("cli-entry")
             .with_env("KURAMA_AGENT", "1"),
-        tui::WIDE,
+        // The hint on one line.
+        tui::Size {
+            cols: 240,
+            rows: 40,
+        },
     );
     t.wait_for("error[TERMINAL_REQUIRED]")
-        .expect_text("KURAMA_AGENT")
         .expect_text("hint: run `kurama status`")
+        .expect_text("KURAMA_AGENT is set")
         .expect_plain_output()
         .snapshot("refused");
     let mut v = t.exit();

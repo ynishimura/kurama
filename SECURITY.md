@@ -70,10 +70,11 @@ Use the private reporting channel above if you suspect disclosure.
   On Linux every program with access to the unlocked keyring can read it.
 - An agent that runs kurama as you can use the key: `kurama api` sends it to the
   host of the `[api.*]`, and a command under `kurama exec` has it in its
-  environment and can print it. In an agent's run (`KURAMA_AGENT=1`) `kurama token`
-  and `kurama env` do not print a pasted key, and `kurama logout` does not remove
-  one. That variable is a declaration of the run and no boundary against a program
-  that leaves it out.
+  environment and can print it. In an agent's run `kurama token` and `kurama env`
+  do not print a pasted key, and `kurama logout` does not remove one. kurama knows
+  such a run by a variable: one that Claude Code and Codex set on their commands,
+  or `KURAMA_AGENT=1`. That declares the run and is no boundary against a program
+  that changes its environment or config.toml.
 - The terminal does not show a key while you paste it, nor what you type until it
   was tried. Before it is kept it is sent to one host at most, the one the
   preset's section names.

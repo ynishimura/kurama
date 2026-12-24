@@ -1,6 +1,6 @@
  鞍馬 kurama audit  watching ~/.local/state/kurama/audit.jsonl
 ┏ Calls (0) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Nothing recorded yet. A run of api, exec, db or data under KURAMA_AGENT is   ┃
+┃ Nothing recorded yet. An agent's run of api, exec, env, db or data is        ┃
 ┃ recorded, and every run with [audit] enabled = true; it appears here as it   ┃
 ┃ ends.                                                                        ┃
 ┃                                                                              ┃

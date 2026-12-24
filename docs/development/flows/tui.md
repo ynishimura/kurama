@@ -104,7 +104,7 @@ the CLI's `error[CODE]`. Each request re-arms the stop flag and ends with
 read opens it again.
 `terminal.rs` checks every entry point for interactive streams and
 `TERM != dumb`, is the one file outside the adapters that asks whether a
-stream is a terminal (a `KURAMA_AGENT` run counts as a pipe there: no
+stream is a terminal (an agent's run counts as a pipe there: no
 TUI, the pipe's stdout bytes, no rewritten line), and paints every rendered
 buffer before the backend diff through the pure `theme::Palette`: the
 tokens as they are on a dark ground, each in its `light_counterpart` on a

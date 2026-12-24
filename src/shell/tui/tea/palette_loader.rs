@@ -94,7 +94,7 @@ fn audited_place(entry: &AuditEntry) -> Option<PaletteTarget> {
     }
     let target = &entry.target;
     let (kind, is_path) = match entry.command.as_str() {
-        "exec" => (Kind::Aws, false),
+        "exec" | "env" => (Kind::Aws, false),
         "api" => (Kind::Api, is_description_path(target)),
         "db" => (Kind::Db, is_sqlite_file(target)),
         "data" => (Kind::Data, is_input(target)),

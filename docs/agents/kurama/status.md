@@ -72,7 +72,7 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   none finds the one of another run. `not_kept_because`, a field only such a
   row has, says why. No store was asked for: `not_opted_in` (a desktop whose
   keyring needs `KURAMA_SESSION_STORE=secret-service`) or
-  `keyring_out_of_reach` (under `KURAMA_AGENT`, over SSH, without a terminal
+  `keyring_out_of_reach` (in an agent's run, over SSH, without a terminal
   on stdin, or without a desktop). The one asked for fails: `tool_missing`,
   `no_unlocked_keyring` (none runs, it is locked, or it does not answer),
   `kernel_keyring_refused` (as in a container with Docker's default seccomp
@@ -88,7 +88,8 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   needs nobody (`client_credentials`, 1Password with a service account) works
   as usual.
 - `needs_human: true` means `exec`, `env`, `token` and `api` will stop your
-  run with exit code 3. For an AWS profile, either nothing signs for it, which no
+  run with exit code 3. The `[agent]` policy is not part of the answer: it can
+  refuse a source that is ready. For an AWS profile, either nothing signs for it, which no
   cached MFA session changes: `status --ready` has the `reason`, and in
   `next_actions` the command a person runs in a terminal, `kurama login
   <profile>` for a login that is missing or has ended. The role of an EC2

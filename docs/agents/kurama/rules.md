@@ -29,9 +29,9 @@
 - Always pass a command. Plain `kurama` is the TUI and exits 2 without a
   terminal; `kurama api <API>` without a `TARGET` (the explorer) exits 2
   too. `--ops`, `--describe`, `--schema` and `--skill` are the explorer for scripts.
-- Set `KURAMA_AGENT=1` when your harness runs commands on a pseudo terminal
-  (a PTY, tmux, `script`): such a run is non-interactive whatever its
-  streams are. No TUI opens (the exit 2 above), stdout is the same bytes a
+- Set `KURAMA_AGENT=1` when your harness is neither Claude Code nor Codex and
+  runs commands on a pseudo terminal (a PTY, tmux, `script`): such a run is
+  non-interactive whatever its streams are. No TUI opens (the exit 2 above), stdout is the same bytes a
   pipe gets (no laid-out JSON body), no progress line is rewritten, and no
   MFA code is asked for. It changes nothing else about how kurama
   authenticates.
@@ -65,7 +65,7 @@
   `keychain://<source>` and ask them to run `kurama login <source>`. You use the
   key with `kurama api` and `kurama exec`; `kurama token` and `kurama env`, which
   would print it, and `kurama logout`, which would remove it for good, are
-  `AGENT_POLICY_DENIED` for it under `KURAMA_AGENT=1`. When the provider refuses it
+  `AGENT_POLICY_DENIED` for it in your run. When the provider refuses it
   (`API_HTTP_ERROR` with HTTP 401, `OAUTH_REJECTED`), ask for the
   `kurama login <source> --force` of the hint.
 - On Linux your runs keep and find a session or a token only with
@@ -96,8 +96,11 @@
   to install it with `cargo xtask install-signed` so the signature stops
   changing. Either way you can keep working: the keychain is a cache, except for
   a pasted key, which waits for that one approval.
-- A run whose environment sets `KURAMA_AGENT` (to anything but empty or `0`)
-  is held to the `[agent]` policy; a person's run never is. `api` sends only
+- An agent's run is held to the `[agent]` policy; a person's run never is. Yours
+  is one when your harness is Claude Code or Codex, or when the environment sets
+  `KURAMA_AGENT` (to anything but empty or `0`). `KURAMA_AGENT=0` is for a person;
+  never set it yourself, and never unset what marks your run
+  (`CLAUDE_CODE_CHILD_SESSION`, `CODEX_THREAD_ID`). `api` sends only
   the methods in `allow_methods` (default `GET`, `HEAD`), to paths no
   `deny_paths` pattern matches and, when `allow_paths` is set, one of its
   patterns does (`*` is any run of characters; the query is never matched).
@@ -105,11 +108,11 @@
   refuses either, `allow_paths` needs both, and an encoded `..` is refused.
   Each page of `--pages` is held to
   the rules;
-  `[api.<name>.agent]` replaces those keys for one API. `exec` on an AWS
-  profile attaches ReadOnlyAccess (`exec_readonly`, default true); a profile
+  `[api.<name>.agent]` replaces those keys for one API. `exec` and
+  `env` of an AWS profile attach ReadOnlyAccess (`exec_readonly`, default true); a profile
   without `role_arn` (an IAM user or SSO), with a `web_identity_token_file` or a
   `credential_source`, or with a role that only `~/.aws/credentials` names, has no role session to attach it to, so
-  that `exec` is refused. `db --commit` is refused whatever `allow_write` says.
+  both are refused. `db --commit` is refused whatever `allow_write` says.
   `console --no-browser` is refused: its URL signs a person in. A refused call is
   `AGENT_POLICY_DENIED` (exit code 3), decided before any credential is
   read, so nothing was sent; an operation that has moved to a denied path since
@@ -122,13 +125,13 @@
   `METHOD /path/{param}`. When the hint of an `AGENT_POLICY_DENIED` names that
   command, the copy refused the call: run it once, in case the operation has
   moved. For every other refusal ask the person; when they agree, rerun the same
-  command with `--confirm` (`api`, `exec`, `db --commit`). Never add
-  `--confirm` on your own. A `--dry-run` sends nothing and is never refused; that
+  command with `--confirm` (`api`, `exec`, `env`, `db --commit`). Never add
+  `--confirm`, and never change `[agent]` or `[api.<name>.agent]`, on your own. A `--dry-run` sends nothing and is never refused; that
   of `api` says what the call would be told, so you can ask before you make it.
   `api` with a description file (`./openapi.yaml`) in place of a section has no
   policy to be held to: you can read the file, and sending is
   `API_ARGUMENT_INVALID` (exit 2), with or without `--confirm`.
-- Each `api`, `exec`, `db` and `data` call of a `KURAMA_AGENT` run is
+- Each `api`, `exec`, `env`, `db` and `data` call of an agent's run is
   recorded in the audit log without a secret, a query string, a header or a
   body; `kurama audit --json` lists what the person will see, and
   `kurama audit --watch` is the screen where they watch it live (a

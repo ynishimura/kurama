@@ -384,7 +384,7 @@ pub fn expect_logins_written(v: &mut Verification, logins: &[&str]) {
     let written: Vec<_> = written
         .iter()
         .map(String::as_str)
-        .filter(|path| !path.ends_with(".lock"))
+        .filter(|path| !path.ends_with(".lock") && !path.ends_with("/audit.jsonl"))
         .collect();
     v.check(
         &format!("the logins written are exactly {logins:?}"),

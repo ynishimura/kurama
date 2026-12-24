@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use kurama::domain::functions::terminal_text::one_line;
 use kurama::{
     ErrorCode, ZshCompletion, build_command, build_completed_command, classify_invocation,
-    forget_libpq_variables, run, run_to_the_end,
+    explain_inherited_mark, forget_libpq_variables, run, run_to_the_end,
 };
 
 fn main() -> ExitCode {
@@ -68,7 +68,7 @@ fn run_command() -> ExitCode {
                 let message = one_line(&format!("{error:#}"));
                 eprintln!("error[{code}]: {message}");
                 if let Some(hint) = code.hint(&error) {
-                    eprintln!("hint: {}", one_line(&hint));
+                    eprintln!("hint: {}{}", one_line(&hint), explain_inherited_mark());
                 }
                 ExitCode::from(code.exit_code())
             }
