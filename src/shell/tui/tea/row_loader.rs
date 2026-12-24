@@ -1,93 +1,121 @@
-//! Gathers the rows of the source tabs: what `kurama status` reads -- the
-//! configuration and the token store -- and the files of the current
-//! directory that `kurama api`, `kurama db` and `kurama data` open by their
-//! path. An Auth or API tab with none of these lists the providers kurama can
-//! set up. Nothing is called, and no file is opened.
+//! Gathers the rows of the home screen: what `kurama status` reads -- the
+//! profiles, the configuration, the session cache and the token store -- and
+//! the files of the current directory that `kurama api`, `kurama db` and
+//! `kurama data` open by their path. After them comes what can be connected.
+//! Nothing is called, and no file is opened.
 
 use std::cell::LazyCell;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use anyhow::Result;
 use glob::{MatchOptions, Pattern};
 
-use super::provider_offers::offer_rows;
-use super::sources::{SourceList, SourceRow, Sources};
+use super::connect_rows::connect_rows;
+use super::home_list::LoadedRows;
+use super::rows::{HomeRow, Kind};
 use crate::adapters::config::{Config, DbConnection, SpecSource};
 use crate::adapters::openapi::expand_home;
+use crate::adapters::profile::list_profiles;
 use crate::adapters::token_store::create_token_store;
-use crate::adapters::working_directory::{FoundFiles, WorkingDirectory, find_files};
+use crate::adapters::working_directory::{WorkingDirectory, find_files};
+use crate::domain::functions::auth_status::AuthStatus;
 use crate::domain::functions::found_file::{FoundKind, is_pattern};
+use crate::domain::functions::profile_status::ProfileStatus;
 use crate::domain::types::Timestamp;
-use crate::shell::cli::commands::status::gather_auth_statuses;
+use crate::shell::cli::commands::status::{gather_auth_statuses, gather_profile_statuses};
 use crate::shell::cli::commands::{data_contract, db_contract, s3_status};
+use crate::shell::tui::failure::describe;
 
-/// The rows of every source tab. A configuration that cannot list a kind
-/// leaves that tab with what was found: the AWS tab is still usable, and
-/// `kurama config check` is where the reason is reported.
-pub async fn load_sources(
-    config: &Config,
-    sessions: &HashMap<String, String>,
-    now: Timestamp,
-) -> Sources {
-    let clients = config.auth_sources();
-    let apis = config.api_profiles();
-    let auth = gather_auth_statuses(&clients, create_token_store().as_ref(), now).await;
-    let found = find_unnamed_files(config);
-    let list = |rows: Vec<SourceRow>| SourceList {
-        rows,
-        ..SourceList::default()
+/// What the rows are made of besides the configuration.
+#[derive(Default)]
+pub struct Facts {
+    pub profiles: Vec<ProfileStatus>,
+    pub sources: BTreeMap<String, AuthStatus>,
+    pub found: WorkingDirectory,
+}
+
+pub async fn load_rows(config: &Config, now: Timestamp) -> LoadedRows {
+    let (profiles, profiles_failed) = match read_profiles(config, now).await {
+        Ok(profiles) => (profiles, None),
+        Err(error) => (Vec::new(), Some(describe(&error))),
     };
-    let list_with = |mut rows: Vec<SourceRow>, found: &FoundFiles| {
-        rows.extend(found.files.iter().map(SourceRow::from_found));
-        SourceList {
-            more: found.more,
-            ..list(rows)
-        }
+    let (sources, store) = (config.auth_sources(), create_token_store());
+    let facts = Facts {
+        profiles,
+        sources: gather_auth_statuses(&sources, store.as_ref(), now).await,
+        found: find_unnamed_files(config),
     };
-    let mut sources = Sources {
-        api: list_with(
-            apis.iter()
-                .map(|api| {
-                    let status = api.auth.as_ref().and_then(|name| auth.get(name));
-                    SourceRow::from_api(api, status, now)
-                })
-                .collect(),
-            &found.descriptions,
-        ),
-        auth: list(
-            auth.values()
-                .map(|status| SourceRow::from_auth(status, now))
-                .collect(),
-        ),
-        db: list_with(
-            db_contract::status_rows(config, None)
-                .iter()
-                .map(SourceRow::from_db)
-                .collect(),
-            &found.databases,
-        ),
-        data: list_with(
-            data_contract::status_rows(config, None)
-                .iter()
-                .map(SourceRow::from_data)
-                .collect(),
-            &found.data,
-        ),
-        s3: list(
-            s3_status::status_rows(config, None)
-                .iter()
-                .map(|row| {
-                    SourceRow::from_s3(row, sessions.get(&row.aws_profile).map(String::as_str))
-                })
-                .collect(),
-        ),
-    };
-    for (kind, list) in [("auth", &mut sources.auth), ("api", &mut sources.api)] {
-        if list.rows.is_empty() {
-            list.rows = offer_rows(kind);
-        }
+    LoadedRows {
+        profiles_failed,
+        ..build_rows(config, &facts, now)
     }
-    sources
+}
+
+/// Every row, in the order of the list: what there is, one kind after the
+/// other, the files found here, and what can be connected. A configuration
+/// that cannot list a kind leaves it out: the rest is still usable, and
+/// `kurama config check` is where the reason is reported.
+pub fn build_rows(config: &Config, facts: &Facts, now: Timestamp) -> LoadedRows {
+    let profiles = facts.profiles.iter();
+    let mut rows: Vec<HomeRow> = profiles
+        .map(|status| HomeRow::from_profile(status, now))
+        .collect();
+    // An S3 connection shows the session of its AWS profile, as the profile's
+    // own row does.
+    let sessions: BTreeMap<_, _> = rows
+        .iter()
+        .map(|row| (row.id.name.clone(), row.state.clone()))
+        .collect();
+
+    let apis = config.api_profiles();
+    rows.extend(apis.iter().map(|api| {
+        let source = api.auth.as_ref().and_then(|name| facts.sources.get(name));
+        HomeRow::from_api(api, source, now)
+    }));
+    rows.extend(facts.sources.values().map(|source| {
+        let is_login_of_an_api = apis
+            .iter()
+            .any(|api| api.auth.as_ref() == Some(&source.name));
+        HomeRow::from_auth(source, is_login_of_an_api, now)
+    }));
+    let databases = db_contract::status_rows(config, None);
+    rows.extend(databases.iter().map(HomeRow::from_db));
+    let workspaces = data_contract::status_rows(config, None);
+    rows.extend(workspaces.iter().map(HomeRow::from_data));
+    let connections = s3_status::status_rows(config, None);
+    rows.extend(connections.iter().map(|connection| {
+        let session = sessions.get(&connection.aws_profile);
+        HomeRow::from_s3(connection, session.map(String::as_str))
+    }));
+
+    let mut more = Vec::new();
+    for (kind, found) in [
+        (Kind::Api, &facts.found.descriptions),
+        (Kind::Db, &facts.found.databases),
+        (Kind::Data, &facts.found.data),
+    ] {
+        rows.extend(found.files.iter().map(HomeRow::from_found));
+        more.extend(found.more.then_some(kind));
+    }
+    let connected: Vec<_> = apis
+        .iter()
+        .map(|api| (api.name.as_str(), api.base_url.to_string()))
+        .collect();
+    rows.extend(connect_rows(!facts.profiles.is_empty(), &connected));
+    LoadedRows {
+        rows,
+        more,
+        profiles_failed: None,
+    }
+}
+
+/// The profiles by name, with the session state of `kurama status`.
+async fn read_profiles(config: &Config, now: Timestamp) -> Result<Vec<ProfileStatus>> {
+    let mut profiles =
+        list_profiles(config).map_err(|error| error.context("Failed to load profiles"))?;
+    profiles.sort_by(|a, b| a.name().cmp(b.name()));
+    Ok(gather_profile_statuses(&profiles, config, now).await)
 }
 
 /// The files found here without the ones a section already reads: those are

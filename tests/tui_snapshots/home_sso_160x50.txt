@@ -1,25 +1,25 @@
- 鞍馬 kurama  AWS credential switcher                                                                                                     readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (3) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROFILE     SESSION                                                                 ┃┃ Profile corp-legacy                                          ┃
-┃     aws  corp        valid (59m)                                                             ┃┃ Kind    aws sso                                              ┃
-┃ ▸   aws  corp-legacy expired                                                                 ┃┃ Account 111122223333                                         ┃
-┃     aws  dev         -                                                                       ┃┃ Role    Reader                                               ┃
-┃                                                                                              ┃┃ Region  ap-northeast-1                                       ┃
-┃                                                                                              ┃┃ Session expired                                              ┃
-┃                                                                                              ┃┃ Shell   not active                                           ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃ Next    Run `aws sso login --profile corp-legacy`            ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
+ 鞍馬 kurama  AWS roles, APIs and data                                                                                                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (3)  + 15 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                                                                 ┃┃ Profile     corp-legacy                                      ┃
+┃     aws  corp          valid (59m)                                                           ┃┃ Kind        aws sso                                          ┃
+┃ ▸   aws  corp-legacy   expired                                                               ┃┃ Account     111122223333                                     ┃
+┃     aws  dev           -                                                                     ┃┃ Role        Reader                                           ┃
+┃   + api  github        GitHub REST API with a personal access token                          ┃┃ Region      ap-northeast-1                                   ┃
+┃   + api  github-oauth  GitHub REST API through an OAuth app (device flow)                    ┃┃ Session     expired                                          ┃
+┃   + api  google-sheets Google Sheets API v4 (read-only scope)                                ┃┃ Shell       not active                                       ┃
+┃   + api  google-docs   Google Docs API v1 (read-only scope)                                  ┃┃                                                              ┃
+┃   + api  google-drive  Google Drive API v3 (read-only scope)                                 ┃┃ Next        Run `aws sso login --profile corp-legacy`        ┃
+┃   + api  linear        Linear GraphQL API with a personal API key                            ┃┃                                                              ┃
+┃   + api  linear-oauth  Linear GraphQL API through an OAuth application                       ┃┃                                                              ┃
+┃   + api  elevenlabs    ElevenLabs API with an API key                                        ┃┃                                                              ┃
+┃   + api  openai        OpenAI API with an API key                                            ┃┃                                                              ┃
+┃   + api  slack         Slack Web API with a bot token                                        ┃┃                                                              ┃
+┃   + api  contentful    Contentful Content Management API with a personal access token        ┃┃                                                              ┃
+┃   + api  fireworks     Fireworks AI inference API with an API key                            ┃┃                                                              ┃
+┃   + api  jira          Jira Cloud REST API with an API token                                 ┃┃                                                              ┃
+┃   + api  zendesk       Zendesk Support API with an OAuth client credentials grant            ┃┃                                                              ┃
+┃   + api  backlog       Backlog API with an API key                                           ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
@@ -47,4 +47,4 @@
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter assume  o console  s S3  q quit  / search  ^K go to  ? help  r readonly  c auto-open  Tab next tab
+ ↑↓ move  Enter assume  o console  s S3  q quit  / search  ^K go to  ? help  r readonly  c auto-open  a add provider  Tab next tab

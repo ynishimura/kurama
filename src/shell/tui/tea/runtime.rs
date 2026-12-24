@@ -10,22 +10,20 @@ use super::effects::{
     WriteCredentialsEffect,
 };
 use super::messages::{
-    AssumeRoleError, AssumeRoleResult, CodeAsked, ConsoleUrlResult, CredentialsInfo, ProfileRow,
-    ProfilesLoadedResult, TuiMessage,
+    AssumeRoleError, AssumeRoleResult, CodeAsked, ConsoleUrlResult, CredentialsInfo, TuiMessage,
 };
 use super::palette_loader::read_palette_files;
 use super::provider_writer::{CheckedSections, plan_provider};
-use super::source_loader::load_sources;
+use super::row_loader::load_rows;
 use super::update::{ErrorModel, Handoff, Screen, TuiModel, tea_update};
 use crate::adapters::aws::federation::FederationService;
 use crate::adapters::browser::open_url;
 use crate::adapters::config::Config;
 use crate::adapters::env_script::output_shell_script;
 use crate::adapters::error::CoreError;
-use crate::adapters::profile::{find_profile, list_profiles, load_profiles};
+use crate::adapters::profile::{find_profile, load_profiles};
 use crate::domain::functions::export::generate_export_script;
 use crate::domain::{Credentials, Profile};
-use crate::shell::cli::commands::status::gather_profile_statuses;
 use crate::shell::executor::{ExecutorError, assume_role_for_profile};
 use crate::shell::runtime::Runtime;
 use crate::shell::tui::event::{Event, EventHandler};
@@ -96,11 +94,11 @@ impl TeaRuntime {
         self.model.should_exit
     }
 
-    /// Start the TEA application by executing its initial profile-load effect.
+    /// Start the TEA application by reading its rows.
     pub async fn start(&mut self) -> Result<(), CoreError> {
         self.dispatch(TuiMessage::Tick(crate::adapters::clock::now()))
             .await?;
-        self.execute_effect(TuiEffect::LoadProfiles).await
+        self.execute_effect(TuiEffect::LoadRows).await
     }
 
     /// Write credential output after the terminal has been restored.
@@ -149,20 +147,9 @@ impl TeaRuntime {
     /// Execute a single effect
     async fn execute_effect(&mut self, effect: TuiEffect) -> Result<(), CoreError> {
         match effect {
-            TuiEffect::LoadProfiles => {
-                let result = self.load_profiles_impl().await;
-                // The S3 tab shows each connection's AWS profile as this
-                // tab does.
-                let sessions: std::collections::HashMap<String, String> = result
-                    .iter()
-                    .flatten()
-                    .map(|row| (row.name.clone(), row.session.clone()))
-                    .collect();
-                let msg = TuiMessage::ProfilesLoaded(ProfilesLoadedResult { profiles: result });
-                Box::pin(self.dispatch(msg)).await?;
-                let sources =
-                    load_sources(&self.config, &sessions, crate::adapters::clock::now()).await;
-                Box::pin(self.dispatch(TuiMessage::SourcesLoaded(sources))).await
+            TuiEffect::LoadRows => {
+                let loaded = load_rows(&self.config, crate::adapters::clock::now()).await;
+                Box::pin(self.dispatch(TuiMessage::RowsLoaded(loaded))).await
             }
 
             TuiEffect::AssumeRole(effect) => {
@@ -210,7 +197,8 @@ impl TeaRuntime {
             }
 
             TuiEffect::PlanProvider { preset, request } => {
-                let aws_profile = self.model.selected_profile();
+                let profile = self.model.list.nearest_profile();
+                let aws_profile = profile.map(|row| row.id.name.as_str());
                 let (planned, previewed) =
                     plan_provider(preset, &request, &self.config, aws_profile).await;
                 self.previewed = previewed;
@@ -225,7 +213,7 @@ impl TeaRuntime {
                 let saved = match sections.save().await {
                     Ok(config) => {
                         self.config = config;
-                        Box::pin(self.execute_effect(TuiEffect::LoadProfiles)).await?;
+                        Box::pin(self.execute_effect(TuiEffect::LoadRows)).await?;
                         Ok(first_step)
                     }
                     Err(error) => Err(describe(&error)),
@@ -253,20 +241,6 @@ impl TeaRuntime {
                 Ok(())
             }
         }
-    }
-
-    /// Profiles sorted by name, with the same session state as `kurama status`.
-    async fn load_profiles_impl(&self) -> Result<Vec<ProfileRow>, String> {
-        let mut profiles = list_profiles(&self.config)
-            .map_err(|error| describe(&error.context("Failed to load profiles")))?;
-        profiles.sort_by(|a, b| a.name().cmp(b.name()));
-
-        let now = crate::adapters::clock::now();
-        let statuses = gather_profile_statuses(&profiles, &self.config, now).await;
-        Ok(statuses
-            .iter()
-            .map(|status| ProfileRow::from_status(status, now))
-            .collect())
     }
 
     fn credential_output(&self, effect: WriteCredentialsEffect) -> String {
@@ -335,8 +309,8 @@ impl TuiApplication for TeaRuntime {
             }
         };
         let effects = self.update(message);
-        // Show the new state before its effects run: reading the profiles
-        // again takes a moment.
+        // Show the new state before its effects run: reading the rows again
+        // takes a moment.
         self.draw(terminal)?;
         self.execute_effects(effects).await?;
         self.draw(terminal)
@@ -346,6 +320,7 @@ impl TuiApplication for TeaRuntime {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shell::tui::testing::fixtures::loaded;
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
     /// The answer and `Esc` arrive together: nothing of it is applied.
@@ -375,7 +350,7 @@ mod tests {
         runtime.execute_effects(effects).await.unwrap();
         // The answer's own event is still in the queue.
         runtime.apply_answer().await.unwrap();
-        assert_eq!(runtime.model.screen, Screen::ProfileList);
+        assert_eq!(runtime.model.screen, Screen::Home);
         assert_eq!(
             runtime.model.notice.as_deref(),
             Some("Stopped opening the console for dev")
@@ -425,6 +400,7 @@ mod tests {
     #[tokio::test]
     async fn test_dispatch_key_toggle_readonly() {
         let mut runtime = TeaRuntime::with_config(Config::default());
+        runtime.model = loaded();
         assert!(!runtime.model.mode.readonly);
 
         let toggle = key(crossterm::event::KeyCode::Char('r'));
@@ -446,12 +422,13 @@ mod tests {
     #[tokio::test]
     async fn a_handoff_keeps_the_modes_and_reads_the_palette_again() {
         let mut runtime = TeaRuntime::with_config(Config::default());
+        runtime.model = loaded();
         runtime
             .dispatch(TuiMessage::Key(key(crossterm::event::KeyCode::Char('r'))))
             .await
             .unwrap();
         runtime.model.palette_files = Some(Default::default());
-        runtime.model.handoff = Some(Handoff::Run(vec!["login".into()]));
+        runtime.model.handoff = Some(Handoff::Run(vec![vec!["login".into()]]));
         runtime.model.should_exit = true;
 
         assert!(runtime.take_handoff().is_some());

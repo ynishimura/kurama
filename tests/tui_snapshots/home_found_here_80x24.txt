@@ -1,24 +1,24 @@
- 鞍馬 kurama  AWS credential switcher                     readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Data (2+) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+ 鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (2+)  + 16 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME            STATE                                               ┃
 ┃     data ./events.jsonl  found here                                          ┃
 ┃ ▸   data ./q4 orders.csv found here                                          ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
+┃   + aws  aws             AWS roles and credentials from ~/.aws               ┃
+┃   + api  github          GitHub REST API with a personal access token        ┃
+┃   + api  github-oauth    GitHub REST API through an OAuth app (device flow)  ┃
+┃   + api  google-sheets   Google Sheets API v4 (read-only scope)              ┃
+┃   + api  google-docs     Google Docs API v1 (read-only scope)                ┃
+┃   + api  google-drive    Google Drive API v3 (read-only scope)               ┃
+┃   + api  linear          Linear GraphQL API with a personal API key          ┃
+┃   + api  linear-oauth    Linear GraphQL API through an OAuth application     ┃
+┃   + api  elevenlabs      ElevenLabs API with an API key                      ┃
+┃   + api  openai          OpenAI API with an API key                          ┃
+┃   + api  slack           Slack Web API with a bot token                      ┃
+┃   + api  contentful      Contentful Content Management API with a personal … ┃
+┃   + api  fireworks       Fireworks AI inference API with an API key          ┃
+┃   + api  jira            Jira Cloud REST API with an API token               ┃
+┃   + api  zendesk         Zendesk Support API with an OAuth client credentia… ┃
+┃   + api  backlog         Backlog API with an API key                         ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter open  q quit  Tab next tab  ? help
+ ↑↓ move  Enter open  q quit  / search  ^K go to  ? help  a add provider

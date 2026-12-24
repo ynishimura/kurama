@@ -1,24 +1,24 @@
- 鞍馬 kurama  AWS credential switcher                                         readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROFILE                   SESSION         ┃┃ Profile platform-engineering-production-ad ┃
-┃     aws  dev                       -               ┃┃         ministrator-eu-central-1-very-long ┃
-┃ ▸ * aws  platform-engineering-pro… valid (11h 59m) ┃┃         -profile-name                      ┃
-┃                                                    ┃┃ Kind    aws                                ┃
-┃                                                    ┃┃ Role    arn:aws:iam::123456789012:role/org ┃
-┃                                                    ┃┃         anization-wide-platform-engineerin ┃
-┃                                                    ┃┃         g-administrator-with-a-very-long-n ┃
-┃                                                    ┃┃         ame                                ┃
-┃                                                    ┃┃ Region  ap-northeast-1                     ┃
-┃                                                    ┃┃ MFA     arn:aws:iam::123456789012:mfa/agen ┃
-┃                                                    ┃┃         t                                  ┃
-┃                                                    ┃┃ Session valid (11h 59m)                    ┃
-┃                                                    ┃┃ Shell   this shell holds its credentials   ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃ Next    Enter assumes the role             ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
+ 鞍馬 kurama  AWS roles, APIs and data                          MFA 11h 59m   readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (2)  + 15 to connect ━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME                      STATE           ┃┃ Profile     platform-engineering-productio ┃
+┃     aws  dev                       -               ┃┃             n-administrator-eu-central-1-v ┃
+┃ ▸ * aws  platform-engineering-pro… valid (11h 59m) ┃┃             ery-long-profile-name          ┃
+┃   + api  github                    GitHub REST AP… ┃┃ Kind        aws                            ┃
+┃   + api  github-oauth              GitHub REST AP… ┃┃ Role        arn:aws:iam::123456789012:role ┃
+┃   + api  google-sheets             Google Sheets … ┃┃             /organization-wide-platform-en ┃
+┃   + api  google-docs               Google Docs AP… ┃┃             gineering-administrator-with-a ┃
+┃   + api  google-drive              Google Drive A… ┃┃             -very-long-name                ┃
+┃   + api  linear                    Linear GraphQL… ┃┃ Region      ap-northeast-1                 ┃
+┃   + api  linear-oauth              Linear GraphQL… ┃┃ MFA         arn:aws:iam::123456789012:mfa/ ┃
+┃   + api  elevenlabs                ElevenLabs API… ┃┃             agent                          ┃
+┃   + api  openai                    OpenAI API wit… ┃┃ External ID partner-1                      ┃
+┃   + api  slack                     Slack Web API … ┃┃ Session     valid (11h 59m)                ┃
+┃   + api  contentful                Contentful Con… ┃┃ Shell       this shell holds its           ┃
+┃   + api  fireworks                 Fireworks AI i… ┃┃             credentials                    ┃
+┃   + api  jira                      Jira Cloud RES… ┃┃                                            ┃
+┃   + api  zendesk                   Zendesk Suppor… ┃┃ Next        Enter assumes the role         ┃
+┃   + api  backlog                   Backlog API wi… ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃

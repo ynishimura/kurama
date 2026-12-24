@@ -1,23 +1,23 @@
- 鞍馬 kurama  AWS credential switcher                                                             readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Providers you can connect (15) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROVIDER      CONNECTS                               ┃┃ Provider    Google Sheets API v4 (read-only scope)  ┃
-┃     api  github        GitHub REST API with a personal access ┃┃ Signs in    through the browser                     ┃
-┃     api  github-oauth  GitHub REST API through an OAuth app ( ┃┃ Base URL    https://sheets.googleapis.com           ┃
-┃ ▸   api  google-sheets Google Sheets API v4 (read-only scope) ┃┃ Asks for    client_id, client_secret                ┃
-┃     api  google-docs   Google Docs API v1 (read-only scope)   ┃┃ Page        https://console.cloud.google.com/apis/c ┃
-┃     api  google-drive  Google Drive API v3 (read-only scope)  ┃┃             redentials                              ┃
-┃     api ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
-┃     api ┃                                                                                                  ┃         ┃
-┃     api ┃  Ctrl-S writes this to /home/me/.config/kurama/config.toml:                                      ┃         ┃
-┃     api ┃                                                                                                  ┃         ┃
-┃     api ┃  # kurama preset: github (kurama 0.0.0, 2026-12-24)                                              ┃         ┃
-┃     api ┃  # setup: https://github.com/settings/personal-access-tokens/new                                 ┃         ┃
-┃     api ┃  [auth.github]                                                                                   ┃         ┃
-┃     api ┃  kind = "token"                                                                                  ┃         ┃
-┃     api ┃  token = "op://Agent/kurama-github/credential"                                                   ┃         ┃
-┃     api ┃  env_var = "GITHUB_TOKEN"                                                                        ┃         ┃
-┃         ┃                                                                                                  ┃         ┃
+ 鞍馬 kurama  AWS roles, APIs and data                                                            readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                                  ┃┃ Provider    GitHub REST API with a personal access  ┃
+┃   + aws  aws           AWS roles and credentials from ~/.aws  ┃┃             token                                   ┃
+┃ ▸ + api  github        GitHub REST API with a personal acces… ┃┃ Signs in    with a token                            ┃
+┃   + api  github-oauth  GitHub REST API through an OAuth app … ┃┃ Base URL    https://api.github.com                  ┃
+┃   + api  google-sheets Google Sheets API v4 (read-only scope) ┃┃ Asks for    secret                                  ┃
+┃   + api  google-docs   Google Docs API v1 (read-only scope)   ┃┃ Page        https://github.com/settings/personal-ac ┃
+┃   + api ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃   + api ┃                                                                                                  ┃         ┃
+┃   + api ┃  Ctrl-S writes this to /home/me/.config/kurama/config.toml:                                      ┃         ┃
+┃   + api ┃                                                                                                  ┃         ┃
+┃   + api ┃  # kurama preset: github (kurama 0.0.0, 2026-12-24)                                              ┃         ┃
+┃   + api ┃  # setup: https://github.com/settings/personal-access-tokens/new                                 ┃         ┃
+┃   + api ┃  [auth.github]                                                                                   ┃         ┃
+┃   + api ┃  kind = "token"                                                                                  ┃         ┃
+┃   + api ┃  token = "op://Agent/kurama-github/credential"                                                   ┃         ┃
+┃   + api ┃  env_var = "GITHUB_TOKEN"                                                                        ┃         ┃
+┃   + api ┃                                                                                                  ┃         ┃
 ┃         ┃  [api.github]                                                                                    ┃         ┃
 ┃         ┃  description = "GitHub REST API"                                                                 ┃         ┃
 ┃         ┃  base_url = "https://api.github.com"                                                             ┃         ┃

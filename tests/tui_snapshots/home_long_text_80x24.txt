@@ -1,24 +1,24 @@
- 鞍馬 kurama  AWS credential switcher                     readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROFILE                                             SESSION         ┃
+ 鞍馬 kurama  AWS roles, APIs and data      MFA 11h 59m   readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (2)  + 15 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME                                                STATE           ┃
 ┃     aws  dev                                                 -               ┃
 ┃ ▸ * aws  platform-engineering-production-administrator-eu-c… valid (11h 59m) ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
+┃   + api  github                                              GitHub REST AP… ┃
+┃   + api  github-oauth                                        GitHub REST AP… ┃
+┃   + api  google-sheets                                       Google Sheets … ┃
+┃   + api  google-docs                                         Google Docs AP… ┃
+┃   + api  google-drive                                        Google Drive A… ┃
+┃   + api  linear                                              Linear GraphQL… ┃
+┃   + api  linear-oauth                                        Linear GraphQL… ┃
+┃   + api  elevenlabs                                          ElevenLabs API… ┃
+┃   + api  openai                                              OpenAI API wit… ┃
+┃   + api  slack                                               Slack Web API … ┃
+┃   + api  contentful                                          Contentful Con… ┃
+┃   + api  fireworks                                           Fireworks AI i… ┃
+┃   + api  jira                                                Jira Cloud RES… ┃
+┃   + api  zendesk                                             Zendesk Suppor… ┃
+┃   + api  backlog                                             Backlog API wi… ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
  ↑↓ move  Enter assume  o console  s S3  q quit  / search  ^K go to  ? help

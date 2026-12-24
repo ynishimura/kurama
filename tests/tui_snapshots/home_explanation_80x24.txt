@@ -1,24 +1,24 @@
- 鞍馬 kurama  AWS credential switcher                     readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ APIs (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND NAME     STATE                                                      ┃
-┃     api  github   valid (59m)                                                ┃
-┃ ▸   api  internal -                                                          ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃         ┏ Next ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
-┃         ┃                                                          ┃         ┃
-┃         ┃  Call it: kurama api internal /<path> (it has no         ┃         ┃
-┃         ┃  description to explore)                                 ┃         ┃
-┃         ┃                                                          ┃         ┃
-┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
+ 鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ APIs (4)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME           STATE                                                ┃
+┃   * api  github         valid (59m)                                          ┃
+┃ ▸   api  internal       -                                                    ┃
+┃     api  notes          none                                                 ┃
+┃     api  ./openapi.yaml found here                                           ┃
+┃   + api  google-sheets  Google Sheets API v4 (read-only scope)               ┃
+┃   + api ┏ Next ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃   + api ┃                                                          ┃         ┃
+┃   + api ┃  Call it: kurama api internal /<path> (it has no         ┃         ┃
+┃   + api ┃  description to explore)                                 ┃ion      ┃
+┃   + api ┃                                                          ┃         ┃
+┃   + api ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
+┃   + api  slack          Slack Web API with a bot token                       ┃
+┃   + api  contentful     Contentful Content Management API with a personal a… ┃
+┃   + api  fireworks      Fireworks AI inference API with an API key           ┃
+┃   + api  jira           Jira Cloud REST API with an API token                ┃
+┃   + api  zendesk        Zendesk Support API with an OAuth client credential… ┃
+┃   + api  backlog        Backlog API with an API key                          ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
  Esc close

@@ -9,8 +9,8 @@ use crate::domain::types::preset::Preset;
 /// All possible effects in the TUI application
 #[derive(Clone)]
 pub enum TuiEffect {
-    /// Load profiles from disk
-    LoadProfiles,
+    /// Read every row of the list, again or for the first time
+    LoadRows,
 
     /// Assume role for a profile
     AssumeRole(AssumeRoleEffect),
@@ -53,7 +53,7 @@ pub enum TuiEffect {
 impl std::fmt::Debug for TuiEffect {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::LoadProfiles => f.write_str("LoadProfiles"),
+            Self::LoadRows => f.write_str("LoadRows"),
             Self::ReadPaletteFiles => f.write_str("ReadPaletteFiles"),
             Self::StopRequest => f.write_str("StopRequest"),
             Self::AssumeRole(effect) => f.debug_tuple("AssumeRole").field(effect).finish(),

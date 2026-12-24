@@ -1,24 +1,24 @@
- 鞍馬 kurama  AWS credential switcher                                         readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ APIs (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND NAME     STATE                            ┃┃ API         internal                       ┃
-┃     api  github   valid (59m)                      ┃┃ Base URL    https://internal.example.com   ┃
-┃ ▸   api  internal -                                ┃┃                                            ┃
-┃                                                    ┃┃ Next        Call it: kurama api internal   ┃
-┃                                                    ┃┃             /<path> (it has no description ┃
-┃                                                    ┃┃             to explore)                    ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
+ 鞍馬 kurama  AWS roles, APIs and data                                        readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ APIs (4)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME           STATE                      ┃┃ API         internal                       ┃
+┃   * api  github         valid (59m)                ┃┃ Base URL    https://internal.example.com   ┃
+┃ ▸   api  internal       -                          ┃┃ About       -                              ┃
+┃     api  notes          none                       ┃┃ Auth        -                              ┃
+┃     api  ./openapi.yaml found here                 ┃┃ Token       -                              ┃
+┃   + api  google-sheets  Google Sheets API v4 (rea… ┃┃ AWS profile -                              ┃
+┃   + api  google-docs    Google Docs API v1 (read-… ┃┃ OpenAPI     -                              ┃
+┃   + api  google-drive   Google Drive API v3 (read… ┃┃                                            ┃
+┃   + api  linear         Linear GraphQL API with a… ┃┃ Next        Call it: kurama api internal   ┃
+┃   + api  linear-oauth   Linear GraphQL API throug… ┃┃             /<path> (it has no description ┃
+┃   + api  elevenlabs     ElevenLabs API with an AP… ┃┃             to explore)                    ┃
+┃   + api  openai         OpenAI API with an API key ┃┃                                            ┃
+┃   + api  slack          Slack Web API with a bot … ┃┃                                            ┃
+┃   + api  contentful     Contentful Content Manage… ┃┃                                            ┃
+┃   + api  fireworks      Fireworks AI inference AP… ┃┃                                            ┃
+┃   + api  jira           Jira Cloud REST API with … ┃┃                                            ┃
+┃   + api  zendesk        Zendesk Support API with … ┃┃                                            ┃
+┃   + api  backlog        Backlog API with an API k… ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
@@ -27,4 +27,4 @@
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter how to call it  a add provider  q quit  Tab next tab  ? help
+ ↑↓ move  Enter how to call it  q quit  / search  ^K go to  ? help  a add provider  Tab next tab

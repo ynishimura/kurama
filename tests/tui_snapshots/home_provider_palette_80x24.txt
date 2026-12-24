@@ -1,6 +1,6 @@
- 鞍馬 kurama  AWS credential switcher                     readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Auth sources (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+ 鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ ┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┃  > add ▏                                                                 ┃ ┃
@@ -16,9 +16,9 @@
 ┃ ┃    kurama   add openai         OpenAI API with an API key                ┃ ┃
 ┃ ┃    kurama   add slack          Slack Web API with a bot token            ┃ ┃
 ┃ ┃                                                                          ┃ ┃
-┃ ┃  26 of 55 · Enter sets it up                                             ┃ ┃
+┃ ┃  26 of 61 · Enter sets it up                                             ┃ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
-┃                                                                              ┃
+┃   + api  linear-oauth   Linear GraphQL API through an OAuth application      ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
  type search  Enter go or run  Esc close  ↑↓ select

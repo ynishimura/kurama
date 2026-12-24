@@ -1,24 +1,24 @@
- 鞍馬 kurama  AWS credential switcher                                                                                                     readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROFILE                                                             SESSION         ┃┃ Profile platform-engineering-production-administrator-eu-cen ┃
-┃     aws  dev                                                                 -               ┃┃         tral-1-very-long-profile-name                        ┃
-┃ ▸ * aws  platform-engineering-production-administrator-eu-central-1-very-lo… valid (11h 59m) ┃┃ Kind    aws                                                  ┃
-┃                                                                                              ┃┃ Role    arn:aws:iam::123456789012:role/organization-wide-pla ┃
-┃                                                                                              ┃┃         tform-engineering-administrator-with-a-very-long-nam ┃
-┃                                                                                              ┃┃         e                                                    ┃
-┃                                                                                              ┃┃ Region  ap-northeast-1                                       ┃
-┃                                                                                              ┃┃ MFA     arn:aws:iam::123456789012:mfa/agent                  ┃
-┃                                                                                              ┃┃ Session valid (11h 59m)                                      ┃
-┃                                                                                              ┃┃ Shell   this shell holds its credentials                     ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃ Next    Enter assumes the role                               ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
+ 鞍馬 kurama  AWS roles, APIs and data                                                                                      MFA 11h 59m   readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (2)  + 15 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME                                                                STATE           ┃┃ Profile     platform-engineering-production-administrator-eu ┃
+┃     aws  dev                                                                 -               ┃┃             -central-1-very-long-profile-name                ┃
+┃ ▸ * aws  platform-engineering-production-administrator-eu-central-1-very-lo… valid (11h 59m) ┃┃ Kind        aws                                              ┃
+┃   + api  github                                                              GitHub REST AP… ┃┃ Role        arn:aws:iam::123456789012:role/organization-wide ┃
+┃   + api  github-oauth                                                        GitHub REST AP… ┃┃             -platform-engineering-administrator-with-a-very- ┃
+┃   + api  google-sheets                                                       Google Sheets … ┃┃             long-name                                        ┃
+┃   + api  google-docs                                                         Google Docs AP… ┃┃ Region      ap-northeast-1                                   ┃
+┃   + api  google-drive                                                        Google Drive A… ┃┃ MFA         arn:aws:iam::123456789012:mfa/agent              ┃
+┃   + api  linear                                                              Linear GraphQL… ┃┃ External ID partner-1                                        ┃
+┃   + api  linear-oauth                                                        Linear GraphQL… ┃┃ Session     valid (11h 59m)                                  ┃
+┃   + api  elevenlabs                                                          ElevenLabs API… ┃┃ Shell       this shell holds its credentials                 ┃
+┃   + api  openai                                                              OpenAI API wit… ┃┃                                                              ┃
+┃   + api  slack                                                               Slack Web API … ┃┃ Next        Enter assumes the role                           ┃
+┃   + api  contentful                                                          Contentful Con… ┃┃                                                              ┃
+┃   + api  fireworks                                                           Fireworks AI i… ┃┃                                                              ┃
+┃   + api  jira                                                                Jira Cloud RES… ┃┃                                                              ┃
+┃   + api  zendesk                                                             Zendesk Suppor… ┃┃                                                              ┃
+┃   + api  backlog                                                             Backlog API wi… ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
@@ -47,4 +47,4 @@
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter assume  o console  s S3  q quit  / search  ^K go to  ? help  r readonly  c auto-open  Tab next tab
+ ↑↓ move  Enter assume  o console  s S3  q quit  / search  ^K go to  ? help  r readonly  c auto-open  a add provider  Tab next tab

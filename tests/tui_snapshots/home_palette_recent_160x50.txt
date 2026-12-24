@@ -1,37 +1,37 @@
- 鞍馬 kurama  AWS credential switcher                                                                                                     readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (4) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROFILE     SESSION                                                                 ┃┃ Profile default                                              ┃
-┃ ▸   aws  default     -                                                                       ┃┃ Kind    aws                                                  ┃
-┃     aws  dev         -                                                                       ┃┃ Role    arn:aws:iam::123456789012:role/default               ┃
-┃   * aws  ops-mfa     valid (11h 59m)                                                         ┃┃ Region  ap-northeast-1                                       ┃
-┃     aws  sandbox-mfa none                                                                    ┃┃ MFA     -                                                    ┃
-┃                                                                                              ┃┃ Session -                                                    ┃
-┃                                                                                              ┃┃ Shell   not active                                           ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃ Next    Enter assumes the role                               ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                             ┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+ 鞍馬 kurama  AWS roles, APIs and data                                                                                                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME           STATE                                                                ┃┃ Profile     default                                          ┃
+┃ ▸   aws  default        -                                                                    ┃┃ Kind        aws                                              ┃
+┃     aws  dev            -                                                                    ┃┃ Role        arn:aws:iam::123456789012:role/default           ┃
+┃   * aws  ops-mfa        valid (11h 59m)                                                      ┃┃ Region      ap-northeast-1                                   ┃
+┃     aws  sandbox-mfa    none                                                                 ┃┃ MFA         -                                                ┃
+┃   * api  github         valid (59m)                                                          ┃┃ Session     -                                                ┃
+┃     api  internal       -                                                                    ┃┃ Shell       not active                                       ┃
+┃     api  notes          none                                                                 ┃┃                                                              ┃
+┃     auth deploy         not_checked                                                          ┃┃ Next        Enter assumes the role                           ┃
+┃     db   app            unknown                                                              ┃┃                                                              ┃
+┃     s3   assets         -                                                                    ┃┃                                                              ┃
+┃     s3   public         vali┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃     api  ./openapi.yaml foun┃                                                                                                  ┃                             ┃
+┃     data ./orders.csv   foun┃  > ▏ a name or an action: console dev, login github                                              ┃                             ┃
+┃   + api  google-sheets  Goog┃                                                                                                  ┃                             ┃
+┃   + api  google-docs    Goog┃  ▸ db       open app          postgresql  db.internal:5432                                Enter  ┃                             ┃
+┃   + api  google-drive   Goog┃    aws      console dev       the AWS console in the browser                                  o  ┃                             ┃
+┃   + api  linear         Line┃    aws      default           arn:aws:iam::123456789012:role/default                             ┃                             ┃
+┃   + api  linear-oauth   Line┃    aws      assume default    credentials for this shell                                  Enter  ┃                             ┃
+┃   + api  elevenlabs     Elev┃    aws      console default   the AWS console in the browser                                  o  ┃                             ┃
+┃   + api  openai         Open┃    aws      readonly default  credentials that can only read                            r Enter  ┃                             ┃
+┃   + api  slack          Slac┃    aws      s3 default        browse S3 as this profile                                       s  ┃                             ┃
+┃   + api  contentful     Cont┃    aws      dev               arn:aws:iam::123456789012:role/dev                                 ┃                             ┃
+┃   + api  fireworks      Fire┃    aws      assume dev        credentials for this shell                                  Enter  ┃                             ┃
+┃   + api  jira           Jira┃    aws      readonly dev      credentials that can only read                            r Enter  ┃                             ┃
+┃   + api  zendesk        Zend┃    aws      s3 dev            browse S3 as this profile                                       s  ┃                             ┃
+┃   + api  backlog        Back┃    aws      ops-mfa           arn:aws:iam::123456789012:role/ops-mfa                             ┃                             ┃
+┃                             ┃    aws      assume ops-mfa    credentials for this shell                                  Enter  ┃                             ┃
+┃                             ┃    aws      console ops-mfa   the AWS console in the browser                                  o  ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
-┃                             ┃  > ▏ a name or an action: console dev, login github                                              ┃                             ┃
-┃                             ┃                                                                                                  ┃                             ┃
-┃                             ┃  ▸ db       open app          postgres  db.internal:5432                                  Enter  ┃                             ┃
-┃                             ┃    aws      console dev       the AWS console in the browser                                  o  ┃                             ┃
-┃                             ┃    aws      default           arn:aws:iam::123456789012:role/default                             ┃                             ┃
-┃                             ┃    aws      assume default    credentials for this shell                                  Enter  ┃                             ┃
-┃                             ┃    aws      console default   the AWS console in the browser                                  o  ┃                             ┃
-┃                             ┃    aws      readonly default  credentials that can only read                            r Enter  ┃                             ┃
-┃                             ┃    aws      s3 default        browse S3 as this profile                                       s  ┃                             ┃
-┃                             ┃    auth     github            oauth  valid (59m)                                                 ┃                             ┃
-┃                             ┃    auth     login github      oauth  valid (59m)                                          Enter  ┃                             ┃
-┃                             ┃    api      explore github    https://api.github.com  valid (59m)                         Enter  ┃                             ┃
-┃                             ┃    s3       open assets       dev  s3://example-assets/reports/                           Enter  ┃                             ┃
-┃                             ┃    aws      dev               arn:aws:iam::123456789012:role/dev                                 ┃                             ┃
-┃                             ┃    aws      assume dev        credentials for this shell                                  Enter  ┃                             ┃
-┃                             ┃    aws      readonly dev      credentials that can only read                            r Enter  ┃                             ┃
-┃                             ┃                                                                                                  ┃                             ┃
-┃                             ┃  58 of 58 · Enter runs it · the last used first                                                  ┃                             ┃
+┃                             ┃  64 of 64 · Enter runs it · the last used first                                                  ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
 ┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
 ┃                                                                                              ┃┃                                                              ┃

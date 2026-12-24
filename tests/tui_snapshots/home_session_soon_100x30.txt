@@ -1,30 +1,30 @@
- 鞍馬 kurama  AWS credential switcher                               MFA 14m   readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (4) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROFILE     SESSION                       ┃┃ Profile ops-mfa                            ┃
-┃     aws  default     -                             ┃┃ Kind    aws                                ┃
-┃     aws  dev         -                             ┃┃ Role    arn:aws:iam::123456789012:role/ops ┃
-┃ ▸ * aws  ops-mfa     valid (11h 59m)               ┃┃         -mfa                               ┃
-┃     aws  sandbox-mfa none                          ┃┃ Region  ap-northeast-1                     ┃
-┃                                                    ┃┃ MFA     arn:aws:iam::123456789012:mfa/agen ┃
-┃                                                    ┃┃         t                                  ┃
-┃                                                    ┃┃ Session valid (11h 59m)                    ┃
-┃                                                    ┃┃ Shell   this shell holds its credentials   ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃ Next    Enter assumes the role             ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
+ 鞍馬 kurama  AWS roles, APIs and data                              MFA 14m   readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME           STATE                      ┃┃ Profile     ops-mfa                        ┃
+┃     aws  default        -                          ┃┃ Kind        aws                            ┃
+┃     aws  dev            -                          ┃┃ Role        arn:aws:iam::123456789012:role ┃
+┃ ▸ * aws  ops-mfa        valid (11h 59m)            ┃┃             /ops-mfa                       ┃
+┃     aws  sandbox-mfa    none                       ┃┃ Region      ap-northeast-1                 ┃
+┃   * api  github         valid (59m)                ┃┃ MFA         arn:aws:iam::123456789012:mfa/ ┃
+┃     api  internal       -                          ┃┃             agent                          ┃
+┃     api  notes          none                       ┃┃ Session     valid (11h 59m)                ┃
+┃     auth deploy         not_checked                ┃┃ Shell       this shell holds its           ┃
+┃     db   app            unknown                    ┃┃             credentials                    ┃
+┃     s3   assets         -                          ┃┃                                            ┃
+┃     s3   public         valid (11h 59m)            ┃┃ Next        Enter assumes the role         ┃
+┃     api  ./openapi.yaml found here                 ┃┃                                            ┃
+┃     data ./orders.csv   found here                 ┃┃                                            ┃
+┃   + api  google-sheets  Google Sheets API v4 (rea… ┃┃                                            ┃
+┃   + api  google-docs    Google Docs API v1 (read-… ┃┃                                            ┃
+┃   + api  google-drive   Google Drive API v3 (read… ┃┃                                            ┃
+┃   + api  linear         Linear GraphQL API with a… ┃┃                                            ┃
+┃   + api  linear-oauth   Linear GraphQL API throug… ┃┃                                            ┃
+┃   + api  elevenlabs     ElevenLabs API with an AP… ┃┃                                            ┃
+┃   + api  openai         OpenAI API with an API key ┃┃                                            ┃
+┃   + api  slack          Slack Web API with a bot … ┃┃                                            ┃
+┃   + api  contentful     Contentful Content Manage… ┃┃                                            ┃
+┃   + api  fireworks      Fireworks AI inference AP… ┃┃                                            ┃
+┃   + api  jira           Jira Cloud REST API with … ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
  ↑↓ move  Enter assume  o console  s S3  q quit  / search  ^K go to  ? help  r readonly  c auto-open

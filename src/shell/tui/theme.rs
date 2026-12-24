@@ -133,6 +133,8 @@ pub const EXPANDED_MARKER: &str = "▾ ";
 pub const COLLAPSED_MARKER: &str = "▸ ";
 /// Marker on the profile whose credentials the shell holds.
 pub const ACTIVE_MARKER: &str = "*";
+/// Marks a row of something that is not there yet and can be connected.
+pub const CONNECT_MARKER: &str = "+";
 /// Text for a value that is not set.
 pub const NONE_TEXT: &str = "-";
 

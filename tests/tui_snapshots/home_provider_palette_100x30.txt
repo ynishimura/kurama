@@ -1,7 +1,7 @@
- 鞍馬 kurama  AWS credential switcher                                         readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Auth sources (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND NAME   STATE                              ┃┃ Source      github                         ┃
+ 鞍馬 kurama  AWS roles, APIs and data                                        readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME           STATE                      ┃┃ Profile     default                        ┃
 ┃ ┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
 ┃ ┃                                                                                              ┃ ┃
 ┃ ┃  > add ▏                                                                                     ┃ ┃
@@ -21,10 +21,10 @@
 ┃ ┃    kurama   add jira           Jira Cloud REST API with an API token                         ┃ ┃
 ┃ ┃    kurama   add zendesk        Zendesk Support API with an OAuth client credentia…           ┃ ┃
 ┃ ┃                                                                                              ┃ ┃
-┃ ┃  26 of 55 · Enter sets it up                                                                 ┃ ┃
+┃ ┃  26 of 61 · Enter sets it up                                                                 ┃ ┃
 ┃ ┃                                                                                              ┃ ┃
 ┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
+┃   + api  fireworks      Fireworks AI inference AP… ┃┃                                            ┃
+┃   + api  jira           Jira Cloud REST API with … ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
  type search  Enter go or run  Esc close  ↑↓ select

@@ -1,31 +1,31 @@
- 鞍馬 kurama  AWS credential switcher                                                                                                     readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (4) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROFILE                   SESSION                                                   ┃┃ Profile ステージング-読み取り専用                            ┃
-┃   * aws  本番環境-管理者           valid (1h 30m)                                            ┃┃ Kind    aws                                                  ┃
-┃     aws  開発環境                  -                                                         ┃┃ Role    arn:aws:iam::123456789012:role/ステージング-読み取り ┃
-┃ ▸   aws  ステージング-読み取り専用 none                                                      ┃┃         専用                                                 ┃
-┃     aws  naïve-café                -                                                         ┃┃ Region  ap-northeast-1                                       ┃
-┃                                                                                              ┃┃ MFA     arn:aws:iam::123456789012:mfa/agent                  ┃
-┃                                                                                              ┃┃ Session none                                                 ┃
-┃                                                                                              ┃┃ Shell   not active                                           ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃ Next    Enter asks for the MFA code (not in 1Password)       ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                 ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                                 ┃
-┃                                                 ┃                                                          ┃                                                 ┃
-┃                                                 ┃  ↑↓ or j/k    move through profiles                      ┃                                                 ┃
-┃                                                 ┃  Enter        assume the selected role                   ┃                                                 ┃
-┃                                                 ┃  /            search profiles                            ┃                                                 ┃
-┃                                                 ┃  1-6 or Tab   switch tabs: AWS Auth API DB Data S3       ┃                                                 ┃
-┃                                                 ┃  Ctrl-K or :  find and run anything: console dev         ┃                                                 ┃
-┃                                                 ┃  r            toggle readonly mode                       ┃                                                 ┃
-┃                                                 ┃  o            open console and keep browsing             ┃                                                 ┃
-┃                                                 ┃  s            browse S3 as the selected profile          ┃                                                 ┃
-┃                                                 ┃  c            toggle console launch on Enter             ┃                                                 ┃
-┃                                                 ┃  a            add a provider, on the Auth and API tabs   ┃                                                 ┃
+ 鞍馬 kurama  AWS roles, APIs and data                                                                                                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (4)  + 15 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME                      STATE                                                     ┃┃ Profile     ステージング-読み取り専用                        ┃
+┃   * aws  本番環境-管理者           valid (1h 30m)                                            ┃┃ Kind        aws                                              ┃
+┃     aws  開発環境                  -                                                         ┃┃ Role        arn:aws:iam::123456789012:role/ステージング-読み ┃
+┃ ▸   aws  ステージング-読み取り専用 none                                                      ┃┃             取り専用                                         ┃
+┃     aws  naïve-café                -                                                         ┃┃ Region      ap-northeast-1                                   ┃
+┃   + api  github                    GitHub REST API with a personal access token              ┃┃ MFA         arn:aws:iam::123456789012:mfa/agent              ┃
+┃   + api  github-oauth              GitHub REST API through an OAuth app (device flow)        ┃┃ Session     none                                             ┃
+┃   + api  google-sheets             Google Sheets API v4 (read-only scope)                    ┃┃ Shell       not active                                       ┃
+┃   + api  google-docs               Google Docs API v1 (read-only scope)                      ┃┃                                                              ┃
+┃   + api  google-drive              Google Drive API v3 (read-only scope)                     ┃┃ Next        Enter asks for the MFA code (not in 1Password)   ┃
+┃   + api  linear                    Linear GraphQL API with a personal API key                ┃┃                                                              ┃
+┃   + api  linear-oauth              Linear GraphQL API through an OAuth application           ┃┃                                                              ┃
+┃   + api  elevenlabs                ElevenLabs API with an API key                            ┃┃                                                              ┃
+┃   + api  openai                    OpenAI API wi┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                                 ┃
+┃   + api  slack                     Slack Web API┃                                                          ┃                                                 ┃
+┃   + api  contentful                Contentful Co┃  ↑↓ or j/k    move through the list                      ┃                                                 ┃
+┃   + api  fireworks                 Fireworks AI ┃  Enter        use or connect the selected row            ┃                                                 ┃
+┃   + api  jira                      Jira Cloud RE┃  /            search the list                            ┃                                                 ┃
+┃   + api  zendesk                   Zendesk Suppo┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                                                 ┃
+┃   + api  backlog                   Backlog API w┃  Ctrl-K or :  find and run anything: console dev         ┃                                                 ┃
+┃                                                 ┃  a            add a provider, or a second account        ┃                                                 ┃
+┃                                                 ┃  o            AWS: open the console and keep browsing    ┃                                                 ┃
+┃                                                 ┃  s            AWS: browse S3 as the selected profile     ┃                                                 ┃
+┃                                                 ┃  r            AWS: toggle readonly mode                  ┃                                                 ┃
+┃                                                 ┃  c            AWS: toggle opening the console on Enter   ┃                                                 ┃
 ┃                                                 ┃  ? or F1      show this help                             ┃                                                 ┃
 ┃                                                 ┃  q or Ctrl-C  quit; q closes a box, Ctrl-C always quits  ┃                                                 ┃
 ┃                                                 ┃  wheel, click move, select ([tui] mouse = false: off)    ┃                                                 ┃

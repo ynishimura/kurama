@@ -1,17 +1,17 @@
- 鞍馬 kurama  AWS credential switcher                                         readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Auth sources (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND NAME   STATE                              ┃┃ Source      github                         ┃
-┃ ▸ * auth github valid (59m)                        ┃┃ Kind        oauth                          ┃
-┃     auth openai not_checked                        ┃┃ Grant       authorization_code             ┃
-┃                                                    ┃┃ Env var     KURAMA_TOKEN                   ┃
-┃                                                    ┃┃ Token       valid (59m)                    ┃
-┃                                                    ┃┃ Expires     2027-01-15T09:30:00Z           ┃
-┃                                                    ┃┃ Shell       holds its token                ┃
+ 鞍馬 kurama  AWS roles, APIs and data                                        readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Auth sources (3) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME   STATE                              ┃┃ Source      deploy                         ┃
+┃ ▸   auth deploy not_checked                        ┃┃ Kind        token                          ┃
+┃   * auth github valid (59m)                        ┃┃ Header      Authorization                  ┃
+┃     auth notes  none                               ┃┃ Env var     KURAMA_TOKEN                   ┃
+┃                                                    ┃┃ Token       not_checked                    ┃
+┃                                                    ┃┃ Expires     -                              ┃
+┃                                                    ┃┃ Shell       not active                     ┃
 ┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃ Next        Enter runs kurama login github ┃
-┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃ Next        deploy uses a credential       ┃
+┃                                                    ┃┃             issued elsewhere; there is     ┃
+┃                                                    ┃┃             nothing to log in to           ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
@@ -27,4 +27,4 @@
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter login  a add provider  q quit  Tab next tab  ? help
+ ↑↓ move  Enter why no login  q quit  / search  ^K go to  ? help  a add provider  Tab next tab

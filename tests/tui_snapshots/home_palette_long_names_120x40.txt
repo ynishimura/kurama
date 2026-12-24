@@ -1,24 +1,24 @@
- 鞍馬 kurama  AWS credential switcher                                                             readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROFILE                              SESSION         ┃┃ Profile acme-corp-production-administrator-ap-north ┃
-┃ ▸   aws  acme-corp-production-administrator-… -               ┃┃         east-1                                      ┃
-┃     aws  acme-corp-staging-administrator-ap-… -               ┃┃ Kind    aws                                         ┃
-┃                                                               ┃┃ Role    arn:aws:iam::123456789012:role/dev          ┃
-┃                                                               ┃┃ Region  ap-northeast-1                              ┃
-┃                                                               ┃┃ MFA     -                                           ┃
-┃                                                               ┃┃ Session -                                           ┃
-┃         ┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
-┃         ┃                                                                                                  ┃         ┃
-┃         ┃  > console▏                                                                                      ┃         ┃
-┃         ┃                                                                                                  ┃         ┃
-┃         ┃  ▸ aws      console acme-corp-produc…nistrator-ap-northeast-1  the AWS console in the…        o  ┃         ┃
-┃         ┃    aws      console acme-corp-stagin…nistrator-ap-northeast-1  the AWS console in the…        o  ┃         ┃
-┃         ┃    kurama   auto-open console                                  off: turn it on                c  ┃         ┃
-┃         ┃    kurama   add contentful                                     Contentful Content Man…           ┃         ┃
-┃         ┃    aws      acme-corp-production-administrator-ap-northeast-1  arn:aws:iam::123456789…           ┃         ┃
-┃         ┃    aws      acme-corp-staging-administrator-ap-northeast-1     arn:aws:iam::123456789…           ┃         ┃
-┃         ┃    aws      s3 acme-corp-production-…nistrator-ap-northeast-1  browse S3 as this prof…        s  ┃         ┃
+ 鞍馬 kurama  AWS roles, APIs and data                                                            readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (2)  + 15 to connect ━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME                                 STATE           ┃┃ Profile     acme-corp-production-administrator-ap-n ┃
+┃ ▸   aws  acme-corp-production-administrator-… -               ┃┃             ortheast-1                              ┃
+┃     aws  acme-corp-staging-administrator-ap-… -               ┃┃ Kind        aws                                     ┃
+┃   + api  github                               GitHub REST AP… ┃┃ Role        arn:aws:iam::123456789012:role/acme-cor ┃
+┃   + api  github-oauth                         GitHub REST AP… ┃┃             p-production-administrator-ap-northeast ┃
+┃   + api  google-sheets                        Google Sheets … ┃┃             -1                                      ┃
+┃   + api  google-docs                          Google Docs AP… ┃┃ Region      ap-northeast-1                          ┃
+┃   + api ┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃   + api ┃                                                                                                  ┃         ┃
+┃   + api ┃  > console▏                                                                                      ┃         ┃
+┃   + api ┃                                                                                                  ┃         ┃
+┃   + api ┃  ▸ aws      console acme-corp-produc…nistrator-ap-northeast-1  the AWS console in the…        o  ┃         ┃
+┃   + api ┃    aws      console acme-corp-stagin…nistrator-ap-northeast-1  the AWS console in the…        o  ┃         ┃
+┃   + api ┃    kurama   auto-open console                                  off: turn it on                c  ┃         ┃
+┃   + api ┃    kurama   add contentful                                     Contentful Content Man…           ┃         ┃
+┃   + api ┃    aws      acme-corp-production-administrator-ap-northeast-1  arn:aws:iam::123456789…           ┃         ┃
+┃   + api ┃    aws      acme-corp-staging-administrator-ap-northeast-1     arn:aws:iam::123456789…           ┃         ┃
+┃   + api ┃    aws      s3 acme-corp-production-…nistrator-ap-northeast-1  browse S3 as this prof…        s  ┃         ┃
 ┃         ┃    aws      s3 acme-corp-staging-administrator-ap-northeast-1  browse S3 as this prof…        s  ┃         ┃
 ┃         ┃    aws      assume acme-corp-product…nistrator-ap-northeast-1  credentials for this s…    Enter  ┃         ┃
 ┃         ┃    aws      assume acme-corp-staging…nistrator-ap-northeast-1  credentials for this s…    Enter  ┃         ┃

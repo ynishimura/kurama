@@ -230,7 +230,8 @@ fn mfa_dialog_of_the_home_screen_asks_again_for_a_rejected_code() {
             .sts(StsFake::RejectsCode("604172")),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
+        .key(Key::Char('1'))
         .key(Key::End)
         .expect_row_with(&["▸", "aws", "ops-mfa"])
         .key(Key::Enter)
@@ -281,7 +282,8 @@ fn mfa_nothing_is_asked_when_the_keys_cannot_be_had() {
             .onepassword(OnePassword::CliMissing),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
+        .key(Key::Char('1'))
         .key(Key::End)
         .expect_row_with(&["▸", "aws", "ops-mfa"])
         .key(Key::Enter)
@@ -376,7 +378,8 @@ fn mfa_dialog_of_the_home_screen_offers_a_newer_session_for_a_denied_role() {
     t.wait_for(QUESTION.trim_end())
         .type_text("839205")
         .key(Key::Enter)
-        .wait_for("Profiles (3)")
+        .wait_for("What you can use (3)")
+        .key(Key::Char('1'))
         .key(Key::End)
         .expect_row_with(&["▸", "aws", "ops-mfa"])
         .key(Key::Enter)

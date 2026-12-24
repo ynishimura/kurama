@@ -1,104 +1,31 @@
 //! Pure TUI rendering for the TEA model.
 //!
-//! The home screen is header, a row of tabs (AWS / Auth / API / DB / Data),
-//! the tab's table, its detail pane (on terminals at least 100 columns wide)
-//! and one row of key hints; every other screen is a modal drawn on top of
-//! it. Regions come from `layout`, widgets from
+//! The home screen is header, a row of tabs (All / AWS / Auth / API / DB / Data
+//! / S3), the list and the details of its selected row (on terminals at least
+//! 100 columns wide, `home_view`) and one row of key hints; every other screen
+//! is a modal drawn on top of it. Regions come from `layout`, widgets from
 //! `components`, colors from `theme`: this file only decides what to show.
-
-use strum::VariantArray;
 
 use ratatui::Frame;
 use ratatui::text::{Line, Span};
-use unicode_width::UnicodeWidthStr;
 
-use super::add_provider_view;
+use super::home_list::Tab;
 use super::messages::CodeAsked;
-use super::provider_offers::OFFER_VERB;
-use super::sources::{Enter, SourceList, Tab};
+use super::rows::HomeRow;
 use super::update::{MFA_CODE_LEN, Screen, TuiModel};
+use super::{add_provider_view, home_view};
 use crate::domain::functions::profile_status::describe_time_left;
 use crate::shell::mfa_prompt::CODE_REJECTED;
-use crate::shell::tui::clicks::{ClickMap, ClickTarget, ListRows};
-use crate::shell::tui::components::{
-    Badge, DetailPane, Header, KeyHints, KeyValues, Modal, PROFILE_COLUMNS, ProfileTable, TableRow,
-    Tabs, fit, help,
-};
+use crate::shell::tui::clicks::{ClickMap, ClickTarget};
+use crate::shell::tui::components::{Badge, Header, KeyHints, Modal, Tabs, help};
 use crate::shell::tui::failure;
-use crate::shell::tui::layout::{HomeLayout, home_tabs_layout};
+use crate::shell::tui::layout::home_tabs_layout;
 use crate::shell::tui::request_thread::waited;
 use crate::shell::tui::theme::{self, Tone};
 
 pub const APP_TITLE: &str = "鞍馬 kurama";
-pub const APP_SUBTITLE: &str = "AWS credential switcher";
-const PROFILES_TITLE: &str = "Profiles";
-const DETAILS_TITLE: &str = "Details";
+pub const APP_SUBTITLE: &str = "AWS roles, APIs and data";
 
-const SOURCE_COLUMNS: [&str; 2] = ["NAME", "STATE"];
-const OFFER_COLUMNS: [&str; 2] = ["PROVIDER", "CONNECTS"];
-/// Width of the detail pane's labels on the source tabs (`AWS profile`).
-const SOURCE_LABEL_WIDTH: usize = 12;
-
-// Priority order: a narrow terminal drops the last hints first.
-const HOME_HINTS: [(&str, &str); 11] = [
-    ("↑↓", "move"),
-    ("Enter", "assume"),
-    ("o", "console"),
-    ("s", "S3"),
-    ("q", "quit"),
-    ("/", "search"),
-    ("^K", "go to"),
-    ("?", "help"),
-    ("r", "readonly"),
-    ("c", "auto-open"),
-    ("Tab", "next tab"),
-];
-// A search Enter kept: clearing and editing it come before the rest, so a
-// compact terminal still shows them.
-const FILTERED_HINTS: [(&str, &str); 12] = [
-    ("↑↓", "move"),
-    ("Enter", "assume"),
-    ("Esc", "clear"),
-    ("/", "edit"),
-    ("o", "console"),
-    ("s", "S3"),
-    ("q", "quit"),
-    ("^K", "go to"),
-    ("?", "help"),
-    ("r", "readonly"),
-    ("c", "auto-open"),
-    ("Tab", "next tab"),
-];
-const AUTH_HINTS: [(&str, &str); 6] = provider_hints(Tab::Auth.enter_verb());
-const API_HINTS: [(&str, &str); 6] = provider_hints(Tab::Api.enter_verb());
-// A row Enter has nothing to run for.
-const NO_LOGIN_HINTS: [(&str, &str); 6] = provider_hints("why no login");
-const NO_EXPLORER_HINTS: [(&str, &str); 6] = provider_hints("how to call it");
-const OFFER_HINTS: [(&str, &str); 5] = source_hints(OFFER_VERB);
-/// A database, a data file and a bucket open in an explorer.
-const OPEN_HINTS: [(&str, &str); 5] = source_hints(Tab::Db.enter_verb());
-
-const fn source_hints(enter: &'static str) -> [(&'static str, &'static str); 5] {
-    [
-        ("↑↓", "move"),
-        ("Enter", enter),
-        ("q", "quit"),
-        ("Tab", "next tab"),
-        ("?", "help"),
-    ]
-}
-/// The tabs where `a` adds a provider next to the ones configured.
-const fn provider_hints(enter: &'static str) -> [(&'static str, &'static str); 6] {
-    let [move_row, enter, quit, next_tab, help] = source_hints(enter);
-    [move_row, enter, ("a", "add provider"), quit, next_tab, help]
-}
-/// A tab without a row has nothing for Enter to act on.
-const EMPTY_TAB_HINTS: [(&str, &str); 4] = [
-    ("Tab", "next tab"),
-    ("^K", "go to"),
-    ("?", "help"),
-    ("q", "quit"),
-];
 const PALETTE_HINTS: [(&str, &str); 4] = [
     ("type", "search"),
     ("Enter", "go or run"),
@@ -117,14 +44,6 @@ const ERROR_HINTS: [(&str, &str); 1] = [("Enter", "back")];
 const SUCCESS_HINTS: [(&str, &str); 2] = [("Enter", "exit"), ("Esc", "back")];
 const ASSUMING_HINTS: [(&str, &str); 1] = [("Esc", "stop")];
 /// While a console opens beside the list.
-const OPENING_SOURCE_HINTS: [(&str, &str); 6] = [
-    ("Esc", "stop"),
-    ("↑↓", "move"),
-    ("Tab", "next tab"),
-    ("^K", "go to"),
-    ("q", "quit"),
-    ("?", "help"),
-];
 const OPENING_HINTS: [(&str, &str); 7] = [
     ("Esc", "stop"),
     ("↑↓", "move"),
@@ -141,19 +60,16 @@ pub fn render(frame: &mut Frame, model: &TuiModel) -> ClickMap {
     let mut clicks = ClickMap::default();
     let (tabs, layout) = home_tabs_layout(frame.area());
     frame.render_widget(header(model), layout.header);
-    let labels: Vec<&str> = Tab::VARIANTS.iter().map(|tab| tab.label()).collect();
-    let selected = Tab::VARIANTS.iter().position(|tab| *tab == model.tab);
+    let labels: Vec<&str> = Tab::every().map(Tab::label).collect();
+    let selected = Tab::every().position(|tab| tab == model.list.tab);
     let tab_row = Tabs::new(&labels, selected.unwrap_or(0));
     for (index, tab) in tab_row.areas(tabs).into_iter().enumerate() {
         clicks.add(tab, ClickTarget::Tab(index));
     }
     frame.render_widget(tab_row, tabs);
-    let rows = match model.sources.list(model.tab) {
-        None => render_profiles(frame, model, &layout),
-        Some(list) => render_sources(frame, model, list, &layout),
-    };
+    let rows = home_view::render(frame, &model.list, &layout);
     clicks.add_list(layout.list, rows);
-    frame.render_widget(KeyHints::new(hints(model)), layout.footer);
+    frame.render_widget(KeyHints::new(&hints(model)), layout.footer);
     if let Screen::AddProvider(dialog) = &model.screen {
         clicks = add_provider_view::render(frame, dialog);
     }
@@ -169,177 +85,35 @@ pub fn render(frame: &mut Frame, model: &TuiModel) -> ClickMap {
     clicks
 }
 
-fn render_profiles(frame: &mut Frame, model: &TuiModel, layout: &HomeLayout) -> ListRows {
-    let title = profiles_title(model, layout.list.width as usize);
-    let empty_message = empty_message(model);
-    let rows = ProfileTable {
-        title: &title,
-        columns: PROFILE_COLUMNS,
-        rows: model
-            .profiles
-            .filtered_profiles
-            .iter()
-            .map(TableRow::from)
-            .collect(),
-        selected: model.profiles.selected_index,
-        first: model.profiles.first,
-        loading: model.profiles.loading,
-        empty_message: &empty_message,
-    }
-    .render(frame, layout.list);
-    if let Some(area) = layout.detail {
-        DetailPane {
-            title: DETAILS_TITLE,
-            row: model.selected_row(),
-        }
-        .render(frame, area);
-    }
-    rows
-}
-
-/// A source tab: its rows with the facts `kurama status` reports, and the
-/// selected row's details with what Enter does.
-fn render_sources(
-    frame: &mut Frame,
-    model: &TuiModel,
-    list: &SourceList,
-    layout: &HomeLayout,
-) -> ListRows {
-    // An empty tab says what to do about it, never only what is missing; a
-    // command has its own line, so that it is never split.
-    let (title, empty_message) = match model.tab {
-        // Never empty: see `provider_offers`.
-        Tab::Auth | Tab::Api if list.offers_providers() => ("Providers you can connect", ""),
-        Tab::Auth => ("Auth sources", ""),
-        Tab::Api => ("APIs", ""),
-        Tab::Db => (
-            "Databases",
-            "No databases yet. SQLite files are listed when kurama starts in their \
-             directory, or open one:\n\n  kurama db ./app.sqlite",
-        ),
-        Tab::S3 => (
-            "S3 connections",
-            "No S3 connections yet. On the AWS tab, s opens S3 with the selected profile, \
-             or:\n\n  kurama s3 --aws-profile PROFILE s3://bucket",
-        ),
-        Tab::Aws | Tab::Data => (
-            "Data",
-            "No data files here. CSV, JSONL and Parquet files are listed when kurama \
-             starts in their directory, or open one:\n\n  kurama data ./orders.csv --explore",
-        ),
-    };
-    let more = if list.more { "+" } else { "" };
-    let title = format!("{title} ({}{more})", list.rows.len());
-    let rows = ProfileTable {
-        title: &title,
-        columns: if list.offers_providers() {
-            OFFER_COLUMNS
-        } else {
-            SOURCE_COLUMNS
-        },
-        rows: list
-            .rows
-            .iter()
-            .map(|row| TableRow {
-                active: row.active,
-                kind: row.kind,
-                name: &row.name,
-                state: &row.state,
-            })
-            .collect(),
-        selected: list.selected,
-        first: list.first,
-        loading: model.profiles.loading,
-        empty_message,
-    }
-    .render(frame, layout.list);
-    let Some(area) = layout.detail else {
-        return rows;
-    };
-    let entries = match list.rows.get(list.selected) {
-        Some(row) => row
-            .details
-            .iter()
-            .map(|(label, value)| (label.to_string(), Span::raw(value.as_str())))
-            .chain([
-                (String::new(), Span::raw("")),
-                (
-                    "Next".to_string(),
-                    Span::styled(row.next.as_str(), theme::hint()),
-                ),
-            ])
-            .collect(),
-        None => Vec::new(),
-    };
-    KeyValues {
-        title: DETAILS_TITLE,
-        label_width: SOURCE_LABEL_WIDTH,
-        entries,
-    }
-    .render(frame, area);
-    rows
-}
-
 /// Key hints for the current screen, most important first.
-pub fn hints(model: &TuiModel) -> &'static [(&'static str, &'static str)] {
+pub fn hints(model: &TuiModel) -> Vec<(&'static str, &'static str)> {
     if model.palette.is_some() {
-        return &PALETTE_HINTS;
+        return PALETTE_HINTS.to_vec();
     }
     match model.screen {
-        Screen::ProfileList if model.searching => &SEARCH_HINTS,
-        Screen::ProfileList if model.opening.is_some() && model.tab == Tab::Aws => &OPENING_HINTS,
-        Screen::ProfileList if model.opening.is_some() => &OPENING_SOURCE_HINTS,
-        Screen::ProfileList if model.tab == Tab::Aws && !model.search_query.is_empty() => {
-            &FILTERED_HINTS
-        }
-        Screen::ProfileList if tab_is_empty(model) => &EMPTY_TAB_HINTS,
-        Screen::ProfileList => match (model.tab, selected_enter(model)) {
-            (Tab::Aws, _) => &HOME_HINTS,
-            (_, Some(Enter::Add(_))) => &OFFER_HINTS,
-            (Tab::Auth, Some(Enter::Explain(_))) => &NO_LOGIN_HINTS,
-            (Tab::Auth, _) => &AUTH_HINTS,
-            (Tab::Api, Some(Enter::Explain(_))) => &NO_EXPLORER_HINTS,
-            (Tab::Api, _) => &API_HINTS,
-            (Tab::Db | Tab::Data | Tab::S3, _) => &OPEN_HINTS,
-        },
-        Screen::MfaInput => &MFA_HINTS,
-        Screen::Assuming(_) => &ASSUMING_HINTS,
-        Screen::Success(_) => &SUCCESS_HINTS,
-        Screen::Error(_) => &ERROR_HINTS,
-        Screen::Help | Screen::Explanation(_) => &HELP_HINTS,
-        Screen::AddProvider(ref dialog) => add_provider_view::hints(dialog),
-    }
-}
-
-fn selected_enter(model: &TuiModel) -> Option<&Enter> {
-    let list = model.sources.list(model.tab)?;
-    Some(&list.rows.get(list.selected)?.enter)
-}
-
-fn tab_is_empty(model: &TuiModel) -> bool {
-    // Nothing is known to be missing yet, and the footer must not blink.
-    if model.profiles.loading {
-        return false;
-    }
-    match model.sources.list(model.tab) {
-        Some(list) => list.rows.is_empty(),
-        None => model.profiles.all_profiles.is_empty(),
+        Screen::Home if model.list.searching => SEARCH_HINTS.to_vec(),
+        Screen::Home if model.opening.is_some() => OPENING_HINTS.to_vec(),
+        Screen::Home => home_view::hints(&model.list),
+        Screen::MfaInput => MFA_HINTS.to_vec(),
+        Screen::Assuming(_) => ASSUMING_HINTS.to_vec(),
+        Screen::Success(_) => SUCCESS_HINTS.to_vec(),
+        Screen::Error(_) => ERROR_HINTS.to_vec(),
+        Screen::Help | Screen::Explanation(_) => HELP_HINTS.to_vec(),
+        Screen::AddProvider(ref dialog) => add_provider_view::hints(dialog).to_vec(),
     }
 }
 
 fn header(model: &TuiModel) -> Header<'static> {
-    let time_left = model
-        .selected_row()
-        .filter(|_| model.tab == Tab::Aws)
-        .and_then(|row| {
-            let label = if row.auth.sso().is_some() {
-                "SSO"
-            } else {
-                "MFA"
-            };
-            let expires_at = row.session_expires_at?;
-            Some(describe_time_left(label, expires_at, model.now))
-        });
+    let profile = model.list.selected_row().and_then(HomeRow::aws_profile);
+    let time_left = profile.and_then(|profile| {
+        let label = if profile.auth.sso().is_some() {
+            "SSO"
+        } else {
+            "MFA"
+        };
+        let expires_at = profile.session_expires_at?;
+        Some(describe_time_left(label, expires_at, model.now))
+    });
     let ended = model.next_screen.as_ref().map(|screen| match screen {
         Screen::MfaInput => "The console needs an MFA code".to_owned(),
         _ => "Failed: Esc shows why".to_owned(),
@@ -370,46 +144,9 @@ fn header(model: &TuiModel) -> Header<'static> {
         ])
 }
 
-fn profiles_title(model: &TuiModel, width: usize) -> String {
-    let total = model.profiles.all_profiles.len();
-    if model.profiles.loading {
-        PROFILES_TITLE.to_string()
-    } else if model.searching || !model.search_query.is_empty() {
-        let prefix = format!(
-            "{PROFILES_TITLE} {}/{total}  /",
-            model.profiles.filtered_profiles.len()
-        );
-        let available = width.saturating_sub(prefix.width() + 4);
-        let query = if model.searching {
-            let (before, after) = model.search_query.visible_parts(available);
-            format!("{before}_{after}")
-        } else {
-            fit(model.search_query.as_str(), available)
-        };
-        format!("{prefix}{query}")
-    } else {
-        format!("{PROFILES_TITLE} ({total})")
-    }
-}
-
-fn empty_message(model: &TuiModel) -> String {
-    if model.search_query.is_empty() {
-        "No AWS profiles yet. The other tabs work without one: Auth and API list the \
-         providers you can connect. To add a profile, store your access keys:\n\n  aws configure\n\nand name the role to assume in \
-         ~/.aws/config:\n\n  [profile dev]\n  role_arn = arn:aws:iam::<account>:role/<role>\n  \
-         source_profile = default"
-            .to_string()
-    } else {
-        format!(
-            "No profile matches \"{}\". Esc clears the search.",
-            model.search_query.as_str()
-        )
-    }
-}
-
 fn modal(model: &TuiModel) -> Option<Modal<'static>> {
     let modal = match &model.screen {
-        Screen::ProfileList | Screen::AddProvider(_) => return None,
+        Screen::Home | Screen::AddProvider(_) => return None,
         Screen::MfaInput => {
             let typed = model.mfa_input.value.len().min(MFA_CODE_LEN);
             let code = format!("{}{}", "*".repeat(typed), "_".repeat(MFA_CODE_LEN - typed));
@@ -489,20 +226,21 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
                 .collect(),
         },
         Screen::Help => {
-            let tab_keys = format!("1-{} or Tab", Tab::VARIANTS.len());
-            let tabs = Tab::VARIANTS.iter().map(|tab| tab.label());
-            let tabs = format!("switch tabs: {}", tabs.collect::<Vec<_>>().join(" "));
+            let tabs: Vec<&str> = Tab::every().map(Tab::label).collect();
             help(&[
-                ("↑↓ or j/k", "move through profiles"),
-                ("Enter", "assume the selected role"),
-                ("/", "search profiles"),
-                (&tab_keys, &tabs),
+                ("↑↓ or j/k", "move through the list"),
+                ("Enter", "use or connect the selected row"),
+                ("/", "search the list"),
+                (
+                    &format!("0-{} or Tab", tabs.len() - 1),
+                    &format!("switch tabs: {}", tabs.join(" ")),
+                ),
                 ("Ctrl-K or :", "find and run anything: console dev"),
-                ("r", "toggle readonly mode"),
-                ("o", "open console and keep browsing"),
-                ("s", "browse S3 as the selected profile"),
-                ("c", "toggle console launch on Enter"),
-                ("a", "add a provider, on the Auth and API tabs"),
+                ("a", "add a provider, or a second account"),
+                ("o", "AWS: open the console and keep browsing"),
+                ("s", "AWS: browse S3 as the selected profile"),
+                ("r", "AWS: toggle readonly mode"),
+                ("c", "AWS: toggle opening the console on Enter"),
                 ("? or F1", "show this help"),
             ])
         }

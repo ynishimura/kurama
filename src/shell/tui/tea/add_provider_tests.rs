@@ -4,8 +4,8 @@
 use super::*;
 use crate::domain::types::preset::find_preset;
 use crate::shell::tui::tea::messages::TuiMessage;
-use crate::shell::tui::tea::provider_offers::offer_rows;
 use crate::shell::tui::tea::update::tea_update;
+use crate::shell::tui::testing::fixtures;
 use crossterm::event::KeyModifiers;
 
 fn preset(id: &str) -> &'static Preset {
@@ -28,25 +28,14 @@ fn refuses(asked: Asked, why: &str) -> TuiMessage {
     TuiMessage::ProviderPlanned(PlannedProvider::Refuses { asked, why })
 }
 
-/// The API tab with an API of the person's own.
+/// An API of the person's own and what can be connected.
 fn home() -> TuiModel {
-    let mut model = TuiModel::new(false, false);
-    model.profiles.loading = false;
-    model.tab = Tab::Api;
-    model.sources.api.rows = vec![row("own", "-", Enter::Explain("no description".into()))];
-    model
+    let config = "[api.own]\nbase_url = 'https://own.example'\n";
+    fixtures::home(config, Default::default())
 }
 
-fn row(name: &str, state: &str, enter: Enter) -> SourceRow {
-    SourceRow {
-        name: name.into(),
-        kind: "api",
-        state: state.into(),
-        active: false,
-        details: Vec::new(),
-        next: "Enter does it".into(),
-        enter,
-    }
+fn selected(model: &TuiModel) -> &str {
+    &model.list.selected_row().unwrap().id.name
 }
 
 fn press(model: TuiModel, code: KeyCode) -> UpdateResult {
@@ -157,10 +146,10 @@ fn esc_goes_one_step_back_and_then_out_of_the_dialog() {
     // The palette is open again on the provider it was chosen from.
     let palette = back.model.palette.as_ref().unwrap();
     assert_eq!(palette.input.as_str(), "add linear-oauth");
-    assert_eq!(back.model.screen, Screen::ProfileList);
+    assert_eq!(back.model.screen, Screen::Home);
     let model = press(back.model, KeyCode::Esc).model;
     assert!(model.palette.is_none());
-    assert_eq!((model.screen, model.tab), (Screen::ProfileList, Tab::Api));
+    assert_eq!((selected(&model), &model.screen), ("own", &Screen::Home));
 }
 
 /// Forward again after `Esc`, each question has what was typed there, unless
@@ -289,128 +278,92 @@ fn a_save_that_failed_is_planned_again_or_left() {
     assert_eq!(question(&back).input.as_str(), "op://V/i/f");
 }
 
-/// Both new rows are selected on their tabs; the one on screen is the one to
-/// press Enter on first.
+/// Its row is selected, and what is said is what Enter does there: for one
+/// that needs a login, the login first.
 #[test]
-fn the_new_row_with_the_first_thing_to_do_is_on_screen() {
-    let run = |command: &str| Enter::Run(vec![command.into()]);
-    let explain = || Enter::Explain("nothing".into());
-    let added = |id: &str, api: SourceRow, auth: SourceRow, first_step| {
+fn the_new_api_is_selected_and_says_what_to_do_first() {
+    const LOGIN: &str = "kind = 'oauth'\ngrant_type = 'authorization_code'\nclient_id = 'k'\n\
+        auth_url = 'https://p.example/a'\ntoken_url = 'https://p.example/t'";
+    const KEY: &str = "kind = 'token'\ntoken = 'op://V/i/f'";
+    let added = |id: &str, auth: &str, openapi: &str, signed_in: &str, first_step| {
+        let config = format!(
+            "[api.own]\nbase_url = 'https://own.example'\n[auth.main]\n{auth}\n\
+             [api.{id}]\nbase_url = 'https://p.example'\nauth = 'main'\n{openapi}"
+        );
         let mut model = tell(chosen(id), previews());
-        let own = || row("own", "-", explain());
-        model.sources.api.rows = vec![own(), api];
-        model.sources.auth.rows = vec![own(), auth];
+        let facts = fixtures::sources(&config, signed_in);
+        model.list.rows = fixtures::home(&config, facts).list.rows;
         model.palette_files = Some(Default::default());
         let model = tell(model, TuiMessage::ProviderSaved(Ok(first_step)));
         assert!(model.palette.is_none() && model.palette_files.is_none());
-        assert_eq!(model.sources.api.selected, 1);
-        let said = match model.screen {
-            Screen::ProfileList => model.notice.unwrap(),
+        assert_eq!(selected(&model), id);
+        match model.screen {
+            Screen::Home => model.notice.unwrap(),
             Screen::Explanation(why) => why,
             other => panic!("{other:?}"),
-        };
-        (model.tab, said, model.sources.auth.selected)
+        }
     };
-    let api = |enter| row("google-sheets", "none", enter);
-    let does_it = "Added. Enter does it".to_owned();
+    let described = "openapi = '/p.json'";
     assert_eq!(
-        added(
-            "google-sheets",
-            api(run("api")),
-            row("google", "none", run("login")),
-            None
-        ),
-        (
-            Tab::Auth,
-            format!("{does_it}; then 3 shows its API google-sheets"),
-            1
-        )
+        added("google-sheets", LOGIN, described, "", None),
+        "Added. Enter logs in, then explores it"
     );
+    let opens = "Added. Enter opens the explorer";
     assert_eq!(
-        added(
-            "google-sheets",
-            api(run("api")),
-            row("google", "valid (1h)", run("login")),
-            None
-        ),
-        (Tab::Api, does_it.clone(), 0)
+        added("google-sheets", LOGIN, described, "main", None),
+        opens
     );
-    let token = || row("github", "not_checked", explain());
-    let github = row("github", "not_checked", run("api"));
+    assert_eq!(added("github", KEY, described, "", None), opens);
     assert_eq!(
-        added("github", github, token(), None),
-        (Tab::Api, does_it, 0)
+        added("slack", LOGIN, "", "", None),
+        "Added. Enter logs in, then shows the call"
     );
     // Without a description Enter has nothing to open.
-    let slack = || row("slack", "not_checked", explain());
-    let call = "Added. Call it from a shell:\n\n  kurama api slack /auth.test".to_owned();
-    assert_eq!(added("slack", slack(), token(), None), (Tab::Api, call, 0));
+    let call = "call it from a shell:\n\n  kurama api slack /auth.test";
+    assert_eq!(
+        added("slack", KEY, "", "", None),
+        format!("Added. C{}", &call[1..])
+    );
     // What the call would fail without comes first.
-    let github = row("github", "not_checked", run("api"));
-    for (id, api, then) in [
-        (
-            "slack",
-            slack(),
-            "call it from a shell:\n\n  kurama api slack /auth.test",
-        ),
-        ("github", github, "Enter does it"),
+    for (id, openapi, then) in [
+        ("slack", "", call),
+        ("github", described, "Enter opens the explorer"),
     ] {
-        let said = added(id, api, token(), Some("get op")).1;
+        let said = added(id, KEY, openapi, "", Some("get op"));
         assert_eq!(said, format!("Added. First get op\n\nThen {then}"));
     }
 }
 
-/// A tab with nothing of its own offers every provider, Enter on one opens
-/// the dialog, and `Esc` is back on its row.
+/// A provider that is not connected has a row, Enter on it opens the
+/// dialog, and `Esc` is back on it.
 #[test]
-fn an_offered_provider_is_set_up_with_enter() {
-    let mut model = home();
-    model.sources.api.rows = offer_rows("api");
-    model.sources.api.selected = 5;
+fn a_provider_is_set_up_with_enter_on_its_row() {
+    let model = fixtures::at(home(), Kind::Api, "github");
     let result = press(model, KeyCode::Enter);
     let id = dialog(&result.model).preset.id;
+    assert_eq!(id, "github");
     assert_eq!(planned_request(&result), PresetRequest::default());
     let model = press(tell(result.model, asks(id, "secret")), KeyCode::Esc).model;
-    assert_eq!(model.screen, Screen::ProfileList);
-    assert_eq!(model.sources.api.rows[model.sources.api.selected].name, id);
+    assert_eq!((selected(&model), &model.screen), (id, &Screen::Home));
     assert!(model.palette.is_none());
 }
 
-/// `a` is the palette with the action typed: it lists every provider, and
-/// taking the word away everything else.
+/// `a` is the palette with the action typed: it lists every provider, also
+/// one that is connected, and taking the word away everything else.
 #[test]
-fn a_offers_every_provider_on_the_tabs_they_are_added_to() {
+fn a_offers_every_provider_also_a_connected_one() {
     use crate::domain::types::preset::PRESETS;
-    for tab in [Tab::Aws, Tab::Auth, Tab::Api, Tab::Db, Tab::Data, Tab::S3] {
-        let mut model = home();
-        model.tab = tab;
-        model.sources.auth.rows = offer_rows("auth");
-        let palette = press(model, KeyCode::Char('a')).model.palette;
-        if matches!(tab, Tab::Auth | Tab::Api) {
-            let palette = palette.unwrap();
-            assert_eq!(palette.input.as_str(), "add ");
-            let listed = palette.matches.iter().map(|index| &palette.items[*index]);
-            let names: Vec<&str> = listed.map(|item| item.name.as_str()).collect();
-            let adds = PRESETS.iter().map(|preset| format!("add {}", preset.id));
-            assert_eq!(names[..PRESETS.len()], adds.collect::<Vec<_>>());
-        } else {
-            assert!(palette.is_none(), "{tab:?}");
-        }
-    }
-}
-
-/// What could be connected is not a reason to open on its tab.
-#[test]
-fn a_machine_with_nothing_opens_on_no_offer() {
-    let mut model = home();
-    model.tab = Tab::Aws;
-    let mut sources = model.sources.clone();
-    sources.auth.rows = offer_rows("auth");
-    sources.api.rows = offer_rows("api");
-    let loaded = |model, sources: &crate::shell::tui::tea::sources::Sources| {
-        tell(model, TuiMessage::SourcesLoaded(sources.clone())).tab
-    };
-    assert_eq!(loaded(model.clone(), &sources), Tab::Aws);
-    sources.db.rows = vec![row("./app.sqlite", "found here", Enter::Run(Vec::new()))];
-    assert_eq!(loaded(model, &sources), Tab::Db);
+    let model = fixtures::loaded();
+    let github = model
+        .list
+        .shown()
+        .into_iter()
+        .find(|row| row.id.name == "github");
+    assert!(github.is_some_and(|row| !row.connects()));
+    let palette = press(model, KeyCode::Char('a')).model.palette.unwrap();
+    assert_eq!(palette.input.as_str(), "add ");
+    let listed = palette.matches.iter().map(|index| &palette.items[*index]);
+    let names: Vec<&str> = listed.map(|item| item.name.as_str()).collect();
+    let adds = PRESETS.iter().map(|preset| format!("add {}", preset.id));
+    assert_eq!(names[..PRESETS.len()], adds.collect::<Vec<_>>());
 }

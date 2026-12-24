@@ -1,24 +1,24 @@
  鞍馬 kurama  Opening console… 3 s  dev     MFA 11h 59m   readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (4) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROFILE     SESSION                                                 ┃
-┃     aws  default     -                                                       ┃
-┃     aws  dev         -                                                       ┃
-┃ ▸ * aws  ops-mfa     valid (11h 59m)                                         ┃
-┃     aws  sandbox-mfa none                                                    ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME           STATE                                                ┃
+┃     aws  default        -                                                    ┃
+┃     aws  dev            -                                                    ┃
+┃ ▸ * aws  ops-mfa        valid (11h 59m)                                      ┃
+┃     aws  sandbox-mfa    none                                                 ┃
+┃   * api  github         valid (59m)                                          ┃
+┃     api  internal       -                                                    ┃
+┃     api  notes          none                                                 ┃
+┃     auth deploy         not_checked                                          ┃
+┃     db   app            unknown                                              ┃
+┃     s3   assets         -                                                    ┃
+┃     s3   public         valid (11h 59m)                                      ┃
+┃     api  ./openapi.yaml found here                                           ┃
+┃     data ./orders.csv   found here                                           ┃
+┃   + api  google-sheets  Google Sheets API v4 (read-only scope)               ┃
+┃   + api  google-docs    Google Docs API v1 (read-only scope)                 ┃
+┃   + api  google-drive   Google Drive API v3 (read-only scope)                ┃
+┃   + api  linear         Linear GraphQL API with a personal API key           ┃
+┃   + api  linear-oauth   Linear GraphQL API through an OAuth application      ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
  Esc stop  ↑↓ move  / search  Tab next tab  ^K go to  q quit  ? help

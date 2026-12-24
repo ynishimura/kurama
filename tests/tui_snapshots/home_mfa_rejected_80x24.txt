@@ -1,24 +1,24 @@
- 鞍馬 kurama  AWS credential switcher       MFA 11h 59m   readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (4) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROFILE     SESSION                                                 ┃
-┃     aws  default     -                                                       ┃
-┃     aws  dev         -                                                       ┃
-┃ ▸ * aws  ops-mfa     valid (11h 59m)                                         ┃
+ 鞍馬 kurama  AWS roles, APIs and data      MFA 11h 59m   readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (13)  + 13 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME           STATE                                                ┃
+┃     aws  default        -                                                    ┃
+┃     aws  dev            -                                                    ┃
+┃ ▸ * aws  ops-mfa        valid (11h 59m)                                      ┃
 ┃     aws ┏ MFA code ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
-┃         ┃                                                          ┃         ┃
-┃         ┃  Profile     ops-mfa                                     ┃         ┃
-┃         ┃  Device      arn:aws:iam::123456789012:mfa/agent         ┃         ┃
-┃         ┃                                                          ┃         ┃
-┃         ┃  AWS did not accept that code; each code works once.     ┃         ┃
-┃         ┃  Code        ______                                      ┃         ┃
-┃         ┃                                                          ┃         ┃
-┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
+┃   * api ┃                                                          ┃         ┃
+┃     api ┃  Profile     ops-mfa                                     ┃         ┃
+┃     api ┃  Device      arn:aws:iam::123456789012:mfa/agent         ┃         ┃
+┃     auth┃                                                          ┃         ┃
+┃     db  ┃  AWS did not accept that code; each code works once.     ┃         ┃
+┃     s3  ┃  Code        ______                                      ┃         ┃
+┃     s3  ┃                                                          ┃         ┃
+┃     api ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
+┃     data ./orders.csv   found here                                           ┃
+┃   + api  google-sheets  Google Sheets API v4 (read-only scope)               ┃
+┃   + api  google-docs    Google Docs API v1 (read-only scope)                 ┃
+┃   + api  google-drive   Google Drive API v3 (read-only scope)                ┃
+┃   + api  linear         Linear GraphQL API with a personal API key           ┃
+┃   + api  linear-oauth   Linear GraphQL API through an OAuth application      ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
  digits code  Enter submit  Esc cancel

@@ -35,10 +35,10 @@ use anyhow::Result;
 use session::TuiSession;
 use tea::update::Handoff;
 
-/// Run the TUI application. A row that hands off to another command
-/// (`login`, the API or database explorer) leaves the screen, runs that
-/// command as `kurama <args>` would, and opens the same screen again, with
-/// the command's error on it when it failed. The palette's operation or
+/// Run the TUI application. A row that hands off to other commands
+/// (`login`, the API or database explorer) leaves the screen, runs each
+/// command as `kurama <args>` would until one fails, and opens the same screen
+/// again, with the error on it. The palette's operation or
 /// history entry opens the explorer on that form.
 pub async fn handle_tui_command(config: Config) -> Result<()> {
     // The CLI and the tests use the same TEA implementation. The Runtime is
@@ -59,7 +59,7 @@ pub async fn handle_tui_command(config: Config) -> Result<()> {
         crate::console::allow_asking();
         let config = app.config().clone();
         let finished = match handoff {
-            Handoff::Run(args) => run_handoff(&args, config).await,
+            Handoff::Run(commands) => run_commands(&commands, config).await,
             Handoff::Explore { api, entry } => {
                 crate::shell::cli::commands::api::handle_explorer_at(&api, entry, config).await
             }
@@ -68,6 +68,13 @@ pub async fn handle_tui_command(config: Config) -> Result<()> {
             app.show_failure(&error);
         }
     }
+}
+
+async fn run_commands(commands: &[Vec<String>], config: Config) -> Result<()> {
+    for args in commands {
+        run_handoff(args, config.clone()).await?;
+    }
+    Ok(())
 }
 
 /// `kurama <args>`, parsed and dispatched as the command line would be.

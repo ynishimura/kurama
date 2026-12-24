@@ -6,10 +6,9 @@
 //! - [`help()`]: the box that lists the keys of a screen, and the keys of a box
 //! - [`KeyHints`]: one row of `key action` pairs that fit the width
 //! - [`panel`]: bordered block with a title, for lists and panes
-//! - [`ProfileTable`]: the selectable profile table, with its loading and
-//!   empty states
-//! - [`DetailPane`]: label/value rows for the selected profile
-//! - [`KeyValues`]: label/value rows for anything else (an operation)
+//! - [`HomeTable`]: the list of the home screen, with its loading and empty
+//!   states
+//! - [`KeyValues`]: label/value rows of what is selected
 //! - [`Modal`]: a centered message (MFA prompt, error, success)
 //! - [`OperationTable`]: the selectable operation table of the explorer
 //! - [`Form`]: parameter fields and the request body of an operation
@@ -20,10 +19,10 @@
 //! - [`LinePlot`]: a number of a result over a date
 //! - [`SummaryTable`]: what each column of a result holds
 
-pub mod detail_pane;
 pub mod form;
 pub mod header;
 pub mod help;
+pub mod home_table;
 pub mod key_hints;
 pub mod key_values;
 pub mod line_input;
@@ -31,7 +30,6 @@ pub mod list_navigation;
 pub mod modal;
 pub mod operation_table;
 pub mod panel;
-pub mod profile_table;
 pub mod result_table;
 pub mod tabs;
 pub mod text_view;
@@ -40,17 +38,16 @@ pub mod bar_list;
 pub mod line_plot;
 pub mod summary_table;
 
-pub use detail_pane::DetailPane;
 pub use form::{Form, FormBody, FormField};
 pub use header::{Badge, Header};
 pub use help::{closes_box, help, opens_help};
+pub use home_table::HomeTable;
 pub use key_hints::KeyHints;
 pub use key_values::KeyValues;
 pub use line_input::LineInput;
 pub use modal::Modal;
 pub use operation_table::{OperationRow, OperationTable};
 pub use panel::{panel, panel_styled, title_area};
-pub use profile_table::{PROFILE_COLUMNS, ProfileTable, TableRow};
 pub use result_table::ResultTable;
 pub use tabs::Tabs;
 pub use text_view::TextView;

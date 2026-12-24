@@ -1,24 +1,24 @@
- 鞍馬 kurama  AWS credential switcher                                                                                                     readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROFILE                                           SESSION                           ┃┃ Profile acme-corp-production-administrator-ap-northeast-1    ┃
-┃ ▸   aws  acme-corp-production-administrator-ap-northeast-1 -                                 ┃┃ Kind    aws                                                  ┃
-┃     aws  acme-corp-staging-administrator-ap-northeast-1    -                                 ┃┃ Role    arn:aws:iam::123456789012:role/dev                   ┃
-┃                                                                                              ┃┃ Region  ap-northeast-1                                       ┃
-┃                                                                                              ┃┃ MFA     -                                                    ┃
-┃                                                                                              ┃┃ Session -                                                    ┃
-┃                                                                                              ┃┃ Shell   not active                                           ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃ Next    Enter assumes the role                               ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                                                                                              ┃┃                                                              ┃
-┃                             ┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
-┃                             ┃                                                                                                  ┃                             ┃
-┃                             ┃  > console▏                                                                                      ┃                             ┃
-┃                             ┃                                                                                                  ┃                             ┃
-┃                             ┃  ▸ aws      console acme-corp-produc…nistrator-ap-northeast-1  the AWS console in the…        o  ┃                             ┃
-┃                             ┃    aws      console acme-corp-stagin…nistrator-ap-northeast-1  the AWS console in the…        o  ┃                             ┃
+ 鞍馬 kurama  AWS roles, APIs and data                                                                                                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (2)  + 15 to connect ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME                                              STATE                             ┃┃ Profile     acme-corp-production-administrator-ap-northeast- ┃
+┃ ▸   aws  acme-corp-production-administrator-ap-northeast-1 -                                 ┃┃             1                                                ┃
+┃     aws  acme-corp-staging-administrator-ap-northeast-1    -                                 ┃┃ Kind        aws                                              ┃
+┃   + api  github                                            GitHub REST API with a personal … ┃┃ Role        arn:aws:iam::123456789012:role/acme-corp-product ┃
+┃   + api  github-oauth                                      GitHub REST API through an OAuth… ┃┃             ion-administrator-ap-northeast-1                 ┃
+┃   + api  google-sheets                                     Google Sheets API v4 (read-only … ┃┃ Region      ap-northeast-1                                   ┃
+┃   + api  google-docs                                       Google Docs API v1 (read-only sc… ┃┃ MFA         -                                                ┃
+┃   + api  google-drive                                      Google Drive API v3 (read-only s… ┃┃ Session     -                                                ┃
+┃   + api  linear                                            Linear GraphQL API with a person… ┃┃ Shell       not active                                       ┃
+┃   + api  linear-oauth                                      Linear GraphQL API through an OA… ┃┃                                                              ┃
+┃   + api  elevenlabs                                        ElevenLabs API with an API key    ┃┃ Next        Enter assumes the role                           ┃
+┃   + api  openai                                            OpenAI API with an API key        ┃┃                                                              ┃
+┃   + api  slack              ┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃   + api  contentful         ┃                                                                                                  ┃                             ┃
+┃   + api  fireworks          ┃  > console▏                                                                                      ┃                             ┃
+┃   + api  jira               ┃                                                                                                  ┃                             ┃
+┃   + api  zendesk            ┃  ▸ aws      console acme-corp-produc…nistrator-ap-northeast-1  the AWS console in the…        o  ┃                             ┃
+┃   + api  backlog            ┃    aws      console acme-corp-stagin…nistrator-ap-northeast-1  the AWS console in the…        o  ┃                             ┃
 ┃                             ┃    kurama   auto-open console                                  off: turn it on                c  ┃                             ┃
 ┃                             ┃    kurama   add contentful                                     Contentful Content Man…           ┃                             ┃
 ┃                             ┃    aws      acme-corp-production-administrator-ap-northeast-1  arn:aws:iam::123456789…           ┃                             ┃

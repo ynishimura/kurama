@@ -31,7 +31,7 @@ region = eu-central-1
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_home_lists_profiles_with_session_state_and_quits() {
     let id = "tui_home_lists_profiles_with_session_state_and_quits";
-    // `login` caches an MFA session first, so the SESSION column has a value,
+    // `login` caches an MFA session first, so its row has a state,
     // and KURAMA_AWS marks `dev` as the profile this shell holds.
     let mut t = tui::launch(
         Scenario::tui(id)
@@ -41,14 +41,14 @@ fn tui_home_lists_profiles_with_session_state_and_quits() {
             .then_run(&["login", "ops-mfa"]),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)  + 15 to connect")
         .snapshot("home")
-        .expect_row_with(&["KIND", "PROFILE", "SESSION"])
+        .expect_row_with(&["KIND", "NAME", "STATE"])
         .expect_row_with(&["▸", "aws", "default"])
         .expect_row_with(&["*", "aws", "dev"])
         .expect_row_with(&["ops-mfa", "valid ("])
         .expect_text("┏ Details ")
-        .expect_text("Shell   not active")
+        .expect_text("Shell       not active")
         .expect_footer_contains("↑↓ move")
         .expect_footer_contains("q quit");
     let mut v = t.quit();
@@ -87,7 +87,7 @@ fn tui_header_shows_the_session_time_left() {
             .then_run(&["login", "ops-mfa"]),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)");
+    t.wait_for("What you can use (3)");
     let header = |screen: &str| screen.lines().next().unwrap_or_default().to_string();
     let first = header(&t.screen_text());
     t.check(
@@ -95,6 +95,7 @@ fn tui_header_shows_the_session_time_left() {
         !first.contains("MFA"),
         first,
     )
+    .key(Key::Char('1'))
     .key(Key::End)
     .expect_row_with(&["▸", "aws", "ops-mfa"])
     .wait_until("the header shows the MFA session's time left", |screen| {
@@ -141,8 +142,8 @@ fn tui_home_switches_between_the_source_tabs() {
             ),
         tui::SMALL,
     );
-    t.wait_for("Profiles (3)")
-        .expect_text("1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3")
+    t.wait_for("What you can use (6)")
+        .expect_text("0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3")
         .key(Key::Char('2'))
         .wait_for("Auth sources (1)")
         .expect_row_with(&["▸", "auth", "github", "valid ("])
@@ -170,7 +171,9 @@ fn tui_home_switches_between_the_source_tabs() {
         .wait_for("S3 connections (0)")
         .expect_text("No S3 connections yet.")
         .key(Key::Char('\t'))
-        .wait_for("Profiles (3)")
+        .wait_for("What you can use (6)")
+        .key(Key::Char('\t'))
+        .wait_for("AWS profiles (3)")
         .expect_row_with(&["▸", "aws", "default"]);
     let mut v = t.quit();
     v.expect_exit_code(0)
@@ -196,7 +199,7 @@ fn tui_home_api_tab_opens_the_explorer() {
             ),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (6)")
         .key(Key::Char('3'))
         .wait_for("APIs (1)")
         .expect_text("Next        Enter opens the explorer")
@@ -224,7 +227,7 @@ fn tui_no_color_preserves_selection_and_badge_emphasis() {
             .with_env("NO_COLOR", "1"),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .expect_default_colors()
         .expect_bold_text("kurama")
         .expect_bold_text("▸")
@@ -260,7 +263,7 @@ fn tui_empty_no_color_keeps_the_palette() {
         Scenario::tui("tui_empty_no_color_keeps_the_palette").with_env("NO_COLOR", ""),
         tui::SMALL,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .expect_colors()
         .expect_bold_text("▸")
         .snapshot("home");
@@ -317,16 +320,17 @@ fn tui_navigation_updates_the_detail_pane() {
         Scenario::tui("tui_navigation_updates_the_detail_pane"),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .key(Key::Down)
         .expect_row_with(&["▸", "aws", "dev"])
-        .expect_text("Role    arn:aws:iam::123456789012:role/Dev")
-        .expect_text("Region  ap-northeast-1")
+        .expect_text("Role        arn:aws:iam::123456789012:role/Dev")
+        .expect_text("Region      ap-northeast-1")
         .snapshot("dev-selected")
+        .key(Key::Char('1'))
         .key(Key::End)
         .expect_row_with(&["▸", "aws", "ops-mfa"])
-        .expect_text("MFA     arn:aws:iam::123456789012:mfa/agent")
-        .expect_text("Next    Enter asks for the MFA code")
+        .expect_text("MFA         arn:aws:iam::123456789012:mfa/agent")
+        .expect_text("Next        Enter asks for the MFA code")
         .snapshot("ops-mfa-selected")
         .key(Key::Home)
         .expect_row_with(&["▸", "aws", "default"])
@@ -348,7 +352,7 @@ fn tui_resize_keeps_the_selection_and_switches_panes() {
         Scenario::tui("tui_resize_keeps_the_selection_and_switches_panes"),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .key(Key::Down)
         .expect_row_with(&["▸", "aws", "dev"])
         .expect_text("┏ Details ")
@@ -366,7 +370,7 @@ fn tui_resize_keeps_the_selection_and_switches_panes() {
         .resize(tui::WIDE)
         .wait_for("┏ Details ")
         .expect_row_with(&["▸", "aws", "dev"])
-        .expect_text("Role    arn:aws:iam::123456789012:role/Dev")
+        .expect_text("Role        arn:aws:iam::123456789012:role/Dev")
         .expect_footer_contains("? help")
         .snapshot("160x50");
     let mut v = t.quit();
@@ -394,39 +398,39 @@ fn tui_search_filters_profiles_and_esc_clears() {
         Scenario::tui("tui_search_filters_profiles_and_esc_clears"),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .key(Key::Char('/'))
         .expect_footer_contains("Esc clear")
         .type_text("ops")
-        .wait_for("Profiles 1/3  /ops_")
+        .wait_for("What you can use 1/18  /ops_")
         .expect_row_with(&["▸", "aws", "ops-mfa"])
         .expect_no_text("aws  dev")
         .snapshot("filtered")
         .type_text("zzz")
-        .wait_for("No profile matches \"opszzz\"")
+        .wait_for("Nothing here matches \"opszzz\"")
         .snapshot("empty")
         .key(Key::Backspace)
         .key(Key::Backspace)
         .key(Key::Backspace)
-        .wait_for("Profiles 1/3  /ops_")
+        .wait_for("What you can use 1/18  /ops_")
         .expect_row_with(&["▸", "aws", "ops-mfa"])
         .key(Key::Esc)
-        .wait_for("Profiles (3)")
+        .wait_for("What you can use (3)")
         .expect_row_with(&["▸", "aws", "default"])
         .expect_row_with(&["aws", "dev"])
         // Enter keeps the filter; `/` edits it again and Esc clears it.
         .key(Key::Char('/'))
         .type_text("ops")
         .key(Key::Enter)
-        .wait_for("Profiles 1/3  /ops ")
+        .wait_for("What you can use 1/18  /ops ")
         .expect_footer_contains("Esc clear")
         .expect_footer_contains("/ edit")
         .key(Key::Char('/'))
-        .wait_for("Profiles 1/3  /ops_")
+        .wait_for("What you can use 1/18  /ops_")
         .key(Key::Enter)
-        .wait_for("Profiles 1/3  /ops ")
+        .wait_for("What you can use 1/18  /ops ")
         .key(Key::Esc)
-        .wait_for("Profiles (3)")
+        .wait_for("What you can use (3)")
         .expect_row_with(&["aws", "dev"])
         // A kept filter that matches nothing clears the same way, and a
         // compact terminal still shows how.
@@ -434,13 +438,13 @@ fn tui_search_filters_profiles_and_esc_clears() {
         .key(Key::Char('/'))
         .type_text("zzz")
         .key(Key::Enter)
-        .wait_for("Profiles 0/3  /zzz ")
-        .expect_text("No profile matches \"zzz\". Esc clears the search.")
+        .wait_for("What you can use 0/18  /zzz ")
+        .expect_text("Nothing here matches \"zzz\". Esc clears the search.")
         .expect_footer_contains("Esc clear")
         .expect_footer_contains("/ edit")
         .snapshot("kept_empty")
         .key(Key::Esc)
-        .wait_for("Profiles (3)")
+        .wait_for("What you can use (3)")
         .expect_row_with(&["▸", "aws", "default"])
         .expect_row_with(&["aws", "dev"]);
     let mut v = t.quit();
@@ -456,7 +460,7 @@ fn tui_enter_assumes_the_role_and_hands_credentials_to_the_wrapper() {
     );
     // `r` first: the readonly toggle must reach the AssumeRole call and the
     // export script, like `kurama env --readonly` does.
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .key(Key::Down)
         .expect_row_with(&["▸", "aws", "dev"])
         .key(Key::Char('r'))
@@ -497,7 +501,7 @@ fn tui_opens_two_consoles_without_exporting_shell_credentials() {
             .with_fake_browser(),
         tui::SMALL,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .expect_footer_contains("o console")
         .key(Key::Char('o'))
         .wait_for("role_arn")
@@ -556,7 +560,7 @@ fn tui_opening_a_console_shows_the_mfa_session_it_cached() {
             .with_fake_browser(),
         tui::SMALL,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .expect_row_with(&["ops-mfa", "none"])
         .key(Key::Char('/'))
         .type_text("ops")
@@ -568,7 +572,7 @@ fn tui_opening_a_console_shows_the_mfa_session_it_cached() {
         .wait_for("Opened console for ops-mfa")
         .wait_for("valid (")
         .expect_row_with(&["▸", "aws", "ops-mfa", "valid ("])
-        .expect_text("Profiles 1/3")
+        .expect_text("What you can use 1/18")
         .snapshot("cached");
 
     let mut v = t.quit();
@@ -586,8 +590,9 @@ fn tui_returning_from_success_shows_the_mfa_session_it_cached() {
             .with_session_cache(),
         tui::SMALL,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .expect_row_with(&["ops-mfa", "none"])
+        .key(Key::Char('1'))
         .key(Key::End)
         .key(Key::Enter)
         .wait_for("┏ MFA code ")
@@ -617,7 +622,7 @@ fn tui_console_toggle_generates_and_opens_federated_session() {
     // `c` turns console launch on: the assumed role's credentials go to the
     // federation endpoint once and the browser opens the login URL once,
     // like `kurama console`, and the shell still receives the credentials.
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .key(Key::Down)
         .expect_row_with(&["▸", "aws", "dev"])
         .key(Key::Char('c'))
@@ -655,7 +660,7 @@ fn tui_console_browser_failure_shows_an_error_and_keeps_the_credentials() {
     // says what failed and which command prints the URL, and quitting hands
     // the credentials to the shell. The URL signs its holder in, so the
     // terminal the TUI leaves behind does not hold it.
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .key(Key::Down)
         .key(Key::Char('c'))
         .key(Key::Enter)
@@ -665,7 +670,7 @@ fn tui_console_browser_failure_shows_an_error_and_keeps_the_credentials() {
         .expect_text("Credentials are ready for the shell.")
         .snapshot("browser_failed")
         .key(Key::Enter)
-        .wait_for("Profiles (3)")
+        .wait_for("What you can use (3)")
         .expect_no_text("┏ Error ");
     let mut v = t.quit();
     v.expect_exit_code(0)
@@ -687,7 +692,8 @@ fn tui_mfa_prompt_accepts_a_code_and_assumes_the_role() {
         Scenario::tui("tui_mfa_prompt_accepts_a_code_and_assumes_the_role").with_env_script(),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
+        .key(Key::Char('1'))
         .key(Key::End)
         .expect_row_with(&["▸", "aws", "ops-mfa"])
         .key(Key::Enter)
@@ -727,7 +733,8 @@ fn tui_incomplete_mfa_code_does_not_submit() {
     );
     // Enter on five digits keeps the prompt and calls nothing; the sixth
     // digit makes the next Enter send the code, once.
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
+        .key(Key::Char('1'))
         .key(Key::End)
         .expect_row_with(&["▸", "aws", "ops-mfa"])
         .key(Key::Enter)
@@ -768,7 +775,7 @@ fn tui_error_modal_returns_to_the_list() {
         }),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .key(Key::Down)
         .key(Key::Enter)
         .wait_for("┏ Error ")
@@ -796,7 +803,7 @@ fn tui_help_modal_and_unicode_names_on_a_small_terminal() {
             .with_aws_config(UNICODE_AWS_CONFIG),
         tui::SMALL,
     );
-    t.wait_for("Profiles (4)")
+    t.wait_for("What you can use (4)")
         .expect_row_with(&["aws", "本番環境-管理者", "cache disabled"])
         .expect_row_with(&["aws", "開発環境", "-"])
         .expect_row_with(&["aws", "platform-engineering-production", "…", "-"])
@@ -830,7 +837,7 @@ fn tui_inherited_aws_env_never_paints_the_screen() {
             .with_env("AWS_SESSION_TOKEN", "stale-token"),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .key(Key::Down)
         .key(Key::Enter)
         .wait_for("┏ Success ")
@@ -864,9 +871,9 @@ fn tui_palette_runs_an_action_on_a_profile() {
             .with_fake_browser(),
         tui::SMALL,
     );
-    t.wait_for("Profiles (3)")
-        .key(Key::Char('2'))
-        .wait_for("Providers you can connect")
+    t.wait_for("What you can use (3)")
+        .key(Key::Char('3'))
+        .wait_for("APIs (0)")
         .key(Key::Ctrl('k'))
         .wait_for("┏ Go to or run ")
         .type_text("dev console")
@@ -874,6 +881,7 @@ fn tui_palette_runs_an_action_on_a_profile() {
         .snapshot("console")
         .key(Key::Enter)
         .wait_for("Opened console for dev")
+        .wait_for("What you can use (3)")
         .expect_row_with(&["▸", "aws", "dev"])
         .key(Key::Ctrl('k'))
         .wait_for("┏ Go to or run ")
@@ -915,7 +923,7 @@ fn tui_palette_lists_recent_items_first() {
             .then_run(&["exec", "dev", "--", "aws", "s3", "ls"]),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (4)")
         .expect_row_with(&["▸", "aws", "default"])
         .key(Key::Ctrl('k'))
         .wait_for("the last used first")
@@ -954,7 +962,7 @@ fn tui_palette_finds_an_operation_and_opens_its_form() {
         ),
         tui::SMALL,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (5)")
         .expect_footer_contains("^K go to")
         .key(Key::Ctrl('k'))
         .wait_for("┏ Go to or run ")
@@ -972,7 +980,8 @@ fn tui_palette_finds_an_operation_and_opens_its_form() {
         .wait_for("HTTP 200 OK")
         .expect_text("\"path\": \"/api/pets/p1\"")
         .key(Key::Char('q'))
-        .wait_for("APIs (2)")
+        .wait_for("What you can use (5)")
+        .expect_row_with(&["▸", "api", "pets"])
         .snapshot("back-home")
         // The request that was just sent is one to go back to.
         .key(Key::Ctrl('k'))
@@ -1067,8 +1076,8 @@ fn tui_activity_shows_audit_entries_as_they_are_appended() {
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_without_configuration_lists_the_files_found_here() {
-    // No AWS profile and no section: the screen opens on the first tab that
-    // has something, and finding it reads names only -- no STS, 1Password,
+    // No AWS profile and no section: the files come before what can be
+    // connected, and finding them reads names only -- no STS, 1Password,
     // token endpoint or API call, and nothing written.
     let mut t = tui::launch(
         Scenario::tui("tui_without_configuration_lists_the_files_found_here")
@@ -1077,7 +1086,11 @@ fn tui_without_configuration_lists_the_files_found_here() {
             .with_config("[onepassword]\nenabled = false\n"),
         tui::SMALL,
     );
-    t.wait_for("Databases (1)")
+    t.wait_for("What you can use (3)  + 16 to connect")
+        .expect_row_with(&["▸", "db", "app.sqlite3", "found here"])
+        .expect_row_with(&["+", "aws", "~/.aws"])
+        .key(Key::Char('4'))
+        .wait_for("Databases (1)")
         .expect_row_with(&["▸", "db", "app.sqlite3", "found here"])
         .expect_footer_contains("Enter open")
         .snapshot("db")
@@ -1117,14 +1130,15 @@ fn tui_opens_a_found_sqlite_file_in_the_explorer() {
             .with_config("[onepassword]\nenabled = false\n"),
         tui::STANDARD,
     );
-    t.wait_for("Databases (1)")
+    // One Enter: the file is the first row.
+    t.wait_for("What you can use (3)")
         .key(Key::Enter)
         .wait_for("kurama db")
         .wait_for("Tables")
         .expect_text("app.sqlite3")
         .snapshot("explorer")
         .key(Key::Char('q'))
-        .wait_for("Databases (1)")
+        .wait_for("What you can use (3)")
         .expect_row_with(&["▸", "db", "app.sqlite3", "found here"]);
     let mut v = t.quit();
     v.expect_exit_code(0)
@@ -1144,20 +1158,25 @@ fn tui_without_profiles_offers_no_default_row() {
             .with_config("[onepassword]\nenabled = false\n"),
         tui::SMALL,
     );
-    t.wait_for("Profiles (0)")
-        .expect_text("No AWS profiles yet.")
-        .expect_footer_contains("Tab next tab")
+    t.wait_for("Nothing is connected yet.")
+        .expect_no_text("default")
+        .key(Key::Char('1'))
+        .wait_for("AWS profiles (0)  + 1 to connect")
+        .expect_row_with(&["▸", "+", "aws", "~/.aws"])
         .snapshot("aws")
         .key(Key::Enter)
-        .expect_text("Profiles (0)")
+        .wait_for("To add an AWS profile")
+        .expect_text("aws configure")
+        .key(Key::Esc)
         .key(Key::Char('4'))
         .wait_for("Databases (0)")
         .expect_text("kurama db ./app.sqlite")
+        .expect_footer_contains("Tab next tab")
         .snapshot("db")
         .key(Key::Char('2'))
-        .wait_for("Providers you can connect")
-        .expect_row_with(&["▸", "auth", "github", "GitHub REST API"])
-        .expect_footer_contains("Enter set up")
+        .wait_for("Auth sources (0)")
+        .expect_text("No sources yet.")
+        .expect_footer_contains("a add provider")
         .snapshot("auth");
     let mut v = t.quit();
     v.expect_exit_code(0)
@@ -1179,7 +1198,10 @@ fn tui_keeps_the_default_row_a_credentials_file_backs() {
             .with_config("[onepassword]\nenabled = false\n"),
         tui::SMALL,
     );
-    t.wait_for("Profiles (2)")
+    t.wait_for("What you can use (5)")
+        .expect_row_with(&["▸", "aws", "default"])
+        .key(Key::Char('1'))
+        .wait_for("AWS profiles (2)")
         .expect_row_with(&["▸", "aws", "default"])
         .expect_row_with(&["aws", "dev"]);
     let mut v = t.quit();
@@ -1197,7 +1219,7 @@ fn tui_missing_credentials_show_a_cause_and_a_next_step() {
             .with_env("AWS_SHARED_CREDENTIALS_FILE", "/nonexistent/credentials"),
         tui::SMALL,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .key(Key::Down)
         .expect_row_with(&["▸", "aws", "dev"])
         .key(Key::Enter)
@@ -1209,7 +1231,7 @@ fn tui_missing_credentials_show_a_cause_and_a_next_step() {
         .expect_footer_contains("Enter back")
         .snapshot("error")
         .key(Key::Esc)
-        .wait_for("Profiles (3)");
+        .wait_for("What you can use (3)");
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_sts_actions(&[])
@@ -1228,14 +1250,14 @@ fn tui_an_sso_profile_without_a_login_names_the_command() {
         ),
         tui::SMALL,
     );
-    t.wait_for("Profiles (2)")
+    t.wait_for("What you can use (2)")
         .expect_row_with(&["aws", "corp", "none"])
         .key(Key::Enter)
         .wait_for("AWS_CREDENTIALS_MISSING")
         .expect_text("profile corp is not logged in")
         .expect_text("aws sso login --profile corp")
         .key(Key::Esc)
-        .wait_for("Profiles (2)");
+        .wait_for("What you can use (2)");
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_sts_actions(&[])
@@ -1248,8 +1270,8 @@ fn tui_an_sso_profile_without_a_login_names_the_command() {
 fn tui_a_failed_handoff_returns_to_its_tab() {
     // Two commands the home screen runs for a row fail: a login whose secret
     // is in a locked 1Password (a person has to act) and an explorer on a
-    // file that is not a database. Both used to end kurama. The search and
-    // the row of the AWS tab, and the read-only mode, are still set after.
+    // file that is not a database. Both used to end kurama. The tab, the
+    // search and the row are as they were after.
     let mut t = tui::launch(
         Scenario::tui("tui_a_failed_handoff_returns_to_its_tab")
             .with_home_file("broken.sqlite3", "not a database, only its name")
@@ -1267,21 +1289,23 @@ client_secret = "op://Agent/Service/client_secret"
             ),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
-        .key(Key::Char('r'))
-        .key(Key::Char('/'))
-        .type_text("ops")
-        .key(Key::Enter)
-        .wait_for("Profiles 1/3  /ops")
+    t.wait_for("What you can use (5)")
         .key(Key::Char('2'))
         .wait_for("Auth sources (1)")
+        .key(Key::Char('/'))
+        .type_text("sv")
+        .key(Key::Enter)
+        .wait_for("Auth sources 1/1  /sv ")
         .key(Key::Enter)
         .wait_for("SECRET_UNAVAILABLE")
-        .expect_text("Auth sources (1)")
+        .expect_text("Auth sources 1/1  /sv ")
         .expect_text("run `op signin`")
         .snapshot("login")
         .key(Key::Esc)
+        .expect_row_with(&["▸", "auth", "svc"])
         .expect_footer_contains("Enter login")
+        .key(Key::Esc)
+        .wait_for("Auth sources (1)")
         .key(Key::Char('4'))
         .wait_for("Databases (1)")
         .key(Key::Enter)
@@ -1290,9 +1314,9 @@ client_secret = "op://Agent/Service/client_secret"
         .snapshot("explorer")
         .key(Key::Esc)
         .expect_row_with(&["▸", "db", "broken.sqlite3"])
-        .key(Key::Char('1'))
-        .wait_for("Profiles 1/3  /ops")
-        .expect_row_with(&["▸", "aws", "ops-mfa"]);
+        .key(Key::Char('0'))
+        .wait_for("What you can use (5)")
+        .expect_row_with(&["▸", "db", "broken.sqlite3"]);
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_sts_actions(&[])
@@ -1310,7 +1334,7 @@ fn tui_esc_stops_a_running_assume_role() {
             .with_env_script(),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .key(Key::Down)
         .expect_row_with(&["▸", "aws", "dev"])
         .key(Key::Enter)
@@ -1346,7 +1370,7 @@ fn tui_browsing_continues_while_a_console_opens() {
             .with_fake_browser(),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .key(Key::Down)
         .key(Key::Char('o'))
         .wait_for("Opening console…")
@@ -1355,7 +1379,7 @@ fn tui_browsing_continues_while_a_console_opens() {
         .expect_row_with(&["▸", "aws", "ops-mfa"])
         .snapshot("browsing")
         .key(Key::Char('2'))
-        .wait_for("Providers you can connect")
+        .wait_for("Auth sources (0)")
         .expect_text("Opening console…")
         .key(Key::Char('1'))
         // One request at a time: this one waits for a person's decision.
@@ -1383,7 +1407,7 @@ fn tui_keeps_the_default_row_1password_has_keys_for() {
             .onepassword(OnePassword::Enabled),
         tui::SMALL,
     );
-    t.wait_for("Profiles (1)")
+    t.wait_for("What you can use (4)")
         .expect_row_with(&["▸", "aws", "default"]);
     let mut v = t.quit();
     v.expect_exit_code(0)
@@ -1405,7 +1429,7 @@ fn tui_esc_while_the_browser_starts_exports_nothing() {
             .with_env("KURAMA_FAKE_OPEN_DELAY", "3"),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (3)")
+    t.wait_for("What you can use (3)")
         .key(Key::Down)
         .key(Key::Char('c'))
         .key(Key::Enter)
@@ -1441,7 +1465,7 @@ fn tui_esc_ends_the_wait_for_1password_at_once() {
             .with_env_script(),
         tui::STANDARD,
     );
-    t.wait_for("Profiles (2)")
+    t.wait_for("What you can use (2)")
         .expect_row_with(&["▸", "aws", "ops"]);
     for asked in 1..=2 {
         t.key(Key::Enter)
@@ -1469,7 +1493,7 @@ fn tui_the_first_key_after_an_explorer_reaches_the_home_screen() {
             .with_files_here(),
         tui::SMALL,
     );
-    t.wait_for("Profiles (3)").key(Key::Char('4'));
+    t.wait_for("What you can use (6)").key(Key::Char('4'));
     for _ in 0..8 {
         t.wait_for("Databases (1)")
             .key(Key::Enter)

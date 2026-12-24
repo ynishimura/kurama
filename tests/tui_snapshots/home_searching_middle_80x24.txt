@@ -1,12 +1,12 @@
- 鞍馬 kurama  AWS credential switcher       MFA 11h 59m   readonly   auto-open
-  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Profiles 2/4  /mf_a ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃     KIND PROFILE     SESSION                                                 ┃
-┃ ▸ * aws  ops-mfa     valid (11h 59m)                                         ┃
-┃     aws  sandbox-mfa none                                                    ┃
-┃                                                                              ┃
-┃                                                                              ┃
-┃                                                                              ┃
+ 鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use 5/26  /d_e ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME         STATE                                                  ┃
+┃ ▸   aws  default      -                                                      ┃
+┃     aws  dev          -                                                      ┃
+┃     auth deploy       not_checked                                            ┃
+┃     data ./orders.csv found here                                             ┃
+┃   + api  zendesk      Zendesk Support API with an OAuth client credentials … ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃

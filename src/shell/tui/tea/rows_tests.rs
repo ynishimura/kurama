@@ -1,0 +1,189 @@
+//! Tests for what a row says and what Enter does to it.
+
+use super::*;
+use crate::adapters::config::Config;
+use crate::domain::functions::profile_status::SessionState;
+use crate::domain::types::{NotKept, SigningKeys, SsoLogin};
+use crate::shell::cli::commands::{data_contract, db_contract, s3_status};
+use crate::shell::tui::testing::fixtures::{now, profile, sources};
+
+fn run(commands: &[&str]) -> Enter {
+    let words = |command: &&str| command.split(' ').map(str::to_owned).collect();
+    Enter::Run(commands.iter().map(words).collect())
+}
+
+fn detail<'a>(row: &'a HomeRow, label: &str) -> Option<&'a str> {
+    let detail = row.details.iter().find(|(name, _)| *name == label);
+    detail.map(|(_, value)| value.as_str())
+}
+
+#[test]
+fn a_profile_shows_what_status_reports_of_it() {
+    use crate::domain::types::TimeDelta;
+    let expires_at = now() + TimeDelta::minutes(90);
+    let status = ProfileStatus {
+        active: true,
+        external_id: Some("partner-1".into()),
+        ..profile("ops-mfa", SessionState::Valid { expires_at })
+    };
+    let row = HomeRow::from_profile(&status, now());
+    let arn = "arn:aws:iam::123456789012:";
+    assert_eq!(row.id, RowId::new(Kind::Aws, "ops-mfa"));
+    assert_eq!((row.state.as_str(), row.active), ("valid (1h 30m)", true));
+    assert_eq!(
+        row.details,
+        [
+            ("Profile", "ops-mfa".to_owned()),
+            ("Kind", "aws".into()),
+            ("Role", format!("{arn}role/ops-mfa")),
+            ("Region", "ap-northeast-1".into()),
+            ("MFA", format!("{arn}mfa/agent")),
+            ("External ID", "partner-1".into()),
+            ("Session", "valid (1h 30m)".into()),
+            ("Shell", "this shell holds its credentials".into()),
+        ]
+    );
+    let profile = row.aws_profile().unwrap();
+    assert_eq!(profile.auth, status.auth);
+    assert_eq!(profile.session_expires_at, Some(expires_at));
+}
+
+#[test]
+fn the_next_step_is_the_command_that_helps_or_what_to_correct() {
+    let next = |keys: SigningKeys, needs_code| {
+        let status = ProfileStatus {
+            auth: ProfileAuth::Sso(Default::default()),
+            keys,
+            needs_code,
+            ..profile("corp", SessionState::NotRequired)
+        };
+        let row = HomeRow::from_profile(&status, now());
+        assert_eq!(row.needs_person, needs_code || status.lack().is_some());
+        row.next
+    };
+    let login = |login| SigningKeys::Sso {
+        profile: "corp".into(),
+        login,
+    };
+    assert_eq!(
+        next(login(SsoLogin::Missing), false),
+        "Run `aws sso login --profile corp`"
+    );
+    let setting = "the SSO settings of corp have no sso_region";
+    assert_eq!(
+        next(SigningKeys::Unusable(setting.into()), true),
+        format!("Correct ~/.aws: {setting}")
+    );
+    assert_eq!(
+        next(SigningKeys::Sdk, true),
+        "Enter asks for the MFA code (not in 1Password)"
+    );
+    let renewable = login(SsoLogin::Expired { renewable: true });
+    assert_eq!(next(renewable, false), "Enter gets its credentials");
+}
+
+/// A login is offered where a run after it finds the token; elsewhere the row
+/// says why there is none and what works instead.
+#[test]
+fn a_source_whose_token_is_not_kept_offers_no_login() {
+    const CONFIG: &str = "[auth.github]\nkind = 'oauth'\ngrant_type = 'authorization_code'\n\
+        auth_url = 'https://github.com/a'\ntoken_url = 'https://github.com/t'\nclient_id = 'k'\n\
+        [api.github]\nbase_url = 'https://api.github.com'\nopenapi = '/github.json'\n";
+    let api = Config::parse(CONFIG).unwrap().api_profiles().remove(0);
+    let mut status = sources(CONFIG, "").sources.remove("github").unwrap();
+    let source = |status: &AuthStatus| HomeRow::from_auth(status, true, now());
+
+    assert_eq!(source(&status).enter, run(&["login github"]));
+    let row = HomeRow::from_api(&api, Some(&status), now());
+    assert_eq!(row.enter, run(&["login github", "api github"]));
+    assert_eq!(
+        (row.state.as_str(), row.verb),
+        ("none", "log in and explore")
+    );
+
+    let reason = NotKept::OutOfReach("SSH_CONNECTION is set");
+    status.token = TokenState::NotKept(reason);
+    let unkept = source(&status);
+    let Enter::Explain(why) = &unkept.enter else {
+        panic!("{:?}", unkept.enter);
+    };
+    assert_eq!(&unkept.next, why);
+    assert!(why.contains("SSH_CONNECTION is set"), "{why}");
+    assert!(why.ends_with(&reason.next_step("github")), "{why}");
+    let row = HomeRow::from_api(&api, Some(&status), now());
+    assert_eq!(row.enter, run(&["api github"]));
+}
+
+/// The login of an API is a step of Enter only while it is missing and needs a
+/// person.
+#[test]
+fn enter_on_an_api_logs_in_only_where_that_helps() {
+    let row = |source: &str, signed_in: &str, openapi: &str| {
+        let config = format!(
+            "[auth.main]\n{source}\n[api.pets]\nbase_url = 'https://pets.example'\n\
+             auth = 'main'\n{openapi}"
+        );
+        let api = Config::parse(&config).unwrap().api_profiles().remove(0);
+        let source = &sources(&config, signed_in).sources["main"];
+        HomeRow::from_api(&api, Some(source), now())
+    };
+    let browser = "kind = 'oauth'\ngrant_type = 'authorization_code'\nclient_id = 'k'\n\
+        auth_url = 'https://pets.example/a'\ntoken_url = 'https://pets.example/t'\n";
+    let secret = "kind = 'oauth'\ngrant_type = 'client_credentials'\nclient_id = 'k'\n\
+        token_url = 'https://pets.example/t'\nclient_secret = 'op://Agent/pets/secret'\n";
+    let key = "kind = 'token'\ntoken = 'op://Agent/pets/credential'\n";
+    let described = "openapi = '/pets.json'\n";
+    let open = run(&["api pets"]);
+
+    let missing = row(browser, "", described);
+    assert_eq!(missing.enter, run(&["login main", "api pets"]));
+    assert!(!missing.active);
+    let kept = row(browser, "main", described);
+    assert_eq!((&kept.enter, kept.active), (&open, true));
+    assert_eq!(detail(&kept, "Shell"), Some("holds its token"));
+    // The run gets these on its own.
+    assert_eq!(row(secret, "", described).enter, open);
+    assert_eq!(row(key, "", described).enter, open);
+
+    // Without a description it says how to call it, after the login.
+    let call = "Call it: kurama api pets /<path> (it has no description to explore)";
+    let login = Enter::LogIn {
+        source: "main".into(),
+        then: call.into(),
+    };
+    assert_eq!(row(browser, "", "").enter, login);
+    assert_eq!(row(browser, "main", "").enter, Enter::Explain(call.into()));
+}
+
+#[test]
+fn enter_opens_each_kind_in_its_explorer() {
+    let config = Config::parse(
+        "[api.pets]\nbase_url = 'https://pets.example'\nopenapi = '/pets.json'\n\
+         [db.app]\nengine = 'sqlite'\npath = '/tmp/app.db'\n\
+         [data.logs]\nroot_dir = '/tmp'\n[[data.logs.sources]]\nname = 'a'\npath = 'a.csv'\n\
+         [s3.assets]\naws_profile = 'dev'\n",
+    )
+    .unwrap();
+    let api = HomeRow::from_api(&config.api_profiles()[0], None, now());
+    assert_eq!((&api.enter, api.state.as_str()), (&run(&["api pets"]), "-"));
+    assert_eq!(detail(&api, "Shell"), None, "it has no token to hold");
+
+    let db = HomeRow::from_db(&db_contract::status_rows(&config, None)[0]);
+    assert_eq!(
+        (&db.enter, db.state.as_str()),
+        (&run(&["db app"]), "unknown")
+    );
+    let data = HomeRow::from_data(&data_contract::status_rows(&config, None)[0]);
+    let expected = run(&["data logs"]);
+    assert_eq!(
+        (&data.enter, data.state.as_str()),
+        (&expected, "not_checked")
+    );
+
+    let connection = &s3_status::status_rows(&config, None)[0];
+    let s3 = HomeRow::from_s3(connection, Some("valid (11h 59m)"));
+    assert_eq!(s3.enter, run(&["s3 assets"]));
+    assert_eq!(s3.state, "valid (11h 59m)");
+    assert_eq!(detail(&s3, "Session"), Some("valid (11h 59m)"));
+    assert_eq!(HomeRow::from_s3(connection, None).state, "unknown profile");
+}

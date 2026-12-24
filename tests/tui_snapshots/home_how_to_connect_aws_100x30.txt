@@ -1,0 +1,30 @@
+ 鞍馬 kurama  AWS roles, APIs and data                                        readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Nothing is connected yet. Choose one, then Enter ━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                       ┃┃ Reads       the profiles of ~/.aws/config  ┃
+┃ ▸ + aws  aws           AWS roles and credentials … ┃┃             and ~/.aws/credentials         ┃
+┃   + api  github        GitHub REST API with a per… ┃┃ Gives       credentials of a role, for     ┃
+┃   + api  github-oauth  GitHub REST API through an… ┃┃             this shell or the console      ┃
+┃   + api  google-sheets Google Sheets API v4 (read… ┃┃                                            ┃
+┃   + api  google-do┏ Next ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ow to add a        ┃
+┃   + api  google-dr┃                                                          ┃                   ┃
+┃   + api  linear   ┃  To add an AWS profile, store your access keys:          ┃                   ┃
+┃   + api  linear-oa┃                                                          ┃                   ┃
+┃   + api  elevenlab┃    aws configure                                         ┃                   ┃
+┃   + api  openai   ┃                                                          ┃                   ┃
+┃   + api  slack    ┃  and name the role to assume in ~/.aws/config:           ┃                   ┃
+┃   + api  contentfu┃                                                          ┃                   ┃
+┃   + api  fireworks┃    [profile dev]                                         ┃                   ┃
+┃   + api  jira     ┃    role_arn = arn:aws:iam::<account>:role/<role>         ┃                   ┃
+┃   + api  zendesk  ┃    source_profile = default                              ┃                   ┃
+┃   + api  backlog  ┃                                                          ┃                   ┃
+┃                   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Esc close
