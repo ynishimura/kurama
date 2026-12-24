@@ -203,7 +203,9 @@ skips it.
   connection `PGHOSTADDR` replaced the `host` of the section without a word, and
   with `verify-ca` or `disable` the login went there. `PGSSLROOTCERT` added a
   trusted authority, `PGOPTIONS` changed the session, and `PGSSLCERT` without
-  `PGSSLKEY` made every TLS connection fail.
+  `PGSSLKEY` made every TLS connection fail. A client certificate from both of
+  these, and `PGAPPNAME`, are not used any more either; a section has no key for
+  them.
 - Behind an SSM tunnel `kurama db` connected to `localhost`, so another local
   process listening on `[::1]` at the tunnel's port got the connection, and with
   `verify-ca` the login too if it had a certificate of any trusted authority. On

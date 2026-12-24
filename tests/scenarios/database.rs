@@ -331,6 +331,7 @@ fn db_postgres_ignores_the_connection_variables_of_libpq() {
     .with_env("PGHOSTADDR", "::1")
     .with_env("PGSSLROOTCERT", ca_file.display().to_string().leak())
     .with_env("PGSSLCERT", "/nowhere/client.pem")
+    .with_env("PGSSLKEY", "/nowhere/client.key")
     .with_extra_config(&config);
     let mut sandbox = Sandbox::create(&scenario);
     let query = |name| ["db", name, "--query", "SELECT 1", "--json"];
