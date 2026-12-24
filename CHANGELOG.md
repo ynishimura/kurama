@@ -247,6 +247,11 @@ skips it.
 - `kurama data --comment CHAR`, `comment` in a workspace source and in the request
   schema: the character that begins a comment in a CSV, or `''` for a file without
   comments.
+- A CSV that does not open with the options of `kurama data` names them and what
+  they take: `data cannot be read with delimiter "abcdef" (at most 4 bytes)`. It was
+  `SQL must be one read-only SELECT` for a command without SQL, or `data operation
+  failed` with exit code 1, depending on the operation; it is `DATA_INVALID` (exit
+  code 2) now. A file that cannot be read stays `DATA_FAILED`.
 - Without an item in `[onepassword]` (no configuration at all, for one), an
   MFA profile signs with the keys of its `source_profile`. The AWS SDK assumed
   the role on its own first, without a code, and the missing item was reported
@@ -257,6 +262,11 @@ skips it.
 - The home screen no longer loses the first key pressed after an explorer ends.
 - A screen is no longer shown half drawn on a terminal with synchronized updates.
 - A screen ended by SIGTERM, SIGINT or SIGHUP leaves the terminal as it found it.
+- After a crash inside a screen the shell shows what happened and where to report it.
+  The message was lost with the screen, and only exit code 101 was left.
+- Every screen that has a help names its key on the last row. On a narrow terminal
+  another key gives way: on 80 columns a data file, a database table and an S3
+  listing did not name it, and the answer of an API call did at no width.
 - `q` and `Ctrl-C` end every screen within a second. A slow name lookup held
   the process until the system gave up on it, and the API explorer read no key
   while it loaded the description or sent a request.
@@ -285,6 +295,8 @@ skips it.
   whose name then assumed the other role.
 - `[aws] sts_proxy` accepts internationalized and percent-encoded proxy
   host names with `socks5://` and `socks5h://` as it does with HTTP.
+- `kurama audit --watch` obeys `[tui] mouse = false`, and reports a configuration
+  that does not load.
 
 ## 0.4.1 - 2026-12-24
 

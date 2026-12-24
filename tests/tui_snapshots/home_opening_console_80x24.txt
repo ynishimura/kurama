@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Esc stop  ↑↓ move  / search  Tab next tab  ^K go to  q quit
+ Esc stop  ↑↓ move  / search  Tab next tab  ^K go to  q quit  ? help

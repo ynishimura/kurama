@@ -117,7 +117,7 @@ const EMPTY_TAB_HINTS: [(&str, &str); 4] = [
     ("q", "quit"),
     ("?", "help"),
 ];
-const RUNNING_HINTS: [(&str, &str); 2] = [("Esc", "stop"), ("q", "quit")];
+const RUNNING_HINTS: [(&str, &str); 3] = [("Esc", "stop"), ("q", "quit"), ("?", "help")];
 // The next statement can be typed meanwhile, q included.
 const RUNNING_SQL_HINTS: [(&str, &str); 3] = [("Esc", "stop"), ("Tab", "result"), ("^C", "quit")];
 const MODAL_HINTS: [(&str, &str); 1] = [("Esc", "close")];
