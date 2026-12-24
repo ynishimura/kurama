@@ -2469,15 +2469,18 @@ impl Sandbox {
 }
 /// Everything printed after the `error[...]` line, `hint:` excluded. A
 /// failure is one greppable line, so anything left here is sprawl: a message
-/// with embedded newlines, or a second line the caller has to read.
+/// with embedded newlines, or a second line the caller has to read. A trace
+/// record is none: a connection is closed on a thread of its own, which logs
+/// that before the line or after it.
 fn error_tail(stderr: &str) -> Option<Vec<&str>> {
+    let is_trace = |line: &str| line.split_whitespace().nth(1) == Some("TRACE");
     let lines: Vec<&str> = stderr.lines().collect();
     let start = lines.iter().position(|line| line.starts_with("error["))?;
     Some(
         lines[start + 1..]
             .iter()
             .copied()
-            .filter(|line| !line.is_empty() && !line.starts_with("hint:"))
+            .filter(|line| !line.is_empty() && !line.starts_with("hint:") && !is_trace(line))
             .collect(),
     )
 }
