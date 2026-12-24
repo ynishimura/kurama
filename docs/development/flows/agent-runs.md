@@ -26,6 +26,11 @@ description to say. The request built from the loaded
 description is checked again: an operation that has moved to a denied path is
 refused then, after the fetch and before anything is sent.
 
+`api --dry-run` says what an agent's run of the call is told, also to a person who
+tries their rules. `decide_for_agent` (`src/shell/cli/commands/api_source.rs`)
+asks the two checks that run makes, `check_sender` and `check_api_request`, so
+there is no second reading of the rules.
+
 `src/shell/cli/mod.rs` opens one audit entry per `api`,
 `exec`, `db` and `data` run (`src/shell/audit.rs`), the commands note the
 method and optional unexpanded OpenAPI route, the status and the SQL fingerprint, and

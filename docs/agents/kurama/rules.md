@@ -111,7 +111,8 @@
   command, the copy refused the call: run it once, in case the operation has
   moved. For every other refusal ask the person; when they agree, rerun the same
   command with `--confirm` (`api`, `exec`, `db --commit`). Never add
-  `--confirm` on your own. A `--dry-run` sends nothing and is never refused.
+  `--confirm` on your own. A `--dry-run` sends nothing and is never refused; that
+  of `api` says what the call would be told, so you can ask before you make it.
   `api` with a description file (`./openapi.yaml`) in place of a section has no
   policy to be held to: you can read the file, and sending is
   `API_ARGUMENT_INVALID` (exit 2), with or without `--confirm`.

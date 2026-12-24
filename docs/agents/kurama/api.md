@@ -305,7 +305,7 @@ and again after the description changes.
   `-v` the human dry run too. The plan:
   `{"schema_version": 1, "dry_run": true, "api", "target", "request":
   {"method", "url", "headers": [{"name", "value", "masked"}], "body": null
-  | {"bytes", "json"}}, "auth", "description", "effects"}`. The target is
+  | {"bytes", "json"}}, "auth", "description", "agent", "effects"}`. The target is
   redacted, the request URL is the origin, and every header value is masked.
   The body records only size and whether it is JSON.
   `auth` is `{"mode": "none"}`, `{"mode": "bearer", "kind": "oauth" |
@@ -317,6 +317,11 @@ and again after the description changes.
   none, else `{"source": {"kind": "file" | "fetched" | "cached" |
   "validated" | "stale" | "unchecked", ...}, "cache_hit", "network"}`,
   where `network` says whether this dry run reached the server for it.
+  `agent` is what a `KURAMA_AGENT` run of the same call is told, by the rules it
+  is held to (rules.md): `{"decision": "allowed" | "needs_confirm" | "refused",
+  "reason"}`, `reason` where it is not allowed. It is a preview and lets nothing
+  through: on `needs_confirm` ask the person before you call. With `--pages` it
+  is about the first page. Without `--json` the last line on stderr says it.
   `effects` lists `{"effect", "performed", "network", "when",
   "may_require_human", "detail"}`: `performed: true` is what the dry run
   did (`description_fetch`, `filesystem`); `performed: false` with `when:

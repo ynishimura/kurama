@@ -24,6 +24,9 @@ skips it.
 - `kurama api --output PATH` writes the body as it arrives and no longer holds it
   in memory. `--timeout` is then the longest pause of the download; it used to
   end one that took longer than 60 seconds.
+- `kurama api <API> <TARGET> --dry-run` says what an agent's run of the call is
+  told by the `[agent]` rules: allowed, `--confirm` needed with the rule that
+  decides, or refused. `--dry-run --json` has it as `agent`.
 - Commands run in a terminal ask for the MFA code when 1Password has none:
   `MFA code for arn:aws:iam::123456789012:mfa/me:` on stderr. This covers
   `login`, `env`, `exec`, `console`, `token`, `s3`, `db`, `data`, `diagnose`, and

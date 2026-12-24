@@ -5,6 +5,8 @@
 //! decision is made before any credential is read, so a refused call reaches
 //! no STS, no 1Password and no API.
 
+use serde::Serialize;
+
 use crate::adapters::config::Config;
 use crate::domain::functions::agent_policy::{AgentPolicy, describe_refusal, marks_an_agent};
 use crate::domain::functions::audit::path_of;
@@ -30,6 +32,17 @@ pub struct AgentPolicyDenied(pub String);
     "the [agent] policy refuses console --no-browser on '{0}': the sign-in URL is a person's to open"
 )]
 pub struct ConsoleUrlDenied(pub String);
+
+/// What an agent's run of a call would be told, for a plan that sends nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case", tag = "decision", content = "reason")]
+pub enum AgentDecision {
+    Allowed,
+    /// Refused until a person agreed.
+    NeedsConfirm(String),
+    /// Refused, whoever agreed.
+    Refused(String),
+}
 
 /// The rules this run's requests to the `[api.<api>]` are held to; `None`
 /// for a person, or when `--confirm` says a person agreed.
