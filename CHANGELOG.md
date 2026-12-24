@@ -16,6 +16,8 @@ skips it.
 
 ### Added
 
+- `kurama exec <SOURCE> --env-var NAME -- <command>` gives the token of an `[auth.*]`
+  source to the command in the variable the command reads, instead of `env_var`.
 - `kurama diagnose ARN` in a terminal offers the `[agent.step_functions]` that allows
   the state machine, where config.toml has none. It takes the AWS profile whose role
   is in the ARN's account and region, asks which one where there are several, shows
@@ -235,6 +237,11 @@ skips it.
 
 ### Changed
 
+- `kurama config set PATH VALUE` takes a string without quotes: `config set
+  auth.pets.env_var PET_KEY`. What is TOML is read as before. An error names the key.
+- **Breaking:** `kurama api --pages` says `no_next` where the first page names no next
+  one: it is the whole listing, or the API pages in another way. It said `unsupported`,
+  which read like a failure.
 - `--jq FILTER` works on every command with `--json`, which it implies: `audit`,
   `status`, `agent`, `config`, `s3` and the others had none.
   - **Breaking:** `data` and `db` print a line for each result, a string raw, as `api`

@@ -252,7 +252,7 @@ brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 </details>
 
 ## 使い方
-<!-- en: 943f89fa680d -->
+<!-- en: 0128e245da9a -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
@@ -272,7 +272,7 @@ kurama status --json         # the same as one JSON array
 kurama config check          # every problem in config.toml at once; no secret store, keychain or network
 kurama config show auth.github   # the saved values, literal secrets redacted (list, path: sections, the file)
 kurama config add --file new.toml   # append sections, checked whole first; --dry-run writes nothing
-kurama config set core.log_level '"debug"'   # change one key in place; set --file replaces whole sections
+kurama config set core.log_level debug       # change one key in place; set --file replaces whole sections
 kurama config remove api.old   # remove sections (unset removes keys); an [auth.*] an API still uses is refused
 kurama preset                # the bundled provider presets (GitHub, Google, Linear, ElevenLabs, OpenAI, Slack, Contentful, Fireworks, Jira, Zendesk, Backlog); reads no configuration
 kurama preset setup github --dry-run  # its TOML, checked with the file; nothing written or sent
@@ -298,6 +298,7 @@ kurama api github issues/create -P owner=o -P repo=r -d '{"title":"x"}'
 kurama api github --refresh-spec             # fetch the description again
 kurama env github            # export the token into its env_var (GITHUB_TOKEN)
 kurama exec github -- gh api /user
+kurama exec github --env-var GH_TOKEN -- gh api /user   # under the name the command reads
 
 kurama unset                 # remove the variables kurama exported from this shell
 
@@ -422,7 +423,7 @@ mouse = false
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了。ヘルプやエラーの上では <kbd>q</kbd> はそれを閉じる |
 
 ## 設定
-<!-- en: 930f5f73d2a2 -->
+<!-- en: 2dcbe77a7751 -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -442,7 +443,7 @@ kurama は `~/.config/kurama/config.toml` を読みます。別のファイル�
 `config` のサブコマンドではファイルの編集もできます。
 
 - `kurama config add --file FILE|-` は、ファイルの既存の内容の後ろに新しいセクションを追加します。互いを参照し合う複数のセクションもまとめて追加できます。ファイルにすでにあるセクションや、リテラルのシークレットは拒否します。
-- `kurama config set PATH VALUE` は、セクション内のキーを 1 つ変更します。VALUE は TOML の値で、配列は丸ごと置き換わります。`config set --file FILE|-` は、入力で指定したセクションを丸ごと置き換えます。
+- `kurama config set PATH VALUE` は、セクション内のキーを 1 つ変更します。VALUE は TOML の値か、引用符なしの文字列（`debug`、`https://api.example.com`）で、配列は丸ごと置き換わります。`config set --file FILE|-` は、入力で指定したセクションを丸ごと置き換えます。
 - `kurama config unset KEY...` はキーを削除し、既定値に戻します。
 - `kurama config remove SECTION...` はセクションを削除します。残る API がまだ使っている `[auth.*]` の削除は拒否します。また、auth をそれを使っていた API と一緒に削除することもありません。
 - `kurama config show [PATH]` と `config list [SECTION]` は、保存されている内容をリテラルのシークレットを伏せて出力します。
@@ -855,7 +856,7 @@ keychain://<source>
 
 `kurama status`、`--dry-run`、シェル補完では何も解決しません。解決した値をファイル、ログ、エラーメッセージに書き込むこともありません。
 ## OAuth ソースと `kurama api`
-<!-- en: 7e991875e69c -->
+<!-- en: b8995ee18a61 -->
 
 `kurama login <source>` はソースのグラントを実行し、取得したトークンをログインキーチェーンのサービス `kurama-token` に保存します。グラントごとに動作が違います。
 
@@ -885,7 +886,8 @@ keychain://<source>
 
 - `limit`: N ページを取得した。次ページの URL は表示せず、`pages.next` は null です。
 - `last`: 次のページを示さないページに達した。
-- `unsupported`: 最初のページにたどる目印がなかった、または次のページが取得済みの目印を繰り返した。
+- `no_next`: 最初のページが次のページを示さなかった。それで全件か、API のページングの方式が違います。後者なら `--cursor` で指定します。
+- `unsupported`: `--cursor` を指定したのにボディが JSON でなかった、または次のページが取得済みのページだった。
 - `refused`: 次のページが API のオリジンの外にある、または `[agent]` のルールがそのパスをエージェントに許していない。
 
 `--json` / `--jq` を付けると、この行は JSON ドキュメントになります。kurama は `has_more` のようなフラグを読まないので、最後のページにもカーソルを残す API ではリクエストが 1 回余計にかかります。`--pages` は GET にしか使えず、`--output` とは併用できません。途中のページで失敗すると、単発のリクエストと同じエラーに `page N:` を前置して報告します。それより前のページはすでに stdout に出ています。

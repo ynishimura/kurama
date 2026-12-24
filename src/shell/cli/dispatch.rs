@@ -15,7 +15,7 @@ use super::commands::api::handle_api_command;
 use super::commands::login::handle_login_command;
 use super::commands::logout::handle_logout_command;
 use super::commands::profile::{
-    ProfileAction, apply_agent_policy, check_iam_user_profile, handle_auth_profile_command,
+    ProfileAction, apply_agent_policy, check_aws_profile, handle_auth_profile_command,
     handle_aws_profile_command,
 };
 use super::commands::source::{CredentialSource, resolve_or_connect, resolve_source};
@@ -102,7 +102,7 @@ pub async fn execute_command(command: CliCommand, config: Config) -> Result<()> 
                 CredentialSource::Aws(aws_profile) => {
                     let profile =
                         apply_agent_policy(profile, &config, is_agent_run(), &aws_profile)?;
-                    check_iam_user_profile(&profile, &aws_profile)?;
+                    check_aws_profile(&profile, &aws_profile)?;
                     let mut runtime = Runtime::from_config(config, &aws_profile).await;
                     runtime.no_browser =
                         profile.action == ProfileAction::OpenConsole(ConsoleHandoff::Stdout);

@@ -13,7 +13,7 @@
 | `kurama config show [PATH] --json` / `config list [SECTION] --json` / `config path --json` | the saved values (literal secrets redacted), the sections and keys, the file in use | See what config.toml holds without resolving anything |
 | `kurama preset --json` | the bundled provider presets: `[{id, title, auth, api, inputs, setup}]`; reads no configuration |
 | `kurama preset setup <ID> --set k=v... [--as NAME] [--auth-as NAME] [--dry-run \| --offline] --json` | `{kind: "preset_setup", preset, api, auth, path, dry_run, complete, steps: [{step, state, detail, next}], toml, changes, warnings}`; see Setup |
-| `kurama exec <profile> -- <cmd>...` | the command's output | Run tools with the credentials or the token in their environment |
+| `kurama exec <profile> [--env-var NAME] -- <cmd>...` | the command's output | Run tools with the credentials or the token in their environment. The token of an `[auth.*]` source is in its `env_var` (`kurama status --json` names it), or in NAME, where the command reads it from a variable of its own |
 | `kurama env <aws-profile> --json` | credential_process JSON; an `[auth.*]` source is `KIND_UNSUPPORTED` (use `token --json`) | A program needs AWS credentials as JSON |
 | `kurama unset` | `unset` lines for every variable `env` exports | Clear the credentials from a shell you exported them into |
 | `kurama api <API> <TARGET> [--json] [--jq F]` | response body, envelope, or jq results | Call an API with the source's bearer token or a SigV4 signature |

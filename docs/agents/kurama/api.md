@@ -255,12 +255,12 @@ and again after the description changes.
   an API that keeps the cursor on its last page, such as OpenAI's
   `last_id` beside `has_more: false`, costs one more GET whose empty page
   ends it, and `limit` can name a page that turns out empty),
-  `unsupported` (exit 0: the first page carried no `Link` header or nothing
-  at PATH, any page's body is not JSON under `--cursor`, or the next page is
-  one already requested -- a server that ignores PARAM or echoes the cursor
-  would otherwise answer the same page up to the limit; `detail` says which
-  -- such a listing may be one page long or page another way, and
-  `--cursor` names the other way), or `refused` (exit 0: a next page was
+  `no_next` (exit 0: the first page carried no `Link` header or nothing at
+  PATH: it is the whole listing, or the API pages in another way, which
+  `--cursor` names), `unsupported` (exit 0: a page's body is not JSON under
+  `--cursor`, or the next page is one already requested -- a server that
+  ignores PARAM or echoes the cursor would otherwise answer the same page up
+  to the limit; `detail` says which), or `refused` (exit 0: a next page was
   named and is not requested -- it is off the origin of `base_url`, not a
   URL, or the value at PATH is not a string or a number; `next` is null and
   `detail` says why). A page that fails ends the run as a single request

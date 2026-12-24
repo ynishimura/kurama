@@ -4,6 +4,7 @@
 //! `[auth.*]` source) or the API as a positional argument. Without a
 //! command, kurama opens the TUI.
 
+use crate::domain::types::check_env_var;
 use crate::shell::cli::client::json_args;
 use clap::{Arg, ArgAction, Command};
 use clap_complete::engine::ArgValueCandidates;
@@ -127,6 +128,14 @@ fn build_exec_command() -> Command {
              command's own. The current shell is not changed.",
         )
         .arg(profile_arg(SOURCE_HELP, ProfileScope::All))
+        .arg(
+            Arg::new("env-var")
+                .long("env-var")
+                .value_name("NAME")
+                .value_hint(clap::ValueHint::Other)
+                .value_parser(|name: &str| check_env_var(name).map(|()| name.to_owned()))
+                .help("The variable the command reads the token from, instead of the source's env_var"),
+        )
         .arg(readonly_arg())
         .arg(confirm_arg())
         .arg(verbose_arg())

@@ -65,7 +65,10 @@ pub fn parse_cli_command(matches: &ArgMatches) -> CliCommand {
                 .collect();
             CliCommand::Profile(profile_command(
                 exec,
-                ProfileAction::Exec(command),
+                ProfileAction::Exec {
+                    command,
+                    env_var: exec.get_one::<String>("env-var").cloned(),
+                },
                 exec.get_flag("verbose"),
             ))
         }
@@ -238,12 +241,10 @@ mod tests {
         assert!(config.readonly);
         assert_eq!(
             config.action,
-            ProfileAction::Exec(vec![
-                "aws".into(),
-                "s3".into(),
-                "ls".into(),
-                "--recursive".into()
-            ])
+            ProfileAction::Exec {
+                command: vec!["aws".into(), "s3".into(), "ls".into(), "--recursive".into()],
+                env_var: None,
+            }
         );
         assert!(parse(&["exec", "dev"]).is_err());
         assert!(parse(&["exec", "dev", "aws"]).is_err());

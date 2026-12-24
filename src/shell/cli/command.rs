@@ -176,7 +176,7 @@ impl CliCommand {
                 }),
             },
             Self::Profile(profile) => match &profile.action {
-                ProfileAction::Exec(argv) => RunContract {
+                ProfileAction::Exec { command: argv, .. } => RunContract {
                     output: Output::Text,
                     audited: Some(Call {
                         command: "exec",

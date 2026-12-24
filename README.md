@@ -367,7 +367,7 @@ kurama status --json         # the same as one JSON array
 kurama config check          # every problem in config.toml at once; no secret store, keychain or network
 kurama config show auth.github   # the saved values, literal secrets redacted (list, path: sections, the file)
 kurama config add --file new.toml   # append sections, checked whole first; --dry-run writes nothing
-kurama config set core.log_level '"debug"'   # change one key in place; set --file replaces whole sections
+kurama config set core.log_level debug       # change one key in place; set --file replaces whole sections
 kurama config remove api.old   # remove sections (unset removes keys); an [auth.*] an API still uses is refused
 kurama preset                # the bundled provider presets (GitHub, Google, Linear, ElevenLabs, OpenAI, Slack, Contentful, Fireworks, Jira, Zendesk, Backlog); reads no configuration
 kurama preset setup github --dry-run  # its TOML, checked with the file; nothing written or sent
@@ -393,6 +393,7 @@ kurama api github issues/create -P owner=o -P repo=r -d '{"title":"x"}'
 kurama api github --refresh-spec             # fetch the description again
 kurama env github            # export the token into its env_var (GITHUB_TOKEN)
 kurama exec github -- gh api /user
+kurama exec github --env-var GH_TOKEN -- gh api /user   # under the name the command reads
 
 kurama unset                 # remove the variables kurama exported from this shell
 
@@ -659,8 +660,8 @@ The `config` subcommands also edit the file:
   bytes. Several sections that refer to each other can be added at once. It
   refuses a section the file already has, and a literal secret.
 - `kurama config set PATH VALUE` changes one key inside a section. VALUE is a
-  TOML value, and an array is replaced whole. `config set --file FILE|-`
-  replaces whole sections, the ones the input names.
+  TOML value, or a string without quotes (`debug`, `https://api.example.com`), and
+  an array is replaced whole. `config set --file FILE|-` replaces whole sections, the ones the input names.
 - `kurama config unset KEY...` removes keys, so their defaults apply.
 - `kurama config remove SECTION...` removes sections. It refuses to remove an
   `[auth.*]` that a remaining API still uses, and it never removes an auth
@@ -902,7 +903,7 @@ one of three ways: in `header` (shaped by `format`), over HTTP Basic with
 such a source:
 
 - `kurama token` prints the value;
-- `kurama env` and `kurama exec` put it in `env_var`;
+- `kurama env` and `kurama exec` put it in `env_var`, and `exec --env-var NAME` in NAME;
 - `kurama login` and `kurama logout` have nothing to do;
 - `kurama status` reports it as `not_checked`, because it resolves no secret.
 
@@ -1407,8 +1408,10 @@ why paging stopped:
 
 - `limit`: N pages were fetched. Continuation URLs are withheld and `pages.next` is null.
 - `last`: a page named no next page.
-- `unsupported`: the first page had no marker to follow, or the next page
-  repeated one already fetched.
+- `no_next`: the first page named no next page. It is all there is, or the API pages
+  in another way, which `--cursor` names.
+- `unsupported`: a page was not JSON under `--cursor`, or the next page repeated one
+  already fetched.
 - `refused`: the next page is off the API's origin, or the `[agent]` rules
   refuse its path to an agent.
 

@@ -387,7 +387,8 @@ named entry (`auth.<name>`, `api.<name>`, `data.<name>`, `db.<name>`,
 `s3.<name>`). For example:
 
 ```sh
-kurama config set core.log_level '"debug"'
+kurama config set core.log_level debug
+kurama config set api.example.base_url https://api.example.com
 kurama config set aws.session_cache.duration 3600
 kurama config set auth.google.scopes '["openid", "email"]'
 kurama config unset api.example.description
@@ -395,8 +396,10 @@ kurama config remove api.example auth.example --dry-run
 ```
 
 - `set PATH VALUE` writes one dotted key inside a section the file has;
-  `VALUE` is TOML (quote a string, `'"debug"'`), and an array is replaced
-  whole. A fixed table the file omits is created; a new named entry is
+  `VALUE` is TOML, and an array is replaced whole. What is no TOML is a
+  string, so a word, a URL or a reference needs no quotes; a string that
+  reads as another type does (`'"3600"'`), and so does one inside an array.
+  A fixed table the file omits is created; a new named entry is
   `kurama config add`'s, and `set` refuses it (`CONFIG_INVALID`).
 - `set --file FILE` (`-` reads stdin) takes TOML with its own section
   headers and replaces each of those sections whole: a key it leaves out is

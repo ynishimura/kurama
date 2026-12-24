@@ -75,6 +75,7 @@ pub(super) async fn fetch_pages(
             }
             NextPage::Url(_) => (StopReason::Limit, None),
             NextPage::Last => (StopReason::Last, None),
+            NextPage::Unnamed(reason) => (StopReason::NoNext, Some(reason)),
             NextPage::Unsupported(reason) => (StopReason::Unsupported, Some(reason)),
             NextPage::Refused(reason) => (StopReason::Refused, Some(reason)),
         };
@@ -140,6 +141,9 @@ impl StopReport {
         match (self.stopped, &self.detail) {
             (StopReason::Limit, _) => {
                 format!("{count}; stopped: limit, a next page was named")
+            }
+            (StopReason::NoNext, Some(detail)) => {
+                format!("{count}; stopped: no_next, {detail}")
             }
             (StopReason::Unsupported, Some(detail)) => {
                 format!("{count}; stopped: unsupported, more pages cannot be told: {detail}")
@@ -207,15 +211,15 @@ mod tests {
             "# pages: 2 fetched (--pages 2); stopped: last"
         );
         assert_eq!(
-            report(StopReason::Unsupported, Some("no Link header")).to_text(),
-            "# pages: 2 fetched (--pages 2); stopped: unsupported, more pages cannot be told: no Link header"
+            report(StopReason::Unsupported, Some("not JSON")).to_text(),
+            "# pages: 2 fetched (--pages 2); stopped: unsupported, more pages cannot be told: not JSON"
         );
         assert_eq!(
             report(StopReason::Refused, Some("off origin")).to_text(),
             "# pages: 2 fetched (--pages 2); stopped: refused, a next page is not followed: off origin"
         );
         assert_eq!(
-            report(StopReason::Unsupported, Some("no Link header")).to_json()["pages"]["detail"],
+            report(StopReason::NoNext, Some("no Link header")).to_json()["pages"]["detail"],
             "no Link header"
         );
     }

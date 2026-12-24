@@ -13,7 +13,7 @@
 
 use crate::shell::cli::client::json_args;
 use crate::stdout::print_json;
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::{Arg, ArgAction, Command, ValueHint};
 use clap_complete::engine::ArgValueCandidates;
 
@@ -60,8 +60,8 @@ pub fn set_command() -> Command {
              PATH is a dotted key inside a section the file has (api.github.base_url,\n\
              aws.session_cache.duration); a fixed table the file omits (core, aws,\n\
              onepassword, openapi) is created, a new [auth.*] / [api.*] / ... is added\n\
-             with `kurama config add`. VALUE is TOML: '\"debug\"', 3600, '[\"a\", \"b\"]';\n\
-             an array is replaced whole. --file takes TOML with its own section headers\n\
+             with `kurama config add`. VALUE is TOML: 3600, true, '[\"a\", \"b\"]', which is\n\
+             replaced whole; what is no TOML is a string: debug, https://api.example.com. --file takes TOML with its own section headers\n\
              and replaces each of those sections whole: keys it leaves out are removed,\n\
              nothing is merged. client_secret, token and password take a secret\n\
              reference only. The result is checked as `kurama config check` would before\n\
@@ -80,7 +80,7 @@ pub fn set_command() -> Command {
                 .required_unless_present("file")
                 .allow_hyphen_values(true)
                 .value_hint(ValueHint::Other)
-                .help("A TOML value: '\"debug\"', 3600, true, '[\"a\", \"b\"]'"),
+                .help("debug, 3600, true, '[\"a\", \"b\"]'; a string that reads as another type is in quotes: '\"3600\"'"),
         )
         .arg(
             Arg::new("file")
@@ -133,7 +133,13 @@ pub async fn run(request: &EditRequest, dry_run: bool, json: bool) -> Result<()>
         EditRequest::Unset { keys } => edit.unset(keys)?,
         EditRequest::Remove { sections } => edit.remove(sections)?,
     }
-    let validated = file.validate_edit(&edit).await?;
+    let validated = file.validate_edit(&edit).await;
+    let validated = match request {
+        // What the key takes is the reason: the line alone is of a file that
+        // was not written.
+        EditRequest::Set { path, .. } => validated.with_context(|| path.clone())?,
+        _ => validated?,
+    };
     let mut warnings = validated.warnings.clone();
     warnings.extend(name_keys_left(file.content(), &validated.config()?));
     let changed = edit.changed();
