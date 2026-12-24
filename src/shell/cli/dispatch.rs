@@ -147,9 +147,6 @@ pub async fn execute_command(command: CliCommand, config: Config) -> Result<()> 
             super::commands::agent_install::run(&install, config).await
         }
         CliCommand::DiagnoseSample => super::commands::diagnose::print_sample(),
-        CliCommand::DiagnoseSetup { arn, profile } => {
-            super::commands::diagnose::print_setup(&arn, &profile)
-        }
         CliCommand::Diagnose(arn) => super::commands::diagnose::run(arn, config).await,
         CliCommand::Obsidian(command) => super::commands::obsidian::run(command, &config).await,
     }

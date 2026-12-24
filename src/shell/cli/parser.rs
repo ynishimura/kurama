@@ -143,17 +143,12 @@ pub fn parse_cli_command(matches: &ArgMatches) -> CliCommand {
             listen: mcp.get_flag("listen"),
         },
         Some(("diagnose", args)) if args.get_flag("sample") => CliCommand::DiagnoseSample,
-        Some(("diagnose", args)) => {
-            let arn = args.get_one::<String>("execution").expect("required ARN");
-            let arn = arn.as_str().into();
-            match args.get_one::<String>("setup") {
-                Some(profile) => CliCommand::DiagnoseSetup {
-                    arn,
-                    profile: profile.clone(),
-                },
-                None => CliCommand::Diagnose(arn),
-            }
-        }
+        Some(("diagnose", args)) => CliCommand::Diagnose(
+            args.get_one::<String>("execution")
+                .expect("required ARN")
+                .as_str()
+                .into(),
+        ),
         Some(("obsidian", obsidian)) => {
             CliCommand::Obsidian(super::commands::obsidian::ObsidianCommand::parse(obsidian))
         }

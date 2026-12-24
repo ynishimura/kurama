@@ -186,13 +186,15 @@ impl Saved {
     /// Visit secret slots in named sections and the fixed MCP table.
     /// Check a literal in place of a table of secrets as one value.
     fn visit_secrets(&mut self, mut visit: impl FnMut(String, &mut Item)) {
-        if let Some(mcp) = self.doc.get_mut("mcp") {
+        // A table is asked, not its `Item`, which adds the key it is asked for.
+        if let Some(mcp) = self.doc.get_mut("mcp").and_then(Item::as_table_like_mut) {
             if let Some(token) = mcp.get_mut("token") {
                 visit("mcp.token".into(), token);
             }
             if let Some(clients) = mcp.get_mut("clients").and_then(Item::as_table_like_mut) {
                 for (name, client) in clients.iter_mut() {
-                    if let Some(token) = client.get_mut("token") {
+                    let client = client.as_table_like_mut();
+                    if let Some(token) = client.and_then(|client| client.get_mut("token")) {
                         let name = Key::new(name.get());
                         visit(format!("mcp.clients.{}.token", name.display_repr()), token);
                     }
@@ -372,6 +374,27 @@ token = "op://Agent/catalog/credential"
         saved.redact();
         assert!(!saved.text().contains("PRIVATE_"));
         assert!(saved.text().contains("op://Agent/catalog/credential"));
+
+        const NO_TOKEN: &str = "[mcp]\ntools = [\"kurama_status\"]\n[mcp.clients.reader]\n";
+        let mut saved = Saved::parse(NO_TOKEN).unwrap();
+        assert!(saved.literal_secrets().is_empty());
+        saved.redact();
+        assert_eq!(saved.text(), NO_TOKEN);
+    }
+
+    #[test]
+    fn a_fixed_table_without_a_header_is_named_by_the_tables_below_it() {
+        let sections = |text: &str| Saved::parse(text).unwrap().sections();
+        assert_eq!(
+            sections("[agent.step_functions]\nuid = 501\n[api.gh]\n"),
+            ["agent.step_functions", "api.gh"]
+        );
+        for whole in [
+            "[agent]\n[agent.step_functions]\n",
+            "[agent]\nstep_functions.uid = 501\n",
+        ] {
+            assert_eq!(sections(whole), ["agent"], "{whole}");
+        }
     }
 
     #[test]

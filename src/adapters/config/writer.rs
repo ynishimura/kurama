@@ -33,7 +33,7 @@ use anyhow::Result;
 
 use super::edit::Edit;
 use super::input::{InputError, check_input};
-use super::references::{DIAGNOSIS, aws_references, check_aws};
+use super::references::{DIAGNOSIS, check_aws, names_aws_profiles};
 use super::saved::Saved;
 use super::{Config, line_of, read_error};
 use crate::adapters::error::CoreError;
@@ -190,7 +190,8 @@ impl ConfigFile {
             }
             _ => read_error(text, &error).into(),
         })?;
-        self.check(text.clone(), config, &appended.units, None)
+        let before = messages_of(&toml::from_str(self.content())).await?;
+        self.check(text.clone(), config, &appended.units, before)
             .await
     }
 
@@ -227,25 +228,15 @@ impl ConfigFile {
                 .into(),
             }
         })?;
-        let had = match &before {
-            Ok(before) => Some(
-                problems(before)
-                    .await?
-                    .0
-                    .into_iter()
-                    .map(|(_, error)| error.to_string())
-                    .collect(),
-            ),
-            Err(_) => None,
-        };
-        self.check(text, config, &edit.units(), had).await
+        let before = messages_of(&before).await?;
+        self.check(text, config, &edit.units(), before).await
     }
 
     /// `config` checked as `Config::parse` checks it, then against the AWS
     /// config (see [`problems`]). A problem inside one of `units` -- what
-    /// the input adds or changes -- or, when `had` lists the problems of the
-    /// file before an edit, one not among them, is an [`InputError`] and is
-    /// reported first; any other is the file's own `CONFIG_INVALID`.
+    /// the input adds or changes -- or one not among those the file `had`
+    /// before is an [`InputError`] and is reported first; any other is the
+    /// file's own `CONFIG_INVALID`.
     async fn check(
         &self,
         text: String,
@@ -343,13 +334,21 @@ async fn problems(config: &Config) -> Result<(Vec<(String, CoreError)>, Vec<Stri
             ));
             (section, error)
         })),
-        None if !aws_references(config).is_empty() => warnings.push(format!(
-            "{} does not exist: aws_profile references are not checked",
+        None if names_aws_profiles(config) => warnings.push(format!(
+            "{} does not exist: the AWS profiles that config.toml names are not checked",
             aws.aws_config.display()
         )),
         None => {}
     }
     Ok((found, warnings))
+}
+
+/// What is wrong with the file as it is; `None` when it is no configuration.
+async fn messages_of(file: &Result<Config, toml::de::Error>) -> Result<Option<Vec<String>>> {
+    let Ok(config) = file else { return Ok(None) };
+    let (found, _) = problems(config).await?;
+    let messages = found.into_iter().map(|(_, error)| error.to_string());
+    Ok(Some(messages.collect()))
 }
 
 fn write_file(path: &Path, content: &str, mode: u32) -> std::io::Result<()> {
@@ -434,6 +433,24 @@ mod tests {
             error.downcast_ref::<InputError>(),
             Some(InputError::LiteralSecret { .. })
         ));
+    }
+
+    /// What the input makes wrong is the input's mistake, also in a table that
+    /// the file has and the input adds one below; what was wrong before is not.
+    #[tokio::test]
+    async fn a_problem_is_the_inputs_when_the_file_did_not_have_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let blames_the_input = async |content: &str, fragment: &str| {
+            let file = ConfigFile::read(file_with(dir.path(), Some(content))).unwrap();
+            let appended = file.append(fragment).unwrap();
+            let error = file.validate(&appended).await.unwrap_err();
+            matches!(error.downcast_ref(), Some(InputError::Section(_)))
+        };
+        // A client, where the file has the one token of all.
+        let shared = "[mcp]\ntoken = \"op://Agent/mcp/token\"\n";
+        let client = "[mcp.clients.reader]\ntoken = \"op://Agent/reader/token\"\ntools = []\n";
+        assert!(blames_the_input(shared, client).await);
+        assert!(!blames_the_input("[mcp]\ntools = [\"none\"]\n", "[core]\n").await);
     }
 
     /// A value the edit wrote wrong is the edit's mistake, named by its line

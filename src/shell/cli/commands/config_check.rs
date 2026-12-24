@@ -278,8 +278,8 @@ fn warn_literal_secrets(
 
 /// `[auth.*]` names that `status` lists as AWS profiles too, and, when the AWS
 /// config exists, `aws_profile` values that name no profile and an
-/// `[agent.step_functions]` that does not fit its profile or this user. A section that
-/// already has a diagnostic is left to it, so each section reports one.
+/// `[agent.step_functions]` that does not fit its profile or this user. An
+/// `[auth.*]` or an `aws_profile` whose section has a diagnostic is left to it.
 async fn check_aws_references(
     config: &Config,
     diagnostics: &mut Vec<Diagnostic>,
@@ -303,10 +303,7 @@ async fn check_aws_references(
             error.into(),
         ));
     }
-    if let Some(denied) = checked
-        .diagnosis
-        .filter(|_| !diagnosed(diagnostics, "agent"))
-    {
+    if let Some(denied) = checked.diagnosis {
         diagnostics.push(Diagnostic::of(
             Severity::Error,
             Some(DIAGNOSIS.to_owned()),
@@ -449,7 +446,7 @@ fn render(report: &Report) -> String {
         if report.aws_config.exists {
             ""
         } else {
-            ", absent: aws_profile references are not checked"
+            ", absent: the AWS profiles that config.toml names are not checked"
         },
     );
     for spec in &report.openapi {
@@ -568,7 +565,7 @@ token_url = "https://example.com/token"
             text.lines().collect::<Vec<_>>()[..4],
             [
                 "config: /c/config.toml (KURAMA_CONFIG_PATH)",
-                "aws config: /h/.aws/config (default, absent: aws_profile references are not checked)",
+                "aws config: /h/.aws/config (default, absent: the AWS profiles that config.toml names are not checked)",
                 "openapi pets: https://x (not cached; unverified, the URL is not fetched)",
                 "error[CONFIG_INVALID] line 4: Configuration error: [api.a] boom",
             ]

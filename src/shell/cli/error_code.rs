@@ -21,7 +21,7 @@ use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::operation_request::OperationRequestError;
 use crate::domain::functions::preset_render::PresetError;
-use crate::domain::functions::step_functions::{Denied, RoleUnavailable, SetupRefused};
+use crate::domain::functions::step_functions::{Denied, RoleUnavailable};
 use crate::domain::types::dataset::DataError;
 use crate::domain::types::s3_browse::{S3Error, S3Invalid};
 use crate::domain::types::{NotKept, SecretFailure};
@@ -437,7 +437,7 @@ impl ErrorCode {
                     .chain()
                     .find_map(|cause| cause.downcast_ref::<InputError>()) =>
             {
-                return Hint::derived(input.hint().to_owned());
+                return Hint::derived(input.hint().into_owned());
             }
             Self::ArgumentInvalid
                 if let Some(reason) = error
@@ -730,8 +730,9 @@ impl ErrorCode {
             Self::AgentPolicyDenied => {
                 if let Some(denied) = error.downcast_ref::<Denied>() {
                     return Hint::derived(match denied {
-                        Denied::NotConfigured => "a person allows it: `kurama diagnose <ARN> --setup <PROFILE>` prints the section for `kurama config add --file -`; `kurama diagnose --sample` shows an answer without it",
-                        Denied::Setup(_) => "correct it in config.toml, or see `kurama diagnose <ARN> --setup <PROFILE>` for a section that fits",
+                        Denied::NotConfigured => "a person adds the section for one state machine to config.toml, as the README of kurama shows; `kurama diagnose --sample` shows an answer without it",
+                        Denied::Section(_) => "correct it in config.toml; `kurama config unset agent.step_functions` removes it, for a new one with `kurama config add`",
+                        Denied::Unchecked => "`kurama config check` says why they cannot be read",
                         Denied::Execution => "check the ARN; one state machine is allowed, and `kurama config show agent` says which",
                     }.into());
                 }
@@ -1031,12 +1032,6 @@ impl ErrorCode {
         }
         if error.is::<Denied>() {
             return Self::AgentPolicyDenied;
-        }
-        if let Some(refused) = error.downcast_ref::<SetupRefused>() {
-            return match refused {
-                SetupRefused::NoExecution => Self::ArgumentInvalid,
-                SetupRefused::Profile(_) => Self::ProfileInvalid,
-            };
         }
         if let Some(role) = error.downcast_ref::<RoleUnavailable>() {
             return Self::from_sts_kind(&role.kind);

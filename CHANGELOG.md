@@ -16,10 +16,6 @@ skips it.
 
 ### Added
 
-- `kurama diagnose <ARN> --setup <PROFILE>` prints the `[agent.step_functions]`
-  section that lets the executions of this state machine be diagnosed with the role of
-  a profile, from the ARN and the AWS files alone. `kurama config add --file -` saves
-  it. The five values had to be collected by hand.
 - The audit log connects each `kurama mcp` call to what it did. Every
   `tools/call`, over stdio and with a shared token too, has an `mcp` entry with
   the server's `decision` and a `call_id`, and the entry of the command it
@@ -161,6 +157,9 @@ skips it.
 - `kurama config add` takes a table below a fixed one, such as
   `[agent.step_functions]` or `[aws.session_cache]`, into a file that has the fixed
   one. It refused them as already there.
+- `kurama config add` takes an `[mcp]` without a `token`, such as the one in the
+  README. It asked for a secret reference, and `config show` listed a token that was
+  not there.
 - `kurama preset setup` adds the scopes an `[auth.*]` it reuses lacks, in the same save,
   and the warning says that what uses it needs `kurama login` again. A second Google API
   needed a `kurama config set` of its own first. `--json` shows the changed lines in

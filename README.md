@@ -906,22 +906,13 @@ entry, so the state is null and confidence is unknown. Both `wrong_account`
 and `unapproved_caller` return `deny`. The latter checks a different local
 UID. There is no interactive approval step.
 
-Then allow one Standard workflow. Give `--setup` a profile whose role is in the
-account of the execution: kurama prints the section, from the ARN and your AWS files
-alone, and `config add` saves it. It never changes a section you have.
-
-```sh
-ARN=arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed
-kurama diagnose $ARN --setup dev                                # see the section
-kurama diagnose $ARN --setup dev | kurama config add --file -   # save it
-kurama diagnose $ARN
-```
-
-Grant the role `states:DescribeExecution` and `states:GetExecutionHistory` only on
-the intended execution ARNs. An answer names a state only when `states` lists it, so
-add the names that are safe to return. The optional `[mcp]` example offers just this
-tool on stdio. Merge it with your existing tool list if needed. HTTP refuses this
-tool. With synthetic values:
+For one Standard workflow, opt in with the effective user ID from `id -u`,
+a role profile with an explicit region and the state names safe to return.
+Grant `states:DescribeExecution` and `states:GetExecutionHistory` only on the
+intended execution ARNs. Replace these synthetic values. The optional
+`[mcp]` example offers just this tool on stdio. Merge it with your existing
+tool list if needed. HTTP refuses this tool. `kurama config add --file FILE`
+saves the sections, also beside an `[agent]` you have.
 
 ```toml
 [agent.step_functions]
@@ -935,13 +926,17 @@ states = ["Charge"]
 tools = ["diagnose_execution"]
 ```
 
+```sh
+kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed --json
+```
+
 The profile's role, account, region and machine must match before credentials
-are resolved. Missing configuration denies access. A refusal names the key that does
-not fit, and `kurama config check` finds it without a run. `--confirm` cannot override
-this policy. The local UID identifies the OS user. Clients sharing the user
-share access. Use a trusted launcher and configuration. A client with shell
-access as that user can run other commands, including `exec`, which gives
-credentials to its child.
+are resolved. Missing configuration denies access. A refusal names the key that
+does not fit, and `kurama config check` finds it without a run. `--confirm`
+cannot override this policy. The local UID identifies the OS user. Clients
+sharing the user share access. Use a trusted launcher and configuration. A
+client with shell access as that user can run other commands, including `exec`,
+which gives credentials to its child.
 
 A linked failure can report `state: Charge` and event IDs `[6,5,4,3,2]`.
 This identifies the state only. Check the linked events before inferring a

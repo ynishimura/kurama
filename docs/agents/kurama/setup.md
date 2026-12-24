@@ -329,7 +329,9 @@ and `kurama config add --file new.toml --json` appends it.
 - A section the file already has refuses the whole input
   (`CONFIG_INVALID`): nothing is merged and no `[auth.*]` is reused. So is
   an `[auth.*]` named like an AWS profile. A table below a fixed one, such as
-  `[agent.step_functions]`, can be added to a file that has `[agent]`.
+  `[agent.step_functions]`, can be added to a file that has `[agent]`; to put
+  another in its place, `kurama config unset agent.step_functions` first
+  (`set --file` would replace all of `[agent]`).
 - `client_secret`, `token` and `password` take a secret reference only;
   anything else -- a literal string, a number -- is `CONFIG_INVALID` naming
   the key, and its value is not printed back.
@@ -338,8 +340,8 @@ and `kurama config add --file new.toml --json` appends it.
   the file itself names `config.toml` and its line.
 - The file plus the input is checked whole -- keys, types, references
   between sections and to the AWS profiles -- before anything is written;
-  any failure leaves the file untouched. Without an AWS config the
-  `aws_profile` references are not checked, which `warnings` says.
+  any failure leaves the file untouched. Without an AWS config the AWS
+  profiles the file names are not checked, which `warnings` says.
 - `--dry-run` prints the lines it would append (`+` on each) and writes
   nothing. `--json` prints `{path, changed, applied, changes: [{section,
   action}], warnings}`; `applied` is false for a dry run.
@@ -431,7 +433,7 @@ stdout is one document whatever the run found: `schema_version` (1),
 `valid`, `config` (`path`, `source` -- `KURAMA_CONFIG_PATH` or `default` --
 and `exists`; an absent default file is the default configuration),
 `aws_config` (`path`, `source` -- `AWS_CONFIG_FILE` or `default` -- and
-`exists`; without the file `aws_profile` values are not checked),
+`exists`; without the file the AWS profiles it names are not checked),
 `verification` (`network`: `not_contacted`, `credentials`:
 `not_resolved`), `openapi` (each `[api.*]` with one: `api`, `location` -- the
 file, or of a URL the origin alone --, `state` -- `read` for a file that normalized, `cached` for a URL whose cached
@@ -440,8 +442,9 @@ unverified, `invalid` with a diagnostic -- and `path`, the file read) and
 `diagnostics`, ordered by line: `severity` (`error` or `warning`), `code`
 and `hint` (what the command that reads the setting would print:
 `CONFIG_INVALID`, `PROFILE_NOT_FOUND` for an `aws_profile` that
-names no profile, `API_SPEC_INVALID` / `API_SPEC_UNAVAILABLE` for a
-description), `section` (`api.github`; null for the file as a whole),
+names no profile, `AGENT_POLICY_DENIED` for an `[agent.step_functions]` that
+does not fit its profile or this user, `API_SPEC_INVALID` /
+`API_SPEC_UNAVAILABLE` for a description), `section` (`api.github`; null for the file as a whole),
 `line` (null when unknown) and `message`. A cached copy of a description
 whose body does not parse is an `error` naming the cached body: `kurama api`
 uses that body as it is and fails. Cache metadata that cannot be read (or

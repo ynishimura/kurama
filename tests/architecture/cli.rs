@@ -240,15 +240,8 @@ fn documented_commands_are_accepted_by_the_parser() {
             pending.push_str(line);
             let args = shell_words::split(&pending)
                 .unwrap_or_else(|error| panic!("{doc}:{}: {error}: {pending}", number + 1));
-            // Each kurama of a pipeline, up to a comment.
-            let args: Vec<_> = args.into_iter().take_while(|arg| arg != "#").collect();
-            for args in args.split(|arg| arg == "|") {
-                if args.first().is_none_or(|program| program != "kurama") {
-                    continue;
-                }
-                let Err(error) = kurama::build_command().try_get_matches_from(args) else {
-                    continue;
-                };
+            let result = kurama::build_command().try_get_matches_from(&args);
+            if let Err(error) = result {
                 assert!(
                     matches!(
                         error.kind(),

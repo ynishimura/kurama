@@ -6,17 +6,11 @@ feature = "agent-policy"
 
 [combination]
 command = "diagnose"
-mode = "setup"
 
 [input]
 args = ["diagnose", "arn:aws:states:ap-northeast-1:123456789012:execution:Orders:PRIVATE_NAME"]
 then_run = [
   ["config", "check", "--json"],
-  ["diagnose", "arn:aws:states:ap-northeast-1:999999999999:execution:Orders:PRIVATE_NAME", "--setup", "dev"],
-  ["diagnose", "arn:aws:states:ap-northeast-1:123456789012:stateMachine:PRIVATE_NAME", "--setup", "dev"],
-  ["diagnose", "arn:aws:states:us-east-1:123456789012:execution:Orders:PRIVATE_NAME", "--setup", "dev"],
-  ["diagnose", "arn:aws:states:us-east-1:123456789012:execution:Orders:PRIVATE_NAME", "--setup", "default"],
-  ["diagnose", "arn:aws:states:us-east-1:123456789012:execution:Orders:PRIVATE_NAME", "--setup", "gone"],
   ["diagnose"],
 ]
 replace_config = """
@@ -35,7 +29,7 @@ api_calls = { count = 0 }
 [[expect.runs]]
 run = 0
 error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "[agent.step_functions] role_arn is not the role of the profile dev" }
-hint = "correct it in config.toml, or see `kurama diagnose <ARN> --setup <PROFILE>` for a section that fits"
+hint = "correct it in config.toml; `kurama config unset agent.step_functions` removes it, for a new one with `kurama config add`"
 stderr_excludes = ["PRIVATE_"]
 stdout = "empty"
 
@@ -46,33 +40,6 @@ stdout_json = { "/valid" = false, "/diagnostics" = { length = 1 }, "/diagnostics
 
 [[expect.runs]]
 run = 2
-error = { code = "PROFILE_INVALID", exit = 2, message = "the role of the profile dev is not in the account of the execution" }
-stderr_excludes = ["PRIVATE_"]
-stdout = "empty"
-
-[[expect.runs]]
-run = 3
-error = { code = "ARGUMENT_INVALID", exit = 2 }
-stderr_excludes = ["PRIVATE_"]
-stdout = "empty"
-
-[[expect.runs]]
-run = 4
-error = { code = "PROFILE_INVALID", exit = 2, message = "the region of the profile dev is not that of the execution" }
-stdout = "empty"
-
-[[expect.runs]]
-run = 5
-error = { code = "PROFILE_INVALID", exit = 2, message = "the profile default has no role_arn: a diagnosis reads with a role" }
-stdout = "empty"
-
-[[expect.runs]]
-run = 6
-error = { code = "PROFILE_NOT_FOUND", exit = 2 }
-stdout = "empty"
-
-[[expect.runs]]
-run = 7
 exit_code = 2
 stderr_contains = ["--sample"]
 stdout = "empty"
