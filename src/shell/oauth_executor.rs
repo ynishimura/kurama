@@ -18,7 +18,7 @@ use crate::adapters::browser::open_url;
 use crate::adapters::config::constants::oauth::AUTHORIZATION_TIMEOUT_SECS;
 use crate::adapters::keychain::say_denied;
 use crate::adapters::oauth::CallbackListener;
-use crate::console::progress;
+use crate::console::{progress, progress_once};
 use crate::domain::functions::oauth::{CALLBACK_PATH, encode_form};
 use crate::domain::types::SecretRef;
 use crate::ports::{HttpRequest, StoreError, TokenStoreError};
@@ -149,7 +149,9 @@ async fn execute_effects(
                         None
                     }
                     Err(error) => {
-                        progress!("# the stored token of [auth.{key}] cannot be read: {error}");
+                        progress_once!(
+                            "# the stored token of [auth.{key}] cannot be read: {error}"
+                        );
                         None
                     }
                 };

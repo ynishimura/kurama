@@ -3,7 +3,7 @@
 
 use crate::adapters::config::Config;
 use crate::adapters::profile::loader::AwsConfigLoader;
-use crate::console::progress;
+use crate::console::progress_once;
 use crate::domain::Profile;
 use anyhow::Result;
 
@@ -61,7 +61,7 @@ pub fn load_profiles() -> Result<Vec<Profile>> {
     // and finds nothing when there is no file: ~/.aws is not asked about.
     let (profiles, unreadable) = AwsConfigLoader::new()?.load_profiles()?;
     if let Some(error) = unreadable {
-        progress!("# {error}; the AWS profiles only it names are left out");
+        progress_once!("# {error}; the AWS profiles only it names are left out");
     }
     Ok(profiles.into_values().collect())
 }

@@ -249,20 +249,10 @@ fn mfa_rejected(
     code: SentCode,
     error: String,
 ) -> (AssumeRoleState, Vec<AssumeRoleEffect>) {
-    let log = |level, message: &str| AssumeRoleEffect::Log {
-        level,
-        message: message.into(),
-    };
     let first = match code.after_rejection() {
         None => return failed(error, FailureKind::Sts(StsErrorKind::InvalidMfaToken)),
         Some(NextCode::AskedAgain) => vec![],
-        Some(NextCode::InTheNextWindow) => vec![
-            log(
-                LogLevel::Warn,
-                "# AWS rejected the MFA code, waiting for the next one",
-            ),
-            AssumeRoleEffect::WaitForNextTotpWindow,
-        ],
+        Some(NextCode::InTheNextWindow) => vec![AssumeRoleEffect::WaitForNextTotpWindow],
     };
     let (state, mut effects) = wait_for_mfa(input, code.rejected_before + 1);
     effects.splice(0..0, first);

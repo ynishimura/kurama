@@ -8,7 +8,7 @@
 //! Other platforms report that native keychain reads are unavailable; the
 //! file-backed secret fake remains available for their runtime scenarios.
 
-use crate::console::progress;
+use crate::console::progress_once;
 use crate::ports::{KeychainDenied, StoreError};
 #[cfg(target_os = "macos")]
 use serde::Serialize;
@@ -193,36 +193,14 @@ pub fn fake_denial() -> Option<KeychainDenied> {
     })
 }
 
-/// Whether the process has already warned about a denial.
-struct DenialLog {
-    warned: std::sync::atomic::AtomicBool,
-}
-
-impl DenialLog {
-    const fn new() -> Self {
-        Self {
-            warned: std::sync::atomic::AtomicBool::new(false),
-        }
-    }
-
-    /// True for the first denial of the process only.
-    fn first(&self) -> bool {
-        !self.warned.swap(true, std::sync::atomic::Ordering::Relaxed)
-    }
-}
-
-static DENIALS: DenialLog = DenialLog::new();
-
 /// A keychain entry this build was refused, which the caller treats as
 /// absent. A refused build is refused every entry, so one line per process
 /// says it, with what to do; the entries themselves are named at debug.
 pub fn say_denied(entry: &str, denied: KeychainDenied) {
-    if DENIALS.first() {
-        progress!(
-            "# {denied}; until then kurama goes on without the entries it cannot \
-             read (RUST_LOG=kurama=debug names them)"
-        );
-    }
+    progress_once!(
+        "# {denied}; until then kurama goes on without the entries it cannot \
+         read (RUST_LOG=kurama=debug names them)"
+    );
     tracing::debug!(
         entry,
         code = denied.code,
@@ -298,21 +276,7 @@ pub fn decode<T: DeserializeOwned>(password: &str) -> Result<T, StoreError> {
 mod tests;
 
 #[cfg(test)]
-mod denial_tests {
-    use super::*;
-
-    /// The one warning of a refused build is the first denial's; every later
-    /// one is debug.
-    #[test]
-    fn keychain_only_the_first_denial_of_a_process_warns() {
-        let log = DenialLog::new();
-        assert!(log.first());
-        assert!(!log.first());
-        assert!(!log.first());
-    }
-}
-
-#[cfg(all(test, not(target_os = "macos")))]
+#[cfg(not(target_os = "macos"))]
 mod tests {
     use super::*;
     use crate::adapters::utils::test_env;

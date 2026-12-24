@@ -135,7 +135,6 @@ fn first_invalid_code_waits_for_the_next_window_and_retries_once() {
     assert!(matches!(
         effects.as_slice(),
         [
-            LoginEffect::Log { .. },
             LoginEffect::WaitForNextTotpWindow,
             LoginEffect::GetMfaToken { .. }
         ]

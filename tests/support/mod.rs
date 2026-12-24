@@ -2303,7 +2303,8 @@ impl Sandbox {
             .observed
             .runs
             .iter()
-            .flat_map(|run| run.stderr.lines())
+            // A terminal has both streams, recorded as one of them.
+            .flat_map(|run| run.stdout.lines().chain(run.stderr.lines()))
             .filter(|line| !asks_for_logs && is_log_line(line))
             .collect();
         verification.check(

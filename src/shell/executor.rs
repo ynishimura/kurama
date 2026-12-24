@@ -23,7 +23,7 @@ use crate::workflows::assume_role::{
 use crate::workflows::common::{LogLevel, MfaCodeSource};
 
 use super::runtime::Runtime;
-use crate::console::progress;
+use crate::console::{progress, progress_once};
 use crate::ports::mfa::MfaError;
 use crate::ports::{SessionCacheError, StoreError, StsError};
 use tracing::{debug, info, warn};
@@ -109,7 +109,7 @@ pub(crate) async fn load_usable_session(
             None
         }
         Err(error) => {
-            progress!("# the cached MFA session cannot be read: {error}");
+            progress_once!("# the MFA session of {mfa_serial} cannot be read: {error}");
             None
         }
     }
@@ -346,12 +346,13 @@ pub(crate) async fn request_session_token(
     }
 }
 
-/// Sleep until the next 30-second TOTP window, announcing it on stderr.
+/// AWS rejected a code of 1Password: sleep until the next 30-second TOTP
+/// window has another one.
 pub(crate) async fn wait_for_next_totp_window() {
     let seconds = crate::domain::functions::totp_window::secs_until_next_totp_window(
         crate::adapters::clock::now().unix_seconds() as u64,
     );
-    progress!("# MFA code already used, waiting {seconds}s for the next one");
+    progress!("# AWS rejected the MFA code, waiting {seconds}s for the next one");
     tokio::time::sleep(std::time::Duration::from_secs(seconds)).await;
 }
 

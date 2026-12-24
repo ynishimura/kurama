@@ -474,7 +474,7 @@ uses that body as it is and fails. Cache metadata that cannot be read (or
 that belongs to another URL) is a `warning` naming the file: kurama fetches
 the description again.
 
-The exit is the verdict. No `error`: exit 0 and stderr empty. Any `error`:
+The exit is the verdict. No `error`: exit 0, and with `--json` stderr is empty. Any `error`:
 the run fails as every configuration error does, whatever codes the
 diagnostics carry -- exit 2 and one `CONFIG_INVALID` JSON error document on
 stderr (`error[CONFIG_INVALID]` and `hint:` lines without `--json`), with the

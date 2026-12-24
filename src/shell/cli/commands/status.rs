@@ -13,7 +13,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::domain::types::Timestamp;
 use anyhow::Result;
-use tracing::warn;
 
 use super::connect_first::name_setup;
 use super::source::check_name_collisions;
@@ -24,7 +23,7 @@ use crate::adapters::pasted_keys;
 use crate::adapters::profile::list_profiles;
 use crate::adapters::session_cache::create_session_cache;
 use crate::adapters::token_store::create_token_store;
-use crate::console::progress;
+use crate::console::{progress, progress_once};
 use crate::domain::Profile;
 use crate::domain::functions::auth_status::{
     AuthDetail, AuthStatus, PastedKey, TokenLookup, TokenState, auth_status, describe_token,
@@ -278,7 +277,7 @@ pub async fn gather_profile_statuses(
                     SessionLookup::Unreadable
                 }
                 Err(error) => {
-                    warn!(serial, "Failed to read the cached MFA session: {error}");
+                    progress_once!("# the MFA session of {serial} cannot be read: {error}");
                     SessionLookup::Unreadable
                 }
             };
@@ -332,10 +331,8 @@ pub async fn gather_auth_statuses(
                     Some(TokenLookup::Unreadable)
                 }
                 Err(error) => {
-                    warn!(
-                        name = client.name(),
-                        "Failed to read the stored token: {error}"
-                    );
+                    let name = client.name();
+                    progress_once!("# the stored token of [auth.{name}] cannot be read: {error}");
                     Some(TokenLookup::Unreadable)
                 }
             },
@@ -365,8 +362,9 @@ fn find_pasted_key(source: &AuthSource) -> Option<PastedKey> {
             PastedKey::NoStore(format!("{error}; {}", error.hint()))
         }
         Err(error) => {
-            warn!("{error}");
-            PastedKey::Unreadable(format!("{error}; {}", error.hint()))
+            let why = format!("{error}; {}", error.hint());
+            progress_once!("# {why}");
+            PastedKey::Unreadable(why)
         }
     })
 }
