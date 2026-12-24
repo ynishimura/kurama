@@ -16,6 +16,14 @@ skips it.
 
 ### Added
 
+- `kurama diagnose ARN` in a terminal offers the `[agent.step_functions]` that allows
+  the state machine, where config.toml has none. It takes the AWS profile whose role
+  is in the ARN's account and region, asks which one where there are several, shows
+  the section and adds it once you answer `y`. A section that is there is never
+  changed, and an agent's run or one without a terminal is refused as before.
+- The home screen has a row `claude-code` while Claude Code is used on the machine and
+  does not have kurama's Skill: Enter adds it, as `kurama agent install --offline`
+  does.
 - `kurama audit --watch` narrows the calls: `/` keeps the ones that have every word
   typed, such as `agent refused` or a target. The title says on which day the log
   starts, and an `mcp` decision what it means. A line of the log that cannot be read

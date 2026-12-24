@@ -101,7 +101,7 @@ it ends every command. `until_interrupted` takes it over for a command the home
 screen left for, whose future it drops to return to the list. One that blocks its
 thread, such as on a dialog of the keychain, ends once that is answered. A thread that
 reads stdin has to stop by itself then, or it takes keys from the list: the one of
-`src/shell/typed_input.rs` does, which both questions at the terminal read with. New work needs nothing of this unless it holds something
+`src/shell/typed_input.rs` does, which the questions at the terminal read with. New work needs nothing of this unless it holds something
 that `Drop` cannot close.
 
 JSON clients: a subcommand that answers an agent with one JSON document on

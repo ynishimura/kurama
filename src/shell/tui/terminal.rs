@@ -64,8 +64,8 @@ pub fn stderr_is_a_terminal() -> bool {
     io::stderr().is_terminal()
 }
 
-/// Whether a run may ask for an MFA code or a sign-in and wait for it: a person
-/// could answer, the run was not declared an agent's, and no kurama screen has
+/// Whether a run may ask something and wait for the answer: a person could
+/// answer, the run was not declared an agent's, and no kurama screen has
 /// the terminal.
 pub fn can_ask_a_person() -> bool {
     person_at(can_prompt_a_person()) && may_ask()

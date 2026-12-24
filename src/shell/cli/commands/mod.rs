@@ -12,6 +12,7 @@
 pub mod agent;
 pub mod agent_catalog;
 pub(crate) mod agent_install;
+mod allow_diagnosis;
 pub mod api;
 pub(crate) mod api_command;
 pub(crate) mod api_pages;

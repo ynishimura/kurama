@@ -736,7 +736,7 @@ impl ErrorCode {
             Self::AgentPolicyDenied => {
                 if let Some(denied) = error.downcast_ref::<Denied>() {
                     return Hint::derived(match denied {
-                        Denied::NotConfigured => "a person adds the section for one state machine to config.toml, as the README of kurama shows; `kurama diagnose --sample` shows an answer without it",
+                        Denied::NotConfigured => "a person runs `kurama diagnose <ARN>` in a terminal, which offers the section for that state machine, or adds their own with `kurama config add`; `kurama diagnose --sample` shows an answer without it",
                         Denied::Section(_) => "a person corrects it in config.toml, for example with `kurama config set agent.step_functions.KEY VALUE`, or in the AWS files",
                         Denied::Unchecked => "`kurama config check` says why they cannot be read",
                         Denied::Execution => "check the ARN; one state machine is allowed, and `kurama config show agent` says which",

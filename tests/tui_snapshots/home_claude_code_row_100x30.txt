@@ -1,0 +1,30 @@
+ 鞍馬 kurama  AWS roles, APIs and data                                        readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (1)  + 16 to connect ━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                       ┃┃ Adds        kurama's Skill:                ┃
+┃     aws  dev           ready                       ┃┃             ~/.claude/skills/kurama/SKILL. ┃
+┃ ▸ + app  claude-code   let it read with kurama     ┃┃             md, and one for each API whose ┃
+┃   + api  github        GitHub REST API with a per… ┃┃             description kurama has         ┃
+┃   + api  github-oauth  GitHub REST API through an… ┃┃ Allows      reads with what is listed      ┃
+┃   + api  google-sheets Google Sheets API v4 (read… ┃┃             here, as before: kurama api    ┃
+┃   + api  google-docs   Google Docs API v1 (read-o… ┃┃             sends GET and HEAD, and AWS    ┃
+┃   + api  google-drive  Google Drive API v3 (read-… ┃┃             roles are read-only, unless    ┃
+┃   + api  linear        Linear GraphQL API with a … ┃┃             you agree (--confirm) or       ┃
+┃   + api  linear-oauth  Linear GraphQL API through… ┃┃             [agent] in config.toml allows  ┃
+┃   + api  elevenlabs    ElevenLabs API with an API… ┃┃             more                           ┃
+┃   + api  openai        OpenAI API with an API key  ┃┃                                            ┃
+┃   + api  slack         Slack Web API with a bot t… ┃┃ Next        Enter adds the Skill           ┃
+┃   + api  contentful    Contentful Content Managem… ┃┃                                            ┃
+┃   + api  fireworks     Fireworks AI inference API… ┃┃                                            ┃
+┃   + api  jira          Jira Cloud REST API with a… ┃┃                                            ┃
+┃   + api  zendesk       Zendesk Support API with a… ┃┃                                            ┃
+┃   + api  backlog       Backlog API with an API key ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ ↑↓ move  Enter let it read  q quit  / search  ^K go to  ? help  a connect more  Tab next tab

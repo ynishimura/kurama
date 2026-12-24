@@ -1,14 +1,26 @@
-//! What the home screen can connect: AWS and the providers of the `kurama
-//! preset` catalog. They are rows after the ones in use, AWS until there is a
-//! profile and each provider until it has an API, and `connect <NAME>` in the
-//! palette, where one that is connected gets more roles or a second account.
-//! Pure.
+//! What the home screen can connect: AWS, the providers of the `kurama preset`
+//! catalog, and Claude Code to what is connected already. They are rows after
+//! the ones in use, AWS until there is a profile and each provider until it has
+//! an API, and `connect <NAME>` in the palette, where one that is connected gets
+//! more roles or a second account. Pure.
+
+use crossterm::event::KeyCode;
 
 use super::palette::PaletteItem;
 use super::palette_items::{PaletteTarget, connect_item};
 use super::rows::{Enter, HomeRow, Kind};
 use crate::domain::types::preset::{PRESETS, Preset};
 
+/// `kurama agent install` without what a fetch would need.
+pub const ADD_SKILL: [&str; 3] = ["agent", "install", "--offline"];
+
+pub const SKILL_ADDED: &str = "Claude Code knows kurama from its next session on. Ask it in \
+    plain words, for example:\n\n  which of my AWS profiles and APIs can you use?\n\n\
+    It reads: kurama api sends GET and HEAD for it, and AWS roles are read-only, unless you \
+    agree (--confirm) or [agent] in config.toml allows more.";
+
+const CLAUDE_CODE: &str = "claude-code";
+const CLAUDE_CODE_TITLE: &str = "let it read with kurama";
 const AWS: &str = "aws";
 const AWS_TITLE: &str = "AWS roles for the shell and console";
 
@@ -29,6 +41,39 @@ fn is_connected(preset: &Preset, apis: &[(&str, String)]) -> bool {
         [preset.api.name, preset.id].contains(name)
             || base_url.trim_end_matches('/') == preset.api.base_url
     })
+}
+
+/// What an agent's run may do is the `[agent]` policy; this says its defaults.
+pub fn claude_code_row() -> HomeRow {
+    HomeRow {
+        details: vec![
+            (
+                "Adds",
+                "kurama's Skill: ~/.claude/skills/kurama/SKILL.md, and one for each API whose \
+                 description kurama has"
+                    .to_owned(),
+            ),
+            (
+                "Allows",
+                "reads with what is listed here, as before: kurama api sends GET and HEAD, and AWS \
+                 roles are read-only, unless you agree (--confirm) or [agent] in config.toml \
+                 allows more"
+                    .to_owned(),
+            ),
+        ],
+        ..HomeRow::new(
+            Kind::App,
+            CLAUDE_CODE,
+            CLAUDE_CODE_TITLE,
+            Enter::AddSkill,
+            "Enter adds the Skill",
+        )
+    }
+}
+
+pub fn claude_code_item(row: &HomeRow) -> PaletteItem {
+    let press = PaletteTarget::press(row.id.clone(), KeyCode::Enter);
+    connect_item(CLAUDE_CODE, CLAUDE_CODE_TITLE, press)
 }
 
 fn connect_aws() -> HomeRow {

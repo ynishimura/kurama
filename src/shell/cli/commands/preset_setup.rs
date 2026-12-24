@@ -37,12 +37,11 @@ use anyhow::Result;
 use serde::Serialize;
 
 use super::agent::AGENT_SKILL;
-use super::agent_install::place;
+use super::agent_install::{claude_skills_dir, place};
 use super::preset_configure::{AuthOutcome, Configured, configure};
 use super::status_ready::readiness_rows;
 use crate::adapters::config::writer::ConfigFile;
 use crate::adapters::config::{ApiProfile, Config};
-use crate::adapters::utils::path::get_home_dir;
 use crate::console::ask;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::preset_render::{PresetError, PresetRequest};
@@ -317,8 +316,13 @@ pub(super) fn failed_step(name: &'static str, error: anyhow::Error) -> (Step, an
 /// kurama's Agent Skill for Claude Code: written when it is missing or
 /// says something else.
 fn register_skill() -> Result<Step> {
-    let dir = get_home_dir()?.join(".claude").join("skills");
-    let row = place(&dir, KURAMA_SKILL, None, AGENT_SKILL, false)?;
+    let row = place(
+        &claude_skills_dir()?,
+        KURAMA_SKILL,
+        None,
+        AGENT_SKILL,
+        false,
+    )?;
     let path = row.path.unwrap_or_default();
     Ok(Step::new(
         "agent",

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use glob::{MatchOptions, Pattern};
 
-use super::connect_rows::connect_rows;
+use super::connect_rows::{claude_code_row, connect_rows};
 use super::home_list::LoadedRows;
 use super::rows::{HomeRow, Kind};
 use crate::adapters::config::{Config, DbConnection, SpecSource};
@@ -23,6 +23,7 @@ use crate::domain::functions::auth_status::AuthStatus;
 use crate::domain::functions::found_file::{FoundKind, is_pattern};
 use crate::domain::functions::profile_status::ProfileStatus;
 use crate::domain::types::Timestamp;
+use crate::shell::cli::commands::agent_install::claude_code_lacks_the_skill;
 use crate::shell::cli::commands::status::{gather_auth_statuses, gather_profile_statuses};
 use crate::shell::cli::commands::{data_contract, db_contract, s3_status};
 use crate::shell::tui::failure::describe;
@@ -33,6 +34,8 @@ pub struct Facts {
     pub profiles: Vec<ProfileStatus>,
     pub sources: BTreeMap<String, AuthStatus>,
     pub found: WorkingDirectory,
+    /// Claude Code is used on this machine and does not have kurama's Skill.
+    pub claude_code_lacks_the_skill: bool,
 }
 
 /// `profiles` are the ones that were read last: they stay as they are while
@@ -54,6 +57,7 @@ pub async fn load_rows(
         profiles: profiles.clone(),
         sources: gather_auth_statuses(&sources, store.as_ref(), now).await,
         found: find_unnamed_files(config),
+        claude_code_lacks_the_skill: claude_code_lacks_the_skill(),
     };
     LoadedRows {
         profiles_failed,
@@ -104,7 +108,11 @@ pub fn build_rows(config: &Config, facts: &Facts, now: Timestamp) -> LoadedRows 
         .iter()
         .map(|api| (api.name.as_str(), api.base_url.to_string()))
         .collect();
-    rows.extend(connect_rows(!facts.profiles.is_empty(), &connected));
+    let has_aws_profile = !facts.profiles.is_empty();
+    if facts.claude_code_lacks_the_skill && (has_aws_profile || !connected.is_empty()) {
+        rows.push(claude_code_row());
+    }
+    rows.extend(connect_rows(has_aws_profile, &connected));
     LoadedRows {
         rows,
         more,
@@ -205,6 +213,24 @@ fn resolved_pattern(path: &Path) -> Option<Pattern> {
 mod tests {
     use super::*;
     use crate::domain::functions::found_file::found_kind;
+    use crate::shell::tui::testing::fixtures::now;
+
+    /// It has nothing to read with before that.
+    #[test]
+    fn claude_code_is_offered_once_something_is_connected() {
+        let offered = |config: &str, claude_code_lacks_the_skill| {
+            let facts = Facts {
+                claude_code_lacks_the_skill,
+                ..Facts::default()
+            };
+            let rows = build_rows(&Config::parse(config).unwrap(), &facts, now()).rows;
+            rows.iter().any(|row| row.id.kind == Kind::App)
+        };
+        let api = "[api.pets]\nbase_url = 'https://pets.example'\n";
+        assert!(offered(api, true));
+        assert!(!offered(api, false));
+        assert!(!offered("", true));
+    }
 
     #[test]
     fn a_file_a_section_reads_is_known_as_its_kind() {

@@ -49,6 +49,9 @@ entry is an explicitly selected stdio tool. Both paths call the same CLI.
 `domain/functions/step_functions.rs` compares the effective UID and role
 profile with the configured machine (`Policy::check_section`, which `config check`
 asks too), then the execution ARN with that machine.
+Where there is no section, `commands/allow_diagnosis.rs` asks a person at the
+terminal: `Policy::for_execution` makes the section of each profile that passes the
+same check, and the one the person agrees to is appended to config.toml.
 Only an authorized request can reach `adapters/aws/step_functions.rs`. It
 assumes that role, checks the description, and reads one reverse-ordered page
 without execution data. `classify_refusal` reads the type of a refused read and drops its text.

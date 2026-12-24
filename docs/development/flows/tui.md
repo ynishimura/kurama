@@ -29,7 +29,9 @@ nothing where kurama does not know; what `kurama status` calls it is in the deta
 A new kind of thing to use is one more `Kind` with its tab's
 title, and one more constructor; the keys act on the `Enter`. After what
 there is come the rows of `tea/connect_rows.rs`: AWS while there is no profile, and
-each preset without an API; the palette has all of them. `tea/home_list.rs` holds the rows, the tab, the search
+each preset without an API; the palette has all of them. Before them comes Claude
+Code while it lacks kurama's Skill, a `Kind` without a tab (`Kind::TABS`): its Enter
+is `kurama agent install --offline`. `tea/home_list.rs` holds the rows, the tab, the search
 and the selected `RowId`; what is shown is worked out from them each time. Only a
 person changes the selected row, by moving, by Enter in the search or by using a row.
 A tab or a search that does not show it highlights its own first row and leaves it

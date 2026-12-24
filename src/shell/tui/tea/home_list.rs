@@ -6,7 +6,6 @@
 //! own first row meanwhile. Pure.
 
 use crossterm::event::KeyCode;
-use strum::VariantArray;
 
 use super::rows::{AwsProfile, HomeRow, Kind, RowId};
 use crate::shell::tui::components::LineInput;
@@ -23,8 +22,7 @@ pub enum Tab {
 impl Tab {
     /// Every tab, in the order of the digits: `0` is `All`.
     pub fn every() -> impl Iterator<Item = Tab> {
-        let kinds = Kind::VARIANTS.iter().copied();
-        std::iter::once(Tab::All).chain(kinds.map(Tab::Only))
+        std::iter::once(Tab::All).chain(Kind::TABS.map(Tab::Only))
     }
 
     pub fn label(self) -> &'static str {

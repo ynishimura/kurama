@@ -7,7 +7,6 @@
 //! and with no mode to put back, a run that ends at the question leaves the
 //! terminal as it was.
 
-use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -16,7 +15,7 @@ use crate::console::ask;
 use crate::ports::StsOperations;
 use crate::ports::mfa::{MfaError, MfaProvider};
 use crate::shell::tui::terminal::can_ask_a_person;
-use crate::shell::typed_input::read_typed;
+use crate::shell::typed_input::read_line;
 
 /// Why a person is asked again, here and in the home screen's dialog.
 pub const CODE_REJECTED: &str = "AWS did not accept that code; each code works once.";
@@ -46,7 +45,7 @@ impl MfaProvider for TerminalPrompt {
         }
         ask(&question);
         loop {
-            match parse_answer(read_answer().await.as_deref()) {
+            match parse_answer(read_line().await.as_deref()) {
                 Answer::Code(code) => return Ok(Some(code)),
                 Answer::Nothing => return Ok(None),
                 Answer::NotACode => ask(&format!("A code is six digits. {question}")),
@@ -73,21 +72,6 @@ fn parse_answer(line: Option<&str>) -> Answer {
     } else {
         Answer::NotACode
     }
-}
-
-/// The line the person types; `None` when they end the input or the terminal
-/// cannot be read.
-async fn read_answer() -> Option<String> {
-    let line = read_typed(|typed| match typed.ends_with(b"\n") {
-        true => ControlFlow::Break(Some(String::from_utf8_lossy(typed).into_owned())),
-        false => ControlFlow::Continue(()),
-    })
-    .await;
-    if line.is_none() {
-        // No Enter ended the question's line.
-        ask("\n");
-    }
-    line
 }
 
 #[cfg(test)]
