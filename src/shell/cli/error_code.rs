@@ -930,8 +930,8 @@ impl ErrorCode {
                 };
             }
             if let Some(error) = cause.downcast_ref::<SecretError>() {
-                // The AssumeRole path classified itself already: a wrong TOTP
-                // is exit 3 and a refused role is exit 4, and this reference
+                // The AssumeRole path classified itself already: a missing
+                // login is exit 3 and a refused role is exit 4, and this reference
                 // is malformed in neither case. A chain that classifies as
                 // nothing says nothing, so the resolver's own failure still
                 // decides rather than `INTERNAL`.
