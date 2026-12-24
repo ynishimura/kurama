@@ -380,8 +380,8 @@ fn api_an_answer_on_a_terminal_steers_nothing() {
         tui::STANDARD,
         &["api", "public", "/echo", "-d", sent],
     );
-    t.wait_for("c       d\\u{1b}[31me")
-        .expect_row_with(&["a\\u{7}\\u{202e}b"])
+    t.wait_for("c       d\\u001b[31me")
+        .expect_row_with(&["a\\u0007\\u202eb"])
         .expect_plain_output();
     // A pipe gets the bytes; the harness allows no ESC there.
     let to_a_pipe = "a\u{7}\u{202e}b\r\nc\td";
@@ -414,7 +414,7 @@ fn api_a_jq_string_on_a_terminal_steers_nothing() {
             ".name",
         ],
     );
-    t.wait_for("\\u{1b}[31mred").expect_plain_output();
+    t.wait_for("\\u001b[31mred").expect_plain_output();
     let mut v = t.exit();
     v.expect_exit_code(0);
     v.finish();

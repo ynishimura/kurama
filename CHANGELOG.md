@@ -596,11 +596,11 @@ skips it.
   or hide lines of the table a person reads. An `error[CODE]` line and its hint have
   no control characters either, whatever a name or the answer of a service holds.
   The same goes for progress lines, questions, `kurama status` and `config check`,
-  and on a terminal for the answers of `kurama api` and `kurama obsidian`; a pipe or
-  a file still gets their exact bytes.
-  The text output of `db`, `data` and `s3`, which already did so for control
-  characters, now also writes out the ones that turn the direction of text; `--json`
-  is unchanged.
+  and on a terminal for everything a command prints, such as the answer of `kurama
+  api`; a pipe or a file still gets the exact bytes. The notation is that of JSON,
+  `\u001b`, in the screens and tables too. The text output of `db`, `data` and `s3`,
+  which already did so for control characters, now also writes out the ones that turn
+  the direction of text; their `--json` is the same document.
 - A secret written in `config.toml` where a table belongs (`env = "..."` in an
   `[auth.*]`), or pasted into a reference, was repeated by the message that refuses
   it. No message repeats such a value now.

@@ -17,6 +17,7 @@ files = [
 ]
 tests = ["config"]
 scenarios = [
+  "config_show_on_a_terminal_steers_nothing",
   "oauth_secrets_kind_literal_value_exits_2",
   "oauth_secrets_kind_reserved_variable_name_exits_2",
   "oauth_secrets_kind_api_auth_exits_2",

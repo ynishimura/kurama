@@ -17,11 +17,11 @@ use crate::adapters::config::Config;
 use crate::adapters::config::obsidian::ObsidianConfig;
 use crate::adapters::error::CoreError;
 use crate::adapters::obsidian_cli::{ObsidianCliError, run_obsidian_cli};
+use crate::console::progress;
 use crate::domain::functions::obsidian::{
     Match, allowed_note, cut_note, files_argv, folders_to_read, listed_files, read_argv,
     search_argv, search_matches,
 };
-use crate::shell::tui::terminal::text_for_stdout;
 
 /// The files a search returns when `--limit` is not given.
 const DEFAULT_LIMIT: usize = 20;
@@ -186,8 +186,7 @@ pub async fn run(command: ObsidianCommand, config: &Config) -> Result<()> {
                 println!("{}", json!({ "matches": matches }));
             } else {
                 for found in &matches {
-                    let line = format!("{}:{}: {}", found.path, found.line, found.text);
-                    println!("{}", text_for_stdout(line));
+                    println!("{}:{}: {}", found.path, found.line, found.text);
                 }
             }
         }
@@ -201,16 +200,18 @@ pub async fn run(command: ObsidianCommand, config: &Config) -> Result<()> {
                     json!({ "path": path, "content": content, "truncated": truncated })
                 );
             } else {
-                print!("{}", text_for_stdout(content.to_string()));
+                print!("{content}");
                 if truncated {
                     // The cut ends mid-line: flushed first, and the note
                     // starts a line of its own, so it follows the text.
                     std::io::stdout().flush()?;
-                    let newline = if content.ends_with('\n') { "" } else { "\n" };
-                    crate::console::write_line(&format!(
-                        "{newline}# cut at {} bytes ([obsidian] max_read_bytes)",
+                    if !content.ends_with('\n') {
+                        progress!("");
+                    }
+                    progress!(
+                        "# cut at {} bytes ([obsidian] max_read_bytes)",
                         obsidian.max_read_bytes
-                    ));
+                    );
                 }
             }
         }
@@ -223,8 +224,8 @@ pub async fn run(command: ObsidianCommand, config: &Config) -> Result<()> {
             if command.json {
                 println!("{}", json!({ "files": files }));
             } else {
-                for file in files {
-                    println!("{}", text_for_stdout(file));
+                for file in &files {
+                    println!("{file}");
                 }
             }
         }

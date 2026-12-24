@@ -20,6 +20,7 @@ use crate::console::progress;
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_pages::{NextPage, PageStyle, StopReason, next_page};
 use crate::domain::functions::api_request::response_envelope;
+use crate::domain::functions::terminal_text::safe_text;
 use crate::ports::{HttpRequest, HttpResponse};
 use crate::shell::agent_policy::check_api_request;
 use crate::shell::api_runtime::ApiRuntime;
@@ -80,7 +81,7 @@ pub(super) async fn fetch_pages(
         if options.json || options.jq.is_some() {
             // Written past the console: a JSON run silences progress lines,
             // and this one is the run's answer about the pages.
-            eprintln!("{}", report.to_json());
+            eprintln!("{}", safe_text(&report.to_json().to_string()));
         } else {
             progress!("{}", report.to_text());
         }
@@ -88,8 +89,8 @@ pub(super) async fn fetch_pages(
     }
 }
 
-/// One page on stdout. A status outside 2xx prints only its `--json` envelope, as a single
-/// request does.
+/// One page on stdout. A status outside 2xx prints only its `--json`
+/// envelope, as a single request does.
 fn print_page(response: &HttpResponse, options: &ApiOutputOptions) -> Result<()> {
     if !response.is_success() && !options.json {
         return Ok(());

@@ -56,7 +56,7 @@ pub fn write_line_once(line: &str) {
 }
 
 pub fn write_line(line: &str) {
-    write(format!("{}\n", safe_lines(line)).as_bytes());
+    write(format!("{}\n", safe_text(line)).as_bytes());
 }
 
 fn write(bytes: &[u8]) {
@@ -91,7 +91,7 @@ impl ProgressLine {
 
     pub fn update(&mut self, line: &str) {
         self.written = true;
-        write(format!("\r{}", safe_text(line)).as_bytes());
+        write(format!("\r{line}").as_bytes());
     }
 }
 
@@ -184,11 +184,15 @@ mod tests {
         let _serial = serially();
         let guard = hold();
         progress!("# held {}", 1);
+        // An answer does not get a line of its own that looks like kurama's.
+        progress!("# the code {}", "AB\n# Logged in\u{1b}[2K");
+        let shown = "# the code AB\\n# Logged in\\u001b[2K\n";
         LogWriter::new().write(b"log line\n");
         LogWriter { silent: true }.write(b"silenced cleanup\n");
         // Tests running in parallel may add lines of their own meanwhile.
         let buffered = String::from_utf8(HELD.lock().unwrap().clone().unwrap()).unwrap();
         assert!(buffered.contains("# held 1\n"), "{buffered}");
+        assert!(buffered.contains(shown), "{buffered}");
         assert!(!buffered.contains("silenced cleanup"));
         assert!(buffered.contains("log line\n"), "{buffered}");
         drop(guard);

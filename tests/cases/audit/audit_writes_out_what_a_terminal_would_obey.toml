@@ -15,7 +15,7 @@ env = { KURAMA_AGENT = "1" }
 
 [expect]
 exit_code = 0
-stdout = { lines_start_with = ["TIME", "20"], line_containing = [["agent", "exec", "\\u{1b}]0;title\\u{7}no\\nsuch", "\\u{1b}[31mred"]] }
+stdout = { lines_start_with = ["TIME", "20"], line_containing = [["agent", "exec", "\\u001b]0;title\\u0007no\\nsuch", "\\u001b[31mred"]] }
 stdout_excludes = ["\u001b", "\u0007"]
 files_written = ["home/.local/state/kurama/audit.jsonl"]
 

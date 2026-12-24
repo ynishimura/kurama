@@ -1337,7 +1337,7 @@ when `-d` is given.
 
 The response body goes to stdout. On a terminal, a JSON body is indented
 for reading, keeping the values, key order and number notation the server
-sent, and control characters in any answer are written out, such as `\u{1b}`.
+sent, and control characters in any answer are written out, such as `\u001b`.
 In a pipe or a file you get the exact bytes, with nothing added.
 `--json` prints `{"status", "headers", "body"}` instead. `--jq` runs a jq
 filter on the body, or on that envelope with `--json`; the filter runs in

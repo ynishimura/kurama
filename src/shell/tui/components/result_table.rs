@@ -265,7 +265,7 @@ mod tests {
 
     #[test]
     fn controls_in_a_cell_are_escaped() {
-        assert_eq!(cell_text(&json!("a\u{1b}[31mb\nc")), "a\\u{1b}[31mb\\nc");
+        assert_eq!(cell_text(&json!("a\u{1b}[31mb\nc")), "a\\u001b[31mb\\nc");
         assert_eq!(cell_text(&Value::Null), NULL_TEXT);
         assert_eq!(cell_text(&json!(12)), "12");
     }

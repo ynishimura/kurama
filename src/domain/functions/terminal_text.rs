@@ -6,14 +6,15 @@ fn steers_terminal(c: char) -> bool {
     c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
-/// `text` with what a terminal would obey written out, such as `\u{1b}`.
+/// `text` with what a terminal would obey written out the way JSON does, such
+/// as `\u001b`, so JSON stays the same document.
 pub fn safe_text(text: &str) -> String {
     let mut safe = String::with_capacity(text.len());
     for c in text.chars() {
-        if steers_terminal(c) {
-            safe.extend(c.escape_default());
-        } else {
-            safe.push(c);
+        match c {
+            '\n' | '\r' | '\t' => safe.extend(c.escape_default()),
+            _ if steers_terminal(c) => safe.push_str(&format!("\\u{:04x}", c as u32)),
+            _ => safe.push(c),
         }
     }
     safe
@@ -46,16 +47,13 @@ mod tests {
         assert_eq!(safe_text(kept), kept);
         assert_eq!(one_line(kept), kept);
         let steering = "\u{1b}[31mred\n\u{202e}txt\u{2069}";
-        assert_eq!(
-            safe_text(steering),
-            "\\u{1b}[31mred\\n\\u{202e}txt\\u{2069}"
-        );
+        assert_eq!(safe_text(steering), "\\u001b[31mred\\n\\u202etxt\\u2069");
         assert_eq!(one_line(steering), " [31mred  txt ");
     }
 
     #[test]
     fn lines_keep_their_ends_and_tabs() {
-        assert_eq!(safe_lines("a\tb\r\n\u{1b}c\rd\n"), "a\tb\n\\u{1b}c\\rd\n");
+        assert_eq!(safe_lines("a\tb\r\n\u{1b}c\rd\n"), "a\tb\n\\u001bc\\rd\n");
         assert_eq!(safe_lines(""), "");
     }
 }

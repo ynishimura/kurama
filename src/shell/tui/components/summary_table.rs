@@ -293,7 +293,7 @@ mod tests {
             lines[2].contains("(empty)") && lines[2].contains("tab\\there"),
             "{lines:#?}"
         );
-        assert!(lines[2].contains("名前\\u{1b}[31m"), "{lines:#?}");
+        assert!(lines[2].contains("名前\\u001b[31m"), "{lines:#?}");
         assert_eq!(lines[15], "  type      decimal(30,10)");
         assert_eq!(lines[17], "  maximum   12345678901234567890.1234567890");
     }

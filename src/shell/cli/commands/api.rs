@@ -55,7 +55,7 @@ use crate::shell::api_runtime::{ApiCredential, ApiRuntime, ApiRuntimeOptions, an
 use crate::shell::executor::ExecutorError;
 use crate::shell::spec_loader::{SpecAccess, SpecOrigin};
 use crate::shell::tui::explorer::handle_explorer_command;
-use crate::shell::tui::terminal::{stdout_is_interactive, text_for_stdout};
+use crate::shell::tui::terminal::stdout_is_interactive;
 
 pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<()> {
     let (api, config) = match select_api(&command, &config) {
@@ -577,8 +577,11 @@ fn write_output(response: &HttpResponse, options: &ApiOutputOptions) -> Result<(
 /// request is sent.
 pub(super) fn print_lines(lines: Vec<String>) -> Result<()> {
     let mut stdout = std::io::stdout().lock();
-    for line in lines {
-        writeln!(stdout, "{}", text_for_stdout(line))?;
+    for mut line in lines {
+        if stdout_is_interactive() {
+            line = safe_lines(&line);
+        }
+        writeln!(stdout, "{line}")?;
     }
     Ok(stdout.flush()?)
 }
