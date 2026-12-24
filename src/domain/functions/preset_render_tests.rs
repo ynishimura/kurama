@@ -12,6 +12,7 @@ fn existing<'a>(apis: &'a [String], auth: Option<&'a AuthSource>) -> Existing<'a
         auth,
         vault: Some("Agent"),
         config_path: PATH,
+        keeps_keys: false,
     }
 }
 
@@ -784,6 +785,41 @@ fn the_steps_done_by_hand_are_the_first_of_the_setup() {
     );
     assert_eq!((docs.at_provider.len(), docs.store), (1, None));
     assert_eq!(docs.at_provider[0], docs.setup[0]);
+}
+
+/// Where a pasted key is kept, the steps lead to pasting it, and name a
+/// reference only for a person who has the key in 1Password or AWS already.
+#[test]
+fn a_missing_secret_is_pasted_where_the_machine_keeps_one() {
+    let keeps_keys = Existing {
+        keeps_keys: true,
+        ..existing(&[], None)
+    };
+    let github = planned("github", &PresetRequest::default(), &keeps_keys);
+    let [create, reference, command] = github.setup.as_slice() else {
+        panic!("{:?}", github.setup);
+    };
+    assert_eq!(create, &github.at_provider[0]);
+    assert!(
+        reference.contains("add --set secret=op://Agent/kurama-github/credential to"),
+        "{reference}"
+    );
+    assert!(
+        command.ends_with("\nkurama preset setup github"),
+        "{command}"
+    );
+
+    // A reference that was given is the one to run with.
+    let given = PresetRequest {
+        inputs: [("secret".to_owned(), "aws-ssm://dev/github".to_owned())].into(),
+        ..PresetRequest::default()
+    };
+    let github = planned("github", &given, &keeps_keys);
+    let command = github.setup.last().unwrap();
+    assert!(
+        command.ends_with("--set secret=aws-ssm://dev/github"),
+        "{command}"
+    );
 }
 
 /// The place a store step names is the one the suggested reference reads.

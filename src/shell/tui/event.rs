@@ -2,7 +2,8 @@
 
 use crate::adapters::config::constants;
 use crate::adapters::error::CoreError;
-use crossterm::event::{self, Event as CrosstermEvent, KeyEvent, MouseEvent};
+use crate::domain::types::Secret;
+use crossterm::event::{self, Event as CrosstermEvent, KeyCode, KeyEvent, MouseEvent};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
@@ -34,6 +35,9 @@ pub fn start_reading() {
 pub enum Event {
     /// Key press event
     Key(KeyEvent),
+    /// Text pasted at once, which `run_application` types into the input that
+    /// is open, if there is one
+    Paste(Secret),
     /// A mouse button or the wheel: `Terminal::target_of` says what it is on
     Mouse(MouseEvent),
     /// Terminal resize event
@@ -142,15 +146,36 @@ fn read_event(limit: Duration) -> Option<Event> {
     }
     match event::read().ok()? {
         CrosstermEvent::Key(key) => Some(Event::Key(key)),
+        CrosstermEvent::Paste(text) => Some(Event::Paste(Secret::new(text))),
         CrosstermEvent::Mouse(mouse) => Some(Event::Mouse(mouse)),
         CrosstermEvent::Resize(_, _) => Some(Event::Resize),
-        _ => None,
+        CrosstermEvent::FocusGained | CrosstermEvent::FocusLost => None,
     }
+}
+
+/// A paste as the characters it is made of, less the space around it. A line
+/// end in it is one of them and no Enter, which would answer the question it
+/// is pasted into; what the text is for says whether it may hold one.
+pub fn type_paste(text: &Secret) -> impl Iterator<Item = KeyEvent> {
+    let characters = text.expose().trim().chars();
+    characters.map(|character| match character {
+        '\r' => KeyCode::Char('\n').into(),
+        other => KeyCode::Char(other).into(),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Terminals send a carriage return for a line end.
+    #[test]
+    fn a_paste_is_typed_and_presses_no_enter() {
+        let pasted = Secret::new(" one\rtwo\u{1b}\t3\r\n");
+        let typed: Vec<KeyEvent> = type_paste(&pasted).collect();
+        let keys = "one\ntwo\u{1b}\t3".chars().map(KeyCode::Char);
+        assert_eq!(typed, keys.map(KeyEvent::from).collect::<Vec<_>>());
+    }
 
     /// A thread still in `poll` would take the first key of the next screen.
     #[test]

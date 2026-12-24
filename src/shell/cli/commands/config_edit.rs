@@ -8,16 +8,20 @@
 //! as saved. The edits of one command are checked together, once, so an API
 //! and its auth can be removed in one run. A `--dry-run` prints the lines
 //! that would change, literal secrets redacted, and writes nothing. No
-//! secret is resolved and nothing is contacted.
+//! secret is resolved and nothing is contacted: a pasted key config.toml names
+//! no more stays where it is, and the command that removes it is named.
 
 use anyhow::Result;
 use clap::{Arg, ArgAction, Command, ValueHint};
 use clap_complete::engine::ArgValueCandidates;
 
 use super::config_add::{SaveReport, read_input};
+use super::logout::pasted_key_sources;
+use crate::adapters::config::Config;
 use crate::adapters::config::edit::Change;
 use crate::adapters::config::writer::ConfigFile;
 use crate::console::progress;
+use crate::domain::functions::operation_command::shell_quote;
 use crate::shell::cli::completion;
 
 /// What one `config set|unset|remove` asks to change.
@@ -135,7 +139,8 @@ pub async fn run(request: &EditRequest, dry_run: bool, json: bool) -> Result<()>
         EditRequest::Remove { sections } => edit.remove(sections)?,
     }
     let validated = file.validate_edit(&edit).await?;
-    let warnings = validated.warnings.clone();
+    let mut warnings = validated.warnings.clone();
+    warnings.extend(name_keys_left(file.content(), &validated.config()?));
     let changed = edit.changed();
     if changed && !dry_run {
         file.save(validated)?;
@@ -174,6 +179,22 @@ pub async fn run(request: &EditRequest, dry_run: bool, json: bool) -> Result<()>
         progress!("# {done} in {}", report.path);
     }
     Ok(())
+}
+
+/// The keys a person pasted that the file named and `after` does not.
+fn name_keys_left(before: &str, after: &Config) -> Vec<String> {
+    // A file that does not load is edited to load; what it names is not known.
+    let before =
+        Config::parse(before).map_or_else(|_| Vec::new(), |before| pasted_key_sources(&before));
+    let named = pasted_key_sources(after);
+    let left = before.into_iter().filter(|name| !named.contains(name));
+    left.map(|name| {
+        format!(
+            "nothing in config.toml names keychain://{name} after this; a key kept there stays until `kurama logout {}` removes it",
+            shell_quote(&name)
+        )
+    })
+    .collect()
 }
 
 /// One change as the summary line names it.

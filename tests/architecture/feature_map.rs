@@ -89,9 +89,9 @@ fn scenarios_that_store_a_token_require_the_fake_store() {
                     .iter()
                     .position(|line| *line == "}")
                     .expect("scenario closes at column zero");
-            let stores_a_token = lines[start..=end]
-                .iter()
-                .any(|line| line.contains(".with_token_store()"));
+            let stores_a_token = lines[start..=end].iter().any(|line| {
+                line.contains(".with_token_store()") || line.contains("::pasting_a_key(")
+            });
             let attributes: Vec<_> = lines[..start]
                 .iter()
                 .rev()

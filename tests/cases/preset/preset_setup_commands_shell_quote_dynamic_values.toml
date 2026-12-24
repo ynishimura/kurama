@@ -27,5 +27,6 @@ no_files_written = true
 
 [[expect.runs]]
 run = 0
-error = { code = "ARGUMENT_INVALID", exit = 2 }
-stdout = { contains = ["next: In 1Password, add an API Credential named kurama-jira ", "kurama preset setup jira --set 'secret=op://<vault>/kurama-jira/credential' --set site=example --set 'email=me; touch /tmp/pwned'\n"] }
+error = { code = "SECRET_UNAVAILABLE", exit = 3, message = "the token of 'jira' is pasted by a person at a terminal" }
+hint = "run `kurama preset setup jira --set 'email=me; touch /tmp/pwned' --set site=example` in a terminal"
+stdout = { contains = ["add --set 'secret=op://<vault>/kurama-jira/credential' to the command below", "kurama preset setup jira --set site=example --set 'email=me; touch /tmp/pwned'\n"] }

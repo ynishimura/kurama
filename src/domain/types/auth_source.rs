@@ -5,7 +5,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{OAuthClientConfig, OAuthToken, Secret, SecretsSourceConfig, TokenSourceConfig};
+use super::{
+    OAuthClientConfig, OAuthToken, Secret, SecretRef, SecretsSourceConfig, TokenSourceConfig,
+};
 
 /// What a `[auth.<name>]` section's `kind` says it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -56,6 +58,16 @@ impl AuthSource {
             Self::Token(source) => vec![&source.env_var],
             Self::Secrets(source) => source.variables().collect(),
         }
+    }
+
+    /// What a person pastes for this source, when it reads a pasted key.
+    pub fn pasted_noun(&self) -> Option<&'static str> {
+        let (secret, noun) = match self {
+            Self::OAuth(client) => (client.client_secret.as_ref()?, "client secret"),
+            Self::Token(source) => (&source.token, "token"),
+            Self::Secrets(_) => return None,
+        };
+        matches!(secret, SecretRef::Keychain(_)).then_some(noun)
     }
 
     pub fn kind(&self) -> AuthKind {

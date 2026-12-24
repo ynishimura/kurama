@@ -76,7 +76,9 @@ turns it into the command. The runtime hears of a signal only when it next
 waits, so a handler of kurama's own notes each one, and `give_signals_back`
 looks right before exec(2): no command starts after a signal. SIGINT, SIGTERM
 and SIGHUP drop the command's future where it waits, and that puts in order what
-it holds: a guard's `Drop` gives the terminal back, removes temporary files and
+it holds: a guard's `Drop` gives the terminal back (with its echo, which
+`key_prompt.rs` turns off for a pasted key, and without what was typed since),
+removes temporary files and
 ends `op` and `session-manager-plugin` (`kill_on_drop`); a child kurama is told
 with SIGTERM, since it has programs of its own. What takes the network or
 another thread to close goes to `finish_before_exit`
@@ -86,7 +88,9 @@ export to remove, or a token refresh that was sent. Then the runtime is left
 behind, blocking threads and all: a name lookup cannot be stopped. A stopped run
 writes its audit entry with 128 + the signal and dies of the signal, so that a
 shell loop around it ends too. A future that blocks its thread cannot be
-dropped; after a second the process ends where it is.
+dropped; after a second, or two where the terminal is in a mode of kurama's, the
+process ends where it is, and the mode is put back first: crossterm knows how it
+was, for a screen and for a question of `key_prompt.rs` alike.
 
 A signal that kurama was started with as ignored (`nohup`) stays ignored, for
 the command of `exec` as well. `catch_interrupts` takes SIGINT over for a
@@ -95,8 +99,8 @@ and is reported as `DB_FAILED` or `DATA_FAILED`; until then Ctrl-C ends them as
 it ends every command. `until_interrupted` takes it over for a command the home
 screen left for, whose future it drops to return to the list. One that blocks its
 thread, such as on a dialog of the keychain, ends once that is answered. A thread that
-reads stdin has to stop by itself then, as the one of `mfa_prompt.rs` does, or it
-takes keys from the list. New work needs nothing of this unless it holds something
+reads stdin has to stop by itself then, or it takes keys from the list: the one of
+`src/shell/typed_input.rs` does, which both questions at the terminal read with. New work needs nothing of this unless it holds something
 that `Drop` cannot close.
 
 JSON clients: a subcommand that answers an agent with one JSON document on

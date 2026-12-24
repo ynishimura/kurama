@@ -10,7 +10,7 @@ use crate::shell::tui::terminal_query::{ask, ask_ground};
 use crate::shell::tui::theme::Palette;
 use crossterm::{
     cursor::Show,
-    event::MouseEvent,
+    event::{DisableBracketedPaste, EnableBracketedPaste, MouseEvent},
     execute, queue,
     style::Print,
     terminal::{
@@ -93,12 +93,18 @@ const RELEASE_MOUSE: &str = "\x1b[?1006l\x1b[?1000l";
 static MOUSE_CAPTURED: AtomicBool = AtomicBool::new(false);
 
 /// Leave the terminal to the shell or another program as it was before the
-/// screen: the alternate screen left, the cursor shown, the mouse released and
-/// none of its reports on the way to stdin, raw mode off.
+/// screen: the alternate screen left, the cursor shown, pastes unmarked, the
+/// mouse released and none of its reports on the way to stdin, raw mode off.
 pub fn leave_screen(output: &mut impl Write) -> io::Result<()> {
     stop_reading();
     // Leaving in the middle of a frame would leave its update open.
-    execute!(output, EndSynchronizedUpdate, LeaveAlternateScreen, Show)?;
+    execute!(
+        output,
+        EndSynchronizedUpdate,
+        DisableBracketedPaste,
+        LeaveAlternateScreen,
+        Show
+    )?;
     if MOUSE_CAPTURED.load(Ordering::SeqCst) {
         // What the terminal reports until it has read this would be typed into
         // what comes next.
@@ -156,6 +162,8 @@ pub struct Terminal {
     mouse: bool,
     /// What a click on the last frame selects.
     clicks: ClickMap,
+    /// In the middle of a paste, whose characters are not worth one each.
+    pub skips_frames: bool,
 }
 
 impl Terminal {
@@ -171,7 +179,7 @@ impl Terminal {
         let mut stdout = io::stdout();
 
         injected_failure("alternate_screen")?;
-        execute!(stdout, EnterAlternateScreen)
+        execute!(stdout, EnterAlternateScreen, EnableBracketedPaste)
             .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
         partial.alternate_screen = true;
         let palette = choose_palette(&mut stdout);
@@ -187,6 +195,7 @@ impl Terminal {
             palette,
             mouse,
             clicks: ClickMap::default(),
+            skips_frames: false,
         };
         terminal.capture_mouse()?;
         injected_failure("mouse")?;
@@ -213,6 +222,9 @@ impl Terminal {
     where
         F: FnOnce(&mut Frame) -> ClickMap,
     {
+        if self.skips_frames {
+            return Ok(());
+        }
         let palette = self.palette;
         let drawn = queue!(self.terminal.backend_mut(), BeginSynchronizedUpdate).and_then(|()| {
             self.terminal.draw(|frame| {
@@ -241,6 +253,7 @@ impl Terminal {
         execute!(
             self.terminal.backend_mut(),
             EnterAlternateScreen,
+            EnableBracketedPaste,
             Clear(ClearType::All)
         )
         .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
@@ -273,7 +286,7 @@ struct PartialSetup {
 impl Drop for PartialSetup {
     fn drop(&mut self) {
         if self.alternate_screen {
-            let _ = execute!(io::stdout(), LeaveAlternateScreen);
+            let _ = execute!(io::stdout(), DisableBracketedPaste, LeaveAlternateScreen);
         }
         let _ = disable_raw_mode();
     }

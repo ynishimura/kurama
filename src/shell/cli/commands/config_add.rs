@@ -27,7 +27,8 @@ pub fn command() -> Command {
              headers ([auth.<name>], [api.<name>], [db.<name>], ...) and may add several\n\
              sections that name each other. A section the file already has refuses the\n\
              whole input. client_secret, token and password take a secret reference\n\
-             (op://, aws-secrets://, aws-ssm://), never the value. The file plus the input\n\
+             (op://, aws-secrets://, aws-ssm://), never the value; an [auth.*] can name the\n\
+             key a person pastes at `kurama login` (keychain://<name>). The file plus the input\n\
              is checked as `kurama config check` would, then written in one step; the\n\
              file's own bytes, comments and order are kept. No secret is resolved and\n\
              nothing is contacted.",

@@ -118,6 +118,9 @@ impl OAuthClientConfig {
         if self.client_id.is_empty() {
             return Err("client_id must not be empty".into());
         }
+        if let Some(secret) = &self.client_secret {
+            secret.check_owner(&self.name)?;
+        }
         match &self.endpoints {
             EndpointSource::Issuer(issuer) => check_credential_url("issuer", issuer),
             EndpointSource::Explicit(endpoints) => {

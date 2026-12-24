@@ -17,7 +17,7 @@
 //! - `SessionCache` - cached MFA sessions
 //! - `HttpClient` - HTTP requests of the OAuth flows and `kurama api`
 //! - `TokenStore` - OAuth tokens per `[auth.*]` source
-//! - `SecretResolver` - `op://` client secrets
+//! - `SecretResolver` - the value behind a secret reference
 //! - `AwsProfileCredentials` - the AWS profile credentials `kurama api` signs with
 
 pub mod mfa;
@@ -31,9 +31,11 @@ pub use session_cache::{KeychainDenied, SessionCache, SessionCacheError, StoreEr
 
 pub mod aws_credentials;
 pub mod http;
+pub mod pasted_key;
 pub mod secret;
 pub mod token_store;
 pub use aws_credentials::AwsProfileCredentials;
 pub use http::{HttpClient, HttpError, HttpRequest, HttpResponse};
+pub use pasted_key::PastedKeyError;
 pub use secret::{SecretError, SecretResolver};
 pub use token_store::{TokenStore, TokenStoreError};

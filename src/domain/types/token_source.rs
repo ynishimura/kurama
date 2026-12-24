@@ -61,11 +61,13 @@ impl TokenSourceConfig {
     pub fn validate(&self) -> Result<(), String> {
         if !self.token.is_reference() {
             return Err(
-                "token must be a secret reference, not the value itself: op://<vault>/<item>/<field>, \
-                 aws-secrets://<aws-profile>/<secret-id> or aws-ssm://<aws-profile>/<parameter-name>"
+                "token must be a secret reference, not the value itself: keychain://<its name>, \
+                 op://<vault>/<item>/<field>, aws-secrets://<aws-profile>/<secret-id> or \
+                 aws-ssm://<aws-profile>/<parameter-name>"
                     .to_string(),
             );
         }
+        self.token.check_owner(&self.name)?;
         match &self.placement {
             TokenPlacement::Header { name, format } => {
                 check_header_name(name)?;

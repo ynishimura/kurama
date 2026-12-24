@@ -89,7 +89,7 @@ For unattended runs, see [agent policy](#guardrails-for-agents-agent),
 | To learn an API before calling it | `kurama api <API> --schema` prints one JSON contract covering every operation. `--skill` turns it into an Agent Skill (`SKILL.md`). |
 | To know what a call will do | `--dry-run --json` prints a request summary and each effect the run would have: an API request, a 1Password read, an STS call, a browser launch. |
 | To recover from a failure | With `--json` or `--jq`, a failure is one JSON document on stderr with `code`, `category`, `exit_code`, `message`, `hint`, `retry` and `next_actions`. |
-| To know when to stop and ask | Exit code 3 means a person has to act (approve a login, unlock 1Password), and the error names the command to give them. Without a terminal, nothing ever waits on a prompt. |
+| To know when to stop and ask | Exit code 3 means a person has to act (approve a login, paste a key, unlock 1Password), and the error names the command to give them. Without a terminal, nothing ever waits on a prompt. |
 | To run unattended | A 1Password service account token, read from the keychain, supplies MFA codes and secrets without a prompt. One cached MFA session serves every role behind it. |
 
 Give your agent the contract once:
@@ -113,14 +113,14 @@ kurama data 's3://my-bucket/orders/2026-08.parquet' --aws-profile ops --query 'S
 
 After installation, choose the workflow you need.
 
-- **API** — [Set up the GitHub preset](#make-your-first-switch) with a 1Password reference. Setup includes a test read. Use `--dry-run --json` to preview later requests.
+- **API** — [Connect GitHub](#make-your-first-switch): make a token on GitHub's page and paste it. kurama tries it with one read. Use `--dry-run --json` to preview later requests.
 - **AWS** — Enable the [zsh integration](#installation) for shell switching, or run a single command with `kurama exec dev -- <command>`. The examples use an existing role named `dev`.
 - **Local data** — [Query a file](#file-analysis) directly. No cloud setup is required.
 
 ### Requirements
 
-kurama targets macOS and zsh (the default macOS shell). The MFA session cache
-and the OAuth token store live in the login keychain.
+kurama targets macOS and zsh (the default macOS shell). The MFA session cache,
+the OAuth tokens and the API keys you paste live in the login keychain.
 
 kurama also builds and runs on Linux (`x86_64` and `aarch64`, glibc). There it
 gets a new MFA session or OAuth token on every run, until
@@ -138,7 +138,9 @@ gets a new MFA session or OAuth token on every run, until
   the keyring of a desktop you trust. Install `libsecret-tools` and GNU
   coreutils and unlock the default Secret Service collection. Other
   applications with access to that collection may read the entries. SSH, agents
-  and commands without terminal input skip it.
+  and commands without terminal input skip it. A key you paste is kept only
+  here on Linux, so those runs need a [reference](#secret-references) to
+  1Password or AWS instead.
 
 Set it in your shell profile, so that `kurama logout` finds what `kurama login`
 kept: unsetting it deletes nothing. macOS ignores the variable.
@@ -160,11 +162,14 @@ For experimental Alpine Linux source builds on x86_64 and aarch64, see
 [dynamic musl builds](docs/development/setup.md#alpine-linux). No musl
 binary is published. Windows is unsupported.
 
-- AWS role profiles in `~/.aws/config`, with access to their source credentials,
+What you need depends on what you connect. An API key needs neither 1Password nor
+AWS: kurama asks for it and keeps it.
+
+- For AWS: role profiles in `~/.aws/config`, with access to their source credentials,
   SSO profiles of IAM Identity Center, where kurama signs in, or IAM user
   profiles (no `role_arn`) whose own keys are the credentials
-- [1Password CLI](https://developer.1password.com/docs/cli/) (`op`) for `op://`
-  secrets, and to fill in MFA codes; the item is set up in
+- Optional: the [1Password CLI](https://developer.1password.com/docs/cli/) (`op`)
+  for `op://` secrets, and to fill in MFA codes; the item is set up in
   [Configuration](#configuration). Without an item, kurama
   [asks for the code](#mfa-session-cache) on the terminal
 
@@ -273,8 +278,14 @@ first answer -- the sections, a check, the credential, kurama's Skill for
 Claude Code and one read -- and says what to run next wherever it stops:
 
 ```bash
-kurama preset setup github --set secret=op://Agent/kurama-github/credential
+kurama preset setup github
 ```
+
+It shows the page where the token is made and asks for it. The token is not shown
+while you paste it. kurama tries it with that one read, keeps it in the login
+keychain, and writes only its name into config.toml. A token that 1Password or AWS
+has already is given as its [reference](#secret-references) instead:
+`--set secret=op://Agent/kurama-github/credential`.
 
 Then `kurama agent` prints the recipes an agent can follow, such as finding
 why an AWS Lambda function fails from its logs and the repository's recent
@@ -300,15 +311,21 @@ binary signature, and without a terminal there is no prompt to approve. In
 that case the read fails with
 `macOS denied this build access to the keychain entry`, `kurama status`
 reports the session as `unreadable`, and `env` / `exec` get a fresh MFA
-session instead of reusing the cached one. One approval in a terminal fixes
-this.
+session instead of reusing the cached one. A key you pasted cannot be fetched
+again, so a run that needs it stops with exit code 3. One approval in a terminal
+fixes this; `kurama login <source>` asks for it.
 
 ### Uninstalling
 
 ```bash
-kurama logout --all      # optional: remove cached MFA sessions and OAuth tokens from the keychain
+kurama logout --all      # remove cached MFA sessions and OAuth tokens; it names the keys you pasted
+kurama logout <source>   # remove a key you pasted, once for each
 brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 ```
+
+Log out before you remove the binary: nothing else removes what is in the
+keychain. `logout --all` names the pasted keys that config.toml uses. One whose
+section is gone is under the service `kurama-secret` in Keychain Access.
 
 Then remove the `eval "$(kurama init zsh)"` line from `~/.zshrc`. Your
 configuration stays in `~/.config/kurama/`.
@@ -338,8 +355,9 @@ kurama config add --file new.toml   # append sections, checked whole first; --dr
 kurama config set core.log_level '"debug"'   # change one key in place; set --file replaces whole sections
 kurama config remove api.old   # remove sections (unset removes keys); an [auth.*] an API still uses is refused
 kurama preset                # the bundled provider presets (GitHub, Google, Linear, ElevenLabs, OpenAI, Slack, Contentful, Fireworks, Jira, Zendesk, Backlog); reads no configuration
-kurama preset setup github --set secret=op://Agent/kurama-github/credential --dry-run  # its TOML, checked with the file; nothing written or sent
-kurama preset setup github --set secret=op://Agent/kurama-github/credential  # add (or keep), check, credential, Claude Code Skill, first read; resumable
+kurama preset setup github --dry-run  # its TOML, checked with the file; nothing written or sent
+kurama preset setup github   # asks for the token, tries and keeps it; add (or keep), check, Claude Code Skill, first read; resumable
+kurama preset setup github --set secret=op://Agent/kurama-github/credential  # with a token 1Password has: nothing is asked
 kurama logout ops            # remove the cached MFA session of the profile's MFA device
 kurama logout --all          # remove every cached MFA session and stored token
 
@@ -432,7 +450,7 @@ followed by a `hint:` line.
 | `0` | Success |
 | `1` | Tool error (a network failure, a jq error) |
 | `2` | Usage: an unknown profile or API, invalid configuration, a verb the source's kind does not support, no terminal for the TUI, or a command `exec` cannot start. A bad argument prints clap's usage text without an `error[CODE]` line, unless the subcommand reports usage errors itself (`usage_error` in `kurama agent --json`) |
-| `3` | A person must act; follow the hint (`kurama login <source>` in a terminal, `op signin`, unlock the keychain) |
+| `3` | A person must act; follow the hint (`kurama login <source>` or `kurama preset setup <ID>` in a terminal, `op signin`, unlock the keychain) |
 | `4` | The remote side rejected the request: AWS, an authorization server, or an HTTP status outside 2xx |
 
 `exec` returns the launched command's own exit code. `Ctrl-C`, SIGTERM and
@@ -458,9 +476,10 @@ output of the command run by `exec`.
 - one list. First comes what you can use, whatever its kind: AWS profiles, APIs,
   databases, data, S3 connections and the files found here. Each row says whether
   you can use it now: `ready`, with the time left where a login ends, or what it
-  needs first, such as `needs login` or `needs an MFA code`. It says nothing where
-  kurama does not know, such as for a key it reads on each use. A `*` marks what this
-  shell holds. What you can connect follows, marked `+`;
+  needs first, such as `needs login`, `needs a key` or `needs an MFA code`. It says
+  nothing where kurama does not know, such as for a key it reads from 1Password on
+  each use. A `*` marks what this shell holds. What you can connect follows, marked
+  `+`;
 - a detail pane for the selected row, on terminals at least 100 columns wide, with
   its session or token as `kurama status` reports it;
 - one row of key hints, which names what Enter does to the selected row.
@@ -474,8 +493,8 @@ Enter leads to the use of the row:
   long the selected profile's MFA session has left, with a warning under 15 minutes;
 - on an API, a database, a Data workspace or an S3 connection, it opens that
   explorer, and quitting the explorer returns to the row. When an API's login is
-  missing or has ended, `kurama login` runs first. For an API without a description
-  it says how to call it;
+  missing or has ended, `kurama login` runs first, which also asks for a pasted key
+  that is not kept here. For an API without a description it says how to call it;
 - on an Auth source, it runs `kurama login`;
 - on a file found here, it opens the database explorer for SQLite, the OpenAPI
   explorer for an API description, and the data explorer on the first rows of the
@@ -497,26 +516,29 @@ not searched, and at most 1,000 files of a kind are listed.
 The providers to connect are the ones `kurama preset` ships sections for. One that
 has an API is not listed any more; `a` offers all of them in the palette, for a second
 account, where each is `connect github`. Enter on one writes the sections
-`kurama preset setup` writes, without the options. It stops there: it does not send
-a first request, and it does not install the Agent Skill for Claude Code.
+`kurama preset setup` writes, without the options. It stops there: it does not
+install the Agent Skill for Claude Code.
 
 1. It asks for what the preset needs, one question at a time, with the
-   provider's page to create a token or an OAuth client. A secret is given as a
-   reference, with an example for each store this machine can read; a literal one
-   is refused and not shown again. When the API's name is taken, it asks for another
-   one first, which also names a credential of its own for the second account.
+   provider's page to create a token or an OAuth client. Paste the token or client
+   secret there: the screen shows dots. Or type the reference of one that 1Password
+   or AWS has, with an example for each this machine can read. Where nothing would
+   keep a key, only a reference is taken. When the API's name is taken, it asks for
+   another one first, which also names a credential of its own for the second account.
 2. It shows the TOML it would add, and the scopes an `[auth.*]` it signs in with
-   would get. Nothing is written until you press <kbd>Ctrl-S</kbd>; Enter does nothing
-   there, and no secret is read. <kbd>Esc</kbd> goes one step back, and out of the
+   would get. Nothing is sent, kept or written until you press <kbd>Ctrl-S</kbd>; Enter
+   does nothing there. <kbd>Esc</kbd> goes one step back, and out of the
    first one without a change.
-3. It writes the sections and selects the API's new row, where Enter signs in if that
-   is needed and opens the explorer. For an API without a description it says how to
-   call it.
+3. It tries a pasted token with one read of the provider. A token the provider refuses
+   is asked for again, and nothing is kept; the screen names the command that keeps
+   one untried. Otherwise it keeps the token in the login keychain, writes the sections
+   and selects the API's new row, where Enter signs in if that is needed and opens the
+   explorer. For an API without a description it says how to call it.
 
 A command that fails leaves its error and hint on the screen, and dismissing
 them returns to the row, search and modes you left. So does `Ctrl-C` while a login
-waits for the browser or a command asks for an MFA code: it gives that up, not
-kurama.
+waits for the browser or a command asks for a key or an MFA code: it gives that up,
+not kurama.
 
 The mouse works in every screen. The wheel moves the list, the result or the
 text under the pointer, and a click selects a row, a cell or a tab. A click
@@ -587,8 +609,9 @@ error.
 
 An older OAuth source can store `client_secret` directly in the file.
 `CONFIG_LITERAL_SECRET` identifies the section without printing the value.
-The warning alone leaves the exit code at 0. Store the secret in a secret
-manager, then preview replacing the old value with its reference. This example uses 1Password.
+The warning alone leaves the exit code at 0. To keep it in the login keychain, set
+the key to `keychain://legacy` and run `kurama login legacy`, which asks for the
+secret. Or store it in a secret manager, then preview replacing the old value with its reference. This example uses 1Password.
 
 ```sh
 kurama config set auth.legacy.client_secret '"op://Agent/Legacy/client_secret"' --dry-run
@@ -630,7 +653,7 @@ is `CONFIG_WRITE_FAILED` (exit 1).
 - Zendesk, with an OAuth client credentials grant;
 - Backlog, with an API key in the query string.
 
-`kurama preset setup <ID> --set <key>=<value>...` takes one preset from
+`kurama preset setup <ID> [--set <key>=<value>]...` takes one preset from
 nothing to a first answer and reports each step as `done`, `planned`,
 `needs_action`, `failed` or `skipped`, with the command to run next:
 
@@ -642,6 +665,13 @@ nothing to a first answer and reports each step as `done`, `planned`,
    same save), `--as` renames the API and `--auth-as` the auth, and the result is
    checked whole before the one write. An `[api.*]` that is already there is
    kept as it is, so a second run resumes where the first stopped.
+   In a terminal it asks for a token or client secret that `--set` does not name. A
+   token is tried first, with the read of step 4: one the provider refuses is asked
+   for again, and without an answer of the provider nothing is kept or written. One
+   that the provider knows and does not allow that read (HTTP 403) is kept. An
+   OAuth client secret cannot be tried alone: it is kept untried, and kurama says
+   so. Where a key is kept already, Enter alone takes that one. Without a person at a terminal it stops with exit code 3 and the command to
+   run.
 2. It reads config.toml back and says whether the credential can be used
    without a person (a login it needs is the next step).
 3. It writes kurama's Agent Skill to `~/.claude/skills/kurama/SKILL.md`.
@@ -651,7 +681,9 @@ nothing to a first answer and reports each step as `done`, `planned`,
 A failure keeps its usual code: a locked 1Password is `SECRET_UNAVAILABLE`, a
 missing login `OAUTH_LOGIN_REQUIRED`, a rejected credential `API_HTTP_ERROR`.
 `--dry-run` only plans and checks the sections and prints their TOML, writing
-and sending nothing; `--offline` does everything but the read.
+and sending nothing; `--offline` does everything but the read, so it keeps a token
+that nothing has tried. That is also the way to keep a token with so few
+permissions that the provider refuses the read with HTTP 401.
 
 ```toml
 [core]
@@ -705,7 +737,7 @@ grant_type = "authorization_code"   # or device_code, client_credentials
 auth_url = "https://github.com/login/oauth/authorize"
 token_url = "https://github.com/login/oauth/access_token"
 client_id = "Iv1.xxxxxxxx"
-client_secret = "op://Agent/GitHub OAuth App/client_secret"   # op://, aws-secrets://, aws-ssm:// or a literal
+client_secret = "op://Agent/GitHub OAuth App/client_secret"   # op://, aws-secrets://, aws-ssm://, keychain://github or a literal
 scopes = ["repo", "read:user"]
 env_var = "GITHUB_TOKEN"       # kurama env / exec put the token here; default KURAMA_TOKEN
 # redirect_port = 8080         # fixed loopback port; default: an ephemeral port
@@ -719,7 +751,7 @@ scopes = ["openid", "email"]
 
 [auth.elevenlabs]              # an API key issued elsewhere: no grant, nothing cached
 kind = "token"
-token = "op://Agent/ElevenLabs/api-key"   # a reference only; a literal is refused
+token = "keychain://elevenlabs"   # the key you paste at `kurama login elevenlabs`; or op://, aws-secrets://, aws-ssm://. A literal is refused
 header = "xi-api-key"          # default Authorization
 format = "{token}"             # default "Bearer {token}"; {token} is the only placeholder
 env_var = "ELEVENLABS_API_KEY" # kurama env / exec put the credential here; default KURAMA_TOKEN
@@ -839,6 +871,20 @@ such a source:
 - `kurama env` and `kurama exec` put it in `env_var`;
 - `kurama login` and `kurama logout` have nothing to do;
 - `kurama status` reports it as `not_checked`, because it resolves no secret.
+
+With `token = "keychain://<source>"` the key is the one you paste:
+
+- `kurama login <source>` says which hosts config.toml sends it to, asks for it
+  without showing it and keeps it in the login keychain; one that is there stays,
+  and `--force` asks for a new one, which is what helps when the provider refuses it.
+  Enter alone leaves the one that is there;
+- `kurama logout <source>` removes it, also when its section is gone. `kurama logout
+  --all` leaves it and says so;
+- `kurama status` shows `stored`, `none` or `unreadable`, and `--ready` the command
+  that asks for it;
+- under `KURAMA_AGENT=1`, `kurama api` and `kurama exec` use it, and `kurama token`
+  and `kurama env`, which would print it, and `kurama logout`, which would remove
+  it, are refused.
 
 A `kind = "secrets"` source is for a command that needs several secrets in
 its environment, such as a browser automation tool getting past a login
@@ -1180,6 +1226,7 @@ the tokens in `[mcp]` and `[mcp.clients.*]`.
 op://<vault>/<item>/<field>
 aws-secrets://<aws-profile>/<secret-id>[?region=<region>][#<json-key>]
 aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
+keychain://<source>
 ```
 
 `op://` goes through the 1Password CLI. The two AWS forms read Secrets
@@ -1196,7 +1243,13 @@ whichever store holds it. So two fields of one 1Password item take one
 
 The region comes from the ARN first, then `?region=`, then the AWS profile.
 
-A value shaped like `<scheme>://` whose scheme is none of the three is
+`keychain://<source>` is the key you pasted for `[auth.<source>]`. Only the `token`
+and the `client_secret` of that section take it. `kurama login <source>` asks for the
+key, and it is kept in the login keychain under the service `kurama-secret` (on
+Linux in the keyring of the desktop). config.toml never holds the key itself.
+[SECURITY.md](SECURITY.md) says who can read it.
+
+A value shaped like `<scheme>://` whose scheme is none of the four is
 refused with its line, so a misspelled scheme never passes as a literal
 password. `[auth.*] client_secret` and `[db.*] username` also accept a
 literal value; `[db.*] password` and `[auth.*] token` refuse one outright.
@@ -1214,6 +1267,11 @@ differently:
   redirect on `127.0.0.1` (with PKCE).
 - `device_code` shows a code and polls until you approve it.
 - `client_credentials` needs no person and works without a terminal.
+
+A source whose `client_secret` is `keychain://<source>` asks for the client secret
+before its grant, once, and keeps it when the grant worked. `--force` runs the grant
+again and asks for a new client secret first; press Enter alone to keep the current one.
+The question says which hosts get the secret, or which `issuer` names them.
 
 A stored token is reused while it is valid, and refreshed when a refresh
 token came with it, so `login` usually has nothing to do. Without a
@@ -1922,8 +1980,11 @@ it does not revoke sessions AWS has already issued.
 <summary><strong>Keychain prompts and unattended use</strong></summary>
 
 macOS asks for keychain access the first time a binary reads an entry.
-Choose **Always Allow**. Refusing is safe: the keychain is only a cache, so
-a session or token kurama cannot read is fetched again. A release binary is
+Choose **Always Allow**. Refusing is safe for sessions and tokens: there the keychain
+is only a cache, and kurama fetches again what it cannot read. A key you pasted is
+no cache. A run that cannot read it stops with `SECRET_UNAVAILABLE` (exit code 3)
+and never replaces it: allow kurama in a terminal, or paste a new key with
+`kurama login <source> --force`. A release binary is
 ad-hoc signed, so each upgrade asks once more per entry. A build from source
 installed with `cargo xtask install-signed` is signed with a local
 code-signing identity instead, and

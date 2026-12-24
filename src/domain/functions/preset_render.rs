@@ -47,6 +47,9 @@ pub struct Existing<'a> {
     pub vault: Option<&'a str>,
     /// The file the setup tells to append to.
     pub config_path: &'a str,
+    /// A key a person pastes can be kept on this machine, so the setup asks
+    /// for the one that is missing.
+    pub keeps_keys: bool,
 }
 
 /// A refusal. `NotFound` is `PRESET_NOT_FOUND`, an auth named like an AWS
@@ -89,7 +92,7 @@ impl PresetError {
                 "`kurama preset --json` lists each preset's inputs and its setup page; the `next` of `kurama preset setup <ID>`'s configure step says how to make the missing ones"
             }
             Self::LiteralSecret { .. } => {
-                "give op://<vault>/<item>/<field>, aws-secrets://<aws-profile>/<secret-id> or aws-ssm://<aws-profile>/<parameter-name>, or leave the secret out when the file's [auth.*] is reused; the file was not changed"
+                "leave the secret out: in a terminal the setup asks for it without showing it. Or give op://<vault>/<item>/<field>, aws-secrets://<aws-profile>/<secret-id> or aws-ssm://<aws-profile>/<parameter-name>; the file was not changed"
             }
             Self::InputRefused { .. } => "fix the input; the file was not changed",
             Self::ApiTaken { .. } => "give the new API another name with --as <name>",
@@ -422,7 +425,13 @@ fn setup_steps(
 ) -> Vec<String> {
     let vault = existing.vault.unwrap_or(ANY_VAULT);
     let item = item_name(request.auth_name(preset));
-    let credential = by_hand.create.iter().chain(&by_hand.store);
+    let missing = preset.secret_input().filter(|(input, _)| {
+        needed_inputs(preset, auth_action).contains(&input.key)
+            && !request.inputs.contains_key(input.key)
+    });
+    let asks_for = missing.filter(|_| existing.keeps_keys);
+    let store = by_hand.store.iter().filter(|_| asks_for.is_none());
+    let credential = by_hand.create.iter().chain(store);
     let mut steps: Vec<String> = credential.chain(&by_hand.api).cloned().collect();
     let mut command = format!("kurama preset setup {}", preset.id);
     if let Some(name) = &request.api_name {
@@ -437,6 +446,7 @@ fn setup_steps(
             .expect("a template names a declared input");
         let value = match (request.inputs.get(key), &input.secret) {
             (Some(value), _) => value.clone(),
+            (None, Some(_)) if asks_for.is_some() => continue,
             (None, Some(secret)) => format!("op://{vault}/{item}/{}", secret.field),
             (None, None) => format!("<{}>", key.replace('_', "-")),
         };
@@ -445,9 +455,21 @@ fn setup_steps(
             shell_quote(&format!("{key}={value}"))
         ));
     }
+    let path = existing.config_path;
+    let Some((input, secret)) = asks_for else {
+        steps.push(format!(
+            "Set it up -- append the sections to {path}, check them and try the credential:\n{command}"
+        ));
+        return steps;
+    };
+    let noun = secret.noun;
+    let reference = format!("{}=op://{vault}/{item}/{}", input.key, secret.field);
     steps.push(format!(
-        "Set it up -- append the sections to {}, check them and try the credential:\n{command}",
-        existing.config_path
+        "Where 1Password or AWS has the {noun} already, name it: add --set {} to the command below",
+        shell_quote(&reference)
+    ));
+    steps.push(format!(
+        "Set it up -- in a terminal, where it asks for the {noun} without showing it, keeps it on this machine and appends the sections to {path}:\n{command}"
     ));
     steps
 }

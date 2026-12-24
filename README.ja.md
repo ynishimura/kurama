@@ -65,7 +65,7 @@ kurama agent
 </details>
 
 ## コーディングエージェントのために
-<!-- en: 0c6af5fcc2b7 -->
+<!-- en: c6a40c8ef701 -->
 
 **「いま使っている GitHub アカウントは？」** とエージェントに聞いてみましょう。`github` API を設定しておくと、送信前にリクエストの内容を確認し、ユーザー名だけを取り出せます。
 
@@ -88,7 +88,7 @@ kurama api github /user --jq .login
 | 呼ぶ前に API を知る | `kurama api <API> --schema` が、すべてのオペレーションを網羅した JSON の契約を 1 つ出力します。`--skill` を付けると Agent Skill（`SKILL.md`）になります。 |
 | 呼び出しが何をするか知る | `--dry-run --json` は、リクエストの概要と、実行した場合に起きる作用を 1 つずつ表示します。作用とは、API リクエスト、1Password の読み取り、STS の呼び出し、ブラウザの起動です。 |
 | 失敗から立て直す | `--json` か `--jq` を付けると、失敗は stderr に 1 つの JSON ドキュメントとして出ます。中身は `code`、`category`、`exit_code`、`message`、`hint`、`retry`、`next_actions` です。 |
-| 手を止めて人に頼むべき時を知る | 終了コード 3 は、人の操作が必要という意味です（ログインの承認、1Password のロック解除など）。エラーには、人に渡すべきコマンドが書かれています。ターミナルがなければ、プロンプトで待ち続けることはありません。 |
+| 手を止めて人に頼むべき時を知る | 終了コード 3 は、人の操作が必要という意味です（ログインの承認、キーの貼り付け、1Password のロック解除など）。エラーには、人に渡すべきコマンドが書かれています。ターミナルがなければ、プロンプトで待ち続けることはありません。 |
 | 無人で動く | キーチェーンから読んだ 1Password のサービスアカウントトークンで、MFA コードとシークレットをプロンプトなしで取得します。キャッシュした 1 つの MFA セッションで、その背後にあるすべてのロールをまかなえます。 |
 
 契約は一度エージェントに渡しておくだけです。
@@ -108,23 +108,23 @@ kurama data 's3://my-bucket/orders/2026-08.parquet' --aws-profile ops --query 'S
 </details>
 
 ## クイックスタート
-<!-- en: 232d43dc5d72 -->
+<!-- en: 5a1a7efb01d6 -->
 
 インストールしたら、やりたいことに合わせて始めましょう。
 
-- **API** — 1Password の参照先を指定して [GitHub プリセットを設定](#最初の切り替え)します。設定時にテストの読み取りが 1 回あります。次のリクエストは `--dry-run --json` で事前に確認できます。
+- **API** — [GitHub を接続](#最初の切り替え)します。GitHub のページでトークンを作り、貼り付けるだけです。kurama が 1 回の読み取りで試します。次のリクエストは `--dry-run --json` で事前に確認できます。
 - **AWS** — シェルごと切り替える場合は [zsh 連携](#インストール)を有効にします。1 コマンドだけなら `kurama exec dev -- <command>` を使います。以下の例では既存のロール名を `dev` としています。
 - **ローカルデータ** — [手元のファイルに SQL を実行](#ファイルの分析)できます。クラウドの設定は不要です。
 
 ### 動作環境
-<!-- en: 047450904c5f -->
+<!-- en: 8a56e16d0afd -->
 
-kurama は macOS と zsh（macOS の既定のシェル）を対象にしています。MFA セッションキャッシュと OAuth トークンの保存先は、ログインキーチェーンです。
+kurama は macOS と zsh（macOS の既定のシェル）を対象にしています。MFA セッションキャッシュ、OAuth トークン、貼り付けた API キーの保存先は、ログインキーチェーンです。
 
 Linux（`x86_64` と `aarch64`、glibc）でもビルドと実行ができます。既定では MFA セッションと OAuth トークンを毎回取得します。`KURAMA_SESSION_STORE` で保存先を指定すると、次の実行でも使えます。
 
 - `export KURAMA_SESSION_STORE=kernel`: Linux カーネルのメモリ（ユーザーごとの永続キーリング）に保存します。デスクトップもパッケージも不要で、SSH やエージェントからも使えます。同じユーザーのプログラムはどれも中身を読み取れます。MFA セッションとトークンは期限が来ると消えます。リフレッシュトークン付きのトークンは `kurama logout` まで残ります。再起動するか、kurama を 3 日間使わないとすべて消えます。Docker の既定の seccomp プロファイルでは使えません。コンテナに使用を許可すると、ホストや他のコンテナの同じユーザー ID とキーリングを共有します。
-- `export KURAMA_SESSION_STORE=secret-service`（または `KURAMA_SECRET_SERVICE=1`）: 信頼できるデスクトップのキーリングに保存します。`libsecret-tools` と GNU coreutils を導入し、Secret Service の既定のコレクションを解錠してください。同じコレクションにアクセスできる他のアプリからも読み取れる場合があります。SSH、エージェント、標準入力が端末でない場合には利用しません。
+- `export KURAMA_SESSION_STORE=secret-service`（または `KURAMA_SECRET_SERVICE=1`）: 信頼できるデスクトップのキーリングに保存します。`libsecret-tools` と GNU coreutils を導入し、Secret Service の既定のコレクションを解錠してください。同じコレクションにアクセスできる他のアプリからも読み取れる場合があります。SSH、エージェント、標準入力が端末でない場合には利用しません。Linux では、貼り付けたキーを保存できるのはここだけです。そのため、こうした実行では 1Password や AWS への[参照](#シークレットの参照)を使ってください。
 
 `kurama login` が保存したものを `kurama logout` で削除できるように、シェルの設定ファイルに書いておきます。設定の解除だけでは削除されません。macOS ではこの変数は無視されます。
 
@@ -134,8 +134,10 @@ Linux（`x86_64` と `aarch64`、glibc）でもビルドと実行ができます
 
 Alpine Linux（x86_64、aarch64）向けに [musl の動的リンクによるソースビルド](docs/development/setup.md#alpine-linux) を試験的に用意しています。musl 版バイナリは配布していません。Windows は未対応です。
 
-- `~/.aws/config` にある AWS ロールのプロファイルと、その元になる認証情報へのアクセス。kurama がサインインする IAM Identity Center の SSO プロファイル、または自身のキーをそのまま認証情報とする IAM ユーザーのプロファイル（`role_arn` なし）でも構いません
-- `op://` シークレットと、MFA コードの自動入力のための [1Password CLI](https://developer.1password.com/docs/cli/)（`op`）。アイテムの用意は[設定](#設定)で説明します。アイテムがなければ、kurama が端末で[コードを尋ねます](#mfa-セッションキャッシュ)
+必要なものは、つなぐ相手によって変わります。API キーには 1Password も AWS も要りません。kurama がキーを尋ね、保存します。
+
+- AWS を使う場合: `~/.aws/config` にあるロールのプロファイルと、その元になる認証情報へのアクセス。kurama がサインインする IAM Identity Center の SSO プロファイル、または自身のキーをそのまま認証情報とする IAM ユーザーのプロファイル（`role_arn` なし）でも構いません
+- 任意: `op://` シークレットと、MFA コードの自動入力のための [1Password CLI](https://developer.1password.com/docs/cli/)（`op`）。アイテムの用意は[設定](#設定)で説明します。アイテムがなければ、kurama が端末で[コードを尋ねます](#mfa-セッションキャッシュ)
 
 ### インストール
 <!-- en: 5387440c5721 -->
@@ -191,7 +193,7 @@ whence -w kurama   # kurama: function
 補完は、スクリプトを出力したバイナリを絶対パスで呼び出し、シェルのラッパーを通りません。バイナリを切り替えたら `eval` の行を実行し直してください。`fpath` を自分で管理している場合は、補完スクリプトだけを出力する `kurama init zsh --completion-only` を使えます。
 
 ### 最初の切り替え
-<!-- en: d8cf4055ea14 -->
+<!-- en: 425b6668069d -->
 
 ```bash
 kurama status                # See the profiles of ~/.aws/config and ~/.aws/credentials
@@ -204,8 +206,10 @@ kurama unset                 # Clear the credentials when you are done
 API と Claude Code を使う場合は、1 つのコマンドでプリセットを何もない状態から最初の応答まで進められます。設定の追加、検証、認証情報の確認、Claude Code 用の kurama の Skill、1 回の読み取りを順に行い、どこで止まっても次に実行するコマンドを示します。
 
 ```bash
-kurama preset setup github --set secret=op://Agent/kurama-github/credential
+kurama preset setup github
 ```
+
+トークンを作るページを示し、トークンを尋ねます。貼り付けたトークンは画面に表示しません。kurama は上の 1 回の読み取りでトークンを試し、ログインキーチェーンに保存して、config.toml にはその名前だけを書きます。トークンがすでに 1Password や AWS にある場合は、代わりに[参照](#シークレットの参照)を指定します（`--set secret=op://Agent/kurama-github/credential`）。
 
 その後、`kurama agent` がエージェント向けのレシピを出力します。たとえば、AWS Lambda 関数が失敗する原因を、ログとリポジトリの最近の変更から読み取りだけで調べる手順です。
 
@@ -213,7 +217,7 @@ kurama preset setup github --set secret=op://Agent/kurama-github/credential
 <summary><strong>アップデートとアンインストール</strong></summary>
 
 ### アップデート
-<!-- en: f7a430b0e576 -->
+<!-- en: b5db835f93f6 -->
 
 ```bash
 brew upgrade kurama                          # a Homebrew install
@@ -222,22 +226,25 @@ cd kurama && git pull && cargo xtask install-signed   # a build from source
 
 シェルインストーラーで入れた場合は、インストーラーをもう一度実行します。そのあと新しいシェルを開くか `eval` の行を実行し直し、ラッパーと補完を新しいバイナリのものにしてください。新しいバイナリは、キーチェーン項目ごとに一度アクセスの許可を求めることがあります。[キーチェーンのプロンプト](#mfa-セッションキャッシュ)を参照してください。
 
-この最初の許可はターミナルから行ってください。macOS はキーチェーンへのアクセスをバイナリの署名ごとに許可しますが、ターミナルがないと承認するプロンプトが出ません。その場合は読み取りが `macOS denied this build access to the keychain entry` で失敗し、`kurama status` はセッションを `unreadable` と表示し、`env` / `exec` はキャッシュを使わずに新しい MFA セッションを取得します。ターミナルで一度承認すれば解決します。
+この最初の許可はターミナルから行ってください。macOS はキーチェーンへのアクセスをバイナリの署名ごとに許可しますが、ターミナルがないと承認するプロンプトが出ません。その場合は読み取りが `macOS denied this build access to the keychain entry` で失敗し、`kurama status` はセッションを `unreadable` と表示し、`env` / `exec` はキャッシュを使わずに新しい MFA セッションを取得します。貼り付けたキーは取得し直せないため、それを使う実行は終了コード 3 で止まります。ターミナルで一度承認すれば解決します。`kurama login <source>` を実行すると確認が出ます。
 
 ### アンインストール
-<!-- en: 1d057902f4f4 -->
+<!-- en: 83f131445a7b -->
 
 ```bash
-kurama logout --all      # optional: remove cached MFA sessions and OAuth tokens from the keychain
+kurama logout --all      # remove cached MFA sessions and OAuth tokens; it names the keys you pasted
+kurama logout <source>   # remove a key you pasted, once for each
 brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 ```
+
+ログアウトは、バイナリを削除する前に行ってください。キーチェーンに残ったものを消す手段が、ほかにないためです。`logout --all` が名前を挙げるのは、config.toml が使っている貼り付けたキーです。セクションを消したあとに残ったキーは、キーチェーンアクセスのサービス `kurama-secret` にあります。
 
 そのあと `~/.zshrc` から `eval "$(kurama init zsh)"` の行を削除します。設定は `~/.config/kurama/` に残ります。
 
 </details>
 
 ## 使い方
-<!-- en: 856ecc1d7896 -->
+<!-- en: e0ddad14b429 -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
@@ -260,8 +267,9 @@ kurama config add --file new.toml   # append sections, checked whole first; --dr
 kurama config set core.log_level '"debug"'   # change one key in place; set --file replaces whole sections
 kurama config remove api.old   # remove sections (unset removes keys); an [auth.*] an API still uses is refused
 kurama preset                # the bundled provider presets (GitHub, Google, Linear, ElevenLabs, OpenAI, Slack, Contentful, Fireworks, Jira, Zendesk, Backlog); reads no configuration
-kurama preset setup github --set secret=op://Agent/kurama-github/credential --dry-run  # its TOML, checked with the file; nothing written or sent
-kurama preset setup github --set secret=op://Agent/kurama-github/credential  # add (or keep), check, credential, Claude Code Skill, first read; resumable
+kurama preset setup github --dry-run  # its TOML, checked with the file; nothing written or sent
+kurama preset setup github   # asks for the token, tries and keeps it; add (or keep), check, Claude Code Skill, first read; resumable
+kurama preset setup github --set secret=op://Agent/kurama-github/credential  # with a token 1Password has: nothing is asked
 kurama logout ops            # remove the cached MFA session of the profile's MFA device
 kurama logout --all          # remove every cached MFA session and stored token
 
@@ -320,7 +328,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 `kurama console` はサインイン URL をブラウザにだけ渡し、どこにも出力しません。この URL は、15 分のあいだ、開いた人をそのロールでサインインさせるためです。ブラウザが開かないときや、ブラウザが別のマシンにあるときは、`--no-browser` を付けると URL を stdout に出力します。エージェントの実行ではこれを拒否します。以前のバージョンの stderr から `# Console URL:` を読んでいたスクリプトは、`kurama console <PROFILE> --no-browser` の stdout を読むようにしてください。
 
 ### 終了コードとエラー出力
-<!-- en: 037da7d40000 -->
+<!-- en: 30c2c188d715 -->
 
 失敗すると、stderr に `error[CODE]: message` の行が 1 行出力され、場合によってはその後に `hint:` の行が続きます。
 
@@ -329,25 +337,25 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 | `0` | 成功 |
 | `1` | ツールのエラー（ネットワーク障害、jq のエラー） |
 | `2` | 使い方の誤り: 不明なプロファイルや API、不正な設定、ソースの種類が対応していない動詞、TUI 用の端末がない、`exec` が起動できないコマンド。不正な引数では `error[CODE]` の行は出ず、clap の使い方の説明が出力されます。ただし、サブコマンドが使い方のエラーを自分で報告する場合は除きます（`kurama agent --json` の `usage_error`） |
-| `3` | 人の操作が必要です。hint に従ってください（端末での `kurama login <source>`、`op signin`、キーチェーンのロック解除） |
+| `3` | 人の操作が必要です。hint に従ってください（端末での `kurama login <source>` や `kurama preset setup <ID>`、`op signin`、キーチェーンのロック解除） |
 | `4` | リモート側がリクエストを拒否しました: AWS、認可サーバー、または 2xx 以外の HTTP ステータス |
 
 `exec` は起動したコマンド自身の終了コードを返します。`Ctrl-C`、SIGTERM、SIGHUP を受け取ると、起動した `op` や `session-manager-plugin` も含めて 1 秒ほどで終了し、シェルには 128 + シグナル番号（`Ctrl-C` なら 130）が渡ります。例外は `db` と `data` のステートメントを実行している間の `Ctrl-C` だけで、ステートメントを止めて `error[DB_FAILED]` または `error[DATA_FAILED]` として報告します。SIGTERM と SIGHUP は、このときも実行を終了します。`KURAMA_LOG_FORMAT=json` を設定すると、stderr のログが 1 行 1 つの JSON オブジェクトになります。`RUST_LOG` には `target=level` の指定をカンマ区切りで書きます（`kurama=debug,hyper=trace`）。レベルだけを書くと全ターゲットに適用され、ターゲットだけを書くとそのターゲットのすべてのログが出ます。レベルとして読めない指定は stderr に示したうえで無視します。AWS SDK の `trace` のログには秘密の値が入ることがあるため、出力しません。stdout に出るのはデータだけです。エクスポート用のスクリプト、JSON、ステータスの表、または `exec` で実行したコマンドの出力です。
 
 ### TUI モード
-<!-- en: e3a58c540655 -->
+<!-- en: d6554717e578 -->
 
 コマンドを付けずに `kurama` を実行すると、ホーム画面が開きます。表示されるものは次のとおりです。
 
 - モードのバッジを並べたヘッダー
-- 1 つのリスト。先に並ぶのは、種類を問わず今使えるものです（AWS プロファイル、API、データベース、データ、S3 接続、現在のディレクトリのファイル）。各行には、今すぐ使えるかどうかが表示されます。使えるなら `ready`（ログインに期限があれば残り時間付き）、先に必要なことがあれば `needs login` や `needs an MFA code` などです。使うたびに読むキーのように kurama にも分からないものは、空欄にします。このシェルが認証情報を保持している行には `*` が付きます。その下に、これから接続できるものが `+` 付きで続きます。
+- 1 つのリスト。先に並ぶのは、種類を問わず今使えるものです（AWS プロファイル、API、データベース、データ、S3 接続、現在のディレクトリのファイル）。各行には、今すぐ使えるかどうかが表示されます。使えるなら `ready`（ログインに期限があれば残り時間付き）、先に必要なことがあれば `needs login`、`needs a key`、`needs an MFA code` などです。使うたびに 1Password から読むキーのように kurama にも分からないものは、空欄にします。このシェルが認証情報を保持している行には `*` が付きます。その下に、これから接続できるものが `+` 付きで続きます。
 - 選択中の行の詳細ペイン（幅 100 桁以上の端末のみ）。セッションやトークンの状態は `kurama status` と同じ言葉で示します。
 - キー操作のヒント 1 行。選択中の行で Enter が何をするかも示します。
 
 Enter を押すと、その行を使うところまで進みます。
 
 - AWS プロファイルでは、`kurama env` と同じようにロールの認証情報をエクスポートします。ロールのないプロファイルでは、そのプロファイル自身のアクセスキーをエクスポートします。MFA コードを持つ 1Password のアイテムがない場合は、ダイアログでコードを尋ねます。SSO プロファイルのログインがないか期限が切れている場合は、先にブラウザーを開いてサインインします。ヘッダーには選択中のプロファイルの MFA セッションの残り時間が表示され、15 分を切ると警告が出ます。
-- API、データベース、Data ワークスペース、S3 接続では、それぞれのエクスプローラーを開きます。エクスプローラーを終了すると元の行に戻ります。API のログインがまだのとき、または切れているときは、先に `kurama login` を実行します。定義（OpenAPI）のない API では、呼び出し方を表示します。
+- API、データベース、Data ワークスペース、S3 接続では、それぞれのエクスプローラーを開きます。エクスプローラーを終了すると元の行に戻ります。API のログインがまだのとき、または切れているときは、先に `kurama login` を実行します。貼り付けたキーがこの端末に保存されていない場合も、ここで尋ねます。定義（OpenAPI）のない API では、呼び出し方を表示します。
 - Auth ソースでは `kurama login` を実行します。
 - `found here` のファイルでは、SQLite ならデータベースエクスプローラー、API の定義なら OpenAPI エクスプローラーを開き、それ以外ならデータエクスプローラーを開いて先頭の行を表示します。
 - `+` の付いたプロバイダーでは、後述の手順で接続します。`aws` の行はプロファイルが 1 つもない間だけ表示され、接続方法を示します。その説明を閉じると、リストを読み直します。
@@ -356,13 +364,13 @@ Enter を押すと、その行を使うところまで進みます。
 
 設定がなくても使えます。現在のディレクトリにある SQLite、CSV、JSONL、Parquet ファイルと、`openapi.*` と `swagger.*`（JSON か YAML）のファイルが `found here` と表示されて並びます。読むのはファイル名とサイズだけで、サブディレクトリは探しません。並べるのは種類ごとに最初の 1,000 ファイルまでです。
 
-接続できるプロバイダーは、`kurama preset` がセクションを同梱しているものです。API を設定したプロバイダーはリストから消えます。2 つ目のアカウントを接続するときは、`a` を押すとパレットにすべてのプロバイダーが `connect github` のような名前で並びます。Enter を押すと、`kurama preset setup` が書き込むのと同じセクションを、オプションを書かずに追加できます。行うのは追加までです。最初のリクエストは送らず、Claude Code 用の Agent Skill も書き込みません。
+接続できるプロバイダーは、`kurama preset` がセクションを同梱しているものです。API を設定したプロバイダーはリストから消えます。2 つ目のアカウントを接続するときは、`a` を押すとパレットにすべてのプロバイダーが `connect github` のような名前で並びます。Enter を押すと、`kurama preset setup` が書き込むのと同じセクションを、オプションを書かずに追加できます。行うのは追加までで、Claude Code 用の Agent Skill は書き込みません。
 
-1. プリセットに必要な項目を 1 つずつ尋ねます。トークンや OAuth クライアントを作るプロバイダーのページもここで示します。シークレットは参照で指定します。この端末で読める保存先ごとに参照の例を表示し、値そのものを入力した場合は拒否して、再表示もしません。API の名前がすでに使われているときは、最初に別の名前を尋ねます。その名前は、2 つ目のアカウント専用の認証情報の名前にもなります。
-2. 追加する TOML と、再利用する `[auth.*]` に加わるスコープを表示します。<kbd>Ctrl-S</kbd> を押すまで何も書き込まず、シークレットも読みません。ここで Enter を押しても何も起きません。<kbd>Esc</kbd> で 1 つ前の手順に戻り、最初の手順からは何も変えずに閉じます。
-3. セクションを書き込み、新しい API の行を選択します。そこで Enter を押すと、必要ならログインしてからエクスプローラーを開きます。定義（OpenAPI）のない API では、呼び出し方を表示します。
+1. プリセットに必要な項目を 1 つずつ尋ねます。トークンや OAuth クライアントを作るプロバイダーのページもここで示します。トークンやクライアントシークレットはそこに貼り付けます。画面には点だけを表示します。すでに 1Password や AWS にある場合は、その参照を入力します。この端末で読める保存先ごとに例を表示します。キーを保存できる場所がない環境では、参照だけを受け付けます。API の名前がすでに使われているときは、最初に別の名前を尋ねます。その名前は、2 つ目のアカウント専用の認証情報の名前にもなります。
+2. 追加する TOML と、再利用する `[auth.*]` に加わるスコープを表示します。<kbd>Ctrl-S</kbd> を押すまで、送信も保存も書き込みもしません。ここで Enter を押しても何も起きません。<kbd>Esc</kbd> で 1 つ前の手順に戻り、最初の手順からは何も変えずに閉じます。
+3. 貼り付けたトークンを、プロバイダーへの 1 回の読み取りで試します。拒否されたトークンは保存せず、もう一度尋ねます。試さずに保存するコマンドも表示します。問題がなければログインキーチェーンに保存し、セクションを書き込んで、新しい API の行を選択します。そこで Enter を押すと、必要ならログインしてからエクスプローラーを開きます。定義（OpenAPI）のない API では、呼び出し方を表示します。
 
-失敗したコマンドは、エラーと hint を画面に残します。閉じると、元の行、検索、モードのまま続けられます。ログインがブラウザを待っているときや、コマンドが MFA コードを尋ねているときは、`Ctrl-C` でその処理だけをやめて、同じようにリストへ戻れます。kurama は終了しません。
+失敗したコマンドは、エラーと hint を画面に残します。閉じると、元の行、検索、モードのまま続けられます。ログインがブラウザを待っているときや、コマンドがキーや MFA コードを尋ねているときは、`Ctrl-C` でその処理だけをやめて、同じようにリストへ戻れます。kurama は終了しません。
 
 どの画面でもマウスを使えます。ホイールはポインターの下にあるリスト、結果、テキストを動かし、クリックは行、セル、タブを選びます。クリックだけで処理が始まることはなく、実行するのは Enter です。マウスで文字列を選択するには、Shift を押しながらドラッグします（iTerm2 では Option、Terminal.app では Fn）。マウスを端末に任せる設定もあります。
 
@@ -395,7 +403,7 @@ mouse = false
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了。ヘルプやエラーの上では <kbd>q</kbd> はそれを閉じる |
 
 ## 設定
-<!-- en: 870f3ca0e985 -->
+<!-- en: 998da0ca6b78 -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -410,7 +418,7 @@ kurama は `~/.config/kurama/config.toml` を読みます。別のファイル�
 
 `kurama config check`（エージェントや CI 向けには `--json`）は、1 回の実行ですべての問題を列挙します。問題はセクションごとに 1 件ずつ、行番号と、失敗するコマンドが出すはずのコードを添えて示されます。使用中のファイルとそれが選ばれた理由、各 `openapi` 定義の状態も報告します。読むのはローカルファイルか URL のキャッシュだけで、何も取得しません。エラーに当たる問題が 1 つでもあれば、`CONFIG_INVALID` で終了コード 2 を返します。
 
-古い OAuth 設定に `client_secret` が直接書かれていると、`CONFIG_LITERAL_SECRET` の警告で値を表示せずにセクションを知らせます。警告だけなら終了コードは 0 です。シークレットを保管先に登録したら、参照への置き換えをプレビューします。次は 1Password の例です。
+古い OAuth 設定に `client_secret` が直接書かれていると、`CONFIG_LITERAL_SECRET` の警告で値を表示せずにセクションを知らせます。警告だけなら終了コードは 0 です。ログインキーチェーンに保存するには、このキーの値を `keychain://legacy` に変えて `kurama login legacy` を実行し、尋ねられたらシークレットを貼り付けます。シークレットマネージャーを使う場合は、登録してから参照への置き換えをプレビューします。次は 1Password の例です。
 
 ```sh
 kurama config set auth.legacy.client_secret '"op://Agent/Legacy/client_secret"' --dry-run
@@ -440,14 +448,14 @@ kurama config set auth.legacy.client_secret '"op://Agent/Legacy/client_secret"' 
 - Zendesk（OAuth の client credentials グラント）
 - Backlog（クエリ文字列に入れる API キー）
 
-`kurama preset setup <ID> --set <key>=<value>...` は、プリセットを 1 つ、何もない状態から最初の応答まで進めます。各手順を `done`、`planned`、`needs_action`、`failed`、`skipped` のいずれかで報告し、次に実行するコマンドを示します。
+`kurama preset setup <ID> [--set <key>=<value>]...` は、プリセットを 1 つ、何もない状態から最初の応答まで進めます。各手順を `done`、`planned`、`needs_action`、`failed`、`skipped` のいずれかで報告し、次に実行するコマンドを示します。
 
-1. `config add` と同じ書き込み処理で、プリセットのセクションを追加します。TOML は省略せずに展開され、プリセット名のコメントが付くので、認証情報の送り先となる URL はすべてファイルを見れば分かります。ファイルの既存の内容とコメントは残ります。既存の `[auth.*]` は、その内容がプリセットと一致する場合に限って再利用します（足りないスコープは、同じ書き込みで追加します）。`--as` で API の名前を、`--auth-as` で認証の名前を変えられます。書き込みの前に、結果全体を検証します。`[api.*]` がすでにあればそのまま残すので、2 回目の実行は前回止まったところから再開します。
+1. `config add` と同じ書き込み処理で、プリセットのセクションを追加します。TOML は省略せずに展開され、プリセット名のコメントが付くので、認証情報の送り先となる URL はすべてファイルを見れば分かります。ファイルの既存の内容とコメントは残ります。既存の `[auth.*]` は、その内容がプリセットと一致する場合に限って再利用します（足りないスコープは、同じ書き込みで追加します）。`--as` で API の名前を、`--auth-as` で認証の名前を変えられます。書き込みの前に、結果全体を検証します。`[api.*]` がすでにあればそのまま残すので、2 回目の実行は前回止まったところから再開します。`--set` で指定していないトークンやクライアントシークレットは、端末で尋ねます。トークンは手順 4 の読み取りで先に試します。プロバイダーが拒否したトークンはもう一度尋ね、応答が得られなければ何も保存せず、何も書き込みません。有効でも、その読み取りの権限がない（HTTP 403）トークンは保存します。すでに保存されているキーがあれば、Enter だけでそれを使えます。OAuth のクライアントシークレットは単独では試せないため、試さずに保存し、その旨を表示します。端末に人がいない実行は、終了コード 3 と実行すべきコマンドを示して止まります。
 2. config.toml を読み直し、人の操作なしで認証情報を使えるかを示します（必要なログインは次の手順として示します）。
 3. kurama の Agent Skill を `~/.claude/skills/kurama/SKILL.md` に書きます。
 4. プリセットの例を 1 回の GET で送ります。この読み取りには `kurama api` と同じく `[agent]` ポリシーと監査ログが適用されます。
 
-失敗は通常どおりのコードで報告します。1Password のロックは `SECRET_UNAVAILABLE`、ログイン未完了は `OAUTH_LOGIN_REQUIRED`、認証情報の拒否は `API_HTTP_ERROR` です。`--dry-run` はセクションを計画・検証して TOML を出力するだけで、何も書かず何も送りません。`--offline` は読み取り以外のすべてを行います。
+失敗は通常どおりのコードで報告します。1Password のロックは `SECRET_UNAVAILABLE`、ログイン未完了は `OAUTH_LOGIN_REQUIRED`、認証情報の拒否は `API_HTTP_ERROR` です。`--dry-run` はセクションを計画・検証して TOML を出力するだけで、何も書かず何も送りません。`--offline` は読み取り以外のすべてを行うため、トークンは試さずに保存します。権限を絞ったトークンを、プロバイダーが HTTP 401 で拒否する場合にも使えます。
 
 ```toml
 [core]
@@ -501,7 +509,7 @@ grant_type = "authorization_code"   # or device_code, client_credentials
 auth_url = "https://github.com/login/oauth/authorize"
 token_url = "https://github.com/login/oauth/access_token"
 client_id = "Iv1.xxxxxxxx"
-client_secret = "op://Agent/GitHub OAuth App/client_secret"   # op://, aws-secrets://, aws-ssm:// or a literal
+client_secret = "op://Agent/GitHub OAuth App/client_secret"   # op://, aws-secrets://, aws-ssm://, keychain://github or a literal
 scopes = ["repo", "read:user"]
 env_var = "GITHUB_TOKEN"       # kurama env / exec put the token here; default KURAMA_TOKEN
 # redirect_port = 8080         # fixed loopback port; default: an ephemeral port
@@ -515,7 +523,7 @@ scopes = ["openid", "email"]
 
 [auth.elevenlabs]              # an API key issued elsewhere: no grant, nothing cached
 kind = "token"
-token = "op://Agent/ElevenLabs/api-key"   # a reference only; a literal is refused
+token = "keychain://elevenlabs"   # the key you paste at `kurama login elevenlabs`; or op://, aws-secrets://, aws-ssm://. A literal is refused
 header = "xi-api-key"          # default Authorization
 format = "{token}"             # default "Bearer {token}"; {token} is the only placeholder
 env_var = "ELEVENLABS_API_KEY" # kurama env / exec put the credential here; default KURAMA_TOKEN
@@ -584,6 +592,13 @@ OpenID Connect Discovery を使う場合は、パスや末尾のスラッシュ�
 - `kurama env` と `kurama exec` は値を `env_var` に入れます。
 - `kurama login` と `kurama logout` は何もしません。
 - `kurama status` はシークレットを解決しないため、`not_checked` と報告します。
+
+`token = "keychain://<source>"` と書くと、貼り付けたキーを使います。
+
+- `kurama login <source>` は、config.toml に書かれた送り先のホストを示してから、キーを画面に出さずに尋ね、ログインキーチェーンに保存します。すでにあるキーはそのまま残ります。`--force` を付けると新しいキーを尋ねるので、プロバイダーがキーを拒否したときはこれを使います。何も入力せずに Enter を押すと、今のキーが残ります。
+- `kurama logout <source>` は、セクションがなくなっていてもキーを削除します。`kurama logout --all` は削除せず、残したことを知らせます。
+- `kurama status` は `stored`、`none`、`unreadable` のいずれかを示します。`--ready` を付けると、キーを尋ねるコマンドも示します。
+- `KURAMA_AGENT=1` の実行では、`kurama api` と `kurama exec` はキーを使えます。キーを出力することになる `kurama token` と `kurama env`、キーを削除する `kurama logout` は拒否されます。
 
 `kind = "secrets"` のソースは、複数のシークレットを環境変数で受け取るコマンドのためのものです。たとえば、ブラウザー自動化ツールがログイン画面を通過する場合に使います。`kurama exec` か `kurama env` の実行時に `env` 配下の参照をすべて読み、すべて読めてからコマンドを起動します。読めない参照があれば、最初の 1 つの `SECRET_*` コードで失敗します。1 つの 1Password アイテムのフィールドは 1 回の `op` 呼び出しで読み、`?attribute=otp` の参照は実行のたびに新しく読みます。このソースでは次のようになります。
 
@@ -788,7 +803,7 @@ kurama obsidian files Daily                          # one path per line
 絶対パス、`..` を含むパス、`allow_paths` の外のパスは、CLI を実行する前に `OBSIDIAN_PATH_REFUSED` になります。`--listen` 経由で読んだノートは、ほかのツールの結果と同じくクライアントをホストするサービスのログに残ります。そこに渡ってよいフォルダだけを挙げてください。
 
 ### シークレットの参照
-<!-- en: 120c6a94261e -->
+<!-- en: 16893e41976c -->
 
 `[auth.*] client_secret`、`[auth.*] token`、`[auth.*.env]` の各値、`[db.*] username`、`[db.*] password`、`[mcp]` と `[mcp.clients.*]` のトークンには、シークレットの保管場所への参照を使います。
 
@@ -796,6 +811,7 @@ kurama obsidian files Daily                          # one path per line
 op://<vault>/<item>/<field>
 aws-secrets://<aws-profile>/<secret-id>[?region=<region>][#<json-key>]
 aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
+keychain://<source>
 ```
 
 `op://` は 1Password CLI を通して読みます。AWS の 2 つの形式は、AWS プロファイルのロールで Secrets Manager と Parameter Store を読みます。経路は `kurama env` と同じ AssumeRole です。1 回の実行の中では、同じプロファイルを指すトンネル、IAM トークン、参照がいくつあっても、ロールを引き受けるのは 1 回だけです。`SecureString` は常に復号されます。
@@ -804,17 +820,21 @@ aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
 
 リージョンは ARN、`?region=`、AWS プロファイルの順に決まります。
 
-`<scheme>://` の形をしていて、スキームが 3 つのどれでもない値は行番号付きで拒否されます。スキームのつづりを間違えても、リテラルのパスワードとして通ってしまうことはありません。`[auth.*] client_secret` と `[db.*] username` はリテラルの値も受け付けますが、`[db.*] password` と `[auth.*] token` はリテラルを一切受け付けません。
+`keychain://<source>` は、`[auth.<source>]` のために貼り付けたキーです。使えるのは、そのセクションの `token` と `client_secret` だけです。`kurama login <source>` がキーを尋ね、ログインキーチェーンのサービス `kurama-secret` に保存します（Linux ではデスクトップのキーリング）。config.toml にキーそのものを書くことはありません。だれが読み取れるかは [SECURITY.md](SECURITY.md) にあります。
+
+`<scheme>://` の形をしていて、スキームが 4 つのどれでもない値は行番号付きで拒否されます。スキームのつづりを間違えても、リテラルのパスワードとして通ってしまうことはありません。`[auth.*] client_secret` と `[db.*] username` はリテラルの値も受け付けますが、`[db.*] password` と `[auth.*] token` はリテラルを一切受け付けません。
 
 `kurama status`、`--dry-run`、シェル補完では何も解決しません。解決した値をファイル、ログ、エラーメッセージに書き込むこともありません。
 ## OAuth ソースと `kurama api`
-<!-- en: e27b4e02c18e -->
+<!-- en: a217a219e1ac -->
 
 `kurama login <source>` はソースのグラントを実行し、取得したトークンをログインキーチェーンのサービス `kurama-token` に保存します。グラントごとに動作が違います。
 
 - `authorization_code`: ブラウザを開き、`127.0.0.1` へのリダイレクトを最大 5 分待ちます（PKCE 付き）。
 - `device_code`: コードを表示し、承認されるまでポーリングします。
 - `client_credentials`: 人の操作が要らず、端末がなくても動きます。
+
+`client_secret` が `keychain://<source>` のソースは、グラントの前に一度だけクライアントシークレットを尋ね、グラントが成功したら保存します。`--force` を付けると、新しいクライアントシークレットを尋ねてからグラントをやり直します。何も入力せずに Enter を押せば、今のものを使い続けます。尋ねるときに、シークレットの送り先のホスト（`issuer` の場合は、送り先を決める `issuer`）を示します。
 
 保存済みのトークンは有効な間は再利用され、リフレッシュトークンがあれば更新されます。そのため、たいていは `login` でやることはありません。端末がない場合、人の操作が必要なグラントは終了コード 3 と `hint: run \`kurama login <source>\` in a terminal` で止まります。
 
@@ -1138,7 +1158,7 @@ IAM で認証するユーザーには、保存しておくパスワードが要�
 書き込みには `--execute` を使います。接続を開く前に 2 つのチェックがあり、どちらかを満たさなければ拒否します。セクションに `allow_write = true` があること、そして呼び出しに `--rollback` か `--commit` が付いていることです。確認のプロンプトは出ません。`--rollback` はすべての文を実行したうえで何も残さないので、変更を加える前にその影響を測れます。`COMMIT` のように自分でトランザクションを終える文は拒否します。`CREATE TABLE` のように MySQL が自動でコミットする文も、`--rollback` では拒否します。`--max-affected-rows` は、想定より多くの行を変更した文を、コミットの後ではなく前の段階でロールバックします。詳しくは [ガード、上限、未検証の事項](docs/development/database.md) を参照してください。
 
 ## MFA セッションキャッシュ
-<!-- en: 9d8c5d41ec40 -->
+<!-- en: 093ce0772047 -->
 
 macOS では、kurama は `GetSessionToken` で得た認証情報をログインキーチェーンのサービス `kurama-session` に、MFA デバイスの ARN をキーにして保存します。同じデバイスを使うプロファイルはどれも、`AssumeRole` を呼ぶときにこのセッションを使い回すので、TOTP を改めて取得することはありません。セッションの有効期間は既定で 12 時間で、残りが 1 分以下になると更新します。JSON 出力やシェルの export スクリプトに出てくるのは、最終的なロールの認証情報だけです。
 
@@ -1179,7 +1199,7 @@ kurama logout --all
 <details>
 <summary><strong>キーチェーンのプロンプトと無人実行</strong></summary>
 
-macOS は、あるバイナリが初めてエントリを読むときにキーチェーンへのアクセス許可を求めます。**常に許可** を選んでください。拒否しても問題はありません。キーチェーンはキャッシュにすぎないので、kurama が読めなかったセッションやトークンは取得し直します。リリースバイナリはアドホック署名なので、アップグレードのたびにエントリごとにもう一度確認されます。ソースからビルドして `cargo xtask install-signed` でインストールした場合は、ローカルのコード署名 ID で署名されます。証明書の準備は一度だけで、手順は [セットアップガイド](docs/development/setup.md#keychain-prompts) にあります。`cargo install` を使うと、この署名は上書きされます。
+macOS は、あるバイナリが初めてエントリを読むときにキーチェーンへのアクセス許可を求めます。**常に許可** を選んでください。セッションとトークンについては、拒否しても問題はありません。キーチェーンはキャッシュにすぎず、読めなかったものは取得し直します。貼り付けたキーはキャッシュではありません。読めない場合は `SECRET_UNAVAILABLE`（終了コード 3）で止まり、kurama がキーを置き換えることはありません。ターミナルで kurama を許可するか、`kurama login <source> --force` で新しいキーを貼り付けてください。リリースバイナリはアドホック署名なので、アップグレードのたびにエントリごとにもう一度確認されます。ソースからビルドして `cargo xtask install-signed` でインストールした場合は、ローカルのコード署名 ID で署名されます。証明書の準備は一度だけで、手順は [セットアップガイド](docs/development/setup.md#keychain-prompts) にあります。`cargo install` を使うと、この署名は上書きされます。
 
 ヘッドレス実行では、キャッシュを読む間キーチェーンの対話を無効にします。そのため、キーチェーンがロックされている場合や、承認が必要なエントリの場合は、ダイアログを待たずにエラーを返します。無人で使う前に、キーチェーンのロックを解除し、対話的にバイナリを許可しておいてください。キーチェーンアダプターは、Keychain Services を通してログインキーチェーンの汎用パスワードを読み書きします。
 

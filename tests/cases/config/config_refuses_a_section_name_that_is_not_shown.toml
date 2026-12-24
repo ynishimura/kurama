@@ -1,0 +1,37 @@
+# A question for a key and every list name the sections of config.toml. A name
+# with an escape in it could write anything there, so the file is refused.
+id = "config_refuses_a_section_name_that_is_not_shown"
+feature = "config"
+
+[combination]
+command = "login"
+config = "rejected"
+
+[input]
+args = ["login", "gh"]
+then_run = [["config", "check"]]
+replace_config = '''
+[auth.gh]
+kind = "token"
+token = "keychain://gh"
+
+[api."x\u001b[2K\rconfig.toml sends it to api.github.com."]
+base_url = "{server}/api"
+auth = "gh"
+'''
+
+[expect]
+error = { code = "CONFIG_INVALID", exit = 2 }
+stdout = { contains = ["U+001B, a character that is not shown"] }
+stdout_excludes = ["\u001b", "\r"]
+stderr_excludes = ["\u001b", "\r"]
+sts_actions = []
+op_calls = 0
+api_calls = { count = 0 }
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+error = { code = "CONFIG_INVALID", exit = 2 }
+stderr_contains = ["U+001B, a character that is not shown"]
+stderr_excludes = ["\u001b", "\r"]

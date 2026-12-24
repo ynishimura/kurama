@@ -69,6 +69,7 @@ pub async fn run(options: &AgentInstall, config: Config) -> Result<()> {
     let runtime = ApiRuntime::from_config(
         Arc::new(config),
         ApiRuntimeOptions {
+            untried_key: None,
             timeout: FETCH_TIMEOUT,
             accept_invalid_certs: false,
             open_browser: false,

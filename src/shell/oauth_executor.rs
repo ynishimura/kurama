@@ -10,6 +10,7 @@ use std::time::Duration;
 use anyhow::Result;
 use tracing::{debug, warn};
 
+use super::api_error::RefusedKey;
 use super::api_runtime::ApiRuntime;
 use super::executor::emit_log;
 use super::not_kept::log_not_kept;
@@ -19,6 +20,7 @@ use crate::adapters::keychain::log_denied;
 use crate::adapters::oauth::CallbackListener;
 use crate::console::progress;
 use crate::domain::functions::oauth::{CALLBACK_PATH, encode_form};
+use crate::domain::types::SecretRef;
 use crate::ports::{HttpRequest, StoreError, TokenStoreError};
 use crate::workflows::oauth_token::{
     TokenEffect, TokenEvent, TokenFailure, TokenInput, TokenOutput, TokenState, step,
@@ -34,6 +36,9 @@ pub enum OAuthError {
     /// The authorization server refused.
     #[error("{0}")]
     Rejected(String),
+    /// It refused the client, whose secret a person pasted.
+    #[error("{message}")]
+    PastedSecretRejected { key: RefusedKey, message: String },
     /// The server could not be reached, answered nonsense, or the browser
     /// never came back.
     #[error("{0}")]
@@ -61,6 +66,7 @@ pub async fn execute_token_workflow(
 ) -> Result<TokenOutput> {
     let mut abandoned = pin!(abandoned);
     let profile = input.client.name.clone();
+    let has_pasted_secret = matches!(input.client.client_secret, Some(SecretRef::Keychain(_)));
     let mut state = TokenState::Initial;
     let mut event = TokenEvent::Start { input };
     let mut listener: Option<CallbackListener> = None;
@@ -98,7 +104,15 @@ pub async fn execute_token_workflow(
                         profile: profile.clone(),
                         message,
                     },
-                    TokenFailure::Rejected => OAuthError::Rejected(message),
+                    TokenFailure::ClientRejected if has_pasted_secret => {
+                        OAuthError::PastedSecretRejected {
+                            key: RefusedKey(profile),
+                            message,
+                        }
+                    }
+                    TokenFailure::Rejected | TokenFailure::ClientRejected => {
+                        OAuthError::Rejected(message)
+                    }
                     TokenFailure::Transport => OAuthError::Failed(message),
                     TokenFailure::Config => OAuthError::Config(message),
                 }

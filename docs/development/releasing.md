@@ -44,7 +44,9 @@ Developer ID.
 - macOS grants keychain access to an ad-hoc binary by its `cdhash`, which
   every release changes. So after an upgrade, the first read of each MFA
   session or OAuth token asks once. That is safe to refuse: the keychain is a
-  cache (AGENTS.md, invariant 1), and a refused read is fetched again. A run
+  cache (AGENTS.md, invariant 1), and a refused read is fetched again. A key a
+  person pasted is not: until the new build is allowed, a run that needs it is
+  `SECRET_UNAVAILABLE`. A run
   without a terminal gets the 1Password service account token from
   `OP_SERVICE_ACCOUNT_TOKEN` rather than from the keychain.
 - `cargo xtask install-signed` is for a build from source, not for a release:

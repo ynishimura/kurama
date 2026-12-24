@@ -390,21 +390,9 @@ fn render_sql(frame: &mut Frame, area: Rect, model: &DbModel) {
     frame.render_widget(Paragraph::new(lines), area);
 }
 
-/// The line under the tabs: the running request, the stop that ended the
-/// last one, or what the result on this tab is.
+/// The line under the tabs: the column being typed, the running request, the
+/// stop that ended the last one, or what the result on this tab is.
 fn status_line(model: &DbModel, cut: bool, width: usize) -> Line<'static> {
-    if let Some(running) = &model.running {
-        let text = if running.stopping {
-            format!("stopping… {} s", running.elapsed_secs)
-        } else {
-            let esc = match model.key_reader() {
-                KeyReader::Pane | KeyReader::Sql => "  Esc stops it",
-                _ => "",
-            };
-            format!("{}… {} s{esc}", running.ask.label(), running.elapsed_secs)
-        };
-        return Line::from(Span::styled(fit(&text, width), Tone::Info.style()));
-    }
     if model.finding {
         let found = model.found_columns().len();
         let count = match found {
@@ -420,6 +408,18 @@ fn status_line(model: &DbModel, cut: bool, width: usize) -> Line<'static> {
             format!("/{before}_{after}{count}"),
             Tone::Info.style(),
         ));
+    }
+    if let Some(running) = &model.running {
+        let text = if running.stopping {
+            format!("stopping… {} s", running.elapsed_secs)
+        } else {
+            let esc = match model.key_reader() {
+                KeyReader::Pane | KeyReader::Sql => "  Esc stops it",
+                _ => "",
+            };
+            format!("{}… {} s{esc}", running.ask.label(), running.elapsed_secs)
+        };
+        return Line::from(Span::styled(fit(&text, width), Tone::Info.style()));
     }
     if let Some(stop) = &model.last_stop {
         return Line::from(Span::styled(fit(stop, width), Tone::Warning.style()));

@@ -186,6 +186,15 @@ pub enum KeyReader<'a> {
     Pane(Focus),
 }
 
+impl KeyReader<'_> {
+    pub fn takes_text(&self) -> bool {
+        match self {
+            Self::Form(_) | Self::Filter => true,
+            Self::Modal(_) | Self::Pane(_) => false,
+        }
+    }
+}
+
 pub struct S3Model {
     pub summary: S3Summary,
     /// Where the bucket on screen is read, once it answered.

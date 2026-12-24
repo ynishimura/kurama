@@ -188,6 +188,7 @@ pub(crate) fn load_file(api: &ApiProfile, path: &str) -> Result<LoadedSpec> {
             key: api.spec_key(),
             location: path.display().to_string(),
             message: source.to_string(),
+            refused_key: None,
         }
         .into(),
     })?;
@@ -206,13 +207,14 @@ async fn load_url(
     refresh: bool,
     access: SpecAccess<'_>,
 ) -> Result<LoadedSpec> {
-    let unavailable = |message: String| ApiError::SpecUnavailable {
+    let account = description.account.as_deref();
+    let unavailable = |message: String, status: Option<u16>| ApiError::SpecUnavailable {
         api: api.name.clone(),
         key: api.spec_key(),
         location: diagnostic_origin(url),
         message,
+        refused_key: account.and_then(|_| runtime.refused_key(api, status?)),
     };
-    let account = description.account.as_deref();
     let cache = SpecCache::new(runtime.spec_cache_dir(), account);
     let copy = cache.load(url);
     if let Some(cached) = &copy
@@ -249,9 +251,11 @@ async fn load_url(
                     fetched_at: cached.fetched_at,
                 },
             ),
-            None => {
-                Err(unavailable("no copy is cached and nothing is fetched offline".into()).into())
-            }
+            None => Err(unavailable(
+                "no copy is cached and nothing is fetched offline".into(),
+                None,
+            )
+            .into()),
         };
     }
     if account.is_some() && matches!(access, SpecAccess::WithoutCredential) {
@@ -310,14 +314,14 @@ async fn load_url(
                 return Err(error);
             };
             return match (cached, answered) {
-                (_, Some(300..500)) => Err(unavailable(reason).into()),
+                (_, Some(300..500)) => Err(unavailable(reason, answered).into()),
                 (Some(cached), _) => stale(api, url, cached, reason),
                 // Too long: its own code says how to raise the limit.
                 (None, Some(200..300)) => Err(error.context(format!(
                     "cannot load the API description {}",
                     diagnostic_origin(url)
                 ))),
-                (None, _) => Err(unavailable(reason).into()),
+                (None, _) => Err(unavailable(reason, None).into()),
             };
         }
     };
@@ -357,7 +361,7 @@ async fn load_url(
                 }
                 Ok(loaded)
             }
-            None => Err(unavailable("HTTP 304 without a cached copy".into()).into()),
+            None => Err(unavailable("HTTP 304 without a cached copy".into(), None).into()),
         };
     }
     if response.is_success() {
@@ -391,7 +395,7 @@ async fn load_url(
     let status = format!("HTTP {}", response.status);
     match cached {
         Some(cached) if response.status >= 500 => stale(api, url, cached, status),
-        _ => Err(unavailable(status).into()),
+        _ => Err(unavailable(status, Some(response.status)).into()),
     }
 }
 

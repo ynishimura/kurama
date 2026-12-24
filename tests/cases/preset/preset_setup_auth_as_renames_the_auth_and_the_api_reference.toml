@@ -64,6 +64,6 @@ stdout_json = { "/key" = "auth.github", "/value/kind" = "oauth", "/value/client_
 
 [[expect.runs]]
 run = 4
-error = { code = "ARGUMENT_INVALID", exit = 2 }
-stdout = { contains = ["In 1Password, add an API Credential named kurama-gh-work and ", "/kurama-gh-work/credential"] }
+error = { code = "SECRET_UNAVAILABLE", exit = 3, message = "the token of 'gh-work' is pasted by a person at a terminal" }
+stdout = { contains = ["/kurama-gh-work/credential"] }
 stdout_excludes = ["kurama-github"]

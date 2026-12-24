@@ -482,12 +482,13 @@ fn token_post(session: &Session, grant: &TokenGrant) -> (String, Vec<(String, St
 /// A token request the server refused, or answered with something that is
 /// not a token: `context` says which request it was.
 fn token_failed(context: &str, error: TokenError) -> (TokenState, Vec<TokenEffect>) {
-    match error {
-        TokenError::Rejected { .. } | TokenError::Status { .. } => {
-            failed(TokenFailure::Rejected, format!("{context}: {error}"))
-        }
-        TokenError::Invalid(message) => failed(TokenFailure::Transport, message),
-    }
+    let failure = match &error {
+        TokenError::Rejected { error } if error == "invalid_client" => TokenFailure::ClientRejected,
+        TokenError::Status { status: 401 } => TokenFailure::ClientRejected,
+        TokenError::Rejected { .. } | TokenError::Status { .. } => TokenFailure::Rejected,
+        TokenError::Invalid(message) => return failed(TokenFailure::Transport, message.clone()),
+    };
+    failed(failure, format!("{context}: {error}"))
 }
 
 fn client_auth(session: &Session) -> ClientAuth<'_> {

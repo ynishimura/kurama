@@ -12,7 +12,11 @@ reused (its contract must be the preset's; references are compared as
 written, never resolved), the scopes that auth gets, the missing inputs, the
 setup steps and the TOML. `domain/functions/preset_inputs.rs` checks the inputs
 first: a secret is a whole reference, and what goes into a URL is a host name, so
-that the credential is sent to no other host. `plan_against_file` and
+that the credential is sent to no other host. A secret that was not given is asked
+of the person at the terminal in `commands/preset_configure.rs`: the sections are
+planned with `keychain://<auth>`, the key is tried with them, and only then is it
+kept and the file written (`docs/development/flows/secrets.md`). The read that
+proved it is the `first_read`. `plan_against_file` and
 `check_plan` run the plan against config.toml through the config writer: the
 scopes, if any, with `Edit::extend`, then the TOML with
 `append_to` and `validate`, and `ConfigFile::save`
@@ -27,7 +31,7 @@ later steps reuse other features rather than copy them: `check` types the
 is, so `ErrorCode::classify` gives it the code it has everywhere. A preset is
 never read at runtime: what it writes is ordinary configuration.
 The home screen runs the `configure` step without the options, with the same
-`plan_against_file`, `check_plan` and `ConfigFile::save`; see
+`plan_against_file`, `check_plan`, `key_proof` and `ConfigFile::save`; see
 `docs/development/flows/tui.md`. `PresetPlan::at_provider` and `store` are the
 setup steps it shows beside its questions.
 Files: `cargo xtask map preset`.

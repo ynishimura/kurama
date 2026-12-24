@@ -31,25 +31,26 @@ use crate::adapters::sigv4::sign_request;
 use crate::adapters::token_store::create_token_store;
 use crate::adapters::utils::path;
 use crate::console::progress;
+use crate::domain::functions::api_request::reason_phrase;
 use crate::domain::functions::oauth::base64url;
 use crate::domain::functions::signing_target::{SigningTarget, resolve_signing_target};
 use crate::domain::types::http::is_secret_header;
 use crate::domain::types::oauth_client::check_credential_url;
 use crate::domain::types::{
-    Credentials, OAuthClientConfig, OAuthToken, Profile, RequestAuth, Secret, SecretsSourceConfig,
-    SigningKeys, SourceCredential, TokenSourceConfig,
+    AuthSource, Credentials, OAuthClientConfig, OAuthToken, Profile, RequestAuth, Secret,
+    SecretRef, SecretsSourceConfig, SigningKeys, SourceCredential, TokenSourceConfig,
 };
 use crate::ports::{
     AwsProfileCredentials, HttpClient, HttpError, HttpRequest, HttpResponse, SecretResolver,
     TokenStore,
 };
-use crate::shell::api_error::ApiError;
+use crate::shell::api_error::{ApiError, RefusedKey};
 use crate::shell::aws_profile_credentials::{AssumeRoleCredentials, AssumedRoles};
 use crate::shell::oauth_executor::{OAuthError, execute_token_workflow};
 use crate::workflows::oauth_token::{TokenInput, TokenMode, TokenOutput};
 
 /// What `kurama api` passes on the command line.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct ApiRuntimeOptions {
     pub timeout: Duration,
     pub accept_invalid_certs: bool,
@@ -58,6 +59,9 @@ pub struct ApiRuntimeOptions {
     pub open_browser: bool,
     /// Say each secret store read on stderr (`kurama api -v`).
     pub report_secret_reads: bool,
+    /// A key a person just pasted for the `[auth.*]` of this name, to try
+    /// before it is kept.
+    pub untried_key: Option<(String, Secret)>,
 }
 
 impl Default for ApiRuntimeOptions {
@@ -69,6 +73,7 @@ impl Default for ApiRuntimeOptions {
             accept_invalid_certs: false,
             open_browser: true,
             report_secret_reads: false,
+            untried_key: None,
         }
     }
 }
@@ -115,8 +120,11 @@ impl ApiRuntime {
             config: Arc::clone(&config),
         };
         let aws: Arc<dyn AwsProfileCredentials> = Arc::new(AssumedRoles::new(Arc::new(roles)));
-        let secrets = ConfiguredSecrets::new(&config.onepassword, Arc::clone(&aws))
+        let mut secrets = ConfiguredSecrets::new(&config.onepassword, Arc::clone(&aws))
             .reporting_reads(options.report_secret_reads);
+        if let Some((name, key)) = options.untried_key {
+            secrets = secrets.holding(name, key);
+        }
         Ok(Self {
             aws,
             config,
@@ -356,10 +364,13 @@ impl ApiRuntime {
 
     /// The value behind a `kind = "token"` source's reference.
     async fn issued_value(&self, source: &TokenSourceConfig) -> Result<Secret> {
-        progress!(
-            "# Reading the credential of '{}' from its secret store",
-            source.name
-        );
+        // A pasted key is there at once.
+        if !matches!(source.token, SecretRef::Keychain(_)) {
+            progress!(
+                "# Reading the credential of '{}' from its secret store",
+                source.name
+            );
+        }
         Ok(self.resolve_secret(&source.token).await?)
     }
 
@@ -438,6 +449,25 @@ impl ApiRuntime {
         }
         let token = retry?;
         self.send(with_bearer(request, &token.token)).await
+    }
+
+    /// The error of an answer outside 2xx.
+    pub fn http_error(&self, api: &ApiProfile, response: &HttpResponse) -> ApiError {
+        ApiError::HttpStatus {
+            status: response.status,
+            reason: reason_phrase(response.status).to_string(),
+            refused_key: self.refused_key(api, response.status),
+        }
+    }
+
+    /// The pasted key an answer with `status` refused. A pasted client secret
+    /// is no such key: the API got a token.
+    pub fn refused_key(&self, api: &ApiProfile, status: u16) -> Option<RefusedKey> {
+        let AuthSource::Token(source) = self.config.auth_source(api.auth.as_deref()?)? else {
+            return None;
+        };
+        (status == 401 && matches!(source.token, SecretRef::Keychain(_)))
+            .then(|| RefusedKey(source.name.clone()))
     }
 
     /// A preview signed separately from `call`, with placeholder credentials:

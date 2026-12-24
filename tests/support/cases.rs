@@ -26,7 +26,7 @@
 //! the same things about run N; a case whose `[expect]`, a `[[runs]]` block or
 //! a layer's `expect` checks nothing is refused when it is read, because the
 //! fake layer always runs the case and a layer's block replaces `[expect]`;
-//! `files_unchanged`, `paths_absent` and `token_store` are about the whole
+//! `files_unchanged`, `paths_absent`, `token_store` and `pasted_keys` are about the whole
 //! scenario and are read from `[expect]` (or `[local.expect]`) only. An `api_calls` or `spec_calls` that names no
 //! `authorization` and no `sigv4` says the requests carry none: silence is a
 //! decision, not a request left unchecked; a request checked one by one under
@@ -152,6 +152,9 @@ struct Input {
     /// Tokens in the store before the first run (implies the token store).
     #[serde(default)]
     stored_tokens: Vec<StoredToken>,
+    /// `[auth.*]` names whose pasted key is kept before the first run.
+    #[serde(default)]
+    pasted_keys: Vec<String>,
     /// The 1Password service account token in the keychain entry the config
     /// names; `"<absent>"` names the entry without seeding it.
     #[serde(default)]
@@ -339,6 +342,7 @@ enum ApiPlain {
     Ok,
     UnauthorizedOnce,
     Unauthorized,
+    OnlyPastedKey,
     NotFound,
     Slow,
     CompactArray,
@@ -455,6 +459,8 @@ struct Expect {
     /// The sources the file token store holds after the runs, in name
     /// order; `[]` is none. Whole-scenario, `[expect]` only.
     token_store: Option<Vec<String>>,
+    /// The `[auth.*]` names whose pasted key is kept after the last run.
+    pasted_keys: Option<Vec<String>>,
 }
 
 /// The parameters of one STS call a case pins; an absent field is not
@@ -734,8 +740,9 @@ fn parse(text: &str, path: &str) -> Case {
             assert!(
                 block.files_unchanged.is_empty()
                     && block.paths_absent.is_empty()
-                    && block.token_store.is_none(),
-                "{path}: `files_unchanged`, `paths_absent` and `token_store` are about the whole scenario and belong in `[{name}]`"
+                    && block.token_store.is_none()
+                    && block.pasted_keys.is_none(),
+                "{path}: `files_unchanged`, `paths_absent`, `token_store` and `pasted_keys` are about the whole scenario and belong in `[{name}]`"
             );
             check_block(block, path, &format!("{name}.runs"));
         }
@@ -884,6 +891,7 @@ impl Expect {
             files_unchanged,
             paths_absent,
             token_store,
+            pasted_keys,
         } = self;
         runs.iter().any(Expect::checks_anything)
             || !http.is_empty()
@@ -928,6 +936,7 @@ impl Expect {
             || !files_unchanged.is_empty()
             || !paths_absent.is_empty()
             || token_store.is_some()
+            || pasted_keys.is_some()
     }
 
     /// The keys this block sets that only a fake records: the fake STS,
@@ -963,6 +972,7 @@ impl Expect {
             ("spec_calls", self.spec_calls.is_some()),
             ("secret_reads", self.secret_reads.is_some()),
             ("token_store", self.token_store.is_some()),
+            ("pasted_keys", self.pasted_keys.is_some()),
             (
                 "a JSON value of `<api_call_count>` or `<api_bytes_requested>`",
                 self.stdout_json
@@ -1170,6 +1180,9 @@ fn scenario(case: &Case, layer: Option<&Layer>) -> Scenario {
                 .collect(),
         );
     }
+    for name in &input.pasted_keys {
+        scenario = scenario.with_pasted_key(leak(name.clone()));
+    }
     for token in &input.stored_tokens {
         let mut json: serde_json::Value = serde_json::from_str(&stored_token_json(
             &token.access_token,
@@ -1233,6 +1246,7 @@ fn scenario(case: &Case, layer: Option<&Layer>) -> Scenario {
         Api::Ok | Api::Plain(ApiPlain::Ok) => ApiFake::Ok,
         Api::Plain(ApiPlain::UnauthorizedOnce) => ApiFake::UnauthorizedOnce,
         Api::Plain(ApiPlain::Unauthorized) => ApiFake::Unauthorized,
+        Api::Plain(ApiPlain::OnlyPastedKey) => ApiFake::OnlyPastedKey,
         Api::Plain(ApiPlain::NotFound) => ApiFake::NotFound,
         Api::Plain(ApiPlain::Slow) => ApiFake::Slow,
         Api::Plain(ApiPlain::CompactArray) => ApiFake::CompactArray,
@@ -1705,6 +1719,10 @@ fn verification_on(text: &str, path: &str, layer: Option<&str>) -> Verification 
     }
     if let Some(sources) = &expect.token_store {
         v.keyed("expect.token_store", |v| v.expect_token_store(sources));
+    }
+    if let Some(names) = &expect.pasted_keys {
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        v.keyed("expect.pasted_keys", |v| v.expect_pasted_keys(&names));
     }
     v
 }

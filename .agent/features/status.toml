@@ -23,8 +23,9 @@ scenarios = [
   "status_ready_login_and_the_run_agree_beside_an_indented_setting",
   "profile_loading_honors_aws_config_file_without_default_aws_directory",
   "tui_home_switches_between_the_source_tabs",
+  "secrets_a_keychain_that_cannot_be_read_is_not_a_missing_key",
 ]
-notes = "Reads the session cache and the token store but never STS, 1Password, a secret store or a token endpoint; an unreadable keychain entry is reported as `unreadable` instead of failing, and a kind = \"token\" source as `not_checked` because its credential is only ever read when it is used"
+notes = "Reads the session cache and the token store but never STS, 1Password, a secret store or a token endpoint; an unreadable keychain entry is reported as `unreadable` instead of failing, and a kind = \"token\" source as `not_checked` because its credential is only ever read when it is used, except a pasted key, whose entry is looked for"
 
 [status.real]
 pending = "reads the keychain session cache; test-fakes read the file-backed one"

@@ -286,7 +286,7 @@ mod tests {
         );
         assert_eq!(
             document["secret_schemes"]["values"],
-            json!(["op", "aws-secrets", "aws-ssm"])
+            json!(["op", "aws-secrets", "aws-ssm", "keychain"])
         );
     }
 }

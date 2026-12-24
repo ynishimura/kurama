@@ -14,6 +14,7 @@ use crate::domain::functions::export::{
     generate_fingerprint_json, generate_token_json, token_fingerprint,
 };
 use crate::domain::types::AuthKind;
+use crate::shell::agent_policy::{check_printing, is_agent_run};
 use crate::shell::api_runtime::ApiRuntimeOptions;
 use crate::shell::cli::executor::CliExecutorError;
 
@@ -30,9 +31,14 @@ pub async fn handle_token_command(
         verb: "token",
     };
     let source = match resolve_source(&config, name).await? {
-        CredentialSource::Auth(source) => source
-            .request_auth()
-            .map_err(|_| unsupported(AuthKind::Secrets.as_str()))?,
+        CredentialSource::Auth(source) => {
+            if !fingerprint {
+                check_printing(&source, "token", is_agent_run())?;
+            }
+            source
+                .request_auth()
+                .map_err(|_| unsupported(AuthKind::Secrets.as_str()))?
+        }
         CredentialSource::Aws(_) => return Err(unsupported("aws").into()),
     };
     let options = ApiRuntimeOptions {
