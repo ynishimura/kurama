@@ -3,14 +3,14 @@
 //! Split from `server.rs` along the one seam that is really there. The rest of
 //! that file is one connection's lifecycle -- connect, guard, prepare, read,
 //! execute -- where the order is the meaning and `prepare` being in one place
-//! is what a real server had to teach us. These four touch none of it: they
-//! send a catalog query and read rows back, and they are what grows when an
-//! engine is added.
+//! is what a real server had to teach us. These four prepare a catalog query
+//! there, which is what a stop is looked for in, and read rows back, and they
+//! are what grows when an engine is added.
 use super::rows;
-use super::server::{ServerSession, Wire, driver_error, on_either_engine};
+use super::server::{ServerSession, Wire, driver_error};
 use super::{Listing, Page};
 use crate::adapters::config::DbEngine;
-use crate::domain::types::database::{DbError, DbResult, ServerError};
+use crate::domain::types::database::{DbError, DbResult, ServerError, StatementEnd};
 use serde_json::Value;
 use sqlx::AssertSqlSafe;
 
@@ -26,7 +26,7 @@ impl ServerSession {
         let sql = match engine {
             DbEngine::Postgresql => format!(
                 "SELECT nspname FROM pg_namespace WHERE {} \
-                 AND nspname > $1 ORDER BY nspname LIMIT $2",
+                 AND nspname > $1 ORDER BY nspname LIMIT $2::bigint",
                 postgres_own_schemas("nspname", self.access.database.aurora_dsql)
             ),
             DbEngine::Mysql | DbEngine::Sqlite => {
@@ -61,7 +61,7 @@ impl ServerSession {
                  WHERE {} \
                  AND ($1 = '' OR table_schema = $1) \
                  AND (table_schema, table_name) > ($2, $3) \
-                 ORDER BY table_schema, table_name LIMIT $4",
+                 ORDER BY table_schema, table_name LIMIT $4::bigint",
                 postgres_own_schemas("table_schema", self.access.database.aurora_dsql)
             ),
             DbEngine::Mysql | DbEngine::Sqlite => {
@@ -75,16 +75,16 @@ impl ServerSession {
         };
         let wanted = schema.unwrap_or_default().to_owned();
         let limit = page.limit.saturating_add(1) as i64;
-        let engine_name = engine;
+        self.prepare(&sql, 4, StatementEnd::NeverRan).await?;
         let found: Vec<(String, String, String)> = match &mut self.wire {
             Wire::Postgres(connection) => sqlx::query_as(AssertSqlSafe(sql.clone()))
                 .bind(wanted)
                 .bind(after_schema)
                 .bind(after_name)
-                .bind(limit)
+                .bind(limit.to_string())
                 .fetch_all(&mut **connection)
                 .await
-                .map_err(|error| driver_error(engine_name, error))?,
+                .map_err(|error| driver_error(engine, error))?,
             Wire::MySql(connection) => sqlx::query_as(AssertSqlSafe(sql.clone()))
                 .bind(&wanted)
                 .bind(&wanted)
@@ -93,7 +93,7 @@ impl ServerSession {
                 .bind(limit)
                 .fetch_all(&mut **connection)
                 .await
-                .map_err(|error| driver_error(engine_name, error))?,
+                .map_err(|error| driver_error(engine, error))?,
         };
         Ok(rows::paged(
             found,
@@ -161,6 +161,7 @@ impl ServerSession {
                  ORDER BY c.ordinal_position"
             }
         };
+        self.prepare(sql, 2, StatementEnd::NeverRan).await?;
         let found: Vec<(String, String, String, String, String, String)> = match &mut self.wire {
             Wire::Postgres(connection) => sqlx::query_as(AssertSqlSafe(sql.to_owned()))
                 .bind(&schema)
@@ -212,14 +213,21 @@ impl ServerSession {
         limit: i64,
     ) -> Result<Vec<String>, DbError> {
         let engine = self.access.database.engine;
-        on_either_engine!(&mut self.wire, |connection| sqlx::query_scalar(
-            AssertSqlSafe(sql.to_owned())
-        )
-        .bind(after)
-        .bind(limit)
-        .fetch_all(&mut **connection)
-        .await
-        .map_err(|error| driver_error(engine, error)))
+        self.prepare(sql, 2, StatementEnd::NeverRan).await?;
+        match &mut self.wire {
+            Wire::Postgres(connection) => sqlx::query_scalar(AssertSqlSafe(sql.to_owned()))
+                .bind(after)
+                .bind(limit.to_string())
+                .fetch_all(&mut **connection)
+                .await
+                .map_err(|error| driver_error(engine, error)),
+            Wire::MySql(connection) => sqlx::query_scalar(AssertSqlSafe(sql.to_owned()))
+                .bind(after)
+                .bind(limit)
+                .fetch_all(&mut **connection)
+                .await
+                .map_err(|error| driver_error(engine, error)),
+        }
     }
 }
 
