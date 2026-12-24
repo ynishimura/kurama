@@ -19,7 +19,7 @@ pub const SSO_CLIENT_SECRET: &str = "fake-sso-client-secret";
 const SSO_ENDED_REFRESH_TOKEN: &str = "ended-session";
 /// What a poll asks with, and what the person who opened the page made of it:
 /// approved from the second poll on, waiting for ever, or refused.
-const DEVICE_CODE: &str = "fake-sso-device-code";
+pub const DEVICE_CODE: &str = "fake-sso-device-code";
 const WAITING_DEVICE_CODE: &str = "fake-sso-device-code-nobody-enters";
 const REFUSED_DEVICE_CODE: &str = "fake-sso-device-code-of-a-refusal";
 /// The start URLs whose sign-in with a code goes like that.

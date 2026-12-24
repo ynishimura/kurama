@@ -2,7 +2,7 @@
 //! run lacks it and with `kurama login`, driven on a pseudo terminal. The
 //! cases of a run nobody can sign in for are under `tests/cases/assume-role/`.
 
-use crate::support::identity_center::SSO_USER_CODE;
+use crate::support::identity_center::{DEVICE_CODE, SSO_USER_CODE};
 use crate::support::tui::{self, Key};
 use crate::support::{AwsSecrets, RESULT_ACCESS_KEY, Run, Scenario, Verification};
 
@@ -252,17 +252,27 @@ fn assume_role_sso_a_sign_in_that_ends_early_says_what_to_do() {
     expect_logins_written(&mut v, &[]);
     v.finish();
 
-    // The person refuses it on the page.
+    // The person refuses it on the page. Not even the log of everything shows
+    // the code kurama polls with.
     let mut t = tui::launch_command(
-        scenario("assume_role_sso_a_sign_in_that_ends_early_says_what_to_do"),
+        scenario("assume_role_sso_a_sign_in_that_ends_early_says_what_to_do")
+            .with_env("RUST_LOG", "trace"),
         UNWRAPPED,
         &["login", "refused", "--no-browser"],
     );
-    t.wait_for("error[AWS_CREDENTIALS_MISSING]: the sign-in to IAM Identity Center was refused")
-        .wait_for("hint: run `kurama login refused --no-browser` in a terminal");
+    t.wait_for("hint: run `kurama login refused --no-browser` in a terminal")
+        .expect_text(
+            "error[AWS_CREDENTIALS_MISSING]: the sign-in to IAM Identity Center was refused",
+        );
+    let log = String::from_utf8_lossy(&t.raw_output()).into_owned();
     let mut v = t.exit();
     v.expect_exit_code(3)
         .expect_oauth_paths(&[REGISTER, DEVICE, TOKEN]);
+    v.check(
+        "everything is logged but the code of the device",
+        log.contains("TRACE") && !log.contains(DEVICE_CODE),
+        format!("{} bytes", log.len()),
+    );
     expect_logins_written(&mut v, &[]);
     v.finish();
 
