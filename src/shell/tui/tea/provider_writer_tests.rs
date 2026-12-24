@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use super::*;
 use crate::adapters::utils::test_env;
 use crate::domain::types::preset::{Input, PRESETS, find_preset};
+use crate::ports::StoreError;
 use crate::shell::tui::components::Modal;
 use crate::shell::tui::layout::dialog_rows;
 use crate::shell::tui::tea::add_provider::{NOT_KEPT, Question, Step};
@@ -79,7 +80,7 @@ fn machine<'a>(config: &'a Config, aws_profile: Option<&'a str>) -> Machine<'a> 
         config,
         aws_profile,
         keeps_keys_in: None,
-        has_key: |_| false,
+        has_key: |_| Ok(false),
     }
 }
 
@@ -395,6 +396,34 @@ async fn a_configuration_that_does_not_load_is_a_failure() {
     let _files = Files::new("[auth", "");
     match planned("github", &request(&[])).await {
         PlannedProvider::Failed(why) => assert!(why.starts_with("CONFIG_INVALID: "), "{why}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Pasting one would replace it, and macOS may only need a click for it: said
+/// before the question.
+#[tokio::test]
+#[serial_test::serial]
+async fn a_key_that_cannot_be_read_is_an_error_before_one_is_asked_for() {
+    let _files = Files::new("", "");
+    let config = with_op();
+    let machine = Machine {
+        keeps_keys_in: Some("login keychain"),
+        has_key: |name| {
+            Err(PastedKeyError::Unreadable {
+                name: name.to_owned(),
+                store: "login keychain",
+                why: StoreError::InvalidData,
+            })
+        },
+        ..machine(&config, None)
+    };
+    let github = find_preset("github").unwrap();
+    match plan_provider(github, &request(&[]), &machine).await.0 {
+        PlannedProvider::Failed(why) => {
+            assert!(why.contains("cannot be read"), "{why}");
+            assert!(why.contains("hint: "), "{why}");
+        }
         other => panic!("{other:?}"),
     }
 }

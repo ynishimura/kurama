@@ -579,14 +579,29 @@ impl Tui {
     /// Paste `text` as a terminal does: with a carriage return for a line end,
     /// and between two marks where the program asked for them.
     pub fn paste_text(&mut self, text: &str) -> &mut Self {
-        let text = text.replace('\n', "\r");
-        let marked = self.parser.lock().unwrap().screen().bracketed_paste();
-        let sent = match marked {
-            true => format!("\x1b[200~{text}\x1b[201~"),
-            false => text,
-        };
+        let sent = self.as_pasted(text);
         self.write_keys(sent.as_bytes());
         self
+    }
+
+    /// Paste `key` and press Enter in one go, once the terminal echoes nothing
+    /// and marks what is pasted.
+    pub fn paste_key(&mut self, key: &str) -> &mut Self {
+        self.expect_no_echo();
+        let marks_pastes = self.parser.lock().unwrap().screen().bracketed_paste();
+        self.check("the terminal marks a paste", marks_pastes, "");
+        let sent = self.as_pasted(key) + "\r";
+        self.write_keys(sent.as_bytes());
+        self
+    }
+
+    fn as_pasted(&self, text: &str) -> String {
+        let text = text.replace('\n', "\r");
+        let marked = self.parser.lock().unwrap().screen().bracketed_paste();
+        match marked {
+            true => format!("\x1b[200~{text}\x1b[201~"),
+            false => text,
+        }
     }
 
     /// Resize the terminal; the process receives SIGWINCH and redraws.
@@ -725,6 +740,11 @@ impl Tui {
         };
         self.check("the terminal left the alternate screen", !alternate, "");
         self.check("the terminal marks no paste any more", !marks_pastes, "");
+        self.expect_echo()
+    }
+
+    /// What is typed now is shown, and read by the line.
+    pub fn expect_echo(&mut self) -> &mut Self {
         let flags = self.local_flags();
         let has = |name: &str| flags.iter().any(|flag| flag == name);
         self.check(
@@ -753,6 +773,10 @@ impl Tui {
             .split(['|', '(', ')', ' '])
             .map(str::to_owned)
             .collect()
+    }
+
+    pub fn pasted_keys_path(&self) -> PathBuf {
+        self.sandbox.pasted_keys_file.clone()
     }
 
     /// A file under the sandbox HOME as it is now (empty when absent), for a

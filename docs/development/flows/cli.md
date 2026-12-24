@@ -88,7 +88,9 @@ export to remove, or a token refresh that was sent. Then the runtime is left
 behind, blocking threads and all: a name lookup cannot be stopped. A stopped run
 writes its audit entry with 128 + the signal and dies of the signal, so that a
 shell loop around it ends too. A future that blocks its thread cannot be
-dropped; after a second the process ends where it is.
+dropped; after a second, or two where the terminal is in a mode of kurama's, the
+process ends where it is, and the mode is put back first: crossterm knows how it
+was, for a screen and for a question of `key_prompt.rs` alike.
 
 A signal that kurama was started with as ignored (`nohup`) stays ignored, for
 the command of `exec` as well. `catch_interrupts` takes SIGINT over for a

@@ -125,7 +125,7 @@ pub struct RefusedKey(pub String);
 impl RefusedKey {
     pub fn hint(&self) -> String {
         format!(
-            "run `kurama login {} --force` in a terminal and paste another key: the one that is kept was refused",
+            "run `kurama login {} --force` in a terminal and paste another key: this one was refused",
             shell_quote(&self.0)
         )
     }

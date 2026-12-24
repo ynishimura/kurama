@@ -12,7 +12,7 @@
 ┃   + api  linear-oauth  Linear GraphQL API through an OAuth a… ┃┃ Next        Enter connects it                       ┃
 ┃   + api ┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
 ┃   + api ┃                                                                                                  ┃         ┃
-┃   + api ┃  api.github.com refused that token (HTTP 401); it was not kept.                                  ┃         ┃
+┃   + api ┃  api.github.com refused that token (HTTP 401); nothing was changed.                              ┃         ┃
 ┃   + api ┃  Paste the token. It is kept in the login keychain, and config.toml only names it.               ┃         ┃
 ┃   + api ┃  > ▏                                                                                             ┃         ┃
 ┃   + api ┃                                                                                                  ┃         ┃

@@ -57,10 +57,13 @@ Use the private reporting channel above if you suspect disclosure.
   the shell function hands over a temporary file that only you can read (mode 600)
   and removes it as soon as the shell has read it.
 - `config.toml` decides where a key is sent: a pasted one goes to the host of every
-  `[api.*]` that names its source, a client secret to the `token_url` or `issuer`
-  of its source, and a key of 1Password or AWS likewise. Read a `config.toml` that
-  someone else wrote, or that `KURAMA_CONFIG_PATH` points to, before you use it.
-  `kurama login <source>` names the hosts before it asks for a key.
+  `[api.*]` that names its source, and a client secret to the `token_url` and the
+  `device_auth_url` of its source or, with an `issuer`, to the servers that the
+  issuer names. A key of 1Password or AWS goes there likewise. Read a `config.toml`
+  that someone else wrote, or that `KURAMA_CONFIG_PATH` points to, before you use it.
+  `kurama login <source>` names the hosts, or the issuer, before it asks for a key,
+  and a section name with a character that is not shown is refused, so it cannot
+  change that line.
 - Who can read a pasted key: macOS gives it to the kurama that wrote it and asks
   you before it gives it to another program, a new build of kurama included.
   On Linux every program with access to the unlocked keyring can read it.

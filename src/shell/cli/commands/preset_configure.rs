@@ -123,6 +123,9 @@ async fn add_sections(
             keep_key(&plan.auth, &key, &file, checked.validated)?;
             let store = pasted_keys::find_store(&plan.auth)?;
             detail.push_str(&format!("; the {} is in the {store}", secret.noun));
+            if configured.proof.is_none() {
+                detail.push_str(", and this step did not try it");
+            }
         }
         _ => file.save(checked.validated)?,
     }
@@ -224,35 +227,39 @@ async fn ask_for_the_secret(
     let config = checked.validated.config()?;
     let noun = secret.noun;
     let command = asking_command(preset, request);
-    let question = KeyQuestion {
-        noun,
-        name: &plan.auth,
-        command: &command,
-    };
     let trial = match mode {
         SetupMode::Offline => None,
         SetupMode::Full | SetupMode::DryRun => {
             Trial::plan(preset, config, &plan.api, command.clone())
         }
     };
+    let store = pasted_keys::find_store(&plan.auth)?;
+    // One that cannot be read is an error before the question.
+    let current = pasted_keys::find(&plan.auth)?;
+    let question = KeyQuestion {
+        noun,
+        name: &plan.auth,
+        command: &command,
+        can_keep: current.is_some(),
+    };
     // Until what was pasted last is tried.
     let hidden = question.hide_input()?;
     ask(&format!(
-        "{}\n{}It is kept in the {}, and config.toml only names it.\n",
+        "{}\n{}It is kept in the {store}, and config.toml only names it.\n",
         plan.at_provider.join("\n"),
         trial.as_ref().map_or_else(String::new, |trial| format!(
             "kurama tries the {noun} at {} first. ",
             trial.host()
         )),
-        pasted_keys::find_store(&plan.auth)?
     ));
-    if pasted_keys::is_kept(&plan.auth) {
+    if current.is_some() {
         ask(&format!("{}\n", say_replaced(noun, &plan.auth)));
     }
     loop {
         let key = match question.ask(&hidden).await? {
-            Pasted::Reference(reference) => return Ok(Given::Reference(reference)),
-            Pasted::Key(key) => key,
+            Some(Pasted::Reference(reference)) => return Ok(Given::Reference(reference)),
+            Some(Pasted::Key(key)) => key,
+            None => pasted_keys::load(&plan.auth)?,
         };
         let Some(trial) = trial.clone() else {
             return Ok(Given::Key(key, None));

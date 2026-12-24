@@ -670,7 +670,7 @@ nothing to a first answer and reports each step as `done`, `planned`,
    for again, and without an answer of the provider nothing is kept or written. One
    that the provider knows and does not allow that read (HTTP 403) is kept. An
    OAuth client secret cannot be tried alone: it is kept untried, and kurama says
-   so. Without a person at a terminal it stops with exit code 3 and the command to
+   so. Where a key is kept already, Enter alone takes that one. Without a person at a terminal it stops with exit code 3 and the command to
    run.
 2. It reads config.toml back and says whether the credential can be used
    without a person (a login it needs is the next step).
@@ -876,7 +876,8 @@ With `token = "keychain://<source>"` the key is the one you paste:
 
 - `kurama login <source>` says which hosts config.toml sends it to, asks for it
   without showing it and keeps it in the login keychain; one that is there stays,
-  and `--force` asks for a new one, which is what helps when the provider refuses it;
+  and `--force` asks for a new one, which is what helps when the provider refuses it.
+  Enter alone leaves the one that is there;
 - `kurama logout <source>` removes it, also when its section is gone. `kurama logout
   --all` leaves it and says so;
 - `kurama status` shows `stored`, `none` or `unreadable`, and `--ready` the command
@@ -1268,7 +1269,9 @@ differently:
 - `client_credentials` needs no person and works without a terminal.
 
 A source whose `client_secret` is `keychain://<source>` asks for the client secret
-before its grant, once; `--force` asks for a new one and runs the grant again.
+before its grant, once, and keeps it when the grant worked. `--force` runs the grant
+again and asks for a new client secret first; press Enter alone to keep the current one.
+The question says which hosts get the secret, or which `issuer` names them.
 
 A stored token is reused while it is valid, and refreshed when a refresh
 token came with it, so `login` usually has nothing to do. Without a

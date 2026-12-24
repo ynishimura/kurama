@@ -18,9 +18,9 @@
 //! unattended run would find nothing and ask for a person again.
 //!
 //! A source with a `keychain://` reference first gets the key a person pastes
-//! for it: one that is there is kept, `--force` asks for a new one, and one
-//! that cannot be read is an error. For an `oauth` source it is the client
-//! secret, and the grant comes after it.
+//! for it. One that is there stays, `--force` asks for a new one, which Enter
+//! alone leaves out, and one that cannot be read is an error. For an `oauth`
+//! source it is the client secret, which is kept once the grant with it worked.
 //!
 //! Any other source of kind `token` or `secrets` has nothing to authorize and
 //! nothing to store: its values are read from secret stores on every use,
@@ -40,7 +40,9 @@ use crate::domain::Profile;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::pasted_key::Pasted;
 use crate::domain::functions::profile_status::describe_remaining;
-use crate::domain::types::{AuthSource, EndpointSource, OAuthClientConfig, SigningKeys};
+use crate::domain::types::{
+    AuthSource, EndpointSource, GrantType, OAuthClientConfig, Secret, SigningKeys,
+};
 use crate::ports::sts::StsError;
 use crate::ports::{PastedKeyError, StoreError, TokenStoreError};
 use crate::shell::api_runtime::ApiRuntimeOptions;
@@ -67,14 +69,25 @@ pub async fn handle_login_command(
         }
         CredentialSource::Auth(source) => {
             let pasted = source.pasted_noun();
-            if let Some(noun) = pasted {
-                ensure_pasted_key(&source, noun, force, &config).await?;
-            }
+            let new_key = match pasted {
+                Some(noun) => ask_for_new_key(&source, noun, force, &config).await?,
+                None => None,
+            };
             match source {
                 AuthSource::OAuth(client) => {
-                    login_oauth(&client, force, no_browser, verbose, config).await
+                    let options = LoginOptions { force, no_browser };
+                    login_oauth(&client, options, verbose, new_key, config).await
                 }
-                AuthSource::Token(_) if pasted.is_some() => Ok(()),
+                AuthSource::Token(source) if pasted.is_some() => {
+                    let Some(key) = new_key else { return Ok(()) };
+                    pasted_keys::store(&source.name, &key)?;
+                    progress!(
+                        "# The token of '{}' is in the {} now; nothing has tried it yet",
+                        source.name,
+                        pasted_keys::find_store(&source.name)?
+                    );
+                    Ok(())
+                }
                 AuthSource::Token(source) => {
                     login_read_each_time(&source.name, "a credential issued elsewhere");
                     Ok(())
@@ -88,26 +101,27 @@ pub async fn handle_login_command(
     }
 }
 
-/// Keep the key a person pastes for `source`, unless one is there and no new one
-/// is asked for.
-async fn ensure_pasted_key(
+/// The key a person pastes for `source`, which is kept nowhere yet. `None` where
+/// the one that is there stays.
+async fn ask_for_new_key(
     source: &AuthSource,
     noun: &str,
     force: bool,
     config: &Config,
-) -> Result<(), PastedKeyError> {
+) -> Result<Option<Secret>, PastedKeyError> {
     let name = source.name();
     let store = pasted_keys::find_store(name)?;
     let mut command = format!("kurama login {}", shell_quote(name));
+    let current = pasted_keys::load(name);
     if force {
         command.push_str(" --force");
     } else {
-        match pasted_keys::load(name) {
+        match current {
             Ok(_) => {
                 progress!(
                     "# The {noun} of '{name}' is in the {store}; `{command} --force` replaces it"
                 );
-                return Ok(());
+                return Ok(None);
             }
             // An agent is told what is missing, and a person is asked for it.
             Err(PastedKeyError::Missing { .. }) if can_ask_a_person() => {}
@@ -118,19 +132,18 @@ async fn ensure_pasted_key(
         noun,
         name,
         command: &command,
+        can_keep: current.is_ok(),
     };
     let hidden = question.hide_input()?;
     ask(&format!("{}\n", name_recipients(source, config)));
     loop {
         match question.ask(&hidden).await? {
-            Pasted::Key(key) => {
-                pasted_keys::store(name, &key)?;
-                progress!(
-                    "# The {noun} of '{name}' is in the {store} now; nothing has tried it yet"
-                );
-                return Ok(());
+            None => {
+                progress!("# The {noun} of '{name}' in the {store} is the one it was");
+                return Ok(None);
             }
-            Pasted::Reference(_) => ask(&format!(
+            Some(Pasted::Key(key)) => return Ok(Some(key)),
+            Some(Pasted::Reference(_)) => ask(&format!(
                 "That names where the {noun} is, which config.toml says: end this with Enter and run `kurama config set {} '\"<reference>\"'`.\n",
                 shell_quote(&format!("auth.{name}.{}", noun.replace(' ', "_")))
             )),
@@ -146,11 +159,21 @@ fn name_recipients(source: &AuthSource, config: &Config) -> String {
         url.and_then(|url| url.host_str().map(str::to_owned))
             .unwrap_or_default()
     };
-    let recipients: Vec<String> = match source {
-        AuthSource::OAuth(client) => vec![match &client.endpoints {
-            EndpointSource::Issuer(issuer) => host(issuer),
-            EndpointSource::Explicit(endpoints) => host(&endpoints.token_url),
-        }],
+    let mut recipients: Vec<String> = match source {
+        AuthSource::OAuth(client) => match &client.endpoints {
+            // Its answer, which is not there yet, names the servers.
+            EndpointSource::Issuer(issuer) => {
+                let issuer = url::Url::parse(issuer).expect("config.toml was checked");
+                let issuer = issuer.origin().ascii_serialization();
+                return format!("The issuer in config.toml, {issuer}, names where it goes.");
+            }
+            EndpointSource::Explicit(endpoints) => {
+                let device = endpoints.device_auth_url.as_deref();
+                let asked_first = device.filter(|_| client.grant_type == GrantType::DeviceCode);
+                let endpoints = asked_first.into_iter().chain([&*endpoints.token_url]);
+                endpoints.map(host).collect()
+            }
+        },
         AuthSource::Token(_) | AuthSource::Secrets(_) => config
             .api_profiles()
             .iter()
@@ -158,6 +181,7 @@ fn name_recipients(source: &AuthSource, config: &Config) -> String {
             .map(|api| format!("{} ([api.{}])", host(&api.base_url.to_string()), api.name))
             .collect(),
     };
+    recipients.dedup();
     match recipients.is_empty() {
         true => "No [api.*] of config.toml sends it anywhere yet.".to_owned(),
         false => format!("config.toml sends it to {}.", recipients.join(" and ")),
@@ -259,26 +283,38 @@ fn report_unkept_login(credential: &str, name: &str) -> bool {
     true
 }
 
+/// A new client secret is kept once a grant with it worked: until then the one
+/// that is there may be the good one.
 async fn login_oauth(
     client: &OAuthClientConfig,
-    force: bool,
-    no_browser: bool,
+    options: LoginOptions,
     verbose: bool,
+    new_secret: Option<Secret>,
     config: Config,
 ) -> Result<()> {
-    let mode = if force {
+    let name = &client.name;
+    let mode = if options.force || new_secret.is_some() {
         TokenMode::ForceGrant
     } else {
         TokenMode::Reuse
     };
     let options = ApiRuntimeOptions {
-        open_browser: !no_browser,
+        open_browser: !options.no_browser,
         report_secret_reads: verbose,
+        untried_key: new_secret.clone().map(|secret| (name.clone(), secret)),
         ..ApiRuntimeOptions::default()
     };
     leave_a_failure_to_the_error();
-    let output = ensure_source_token(config, client, mode, options).await?;
-    let name = &client.name;
+    let mut granted = ensure_source_token(config, client, mode, options).await;
+    if new_secret.is_some() {
+        granted = granted.context("the client secret you pasted was not kept");
+    }
+    let output = granted?;
+    if let Some(secret) = new_secret {
+        pasted_keys::store(name, &secret)?;
+        let store = pasted_keys::find_store(name)?;
+        progress!("# The client secret of '{name}' is in the {store} now");
+    }
     if let Some(error) = output.cache_error {
         // `login` exists to make the source ready for an unattended run. A
         // token it could not store has not done that, so saying "logged in"
@@ -308,4 +344,45 @@ async fn login_oauth(
         progress!("# Logged in: token for '{name}' is {validity}");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// config.toml may be someone else's: the person decides by this line.
+    #[rstest::rstest]
+    #[case(
+        "device_code",
+        "token_url = 'https://as.example/t'\ndevice_auth_url = 'https://device.example/d'",
+        "config.toml sends it to device.example and as.example."
+    )]
+    #[case(
+        "device_code",
+        "token_url = 'https://as.example/t'\ndevice_auth_url = 'https://as.example/d'",
+        "config.toml sends it to as.example."
+    )]
+    #[case(
+        "client_credentials",
+        "token_url = 'https://as.example/t'\ndevice_auth_url = 'https://device.example/d'",
+        "config.toml sends it to as.example."
+    )]
+    #[case(
+        "client_credentials",
+        "issuer = 'https://idp.example/tenant'",
+        "The issuer in config.toml, https://idp.example, names where it goes."
+    )]
+    fn a_client_secret_goes_to_every_host_that_is_named(
+        #[case] grant: &str,
+        #[case] endpoints: &str,
+        #[case] expected: &str,
+    ) {
+        let config = Config::parse(&format!(
+            "[auth.svc]\nkind = 'oauth'\ngrant_type = '{grant}'\nclient_id = 'k'\n\
+             client_secret = 'keychain://svc'\n{endpoints}\n"
+        ))
+        .unwrap();
+        let source = &config.auth_sources()[0];
+        assert_eq!(name_recipients(source, &config), expected);
+    }
 }

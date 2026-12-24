@@ -46,7 +46,10 @@ it, and the command line and the home screen share them:
   typed meanwhile is thrown away, before the next question and when the guard
   drops, which Ctrl-C and a signal do too (`docs/development/flows/cli.md`).
   `shell/typed_input.rs` reads the bytes, past the buffer of `Stdin`, as it does
-  for an MFA code. It asks nobody in an agent's run,
+  for an MFA code. Only Enter gives an answer: Ctrl-D, and an input that ends or
+  fails, give none, however much was typed. The terminal is asked to mark a paste,
+  so one of several lines is one answer that is refused; from a terminal that
+  marks none, each read is taken whole. It asks nobody in an agent's run,
   without a terminal, or while a screen is open. The dialog of the home screen
   holds what is typed in its model (`LineInput` wipes its memory) and draws dots.
 - `shell/key_proof.rs` sends the preset's example with the key (`Trial`), which
@@ -58,8 +61,16 @@ it, and the command line and the home screen share them:
 - `key_proof::keep_key` stores the key and then writes config.toml under the lock of
   the file, and puts back what was in the store when the write fails.
 
+Where a key is kept already, Enter alone takes it. One that cannot be read is an
+error before the question, in a setup and in the dialog: only `kurama login <name>
+--force`, which is there for that, and `kurama logout <name>` touch it. A new client
+secret is held as a `Trial` holds a key, and `kurama login` keeps it once the grant
+with it worked.
+
 A kept key is not bound to a host: config.toml says where it is sent, as with an
-`op://` reference, and `kurama login` names the hosts before it asks. When a
+`op://` reference, and `kurama login` names the hosts, or the issuer that names them,
+before it asks (`name_recipients`); `Config::problems` refuses a section name that
+could change what that line shows. When a
 provider refuses it, `RefusedKey` in the error (`ApiRuntime::refused_key`,
 `OAuthError::PastedSecretRejected`) becomes the hint `kurama login <name> --force`.
 `kurama logout <name>` reads the store and not config.toml, which may name the key
@@ -75,7 +86,11 @@ with what to do, and is `SECRET_UNAVAILABLE` (exit 3) on every path.
 | The dialog's key is in no effect and no `Debug` | `a_pasted_key_is_tried_before_the_save_and_leaves_the_model_with_neither` |
 | What is typed while a key is tried is neither shown nor left for the shell | `secrets_a_second_paste_is_neither_shown_nor_used` |
 | Ctrl-C at the question leads back to the home screen, which gets the next key | `tui_ctrl_c_gives_up_a_key_and_keeps_the_list` |
+| Only Enter gives an answer, and a paste of several lines is one | `secrets_only_enter_gives_a_key` |
+| The echo comes back when the store hangs | `secrets_a_store_that_hangs_leaves_the_terminal_with_its_echo` |
 | A setup that fails leaves the key that was there | `secrets_a_setup_that_fails_leaves_the_key_that_was_there` |
+| A setup does not touch a key that cannot be read | `secrets_a_key_that_cannot_be_read_is_not_replaced` |
+| A client secret is kept once its grant worked | `secrets_a_new_client_secret_is_kept_once_its_grant_worked` |
 | An agent's run is not asked for a key | `secrets_an_agents_run_cannot_paste_a_key` |
 | An agent's run does not remove a pasted key | `secrets_an_agents_run_does_not_remove_a_pasted_key` |
 | A key is removed by its name without a section | `secrets_a_key_without_a_section_is_removed_by_its_name` |

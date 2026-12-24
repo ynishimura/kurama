@@ -1,12 +1,15 @@
 //! Runtime verification scenarios of a key a person pastes at the terminal: it is asked for without an echo, proved, kept in the credential store and never shown.
 //! `tests/scenarios/main.rs` holds the naming rule and what each scenario writes.
 
-use crate::support::tui::{self, Key, Tui};
+use crate::support::tui::{self, Key};
 use std::os::unix::fs::PermissionsExt;
 
 use crate::support::{LIMITED_KEY, PASTED_KEY, REFUSED_KEY, Scenario, THROTTLED_KEY};
 
-const QUESTION: &str = "Paste the token for 'github' (not shown):";
+const QUESTION: &str = "Paste the token for 'github' (not shown) and press Enter:";
+
+/// Where one is kept already.
+const QUESTION_OF_ANOTHER: &str = "Paste the token for 'github' (not shown) and press Enter, or Enter alone to keep the current one:";
 
 const FIRST_READ: &str = "/api/api.github.com/user";
 
@@ -17,13 +20,6 @@ const WIDE: tui::Size = tui::Size {
     cols: 300,
     rows: 50,
 };
-
-impl Tui {
-    /// Paste `key` and Enter in one go, once the terminal echoes nothing.
-    fn paste(&mut self, key: &str) -> &mut Self {
-        self.expect_no_echo().type_text(&format!("{key}\r"))
-    }
-}
 
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
@@ -39,7 +35,7 @@ fn secrets_a_pasted_key_is_kept_in_the_keychain() {
         .expect_text("https://github.com/settings/personal-access-tokens/new")
         .expect_text("login keychain")
         // As a page's copy button and a paste leave it.
-        .paste(&format!("  {PASTED_KEY} "))
+        .paste_key(&format!("  {PASTED_KEY} "))
         .wait_for("# complete: configured, connected and registered")
         .expect_text("GET /user answered HTTP 200")
         .expect_restored_terminal();
@@ -114,9 +110,9 @@ fn secrets_a_refused_key_is_not_kept() {
         );
         let before = t.config_file();
         t.wait_for(QUESTION)
-            .paste(REFUSED_KEY)
+            .paste_key(REFUSED_KEY)
             .wait_for("Trying it at api.github.com ...")
-            .wait_for("api.github.com refused that token (HTTP 401); it was not kept.")
+            .wait_for("api.github.com refused that token (HTTP 401); nothing was changed.")
             // For a provider that answers 401 for a key that may do little.
             .expect_text("`kurama preset setup github --offline` keeps a token untried")
             .wait_until("the question comes again", |screen| {
@@ -144,11 +140,11 @@ fn secrets_a_refused_key_is_not_kept() {
     );
     let question = QUESTION.replace("github", "gh");
     t.wait_for(&question)
-        .paste(REFUSED_KEY)
+        .paste_key(REFUSED_KEY)
         .wait_until("the question comes again", |screen| {
             screen.matches(question.as_str()).count() == 2
         })
-        .paste(PASTED_KEY)
+        .paste_key(PASTED_KEY)
         .wait_for("# complete")
         .expect_restored_terminal();
     let mut v = t.exit();
@@ -224,7 +220,7 @@ fn secrets_a_key_that_could_not_be_tried_is_not_kept() {
         &["preset", "setup", "github"],
     );
     t.wait_for(QUESTION)
-        .paste(PASTED_KEY)
+        .paste_key(PASTED_KEY)
         .wait_for_exit()
         .expect_restored_terminal();
     let mut v = t.exit();
@@ -249,12 +245,12 @@ fn secrets_a_pasted_reference_is_used_as_one() {
     );
     t.wait_for(QUESTION)
         // A key with a character nobody sees is no key, and is not shown.
-        .paste(&format!("{PASTED_KEY}\u{200b}"))
+        .paste_key(&format!("{PASTED_KEY}\u{200b}"))
         .wait_for("That is no token: it holds U+200B")
         .wait_until("the question comes again", |screen| {
             screen.matches(QUESTION).count() == 2
         })
-        .paste(REFERENCE)
+        .paste_key(REFERENCE)
         .wait_for_exit()
         .expect_restored_terminal();
     let config = t.config_file();
@@ -268,44 +264,6 @@ fn secrets_a_pasted_reference_is_used_as_one() {
         .expect_pasted_keys(&[])
         .expect_op_calls(0)
         .expect_api_calls(0, None);
-    v.finish();
-}
-
-#[test]
-#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
-fn secrets_an_oauth_login_asks_for_the_client_secret_first() {
-    // `--force` is a new grant with a new client secret, and `logout` removes
-    // both the token and the secret.
-    let mut t = tui::launch_command(
-        Scenario::pasting_a_key("secrets_an_oauth_login_asks_for_the_client_secret_first")
-            .for_feature("secrets")
-            .with_config(
-                "[onepassword]\nenabled = false\n\n[auth.svc]\nkind = \"oauth\"\n\
-             grant_type = \"client_credentials\"\ntoken_url = \"{server}/oauth/token\"\n\
-             client_id = \"svc\"\nclient_secret = \"keychain://svc\"\n",
-            ),
-        WIDE,
-        &["login", "svc"],
-    );
-    t.wait_for("Paste the client secret for 'svc' (not shown):")
-        .paste(PASTED_KEY)
-        .wait_for("The client secret of 'svc' is in the login keychain now")
-        .wait_for_exit()
-        .expect_restored_terminal();
-    let mut v = t.exit_then_run(&[&["login", "svc"], &["logout", "svc"]]);
-    let sent = v.observed.runs[0].oauth_calls.clone();
-    v.check(
-        "the token endpoint got the client secret",
-        sent.len() == 1
-            && sent[0].params.get("client_secret").map(String::as_str) == Some(PASTED_KEY),
-        format!("{sent:?}"),
-    )
-    .expect_run_token_grants(0, &["client_credentials"])
-    .expect_run_token_grants(1, &[]);
-    for run in [0, 1, 2] {
-        v.keyed_run(run, "exits", |v| v.expect_exit_code(0));
-    }
-    v.expect_pasted_keys(&[]).expect_token_store(&[]);
     v.finish();
 }
 
@@ -327,7 +285,7 @@ fn secrets_a_second_paste_is_neither_shown_nor_used() {
              test -z \"$left\" || code=99; exit $code",
         );
         t.wait_for(QUESTION)
-            .paste(THROTTLED_KEY)
+            .paste_key(THROTTLED_KEY)
             .wait_for("Trying it at api.github.com ...")
             .wait_for_request(FIRST_READ)
             .expect_no_echo()
@@ -365,7 +323,7 @@ fn secrets_a_key_that_may_not_do_the_first_read_is_kept() {
         &["preset", "setup", "github"],
     );
     t.wait_for(QUESTION)
-        .paste(LIMITED_KEY)
+        .paste_key(LIMITED_KEY)
         .wait_for("# complete")
         .expect_text("api.github.com knows the token, which may not do GET /user (HTTP 403)")
         .expect_restored_terminal()
@@ -374,6 +332,38 @@ fn secrets_a_key_that_may_not_do_the_first_read_is_kept() {
     v.expect_exit_code(0)
         .expect_api_calls(1, Some(&format!("Bearer {LIMITED_KEY}")))
         .expect_pasted_keys(&["github"]);
+    v.finish();
+}
+
+/// A client secret is only tried by a grant.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn secrets_a_setup_says_that_a_client_secret_is_untried() {
+    let mut t = tui::launch_command(
+        Scenario::pasting_a_key("secrets_a_setup_says_that_a_client_secret_is_untried")
+            .for_feature("secrets")
+            .with_config(NOTHING_CONFIGURED),
+        WIDE,
+        &[
+            "preset",
+            "setup",
+            "zendesk",
+            "--set",
+            "client_id=kurama",
+            "--set",
+            "subdomain=acme",
+            "--offline",
+        ],
+    );
+    t.wait_for("Paste the client secret for 'zendesk' (not shown) and press Enter:")
+        .paste_key(PASTED_KEY)
+        .wait_for("the client secret is in the login keychain, and this step did not try it")
+        .wait_for_exit()
+        .expect_restored_terminal();
+    let mut v = t.exit();
+    v.expect_exit_code(0)
+        .expect_pasted_keys(&["zendesk"])
+        .expect_api_calls(0, None);
     v.finish();
 }
 
@@ -391,12 +381,12 @@ fn secrets_a_setup_that_fails_leaves_the_key_that_was_there() {
     let replaces = "A token is kept for 'github' already; the one you paste takes its place.";
     // The file cannot be written.
     let mut t = tui::launch_command(scenario(), WIDE, &args);
-    t.wait_for(QUESTION).expect_text(replaces);
+    t.wait_for(QUESTION_OF_ANOTHER).expect_text(replaces);
     let directory = t.config_path().parent().unwrap().to_path_buf();
     let set_mode =
         |mode| std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(mode)).unwrap();
     set_mode(0o500);
-    t.paste(LIMITED_KEY).wait_for_exit();
+    t.paste_key(LIMITED_KEY).wait_for_exit();
     set_mode(0o700);
     t.expect_pasted_key_is("github", PASTED_KEY);
     let mut v = t.exit();
@@ -404,9 +394,9 @@ fn secrets_a_setup_that_fails_leaves_the_key_that_was_there() {
     v.finish();
     // Another setup was faster.
     let mut t = tui::launch_command(scenario(), WIDE, &args);
-    t.wait_for(QUESTION);
+    t.wait_for(QUESTION_OF_ANOTHER);
     std::fs::write(t.config_path(), "[onepassword]\nenabled = true\n").unwrap();
-    t.paste(LIMITED_KEY)
+    t.paste_key(LIMITED_KEY)
         .wait_for_exit()
         .expect_pasted_key_is("github", PASTED_KEY);
     let mut v = t.exit();
@@ -415,8 +405,8 @@ fn secrets_a_setup_that_fails_leaves_the_key_that_was_there() {
     v.finish();
     // The new key is the one that is kept.
     let mut t = tui::launch_command(scenario(), WIDE, &args);
-    t.wait_for(QUESTION)
-        .paste(LIMITED_KEY)
+    t.wait_for(QUESTION_OF_ANOTHER)
+        .paste_key(LIMITED_KEY)
         .wait_for("# complete")
         .expect_pasted_key_is("github", LIMITED_KEY);
     let mut v = t.exit();
@@ -424,36 +414,53 @@ fn secrets_a_setup_that_fails_leaves_the_key_that_was_there() {
     v.finish();
 }
 
-/// Nothing tried it, or the provider revoked it since: the way out is a login
-/// that asks again.
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
-fn secrets_a_key_refused_in_a_call_is_pasted_again() {
-    let config = "[onepassword]\nenabled = false\n\n[auth.own]\nkind = \"token\"\ntoken = \"keychain://own\"\n\n\
-                  [api.own]\nbase_url = \"{server}/api\"\n\n\
-                  [api.second]\nbase_url = \"https://second.example/v1\"\nauth = \"own\"\n\n\
-                  [api.other]\nbase_url = \"https://other.example/v1\"\n";
+fn secrets_a_setup_takes_the_key_that_is_there() {
     let mut t = tui::launch_command(
-        Scenario::pasting_a_key("secrets_a_key_refused_in_a_call_is_pasted_again")
+        Scenario::pasting_a_key("secrets_a_setup_takes_the_key_that_is_there")
             .for_feature("secrets")
-            .with_config(config),
+            .with_config(NOTHING_CONFIGURED)
+            .with_pasted_key("github"),
         WIDE,
-        &["login", "own"],
+        &["preset", "setup", "github"],
     );
-    t.wait_for("Paste the token for 'own' (not shown):")
-        .expect_text(
-            "config.toml sends it to 127.0.0.1 ([api.own]) and second.example ([api.second]).",
-        )
-        .expect_no_text("other.example")
-        .paste(REFUSED_KEY)
+    t.wait_for(QUESTION_OF_ANOTHER)
+        .key(Key::Enter)
+        .wait_for("# complete")
+        .expect_restored_terminal()
+        .expect_pasted_key_is("github", PASTED_KEY);
+    let mut v = t.exit();
+    v.expect_exit_code(0)
+        .expect_api_calls(1, Some(&format!("Bearer {PASTED_KEY}")));
+    v.finish();
+}
+
+/// Then nothing can be dropped, as with a login keychain that does not answer:
+/// a read of a pipe nobody writes to does not end.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn secrets_a_store_that_hangs_leaves_the_terminal_with_its_echo() {
+    let mut t = tui::launch_command(
+        Scenario::pasting_a_key("secrets_a_store_that_hangs_leaves_the_terminal_with_its_echo")
+            .for_feature("secrets")
+            .with_config(NOTHING_CONFIGURED)
+            .with_pasted_key("github"),
+        WIDE,
+        &["preset", "setup", "github"],
+    );
+    let store = t.pasted_keys_path();
+    t.wait_for(QUESTION_OF_ANOTHER);
+    std::fs::remove_file(&store).unwrap();
+    let made = std::process::Command::new("mkfifo").arg(&store).status();
+    assert!(made.unwrap().success());
+    t.expect_no_echo()
+        .key(Key::Enter)
+        .send_sigterm()
         .wait_for_exit()
-        .expect_restored_terminal();
-    let mut v = t.exit_then_run(&[&["api", "own", "/user"]]);
-    v.keyed_run(0, "login", |v| v.expect_exit_code(0))
-        .keyed_run(1, "a call", |v| {
-            v.expect_error("API_HTTP_ERROR", 4).expect_stderr_contains(
-                "hint: run `kurama login own --force` in a terminal and paste another key: the one that is kept was refused",
-            )
-        });
+        .expect_echo();
+    std::fs::remove_file(&store).unwrap();
+    let mut v = t.exit();
+    v.expect_exit_code(143);
     v.finish();
 }

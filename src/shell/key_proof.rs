@@ -118,7 +118,7 @@ impl Trial {
             )),
             status @ 200..300 if !says_not_ok(&response) => Proof::Works(status),
             status @ (401 | 200..300) => Proof::Refused(format!(
-                "{host} refused that {noun} (HTTP {status}); it was not kept. Some providers \
+                "{host} refused that {noun} (HTTP {status}); nothing was changed. Some providers \
                  refuse one with few permissions like this: `{command} --offline` keeps a {noun} \
                  untried."
             )),
@@ -159,17 +159,18 @@ pub fn say_replaced(noun: &str, name: &str) -> String {
 }
 
 /// Keep `key` for `[auth.<auth>]` and write the sections that name it: both or
-/// neither, and then the key that was there before is there again. A setup that
-/// was slower than another one finds the file changed, and stores nothing.
+/// neither, and then the key that was there before is there again, so one that
+/// cannot be read is not replaced. A setup that was slower than another one
+/// finds the file changed, and stores nothing.
 pub fn keep_key(auth: &str, key: &Secret, file: &ConfigFile, sections: Validated) -> Result<()> {
     let file = file.lock()?;
-    let before = pasted_keys::load(auth);
+    let before = pasted_keys::find(auth)?;
     pasted_keys::store(auth, key)?;
     let written = file.write(sections);
     if written.is_err() {
         match before {
-            Ok(before) => pasted_keys::store(auth, &before)?,
-            Err(_) => pasted_keys::remove(auth)?,
+            Some(before) => pasted_keys::store(auth, &before)?,
+            None => pasted_keys::remove(auth)?,
         }
     }
     Ok(written?)

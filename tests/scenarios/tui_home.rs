@@ -357,7 +357,7 @@ fn tui_ctrl_c_gives_up_a_key_and_keeps_the_list() {
         t.expect_row_with(&["▸", "api", "example", "needs a key"])
             .expect_footer_contains("Enter paste the key and explore")
             .key(Key::Enter)
-            .wait_for("Paste the token for 'example' (not shown):")
+            .wait_for("Paste the token for 'example' (not shown) and press Enter:")
             .expect_no_echo()
             .type_text("half-of-a-key")
             .key(Key::Ctrl('c'))
@@ -369,7 +369,7 @@ fn tui_ctrl_c_gives_up_a_key_and_keeps_the_list() {
             .wait_for("What you can use (1)");
     }
     t.key(Key::Enter)
-        .wait_for("Paste the token for 'example' (not shown):")
+        .wait_for("Paste the token for 'example' (not shown) and press Enter:")
         .type_text(&format!("{PASTED_KEY}\r"))
         .wait_for("鞍馬 kurama api")
         .wait_for("Operations (5)")

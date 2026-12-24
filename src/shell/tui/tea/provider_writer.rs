@@ -17,6 +17,7 @@ use crate::domain::functions::preset_render::{
 };
 use crate::domain::types::preset::{Preset, ReferenceInput};
 use crate::domain::types::{Secret, SecretRef};
+use crate::ports::PastedKeyError;
 use crate::shell::cli::commands::preset::{check_plan, plan_against_file};
 use crate::shell::cli::commands::preset_setup::asking_command;
 use crate::shell::key_proof::{Trial, keep_key, say_replaced};
@@ -32,8 +33,9 @@ pub struct Machine<'a> {
     pub aws_profile: Option<&'a str>,
     /// The store that would keep a pasted key.
     pub keeps_keys_in: Option<&'static str>,
-    /// Whether it keeps one for this name.
-    pub has_key: fn(&str) -> bool,
+    /// Whether it keeps one for this name, which one that cannot be read does
+    /// not say.
+    pub has_key: fn(&str) -> Result<bool, PastedKeyError>,
 }
 
 /// Sections that passed every check, and the file they passed them with.
@@ -94,6 +96,9 @@ async fn plan(
         if let Some(secret) = &input.secret {
             texts.extend(secret_help(&plan, secret, machine));
             kept_in = machine.keeps_keys_in;
+            if kept_in.is_some() {
+                (machine.has_key)(&plan.auth)?;
+            }
         }
         let asks = PlannedProvider::Asks {
             input,
@@ -123,7 +128,7 @@ async fn plan(
         {
             let command = asking_command(preset, request);
             trial = Trial::plan(preset, validated.config()?, &plan.api, command);
-            if (machine.has_key)(&plan.auth) {
+            if (machine.has_key)(&plan.auth)? {
                 texts.push(say_replaced(noun, &plan.auth));
             }
             match &trial {

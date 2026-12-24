@@ -30,8 +30,10 @@ skips it.
     asks for it and then opens the explorer.
   - `token = "keychain://<name>"` and `client_secret = "keychain://<name>"` of
     `[auth.<name>]` name such a key. `kurama login <name>` says which hosts
-    config.toml sends it to and asks for it, `--force` for a new one, and `kurama
-    logout <name>` removes it, whatever config.toml says of the name. `logout --all`
+    config.toml sends it to, or which issuer names them, and asks for it. `--force`
+    asks for a new one, and Enter alone leaves the one that is there. A client secret
+    is kept once the grant with it worked. `kurama
+    logout <name>` removes the key, whatever config.toml says of the name. `logout --all`
     leaves it and says so, and an edit that takes the last `keychain://<name>` out
     of config.toml names the command that removes it.
   - `kurama status` shows such a source as `stored`, `none` or `unreadable`, and
@@ -44,7 +46,8 @@ skips it.
     and `kurama logout`, which would remove it, are `AGENT_POLICY_DENIED`.
   - A key that is there and cannot be read (a locked keychain, a new build of
     kurama that macOS has not been told to allow) is `SECRET_UNAVAILABLE` too, and
-    is never replaced without you.
+    is never replaced without you: `kurama preset setup` and the home screen say so
+    before they ask for another one.
 - A paste into an input of a screen is text and presses no key: its line end no
   longer answers the question or runs the statement, and a statement of several
   lines is taken whole. Where no input is open, a paste does nothing.
@@ -213,6 +216,8 @@ skips it.
   secret is all that is missing, is `SECRET_UNAVAILABLE` (exit 3) with the command
   to run in a terminal; it was `ARGUMENT_INVALID` (exit 2). Where a pasted key
   cannot be kept, it is as before.
+- A section of `config.toml` whose name holds a control character, or another one that
+  no terminal shows, is `CONFIG_INVALID`: it could change what a line about it says.
 - `kurama preset setup` adds the scopes an `[auth.*]` it reuses lacks, in the same save,
   and the warning says that what uses it needs `kurama login` again. A second Google API
   needed a `kurama config set` of its own first. `--json` shows the changed lines in

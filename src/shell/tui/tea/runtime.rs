@@ -238,7 +238,7 @@ impl TeaRuntime {
                     aws_profile: profile.map(|row| row.id.name.as_str()),
                     // Only a person has this screen.
                     keeps_keys_in: pasted_keys::find_store(preset.auth.name).ok(),
-                    has_key: pasted_keys::is_kept,
+                    has_key: |name| Ok(pasted_keys::find(name)?.is_some()),
                 };
                 let (planned, previewed) = plan_provider(preset, &request, &machine).await;
                 self.previewed = previewed;

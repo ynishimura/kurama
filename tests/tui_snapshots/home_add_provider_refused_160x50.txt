@@ -17,7 +17,7 @@
 ┃   + api  fireworks     Fireworks AI inference API with an API key                            ┃┃                                                              ┃
 ┃   + api  jira          Jira ┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
 ┃   + api  zendesk       Zende┃                                                                                                  ┃                             ┃
-┃   + api  backlog       Backl┃  api.github.com refused that token (HTTP 401); it was not kept.                                  ┃                             ┃
+┃   + api  backlog       Backl┃  api.github.com refused that token (HTTP 401); nothing was changed.                              ┃                             ┃
 ┃                             ┃  Paste the token. It is kept in the login keychain, and config.toml only names it.               ┃                             ┃
 ┃                             ┃  > ▏                                                                                             ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃

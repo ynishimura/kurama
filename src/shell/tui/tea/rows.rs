@@ -291,8 +291,11 @@ impl HomeRow {
                         shell_quote(name)
                     )),
                     Some(PastedKey::NoStore(why)) => explain(why.clone()),
-                    Some(PastedKey::Missing | PastedKey::Unreadable(_)) => {
+                    Some(PastedKey::Missing) => {
                         run_login("Enter asks for the key and keeps it".to_owned())
+                    }
+                    Some(PastedKey::Unreadable(_)) => {
+                        run_login("Enter tries to read the key again".to_owned())
                     }
                 },
             ),
@@ -333,13 +336,13 @@ impl HomeRow {
             SpecSource::Url(source) | SpecSource::File(source) => source.as_str(),
         });
         let login_first = auth.filter(|auth| auth.needs_human && keeps_a_login(auth));
-        let lacks_key = login_first
-            .and_then(|auth| auth.pasted.as_ref())
-            .is_some_and(|key| *key != PastedKey::Kept);
-        let first = if lacks_key {
-            "asks for the key"
-        } else {
-            "logs in"
+        let key = login_first.and_then(|auth| auth.pasted.as_ref());
+        let lacks_key = matches!(key, Some(PastedKey::Missing));
+        let first = match key {
+            Some(PastedKey::Missing) => "asks for the key",
+            // macOS may let kurama this time.
+            Some(PastedKey::Unreadable(_)) => "tries to read the key again",
+            Some(PastedKey::Kept | PastedKey::NoStore(_)) | None => "logs in",
         };
         let login_first = login_first.map(|auth| auth.name.clone());
         let explore = vec!["api".to_owned(), name.clone()];

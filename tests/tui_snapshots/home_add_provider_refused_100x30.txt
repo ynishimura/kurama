@@ -7,7 +7,7 @@
 ┃   + api  github-oauth  GitHub REST API through an… ┃┃ Base URL    https://api.github.com         ┃
 ┃ ┏ Connect github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
 ┃ ┃                                                                                              ┃ ┃
-┃ ┃  api.github.com refused that token (HTTP 401); it was not kept.                              ┃ ┃
+┃ ┃  api.github.com refused that token (HTTP 401); nothing was changed.                          ┃ ┃
 ┃ ┃  Paste the token. It is kept in the login keychain, and config.toml only names it.           ┃ ┃
 ┃ ┃  > ▏                                                                                         ┃ ┃
 ┃ ┃                                                                                              ┃ ┃

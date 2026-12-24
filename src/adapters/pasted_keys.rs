@@ -44,12 +44,16 @@ pub fn find_store(name: &str) -> Result<&'static str, PastedKeyError> {
 }
 
 pub fn load(name: &str) -> Result<Secret, PastedKeyError> {
+    find(name)?.ok_or_else(|| PastedKeyError::Missing {
+        name: name.to_owned(),
+    })
+}
+
+/// The key of `name`, or `None` where there is none for sure.
+pub fn find(name: &str) -> Result<Option<Secret>, PastedKeyError> {
     let store = find_store(name)?;
     match credential_store::load_json::<StoredEntry>(SERVICE, name) {
-        Ok(Some(entry)) => Ok(Secret::new(entry.key)),
-        Ok(None) => Err(PastedKeyError::Missing {
-            name: name.to_owned(),
-        }),
+        Ok(entry) => Ok(entry.map(|entry| Secret::new(entry.key))),
         Err(why) => Err(PastedKeyError::Unreadable {
             name: name.to_owned(),
             store,
@@ -60,10 +64,7 @@ pub fn load(name: &str) -> Result<Secret, PastedKeyError> {
 
 /// Whether there is a key for `name`, one that cannot be read included.
 pub fn is_kept(name: &str) -> bool {
-    !matches!(
-        load(name),
-        Err(PastedKeyError::Missing { .. } | PastedKeyError::NoStore { .. })
-    )
+    !matches!(find(name), Ok(None) | Err(PastedKeyError::NoStore { .. }))
 }
 
 /// Keep the key a person just gave, in place of the one that was there.

@@ -942,7 +942,7 @@ auth = 'linear'
     }
 
     pub fn add_provider_refused() -> TuiModel {
-        let why = "api.github.com refused that token (HTTP 401); it was not kept.";
+        let why = "api.github.com refused that token (HTTP 401); nothing was changed.";
         let refused = TuiMessage::KeyTried(Ok(Proof::Refused(why.into())));
         tea_update(add_provider_trying(), refused).model
     }

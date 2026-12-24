@@ -4,6 +4,9 @@
 //! back to the home screen the thread is gone a moment later, and takes none
 //! of the keys that are for the screen.
 
+use std::ops::ControlFlow;
+use std::os::fd::AsFd;
+
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::Errno;
 use tokio::sync::oneshot;
@@ -19,32 +22,65 @@ const A_MOMENT: Timespec = Timespec {
     tv_nsec: 50_000_000,
 };
 
-/// What the person types until `add`, which gets the answer so far and the
-/// next bytes, says that it is complete, or until the input ends.
-pub async fn read_typed(add: fn(&mut Vec<u8>, &[u8]) -> bool) -> Zeroizing<Vec<u8>> {
-    let (sender, typed) = oneshot::channel();
+/// What `parse` makes of all that was typed since the question, once it needs
+/// no more keys: the answer, or `None` where the person ended it without one.
+/// So is it when the input ends or cannot be read, whatever was typed by then:
+/// the start of a key is no key.
+pub async fn read_typed<T: Send + 'static>(
+    parse: fn(&[u8]) -> ControlFlow<Option<T>>,
+) -> Option<T> {
+    let (sender, answer) = oneshot::channel();
     std::thread::spawn(move || {
-        let mut typed = Zeroizing::new(Vec::with_capacity(ROOM));
-        let mut chunk = Zeroizing::new([0; 4096]);
-        let stdin = std::io::stdin();
-        loop {
-            let ready = poll(&mut [PollFd::new(&stdin, PollFlags::IN)], Some(&A_MOMENT));
-            // The question was given up: the keys are for someone else now.
-            if sender.is_closed() {
-                return;
-            }
-            if matches!(ready, Ok(0) | Err(Errno::INTR)) {
-                continue;
-            }
-            // Not through `Stdin`, whose buffer would keep a copy.
-            match rustix::io::read(&stdin, chunk.as_mut_slice()) {
-                Ok(0) => break,
-                Ok(length) if add(&mut typed, &chunk[..length]) => break,
-                Ok(_) | Err(Errno::INTR) => {}
-                Err(_) => break,
-            }
-        }
-        let _ = sender.send(typed);
+        let answer = read_answer(&std::io::stdin(), parse, || sender.is_closed());
+        let _ = sender.send(answer);
     });
-    typed.await.expect("the thread sends what it read")
+    answer.await.expect("the thread sends what it read")
+}
+
+fn read_answer<T>(
+    input: &impl AsFd,
+    parse: fn(&[u8]) -> ControlFlow<Option<T>>,
+    is_given_up: impl Fn() -> bool,
+) -> Option<T> {
+    let mut typed = Zeroizing::new(Vec::with_capacity(ROOM));
+    let mut chunk = Zeroizing::new([0; 4096]);
+    loop {
+        let ready = poll(&mut [PollFd::new(input, PollFlags::IN)], Some(&A_MOMENT));
+        // The keys are for someone else now.
+        if is_given_up() {
+            return None;
+        }
+        if matches!(ready, Ok(0) | Err(Errno::INTR)) {
+            continue;
+        }
+        // Not through `Stdin`, whose buffer would keep a copy.
+        match rustix::io::read(input, chunk.as_mut_slice()) {
+            Ok(length) if length > 0 => typed.extend_from_slice(&chunk[..length]),
+            Err(Errno::INTR) => {}
+            Ok(_) | Err(_) => return None,
+        }
+        if let ControlFlow::Break(answer) = parse(&typed) {
+            return answer;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn an_answer_is_what_was_typed_before_enter_and_never_before_the_end() {
+        for (typed, expected) in [("key\n", Some(4)), ("ke", None), ("", None)] {
+            let (input, mut terminal) = std::io::pipe().unwrap();
+            terminal.write_all(typed.as_bytes()).unwrap();
+            drop(terminal);
+            let parse = |typed: &[u8]| match typed.ends_with(b"\n") {
+                true => ControlFlow::Break(Some(typed.len())),
+                false => ControlFlow::Continue(()),
+            };
+            assert_eq!(read_answer(&input, parse, || false), expected, "{typed:?}");
+        }
+    }
 }

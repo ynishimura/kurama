@@ -7,6 +7,7 @@
 //! and with no mode to put back, a run that ends at the question leaves the
 //! terminal as it was.
 
+use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -77,17 +78,16 @@ fn parse_answer(line: Option<&str>) -> Answer {
 /// The line the person types; `None` when they end the input or the terminal
 /// cannot be read.
 async fn read_answer() -> Option<String> {
-    let typed = read_typed(|line, typed| {
-        line.extend_from_slice(typed);
-        line.ends_with(b"\n")
+    let line = read_typed(|typed| match typed.ends_with(b"\n") {
+        true => ControlFlow::Break(Some(String::from_utf8_lossy(typed).into_owned())),
+        false => ControlFlow::Continue(()),
     })
     .await;
-    if !typed.ends_with(b"\n") {
+    if line.is_none() {
         // No Enter ended the question's line.
         ask("\n");
-        return None;
     }
-    Some(String::from_utf8_lossy(&typed).into_owned())
+    line
 }
 
 #[cfg(test)]

@@ -11,7 +11,7 @@ use crate::domain::types::NotKept;
 pub enum PastedKeyError {
     #[error("no key is kept for '{name}'")]
     Missing { name: String },
-    #[error("the key of '{name}' is in the {store} and cannot be read: {}", tell(.why))]
+    #[error("{}", tell_unreadable(.name, .store, .why))]
     Unreadable {
         name: String,
         store: &'static str,
@@ -58,7 +58,7 @@ impl PastedKeyError {
             Self::Unreadable { name, .. } => {
                 let name = shell_quote(name);
                 format!(
-                    "run `kurama login {name}` in a terminal and allow kurama when macOS asks, or paste the key again: `kurama login {name} --force`"
+                    "run the command again in a terminal and allow kurama when macOS asks, or remove the key with `kurama logout {name}` and paste it again"
                 )
             }
             Self::NoStore { name, .. } => format!(
@@ -74,6 +74,22 @@ impl PastedKeyError {
             }
         }
     }
+}
+
+fn tell_unreadable(name: &str, store: &str, why: &StoreError) -> String {
+    let what = match why {
+        // Whether it has one is not known either.
+        StoreError::NotKept(_) => {
+            format!("kurama cannot look into the {store} for the key of '{name}'")
+        }
+        StoreError::Denied(_)
+        | StoreError::Backend(_)
+        | StoreError::TooLong(_)
+        | StoreError::InvalidData => {
+            format!("the key of '{name}' is in the {store} and cannot be read")
+        }
+    };
+    format!("{what}: {}", tell(why))
 }
 
 fn tell(why: &StoreError) -> String {
@@ -133,14 +149,15 @@ mod tests {
     }
 
     /// `logout --all` is what a broken cache is repaired with; it leaves the
-    /// pasted keys, so it is never the way out here.
+    /// pasted keys, so it is never the way out here. The command has to work
+    /// before config.toml has the section as well, which a login does not.
     #[test]
     fn each_error_is_one_line_with_a_step_that_helps() {
         for error in errors() {
             let hint = error.hint();
             for text in [error.to_string(), hint.clone()] {
                 assert!(!text.contains('\n') && !text.is_empty(), "{text}");
-                assert!(!text.contains("logout"), "{text}");
+                assert!(!text.contains("--all"), "{text}");
             }
         }
     }
@@ -156,6 +173,16 @@ mod tests {
         assert!(text.contains("cannot be read"), "{text}");
         assert!(text.contains("-25293"), "{text}");
         assert!(!text.contains("no key"), "{text}");
-        assert!(unreadable.hint().contains("--force"));
+        assert!(unreadable.hint().contains("`kurama logout gh`"));
+        let locked = PastedKeyError::Unreadable {
+            name: "gh".to_owned(),
+            store: "Linux desktop keyring (Secret Service)",
+            why: StoreError::NotKept(NotKept::NoUnlockedKeyring),
+        };
+        assert_eq!(
+            locked.to_string(),
+            "kurama cannot look into the Linux desktop keyring (Secret Service) for the key of \
+             'gh': no unlocked Linux desktop keyring (Secret Service) answers"
+        );
     }
 }

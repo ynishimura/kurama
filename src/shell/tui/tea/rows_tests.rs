@@ -180,7 +180,15 @@ fn enter_asks_for_a_pasted_key_that_is_not_kept() {
     // The login says why it cannot be read, or finds that it can by now.
     let (source, api_row) = rows(PastedKey::Unreadable("the keychain is locked".into()));
     assert_eq!(source.enter, run(&["login linear"]));
+    assert_eq!(source.next, "Enter tries to read the key again");
     assert_eq!(api_row.enter, login_then_open);
+    assert_eq!(
+        (api_row.verb, api_row.next.as_str()),
+        (
+            "log in and explore",
+            "Enter tries to read the key again, then explores it"
+        )
+    );
 
     let (source, api_row) = rows(PastedKey::NoStore("nothing keeps it".into()));
     assert_eq!(source.enter, Enter::Explain("nothing keeps it".into()));
