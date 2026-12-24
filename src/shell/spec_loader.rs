@@ -7,8 +7,8 @@
 //! configured revalidation interval reuse the copy without I/O beyond reading
 //! the cache.
 //! Later loads send `ETag` / `Last-Modified` back; a 304 starts a new interval.
-//! When the server cannot be reached (or answers 5xx) the
-//! cached copy is used with a warning. `--refresh-spec` fetches without
+//! When the server cannot be reached, answers 5xx or sends a document longer
+//! than `max_response_bytes`, the cached copy is used with a warning. `--refresh-spec` fetches without
 //! validators and replaces the cache. A document is cached only after it
 //! parsed and normalized, so the cache never holds an unusable one.
 
@@ -27,7 +27,7 @@ use crate::domain::functions::graphql;
 use crate::domain::types::api_spec::{ApiSpec, SpecFormat};
 use crate::ports::HttpRequest;
 use crate::shell::api_error::ApiError;
-use crate::shell::api_runtime::ApiRuntime;
+use crate::shell::api_runtime::{ApiRuntime, answered_status};
 use crate::shell::executor::ExecutorError;
 use crate::shell::oauth_executor::OAuthError;
 
@@ -296,19 +296,28 @@ async fn load_url(
         runtime.call(api, request).await
     } else {
         runtime
-            .send_public_request(request)
+            .send_public_request(api, request)
             .await
             .map_err(Into::into)
     };
+    let answered = answered_status(&outcome);
     let response = match outcome {
         Ok(response) => response,
         Err(error) => {
-            return match (cached, transport_failure(&error)) {
-                (Some(cached), Some(reason)) => stale(api, url, cached, reason),
-                (None, Some(reason)) => Err(unavailable(reason).into()),
+            let Some(reason) = transport_failure(&error) else {
                 // A credential decision (login required, a secret, a
                 // rejected grant) is its own error; the cache does not hide it.
-                _ => Err(error),
+                return Err(error);
+            };
+            return match (cached, answered) {
+                (_, Some(300..500)) => Err(unavailable(reason).into()),
+                (Some(cached), _) => stale(api, url, cached, reason),
+                // Too long: its own code says how to raise the limit.
+                (None, Some(200..300)) => Err(error.context(format!(
+                    "cannot load the API description {}",
+                    diagnostic_origin(url)
+                ))),
+                (None, _) => Err(unavailable(reason).into()),
             };
         }
     };
@@ -913,10 +922,14 @@ auth = "pets"
                     headers: vec![],
                     body: b"down".to_vec(),
                 }),
-                _ => Ok(HttpResponse {
+                4 => Ok(HttpResponse {
                     status: 404,
                     headers: vec![],
                     body: b"{\"message\":\"gone\"}".to_vec(),
+                }),
+                _ => Err(HttpError::TooLong {
+                    status: 404,
+                    limit: 9,
                 }),
             });
         let (runtime, _cache) = runtime(http);
@@ -944,6 +957,11 @@ auth = "pets"
         assert!(
             matches!(error.downcast_ref::<ApiError>(), Some(ApiError::SpecUnavailable { message, .. }) if message == "HTTP 404"),
             "a 4xx is an error even with a cached copy: {error:#}"
+        );
+        let error = load_spec(&runtime, &api, false, "--ops").await.unwrap_err();
+        assert!(
+            matches!(error.downcast_ref::<ApiError>(), Some(ApiError::SpecUnavailable { message, .. }) if message.contains("HTTP 404")),
+            "also one too long to be read: {error:#}"
         );
     }
 

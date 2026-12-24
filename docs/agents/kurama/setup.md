@@ -75,6 +75,7 @@ below).
    # graphql = "/graphql"               # a GraphQL endpoint instead: its schema by introspection, with the credential
    # graphql_schema = "~/linear.json"   # with graphql: a saved introspection result instead of introspecting
    # openapi_auth = true                # fetch it with the API's credential; same origin as base_url
+   # max_response_bytes = 1073741824    # the longest response read, of openapi's URL too; default 256 MiB
    # headers = { Accept = "application/vnd.x+json" }  # sent every time; -H replaces one; no credential header
    # service = "execute-api"            # aws_profile only, when the host does not name them
    # region = "ap-northeast-1"
