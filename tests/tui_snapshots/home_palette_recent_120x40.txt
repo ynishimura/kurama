@@ -26,7 +26,7 @@
 ┃         ┃    aws      assume dev        credentials for this shell                                  Enter  ┃         ┃
 ┃         ┃    aws      readonly dev      credentials that can only read                            r Enter  ┃         ┃
 ┃         ┃                                                                                                  ┃         ┃
-┃         ┃  43 of 43 · Enter runs it · the last used first                                                  ┃         ┃
+┃         ┃  58 of 58 · Enter runs it · the last used first                                                  ┃         ┃
 ┃         ┃                                                                                                  ┃         ┃
 ┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
 ┃                                                               ┃┃                                                     ┃

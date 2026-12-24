@@ -1,7 +1,7 @@
 //! The preset catalog: what kurama knows about a provider's `[auth.*]` and `[api.*]` sections, as const data, and the lookup by id.
 //!
-//! A preset is material for `kurama preset show` (and `preset add`), never a
-//! runtime reference: what it produces is ordinary configuration, fully
+//! A preset is material for `kurama preset setup`, never a runtime
+//! reference: what it produces is ordinary configuration, fully
 //! expanded, so the URLs a secret is sent to are the ones written in the
 //! file. A provider with OpenID Connect discovery carries only its `issuer`.
 //!
@@ -9,17 +9,17 @@
 //! `client_secret`, the endpoints, `base_url` and the description URL is an input, given
 //! with `--set <key>=<value>`; each preset declares exactly the inputs its
 //! templates name. The setup steps take their own variables, filled in by
-//! `domain::functions::preset_render`: `{docs_url}`, `{redirect_uri}`,
-//! `{vault}` and `{item}`.
+//! `domain::functions::preset_render`: `{docs_url}`, `{redirect_uri}` and
+//! `{item}`.
 
 use super::{DEFAULT_TOKEN_HEADER, GrantType};
 
 /// One entry of the catalog.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Preset {
     pub id: &'static str,
     pub title: &'static str,
-    /// Where the credential is created; `preset show --open` opens it.
+    /// Where the credential is created.
     pub docs_url: &'static str,
     pub auth: AuthPreset,
     pub api: ApiPreset,
@@ -30,17 +30,20 @@ pub struct Preset {
 }
 
 /// The `[auth.<name>]` a preset adds, or reuses when a compatible one exists.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct AuthPreset {
     /// Kept whatever `--as` says: several presets share one auth.
     pub name: &'static str,
     pub kind: AuthPresetKind,
     pub env_var: Option<&'static str>,
-    /// Steps that create the credential; skipped when the auth is reused.
-    pub setup: &'static [&'static str],
+    /// How to create the credential at the provider; skipped when the auth is
+    /// reused, as is `store`.
+    pub create: &'static str,
+    /// How to keep its secret where a reference finds it.
+    pub store: Option<&'static str>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum AuthPresetKind {
     OAuth {
         grant_type: GrantType,
@@ -57,7 +60,7 @@ pub enum AuthPresetKind {
 }
 
 /// Where a token preset's credential goes, as the `[auth.*]` keys say it.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum PresetPlacement {
     Header {
         /// `None` is kurama's default, `Authorization`.
@@ -75,7 +78,7 @@ pub enum PresetPlacement {
 }
 
 /// OpenID Connect discovery, or the URLs of a provider without it.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum PresetEndpoints {
     Issuer(&'static str),
     Explicit {
@@ -86,7 +89,7 @@ pub enum PresetEndpoints {
 }
 
 /// The one `[api.<name>]` a preset adds; `--as` renames it.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct ApiPreset {
     pub name: &'static str,
     pub description: &'static str,
@@ -99,7 +102,7 @@ pub struct ApiPreset {
 }
 
 /// An `[api.*]` description a preset writes: the key and its value.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PresetSpec {
     OpenApi(&'static str),
     Discovery(&'static str),
@@ -122,39 +125,29 @@ impl PresetSpec {
             Self::OpenApi(value) | Self::Discovery(value) | Self::GraphQl(value) => value,
         }
     }
-
-    /// The value when it is a URL of its own; a GraphQL path is under
-    /// `base_url`.
-    pub fn url(self) -> Option<&'static str> {
-        match self {
-            Self::OpenApi(url) | Self::Discovery(url) => Some(url),
-            Self::GraphQl(_) => None,
-        }
-    }
 }
 
 /// A value the person gives with `--set <key>=<value>`.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Input {
     pub key: &'static str,
     pub help: &'static str,
-    /// For a secret: the 1Password field the setup stores it in, so the
-    /// suggested reference is `op://<vault>/<item>/<field>`. A secret input
-    /// only takes a reference.
-    pub secret_field: Option<&'static str>,
+    /// A secret input only takes a reference.
+    pub secret: Option<ReferenceInput>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct ReferenceInput {
+    /// What a person calls it.
+    pub noun: &'static str,
+    /// The 1Password field the setup stores it in, so the suggested reference
+    /// is `op://<vault>/<item>/<field>`.
+    pub field: &'static str,
 }
 
 impl Preset {
     pub fn input(&self, key: &str) -> Option<&Input> {
         self.inputs.iter().find(|input| input.key == key)
-    }
-}
-
-impl AuthPreset {
-    /// The 1Password item the setup creates: no parentheses and no spaces,
-    /// which an `op://` reference cannot name.
-    pub fn item(&self) -> String {
-        format!("kurama-{}", self.name)
     }
 }
 
@@ -164,6 +157,15 @@ impl AuthPresetKind {
         match self {
             Self::OAuth { grant_type, .. } => format!("oauth {}", grant_type.as_str()),
             Self::Token { .. } => "token".to_owned(),
+        }
+    }
+
+    /// How a person signs in with it, after "signs in".
+    pub fn sign_in(&self) -> &'static str {
+        match self {
+            Self::Token { .. } => "with a token",
+            Self::OAuth { grant_type, .. } if grant_type.needs_human() => "through the browser",
+            Self::OAuth { .. } => "with an OAuth client",
         }
     }
 }
@@ -184,34 +186,40 @@ pub fn find_preset(id: &str) -> Option<&'static Preset> {
     PRESETS.iter().find(|preset| preset.id == id)
 }
 
-const STORE_TOKEN: &str = "Store it in 1Password under a title an op:// reference can name (no parentheses, no spaces):\n\
-     op item create --category='API Credential' --vault {vault} --title {item} 'credential=<token>'";
+// Nothing to type in a shell: a secret on a command line stays in its history
+// and is in the process list.
+const STORE_TOKEN: &str = "In 1Password, add an API Credential named {item} and paste the token into its credential field.";
 
-const STORE_CLIENT: &str = "Store the client in 1Password under a title an op:// reference can name (no parentheses, no spaces):\n\
-     op item create --category='API Credential' --vault {vault} --title {item} 'client_id=<client-id>' 'client_secret[password]=<client-secret>'";
+const STORE_CLIENT: &str = "In 1Password, add an API Credential named {item}, add a password field named client_secret to it and paste the client secret there.";
 
 const SECRET: Input = Input {
     key: "secret",
     help: "reference to the token, such as op://<vault>/<item>/credential",
-    secret_field: Some("credential"),
+    secret: Some(ReferenceInput {
+        noun: "token",
+        field: "credential",
+    }),
 };
 
 const CLIENT_ID: Input = Input {
     key: "client_id",
     help: "the OAuth client ID",
-    secret_field: None,
+    secret: None,
 };
 
 const CLIENT_SECRET: Input = Input {
     key: "client_secret",
     help: "reference to the OAuth client secret, such as op://<vault>/<item>/client_secret",
-    secret_field: Some("client_secret"),
+    secret: Some(ReferenceInput {
+        noun: "client secret",
+        field: "client_secret",
+    }),
 };
 
 const EMAIL: Input = Input {
     key: "email",
     help: "the email address of the account the token belongs to",
-    secret_field: None,
+    secret: None,
 };
 
 const GITHUB_HEADERS: &[(&str, &str)] = &[
@@ -236,7 +244,7 @@ const GITHUB_API: ApiPreset = ApiPreset {
 const GOOGLE_CREDENTIALS: &str = "https://console.cloud.google.com/apis/credentials";
 
 /// Shared by the Google presets: the second one reuses the first's
-/// `[auth.google]` and warns about the scopes it lacks.
+/// `[auth.google]` and adds the scopes it lacks.
 const fn google_auth(scopes: &'static [&'static str]) -> AuthPreset {
     AuthPreset {
         name: "google",
@@ -249,12 +257,10 @@ const fn google_auth(scopes: &'static [&'static str]) -> AuthPreset {
             redirect_port: Some(8080),
         },
         env_var: None,
-        setup: &[
-            "Create an OAuth client ID of type Desktop app: {docs_url}\n\
+        create: "Create an OAuth client ID of type Desktop app: {docs_url}\n\
              A Desktop app client accepts the loopback redirect kurama listens on, {redirect_uri}, without registering it.\n\
              A Web application client must register exactly {redirect_uri}",
-            STORE_CLIENT,
-        ],
+        store: Some(STORE_CLIENT),
     }
 }
 
@@ -284,10 +290,8 @@ pub static PRESETS: &[Preset] = &[
                 },
             },
             env_var: Some("GITHUB_TOKEN"),
-            setup: &[
-                "Create a fine-grained personal access token with read access to what you will call: {docs_url}",
-                STORE_TOKEN,
-            ],
+            create: "Create a fine-grained personal access token with read access to what you will call: {docs_url}",
+            store: Some(STORE_TOKEN),
         },
         api: GITHUB_API,
         inputs: &[SECRET],
@@ -312,10 +316,9 @@ pub static PRESETS: &[Preset] = &[
                 redirect_port: None,
             },
             env_var: Some("GITHUB_TOKEN"),
-            setup: &[
-                "Register an OAuth app and tick Enable Device Flow: {docs_url}\n\
+            create: "Register an OAuth app and tick Enable Device Flow: {docs_url}\n\
                  The form asks for a homepage and a callback URL; any URL will do, the device flow ignores them and needs no client secret",
-            ],
+            store: None,
         },
         api: GITHUB_API,
         inputs: &[CLIENT_ID],
@@ -397,10 +400,8 @@ pub static PRESETS: &[Preset] = &[
                 },
             },
             env_var: Some("LINEAR_API_KEY"),
-            setup: &[
-                "Create a personal API key under Security & access: {docs_url}",
-                STORE_TOKEN,
-            ],
+            create: "Create a personal API key under Security & access: {docs_url}",
+            store: Some(STORE_TOKEN),
         },
         api: linear_api(),
         inputs: &[SECRET],
@@ -425,10 +426,8 @@ pub static PRESETS: &[Preset] = &[
                 redirect_port: Some(8080),
             },
             env_var: None,
-            setup: &[
-                "Create an OAuth application: {docs_url}\nAdd this callback URL exactly: {redirect_uri}",
-                STORE_CLIENT,
-            ],
+            create: "Create an OAuth application: {docs_url}\nAdd this callback URL exactly: {redirect_uri}",
+            store: Some(STORE_CLIENT),
         },
         api: linear_api(),
         inputs: &[CLIENT_ID, CLIENT_SECRET],
@@ -449,10 +448,8 @@ pub static PRESETS: &[Preset] = &[
                 },
             },
             env_var: Some("ELEVENLABS_API_KEY"),
-            setup: &[
-                "Create an API key with access to what you will call: {docs_url}",
-                STORE_TOKEN,
-            ],
+            create: "Create an API key with access to what you will call: {docs_url}",
+            store: Some(STORE_TOKEN),
         },
         api: ApiPreset {
             name: "elevenlabs",
@@ -481,10 +478,8 @@ pub static PRESETS: &[Preset] = &[
                 },
             },
             env_var: Some("OPENAI_API_KEY"),
-            setup: &[
-                "Create an API key in the project you will call: {docs_url}",
-                STORE_TOKEN,
-            ],
+            create: "Create an API key in the project you will call: {docs_url}",
+            store: Some(STORE_TOKEN),
         },
         api: ApiPreset {
             name: "openai",
@@ -514,10 +509,8 @@ pub static PRESETS: &[Preset] = &[
                 },
             },
             env_var: Some("SLACK_BOT_TOKEN"),
-            setup: &[
-                "Create an app, add the bot token scopes you will call and install it to the workspace; copy the Bot User OAuth Token: {docs_url}",
-                STORE_TOKEN,
-            ],
+            create: "Create an app, add the bot token scopes you will call and install it to the workspace; copy the Bot User OAuth Token: {docs_url}",
+            store: Some(STORE_TOKEN),
         },
         api: ApiPreset {
             name: "slack",
@@ -545,7 +538,8 @@ pub static PRESETS: &[Preset] = &[
                 },
             },
             env_var: Some("CONTENTFUL_MANAGEMENT_TOKEN"),
-            setup: &["Create a personal access token: {docs_url}", STORE_TOKEN],
+            create: "Create a personal access token: {docs_url}",
+            store: Some(STORE_TOKEN),
         },
         api: ApiPreset {
             name: "contentful",
@@ -572,7 +566,8 @@ pub static PRESETS: &[Preset] = &[
                 },
             },
             env_var: Some("FIREWORKS_API_KEY"),
-            setup: &["Create an API key: {docs_url}", STORE_TOKEN],
+            create: "Create an API key: {docs_url}",
+            store: Some(STORE_TOKEN),
         },
         api: ApiPreset {
             name: "fireworks",
@@ -598,10 +593,8 @@ pub static PRESETS: &[Preset] = &[
                 },
             },
             env_var: Some("JIRA_API_TOKEN"),
-            setup: &[
-                "Create an API token for the account whose email you give: {docs_url}",
-                STORE_TOKEN,
-            ],
+            create: "Create an API token for the account whose email you give: {docs_url}",
+            store: Some(STORE_TOKEN),
         },
         api: ApiPreset {
             name: "jira",
@@ -617,8 +610,8 @@ pub static PRESETS: &[Preset] = &[
             SECRET,
             Input {
                 key: "site",
-                help: "the site name, as in <site>.atlassian.net",
-                secret_field: None,
+                help: "the site name, such as acme for https://acme.atlassian.net",
+                secret: None,
             },
             EMAIL,
         ],
@@ -646,11 +639,9 @@ pub static PRESETS: &[Preset] = &[
                 redirect_port: None,
             },
             env_var: Some("ZENDESK_ACCESS_TOKEN"),
-            setup: &[
-                "Add an OAuth client of kind Confidential under Admin Center > Apps and integrations > APIs > OAuth clients: {docs_url}\n\
+            create: "Add an OAuth client of kind Confidential under Admin Center > Apps and integrations > APIs > OAuth clients: {docs_url}\n\
                  Its secret is shown once, when the client is saved; the token acts as the admin who created the client",
-                STORE_CLIENT,
-            ],
+            store: Some(STORE_CLIENT),
         },
         api: ApiPreset {
             name: "zendesk",
@@ -667,8 +658,8 @@ pub static PRESETS: &[Preset] = &[
             CLIENT_SECRET,
             Input {
                 key: "subdomain",
-                help: "the account's subdomain, as in <subdomain>.zendesk.com",
-                secret_field: None,
+                help: "the account's subdomain, such as acme for https://acme.zendesk.com",
+                secret: None,
             },
         ],
         setup: &[],
@@ -684,10 +675,8 @@ pub static PRESETS: &[Preset] = &[
                 placement: PresetPlacement::Query { param: "apiKey" },
             },
             env_var: Some("BACKLOG_API_KEY"),
-            setup: &[
-                "Register an API key under Personal Settings > API in your space: {docs_url}",
-                STORE_TOKEN,
-            ],
+            create: "Register an API key under Personal Settings > API in your space: {docs_url}",
+            store: Some(STORE_TOKEN),
         },
         api: ApiPreset {
             name: "backlog",
@@ -702,7 +691,7 @@ pub static PRESETS: &[Preset] = &[
             Input {
                 key: "host",
                 help: "the space's host, such as example.backlog.com or example.backlog.jp",
-                secret_field: None,
+                secret: None,
             },
         ],
         setup: &[],

@@ -12,8 +12,10 @@ use ratatui::Frame;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
+use super::add_provider_view;
 use super::messages::CodeAsked;
-use super::sources::{SourceList, Tab};
+use super::provider_offers::OFFER_VERB;
+use super::sources::{Enter, SourceList, Tab};
 use super::update::{MFA_CODE_LEN, Screen, TuiModel};
 use crate::domain::functions::profile_status::describe_time_left;
 use crate::shell::mfa_prompt::CODE_REJECTED;
@@ -33,6 +35,7 @@ const PROFILES_TITLE: &str = "Profiles";
 const DETAILS_TITLE: &str = "Details";
 
 const SOURCE_COLUMNS: [&str; 2] = ["NAME", "STATE"];
+const OFFER_COLUMNS: [&str; 2] = ["PROVIDER", "CONNECTS"];
 /// Width of the detail pane's labels on the source tabs (`AWS profile`).
 const SOURCE_LABEL_WIDTH: usize = 12;
 
@@ -66,8 +69,12 @@ const FILTERED_HINTS: [(&str, &str); 12] = [
     ("c", "auto-open"),
     ("Tab", "next tab"),
 ];
-const AUTH_HINTS: [(&str, &str); 5] = source_hints(Tab::Auth.enter_verb());
-const API_HINTS: [(&str, &str); 5] = source_hints(Tab::Api.enter_verb());
+const AUTH_HINTS: [(&str, &str); 6] = provider_hints(Tab::Auth.enter_verb());
+const API_HINTS: [(&str, &str); 6] = provider_hints(Tab::Api.enter_verb());
+// A row Enter has nothing to run for.
+const NO_LOGIN_HINTS: [(&str, &str); 6] = provider_hints("why no login");
+const NO_EXPLORER_HINTS: [(&str, &str); 6] = provider_hints("how to call it");
+const OFFER_HINTS: [(&str, &str); 5] = source_hints(OFFER_VERB);
 /// A database, a data file and a bucket open in an explorer.
 const OPEN_HINTS: [(&str, &str); 5] = source_hints(Tab::Db.enter_verb());
 
@@ -79,6 +86,11 @@ const fn source_hints(enter: &'static str) -> [(&'static str, &'static str); 5] 
         ("Tab", "next tab"),
         ("?", "help"),
     ]
+}
+/// The tabs where `a` adds a provider next to the ones configured.
+const fn provider_hints(enter: &'static str) -> [(&'static str, &'static str); 6] {
+    let [move_row, enter, quit, next_tab, help] = source_hints(enter);
+    [move_row, enter, ("a", "add provider"), quit, next_tab, help]
 }
 /// A tab without a row has nothing for Enter to act on.
 const EMPTY_TAB_HINTS: [(&str, &str); 4] = [
@@ -142,6 +154,9 @@ pub fn render(frame: &mut Frame, model: &TuiModel) -> ClickMap {
     };
     clicks.add_list(layout.list, rows);
     frame.render_widget(KeyHints::new(hints(model)), layout.footer);
+    if let Screen::AddProvider(dialog) = &model.screen {
+        clicks = add_provider_view::render(frame, dialog);
+    }
     if let Some(modal) = modal(model) {
         modal.render(frame, frame.area());
         clicks = ClickMap::default();
@@ -193,16 +208,10 @@ fn render_sources(
     // An empty tab says what to do about it, never only what is missing; a
     // command has its own line, so that it is never split.
     let (title, empty_message) = match model.tab {
-        Tab::Auth => (
-            "Auth sources",
-            "No credential sources yet. The providers kurama can set up:\n\n  kurama preset",
-        ),
-        Tab::Api => (
-            "APIs",
-            "No APIs yet. OpenAPI files are listed when kurama starts in their directory. \
-             Open one, or see the providers kurama can set up:\n\n  kurama api ./openapi.yaml\n  \
-             kurama preset",
-        ),
+        // Never empty: see `provider_offers`.
+        Tab::Auth | Tab::Api if list.offers_providers() => ("Providers you can connect", ""),
+        Tab::Auth => ("Auth sources", ""),
+        Tab::Api => ("APIs", ""),
         Tab::Db => (
             "Databases",
             "No databases yet. SQLite files are listed when kurama starts in their \
@@ -223,7 +232,11 @@ fn render_sources(
     let title = format!("{title} ({}{more})", list.rows.len());
     let rows = ProfileTable {
         title: &title,
-        columns: SOURCE_COLUMNS,
+        columns: if list.offers_providers() {
+            OFFER_COLUMNS
+        } else {
+            SOURCE_COLUMNS
+        },
         rows: list
             .rows
             .iter()
@@ -280,18 +293,27 @@ pub fn hints(model: &TuiModel) -> &'static [(&'static str, &'static str)] {
             &FILTERED_HINTS
         }
         Screen::ProfileList if tab_is_empty(model) => &EMPTY_TAB_HINTS,
-        Screen::ProfileList => match model.tab {
-            Tab::Aws => &HOME_HINTS,
-            Tab::Auth => &AUTH_HINTS,
-            Tab::Api => &API_HINTS,
-            Tab::Db | Tab::Data | Tab::S3 => &OPEN_HINTS,
+        Screen::ProfileList => match (model.tab, selected_enter(model)) {
+            (Tab::Aws, _) => &HOME_HINTS,
+            (_, Some(Enter::Add(_))) => &OFFER_HINTS,
+            (Tab::Auth, Some(Enter::Explain(_))) => &NO_LOGIN_HINTS,
+            (Tab::Auth, _) => &AUTH_HINTS,
+            (Tab::Api, Some(Enter::Explain(_))) => &NO_EXPLORER_HINTS,
+            (Tab::Api, _) => &API_HINTS,
+            (Tab::Db | Tab::Data | Tab::S3, _) => &OPEN_HINTS,
         },
         Screen::MfaInput => &MFA_HINTS,
         Screen::Assuming(_) => &ASSUMING_HINTS,
         Screen::Success(_) => &SUCCESS_HINTS,
         Screen::Error(_) => &ERROR_HINTS,
-        Screen::Help => &HELP_HINTS,
+        Screen::Help | Screen::Explanation(_) => &HELP_HINTS,
+        Screen::AddProvider(ref dialog) => add_provider_view::hints(dialog),
     }
+}
+
+fn selected_enter(model: &TuiModel) -> Option<&Enter> {
+    let list = model.sources.list(model.tab)?;
+    Some(&list.rows.get(list.selected)?.enter)
 }
 
 fn tab_is_empty(model: &TuiModel) -> bool {
@@ -309,8 +331,15 @@ fn header(model: &TuiModel) -> Header<'static> {
     let time_left = model
         .selected_row()
         .filter(|_| model.tab == Tab::Aws)
-        .and_then(|row| row.session_expires_at)
-        .map(|expires_at| describe_time_left("MFA", expires_at, model.now));
+        .and_then(|row| {
+            let label = if row.auth.sso().is_some() {
+                "SSO"
+            } else {
+                "MFA"
+            };
+            let expires_at = row.session_expires_at?;
+            Some(describe_time_left(label, expires_at, model.now))
+        });
     let ended = model.next_screen.as_ref().map(|screen| match screen {
         Screen::MfaInput => "The console needs an MFA code".to_owned(),
         _ => "Failed: Esc shows why".to_owned(),
@@ -365,8 +394,8 @@ fn profiles_title(model: &TuiModel, width: usize) -> String {
 
 fn empty_message(model: &TuiModel) -> String {
     if model.search_query.is_empty() {
-        "No AWS profiles yet. The API, DB and Data tabs work without one. To add one, \
-         store your access keys:\n\n  aws configure\n\nand name the role to assume in \
+        "No AWS profiles yet. The other tabs work without one: Auth and API list the \
+         providers you can connect. To add a profile, store your access keys:\n\n  aws configure\n\nand name the role to assume in \
          ~/.aws/config:\n\n  [profile dev]\n  role_arn = arn:aws:iam::<account>:role/<role>\n  \
          source_profile = default"
             .to_string()
@@ -380,7 +409,7 @@ fn empty_message(model: &TuiModel) -> String {
 
 fn modal(model: &TuiModel) -> Option<Modal<'static>> {
     let modal = match &model.screen {
-        Screen::ProfileList => return None,
+        Screen::ProfileList | Screen::AddProvider(_) => return None,
         Screen::MfaInput => {
             let typed = model.mfa_input.value.len().min(MFA_CODE_LEN);
             let code = format!("{}{}", "*".repeat(typed), "_".repeat(MFA_CODE_LEN - typed));
@@ -451,6 +480,14 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
                 body,
             }
         }
+        Screen::Explanation(why) => Modal {
+            title: "Next",
+            tone: Tone::Info,
+            body: why
+                .lines()
+                .map(|line| Line::from(line.to_owned()))
+                .collect(),
+        },
         Screen::Help => {
             let tab_keys = format!("1-{} or Tab", Tab::VARIANTS.len());
             let tabs = Tab::VARIANTS.iter().map(|tab| tab.label());
@@ -465,6 +502,7 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
                 ("o", "open console and keep browsing"),
                 ("s", "browse S3 as the selected profile"),
                 ("c", "toggle console launch on Enter"),
+                ("a", "add a provider, on the Auth and API tabs"),
                 ("? or F1", "show this help"),
             ])
         }

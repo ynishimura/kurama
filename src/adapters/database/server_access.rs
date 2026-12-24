@@ -49,7 +49,7 @@ impl ServerAccess {
 
     fn postgres(&self) -> Result<PgConnectOptions, DbError> {
         let database = &self.database;
-        let mut options = PgConnectOptions::new()
+        let mut options = PgConnectOptions::new_without_pgpass()
             .host(&database.host)
             .port(self.tunnel_port.unwrap_or(database.port))
             .database(&database.database)

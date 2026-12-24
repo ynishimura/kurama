@@ -48,6 +48,7 @@ pub(crate) use domain::types::Timestamp;
 mod console;
 mod shell;
 pub use adapters::completion_protocol::ZshCompletion;
+pub use adapters::database::libpq_variables::forget_libpq_variables;
 pub use shell::cli::{
     ClientInvocation, ClientKind, ErrorCode, JsonErrorKind, build_command, build_completed_command,
     classify_invocation, run,

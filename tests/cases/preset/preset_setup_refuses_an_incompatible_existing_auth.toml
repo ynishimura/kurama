@@ -24,7 +24,7 @@ client_id = "Iv1.x"
 [expect]
 json_error = { code = "ARGUMENT_INVALID", exit = 2 }
 stderr_lines = 1
-stderr_json = { "/error/message" = { contains = "cannot be reused by preset github: it is kind = \"oauth\", the preset token" } }
+stderr_json = { "/error/message" = { contains = "cannot be reused by preset github: it holds an OAuth client, and this provider signs in with a token" } }
 stderr_excludes = ["--as"]
 stdout_json = { "/api" = "gh-work", "/steps/0/state" = "failed", "/steps/0/detail" = "error[ARGUMENT_INVALID]" }
 stdout_excludes = ["--as"]
@@ -35,7 +35,7 @@ no_files_written = true
 [[expect.runs]]
 run = 0
 error = { code = "ARGUMENT_INVALID", exit = 2 }
-stderr_contains = ["[auth.github] in ", "cannot be reused by preset github: it is kind = \"oauth\", the preset token"]
+stderr_contains = ["[auth.github] in ", "cannot be reused by preset github: it holds an OAuth client, and this provider signs in with a token"]
 hint = "give the auth another name with --auth-as <name>, replace that [auth.*] with `kurama config set --file`, or remove it with `kurama config remove`"
 stderr_excludes = ["--as"]
 stdout = { contains = ["configure    failed        error[ARGUMENT_INVALID]\n"] }

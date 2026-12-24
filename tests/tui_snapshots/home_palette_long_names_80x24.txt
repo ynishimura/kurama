@@ -8,13 +8,13 @@
 ┃ ┃  ▸ aws      console acme-cor…r-ap-northeast-1  the AWS consol…        o  ┃ ┃
 ┃ ┃    aws      console acme-cor…r-ap-northeast-1  the AWS consol…        o  ┃ ┃
 ┃ ┃    kurama   auto-open console                  off: turn it on        c  ┃ ┃
+┃ ┃    kurama   add contentful                     Contentful Con…           ┃ ┃
 ┃ ┃    aws      acme-corp-produc…r-ap-northeast-1  arn:aws:iam::1…           ┃ ┃
 ┃ ┃    aws      acme-corp-stagin…r-ap-northeast-1  arn:aws:iam::1…           ┃ ┃
 ┃ ┃    aws      s3 acme-corp-pro…r-ap-northeast-1  browse S3 as t…        s  ┃ ┃
 ┃ ┃    aws      s3 acme-corp-sta…r-ap-northeast-1  browse S3 as t…        s  ┃ ┃
 ┃ ┃    aws      assume acme-corp…r-ap-northeast-1  credentials fo…    Enter  ┃ ┃
 ┃ ┃    aws      assume acme-corp…r-ap-northeast-1  credentials fo…    Enter  ┃ ┃
-┃ ┃    aws      readonly acme-co…r-ap-northeast-1  credentials th…  r Enter  ┃ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┃  console acme-corp-production-administrator-ap-northeast-1               ┃ ┃
 ┃ ┃                                                                          ┃ ┃

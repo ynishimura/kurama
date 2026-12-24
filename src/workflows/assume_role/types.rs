@@ -38,8 +38,8 @@ impl std::fmt::Debug for AssumeRoleInput {
 pub struct AssumeRoleOutput {
     pub credentials: Credentials,
     pub profile_name: String,
-    /// The role session's name; `None` for an IAM user profile (no
-    /// `role_arn`), whose own keys or MFA session are the credentials.
+    /// The role session's name; `None` where kurama assumes no role: the
+    /// profile's own keys, MFA session or source give the credentials.
     pub session_name: Option<String>,
 }
 
@@ -77,9 +77,9 @@ pub enum AssumeRoleEffect {
     AssumeRole {
         request: AssumeRoleRequest,
     },
-    /// Read the long-term keys the profile signs with (1Password or the
-    /// shared credentials file): an IAM user profile without MFA uses them
-    /// as they are.
+    /// Read what the profile signs with (1Password, or what the AWS SDK gets):
+    /// an IAM user without MFA and a profile with its own source use it as it
+    /// is.
     ReadProfileKeys,
     Log {
         level: LogLevel,
@@ -247,7 +247,7 @@ pub enum AssumeRoleState {
         session_name: String,
         source: CredentialSource,
     },
-    /// An IAM user profile without MFA, waiting for its long-term keys.
+    /// A profile kurama assumes no role for, waiting for its credentials.
     ReadingKeys {
         input: AssumeRoleInput,
     },

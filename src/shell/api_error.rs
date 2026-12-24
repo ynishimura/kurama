@@ -1,6 +1,8 @@
 //! `ApiError`: the failures of `kurama api` that are not OAuth failures, and
 //! the text each one prints.
 
+use std::path::Path;
+
 use crate::domain::functions::operation_request::OperationRequestError;
 use crate::ports::HttpError;
 use crate::shell::agent_policy::AgentPolicyDenied;
@@ -26,6 +28,8 @@ pub enum ApiError {
     #[error("cannot write the response body to {path}")]
     OutputFailed {
         path: String,
+        /// What the API answered, unless the path was refused before the call.
+        status: Option<u16>,
         #[source]
         source: std::io::Error,
     },
@@ -137,6 +141,15 @@ impl ApiError {
 }
 
 impl ApiError {
+    /// The failure with the path a person named.
+    pub fn output_failed(path: &Path, status: Option<u16>, source: std::io::Error) -> Self {
+        Self::OutputFailed {
+            path: path.display().to_string(),
+            status,
+            source,
+        }
+    }
+
     /// What to do about an argument kurama refused, when the message does not
     /// say it.
     pub fn argument_hint(&self) -> Option<&'static str> {

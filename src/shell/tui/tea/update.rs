@@ -6,6 +6,9 @@
 //!
 //! This function is completely pure - no I/O, no side effects.
 
+use super::add_provider::{
+    AddProvider, update_add_provider_key, update_provider_planned, update_provider_saved,
+};
 use super::effects::TuiEffect;
 use super::messages::{CodeAsked, ProfileRow, ProfilesLoadedResult, TuiMessage};
 use super::palette::{Palette, PaletteFiles, update_palette_key};
@@ -84,6 +87,9 @@ pub enum Screen {
     Success(SuccessModel),
     Error(ErrorModel),
     Help,
+    /// What to know of a row Enter has nothing to run for, until it is closed.
+    Explanation(String),
+    AddProvider(AddProvider),
 }
 
 /// Profile list model
@@ -314,6 +320,8 @@ fn apply(model: TuiModel, msg: TuiMessage) -> UpdateResult {
             model.palette_files = Some(files);
             UpdateResult::no_effect(model)
         }
+        TuiMessage::ProviderPlanned(planned) => update_provider_planned(model, planned),
+        TuiMessage::ProviderSaved(saved) => update_provider_saved(model, saved),
     }
 }
 
@@ -326,10 +334,10 @@ fn update_quit(mut model: TuiModel) -> UpdateResult {
 /// Handle key events based on current screen
 pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> UpdateResult {
     model.notice = None;
+    if (key.code, key.modifiers) == (KeyCode::Char('c'), KeyModifiers::CONTROL) {
+        return update_quit(model);
+    }
     if model.palette.is_some() {
-        if (key.code, key.modifiers) == (KeyCode::Char('c'), KeyModifiers::CONTROL) {
-            return update_quit(model);
-        }
         return update_palette_key(model, key);
     }
     let palette_key = matches!(
@@ -337,20 +345,14 @@ pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
         (KeyCode::Char('k'), KeyModifiers::CONTROL) | (KeyCode::Char(':'), _)
     );
     if palette_key && model.screen == Screen::ProfileList && !model.searching {
-        return open_palette(model);
+        return open_palette(model, "");
     }
-    // Global quit shortcuts
     let q_quits = match model.screen {
         Screen::ProfileList => !model.searching,
-        Screen::Help | Screen::Error(_) => false,
+        Screen::Help | Screen::Error(_) | Screen::Explanation(_) | Screen::AddProvider(_) => false,
         Screen::MfaInput | Screen::Assuming(_) | Screen::Success(_) => true,
     };
-    let quits = match (key.code, key.modifiers) {
-        (KeyCode::Char('c'), KeyModifiers::CONTROL) => true,
-        (KeyCode::Char('q'), KeyModifiers::NONE) => q_quits,
-        _ => false,
-    };
-    if quits {
+    if q_quits && (key.code, key.modifiers) == (KeyCode::Char('q'), KeyModifiers::NONE) {
         return update_quit(model);
     }
 
@@ -369,10 +371,11 @@ pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
     match model.screen {
         Screen::ProfileList => update_profile_list_key(model, key),
         Screen::MfaInput => update_mfa_input_key(model, key),
-        Screen::Help | Screen::Error(_) => update_box_key(model, key),
+        Screen::Help | Screen::Error(_) | Screen::Explanation(_) => update_box_key(model, key),
         Screen::Success(_) => update_success_key(model, key),
         Screen::Assuming(_) if key.code == KeyCode::Esc => stop_request(model),
         Screen::Assuming(_) => UpdateResult::no_effect(model),
+        Screen::AddProvider(_) => update_add_provider_key(model, key),
     }
 }
 
@@ -397,10 +400,10 @@ fn update_click(model: &mut TuiModel, target: ClickTarget) {
     }
 }
 
-/// Open the palette on what the model holds; the files are read once, the
-/// first time.
-fn open_palette(mut model: TuiModel) -> UpdateResult {
-    let mut palette = Palette::new(model_items(&model), model.used.clone());
+/// Open the palette on what the model holds, with `query` typed; the files are
+/// read once, the first time.
+pub(super) fn open_palette(mut model: TuiModel, query: &str) -> UpdateResult {
+    let mut palette = Palette::new(model_items(&model), query, model.used.clone());
     let read = model.palette_files.clone();
     let effect = read.is_none().then_some(TuiEffect::ReadPaletteFiles);
     palette.add(read.unwrap_or_default());
@@ -552,7 +555,7 @@ fn update_mfa_input_key(mut model: TuiModel, key: crossterm::event::KeyEvent) ->
     }
 }
 
-/// Handle key events over the help and an error
+/// Handle key events over a box that only shows something
 fn update_box_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> UpdateResult {
     if closes_box(key.code) {
         model.screen = Screen::ProfileList;

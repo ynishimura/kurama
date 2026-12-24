@@ -9,6 +9,7 @@ use ratatui::widgets::Paragraph;
 
 use super::key_values::entry_lines;
 use super::panel;
+use crate::domain::types::{KeysLack, ProfileAuth};
 use crate::shell::tui::tea::messages::ProfileRow;
 use crate::shell::tui::theme::{self, Tone};
 
@@ -41,20 +42,45 @@ impl DetailPane<'_> {
         } else {
             Span::styled("not active", theme::absent())
         };
-        let next = if row.needs_human {
-            Span::styled(
+        let next = match (&row.lack, &row.auth) {
+            (Some(KeysLack { reason, command }), _) => Span::styled(
+                match command {
+                    Some(command) => format!("Run `{command}`"),
+                    None => format!("Correct ~/.aws: {reason}"),
+                },
+                Tone::Warning.style(),
+            ),
+            (None, _) if row.needs_code => Span::styled(
                 "Enter asks for the MFA code (not in 1Password)",
                 Tone::Warning.style(),
-            )
-        } else {
-            Span::styled("Enter assumes the role", theme::hint())
+            ),
+            (None, ProfileAuth::Sso(_)) => {
+                Span::styled("Enter gets its credentials", theme::hint())
+            }
+            (None, _) => Span::styled("Enter assumes the role", theme::hint()),
         };
-        let entries: Vec<(String, Span)> = vec![
-            ("Profile".into(), Span::raw(row.name.as_str())),
-            ("Kind".into(), Span::raw(row.kind)),
-            ("Role".into(), value(row.role_arn.as_deref())),
-            ("Region".into(), value(row.region.as_deref())),
-            ("MFA".into(), value(row.mfa_serial.as_deref())),
+        let region = ("Region".into(), value(row.region.as_deref()));
+        let mut entries: Vec<(String, Span)> =
+            vec![("Profile".into(), Span::raw(row.name.as_str()))];
+        entries.extend(match row.auth.sso() {
+            Some(sso) => [
+                ("Kind".into(), Span::raw("aws sso")),
+                ("Account".into(), value(sso.account_id.as_deref())),
+                ("Role".into(), value(sso.role_name.as_deref())),
+                region,
+            ],
+            None => [
+                ("Kind".into(), Span::raw(row.kind)),
+                ("Role".into(), value(row.auth.role_arn())),
+                region,
+                ("MFA".into(), value(row.mfa_serial.as_deref())),
+            ],
+        });
+        // Few roles ask for one, so its line is there only when it is set.
+        if let Some(external_id) = &row.external_id {
+            entries.push(("Ext. ID".into(), Span::raw(external_id.as_str())));
+        }
+        entries.extend([
             (
                 "Session".into(),
                 Span::styled(row.session.as_str(), theme::session_style(&row.session)),
@@ -62,7 +88,7 @@ impl DetailPane<'_> {
             ("Shell".into(), shell),
             (String::new(), Span::raw("")),
             ("Next".into(), next),
-        ];
+        ]);
 
         let lines = entry_lines(&entries, LABEL_WIDTH, inner.width as usize);
         frame.render_widget(Paragraph::new(lines), inner);
@@ -89,10 +115,14 @@ mod tests {
             session: "valid (1h 30m)".into(),
             session_expires_at: None,
             active: true,
-            role_arn: Some("arn:aws:iam::123456789012:role/OperationsAdministrator".into()),
+            auth: ProfileAuth::Role(
+                "arn:aws:iam::123456789012:role/OperationsAdministrator".into(),
+            ),
             region: Some("ap-northeast-1".into()),
             mfa_serial: None,
-            needs_human: false,
+            external_id: Some("partner-1".into()),
+            lack: None,
+            needs_code: false,
         };
         let lines = render(
             DetailPane {
@@ -100,15 +130,55 @@ mod tests {
                 row: Some(&row),
             },
             40,
-            13,
+            14,
         );
         assert_eq!(lines[1], "┃ Profile ops-mfa");
         assert_eq!(lines[3], "┃ Role    arn:aws:iam::123456789012:ro");
         assert_eq!(lines[4], "┃         le/OperationsAdministrator");
         assert_eq!(lines[6], "┃ MFA     -");
-        assert_eq!(lines[8], "┃ Shell   this shell holds its");
-        assert_eq!(lines[9], "┃         credentials");
-        assert_eq!(lines[10], "");
-        assert_eq!(lines[11], "┃ Next    Enter assumes the role");
+        assert_eq!(lines[7], "┃ Ext. ID partner-1");
+        assert_eq!(lines[9], "┃ Shell   this shell holds its");
+        assert_eq!(lines[10], "┃         credentials");
+        assert_eq!(lines[11], "");
+        assert_eq!(lines[12], "┃ Next    Enter assumes the role");
+    }
+
+    #[test]
+    fn the_next_step_is_the_command_that_helps_or_what_to_correct() {
+        let next = |lack: Option<KeysLack>, needs_code| {
+            let row = ProfileRow {
+                auth: ProfileAuth::Sso(Default::default()),
+                lack,
+                needs_code,
+                ..crate::shell::tui::testing::fixtures::row("corp", "none", false)
+            };
+            let pane = DetailPane {
+                title: "Details",
+                row: Some(&row),
+            };
+            let lines = render(pane, 90, 12);
+            lines
+                .iter()
+                .find_map(|line| Some(line.split_once("Next    ")?.1.to_owned()))
+                .unwrap()
+        };
+        let login = KeysLack::of_login("corp", "its login has ended".into());
+        assert_eq!(
+            next(Some(login), false),
+            "Run `aws sso login --profile corp`"
+        );
+        let setting = KeysLack {
+            reason: "the SSO settings of corp have no sso_region".into(),
+            command: None,
+        };
+        assert_eq!(
+            next(Some(setting), true),
+            "Correct ~/.aws: the SSO settings of corp have no sso_region"
+        );
+        assert_eq!(
+            next(None, true),
+            "Enter asks for the MFA code (not in 1Password)"
+        );
+        assert_eq!(next(None, false), "Enter gets its credentials");
     }
 }

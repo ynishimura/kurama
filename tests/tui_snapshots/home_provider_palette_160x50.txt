@@ -1,0 +1,50 @@
+ 鞍馬 kurama  AWS credential switcher                                                                                                     readonly   auto-open
+  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Auth sources (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME   STATE                                                                        ┃┃ Source      github                                           ┃
+┃ ▸ * auth github valid (59m)                                                                  ┃┃ Kind        oauth                                            ┃
+┃     auth openai not_checked                                                                  ┃┃ Grant       authorization_code                               ┃
+┃                                                                                              ┃┃ Env var     KURAMA_TOKEN                                     ┃
+┃                                                                                              ┃┃ Token       valid (59m)                                      ┃
+┃                                                                                              ┃┃ Expires     2027-01-15T09:30:00Z                             ┃
+┃                                                                                              ┃┃ Shell       holds its token                                  ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃ Next        Enter runs kurama login github                   ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                             ┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃                             ┃                                                                                                  ┃                             ┃
+┃                             ┃  > add ▏                                                                                         ┃                             ┃
+┃                             ┃                                                                                                  ┃                             ┃
+┃                             ┃  ▸ kurama   add github         GitHub REST API with a personal access token                      ┃                             ┃
+┃                             ┃    kurama   add github-oauth   GitHub REST API through an OAuth app (device flow)                ┃                             ┃
+┃                             ┃    kurama   add google-sheets  Google Sheets API v4 (read-only scope)                            ┃                             ┃
+┃                             ┃    kurama   add google-docs    Google Docs API v1 (read-only scope)                              ┃                             ┃
+┃                             ┃    kurama   add google-drive   Google Drive API v3 (read-only scope)                             ┃                             ┃
+┃                             ┃    kurama   add linear         Linear GraphQL API with a personal API key                        ┃                             ┃
+┃                             ┃    kurama   add linear-oauth   Linear GraphQL API through an OAuth application                   ┃                             ┃
+┃                             ┃    kurama   add elevenlabs     ElevenLabs API with an API key                                    ┃                             ┃
+┃                             ┃    kurama   add openai         OpenAI API with an API key                                        ┃                             ┃
+┃                             ┃    kurama   add slack          Slack Web API with a bot token                                    ┃                             ┃
+┃                             ┃    kurama   add contentful     Contentful Content Management API with a personal acce…           ┃                             ┃
+┃                             ┃    kurama   add fireworks      Fireworks AI inference API with an API key                        ┃                             ┃
+┃                             ┃    kurama   add jira           Jira Cloud REST API with an API token                             ┃                             ┃
+┃                             ┃    kurama   add zendesk        Zendesk Support API with an OAuth client credentials g…           ┃                             ┃
+┃                             ┃                                                                                                  ┃                             ┃
+┃                             ┃  26 of 55 · Enter sets it up                                                                     ┃                             ┃
+┃                             ┃                                                                                                  ┃                             ┃
+┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ type search  Enter go or run  Esc close  ↑↓ select

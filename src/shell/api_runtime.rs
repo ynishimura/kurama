@@ -19,6 +19,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use tokio::sync::oneshot;
 
+use crate::adapters::aws::sdk_files::read_signing_keys;
 use crate::adapters::closing::finish_before_exit;
 use crate::adapters::config::tui::TuiConfig;
 use crate::adapters::config::{ApiProfile, Config};
@@ -36,7 +37,7 @@ use crate::domain::types::http::is_secret_header;
 use crate::domain::types::oauth_client::check_credential_url;
 use crate::domain::types::{
     Credentials, OAuthClientConfig, OAuthToken, Profile, RequestAuth, Secret, SecretsSourceConfig,
-    SourceCredential, TokenSourceConfig,
+    SigningKeys, SourceCredential, TokenSourceConfig,
 };
 use crate::ports::{
     AwsProfileCredentials, HttpClient, HttpError, HttpRequest, HttpResponse, SecretResolver,
@@ -301,6 +302,11 @@ impl ApiRuntime {
         self.aws.load_profile(name).await
     }
 
+    /// Where the keys of an AWS profile are, read the same way.
+    pub(crate) async fn find_signing_keys(&self, profile: &Profile) -> SigningKeys {
+        read_signing_keys(&self.config.onepassword).await(profile)
+    }
+
     /// A usable credential for `source`, whichever kind it is: the OAuth
     /// token workflow, or the value the reference of a `kind = "token"`
     /// source names. Nothing is stored for the second: the value is read
@@ -477,11 +483,13 @@ impl ApiRuntime {
     }
 
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse> {
-        Ok(self
-            .http
-            .send(request)
-            .await
-            .map_err(ApiError::RequestFailed)?)
+        let path = request.save_to.clone().unwrap_or_default();
+        Ok(self.http.send(request).await.map_err(|error| match error {
+            HttpError::NotSaved { status, source } => {
+                ApiError::output_failed(&path, Some(status), source)
+            }
+            error => ApiError::RequestFailed(error),
+        })?)
     }
 }
 
@@ -519,12 +527,13 @@ fn signing_failed(message: String) -> ApiError {
 }
 
 /// The status the API answered with, also where the body was too long to be
-/// read.
+/// read or could not be saved.
 pub(crate) fn answered_status(answer: &Result<HttpResponse>) -> Option<u16> {
     match answer {
         Ok(response) => Some(response.status),
         Err(error) => error.chain().find_map(|cause| match cause.downcast_ref() {
             Some(ApiError::RequestFailed(HttpError::TooLong { status, .. })) => Some(*status),
+            Some(ApiError::OutputFailed { status, .. }) => *status,
             _ => None,
         }),
     }

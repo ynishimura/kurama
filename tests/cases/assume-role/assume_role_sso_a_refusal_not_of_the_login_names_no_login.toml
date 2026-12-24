@@ -1,0 +1,45 @@
+# The login of both is good. AWS does not know the role of `absent`, and the one
+# of `throttled` waits for its turn: neither a new login nor other keys help, so
+# no hint names one.
+id = "assume_role_sso_a_refusal_not_of_the_login_names_no_login"
+feature = "assume-role"
+
+[combination]
+command = "exec"
+source = "aws-profile"
+role = "sso"
+
+[input]
+args = ["exec", "absent", "--", "/usr/bin/true"]
+then_run = [["exec", "throttled", "--", "/usr/bin/true"]]
+aws_config = """
+[profile absent]
+sso_session = corp
+sso_account_id = 111122223333
+sso_role_name = Absent
+region = ap-northeast-1
+
+[profile throttled]
+sso_session = corp
+sso_account_id = 111122223333
+sso_role_name = Throttled
+region = ap-northeast-1
+
+[sso-session corp]
+sso_start_url = https://corp.awsapps.com/start
+sso_region = eu-west-1
+"""
+
+[input.home_files]
+".aws/sso/cache/ee0bfd2552fbd840c02cc48b6e823320543c450f.json" = '{"accessToken":"{sso_token}","expiresAt":"2099-01-01T00:00:00Z"}'
+
+[expect]
+error = { code = "STS_SERVICE_ERROR", exit = 1 }
+stderr_contains = ["the answer 429"]
+stderr_excludes = ["aws sso login", "aws configure"]
+
+[[expect.runs]]
+run = 0
+error = { code = "STS_ROLE_NOT_FOUND", exit = 4 }
+stderr_contains = ["the answer 404"]
+stderr_excludes = ["aws sso login", "aws configure"]
