@@ -1,30 +1,32 @@
-# kurama-tui.gif and kurama-home.png / kurama-db.png: the home screen's
-# tabs, the command palette, and the database explorer it opens.
+# kurama-tui.gif and kurama-home.png / kurama-db.png: the one list of the home
+# screen, a search in it, two of its tabs, the command palette, and the database
+# explorer it opens.
 # Run from the repository root after docs/assets/demo/setup.sh.
 Output "docs/assets/kurama-tui.gif"
 Source "docs/assets/demo/settings.tape"
 
 Hide
-Type "source /tmp/kurama-demo/env.sh; clear"
+Type "source /tmp/kurama-demo/env.sh; kurama --version; clear"
 Enter
-Sleep 500ms
+Sleep 5s
 Show
 
 Type "kurama"
 Enter
 Sleep 2s
-Down
-Sleep 800ms
-Screenshot "docs/assets/kurama-home.png"
 Down 2
-Sleep 800ms
+Sleep 1s
+Screenshot "docs/assets/kurama-home.png"
+Sleep 1s
+Type "/"
+Sleep 300ms
+Type "google"
+Sleep 1500ms
+Escape
+Sleep 500ms
 Tab
 Sleep 1s
-Tab
-Sleep 1s
-Tab
-Sleep 1s
-Tab
+Tab 2
 Sleep 1s
 
 Ctrl+K

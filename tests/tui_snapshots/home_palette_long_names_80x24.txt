@@ -8,7 +8,7 @@
 ┃ ┃  ▸ aws      console acme-cor…r-ap-northeast-1  the AWS consol…        o  ┃ ┃
 ┃ ┃    aws      console acme-cor…r-ap-northeast-1  the AWS consol…        o  ┃ ┃
 ┃ ┃    kurama   auto-open console                  off: turn it on        c  ┃ ┃
-┃ ┃    kurama   connect aws                        AWS roles and …           ┃ ┃
+┃ ┃    kurama   connect aws                        AWS roles for …           ┃ ┃
 ┃ ┃    kurama   connect google-sheets              Google Sheets …           ┃ ┃
 ┃ ┃    kurama   connect google-docs                Google Docs AP…           ┃ ┃
 ┃ ┃    kurama   connect linear                     Linear GraphQL…           ┃ ┃

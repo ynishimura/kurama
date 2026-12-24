@@ -2,7 +2,7 @@
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ Nothing is connected yet. Choose one, then Enter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME          STATE                                                 ┃
-┃ ▸ + aws  aws           AWS roles and credentials from ~/.aws                 ┃
+┃ ▸ + aws  aws           AWS roles for the shell and console                   ┃
 ┃ ┏ Connect AWS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┃  IAM Identity Center (https://corp.awsapps.com/start, us-east-1) gave    ┃ ┃

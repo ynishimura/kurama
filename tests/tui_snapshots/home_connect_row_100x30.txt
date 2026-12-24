@@ -5,12 +5,12 @@
 ┃     aws  default        ready                      ┃┃             (read-only scope)              ┃
 ┃     aws  dev            ready                      ┃┃ Signs in    through the browser            ┃
 ┃   * aws  ops-mfa        ready (11h 59m)            ┃┃ Base URL    https://sheets.googleapis.com  ┃
-┃     aws  sandbox-mfa    needs an MFA code          ┃┃ Asks for    client_id, client_secret       ┃
-┃   * api  github         ready (59m)                ┃┃ Page        https://console.cloud.google.c ┃
-┃     api  internal                                  ┃┃             om/apis/credentials            ┃
-┃     api  notes          needs login                ┃┃                                            ┃
-┃     auth deploy                                    ┃┃ Next        Enter connects it              ┃
-┃     db   app                                       ┃┃                                            ┃
+┃     aws  sandbox-mfa    needs an MFA code          ┃┃ Asks for    the OAuth client ID; a client  ┃
+┃   * api  github         ready (59m)                ┃┃             secret                         ┃
+┃     api  internal                                  ┃┃ Page        https://console.cloud.google.c ┃
+┃     api  notes          needs login                ┃┃             om/apis/credentials            ┃
+┃     auth deploy                                    ┃┃                                            ┃
+┃     db   app                                       ┃┃ Next        Enter connects it              ┃
 ┃     s3   assets         ready                      ┃┃                                            ┃
 ┃     s3   public         ready (11h 59m)            ┃┃                                            ┃
 ┃     api  ./openapi.yaml found here                 ┃┃                                            ┃

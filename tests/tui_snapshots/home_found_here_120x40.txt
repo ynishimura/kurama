@@ -4,7 +4,7 @@
 ┃     KIND NAME            STATE                                ┃┃ File        /Users/me/work/q4 orders.csv            ┃
 ┃     data ./events.jsonl  found here                           ┃┃ Format      csv                                     ┃
 ┃ ▸   data ./q4 orders.csv found here                           ┃┃ Size        1048576 bytes                           ┃
-┃   + aws  aws             AWS roles and credentials from ~/.a… ┃┃ Access      read only, no section needed            ┃
+┃   + aws  aws             AWS roles for the shell and console  ┃┃ Access      read only, no section needed            ┃
 ┃   + api  github          GitHub REST API with a personal acc… ┃┃                                                     ┃
 ┃   + api  github-oauth    GitHub REST API through an OAuth ap… ┃┃ Next        Enter opens the data explorer           ┃
 ┃   + api  google-sheets   Google Sheets API v4 (read-only sco… ┃┃                                                     ┃

@@ -14,7 +14,7 @@
 ┃   + api ┃  ▸ aws      console acme-corp-produc…nistrator-ap-northeast-1  the AWS console in the…        o  ┃         ┃
 ┃   + api ┃    aws      console acme-corp-stagin…nistrator-ap-northeast-1  the AWS console in the…        o  ┃         ┃
 ┃   + api ┃    kurama   auto-open console                                  off: turn it on                c  ┃         ┃
-┃   + api ┃    kurama   connect aws                                        AWS roles and credenti…           ┃         ┃
+┃   + api ┃    kurama   connect aws                                        AWS roles for the shel…           ┃         ┃
 ┃   + api ┃    kurama   connect google-sheets                              Google Sheets API v4 (…           ┃         ┃
 ┃   + api ┃    kurama   connect google-docs                                Google Docs API v1 (re…           ┃         ┃
 ┃   + api ┃    kurama   connect linear                                     Linear GraphQL API wit…           ┃         ┃

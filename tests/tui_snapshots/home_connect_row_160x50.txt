@@ -4,7 +4,7 @@
 ┃     KIND NAME           STATE                                                                ┃┃ Provider    Google Sheets API v4 (read-only scope)           ┃
 ┃     aws  default        ready                                                                ┃┃ Signs in    through the browser                              ┃
 ┃     aws  dev            ready                                                                ┃┃ Base URL    https://sheets.googleapis.com                    ┃
-┃   * aws  ops-mfa        ready (11h 59m)                                                      ┃┃ Asks for    client_id, client_secret                         ┃
+┃   * aws  ops-mfa        ready (11h 59m)                                                      ┃┃ Asks for    the OAuth client ID; a client secret             ┃
 ┃     aws  sandbox-mfa    needs an MFA code                                                    ┃┃ Page        https://console.cloud.google.com/apis/credential ┃
 ┃   * api  github         ready (59m)                                                          ┃┃             s                                                ┃
 ┃     api  internal                                                                            ┃┃                                                              ┃
