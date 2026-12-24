@@ -24,6 +24,7 @@ use crate::shell::tui::components::{
 };
 use crate::shell::tui::failure;
 use crate::shell::tui::layout::{self, HomeLayout, home_layout};
+use crate::shell::tui::request_thread::waited;
 use crate::shell::tui::theme::{self, Tone};
 
 pub const APP_TITLE: &str = "鞍馬 kurama api";
@@ -96,7 +97,7 @@ const HISTORY_HINTS: [(&str, &str); 4] = [
 ];
 const NAMING_HINTS: [(&str, &str); 2] = [("Enter", "save"), ("Esc", "cancel")];
 const ERROR_HINTS: [(&str, &str); 1] = [("Enter", "back")];
-const PROCESSING_HINTS: [(&str, &str); 1] = [("q", "quit")];
+const SENDING_HINTS: [(&str, &str); 2] = [("Esc", "stop"), ("q", "quit")];
 const JQ_HINTS: [(&str, &str); 5] = [
     ("Tab", "complete"),
     ("Enter", "apply"),
@@ -187,7 +188,7 @@ pub fn hints(model: &ExplorerModel) -> &'static [(&'static str, &'static str)] {
     match &model.modal {
         Some(ExplorerModal::Help) => return &HELP_HINTS,
         Some(ExplorerModal::Error(_)) => return &ERROR_HINTS,
-        Some(ExplorerModal::Processing(_)) => return &PROCESSING_HINTS,
+        Some(ExplorerModal::Sending { .. }) => return &SENDING_HINTS,
         Some(ExplorerModal::History(history)) => {
             return if history.naming.is_some() {
                 &NAMING_HINTS
@@ -557,10 +558,13 @@ fn render_modal(frame: &mut Frame, model: &ExplorerModel, modal: &ExplorerModal)
             tone: Tone::Danger,
             body: failure::body(message),
         },
-        ExplorerModal::Processing(message) => Modal {
+        ExplorerModal::Sending { request, started } => Modal {
             title: "Sending",
             tone: Tone::Info,
-            body: vec![Line::from(message.clone())],
+            body: vec![Line::from(format!(
+                "{request}{}",
+                waited(*started, model.now)
+            ))],
         },
         ExplorerModal::JqInput(input) => return super::jq_view::render(input, frame),
         ExplorerModal::History(history) => {

@@ -86,6 +86,7 @@ scenarios = [
   "tui_explorer_history_keeps_no_secret",
   "tui_explorer_tree_copies_the_path_of_a_node",
   "tui_explorer_q_closes_the_help_then_quits",
+  "tui_explorer_esc_stops_a_request_and_keeps_the_form",
   "tui_explorer_shows_the_response_shape",
   "tui_explorer_no_color_preserves_selection_and_form_emphasis",
   "tui_explorer_dumb_terminal_exits_2_without_control_sequences",

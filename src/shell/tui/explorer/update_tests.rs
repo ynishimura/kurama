@@ -255,9 +255,10 @@ fn the_form_takes_values_validates_and_sends_the_request() {
     assert_eq!(request.header("accept"), Some("application/json"));
     assert_eq!(
         model.modal,
-        Some(ExplorerModal::Processing(
-            "GET https://petstore.example.com/v1/pets/p%201".into()
-        ))
+        Some(ExplorerModal::Sending {
+            request: "GET https://petstore.example.com/v1/pets/p%201".into(),
+            started: model.now,
+        })
     );
 
     let (model, _) = update(
@@ -562,16 +563,16 @@ fn a_non_json_body_starts_empty_and_warnings_are_announced() {
 }
 
 #[test]
-fn help_opens_from_every_screen_and_processing_ignores_keys() {
-    let (model, _) = press(loaded(), KeyCode::Char('?'));
-    assert_eq!(model.modal, Some(ExplorerModal::Help));
-    let (model, _) = press(model, KeyCode::Esc);
-    assert!(model.modal.is_none());
-    let mut model = model;
-    model.modal = Some(ExplorerModal::Processing("GET x".into()));
+fn esc_stops_a_request_and_leads_back_to_the_form_as_it_was() {
+    let form = super::super::testing::fixtures::form();
+    let screen = form.screen.clone();
+    let (model, _) = press(form, KeyCode::Enter);
+    let (model, effects) = press(model, KeyCode::Char('x'));
+    assert!(effects.is_empty() && model.modal.is_some(), "still sending");
     let (model, effects) = press(model, KeyCode::Esc);
-    assert!(effects.is_empty());
-    assert!(matches!(model.modal, Some(ExplorerModal::Processing(_))));
+    assert_eq!(effects, [ExplorerEffect::StopRequest]);
+    assert_eq!((model.modal, model.screen), (None, screen));
+    assert_eq!(model.notice.as_deref(), Some(STOPPED));
 }
 
 #[test]

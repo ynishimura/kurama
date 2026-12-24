@@ -19,6 +19,7 @@ pub mod failure;
 #[cfg(test)]
 mod key_rules_tests;
 pub mod layout;
+pub mod request_thread;
 pub mod s3;
 pub mod session;
 pub mod tea;

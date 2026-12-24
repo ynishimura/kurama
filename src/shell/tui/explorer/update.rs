@@ -32,6 +32,9 @@ use crate::shell::tui::components::{closes_box, opens_help};
 /// The form's error when a description file says nowhere to send to.
 pub const NO_SERVER_URL: &str = "no server URL in the description; reopen it with --base-url URL";
 
+/// Nothing says how far a request came that was stopped on its way.
+pub const STOPPED: &str = "Stopped; the API may have received it";
+
 /// Add a sent request or a favorite to the history. It is written to disk
 /// for a section only: a file at some path is not an API of this machine.
 fn keep_in_history(model: &mut ExplorerModel, entry: HistoryEntry) -> Option<ExplorerEffect> {
@@ -428,10 +431,10 @@ fn on_form_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> 
                     let request =
                         with_default_headers(with_headers(request, model.api.headers.iter()));
                     form.error = None;
-                    model.modal = Some(ExplorerModal::Processing(format!(
-                        "{} {}",
-                        request.method, request.url
-                    )));
+                    model.modal = Some(ExplorerModal::Sending {
+                        request: format!("{} {}", request.method, request.url),
+                        started: model.now,
+                    });
                     let mut effects = vec![ExplorerEffect::SendRequest(request)];
                     effects.extend(keep_in_history(model, entry_for(operation, &params)));
                     effects
@@ -539,7 +542,15 @@ fn on_modal_key(
                 model.modal = None;
             }
         }
-        ExplorerModal::Processing(_) => {}
+        ExplorerModal::Sending { .. } => match key.code {
+            KeyCode::Esc => {
+                model.modal = None;
+                model.notice = Some(STOPPED.into());
+                return vec![ExplorerEffect::StopRequest];
+            }
+            KeyCode::Char('q') => return quit(model),
+            _ => {}
+        },
         ExplorerModal::History(mut history) => match history.handle_key(key) {
             HistoryAction::Nothing => model.modal = Some(ExplorerModal::History(history)),
             HistoryAction::Close => model.modal = None,

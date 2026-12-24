@@ -6,21 +6,21 @@ use std::sync::mpsc;
 
 use tokio::sync::oneshot;
 
-use super::messages::TuiMessage;
 use crate::adapters::closing::finish_before_exit;
+use crate::domain::types::Timestamp;
 use crate::shell::tui::event::Event;
 
 /// A request that is running. Dropping it stops the request at its next
 /// await, and an answer that comes anyway has nowhere to go.
-pub struct RequestThread {
-    answer: oneshot::Receiver<TuiMessage>,
+pub struct RequestThread<M> {
+    answer: oneshot::Receiver<M>,
     _stop: oneshot::Sender<()>,
 }
 
-impl RequestThread {
+impl<M: Send + 'static> RequestThread<M> {
     /// Run `request`; `wake` gets an event once its answer is there.
     pub fn start(
-        request: impl Future<Output = TuiMessage> + Send + 'static,
+        request: impl Future<Output = M> + Send + 'static,
         wake: mpsc::Sender<Event>,
     ) -> Self {
         let runtime = tokio::runtime::Handle::current();
@@ -52,8 +52,16 @@ impl RequestThread {
     }
 
     /// The answer, once.
-    pub fn answer(&mut self) -> Option<TuiMessage> {
+    pub fn answer(&mut self) -> Option<M> {
         self.answer.try_recv().ok()
+    }
+}
+
+/// How long a request has run, once that is a second or more.
+pub fn waited(started: Timestamp, now: Timestamp) -> String {
+    match (now - started).num_seconds() {
+        seconds @ 1.. => format!(" {seconds} s"),
+        _ => String::new(),
     }
 }
 
@@ -61,19 +69,32 @@ impl RequestThread {
 mod tests {
     use super::*;
     use crate::adapters::closing::wait_for_closings;
+    use crate::domain::types::TimeDelta;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
 
+    /// Not the difference of two clock readings cut to seconds: that says
+    /// `1 s` a moment after a request that started just before the second.
+    #[test]
+    fn a_request_has_waited_a_second_once_a_whole_one_has_passed() {
+        let started = Timestamp::from_timestamp(100, 900_000_000).unwrap();
+        let after =
+            |millis: i64| waited(started, started + TimeDelta::microseconds(millis * 1_000));
+        assert_eq!(after(999), "");
+        assert_eq!(after(1_000), " 1 s");
+        assert_eq!(after(61_500), " 61 s");
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn an_answer_wakes_the_loop() {
         let (wake, woken) = mpsc::channel();
-        let mut request = RequestThread::start(async { TuiMessage::Resize }, wake);
+        let mut request = RequestThread::start(async { "answer" }, wake);
         assert!(matches!(
             woken.recv_timeout(Duration::from_secs(10)),
             Ok(Event::Answered)
         ));
-        assert!(matches!(request.answer(), Some(TuiMessage::Resize)));
+        assert_eq!(request.answer(), Some("answer"));
         assert!(request.answer().is_none());
     }
 
@@ -93,7 +114,7 @@ mod tests {
         let request = RequestThread::start(
             async move {
                 let _held = held;
-                std::future::pending().await
+                std::future::pending::<()>().await
             },
             mpsc::channel().0,
         );
@@ -112,7 +133,6 @@ mod tests {
             async move {
                 let _ = gate.await;
                 mark.store(true, Ordering::SeqCst);
-                TuiMessage::Resize
             },
             wake,
         );
