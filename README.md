@@ -1829,7 +1829,7 @@ profile or a role without an access key, kurama stops before it reads the cache 
 names the setting: remove the `mfa_serial`, or name a profile with the user's access
 key. A session is not used either where the AWS files and 1Password have no keys for
 the profile. Temporary keys that another tool wrote to an AWS file are not told from
-a user's; AWS refuses them.
+a user's: AWS gives them no new session, but a cached one is still used.
 
 The code for a new session comes from the 1Password item. When no item holds
 it, a command run in a terminal asks for it:
