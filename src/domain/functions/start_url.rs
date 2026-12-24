@@ -77,7 +77,7 @@ pub fn parse_region(text: &str) -> Result<String, String> {
     let parts: Vec<&str> = region.split('-').collect();
     match parts.as_slice() {
         [area, words @ .., number]
-            if area.len() == 2
+            if matches!(area.len(), 2 | 4)
                 && is_word(area)
                 && matches!(words.len(), 1 | 2)
                 && words.iter().all(is_word)
@@ -207,7 +207,12 @@ mod tests {
     #[test]
     fn a_region_is_taken_as_a_person_types_it() {
         assert_eq!(parse_region(" EU-West-1 "), Ok("eu-west-1".into()));
-        for region in ["us-gov-west-1", "ap-southeast-12", "us-isob-east-1"] {
+        for region in [
+            "us-gov-west-1",
+            "ap-southeast-12",
+            "us-isob-east-1",
+            "eusc-de-east-1",
+        ] {
             assert_eq!(parse_region(region), Ok(region.into()));
         }
         for text in [
