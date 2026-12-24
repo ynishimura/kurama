@@ -14,7 +14,7 @@ use super::commands::api::handle_api_command;
 use super::commands::login::handle_login_command;
 use super::commands::logout::handle_logout_command;
 use super::commands::profile::{
-    apply_agent_policy, check_iam_user_profile, handle_auth_profile_command,
+    ProfileAction, apply_agent_policy, check_iam_user_profile, handle_auth_profile_command,
     handle_aws_profile_command,
 };
 use super::commands::source::{CredentialSource, resolve_source};
@@ -24,6 +24,7 @@ use super::commands::{bash_init_script, handle_unset_command, zsh_completions, z
 use super::executor::CliExecutorError;
 use crate::adapters::config::Config;
 use crate::shell::agent_policy::is_agent_run;
+use crate::shell::cli::effects::ConsoleHandoff;
 use crate::shell::runtime::Runtime;
 use crate::shell::tui::handle_tui_command;
 
@@ -99,7 +100,9 @@ pub async fn execute_command(command: CliCommand, config: Config) -> Result<()> 
                     let profile =
                         apply_agent_policy(profile, &config, is_agent_run(), &aws_profile)?;
                     check_iam_user_profile(&profile, &aws_profile)?;
-                    let runtime = Runtime::from_config(config, &aws_profile).await;
+                    let mut runtime = Runtime::from_config(config, &aws_profile).await;
+                    runtime.no_browser =
+                        profile.action == ProfileAction::OpenConsole(ConsoleHandoff::Stdout);
                     handle_aws_profile_command(profile, &runtime).await
                 }
                 CredentialSource::Auth(source) => {

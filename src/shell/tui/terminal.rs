@@ -1,6 +1,7 @@
 //! Terminal management for the TUI, and the one decision whether a run is interactive
 
 use crate::adapters::error::CoreError;
+use crate::console::may_ask;
 use crate::shell::agent_policy::is_agent_run;
 use crate::shell::tui::clicks::{ClickMap, ClickTarget};
 use crate::shell::tui::event::{start_reading, stop_reading};
@@ -63,10 +64,11 @@ pub fn stderr_is_a_terminal() -> bool {
     io::stderr().is_terminal()
 }
 
-/// Whether a run may ask for an MFA code and wait for it: a person could
-/// answer, and the run was not declared an agent's.
+/// Whether a run may ask for an MFA code or a sign-in and wait for it: a person
+/// could answer, the run was not declared an agent's, and no kurama screen has
+/// the terminal.
 pub fn can_ask_a_person() -> bool {
-    person_at(can_prompt_a_person())
+    person_at(can_prompt_a_person()) && may_ask()
 }
 
 fn person_at(terminal: bool) -> bool {

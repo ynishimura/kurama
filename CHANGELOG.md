@@ -16,6 +16,13 @@ skips it.
 
 ### Added
 
+- kurama signs in to IAM Identity Center itself; the AWS CLI is not needed for
+  it. Where the login of an SSO profile is missing or has ended, a run at a
+  terminal and Enter on the home screen open the browser, wait for you to approve
+  it and go on with what you asked for. `kurama login NAME` does it up front, with
+  `--force` for a new login and `--no-browser` for a page and a code to use on
+  another machine. The login is the file the AWS CLI and the AWS SDKs keep in
+  `~/.aws/sso/cache`, so each uses the login of the other.
 - The audit log connects each `kurama mcp` call to what it did. Every
   `tools/call`, over stdio and with a shared token too, has an `mcp` entry with
   the server's `decision` and a `call_id`, and the entry of the command it
@@ -121,14 +128,12 @@ skips it.
 
 - SSO profiles, with an `sso_session` or an `sso_start_url`, are shown as what
   they are. `kurama status` prints `sso account=111122223333 role=Admin` and how
-  long the login of `aws sso login` lasts, `--json` has `"auth": "sso"`,
+  long the login lasts, `--json` has `"auth": "sso"`,
   `sso_account_id`, `sso_role_name` and the `session` value `expired`, and the
   home screen shows the same. A login that is missing or has ended is
-  `needs_human`, and a run that needs it still fails as `AWS_CREDENTIALS_MISSING`
-  (exit 3); both name `aws sso login --profile NAME`, also for a role whose
-  `source_profile` is an SSO profile. `kurama login` says until when the login is
-  valid and fails the same way without one, where it said that there was nothing
-  to log in to.
+  `needs_human`, and an agent's run or one without a terminal fails as
+  `AWS_CREDENTIALS_MISSING` (exit 3); both name `kurama login NAME`, also for a role
+  whose `source_profile` is an SSO profile.
 - On Linux, `KURAMA_SESSION_STORE=kernel` keeps MFA sessions and OAuth tokens
   in the persistent keyring the kernel holds for your user: without a desktop,
   over SSH and for an agent. Each ends when it expires, a token with a refresh

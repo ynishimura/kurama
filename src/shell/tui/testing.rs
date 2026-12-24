@@ -468,6 +468,7 @@ pub mod fixtures {
                 "expired",
                 Some(KeysLack::of_login(
                     "corp-legacy",
+                    None,
                     "its login has ended".into(),
                 )),
             ),

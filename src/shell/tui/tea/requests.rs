@@ -39,6 +39,14 @@ pub struct Opening {
     pub readonly: bool,
 }
 
+/// What Enter or `o` asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoleRequest {
+    pub profile: String,
+    pub console_only: bool,
+    pub readonly: bool,
+}
+
 /// Enter or `o` on the selected profile.
 pub fn start_profile_action(mut model: TuiModel, console_only: bool) -> UpdateResult {
     if let Some(notice) = refuse_while_opening(&model) {
@@ -84,6 +92,10 @@ pub fn leave_to(mut model: TuiModel, action: PaletteTarget, command: Handoff) ->
         return UpdateResult::no_effect(model);
     }
     model.remember(action);
+    leave(model, command)
+}
+
+fn leave(mut model: TuiModel, command: Handoff) -> UpdateResult {
     model.handoff = Some(command);
     model.should_exit = true;
     UpdateResult::with_effect(model, TuiEffect::Exit)
@@ -190,6 +202,16 @@ pub fn update_assume_role_completed(mut model: TuiModel, result: AssumeRoleResul
             };
             model.next_screen = Some(Screen::MfaInput);
             UpdateResult::no_effect(model)
+        }
+        Err(AssumeRoleError::SignInNeeded { login }) => {
+            model.opening = None;
+            model.screen = Screen::ProfileList;
+            let then = RoleRequest {
+                profile: result.profile_name,
+                console_only,
+                readonly,
+            };
+            leave(model, Handoff::SignIn { login, then })
         }
         Err(AssumeRoleError::Failed { message }) => fail(model, message, None),
     }

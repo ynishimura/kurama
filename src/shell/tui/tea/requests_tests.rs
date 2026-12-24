@@ -95,6 +95,32 @@ fn a_role_that_needs_mfa_asks_for_the_code_of_its_profile() {
     assert!(!result.model.mfa_input.console_only);
 }
 
+/// What was asked for goes along, so that the sign-in leads to it.
+#[test]
+fn a_role_that_needs_a_sign_in_leaves_for_it_with_what_was_asked_for() {
+    for (key, console_only) in [(KeyCode::Enter, false), (KeyCode::Char('o'), true)] {
+        let asked = press(press(on_dev(), KeyCode::Char('r')).model, key).model;
+        let answer = TuiMessage::AssumeRoleCompleted(AssumeRoleResult {
+            profile_name: "dev".into(),
+            result: Err(AssumeRoleError::SignInNeeded {
+                login: "corp".into(),
+            }),
+        });
+        let left = tea_update(asked, answer);
+
+        assert!(matches!(left.effects[..], [TuiEffect::Exit]), "{key:?}");
+        assert_eq!(left.model.screen, Screen::ProfileList);
+        assert!(left.model.opening.is_none());
+        let then = RoleRequest {
+            profile: "dev".into(),
+            console_only,
+            readonly: true,
+        };
+        let login = "corp".into();
+        assert_eq!(left.model.handoff, Some(Handoff::SignIn { login, then }));
+    }
+}
+
 #[test]
 fn a_role_for_the_shell_is_exported_once_it_is_assumed() {
     let started = press(on_dev(), KeyCode::Enter);

@@ -47,7 +47,7 @@ scenarios = [
   "tui_without_profiles_offers_no_default_row",
   "tui_keeps_the_default_row_a_credentials_file_backs",
   "tui_missing_credentials_show_a_cause_and_a_next_step",
-  "tui_an_sso_profile_without_a_login_names_the_command",
+  "tui_enter_signs_in_to_an_sso_profile",
   "tui_a_failed_handoff_returns_to_its_tab",
   "tui_esc_stops_a_running_assume_role",
   "tui_browsing_continues_while_a_console_opens",

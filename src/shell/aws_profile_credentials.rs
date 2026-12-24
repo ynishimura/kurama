@@ -21,12 +21,17 @@ use crate::shell::executor::assume_role_for_profile;
 use crate::shell::runtime::Runtime;
 
 pub struct AssumeRoleCredentials {
-    config: Arc<Config>,
+    pub config: Arc<Config>,
+    /// As `Runtime` has it.
+    pub no_browser: bool,
 }
 
 impl AssumeRoleCredentials {
     pub fn new(config: Arc<Config>) -> Self {
-        Self { config }
+        Self {
+            config,
+            no_browser: false,
+        }
     }
 }
 
@@ -39,7 +44,8 @@ impl AwsProfileCredentials for AssumeRoleCredentials {
     }
 
     async fn assume_role(&self, profile: &Profile) -> Result<Credentials> {
-        let runtime = Runtime::from_config((*self.config).clone(), profile).await;
+        let mut runtime = Runtime::from_config((*self.config).clone(), profile).await;
+        runtime.no_browser = self.no_browser;
         let output = assume_role_for_profile(&runtime, profile.clone(), false, None).await?;
         Ok(output.credentials)
     }

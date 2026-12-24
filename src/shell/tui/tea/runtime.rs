@@ -15,6 +15,7 @@ use super::messages::{
 };
 use super::palette_loader::read_palette_files;
 use super::provider_writer::{CheckedSections, plan_provider};
+use super::requests::{RoleRequest, request_role};
 use super::source_loader::load_sources;
 use super::update::{ErrorModel, Handoff, Screen, TuiModel, tea_update};
 use crate::adapters::aws::federation::FederationService;
@@ -23,7 +24,9 @@ use crate::adapters::config::Config;
 use crate::adapters::env_script::output_shell_script;
 use crate::adapters::error::CoreError;
 use crate::adapters::profile::{find_profile, list_profiles, load_profiles};
+use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::export::generate_export_script;
+use crate::domain::types::Remedy;
 use crate::domain::{Credentials, Profile};
 use crate::shell::cli::commands::status::gather_profile_statuses;
 use crate::shell::executor::{ExecutorError, assume_role_for_profile};
@@ -50,6 +53,8 @@ pub struct TeaRuntime {
     request: Option<RequestThread<TuiMessage>>,
     /// Wakes the event loop when `request` has its answer.
     waker: mpsc::Sender<Event>,
+    /// What to ask for once the screen is open again.
+    resumed: Option<RoleRequest>,
 }
 
 impl TeaRuntime {
@@ -64,6 +69,7 @@ impl TeaRuntime {
             request: None,
             // Replaced by the event loop's own once that runs.
             waker: mpsc::channel().0,
+            resumed: None,
         }
     }
 
@@ -83,6 +89,11 @@ impl TeaRuntime {
         Some(handoff)
     }
 
+    /// Open the screen on `request`: a handoff signed in for it.
+    pub fn resume(&mut self, request: RoleRequest) {
+        self.resumed = Some(request);
+    }
+
     /// Open the screen on `error`: what a handoff failed with.
     pub fn show_failure(&mut self, error: &anyhow::Error) {
         self.model.screen = Screen::Error(ErrorModel {
@@ -100,7 +111,18 @@ impl TeaRuntime {
     pub async fn start(&mut self) -> Result<(), CoreError> {
         self.dispatch(TuiMessage::Tick(crate::adapters::clock::now()))
             .await?;
-        self.execute_effect(TuiEffect::LoadProfiles).await
+        self.execute_effect(TuiEffect::LoadProfiles).await?;
+        let Some(request) = self.resumed.take() else {
+            return Ok(());
+        };
+        let RoleRequest {
+            profile,
+            console_only,
+            readonly,
+        } = request;
+        let asked = request_role(self.model.clone(), profile, None, console_only, readonly);
+        self.model = asked.model;
+        self.execute_effects(asked.effects).await
     }
 
     /// Write credential output after the terminal has been restored.
@@ -531,6 +553,17 @@ async fn assume_role_with_profile(
             };
             Err(ask_for_code(runtime, serial, why).await)
         }
+        Err(ExecutorError::StsFailed {
+            kind:
+                StsErrorKind::KeysLacking {
+                    remedy:
+                        Some(Remedy::SignIn {
+                            profile: login,
+                            option: None,
+                        }),
+                },
+            ..
+        }) => Err(AssumeRoleError::SignInNeeded { login }),
         Err(ExecutorError::SessionDenied { serial, .. }) => {
             Err(ask_for_code(runtime, serial, CodeAsked::RoleDenied).await)
         }

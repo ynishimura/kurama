@@ -26,6 +26,11 @@ pub enum StsError {
     #[error("STS service error: {0}")]
     ServiceError(String),
 
+    /// IAM Identity Center could not be asked for a login or refused one, or
+    /// the login could not be kept.
+    #[error("{0}")]
+    SignInFailed(String),
+
     /// Nothing to sign with, and why. No request was sent.
     #[error("{0}")]
     CredentialsMissing(String),

@@ -127,6 +127,9 @@ pub enum CodeAsked {
 pub enum AssumeRoleError {
     /// A person has to type a code.
     MfaRequired { serial: String, why: CodeAsked },
+    /// A person has to sign in to IAM Identity Center for this profile, which
+    /// gives the keys.
+    SignInNeeded { login: String },
     /// Generic error
     Failed { message: String },
 }

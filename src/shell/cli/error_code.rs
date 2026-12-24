@@ -24,7 +24,7 @@ use crate::domain::functions::preset_render::PresetError;
 use crate::domain::functions::step_functions::{Denied, RoleUnavailable};
 use crate::domain::types::dataset::DataError;
 use crate::domain::types::s3_browse::{S3Error, S3Invalid};
-use crate::domain::types::{NotKept, SecretFailure};
+use crate::domain::types::{NotKept, Remedy, SecretFailure};
 use crate::ports::{HttpError, SecretError, SessionCacheError, StoreError, TokenStoreError};
 use crate::shell::api_error::ApiError;
 use crate::shell::cli::executor::CliExecutorError;
@@ -744,10 +744,16 @@ impl ErrorCode {
                 ask
             }
             Self::AwsCredentialsMissing => match find_lacking_keys(error) {
-                Some(Some(command)) => return Hint::derived(format!("run `{command}`")),
+                Some(Some(remedy)) => {
+                    let place = match remedy {
+                        Remedy::SignIn { .. } => " in a terminal",
+                        Remedy::Configure(_) => "",
+                    };
+                    return Hint::derived(format!("run `{}`{place}", remedy.command()));
+                }
                 Some(None) => "correct the AWS settings the message names",
                 None => {
-                    "run `aws configure` to store access keys or `aws sso login` to sign in, for this profile or for the one its source_profile names"
+                    "run `aws configure` to store access keys or `aws configure sso` to use IAM Identity Center, for this profile or for the one its source_profile names"
                 }
             },
             Self::ApiArgumentInvalid => {
@@ -1114,21 +1120,21 @@ fn find_store_error<'a>(cause: &'a (dyn std::error::Error + 'static)) -> Option<
 }
 
 /// Whether the settings or the login of a profile give no keys and, within,
-/// the command that changes it. A secret read with its role keeps that failure
-/// apart from the chain.
-fn find_lacking_keys(error: &anyhow::Error) -> Option<Option<&str>> {
+/// what changes it. A secret read with its role keeps that failure apart from
+/// the chain.
+fn find_lacking_keys(error: &anyhow::Error) -> Option<Option<&Remedy>> {
     error.chain().find_map(|cause| {
         if let Some(secret) = cause.downcast_ref::<SecretError>() {
             return find_lacking_keys(secret.cause.as_deref()?);
         }
         let ExecutorError::StsFailed {
-            kind: StsErrorKind::KeysLacking { command },
+            kind: StsErrorKind::KeysLacking { remedy },
             ..
         } = cause.downcast_ref()?
         else {
             return None;
         };
-        Some(command.as_deref())
+        Some(remedy.as_ref())
     })
 }
 

@@ -14,7 +14,7 @@ use super::messages::{CodeAsked, ProfileRow, ProfilesLoadedResult, TuiMessage};
 use super::palette::{Palette, PaletteFiles, update_palette_key};
 use super::palette_items::{PaletteTarget, model_items};
 use super::requests::{
-    Assuming, Opening, browse_s3, request_role, start_profile_action, stop_request,
+    Assuming, Opening, RoleRequest, browse_s3, request_role, start_profile_action, stop_request,
     update_assume_role_completed, update_browser_opened, update_console_url_generated,
 };
 use super::sources::{Sources, Tab, update_source_key};
@@ -74,6 +74,8 @@ pub struct TuiModel {
 pub enum Handoff {
     /// `kurama <args>` (`login`, the API or database explorer).
     Run(Vec<String>),
+    /// `kurama login <login>`, and then the role that was asked for.
+    SignIn { login: String, then: RoleRequest },
     /// `kurama api <API>` with the form of `entry` open.
     Explore { api: String, entry: HistoryEntry },
 }

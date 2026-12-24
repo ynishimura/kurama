@@ -1,5 +1,5 @@
 # `modern` names an [sso-session], `legacy` its start URL. Both get the role of
-# IAM Identity Center with the login `aws sso login` keeps in a file named after
+# IAM Identity Center with the login the AWS tools keep in a file named after
 # the SHA-1 of either. Neither the 1Password item nor `[default]` signs for them
 # or for `through`, whose `source_profile` is one of them; no STS call is made
 # but the one that assumes the role of `through`.

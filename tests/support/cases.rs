@@ -51,12 +51,13 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use super::expect_detail::ApiRequestMatch;
+use super::identity_center::SSO_TOKEN;
 use super::{
     ApiCallExpect, ApiFake, AwsSecrets, FAKE_CLIENT_SECRET, GRANTED_ACCESS_TOKEN, JsonExpect,
     OAuthFake, OP_ACCESS_KEY, OP_JSON_TOTP, OP_TOTP, OnePassword, REFRESHED_ACCESS_TOKEN,
     RESULT_ACCESS_KEY, RESULT_SECRET, RESULT_TOKEN, SECOND_SESSION_ACCESS_KEY, SESSION_ACCESS_KEY,
-    SIGNIN_TOKEN, SOURCE_ACCESS_KEY, SSO_TOKEN, STORED_ACCESS_TOKEN, Scenario, SpecFake,
-    StsCallExpect, StsFake, Verification, run, sha256_fingerprint, stored_token_json,
+    SIGNIN_TOKEN, SOURCE_ACCESS_KEY, STORED_ACCESS_TOKEN, Scenario, SpecFake, StsCallExpect,
+    StsFake, Verification, run, sha256_fingerprint, stored_token_json,
 };
 
 /// One case file.

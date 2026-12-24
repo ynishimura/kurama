@@ -9,8 +9,8 @@
 ┃                                                    ┃┃ Session expired                            ┃
 ┃                                                    ┃┃ Shell   not active                         ┃
 ┃                                                    ┃┃                                            ┃
-┃                                                    ┃┃ Next    Run `aws sso login --profile       ┃
-┃                                                    ┃┃         corp-legacy`                       ┃
+┃                                                    ┃┃ Next    Enter opens the browser to sign in ┃
+┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
