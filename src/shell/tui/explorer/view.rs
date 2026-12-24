@@ -67,7 +67,7 @@ const FORM_HINTS_WITHOUT_BODY: [(&str, &str); 6] = [
     ("Esc", "back"),
     ("F1", "help"),
 ];
-const RESULT_HINTS: [(&str, &str); 7] = [
+const RESULT_HINTS: [(&str, &str); 8] = [
     ("↑↓", "scroll"),
     ("j", "jq"),
     ("t", "tree"),
@@ -75,8 +75,9 @@ const RESULT_HINTS: [(&str, &str); 7] = [
     ("c", "copy"),
     ("Esc", "back"),
     ("q", "quit"),
+    ("?", "help"),
 ];
-const TREE_HINTS: [(&str, &str); 7] = [
+const TREE_HINTS: [(&str, &str); 8] = [
     ("↑↓", "move"),
     ("←→", "fold"),
     ("y", "copy path"),
@@ -84,6 +85,7 @@ const TREE_HINTS: [(&str, &str); 7] = [
     ("t", "text"),
     ("Esc", "back"),
     ("q", "quit"),
+    ("?", "help"),
 ];
 const HELP_HINTS: [(&str, &str); 1] = [("Esc", "close")];
 const HISTORY_HINTS: [(&str, &str); 4] = [

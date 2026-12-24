@@ -43,7 +43,10 @@ glob characters are unsupported. Pass a signed URL as `args.from` via
 
 Inputs support CSV, JSONL/NDJSON (also gzip) and Parquet. JSONL schema is
 inferred, nested fields are accessible in SQL, and missing fields become NULL.
-Malformed rows fail the query; CSV reader options apply only to CSV.
+Malformed rows fail the query; CSV reader options apply only to CSV. A CSV that
+does not open with the options it was given is `DATA_INVALID`, and the message names
+each option with what it takes; where each is right, the content of the file is at
+fault. A file that cannot be read is `DATA_FAILED`.
 Leading lines of a CSV that do not fit its columns (a title, a short row) are not
 read, and `meta.sources[].skipped_lines` says how many; it is absent when none
 were. A count or a sum is without them: check it, and pass `--header` or

@@ -241,6 +241,7 @@ fn tui_data_browses_a_workspace_and_finds_a_column() {
         .key(Key::Esc)
         .resize(tui::SMALL)
         .expect_footer_contains("cell")
+        .expect_footer_contains("? help")
         .snapshot("compact");
     t.key(Key::Char('q'));
     let mut v = t.exit_then_run(&[&["data", "lake"]]);

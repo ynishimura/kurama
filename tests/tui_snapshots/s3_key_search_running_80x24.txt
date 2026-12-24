@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃ searching the keys… 3 s  Esc stops it  200 scanned · arriving…               ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Esc stop  ↑↓ move  q quit
+ Esc stop  ↑↓ move  q quit  ? help
