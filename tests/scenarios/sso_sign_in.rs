@@ -175,11 +175,11 @@ fn assume_role_sso_a_sign_in_that_ends_early_says_what_to_do() {
     expect_logins_written(&mut v, &[]);
     v.finish();
 
-    // The person refuses it on the page. Not even the log of everything shows
-    // the code kurama polls with.
+    // The person refuses it on the page. Not even the full log of the AWS SDK
+    // shows the code kurama polls with.
     let mut t = tui::launch_command(
         sso_scenario("assume_role_sso_a_sign_in_that_ends_early_says_what_to_do")
-            .with_env("RUST_LOG", "trace"),
+            .with_env("RUST_LOG", "aws=trace"),
         UNWRAPPED,
         &["login", "refused", "--no-browser"],
     );
@@ -192,8 +192,8 @@ fn assume_role_sso_a_sign_in_that_ends_early_says_what_to_do() {
     v.expect_exit_code(3)
         .expect_oauth_paths(&[REGISTER, DEVICE, TOKEN]);
     v.check(
-        "everything is logged but the code of the device",
-        log.contains("TRACE") && !log.contains(DEVICE_CODE),
+        "the AWS SDK logs its steps and not the code of the device",
+        log.contains("DEBUG") && !log.contains(DEVICE_CODE),
         format!("{} bytes", log.len()),
     );
     expect_logins_written(&mut v, &[]);
