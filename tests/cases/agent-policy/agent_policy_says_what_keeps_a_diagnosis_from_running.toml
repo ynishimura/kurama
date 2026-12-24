@@ -1,0 +1,45 @@
+# A refusal names what does not fit, in the words of config.toml, and
+# `config check` finds the same before anything is run. No call is made, and
+# the ARN of the caller is not repeated.
+id = "agent_policy_says_what_keeps_a_diagnosis_from_running"
+feature = "agent-policy"
+
+[combination]
+command = "diagnose"
+
+[input]
+args = ["diagnose", "arn:aws:states:ap-northeast-1:123456789012:execution:Orders:PRIVATE_NAME"]
+then_run = [
+  ["config", "check", "--json"],
+  ["diagnose"],
+]
+replace_config = """
+[agent.step_functions]
+uid = {uid}
+profile = "dev"
+role_arn = "arn:aws:iam::123456789012:role/Other"
+state_machine_arn = "arn:aws:states:ap-northeast-1:123456789012:stateMachine:Orders"
+"""
+
+[expect]
+sts_actions = []
+op_calls = 0
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "[agent.step_functions] role_arn is not the role of the profile dev" }
+hint = "a person corrects it in config.toml, for example with `kurama config set agent.step_functions.KEY VALUE`, or in the AWS files"
+stderr_excludes = ["PRIVATE_"]
+stdout = "empty"
+
+[[expect.runs]]
+run = 1
+json_error = { code = "CONFIG_INVALID", exit = 2 }
+stdout_json = { "/valid" = false, "/diagnostics" = { length = 1 }, "/diagnostics/0/section" = "agent.step_functions", "/diagnostics/0/line" = 1, "/diagnostics/0/code" = "AGENT_POLICY_DENIED", "/diagnostics/0/message" = "[agent.step_functions] role_arn is not the role of the profile dev" }
+
+[[expect.runs]]
+run = 2
+exit_code = 2
+stderr_contains = ["--sample"]
+stdout = "empty"

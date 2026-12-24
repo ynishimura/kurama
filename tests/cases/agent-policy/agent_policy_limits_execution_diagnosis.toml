@@ -34,7 +34,7 @@ files_written = ["home/.local/state/kurama/audit.jsonl"]
 [[expect.runs]]
 run = 0
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
-hint = "check the local UID, role, region and state machine in [agent.step_functions]"
+hint = "check the ARN; one state machine is allowed, and `kurama config show agent` says which"
 stderr_excludes = ["PRIVATE_", "999999999999"]
 stdout = "empty"
 sts_actions = []

@@ -1,7 +1,7 @@
-//! The checks between config.toml and the AWS profiles that `Config::parse` cannot make: an `[auth.*]` name that is also an AWS profile, and an `aws_profile` that names none.
+//! The checks between config.toml and the AWS profiles that `Config::parse` cannot make: an `[auth.*]` name that is also an AWS profile, an `aws_profile` that names none, and an `[agent.step_functions]` that does not fit its profile.
 //!
-//! `kurama config check` reports them and the config writer refuses a
-//! candidate that has them, so both read them from here.
+//! `kurama config check` reports them. The config writer refuses a candidate
+//! that has one of the first two, and `kurama diagnose` checks the last.
 
 use std::path::PathBuf;
 
@@ -12,6 +12,10 @@ use crate::adapters::error::CoreError;
 use crate::adapters::profile::loader::AwsConfigLoader;
 use crate::adapters::profile::{find_profile, listed_profiles, load_profiles};
 use crate::domain::Profile;
+use crate::domain::functions::step_functions::{Denied, Policy};
+
+/// The section that lets an execution be diagnosed.
+pub const DIAGNOSIS: &str = "agent.step_functions";
 
 /// What the AWS files say about the names a configuration uses.
 #[derive(Debug)]
@@ -45,6 +49,19 @@ pub async fn check_aws(config: &Config) -> Result<AwsCheck> {
         unknown,
         aws_config: aws_path,
     })
+}
+
+/// The profile that `policy` names, when the section fits it and this user.
+pub fn check_diagnosis(policy: &Policy) -> Result<Profile, Denied> {
+    let profiles = load_profiles().map_err(|_| Denied::Unchecked)?;
+    let profile = find_profile(&profiles, &policy.profile).ok_or_else(|| {
+        Denied::Section(format!(
+            "profile {} is not in the AWS files",
+            policy.profile
+        ))
+    })?;
+    policy.check_section(rustix::process::geteuid().as_raw(), &profile)?;
+    Ok(profile)
 }
 
 /// Every `[auth.*]` name that a listed AWS profile has too, with the error it

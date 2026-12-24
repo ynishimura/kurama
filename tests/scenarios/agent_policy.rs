@@ -1,6 +1,6 @@
 //! Match the IDs generated for two separate reads across command output and audit.
 
-use crate::support::{Scenario, run};
+use crate::support::{Sandbox, Scenario, run};
 use serde_json::Value;
 
 #[test]
@@ -64,5 +64,80 @@ states = ["Charge"]
             format!("could not match diagnosis {}", i + 1),
         );
     }
+    v.finish();
+}
+
+/// From nothing to a first answer: `config add` takes the section and an
+/// `[mcp]` without a token into a file with an `[agent]` table, and the ARN
+/// refused before is then read. A key that does not fit is named and corrected
+/// with the commands of the hints.
+#[test]
+fn agent_policy_a_saved_section_allows_a_first_diagnosis() {
+    const ARN: &str = "arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed";
+    const EXISTING: &str = "[agent]\nexec_readonly = true\n";
+    let scenario = Scenario::new(
+        "agent_policy_a_saved_section_allows_a_first_diagnosis",
+        "agent-policy",
+        &[],
+    )
+    .with_config(EXISTING);
+    let mut sandbox = Sandbox::create(&scenario);
+    let config = sandbox.kurama_config().to_path_buf();
+    let input = config.with_file_name("section.toml");
+    let uid = rustix::process::geteuid().as_raw();
+    let section = |uid: u32| {
+        format!(
+            r#"[agent.step_functions]
+uid = {uid}
+profile = "dev"
+role_arn = "arn:aws:iam::123456789012:role/Dev"
+state_machine_arn = "arn:aws:states:ap-northeast-1:123456789012:stateMachine:Orders"
+
+[mcp]
+tools = ["diagnose_execution"]
+"#
+        )
+    };
+    let add = ["config", "add", "--file", input.to_str().unwrap()];
+    let mut runs = vec![sandbox.run_cli(&["diagnose", ARN])];
+    std::fs::write(&input, section(uid + 1)).unwrap();
+    runs.push(sandbox.run_cli(&add));
+    runs.push(sandbox.run_cli(&add));
+    runs.push(sandbox.run_cli(&["config", "check"]));
+    let own = uid.to_string();
+    runs.push(sandbox.run_cli(&["config", "set", "agent.step_functions.uid", &own]));
+    runs.push(sandbox.run_cli(&["diagnose", ARN]));
+    std::fs::remove_file(&input).unwrap();
+    let saved = std::fs::read_to_string(&config).unwrap();
+
+    let mut v = sandbox.finish(scenario.id, scenario.feature, runs, vec![]);
+    v.keyed_run(0, "refused", |v| {
+        v.expect_error("AGENT_POLICY_DENIED", 3)
+            .expect_stderr_contains("config.toml has no [agent.step_functions]")
+            .expect_sts_actions(&[])
+    });
+    v.keyed_run(1, "added", |v| {
+        v.expect_exit_code(0)
+            .expect_stderr_contains("# added [agent.step_functions], [mcp] to ")
+    });
+    v.keyed_run(2, "added twice", |v| {
+        v.expect_error("CONFIG_INVALID", 2)
+            .expect_stderr_contains("`kurama config set agent.step_functions.KEY VALUE` changes")
+    });
+    v.keyed_run(3, "of another user", |v| {
+        v.expect_exit_code(2)
+            .expect_stdout_contains("[agent.step_functions] uid is ")
+    });
+    v.check(
+        "the existing table keeps its own keys",
+        saved == format!("{EXISTING}\n{}", section(uid)),
+        format!("observed {saved:?}"),
+    );
+    v.keyed_run(4, "corrected", |v| v.expect_exit_code(0));
+    v.keyed_run(5, "diagnosed", |v| {
+        v.expect_exit_code(0)
+            .expect_stdout_contains("\"evidence\":\"withheld\"")
+            .expect_sts_actions(&["AssumeRole"])
+    });
     v.finish();
 }
