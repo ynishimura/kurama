@@ -184,8 +184,8 @@ fn a_method_and_path_on_a_graphql_api_is_plain() {
     ));
 }
 
-const POST: &str = "the [agent] policy refuses POST is not in allow_methods";
-const PATH: &str = "the [agent] policy refuses GET matches deny_paths";
+const POST: &str = "the [agent] policy refuses this call: POST is not in allow_methods";
+const PATH: &str = "the [agent] policy refuses this call: GET matches deny_paths";
 const UNDECIDED: &str = "the [agent] policy cannot decide on an operation that no cached API \
                          description has, and fetching one takes the API's credential";
 

@@ -48,7 +48,7 @@ allow_methods = ["DELETE"]
 op = "enabled"
 
 [expect]
-error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses DELETE is not in allow_methods" }
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: DELETE is not in allow_methods" }
 op_calls = 0
 api_calls = { count = 0 }
 files_written = ["home/.local/state/kurama/audit.jsonl"]
@@ -97,4 +97,4 @@ stderr_contains = ["# the [agent] rules let an agent's run send this\n"]
 
 [[expect.runs]]
 run = 8
-error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses GET matches deny_paths" }
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: GET matches deny_paths" }

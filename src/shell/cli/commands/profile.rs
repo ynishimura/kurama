@@ -158,12 +158,13 @@ pub fn apply_agent_policy(
         && role_is_read_only(app_config, agent_run, config.confirm)
     {
         if !profile.can_assume_role() {
-            return Err(AgentPolicyDenied(format!(
-                "{} on '{}': the profile {}, so ReadOnlyAccess cannot narrow its permissions",
-                config.action.name(),
-                profile.name(),
-                profile.why_not_read_only()
-            ))
+            return Err(AgentPolicyDenied {
+                what: format!("{} on '{}'", config.action.name(), profile.name()),
+                why: format!(
+                    "the profile {}, so ReadOnlyAccess cannot narrow its permissions",
+                    profile.why_not_read_only()
+                ),
+            }
             .into());
         }
         if !config.readonly {

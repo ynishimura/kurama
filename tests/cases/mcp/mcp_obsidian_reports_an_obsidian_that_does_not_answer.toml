@@ -1,7 +1,7 @@
 # An Obsidian that does not answer is killed at [obsidian] timeout:
-# OBSIDIAN_UNAVAILABLE (exit 3) after that time, not the CLI's own wait. The
-# fake logs its call first, and macOS takes half a second to start a script it
-# has not run before, as in a new worktree: one second is too short for both.
+# OBSIDIAN_UNAVAILABLE (exit 3) after that time, not the CLI's own wait. What
+# it was called with is left to the cases that get an answer: macOS may take
+# seconds to start a script for the first time, so the fake may not have logged.
 id = "mcp_obsidian_reports_an_obsidian_that_does_not_answer"
 feature = "mcp"
 
@@ -17,11 +17,10 @@ config = """
 vault = "brain"
 allow_paths = ["Wiki/"]
 cli_path = "{repo}/tests/fakes/obsidian"
-timeout = 3
+timeout = 2
 """
 
 [expect]
 exit_code = 3
-error = { code = "OBSIDIAN_UNAVAILABLE", exit = 3, message = "the Obsidian CLI did not answer within 3 seconds" }
+error = { code = "OBSIDIAN_UNAVAILABLE", exit = 3, message = "the Obsidian CLI did not answer within 2 seconds" }
 stdout_lines = 0
-obsidian_calls = ["vault=brain\tfiles\tfolder=Wiki"]

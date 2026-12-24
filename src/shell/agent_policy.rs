@@ -40,8 +40,11 @@ pub fn is_agent_run() -> bool {
 
 /// A call the `[agent]` policy does not let an agent make on its own.
 #[derive(Debug, thiserror::Error)]
-#[error("the [agent] policy refuses {0}")]
-pub struct AgentPolicyDenied(pub String);
+#[error("the [agent] policy refuses {what}: {why}")]
+pub struct AgentPolicyDenied {
+    pub what: String,
+    pub why: String,
+}
 
 /// `console --no-browser` in an agent's run. The URL it prints signs its
 /// holder in to the console with the role, so no `--confirm` and no key of
@@ -137,16 +140,20 @@ pub fn check_api_request(
     let path = path_of(&request.url);
     policy
         .check(&request.method, &path)
-        .map_err(|refusal| AgentPolicyDenied(describe_refusal(&refusal, &request.method)))
+        .map_err(|refusal| AgentPolicyDenied {
+            what: "this call".to_owned(),
+            why: describe_refusal(&refusal, &request.method),
+        })
 }
 
 /// Whether `db --commit` may run: an agent's run needs `--confirm`, whatever
 /// `allow_write` says.
 pub fn check_db_commit(agent_run: bool, confirmed: bool) -> Result<(), AgentPolicyDenied> {
     if agent_run && !confirmed {
-        return Err(AgentPolicyDenied(
-            "db --commit: an agent's change is rolled back unless a person confirmed it".into(),
-        ));
+        return Err(AgentPolicyDenied {
+            what: "db --commit".to_owned(),
+            why: "an agent's change is rolled back unless a person confirmed it".to_owned(),
+        });
     }
     Ok(())
 }
@@ -192,7 +199,7 @@ mod tests {
         let error = check(&config, "pets", &request, true, false).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "the [agent] policy refuses POST is not in allow_methods"
+            "the [agent] policy refuses this call: POST is not in allow_methods"
         );
     }
 

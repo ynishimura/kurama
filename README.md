@@ -516,9 +516,9 @@ Enter leads to the use of the row:
   explorer for an API description, and the data explorer on the first rows of the
   others;
 - on what is marked `+`, it connects it, as described below. `aws` is there while you
-  have no profile. `claude-code` is there while Claude Code is used on this machine
-  (`~/.claude`) and does not have kurama's Skill: Enter runs
-  `kurama agent install --offline`.
+  have no profile. `claude-code` is there once a profile or an API is connected, while
+  Claude Code is used on this machine (`~/.claude`) and does not have kurama's Skill:
+  Enter runs `kurama agent install --offline`.
 
 Tabs under the header narrow the list to AWS, Auth, API, DB, Data or S3 (keys
 `1`-`6`, or `Tab`), and `0` shows all of it again. An Auth source that an API uses is

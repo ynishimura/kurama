@@ -17,6 +17,6 @@ base_url = "{server}/api"
 """
 
 [expect]
-error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses DELETE is not in allow_methods" }
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: DELETE is not in allow_methods" }
 files_written = ["home/.local/state/kurama/audit.jsonl"]
 api_calls = { count = 0 }

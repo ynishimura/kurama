@@ -59,7 +59,7 @@ pub fn decide_for_agent(
     }
     match check_api_request(rules, request) {
         Ok(()) => AgentDecision::Allowed,
-        Err(AgentPolicyDenied(reason)) => AgentDecision::NeedsConfirm(reason),
+        Err(AgentPolicyDenied { why, .. }) => AgentDecision::NeedsConfirm(why),
     }
 }
 
