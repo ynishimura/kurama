@@ -59,7 +59,7 @@ api_calls = { count = 0 }
 
 [[expect.runs]]
 run = 1
-error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses GET matches no allow_paths pattern" }
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: GET matches no allow_paths pattern" }
 hint = "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml; an operation that has moved since its description was cached needs `kurama api shop --ops --refresh-spec` first, which an agent may run"
 op_calls = 0
 spec_calls = { count = 0 }
@@ -67,7 +67,7 @@ api_calls = { count = 0 }
 
 [[expect.runs]]
 run = 2
-error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses GET matches no allow_paths pattern" }
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: GET matches no allow_paths pattern" }
 op_calls = 0
 spec_calls = { count = 0 }
 api_calls = { count = 0 }
@@ -75,7 +75,7 @@ api_calls = { count = 0 }
 # Its own words are what is refused here, and no fetch changes them.
 [[expect.runs]]
 run = 3
-error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses GET matches no allow_paths pattern" }
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: GET matches no allow_paths pattern" }
 hint = "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml"
 stderr_excludes = ["has moved"]
 op_calls = 0

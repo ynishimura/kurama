@@ -32,7 +32,7 @@ files_written = ["home/.local/state/kurama/audit.jsonl"]
 [[expect.runs]]
 run = 0
 stdout = { line_count = 1 }
-stderr_json = { "/pages/fetched" = 1, "/pages/stopped" = "refused", "/pages/detail" = "the [agent] policy refuses GET matches no allow_paths pattern" }
+stderr_json = { "/pages/fetched" = 1, "/pages/stopped" = "refused", "/pages/detail" = "the [agent] policy refuses this call: GET matches no allow_paths pattern" }
 api_calls = { count = 1, calls = [{ path = "/api/items?pages=2&next_path=/api/admin" }] }
 
 [[expect.runs]]

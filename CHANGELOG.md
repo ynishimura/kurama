@@ -438,6 +438,8 @@ skips it.
 
 ### Fixed
 
+- A call the `[agent]` policy refuses says `the [agent] policy refuses this call: POST
+  is not in allow_methods`, where the message was no sentence.
 - A `~/` in `AWS_CONFIG_FILE` that the shell left alone, as in quotes, is your home
   directory, as the AWS CLI takes it. kurama found no profiles.
 - An OAuth source whose client secret is read through an AWS profile that gives
