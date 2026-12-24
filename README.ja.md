@@ -383,7 +383,7 @@ mouse = false
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了 |
 
 ## 設定
-<!-- en: e09c2518ba5f -->
+<!-- en: cb97aab8e46e -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -553,11 +553,11 @@ aws_profile = "dev"            # exclusive with auth
 
 STS へのリクエストは、選んだプロファイルが得るリージョン（自身のもの、なければ `[default]` のもの）で署名します。どちらもなければ `source_profile` のリージョンを使います。ロールのセッション期間は `~/.aws/config` の `duration_seconds` から取ります（ない場合は 3600 秒）。読み取り専用モードでは `arn:aws:iam::aws:policy/ReadOnlyAccess` を付与します。
 
-認証情報の取得元を自分で指定しているプロファイル（`web_identity_token_file`、`credential_source`）のロールは、AWS SDK が引き受けます。1Password のアイテムやほかのプロファイルのキーでは署名しません。`source_profile` をたどった先がこのようなプロファイルになるロールも同じです。`credential_source = Environment` のロールはキーを得られません。kurama が先に自身の環境から AWS の変数を消すためです。SDK は `role_session_name` と `external_id` を送りますが、`duration_seconds`（セッションは 1 時間）とポリシーは送らないため、`--readonly` は拒否されます（`PROFILE_INVALID`）。
+認証情報の取得元を自分で指定しているプロファイル（`web_identity_token_file`、`credential_source`）のロールと、`~/.aws/credentials` だけに書かれたロールは、AWS SDK が引き受けます。1Password のアイテムやほかのプロファイルのキーでは署名しません。`source_profile` をたどった先がこのようなプロファイルになるロールも同じです。`credential_source = Environment` のロールはキーを得られません。kurama が先に自身の環境から AWS の変数を消すためです。SDK は `role_session_name` と `external_id` を送りますが、`duration_seconds`（セッションは 1 時間）とポリシーは送らないため、`--readonly` は拒否されます（`PROFILE_INVALID`）。
 
 `sso_account_id` と `sso_role_name` のあるプロファイルは、IAM Identity Center からロールを得ます。`sso_session` を使う形と、`sso_start_url` を自分で持つ形のどちらにも対応します。kurama は AWS CLI が `~/.aws/sso/cache` に保存したログインを使います。`kurama status` はアカウント、ロール、ログインの残り時間を表示し、人によるサインインが必要なら `aws sso login --profile NAME` を示します。`kurama login NAME` はログインがいつまで有効かを表示し、有効なログインがなければ終了コード 3 で終わります。`sso_session` と `sso_region` を同じプロファイルに書くなど、AWS SDK が受け付けない設定は、`kurama status --ready` と実行時のエラーが理由を示します。このようなプロファイルにほかのキーで署名することはなく、ロールの権限を絞り込む手段もないため、`--readonly` はここでも拒否されます。
 
-AWS プロファイルは `~/.aws/config` と `~/.aws/credentials` にあるものです。プロファイルの同じ設定が両方にあるときは、AWS CLI と同じく `~/.aws/credentials` の値を使います。このファイルにだけある名前に、1Password のアイテムで署名することはありません。`role_arn` のないプロファイルは IAM ユーザーとして使います。AssumeRole はせず、そのプロファイルが署名に使う長期キー（`[onepassword]` / `[onepassword.mappings]` の 1Password アイテム、なければ `~/.aws/credentials` にあるそのプロファイル自身のエントリ）を、セッショントークンなしで `env` がエクスポートし、`exec` が渡します。`mfa_serial` があれば代わりに MFA セッション（MFA コードで GetSessionToken）を取得し、ほかの MFA セッションと同じくキャッシュして再利用します。このようなプロファイルには絞り込む対象のロールセッションも、コンソールにサインインするためのロールセッションもないため、`--readonly` は拒否され（`PROFILE_INVALID`）、`console` も拒否されます（`KIND_UNSUPPORTED`）。`kurama status` では `"auth": "iam_user"` として表示されます。
+AWS プロファイルは `~/.aws/config` と `~/.aws/credentials` にあるものです。リージョンと、認証情報の取得元に関する設定（`role_arn`、`source_profile`、SSO の設定など）が両方にあるときは、AWS CLI と同じく `~/.aws/credentials` の値を使います。`mfa_serial`、`duration_seconds`、`role_session_name` は `~/.aws/config` のものだけを使います。`~/.aws/credentials` にだけある名前に、1Password のアイテムで署名することはありません。`role_arn` のないプロファイルは IAM ユーザーとして使います。AssumeRole はせず、そのプロファイルが署名に使う長期キー（`[onepassword]` / `[onepassword.mappings]` の 1Password アイテム、なければ `~/.aws/credentials` にあるそのプロファイル自身のエントリ）を、セッショントークンなしで `env` がエクスポートし、`exec` が渡します。`mfa_serial` があれば代わりに MFA セッション（MFA コードで GetSessionToken）を取得し、ほかの MFA セッションと同じくキャッシュして再利用します。このようなプロファイルには絞り込む対象のロールセッションも、コンソールにサインインするためのロールセッションもないため、`--readonly` は拒否され（`PROFILE_INVALID`）、`console` も拒否されます（`KIND_UNSUPPORTED`）。`kurama status` では `"auth": "iam_user"` として表示されます。
 
 `issuer` は `auth_url` / `token_url` / `device_auth_url` の明示的な指定と同時には使えず、`auth` は `aws_profile` と同時には使えません。これらの URL と、ディスカバリードキュメントが示す各エンドポイントは、`https://` でなければなりません。`http://` は `localhost` かループバックアドレスに限って受け付けます。それ以外では、グラントの認証情報（クライアントシークレット、コード、リフレッシュトークン、デバイスコード）が平文でネットワークを流れてしまうためです。ソースが受け付けるキーは `kind` で決まり、もう一方の種類に属するキーは行番号付きで拒否されます。
 
@@ -1159,7 +1159,7 @@ macOS は、あるバイナリが初めてエントリを読むときにキー�
 </details>
 
 ## プロキシ経由の STS
-<!-- en: c0f50840dce6 -->
+<!-- en: 496c242b2f50 -->
 
 IAM ポリシーによっては、許可された IP アドレス（`aws:SourceIp`）以外から来たリクエストについて、ソースのキーのあらゆる操作を拒否します。そのアドレスから外に出るプロキシを指定すると、kurama 自身が送る STS リクエストはすべてそのプロキシを通ります。
 
@@ -1169,7 +1169,7 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
 ```
 
 - 対象のリクエスト: GetSessionToken と、長期キーと MFA セッションのどちらで署名した AssumeRole も含みます。その後ロールの認証情報で行う操作は、こうしたポリシーの制限を受けません。kurama はこれ以外のものをプロキシに通しません。S3、Systems Manager、Secrets Manager、コンソールのフェデレーション、OAuth、`[api.*]`、1Password、データベースはこれまでどおり接続し、`kurama exec` が起動するコマンドにもプロキシの環境変数は渡りません。
-- AWS SDK が送るリクエストは対象外です。`web_identity_token_file` か `credential_source` のあるプロファイルのロールは SDK が自分で引き受け、このマシン自身のアドレスからリクエストを送ります。そのため、プロキシのアドレスだけを許可する信頼ポリシーには拒否されます。SSO プロファイルのロールを IAM Identity Center に求めるリクエストも直接送ります。
+- AWS SDK が送るリクエストは対象外です。`web_identity_token_file` か `credential_source` のあるプロファイルのロールと、`~/.aws/credentials` だけに書かれたロールは SDK が自分で引き受け、このマシン自身のアドレスからリクエストを送ります。そのため、プロキシのアドレスだけを許可する信頼ポリシーには拒否されます。SSO プロファイルのロールを IAM Identity Center に求めるリクエストも直接送ります。
 - スキーム: `http://` と `https://` は HTTP プロキシを指し、kurama は CONNECT を依頼します。`socks5h://` は STS のホスト名をプロキシ側で名前解決する SOCKS5 プロキシ、`socks5://` は kurama が名前解決したアドレスを渡す SOCKS5 プロキシです。ポートを書かない SOCKS の URL は 1080 番を使います。
 - どのスキームでも、プロキシのホスト名にはパーセントエンコードと国際化ドメイン名（IDNA）を使えます。
 - 値は config.toml を読むときに検証します。ホストと省略可能なポートだけからなる URL で、ポートの後ろには末尾の `/` 以外に何も続かず、ユーザー名やパスワードを含まないことが条件です。秘密情報はこのファイルに置かず、kurama はプロキシの認証情報を送りません。埋め忘れた `{host}` のようにアドレスとして使えないホスト名を含め、それ以外の値はその行を示す `CONFIG_INVALID`（終了コード 2）になり、`kurama config check` にも表示されます。検証の時点ではプロキシに接続しません。

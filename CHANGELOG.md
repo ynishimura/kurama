@@ -144,12 +144,16 @@ skips it.
 - A profile that has a `source_profile` and no `role_arn` signs with its own
   keys, as in the AWS CLI. With 1Password off it signed with those of the other
   profile.
-- Every setting a profile has in `~/.aws/credentials` counts, before the one in
-  `~/.aws/config`, as in the AWS CLI: `role_arn` and its source, SSO settings,
-  `region`, `mfa_serial`, `duration_seconds` and `role_session_name`. They were
-  ignored, so a 1Password item could sign for a role or an SSO profile written
-  there. An IAM user with an `mfa_serial` in that file now asks for an MFA code and
-  gets a session.
+- `role_arn`, `source_profile` and the other settings that say where the
+  credentials of a profile come from, and `region`, count in
+  `~/.aws/credentials` too, before `~/.aws/config`, as in the AWS CLI. They were
+  ignored there: such a role or SSO profile was taken for an IAM user, and `exec`
+  could hand out the keys of its 1Password item.
+- The AWS SDK assumes a role that only `~/.aws/credentials` names. No 1Password
+  item signs for it any more, nor for a role in `~/.aws/config` whose
+  `source_profile` names it. Where the keys are in 1Password alone, both stop with
+  `AWS_CREDENTIALS_MISSING` (exit 3): move the role to `[profile NAME]` in
+  `~/.aws/config`, and the item signs.
 - A role with a `source_profile` and a `credential_source` stops with exit 3 and
   says that it needs exactly one of them. The AWS CLI refuses it too.
 - A profile of `~/.aws/config` that the AWS SDK drops, for a name with a space
@@ -157,8 +161,9 @@ skips it.
   (`[profile "web"]`), stops with exit 3 where the SDK is to get its credentials,
   and the message names the header. In a container or on an EC2 instance it got the
   keys of that one's role. A 1Password item still signs for an IAM user or a role
-  of such a name, and access keys `~/.aws/credentials` has under it for a role whose
-  `source_profile` names it.
+  of such a name. The access keys `~/.aws/credentials` has under the name still sign
+  for a role whose `source_profile` names it, unless the dropped section has a token
+  file, a `credential_source` or SSO settings.
 - A role that AWS denies no longer costs the cached MFA session, which other
   roles still use. A code is asked for once, as the role may want a newer
   session (the dialog of the home screen says why), and without one the error is

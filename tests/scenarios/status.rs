@@ -18,8 +18,9 @@ struct Setup {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Lack {
-    /// The access key id that signs each request to STS, `none` where a token
-    /// stands in for it, and last the one the command gets.
+    /// The access key id that signs each request to STS, with the external id
+    /// it sends, `none` where a token stands in for it, and last the one the
+    /// command gets.
     Nothing(&'static [&'static str]),
     /// The AWS files have no keys. An instance may still give its role, which
     /// only the SDK finds out.
@@ -118,6 +119,43 @@ const SETUPS: &[Setup] = &[
         "output = json",
         KEYS,
         Lack::Nothing(&["AKIAUSER"]),
+    ),
+    // The AWS SDK assumes a role ~/.aws/credentials names, once and with all it
+    // says.
+    split(
+        "x",
+        "",
+        "role_arn = {role}\nsource_profile = user\nexternal_id = /ours",
+        Lack::Nothing(&["AKIAUSER/ours", RESULT_ACCESS_KEY]),
+    ),
+    split(
+        "x-region",
+        "output = json",
+        "role_arn = {role}\nsource_profile = user\nexternal_id = /ours",
+        Lack::Nothing(&["AKIAUSER/ours", RESULT_ACCESS_KEY]),
+    ),
+    split(
+        "x-itself",
+        "",
+        "region = us-east-1\nrole_arn = {role}\nsource_profile = x-itself\naws_access_key_id = AKIAITSELF\naws_secret_access_key = b",
+        Lack::Nothing(&["AKIAITSELF", RESULT_ACCESS_KEY]),
+    ),
+    split(
+        "x-session",
+        "",
+        "aws_access_key_id = ASIASESSION\naws_secret_access_key = b\naws_session_token = t\nmfa_serial = m",
+        Lack::Nothing(&["ASIASESSION"]),
+    ),
+    split(
+        "x-alone",
+        "",
+        "role_arn = {role}\naws_access_key_id = AKIAALONE\naws_secret_access_key = b",
+        Lack::Setting("the role of x-alone"),
+    ),
+    setup(
+        "to-x",
+        "role_arn = {role}\nsource_profile = x",
+        Lack::Nothing(&["AKIAUSER/ours", RESULT_ACCESS_KEY, RESULT_ACCESS_KEY]),
     ),
     // Its keys are enough for a role that names it.
     split(
@@ -266,6 +304,17 @@ const WITH_AN_ITEM: &[Setup] = &[
         "source_profile = token",
         Lack::Nothing(&["none", RESULT_ACCESS_KEY, RESULT_ACCESS_KEY]),
     ),
+    split(
+        "k-role",
+        "",
+        "role_arn = {role}\nsource_profile = user\nexternal_id = /ours",
+        Lack::Nothing(&["AKIAUSER/ours", RESULT_ACCESS_KEY]),
+    ),
+    setup(
+        "to-k-role",
+        "role_arn = {role}\nsource_profile = k-role",
+        Lack::Nothing(&["AKIAUSER/ours", RESULT_ACCESS_KEY, RESULT_ACCESS_KEY]),
+    ),
     // What only ~/.aws/credentials says of a profile counts too.
     split("k", "", SSO, Lack::Nothing(&[RESULT_ACCESS_KEY])),
     setup(
@@ -303,10 +352,10 @@ const WITH_AN_ITEM: &[Setup] = &[
         Lack::Nothing(&[RESULT_ACCESS_KEY, RESULT_ACCESS_KEY]),
     ),
     split(
-        "c-item",
+        "c-user",
         "output = json",
         "role_arn = {role}\nsource_profile = user",
-        Lack::Nothing(&[OP_ACCESS_KEY, RESULT_ACCESS_KEY]),
+        Lack::Nothing(&["AKIAUSER", RESULT_ACCESS_KEY]),
     ),
     // To the AWS SDK an indented line goes on with the setting above it.
     setup(
@@ -521,8 +570,11 @@ impl Table {
             let signers = exec
                 .sts_calls
                 .iter()
-                .map(|call| call.signing_access_key.as_deref().unwrap_or("none"))
-                .chain(exec.stdout.lines());
+                .map(|call| {
+                    let key = call.signing_access_key.as_deref().unwrap_or("none");
+                    key.to_owned() + call.external_id.as_deref().unwrap_or("")
+                })
+                .chain(exec.stdout.lines().map(str::to_owned));
             let expected = match lack {
                 Lack::Nothing(signers) => signers,
                 _ => &[][..],

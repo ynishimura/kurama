@@ -341,8 +341,8 @@ mod tests {
         }
     }
 
-    /// What kurama takes a profile for is what the SDK gets credentials by, in
-    /// whichever file each setting is.
+    /// The merge of the two files alone: `read_auth` says on both sides what the
+    /// settings mean.
     #[tokio::test]
     async fn kurama_reads_a_profile_as_the_sdk_does() {
         const SETTINGS: [&[&str]; 6] = [
@@ -375,10 +375,15 @@ mod tests {
         let sdk = load_sdk(&config, &credentials).await;
         let read = parse_aws_profiles(&config, &credentials);
 
-        assert_eq!(read.len(), (1 << (2 * SETTINGS.len())) - 1);
-        for (name, read) in &read {
-            let found = sdk.get_profile(name).unwrap();
-            assert_eq!(read.auth(), &read_auth(|key| found.get(key)), "{found:?}");
+        for number in 1..1 << (2 * SETTINGS.len()) {
+            let name = format!("p{number}");
+            let (read, found) = (&read[&name], sdk.get_profile(&name).unwrap());
+            let auth = match read_auth(|key| found.get(key)) {
+                // The first bit: ~/.aws/config names no role.
+                ProfileAuth::Role(arn) if number & 1 == 0 => ProfileAuth::SdkRole(arn),
+                auth => auth,
+            };
+            assert_eq!(read.auth(), &auth, "{found:?}");
             assert_eq!(read.region_raw(), found.get("region"), "{found:?}");
             if read.can_assume_role() {
                 let source = found.get("source_profile");

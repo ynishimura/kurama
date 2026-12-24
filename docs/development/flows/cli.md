@@ -8,10 +8,10 @@ CLI flow: `src/shell/cli/args.rs` (clap) -> `parser.rs` (`CliCommand`) ->
 (the only AssumeRole interpreter; the TUI calls it too) -> `src/adapters/*`.
 Inherited `AWS_*` credentials are cleared at the SDK boundary, in
 `src/adapters/aws/config_builder.rs`.
-An AWS profile is its section of `~/.aws/config` with that of
-`~/.aws/credentials` laid over it, as the AWS CLI and SDK read it
-(`parse_aws_profiles`); the test `kurama_reads_a_profile_as_the_sdk_does` compares
-the two over a grid of settings.
+The region of an AWS profile and where its credentials come from are its section of
+`~/.aws/config` with that of `~/.aws/credentials` laid over it, as the AWS CLI and
+SDK read it (`parse_aws_profiles`); the test `kurama_reads_a_profile_as_the_sdk_does`
+compares the two over a grid of settings. The rest counts in `~/.aws/config` alone.
 `load_profiles` in `src/adapters/profile/manager.rs` returns them all, for an
 `aws_profile`; `list_profiles`, for whatever shows profiles or takes a name of
 config.toml too, leaves out what an `[auth.*]` is called.
@@ -32,7 +32,8 @@ workflow and ends before AssumeRole: with `mfa_serial` its MFA session (cached
 or fresh) is the credential, without it `ReadProfileKeys` reads the keys the
 STS client signs with (`StsOperations::read_signing_keys`, no request).
 A profile with a source of its own (`ProfileAuth::has_own_source`:
-`web_identity_token_file`, `credential_source`, an SSO role) takes the same
+`web_identity_token_file`, `credential_source`, an SSO role, and a role that only
+`~/.aws/credentials` names, whose `external_id` kurama does not read) takes the same
 way: the SDK is handed the profile and gets the role itself, so
 `ReadProfileKeys` reads what it got.
 `dispatch.rs` refuses what needs a role of kurama's first: an agent's read-only `exec`

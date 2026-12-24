@@ -28,8 +28,9 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   "description":null,"auth":null,"auth_status":null,"aws_profile":"dev"}]
 ```
 
-- The AWS profiles are those of `~/.aws/config` and `~/.aws/credentials`; a
-  setting in the second file counts before the one in the first. No 1Password
+- The AWS profiles are those of `~/.aws/config` and `~/.aws/credentials`; the
+  second file counts first for the region and for where the credentials come from,
+  and the AWS SDK assumes a role only it names. No 1Password
   item signs for a name only the second has, and it is not listed where an
   `[auth.*]` has it. `default` signs with its 1Password item, if it has one, whichever file
   names it, and is listed for that item alone where there is no profile (by

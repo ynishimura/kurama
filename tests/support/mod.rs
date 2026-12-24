@@ -765,6 +765,7 @@ pub struct StsCall {
     pub policy_arns: Vec<String>,
     pub duration_seconds: Option<String>,
     pub role_session_name: Option<String>,
+    pub external_id: Option<String>,
 }
 
 impl Run {
@@ -4461,6 +4462,7 @@ fn decode_sts_call(body: &[u8], authorization: Option<&str>) -> StsCall {
         policy_arns,
         duration_seconds: params.get("DurationSeconds").cloned(),
         role_session_name: params.get("RoleSessionName").cloned(),
+        external_id: params.get("ExternalId").cloned(),
     }
 }
 

@@ -737,7 +737,8 @@ that of `[default]`, and without either for that of its `source_profile`. The ro
 `arn:aws:iam::aws:policy/ReadOnlyAccess`.
 
 The AWS SDK assumes the role of a profile that says itself where its
-credentials come from (`web_identity_token_file`, `credential_source`). No
+credentials come from (`web_identity_token_file`, `credential_source`), and a
+role that only `~/.aws/credentials` names. No
 1Password item and no other profile's keys sign for it, nor for a role whose
 `source_profile` leads to it. `credential_source = Environment` gives a role no
 keys: kurama clears the AWS variables of its environment first. The SDK sends `role_session_name` and
@@ -754,9 +755,11 @@ refuses, such as an `sso_region` beside an `sso_session`, are named with the
 reason by `kurama status --ready` and by the run. Nothing else signs
 for such a profile, and nothing narrows its role: `--readonly` is refused here too.
 
-The AWS profiles are those of `~/.aws/config` and `~/.aws/credentials`. Where both
-have a setting of a profile, the second file counts, as in the AWS CLI. No
-1Password item signs for a name only that file has.
+The AWS profiles are those of `~/.aws/config` and `~/.aws/credentials`. As in the
+AWS CLI, the second file counts first for the region and for where the credentials
+come from (`role_arn`, `source_profile`, SSO settings and the like); `mfa_serial`,
+`duration_seconds` and `role_session_name` count in the first alone. No
+1Password item signs for a name only the second has.
 A profile without `role_arn` is used as an IAM user: no AssumeRole, the
 long-term keys it signs with (its 1Password item from `[onepassword]` /
 `[onepassword.mappings]`, else its own entry in `~/.aws/credentials`) are
@@ -1839,8 +1842,8 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
   `[api.*]`, 1Password and databases connect as before, and the command
   `kurama exec` starts gets no proxy variable.
 - Not the requests of the AWS SDK: it assumes the role of a profile with a
-  `web_identity_token_file` or a `credential_source` itself, from this
-  machine's own address, so a trust policy that allows only the proxy's address
+  `web_identity_token_file` or a `credential_source` itself, and a role that only
+  `~/.aws/credentials` names, from this machine's own address, so a trust policy that allows only the proxy's address
   refuses it. IAM Identity Center is asked for the role of an SSO profile
   directly too.
 - Schemes: `http://` and `https://` name an HTTP proxy, which kurama asks to

@@ -18,7 +18,8 @@ pub enum ProfileAuth {
     /// 1Password item.
     Role(String),
     /// The AWS SDK assumes this role: it alone gets at the token
-    /// (`web_identity_token_file`) or the keys (`credential_source`).
+    /// (`web_identity_token_file`) or the keys (`credential_source`), or reads all
+    /// the settings of a role that only `~/.aws/credentials` names.
     SdkRole(String),
     /// IAM Identity Center gives the role for its login.
     Sso(SsoRole),

@@ -98,25 +98,27 @@ fn parse_key_value(line: &str) -> Option<(String, String)> {
 }
 
 /// The profiles of `~/.aws/config`, and one for each name only
-/// `~/.aws/credentials` has. As the AWS tools read them, the settings a profile
-/// has in the second file count before those in the first. Of two sections of
-/// one profile the last counts, but `[default]` never does beside `[profile
-/// default]`. A profile without a region takes that of `default`.
+/// `~/.aws/credentials` has. Of two sections of one profile in a file the last
+/// counts, and `[profile default]` before `[default]`. A profile without a
+/// region takes that of `default`.
 pub fn parse_aws_profiles(config: &str, credentials: &str) -> HashMap<String, Profile> {
     let mut profiles = HashMap::new();
     let credentials: HashMap<_, _> = parse_ini_content(credentials).into_iter().collect();
     let mut config = parse_ini_content(config);
-    config.sort_by_key(|(section, _)| section != "default");
-    for (section, mut settings) in config {
+    config.sort_by_key(|(section, _)| section == "profile default");
+    for (section, settings) in config {
         if let Some(name) = config_profile_name(&section) {
-            settings.extend(credentials.get(name).cloned().unwrap_or_default());
-            profiles.insert(name.to_owned(), with_settings(Profile::new(name), settings));
+            let profile = with_settings(Profile::new(name), settings, credentials.get(name));
+            profiles.insert(name.to_owned(), profile);
         }
     }
-    for (name, settings) in credentials {
-        if is_sdk_name(&name) && !profiles.contains_key(&name) {
-            let profile = with_settings(Profile::of_credentials_file(&name), settings);
-            profiles.insert(name, profile);
+    for (name, own) in &credentials {
+        if is_sdk_name(name) && !profiles.contains_key(name) {
+            let profile = Profile::of_credentials_file(name);
+            profiles.insert(
+                name.clone(),
+                with_settings(profile, HashMap::new(), Some(own)),
+            );
         }
     }
 
@@ -164,14 +166,30 @@ fn is_sdk_name(name: &str) -> bool {
         .all(|c| c.is_ascii_alphanumeric() || "_-/.%@:+".contains(c))
 }
 
-/// `profile` with its settings, of which any other is ignored
-fn with_settings(mut profile: Profile, settings: HashMap<String, String>) -> Profile {
-    profile.set_auth(read_auth(|key| settings.get(key).map(String::as_str)));
+/// `profile` with its `settings` in `~/.aws/config` and its section of
+/// `~/.aws/credentials`. The region and where the credentials come from are read
+/// as the AWS tools do, the second file first. A role only that file names has
+/// settings kurama does not read, so the AWS SDK assumes it.
+fn with_settings(
+    mut profile: Profile,
+    settings: HashMap<String, String>,
+    credentials: Option<&HashMap<String, String>>,
+) -> Profile {
+    let own = |key: &str| credentials.and_then(|own| own.get(key));
+    let get = |key: &str| own(key).or(settings.get(key)).map(String::as_str);
+    profile.set_auth(match read_auth(get) {
+        ProfileAuth::Role(arn) if !settings.contains_key("role_arn") => ProfileAuth::SdkRole(arn),
+        auth => auth,
+    });
+    if let Some(region) = get("region") {
+        profile.set_region(region);
+    }
+    if let Some(source) = get("source_profile") {
+        profile.set_source_profile(source);
+    }
     for (key, value) in settings {
         match key.as_str() {
-            "source_profile" => profile.set_source_profile(value),
             "mfa_serial" => profile.set_mfa_serial(value),
-            "region" => profile.set_region(value),
             "role_session_name" => profile.set_role_session_name(value),
             "duration_seconds" => {
                 if let Some(duration) = parse_duration_seconds(&value) {
@@ -393,11 +411,12 @@ sso_start_url = https://example.awsapps.com/start
 
         #[test]
         fn the_credentials_file_adds_names_and_counts_first() {
-            let config = "[profile \"dev\"]\nRole_ARN = Dev\nregion = a\nmfa_serial = Mfa\n\
-                 duration_seconds = 900\n[profile\tops]\n[other]\n";
+            let config = "[profile \"dev\"]\nRole_ARN = Dev\nsource_profile = a\nregion = a\n\
+                 mfa_serial = Mfa\nduration_seconds = 900\n[profile\tops]\n[other]\n";
             let credentials = "[default]\nmfa_serial = Other\n[dev]\nrole_arn = Other\n\
-                 region = b\nduration_seconds = 1800\n[ops]\nsso_account_id = 1\n\
-                 [a b]\n[profile work]\n[client]\nregion = b\nrole_arn = Other\n";
+                 source_profile = b\nregion = b\nmfa_serial = Other\nduration_seconds = 1800\n\
+                 [ops]\nrole_arn = Other\nsource_profile = b\n\
+                 [a b]\n[profile work]\n[client]\nregion = b\nsso_account_id = 1\n";
             let profiles = parse_aws_profiles(config, credentials);
             let mut names: Vec<&String> = profiles.keys().collect();
             names.sort();
@@ -405,16 +424,21 @@ sso_start_url = https://example.awsapps.com/start
             assert_eq!(names, ["client", "default", "dev", "ops"]);
             assert!(profiles["client"].is_credentials_only());
             assert_eq!(profiles["client"].region_raw(), Some("b"));
-            assert!(profiles["client"].can_assume_role());
+            assert!(profiles["client"].auth().sso().is_some());
             // A profile on every machine, whatever file names it.
             assert!(!profiles["default"].is_credentials_only());
-            assert_eq!(profiles["default"].mfa_serial_raw(), Some("Other"));
-            assert!(!profiles["dev"].is_credentials_only());
-            assert_eq!(profiles["dev"].role_arn_raw(), Some("Other"));
-            assert_eq!(profiles["dev"].region_raw(), Some("b"));
-            assert_eq!(profiles["dev"].duration_seconds(), Some(1800));
-            assert_eq!(profiles["dev"].mfa_serial_raw(), Some("Mfa"));
-            assert!(profiles["ops"].auth().sso().is_some());
+            assert!(!profiles["default"].requires_mfa());
+            let dev = &profiles["dev"];
+            assert!(!dev.is_credentials_only());
+            assert_eq!(dev.auth(), &ProfileAuth::Role("Other".into()));
+            assert_eq!(dev.source_profile(), Some("b"));
+            assert_eq!(dev.region_raw(), Some("b"));
+            assert_eq!(dev.mfa_serial_raw(), Some("Mfa"));
+            assert_eq!(dev.duration_seconds(), Some(900));
+            assert_eq!(
+                profiles["ops"].auth(),
+                &ProfileAuth::SdkRole("Other".into())
+            );
         }
 
         /// But for `[default]`, which never does beside `[profile default]`.
@@ -424,6 +448,7 @@ sso_start_url = https://example.awsapps.com/start
                 ("[default]", "[profile default]"),
                 ("[default]", "[default]"),
                 ("[profile \"default\"]", "[profile default]"),
+                ("[profile \"default\"]", "[default]"),
             ] {
                 let content = format!("{first}\nrole_arn = First\n{last}\nrole_arn = Last\n");
                 for _ in 0..20 {
