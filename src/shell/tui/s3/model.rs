@@ -162,8 +162,10 @@ pub enum Focus {
 pub struct Running {
     pub ask: S3Ask,
     pub elapsed_secs: u64,
-    /// `Esc` was pressed; the answer is on its way.
+    /// It was told to stop; the answer is on its way.
     pub stopping: bool,
+    /// What is asked for once it has stopped.
+    pub next: Option<S3Ask>,
 }
 
 pub enum S3Modal {
@@ -171,6 +173,17 @@ pub enum S3Modal {
     Error(String),
     /// The `kurama data` request that opens an object; nothing runs it.
     Handoff(S3NextAction),
+}
+
+/// Who reads the next key. The last row and the key handler both ask, so that
+/// neither has an order of its own. A request that runs is not among them: it
+/// takes `Esc` alone, once nothing is open that `Esc` closes.
+pub enum KeyReader<'a> {
+    Modal(&'a S3Modal),
+    Form(&'a Form),
+    /// The filter of the rows.
+    Filter,
+    Pane(Focus),
 }
 
 pub struct S3Model {
@@ -220,6 +233,18 @@ impl S3Model {
             modal: None,
             notice: None,
             should_exit: false,
+        }
+    }
+
+    pub fn key_reader(&self) -> KeyReader<'_> {
+        if let Some(modal) = &self.modal {
+            KeyReader::Modal(modal)
+        } else if let Some(form) = &self.form {
+            KeyReader::Form(form)
+        } else if self.filtering {
+            KeyReader::Filter
+        } else {
+            KeyReader::Pane(self.focus)
         }
     }
 

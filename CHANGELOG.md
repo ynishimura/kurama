@@ -275,6 +275,21 @@ skips it.
   whose name then assumed the other role.
 - `[aws] sts_proxy` accepts internationalized and percent-encoded proxy
   host names with `socks5://` and `socks5h://` as it does with HTTP.
+- The last row of a screen says what the keys do while a request runs, too. In
+  the database, data and S3 explorers a form or a filter that is open reads the
+  keys first: `Esc` closes it, and the next `Esc` stops the request. It stopped the
+  request and left the form open.
+- In the S3 explorer a search, a location or a level that is opened while a request
+  runs stops that request and starts. It was refused until `Esc` had stopped the
+  request.
+- In these explorers an answer that arrives while a filter or a form is typed leaves
+  the list in sight and says where it waits. On a narrow terminal it took the place of the
+  list, and the filter went on reading the keys.
+- `Ctrl-U`, `Ctrl-W`, `Ctrl-A` and `Ctrl-E` work in the filters of these explorers.
+- `F1` opens the help in these explorers too, also while a statement is typed.
+- `q`, `Esc` and `Enter` close the help or an error on every screen, `q` a list of
+  requests too, and `q` quits where none is open. On the home screen and in the API
+  explorer `q` quit from there, and what was typed into a form was lost.
 - `kurama audit --watch` obeys `[tui] mouse = false`, and reports a configuration
   that does not load.
 - `kurama db`: a statement on a server that is stopped right after it was started

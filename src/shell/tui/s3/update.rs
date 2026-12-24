@@ -1,8 +1,9 @@
 //! S3 explorer state and its pure transitions.
 //!
-//! One request runs at a time: a key that would start another while one
-//! runs says so and does nothing, and `Esc` stops the running one -- the
-//! rows that arrived stay and the list says it was stopped. A key or content
+//! One request runs at a time. One that starts the list over takes the place
+//! of the running one; for a preview the key says that it has to wait. `Esc`
+//! stops the running one: the rows that arrived stay and the list says it
+//! was stopped. A key or content
 //! search starts only from a form that names its target and bound. No I/O,
 //! no clock: the runtime runs the effects and tells the update how long a
 //! request has taken.
@@ -13,7 +14,7 @@ use super::effects::{S3Ask, S3Effect};
 use super::form::{on_form_key, open_location_form, open_search_form};
 use super::messages::{Answer, Answered, Failure, Found, S3Message};
 use super::model::{
-    End, Focus, Listing, PreviewPane, Row, Running, S3Modal, S3Model, View, parent,
+    End, Focus, KeyReader, Listing, PreviewPane, Row, Running, S3Modal, S3Model, View, parent,
 };
 use crate::domain::functions::s3_handoff::{
     Observed, data_handoff, handoff_command, region_to_name,
@@ -22,8 +23,8 @@ use crate::domain::types::s3_browse::{S3Location, S3Position, S3Result};
 use crate::domain::types::s3_object::S3PreviewKind;
 use crate::shell::cli::client::safe_text;
 use crate::shell::tui::clicks::{ClickTarget, Pane};
-use crate::shell::tui::components::line_input::typed;
 use crate::shell::tui::components::list_navigation::{PAGE, moved_selection};
+use crate::shell::tui::components::{closes_box, opens_help};
 
 /// What the screen says when a key would start a second request.
 pub const BUSY: &str = "a request is running; Esc stops it";
@@ -84,14 +85,23 @@ pub(super) fn open(model: &mut S3Model, location: Option<S3Location>) -> Vec<S3E
             },
         ),
     };
-    let effects = ask(model, request);
-    if !effects.is_empty() {
-        reset(model, Listing::new(view, location));
-    }
-    effects
+    replace_list(model, Listing::new(view, location), request)
 }
 
-pub(super) fn reset(model: &mut S3Model, listing: Listing) {
+/// Start over with `listing` and the request that fills it. The one that runs
+/// was for the rows that go, so it is stopped first.
+pub(super) fn replace_list(model: &mut S3Model, listing: Listing, request: S3Ask) -> Vec<S3Effect> {
+    reset(model, listing);
+    match &mut model.running {
+        Some(running) => {
+            running.next = Some(request);
+            stop(model)
+        }
+        None => ask(model, request),
+    }
+}
+
+fn reset(model: &mut S3Model, listing: Listing) {
     let bucket = |listing: &Listing| listing.location.as_ref().map(|at| at.bucket.clone());
     if bucket(&listing) != bucket(&model.listing) {
         model.bucket_region = None;
@@ -116,11 +126,15 @@ pub(super) fn ask(model: &mut S3Model, request: S3Ask) -> Vec<S3Effect> {
         ask: request.clone(),
         elapsed_secs: 0,
         stopping: false,
+        next: None,
     });
     vec![S3Effect::Ask(request)]
 }
 
 fn on_found(model: &mut S3Model, found: Found) {
+    if matches!(&model.running, Some(running) if running.next.is_some()) {
+        return;
+    }
     let listing = &mut model.listing;
     listing
         .rows
@@ -134,7 +148,10 @@ fn on_found(model: &mut S3Model, found: Found) {
 }
 
 fn on_answer(model: &mut S3Model, answer: Answer) -> Vec<S3Effect> {
-    model.running = None;
+    let next = model.running.take().and_then(|running| running.next);
+    if let Some(next) = next {
+        return ask(model, next);
+    }
     let Answer {
         ask,
         outcome,
@@ -216,7 +233,11 @@ fn on_answer(model: &mut S3Model, answer: Answer) -> Vec<S3Effect> {
                     result: *result,
                     scroll: 0,
                 });
-                model.focus = Focus::Preview;
+                if model.filtering || model.form.is_some() {
+                    model.notice = Some("the preview is ready: Tab on the list opens it".into());
+                } else {
+                    model.focus = Focus::Preview;
+                }
             }
             Vec::new()
         }
@@ -283,42 +304,45 @@ fn on_key(model: &mut S3Model, key: KeyEvent) -> Vec<S3Effect> {
         model.should_exit = true;
         return Vec::new();
     }
-    if let Some(modal) = &model.modal {
-        if let (S3Modal::Handoff(action), KeyCode::Char('y')) = (modal, key.code) {
+    match model.key_reader() {
+        KeyReader::Modal(S3Modal::Handoff(action)) if key.code == KeyCode::Char('y') => {
             let text = handoff_command(action);
             model.modal = None;
-            return vec![S3Effect::CopyToClipboard { text }];
+            vec![S3Effect::CopyToClipboard { text }]
         }
-        if matches!(
-            key.code,
-            KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') | KeyCode::Char('?')
-        ) {
-            model.modal = None;
+        KeyReader::Modal(_) => {
+            if closes_box(key.code) {
+                model.modal = None;
+            }
+            Vec::new()
         }
-        return Vec::new();
-    }
-    if key.code == KeyCode::Esc
-        && let Some(running) = &mut model.running
-    {
-        if running.stopping {
-            return Vec::new();
+        KeyReader::Form(_) => on_form_key(model, key),
+        KeyReader::Filter => {
+            on_filter_key(model, key);
+            Vec::new()
         }
-        running.stopping = true;
-        return vec![S3Effect::Stop];
+        KeyReader::Pane(_) if key.code == KeyCode::Esc && model.running.is_some() => stop(model),
+        KeyReader::Pane(focus) => on_pane_key(model, focus, key),
     }
-    if model.form.is_some() {
-        return on_form_key(model, key);
+}
+
+fn stop(model: &mut S3Model) -> Vec<S3Effect> {
+    match &mut model.running {
+        Some(running) if !running.stopping => {
+            running.stopping = true;
+            vec![S3Effect::Stop]
+        }
+        _ => Vec::new(),
     }
-    if model.filtering {
-        on_filter_key(model, key);
-        return Vec::new();
-    }
+}
+
+fn on_pane_key(model: &mut S3Model, focus: Focus, key: KeyEvent) -> Vec<S3Effect> {
     match key.code {
         KeyCode::Char('q') => {
             model.should_exit = true;
             return Vec::new();
         }
-        KeyCode::Char('?') => {
+        code if opens_help(code) => {
             model.modal = Some(S3Modal::Help);
             return Vec::new();
         }
@@ -329,7 +353,7 @@ fn on_key(model: &mut S3Model, key: KeyEvent) -> Vec<S3Effect> {
         }
         _ => {}
     }
-    match model.focus {
+    match focus {
         Focus::List => on_list_key(model, key),
         Focus::Preview => on_preview_key(model, key),
     }
@@ -416,9 +440,7 @@ fn on_filter_key(model: &mut S3Model, key: KeyEvent) {
                 model.selected = index;
             }
         }
-        _ if (typed(key) || !matches!(key.code, KeyCode::Char(_)))
-            && model.filter.handle_key(key) =>
-        {
+        _ if model.filter.handle_key(key) => {
             model.selected = 0;
             model.apply_filter();
         }
