@@ -121,15 +121,12 @@ pub async fn run(command: S3Command, config: Config) -> anyhow::Result<()> {
                 || crate::adapters::clock::now().utc_seconds(),
             )
             .await?;
-            let complete = scanned.resume.is_none()
-                && run.stop.is_none()
-                && run.skipped.is_empty()
-                && run.searched.iter().all(|s| s.full);
+            let (complete, stop_reason) = run.completeness(scanned.resume.is_none());
             let listed = listing_result(&plan, location, scanned);
             S3Result {
                 objects: vec![],
                 complete,
-                stop_reason: run.stop.or(listed.stop_reason),
+                stop_reason,
                 matches: Some(run.matches),
                 searched: Some(run.searched),
                 skipped: Some(run.skipped),
