@@ -316,6 +316,16 @@ pub enum InvalidDb {
     WriteNotAllowed,
     #[error("execute needs exactly one of --rollback and --commit")]
     CommitOrRollbackRequired,
+    #[error(
+        "statement {index} begins, ends or divides a transaction, which --rollback and --commit decide"
+    )]
+    OwnTransaction { index: usize },
+    #[error("MySQL may commit statement {index} by itself, so --rollback could not undo it")]
+    CannotRollBack { index: usize },
+    #[error(
+        "statement {index} does not start with a word; only blank lines and -- lines may stand before it"
+    )]
+    StatementStart { index: usize },
     #[error("--rollback, --commit and --max-affected-rows are execute options")]
     ExecuteOptionsOnly,
     #[error("the statement returns no rows; a read needs a statement with columns")]
@@ -451,6 +461,15 @@ impl InvalidDb {
             Self::CommitOrRollbackRequired | Self::ExecuteOptionsOnly => Some(
                 "say what to do with the transaction: --rollback runs it and keeps nothing, --commit keeps it",
             ),
+            Self::OwnTransaction { .. } => {
+                Some("leave the statement out; an execute is one transaction from start to end")
+            }
+            Self::CannotRollBack { .. } => Some(
+                "leave the statement out, or run it with --commit: MySQL cannot undo it afterwards",
+            ),
+            Self::StatementStart { .. } => {
+                Some("move a /* */ comment or a parenthesis behind the first word of the statement")
+            }
             Self::NoStatements | Self::TooManyStatements => {
                 Some("one execute is one transaction; split a longer change into several")
             }

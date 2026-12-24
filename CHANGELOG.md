@@ -344,6 +344,14 @@ skips it.
 
 ### Security
 
+- `kurama db --execute --rollback` could keep the change: a request with a
+  `COMMIT` among its statements committed what stood before it, also in an
+  agent's run, where `--commit` needs a person's `--confirm`. On MySQL a
+  statement the server commits by itself, such as `TRUNCATE`, did the same. A
+  statement that begins, ends or divides a transaction is now `DB_INVALID`
+  (exit 2) before a connection is opened, with `--commit` too, and so is one
+  that MySQL may commit by itself with `--rollback`. A `/* */` comment in front
+  of a statement to be run with `--execute` has to move behind its first word.
 - A path in an OpenAPI description that does not start with `/`, such as
   `@other.example/x`, continued the host of a `base_url` without a path of its
   own. `kurama api` then sent the request, its token included, to that other

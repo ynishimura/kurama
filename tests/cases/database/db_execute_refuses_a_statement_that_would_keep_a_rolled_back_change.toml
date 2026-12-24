@@ -1,0 +1,59 @@
+# An agent may run a change with --rollback without a person, because it keeps
+# nothing. So a statement that ends the transaction kurama opened is refused,
+# whatever stands before it, and so is on MySQL one the server commits by
+# itself: nothing is opened, no password is read, and the file is what it was.
+id = "db_execute_refuses_a_statement_that_would_keep_a_rolled_back_change"
+feature = "database"
+
+[combination]
+command = "db"
+client = "db"
+engine = "sqlite"
+db_op = "execute"
+agent = "true"
+
+[input]
+args = ["db", "writable", "--request", "-", "--rollback", "--json"]
+stdin = '{"operation":"execute","args":{"statements":[{"sql":"DELETE FROM orders"},{"sql":"-- done\nCOMMIT"}]}}'
+env = { KURAMA_AGENT = "1" }
+then_run = [
+  ["db", "writable", "--execute", "/* done */ COMMIT", "--rollback", "--json"],
+  ["db", "server", "--execute", "TRUNCATE orders", "--rollback", "--json"],
+]
+copy_files = [{ from = "{repo}/tests/fixtures/db/app.sqlite3", to = "{repo}/target/agent/fixtures/db_kept.sqlite3" }]
+config = """
+[db.writable]
+engine = "sqlite"
+allow_write = true
+path = "{repo}/target/agent/fixtures/db_kept.sqlite3"
+
+[db.server]
+engine = "mysql"
+allow_write = true
+host = "db.example.com"
+database = "app"
+username = "writer"
+password = "op://Agent/db/password"
+"""
+
+[expect]
+sts_actions = []
+op_calls = 0
+api_calls = { count = 0 }
+files_unchanged = ["{repo}/target/agent/fixtures/db_kept.sqlite3"]
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+
+[[expect.runs]]
+run = 0
+exit_code = 2
+stderr_json = { "/error/code" = "DB_INVALID", "/error/message" = { contains = "statement 1 begins, ends or divides a transaction" }, "/error/hint" = { contains = "leave the statement out" } }
+
+[[expect.runs]]
+run = 1
+exit_code = 2
+stderr_json = { "/error/code" = "DB_INVALID", "/error/message" = { contains = "does not start with a word" } }
+
+[[expect.runs]]
+run = 2
+exit_code = 2
+stderr_json = { "/error/code" = "DB_INVALID", "/error/message" = { contains = "MySQL may commit statement 0 by itself" } }

@@ -301,7 +301,17 @@ connection with `allow_write: false`, so no path is ever writable.
 file is opened read-only, so the read guard and the write path cannot be the
 same connection by accident. Every statement runs in one transaction, prepared
 one at a time so a second statement is still refused, and one failure rolls
-back all of them. `max_affected_rows` is checked per statement, inside the
+back all of them. That holds because `functions/db_change.rs` refuses, before
+the connection, a statement that would leave the transaction: `COMMIT` and its
+kind on every engine, and with `--rollback` on MySQL whatever it may commit by
+itself. It reads the first word only and refuses what stands before it when
+the engines read that differently, so a disagreement cannot hide a `COMMIT`.
+An agent may run `--rollback` without a person, so this is what keeps its
+change from staying. What no rollback undoes on any engine is outside it: a
+MySQL table without transactions (MyISAM), a PostgreSQL sequence, and what a
+function does outside the database. Give an agent a user that cannot do those.
+
+`max_affected_rows` is checked per statement, inside the
 transaction, so the rollback happens before the commit is even considered. It
 is a limit like the display bounds: the section that granted `allow_write` sets
 it for every write it allows, and a call may only be stricter (`DbLimits`

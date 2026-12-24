@@ -19,6 +19,7 @@ files = [
   "src/domain/functions/cell_key.rs",
   "src/domain/functions/declared_type.rs",
   "src/domain/functions/column_summary.rs",
+  "src/domain/functions/db_change.rs",
   "src/domain/functions/result_chart.rs",
   "src/domain/functions/result_chart_tests.rs",
   "tests/scenarios/database.rs",
@@ -115,7 +116,7 @@ mock = ["db_a_statement_that_passes_its_deadline_is_stopped_and_says_why"]
 
 [[database.real.contracts]]
 real = "db_real_execute_rolls_back_commits_and_stops_a_change_that_reaches_too_far"
-mock = ["db_execute_reports_its_statements_and_a_cut_returning_is_partial", "db_execute_is_refused_unless_the_database_and_the_call_both_allow_it"]
+mock = ["db_execute_reports_its_statements_and_a_cut_returning_is_partial", "db_execute_is_refused_unless_the_database_and_the_call_both_allow_it", "db_execute_refuses_a_statement_that_would_keep_a_rolled_back_change"]
 
 [[database.real.contracts]]
 real = "db_real_refuses_a_wrong_password_and_an_unknown_certificate_authority"

@@ -98,6 +98,7 @@ pub use session::{SessionNameConfig, validate_session_name_template};
 
 pub mod cell_key;
 pub mod column_summary;
+pub mod db_change;
 pub mod declared_type;
 pub mod result_chart;
 pub mod session_cache;
