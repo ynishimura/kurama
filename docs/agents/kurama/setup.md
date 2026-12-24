@@ -71,7 +71,7 @@ below).
 
    [api.<name>]
    description = "..."
-   base_url = "https://api.example.com"  # http:// needs no key of its own: it works on loopback, elsewhere only without a credential
+   base_url = "https://api.example.com"  # http:// needs no extra setting: it works on loopback, elsewhere only without a credential
    auth = "<name>"                      # or aws_profile = "<AWS profile>" (SigV4)
    # openapi = "https://api.example.com/openapi.json"   # or an absolute file; enables --ops / --describe
    # discovery = "https://sheets.googleapis.com/$discovery/rest?version=v4"  # a Google Discovery Document instead of openapi
