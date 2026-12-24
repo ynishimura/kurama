@@ -586,6 +586,9 @@ skips it.
 
 ### Security
 
+- A secret written in `config.toml` where a table belongs (`env = "..."` in an
+  `[auth.*]`), or pasted into a reference, was repeated by the message that refuses
+  it. No message repeats such a value now.
 - `kurama db --execute --rollback` could keep the change, also in an agent's run,
   where `--commit` needs a person's `--confirm`. All versions so far are
   affected.
