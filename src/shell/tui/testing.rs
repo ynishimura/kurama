@@ -366,9 +366,8 @@ pub mod fixtures {
     use crate::domain::types::preset::find_preset;
     use crate::domain::types::request_history::HistoryEntry;
     use crate::domain::types::{KeysLack, ProfileAuth, SsoRole, TimeDelta, Timestamp};
-    use crate::shell::tui::tea::add_provider::{
-        Asked, PlannedProvider, literal_refusal, start_adding,
-    };
+    use crate::shell::key_proof::Proof;
+    use crate::shell::tui::tea::add_provider::{Asked, NOT_KEPT, PlannedProvider, start_adding};
     use crate::shell::tui::tea::messages::{CodeAsked, ProfileRow, TuiMessage};
     use crate::shell::tui::tea::palette::{PaletteFiles, PaletteItem};
     use crate::shell::tui::tea::palette_items::{PaletteTarget, Place};
@@ -844,40 +843,83 @@ pub mod fixtures {
         text.lines().map(str::to_owned).collect()
     }
 
-    /// Everything there is to say about a secret: how to make it, to keep it
-    /// and to name it.
-    fn asks_for_the_secret() -> PlannedProvider {
+    /// The secret, on a machine that reads it from each store there is, and
+    /// keeps a pasted one in `kept_in`.
+    fn asks_for_the_secret(kept_in: Option<&'static str>) -> PlannedProvider {
+        let references = match kept_in {
+            Some(_) => "Or type the reference of one that is kept already, such as:",
+            None => {
+                "In 1Password, add an API Credential named kurama-github and paste the token \
+                 into its credential field.\n\nReferences kurama can read here look like:"
+            }
+        };
         PlannedProvider::Asks {
             input: find_preset("github").unwrap().input("secret").unwrap(),
-            help: lines(
+            help: lines(&format!(
                 "Create a fine-grained personal access token with read access to what you will \
-                 call: https://github.com/settings/personal-access-tokens/new\n\n\
-                 In 1Password, add an API Credential named kurama-github and paste the token \
-                 into its credential field.\n\n\
-                 References kurama can read here look like:\n\
+                 call: https://github.com/settings/personal-access-tokens/new\n\n{references}\n\
                  \u{20} op://<vault>/kurama-github/credential\n\
                  \u{20} aws-secrets://dev/kurama-github/credential\n\
                  \u{20} aws-ssm://dev/kurama-github/credential",
-            ),
+            )),
+            kept_in,
         }
     }
 
-    pub fn add_provider_secret() -> TuiModel {
-        let model = adding_github(vec![asks_for_the_secret()]);
-        "op://Agent/kurama-gi".chars().fold(model, |model, c| {
+    const KEYCHAIN: Option<&str> = Some("login keychain");
+
+    fn typed(model: TuiModel, text: &str) -> TuiModel {
+        text.chars().fold(model, |model, c| {
             tea_update(model, TuiMessage::Key(KeyEvent::from(KeyCode::Char(c)))).model
         })
     }
 
-    pub fn add_provider_refused() -> TuiModel {
+    pub fn add_provider_secret() -> TuiModel {
+        typed(
+            adding_github(vec![asks_for_the_secret(KEYCHAIN)]),
+            "op://Agent/kurama-gi",
+        )
+    }
+
+    pub fn add_provider_key() -> TuiModel {
+        typed(
+            adding_github(vec![asks_for_the_secret(KEYCHAIN)]),
+            "github_pat_fixture",
+        )
+    }
+
+    pub fn add_provider_no_store() -> TuiModel {
+        adding_github(vec![asks_for_the_secret(None)])
+    }
+
+    /// A secret where only a reference helps.
+    pub fn add_provider_not_kept() -> TuiModel {
         let secret = find_preset("github").unwrap().input("secret").unwrap();
         adding_github(vec![
-            asks_for_the_secret(),
+            asks_for_the_secret(None),
             PlannedProvider::Refuses {
                 asked: Asked::Input(secret),
-                why: literal_refusal("token"),
+                why: NOT_KEPT.into(),
             },
         ])
+    }
+
+    /// `Ctrl-S` on the preview, with the key on its way to the provider.
+    pub fn add_provider_trying() -> TuiModel {
+        let model = tea_update(
+            add_provider_key(),
+            TuiMessage::Key(KeyEvent::from(KeyCode::Enter)),
+        )
+        .model;
+        let model = tea_update(model, TuiMessage::ProviderPlanned(preview_of_a_key())).model;
+        let ctrl_s = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
+        tea_update(model, TuiMessage::Key(ctrl_s)).model
+    }
+
+    pub fn add_provider_refused() -> TuiModel {
+        let why = "api.github.com refused that token (HTTP 401); it was not kept.";
+        let refused = TuiMessage::KeyTried(Ok(Proof::Refused(why.into())));
+        tea_update(add_provider_trying(), refused).model
     }
 
     pub fn add_provider_name_taken() -> TuiModel {
@@ -889,20 +931,28 @@ pub mod fixtures {
 
     /// Longer than 80x24 shows at once, scrolled by a line.
     pub fn add_provider_preview() -> TuiModel {
-        let sections = "Ctrl-S writes this to /home/me/.config/kurama/config.toml:\n\n\
+        let model = adding_github(vec![preview_of_a_key()]);
+        let down = TuiMessage::Key(KeyEvent::from(KeyCode::Down));
+        tea_update(model, down).model
+    }
+
+    fn preview_of_a_key() -> PlannedProvider {
+        let sections = "Ctrl-S tries the token at api.github.com, keeps it in the login keychain \
+             and writes this to /home/me/.config/kurama/config.toml:\n\n\
              # kurama preset: github (kurama 0.0.0, 2026-12-24)\n\
              # setup: https://github.com/settings/personal-access-tokens/new\n\
              [auth.github]\nkind = \"token\"\n\
-             token = \"op://Agent/kurama-github/credential\"\nenv_var = \"GITHUB_TOKEN\"\n\n\
+             token = \"keychain://github\"\nenv_var = \"GITHUB_TOKEN\"\n\n\
              [api.github]\ndescription = \"GitHub REST API\"\n\
              base_url = \"https://api.github.com\"\nauth = \"github\"\n\
              openapi = \"https://raw.githubusercontent.com/github/rest-api-description/main/\
              descriptions/api.github.com/api.github.com.2026-03-10.json\"\n\
              headers = { \"Accept\" = \"application/vnd.github+json\", \
              \"X-GitHub-Api-Version\" = \"2026-03-10\" }";
-        let model = adding_github(vec![PlannedProvider::Previews(lines(sections))]);
-        let down = TuiMessage::Key(KeyEvent::from(KeyCode::Down));
-        tea_update(model, down).model
+        PlannedProvider::Previews {
+            lines: lines(sections),
+            tries_at: Some("api.github.com".into()),
+        }
     }
 
     pub fn add_provider_failed() -> TuiModel {
@@ -1087,6 +1137,10 @@ pub mod fixtures {
             ("provider_offers", provider_offers()),
             ("provider_palette", provider_palette()),
             ("add_provider_secret", add_provider_secret()),
+            ("add_provider_key", add_provider_key()),
+            ("add_provider_no_store", add_provider_no_store()),
+            ("add_provider_not_kept", add_provider_not_kept()),
+            ("add_provider_trying", add_provider_trying()),
             ("add_provider_refused", add_provider_refused()),
             ("add_provider_name_taken", add_provider_name_taken()),
             ("add_provider_preview", add_provider_preview()),

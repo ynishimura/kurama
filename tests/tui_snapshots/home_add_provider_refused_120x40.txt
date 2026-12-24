@@ -9,24 +9,24 @@
 ┃     api  google-drive  Google Drive API v3 (read-only scope)  ┃┃             redentials                              ┃
 ┃     api  linear        Linear GraphQL API with a personal API ┃┃                                                     ┃
 ┃     api  linear-oauth  Linear GraphQL API through an OAuth ap ┃┃ Next        Enter sets it up                        ┃
+┃     api  elevenlabs    ElevenLabs API with an API key         ┃┃                                                     ┃
 ┃     api ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
 ┃     api ┃                                                                                                  ┃         ┃
-┃     api ┃  This is not a reference, so it was discarded: not saved, not logged, not sent. If it was a      ┃         ┃
-┃     api ┃  real token, it was visible here while you typed.                                                ┃         ┃
+┃     api ┃  api.github.com refused that token (HTTP 401); it was not kept.                                  ┃         ┃
+┃     api ┃  Paste the token. It is kept in the login keychain, and config.toml only names it.               ┃         ┃
 ┃     api ┃  > ▏                                                                                             ┃         ┃
 ┃     api ┃                                                                                                  ┃         ┃
 ┃     api ┃  Create a fine-grained personal access token with read access to what you will call:             ┃         ┃
-┃     api ┃  https://github.com/settings/personal-access-tokens/new                                          ┃         ┃
+┃         ┃  https://github.com/settings/personal-access-tokens/new                                          ┃         ┃
 ┃         ┃                                                                                                  ┃         ┃
-┃         ┃  In 1Password, add an API Credential named kurama-github and paste the token into its            ┃         ┃
-┃         ┃  credential field.                                                                               ┃         ┃
-┃         ┃                                                                                                  ┃         ┃
-┃         ┃  References kurama can read here look like:                                                      ┃         ┃
+┃         ┃  Or type the reference of one that is kept already, such as:                                     ┃         ┃
 ┃         ┃    op://<vault>/kurama-github/credential                                                         ┃         ┃
 ┃         ┃    aws-secrets://dev/kurama-github/credential                                                    ┃         ┃
 ┃         ┃    aws-ssm://dev/kurama-github/credential                                                        ┃         ┃
 ┃         ┃                                                                                                  ┃         ┃
 ┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
+┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃

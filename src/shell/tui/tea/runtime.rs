@@ -14,7 +14,7 @@ use super::messages::{
     ProfilesLoadedResult, TuiMessage,
 };
 use super::palette_loader::read_palette_files;
-use super::provider_writer::{CheckedSections, plan_provider};
+use super::provider_writer::{CheckedSections, Machine, plan_provider};
 use super::source_loader::load_sources;
 use super::update::{ErrorModel, Handoff, Screen, TuiModel, tea_update};
 use crate::adapters::aws::federation::FederationService;
@@ -22,8 +22,10 @@ use crate::adapters::browser::open_url;
 use crate::adapters::config::Config;
 use crate::adapters::env_script::output_shell_script;
 use crate::adapters::error::CoreError;
+use crate::adapters::pasted_keys;
 use crate::adapters::profile::{find_profile, list_profiles, load_profiles};
 use crate::domain::functions::export::generate_export_script;
+use crate::domain::types::Secret;
 use crate::domain::{Credentials, Profile};
 use crate::shell::cli::commands::status::gather_profile_statuses;
 use crate::shell::executor::{ExecutorError, assume_role_for_profile};
@@ -32,7 +34,7 @@ use crate::shell::tui::event::{Event, EventHandler};
 use crate::shell::tui::failure::describe;
 use crate::shell::tui::request_thread::RequestThread;
 use crate::shell::tui::session::TuiApplication;
-use crate::shell::tui::terminal::Terminal;
+use crate::shell::tui::terminal::{Terminal, can_ask_a_person};
 use std::sync::mpsc;
 
 /// TEA Runtime for executing the TUI application
@@ -210,11 +212,26 @@ impl TeaRuntime {
             }
 
             TuiEffect::PlanProvider { preset, request } => {
-                let aws_profile = self.model.selected_profile();
-                let (planned, previewed) =
-                    plan_provider(preset, &request, &self.config, aws_profile).await;
+                let machine = Machine {
+                    config: &self.config,
+                    aws_profile: self.model.selected_profile(),
+                    keeps_keys_in: can_ask_a_person()
+                        .then(|| pasted_keys::find_store(preset.auth.name).ok())
+                        .flatten(),
+                };
+                let (planned, previewed) = plan_provider(preset, &request, &machine).await;
                 self.previewed = previewed;
                 Box::pin(self.dispatch(TuiMessage::ProviderPlanned(planned))).await
+            }
+
+            TuiEffect::TryKey => {
+                if let (Some(sections), Some(key)) = (&self.previewed, self.pasted_key()) {
+                    let tried = sections.try_key(key);
+                    self.start_request(async move {
+                        TuiMessage::KeyTried(tried.await.map_err(|error| describe(&error)))
+                    });
+                }
+                Ok(())
             }
 
             TuiEffect::SaveProvider => {
@@ -222,7 +239,7 @@ impl TeaRuntime {
                     return Ok(());
                 };
                 let first_step = sections.first_step;
-                let saved = match sections.save().await {
+                let saved = match sections.save(self.pasted_key()).await {
                     Ok(config) => {
                         self.config = config;
                         Box::pin(self.execute_effect(TuiEffect::LoadProfiles)).await?;
@@ -252,6 +269,14 @@ impl TeaRuntime {
                 // Exit is handled by the main loop checking should_exit
                 Ok(())
             }
+        }
+    }
+
+    /// The key in the open dialog.
+    fn pasted_key(&self) -> Option<Secret> {
+        match &self.model.screen {
+            Screen::AddProvider(dialog) => dialog.pasted_key(),
+            _ => None,
         }
     }
 

@@ -14,13 +14,22 @@ fn preset(id: &str) -> &'static Preset {
 
 fn asks(id: &str, key: &str) -> TuiMessage {
     let input = preset(id).input(key).unwrap();
-    let help = vec!["how to get it".into()];
-    TuiMessage::ProviderPlanned(PlannedProvider::Asks { input, help })
+    TuiMessage::ProviderPlanned(PlannedProvider::Asks {
+        input,
+        help: vec!["how to get it".into()],
+        kept_in: Some("login keychain"),
+    })
 }
 
 fn previews() -> TuiMessage {
-    let lines = (1..=30).map(|line| format!("line {line}")).collect();
-    TuiMessage::ProviderPlanned(PlannedProvider::Previews(lines))
+    previews_to_try(None)
+}
+
+fn previews_to_try(host: Option<&str>) -> TuiMessage {
+    TuiMessage::ProviderPlanned(PlannedProvider::Previews {
+        lines: (1..=30).map(|line| format!("line {line}")).collect(),
+        tries_at: host.map(str::to_owned),
+    })
 }
 
 fn refuses(asked: Asked, why: &str) -> TuiMessage {
@@ -163,8 +172,7 @@ fn esc_goes_one_step_back_and_then_out_of_the_dialog() {
     assert_eq!((model.screen, model.tab), (Screen::ProfileList, Tab::Api));
 }
 
-/// Forward again after `Esc`, each question has what was typed there, unless
-/// that is the secret itself.
+/// Forward again after `Esc`, each question has what was typed there.
 #[test]
 fn what_was_typed_is_there_when_a_question_is_asked_again() {
     let answered = |secret: &str| {
@@ -179,7 +187,7 @@ fn what_was_typed_is_there_when_a_question_is_asked_again() {
     };
     assert_eq!(answered("op://V/i"), "op://V/i");
     assert_eq!(answered("\"op://V/i/f\""), "\"op://V/i/f\"");
-    assert_eq!(answered("ATATT-literal"), "");
+    assert_eq!(answered("ATATT-key"), "ATATT-key");
 }
 
 #[test]
@@ -192,24 +200,142 @@ fn every_character_is_typed_and_ctrl_c_quits() {
     assert!(model.should_exit);
 }
 
-/// What was typed in place of a reference is gone with the refusal, and is
-/// in no debug output while it is there.
-#[test]
-fn a_literal_secret_is_kept_nowhere() {
-    const LITERAL: &str = "ghp_typed_by_mistake";
+const KEY: &str = "ghp_a_pasted_key";
+
+/// A key pasted for GitHub, up to a preview that would try it.
+fn pasted_for_github() -> TuiModel {
     let model = tell(chosen("github"), asks("github", "secret"));
-    let result = press(typed(model, LITERAL), KeyCode::Enter);
+    // With the white space it was copied with.
+    let result = press(typed(model, &format!(" {KEY} ")), KeyCode::Enter);
+    assert_eq!(
+        planned_request(&result).inputs["secret"],
+        "keychain://github"
+    );
+    tell(result.model, previews_to_try(Some("api.github.com")))
+}
+
+/// The key is in the model alone: what is planned names it, and nothing that
+/// can be logged shows it.
+#[test]
+fn a_pasted_key_is_tried_before_the_save_and_leaves_the_model_with_neither() {
+    let result = saves(pasted_for_github());
+    assert!(matches!(result.effects.as_slice(), [TuiEffect::TryKey]));
+    let key = dialog(&result.model).pasted_key().unwrap();
+    assert_eq!(key.expose(), KEY);
     let debug = format!("{:?} {:?}", result.model, result.effects);
     assert!(debug.contains("[REDACTED]"), "{debug}");
-    assert!(!debug.contains(LITERAL), "{debug}");
+    assert!(!debug.contains(KEY), "{debug}");
 
-    let secret = Asked::Input(preset("github").input("secret").unwrap());
-    let model = tell(result.model, refuses(secret, "it is no reference"));
+    // Once, however often it is pressed; `Esc` stops it.
+    let again = saves(result.model);
+    assert!(again.effects.is_empty(), "{:?}", again.effects);
+    let stopped = press(again.model.clone(), KeyCode::Esc);
+    assert!(matches!(
+        stopped.effects.as_slice(),
+        [TuiEffect::StopRequest]
+    ));
+    assert!(matches!(dialog(&stopped.model).step, Step::Preview { .. }));
+    let retried = saves(stopped.model);
+    assert!(matches!(retried.effects.as_slice(), [TuiEffect::TryKey]));
+
+    let works = TuiMessage::KeyTried(Ok(Proof::Works(200)));
+    let saved = tea_update(again.model, works);
+    assert!(matches!(
+        saved.effects.as_slice(),
+        [TuiEffect::SaveProvider]
+    ));
+    let model = tell(saved.model, TuiMessage::ProviderSaved(Ok(None)));
+    let Screen::Explanation(said) = &model.screen else {
+        panic!("{:?}", model.screen);
+    };
+    assert!(said.starts_with("Added, and the token works. "), "{said}");
+}
+
+#[test]
+fn a_refused_key_is_gone_and_another_one_is_asked_for() {
+    let model = tell(chosen("jira"), asks("jira", "secret"));
+    let model = press(typed(model, KEY), KeyCode::Enter).model;
+    let model = tell(model, asks("jira", "site"));
+    let model = press(typed(model, "acme"), KeyCode::Enter).model;
+    let model = tell(model, previews_to_try(Some("acme.atlassian.net")));
+    let refused = TuiMessage::KeyTried(Ok(Proof::Refused("it refused that token".into())));
+    let model = tell(saves(model).model, refused);
     let asked = question(&model);
     assert!(asked.input.is_empty());
-    assert_eq!(asked.refusal.as_deref(), Some("it is no reference"));
+    assert_eq!(asked.refusal.as_deref(), Some("it refused that token"));
     assert_eq!(asked.help, ["how to get it"]);
-    assert!(dialog(&model).request().inputs["secret"].is_empty());
+    assert!(dialog(&model).pasted_key().is_none());
+
+    let result = press(typed(model, "ghp_another"), KeyCode::Enter);
+    let model = tell(result.model, asks("jira", "site"));
+    assert_eq!(question(&model).input.as_str(), "acme");
+}
+
+/// A provider that did not answer says nothing of the key: the same one can
+/// be tried again.
+#[test]
+fn a_key_that_could_not_be_tried_is_not_saved_and_not_lost() {
+    let tried = TuiMessage::KeyTried(Err("no network".into()));
+    let model = tell(saves(pasted_for_github()).model, tried);
+    assert_eq!(dialog(&model).step, Step::Failed("no network".into()));
+    let again = press(model, KeyCode::Enter);
+    assert_eq!(
+        planned_request(&again).inputs["secret"],
+        "keychain://github"
+    );
+    assert_eq!(dialog(&again.model).pasted_key().unwrap().expose(), KEY);
+}
+
+/// What nothing can try is saved at once, and not said to work.
+#[test]
+fn a_key_nothing_can_try_is_saved_and_said_to_be_untried() {
+    let model = tell(
+        chosen("linear-oauth"),
+        asks("linear-oauth", "client_secret"),
+    );
+    let model = press(typed(model, KEY), KeyCode::Enter).model;
+    let result = saves(tell(model, previews()));
+    assert!(matches!(
+        result.effects.as_slice(),
+        [TuiEffect::SaveProvider]
+    ));
+    let model = tell(result.model, TuiMessage::ProviderSaved(Ok(None)));
+    let Screen::Explanation(said) = &model.screen else {
+        panic!("{:?}", model.screen);
+    };
+    let untried = "Added; nothing has tried the client secret yet. ";
+    assert!(said.starts_with(untried), "{said}");
+}
+
+/// Where nothing keeps a key, one is refused here: it does not reach a plan.
+#[test]
+fn a_key_without_a_store_is_discarded() {
+    let model = tell(
+        chosen("github"),
+        TuiMessage::ProviderPlanned(PlannedProvider::Asks {
+            input: preset("github").input("secret").unwrap(),
+            help: vec!["how to get it".into()],
+            kept_in: None,
+        }),
+    );
+    let result = press(typed(model, KEY), KeyCode::Enter);
+    assert!(result.effects.is_empty(), "{:?}", result.effects);
+    let asked = question(&result.model);
+    assert!(asked.input.is_empty());
+    assert_eq!(asked.refusal.as_deref(), Some(NOT_KEPT));
+}
+
+/// The name of a second account comes after its key.
+#[test]
+fn a_key_is_named_by_the_source_it_ends_up_in() {
+    let model = tell(chosen("github"), asks("github", "secret"));
+    let model = press(typed(model, KEY), KeyCode::Enter).model;
+    let model = tell(model, refuses(Asked::AuthName, "it is taken"));
+    let result = press(typed(model, "-work"), KeyCode::Enter);
+    assert_eq!(
+        planned_request(&result).inputs["secret"],
+        "keychain://github-work"
+    );
 }
 
 #[test]

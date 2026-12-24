@@ -34,7 +34,11 @@ pub enum TuiEffect {
         request: PresetRequest,
     },
 
-    /// Write the sections of the last plan
+    /// Send the first read of the last plan with the key that was pasted. The
+    /// key stays in the model, where the runtime takes it from
+    TryKey,
+
+    /// Write the sections of the last plan, and keep a key that was pasted
     SaveProvider,
 
     /// Write credentials to environment
@@ -64,12 +68,13 @@ impl std::fmt::Debug for TuiEffect {
                 .debug_struct("OpenBrowser")
                 .field("url", &"[REDACTED]")
                 .finish(),
-            // An answer may be a secret typed in place of its reference.
+            // The answers are the person's own.
             Self::PlanProvider { preset, request: _ } => f
                 .debug_struct("PlanProvider")
                 .field("preset", &preset.id)
                 .field("request", &"[REDACTED]")
                 .finish(),
+            Self::TryKey => f.write_str("TryKey"),
             Self::SaveProvider => f.write_str("SaveProvider"),
             Self::WriteCredentials(effect) => {
                 f.debug_tuple("WriteCredentials").field(effect).finish()

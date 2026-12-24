@@ -3,12 +3,17 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
+use zeroize::Zeroize;
 
 use crate::shell::tui::theme;
 
 pub const CURSOR: &str = "▏";
+/// Stands for one character of a secret.
+const DOT: &str = "•";
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// What is typed may be a secret, so no memory it was in is given back with
+/// it: not when this is dropped, and not when the text outgrows its place.
+#[derive(Debug, Clone, Default, PartialEq, Eq, zeroize::ZeroizeOnDrop)]
 pub struct LineInput {
     text: String,
     cursor: usize,
@@ -53,8 +58,24 @@ impl LineInput {
     }
 
     pub fn clear(&mut self) {
-        self.text.clear();
+        self.text.zeroize();
         self.cursor = 0;
+    }
+
+    /// The same line with a dot for each character, to draw a secret as.
+    pub fn as_dots(&self) -> Self {
+        let dots = |text: &str| DOT.repeat(text.chars().count());
+        Self::with_cursor(dots(&self.text), dots(&self.text[..self.cursor]).len())
+    }
+
+    fn insert(&mut self, ch: char) {
+        if self.text.len() + ch.len_utf8() > self.text.capacity() {
+            let mut roomier = String::with_capacity(64.max(self.text.len() * 2));
+            roomier.push_str(&self.text);
+            std::mem::replace(&mut self.text, roomier).zeroize();
+        }
+        self.text.insert(self.cursor, ch);
+        self.cursor += ch.len_utf8();
     }
 
     /// Apply an editing key; return whether the text changed. Cursor movement
@@ -73,10 +94,7 @@ impl LineInput {
                 self.delete_before(start);
             }
             (code, _) if typed(key) => match code {
-                KeyCode::Char(ch) if !ch.is_control() => {
-                    self.text.insert(self.cursor, ch);
-                    self.cursor += ch.len_utf8();
-                }
+                KeyCode::Char(ch) if !ch.is_control() => self.insert(ch),
                 KeyCode::Backspace => self.delete_before(self.previous()),
                 KeyCode::Delete => {
                     self.text.drain(self.cursor..self.next());

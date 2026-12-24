@@ -1,0 +1,24 @@
+ 鞍馬 kurama  AWS credential switcher                     readonly   auto-open
+  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ ┏ Add github  1-15/19 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓━┓
+┃ ┃                                                                          ┃ ┃
+┃ ┃  Waiting for api.github.com…                                             ┃ ┃
+┃ ┃  Ctrl-S tries the token at api.github.com, keeps it in the login         ┃ ┃
+┃ ┃  keychain and writes this to /home/me/.config/kurama/config.toml:        ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃  # kurama preset: github (kurama 0.0.0, 2026-12-24)                      ┃ ┃
+┃ ┃  # setup: https://github.com/settings/personal-access-tokens/new         ┃ ┃
+┃ ┃  [auth.github]                                                           ┃ ┃
+┃ ┃  kind = "token"                                                          ┃ ┃
+┃ ┃  token = "keychain://github"                                             ┃ ┃
+┃ ┃  env_var = "GITHUB_TOKEN"                                                ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┃  [api.github]                                                            ┃ ┃
+┃ ┃  description = "GitHub REST API"                                         ┃ ┃
+┃ ┃  base_url = "https://api.github.com"                                     ┃ ┃
+┃ ┃  auth = "github"                                                         ┃ ┃
+┃ ┃  openapi =                                                               ┃ ┃
+┃ ┃                                                                          ┃ ┃
+┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Esc stop

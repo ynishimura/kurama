@@ -43,14 +43,6 @@ pub fn check_inputs(
     Ok(inputs)
 }
 
-/// A secret itself, given where a reference to it belongs.
-pub fn is_literal_secret(value: &str) -> bool {
-    matches!(
-        SecretRef::parse(without_quotes(value)),
-        Ok(SecretRef::Literal(_))
-    )
-}
-
 /// Why nothing can be read through the reference `value`.
 pub fn reference_problem(value: &str) -> Option<String> {
     let parsed = match SecretRef::parse(value) {

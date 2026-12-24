@@ -14,13 +14,14 @@
 ┃     api  slack         Slack Web API with a bot token                                        ┃┃                                                              ┃
 ┃     api  contentful    Conte┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
 ┃     api  fireworks     Firew┃                                                                                                  ┃                             ┃
-┃     api  jira          Jira ┃  Ctrl-S writes this to /home/me/.config/kurama/config.toml:                                      ┃                             ┃
-┃     api  zendesk       Zende┃                                                                                                  ┃                             ┃
-┃     api  backlog       Backl┃  # kurama preset: github (kurama 0.0.0, 2026-12-24)                                              ┃                             ┃
+┃     api  jira          Jira ┃  Ctrl-S tries the token at api.github.com, keeps it in the login keychain and writes this to     ┃                             ┃
+┃     api  zendesk       Zende┃  /home/me/.config/kurama/config.toml:                                                            ┃                             ┃
+┃     api  backlog       Backl┃                                                                                                  ┃                             ┃
+┃                             ┃  # kurama preset: github (kurama 0.0.0, 2026-12-24)                                              ┃                             ┃
 ┃                             ┃  # setup: https://github.com/settings/personal-access-tokens/new                                 ┃                             ┃
 ┃                             ┃  [auth.github]                                                                                   ┃                             ┃
 ┃                             ┃  kind = "token"                                                                                  ┃                             ┃
-┃                             ┃  token = "op://Agent/kurama-github/credential"                                                   ┃                             ┃
+┃                             ┃  token = "keychain://github"                                                                     ┃                             ┃
 ┃                             ┃  env_var = "GITHUB_TOKEN"                                                                        ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
 ┃                             ┃  [api.github]                                                                                    ┃                             ┃
@@ -33,7 +34,6 @@
 ┃                             ┃  headers = { "Accept" = "application/vnd.github+json", "X-GitHub-Api-Version" = "2026-03-10" }   ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
 ┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
-┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃

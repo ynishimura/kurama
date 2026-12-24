@@ -14,24 +14,24 @@
 ┃     api  slack         Slack Web API with a bot token                                        ┃┃                                                              ┃
 ┃     api  contentful    Contentful Content Management API with a personal access token        ┃┃                                                              ┃
 ┃     api  fireworks     Fireworks AI inference API with an API key                            ┃┃                                                              ┃
-┃     api  jira          Jira ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
-┃     api  zendesk       Zende┃                                                                                                  ┃                             ┃
-┃     api  backlog       Backl┃  This is not a reference, so it was discarded: not saved, not logged, not sent. If it was a      ┃                             ┃
-┃                             ┃  real token, it was visible here while you typed.                                                ┃                             ┃
+┃     api  jira          Jira Cloud REST API with an API token                                 ┃┃                                                              ┃
+┃     api  zendesk       Zende┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃     api  backlog       Backl┃                                                                                                  ┃                             ┃
+┃                             ┃  api.github.com refused that token (HTTP 401); it was not kept.                                  ┃                             ┃
+┃                             ┃  Paste the token. It is kept in the login keychain, and config.toml only names it.               ┃                             ┃
 ┃                             ┃  > ▏                                                                                             ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
 ┃                             ┃  Create a fine-grained personal access token with read access to what you will call:             ┃                             ┃
 ┃                             ┃  https://github.com/settings/personal-access-tokens/new                                          ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
-┃                             ┃  In 1Password, add an API Credential named kurama-github and paste the token into its            ┃                             ┃
-┃                             ┃  credential field.                                                                               ┃                             ┃
-┃                             ┃                                                                                                  ┃                             ┃
-┃                             ┃  References kurama can read here look like:                                                      ┃                             ┃
+┃                             ┃  Or type the reference of one that is kept already, such as:                                     ┃                             ┃
 ┃                             ┃    op://<vault>/kurama-github/credential                                                         ┃                             ┃
 ┃                             ┃    aws-secrets://dev/kurama-github/credential                                                    ┃                             ┃
 ┃                             ┃    aws-ssm://dev/kurama-github/credential                                                        ┃                             ┃
 ┃                             ┃                                                                                                  ┃                             ┃
 ┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
+┃                                                                                              ┃┃                                                              ┃
+┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃

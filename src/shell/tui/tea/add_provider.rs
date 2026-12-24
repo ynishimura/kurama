@@ -3,6 +3,10 @@
 //! to ask next, what is refused and what would be written are the answers of
 //! the command line's own plan (`provider_writer`), asked for after every
 //! answer.
+//!
+//! A key that is pasted stays in the model: no effect and no request to plan
+//! holds more than the `keychain://` reference config.toml gets. The runtime
+//! takes the key from here (`pasted_key`) to try it and to keep it.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -11,10 +15,12 @@ use super::palette::Palette;
 use super::palette_items::{Place, show};
 use super::sources::{Enter, SourceRow, Tab};
 use super::update::{Screen, TuiModel, UpdateResult};
-use crate::domain::functions::preset_inputs::is_literal_secret;
+use crate::domain::functions::pasted_key::{Pasted, names_a_reference, parse_pasted};
 use crate::domain::functions::preset_render::PresetRequest;
 use crate::domain::types::preset::{Input, Preset};
+use crate::domain::types::{Secret, SecretRef};
 use crate::shell::cli::commands::preset::parse_name;
+use crate::shell::key_proof::Proof;
 use crate::shell::tui::components::LineInput;
 use crate::shell::tui::components::list_navigation::moved_selection;
 
@@ -26,6 +32,8 @@ pub struct AddProvider {
     answered: Vec<Question>,
     /// What `Esc` went back from, asked again with what was typed.
     left: Vec<Question>,
+    /// The provider answered a read with the key that was pasted.
+    proved: bool,
     /// The palette the provider was chosen in, open again after the last
     /// `Esc`.
     pub chosen_in: Option<Palette>,
@@ -40,6 +48,10 @@ pub enum Step {
     Preview {
         lines: Vec<String>,
         scroll: usize,
+        /// The host that gets the pasted key before it is kept.
+        tries_at: Option<String>,
+        /// `Ctrl-S` was pressed, and that host has not answered.
+        trying: bool,
     },
     /// Nothing was written; why.
     Failed(String),
@@ -49,6 +61,8 @@ pub enum Step {
 pub struct Question {
     pub asked: Asked,
     pub input: LineInput,
+    /// The store that would keep the secret asked for, when it is pasted.
+    pub kept_in: Option<&'static str>,
     /// Why the answer before was not taken.
     pub refusal: Option<String>,
     /// How to come by the answer.
@@ -72,18 +86,23 @@ pub enum PlannedProvider {
     Asks {
         input: &'static Input,
         help: Vec<String>,
+        /// The store that would keep the secret asked for, when it is pasted.
+        kept_in: Option<&'static str>,
     },
     /// The answer to `asked` has to be another one.
     Refuses {
         asked: Asked,
         why: String,
     },
-    Previews(Vec<String>),
+    Previews {
+        lines: Vec<String>,
+        /// The host that gets the pasted key before it is kept.
+        tries_at: Option<String>,
+    },
     Failed(String),
 }
 
-/// A secret typed in place of its reference must not come out with the
-/// model.
+/// A secret must not come out with the model.
 impl std::fmt::Debug for Question {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let typed = (!self.input.is_empty()).then_some("[REDACTED]");
@@ -97,39 +116,41 @@ impl std::fmt::Debug for Question {
 }
 
 impl Asked {
-    /// The value is a secret's reference: one that is refused may be the
-    /// secret itself.
-    pub fn is_secret(self) -> bool {
+    fn is_secret(self) -> bool {
         matches!(self, Self::Input(input) if input.secret.is_some())
     }
 }
 
-/// What a secret typed in place of its reference leads to.
-pub fn literal_refusal(noun: &str) -> String {
-    format!(
-        "This is not a reference, so it was discarded: not saved, not logged, not sent. If it \
-         was a real {noun}, it was visible here while you typed."
-    )
-}
+/// What a secret given where nothing can keep it leads to.
+pub const NOT_KEPT: &str = "This is not a reference, so it was discarded: not saved, not logged, \
+                            not sent.";
 
 impl Question {
     fn new(asked: Asked, text: &str, help: Vec<String>) -> Self {
         Self {
             asked,
             input: text.into(),
+            kept_in: None,
             refusal: None,
             help,
             scroll: 0,
         }
     }
 
-    /// A secret typed in place of its reference.
-    fn is_literal(&self) -> bool {
-        self.asked.is_secret() && is_literal_secret(self.answer())
+    /// What was typed is drawn as dots: a secret, or what may become one.
+    pub fn is_hidden(&self) -> bool {
+        self.asked.is_secret() && !names_a_reference(self.input.as_str())
     }
 
     fn answer(&self) -> &str {
         self.input.as_str().trim()
+    }
+
+    fn pasted_key(&self) -> Option<Secret> {
+        match parse_pasted(self.input.as_str()) {
+            Ok(Some(Pasted::Key(key))) if self.asked.is_secret() => Some(key),
+            _ => None,
+        }
     }
 
     fn refuse(&mut self, why: String) {
@@ -148,7 +169,14 @@ impl AddProvider {
             _ => None,
         };
         let mut request = PresetRequest::default();
+        let mut pasted = None;
         for question in self.answered.iter().chain(current) {
+            if question.is_hidden()
+                && let Asked::Input(input) = question.asked
+            {
+                pasted = Some(input);
+                continue;
+            }
             let answer = question.answer().to_owned();
             match question.asked {
                 Asked::ApiName => {
@@ -161,7 +189,17 @@ impl AddProvider {
                 }
             }
         }
+        // Under the name the source has after every answer.
+        if let Some(input) = pasted {
+            let reference = SecretRef::name_pasted_key(request.auth_name(self.preset));
+            request.inputs.insert(input.key.to_owned(), reference);
+        }
         request
+    }
+
+    /// The key that was pasted, when that is how the secret was given.
+    pub fn pasted_key(&self) -> Option<Secret> {
+        self.answered.iter().rev().find_map(Question::pasted_key)
     }
 
     fn api_name(&self) -> String {
@@ -201,6 +239,19 @@ impl AddProvider {
         self.advance(Step::Ask(question));
     }
 
+    /// Go back to the question of the key; the answers given after it are
+    /// there when they are asked for again.
+    fn ask_for_another_key(&mut self, why: String) {
+        while let Some(mut question) = self.answered.pop() {
+            if question.asked.is_secret() {
+                question.refuse(why);
+                self.step = Step::Ask(question);
+                return;
+            }
+            self.left.push(question);
+        }
+    }
+
     fn plan(&self) -> TuiEffect {
         TuiEffect::PlanProvider {
             preset: self.preset,
@@ -216,6 +267,7 @@ pub fn start_adding(mut model: TuiModel, preset: &'static Preset) -> UpdateResul
         step: Step::Reading,
         answered: Vec::new(),
         left: Vec::new(),
+        proved: false,
         chosen_in: None,
     };
     let plan = dialog.plan();
@@ -231,12 +283,15 @@ pub fn update_add_provider_key(mut model: TuiModel, key: KeyEvent) -> UpdateResu
     };
     let typing = matches!(dialog.step, Step::Ask(_));
     if key.code == KeyCode::Esc || (key.code == KeyCode::Char('q') && !typing) {
+        if let Step::Preview { trying, .. } = &mut dialog.step
+            && std::mem::take(trying)
+        {
+            return UpdateResult::with_effect(model, TuiEffect::StopRequest);
+        }
         match dialog.answered.pop() {
             Some(question) => {
                 let left = std::mem::replace(&mut dialog.step, Step::Ask(question));
-                if let Step::Ask(left) = left
-                    && !left.is_literal()
-                {
+                if let Step::Ask(left) = left {
                     dialog.left.push(left);
                 }
             }
@@ -261,15 +316,20 @@ pub fn update_add_provider_key(mut model: TuiModel, key: KeyEvent) -> UpdateResu
             None
         }
         // Not Enter: the one that gave the last answer may be held.
-        Step::Preview { .. }
-            if (key.code, key.modifiers) == (KeyCode::Char('s'), KeyModifiers::CONTROL) =>
-        {
-            Some(TuiEffect::SaveProvider)
+        Step::Preview {
+            tries_at, trying, ..
+        } if (key.code, key.modifiers) == (KeyCode::Char('s'), KeyModifiers::CONTROL) => {
+            let pressed_before = std::mem::replace(trying, tries_at.is_some());
+            match tries_at {
+                Some(_) => (!pressed_before).then_some(TuiEffect::TryKey),
+                None => Some(TuiEffect::SaveProvider),
+            }
         }
         Step::Ask(Question { help, scroll, .. })
         | Step::Preview {
             lines: help,
             scroll,
+            ..
         } => {
             if let Some(line) = moved_selection(key.code, *scroll, help.len()) {
                 *scroll = line;
@@ -291,11 +351,20 @@ enum Answer {
     Given,
 }
 
-/// The check of a name is the one of `--as`, made before the plan as there.
+/// The check of a name is the one of `--as`, made before the plan as there,
+/// and the one of a secret the one of the question in a terminal.
 fn check_answer(question: &Question) -> Answer {
     let answer = question.answer();
     match question.asked {
         _ if answer.is_empty() => Answer::Missing,
+        asked if asked.is_secret() => match parse_pasted(answer) {
+            Ok(None) => Answer::Missing,
+            Ok(Some(Pasted::Key(_))) if question.kept_in.is_none() => {
+                Answer::Refused(NOT_KEPT.to_owned())
+            }
+            Ok(Some(Pasted::Key(_) | Pasted::Reference(_))) => Answer::Given,
+            Err(why) => Answer::Refused(why),
+        },
         Asked::ApiName | Asked::AuthName => match parse_name(answer) {
             Ok(_) => Answer::Given,
             Err(why) => Answer::Refused(why),
@@ -308,23 +377,48 @@ fn check_answer(question: &Question) -> Answer {
 pub fn update_provider_planned(mut model: TuiModel, planned: PlannedProvider) -> UpdateResult {
     if let Screen::AddProvider(dialog) = &mut model.screen {
         match planned {
-            PlannedProvider::Asks { input, help } => {
+            PlannedProvider::Asks {
+                input,
+                help,
+                kept_in,
+            } => {
                 let mut question = Question::new(Asked::Input(input), "", help);
+                question.kept_in = kept_in;
                 let left = dialog
                     .left
                     .iter()
                     .rposition(|left| left.asked == question.asked);
                 if let Some(index) = left {
-                    question.input = dialog.left.remove(index).input;
+                    question.input = dialog.left.remove(index).input.clone();
                 }
                 dialog.advance(Step::Ask(question));
             }
             PlannedProvider::Refuses { asked, why } => dialog.ask_again(asked, why),
-            PlannedProvider::Previews(lines) => {
-                dialog.advance(Step::Preview { lines, scroll: 0 });
-            }
+            PlannedProvider::Previews { lines, tries_at } => dialog.advance(Step::Preview {
+                lines,
+                scroll: 0,
+                tries_at,
+                trying: false,
+            }),
             PlannedProvider::Failed(why) => dialog.advance(Step::Failed(why)),
         }
+    }
+    UpdateResult::no_effect(model)
+}
+
+/// Save with a key that works; ask for another one in place of one that was
+/// refused.
+pub fn update_key_tried(mut model: TuiModel, tried: Result<Proof, String>) -> UpdateResult {
+    let Screen::AddProvider(dialog) = &mut model.screen else {
+        return UpdateResult::no_effect(model);
+    };
+    match tried {
+        Ok(Proof::Refused(why)) => dialog.ask_for_another_key(why),
+        Ok(proof @ (Proof::Works(_) | Proof::Untried)) => {
+            dialog.proved = matches!(proof, Proof::Works(_));
+            return UpdateResult::with_effect(model, TuiEffect::SaveProvider);
+        }
+        Err(why) => dialog.step = Step::Failed(why),
     }
     UpdateResult::no_effect(model)
 }
@@ -348,6 +442,12 @@ pub fn update_provider_saved(
     };
     let (api, auth) = (dialog.api_name(), dialog.auth_name());
     let example = dialog.preset.api.example;
+    let noun = dialog.preset.secret_input().map(|(_, secret)| secret.noun);
+    let added = match (noun, dialog.pasted_key().is_some(), dialog.proved) {
+        (Some(noun), true, true) => format!("Added, and the {noun} works."),
+        (Some(noun), true, false) => format!("Added; nothing has tried the {noun} yet."),
+        _ => "Added.".to_owned(),
+    };
     let shell = format!("it from a shell:\n\n  kurama api {api} {example}");
     model.screen = Screen::ProfileList;
     // The new API may have a description on disk.
@@ -368,9 +468,9 @@ pub fn update_provider_saved(
             Tab::Auth => format!("{}; then 3 shows its API {api}", row.next),
             _ => row.next.clone(),
         });
-    let explain = |text| Screen::Explanation(format!("Added. {text}"));
+    let explain = |text| Screen::Explanation(format!("{added} {text}"));
     match (first_step, run) {
-        (None, Some(next)) => model.notice = Some(format!("Added. {next}")),
+        (None, Some(next)) => model.notice = Some(format!("{added} {next}")),
         (None, None) => model.screen = explain(format!("Call {shell}")),
         (Some(first), Some(next)) => {
             model.screen = explain(format!("First {first}\n\nThen {next}"));

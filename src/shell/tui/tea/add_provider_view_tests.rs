@@ -29,7 +29,7 @@ fn both_ends_of_a_preview_can_be_read_on_any_terminal() {
     for (width, height) in [(80, 24), (60, 16), (40, 14)] {
         let top = press(fixtures::add_provider_preview(), KeyCode::Home);
         let lines = drawn(&top, width, height);
-        assert!(shows(&lines, "Ctrl-S writes this to"), "{lines:#?}");
+        assert!(shows(&lines, "Ctrl-S tries the token at"), "{lines:#?}");
         let border = lines.iter().position(|line| line.contains('┗'));
         let mut wheeled = top.clone();
         for _ in 0..40 {

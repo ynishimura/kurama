@@ -7,7 +7,8 @@
 //! This function is completely pure - no I/O, no side effects.
 
 use super::add_provider::{
-    AddProvider, update_add_provider_key, update_provider_planned, update_provider_saved,
+    AddProvider, update_add_provider_key, update_key_tried, update_provider_planned,
+    update_provider_saved,
 };
 use super::effects::TuiEffect;
 use super::messages::{CodeAsked, ProfileRow, ProfilesLoadedResult, TuiMessage};
@@ -321,6 +322,7 @@ fn apply(model: TuiModel, msg: TuiMessage) -> UpdateResult {
             UpdateResult::no_effect(model)
         }
         TuiMessage::ProviderPlanned(planned) => update_provider_planned(model, planned),
+        TuiMessage::KeyTried(tried) => update_key_tried(model, tried),
         TuiMessage::ProviderSaved(saved) => update_provider_saved(model, saved),
     }
 }

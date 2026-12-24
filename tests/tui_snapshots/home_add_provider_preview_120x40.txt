@@ -9,14 +9,15 @@
 ┃     api  google-drive  Google Drive API v3 (read-only scope)  ┃┃             redentials                              ┃
 ┃     api ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
 ┃     api ┃                                                                                                  ┃         ┃
-┃     api ┃  Ctrl-S writes this to /home/me/.config/kurama/config.toml:                                      ┃         ┃
+┃     api ┃  Ctrl-S tries the token at api.github.com, keeps it in the login keychain and writes this to     ┃         ┃
+┃     api ┃  /home/me/.config/kurama/config.toml:                                                            ┃         ┃
 ┃     api ┃                                                                                                  ┃         ┃
 ┃     api ┃  # kurama preset: github (kurama 0.0.0, 2026-12-24)                                              ┃         ┃
 ┃     api ┃  # setup: https://github.com/settings/personal-access-tokens/new                                 ┃         ┃
 ┃     api ┃  [auth.github]                                                                                   ┃         ┃
 ┃     api ┃  kind = "token"                                                                                  ┃         ┃
-┃     api ┃  token = "op://Agent/kurama-github/credential"                                                   ┃         ┃
-┃     api ┃  env_var = "GITHUB_TOKEN"                                                                        ┃         ┃
+┃     api ┃  token = "keychain://github"                                                                     ┃         ┃
+┃         ┃  env_var = "GITHUB_TOKEN"                                                                        ┃         ┃
 ┃         ┃                                                                                                  ┃         ┃
 ┃         ┃  [api.github]                                                                                    ┃         ┃
 ┃         ┃  description = "GitHub REST API"                                                                 ┃         ┃
@@ -28,7 +29,6 @@
 ┃         ┃  headers = { "Accept" = "application/vnd.github+json", "X-GitHub-Api-Version" = "2026-03-10" }   ┃         ┃
 ┃         ┃                                                                                                  ┃         ┃
 ┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
-┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
