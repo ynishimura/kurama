@@ -7,7 +7,7 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
 [{"name":"ops","kind":"aws","active":false,"auth":"role",
   "role_arn":"arn:aws:iam::123456789012:role/Ops","sso_account_id":null,
   "sso_role_name":null,"region":"ap-northeast-1",
-  "mfa_serial":"arn:aws:iam::123456789012:mfa/me","session":"valid",
+  "mfa_serial":"arn:aws:iam::123456789012:mfa/me","external_id":null,"session":"valid",
   "logged_in":true,"expires_at":"2026-09-17T03:00:00Z","needs_human":false},
  {"name":"github","kind":"auth","auth_kind":"oauth","grant_type":"authorization_code",
   "header":null,"env_var":"GITHUB_TOKEN","env_vars":["GITHUB_TOKEN"],
@@ -40,6 +40,7 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   others) or `iam_user` (none of them: the IAM user's own long-term keys, or
   with `mfa_serial` its MFA session, are the credentials). `role_arn` is null
   for all but `role`.
+- `external_id` (aws) is the one the profile sends with its AssumeRole, or null.
 - `session` of an `sso` profile is the login `aws sso login` keeps: `valid`,
   `expired` or `missing`, or `unusable` where the settings of the profile lead
   to no login. `expired` with `"needs_human":false` is renewed by

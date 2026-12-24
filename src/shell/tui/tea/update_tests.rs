@@ -25,6 +25,7 @@ fn rows(names: &[&str]) -> Vec<ProfileRow> {
             auth: crate::domain::types::ProfileAuth::IamUser,
             region: None,
             mfa_serial: None,
+            external_id: None,
             lack: None,
             needs_code: false,
         })

@@ -83,6 +83,7 @@ pub struct AssumeRoleRequest {
     pub mfa_serial: Option<String>,
     pub mfa_token: Option<String>,
     pub policy_arns: Option<Vec<String>>,
+    pub external_id: Option<String>,
     pub source_credentials: Option<SourceCredentials>,
 }
 
@@ -95,6 +96,7 @@ impl std::fmt::Debug for AssumeRoleRequest {
             .field("mfa_serial", &self.mfa_serial)
             .field("mfa_token", &self.mfa_token.as_ref().map(|_| "[REDACTED]"))
             .field("policy_arns", &self.policy_arns)
+            .field("external_id", &self.external_id)
             .field("source_credentials", &self.source_credentials)
             .finish()
     }
@@ -110,6 +112,7 @@ impl AssumeRoleRequest {
             mfa_serial: None,
             mfa_token: None,
             policy_arns: None,
+            external_id: None,
             source_credentials: None,
         }
     }

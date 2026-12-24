@@ -190,7 +190,7 @@ fn with_settings(
     for (key, value) in settings {
         match key.as_str() {
             "mfa_serial" => profile.set_mfa_serial(value),
-            "role_session_name" => profile.set_role_session_name(value),
+            "external_id" => profile.set_external_id(value),
             "duration_seconds" => {
                 if let Some(duration) = parse_duration_seconds(&value) {
                     profile.set_duration_seconds(duration);
@@ -362,6 +362,7 @@ role_arn = arn:aws:iam::123456789012:role/Admin
 source_profile = default
 mfa_serial = arn:aws:iam::123456789012:mfa/user
 duration_seconds = 3600
+external_id = kurama:partner-1
 "#;
             let admin = &parse_aws_profiles(content, "")["admin"];
 
@@ -369,6 +370,7 @@ duration_seconds = 3600
             assert!(admin.requires_mfa());
             assert_eq!(admin.source_profile(), Some("default"));
             assert_eq!(admin.duration_seconds(), Some(3600));
+            assert_eq!(admin.external_id(), Some("kurama:partner-1"));
         }
 
         #[test]

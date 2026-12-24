@@ -345,21 +345,27 @@ impl StsService {
         }
     }
 
-    /// Assume role using AWS STS with policy ARNs
-    pub async fn assume_role_with_policy_arns(
+    /// Send one AssumeRole, signed by the keys of this service
+    async fn send_assume_role(
         &self,
-        role_arn: &str,
-        session_name: &str,
-        duration: Option<u64>,
-        mfa_serial: Option<String>,
-        mfa_token: Option<String>,
-        policy_arns: Option<Vec<String>>,
+        request: AssumeRoleRequest,
     ) -> Result<SdkCredentials, StsError> {
+        let AssumeRoleRequest {
+            role_arn,
+            session_name,
+            duration_seconds: duration,
+            mfa_serial,
+            mfa_token,
+            policy_arns,
+            external_id,
+            source_credentials: _,
+        } = request;
         info!(
             role_arn = %role_arn,
             session_name = %session_name,
             duration_seconds = ?duration,
             mfa_required = mfa_serial.is_some(),
+            external_id = ?external_id,
             policy_arns_count = policy_arns.as_ref().map(|v| v.len()).unwrap_or(0),
             "Starting AssumeRole request"
         );
@@ -367,8 +373,9 @@ impl StsService {
         let mut request = self
             .client
             .assume_role()
-            .role_arn(role_arn)
-            .role_session_name(session_name);
+            .role_arn(&role_arn)
+            .role_session_name(&session_name)
+            .set_external_id(external_id);
 
         if let Some(duration) = duration {
             debug!("Setting duration_seconds: {}", duration);
@@ -403,7 +410,7 @@ impl StsService {
             );
             map_sdk_error(
                 &e,
-                role_arn,
+                &role_arn,
                 "assume role",
                 &self.signing,
                 self.proxy.as_ref(),
@@ -460,7 +467,10 @@ impl StsOperations for StsService {
             .ok_or_else(|| StsError::ServiceError("No credentials returned from STS".into()))
     }
 
-    async fn assume_role(&self, request: AssumeRoleRequest) -> Result<StsCredentials, StsError> {
+    async fn assume_role(
+        &self,
+        mut request: AssumeRoleRequest,
+    ) -> Result<StsCredentials, StsError> {
         // Override the signer for this call only; GetSessionToken keeps the default provider.
         let session_service = request.source_credentials.as_ref().map(|source| {
             let credentials = aws_credential_types::Credentials::new(
@@ -483,23 +493,15 @@ impl StsOperations for StsService {
                 proxy: self.proxy.clone(),
             }
         });
-        let (serial, token) = if session_service.is_some() {
-            (None, None)
+        if session_service.is_some() {
+            (request.mfa_serial, request.mfa_token) = (None, None);
         } else {
             self.signing.check()?;
-            (request.mfa_serial, request.mfa_token)
-        };
+        }
         session_service
             .as_ref()
             .unwrap_or(self)
-            .assume_role_with_policy_arns(
-                &request.role_arn,
-                &request.session_name,
-                request.duration_seconds,
-                serial,
-                token,
-                request.policy_arns,
-            )
+            .send_assume_role(request)
             .await
             .map(|credentials| convert_credentials(&credentials))
     }

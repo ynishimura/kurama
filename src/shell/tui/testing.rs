@@ -385,6 +385,7 @@ pub mod fixtures {
             } else {
                 Some("arn:aws:iam::123456789012:mfa/agent".into())
             },
+            external_id: None,
             lack: None,
             needs_code: session == "none",
         }

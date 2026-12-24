@@ -108,11 +108,11 @@ pub struct Profile {
     /// AWS region
     region: Option<String>,
 
-    /// Custom role session name
-    role_session_name: Option<String>,
-
     /// Session duration in seconds
     duration_seconds: Option<u64>,
+
+    /// What the trust policy of a role in another account may ask for
+    external_id: Option<String>,
 
     /// A name only `~/.aws/credentials` has
     credentials_only: bool,
@@ -171,15 +171,14 @@ impl Profile {
         self.region.as_deref()
     }
 
-    /// Get the role session name
-    #[cfg(test)]
-    pub fn role_session_name(&self) -> Option<&str> {
-        self.role_session_name.as_deref()
-    }
-
     /// Get the duration in seconds
     pub fn duration_seconds(&self) -> Option<u64> {
         self.duration_seconds
+    }
+
+    /// Get the external id of the role
+    pub fn external_id(&self) -> Option<&str> {
+        self.external_id.as_deref()
     }
 
     // =========================================================================
@@ -303,14 +302,14 @@ impl Profile {
         self.region = Some(region.into());
     }
 
-    /// Set role session name (mutable, for config parsing)
-    pub fn set_role_session_name(&mut self, name: impl Into<String>) {
-        self.role_session_name = Some(name.into());
-    }
-
     /// Set duration seconds (mutable, for config parsing)
     pub fn set_duration_seconds(&mut self, duration: u64) {
         self.duration_seconds = Some(duration);
+    }
+
+    /// Set the external id (mutable, for config parsing)
+    pub fn set_external_id(&mut self, external_id: impl Into<String>) {
+        self.external_id = Some(external_id.into());
     }
 
     // =========================================================================

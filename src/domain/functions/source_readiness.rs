@@ -384,6 +384,7 @@ mod tests {
             auth: ProfileAuth::IamUser,
             region: None,
             mfa_serial: Some("arn:mfa".into()),
+            external_id: None,
             active: false,
             session,
             keys: SigningKeys::Sdk,

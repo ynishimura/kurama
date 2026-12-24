@@ -35,7 +35,7 @@ or fresh) is the credential, without it `ReadProfileKeys` reads the keys the
 STS client signs with (`StsOperations::read_signing_keys`, no request).
 A profile with a source of its own (`ProfileAuth::has_own_source`:
 `web_identity_token_file`, `credential_source`, an SSO role, and a role that only
-`~/.aws/credentials` names, whose `external_id` kurama does not read) takes the same
+`~/.aws/credentials` names, whose other settings kurama does not read) takes the same
 way: the SDK is handed the profile and gets the role itself, so
 `ReadProfileKeys` reads what it got.
 `dispatch.rs` refuses what needs a role of kurama's first: an agent's read-only `exec`

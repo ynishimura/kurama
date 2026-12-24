@@ -733,7 +733,8 @@ aws_profile = "dev"            # exclusive with auth
 
 STS requests are signed for the region the selected profile gets, its own or
 that of `[default]`, and without either for that of its `source_profile`. The role session duration comes from `duration_seconds` in
-`~/.aws/config` (3600 seconds when absent). Read-only mode attaches
+`~/.aws/config` (3600 seconds when absent), and its `external_id` is sent for a
+trust policy that asks for one. Read-only mode attaches
 `arn:aws:iam::aws:policy/ReadOnlyAccess`.
 
 The AWS SDK assumes the role of a profile that says itself where its
@@ -757,9 +758,9 @@ for such a profile, and nothing narrows its role: `--readonly` is refused here t
 
 The AWS profiles are those of `~/.aws/config` and `~/.aws/credentials`. As in the
 AWS CLI, the second file counts first for the region and for where the credentials
-come from (`role_arn`, `source_profile`, SSO settings and the like); `mfa_serial`
-and `duration_seconds` count in the first alone, and not for a role the AWS SDK
-assumes. No
+come from (`role_arn`, `source_profile`, SSO settings and the like); `mfa_serial`,
+`duration_seconds` and `external_id` count in the first alone, and the first two not
+for a role the AWS SDK assumes. No
 1Password item signs for a name only the second has.
 A profile without `role_arn` is used as an IAM user: no AssumeRole, the
 long-term keys it signs with (its 1Password item from `[onepassword]` /

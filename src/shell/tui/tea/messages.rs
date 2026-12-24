@@ -64,6 +64,7 @@ pub struct ProfileRow {
     pub auth: ProfileAuth,
     pub region: Option<String>,
     pub mfa_serial: Option<String>,
+    pub external_id: Option<String>,
     /// Why Enter gets no credentials until a person acts.
     pub lack: Option<KeysLack>,
     /// Enter will ask for an MFA code: no usable session, and 1Password has
@@ -82,6 +83,7 @@ impl ProfileRow {
             auth: status.auth.clone(),
             region: status.region.clone(),
             mfa_serial: status.mfa_serial.clone(),
+            external_id: status.external_id.clone(),
             lack: status.lack(),
             needs_code: status.needs_code,
         }
@@ -171,6 +173,7 @@ mod tests {
             auth: ProfileAuth::Role("arn:aws:iam::123456789012:role/Ops".into()),
             region: Some("ap-northeast-1".into()),
             mfa_serial: Some("arn:aws:iam::123456789012:mfa/agent".into()),
+            external_id: Some("partner-1".into()),
             active: true,
             session: SessionState::Valid {
                 expires_at: now + crate::domain::types::TimeDelta::minutes(90),
@@ -189,6 +192,7 @@ mod tests {
                 auth: status.auth.clone(),
                 region: Some("ap-northeast-1".into()),
                 mfa_serial: Some("arn:aws:iam::123456789012:mfa/agent".into()),
+                external_id: Some("partner-1".into()),
                 lack: None,
                 needs_code: false,
             }
