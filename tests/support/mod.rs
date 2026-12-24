@@ -760,6 +760,7 @@ pub struct StsCall {
     pub role_arn: Option<String>,
     pub serial_number: Option<String>,
     pub token_code: Option<String>,
+    pub external_id: Option<String>,
     pub policy_arns: Vec<String>,
     pub duration_seconds: Option<String>,
     pub role_session_name: Option<String>,
@@ -2691,6 +2692,7 @@ pub struct StsCallExpect {
     pub serial_number: Option<String>,
     pub token_code: Option<String>,
     pub signing_access_key: Option<String>,
+    pub external_id: Option<String>,
     pub policy_arns: Option<Vec<String>>,
 }
 
@@ -2709,6 +2711,7 @@ impl StsCallExpect {
             && field(&self.serial_number, &call.serial_number)
             && field(&self.token_code, &call.token_code)
             && field(&self.signing_access_key, &call.signing_access_key)
+            && field(&self.external_id, &call.external_id)
             && self
                 .policy_arns
                 .as_ref()
@@ -4377,6 +4380,7 @@ fn decode_sts_call(body: &[u8], authorization: Option<&str>) -> StsCall {
         role_arn: params.get("RoleArn").cloned(),
         serial_number: params.get("SerialNumber").cloned(),
         token_code: params.get("TokenCode").cloned(),
+        external_id: params.get("ExternalId").cloned(),
         policy_arns,
         duration_seconds: params.get("DurationSeconds").cloned(),
         role_session_name: params.get("RoleSessionName").cloned(),

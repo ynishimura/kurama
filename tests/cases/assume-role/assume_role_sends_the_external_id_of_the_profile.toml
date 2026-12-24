@@ -1,0 +1,38 @@
+# A role of another company's account usually asks for an external id: the
+# setting of the profile goes with its AssumeRole, also beside a read-only
+# policy. A profile of the same role without one sends none.
+id = "assume_role_sends_the_external_id_of_the_profile"
+feature = "assume-role"
+
+[combination]
+command = "env"
+source = "aws-profile"
+role = "assume-role"
+session = "readonly"
+
+[input]
+args = ["env", "partner", "--readonly"]
+then_run = [["env", "dev"]]
+aws_config = """
+[profile dev]
+role_arn = arn:aws:iam::123456789012:role/Developer
+region = ap-northeast-1
+
+[profile partner]
+role_arn = arn:aws:iam::123456789012:role/Developer
+external_id = kurama:partner-1
+region = ap-northeast-1
+"""
+
+[expect]
+exit_code = 0
+sts_actions = ["AssumeRole"]
+stdout = { kind = "export-script" }
+
+[[expect.runs]]
+run = 0
+sts_calls = [{ action = "AssumeRole", external_id = "kurama:partner-1", policy_arns = ["arn:aws:iam::aws:policy/ReadOnlyAccess"] }]
+
+[[expect.runs]]
+run = 1
+sts_calls = [{ action = "AssumeRole", external_id = "<none>" }]

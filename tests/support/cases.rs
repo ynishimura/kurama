@@ -466,6 +466,7 @@ struct StsCallFields {
     serial_number: Option<String>,
     token_code: Option<String>,
     signing_access_key: Option<String>,
+    external_id: Option<String>,
     policy_arns: Option<Vec<String>>,
 }
 
@@ -477,6 +478,7 @@ impl StsCallFields {
             serial_number: self.serial_number.clone(),
             token_code: self.token_code.clone(),
             signing_access_key: self.signing_access_key.clone(),
+            external_id: self.external_id.clone(),
             policy_arns: self.policy_arns.clone(),
         }
     }
