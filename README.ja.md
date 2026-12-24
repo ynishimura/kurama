@@ -383,7 +383,7 @@ mouse = false
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了。ヘルプやエラーの上では <kbd>q</kbd> はそれを閉じる |
 
 ## 設定
-<!-- en: 7d032f6af59f -->
+<!-- en: 916fa7075938 -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -541,7 +541,7 @@ base_url = "https://api.example.com"
 openapi = "~/specs/internal-swagger.yaml"   # a local file (absolute or ~): OpenAPI 3.x or Swagger 2.0, JSON or YAML
 # openapi = "https://api.example.com/openapi.json"
 # openapi_auth = true          # fetch the URL with the API's own credential; it must be on the origin of base_url
-# max_response_bytes = 1073741824   # the longest response that is read, of openapi's URL too; default 268435456 (256 MiB)
+# max_response_bytes = 1073741824   # the longest response that is read, of openapi's URL too; default 268435456 (256 MiB), none with --output
 auth = "google"                # a source with a different name than the API
 
 [api.apigw-dev]                # an AWS API: requests are SigV4-signed with the profile's role credentials
@@ -784,7 +784,7 @@ aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
 
 `kurama status`、`--dry-run`、シェル補完では何も解決しません。解決した値をファイル、ログ、エラーメッセージに書き込むこともありません。
 ## OAuth ソースと `kurama api`
-<!-- en: e65769a15a9f -->
+<!-- en: 0ff96370b2be -->
 
 `kurama login <source>` はソースのグラントを実行し、取得したトークンをログインキーチェーンのサービス `kurama-token` に保存します。グラントごとに動作が違います。
 
@@ -805,6 +805,7 @@ aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
 `--output PATH`（`-o`）は、2xx のボディをバイト単位でそのまま PATH に書き込み、stdout には何も出しません。ボディはまず同じディレクトリの一時ファイルに書かれ、全体を書き終えてから PATH へリネームされます。そのため、HTTP エラー、タイムアウト、接続断のいずれでも既存のファイルは変わりません。PATH にあるファイルへ書き込むのではなく、ファイルごと置き換えます。シンボリックリンクやハードリンクがあってもリンク先には書かず、新しいファイルのモードは 600 です。PATH が読み取り専用のファイルやディレクトリなら、リクエストを送る前に拒否します。`--output -` は stdout を意味します。そのほかのルールは次のとおりです。
 
 - `--output PATH` と `--json` / `--jq` の併用は拒否されます（`API_ARGUMENT_INVALID`、終了コード 2）。ただしドライランは例外で、何も書き込まずに書き込み予定を計画に載せます。
+- ボディは届いた分から書き込むので、大きさの上限は `--max-bytes` か `max_response_bytes` を設定したときだけかかります。このとき `--timeout` はダウンロード全体の時間ではなく、データが届かない時間の上限です。GraphQL の応答は先に全体を読むので、表示するときと同じ上限になります。
 - 書き込めないファイルは `error[API_OUTPUT_FAILED]`（終了コード 1）になります。
 
 `--pages N` を付けると、1 ページではなく最大 N ページを取得します。`Link` ヘッダーの `rel="next"` をたどるか、`--cursor PATH=PARAM` を指定した場合は JSON ボディの PATH にある値をクエリパラメーター PARAM として送ります。各ページは届いた時点で stdout に 1 行ずつ出力されます。中身はボディの JSON、`--json` のエンベロープ、または `--jq` の結果です。stderr の最後の行には、ページングが止まった理由が出ます。
@@ -818,7 +819,7 @@ aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]
 
 `--dry-run` と `-v` はメソッド、オリジン、ヘッダー数、本文のサイズを表示します。パス、クエリ、ヘッダー値、本文は診断に出しません。ドライランは API リクエストを送信せず、認証情報も取得しません。公開 API 定義は読み込む場合があります。`--dry-run --json` では認証方式、定義の取得元、実行予定の処理を表示し、ターゲットを伏せ、URL はオリジンのみにします。[診断の共有方法](SECURITY.md#sharing-diagnostics)も参照してください。
 
-`[api.*]` の `max_response_bytes`（指定がなければ 256 MiB）より長いレスポンスは、`API_RESPONSE_TOO_LONG`（終了コード 1）になります。その内容は stdout に一切出ず、`--output` のファイルも元のまま残ります。この時点で API はリクエストを処理し終えているので、書き込みは繰り返さないでください。1 回の呼び出しだけ上限を変えるには `--max-bytes BYTES` を使います。kurama は本文をメモリに置き、`--json` と `--jq` ではその数倍を使います。エラーのステータスは、本文が長くても `API_HTTP_ERROR` のままですが、stdout にエンベロープは出ません。URL から取得する API 定義にも同じ上限がかかり、超えた場合は警告を出してキャッシュ済みの定義を使います。
+`[api.*]` の `max_response_bytes`（指定がなければ 256 MiB、`--output PATH` では上限なし）より長いレスポンスは、`API_RESPONSE_TOO_LONG`（終了コード 1）になります。その内容は stdout に一切出ず、`--output` のファイルも元のまま残ります。この時点で API はリクエストを処理し終えているので、書き込みは繰り返さないでください。1 回の呼び出しだけ上限を変えるには `--max-bytes BYTES` を使います。表示する本文はメモリに置き、`--json` と `--jq` ではその数倍を使います。エラーのステータスは、本文が長くても `API_HTTP_ERROR` のままですが、stdout にエンベロープは出ません。URL から取得する API 定義にも同じ上限がかかり、超えた場合は警告を出してキャッシュ済みの定義を使います。
 
 残りのオプションは `--timeout`（既定は 60 秒）、`-v`、`-k` です。`auth`（同名ソースの自動選択を含む）、`aws_profile`、または認証情報として認識されるヘッダーを使う場合は、信頼できる証明書を持つ HTTPS を使ってください。認証付きの API 定義取得やページ送りにも同じ条件が適用されます。認証付きで HTTP を使えるのは `localhost` などのループバックに限ります。`-k` / `--insecure` は認証なしの呼び出し専用です。認証なしでは引き続き HTTP も使えます。`-v` を付けると、シークレットをストアから読むたびに 1 行ずつ表示します。値は表示しません。たとえば `< secret read: ssm:GetParameter <id> (<region>)`、`secretsmanager:GetSecretValue ...`、`op item get <item> --vault <vault>` のような行です。同じプロセスで読み込み済みのシークレットについては何も表示しません。`kurama token`、`env`、`exec`、`login` も、`[auth.*]` ソースのシークレットに対して同じ `-v` を受け付けます。`exec` は、コマンドを起動する前にこれらの行を出力します。
 

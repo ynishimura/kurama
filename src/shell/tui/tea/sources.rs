@@ -486,7 +486,7 @@ mod tests {
                 account: None,
             }),
             headers: Default::default(),
-            max_response_bytes: 1024,
+            max_response_bytes: None,
         }
     }
 

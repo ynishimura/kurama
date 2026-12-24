@@ -5,7 +5,9 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 
+use crate::adapters::output_file::OutputFile;
 use crate::adapters::utils::error_chain::causes;
+use crate::domain::types::limits;
 use crate::ports::{HttpClient, HttpError, HttpRequest, HttpResponse};
 
 pub struct ReqwestHttpClient {
@@ -19,6 +21,8 @@ impl ReqwestHttpClient {
     pub fn new(timeout: Duration, accept_invalid_certs: bool) -> Result<Self, HttpError> {
         let client = reqwest::Client::builder()
             .timeout(timeout)
+            // reqwest adds this one to the clock without a look at its end.
+            .read_timeout(timeout.min(Duration::from_secs(u32::MAX.into())))
             .redirect(reqwest::redirect::Policy::none())
             .danger_accept_invalid_certs(accept_invalid_certs)
             .user_agent(concat!("kurama/", env!("CARGO_PKG_VERSION")))
@@ -40,6 +44,11 @@ impl HttpClient for ReqwestHttpClient {
         if let Some(body) = request.body {
             builder = builder.body(body);
         }
+        if request.save_to.is_some() {
+            // How long a file takes is no sign of trouble; a pause is, and the
+            // read timeout ends it.
+            builder = builder.timeout(Duration::MAX);
+        }
         let mut response = builder
             .send()
             .await
@@ -55,18 +64,37 @@ impl HttpClient for ReqwestHttpClient {
                 )
             })
             .collect();
-        let limit = request.max_response_bytes;
+        let not_saved = |source| HttpError::NotSaved { status, source };
+        let mut file = request
+            .save_to
+            .filter(|_| response.status().is_success())
+            .map(OutputFile::create)
+            .transpose()
+            .map_err(not_saved)?;
+        let limit = match (request.max_response_bytes, &file) {
+            (Some(limit), _) => limit,
+            (None, Some(_)) => u64::MAX,
+            (None, None) => limits::HTTP.response_bytes,
+        };
         let announced = response.content_length().unwrap_or_default();
+        let mut length = 0;
         let mut body = Vec::new();
         while let Some(chunk) = response
             .chunk()
             .await
             .map_err(|error| classify(error, self.timeout))?
         {
-            body.extend_from_slice(&chunk);
-            if announced.max(body.len() as u64) > limit {
+            length += chunk.len() as u64;
+            if announced.max(length) > limit {
                 return Err(HttpError::TooLong { status, limit });
             }
+            match &mut file {
+                Some(file) => file.write(&chunk).map_err(not_saved)?,
+                None => body.extend_from_slice(&chunk),
+            }
+        }
+        if let Some(file) = file {
+            file.keep().map_err(not_saved)?;
         }
         Ok(HttpResponse {
             status,
@@ -138,11 +166,32 @@ mod tests {
         );
     }
 
+    /// Answer one request with `answer`, then send nothing more and keep the
+    /// connection, or end it where the answer says so.
+    async fn answer_once(answer: String, ends: bool) -> (String, tokio::task::JoinHandle<()>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let _ = socket.read(&mut [0; 4096]).await;
+            for piece in answer.split_inclusive("abcd") {
+                socket.write_all(piece.as_bytes()).await.unwrap();
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            if !ends {
+                std::future::pending::<()>().await;
+            }
+        });
+        (url, server)
+    }
+
     /// Neither a length that says so nor a body without one is read past the
     /// limit; at the limit it is whole.
     #[tokio::test]
     async fn a_response_is_read_up_to_the_limit() {
-        let client = ReqwestHttpClient::new(Duration::from_secs(5), false).unwrap();
+        // The longest `--timeout`: longer than the clock counts.
+        let client = ReqwestHttpClient::new(Duration::from_secs(u64::MAX), false).unwrap();
         let chunks = "4\r\nabcd\r\n".repeat(3);
         let endless = format!("Transfer-Encoding: chunked\r\n\r\n{chunks}");
         let whole = format!("{endless}0\r\n\r\n");
@@ -153,19 +202,10 @@ mod tests {
             (endless, 11, None),
             (long, 999_999, None),
         ] {
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let url = format!("http://{}/", listener.local_addr().unwrap());
-            let server = tokio::spawn(async move {
-                use tokio::io::{AsyncReadExt, AsyncWriteExt};
-                let (mut socket, _) = listener.accept().await.unwrap();
-                let _ = socket.read(&mut [0; 4096]).await;
-                let answer = format!("HTTP/1.1 201 Created\r\n{answer}");
-                socket.write_all(answer.as_bytes()).await.unwrap();
-                // Never more, and never the end.
-                std::future::pending::<()>().await;
-            });
+            let answer = format!("HTTP/1.1 201 Created\r\n{answer}");
+            let (url, server) = answer_once(answer, false).await;
             let mut request = HttpRequest::new("GET", url);
-            request.max_response_bytes = limit;
+            request.max_response_bytes = Some(limit);
             let sent = client.send(request).await;
             server.abort();
             match (sent, length) {
@@ -181,6 +221,66 @@ mod tests {
                 }
                 (sent, _) => panic!("{sent:?} at {limit}"),
             }
+        }
+    }
+
+    const LONG: &str = "Content-Length: 268435457\r\n\r\nabcd";
+
+    /// The limit of a body kept in memory is not one of a file. Whatever ends
+    /// the download early leaves the file as it was, and nothing beside it.
+    #[tokio::test]
+    async fn a_saved_response_is_whole_or_not_there() {
+        let client = ReqwestHttpClient::new(Duration::from_secs(1), false).unwrap();
+        // 15 pieces, 0.1 s apart: longer than the timeout, which is of a wait.
+        let slow = format!("Content-Length: 60\r\n\r\n{}", "abcd".repeat(15));
+        for (status, answer, limit, ends, expected) in [
+            ("200 OK", slow.as_str(), None, true, Ok("")),
+            (
+                "200 OK",
+                slow.as_str(),
+                Some(59),
+                true,
+                Err("longer than the limit of 59"),
+            ),
+            ("200 OK", LONG, None, true, Err("end of file")),
+            ("200 OK", LONG, None, false, Err("timed out after 1s")),
+            (
+                "500 Oops",
+                LONG,
+                None,
+                true,
+                Err("longer than the limit of 268435456"),
+            ),
+            (
+                "404 Nope",
+                "Content-Length: 4\r\n\r\nabcd",
+                None,
+                true,
+                Ok("abcd"),
+            ),
+        ] {
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("body");
+            std::fs::write(&path, "as it was").unwrap();
+            let (url, server) = answer_once(format!("HTTP/1.1 {status}\r\n{answer}"), ends).await;
+            let mut request = HttpRequest::new("GET", url);
+            request.max_response_bytes = limit;
+            request.save_to = Some(path.clone());
+            let sent = client.send(request).await;
+            server.abort();
+            match (&sent, expected) {
+                (Ok(response), Ok(body)) => assert_eq!(response.body, body.as_bytes()),
+                (Err(error), Err(part)) => assert!(error.to_string().contains(part), "{error}"),
+                _ => panic!("{sent:?} for {status} {answer}"),
+            }
+            let saved = matches!(expected, Ok(""));
+            let content = if saved {
+                "abcd".repeat(15)
+            } else {
+                "as it was".into()
+            };
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
+            assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
         }
     }
 
