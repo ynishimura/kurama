@@ -22,8 +22,8 @@ use crate::domain::types::Timestamp;
 use crate::shell::mfa_prompt::CODE_REJECTED;
 use crate::shell::tui::clicks::{ClickMap, ClickTarget, ListRows};
 use crate::shell::tui::components::{
-    Badge, DetailPane, Header, KeyHints, KeyValues, MOUSE_HELP, Modal, PROFILE_COLUMNS,
-    ProfileTable, TableRow, Tabs, fit,
+    Badge, DetailPane, Header, KeyHints, KeyValues, Modal, PROFILE_COLUMNS, ProfileTable, TableRow,
+    Tabs, fit, help,
 };
 use crate::shell::tui::failure;
 use crate::shell::tui::layout::{HomeLayout, home_tabs_layout};
@@ -489,14 +489,15 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
                 .map(|line| Line::from(line.to_owned()))
                 .collect(),
         },
-        Screen::Help => Modal {
-            title: "Help",
-            tone: Tone::Info,
-            body: [
+        Screen::Help => {
+            let tab_keys = format!("1-{} or Tab", Tab::VARIANTS.len());
+            let tabs = Tab::VARIANTS.iter().map(|tab| tab.label());
+            let tabs = format!("switch tabs: {}", tabs.collect::<Vec<_>>().join(" "));
+            help(&[
                 ("↑↓ or j/k", "move through profiles"),
                 ("Enter", "assume the selected role"),
                 ("/", "search profiles"),
-                ("1-6 or Tab", "switch tabs: AWS Auth API DB Data S3"),
+                (&tab_keys, &tabs),
                 ("Ctrl-K or :", "find and run anything: console dev"),
                 ("r", "toggle readonly mode"),
                 ("o", "open console and keep browsing"),
@@ -504,18 +505,8 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
                 ("c", "toggle console launch on Enter"),
                 ("a", "add a provider, on the Auth and API tabs"),
                 ("? or F1", "show this help"),
-                ("q or Ctrl-C", "quit"),
-            ]
-            .into_iter()
-            .chain(MOUSE_HELP)
-            .map(|(key, action)| {
-                Line::from(vec![
-                    Span::styled(format!("{key:<13}"), theme::key()),
-                    Span::raw(action),
-                ])
-            })
-            .collect(),
-        },
+            ])
+        }
     };
     Some(modal)
 }

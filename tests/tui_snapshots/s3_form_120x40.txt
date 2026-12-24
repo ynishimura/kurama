@@ -20,7 +20,7 @@
 ┃                             ┃  Reads each object under the prefix, to the bounds, and  ┃                             ┃
 ┃                             ┃  lists every line that contains the text.                ┃                             ┃
 ┃                             ┃  At most 8 MiB an object, 50 MiB and 1000 lines a        ┃                             ┃
-┃                             ┃  search. Enter starts it; Esc stops it.                  ┃                             ┃
+┃                             ┃  search. Nothing is read before Enter.                   ┃                             ┃
 ┃                             ┃                                                          ┃                             ┃
 ┃                             ┃  max objects is a number from 1 to 100000                ┃                             ┃
 ┃                             ┃                                                          ┃                             ┃

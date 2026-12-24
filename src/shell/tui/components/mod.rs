@@ -3,13 +3,14 @@
 //! and every snapshot exercises the same code.
 //!
 //! - [`Header`]: title, subtitle and mode badges on one row
+//! - [`help()`]: the box that lists the keys of a screen, and the keys of a box
 //! - [`KeyHints`]: one row of `key action` pairs that fit the width
 //! - [`panel`]: bordered block with a title, for lists and panes
 //! - [`ProfileTable`]: the selectable profile table, with its loading and
 //!   empty states
 //! - [`DetailPane`]: label/value rows for the selected profile
 //! - [`KeyValues`]: label/value rows for anything else (an operation)
-//! - [`Modal`]: a centered message (help, MFA prompt, error, success)
+//! - [`Modal`]: a centered message (MFA prompt, error, success)
 //! - [`OperationTable`]: the selectable operation table of the explorer
 //! - [`Form`]: parameter fields and the request body of an operation
 //! - [`TextView`]: a scrollable text (the response of a call)
@@ -22,6 +23,7 @@
 pub mod detail_pane;
 pub mod form;
 pub mod header;
+pub mod help;
 pub mod key_hints;
 pub mod key_values;
 pub mod line_input;
@@ -41,10 +43,11 @@ pub mod summary_table;
 pub use detail_pane::DetailPane;
 pub use form::{Form, FormBody, FormField};
 pub use header::{Badge, Header};
+pub use help::{closes_box, help, opens_help};
 pub use key_hints::KeyHints;
 pub use key_values::KeyValues;
 pub use line_input::LineInput;
-pub use modal::{MOUSE_HELP, Modal};
+pub use modal::Modal;
 pub use operation_table::{OperationRow, OperationTable};
 pub use panel::{panel, panel_styled, title_area};
 pub use profile_table::{PROFILE_COLUMNS, ProfileTable, TableRow};

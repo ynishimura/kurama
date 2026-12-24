@@ -21,8 +21,9 @@ use super::sources::{Sources, Tab, update_source_key};
 use crate::domain::types::Timestamp;
 use crate::domain::types::request_history::HistoryEntry;
 use crate::shell::tui::clicks::ClickTarget;
-use crate::shell::tui::components::LineInput;
 use crate::shell::tui::components::list_navigation::moved_selection;
+use crate::shell::tui::components::{LineInput, closes_box, opens_help};
+use crate::shell::tui::event::is_quit_key;
 use crossterm::event::{KeyCode, KeyModifiers};
 use strum::VariantArray;
 
@@ -349,10 +350,10 @@ pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
     }
     let q_quits = match model.screen {
         Screen::ProfileList => !model.searching,
-        Screen::AddProvider(_) | Screen::Explanation(_) => false,
-        _ => true,
+        Screen::Help | Screen::Error(_) | Screen::Explanation(_) | Screen::AddProvider(_) => false,
+        Screen::MfaInput | Screen::Assuming(_) | Screen::Success(_) => true,
     };
-    if (key.code, key.modifiers) == (KeyCode::Char('q'), KeyModifiers::NONE) && q_quits {
+    if is_quit_key(&key) && q_quits {
         return update_quit(model);
     }
 
@@ -371,8 +372,7 @@ pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
     match model.screen {
         Screen::ProfileList => update_profile_list_key(model, key),
         Screen::MfaInput => update_mfa_input_key(model, key),
-        Screen::Help | Screen::Explanation(_) => update_box_key(model, key),
-        Screen::Error(_) => update_error_key(model, key),
+        Screen::Help | Screen::Error(_) | Screen::Explanation(_) => update_box_key(model, key),
         Screen::Success(_) => update_success_key(model, key),
         Screen::Assuming(_) if key.code == KeyCode::Esc => stop_request(model),
         Screen::Assuming(_) => UpdateResult::no_effect(model),
@@ -438,7 +438,7 @@ fn update_profile_list_key(mut model: TuiModel, key: crossterm::event::KeyEvent)
         KeyCode::Char('s') if key.modifiers == KeyModifiers::NONE => browse_s3(model),
 
         // Help
-        KeyCode::F(1) | KeyCode::Char('?') => {
+        code if opens_help(code) => {
             model.screen = Screen::Help;
             UpdateResult::no_effect(model)
         }
@@ -556,26 +556,12 @@ fn update_mfa_input_key(mut model: TuiModel, key: crossterm::event::KeyEvent) ->
     }
 }
 
-/// Handle key events over the help and an explanation
+/// Handle key events over a box that only shows something
 fn update_box_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> UpdateResult {
-    match key.code {
-        KeyCode::Esc | KeyCode::Enter | KeyCode::F(1) | KeyCode::Char('?') | KeyCode::Char('q') => {
-            model.screen = Screen::ProfileList;
-            UpdateResult::no_effect(model)
-        }
-        _ => UpdateResult::no_effect(model),
+    if closes_box(key.code) {
+        model.screen = Screen::ProfileList;
     }
-}
-
-/// Handle key events in error screen
-fn update_error_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> UpdateResult {
-    match key.code {
-        KeyCode::Esc | KeyCode::Enter => {
-            model.screen = Screen::ProfileList;
-            UpdateResult::no_effect(model)
-        }
-        _ => UpdateResult::no_effect(model),
-    }
+    UpdateResult::no_effect(model)
 }
 
 /// Handle key events in success screen

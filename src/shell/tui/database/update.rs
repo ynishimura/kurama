@@ -13,13 +13,14 @@ use strum::VariantArray;
 use super::effects::{DbAsk, DbEffect};
 use super::grid_view::GridView;
 use super::messages::{Answer, Answered, DbMessage, Failure};
-use super::model::{CellDetail, DbModal, DbModel, Focus, Grid, Reads, Running, Tab, TableEntry};
+use super::model::{
+    CellDetail, DbModal, DbModel, Focus, Grid, KeyReader, Reads, Running, Tab, TableEntry,
+};
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::database::DbEncoding;
 use crate::shell::tui::clicks::{ClickTarget, Pane};
-use crate::shell::tui::components::LineInput;
-use crate::shell::tui::components::line_input::typed;
 use crate::shell::tui::components::list_navigation::moved_selection;
+use crate::shell::tui::components::{LineInput, closes_box, opens_help};
 
 /// What the screen says when a key would start a second request.
 pub const BUSY: &str = "a request is running; Esc stops it";
@@ -84,8 +85,9 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
         elapsed_ms,
     } = answer;
     // What is being typed is not interrupted, unless it is what was asked for.
-    let awaited = matches!(&ask, DbAsk::Query { sql } if sql == model.sql.as_str());
-    let typing = model.types_sql() && !awaited;
+    let filtering = model.searching || model.finding;
+    let is_the_statement = matches!(&ask, DbAsk::Query { sql } if sql == model.sql.as_str());
+    let typing = model.types_sql() && !is_the_statement;
     match outcome {
         Err(Failure {
             message,
@@ -95,14 +97,18 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
             if stopped {
                 // The SQL and the last result stay; the stop is the answer.
                 model.last_stop = Some(message);
-            } else if let Some(fault) = sql_fault.filter(|_| awaited) {
+            } else if let Some(fault) = sql_fault.filter(|_| is_the_statement) {
                 if let Some(at) = fault.at {
                     let sql = model.sql.as_str().to_owned();
                     model.sql = LineInput::with_cursor(sql, at.offset);
                 }
                 model.sql_fault = Some(fault);
-                model.tab = Tab::Sql;
-                model.focus = Focus::Detail;
+                if filtering {
+                    model.modal = Some(DbModal::Error(message));
+                } else {
+                    model.tab = Tab::Sql;
+                    model.focus = Focus::Detail;
+                }
             } else if typing {
                 model.last_stop = message.lines().next().map(str::to_owned);
             } else {
@@ -155,7 +161,7 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
                 Tab::Preview => model.preview = grid,
                 Tab::Result | Tab::Sql => model.result = grid,
             }
-            if typing {
+            if filtering || typing {
                 model.notice = Some(format!("{} is ready on its tab", tab.title()));
             } else {
                 model.tab = tab;
@@ -200,43 +206,40 @@ fn on_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
     if key.code == KeyCode::Char('c') && key.modifiers == KeyModifiers::CONTROL {
         return quit(model);
     }
-    if let Some(modal) = &model.modal {
-        let closes = match modal {
-            DbModal::Help => matches!(
-                key.code,
-                KeyCode::Esc | KeyCode::Char('?') | KeyCode::Char('q') | KeyCode::Enter
-            ),
-            DbModal::Cell(_) | DbModal::Error(_) => {
-                matches!(key.code, KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q'))
-            }
-        };
-        if closes {
-            model.modal = None;
+    match model.key_reader() {
+        KeyReader::Modal => on_modal_key(model, key),
+        KeyReader::Filter => on_search_key(model, key),
+        KeyReader::Find => on_find_key(model, key),
+        KeyReader::Sql | KeyReader::Pane if key.code == KeyCode::Esc && model.running.is_some() => {
+            stop(model)
         }
-        return Vec::new();
+        KeyReader::Sql => on_sql_key(model, key),
+        KeyReader::Pane => on_pane_key(model, key),
     }
-    if key.code == KeyCode::Esc
-        && let Some(running) = &mut model.running
-    {
-        if running.stopping {
-            return Vec::new();
+}
+
+fn on_modal_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
+    if closes_box(key.code) {
+        model.modal = None;
+    }
+    Vec::new()
+}
+
+fn stop(model: &mut DbModel) -> Vec<DbEffect> {
+    match &mut model.running {
+        Some(running) if !running.stopping => {
+            running.stopping = true;
+            vec![DbEffect::Stop]
         }
-        running.stopping = true;
-        return vec![DbEffect::Stop];
+        _ => Vec::new(),
     }
-    if model.searching {
-        return on_search_key(model, key);
-    }
-    if model.finding {
-        return on_find_key(model, key);
-    }
-    if model.types_sql() {
-        return on_sql_key(model, key);
-    }
+}
+
+fn on_pane_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
     // Keys every side shares.
     match key.code {
         KeyCode::Char('q') => return quit(model),
-        KeyCode::Char('?') => {
+        code if opens_help(code) => {
             model.modal = Some(DbModal::Help);
             return Vec::new();
         }
@@ -334,9 +337,7 @@ fn on_search_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
                 model.selected = index;
             }
         }
-        _ if (typed(key) || !matches!(key.code, KeyCode::Char(_)))
-            && model.search.handle_key(key) =>
-        {
+        _ if model.search.handle_key(key) => {
             model.selected = 0;
             model.apply_search();
         }
@@ -354,9 +355,7 @@ fn on_find_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
             model.find.clear();
         }
         KeyCode::Enter => model.finding = false,
-        _ if (typed(key) || !matches!(key.code, KeyCode::Char(_)))
-            && model.find.handle_key(key) =>
-        {
+        _ if model.find.handle_key(key) => {
             if let Some(first) = model.found_columns().first() {
                 select_column(model, *first);
             }
@@ -401,6 +400,11 @@ fn on_sql_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
         }],
         (KeyCode::Esc, _) => {
             model.focus = Focus::Tables;
+            Vec::new()
+        }
+        // `?` is typed.
+        (KeyCode::F(1), _) => {
+            model.modal = Some(DbModal::Help);
             Vec::new()
         }
         (KeyCode::Tab, _) => {

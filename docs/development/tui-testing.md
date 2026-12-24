@@ -205,8 +205,11 @@ verify the stream separation.
   terminals at least 60 columns wide, each drawn in its on or off style
 - the last row holds the key hints and shows the primary hint of the current
   screen (`↑↓ move`, `Esc clear`, `Enter back`, ...)
-- a screen where `?` or `F1` opens the help names the key there
-  (`every_screen_with_a_help_names_its_key`)
+- a key does what the last row says of it: `quit` ends the screen, `stop` stops
+  the request, `cancel`, `clear` and `close` end what is open and nothing else,
+  `help` opens the help, and a help that opens is named. `key_rules_tests.rs`
+  presses the keys on every recorded state, the database and S3 ones also with
+  a request running
 - the row above the footer is a panel bottom border: the footer is one row
   and the panels end above it
 - the selected profile is marked with `▸` on a visible row (the table scrolls

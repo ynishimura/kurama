@@ -22,6 +22,7 @@ use crate::shell::cli::commands::data_contract::DataStatusRow;
 use crate::shell::cli::commands::db_contract::DbStatusRow;
 use crate::shell::cli::commands::s3_status::S3StatusRow;
 use crate::shell::tui::components::list_navigation::moved_selection;
+use crate::shell::tui::components::opens_help;
 
 /// One tab of the home screen, in the order the digit keys select them
 /// (`Tab::VARIANTS`).
@@ -463,7 +464,7 @@ pub fn update_source_key(mut model: TuiModel, key: KeyEvent) -> UpdateResult {
             }
         }
         KeyCode::Char('a') if matches!(tab, Tab::Auth | Tab::Api) => open_palette(model, "add "),
-        KeyCode::F(1) | KeyCode::Char('?') => {
+        code if opens_help(code) => {
             model.screen = Screen::Help;
             UpdateResult::no_effect(model)
         }

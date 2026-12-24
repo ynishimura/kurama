@@ -208,6 +208,15 @@ fn tui_s3_esc_stops_the_search_and_keeps_the_partial_result() {
         .resize(tui::SMALL)
         .expect_text("searching the keys…")
         .snapshot("running")
+        // Esc closes the form that is open, as its footer says, and the
+        // search goes on.
+        .key(Key::Char('b'))
+        .wait_for("┏ Go to")
+        .expect_footer_contains("Esc cancel")
+        .key(Key::Esc)
+        .wait_until("the form is closed", |screen| !screen.contains("┏ Go to"))
+        .expect_footer_contains("Esc stop")
+        .expect_text("searching the keys…")
         .key(Key::Esc)
         .wait_for("stopped by Esc; partial result")
         .expect_row_with(&["k1.log"])
@@ -228,6 +237,44 @@ fn tui_s3_esc_stops_the_search_and_keeps_the_partial_result() {
     v.check(
         "no listing started after Esc",
         lists == 3,
+        format!("{lists} listings"),
+    );
+    v.finish();
+}
+
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_s3_a_new_search_replaces_the_one_that_runs() {
+    // The second page of a search takes 30 s. Another search is confirmed
+    // meanwhile: it starts at once, and the first one asks for nothing more.
+    let mut t = tui::launch_command(
+        scenario("tui_s3_a_new_search_replaces_the_one_that_runs"),
+        tui::STANDARD,
+        &["s3", "slow"],
+    );
+    t.wait_for("List (2+)")
+        .key(Key::Char('s'))
+        .wait_for("┏ Key search")
+        .type_text("k")
+        .key(Key::Enter)
+        .wait_for("Key search \"k\" (2)")
+        .key(Key::Char('s'))
+        .wait_for("┏ Key search")
+        .expect_text("searching the keys…")
+        .expect_no_text("Esc stops it")
+        .type_text("k1")
+        .key(Key::Enter)
+        .wait_for("Key search \"k1\" (1)")
+        .expect_row_with(&["▸", "k1.log"])
+        .expect_no_text("k2.log")
+        .expect_text("Esc stops it");
+    let mut v = t.quit();
+    v.expect_exit_code(0);
+    let lists = listings(&v.observed.last().api_calls);
+    // The level's first page, and two pages of each search.
+    v.check(
+        "the first search asked for no third page",
+        lists == 5,
         format!("{lists} listings"),
     );
     v.finish();

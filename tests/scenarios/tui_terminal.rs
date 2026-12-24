@@ -274,6 +274,21 @@ fn tui_mouse_false_leaves_the_mouse_to_the_terminal() {
     v.finish();
 }
 
+#[test]
+fn tui_activity_obeys_mouse_false() {
+    let mut t = tui::launch_command(
+        Scenario::tui("tui_activity_obeys_mouse_false")
+            .for_feature("audit")
+            .with_extra_config("\n[tui]\nmouse = false\n"),
+        tui::STANDARD,
+        &["audit", "--watch"],
+    );
+    t.wait_for("Calls (0)").expect_mouse_captures(&[]);
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_sts_actions(&[]);
+    v.finish();
+}
+
 /// `$EDITOR` gets the terminal as the shell would give it.
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]

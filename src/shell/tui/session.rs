@@ -2,10 +2,16 @@
 
 use std::time::Duration;
 
+use tokio::sync::oneshot;
+
 use crate::adapters::config::tui::TuiConfig;
 use crate::adapters::error::CoreError;
 use crate::shell::tui::event::{Event, EventHandler};
 use crate::shell::tui::terminal::Terminal;
+
+/// Resolves once the request it came with is to stop, or the screen is gone.
+/// Each request has its own, so that no stop is taken for another's.
+pub type StopSignal = oneshot::Receiver<()>;
 
 /// A screen that participates in the shared TUI lifecycle.
 #[async_trait::async_trait]
