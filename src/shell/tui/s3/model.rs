@@ -162,8 +162,10 @@ pub enum Focus {
 pub struct Running {
     pub ask: S3Ask,
     pub elapsed_secs: u64,
-    /// `Esc` was pressed; the answer is on its way.
+    /// It was told to stop; the answer is on its way.
     pub stopping: bool,
+    /// What is asked for once it has stopped.
+    pub next: Option<S3Ask>,
 }
 
 pub enum S3Modal {

@@ -397,11 +397,11 @@ fn status_line(model: &DbModel, cut: bool, width: usize) -> Line<'static> {
         let text = if running.stopping {
             format!("stopping… {} s", running.elapsed_secs)
         } else {
-            format!(
-                "{}… {} s  Esc stops it",
-                running.ask.label(),
-                running.elapsed_secs
-            )
+            let esc = match model.key_reader() {
+                KeyReader::Pane | KeyReader::Sql => "  Esc stops it",
+                _ => "",
+            };
+            format!("{}… {} s{esc}", running.ask.label(), running.elapsed_secs)
         };
         return Line::from(Span::styled(fit(&text, width), Tone::Info.style()));
     }

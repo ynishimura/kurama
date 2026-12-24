@@ -164,6 +164,51 @@ fn s3_esc_closes_a_form_or_a_filter_before_it_stops_the_request() {
     }
 }
 
+/// What is typed in a form is asked for at once; what the request it replaces
+/// still sends belongs to rows that are gone.
+#[test]
+fn s3_a_new_list_replaces_the_request_that_runs() {
+    let mut model = fixtures::key_search_running();
+    send(&mut model, key(KeyCode::Char('s')));
+    send(&mut model, key(KeyCode::Char('x')));
+    let effects = send(&mut model, key(KeyCode::Enter));
+    assert!(matches!(effects.as_slice(), [S3Effect::Stop]));
+    assert!(model.form.is_none() && model.notice.is_none());
+    assert_eq!(model.listing.view, View::KeySearch("x".into()));
+
+    // The last thing that was typed is what is asked for.
+    send(&mut model, key(KeyCode::Char('b')));
+    send(&mut model, key(KeyCode::Char('b')));
+    assert!(send(&mut model, key(KeyCode::Enter)).is_empty());
+    let found = Found {
+        objects: Vec::new(),
+        matches: Vec::new(),
+        scanned: 9,
+        read: 0,
+    };
+    send(&mut model, S3Message::Found(found));
+    assert_eq!(model.listing.scanned, 0);
+    let effects = answer(
+        &mut model,
+        Err(Failure {
+            message: "stopped".into(),
+            stopped: true,
+        }),
+    );
+    let bucket = S3Location {
+        bucket: "b".into(),
+        prefix: String::new(),
+    };
+    assert_eq!(
+        asked(&effects),
+        Some(S3Ask::Level {
+            location: bucket,
+            start: S3Position::default(),
+        })
+    );
+    assert_eq!((model.listing.view, model.listing.end), (View::Level, None));
+}
+
 #[test]
 fn s3_the_filter_takes_the_editing_keys() {
     let mut model = fixtures::filtering();

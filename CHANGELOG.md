@@ -282,11 +282,16 @@ skips it.
   the database, data and S3 explorers a form or a filter that is open reads the
   keys first: `Esc` closes it, and the next `Esc` stops the request. It stopped the
   request and left the form open.
+- In the S3 explorer a search, a location or a level that is opened while a request
+  runs stops that request and starts. It was refused until `Esc` had stopped the
+  request.
+- In the database explorer an answer that arrives while a filter is typed waits on
+  its tab. It took the place of the list, and the filter went on reading the keys.
 - `Ctrl-U`, `Ctrl-W`, `Ctrl-A` and `Ctrl-E` work in the filters of these explorers.
 - `F1` opens the help in these explorers too, also while a statement is typed.
-- `q` closes the help or an error on every screen, and quits where none is open. On
-  the home screen and in the API explorer it quit from there, and what was typed
-  into a form was lost.
+- `q`, `Esc` and `Enter` close the help or an error on every screen, `q` a list of
+  requests too, and `q` quits where none is open. On the home screen and in the API
+  explorer `q` quit from there, and what was typed into a form was lost.
 
 ## 0.4.1 - 2026-12-24
 

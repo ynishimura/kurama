@@ -84,14 +84,23 @@ pub(super) fn open(model: &mut S3Model, location: Option<S3Location>) -> Vec<S3E
             },
         ),
     };
-    let effects = ask(model, request);
-    if !effects.is_empty() {
-        reset(model, Listing::new(view, location));
-    }
-    effects
+    replace_list(model, Listing::new(view, location), request)
 }
 
-pub(super) fn reset(model: &mut S3Model, listing: Listing) {
+/// Start over with `listing` and the request that fills it. The one that runs
+/// was for the rows that go, so it is stopped first.
+pub(super) fn replace_list(model: &mut S3Model, listing: Listing, request: S3Ask) -> Vec<S3Effect> {
+    reset(model, listing);
+    match &mut model.running {
+        Some(running) => {
+            running.next = Some(request);
+            stop(model)
+        }
+        None => ask(model, request),
+    }
+}
+
+fn reset(model: &mut S3Model, listing: Listing) {
     let bucket = |listing: &Listing| listing.location.as_ref().map(|at| at.bucket.clone());
     if bucket(&listing) != bucket(&model.listing) {
         model.bucket_region = None;
@@ -116,11 +125,15 @@ pub(super) fn ask(model: &mut S3Model, request: S3Ask) -> Vec<S3Effect> {
         ask: request.clone(),
         elapsed_secs: 0,
         stopping: false,
+        next: None,
     });
     vec![S3Effect::Ask(request)]
 }
 
 fn on_found(model: &mut S3Model, found: Found) {
+    if matches!(&model.running, Some(running) if running.next.is_some()) {
+        return;
+    }
     let listing = &mut model.listing;
     listing
         .rows
@@ -134,7 +147,10 @@ fn on_found(model: &mut S3Model, found: Found) {
 }
 
 fn on_answer(model: &mut S3Model, answer: Answer) -> Vec<S3Effect> {
-    model.running = None;
+    let next = model.running.take().and_then(|running| running.next);
+    if let Some(next) = next {
+        return ask(model, next);
+    }
     let Answer {
         ask,
         outcome,
