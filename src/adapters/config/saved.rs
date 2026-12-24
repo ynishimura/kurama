@@ -149,7 +149,7 @@ impl Saved {
         for database in entries(file, "db") {
             redact_key(database, "password");
         }
-        if let Some(mcp) = file.get_mut("mcp").and_then(Item::as_table_like_mut) {
+        if let Some(mcp) = table_at(file, "mcp") {
             redact_key(mcp, "token");
             for client in entries(mcp, "clients") {
                 redact_key(client, "token");
@@ -204,21 +204,26 @@ pub(super) fn is_reference(item: &Item) -> bool {
         .is_some_and(|text| SecretRef::parse(text).is_ok())
 }
 
-/// The tables in the table `key` of `table`; what is there in place of one is
-/// redacted. A table is asked, not its `Item`, which adds the key it is asked
-/// for.
+/// The table at `key` of `table`; what is there in place of one is redacted. A
+/// table is asked, not its `Item`, which adds the key it is asked for.
+fn table_at<'a>(table: &'a mut dyn TableLike, key: &str) -> Option<&'a mut dyn TableLike> {
+    as_table(table.get_mut(key)?)
+}
+
+/// The tables in the one at `key`.
 fn entries<'a>(
     table: &'a mut dyn TableLike,
     key: &str,
 ) -> impl Iterator<Item = &'a mut dyn TableLike> {
-    let named = table.get_mut(key).and_then(Item::as_table_like_mut);
-    let entries = named.into_iter().flat_map(|named| named.iter_mut());
-    entries.filter_map(|(_, entry)| {
-        if !entry.is_table_like() {
-            redact(entry);
-        }
-        entry.as_table_like_mut()
-    })
+    let named = table_at(table, key).into_iter();
+    named.flat_map(|named| named.iter_mut().filter_map(|(_, entry)| as_table(entry)))
+}
+
+fn as_table(item: &mut Item) -> Option<&mut dyn TableLike> {
+    if !item.is_table_like() {
+        redact(item);
+    }
+    item.as_table_like_mut()
 }
 
 fn redact_key(table: &mut dyn TableLike, key: &str) {
@@ -431,6 +436,26 @@ token = "op://Agent/catalog/credential"
             "{text}"
         );
         assert!(text.contains("password = \"<redacted>\" # pin"), "{text}");
+    }
+
+    #[test]
+    fn what_stands_in_place_of_a_table_that_holds_secrets_is_redacted() {
+        for written in [
+            "auth = \"987654321\"\n",
+            "mcp = 987654321\n",
+            "[[auth]]\ntoken = \"987654321\"\n",
+            "[[auth.x]]\ntoken = \"987654321\"\n",
+            "[[db]]\npassword = \"987654321\"\n",
+            "[[mcp]]\ntoken = \"987654321\"\n",
+            "[mcp]\nclients = \"987654321\"\n",
+            "[[mcp.clients]]\ntoken = \"987654321\"\n",
+        ] {
+            let mut saved = Saved::parse(written).unwrap();
+            saved.redact();
+            let text = saved.text();
+            assert!(text.contains(REDACTED), "{text}");
+            assert!(!text.contains("987654321"), "{text}");
+        }
     }
 
     #[test]

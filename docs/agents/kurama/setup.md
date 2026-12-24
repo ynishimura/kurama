@@ -355,7 +355,7 @@ and `kurama config add --file new.toml --json` appends it.
   has `[agent]` or other clients.
 - `client_secret`, `token` and `password` take a secret reference only;
   anything else -- a literal string, a number -- is `CONFIG_INVALID` naming
-  the key, and its value is not printed back.
+  its line, and its value is not printed back.
 - A refusal of the input names the input's own line (`the input line 3:`)
   and its hint says to fix the input; the file was not changed. A mistake in
   the file itself names `config.toml` and its line.

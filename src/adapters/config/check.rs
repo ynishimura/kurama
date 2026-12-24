@@ -167,8 +167,9 @@ fn follows_an_unread_section(config: &Config, section: &str, unread: &BTreeSet<S
     let named = |kind: &str, name: Option<&String>| {
         name.is_some_and(|name| unread.contains(kind) || unread.contains(&format!("{kind}.{name}")))
     };
-    let listed = |kind: &str, names: &Option<Vec<String>>| {
-        names.iter().flatten().any(|name| named(kind, Some(name)))
+    let listed = |kind: &str, names: &Option<Vec<String>>, read: &dyn Fn(&String) -> bool| {
+        let mut missing = names.iter().flatten().filter(|name| !read(name));
+        missing.all(|name| named(kind, Some(name)))
     };
     match section.split_once('.') {
         Some(("api", name)) => config
@@ -180,9 +181,15 @@ fn follows_an_unread_section(config: &Config, section: &str, unread: &BTreeSet<S
             .get(name)
             .is_some_and(|workspace| named("s3", workspace.s3_source.as_ref())),
         Some(("mcp", "tools")) => unread.contains("obsidian"),
-        Some(("mcp", "apis")) => listed("api", &config.mcp.apis),
-        Some(("mcp", "databases")) => listed("db", &config.mcp.databases),
-        Some(("mcp", "workspaces")) => listed("data", &config.mcp.workspaces),
+        Some(("mcp", "apis")) => listed("api", &config.mcp.apis, &|name| {
+            config.api.contains_key(name)
+        }),
+        Some(("mcp", "databases")) => listed("db", &config.mcp.databases, &|name| {
+            config.db.contains_key(name)
+        }),
+        Some(("mcp", "workspaces")) => listed("data", &config.mcp.workspaces, &|name| {
+            config.data.contains_key(name)
+        }),
         _ => false,
     }
 }
@@ -226,6 +233,14 @@ mod tests {
             let problems = found(&mcp);
             assert_eq!(problems.len(), 1, "{problems:?}");
             assert_eq!(problems[0].0, Some(format!("mcp.{list}")));
+            // Another name that is not there at all is still reported.
+            let problems = found(&format!(
+                "[mcp]\n{list} = [\"nope\", \"x\"]\n\n[{section}.x]\nno_such_key = 1\n"
+            ));
+            assert!(
+                problems.iter().any(|(_, _, text)| text.contains("nope")),
+                "{problems:?}"
+            );
         }
     }
 
@@ -234,6 +249,8 @@ mod tests {
     fn no_problem_repeats_a_value_that_may_be_a_secret() {
         for written in [
             "[auth]\nx = \"987654321\"\n",
+            "[auth]\nx = [\"987654321\"]\n",
+            "[[auth]]\ntoken = \"987654321\"\n",
             "[auth.x]\nkind = \"secrets\"\nenv = \"987654321\"\n",
             "[auth.x]\nkind = \"secrets\"\nenv = 987654321\n",
             "[auth.x]\nkind = \"token\"\ntoken = \"keychain://987654321\"\n",

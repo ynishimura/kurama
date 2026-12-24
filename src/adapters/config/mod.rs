@@ -453,13 +453,14 @@ pub(crate) fn read_error(content: &str, error: &toml::de::Error) -> CoreError {
     }
 }
 
-/// What serde refuses, on one line and without the value it quotes: one written
-/// where a table belongs (`env = "..."`) may be the secret.
+/// What serde refuses, on one line and without the value it quotes, which may
+/// be a secret in the wrong place. An unknown key is named.
 pub(crate) fn describe(error: &toml::de::Error) -> String {
     let message = error.message().replace(['\r', '\n'], " ");
     match message.rsplit_once(", expected ") {
-        Some((found, expected)) if found.starts_with("invalid type: ") => {
-            format!("invalid type, expected {expected}")
+        Some((found, expected)) if unknown_key(&message).is_none() => {
+            let kind = found.split(['"', '`']).next().unwrap_or_default();
+            format!("{}, expected {expected}", kind.trim_end())
         }
         _ => message,
     }

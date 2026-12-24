@@ -157,8 +157,8 @@ impl ConfigFile {
     /// The edited document read as `Config::parse` reads it, then checked
     /// as [`Self::check`] says. What the edit brought in is the edit's
     /// mistake: a value `Config` refuses, named by its line in the edited
-    /// file, unless the file read before the edit was refused with the same
-    /// message on the same line; and a problem the file did not have
+    /// file, unless the file read before the edit was refused for the same
+    /// text on the same line; and a problem the file did not have
     /// before, wherever it is (an `[api.*]` header the new `header` of its
     /// auth forbids).
     pub async fn validate_edit(&self, edit: &Edit) -> Result<Validated> {
@@ -166,11 +166,15 @@ impl ConfigFile {
         let before = toml::from_str::<Config>(self.content());
         let config: Config = toml::from_str(&text).map_err(|error| {
             let line = line_of(&text, error.span());
+            let refused = |text: &str, error: &toml::de::Error| {
+                (
+                    error.message().to_owned(),
+                    line_of(text, error.span()),
+                    error.span().map(|span| text[span].to_owned()),
+                )
+            };
             match &before {
-                Err(own)
-                    if own.message() == error.message()
-                        && line_of(self.content(), own.span()) == line =>
-                {
+                Err(own) if refused(self.content(), own) == refused(&text, &error) => {
                     anyhow::Error::from(read_error(self.content(), own))
                 }
                 _ => InputError::Invalid(format!(
@@ -382,6 +386,13 @@ mod tests {
             error.to_string().contains("config.toml line 2:"),
             "{error:#}"
         );
+        // One literal in place of another is refused in the same words.
+        let literal = "[auth.x]\nkind = \"token\"\ntoken = \"old\"\n";
+        let file = ConfigFile::read(file_with(dir.path(), Some(literal))).unwrap();
+        let mut edit = file.edit().unwrap();
+        edit.set("auth.x.token", "\"new\"").unwrap();
+        let error = file.validate_edit(&edit).await.unwrap_err();
+        assert!(error.downcast_ref::<InputError>().is_some(), "{error:#}");
         // An edit that fixes the file's error and makes another is named
         // by the new error, not the old one.
         let file =
