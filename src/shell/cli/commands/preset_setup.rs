@@ -3,11 +3,12 @@
 //! The steps, in order:
 //!
 //! 1. `configure`: the preset expanded against config.toml (reusing only a
-//!    compatible `[auth.*]`) and its sections appended through the config
-//!    writer, checked whole first -- unless config.toml already has the
-//!    `[api.*]`, which is then kept as it is, so a second run after a stop
-//!    anywhere resumes instead of failing on a taken name. Inputs still
-//!    missing stop the run here with the preset's own setup steps.
+//!    compatible `[auth.*]`, which gets the scopes it lacks) and its sections
+//!    appended through the config writer, checked whole first -- unless
+//!    config.toml already has the `[api.*]`, which is then kept as it is, so a
+//!    second run after a stop anywhere resumes instead of failing on a taken
+//!    name. Inputs still missing stop the run here with the preset's own setup
+//!    steps.
 //! 2. `check`: config.toml is read again and the `[api.*]` typed.
 //! 3. `credential`: whether the API can be used now, from what `status`
 //!    reads: configured is not yet connected.
@@ -136,7 +137,9 @@ struct SetupReport {
     steps: Vec<Step>,
     /// The TOML `configure` appended, or would append on a dry run.
     toml: Option<String>,
-    /// Scopes a reused auth lacks, and the checks' warnings.
+    /// See `CheckedPlan::changes`.
+    changes: Vec<String>,
+    /// The checks' warnings.
     warnings: Vec<String>,
 }
 
@@ -149,15 +152,13 @@ struct Configured {
     path: Option<String>,
     auth: Option<AuthOutcome>,
     toml: Option<String>,
+    changes: Vec<String>,
     warnings: Vec<String>,
 }
 
 pub async fn run(id: &str, request: &PresetRequest, mode: SetupMode, json: bool) -> Result<()> {
     let preset = find_preset(id).ok_or_else(|| PresetError::NotFound(id.to_owned()))?;
-    let api_name = request
-        .api_name
-        .clone()
-        .unwrap_or_else(|| preset.api.name.to_owned());
+    let api_name = request.api_name(preset).to_owned();
     let mut steps = Vec::new();
     let mut configured = Configured::default();
     let failure = run_steps(
@@ -189,6 +190,7 @@ pub async fn run(id: &str, request: &PresetRequest, mode: SetupMode, json: bool)
         complete: steps.iter().all(|step| step.state == StepState::Done),
         steps,
         toml: configured.toml,
+        changes: configured.changes,
         warnings: configured.warnings,
     };
     if json {
@@ -346,7 +348,6 @@ async fn configure(
         name: Some(plan.auth.clone()),
         action: plan.auth_action.as_str(),
     });
-    configured.warnings = plan.warnings.clone();
     if let Err(PresetError::MissingInputs { keys, .. }) = &plan.fragment {
         let error = plan.fragment.clone().expect_err("matched above");
         return (
@@ -355,24 +356,31 @@ async fn configure(
                 StepState::NeedsAction,
                 format!("preset {} needs {}", preset.id, keys.join(", ")),
             )
-            .next(plan.setup[..plan.after_append].to_vec()),
+            .next(plan.setup),
             Some(error.into()),
         );
     }
-    let (appended, validated) = match check_plan(&file, &plan).await {
+    let checked = match check_plan(&file, &plan).await {
         Ok(checked) => checked,
         Err(error) => return stopped(error),
     };
-    configured.warnings = validated.warnings.clone();
+    configured.warnings = checked.validated.warnings.clone();
     configured.toml = plan.fragment.as_ref().ok().cloned();
-    let sections: Vec<String> = appended
+    configured.changes = checked.changes;
+    let sections: Vec<String> = checked
         .units
         .iter()
         .map(|unit| format!("[{unit}]"))
         .collect();
-    let what = match plan.auth_action {
-        AuthAction::Add => sections.join(", "),
-        AuthAction::Reuse => format!("{} (reuses [auth.{}])", sections.join(", "), plan.auth),
+    let sections = sections.join(", ");
+    let what = match (plan.auth_action, &plan.scopes) {
+        (AuthAction::Add, _) => sections,
+        (AuthAction::Reuse, None) => format!("{sections} (reuses [auth.{}])", plan.auth),
+        (AuthAction::Reuse, Some(scopes)) => format!(
+            "{sections} (reuses [auth.{}], with the scope {} added)",
+            plan.auth,
+            scopes.new.join(", ")
+        ),
     };
     if mode == SetupMode::DryRun {
         return (
@@ -384,7 +392,7 @@ async fn configure(
             None,
         );
     }
-    match file.save(validated) {
+    match file.save(checked.validated) {
         Ok(()) => (
             Step::new(
                 "configure",
@@ -503,6 +511,10 @@ fn render_text(report: &SetupReport) -> String {
     }
     if report.dry_run {
         if let (Some(toml), Some(path)) = (&report.toml, &report.path) {
+            if !report.changes.is_empty() {
+                let changes = report.changes.join("\n");
+                out.push_str(&format!("# would change in {path}:\n{changes}\n"));
+            }
             out.push_str(&format!("# would append to {path}:\n{toml}"));
         }
         return out;
@@ -531,6 +543,7 @@ mod tests {
             complete: false,
             steps,
             toml: None,
+            changes: vec![],
             warnings: vec![],
         }
     }

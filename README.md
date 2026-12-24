@@ -161,7 +161,8 @@ For experimental Alpine Linux source builds on x86_64 and aarch64, see
 binary is published. Windows is unsupported.
 
 - AWS role profiles in `~/.aws/config`, with access to their source credentials,
-  or IAM user profiles (no `role_arn`) whose own keys are the credentials
+  SSO profiles that `aws sso login` signs in, or IAM user profiles (no
+  `role_arn`) whose own keys are the credentials
 - [1Password CLI](https://developer.1password.com/docs/cli/) (`op`) for `op://`
   secrets, and to fill in MFA codes; the item is set up in
   [Configuration](#configuration). Without an item, kurama
@@ -470,7 +471,7 @@ its CSV, JSONL and Parquet files, and the API tab its `openapi.*` and
 `swagger.*` files (JSON or YAML), marked `found here`. Only their names and
 sizes are read, subdirectories are not searched, and each tab lists the first
 1,000 files. Without an AWS profile the
-screen opens on the first tab that has a row. Enter acts on the selected row:
+screen opens on the first tab that has a row of yours. Enter acts on the selected row:
 
 - on an Auth source, it runs `kurama login`;
 - on an API, a database, a Data workspace or an S3 connection, it opens that
@@ -478,6 +479,24 @@ screen opens on the first tab that has a row. Enter acts on the selected row:
 - on a file found here, it opens the database explorer for SQLite, the OpenAPI
   explorer for an API description, and the data explorer on the first rows of the
   others.
+
+An Auth or API tab with nothing configured lists the providers `kurama preset`
+ships sections for. With something configured, `a` on these tabs offers the same
+list in the palette, where each is `add github`. Enter on one writes the sections
+`kurama preset setup` writes, without the options. It stops there: it does not send
+a first request, and it does not install the Agent Skill for Claude Code.
+
+1. It asks for what the preset needs, one question at a time, with the
+   provider's page to create a token or an OAuth client. A secret is given as a
+   reference, with an example for each store this machine can read; a literal one
+   is refused and not shown again. When the API's name is taken, it asks for another
+   one first, which also names a credential of its own for the second account.
+2. It shows the TOML it would add, and the scopes an `[auth.*]` it signs in with
+   would get. Nothing is written until you press <kbd>Ctrl-S</kbd>; Enter does nothing
+   there, and no secret is read. <kbd>Esc</kbd> goes one step back, and out of the
+   first one without a change.
+3. It writes the sections and selects the new row: the Auth source when it needs
+   a login, else the API. For an API without a description it says how to call it.
 
 A command that fails leaves its error and hint on the screen, and dismissing
 them returns to the row, search and modes you left.
@@ -515,7 +534,8 @@ terminal that does not answer gets the colors for a dark one.
 | <kbd>↑</kbd> <kbd>↓</kbd> / <kbd>j</kbd> <kbd>k</kbd> | Move; <kbd>Home</kbd> <kbd>End</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> jump |
 | <kbd>/</kbd> | Search profiles; type to filter, Backspace to edit, Esc to clear. <kbd>Enter</kbd> keeps the filter: <kbd>/</kbd> edits it again and <kbd>Esc</kbd> clears it |
 | <kbd>1</kbd>-<kbd>6</kbd> / <kbd>Tab</kbd> | Switch to the AWS, Auth, API, DB, Data or S3 tab |
-| <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | Go to any profile, source, API, operation, database or bucket, or run an action by name: `console dev`, `login github` |
+| <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | Go to any profile, source, API, operation, database or bucket, or run an action by name: `console dev`, `login github`, `add linear` |
+| <kbd>a</kbd> | Add a provider, on the Auth and API tabs |
 | <kbd>Enter</kbd> | Assume the selected role |
 | <kbd>r</kbd> | Toggle read-only mode |
 | <kbd>Esc</kbd> | Stop a role that is being assumed or a console that is opening. Nothing of it reaches the shell |
@@ -601,8 +621,8 @@ nothing to a first answer and reports each step as `done`, `planned`,
    The TOML is expanded in full, with a comment naming the preset, so the
    file itself shows every URL a credential is sent to. The file's bytes and
    comments are kept, an `[auth.*]` the file already has is reused only when
-   its contract matches the preset's (scopes it lacks are a warning and a
-   step), `--as` renames the API and `--auth-as` the auth, and the result is
+   its contract matches the preset's (scopes it lacks are added to it in the
+   same save), `--as` renames the API and `--auth-as` the auth, and the result is
    checked whole before the one write. An `[api.*]` that is already there is
    kept as it is, so a second run resumes where the first stopped.
 2. It reads config.toml back and says whether the credential can be used
@@ -733,12 +753,36 @@ aws_profile = "dev"            # exclusive with auth
 
 STS requests are signed for the region the selected profile gets, its own or
 that of `[default]`, and without either for that of its `source_profile`. The role session duration comes from `duration_seconds` in
-`~/.aws/config` (3600 seconds when absent). Read-only mode attaches
+`~/.aws/config` (3600 seconds when absent), and its `external_id` is sent for a
+trust policy that asks for one. Read-only mode attaches
 `arn:aws:iam::aws:policy/ReadOnlyAccess`.
 
-The AWS profiles are those of `~/.aws/config`. A name only
-`~/.aws/credentials` has is one too: an IAM user that signs with its own keys,
-in the region of its section.
+The AWS SDK assumes the role of a profile that says itself where its
+credentials come from (`web_identity_token_file`, `credential_source`), and a
+role that only `~/.aws/credentials` names. No
+1Password item and no other profile's keys sign for it, nor for a role whose
+`source_profile` leads to it. `credential_source = Environment` gives a role no
+keys: kurama clears the AWS variables of its environment first. The SDK sends `role_session_name` and,
+except with a token file, `external_id`, but no `duration_seconds` (the session
+lasts an hour), no MFA code and no policy, so `--readonly` is refused
+(`PROFILE_INVALID`).
+
+A profile with `sso_account_id` and `sso_role_name` gets its role from IAM
+Identity Center, with an `sso_session` or with an `sso_start_url` of its own.
+kurama uses the login the AWS CLI keeps in `~/.aws/sso/cache`: `kurama status`
+shows the account, the role and how long the login lasts, and names
+`aws sso login --profile NAME` where a person has to sign in. `kurama login NAME`
+says until when the login is valid and exits 3 without one. Settings the AWS SDK
+refuses, such as an `sso_region` beside an `sso_session`, are named with the
+reason by `kurama status --ready` and by the run. Nothing else signs
+for such a profile, and nothing narrows its role: `--readonly` is refused here too.
+
+The AWS profiles are those of `~/.aws/config` and `~/.aws/credentials`. As in the
+AWS CLI, the second file counts first for the region and for where the credentials
+come from (`role_arn`, `source_profile`, SSO settings and the like); `mfa_serial`,
+`duration_seconds` and the `external_id` kurama sends count in the first alone. No
+1Password item signs for a name only the second has. A `source_profile` that is a
+role itself and has an access key signs with that key; its role is not assumed first.
 A profile without `role_arn` is used as an IAM user: no AssumeRole, the
 long-term keys it signs with (its 1Password item from `[onepassword]` /
 `[onepassword.mappings]`, else its own entry in `~/.aws/credentials`) are
@@ -843,9 +887,9 @@ In an agent run, `db --execute --commit` needs `--confirm` whatever
 rules, run `kurama api <API> <TARGET> --dry-run` yourself: it says whether an
 agent's run may send the request, needs `--confirm` or is refused, and which rule
 decides. An
-`exec` on a profile without `role_arn` (an IAM user) has no role session to
-attach ReadOnlyAccess to, so with `exec_readonly` it is refused and needs
-`--confirm` too.
+`exec` on a profile without `role_arn` (an IAM user) or with a source of its
+own has no role session kurama could attach ReadOnlyAccess to, so with
+`exec_readonly` it is refused and needs `--confirm` too.
 
 ### Diagnose a failed Step Functions execution
 
@@ -911,17 +955,28 @@ A live `diagnose` records the UID, decision and request ID by default,
 including local CLI calls. Match the result's `request_id` with that field
 in `kurama audit --json`. The execution name, state and event data are omitted.
 
-For a named HTTP client, a `tools/call` request adds an `mcp` entry by
-default. It records the configured `client`, the known tool in `target`
-(or `unknown`), and the dispatch `decision`. An `allow` lets the command
-start its own checks. It can still refuse the request. Look for a separate
-command entry for the outcome. The MCP entry has no exit code.
+Each `tools/call` that `kurama mcp` answers adds an `mcp` entry by default, over
+stdio and HTTP alike. It records the known tool in `target` (or `unknown`), the
+`client` when `[mcp.clients]` names one, and the `decision`:
+
+- `allow`: the command starts and does its own checks, so it can still refuse
+  the request. How it ended is in its own entry, which has the same `call_id`.
+  `ready` and `list_apis` have no such entry, nor has a command that finds the
+  configuration invalid.
+- `deny`: the server refused the call and ran nothing.
+- `interrupted`: a second entry for an allowed call whose command did not end:
+  `[mcp] call_timeout` came, the client or the server went away, or the command
+  could not be started.
+
+The server makes the `call_id`; one that a client sends is ignored. An `mcp`
+entry has no exit code.
 
 By default, each `api`, `exec`, `db` and `data` call of an agent run is
 appended to `~/.local/state/kurama/audit.jsonl` (mode 600). `[audit] enabled`
 changes that, as shown below. An entry records:
 
-- the time, the command, and the API, source, database or workspace;
+- the time, the command, and the API, source, database or workspace (`ad-hoc`
+  for what an agent named that is no section of the configuration);
 - the HTTP method and, for an OpenAPI operation, the unexpanded route template in `route`;
 - the status, the exit code and the duration;
 - whether an agent ran it;
@@ -939,7 +994,7 @@ call itself does not fail.
 
 ```toml
 [audit]
-enabled = true         # every run; false: none; absent: agent calls, diagnoses and named MCP decisions
+enabled = true         # every run; false: none; absent: agent calls, diagnoses and MCP decisions
 max_bytes = 1048576    # the default: past it the log moves to audit.jsonl.1
 ```
 
@@ -1736,7 +1791,9 @@ CNAME, an alias, an IP address), kurama stops before it sends a user name and
 names the host it expected. Set `host` to a name the certificate carries. If
 you know the server under another name, `tls = "verify-ca"` skips the name: a
 certificate for any host then passes when a trusted authority signed it. The
-public web authorities are always trusted, and `ca_file` adds to them.
+public web authorities are always trusted, and `ca_file` adds to them. Only the
+section decides all this: `PGHOSTADDR`, `PGSSLROOTCERT` and the other variables
+of `psql` change nothing here, and a command of `kurama exec` still gets them.
 
 A user that authenticates with IAM needs no stored password.
 `[db.<name>.iam]` names an AWS profile, and that profile's role signs a
@@ -1750,6 +1807,9 @@ Writing uses `--execute`, and two checks refuse it before a connection is
 opened: the section needs `allow_write = true`, and the call needs
 `--rollback` or `--commit`. Nothing prompts. `--rollback` runs every
 statement and keeps nothing, so you can measure a change before you make it.
+A statement that would end the transaction itself, such as `COMMIT`, is
+refused, and with `--rollback` so is one that MySQL commits by itself, such as
+`CREATE TABLE`.
 `--max-affected-rows` rolls back a statement that changes more rows than
 intended, before the commit rather than after it.
 See [the guards, the bounds and what is unverified](docs/development/database.md).
@@ -1861,6 +1921,11 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
   the proxy: S3, Systems Manager, Secrets Manager, console federation, OAuth,
   `[api.*]`, 1Password and databases connect as before, and the command
   `kurama exec` starts gets no proxy variable.
+- Not the requests of the AWS SDK: it assumes the role of a profile with a
+  `web_identity_token_file` or a `credential_source` itself, and a role that only
+  `~/.aws/credentials` names, from this machine's own address, so a trust policy that allows only the proxy's address
+  refuses it. IAM Identity Center is asked for the role of an SSO profile
+  directly too.
 - Schemes: `http://` and `https://` name an HTTP proxy, which kurama asks to
   CONNECT. `socks5h://` names a SOCKS5 proxy that resolves the STS host name
   itself; `socks5://` one that is handed the address kurama resolved. A SOCKS

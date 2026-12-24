@@ -132,7 +132,12 @@ impl ConfigFile {
     /// file's bytes stay as they are; a newline and a blank line go before
     /// the fragment when the file does not end with them.
     pub fn append(&self, fragment: &str) -> Result<Appended> {
-        let saved = Saved::parse(self.content()).map_err(CoreError::from)?;
+        self.append_to(self.content(), fragment)
+    }
+
+    /// [`Self::append`] after `content`: the file, or an edit of it.
+    pub fn append_to(&self, content: &str, fragment: &str) -> Result<Appended> {
+        let saved = Saved::parse(content).map_err(CoreError::from)?;
         let units = check_input(fragment)?.units();
         let existing = saved.units();
         let taken: Vec<String> = units
@@ -147,7 +152,6 @@ impl ConfigFile {
             }
             .into());
         }
-        let content = self.content();
         let mut added = String::new();
         if !content.is_empty() {
             if !content.ends_with('\n') {

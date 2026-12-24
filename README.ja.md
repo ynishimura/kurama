@@ -117,7 +117,7 @@ kurama data 's3://my-bucket/orders/2026-08.parquet' --aws-profile ops --query 'S
 - **ローカルデータ** — [手元のファイルに SQL を実行](#ファイルの分析)できます。クラウドの設定は不要です。
 
 ### 動作環境
-<!-- en: b6b0319efb82 -->
+<!-- en: 76d0c7176270 -->
 
 kurama は macOS と zsh（macOS の既定のシェル）を対象にしています。MFA セッションキャッシュと OAuth トークンの保存先は、ログインキーチェーンです。
 
@@ -134,7 +134,7 @@ Linux（`x86_64` と `aarch64`、glibc）でもビルドと実行ができます
 
 Alpine Linux（x86_64、aarch64）向けに [musl の動的リンクによるソースビルド](docs/development/setup.md#alpine-linux) を試験的に用意しています。musl 版バイナリは配布していません。Windows は未対応です。
 
-- `~/.aws/config` にある AWS ロールのプロファイルと、その元になる認証情報へのアクセス。または、自身のキーをそのまま認証情報とする IAM ユーザーのプロファイル（`role_arn` なし）
+- `~/.aws/config` にある AWS ロールのプロファイルと、その元になる認証情報へのアクセス。`aws sso login` でサインインする SSO プロファイル、または自身のキーをそのまま認証情報とする IAM ユーザーのプロファイル（`role_arn` なし）でも構いません
 - `op://` シークレットと、MFA コードの自動入力のための [1Password CLI](https://developer.1password.com/docs/cli/)（`op`）。アイテムの用意は[設定](#設定)で説明します。アイテムがなければ、kurama が端末で[コードを尋ねます](#mfa-セッションキャッシュ)
 
 ### インストール
@@ -334,7 +334,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 `exec` は起動したコマンド自身の終了コードを返します。`Ctrl-C`、SIGTERM、SIGHUP を受け取ると、起動した `op` や `session-manager-plugin` も含めて 1 秒ほどで終了し、シェルには 128 + シグナル番号（`Ctrl-C` なら 130）が渡ります。例外は `db` と `data` のステートメントを実行している間の `Ctrl-C` だけで、ステートメントを止めて `error[DB_FAILED]` または `error[DATA_FAILED]` として報告します。SIGTERM と SIGHUP は、このときも実行を終了します。`KURAMA_LOG_FORMAT=json` を設定すると、stderr のログが 1 行 1 つの JSON オブジェクトになります。`RUST_LOG` には `target=level` の指定をカンマ区切りで書きます（`kurama=debug,hyper=trace`）。レベルだけを書くと全ターゲットに適用され、ターゲットだけを書くとそのターゲットのすべてのログが出ます。レベルとして読めない指定は stderr に示したうえで無視します。stdout に出るのはデータだけです。エクスポート用のスクリプト、JSON、ステータスの表、または `exec` で実行したコマンドの出力です。
 
 ### TUI モード
-<!-- en: cece2b513ca1 -->
+<!-- en: 9a355c253a68 -->
 
 コマンドを付けずに `kurama` を実行すると、ホーム画面が開きます。表示されるものは次のとおりです。
 
@@ -345,11 +345,17 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 
 Enter を押すと、`kurama env` と同じように選択中のプロファイルをエクスポートします。MFA コードを持つ 1Password のアイテムがない場合は、ダイアログでコードを尋ねます。ヘッダーには選択中のプロファイルの MFA セッションの残り時間も表示され、15 分を切ると警告が出ます。
 
-ヘッダーの下のタブで AWS、Auth、API、DB、Data、S3 を切り替えます（キーは `1`-`6` または `Tab`）。各タブには `kurama status` が報告する行と詳細が表示され、タブを切り替えても何も呼び出しません。設定がなくても使えます。DB タブには現在のディレクトリにある SQLite ファイル、Data タブには CSV、JSONL、Parquet ファイル、API タブには `openapi.*` と `swagger.*`（JSON か YAML）のファイルも `found here` と表示して並べます。読むのはファイル名とサイズだけで、サブディレクトリは探しません。各タブに並べるのは最初の 1,000 ファイルまでです。AWS プロファイルがないときは、行のある最初のタブを開きます。Enter は選択中の行に対して動作します。
+ヘッダーの下のタブで AWS、Auth、API、DB、Data、S3 を切り替えます（キーは `1`-`6` または `Tab`）。各タブには `kurama status` が報告する行と詳細が表示され、タブを切り替えても何も呼び出しません。設定がなくても使えます。DB タブには現在のディレクトリにある SQLite ファイル、Data タブには CSV、JSONL、Parquet ファイル、API タブには `openapi.*` と `swagger.*`（JSON か YAML）のファイルも `found here` と表示して並べます。読むのはファイル名とサイズだけで、サブディレクトリは探しません。各タブに並べるのは最初の 1,000 ファイルまでです。AWS プロファイルがないときは、設定したものかファイルがある最初のタブを開きます。Enter は選択中の行に対して動作します。
 
 - Auth ソースでは `kurama login` を実行します。
 - API、データベース、Data ワークスペース、S3 接続では、それぞれのエクスプローラーを開きます。エクスプローラーを終了するとタブに戻ります。
 - `found here` のファイルでは、SQLite ならデータベースエクスプローラー、API の定義なら OpenAPI エクスプローラーを開き、それ以外ならデータエクスプローラーを開いて先頭の行を表示します。
+
+Auth タブと API タブに設定したものが何もないときは、`kurama preset` がセクションを同梱しているプロバイダーを並べます。設定済みのものがあるときは、これらのタブで `a` を押すと、パレットに同じ一覧が `add github` のような名前で開きます。Enter を押すと、`kurama preset setup` が書き込むのと同じセクションを、オプションを書かずに追加できます。行うのは追加までです。最初のリクエストは送らず、Claude Code 用の Agent Skill も書き込みません。
+
+1. プリセットに必要な項目を 1 つずつ尋ねます。トークンや OAuth クライアントを作るプロバイダーのページもここで示します。シークレットは参照で指定します。この端末で読める保存先ごとに参照の例を表示し、値そのものを入力した場合は拒否して、再表示もしません。API の名前がすでに使われているときは、最初に別の名前を尋ねます。その名前は、2 つ目のアカウント専用の認証情報の名前にもなります。
+2. 追加する TOML と、再利用する `[auth.*]` に加わるスコープを表示します。<kbd>Ctrl-S</kbd> を押すまで何も書き込まず、シークレットも読みません。ここで Enter を押しても何も起きません。<kbd>Esc</kbd> で 1 つ前の手順に戻り、最初の手順からは何も変えずに閉じます。
+3. セクションを書き込み、新しい行を選択します。ログインが必要なら Auth ソースの行、そうでなければ API の行です。定義（OpenAPI）のない API では、呼び出し方を表示します。
 
 失敗したコマンドは、エラーと hint を画面に残します。閉じると、元の行、検索、モードのまま続けられます。
 
@@ -373,7 +379,8 @@ mouse = false
 | <kbd>↑</kbd> <kbd>↓</kbd> / <kbd>j</kbd> <kbd>k</kbd> | 移動。<kbd>Home</kbd> <kbd>End</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> でジャンプ |
 | <kbd>/</kbd> | プロファイルを検索。入力で絞り込み、Backspace で編集、Esc でクリア。<kbd>Enter</kbd> で絞り込みを残したあとも、<kbd>/</kbd> で再編集、<kbd>Esc</kbd> でクリアできます |
 | <kbd>1</kbd>-<kbd>6</kbd> / <kbd>Tab</kbd> | AWS、Auth、API、DB、Data、S3 のタブに切り替え |
-| <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | プロファイル、ソース、API、オペレーション、データベース、バケットのどれにでも移動。`console dev` や `login github` のように、操作も名前で実行できます |
+| <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | プロファイル、ソース、API、オペレーション、データベース、バケットのどれにでも移動。`console dev`、`login github`、`add linear` のように、操作も名前で実行できます |
+| <kbd>a</kbd> | プロバイダーを追加する（Auth タブと API タブ） |
 | <kbd>Enter</kbd> | 選択中のロールを引き受ける |
 | <kbd>r</kbd> | 読み取り専用モードの切り替え |
 | <kbd>Esc</kbd> | 引き受け中のロール、または開いている途中のコンソールを中止する。中止した分はシェルに何も渡りません |
@@ -383,7 +390,7 @@ mouse = false
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了。ヘルプやエラーの上では <kbd>q</kbd> はそれを閉じる |
 
 ## 設定
-<!-- en: 916fa7075938 -->
+<!-- en: 15e6f7f63f2f -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -430,7 +437,7 @@ kurama config set auth.legacy.client_secret '"op://Agent/Legacy/client_secret"' 
 
 `kurama preset setup <ID> --set <key>=<value>...` は、プリセットを 1 つ、何もない状態から最初の応答まで進めます。各手順を `done`、`planned`、`needs_action`、`failed`、`skipped` のいずれかで報告し、次に実行するコマンドを示します。
 
-1. `config add` と同じ書き込み処理で、プリセットのセクションを追加します。TOML は省略せずに展開され、プリセット名のコメントが付くので、認証情報の送り先となる URL はすべてファイルを見れば分かります。ファイルの既存の内容とコメントは残ります。既存の `[auth.*]` は、その内容がプリセットと一致する場合に限って再利用します（足りないスコープは警告と手順で示します）。`--as` で API の名前を、`--auth-as` で認証の名前を変えられます。書き込みの前に、結果全体を検証します。`[api.*]` がすでにあればそのまま残すので、2 回目の実行は前回止まったところから再開します。
+1. `config add` と同じ書き込み処理で、プリセットのセクションを追加します。TOML は省略せずに展開され、プリセット名のコメントが付くので、認証情報の送り先となる URL はすべてファイルを見れば分かります。ファイルの既存の内容とコメントは残ります。既存の `[auth.*]` は、その内容がプリセットと一致する場合に限って再利用します（足りないスコープは、同じ書き込みで追加します）。`--as` で API の名前を、`--auth-as` で認証の名前を変えられます。書き込みの前に、結果全体を検証します。`[api.*]` がすでにあればそのまま残すので、2 回目の実行は前回止まったところから再開します。
 2. config.toml を読み直し、人の操作なしで認証情報を使えるかを示します（必要なログインは次の手順として示します）。
 3. kurama の Agent Skill を `~/.claude/skills/kurama/SKILL.md` に書きます。
 4. プリセットの例を 1 回の GET で送ります。この読み取りには `kurama api` と同じく `[agent]` ポリシーと監査ログが適用されます。
@@ -552,9 +559,13 @@ aws_profile = "dev"            # exclusive with auth
 # region = "ap-northeast-1"    # --service / --region on the command line win
 ```
 
-STS へのリクエストは、選んだプロファイルが得るリージョン（自身のもの、なければ `[default]` のもの）で署名します。どちらもなければ `source_profile` のリージョンを使います。ロールのセッション期間は `~/.aws/config` の `duration_seconds` から取ります（ない場合は 3600 秒）。読み取り専用モードでは `arn:aws:iam::aws:policy/ReadOnlyAccess` を付与します。
+STS へのリクエストは、選んだプロファイルが得るリージョン（自身のもの、なければ `[default]` のもの）で署名します。どちらもなければ `source_profile` のリージョンを使います。ロールのセッション期間は `~/.aws/config` の `duration_seconds` から取ります（ない場合は 3600 秒）。ロールの信頼ポリシーが外部 ID を求める場合に備え、`external_id` も送ります。読み取り専用モードでは `arn:aws:iam::aws:policy/ReadOnlyAccess` を付与します。
 
-AWS プロファイルは `~/.aws/config` にあるものです。`~/.aws/credentials` にだけある名前も、そのセクションのキーとリージョンで署名する IAM ユーザーのプロファイルになります。`role_arn` のないプロファイルは IAM ユーザーとして使います。AssumeRole はせず、そのプロファイルが署名に使う長期キー（`[onepassword]` / `[onepassword.mappings]` の 1Password アイテム、なければ `~/.aws/credentials` にあるそのプロファイル自身のエントリ）を、セッショントークンなしで `env` がエクスポートし、`exec` が渡します。`mfa_serial` があれば代わりに MFA セッション（MFA コードで GetSessionToken）を取得し、ほかの MFA セッションと同じくキャッシュして再利用します。このようなプロファイルには絞り込む対象のロールセッションも、コンソールにサインインするためのロールセッションもないため、`--readonly` は拒否され（`PROFILE_INVALID`）、`console` も拒否されます（`KIND_UNSUPPORTED`）。`kurama status` では `"auth": "iam_user"` として表示されます。
+認証情報の取得元を自分で指定しているプロファイル（`web_identity_token_file`、`credential_source`）のロールと、`~/.aws/credentials` だけに書かれたロールは、AWS SDK が引き受けます。1Password のアイテムやほかのプロファイルのキーでは署名しません。`source_profile` をたどった先がこのようなプロファイルになるロールも同じです。`credential_source = Environment` のロールはキーを得られません。kurama が先に自身の環境から AWS の変数を消すためです。SDK は `role_session_name` と、トークンファイルを使う場合を除いて `external_id` を送ります。`duration_seconds`（セッションは 1 時間）、MFA コード、ポリシーは送らないため、`--readonly` は拒否されます（`PROFILE_INVALID`）。
+
+`sso_account_id` と `sso_role_name` のあるプロファイルは、IAM Identity Center からロールを得ます。`sso_session` を使う形と、`sso_start_url` を自分で持つ形のどちらにも対応します。kurama は AWS CLI が `~/.aws/sso/cache` に保存したログインを使います。`kurama status` はアカウント、ロール、ログインの残り時間を表示し、人によるサインインが必要なら `aws sso login --profile NAME` を示します。`kurama login NAME` はログインがいつまで有効かを表示し、有効なログインがなければ終了コード 3 で終わります。`sso_session` と `sso_region` を同じプロファイルに書くなど、AWS SDK が受け付けない設定は、`kurama status --ready` と実行時のエラーが理由を示します。このようなプロファイルにほかのキーで署名することはなく、ロールの権限を絞り込む手段もないため、`--readonly` はここでも拒否されます。
+
+AWS プロファイルは `~/.aws/config` と `~/.aws/credentials` にあるものです。リージョンと、認証情報の取得元に関する設定（`role_arn`、`source_profile`、SSO の設定など）が両方にあるときは、AWS CLI と同じく `~/.aws/credentials` の値を使います。`mfa_serial`、`duration_seconds` と、kurama が送る `external_id` は、`~/.aws/config` のものだけを使います。`~/.aws/credentials` にだけある名前に、1Password のアイテムで署名することはありません。`source_profile` に指定したプロファイルがロールで、アクセスキーも持つ場合は、そのキーで署名します。先にそのロールを引き受けることはありません。`role_arn` のないプロファイルは IAM ユーザーとして使います。AssumeRole はせず、そのプロファイルが署名に使う長期キー（`[onepassword]` / `[onepassword.mappings]` の 1Password アイテム、なければ `~/.aws/credentials` にあるそのプロファイル自身のエントリ）を、セッショントークンなしで `env` がエクスポートし、`exec` が渡します。`mfa_serial` があれば代わりに MFA セッション（MFA コードで GetSessionToken）を取得し、ほかの MFA セッションと同じくキャッシュして再利用します。このようなプロファイルには絞り込む対象のロールセッションも、コンソールにサインインするためのロールセッションもないため、`--readonly` は拒否され（`PROFILE_INVALID`）、`console` も拒否されます（`KIND_UNSUPPORTED`）。`kurama status` では `"auth": "iam_user"` として表示されます。
 
 `issuer` は `auth_url` / `token_url` / `device_auth_url` の明示的な指定と同時には使えず、`auth` は `aws_profile` と同時には使えません。これらの URL と、ディスカバリードキュメントが示す各エンドポイントは、`https://` でなければなりません。`http://` は `localhost` かループバックアドレスに限って受け付けます。それ以外では、グラントの認証情報（クライアントシークレット、コード、リフレッシュトークン、デバイスコード）が平文でネットワークを流れてしまうためです。ソースが受け付けるキーは `kind` で決まり、もう一方の種類に属するキーは行番号付きで拒否されます。
 
@@ -577,7 +588,7 @@ OpenID Connect Discovery を使う場合は、パスや末尾のスラッシュ�
 `kurama exec` は親プロセスの `OP_SERVICE_ACCOUNT_TOKEN` を除いてから、選択したソースの変数を設定します。ソース側で同名の変数を明示的に指定することはできます。ほかの環境変数は引き継がれる場合があり、実行したコマンドは受け取った値を出力できます。自律型エージェントには専用の OS アカウントを用意し、ロールと保管庫へのアクセスを必要最小限に絞ってください。重要な操作には、エージェントから独立した承認手続きを設けてください。
 
 ### エージェント向けのガードレール（`[agent]`）
-<!-- en: d4136aa09171 -->
+<!-- en: 1ee5cb898755 -->
 
 環境変数 `KURAMA_AGENT` が空でも `0` でもない値に設定された実行は、エージェントによる実行として扱われます。たとえばエージェント自身の設定で指定してください。エージェントの実行には `[agent]` ポリシーが適用され、人の実行には適用されません。拒否された呼び出しは、認証情報を読む前に `error[AGENT_POLICY_DENIED]`（終了コード 3）で終わります。人が `--confirm` を付ければ通せます。
 
@@ -601,7 +612,7 @@ allow_methods = ["GET", "POST"]
 
 パスは、送信するままの形と、サーバーが読み取りうる形（デコードし、`//` と `;x` を取り除いたもの）の両方でルールと照合します。`deny_paths` はどちらか一方でも一致すれば拒否し、`allow_paths` は両方の一致を必要とします。エンコードされた `..` は、どちらのルールがある場合も拒否します。サーバーがパスをどう振り分けるかを kurama がすべて知ることはできないので、`deny_paths` より `allow_paths` を優先し、エージェントには、拒否したい操作がそもそもできないトークンを渡してください。
 
-エージェントの実行では、`allow_write` の値にかかわらず `db --execute --commit` に `--confirm` が必要です。`--rollback` とすべての `--dry-run` には何も要りません。ルールを試すには、自分で `kurama api <API> <TARGET> --dry-run` を実行します。エージェントがそのリクエストを送れるか、`--confirm` が必要か、拒否されるかと、その理由になったルールを表示します。`role_arn` のないプロファイル（IAM ユーザー）への `exec` には ReadOnlyAccess を付けるロールセッションがないため、`exec_readonly` のもとでは拒否され、やはり `--confirm` が必要です。
+エージェントの実行では、`allow_write` の値にかかわらず `db --execute --commit` に `--confirm` が必要です。`--rollback` とすべての `--dry-run` には何も要りません。ルールを試すには、自分で `kurama api <API> <TARGET> --dry-run` を実行します。エージェントがそのリクエストを送れるか、`--confirm` が必要か、拒否されるかと、その理由になったルールを表示します。`role_arn` のないプロファイル（IAM ユーザー）や、認証情報の取得元を自分で指定しているプロファイルへの `exec` には、kurama が ReadOnlyAccess を付けられるロールセッションがないため、`exec_readonly` のもとでは拒否され、やはり `--confirm` が必要です。
 
 ### Step Functions の実行失敗を調べる
 <!-- en: ba9475dd63ea -->
@@ -639,15 +650,21 @@ kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:fail
 対象は `arn:aws:states` の通常の実行 ARN で、ステートマシン名と実行名には半角英数字、ハイフン、アンダースコアを使えます。単純な Task、Lambda、Fail の履歴をたどれる場合のみステートを表示します。
 
 ### 監査ログ（`kurama audit`）
-<!-- en: e0dc95d94223 -->
+<!-- en: 02a8b2860364 -->
 
 実際の `diagnose` ではローカル CLI でも既定で UID、許可・拒否、リクエスト ID を記録します。診断結果の `request_id` と `kurama audit --json` の同じ項目を照合できます。実行名、ステート名、履歴の内容は記録しません。
 
-名前付き HTTP クライアントの `tools/call` では、既定で `mcp` の記録が残ります。`client` は設定した名前、`target` は既知のツール名（不明なら `unknown`）、`decision` は実行前の判定です。`allow` の後でも、個別のコマンドが自身のポリシーで拒否することがあります。コマンドの結果は別の記録に残り、MCP の判定には終了コードが付きません。
+`kurama mcp` が受けた `tools/call` ごとに、既定で `mcp` の記録が残ります。stdio でも HTTP でも同じです。`target` は既知のツール名（不明なら `unknown`）、`client` は `[mcp.clients]` に設定した名前（ある場合）、`decision` は次のいずれかです。
+
+- `allow`: コマンドを起動しました。その後、コマンド自身の確認で拒否されることもあります。結果はコマンド自身の記録に残り、`call_id` が同じです。`ready` と `list_apis`、設定が不正で止まったコマンドには、コマンド自身の記録はありません。
+- `deny`: サーバーが拒否し、何も実行していません。
+- `interrupted`: 許可した呼び出しのコマンドが、終わらずに止まりました。`[mcp] call_timeout` に達した、クライアントまたはサーバーがいなくなった、コマンドを起動できなかった、のいずれかで、2 つ目の記録として残ります。
+
+`call_id` はサーバーが作り、クライアントが送った値は使いません。`mcp` の記録には終了コードが付きません。
 
 既定では、エージェントの実行による `api`、`exec`、`db`、`data` の各呼び出しが `~/.local/state/kurama/audit.jsonl`（パーミッション 600）に追記されます。下の例のように `[audit] enabled` で変更できます。記録される内容は次のとおりです。
 
-- 時刻、コマンド、API・ソース・データベース・ワークスペースの名前
+- 時刻、コマンド、API・ソース・データベース・ワークスペースの名前（エージェントが設定にない名前やパスを渡した場合は `ad-hoc`）
 - HTTP メソッド。OpenAPI の操作では展開前のルートを `route` に記録
 - ステータス、終了コード、所要時間
 - エージェントによる実行かどうか
@@ -660,7 +677,7 @@ kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:fail
 
 ```toml
 [audit]
-enabled = true         # every run; false: none; absent: agent calls, diagnoses and named MCP decisions
+enabled = true         # every run; false: none; absent: agent calls, diagnoses and MCP decisions
 max_bytes = 1048576    # the default: past it the log moves to audit.jsonl.1
 ```
 
@@ -1034,7 +1051,7 @@ kurama status --kind s3 --json    # the [s3.*] connections, nothing reached
 
 ロールは画面を開く前に引き受け、認証情報の残り時間が 1 分を切ったときだけ引き受け直します。
 ## データベース
-<!-- en: c11ec080cedd -->
+<!-- en: e7a4be2c5d18 -->
 
 `kurama db` は、設定したデータベースか、パスで指定した SQLite ファイルを読みます。DSN を組み立てたり、パスワードを探したり、`mysql` のコマンドラインを手で書いたりする必要はありません。
 
@@ -1107,11 +1124,11 @@ aws_profile = "dev"
 
 読み取りで書き込みは起きず、1 つの文が 2 つに化けることもありません。SQLite ファイルは読み取り専用で開き、SQLite がどの文も実行する前に文の数を数えるので、`SELECT 1; DROP TABLE t` が実行されることはありません。サーバーでは、文を読み取り専用トランザクションの中で実行します。パラメーターはバインドするため、値が SQL として解釈されることはありません。セルの値はどれもデータベースが保存している文字列のまま返すので、整数や小数の桁が欠けることはありません。`--schemas` と `--tables` はページ単位で返します（`--limit` と、次のページ用のカーソル）。`--query` には行数とバイト数の上限があり、途中で止めた場合はそう伝えます。タイムアウトしたときは、接続をただ切るのではなく、2 本目の接続から文をキャンセルします。
 
-踏み台からしか届かないデータベースには、AWS Systems Manager（SSM）でトンネルを張ります。kurama は踏み台を `Name` タグで探し（`instance_id` を指定することもできます）、SSM エージェントがオンラインでない踏み台は使いません。Session Manager プラグインにはセッショントークンをコマンドラインではなく環境変数で渡し、呼び出しがどう終わってもセッションとプラグインを終了させます。接続先はローカルのポートですが、サーバーの証明書には、直接接続するときと同じく、設定した `host` が載っている必要があります。載っていない場合（CNAME、別名、IP アドレスなど）、kurama はユーザー名を送る前に止まり、期待したホスト名をエラーに示します。`host` を証明書に載っている名前にしてください。別の名前で知っているサーバーなら、`tls = "verify-ca"` で名前の確認を省けます。その場合は、信頼する認証局が署名していれば、どのホストの証明書でも通ります。公開の Web 認証局は常に信頼され、`ca_file` はそこに追加されます。
+踏み台からしか届かないデータベースには、AWS Systems Manager（SSM）でトンネルを張ります。kurama は踏み台を `Name` タグで探し（`instance_id` を指定することもできます）、SSM エージェントがオンラインでない踏み台は使いません。Session Manager プラグインにはセッショントークンをコマンドラインではなく環境変数で渡し、呼び出しがどう終わってもセッションとプラグインを終了させます。接続先はローカルのポートですが、サーバーの証明書には、直接接続するときと同じく、設定した `host` が載っている必要があります。載っていない場合（CNAME、別名、IP アドレスなど）、kurama はユーザー名を送る前に止まり、期待したホスト名をエラーに示します。`host` を証明書に載っている名前にしてください。別の名前で知っているサーバーなら、`tls = "verify-ca"` で名前の確認を省けます。その場合は、信頼する認証局が署名していれば、どのホストの証明書でも通ります。公開の Web 認証局は常に信頼され、`ca_file` はそこに追加されます。これらを決めるのはセクションだけです。`PGHOSTADDR` や `PGSSLROOTCERT` など `psql` 用の環境変数は接続に影響しません。`kurama exec` で起動するコマンドには、これまでどおり渡ります。
 
 IAM で認証するユーザーには、保存しておくパスワードが要りません。`[db.<name>.iam]` に AWS プロファイルを指定すると、そのプロファイルのロールが 15 分間有効なトークンに署名します。RDS、Aurora、Aurora DSQL はこのトークンをパスワードとして受け付けます。トークンはローカルで作られ、送り先はデータベースだけです。ロールには、データベースユーザーに対する `rds-db:connect`（RDS、Aurora）か `dsql:DbConnect` / `dsql:DbConnectAdmin`（Aurora DSQL）の権限が必要です。権限がない場合、ログインを拒否するのは AWS ではなくデータベースです。
 
-書き込みには `--execute` を使います。接続を開く前に 2 つのチェックがあり、どちらかを満たさなければ拒否します。セクションに `allow_write = true` があること、そして呼び出しに `--rollback` か `--commit` が付いていることです。確認のプロンプトは出ません。`--rollback` はすべての文を実行したうえで何も残さないので、変更を加える前にその影響を測れます。`--max-affected-rows` は、想定より多くの行を変更した文を、コミットの後ではなく前の段階でロールバックします。詳しくは [ガード、上限、未検証の事項](docs/development/database.md) を参照してください。
+書き込みには `--execute` を使います。接続を開く前に 2 つのチェックがあり、どちらかを満たさなければ拒否します。セクションに `allow_write = true` があること、そして呼び出しに `--rollback` か `--commit` が付いていることです。確認のプロンプトは出ません。`--rollback` はすべての文を実行したうえで何も残さないので、変更を加える前にその影響を測れます。`COMMIT` のように自分でトランザクションを終える文は拒否します。`CREATE TABLE` のように MySQL が自動でコミットする文も、`--rollback` では拒否します。`--max-affected-rows` は、想定より多くの行を変更した文を、コミットの後ではなく前の段階でロールバックします。詳しくは [ガード、上限、未検証の事項](docs/development/database.md) を参照してください。
 
 ## MFA セッションキャッシュ
 <!-- en: c8485b67968e -->
@@ -1160,7 +1177,7 @@ macOS は、あるバイナリが初めてエントリを読むときにキー�
 </details>
 
 ## プロキシ経由の STS
-<!-- en: d142ad66e1b2 -->
+<!-- en: 496c242b2f50 -->
 
 IAM ポリシーによっては、許可された IP アドレス（`aws:SourceIp`）以外から来たリクエストについて、ソースのキーのあらゆる操作を拒否します。そのアドレスから外に出るプロキシを指定すると、kurama 自身が送る STS リクエストはすべてそのプロキシを通ります。
 
@@ -1170,6 +1187,7 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
 ```
 
 - 対象のリクエスト: GetSessionToken と、長期キーと MFA セッションのどちらで署名した AssumeRole も含みます。その後ロールの認証情報で行う操作は、こうしたポリシーの制限を受けません。kurama はこれ以外のものをプロキシに通しません。S3、Systems Manager、Secrets Manager、コンソールのフェデレーション、OAuth、`[api.*]`、1Password、データベースはこれまでどおり接続し、`kurama exec` が起動するコマンドにもプロキシの環境変数は渡りません。
+- AWS SDK が送るリクエストは対象外です。`web_identity_token_file` か `credential_source` のあるプロファイルのロールと、`~/.aws/credentials` だけに書かれたロールは SDK が自分で引き受け、このマシン自身のアドレスからリクエストを送ります。そのため、プロキシのアドレスだけを許可する信頼ポリシーには拒否されます。SSO プロファイルのロールを IAM Identity Center に求めるリクエストも直接送ります。
 - スキーム: `http://` と `https://` は HTTP プロキシを指し、kurama は CONNECT を依頼します。`socks5h://` は STS のホスト名をプロキシ側で名前解決する SOCKS5 プロキシ、`socks5://` は kurama が名前解決したアドレスを渡す SOCKS5 プロキシです。ポートを書かない SOCKS の URL は 1080 番を使います。
 - どのスキームでも、プロキシのホスト名にはパーセントエンコードと国際化ドメイン名（IDNA）を使えます。
 - 値は config.toml を読むときに検証します。ホストと省略可能なポートだけからなる URL で、ポートの後ろには末尾の `/` 以外に何も続かず、ユーザー名やパスワードを含まないことが条件です。秘密情報はこのファイルに置かず、kurama はプロキシの認証情報を送りません。埋め忘れた `{host}` のようにアドレスとして使えないホスト名を含め、それ以外の値はその行を示す `CONFIG_INVALID`（終了コード 2）になり、`kurama config check` にも表示されます。検証の時点ではプロキシに接続しません。

@@ -1,9 +1,9 @@
  鞍馬 kurama  AWS credential switcher                                         readonly   auto-open
   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ Profiles (0) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ No AWS profiles yet. The API, DB and Data tabs     ┃┃ No profile selected.                       ┃
-┃ work without one. To add one, store your access    ┃┃                                            ┃
-┃ keys:                                              ┃┃                                            ┃
+┃ No AWS profiles yet. The other tabs work without   ┃┃ No profile selected.                       ┃
+┃ one: Auth and API list the providers you can       ┃┃                                            ┃
+┃ connect. To add a profile, store your access keys: ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┃   aws configure                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃

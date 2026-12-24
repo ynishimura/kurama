@@ -331,7 +331,8 @@ and again after the description changes.
   "always" | "if_needed" | "on_success" | "on_next_page"` is what the run would do (`api_request`,
   `description_fetch`, `token_store`, `authorization_server`, `browser`,
   `1password`, `keychain` (on Linux `secret_service` or `kernel_keyring`, and neither
-  it nor `token_store` where nothing is kept), `sts`, `aws_secret_store`, and `file_write` for
+  it nor `token_store` where nothing is kept), `sts`, `iam_identity_center` (the
+  credentials of an SSO profile), `aws_secret_store`, and `file_write` for
   `--output PATH`, after a 2xx only). `filesystem` is only ever a read
   the dry run did (`-d @file`).
   `may_require_human: true` marks a browser or a grant a person answers.
@@ -339,8 +340,10 @@ and again after the description changes.
   stored: an `authorization_server` effect with `when: "if_needed"` and
   `may_require_human: true` can end the run in `OAUTH_LOGIN_REQUIRED`
   (exit 3) without a terminal. A setting the run would stop on (an unknown
-  AWS profile, an undecidable SigV4 target, a missing parameter) fails the
-  plan with the same `code` and `hint`.
+  AWS profile, an SSO login that has ended, a token file that is not there, an
+  undecidable SigV4 target, a missing parameter) fails the plan with the same
+  `code` and `hint`. A profile with an `mfa_serial` gets its plan, as a cached
+  session may do without the login or the file.
 - An operation target is refused before any request when a required
   parameter or the body is missing (`error[API_PARAMETER_MISSING]`, exit 2,
   the missing names listed), when a value does not fit its type or enum, or

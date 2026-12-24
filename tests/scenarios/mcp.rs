@@ -283,25 +283,31 @@ fn mcp_http_runs_call_api_as_an_agent_and_records_the_audit_entry() {
     )
     .keyed_run(1, "audit", |v| {
         v.expect_exit_code(0)
-            .expect_json_at("stdout", "/entries", &JsonExpect::Length(2))
+            .expect_json_at("stdout", "/entries", &JsonExpect::Length(4))
             .expect_json_at(
                 "stdout",
-                "/entries/0/agent",
+                "/entries/0/decision",
+                &JsonExpect::Equals(json!("allow")),
+            )
+            .expect_json_at("stdout", "/entries/0/client", &JsonExpect::Null)
+            .expect_json_at(
+                "stdout",
+                "/entries/1/agent",
                 &JsonExpect::Equals(json!(true)),
             )
             .expect_json_at(
                 "stdout",
-                "/entries/0/status",
+                "/entries/1/status",
                 &JsonExpect::Equals(json!(200)),
             )
             .expect_json_at(
                 "stdout",
-                "/entries/1/method",
+                "/entries/3/method",
                 &JsonExpect::Equals(json!("POST")),
             )
             .expect_json_at(
                 "stdout",
-                "/entries/1/exit_code",
+                "/entries/3/exit_code",
                 &JsonExpect::Equals(json!(3)),
             )
     })

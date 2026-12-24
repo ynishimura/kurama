@@ -9,23 +9,23 @@
 ┃                                                               ┃┃ Session -                                           ┃
 ┃                                                               ┃┃ Shell   not active                                  ┃
 ┃                                                               ┃┃                                                     ┃
-┃                                                               ┃┃ Next    Enter assumes the role                      ┃
-┃                                                               ┃┃                                                     ┃
 ┃         ┏ Go to or run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
 ┃         ┃                                                                                                  ┃         ┃
 ┃         ┃  > get▏                                                                                          ┃         ┃
 ┃         ┃                                                                                                  ┃         ┃
 ┃         ┃    op       pets/get              pets  GET /pets/{petId}                                        ┃         ┃
 ┃         ┃  ▸ op       repos/get             github  GET /repos/{owner}/{repo}                              ┃         ┃
+┃         ┃    kurama   add google-sheets     Google Sheets API v4 (read-only scope)                         ┃         ┃
 ┃         ┃    auth     login openai          openai uses a credential issued elsewhere; there is…    Enter  ┃         ┃
+┃         ┃    kurama   add github            GitHub REST API with a personal access token                   ┃         ┃
+┃         ┃    kurama   add github-oauth      GitHub REST API through an OAuth app (device flow)             ┃         ┃
 ┃         ┃    op       issues/list-for-repo  github  GET /repos/{owner}/{repo}/issues                       ┃         ┃
+┃         ┃    kurama   add contentful        Contentful Content Management API with a personal a…           ┃         ┃
 ┃         ┃    db       open app              postgres  db.internal:5432                              Enter  ┃         ┃
 ┃         ┃                                                                                                  ┃         ┃
-┃         ┃  5 of 43 · Enter runs it                                                                         ┃         ┃
+┃         ┃  9 of 58 · Enter runs it                                                                         ┃         ┃
 ┃         ┃                                                                                                  ┃         ┃
 ┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
-┃                                                               ┃┃                                                     ┃
-┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃

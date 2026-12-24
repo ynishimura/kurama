@@ -250,10 +250,11 @@ what to run next (`next`). Run it again after any stop: it resumes.
 
 `--dry-run` plans and checks `configure` only: nothing is written, no secret
 is read and nothing is sent; the TOML that would be appended is in the
-report (text: after `# would append to <path>:`). `--offline` runs every step
-but the first read. The report goes to stdout whatever happened (`--json`:
+report (text: after `# would append to <path>:`, and scopes a reused
+`[auth.*]` would get after `# would change in <path>:`). `--offline` runs every
+step but the first read. The report goes to stdout whatever happened (`--json`:
 `{kind: "preset_setup", preset, api, auth: {name, action}, path, dry_run,
-complete, steps: [{step, state, detail, next}], toml, warnings}`, where
+complete, steps: [{step, state, detail, next}], toml, changes, warnings}`, where
 `auth.action` is `add`, `reuse` for a compatible `[auth.*]` the file had, or
 `kept` when the `[api.*]` was already there). The first failed step is the
 run's error, with the code, exit code and hint the same failure has anywhere
@@ -270,30 +271,32 @@ Every rule below holds for the `configure` step, `--dry-run` included; a
 refusal writes nothing.
 
 - Every input is given with `--set`; secret inputs (`secret`,
-  `client_secret`) take a reference, and a value that is not one is
-  `CONFIG_INVALID` naming the key, before anything else is checked. An
-  input the sections need and nobody gave is `CONFIG_INVALID` naming each
+  `client_secret`) take a whole reference, and a value that is not one is
+  `ARGUMENT_INVALID` naming the key, before anything else is checked. So is
+  an input that goes into a URL (`site`, `subdomain`, `host`) and is not a
+  host name: give `acme`, not `https://acme.atlassian.net`, and any input
+  with a character that no terminal shows. An
+  input the sections need and nobody gave is `ARGUMENT_INVALID` naming each
   key; an id the catalog lacks is `PRESET_NOT_FOUND` (exit 2).
 - An existing `[auth.<name>]` of the auth name (the preset's, or `--auth-as`) is reused
   (`auth.action` is `reuse` and the TOML holds only the `[api.*]`) when its
   kind, grant, issuer or endpoints and token header/format are the preset's
   and a `client_id` or secret reference given with `--set` is the one it
-  holds; otherwise it is `CONFIG_INVALID`. Scopes it lacks are a `warnings`
-  entry and a setup step before the login: the step and the warning name
-  the `kurama config set auth.<auth>.scopes '[...]'` that writes every scope
-  the auth holds plus the missing ones, then `kurama login --force <auth>`.
-- `--as NAME` renames the `[api.*]` only; the auth keeps the preset's name.
-  An `[api.*]` name the file already has is `CONFIG_INVALID` with a hint
-  naming `--as`.
+  holds; otherwise it is `ARGUMENT_INVALID`. The scopes it lacks are added
+  to the ones it holds in the same save: `changes` shows the lines, and the
+  token stored for the old scopes is not used any more. `credential` names the
+  `kurama login <auth>` to run, and `warnings` says that whatever else uses the
+  auth needs it too.
+- `--as NAME` renames the `[api.*]` only; the auth keeps the preset's name,
+  so a second account needs `--auth-as` as well.
 - `--auth-as NAME` names the `[auth.*]` the preset writes and the `[api.*]
   auth` reference NAME; the reuse rule above applies to that name, and the
   `env_var` stays the preset's. An existing auth of the preset's name that
   is not compatible is refused with a hint naming `--auth-as` first.
-- An existing `[auth.*]` is never changed by a preset: a scope it lacks is
-  added with `kurama config set`, and nothing logs in by itself. A preset
-  is never updated or removed as a whole; its comment in the file is
-  history only, and `kurama config remove api.<name>` removes one API and
-  keeps the auth the others share.
+- Nothing else of an existing `[auth.*]` is changed by a preset, and nothing
+  logs in by itself. A preset is never updated or removed as a whole; its
+  comment in the file is history only, and `kurama config remove api.<name>`
+  removes one API and keeps the auth the others share.
 - The sections are checked with the file as `kurama config add` checks them:
   an auth named like an AWS profile is refused, the `--auth-as` name
   included. The hint is to name the auth with `--auth-as` or rename the

@@ -1,0 +1,87 @@
+# `modern` names an [sso-session], `legacy` its start URL. Both get the role of
+# IAM Identity Center with the login `aws sso login` keeps in a file named after
+# the SHA-1 of either. Neither the 1Password item nor `[default]` signs for them
+# or for `through`, whose `source_profile` is one of them; no STS call is made
+# but the one that assumes the role of `through`.
+id = "profile_loading_reads_modern_and_legacy_sso_profiles"
+feature = "profile-loading"
+
+[combination]
+command = "exec"
+source = "aws-profile"
+role = "sso"
+onepassword = "enabled"
+
+[input]
+args = ["exec", "modern", "--", "/bin/sh", "-c", "printf '%s\\n' \"$AWS_ACCESS_KEY_ID\""]
+then_run = [
+  ["exec", "legacy", "--", "/bin/sh", "-c", "printf '%s\\n' \"$AWS_ACCESS_KEY_ID\""],
+  ["exec", "through", "--", "/usr/bin/true"],
+  ["console", "legacy", "--no-browser"],
+  ["status", "--only", "aws", "--json"],
+]
+aws_config = """
+[default]
+region = us-east-1
+
+[profile modern]
+sso_session = corp
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[sso-session corp]
+sso_start_url = https://corp.awsapps.com/start
+sso_region = eu-west-1
+
+[profile legacy]
+sso_start_url = https://legacy.awsapps.com/start
+sso_region = eu-west-1
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[profile through]
+role_arn = arn:aws:iam::123456789012:role/Through
+source_profile = modern
+"""
+
+[input.home_files]
+".aws/sso/cache/ee0bfd2552fbd840c02cc48b6e823320543c450f.json" = '{"accessToken":"{sso_token}","expiresAt":"2099-01-01T00:00:00Z"}'
+".aws/sso/cache/79e435d7a515078e81c9dffc35f38d5687ebd3a7.json" = '{"accessToken":"{sso_token}","expiresAt":"2099-01-01T00:00:00Z"}'
+
+[fakes]
+op = "enabled"
+
+[expect]
+exit_code = 0
+sts_actions = []
+op_calls = 0
+no_files_written = true
+stdout_json = { "/1/name" = "legacy", "/1/auth" = "sso", "/1/sso_account_id" = "111122223333", "/1/sso_role_name" = "Reader", "/1/role_arn" = "<null>", "/2/name" = "modern", "/2/auth" = "sso", "/2/sso_account_id" = "111122223333", "/2/sso_role_name" = "Reader", "/3/auth" = "role", "/3/sso_account_id" = "<null>" }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+op_calls = 0
+sts_actions = []
+stdout = { equals = "{result_access_key}\n" }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+op_calls = 0
+sts_actions = []
+stdout = { equals = "{result_access_key}\n" }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+op_calls = 0
+sts_calls = [{ action = "AssumeRole", role_arn = "arn:aws:iam::123456789012:role/Through", signing_access_key = "{result_access_key}" }]
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+sts_actions = []
+federation_calls = [{ action = "getSigninToken", session_access_key = "{result_access_key}" }]

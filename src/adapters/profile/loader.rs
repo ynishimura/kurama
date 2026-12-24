@@ -8,7 +8,7 @@ use anyhow::Result;
 use std::collections::HashMap;
 use std::io::{Error, ErrorKind};
 use std::path::PathBuf;
-use tracing::{debug, warn};
+use tracing::debug;
 
 /// AWS configuration loader for ~/.aws/config and ~/.aws/credentials
 ///
@@ -34,15 +34,15 @@ impl AwsConfigLoader {
         Self { aws_dir }
     }
 
-    /// Load the AWS profiles of ~/.aws/config and ~/.aws/credentials together
-    pub fn load_profiles(&self) -> Result<HashMap<String, Profile>> {
+    /// Load the AWS profiles of ~/.aws/config and ~/.aws/credentials together,
+    /// and why the second cannot be read. A sandbox may withhold it: the
+    /// profiles of the config file stay.
+    pub fn load_profiles(&self) -> Result<(HashMap<String, Profile>, Option<Error>)> {
         let config = self.read_config_file()?.unwrap_or_default();
-        // A sandbox may withhold the credentials file: the profiles of the
-        // config file stay.
-        let credentials = self.read_credentials_file().unwrap_or_else(|error| {
-            warn!("{error}; the AWS profiles only it names are left out");
-            String::new()
-        });
+        let (credentials, unreadable) = match self.read_credentials_file() {
+            Ok(credentials) => (credentials, None),
+            Err(error) => (String::new(), Some(error)),
+        };
         let profiles = parser::parse_aws_profiles(&config, &credentials);
 
         // Log results
@@ -56,7 +56,7 @@ impl AwsConfigLoader {
             );
         }
 
-        Ok(profiles)
+        Ok((profiles, unreadable))
     }
 
     // =========================================================================
@@ -82,7 +82,7 @@ impl AwsConfigLoader {
     }
 
     /// The shared credentials file the AWS SDK reads, empty when there is none.
-    pub fn read_credentials_file(&self) -> std::io::Result<String> {
+    fn read_credentials_file(&self) -> std::io::Result<String> {
         let path = match std::env::var("AWS_SHARED_CREDENTIALS_FILE") {
             // The SDK expands a `~` the shell left alone.
             Ok(path) => match path.strip_prefix("~/") {

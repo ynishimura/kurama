@@ -44,6 +44,39 @@ fn a_set_changes_only_the_value_and_keeps_its_comment() {
     );
 }
 
+/// The array keeps its form, and each comment its string.
+#[test]
+fn an_extended_array_keeps_what_is_in_it() {
+    for (held, extended) in [
+        ("[\"a\"]", "[\"a\", \"b\", \"c\"]"),
+        ("[ \"a\" ] # mine", "[ \"a\", \"b\", \"c\" ] # mine"),
+        ("[]", "[\"b\", \"c\"]"),
+        (
+            "[\n  # why\n  \"a\", # mine\n]",
+            "[\n  # why\n  \"a\", # mine\n  \"b\",\n  \"c\",\n]",
+        ),
+        (
+            "[\n  \"z\",\n  \"a\" # mine\n  # more?\n]",
+            "[\n  \"z\",\n  \"a\", # mine\n  # more?\n  \"b\",\n  \"c\"\n]",
+        ),
+    ] {
+        let file = |scopes: &str| format!("[auth.x]\nscopes = {scopes}\nkind = \"oauth\"\n");
+        assert_eq!(
+            edited(&file(held), |edit| edit
+                .extend("auth.x.scopes", &["b", "c"])
+                .unwrap()),
+            file(extended)
+        );
+    }
+    let none = edited("[auth.x]\nkind = \"oauth\"\n", |edit| {
+        edit.extend("auth.x.scopes", &["b", "c"]).unwrap()
+    });
+    assert_eq!(
+        none,
+        "[auth.x]\nkind = \"oauth\"\nscopes = [\"b\", \"c\"]\n"
+    );
+}
+
 #[test]
 fn a_set_adds_a_key_to_an_entry_and_creates_an_omitted_fixed_table_at_the_end() {
     let mut edit = edit();

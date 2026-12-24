@@ -20,17 +20,16 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use serde_json::Value;
 use tokio::net::TcpListener;
 
-use crate::domain::functions::mcp::{Incoming, ToolRun, result};
+use crate::domain::functions::mcp::Incoming;
 use crate::domain::functions::mcp_access::Access;
 use crate::domain::functions::mcp_http::{
     ENDPOINT, McpToken, Refusal, RequestHead, admit, read_body,
 };
 use crate::domain::types::limits::McpHttpLimits;
 
-/// Runs the command of one call of the named tool and answers its MCP tool
-/// result.
-pub type RunTool = Arc<
-    dyn Fn(String, ToolRun, Arc<Access>) -> Pin<Box<dyn Future<Output = Value> + Send>>
+/// Does what a client's message asks for; no answer for a notification.
+pub type AnswerMessage = Arc<
+    dyn Fn(Arc<HttpClient>, Incoming) -> Pin<Box<dyn Future<Output = Option<Value>> + Send>>
         + Send
         + Sync,
 >;
@@ -41,16 +40,12 @@ pub struct HttpClient {
     pub token: McpToken,
     pub exposed: Vec<String>,
     /// The sections the tools may name.
-    pub access: Arc<Access>,
+    pub access: Access,
 }
 
-/// One authenticated dispatch decision, separate from a child command's outcome.
-pub type RecordDecision = Arc<dyn Fn(&str, &str, bool) + Send + Sync>;
-
 pub struct Endpoint {
-    pub record_decision: RecordDecision,
-    pub clients: Vec<HttpClient>,
-    pub run_tool: RunTool,
+    pub clients: Vec<Arc<HttpClient>>,
+    pub answer_message: AnswerMessage,
     /// `limits::MCP_HTTP`; a test passes shorter deadlines.
     pub limits: McpHttpLimits,
 }
@@ -122,8 +117,8 @@ async fn answer(request: Request<Body>, endpoint: &Endpoint) -> Response<Full<By
 
 fn admit_client<'a>(
     request: &Request<Body>,
-    clients: &'a [HttpClient],
-) -> std::result::Result<&'a HttpClient, Refusal> {
+    clients: &'a [Arc<HttpClient>],
+) -> std::result::Result<&'a Arc<HttpClient>, Refusal> {
     let headers: Vec<(String, String)> = request
         .headers()
         .iter()
@@ -158,7 +153,7 @@ fn admit_client<'a>(
 async fn exchange(
     request: Request<Body>,
     endpoint: &Endpoint,
-    client: &HttpClient,
+    client: &Arc<HttpClient>,
 ) -> std::result::Result<Response<Full<Bytes>>, Refusal> {
     let version = request
         .headers()
@@ -177,26 +172,12 @@ async fn exchange(
         },
     )?
     .to_bytes();
-    let record = |tool: &str, allowed| {
-        if let Some(name) = &client.name {
-            (endpoint.record_decision)(name, tool, allowed);
-        }
-    };
-    Ok(
-        match read_body(&body, version.as_deref(), &client.exposed, &client.access)? {
-            Incoming::Nothing => empty(StatusCode::ACCEPTED),
-            Incoming::Answer(answer) => json(StatusCode::OK, &answer),
-            Incoming::Refused { tool, answer } => {
-                record(tool, false);
-                json(StatusCode::OK, &answer)
-            }
-            Incoming::Call { id, tool, run } => {
-                record(&tool, true);
-                let answer = (endpoint.run_tool)(tool, run, Arc::clone(&client.access)).await;
-                json(StatusCode::OK, &result(id, answer))
-            }
-        },
-    )
+    let message = read_body(&body, version.as_deref(), &client.exposed, &client.access)?;
+    let answer = (endpoint.answer_message)(Arc::clone(client), message).await;
+    Ok(answer.map_or_else(
+        || empty(StatusCode::ACCEPTED),
+        |answer| json(StatusCode::OK, &answer),
+    ))
 }
 
 fn refused(refusal: &Refusal) -> Response<Full<Bytes>> {
@@ -244,19 +225,17 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
 
-    /// A server with one-second deadlines, answering every tool call `{}`.
+    /// A server with one-second deadlines, answering every message `{}`.
     async fn server() -> SocketAddr {
         let (listener, address) = bind("127.0.0.1:0".parse().unwrap()).await.unwrap();
-        let run_tool: RunTool = Arc::new(|_, _, _| Box::pin(async { serde_json::json!({}) }));
         let endpoint = Endpoint {
-            record_decision: Arc::new(|_, _, _| {}),
-            clients: vec![HttpClient {
+            clients: vec![Arc::new(HttpClient {
                 name: None,
                 token: McpToken::new("t0ken".into()).unwrap(),
                 exposed: Vec::new(),
-                access: Arc::new(Access::open()),
-            }],
-            run_tool,
+                access: Access::open(),
+            })],
+            answer_message: Arc::new(|_, _| Box::pin(async { Some(serde_json::json!({})) })),
             limits: McpHttpLimits {
                 body_bytes: 1024,
                 header_secs: 1,

@@ -1,8 +1,8 @@
  鞍馬 kurama audit  watching ~/.local/state/kurama/audit.jsonl
 ┏ Calls (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Call ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃   UTC      CMD  TARGET           REQUEST                                      STATUS  TOOK   ┃┃ Time      2027-01-15T08:00:00.000Z                           ┃
-┃   08:00:01 api  pets             GET /v1/pets                                 200     142ms  ┃┃ By        agent                                              ┃
-┃ ▸ 08:00:00 api  an-api-whose-na… GET /v1/organizations/1234567890/projects/0… 200     142ms  ┃┃ Command   api                                                ┃
+┃   UTC      CMD  TARGET           REQUEST                                  STATUS      TOOK   ┃┃ Time      2027-01-15T08:00:00.000Z                           ┃
+┃   08:00:01 api  pets             GET /v1/pets                             200         142ms  ┃┃ By        agent                                              ┃
+┃ ▸ 08:00:00 api  an-api-whose-na… GET /v1/organizations/1234567890/projec… 200         142ms  ┃┃ Command   api                                                ┃
 ┃                                                                                              ┃┃ Target    an-api-whose-name-is-longer-than-its-column        ┃
 ┃                                                                                              ┃┃ Request   GET                                                ┃
 ┃                                                                                              ┃┃           /v1/organizations/1234567890/projects/0987654321/m ┃

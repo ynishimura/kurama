@@ -15,7 +15,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use toml_edit::{Decor, InlineTable, Item, Key, Table, Value};
+use toml_edit::{Array, Decor, InlineTable, Item, Key, RawString, Table, Value};
 
 use super::diff::line_diff;
 use super::input::{InputError, check_input};
@@ -28,7 +28,7 @@ use super::saved::{FIXED, NAMED, SECRET_SLOTS, Saved, SecretSlot, SyntaxError, i
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Change {
     pub section: String,
-    /// `add`, `reuse` (an `[auth.*]` `preset add` uses as it is), `set`,
+    /// `add`, `reuse` (an `[auth.*]` `preset setup` uses as it is), `set`,
     /// `replace`, `unset` or `remove`.
     pub action: &'static str,
     /// The dotted key a `set` or an `unset` changed.
@@ -210,6 +210,23 @@ impl Edit {
         Ok(())
     }
 
+    /// Put strings behind the ones in the array at `key`, which is set when
+    /// there is none: what is in it stays, comments included.
+    pub fn extend(&mut self, key: &str, strings: &[&str]) -> Result<(), InputError> {
+        let target = Target::parse(key)?;
+        let held = item_mut(&mut self.after, &target.keys).and_then(Item::as_array_mut);
+        let Some(array) = held else {
+            return self.set(key, &strings.iter().copied().collect::<Array>().to_string());
+        };
+        extend_array(array, strings);
+        self.changes.push(Change {
+            section: target.unit(),
+            action: "set",
+            key: Some(target.dotted()),
+        });
+        Ok(())
+    }
+
     /// `config set --file`: each unit of `fragment` replaces the file's
     /// whole, in the place and under the comments the file had it; a fixed
     /// table the file omits goes at the end.
@@ -385,6 +402,35 @@ fn item_mut<'a>(saved: &'a mut Saved, keys: &[Key]) -> Option<&'a mut Item> {
     keys.iter().try_fold(saved.doc.as_item_mut(), |item, key| {
         item.as_table_like_mut()?.get_mut(key.get())
     })
+}
+
+/// A new string gets a line of its own where the last one ends with one, and
+/// the comment behind the last one stays beside it.
+fn extend_array(array: &mut Array, strings: &[&str]) {
+    let raw = |text: &RawString| text.as_str().unwrap_or_default().to_owned();
+    let mut end = raw(array.trailing());
+    let mut indent = String::new();
+    if let Some(last) = array.iter_mut().last() {
+        let decor = last.decor_mut();
+        let before = decor.prefix().map(raw).unwrap_or_default();
+        indent = before.rsplit('\n').next().unwrap_or_default().to_owned();
+        end = decor.suffix().map(raw).unwrap_or_default() + &end;
+        decor.set_suffix("");
+    }
+    let gap = match end.contains('\n') {
+        true => format!("\n{indent}"),
+        false => " ".to_owned(),
+    };
+    let closing = end.rfind('\n').unwrap_or(0);
+    let mut before = match array.is_empty() && end.is_empty() {
+        true => String::new(),
+        false => format!("{}{gap}", &end[..closing]),
+    };
+    for string in strings {
+        array.push_formatted(Value::from(*string).decorated(before, ""));
+        before = gap.clone();
+    }
+    array.set_trailing(&end[closing..]);
 }
 
 /// Put `value` at `keys` under `item`, creating the tables on the way: a

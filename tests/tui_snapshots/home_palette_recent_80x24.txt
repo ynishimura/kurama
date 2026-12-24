@@ -16,7 +16,7 @@
 ┃ ┃    auth     login github      oauth  valid (59m)                  Enter  ┃ ┃
 ┃ ┃    api      explore github    https://api.github.com  valid (…    Enter  ┃ ┃
 ┃ ┃                                                                          ┃ ┃
-┃ ┃  43 of 43 · Enter runs it · the last used first                          ┃ ┃
+┃ ┃  58 of 58 · Enter runs it · the last used first                          ┃ ┃
 ┃ ┃                                                                          ┃ ┃
 ┃ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ┃
 ┃                                                                              ┃

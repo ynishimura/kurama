@@ -1,6 +1,6 @@
 # `[mcp] tools` names the tools offered: `tools/list` lists those only, and a
 # call of another one is a refused tool result with nothing run -- no API
-# request and no audit entry -- while a listed one still runs.
+# request, and `deny` in the audit log -- while a listed one still runs.
 id = "mcp_tools_setting_hides_and_refuses_unlisted_tools"
 feature = "mcp"
 
@@ -48,4 +48,4 @@ stdout_excludes = ["\"name\":\"ready\"", "\"name\":\"list_apis\"", "\"name\":\"d
 [[expect.runs]]
 run = 1
 api_calls = { count = 0 }
-stdout_json = { "/entries" = { length = 1 }, "/entries/0/command" = "api", "/entries/0/agent" = true }
+stdout_json = { "/entries" = { length = 4 }, "/entries/0/target" = "ready", "/entries/0/decision" = "deny", "/entries/1/target" = "query_db", "/entries/1/decision" = "deny", "/entries/2/target" = "call_api", "/entries/2/decision" = "allow", "/entries/3/command" = "api", "/entries/3/agent" = true }

@@ -22,10 +22,12 @@ fn rows(names: &[&str]) -> Vec<ProfileRow> {
             session: "-".into(),
             session_expires_at: None,
             active: false,
-            role_arn: None,
+            auth: crate::domain::types::ProfileAuth::IamUser,
             region: None,
             mfa_serial: None,
-            needs_human: false,
+            external_id: None,
+            lack: None,
+            needs_code: false,
         })
         .collect()
 }
@@ -520,13 +522,18 @@ mod tabs {
         let result = press(model, KeyCode::Enter);
         assert_eq!(result.model.handoff, None);
         assert!(!result.model.should_exit);
-        assert_eq!(
-            result.model.notice.as_deref(),
-            Some("[api.internal] has no openapi description to explore")
+        let explained = Screen::Explanation(
+            "Call it: kurama api internal /<path> (it has no description to explore)".into(),
         );
-        // The next key clears it.
-        let result = press(result.model, KeyCode::Up);
-        assert_eq!(result.model.notice, None);
+        assert_eq!(result.model.screen, explained);
+        // It stays until it is closed.
+        let model = press(result.model, KeyCode::Up).model;
+        assert_eq!(model.screen, explained);
+        for key in [KeyCode::Enter, KeyCode::Esc, KeyCode::Char('q')] {
+            let closed = press(model.clone(), key).model;
+            assert_eq!(closed.screen, Screen::ProfileList);
+            assert!(!closed.should_exit, "{key}");
+        }
     }
 }
 
@@ -739,8 +746,8 @@ mod palette {
         // A row that cannot do it says so; another one is not used instead.
         model.profiles.selected_index = 0;
         assert_eq!(model.selected_profile(), Some("default"));
-        model.profiles.all_profiles[0].role_arn = None;
-        model.profiles.filtered_profiles[0].role_arn = None;
+        model.profiles.all_profiles[0].auth = Default::default();
+        model.profiles.filtered_profiles[0].auth = Default::default();
         for query in ["console", "console default"] {
             let result = choose(model.clone(), query);
             assert!(result.effects.is_empty(), "{query}: {:?}", result.effects);
@@ -757,7 +764,10 @@ mod palette {
         for query in ["login", "logi"] {
             let result = choose(model.clone(), query);
             assert_eq!(result.model.handoff, None);
-            assert!(result.model.notice.unwrap().starts_with("openai"));
+            let Screen::Explanation(why) = result.model.screen else {
+                panic!("{:?}", result.model.screen);
+            };
+            assert!(why.starts_with("openai"), "{why}");
         }
     }
 

@@ -1,4 +1,6 @@
 # stdio uses the same broker as the command line. Denials make no AWS calls.
+# Each call is two entries: that the server let it through, then what the
+# broker decided.
 id = "mcp_diagnoses_only_the_allowed_execution"
 feature = "mcp"
 
@@ -52,5 +54,5 @@ stdout = { line_count = 6, line_containing = [
 
 [[expect.runs]]
 run = 1
-stdout_json = { "/entries" = { length = 6 }, "/entries/0/decision" = "allow", "/entries/1/decision" = "deny", "/entries/2/decision" = "deny", "/entries/5/error_code" = "DIAGNOSIS_FAILED" }
+stdout_json = { "/entries" = { length = 12 }, "/entries/1/decision" = "allow", "/entries/2/decision" = "allow", "/entries/3/decision" = "deny", "/entries/5/decision" = "deny", "/entries/11/error_code" = "DIAGNOSIS_FAILED" }
 stdout_excludes = ["PRIVATE_", "execution:Orders:", "Charge"]

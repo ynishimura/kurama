@@ -126,8 +126,8 @@ pub fn plan_profile_command(config: &ProfileCommandConfig) -> Vec<ProfileEffect>
 
 /// `exec` of an agent's run attaches ReadOnlyAccess unless `[agent]
 /// exec_readonly = false` or `--confirm` says a person agreed. A profile
-/// with no `role_arn` has no role session to attach it to, so that `exec` is
-/// refused rather than handing the agent the IAM user's own permissions.
+/// kurama assumes no role for has nothing to attach it to, so that `exec` is
+/// refused rather than handing the agent all its permissions.
 /// `console --no-browser` prints a URL that signs its holder in to the
 /// console with the role: that is a person's to open, and an agent's run is
 /// refused it before any credential is read.
@@ -145,8 +145,9 @@ pub fn apply_agent_policy(
     {
         if !profile.can_assume_role() {
             return Err(AgentPolicyDenied(format!(
-                "exec on '{}': the profile has no role_arn, so ReadOnlyAccess cannot narrow the IAM user's own permissions",
-                profile.name()
+                "exec on '{}': the profile {}, so ReadOnlyAccess cannot narrow its permissions",
+                profile.name(),
+                profile.why_not_read_only()
             ))
             .into());
         }
@@ -162,7 +163,9 @@ pub fn check_iam_user_profile(
     config: &ProfileCommandConfig,
     profile: &Profile,
 ) -> Result<(), CliExecutorError> {
-    if !profile.can_assume_role() && matches!(config.action, ProfileAction::OpenConsole(_)) {
+    if *profile.auth() == ProfileAuth::IamUser
+        && matches!(config.action, ProfileAction::OpenConsole(_))
+    {
         return Err(CliExecutorError::KindUnsupported {
             name: profile.name().to_string(),
             kind: ProfileAuth::IamUser.as_str(),

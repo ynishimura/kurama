@@ -351,6 +351,9 @@ impl ServerSession {
                     "SET SESSION innodb_lock_wait_timeout = {}",
                     limits.query_timeout_secs.max(1)
                 ),
+                // DDL ends the transaction. What follows it is then in the
+                // next one, and not committed statement by statement.
+                "SET SESSION autocommit = 0".to_owned(),
                 "START TRANSACTION".to_owned(),
             ],
         };

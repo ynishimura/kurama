@@ -297,6 +297,75 @@ fn db_sigint_ends_the_wait_for_1password() {
     v.finish();
 }
 
+/// The section alone says where a PostgreSQL connection goes and whom it
+/// trusts: the address, the authority and the client certificate that the
+/// variables of libpq name are not used. A command of `exec` still gets them.
+#[test]
+fn db_postgres_ignores_the_connection_variables_of_libpq() {
+    let directory = tempfile::tempdir().unwrap();
+    let ca_file = directory.path().join("ca.pem");
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let database = runtime.block_on(TlsDatabase::start(
+        Protocol::Postgresql,
+        "localhost",
+        &ca_file,
+    ));
+    let section = |name: &str, tls: &str| {
+        format!(
+            "[db.{name}]\nengine = \"postgresql\"\nhost = \"localhost\"\nport = {}\n\
+             database = \"app\"\nusername = \"reader\"\n\
+             password = \"op://Agent/db/password\"\n{tls}\n\n",
+            database.port
+        )
+    };
+    let trusted = format!("ca_file = \"{}\"", ca_file.display());
+    let config = section("trusted", &trusted) + &section("unknown", "");
+    let scenario = Scenario::new(
+        "db_postgres_ignores_the_connection_variables_of_libpq",
+        "database",
+        &[],
+    )
+    .with_fake_tools()
+    .onepassword(OnePassword::Enabled)
+    // Nothing listens there: the fake database is on 127.0.0.1.
+    .with_env("PGHOSTADDR", "::1")
+    .with_env("PGSSLROOTCERT", ca_file.display().to_string().leak())
+    .with_env("PGSSLCERT", "/nowhere/client.pem")
+    .with_env("PGSSLKEY", "/nowhere/client.key")
+    .with_extra_config(&config);
+    let mut sandbox = Sandbox::create(&scenario);
+    let query = |name| ["db", name, "--query", "SELECT 1", "--json"];
+    let trusted = sandbox.run_cli(&query("trusted"));
+    let logins = database.logins();
+    let unknown = sandbox.run_cli(&query("unknown"));
+    let command = sandbox.run_cli(&["exec", "dev", "--", "/usr/bin/printenv", "PGHOSTADDR"]);
+    let runs = vec![trusted, unknown, command];
+    let mut v = sandbox.finish(scenario.id, scenario.feature, runs, vec![]);
+    v.keyed_run(0, "the configured host", |v| {
+        v.expect_json_error("DB_REJECTED", 4).expect_json_at(
+            "stderr",
+            "/error/server/message",
+            &JsonExpect::Equals(LOGIN_REFUSED.into()),
+        )
+    })
+    .keyed_run(1, "an issuer the section does not name", |v| {
+        v.expect_json_error("DB_UNREACHABLE", 1).expect_json_at(
+            "stderr",
+            "/error/message",
+            &JsonExpect::Contains(vec!["UnknownIssuer".into()]),
+        )
+    })
+    .keyed_run(2, "a command of exec", |v| {
+        v.expect_exit_code(0).expect_stdout_equals("::1\n")
+    });
+    v.check(
+        "only the first run sends a login",
+        logins == 1 && database.logins() == 1,
+        format!("observed {logins}, then {}", database.logins()),
+    );
+    v.finish();
+}
+
 /// Through a tunnel the connection goes to a local port, whatever address the
 /// environment names, and the certificate still has to carry the configured
 /// host, which is the default there too. A fake database that refused the login

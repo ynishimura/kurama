@@ -1,5 +1,6 @@
 use super::*;
-use crate::adapters::aws::sts::service::StsService;
+use crate::adapters::aws::sts::service::{Signing, StsService};
+use crate::domain::types::SigningKeys;
 use crate::ports::sts::{
     AssumeRoleRequest, GetSessionTokenRequest, SourceCredentials, StsError, StsOperations,
 };
@@ -39,7 +40,10 @@ fn config(endpoint: &str) -> SdkConfig {
 fn service(endpoint: &str, proxy: &str) -> StsService {
     StsService::from_sdk_config(
         &config(endpoint),
-        "dev",
+        Signing {
+            profile: "dev".into(),
+            keys: SigningKeys::Sdk,
+        },
         Some(StsProxy::parse(proxy).unwrap()),
     )
 }

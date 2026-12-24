@@ -79,6 +79,7 @@ pub mod operation_command;
 pub mod operation_lookup;
 pub mod operation_request;
 pub mod parquet_advice;
+pub mod preset_inputs;
 pub mod preset_render;
 pub mod profile_status;
 pub mod s3_handoff;
@@ -98,6 +99,7 @@ pub use session::{SessionNameConfig, validate_session_name_template};
 
 pub mod cell_key;
 pub mod column_summary;
+pub mod db_change;
 pub mod declared_type;
 pub mod result_chart;
 pub mod session_cache;

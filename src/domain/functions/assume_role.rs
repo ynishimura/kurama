@@ -27,6 +27,7 @@ pub struct AssumeRoleParams {
     pub mfa_serial: Option<String>,
     pub mfa_token: Option<String>,
     pub policy_arns: Option<Vec<String>>,
+    pub external_id: Option<String>,
 }
 
 impl std::fmt::Debug for AssumeRoleParams {
@@ -38,6 +39,7 @@ impl std::fmt::Debug for AssumeRoleParams {
             .field("mfa_serial", &self.mfa_serial)
             .field("mfa_token", &self.mfa_token.as_ref().map(|_| "[REDACTED]"))
             .field("policy_arns", &self.policy_arns)
+            .field("external_id", &self.external_id)
             .finish()
     }
 }
@@ -121,6 +123,7 @@ pub fn build_assume_role_params(input: &AssumeRoleInput) -> Result<AssumeRolePar
         mfa_serial,
         mfa_token,
         policy_arns,
+        external_id: profile.external_id().map(str::to_owned),
     })
 }
 
@@ -184,6 +187,7 @@ impl AssumeRoleParams {
             request = request.with_policy_arns(arns.clone());
         }
 
+        request.external_id = self.external_id.clone();
         request
     }
 }
@@ -239,6 +243,7 @@ mod tests {
             mfa_serial: Some("serial".into()),
             mfa_token: Some("params-mfa-token".into()),
             policy_arns: None,
+            external_id: None,
         };
 
         assert!(!format!("{input:?}").contains("mfa-token"));
@@ -467,6 +472,7 @@ mod tests {
                 mfa_serial: None,
                 mfa_token: None,
                 policy_arns: None,
+                external_id: None,
             };
 
             let request = params.to_request();
@@ -488,6 +494,7 @@ mod tests {
                 mfa_serial: Some("arn:aws:iam::123456789012:mfa/user".to_string()),
                 mfa_token: Some("123456".to_string()),
                 policy_arns: None,
+                external_id: None,
             };
 
             let request = params.to_request();
@@ -508,6 +515,7 @@ mod tests {
                 mfa_serial: None,
                 mfa_token: None,
                 policy_arns: Some(vec!["arn:aws:iam::aws:policy/ReadOnlyAccess".to_string()]),
+                external_id: None,
             };
 
             let request = params.to_request();
@@ -527,6 +535,7 @@ mod tests {
                 mfa_serial: None,
                 mfa_token: None,
                 policy_arns: None,
+                external_id: None,
             };
 
             let request: AssumeRoleRequest = params.into();

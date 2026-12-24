@@ -1,0 +1,30 @@
+ 鞍馬 kurama  AWS credential switcher                                         readonly   auto-open
+  1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ Providers you can connect (15) ━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND PROVIDER      CONNECTS                    ┃┃ Provider    Google Sheets API v4           ┃
+┃     api  github        GitHub REST API with a pers ┃┃             (read-only scope)              ┃
+┃     api  github-oauth  GitHub REST API through an  ┃┃ Signs in    through the browser            ┃
+┃ ▸   api  google-sheets Google Sheets API v4 (read- ┃┃ Base URL    https://sheets.googleapis.com  ┃
+┃     api  google-docs   Google Docs API v1 (read-on ┃┃ Asks for    client_id, client_secret       ┃
+┃     api  google-drive  Google Drive API v3 (read-o ┃┃ Page        https://console.cloud.google.c ┃
+┃     api  linear   ┏ Add github ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓entials            ┃
+┃     api  linear-oa┃                                                          ┃                   ┃
+┃     api  elevenlab┃  CONFIG_WRITE_FAILED: cannot save                        ┃t up               ┃
+┃     api  openai   ┃  /home/me/.config/kurama/config.toml: Permission denied  ┃                   ┃
+┃     api  slack    ┃  (os error 13)                                           ┃                   ┃
+┃     api  contentfu┃                                                          ┃                   ┃
+┃     api  fireworks┃  hint: check that the directory of                       ┃                   ┃
+┃     api  jira     ┃  /home/me/.config/kurama/config.toml exists and is       ┃                   ┃
+┃     api  zendesk  ┃  writable; the file was not changed                      ┃                   ┃
+┃     api  backlog  ┃                                                          ┃                   ┃
+┃                   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter try again  Esc back
