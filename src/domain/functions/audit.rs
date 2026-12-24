@@ -3,7 +3,7 @@
 use crate::domain::types::{TimeDelta, Timestamp};
 use sha2::{Digest, Sha256};
 
-use crate::domain::types::audit::AuditEntry;
+use crate::domain::types::audit::{AuditEntry, Decision};
 
 /// For policy matching only. The path of `url`, without its query or fragment; a URL that does not
 /// parse keeps whatever comes before the first `?` or `#`.
@@ -11,6 +11,23 @@ pub fn path_of(url: &str) -> String {
     match url::Url::parse(url) {
         Ok(url) => url.path().to_owned(),
         Err(_) => url.split(['?', '#']).next().unwrap_or_default().to_owned(),
+    }
+}
+
+/// What an entry calls a target that is no section of the configuration.
+pub const AD_HOC: &str = "ad-hoc";
+
+/// The `target` of an entry: the section's name. What else an agent, or a
+/// client of `kurama mcp`, wrote there is any text at all and is left out; a
+/// person's is the file they opened, or a URL, which keeps no query.
+pub fn target_text(target: &str, is_section: bool, agent_run: bool) -> &str {
+    match (is_section, agent_run) {
+        (true, _) => target,
+        (false, true) => AD_HOC,
+        (false, false) if target.contains("://") => {
+            target.split(['?', '#']).next().unwrap_or_default()
+        }
+        (false, false) => target,
     }
 }
 
@@ -77,20 +94,26 @@ pub const POLICY_REFUSAL_CODE: &str = "AGENT_POLICY_DENIED";
 /// How a call ended, as the activity monitor tells them apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AuditOutcome {
-    /// The `[agent]` policy stopped it before anything was called.
+    /// The `[agent]` policy or `kurama mcp` stopped it before anything was
+    /// called.
     Refused,
-    /// It ended with an exit code other than 0.
+    /// It ended with an exit code other than 0, or had no time to end.
     Failed,
     /// It ended with exit code 0.
     Succeeded,
-    /// kurama replaced itself with the `exec` command, whose end it never
-    /// sees.
+    /// Its end is not this entry's to say: kurama replaced itself with the
+    /// `exec` command, or `kurama mcp` started a command with an entry of its
+    /// own.
     HandedOff,
 }
 
 pub fn outcome(entry: &AuditEntry) -> AuditOutcome {
-    if entry.command == "mcp" && entry.decision.as_deref() == Some("deny") {
-        return AuditOutcome::Refused;
+    if entry.command == "mcp" {
+        return match entry.decision {
+            Some(Decision::Deny) => AuditOutcome::Refused,
+            Some(Decision::Interrupted) => AuditOutcome::Failed,
+            Some(Decision::Allow) | None => AuditOutcome::HandedOff,
+        };
     }
     match (entry.error_code.as_deref(), entry.exit_code) {
         (Some(POLICY_REFUSAL_CODE), _) => AuditOutcome::Refused,
@@ -104,7 +127,7 @@ pub fn outcome(entry: &AuditEntry) -> AuditOutcome {
 /// `exit N`, or `exec` for a call handed to its program.
 pub fn outcome_text(entry: &AuditEntry) -> String {
     if entry.command == "mcp" {
-        return entry.decision.clone().unwrap_or_else(|| "-".into());
+        return entry.decision.map_or("-", Decision::as_str).to_owned();
     }
     match (outcome(entry), entry.status, entry.exit_code) {
         (AuditOutcome::Refused, _, _) => "refused".to_owned(),
@@ -195,6 +218,7 @@ mod tests {
             decision: None,
             caller_uid: None,
             client: None,
+            call_id: None,
         }
     }
 
@@ -213,10 +237,15 @@ mod tests {
         record["command"] = "mcp".into();
         record["target"] = "call_api".into();
         record["client"] = "reader".into();
-        for decision in ["allow", "deny"] {
+        for (decision, ended) in [
+            ("allow", AuditOutcome::HandedOff),
+            ("deny", AuditOutcome::Refused),
+            ("interrupted", AuditOutcome::Failed),
+        ] {
             record["decision"] = decision.into();
             let row: AuditEntry = serde_json::from_value(record.clone()).unwrap();
             assert_eq!(outcome_text(&row), decision);
+            assert_eq!(outcome(&row), ended);
             let text = render_listing(&[row]);
             assert!(text.contains("reader") && text.contains(decision));
         }
@@ -274,6 +303,27 @@ mod tests {
     #[case("not a url?token=secret", "not a url")]
     fn the_path_never_keeps_the_query(#[case] url: &str, #[case] path: &str) {
         assert_eq!(path_of(url), path);
+    }
+
+    #[rstest::rstest]
+    #[case("pets", true, true, "pets")]
+    #[case("pets", true, false, "pets")]
+    #[case("/private/x.sqlite3", false, true, "ad-hoc")]
+    #[case("./x.sqlite3", false, false, "./x.sqlite3")]
+    #[case("./my#1.sqlite3", false, false, "./my#1.sqlite3")]
+    #[case(
+        "https://api.example.com/openapi.json?sig=secret",
+        false,
+        false,
+        "https://api.example.com/openapi.json"
+    )]
+    fn a_target_is_a_section_or_what_a_person_opened(
+        #[case] target: &str,
+        #[case] is_section: bool,
+        #[case] agent_run: bool,
+        #[case] text: &str,
+    ) {
+        assert_eq!(target_text(target, is_section, agent_run), text);
     }
 
     #[test]

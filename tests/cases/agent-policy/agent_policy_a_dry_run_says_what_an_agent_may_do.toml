@@ -1,0 +1,100 @@
+# A dry run says what an agent's run of the same call would be told, by the
+# rules that run is held to: allowed, --confirm needed, or refused either way.
+# A person who tries their rules reads the same as the agent, and nothing is
+# sent, read or written for it. The real calls beside it decide the same.
+id = "agent_policy_a_dry_run_says_what_an_agent_may_do"
+feature = "agent-policy"
+
+[combination]
+command = "api"
+source = "token"
+secret = "op"
+mode = "dry-run"
+agent = "default-policy"
+
+[input]
+args = ["api", "example", "/items/1", "--dry-run", "--json"]
+then_run = [
+  ["api", "example", "DELETE /items/1", "--dry-run", "--json"],
+  ["api", "example", "DELETE /items/1", "--dry-run", "--json", "--confirm"],
+  ["api", "example", "/admin/users", "--dry-run"],
+  ["api", "example", "/items/1", "--dry-run"],
+  ["api", "{repo}/tests/fixtures/openapi/petstore.json", "GET /pets/9", "--base-url", "{server}/api", "--dry-run", "--json"],
+  ["api", "{repo}/tests/fixtures/openapi/petstore.json", "GET /pets/9", "--base-url", "{server}/api", "--dry-run"],
+  ["api", "writable", "DELETE /items/1", "--dry-run"],
+  ["api", "example", "/admin/users"],
+  ["api", "example", "DELETE /items/1"],
+]
+env = { KURAMA_AGENT = "1" }
+config = """
+[agent]
+deny_paths = ["/api/admin*"]
+
+[auth.example]
+kind = "token"
+token = "op://Agent/Example/credential"
+
+[api.example]
+base_url = "{server}/api"
+
+[api.writable]
+base_url = "{server}/api"
+
+[api.writable.agent]
+allow_methods = ["DELETE"]
+"""
+
+[fakes]
+op = "enabled"
+
+[expect]
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses DELETE is not in allow_methods" }
+op_calls = 0
+api_calls = { count = 0 }
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout_json = { "/agent/decision" = "allowed" }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout_json = { "/agent/decision" = "needs_confirm", "/agent/reason" = "DELETE is not in allow_methods" }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout_json = { "/agent/decision" = "needs_confirm" }
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout = "empty"
+stderr_contains = ["# an agent's run needs --confirm: GET matches deny_paths\n"]
+stderr_excludes = ["/admin"]
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+stderr_contains = ["# the [agent] rules let an agent's run send this\n"]
+
+[[expect.runs]]
+run = 5
+exit_code = 0
+stdout_json = { "/agent/decision" = "refused", "/agent/reason" = "an agent's run sends requests to an [api.*] section, not to a description file" }
+
+[[expect.runs]]
+run = 6
+exit_code = 0
+stderr_contains = ["# refused in an agent's run: an agent's run sends requests to an [api.*] section, not to a description file\n"]
+
+[[expect.runs]]
+run = 7
+exit_code = 0
+stderr_contains = ["# the [agent] rules let an agent's run send this\n"]
+
+[[expect.runs]]
+run = 8
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses GET matches deny_paths" }

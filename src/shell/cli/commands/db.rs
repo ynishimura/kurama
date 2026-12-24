@@ -3,8 +3,9 @@
 use super::db_command::{DbCommand, is_sqlite_file};
 use super::db_render::print_result;
 use crate::adapters::aws::ssm_tunnel::OpenTunnel;
-use crate::adapters::config::{Config, DbConnection};
+use crate::adapters::config::{Config, DbConnection, DbEngine};
 use crate::adapters::database::{DbSession, Listing, Page};
+use crate::domain::functions::db_change::check_change;
 use crate::domain::types::database::{
     CursorTarget, DbCursor, DbEngineInfo, DbError, DbFailure, DbKind, DbLimits, DbMeta,
     DbNextAction, DbOperation, DbOutcome, DbOutput, DbRequest, DbResult, DbStatementResult,
@@ -53,6 +54,13 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
         }
         if command.commit.is_none() {
             return Err(DbError::from(InvalidDb::CommitOrRollbackRequired).into());
+        }
+        // Before the policy below: a change it lets through as rolled back
+        // has to be one.
+        if let Some(write) = request.execute() {
+            let is_mysql = connection.engine() == DbEngine::Mysql;
+            check_change(&write.statements, command.commit == Some(true), is_mysql)
+                .map_err(DbError::from)?;
         }
         // `allow_write` is the database's permission; keeping an agent's
         // change also needs a person's.

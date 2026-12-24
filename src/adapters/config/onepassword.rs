@@ -101,39 +101,26 @@ fn default_secret_key_field() -> String {
     "secret_access_key".to_string()
 }
 
-/// Whose keys sign for an AWS profile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Signer<'a> {
-    /// The 1Password item of this name.
-    Item(&'a str),
-    /// The profile the AWS SDK is handed.
-    Sdk(&'a str),
-}
-
 impl OnePasswordConfig {
-    /// Whose keys sign for `profile`: those of its 1Password item, else of
-    /// its `source_profile`. The SDK is not handed the profile itself then,
-    /// as it would assume the role on its own before kurama does. An IAM user
-    /// (no `role_arn`) signs with its own keys, and a role that names no
-    /// `source_profile` leaves them to the SDK (`credential_source`,
-    /// `web_identity_token_file`).
-    pub fn signer<'a>(&'a self, profile: &'a Profile) -> Signer<'a> {
-        if let Some(item) = self.keys_item(profile) {
-            return Signer::Item(item);
-        }
-        Signer::Sdk(match profile.source_profile() {
+    /// The profile the AWS SDK gets the keys of that sign for `profile`, where
+    /// no 1Password item does. That of a role kurama assumes is its
+    /// `source_profile`: handed the profile itself, the SDK would assume the
+    /// role before kurama does.
+    pub fn source_of<'a>(&self, profile: &'a Profile) -> &'a str {
+        match profile.source_profile() {
             Some(source) => source,
             // With 1Password off, such a role is assumed with what the SDK
             // finds without a profile.
             None if !self.enabled && profile.can_assume_role() => "default",
             None => profile.name(),
-        })
+        }
     }
 
-    /// The item that holds the AWS keys that sign for `profile`: a mapping of
-    /// the profile's name, then of its `source_profile`, then `item_name`.
-    /// `None` when 1Password is off or names no item: `~/.aws` has the keys,
-    /// as it always has those of a profile only the credentials file names.
+    /// The item for the AWS keys that sign for `profile`: a mapping of the
+    /// profile's name, then of its `source_profile`, then `item_name`. `None`
+    /// when 1Password is off or names no item: `~/.aws` has the keys, as it
+    /// always has those of a profile only the credentials file names. Whether
+    /// the item signs is up to `read_signing_keys`.
     pub fn keys_item(&self, profile: &Profile) -> Option<&str> {
         self.item([Some(profile.name()), profile.source_profile()])
             .filter(|_| !profile.is_credentials_only())

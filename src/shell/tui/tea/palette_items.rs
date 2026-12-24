@@ -6,10 +6,15 @@
 use crossterm::event::{KeyCode, KeyEvent};
 use strum::VariantArray;
 
+use super::add_provider::start_adding;
+use super::messages::ProfileRow;
 use super::palette::PaletteItem;
+use super::provider_offers::offer_items;
 use super::requests::leave_to;
 use super::sources::Tab;
 use super::update::{Handoff, TuiModel, UpdateResult, update_key};
+use crate::domain::types::ProfileAuth;
+use crate::domain::types::preset::Preset;
 use crate::domain::types::request_history::HistoryEntry;
 
 /// What choosing a candidate does.
@@ -22,6 +27,8 @@ pub enum PaletteTarget {
     },
     /// Enter on the profile, as it is while the readonly mode is on.
     AssumeReadonly(Place),
+    /// Set the provider up in the dialog that adds one.
+    Add(&'static Preset),
     /// Open the API explorer on this entry's form.
     Explore {
         api: String,
@@ -44,7 +51,7 @@ impl PaletteTarget {
             Self::Show(place) | Self::Press { at: place, .. } | Self::AssumeReadonly(place) => {
                 Some(place)
             }
-            Self::Explore { .. } => None,
+            Self::Explore { .. } | Self::Add(_) => None,
         }
     }
 }
@@ -63,12 +70,13 @@ pub enum Place {
 pub fn model_items(model: &TuiModel) -> Vec<PaletteItem> {
     let mut items: Vec<PaletteItem> = Vec::new();
     for profile in &model.profiles.all_profiles {
-        let role_arn = profile.role_arn.as_deref();
-        items.extend(profile_items(&profile.name, role_arn, model.mode.readonly));
+        items.extend(profile_items(profile, model.mode.readonly));
     }
     for &tab in Tab::VARIANTS {
-        let rows = model.sources.list(tab).map(|list| list.rows.as_slice());
-        for row in rows.unwrap_or_default() {
+        // What could be connected is offered once, below.
+        let list = model.sources.list(tab);
+        let list = list.filter(|list| !list.offers_providers());
+        for row in list.map(|list| list.rows.as_slice()).unwrap_or_default() {
             let summary = row.summary();
             let place = Place::Row {
                 tab,
@@ -87,6 +95,7 @@ pub fn model_items(model: &TuiModel) -> Vec<PaletteItem> {
         }
     }
     items.extend(screen_items(model));
+    items.extend(offer_items());
     let selected = Tab::VARIANTS.iter().map(|tab| selected_place(model, *tab));
     let selected: Vec<Place> = selected.flatten().collect();
     for item in &mut items {
@@ -113,29 +122,27 @@ fn selected_place(model: &TuiModel, tab: Tab) -> Option<Place> {
 }
 
 /// `readonly`: the mode is on, so Enter already asks for no more.
-fn profile_items(name: &str, role_arn: Option<&str>, readonly: bool) -> Vec<PaletteItem> {
-    let place = Place::Profile(name.to_owned());
+fn profile_items(row: &ProfileRow, readonly: bool) -> Vec<PaletteItem> {
+    let name = &row.name;
+    let place = Place::Profile(name.clone());
     let item = |verb, detail, key, target| {
         PaletteItem::new("aws", verb, name, detail, target).with_key(key)
     };
-    let with_role = |detail| {
-        if role_arn.is_some() {
-            detail
-        } else {
-            "this profile has no role_arn"
-        }
+    let read_only = match row.auth {
+        ProfileAuth::Role(_) => "credentials that can only read",
+        _ => "refused: only a role kurama assumes can be narrowed",
+    };
+    let role = match &row.auth {
+        ProfileAuth::Role(role_arn) | ProfileAuth::SdkRole(role_arn) => role_arn.clone(),
+        ProfileAuth::Sso(sso) => sso.to_string(),
+        ProfileAuth::IamUser => "credentials of its own".to_owned(),
     };
     vec![
-        item(
-            "",
-            role_arn.unwrap_or("credentials of its own"),
-            "",
-            PaletteTarget::Show(place.clone()),
-        ),
+        item("", &role, "", PaletteTarget::Show(place.clone())),
         item(
             "assume",
             if readonly {
-                with_role("credentials that can only read")
+                read_only
             } else {
                 "credentials for this shell"
             },
@@ -144,13 +151,16 @@ fn profile_items(name: &str, role_arn: Option<&str>, readonly: bool) -> Vec<Pale
         ),
         item(
             "console",
-            with_role("the AWS console in the browser"),
+            match row.auth {
+                ProfileAuth::IamUser => "refused: this profile has no role_arn",
+                _ => "the AWS console in the browser",
+            },
             "o",
             PaletteTarget::press(place.clone(), KeyCode::Char('o')),
         ),
         item(
             "readonly",
-            with_role("credentials that can only read"),
+            read_only,
             if readonly { "Enter" } else { "r Enter" },
             PaletteTarget::assume_readonly(name),
         ),
@@ -225,6 +235,7 @@ pub fn run_target(mut model: TuiModel, target: PaletteTarget) -> UpdateResult {
             result.model.mode.readonly = mode;
             result
         }
+        PaletteTarget::Add(preset) => start_adding(model, preset),
         PaletteTarget::Explore { api, entry } => {
             model.tab = Tab::Api;
             let form = Handoff::Explore {
@@ -237,7 +248,7 @@ pub fn run_target(mut model: TuiModel, target: PaletteTarget) -> UpdateResult {
 }
 
 /// Select `place`, or name the row that is not there and change nothing.
-fn show(model: &mut TuiModel, place: &Place) -> Option<String> {
+pub(super) fn show(model: &mut TuiModel, place: &Place) -> Option<String> {
     match place {
         Place::Tab(tab) => model.tab = *tab,
         Place::Profile(name) => {
@@ -270,5 +281,35 @@ pub fn is_use_of(target: &PaletteTarget, used: &PaletteTarget) -> bool {
     match (used, target) {
         (PaletteTarget::Show(used), PaletteTarget::Press { at, .. }) => used == at,
         _ => used == target,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shell::tui::testing::fixtures::row;
+
+    #[test]
+    fn what_a_profile_is_refused_is_said_before_it_is_run() {
+        let refused = |auth| {
+            let row = ProfileRow {
+                auth,
+                ..row("dev", "-", false)
+            };
+            let items = profile_items(&row, false).into_iter();
+            let refused = items.filter(|item| item.detail.starts_with("refused"));
+            refused.map(|item| item.name).collect::<Vec<_>>()
+        };
+        let arn = || "arn:aws:iam::123456789012:role/Dev".to_owned();
+        assert!(refused(ProfileAuth::Role(arn())).is_empty());
+        assert_eq!(refused(ProfileAuth::SdkRole(arn())), ["readonly dev"]);
+        assert_eq!(
+            refused(ProfileAuth::Sso(Default::default())),
+            ["readonly dev"]
+        );
+        assert_eq!(
+            refused(ProfileAuth::IamUser),
+            ["console dev", "readonly dev"]
+        );
     }
 }

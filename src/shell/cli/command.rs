@@ -5,6 +5,7 @@ use super::commands::api_command::ApiCommand;
 use super::commands::logout::LogoutTarget;
 use super::commands::profile::ProfileCommandConfig;
 use super::commands::status::StatusRowKind;
+use crate::domain::functions::audit::AD_HOC;
 use crate::shell::audit::Call;
 
 #[derive(Debug, Clone, Copy)]
@@ -201,7 +202,7 @@ impl CliCommand {
                 output: Output::document_when(data.json),
                 audited: cfg!(feature = "analytics").then_some(Call {
                     command: "data",
-                    target: data.workspace.as_deref().unwrap_or("ad-hoc"),
+                    target: data.workspace.as_deref().unwrap_or(AD_HOC),
                     program: None,
                 }),
             },

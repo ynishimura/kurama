@@ -1,10 +1,10 @@
-//! The AWS SDK configuration for STS: profile, region and the 1Password credentials provider; inherited `AWS_*` variables are cleared here, at the SDK boundary.
+//! The AWS SDK configuration for STS: profile, region and the keys the SDK does not get itself; inherited `AWS_*` variables are cleared here, at the SDK boundary.
 
-use crate::adapters::auth::OnePasswordCredentialsProvider;
 use crate::console::progress;
 use crate::domain::functions::export::AWS_ENV_VARS;
 use aws_config::identity::IdentityCache;
 use aws_config::{BehaviorVersion, Region, SdkConfig};
+use aws_credential_types::provider::{ProvideCredentials, SharedCredentialsProvider};
 use std::time::Duration;
 use tracing::{debug, info};
 
@@ -15,7 +15,7 @@ pub struct AwsConfigBuilder {
     profile: Option<String>,
     region: Option<String>,
     behavior_version: BehaviorVersion,
-    onepassword: Option<OnePasswordCredentialsProvider>,
+    keys: Option<SharedCredentialsProvider>,
 }
 
 impl Default for AwsConfigBuilder {
@@ -31,7 +31,7 @@ impl AwsConfigBuilder {
             profile: None,
             region: None,
             behavior_version: BehaviorVersion::latest(),
-            onepassword: None,
+            keys: None,
         }
     }
 
@@ -73,9 +73,10 @@ impl AwsConfigBuilder {
         self
     }
 
-    /// Sign with the keys of a 1Password item, not with the profile's.
-    pub fn with_onepassword(mut self, provider: OnePasswordCredentialsProvider) -> Self {
-        self.onepassword = Some(provider);
+    /// Sign with these keys (a 1Password item's, a profile's own), not with what
+    /// the SDK gets for the profile.
+    pub fn with_keys(mut self, keys: impl ProvideCredentials + 'static) -> Self {
+        self.keys = Some(SharedCredentialsProvider::new(keys));
         self
     }
 
@@ -87,7 +88,7 @@ impl AwsConfigBuilder {
 
         info!(
             profile = ?self.profile,
-            onepassword = self.onepassword.is_some(),
+            has_keys = self.keys.is_some(),
             "Building AWS SDK configuration"
         );
 
@@ -101,7 +102,7 @@ impl AwsConfigBuilder {
             loader = loader.region(Region::new(region));
         }
 
-        if let Some(provider) = self.onepassword {
+        if let Some(provider) = self.keys {
             // The SDK gives a provider seconds; a person takes longer to
             // approve a read, and `op` has a deadline of its own.
             loader = loader

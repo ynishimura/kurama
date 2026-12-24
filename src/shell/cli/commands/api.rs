@@ -22,17 +22,18 @@ use super::api_command::{
     ApiCommand, ApiConnectionOptions, ApiOutputOptions, ApiPages, ApiSpecOptions,
 };
 use super::api_pages::{dry_run_note, fetch_pages};
-use super::api_plan::DryRunPlan;
-use super::api_source::{check_sender, resolve_api};
+use super::api_plan::{AwsProfile, DryRunPlan};
+use super::api_source::{check_sender, decide_for_agent, resolve_api};
 use super::api_spec::{
     describe_operation, list_operations, print_schema, print_skill, refresh_spec,
 };
 use super::api_target::{
-    SpecLoad, TargetInput, TargetRequest, build_target_request, check_before_fetch, check_request,
+    SpecLoad, TargetInput, build_target_request, check_before_fetch, check_request,
     load_target_description, parse_params,
 };
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::jq::apply_filter;
+use crate::adapters::output_file::OutputFile;
 use crate::console::progress;
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_body_fit::fit_body;
@@ -44,10 +45,12 @@ use crate::domain::functions::signing_target::SigningHint;
 use crate::domain::types::SecretRef;
 use crate::domain::types::api_spec::ApiSpec;
 use crate::domain::types::request_history::HistoryEntry;
+use crate::ports::sts::StsError;
 use crate::ports::{HttpRequest, HttpResponse};
-use crate::shell::agent_policy::{api_policy, is_agent_run};
+use crate::shell::agent_policy::{AgentDecision, api_policy, is_agent_run};
 use crate::shell::api_error::ApiError;
 use crate::shell::api_runtime::{ApiCredential, ApiRuntime, ApiRuntimeOptions, answered_status};
+use crate::shell::executor::ExecutorError;
 use crate::shell::spec_loader::{SpecAccess, SpecOrigin};
 use crate::shell::tui::explorer::handle_explorer_command;
 
@@ -55,7 +58,7 @@ pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<(
     let api = resolve_api(&config, &command.api, command.base_url.as_deref())?;
     let mut api = apply_signing_options(api, &command.signing)?;
     if let Some(max_bytes) = command.connection.max_bytes {
-        api.max_response_bytes = max_bytes;
+        api.max_response_bytes = Some(max_bytes);
     }
     // Stop before even loading an operation description over unverified TLS.
     if command.connection.insecure && (api.auth.is_some() || api.aws_profile.is_some()) {
@@ -64,7 +67,11 @@ pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<(
         );
     }
     let params = parse_params(&command.request.params)?;
-    let policy = api_policy(&config, &api.name, is_agent_run(), command.request.confirm);
+    // A dry run says what an agent's run is told, whoever asks for it.
+    let policy = match command.output.dry_run {
+        true => api_policy(&config, &api.name, true, false),
+        false => api_policy(&config, &api.name, is_agent_run(), command.request.confirm),
+    };
     let runtime = create_runtime(config, &command.connection, command.output.verbose)?;
     let listing = command.output.listing_format();
     if let Some(query) = &command.spec.ops {
@@ -212,41 +219,30 @@ async fn execute_target(
         ))
         .into());
     }
-    // Before the request's credential is read: a refused call reaches nothing.
-    // A dry run sends nothing, so it shows what would be refused.
-    if !output_options.dry_run {
-        check_request(&call.request, call.route.as_deref(), policy)?;
-    }
-    let TargetRequest {
-        request, graphql, ..
-    } = call;
-    if output_options.plan_requested() {
+    if output_options.dry_run {
         let body_file = request_options
             .data
             .as_deref()
             .and_then(|data| data.strip_prefix('@'))
             .filter(|path| *path != "-");
-        return print_plan(
-            runtime,
-            api,
-            output_options,
-            PlanInput {
-                description: loaded.as_ref().map(|loaded| &loaded.origin),
-                refresh: spec_options.refresh,
-                body_file,
-                pages,
-            },
-            request,
-        )
-        .await;
+        let plan = PlanInput {
+            description: loaded.as_ref().map(|loaded| &loaded.origin),
+            refresh: spec_options.refresh,
+            body_file,
+            pages,
+            agent: decide_for_agent(api, policy, &call.request),
+        };
+        return match output_options.plan_requested() {
+            true => print_plan(runtime, api, output_options, plan, call.request).await,
+            false => describe_run(runtime, api, output_options, plan, call.request).await,
+        };
     }
-
-    if let Some(pages) = pages
-        && !output_options.dry_run
-    {
-        return fetch_pages(runtime, api, output_options, pages, policy, request).await;
+    // Before the request's credential is read: a refused call reaches nothing.
+    check_request(&call.request, call.route.as_deref(), policy)?;
+    match pages {
+        Some(pages) => fetch_pages(runtime, api, output_options, pages, policy, call.request).await,
+        None => execute_request(runtime, api, output_options, call.request, call.graphql).await,
     }
-    execute_request(runtime, api, output_options, request, pages, graphql).await
 }
 
 /// What the target path knows about a plan besides the request.
@@ -255,6 +251,41 @@ struct PlanInput<'a> {
     refresh: bool,
     body_file: Option<&'a str>,
     pages: Option<&'a ApiPages>,
+    agent: AgentDecision,
+}
+
+/// `--dry-run` for a person: the request on stderr, and what its run would do.
+async fn describe_run(
+    runtime: &ApiRuntime,
+    api: &ApiProfile,
+    options: &ApiOutputOptions,
+    input: PlanInput<'_>,
+    request: HttpRequest,
+) -> Result<()> {
+    let credential = runtime.credential(api, &request).await?;
+    find_aws_profile(runtime, &credential).await?;
+    let shown = ApiRuntime::preview(&credential, request)?;
+    // The header a `kind = "token"` source names is masked too: the
+    // fixed list of credential headers cannot know what it is called.
+    progress!("# dry run: nothing is sent");
+    progress!(
+        "{}",
+        render_dry_run(&shown, &credential.extra_secret_headers())
+    );
+    if let Some(path) = &options.output {
+        progress!("# a 2xx body would be written to {}", path.display());
+    }
+    if let Some(pages) = input.pages {
+        progress!("{}", dry_run_note(pages));
+    }
+    match input.agent {
+        AgentDecision::Allowed => progress!("# the [agent] rules let an agent's run send this"),
+        AgentDecision::NeedsConfirm(reason) => {
+            progress!("# an agent's run needs --confirm: {reason}")
+        }
+        AgentDecision::Refused(reason) => progress!("# refused in an agent's run: {reason}"),
+    }
+    Ok(())
 }
 
 /// `--dry-run --json`: the plan document on stdout (or the `--jq` results
@@ -268,10 +299,7 @@ async fn print_plan(
     request: HttpRequest,
 ) -> Result<()> {
     let credential = runtime.credential(api, &request).await?;
-    let reference_profile = match reference_aws_profile(&credential) {
-        Some(name) => Some(runtime.load_aws_profile(name).await?),
-        None => None,
-    };
+    let aws_profile = find_aws_profile(runtime, &credential).await?;
     let shown = ApiRuntime::preview(&credential, request)?;
     if options.verbose {
         progress!("# dry run: nothing is sent");
@@ -284,12 +312,13 @@ async fn print_plan(
         api: &api.name,
         request: &shown,
         credential: &credential,
-        reference_profile: reference_profile.as_ref(),
+        aws_profile,
         description: input.description,
         refresh: input.refresh,
         body_file: input.body_file,
         output: options.output.as_deref(),
         pages: input.pages,
+        agent: &input.agent,
     }
     .to_json();
     let lines = match options.jq.as_deref() {
@@ -301,6 +330,32 @@ async fn print_plan(
         writeln!(stdout, "{line}")?;
     }
     Ok(())
+}
+
+/// The AWS profile the credential comes from, and where the keys are that sign
+/// for it. What stops every run stops the dry run too: not a cached MFA session
+/// or OAuth token, for which nothing has to sign.
+async fn find_aws_profile(
+    runtime: &ApiRuntime,
+    credential: &ApiCredential,
+) -> Result<Option<AwsProfile>> {
+    let is_oauth = matches!(credential, ApiCredential::OAuth(_));
+    let profile = match (credential, reference_aws_profile(credential)) {
+        (ApiCredential::SigV4 { profile, .. }, _) => profile.clone(),
+        (_, Some(name)) => match runtime.load_aws_profile(name).await {
+            Err(_) if is_oauth => return Ok(None),
+            profile => profile?,
+        },
+        (_, None) => return Ok(None),
+    };
+    let keys = runtime.find_signing_keys(&profile).await;
+    let may_be_cached = is_oauth || profile.requires_mfa();
+    match keys.certain_lack() {
+        Some(lack) if !may_be_cached => {
+            Err(ExecutorError::from(StsError::KeysLacking(lack)).into())
+        }
+        _ => Ok(Some((profile, keys))),
+    }
 }
 
 /// The AWS profile an `aws-*://` reference of the credential is read with.
@@ -320,28 +375,12 @@ async fn execute_request(
     runtime: &ApiRuntime,
     api: &ApiProfile,
     options: &ApiOutputOptions,
-    request: HttpRequest,
-    pages: Option<&ApiPages>,
+    mut request: HttpRequest,
     graphql: bool,
 ) -> Result<()> {
-    if options.dry_run {
-        let credential = runtime.credential(api, &request).await?;
-        let shown = ApiRuntime::preview(&credential, request)?;
-        // The header a `kind = "token"` source names is masked too: the
-        // fixed list of credential headers cannot know what it is called.
-        progress!("# dry run: nothing is sent");
-        progress!(
-            "{}",
-            render_dry_run(&shown, &credential.extra_secret_headers())
-        );
-        if let Some(path) = &options.output {
-            progress!("# a 2xx body would be written to {}", path.display());
-        }
-        if let Some(pages) = pages {
-            progress!("{}", dry_run_note(pages));
-        }
-        return Ok(());
-    }
+    // Whether a GraphQL operation failed is in the body, so that one is read
+    // before it is saved.
+    request.save_to = options.output.clone().filter(|_| !graphql);
     let response = send_request(runtime, api, options.verbose, request).await?;
     // A GraphQL server answers a failed operation with 200 and `errors`.
     let failure = if !response.is_success() {
@@ -356,7 +395,9 @@ async fn execute_request(
         failure => failure,
     };
     match &options.output {
-        Some(path) => save_body(path, &response.body)?,
+        Some(path) if graphql => save_body(path, &response.body)
+            .map_err(|source| ApiError::output_failed(path, Some(response.status), source))?,
+        Some(_) => {}
         None => write_output(
             &fitted(&response, options),
             options,
@@ -387,10 +428,12 @@ pub(super) async fn send_request(
     let answer = runtime.call(api, request).await;
     if let Some(status) = answered_status(&answer) {
         crate::shell::audit::note_status(status);
+        if verbose {
+            progress!("< HTTP {status}");
+        }
     }
     let response = answer?;
     if verbose {
-        progress!("< HTTP {}", response.status);
         progress!("< {} headers", response.headers.len());
     }
     Ok(response)
@@ -450,52 +493,24 @@ pub(super) fn http_error(response: &HttpResponse) -> ApiError {
 /// directory.
 fn check_output_path(path: &Path) -> Result<(), ApiError> {
     match std::fs::metadata(path) {
-        Ok(metadata) if metadata.is_dir() => {
-            Err(output_failed(path, std::io::ErrorKind::IsADirectory.into()))
-        }
-        Ok(metadata) if metadata.permissions().readonly() => Err(output_failed(
+        Ok(metadata) if metadata.is_dir() => Err(ApiError::output_failed(
             path,
+            None,
+            std::io::ErrorKind::IsADirectory.into(),
+        )),
+        Ok(metadata) if metadata.permissions().readonly() => Err(ApiError::output_failed(
+            path,
+            None,
             std::io::ErrorKind::PermissionDenied.into(),
         )),
         _ => Ok(()),
     }
 }
 
-/// `--output PATH`: the body's bytes in a temporary file beside PATH,
-/// renamed over it once all of them are written, so PATH is either what it
-/// was or the whole body. PATH is replaced, not written through: a symlink
-/// or a hard link there is replaced by the new file, and its mode is not
-/// carried over -- the file has the temporary file's mode 600. No fsync:
-/// the rename is atomic against a failed request or write, not against a
-/// power loss, and a process killed mid-write may leave the `.tmp` file.
-fn save_body(path: &Path, body: &[u8]) -> Result<(), ApiError> {
-    let failed = |source| output_failed(path, source);
-    let mut file = tempfile::NamedTempFile::new_in(output_directory(path)).map_err(failed)?;
-    file.write_all(body).map_err(failed)?;
-    file.persist(path).map_err(|error| failed(error.error))?;
-    Ok(())
-}
-
-/// The directory the temporary file goes in: PATH's own, `.` for a bare
-/// name.
-fn output_directory(path: &Path) -> &Path {
-    path.parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or(Path::new("."))
-}
-
-/// The failure with the path a person named. tempfile wraps an OS error in
-/// one that ends with the temporary file's random path; the kind is kept
-/// and that path dropped.
-fn output_failed(path: &Path, source: std::io::Error) -> ApiError {
-    let source = match source.raw_os_error() {
-        Some(_) => source,
-        None => std::io::Error::from(source.kind()),
-    };
-    ApiError::OutputFailed {
-        path: path.display().to_string(),
-        source,
-    }
+fn save_body(path: &Path, body: &[u8]) -> std::io::Result<()> {
+    let mut file = OutputFile::create(path.to_owned())?;
+    file.write(body)?;
+    file.keep()
 }
 
 /// The body, the `--jq` results, or the `--json` envelope on stdout.
@@ -585,7 +600,7 @@ mod tests {
             signing: SigningHint::default(),
             spec: None,
             headers: ApiHeaders::default(),
-            max_response_bytes: 1024,
+            max_response_bytes: None,
         }
     }
 
@@ -602,7 +617,7 @@ mod tests {
             },
             spec: None,
             headers: ApiHeaders::default(),
-            max_response_bytes: 1024,
+            max_response_bytes: None,
         }
     }
 
@@ -654,46 +669,6 @@ mod tests {
             read_body(Some("@/nonexistent/body.json")).unwrap_err(),
             ApiError::ArgumentInvalid(_)
         ));
-    }
-
-    #[test]
-    fn a_saved_body_replaces_the_file_whole_and_a_failure_leaves_nothing() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("body.bin");
-        std::fs::write(&path, b"the previous, longer content").unwrap();
-        save_body(&path, b"\x00\xffnew").unwrap();
-        assert_eq!(std::fs::read(&path).unwrap(), b"\x00\xffnew");
-
-        let missing = directory.path().join("missing/body.bin");
-        let error = save_body(&missing, b"x").unwrap_err();
-
-        assert!(matches!(
-            &error,
-            ApiError::OutputFailed { path, source }
-                if path == &missing.display().to_string()
-                    && source.kind() == std::io::ErrorKind::NotFound
-        ));
-        let message =
-            error.to_string() + ": " + &std::error::Error::source(&error).unwrap().to_string();
-        assert!(
-            !message.contains("missing/.tmp"),
-            "the temporary file's path stays out of the message: {message}"
-        );
-        let left: Vec<_> = std::fs::read_dir(directory.path())
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name())
-            .collect();
-        assert_eq!(left, ["body.bin"]);
-    }
-
-    #[test]
-    fn a_bare_name_is_written_in_the_current_directory() {
-        assert_eq!(output_directory(Path::new("body.json")), Path::new("."));
-        assert_eq!(
-            output_directory(Path::new("out/body.json")),
-            Path::new("out")
-        );
-        assert_eq!(output_directory(Path::new("/body.json")), Path::new("/"));
     }
 
     #[test]

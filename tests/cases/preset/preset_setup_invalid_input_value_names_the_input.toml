@@ -1,6 +1,7 @@
-# A `--set` value that makes a section config.toml refuses (a site name with
-# a space in the base URL) is an argument error that names the `--set` key
-# the URL was built from, not only the key of the section.
+# A `--set` value that goes into a URL is a host name, and one name of it where
+# the provider's own domain follows: an address, a name with a dot or a slash
+# would send the credential to another host. It is refused by its `--set` key,
+# with what to type.
 id = "preset_setup_invalid_input_value_names_the_input"
 feature = "preset"
 
@@ -9,22 +10,33 @@ command = "preset-setup"
 input = "invalid-value"
 
 [input]
-args = ["preset", "setup", "jira", "--set", "secret=op://Agent/kurama-jira/credential", "--set", "site=my site", "--set", "email=me@example.com", "--dry-run"]
-then_run = [["preset", "setup", "jira", "--set", "secret=op://Agent/kurama-jira/credential", "--set", "site=my site", "--set", "email=me@example.com", "--dry-run", "--json"]]
+args = ["preset", "setup", "jira", "--set", "secret=op://Agent/kurama-jira/credential", "--set", "site=evil.example/", "--set", "email=me@example.com", "--offline"]
+then_run = [
+  ["preset", "setup", "jira", "--set", "secret=op://Agent/kurama-jira/credential", "--set", "site=https://acme.atlassian.net/", "--set", "email=me@example.com", "--offline", "--json"],
+  ["preset", "setup", "zendesk", "--set", "client_id=id", "--set", "client_secret=op://Agent/kurama-zendesk/client_secret", "--set", "subdomain=acme.zendesk.com", "--offline"],
+  ["preset", "setup", "backlog", "--set", "secret=op://Agent/kurama-backlog/credential", "--set", "host=acme.backlog.com/x", "--offline"],
+]
 
 [expect]
-json_error = { code = "ARGUMENT_INVALID", exit = 2 }
-stderr_lines = 1
-stderr_json = { "/error/message" = { contains = ["--set site", "[api.jira] base_url is not a URL"] }, "/error/hint" = "fix the input; the file was not changed" }
-stdout_json = { "/steps/0/state" = "failed", "/steps/0/next" = ["fix the input; the file was not changed"], "/toml" = "<null>" }
+error = { code = "ARGUMENT_INVALID", exit = 2, message = "--set host is refused: host takes letters, digits, - and . only: the space's host, such as example.backlog.com or example.backlog.jp" }
+hint = "fix the input; the file was not changed"
+stdout = { contains = ["configure    failed        error[ARGUMENT_INVALID]\n"] }
 op_calls = 0
 api_calls = { count = 0 }
 no_files_written = true
 
 [[expect.runs]]
 run = 0
-error = { code = "ARGUMENT_INVALID", exit = 2 }
-stderr_contains = ["the value of --set site is refused: ", "[api.jira] base_url is not a URL"]
-stderr_excludes = ["--set email is", "email, "]
+error = { code = "ARGUMENT_INVALID", exit = 2, message = "--set site is refused: site takes letters, digits and - only: the site name, such as acme for https://acme.atlassian.net" }
 hint = "fix the input; the file was not changed"
+stdout = { contains = ["configure    failed        error[ARGUMENT_INVALID]\n"] }
+
+[[expect.runs]]
+run = 1
+json_error = { code = "ARGUMENT_INVALID", exit = 2 }
+stdout_json = { "/steps/0/state" = "failed", "/steps/0/next" = ["fix the input; the file was not changed"], "/toml" = "<null>" }
+
+[[expect.runs]]
+run = 2
+error = { code = "ARGUMENT_INVALID", exit = 2, message = "--set subdomain is refused: subdomain takes letters, digits and - only: the account's subdomain, such as acme for https://acme.zendesk.com" }
 stdout = { contains = ["configure    failed        error[ARGUMENT_INVALID]\n"] }

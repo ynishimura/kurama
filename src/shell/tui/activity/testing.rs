@@ -51,6 +51,7 @@ pub fn check_contract(model: &ActivityModel, buffer: &Buffer) -> Vec<String> {
 
 pub mod fixtures {
     use super::*;
+    use crate::domain::types::audit::Decision;
 
     fn at(second: i64) -> crate::domain::types::Timestamp {
         crate::domain::types::Timestamp::from_timestamp(1_800_000_000 + second, 0).unwrap()
@@ -74,6 +75,7 @@ pub mod fixtures {
             decision: None,
             caller_uid: None,
             client: None,
+            call_id: None,
         }
     }
 
@@ -193,6 +195,36 @@ pub mod fixtures {
         model
     }
 
+    /// A call of `kurama mcp` stopped at its deadline: let through, given up on,
+    /// and the end of its command, all with one id.
+    pub fn interrupted() -> ActivityModel {
+        let call_id = Some("mcp-4711-1800000000000000-1".to_owned());
+        let decided = |second: i64, decision: Decision| AuditEntry {
+            command: "mcp".into(),
+            target: "call_api".into(),
+            method: None,
+            route: None,
+            exit_code: None,
+            duration_ms: second as u64 * 1000,
+            decision: Some(decision),
+            client: Some("reader".into()),
+            call_id: call_id.clone(),
+            ..api(second, "GET", "/", None)
+        };
+        let mut model = read(vec![
+            decided(0, Decision::Allow),
+            decided(25, Decision::Interrupted),
+            AuditEntry {
+                exit_code: Some(143),
+                duration_ms: 24_990,
+                call_id: call_id.clone(),
+                ..api(25, "GET", "/v1/pets", None)
+            },
+        ]);
+        model.selected = 1;
+        model
+    }
+
     pub fn all() -> Vec<(&'static str, ActivityModel)> {
         vec![
             ("loading", loading()),
@@ -203,6 +235,7 @@ pub mod fixtures {
             ("copied", copied()),
             ("read_error", read_error()),
             ("long_text", long_text()),
+            ("interrupted", interrupted()),
         ]
     }
 }

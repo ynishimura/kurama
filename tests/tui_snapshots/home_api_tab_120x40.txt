@@ -1,11 +1,11 @@
- 鞍馬 kurama  [api.internal] has no openapi description to explore                                readonly   auto-open
+ 鞍馬 kurama  AWS credential switcher                                                             readonly   auto-open
   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
 ┏ APIs (2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME     STATE                                       ┃┃ API         internal                                ┃
 ┃     api  github   valid (59m)                                 ┃┃ Base URL    https://internal.example.com            ┃
 ┃ ▸   api  internal -                                           ┃┃                                                     ┃
-┃                                                               ┃┃ Next        [api.internal] has no openapi           ┃
-┃                                                               ┃┃             description to explore                  ┃
+┃                                                               ┃┃ Next        Call it: kurama api internal /<path>    ┃
+┃                                                               ┃┃             (it has no description to explore)      ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
@@ -37,4 +37,4 @@
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter explore  q quit  Tab next tab  ? help
+ ↑↓ move  Enter how to call it  a add provider  q quit  Tab next tab  ? help

@@ -7,7 +7,7 @@ answers on stdout, one request at a time; `domain/functions/mcp.rs` maps
 each tool call to one of kurama's own JSON command lines (every agent value
 after `--` or glued with `=`), and `adapters/own_command.rs` runs this
 binary again with `KURAMA_AGENT=1`, stdin null or the request, and a
-deadline. The policy, the audit entry and the error document are the
+deadline over the wait for a slot and the run. The policy, the audit entry and the error document are the
 command line's, not a copy. `domain/functions/mcp_access.rs` holds the
 sections `[mcp] apis` / `databases` / `workspaces` name and the row and
 byte limits: one `Access` refuses a call before its command line is built
@@ -20,9 +20,12 @@ names, before binding the loopback `[mcp] listen` or reading the
 tokens. With `[mcp.clients.NAME]`, each token has a narrower tool and
 resource list. A request selects one scope before reading its body. The
 same scope controls discovery, execution and filtering the child result.
-The listener records a named client's dispatch decision before invoking
-the command. An unknown tool name becomes a fixed label. Each decision
-uses its own entry, separate from the pending state of a CLI process.
+Both transports hand a message to `Calls` in `commands/mcp.rs`, which
+records what is decided about a tools/call before it runs the command. An
+unknown tool name becomes a fixed label. An allowed call is an
+`audit::McpCall`: its id goes to the command as `KURAMA_MCP_CALL_ID`, for
+that entry, and a call dropped before its command ended, by the deadline, a
+closed connection or the end of the server, records itself as interrupted.
 The client identity never comes from JSON-RPC arguments. Named clients cannot coexist with
 a shared token. The listener rejects duplicate resolved tokens at startup.
 `domain/functions/mcp_http.rs` decides each response (token first, then

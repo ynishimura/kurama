@@ -11,7 +11,7 @@ query or header parameter, placed where the description says), `--json`,
 `--jq FILTER`, `-o` / `--output PATH`, `--pages N`, `--cursor PATH=PARAM`,
 `--shape`, `--sample N`, `--dry-run`, `-v`, `-k` (anonymous calls only),
 `--timeout SECONDS` (60), `--max-bytes BYTES` (`max_response_bytes` of the
-`[api.*]`, else 256 MiB): a longer 2xx response is `API_RESPONSE_TOO_LONG`
+`[api.*]`, else 256 MiB, or no limit with `--output PATH`): a longer 2xx response is `API_RESPONSE_TOO_LONG`
 (exit 1) with nothing on stdout, after the API carried the request out -- narrow
 the request or raise the limit, and do not repeat a write. A longer error
 response is `API_HTTP_ERROR` without the envelope. Use verified HTTPS for authenticated APIs,
@@ -202,7 +202,11 @@ and again after the description changes.
   target and the other links are left alone), and the old file's mode does
   not carry over -- the new file has mode 600. A status outside 2xx, a
   timeout or a failed connection writes nothing and keeps an existing file.
-  There is no fsync, and a process killed during the write can leave a
+  The body is written as it arrives: its size is limited by `--max-bytes` or
+  `max_response_bytes` only where one is set, and `--timeout` is the longest
+  pause, not the whole download (a GraphQL answer is read first, with the
+  limits of a printed one).
+  There is no fsync, and a process killed (SIGKILL) during the write leaves a
   `.tmp` file beside PATH. A read-only file or a directory at PATH is
   `error[API_OUTPUT_FAILED]` (exit 1) before any request; a directory the
   file cannot be created in (missing, no write permission) is the same
@@ -301,7 +305,7 @@ and again after the description changes.
   `-v` the human dry run too. The plan:
   `{"schema_version": 1, "dry_run": true, "api", "target", "request":
   {"method", "url", "headers": [{"name", "value", "masked"}], "body": null
-  | {"bytes", "json"}}, "auth", "description", "effects"}`. The target is
+  | {"bytes", "json"}}, "auth", "description", "agent", "effects"}`. The target is
   redacted, the request URL is the origin, and every header value is masked.
   The body records only size and whether it is JSON.
   `auth` is `{"mode": "none"}`, `{"mode": "bearer", "kind": "oauth" |
@@ -313,13 +317,22 @@ and again after the description changes.
   none, else `{"source": {"kind": "file" | "fetched" | "cached" |
   "validated" | "stale" | "unchecked", ...}, "cache_hit", "network"}`,
   where `network` says whether this dry run reached the server for it.
+  `agent` is what a `KURAMA_AGENT` run of the same call is told, by the rules it
+  is held to (rules.md): `{"decision": "allowed" | "needs_confirm" | "refused",
+  "reason"}`, `reason` where it is not allowed. It is a preview and lets nothing
+  through, whether or not `--confirm` is given: on `needs_confirm` ask the person
+  before you call. With `--pages` it is about the first page. With
+  `description.source.kind` `unchecked` it goes by an old copy, and the run reads
+  the description again: list it with `--ops --refresh-spec` first. Without
+  `--json` the last line on stderr says it.
   `effects` lists `{"effect", "performed", "network", "when",
   "may_require_human", "detail"}`: `performed: true` is what the dry run
   did (`description_fetch`, `filesystem`); `performed: false` with `when:
   "always" | "if_needed" | "on_success" | "on_next_page"` is what the run would do (`api_request`,
   `description_fetch`, `token_store`, `authorization_server`, `browser`,
   `1password`, `keychain` (on Linux `secret_service` or `kernel_keyring`, and neither
-  it nor `token_store` where nothing is kept), `sts`, `aws_secret_store`, and `file_write` for
+  it nor `token_store` where nothing is kept), `sts`, `iam_identity_center` (the
+  credentials of an SSO profile), `aws_secret_store`, and `file_write` for
   `--output PATH`, after a 2xx only). `filesystem` is only ever a read
   the dry run did (`-d @file`).
   `may_require_human: true` marks a browser or a grant a person answers.
@@ -327,8 +340,10 @@ and again after the description changes.
   stored: an `authorization_server` effect with `when: "if_needed"` and
   `may_require_human: true` can end the run in `OAUTH_LOGIN_REQUIRED`
   (exit 3) without a terminal. A setting the run would stop on (an unknown
-  AWS profile, an undecidable SigV4 target, a missing parameter) fails the
-  plan with the same `code` and `hint`.
+  AWS profile, an SSO login that has ended, a token file that is not there, an
+  undecidable SigV4 target, a missing parameter) fails the plan with the same
+  `code` and `hint`. A profile with an `mfa_serial` gets its plan, as a cached
+  session may do without the login or the file.
 - An operation target is refused before any request when a required
   parameter or the body is missing (`error[API_PARAMETER_MISSING]`, exit 2,
   the missing names listed), when a value does not fit its type or enum, or

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use crate::domain::types::{TimeDelta, Timestamp};
 
 use super::session_cache::SESSION_REUSE_MARGIN;
-use crate::domain::types::{NotKept, Profile, ProfileAuth};
+use crate::domain::types::{KeysLack, NotKept, Profile, ProfileAuth, SigningKeys, SsoLogin};
 
 /// What the session cache returned for one MFA device.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,7 +20,7 @@ pub enum SessionLookup {
     NotKept(NotKept),
 }
 
-/// MFA session state of one profile.
+/// The session of one profile: of MFA, or of IAM Identity Center.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionState {
     /// The profile has no `mfa_serial`: there is nothing to log in to.
@@ -35,9 +35,23 @@ pub enum SessionState {
     Missing,
     /// A usable session is cached.
     Valid { expires_at: Timestamp },
+    /// The login of an SSO profile.
+    Sso(SsoLogin),
+    /// The settings of an SSO profile lead to no login.
+    Unusable,
 }
 
 impl SessionState {
+    /// When a usable one ends.
+    pub fn expires_at(&self) -> Option<Timestamp> {
+        match self {
+            Self::Valid { expires_at } | Self::Sso(SsoLogin::Valid { expires_at }) => {
+                Some(*expires_at)
+            }
+            _ => None,
+        }
+    }
+
     /// Stable identifier for JSON output.
     pub fn as_str(&self) -> &'static str {
         match self {
@@ -45,8 +59,10 @@ impl SessionState {
             Self::CacheDisabled => "cache_disabled",
             Self::NotKept(_) => "not_kept",
             Self::Unreadable => "unreadable",
-            Self::Missing => "missing",
-            Self::Valid { .. } => "valid",
+            Self::Missing | Self::Sso(SsoLogin::Missing) => "missing",
+            Self::Valid { .. } | Self::Sso(SsoLogin::Valid { .. }) => "valid",
+            Self::Sso(SsoLogin::Expired { .. }) => "expired",
+            Self::Unusable => "unusable",
         }
     }
 }
@@ -55,16 +71,19 @@ impl SessionState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProfileStatus {
     pub name: String,
-    pub role_arn: Option<String>,
+    /// How it turns into credentials.
+    pub auth: ProfileAuth,
     pub region: Option<String>,
     pub mfa_serial: Option<String>,
+    pub external_id: Option<String>,
     /// The shell holds this profile's credentials (`KURAMA_AWS`).
     pub active: bool,
     pub session: SessionState,
-    /// `kurama env` would ask a person for the code, or stop with exit code 3
-    /// without a terminal: MFA is required, no usable session is cached and
-    /// 1Password has no item for the device.
-    pub needs_human: bool,
+    /// Where the keys are that sign for it.
+    pub keys: SigningKeys,
+    /// MFA is required, no usable session is cached and 1Password has no item
+    /// for the device: only a person has the code.
+    pub needs_code: bool,
 }
 
 /// Everything besides the profile that decides its status.
@@ -75,23 +94,35 @@ pub struct StatusInputs<'a> {
     pub session_cache_enabled: bool,
     /// Whether 1Password has an item for the code of an MFA device.
     pub has_code_item: &'a dyn Fn(&str) -> bool,
+    pub find_keys: &'a dyn Fn(&Profile) -> SigningKeys,
     pub now: Timestamp,
 }
 
 impl ProfileStatus {
-    /// A role to assume, or (no `role_arn`) the IAM user's own credentials.
-    pub fn auth(&self) -> ProfileAuth {
-        if self.role_arn.is_some() {
-            ProfileAuth::Role
-        } else {
-            ProfileAuth::IamUser
+    /// Why no keys sign for the profile. A cached MFA session does in their
+    /// place.
+    pub fn lack(&self) -> Option<KeysLack> {
+        match self.session {
+            SessionState::Valid { .. } => None,
+            _ => self.keys.lack(),
         }
+    }
+
+    /// `kurama env` would ask a person for the code, or stop with exit code 3
+    /// until one acts.
+    pub fn needs_human(&self) -> bool {
+        self.needs_code || self.lack().is_some()
     }
 }
 
 pub fn profile_status(profile: &Profile, inputs: &StatusInputs) -> ProfileStatus {
+    let keys = (inputs.find_keys)(profile);
     let session = match profile.mfa_serial_raw() {
-        None => SessionState::NotRequired,
+        None => match (profile.auth(), &keys) {
+            (ProfileAuth::Sso(_), SigningKeys::Sso { login, .. }) => SessionState::Sso(*login),
+            (ProfileAuth::Sso(_), SigningKeys::Unusable(_)) => SessionState::Unusable,
+            _ => SessionState::NotRequired,
+        },
         Some(_) if !inputs.session_cache_enabled => SessionState::CacheDisabled,
         Some(serial) => match inputs.sessions.get(serial) {
             Some(SessionLookup::Cached { expires_at })
@@ -106,22 +137,20 @@ pub fn profile_status(profile: &Profile, inputs: &StatusInputs) -> ProfileStatus
             _ => SessionState::Missing,
         },
     };
-    let usable = matches!(
-        session,
-        SessionState::NotRequired | SessionState::Valid { .. }
-    );
-    let needs_human = !usable
-        && !profile
+    let needs_code = session.expires_at().is_none()
+        && profile
             .mfa_serial_raw()
-            .is_some_and(|serial| (inputs.has_code_item)(serial));
+            .is_some_and(|serial| !(inputs.has_code_item)(serial));
     ProfileStatus {
         name: profile.name().to_string(),
-        role_arn: profile.role_arn_raw().map(str::to_string),
+        auth: profile.auth().clone(),
         region: profile.region_raw().map(str::to_string),
         mfa_serial: profile.mfa_serial_raw().map(str::to_string),
+        external_id: profile.external_id().map(str::to_string),
         active: inputs.active_profile == Some(profile.name()),
         session,
-        needs_human,
+        keys,
+        needs_code,
     }
 }
 
@@ -132,8 +161,13 @@ pub fn describe_session(session: &SessionState, now: Timestamp) -> String {
         SessionState::CacheDisabled => "cache disabled".to_string(),
         SessionState::NotKept(_) => "not kept".to_string(),
         SessionState::Unreadable => "unreadable".to_string(),
-        SessionState::Missing => "none".to_string(),
-        SessionState::Valid { expires_at } => {
+        SessionState::Unusable => "unusable".to_string(),
+        SessionState::Missing | SessionState::Sso(SsoLogin::Missing) => "none".to_string(),
+        SessionState::Sso(SsoLogin::Expired { renewable: true }) => {
+            "expired (refreshable)".to_string()
+        }
+        SessionState::Sso(SsoLogin::Expired { renewable: false }) => "expired".to_string(),
+        SessionState::Valid { expires_at } | SessionState::Sso(SsoLogin::Valid { expires_at }) => {
             format!("valid ({})", describe_remaining(*expires_at, now))
         }
     }
@@ -223,12 +257,11 @@ mod tests {
             true,
             false,
         );
-        assert_eq!(user.auth(), ProfileAuth::IamUser);
-        assert!(user.role_arn.is_none());
+        assert_eq!(user.auth, ProfileAuth::IamUser);
         assert_eq!(user.session, SessionState::Missing);
-        assert!(user.needs_human);
+        assert!(user.needs_human());
         let role = status_with(&mfa_profile(), None, true, true);
-        assert_eq!(role.auth(), ProfileAuth::Role);
+        assert!(matches!(role.auth, ProfileAuth::Role(_)));
     }
 
     fn status_with(
@@ -248,6 +281,7 @@ mod tests {
                 active_profile: Some("ops"),
                 session_cache_enabled: cache_enabled,
                 has_code_item: &|serial| has_code_item && serial == SERIAL,
+                find_keys: &|_| SigningKeys::Sdk,
                 now: now(),
             },
         )
@@ -257,8 +291,47 @@ mod tests {
     fn profile_without_mfa_needs_no_login() {
         let status = status_with(&Profile::new("dev"), None, true, false);
         assert_eq!(status.session, SessionState::NotRequired);
-        assert!(!status.needs_human);
+        assert!(!status.needs_human());
         assert!(!status.active);
+    }
+
+    /// An SSO profile without a login to speak of is told apart from one that
+    /// a login helps; a cached MFA session signs where no keys do.
+    #[test]
+    fn the_keys_decide_with_the_session() {
+        let status = |profile: &Profile, keys: SigningKeys, sessions: &BTreeMap<_, _>| {
+            profile_status(
+                profile,
+                &StatusInputs {
+                    sessions,
+                    active_profile: None,
+                    session_cache_enabled: true,
+                    has_code_item: &|_| true,
+                    find_keys: &|_| keys.clone(),
+                    now: now(),
+                },
+            )
+        };
+        let mut corp = Profile::new("corp");
+        corp.set_auth(ProfileAuth::Sso(Default::default()));
+        let unusable = SigningKeys::Unusable("no sso_region".into());
+        let ended = SigningKeys::Sso {
+            profile: "corp".into(),
+            login: SsoLogin::Missing,
+        };
+        let none = BTreeMap::new();
+        for (keys, session) in [
+            (&unusable, SessionState::Unusable),
+            (&ended, SessionState::Sso(SsoLogin::Missing)),
+        ] {
+            let status = status(&corp, keys.clone(), &none);
+            assert_eq!(status.session, session);
+            assert!(status.needs_human() && !status.needs_code);
+        }
+        let expires_at = now() + TimeDelta::hours(2);
+        let cached = [(SERIAL.to_string(), SessionLookup::Cached { expires_at })].into();
+        assert!(!status(&mfa_profile(), unusable.clone(), &cached).needs_human());
+        assert!(status(&mfa_profile(), unusable, &none).needs_human());
     }
 
     #[test]
@@ -271,7 +344,7 @@ mod tests {
             false,
         );
         assert_eq!(status.session, SessionState::Valid { expires_at });
-        assert!(!status.needs_human);
+        assert!(!status.needs_human());
         assert!(status.active);
         assert_eq!(status.mfa_serial.as_deref(), Some(SERIAL));
         assert_eq!(status.region.as_deref(), Some("ap-northeast-1"));
@@ -309,8 +382,8 @@ mod tests {
         let manual = status_with(&mfa_profile(), lookup.clone(), cache_enabled, false);
         let onepassword = status_with(&mfa_profile(), lookup, cache_enabled, true);
         assert_eq!(manual.session, expected);
-        assert!(manual.needs_human);
-        assert!(!onepassword.needs_human);
+        assert!(manual.needs_human());
+        assert!(!onepassword.needs_human());
     }
 
     #[rstest::rstest]
@@ -319,6 +392,11 @@ mod tests {
     #[case(SessionState::NotKept(NotKept::NotOptedIn), "not kept")]
     #[case(SessionState::Unreadable, "unreadable")]
     #[case(SessionState::Missing, "none")]
+    #[case(SessionState::Unusable, "unusable")]
+    #[case(SessionState::Sso(SsoLogin::Missing), "none")]
+    #[case(SessionState::Sso(SsoLogin::Expired { renewable: true }), "expired (refreshable)")]
+    #[case(SessionState::Sso(SsoLogin::Expired { renewable: false }), "expired")]
+    #[case(SessionState::Sso(SsoLogin::Valid { expires_at: now() + TimeDelta::minutes(59) }), "valid (59m)")]
     #[case(SessionState::Valid { expires_at: now() + TimeDelta::minutes(719) }, "valid (11h 59m)")]
     #[case(SessionState::Valid { expires_at: now() + TimeDelta::minutes(59) }, "valid (59m)")]
     fn session_descriptions(#[case] session: SessionState, #[case] expected: &str) {

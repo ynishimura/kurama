@@ -158,7 +158,10 @@ pub async fn open_target(
         DbAuth::Iam(iam) => {
             let profile = roles.load_profile(&iam.aws_profile).await?;
             let region = iam_region(iam, &database.host, profile.region_raw())?;
-            PlannedAuth::Iam { profile, region }
+            PlannedAuth::Iam {
+                profile: Box::new(profile),
+                region,
+            }
         }
         DbAuth::Password(reference) => PlannedAuth::Password(reference),
     };
@@ -211,7 +214,10 @@ pub async fn open_target(
 /// credentials.
 enum PlannedAuth<'a> {
     Password(&'a crate::domain::types::SecretRef),
-    Iam { profile: Profile, region: String },
+    Iam {
+        profile: Box<Profile>,
+        region: String,
+    },
 }
 
 /// The bastion, with the role credentials of the AWS profile it names.

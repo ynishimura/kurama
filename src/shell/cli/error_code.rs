@@ -27,7 +27,6 @@ use crate::domain::types::s3_browse::{S3Error, S3Invalid};
 use crate::domain::types::{NotKept, SecretFailure};
 use crate::ports::{HttpError, SecretError, SessionCacheError, StoreError, TokenStoreError};
 use crate::shell::api_error::ApiError;
-use crate::shell::cli::commands::preset::PresetInputRejected;
 use crate::shell::cli::executor::CliExecutorError;
 use crate::shell::executor::ExecutorError;
 use crate::shell::oauth_executor::OAuthError;
@@ -669,7 +668,7 @@ impl ErrorCode {
                                 path.display()
                             ),
                             WriteError::Changed { path } => format!(
-                                "{} was changed by something else after kurama read it; run the command again to start from the current file",
+                                "{} was changed by something else after kurama read it; try again to start from the current file",
                                 path.display()
                             ),
                         }),
@@ -753,9 +752,13 @@ impl ErrorCode {
                 }
                 ask
             }
-            Self::AwsCredentialsMissing => {
-                "run `aws configure` to store access keys or `aws sso login` to sign in, for this profile or for the one its source_profile names"
-            }
+            Self::AwsCredentialsMissing => match find_lacking_keys(error) {
+                Some(Some(command)) => return Hint::derived(format!("run `{command}`")),
+                Some(None) => "correct the AWS settings the message names",
+                None => {
+                    "run `aws configure` to store access keys or `aws sso login` to sign in, for this profile or for the one its source_profile names"
+                }
+            },
             Self::ApiArgumentInvalid => {
                 return Hint::Derived(error.chain().find_map(|cause| {
                     Some(
@@ -766,11 +769,13 @@ impl ErrorCode {
                     )
                 }));
             }
+            Self::StsAccessDenied => {
+                "the trust policy of a role says who may assume it, and can ask for MFA and an external ID: compare it with the profile in ~/.aws/config"
+            }
             // The message already says what to do: the remote side's answer,
             // the argument that was wrong, or the STS refusal as AWS named it.
             Self::ProfileInvalid
             | Self::KindUnsupported
-            | Self::StsAccessDenied
             | Self::StsInvalidMfaToken
             | Self::StsInvalidCredentials
             | Self::StsRoleNotFound
@@ -971,9 +976,7 @@ impl ErrorCode {
             }
             // On its own only from `refuse_an_unknown_name`; what keeps
             // nothing is a `StoreError`.
-            if cause.downcast_ref::<PresetInputRejected>().is_some()
-                || cause.downcast_ref::<NotKept>().is_some()
-            {
+            if cause.downcast_ref::<NotKept>().is_some() {
                 return Self::ArgumentInvalid;
             }
             if cause.downcast_ref::<InputError>().is_some() {
@@ -985,6 +988,7 @@ impl ErrorCode {
                     PresetError::UnknownInput { .. }
                     | PresetError::MissingInputs { .. }
                     | PresetError::LiteralSecret { .. }
+                    | PresetError::InputRefused { .. }
                     | PresetError::ApiTaken { .. }
                     | PresetError::AuthIncompatible { .. } => Self::ArgumentInvalid,
                 };
@@ -1059,7 +1063,9 @@ impl ErrorCode {
             StsErrorKind::RoleNotFound => Self::StsRoleNotFound,
             StsErrorKind::MfaRequired => Self::StsMfaRequired,
             StsErrorKind::ServiceError => Self::StsServiceError,
-            StsErrorKind::CredentialsMissing => Self::AwsCredentialsMissing,
+            StsErrorKind::CredentialsMissing | StsErrorKind::KeysLacking { .. } => {
+                Self::AwsCredentialsMissing
+            }
             StsErrorKind::KeysUnreadable => Self::SecretUnavailable,
         }
     }
@@ -1117,6 +1123,25 @@ fn find_store_error<'a>(cause: &'a (dyn std::error::Error + 'static)) -> Option<
     }
     let TokenStoreError(error) = cause.downcast_ref()?;
     Some(error)
+}
+
+/// Whether the settings or the login of a profile give no keys and, within,
+/// the command that changes it. A secret read with its role keeps that failure
+/// apart from the chain.
+fn find_lacking_keys(error: &anyhow::Error) -> Option<Option<&str>> {
+    error.chain().find_map(|cause| {
+        if let Some(secret) = cause.downcast_ref::<SecretError>() {
+            return find_lacking_keys(secret.cause.as_deref()?);
+        }
+        let ExecutorError::StsFailed {
+            kind: StsErrorKind::KeysLacking { command },
+            ..
+        } = cause.downcast_ref()?
+        else {
+            return None;
+        };
+        Some(command.as_deref())
+    })
 }
 
 /// What to do about a `kurama s3` failure; each variant has one fixed text.
@@ -1455,6 +1480,7 @@ mod tests {
             (
                 ApiError::OutputFailed {
                     path: "/x/body.json".into(),
+                    status: None,
                     source: std::io::ErrorKind::PermissionDenied.into(),
                 }
                 .into(),

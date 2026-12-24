@@ -3,6 +3,7 @@
 //! There is no port trait here: `commands/db.rs` is the only caller, the
 //! scenarios exercise it through the binary, and nothing mocks a connection.
 pub mod decode;
+pub mod libpq_variables;
 pub mod mysql_decode;
 pub mod postgres_decode;
 pub mod rows;

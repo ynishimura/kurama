@@ -96,7 +96,8 @@
   the rules;
   `[api.<name>.agent]` replaces those keys for one API. `exec` on an AWS
   profile attaches ReadOnlyAccess (`exec_readonly`, default true); a profile
-  without `role_arn` (an IAM user) has no role session to attach it to, so
+  without `role_arn` (an IAM user or SSO), with a `web_identity_token_file` or a
+  `credential_source`, or with a role that only `~/.aws/credentials` names, has no role session to attach it to, so
   that `exec` is refused. `db --commit` is refused whatever `allow_write` says.
   `console --no-browser` is refused: its URL signs a person in. A refused call is
   `AGENT_POLICY_DENIED` (exit code 3), decided before any credential is
@@ -111,7 +112,8 @@
   command, the copy refused the call: run it once, in case the operation has
   moved. For every other refusal ask the person; when they agree, rerun the same
   command with `--confirm` (`api`, `exec`, `db --commit`). Never add
-  `--confirm` on your own. A `--dry-run` sends nothing and is never refused.
+  `--confirm` on your own. A `--dry-run` sends nothing and is never refused; that
+  of `api` says what the call would be told, so you can ask before you make it.
   `api` with a description file (`./openapi.yaml`) in place of a section has no
   policy to be held to: you can read the file, and sending is
   `API_ARGUMENT_INVALID` (exit 2), with or without `--confirm`.
