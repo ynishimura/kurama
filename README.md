@@ -918,7 +918,8 @@ a role profile with an explicit region and the state names safe to return.
 Grant `states:DescribeExecution` and `states:GetExecutionHistory` only on the
 intended execution ARNs. Replace these synthetic values. The optional
 `[mcp]` example offers just this tool on stdio. Merge it with your existing
-tool list if needed. HTTP refuses this tool.
+tool list if needed. HTTP refuses this tool. `kurama config add --file FILE`
+saves the sections, also beside an `[agent]` you have.
 
 ```toml
 [agent.step_functions]
@@ -937,11 +938,12 @@ kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:fail
 ```
 
 The profile's role, account, region and machine must match before credentials
-are resolved. Missing configuration denies access. `--confirm` cannot override
-this policy. The local UID identifies the OS user. Clients sharing the user
-share access. Use a trusted launcher and configuration. A client with shell
-access as that user can run other commands, including `exec`, which gives
-credentials to its child.
+are resolved. Missing configuration denies access. A refusal names the key that
+does not fit, and `kurama config check` finds it without a run. `--confirm`
+cannot override this policy. The local UID identifies the OS user. Clients
+sharing the user share access. Use a trusted launcher and configuration. A
+client with shell access as that user can run other commands, including `exec`,
+which gives credentials to its child.
 
 A linked failure can report `state: Charge` and event IDs `[6,5,4,3,2]`.
 This identifies the state only. Check the linked events before inferring a

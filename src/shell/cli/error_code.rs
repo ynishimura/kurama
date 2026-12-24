@@ -21,7 +21,7 @@ use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::operation_request::OperationRequestError;
 use crate::domain::functions::preset_render::PresetError;
-use crate::domain::functions::step_functions::RoleUnavailable;
+use crate::domain::functions::step_functions::{Denied, RoleUnavailable};
 use crate::domain::types::dataset::DataError;
 use crate::domain::types::s3_browse::{S3Error, S3Invalid};
 use crate::domain::types::{NotKept, SecretFailure};
@@ -437,7 +437,7 @@ impl ErrorCode {
                     .chain()
                     .find_map(|cause| cause.downcast_ref::<InputError>()) =>
             {
-                return Hint::derived(input.hint().to_owned());
+                return Hint::derived(input.hint().into_owned());
             }
             Self::ArgumentInvalid
                 if let Some(reason) = error
@@ -728,8 +728,13 @@ impl ErrorCode {
                 "allow states:DescribeExecution and states:GetExecutionHistory on the executions of the state machine, and kms:Decrypt on its key when it has one, for the role in [agent.step_functions]"
             }
             Self::AgentPolicyDenied => {
-                if error.is::<crate::domain::functions::step_functions::Denied>() {
-                    return Hint::derived("check the local UID, role, region and state machine in [agent.step_functions]".into());
+                if let Some(denied) = error.downcast_ref::<Denied>() {
+                    return Hint::derived(match denied {
+                        Denied::NotConfigured => "a person adds the section for one state machine to config.toml, as the README of kurama shows; `kurama diagnose --sample` shows an answer without it",
+                        Denied::Section(_) => "a person corrects it in config.toml, for example with `kurama config set agent.step_functions.KEY VALUE`, or in the AWS files",
+                        Denied::Unchecked => "`kurama config check` says why they cannot be read",
+                        Denied::Execution => "check the ARN; one state machine is allowed, and `kurama config show agent` says which",
+                    }.into());
                 }
                 // `console --no-browser` has no --confirm and no key that
                 // allows it: what it prints is for the person themselves.
@@ -1025,7 +1030,7 @@ impl ErrorCode {
                 return Self::AgentPolicyDenied;
             }
         }
-        if error.is::<crate::domain::functions::step_functions::Denied>() {
+        if error.is::<Denied>() {
             return Self::AgentPolicyDenied;
         }
         if let Some(role) = error.downcast_ref::<RoleUnavailable>() {

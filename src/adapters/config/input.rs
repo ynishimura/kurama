@@ -4,10 +4,12 @@
 //! wrong, so none of these carries the "fix config.toml" hint a
 //! `CoreError::Configuration` does.
 
+use std::borrow::Cow;
 use std::path::PathBuf;
 
-use super::saved::Saved;
+use super::saved::{FIXED, Saved};
 use crate::adapters::error::CoreError;
+use crate::domain::functions::operation_command::shell_quote;
 
 /// A refusal of what the person gave. Every variant is `CONFIG_INVALID`.
 #[derive(Debug, thiserror::Error)]
@@ -81,9 +83,18 @@ pub enum InputError {
 
 impl InputError {
     /// What to do about it: the file was not changed.
-    pub fn hint(&self) -> &'static str {
-        match self {
-            Self::Taken { .. } => {
+    pub fn hint(&self) -> Cow<'static, str> {
+        let text = match self {
+            Self::Taken { units, .. } => {
+                // `[agent.step_functions]` or `[mcp]` has no other name.
+                let fixed = |unit: &&String| {
+                    let table = unit.split('.').next().unwrap_or_default();
+                    FIXED.contains(&table)
+                };
+                if let Some(unit) = units.iter().find(fixed) {
+                    let key = shell_quote(&format!("{unit}.KEY"));
+                    return format!("`kurama config set {key} VALUE` changes a key of the one there; leave it out of the input. The file was not changed").into();
+                }
                 "choose another name for the new section, or leave it out of the input; the file was not changed"
             }
             Self::NoSuchKey { .. } => {
@@ -99,7 +110,8 @@ impl InputError {
                 "give the auth another name (`kurama preset setup` takes --auth-as <name>), or rename the AWS profile; the file was not changed"
             }
             _ => "fix the input; the file was not changed",
-        }
+        };
+        text.into()
     }
 }
 

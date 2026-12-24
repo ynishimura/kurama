@@ -155,6 +155,16 @@ skips it.
 
 ### Changed
 
+- A refused `kurama diagnose` says whether `[agent.step_functions]` is missing, which
+  of its keys does not fit, or that the ARN is of another state machine; one message
+  stood for all of them. `kurama config check` finds a section that does not fit
+  this user or its profile.
+- `kurama config add` takes a table below a fixed one, such as
+  `[agent.step_functions]` or `[mcp.clients.reader]`, into a file that has the fixed
+  one. It refused them as already there.
+- `kurama config add` takes an `[mcp]` without a `token`, such as the one in the
+  README. It asked for a secret reference, and `config show` listed a token that was
+  not there.
 - `kurama preset setup` adds the scopes an `[auth.*]` it reuses lacks, in the same save,
   and the warning says that what uses it needs `kurama login` again. A second Google API
   needed a `kurama config set` of its own first. `--json` shows the changed lines in
