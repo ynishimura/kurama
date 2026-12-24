@@ -8,19 +8,19 @@
 ┃     aws  naïve-café                ready                      ┃┃ Region      ap-northeast-1                          ┃
 ┃   + api  github                    GitHub REST API with a pe… ┃┃ MFA         arn:aws:iam::123456789012:mfa/agent     ┃
 ┃   + api  github-oauth              GitHub REST API through a… ┃┃ Session     none                                    ┃
-┃   + api  google-sheets             Google Sheets API v4 (rea… ┃┃ Shell       not active                              ┃
-┃   + api  google-docs        ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
-┃   + api  google-drive       ┃                                                          ┃for the MFA code (not in     ┃
-┃   + api  linear             ┃  ↑↓ or j/k    move through the list                      ┃                             ┃
-┃   + api  linear-oauth       ┃  Enter        use or connect the selected row            ┃                             ┃
-┃   + api  elevenlabs         ┃  /            search the list                            ┃                             ┃
-┃   + api  openai             ┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                             ┃
-┃   + api  slack              ┃  Ctrl-K or :  find and run anything: console dev         ┃                             ┃
-┃   + api  contentful         ┃  a            connect a provider, or a second account    ┃                             ┃
-┃   + api  fireworks          ┃  o            AWS: open the console and keep browsing    ┃                             ┃
-┃   + api  jira               ┃  s            AWS: browse S3 as the selected profile     ┃                             ┃
-┃   + api  zendesk            ┃  r            AWS: toggle readonly mode                  ┃                             ┃
-┃   + api  backlog            ┃  c            AWS: toggle opening the console on Enter   ┃                             ┃
+┃   + api  google-sheets      ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃   + api  google-docs        ┃                                                          ┃                             ┃
+┃   + api  google-drive       ┃  ↑↓ or j/k    move through the list                      ┃for the MFA code (not in     ┃
+┃   + api  linear             ┃  Enter        use or connect the selected row            ┃                             ┃
+┃   + api  linear-oauth       ┃  /            search the list                            ┃                             ┃
+┃   + api  elevenlabs         ┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                             ┃
+┃   + api  openai             ┃  Ctrl-K or :  find and run anything: console dev         ┃                             ┃
+┃   + api  slack              ┃  a            connect a provider, or a second account    ┃                             ┃
+┃   + api  contentful         ┃  o            AWS: open the console and keep browsing    ┃                             ┃
+┃   + api  fireworks          ┃  s            AWS: browse S3 as the selected profile     ┃                             ┃
+┃   + api  jira               ┃  r            AWS: toggle readonly mode                  ┃                             ┃
+┃   + api  zendesk            ┃  c            AWS: toggle opening the console on Enter   ┃                             ┃
+┃   + api  backlog            ┃  * and +      used by this shell; not connected yet      ┃                             ┃
 ┃                             ┃  ? or F1      show this help                             ┃                             ┃
 ┃                             ┃  q or Ctrl-C  quit; q closes a box, Ctrl-C always quits  ┃                             ┃
 ┃                             ┃  wheel, click move, select ([tui] mouse = false: off)    ┃                             ┃

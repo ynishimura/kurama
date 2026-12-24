@@ -14,8 +14,9 @@ use crate::domain::functions::preset_render::{AuthAction, PresetError, PresetPla
 use crate::domain::types::preset::{Input, Preset, ReferenceInput};
 use crate::domain::types::{Secret, SecretRef};
 use crate::ports::PastedKeyError;
-use crate::shell::key_prompt::{KeyQuestion, can_ask_for_a_key};
+use crate::shell::key_prompt::KeyQuestion;
 use crate::shell::key_proof::{Proof, Trial, keep_key, say_replaced};
+use crate::shell::tui::terminal::can_ask_a_person;
 
 /// The `[auth.*]` the API uses and what `configure` did with it: `add`,
 /// `reuse` (a compatible one the file had), or `kept` (the `[api.*]` was
@@ -155,7 +156,7 @@ async fn plan_sections(
         let mut others = keys.clone();
         others.retain(|key| secret.is_none_or(|(input, _)| input.key != key));
         let kept = secret.filter(|_| pasted_keys::find_store(&plan.auth).is_ok());
-        let can_ask = can_ask_for_a_key();
+        let can_ask = can_ask_a_person();
         asks = kept.filter(|_| others.is_empty() && can_ask);
         let Some((input, _)) = asks else {
             let error = match kept {

@@ -3,11 +3,10 @@
 //!
 //! An AWS profile gets an MFA session for its MFA device, stored in the
 //! session cache; a profile without `mfa_serial` has nothing to log in to
-//! and succeeds. The login of an SSO profile is `aws sso login`'s: one that
-//! is there succeeds. Without one, or with settings that give no keys, this
-//! fails as every run does. Without
-//! the session cache the session would be thrown away, so that
-//! configuration is an error instead of a silent no-op.
+//! and succeeds. An SSO profile, or a role whose keys come from one, gets a
+//! login of IAM Identity Center. Settings that give no keys fail as they do
+//! in every run. Without the session cache the MFA session would be thrown
+//! away, so that configuration is an error instead of a silent no-op.
 //!
 //! A Linux run that keeps nothing, and was not asked to, still logs in, which
 //! proves that the login works, and succeeds; it says that what it got ends
@@ -41,15 +40,17 @@ use crate::domain::Profile;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::pasted_key::Pasted;
 use crate::domain::functions::profile_status::describe_remaining;
-use crate::domain::types::{AuthSource, EndpointSource, OAuthClientConfig, SigningKeys, SsoLogin};
+use crate::domain::types::{AuthSource, EndpointSource, OAuthClientConfig, SigningKeys};
 use crate::ports::sts::StsError;
 use crate::ports::{PastedKeyError, StoreError, TokenStoreError};
 use crate::shell::api_runtime::ApiRuntimeOptions;
 use crate::shell::executor::ExecutorError;
-use crate::shell::key_prompt::{KeyQuestion, can_ask_for_a_key};
+use crate::shell::key_prompt::KeyQuestion;
 use crate::shell::mfa_login_executor::execute_mfa_login;
 use crate::shell::not_kept::{leave_a_failure_to_the_error, report_not_kept};
 use crate::shell::runtime::Runtime;
+use crate::shell::sso_login::{LoginOptions, ensure_sso_login};
+use crate::shell::tui::terminal::can_ask_a_person;
 use crate::workflows::mfa_login::LoginInput;
 use crate::workflows::oauth_token::TokenMode;
 
@@ -61,7 +62,9 @@ pub async fn handle_login_command(
     config: Config,
 ) -> Result<()> {
     match resolve_source(&config, profile_name).await? {
-        CredentialSource::Aws(profile) => login_aws(&profile, force, config).await,
+        CredentialSource::Aws(profile) => {
+            login_aws(&profile, LoginOptions { force, no_browser }, config).await
+        }
         CredentialSource::Auth(source) => {
             let pasted = source.pasted_noun();
             if let Some(noun) = pasted {
@@ -107,7 +110,7 @@ async fn ensure_pasted_key(
                 return Ok(());
             }
             // An agent is told what is missing, and a person is asked for it.
-            Err(PastedKeyError::Missing { .. }) if can_ask_for_a_key() => {}
+            Err(PastedKeyError::Missing { .. }) if can_ask_a_person() => {}
             Err(error) => return Err(error),
         }
     }
@@ -168,13 +171,11 @@ fn login_read_each_time(name: &str, what: &str) {
     progress!("# Source '{name}' uses {what}; there is nothing to log in to");
 }
 
-async fn login_aws(profile: &Profile, force: bool, config: Config) -> Result<()> {
+async fn login_aws(profile: &Profile, options: LoginOptions, config: Config) -> Result<()> {
     let profile_name = profile.name();
     let Some(mfa_serial) = profile.mfa_serial_raw().map(str::to_string) else {
-        return check_keys(
-            profile,
-            read_signing_keys(&config.onepassword).await(profile),
-        );
+        let keys = read_signing_keys(&config.onepassword).await(profile);
+        return login_without_mfa(profile, &keys, options).await;
     };
     if !config.aws.session_cache.enabled {
         return Err(CoreError::config(
@@ -190,7 +191,7 @@ async fn login_aws(profile: &Profile, force: bool, config: Config) -> Result<()>
         LoginInput {
             mfa_serial: mfa_serial.clone(),
             duration_seconds,
-            force,
+            force: options.force,
         },
     )
     .await
@@ -214,29 +215,33 @@ async fn login_aws(profile: &Profile, force: bool, config: Config) -> Result<()>
     Ok(())
 }
 
-/// Say how long the login lasts that gives the profile `name` its keys. What
-/// stops every run, a login among it, stops this too.
-fn check_keys(profile: &Profile, keys: SigningKeys) -> Result<()> {
-    if let Some(lack) = keys.lack_for(profile) {
-        return Err(ExecutorError::from(StsError::KeysLacking(lack)).into());
-    }
-    match keys {
-        SigningKeys::Sso {
-            profile,
-            login: SsoLogin::Valid { expires_at },
-        } => progress!(
+/// What stops every run stops this too.
+async fn login_without_mfa(
+    profile: &Profile,
+    keys: &SigningKeys,
+    options: LoginOptions,
+) -> Result<()> {
+    if let SigningKeys::Sso {
+        profile, portal, ..
+    } = keys
+    {
+        let expires_at = ensure_sso_login(profile, portal, options)
+            .await
+            .map_err(ExecutorError::from)?;
+        progress!(
             "# Logged in: the IAM Identity Center login of profile '{profile}' is valid until {} ({} left)",
             expires_at.utc_seconds(),
             describe_remaining(expires_at, crate::adapters::clock::now())
-        ),
-        SigningKeys::Sso { profile, .. } => progress!(
-            "# The IAM Identity Center login of profile '{profile}' has ended; the next run renews it"
-        ),
-        _ => progress!(
-            "# Profile '{}' has no mfa_serial; nothing to log in to",
-            profile.name()
-        ),
+        );
+        return Ok(());
     }
+    if let Some(lack) = keys.lack_for(profile) {
+        return Err(ExecutorError::from(StsError::KeysLacking(lack)).into());
+    }
+    progress!(
+        "# Profile '{}' has no mfa_serial; nothing to log in to",
+        profile.name()
+    );
     Ok(())
 }
 

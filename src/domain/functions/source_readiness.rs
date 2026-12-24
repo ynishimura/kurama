@@ -3,7 +3,7 @@ use crate::domain::functions::auth_status::{AuthStatus, PastedKey, TokenState};
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::profile_status::{ProfileStatus, SessionState, describe_remaining};
 use crate::domain::types::{
-    AuthSource, NotKept, ProfileAuth, SecretRef, SigningKeys, SsoLogin, Timestamp,
+    AuthSource, NotKept, ProfileAuth, Remedy, SecretRef, SigningKeys, SsoLogin, Timestamp,
 };
 use serde::Serialize;
 
@@ -204,7 +204,7 @@ pub fn aws_readiness(
             let lacking = Condition {
                 state: Readiness::NeedsHuman,
                 reason: lack.reason,
-                next_actions: lack.command.into_iter().collect(),
+                next_actions: lack.remedy.iter().map(Remedy::command).collect(),
             };
             // No command mends an AWS file, a login neither: it takes the keys
             // too.
@@ -482,7 +482,7 @@ mod tests {
 
     #[test]
     fn an_sso_login_decides_for_its_profile_and_for_a_role_that_goes_through_it() {
-        let login_command = "aws sso login --profile 'corp a'";
+        let login_command = "kurama login 'corp a'";
         let ends = now() + crate::domain::types::TimeDelta::minutes(59);
         for (login, state, reason, expires_at) in [
             (
@@ -513,6 +513,7 @@ mod tests {
             for session in [SessionState::Sso(login), SessionState::NotRequired] {
                 let keys = SigningKeys::Sso {
                     profile: "corp a".into(),
+                    portal: Default::default(),
                     login,
                 };
                 let row = row_of(&profile(session), keys, PROMPTING, now());

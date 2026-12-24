@@ -14,6 +14,7 @@ use super::messages::{
 };
 use super::palette_loader::read_palette_files;
 use super::provider_writer::{CheckedSections, Machine, plan_provider};
+use super::requests::{RoleRequest, request_role};
 use super::row_loader::load_rows;
 use super::update::{ErrorModel, Handoff, Screen, TuiModel, tea_update};
 use crate::adapters::aws::federation::FederationService;
@@ -23,9 +24,10 @@ use crate::adapters::env_script::output_shell_script;
 use crate::adapters::error::CoreError;
 use crate::adapters::pasted_keys;
 use crate::adapters::profile::{find_profile, load_profiles};
+use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::export::generate_export_script;
 use crate::domain::functions::profile_status::ProfileStatus;
-use crate::domain::types::Secret;
+use crate::domain::types::{Remedy, Secret};
 use crate::domain::{Credentials, Profile};
 use crate::shell::executor::{ExecutorError, assume_role_for_profile};
 use crate::shell::runtime::Runtime;
@@ -33,7 +35,7 @@ use crate::shell::tui::event::{Event, EventHandler};
 use crate::shell::tui::failure::describe;
 use crate::shell::tui::request_thread::RequestThread;
 use crate::shell::tui::session::TuiApplication;
-use crate::shell::tui::terminal::{Terminal, can_ask_a_person};
+use crate::shell::tui::terminal::Terminal;
 use std::sync::mpsc;
 
 /// TEA Runtime for executing the TUI application
@@ -53,6 +55,8 @@ pub struct TeaRuntime {
     request: Option<RequestThread<TuiMessage>>,
     /// Wakes the event loop when `request` has its answer.
     waker: mpsc::Sender<Event>,
+    /// What to ask for once the screen is open again.
+    resumed: Option<RoleRequest>,
 }
 
 impl TeaRuntime {
@@ -68,6 +72,7 @@ impl TeaRuntime {
             request: None,
             // Replaced by the event loop's own once that runs.
             waker: mpsc::channel().0,
+            resumed: None,
         }
     }
 
@@ -85,6 +90,11 @@ impl TeaRuntime {
         // description it fetched.
         self.model.palette_files = None;
         Some(handoff)
+    }
+
+    /// Ask for `request` once the screen is open: a handoff signed in for it.
+    pub fn resume(&mut self, request: Option<RoleRequest>) {
+        self.resumed = request;
     }
 
     /// Open the screen on `error`: what a handoff failed with.
@@ -111,7 +121,18 @@ impl TeaRuntime {
     pub async fn start(&mut self) -> Result<(), CoreError> {
         self.dispatch(TuiMessage::Tick(crate::adapters::clock::now()))
             .await?;
-        self.execute_effect(TuiEffect::LoadRows).await
+        self.execute_effect(TuiEffect::LoadRows).await?;
+        let Some(request) = self.resumed.take() else {
+            return Ok(());
+        };
+        let RoleRequest {
+            profile,
+            console_only,
+            readonly,
+        } = request;
+        let asked = request_role(self.model.clone(), profile, None, console_only, readonly);
+        self.model = asked.model;
+        self.execute_effects(asked.effects).await
     }
 
     /// Write credential output after the terminal has been restored.
@@ -215,9 +236,8 @@ impl TeaRuntime {
                 let machine = Machine {
                     config: &self.config,
                     aws_profile: profile.map(|row| row.id.name.as_str()),
-                    keeps_keys_in: can_ask_a_person()
-                        .then(|| pasted_keys::find_store(preset.auth.name).ok())
-                        .flatten(),
+                    // Only a person has this screen.
+                    keeps_keys_in: pasted_keys::find_store(preset.auth.name).ok(),
                     has_key: pasted_keys::is_kept,
                 };
                 let (planned, previewed) = plan_provider(preset, &request, &machine).await;
@@ -555,6 +575,17 @@ async fn assume_role_with_profile(
             };
             Err(ask_for_code(runtime, serial, why).await)
         }
+        Err(ExecutorError::StsFailed {
+            kind:
+                StsErrorKind::KeysLacking {
+                    remedy:
+                        Some(Remedy::SignIn {
+                            profile: source,
+                            option: None,
+                        }),
+                },
+            ..
+        }) => Err(AssumeRoleError::SignInNeeded { source }),
         Err(ExecutorError::SessionDenied { serial, .. }) => {
             Err(ask_for_code(runtime, serial, CodeAsked::RoleDenied).await)
         }

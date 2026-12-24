@@ -13,19 +13,19 @@
 ┃     db   app                                                                                 ┃┃                                                              ┃
 ┃     s3   assets         ready                                                                ┃┃                                                              ┃
 ┃     s3   public         ready (11h 59m)                                                      ┃┃                                                              ┃
-┃     api  ./openapi.yaml found here                                                           ┃┃                                                              ┃
-┃     data ./orders.csv   found here              ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                                 ┃
-┃   + api  google-sheets  Google Sheets API v4 (re┃                                                          ┃                                                 ┃
-┃   + api  google-docs    Google Docs API v1 (read┃  ↑↓ or j/k    move through the list                      ┃                                                 ┃
-┃   + api  google-drive   Google Drive API v3 (rea┃  Enter        use or connect the selected row            ┃                                                 ┃
-┃   + api  linear         Linear GraphQL API with ┃  /            search the list                            ┃                                                 ┃
-┃   + api  linear-oauth   Linear GraphQL API throu┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                                                 ┃
-┃   + api  elevenlabs     ElevenLabs API with an A┃  Ctrl-K or :  find and run anything: console dev         ┃                                                 ┃
-┃   + api  openai         OpenAI API with an API k┃  a            connect a provider, or a second account    ┃                                                 ┃
-┃   + api  slack          Slack Web API with a bot┃  o            AWS: open the console and keep browsing    ┃                                                 ┃
-┃   + api  contentful     Contentful Content Manag┃  s            AWS: browse S3 as the selected profile     ┃                                                 ┃
-┃   + api  fireworks      Fireworks AI inference A┃  r            AWS: toggle readonly mode                  ┃                                                 ┃
-┃   + api  jira           Jira Cloud REST API with┃  c            AWS: toggle opening the console on Enter   ┃                                                 ┃
+┃     api  ./openapi.yaml found here              ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                                 ┃
+┃     data ./orders.csv   found here              ┃                                                          ┃                                                 ┃
+┃   + api  google-sheets  Google Sheets API v4 (re┃  ↑↓ or j/k    move through the list                      ┃                                                 ┃
+┃   + api  google-docs    Google Docs API v1 (read┃  Enter        use or connect the selected row            ┃                                                 ┃
+┃   + api  google-drive   Google Drive API v3 (rea┃  /            search the list                            ┃                                                 ┃
+┃   + api  linear         Linear GraphQL API with ┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                                                 ┃
+┃   + api  linear-oauth   Linear GraphQL API throu┃  Ctrl-K or :  find and run anything: console dev         ┃                                                 ┃
+┃   + api  elevenlabs     ElevenLabs API with an A┃  a            connect a provider, or a second account    ┃                                                 ┃
+┃   + api  openai         OpenAI API with an API k┃  o            AWS: open the console and keep browsing    ┃                                                 ┃
+┃   + api  slack          Slack Web API with a bot┃  s            AWS: browse S3 as the selected profile     ┃                                                 ┃
+┃   + api  contentful     Contentful Content Manag┃  r            AWS: toggle readonly mode                  ┃                                                 ┃
+┃   + api  fireworks      Fireworks AI inference A┃  c            AWS: toggle opening the console on Enter   ┃                                                 ┃
+┃   + api  jira           Jira Cloud REST API with┃  * and +      used by this shell; not connected yet      ┃                                                 ┃
 ┃   + api  zendesk        Zendesk Support API with┃  ? or F1      show this help                             ┃                                                 ┃
 ┃   + api  backlog        Backlog API with an API ┃  q or Ctrl-C  quit; q closes a box, Ctrl-C always quits  ┃                                                 ┃
 ┃                                                 ┃  wheel, click move, select ([tui] mouse = false: off)    ┃                                                 ┃

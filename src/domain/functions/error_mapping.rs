@@ -6,6 +6,8 @@
 //! - Deterministic (same input → same output)
 //! - Easily testable without mocks
 
+use crate::domain::types::Remedy;
+
 // ============================================================================
 // Error Classification Types
 // ============================================================================
@@ -27,9 +29,9 @@ pub enum StsErrorKind {
     ServiceError,
     /// The profile has no access keys to sign a request with
     CredentialsMissing,
-    /// The settings of the profile or its login give no access keys; the
-    /// command that changes it, if one does
-    KeysLacking { command: Option<String> },
+    /// The settings of the profile or its login give no access keys; what
+    /// changes it, if a command does
+    KeysLacking { remedy: Option<Remedy> },
     /// 1Password holds the access keys and did not give them
     KeysUnreadable,
 }

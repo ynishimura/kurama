@@ -1,0 +1,42 @@
+# The login of `corp` has ended, and the session behind it has not: it is
+# renewed once without a terminal, and what was written serves the next run.
+id = "assume_role_sso_renews_a_login_without_a_person"
+feature = "assume-role"
+
+[combination]
+command = "exec"
+source = "aws-profile"
+role = "sso"
+
+[input]
+args = ["exec", "corp", "--", "/bin/sh", "-c", "echo started"]
+then_run = [["login", "corp"]]
+aws_config = """
+[profile corp]
+sso_session = corp
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[sso-session corp]
+sso_start_url = https://corp.awsapps.com/start
+sso_region = eu-west-1
+"""
+
+[input.home_files]
+".aws/sso/cache/ee0bfd2552fbd840c02cc48b6e823320543c450f.json" = '{"accessToken":"old","expiresAt":"2020-01-01T00:00:00Z","refreshToken":"going-on","clientId":"i","clientSecret":"s","registrationExpiresAt":"2099-01-01T00:00:00Z"}'
+
+[expect]
+exit_code = 0
+oauth_paths = []
+open_calls = []
+stderr_contains = ["# Logged in: the IAM Identity Center login of profile 'corp' is valid until "]
+files_written = ["home/.aws/sso/cache/ee0bfd2552fbd840c02cc48b6e823320543c450f.json", "home/.cache/kurama/locks/sso_corp.lock"]
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { contains = ["started"] }
+sts_actions = []
+open_calls = []
+oauth_paths = ["/token"]

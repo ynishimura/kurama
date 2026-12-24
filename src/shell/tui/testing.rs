@@ -580,6 +580,7 @@ region = 'us-east-1'
             mfa_serial: None,
             keys: SigningKeys::Sso {
                 profile: name.into(),
+                portal: Default::default(),
                 login,
             },
             ..profile(name, SessionState::Sso(login))

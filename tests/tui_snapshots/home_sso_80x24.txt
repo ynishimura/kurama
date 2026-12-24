@@ -21,4 +21,4 @@
 ┃   + api  zendesk       Zendesk Support API with an OAuth client credentials… ┃
 ┃   + api  backlog       Backlog API with an API key                           ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter assume  o console  s S3  q quit  / search  ^K go to  ? help
+ ↑↓ move  Enter log in and assume  o console  s S3  q quit  / search  ? help

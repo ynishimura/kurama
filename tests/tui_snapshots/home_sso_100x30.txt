@@ -9,8 +9,8 @@
 ┃   + api  github-oauth  GitHub REST API through an… ┃┃ Session     expired                        ┃
 ┃   + api  google-sheets Google Sheets API v4 (read… ┃┃ Shell       not active                     ┃
 ┃   + api  google-docs   Google Docs API v1 (read-o… ┃┃                                            ┃
-┃   + api  google-drive  Google Drive API v3 (read-… ┃┃ Next        Run `aws sso login --profile   ┃
-┃   + api  linear        Linear GraphQL API with a … ┃┃             corp-legacy`                   ┃
+┃   + api  google-drive  Google Drive API v3 (read-… ┃┃ Next        Enter logs in, then assumes    ┃
+┃   + api  linear        Linear GraphQL API with a … ┃┃             the role                       ┃
 ┃   + api  linear-oauth  Linear GraphQL API through… ┃┃                                            ┃
 ┃   + api  elevenlabs    ElevenLabs API with an API… ┃┃                                            ┃
 ┃   + api  openai        OpenAI API with an API key  ┃┃                                            ┃
@@ -27,4 +27,4 @@
 ┃                                                    ┃┃                                            ┃
 ┃                                                    ┃┃                                            ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter assume  o console  s S3  q quit  / search  ^K go to  ? help  r readonly  c auto-open
+ ↑↓ move  Enter log in and assume  o console  s S3  q quit  / search  ^K go to  ? help  r readonly

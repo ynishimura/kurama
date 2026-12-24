@@ -43,8 +43,10 @@ without the key a person pastes, is `kurama login` and then `kurama api`.
 `way_out::until_interrupted` runs them: SIGINT
 drops their future in place of ending the process, and the list is back
 ([cli.md](cli.md)).
-A box that says what to do elsewhere has the rows read again when it closes. While
-`~/.aws` cannot be read, the runtime lists the profiles it read last.
+The rows are read again when an error or a note is closed, as what it asks for may be
+done in another terminal by then. While `~/.aws` cannot be read, the runtime lists the
+profiles it read last, and the reason is shown once. The search leaves the state out:
+it changes, and a search that is kept would lose the row.
 The home screen connects a provider with the functions of `kurama preset setup`, so
 a preset needs no code here. `tea/connect_rows.rs` lists the catalog, and
 `tea/add_provider.rs` is the dialog: after every answer it asks

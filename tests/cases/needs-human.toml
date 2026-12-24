@@ -19,6 +19,12 @@ prepare = "run `kurama login github` once on a terminal and enter the code at gi
 grant = "device_code"
 
 [[needs_human]]
+reason = "a sign-in to IAM Identity Center is approved by a person with an account there; the fakes play the approval"
+prepare = "run `kurama login <profile> --force` once on a terminal for a profile with an sso_session, approve it in the browser, then run `aws sts get-caller-identity --profile <profile>`, which reads the login kurama wrote"
+[needs_human.combination]
+sign_in = "identity-center"
+
+[[needs_human]]
 reason = "reading a token or a session the keychain holds needs a grant the person gives once per signed build; the real layer uses the file-backed store so that nothing reaches the keychain"
 prepare = "install with `cargo xtask install-signed`, run `kurama status` once and approve the keychain prompt; then `kurama token <source>` reads the stored token for real"
 [needs_human.combination]

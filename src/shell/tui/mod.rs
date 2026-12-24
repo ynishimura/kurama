@@ -32,8 +32,12 @@ pub mod theme;
 use crate::adapters::config::Config;
 use anyhow::Result;
 
+use crate::console::progress;
+use crate::domain::functions::operation_command::shell_quote;
 use crate::shell::way_out::until_interrupted;
 use session::TuiSession;
+use tea::requests::RoleRequest;
+use tea::rows::login;
 use tea::update::Handoff;
 
 /// Run the TUI application. A row that hands off to other commands
@@ -60,29 +64,38 @@ pub async fn handle_tui_command(config: Config) -> Result<()> {
         crate::console::allow_asking();
         let config = app.config().clone();
         match until_interrupted(run_handoff(handoff, config)).await {
-            Some(Ok(())) => {}
+            Some(Ok(then)) => app.resume(then),
             Some(Err(error)) => app.show_failure(&error),
             None => app.show_stopped(),
         }
     }
 }
 
-async fn run_handoff(handoff: Handoff, config: Config) -> Result<()> {
+/// Returns the role to ask for once the screen is open again.
+async fn run_handoff(handoff: Handoff, config: Config) -> Result<Option<RoleRequest>> {
     match handoff {
         Handoff::Run(commands) => {
             for args in commands {
                 run_command(&args, config.clone()).await?;
             }
-            Ok(())
+            Ok(None)
+        }
+        Handoff::SignIn { source, then } => {
+            run_command(&login(&source), config).await?;
+            Ok(Some(then))
         }
         Handoff::Explore { api, entry } => {
-            crate::shell::cli::commands::api::handle_explorer_at(&api, entry, config).await
+            crate::shell::cli::commands::api::handle_explorer_at(&api, entry, config).await?;
+            Ok(None)
         }
     }
 }
 
 /// `kurama <args>`, parsed and dispatched as the command line would be.
 async fn run_command(args: &[String], config: Config) -> Result<()> {
+    let words: Vec<_> = args.iter().map(|word| shell_quote(word)).collect();
+    // What it opens may take a while to answer.
+    progress!("# kurama {} (Ctrl-C to come back)", words.join(" "));
     let matches = crate::shell::cli::build_command()
         .try_get_matches_from(std::iter::once("kurama").chain(args.iter().map(String::as_str)))?;
     let command = crate::shell::cli::parser::parse_cli_command(&matches);

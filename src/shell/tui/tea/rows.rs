@@ -13,7 +13,7 @@ use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::profile_status::{ProfileStatus, describe_session};
 use crate::domain::types::dataset::DataFormat;
 use crate::domain::types::preset::Preset;
-use crate::domain::types::{KeysLack, ProfileAuth, Timestamp};
+use crate::domain::types::{KeysLack, ProfileAuth, Remedy, Timestamp};
 use crate::shell::cli::commands::data_contract::DataStatusRow;
 use crate::shell::cli::commands::db_contract::DbStatusRow;
 use crate::shell::cli::commands::s3_status::S3StatusRow;
@@ -250,9 +250,10 @@ impl HomeRow {
         Self {
             active: status.active,
             details,
-            verb: match status.auth {
-                ProfileAuth::IamUser => "use its keys",
-                ProfileAuth::Role(_) | ProfileAuth::SdkRole(_) | ProfileAuth::Sso(_) => {
+            verb: match (status.lack().and_then(|lack| lack.remedy), &status.auth) {
+                (Some(Remedy::SignIn { .. }), _) => "log in and assume",
+                (_, ProfileAuth::IamUser) => "use its keys",
+                (_, ProfileAuth::Role(_) | ProfileAuth::SdkRole(_) | ProfileAuth::Sso(_)) => {
                     Kind::Aws.verb()
                 }
             },
@@ -496,14 +497,11 @@ fn keeps_a_login(status: &AuthStatus) -> bool {
 
 fn next_of_profile(status: &ProfileStatus) -> String {
     match (status.lack(), &status.auth) {
-        (
-            Some(KeysLack {
-                command: Some(command),
-                ..
-            }),
-            _,
-        ) => format!("Run `{command}`"),
-        (Some(KeysLack { reason, .. }), _) => format!("Correct ~/.aws: {reason}"),
+        (Some(KeysLack { reason, remedy }), _) => match remedy {
+            Some(Remedy::SignIn { .. }) => "Enter logs in, then assumes the role".into(),
+            Some(configure) => format!("Run `{}`", configure.command()),
+            None => format!("Correct ~/.aws: {reason}"),
+        },
         (None, _) if status.needs_code => "Enter asks for the MFA code (not in 1Password)".into(),
         (None, ProfileAuth::Sso(_)) => "Enter gets its credentials".into(),
         (None, ProfileAuth::IamUser) => "Enter gives this shell its access keys".into(),

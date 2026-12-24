@@ -77,7 +77,9 @@ Use the private reporting channel above if you suspect disclosure.
 ## What is in scope
 
 - A credential, token, client secret or API key written to a file, printed on
-  stdout or stderr, logged, or shown in `--dry-run` / `-v` output.
+  stdout or stderr, logged, or shown in `--dry-run` / `-v` output. The login of
+  IAM Identity Center in `~/.aws/sso/cache` is not one: the AWS CLI and the AWS
+  SDKs keep it there too, in a file only you can read.
 - A credential sent to a host other than the one the configuration names
   (for example through a redirect, an OpenAPI description or a paginated
   `next` link).

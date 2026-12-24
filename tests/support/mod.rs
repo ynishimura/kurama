@@ -48,6 +48,7 @@ pub mod configs;
 pub mod data;
 pub mod expect_detail;
 pub mod hanging_lookup;
+pub mod identity_center;
 pub mod mcp_http;
 pub mod png;
 pub mod proxy;
@@ -103,8 +104,6 @@ pub const RESULT_ACCESS_KEY: &str = "ASIARESULTKEY000001";
 pub const RESULT_SECRET: &str = "result-secret-key";
 pub const RESULT_TOKEN: &str = "result-session-token";
 pub const SIGNIN_TOKEN: &str = "fake-signin-token";
-/// Access token of an `aws sso login` the fake portal knows.
-pub const SSO_TOKEN: &str = "fake-sso-token";
 /// Access token the fake authorization server issues for a grant.
 pub const GRANTED_ACCESS_TOKEN: &str = "fake-granted-access-token";
 /// Access token the fake authorization server issues for a refresh.
@@ -844,8 +843,9 @@ pub struct FederationCall {
     pub session_access_key: Option<String>,
 }
 
-/// One request to the fake authorization server: the token endpoint, the
-/// device authorization endpoint or the discovery document.
+/// One request to the fake authorization server (the token endpoint, the
+/// device authorization endpoint or the discovery document) or to the sign-in
+/// of the fake IAM Identity Center.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct OAuthCall {
     pub method: String,
@@ -1335,6 +1335,7 @@ impl Sandbox {
             .chain(AWS_SECRET_PREFIXES)
             .chain(OP_SECRETS)
             .chain(PASTED_KEYS)
+            .chain(identity_center::SECRETS)
             .map(str::to_string)
             .collect();
         if scenario.corrupt_token_store {
@@ -1924,11 +1925,17 @@ impl Sandbox {
             .filter(|request| {
                 request.url.path().starts_with("/oauth/")
                     || request.url.path().starts_with("/.well-known/")
+                    || identity_center::PATHS.contains(&request.url.path())
             })
             .map(|request| {
-                let params: BTreeMap<String, String> = url::form_urlencoded::parse(&request.body)
-                    .into_owned()
-                    .collect();
+                let params: BTreeMap<String, String> =
+                    if identity_center::PATHS.contains(&request.url.path()) {
+                        identity_center::params_of(request)
+                    } else {
+                        url::form_urlencoded::parse(&request.body)
+                            .into_owned()
+                            .collect()
+                    };
                 OAuthCall {
                     method: request.method.to_string(),
                     path: request.url.path().to_string(),
@@ -2052,14 +2059,16 @@ impl Sandbox {
             .filter(|path| !FAKE_LOGS.contains(&path.as_str()))
             .filter(|path| !(self.real_aws && is_op_cli_state(path)))
             .collect();
-        // The wrapper's env script and the test-only stores of tokens and of
-        // pasted keys hold credentials by design; on the real layer the
-        // file-backed session cache does too, and the secrets are not
-        // known in advance, so any file that looks like it holds one counts.
+        // The wrapper's env script, the test-only stores of tokens and of pasted
+        // keys and the logins the AWS tools share hold credentials by design; on
+        // the real layer the file-backed session cache does too, and the secrets
+        // are not known in advance, so any file that looks like it holds one
+        // counts.
         let scanned = after.keys().filter(|path| {
             Some(*path) != self.env_script.as_ref()
                 && **path != self.token_store_file
                 && **path != self.pasted_keys_file
+                && !relative(root, path).starts_with(identity_center::LOGINS)
                 && !(self.real_aws && **path == self.session_cache_file)
         });
         let (secrets_on_disk, unread) = scan_for_secrets(scanned, &self.secrets, self.real_aws);
@@ -4227,7 +4236,7 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
             .await;
     }
     mount_secret_stores(&server, scenario.aws_secrets).await;
-    mount_sso_portal(&server).await;
+    identity_center::mount(&server).await;
     let federation = if scenario.federation_fails {
         ResponseTemplate::new(500)
     } else if scenario.federation_invalid_json {
@@ -4457,67 +4466,6 @@ impl SpecEndpoint {
                 .set_body_bytes(body),
         )
     }
-}
-
-/// The IAM Identity Center portal: the credentials of `Reader` in one account
-/// for `SSO_TOKEN`, a role that is not there or that waits for its turn, and
-/// `UnauthorizedException` for all else. A login that can be renewed gets
-/// `SSO_TOKEN`.
-async fn mount_sso_portal(server: &MockServer) {
-    let portal = || Mock::given(method("GET")).and(path("/federation/credentials"));
-    for (role, status, code) in [
-        ("Absent", 404, "ResourceNotFoundException"),
-        ("Throttled", 429, "TooManyRequestsException"),
-    ] {
-        portal()
-            .and(wiremock::matchers::query_param("role_name", role))
-            .respond_with(
-                ResponseTemplate::new(status)
-                    .insert_header("x-amzn-ErrorType", code)
-                    .set_body_json(
-                        serde_json::json!({ "message": format!("the answer {status}") }),
-                    ),
-            )
-            .mount(server)
-            .await;
-    }
-    Mock::given(method("POST"))
-        .and(path("/token"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "accessToken": SSO_TOKEN, "expiresIn": 3600, "tokenType": "Bearer",
-        })))
-        .mount(server)
-        .await;
-    portal()
-        .and(wiremock::matchers::header(
-            "x-amz-sso_bearer_token",
-            SSO_TOKEN,
-        ))
-        .and(wiremock::matchers::query_param(
-            "account_id",
-            "111122223333",
-        ))
-        .and(wiremock::matchers::query_param("role_name", "Reader"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "roleCredentials": {
-                "accessKeyId": RESULT_ACCESS_KEY,
-                "secretAccessKey": RESULT_SECRET,
-                "sessionToken": RESULT_TOKEN,
-                "expiration": 1_893_499_200_000_i64,
-            }
-        })))
-        .mount(server)
-        .await;
-    portal()
-        .respond_with(
-            ResponseTemplate::new(401)
-                .insert_header("x-amzn-ErrorType", "UnauthorizedException")
-                .set_body_json(serde_json::json!({
-                    "message": "Session token not found or invalid"
-                })),
-        )
-        .mount(server)
-        .await;
 }
 
 /// GetSessionToken answering the nth call of a scenario with the session key

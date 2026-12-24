@@ -22,14 +22,16 @@ decided from the profiles above alone: the item `OnePasswordConfig::keys_item`
 names, unless a profile along `source_profile` has a source of its own
 (`leads_to_own_source`). For the rest `find_keys` goes through the AWS files as the
 AWS SDK reads them, to the login `src/adapters/aws/sso_cache.rs` reads from the
-file of `aws sso login`. Where the `source_profile` is a role itself, the role or
+file the AWS tools share. Where the `source_profile` is a role itself, the role or
 another, its access key signs (`read_source_key`): the SDK, handed that profile,
 would assume its role first. A profile the SDK dropped has no keys, whoever else could
 sign; only for a role that names it are those under its name in
 `~/.aws/credentials` enough. `status`, `--ready`, the home screen, `kurama login`, `api --dry-run` and
 `StsService` all read that one answer. `SigningKeys::lack` is what a person has to
-do, `lack_for` what of it stops a run. That is in `Runtime::check_keys`, before the session cache is read: a
-session in there was got with other keys, those of another profile with the same
+do, `lack_for` what of it stops a run. That is in `Runtime::get_keys`, before the session cache is read. An SSO
+login goes through `ensure_sso_login` (`src/shell/sso_login.rs`) there: valid, renewed, or a person signs in
+(`src/adapters/aws/sso_oidc.rs`), which the home screen leaves to `kurama login` with `Handoff::SignIn`. A
+session in the cache was got with other keys, those of another profile with the same
 `mfa_serial`. An `mfa_serial` where a role signs is such a lack too
 (`sdk_files::find_keys`), as STS gives a role no MFA session.
 A profile without `role_arn` (`ProfileAuth::IamUser`) goes through the same

@@ -25,6 +25,12 @@ pub fn get_aws_config_dir() -> CoreResult<PathBuf> {
     Ok(home.join(".aws"))
 }
 
+/// Where runs of kurama that must not overlap lock each other out
+/// (~/.cache/kurama/locks)
+pub fn get_locks_dir() -> CoreResult<PathBuf> {
+    Ok(get_home_dir()?.join(".cache/kurama/locks"))
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;

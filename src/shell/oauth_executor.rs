@@ -19,7 +19,7 @@ use crate::adapters::config::constants::oauth::AUTHORIZATION_TIMEOUT_SECS;
 use crate::adapters::keychain::log_denied;
 use crate::adapters::oauth::CallbackListener;
 use crate::console::progress;
-use crate::domain::functions::oauth::encode_form;
+use crate::domain::functions::oauth::{CALLBACK_PATH, encode_form};
 use crate::domain::types::SecretRef;
 use crate::ports::{HttpRequest, StoreError, TokenStoreError};
 use crate::workflows::oauth_token::{
@@ -174,7 +174,7 @@ async fn execute_effects(
                 effect_event = Some(TokenEvent::SecretResolved { secret });
             }
             TokenEffect::ListenForCallback { port } => {
-                effect_event = Some(match CallbackListener::bind(port).await {
+                effect_event = Some(match CallbackListener::bind(port, CALLBACK_PATH).await {
                     Ok(bound) => {
                         let redirect_uri = bound.redirect_uri();
                         *listener = Some(bound);

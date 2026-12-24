@@ -1,0 +1,278 @@
+//! A fake IAM Identity Center: the sign-in (`/client/register`, `/device_authorization`, `/token`), which issues `SSO_TOKEN`, and the portal, which gives the credentials of a role for it.
+
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use serde_json::{Value, json};
+use wiremock::matchers::{header, method, path, query_param};
+use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
+
+use super::{RESULT_ACCESS_KEY, RESULT_SECRET, RESULT_TOKEN, Run, Scenario, Verification};
+
+/// The access token of every login the fake portal knows.
+pub const SSO_TOKEN: &str = "fake-sso-token";
+/// The other secrets a sign-in gives. Like the token they belong in the file
+/// of the login, and nowhere else.
+pub const SSO_REFRESH_TOKEN: &str = "fake-sso-refresh-token";
+pub const SSO_CLIENT_SECRET: &str = "fake-sso-client-secret";
+/// The refresh token of a login that is not renewed any more.
+const SSO_ENDED_REFRESH_TOKEN: &str = "ended-session";
+/// What a poll asks with, and what the person who opened the page made of it:
+/// approved from the second poll on, waiting for ever, or refused.
+pub const DEVICE_CODE: &str = "fake-sso-device-code";
+const WAITING_DEVICE_CODE: &str = "fake-sso-device-code-nobody-enters";
+const REFUSED_DEVICE_CODE: &str = "fake-sso-device-code-of-a-refusal";
+/// The start URLs whose sign-in with a code goes like that.
+pub const WAITING_START_URL: &str = "https://waiting.awsapps.com/start";
+pub const REFUSED_START_URL: &str = "https://refused.awsapps.com/start";
+/// What a sign-in gives.
+pub const SECRETS: [&str; 4] = [SSO_TOKEN, SSO_REFRESH_TOKEN, SSO_CLIENT_SECRET, DEVICE_CODE];
+/// Where the AWS tools keep their logins, below the sandbox.
+pub const LOGINS: &str = "home/.aws/sso/cache/";
+pub const SSO_USER_CODE: &str = "WXYZ-1234";
+
+/// Where a sign-in sends its requests.
+pub const PATHS: [&str; 3] = ["/client/register", "/device_authorization", "/token"];
+
+pub async fn mount(server: &MockServer) {
+    let answers = |at: &str, answer: Value| {
+        Mock::given(method("POST"))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(200).set_body_json(answer))
+    };
+    answers(
+        PATHS[0],
+        json!({
+            "clientId": "fake-sso-client",
+            "clientSecret": SSO_CLIENT_SECRET,
+            "clientSecretExpiresAt": 4_070_908_800_i64,
+        }),
+    )
+    .mount(server)
+    .await;
+    Mock::given(method("POST"))
+        .and(path(PATHS[1]))
+        .respond_with(|request: &Request| {
+            let code = match params_of(request).get("start_url").map(String::as_str) {
+                Some(WAITING_START_URL) => WAITING_DEVICE_CODE,
+                Some(REFUSED_START_URL) => REFUSED_DEVICE_CODE,
+                _ => DEVICE_CODE,
+            };
+            let page = "https://device.sso.example/";
+            ResponseTemplate::new(200).set_body_json(json!({
+                "deviceCode": code,
+                "userCode": SSO_USER_CODE,
+                "verificationUri": page,
+                "verificationUriComplete": format!("{page}?user_code={SSO_USER_CODE}"),
+                "expiresIn": 600,
+                "interval": 1,
+            }))
+        })
+        .mount(server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(PATHS[2]))
+        .respond_with(Tokens::default())
+        .mount(server)
+        .await;
+    mount_portal(server).await;
+}
+
+/// The members of a request, by the names OAuth gives them. A list is joined
+/// with spaces, as OAuth writes one.
+pub fn params_of(request: &Request) -> BTreeMap<String, String> {
+    let body: BTreeMap<String, Value> = serde_json::from_slice(&request.body).unwrap_or_default();
+    body.into_iter()
+        .map(|(name, value)| {
+            let name = name.chars().fold(String::new(), |mut name, letter| {
+                if letter.is_ascii_uppercase() {
+                    name.push('_');
+                }
+                name.push(letter.to_ascii_lowercase());
+                name
+            });
+            let text = match value {
+                Value::String(text) => text,
+                Value::Array(items) => items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                other => other.to_string(),
+            };
+            (name, text)
+        })
+        .collect()
+}
+
+/// `SSO_TOKEN` for the code the fake browser brings with the verifier that
+/// belongs to it, for a refresh token and, from the second poll on, for the
+/// device code.
+#[derive(Default)]
+struct Tokens {
+    polls: AtomicUsize,
+}
+
+impl Respond for Tokens {
+    fn respond(&self, request: &Request) -> ResponseTemplate {
+        let params = params_of(request);
+        let param = |name: &str| params.get(name).map(String::as_str);
+        let refuse = |error: &str, kind: &str| {
+            ResponseTemplate::new(400)
+                .insert_header("x-amzn-ErrorType", kind)
+                .set_body_json(json!({ "error": error, "error_description": "the fake refuses" }))
+        };
+        let known = match param("grant_type") {
+            Some("authorization_code") => {
+                param("code") == Some("fake-auth-code") && param("code_verifier").is_some()
+            }
+            Some("refresh_token") => param("refresh_token") != Some(SSO_ENDED_REFRESH_TOKEN),
+            Some("urn:ietf:params:oauth:grant-type:device_code") => match param("device_code") {
+                Some(REFUSED_DEVICE_CODE) => {
+                    return refuse("access_denied", "AccessDeniedException");
+                }
+                Some(DEVICE_CODE) if self.polls.fetch_add(1, Ordering::SeqCst) > 0 => true,
+                Some(DEVICE_CODE | WAITING_DEVICE_CODE) => {
+                    return refuse("authorization_pending", "AuthorizationPendingException");
+                }
+                _ => false,
+            },
+            _ => false,
+        };
+        if !known {
+            return refuse("invalid_grant", "InvalidGrantException");
+        }
+        ResponseTemplate::new(200).set_body_json(json!({
+            "accessToken": SSO_TOKEN,
+            "refreshToken": SSO_REFRESH_TOKEN,
+            "expiresIn": 3600,
+            "tokenType": "Bearer",
+        }))
+    }
+}
+
+/// The IAM Identity Center portal: the credentials of `Reader` in one account
+/// for `SSO_TOKEN`, a role that is not there or that waits for its turn, and
+/// `UnauthorizedException` for all else.
+async fn mount_portal(server: &MockServer) {
+    let portal = || Mock::given(method("GET")).and(path("/federation/credentials"));
+    for (role, status, code) in [
+        ("Absent", 404, "ResourceNotFoundException"),
+        ("Throttled", 429, "TooManyRequestsException"),
+    ] {
+        portal()
+            .and(query_param("role_name", role))
+            .respond_with(
+                ResponseTemplate::new(status)
+                    .insert_header("x-amzn-ErrorType", code)
+                    .set_body_json(json!({ "message": format!("the answer {status}") })),
+            )
+            .mount(server)
+            .await;
+    }
+    portal()
+        .and(header("x-amz-sso_bearer_token", SSO_TOKEN))
+        .and(query_param("account_id", "111122223333"))
+        .and(query_param("role_name", "Reader"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "roleCredentials": {
+                "accessKeyId": RESULT_ACCESS_KEY,
+                "secretAccessKey": RESULT_SECRET,
+                "sessionToken": RESULT_TOKEN,
+                "expiration": 1_893_499_200_000_i64,
+            }
+        })))
+        .mount(server)
+        .await;
+    portal()
+        .respond_with(
+            ResponseTemplate::new(401)
+                .insert_header("x-amzn-ErrorType", "UnauthorizedException")
+                .set_body_json(json!({
+                    "message": "Session token not found or invalid"
+                })),
+        )
+        .mount(server)
+        .await;
+}
+
+/// `corp` signs in, `dev` is a role its keys assume, and `legacy` names its
+/// start URL itself.
+pub const AWS_CONFIG: &str = "\
+[profile corp]
+sso_session = corp
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[sso-session corp]
+sso_start_url = https://corp.awsapps.com/start
+sso_region = eu-west-1
+
+[profile dev]
+role_arn = arn:aws:iam::123456789012:role/dev
+source_profile = corp
+region = ap-northeast-1
+
+[profile legacy]
+sso_start_url = https://legacy.awsapps.com/start
+sso_region = eu-west-1
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[profile waiting]
+sso_session = waiting
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[sso-session waiting]
+sso_start_url = https://waiting.awsapps.com/start
+sso_region = eu-west-1
+
+[profile refused]
+sso_start_url = https://refused.awsapps.com/start
+sso_region = eu-west-1
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+";
+/// The names the AWS tools give the logins of `corp` and `legacy`.
+pub const CORP_LOGIN: &str = "home/.aws/sso/cache/ee0bfd2552fbd840c02cc48b6e823320543c450f.json";
+pub const LEGACY_LOGIN: &str = "home/.aws/sso/cache/79e435d7a515078e81c9dffc35f38d5687ebd3a7.json";
+pub const WAITING_LOGIN: &str = "home/.aws/sso/cache/12625ba3c14eddfc43fddb76cbc069528cec8b7f.json";
+/// By its file a login the AWS tools renew, but the session behind it is over.
+pub const ENDED_LOGIN: &str = r#"{"accessToken":"old","expiresAt":"2020-01-01T00:00:00Z","refreshToken":"ended-session","clientId":"i","clientSecret":"s","registrationExpiresAt":"2099-01-01T00:00:00Z"}"#;
+
+pub fn sso_scenario(id: &'static str) -> Scenario {
+    Scenario::tui(id)
+        .for_feature("assume-role")
+        .with_aws_config(AWS_CONFIG)
+        .with_fake_browser()
+}
+
+pub fn in_home(login: &'static str) -> &'static str {
+    login.trim_start_matches("home/")
+}
+
+pub fn paths(run: &Run) -> Vec<&str> {
+    run.oauth_calls
+        .iter()
+        .map(|call| call.path.as_str())
+        .collect()
+}
+
+pub fn expect_logins_written(v: &mut Verification, logins: &[&str]) {
+    let written: Vec<_> = v.observed.files_written.clone();
+    let written: Vec<_> = written
+        .iter()
+        .map(String::as_str)
+        .filter(|path| !path.ends_with(".lock"))
+        .collect();
+    v.check(
+        &format!("the logins written are exactly {logins:?}"),
+        written == logins,
+        format!("{written:?}"),
+    );
+}

@@ -166,8 +166,8 @@ What you need depends on what you connect. An API key needs neither 1Password no
 AWS: kurama asks for it and keeps it.
 
 - For AWS: role profiles in `~/.aws/config`, with access to their source credentials,
-  SSO profiles that `aws sso login` signs in, or IAM user profiles (no
-  `role_arn`) whose own keys are the credentials
+  SSO profiles of IAM Identity Center, where kurama signs in, or IAM user
+  profiles (no `role_arn`) whose own keys are the credentials
 - Optional: the [1Password CLI](https://developer.1password.com/docs/cli/) (`op`)
   for `op://` secrets, and to fill in MFA codes; the item is set up in
   [Configuration](#configuration). Without an item, kurama
@@ -346,6 +346,7 @@ kurama console prod --no-browser   # print the sign-in URL on stdout instead, fo
 
 kurama login ops             # get and cache an MFA session now (no-op while one is valid)
 kurama login ops --force     # replace the cached session
+kurama login corp            # SSO profile: sign in to IAM Identity Center now (no-op while the login is valid)
 kurama status                # profiles, sources and APIs with their state; * marks what this shell holds
 kurama status --json         # the same as one JSON array
 kurama config check          # every problem in config.toml at once; no secret store, keychain or network
@@ -462,7 +463,8 @@ the statement instead, which is reported as `error[DB_FAILED]` or
 `RUST_LOG` takes comma-separated `target=level` directives
 (`kurama=debug,hyper=trace`), a bare level for every target, or a bare target
 for everything it logs; a directive whose level is not one is named on stderr
-and left out.
+and left out. The `trace` messages of the AWS SDK are never written, as they can
+hold secrets.
 stdout carries only data: the export script, JSON, the status table, or the
 output of the command run by `exec`.
 
@@ -486,7 +488,8 @@ Enter leads to the use of the row:
 
 - on an AWS profile, it exports the credentials of its role, like `kurama env`, or
   the profile's own access keys when it has no role.
-  When no 1Password item has the MFA code, a dialog asks for it. The header shows how
+  When no 1Password item has the MFA code, a dialog asks for it. Where the login of an
+  SSO profile is missing or has ended, the browser opens for it first. The header shows how
   long the selected profile's MFA session has left, with a warning under 15 minutes;
 - on an API, a database, a Data workspace or an S3 connection, it opens that
   explorer, and quitting the explorer returns to the row. When an API's login is
@@ -568,7 +571,7 @@ terminal that does not answer gets the colors for a dark one.
 | Key | Action |
 | --- | --- |
 | <kbd>↑</kbd> <kbd>↓</kbd> / <kbd>j</kbd> <kbd>k</kbd> | Move; <kbd>Home</kbd> <kbd>End</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> jump |
-| <kbd>/</kbd> | Search the list by what its rows show: kind, name and state, in any order. Type to filter, Backspace to edit, Esc to clear. <kbd>Enter</kbd> selects the row it found and keeps the filter: <kbd>/</kbd> edits it again and <kbd>Esc</kbd> clears it |
+| <kbd>/</kbd> | Search the list by kind and name, and a provider to connect by its description too, in any order. Type to filter, Backspace to edit, Esc to clear. <kbd>Enter</kbd> selects the row it found and keeps the filter: <kbd>/</kbd> edits it again and <kbd>Esc</kbd> clears it |
 | <kbd>0</kbd>-<kbd>6</kbd> / <kbd>Tab</kbd> | Show all of the list, or its AWS, Auth, API, DB, Data or S3 rows alone |
 | <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | Go to any profile, source, API, operation, database or bucket, or run an action by name: `console dev`, `login github`, `connect linear` |
 | <kbd>a</kbd> | Connect a provider, or a second account of one |
@@ -815,10 +818,17 @@ lasts an hour), no MFA code and no policy, so `--readonly` is refused
 
 A profile with `sso_account_id` and `sso_role_name` gets its role from IAM
 Identity Center, with an `sso_session` or with an `sso_start_url` of its own.
-kurama uses the login the AWS CLI keeps in `~/.aws/sso/cache`: `kurama status`
-shows the account, the role and how long the login lasts, and names
-`aws sso login --profile NAME` where a person has to sign in. `kurama login NAME`
-says until when the login is valid and exits 3 without one. Settings the AWS SDK
+Where its login is missing or has ended, a run at a terminal opens the browser
+and goes on once you approve it there; after some minutes without an answer it
+gives up. `kurama login NAME` signs in up front, `--force` even where the login is still valid. Add
+`--no-browser` for a page and a code to enter on another machine. A run without
+a terminal, or an agent's, opens nothing: it exits 3 and names `kurama login
+NAME`. `kurama status` shows the account, the role and how long the login lasts.
+
+The login is a file in `~/.aws/sso/cache` that the AWS CLI and the AWS SDKs read
+and write too. `aws sso login` and kurama use the login of each other, and
+`kurama logout` leaves it alone. With an `sso_session` kurama renews it without
+you, until IAM Identity Center ends the session. Settings the AWS SDK
 refuses, such as an `sso_region` beside an `sso_session`, are named with the
 reason by `kurama status --ready` and by the run. Nothing else signs
 for such a profile, and nothing narrows its role: `--readonly` is refused here too.
@@ -1367,8 +1377,8 @@ process prints nothing. `kurama token`, `env`, `exec` and `login` take the
 same `-v` for the secrets of an `[auth.*]` source; `exec` prints the lines
 before the command starts.
 
-Tokens never touch a file. Parallel `kurama api` calls on the same source
-share one refresh through a lock under `~/.cache/kurama/locks/`.
+No token of an `[auth.*]` source touches a file. Parallel `kurama api` calls on
+the same source share one refresh through a lock under `~/.cache/kurama/locks/`.
 
 ### AWS APIs (SigV4)
 

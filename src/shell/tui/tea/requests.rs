@@ -10,7 +10,7 @@ use super::messages::{
     AssumeRoleError, AssumeRoleResult, BrowserOpenResult, ConsoleUrlResult, CredentialsInfo,
 };
 use super::palette_items::PaletteTarget;
-use super::rows::{AwsProfile, RowId};
+use super::rows::{AwsProfile, Kind, RowId};
 use super::update::{
     ConsoleFallback, ErrorModel, Handoff, MfaInputModel, Screen, SuccessModel, TuiModel,
     UpdateResult,
@@ -37,6 +37,14 @@ pub struct Opening {
     pub profile: String,
     pub started: Timestamp,
     /// As it was asked for: the mode can be toggled meanwhile.
+    pub readonly: bool,
+}
+
+/// What Enter or `o` asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoleRequest {
+    pub profile: String,
+    pub console_only: bool,
     pub readonly: bool,
 }
 
@@ -79,6 +87,10 @@ pub fn leave_to(mut model: TuiModel, action: PaletteTarget, command: Handoff) ->
         return UpdateResult::no_effect(model);
     }
     model.remember(action);
+    leave(model, command)
+}
+
+fn leave(mut model: TuiModel, command: Handoff) -> UpdateResult {
     model.handoff = Some(command);
     model.should_exit = true;
     UpdateResult::with_effect(model, TuiEffect::Exit)
@@ -164,9 +176,11 @@ pub fn update_assume_role_completed(mut model: TuiModel, result: AssumeRoleResul
             UpdateResult::with_effects(model, effects)
         }
         Ok(granted) => {
+            let at = RowId::new(Kind::Aws, &result.profile_name);
+            let opens = model.mode.console_launch && model.list.opens_the_console(&at);
             let write = write_credentials(&granted, result.profile_name, readonly);
             match &mut model.screen {
-                Screen::Assuming(assuming) if model.mode.console_launch => {
+                Screen::Assuming(assuming) if opens => {
                     assuming.granted = Some(write);
                     UpdateResult::with_effect(model, generate_console_url(&granted))
                 }
@@ -185,6 +199,16 @@ pub fn update_assume_role_completed(mut model: TuiModel, result: AssumeRoleResul
             };
             model.next_screen = Some(Screen::MfaInput);
             UpdateResult::no_effect(model)
+        }
+        Err(AssumeRoleError::SignInNeeded { source }) => {
+            model.opening = None;
+            model.screen = Screen::Home;
+            let then = RoleRequest {
+                profile: result.profile_name,
+                console_only,
+                readonly,
+            };
+            leave(model, Handoff::SignIn { source, then })
         }
         Err(AssumeRoleError::Failed { message }) => fail(model, message, None),
     }

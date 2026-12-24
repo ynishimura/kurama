@@ -1,56 +1,70 @@
-//! The login of IAM Identity Center that `aws sso login` keeps in `~/.aws/sso/cache`: when it ends, never its token.
+//! The logins of IAM Identity Center in `~/.aws/sso/cache`, which the AWS CLI and SDKs read, renew and write as well: the one place where kurama writes a token to a file.
 
 use aws_smithy_types::DateTime;
 use aws_smithy_types::date_time::Format;
-use serde::Deserialize;
-use serde::de::IgnoredAny;
+use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
+use std::path::PathBuf;
 use std::time::SystemTime;
+use zeroize::Zeroizing;
 
+use crate::adapters::output_file::OutputFile;
 use crate::adapters::utils::path::get_aws_config_dir;
-use crate::domain::types::{SsoLogin, Timestamp};
+use crate::domain::types::{SsoLogin, SsoPortal, Timestamp};
 
-/// How a profile names its login: the name of an `[sso-session]`, or the start
-/// URL the legacy form writes in the profile itself.
-#[derive(Clone, Copy)]
-pub enum LoginName<'a> {
-    Session(&'a str),
-    StartUrl(&'a str),
-}
-
-/// What of the file tells its state. Of the token only that it is there.
-#[derive(Deserialize)]
+/// A login as the AWS tools write it. No `Debug`: it holds secrets.
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct LoginFile {
-    #[serde(rename = "accessToken")]
-    _access_token: String,
-    expires_at: String,
-    refresh_token: Option<IgnoredAny>,
-    client_id: Option<IgnoredAny>,
-    client_secret: Option<IgnoredAny>,
-    registration_expires_at: Option<String>,
+pub struct LoginFile {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+    pub access_token: Zeroizing<String>,
+    pub expires_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refresh_token: Option<Zeroizing<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client_secret: Option<Zeroizing<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub registration_expires_at: Option<String>,
 }
 
 /// The state of the login at `now`. A file that is not there or cannot be read
 /// is no login: the AWS tools ask for a new one then too.
-pub fn read_sso_login(name: LoginName, now: Timestamp) -> SsoLogin {
-    read_file(name)
-        .and_then(|file| judge(&file, name, now))
+pub fn read_sso_login(portal: &SsoPortal, now: Timestamp) -> SsoLogin {
+    read_login_file(portal)
+        .and_then(|file| judge(&file, portal.session.is_some(), now))
         .unwrap_or(SsoLogin::Missing)
 }
 
-/// The AWS tools name the file after the SHA-1 of what names the login.
-fn read_file(name: LoginName) -> Option<LoginFile> {
-    let (LoginName::Session(text) | LoginName::StartUrl(text)) = name;
-    let digest: String = Sha1::digest(text)
+pub fn read_login_file(portal: &SsoPortal) -> Option<LoginFile> {
+    serde_json::from_slice(&std::fs::read(path_of(portal).ok()?).ok()?).ok()
+}
+
+/// Mode 600, and whole or not there at all: another tool may be reading.
+pub fn write_login_file(portal: &SsoPortal, file: &LoginFile) -> std::io::Result<()> {
+    let path = path_of(portal)?;
+    if let Some(directory) = path.parent() {
+        std::fs::create_dir_all(directory)?;
+    }
+    let mut output = OutputFile::create(path)?;
+    output.write(&serde_json::to_vec(file)?)?;
+    output.keep()
+}
+
+/// The AWS tools name the file after the SHA-1 of what names the login: the
+/// `[sso-session]`, or the start URL of the legacy form.
+fn path_of(portal: &SsoPortal) -> std::io::Result<PathBuf> {
+    let name = portal.session.as_deref().unwrap_or(&portal.start_url);
+    let digest: String = Sha1::digest(name)
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    let path = get_aws_config_dir()
-        .ok()?
-        .join("sso/cache")
-        .join(format!("{digest}.json"));
-    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+    let aws = get_aws_config_dir().map_err(std::io::Error::other)?;
+    Ok(aws.join("sso/cache").join(format!("{digest}.json")))
 }
 
 /// A time as the SDK reads it: in UTC, written with a `Z`.
@@ -62,7 +76,7 @@ fn parse_time(text: &str) -> Option<Timestamp> {
 /// By the rules of the SDK (`sso::token` in `aws-config`). Only the login of a
 /// session is renewed, for as long as the AWS tools are registered to ask for
 /// that.
-fn judge(file: &LoginFile, name: LoginName, now: Timestamp) -> Option<SsoLogin> {
+fn judge(file: &LoginFile, is_session: bool, now: Timestamp) -> Option<SsoLogin> {
     let expires_at = parse_time(&file.expires_at)?;
     // One the SDK cannot read has it refuse the file, whatever else it says.
     let registered_until = match &file.registration_expires_at {
@@ -72,10 +86,10 @@ fn judge(file: &LoginFile, name: LoginName, now: Timestamp) -> Option<SsoLogin> 
     if expires_at > now {
         return Some(SsoLogin::Valid { expires_at });
     }
-    let renewable = matches!(name, LoginName::Session(_))
-        && [&file.refresh_token, &file.client_id, &file.client_secret]
-            .iter()
-            .all(|value| value.is_some())
+    let renewable = is_session
+        && file.refresh_token.is_some()
+        && file.client_id.is_some()
+        && file.client_secret.is_some()
         && registered_until.is_some_and(|until| until > now);
     Some(SsoLogin::Expired { renewable })
 }
@@ -84,18 +98,16 @@ fn judge(file: &LoginFile, name: LoginName, now: Timestamp) -> Option<SsoLogin> 
 mod tests {
     use super::*;
 
-    fn state(name: LoginName, file: &str) -> SsoLogin {
+    fn state(is_session: bool, file: &str) -> SsoLogin {
         let now = Timestamp::parse_rfc3339("2026-01-01T00:00:00Z").unwrap();
         serde_json::from_str(file)
             .ok()
-            .and_then(|file| judge(&file, name, now))
+            .and_then(|file| judge(&file, is_session, now))
             .unwrap_or(SsoLogin::Missing)
     }
 
     #[test]
     fn an_ended_login_is_renewed_only_for_a_registered_session() {
-        const SESSION: LoginName = LoginName::Session("corp");
-        const LEGACY: LoginName = LoginName::StartUrl("https://corp.awsapps.com/start");
         let ended = |until: &str| {
             format!(
                 r#"{{"accessToken":"t","expiresAt":"2025-12-31T23:59:59Z","refreshToken":"r","clientId":"i","clientSecret":"s","registrationExpiresAt":"{until}"}}"#
@@ -105,21 +117,22 @@ mod tests {
         let lapsed = ended("2025-12-31T00:00:00Z");
         let no_refresh = registered.replace("refreshToken", "_");
         let no_client = registered.replace("clientId", "_");
-        for (name, file, renewable) in [
-            (SESSION, &registered, true),
-            (LEGACY, &registered, false),
-            (SESSION, &lapsed, false),
-            (SESSION, &no_refresh, false),
-            (SESSION, &no_client, false),
+        for (is_session, file, renewable) in [
+            (true, &registered, true),
+            (false, &registered, false),
+            (true, &lapsed, false),
+            (true, &no_refresh, false),
+            (true, &no_client, false),
         ] {
-            assert_eq!(state(name, file), SsoLogin::Expired { renewable }, "{file}");
+            let state = state(is_session, file);
+            assert_eq!(state, SsoLogin::Expired { renewable }, "{file}");
         }
     }
 
     #[test]
     fn a_file_the_sdk_cannot_read_is_no_login() {
         const FILE: &str = r#"{"accessToken":"t","expiresAt":"2026-01-01T00:00:01Z","registrationExpiresAt":"2025-12-31T00:00:00Z"}"#;
-        let state = |file: &str| state(LoginName::StartUrl("u"), file);
+        let state = |file: &str| state(false, file);
         assert!(matches!(state(FILE), SsoLogin::Valid { .. }));
         for (part, other) in [
             ("accessToken", "_"),
@@ -131,5 +144,44 @@ mod tests {
             let file = FILE.replace(part, other);
             assert_eq!(state(&file), SsoLogin::Missing, "{file}");
         }
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn a_login_is_written_as_the_aws_tools_read_it() {
+        use crate::adapters::utils::test_env;
+        use std::os::unix::fs::PermissionsExt;
+        let home = tempfile::tempdir().unwrap();
+        let previous = std::env::var_os("HOME");
+        test_env::set("HOME", home.path());
+        let portal = SsoPortal {
+            start_url: "https://corp.awsapps.com/start".into(),
+            session: Some("corp".into()),
+            ..SsoPortal::default()
+        };
+        let file = LoginFile {
+            start_url: Some(portal.start_url.clone()),
+            region: Some("eu-west-1".into()),
+            access_token: Zeroizing::new("t".into()),
+            expires_at: "2099-01-01T00:00:00Z".into(),
+            refresh_token: None,
+            client_id: Some("i".into()),
+            client_secret: Some(Zeroizing::new("s".into())),
+            registration_expires_at: Some("2099-02-01T00:00:00Z".into()),
+        };
+        let written = write_login_file(&portal, &file);
+        let login = read_sso_login(&portal, crate::adapters::clock::now());
+        test_env::set_or_remove("HOME", previous.as_ref());
+        written.unwrap();
+        assert!(matches!(login, SsoLogin::Valid { .. }));
+        let path = home
+            .path()
+            .join(".aws/sso/cache/ee0bfd2552fbd840c02cc48b6e823320543c450f.json");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            r#"{"startUrl":"https://corp.awsapps.com/start","region":"eu-west-1","accessToken":"t","expiresAt":"2099-01-01T00:00:00Z","clientId":"i","clientSecret":"s","registrationExpiresAt":"2099-02-01T00:00:00Z"}"#
+        );
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
     }
 }

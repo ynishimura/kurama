@@ -9,7 +9,7 @@
 ┃   + api  github-oauth  GitHub REST API through an OAuth app (device flow)                    ┃┃ Session     expired                                          ┃
 ┃   + api  google-sheets Google Sheets API v4 (read-only scope)                                ┃┃ Shell       not active                                       ┃
 ┃   + api  google-docs   Google Docs API v1 (read-only scope)                                  ┃┃                                                              ┃
-┃   + api  google-drive  Google Drive API v3 (read-only scope)                                 ┃┃ Next        Run `aws sso login --profile corp-legacy`        ┃
+┃   + api  google-drive  Google Drive API v3 (read-only scope)                                 ┃┃ Next        Enter logs in, then assumes the role             ┃
 ┃   + api  linear        Linear GraphQL API with a personal API key                            ┃┃                                                              ┃
 ┃   + api  linear-oauth  Linear GraphQL API through an OAuth application                       ┃┃                                                              ┃
 ┃   + api  elevenlabs    ElevenLabs API with an API key                                        ┃┃                                                              ┃
@@ -47,4 +47,4 @@
 ┃                                                                                              ┃┃                                                              ┃
 ┃                                                                                              ┃┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter assume  o console  s S3  q quit  / search  ^K go to  ? help  r readonly  c auto-open  a connect more  Tab next tab
+ ↑↓ move  Enter log in and assume  o console  s S3  q quit  / search  ^K go to  ? help  r readonly  c auto-open  a connect more  Tab next tab

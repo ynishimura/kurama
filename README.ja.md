@@ -136,7 +136,7 @@ Alpine Linux（x86_64、aarch64）向けに [musl の動的リンクによるソ
 
 必要なものは、つなぐ相手によって変わります。API キーには 1Password も AWS も要りません。kurama がキーを尋ね、保存します。
 
-- AWS を使う場合: `~/.aws/config` にあるロールのプロファイルと、その元になる認証情報へのアクセス。`aws sso login` でサインインする SSO プロファイル、または自身のキーをそのまま認証情報とする IAM ユーザーのプロファイル（`role_arn` なし）でも構いません
+- AWS を使う場合: `~/.aws/config` にあるロールのプロファイルと、その元になる認証情報へのアクセス。kurama がサインインする IAM Identity Center の SSO プロファイル、または自身のキーをそのまま認証情報とする IAM ユーザーのプロファイル（`role_arn` なし）でも構いません
 - 任意: `op://` シークレットと、MFA コードの自動入力のための [1Password CLI](https://developer.1password.com/docs/cli/)（`op`）。アイテムの用意は[設定](#設定)で説明します。アイテムがなければ、kurama が端末で[コードを尋ねます](#mfa-セッションキャッシュ)
 
 ### インストール
@@ -258,6 +258,7 @@ kurama console prod --no-browser   # print the sign-in URL on stdout instead, fo
 
 kurama login ops             # get and cache an MFA session now (no-op while one is valid)
 kurama login ops --force     # replace the cached session
+kurama login corp            # SSO profile: sign in to IAM Identity Center now (no-op while the login is valid)
 kurama status                # profiles, sources and APIs with their state; * marks what this shell holds
 kurama status --json         # the same as one JSON array
 kurama config check          # every problem in config.toml at once; no secret store, keychain or network
@@ -339,7 +340,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 | `3` | 人の操作が必要です。hint に従ってください（端末での `kurama login <source>` や `kurama preset setup <ID>`、`op signin`、キーチェーンのロック解除） |
 | `4` | リモート側がリクエストを拒否しました: AWS、認可サーバー、または 2xx 以外の HTTP ステータス |
 
-`exec` は起動したコマンド自身の終了コードを返します。`Ctrl-C`、SIGTERM、SIGHUP を受け取ると、起動した `op` や `session-manager-plugin` も含めて 1 秒ほどで終了し、シェルには 128 + シグナル番号（`Ctrl-C` なら 130）が渡ります。例外は `db` と `data` のステートメントを実行している間の `Ctrl-C` だけで、ステートメントを止めて `error[DB_FAILED]` または `error[DATA_FAILED]` として報告します。SIGTERM と SIGHUP は、このときも実行を終了します。`KURAMA_LOG_FORMAT=json` を設定すると、stderr のログが 1 行 1 つの JSON オブジェクトになります。`RUST_LOG` には `target=level` の指定をカンマ区切りで書きます（`kurama=debug,hyper=trace`）。レベルだけを書くと全ターゲットに適用され、ターゲットだけを書くとそのターゲットのすべてのログが出ます。レベルとして読めない指定は stderr に示したうえで無視します。stdout に出るのはデータだけです。エクスポート用のスクリプト、JSON、ステータスの表、または `exec` で実行したコマンドの出力です。
+`exec` は起動したコマンド自身の終了コードを返します。`Ctrl-C`、SIGTERM、SIGHUP を受け取ると、起動した `op` や `session-manager-plugin` も含めて 1 秒ほどで終了し、シェルには 128 + シグナル番号（`Ctrl-C` なら 130）が渡ります。例外は `db` と `data` のステートメントを実行している間の `Ctrl-C` だけで、ステートメントを止めて `error[DB_FAILED]` または `error[DATA_FAILED]` として報告します。SIGTERM と SIGHUP は、このときも実行を終了します。`KURAMA_LOG_FORMAT=json` を設定すると、stderr のログが 1 行 1 つの JSON オブジェクトになります。`RUST_LOG` には `target=level` の指定をカンマ区切りで書きます（`kurama=debug,hyper=trace`）。レベルだけを書くと全ターゲットに適用され、ターゲットだけを書くとそのターゲットのすべてのログが出ます。レベルとして読めない指定は stderr に示したうえで無視します。AWS SDK の `trace` のログには秘密の値が入ることがあるため、出力しません。stdout に出るのはデータだけです。エクスポート用のスクリプト、JSON、ステータスの表、または `exec` で実行したコマンドの出力です。
 
 ### TUI モード
 <!-- en: e7fd2df89b5c -->
@@ -353,7 +354,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 
 Enter を押すと、その行を使うところまで進みます。
 
-- AWS プロファイルでは、`kurama env` と同じようにロールの認証情報をエクスポートします。ロールのないプロファイルでは、そのプロファイル自身のアクセスキーをエクスポートします。MFA コードを持つ 1Password のアイテムがない場合は、ダイアログでコードを尋ねます。ヘッダーには選択中のプロファイルの MFA セッションの残り時間が表示され、15 分を切ると警告が出ます。
+- AWS プロファイルでは、`kurama env` と同じようにロールの認証情報をエクスポートします。ロールのないプロファイルでは、そのプロファイル自身のアクセスキーをエクスポートします。MFA コードを持つ 1Password のアイテムがない場合は、ダイアログでコードを尋ねます。SSO プロファイルのログインがないか期限が切れている場合は、先にブラウザーを開いてサインインします。ヘッダーには選択中のプロファイルの MFA セッションの残り時間が表示され、15 分を切ると警告が出ます。
 - API、データベース、Data ワークスペース、S3 接続では、それぞれのエクスプローラーを開きます。エクスプローラーを終了すると元の行に戻ります。API のログインがまだのとき、または切れているときは、先に `kurama login` を実行します。貼り付けたキーがこの端末に保存されていない場合も、ここで尋ねます。定義（OpenAPI）のない API では、呼び出し方を表示します。
 - Auth ソースでは `kurama login` を実行します。
 - `found here` のファイルでは、SQLite ならデータベースエクスプローラー、API の定義なら OpenAPI エクスプローラーを開き、それ以外ならデータエクスプローラーを開いて先頭の行を表示します。
@@ -389,7 +390,7 @@ mouse = false
 | キー | 動作 |
 | --- | --- |
 | <kbd>↑</kbd> <kbd>↓</kbd> / <kbd>j</kbd> <kbd>k</kbd> | 移動。<kbd>Home</kbd> <kbd>End</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> でジャンプ |
-| <kbd>/</kbd> | リストを検索。行に表示されている種類、名前、状態が対象で、単語の順序は問いません。入力で絞り込み、Backspace で編集、Esc でクリア。<kbd>Enter</kbd> を押すと、見つかった行を選択して絞り込みを残します。そのあとも <kbd>/</kbd> で再編集、<kbd>Esc</kbd> でクリアできます |
+| <kbd>/</kbd> | リストを検索。種類と名前が対象で、接続できるプロバイダーは説明文でも見つかります。単語の順序は問いません。入力で絞り込み、Backspace で編集、Esc でクリア。<kbd>Enter</kbd> を押すと、見つかった行を選択して絞り込みを残します。そのあとも <kbd>/</kbd> で再編集、<kbd>Esc</kbd> でクリアできます |
 | <kbd>0</kbd>-<kbd>6</kbd> / <kbd>Tab</kbd> | リスト全体、または AWS、Auth、API、DB、Data、S3 の行だけを表示 |
 | <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | プロファイル、ソース、API、オペレーション、データベース、バケットのどれにでも移動。`console dev`、`login github`、`connect linear` のように、操作も名前で実行できます |
 | <kbd>a</kbd> | プロバイダーを接続する。接続済みのプロバイダーの 2 つ目のアカウントも接続できます |
@@ -575,7 +576,9 @@ STS へのリクエストは、選んだプロファイルが得るリージョ�
 
 認証情報の取得元を自分で指定しているプロファイル（`web_identity_token_file`、`credential_source`）のロールと、`~/.aws/credentials` だけに書かれたロールは、AWS SDK が引き受けます。1Password のアイテムやほかのプロファイルのキーでは署名しません。`source_profile` をたどった先がこのようなプロファイルになるロールも同じです。`credential_source = Environment` のロールはキーを得られません。kurama が先に自身の環境から AWS の変数を消すためです。SDK は `role_session_name` と、トークンファイルを使う場合を除いて `external_id` を送ります。`duration_seconds`（セッションは 1 時間）、MFA コード、ポリシーは送らないため、`--readonly` は拒否されます（`PROFILE_INVALID`）。
 
-`sso_account_id` と `sso_role_name` のあるプロファイルは、IAM Identity Center からロールを得ます。`sso_session` を使う形と、`sso_start_url` を自分で持つ形のどちらにも対応します。kurama は AWS CLI が `~/.aws/sso/cache` に保存したログインを使います。`kurama status` はアカウント、ロール、ログインの残り時間を表示し、人によるサインインが必要なら `aws sso login --profile NAME` を示します。`kurama login NAME` はログインがいつまで有効かを表示し、有効なログインがなければ終了コード 3 で終わります。`sso_session` と `sso_region` を同じプロファイルに書くなど、AWS SDK が受け付けない設定は、`kurama status --ready` と実行時のエラーが理由を示します。このようなプロファイルにほかのキーで署名することはなく、ロールの権限を絞り込む手段もないため、`--readonly` はここでも拒否されます。
+`sso_account_id` と `sso_role_name` のあるプロファイルは、IAM Identity Center からロールを得ます。`sso_session` を使う形と、`sso_start_url` を自分で持つ形のどちらにも対応します。ログインがないか期限が切れているとき、端末で実行したコマンドはブラウザーを開き、そこで承認されると続きを実行します。数分たっても承認がなければ終了します。`kurama login NAME` で先にサインインしておくこともできます。`--force` を付けると、ログインがまだ有効でも取り直します。`--no-browser` を付けると、別のマシンで入力するためのページとコードを表示します。端末のない実行とエージェントの実行は何も開かず、終了コード 3 で終わって `kurama login NAME` を示します。`kurama status` はアカウント、ロール、ログインの残り時間を表示します。
+
+ログインは `~/.aws/sso/cache` のファイルで、AWS CLI と AWS SDK も読み書きします。`aws sso login` と kurama は互いのログインを使い、`kurama logout` はこのファイルに触れません。`sso_session` のログインは、IAM Identity Center がセッションを終わらせるまで、人の操作なしで更新します。`sso_session` と `sso_region` を同じプロファイルに書くなど、AWS SDK が受け付けない設定は、`kurama status --ready` と実行時のエラーが理由を示します。このようなプロファイルにほかのキーで署名することはなく、ロールの権限を絞り込む手段もないため、`--readonly` はここでも拒否されます。
 
 AWS プロファイルは `~/.aws/config` と `~/.aws/credentials` にあるものです。リージョンと、認証情報の取得元に関する設定（`role_arn`、`source_profile`、SSO の設定など）が両方にあるときは、AWS CLI と同じく `~/.aws/credentials` の値を使います。`mfa_serial`、`duration_seconds` と、kurama が送る `external_id` は、`~/.aws/config` のものだけを使います。`~/.aws/credentials` にだけある名前に、1Password のアイテムで署名することはありません。`source_profile` に指定したプロファイルがロールで、アクセスキーも持つ場合は、そのキーで署名します。先にそのロールを引き受けることはありません。`role_arn` のないプロファイルは IAM ユーザーとして使います。AssumeRole はせず、そのプロファイルが署名に使う長期キー（`[onepassword]` / `[onepassword.mappings]` の 1Password アイテム、なければ `~/.aws/credentials` にあるそのプロファイル自身のエントリ）を、セッショントークンなしで `env` がエクスポートし、`exec` が渡します。`mfa_serial` があれば代わりに MFA セッション（MFA コードで GetSessionToken）を取得し、ほかの MFA セッションと同じくキャッシュして再利用します。このようなプロファイルには絞り込む対象のロールセッションも、コンソールにサインインするためのロールセッションもないため、`--readonly` は拒否され（`PROFILE_INVALID`）、`console` も拒否されます（`KIND_UNSUPPORTED`）。`kurama status` では `"auth": "iam_user"` として表示されます。
 
@@ -864,7 +867,7 @@ keychain://<source>
 
 残りのオプションは `--timeout`（既定は 60 秒）、`-v`、`-k` です。`auth`（同名ソースの自動選択を含む）、`aws_profile`、または認証情報として認識されるヘッダーを使う場合は、信頼できる証明書を持つ HTTPS を使ってください。認証付きの API 定義取得やページ送りにも同じ条件が適用されます。認証付きで HTTP を使えるのは `localhost` などのループバックに限ります。`-k` / `--insecure` は認証なしの呼び出し専用です。認証なしでは引き続き HTTP も使えます。`-v` を付けると、シークレットをストアから読むたびに 1 行ずつ表示します。値は表示しません。たとえば `< secret read: ssm:GetParameter <id> (<region>)`、`secretsmanager:GetSecretValue ...`、`op item get <item> --vault <vault>` のような行です。同じプロセスで読み込み済みのシークレットについては何も表示しません。`kurama token`、`env`、`exec`、`login` も、`[auth.*]` ソースのシークレットに対して同じ `-v` を受け付けます。`exec` は、コマンドを起動する前にこれらの行を出力します。
 
-トークンがファイルに書かれることはありません。同じソースに対する `kurama api` を並列に実行した場合、`~/.cache/kurama/locks/` 以下のロックによってリフレッシュは 1 回にまとめられます。
+`[auth.*]` ソースのトークンがファイルに書かれることはありません。同じソースに対する `kurama api` を並列に実行した場合、`~/.cache/kurama/locks/` 以下のロックによってリフレッシュは 1 回にまとめられます。
 
 ### AWS の API（SigV4）
 <!-- en: 4a33e1e74a3c -->

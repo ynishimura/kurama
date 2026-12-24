@@ -35,10 +35,10 @@ pub(super) const MAX_SCHEMA_DEPTH: usize = SHAPE.depth;
 
 const SUPPORTED_VERSIONS: &str = "OpenAPI 3.x and Swagger 2.0";
 
-/// Document text is external input: strip controls and invisible formatting
-/// characters before it can reach a terminal, a diagnostic or a completion
-/// description.
-pub(super) fn sanitize_text(text: &str) -> String {
+/// Text of a document or of an answer is external input: strip controls and
+/// invisible formatting characters before it can reach a terminal, a
+/// diagnostic or a completion description.
+pub fn sanitize_text(text: &str) -> String {
     text.chars().filter(|c| !is_hidden(*c)).collect()
 }
 

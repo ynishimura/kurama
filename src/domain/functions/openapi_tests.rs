@@ -873,3 +873,11 @@ fn a_minimal_document_needs_only_openapi_and_paths() {
     assert!(!myself.has_operation_id);
     assert!(myself.parameters.is_empty());
 }
+
+#[test]
+fn text_of_an_answer_keeps_what_a_terminal_shows() {
+    assert_eq!(
+        sanitize_text("W\u{1b}[31mX\nY\u{202e}-Z \u{e9}"),
+        "W[31mXY-Z \u{e9}"
+    );
+}

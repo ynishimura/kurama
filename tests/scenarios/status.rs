@@ -1,8 +1,7 @@
 //! Runtime verification scenario of what `kurama status` says of a profile and what a run with it does. The single states are cases under `tests/cases/status/`.
 
-use crate::support::{
-    OP_ACCESS_KEY, OnePassword, RESULT_ACCESS_KEY, Run, SSO_TOKEN, Sandbox, Scenario,
-};
+use crate::support::identity_center::SSO_TOKEN;
+use crate::support::{OP_ACCESS_KEY, OnePassword, RESULT_ACCESS_KEY, Run, Sandbox, Scenario};
 use serde_json::Value;
 use sha1::{Digest, Sha1};
 
@@ -639,7 +638,7 @@ impl Table {
                         )),
                 ),
                 Lack::Login(profile) => {
-                    let login_command = format!("aws sso login --profile {profile}");
+                    let login_command = format!("kurama login {profile}");
                     check("command", command == Some(&login_command));
                     let hint = format!("run `{login_command}`");
                     check("the same reason", told(&login, &hint) && told(&exec, &hint));

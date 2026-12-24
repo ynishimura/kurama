@@ -12,7 +12,11 @@ pub enum SigningKeys {
     OnePassword,
     /// With IAM Identity Center, which gives them for the login of `profile`:
     /// the one that signs in, or the one its `source_profile` leads to.
-    Sso { profile: String, login: SsoLogin },
+    Sso {
+        profile: String,
+        portal: SsoPortal,
+        login: SsoLogin,
+    },
     /// Neither an AWS file nor 1Password has keys for this profile. The role of
     /// an instance may sign yet: only the SDK sees one.
     Missing(String),
@@ -20,13 +24,26 @@ pub enum SigningKeys {
     Unusable(String),
 }
 
-/// The login of IAM Identity Center that `aws sso login` keeps in a file.
+/// Where the login of a profile comes from.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SsoPortal {
+    pub start_url: String,
+    pub region: String,
+    /// The `[sso-session]`. The legacy form has none: its profile holds the
+    /// start URL itself, and its login is never renewed.
+    pub session: Option<String>,
+    /// The `sso_registration_scopes` of the session.
+    pub scopes: Vec<String>,
+}
+
+/// The login of IAM Identity Center, which the AWS tools keep in a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SsoLogin {
     Valid {
         expires_at: Timestamp,
     },
-    /// `renewable`: the AWS SDK gets a new one when it uses it.
+    /// `renewable`: a run gets a new one without a person, unless IAM
+    /// Identity Center has ended the session behind it.
     Expired {
         renewable: bool,
     },
@@ -34,11 +51,39 @@ pub enum SsoLogin {
     Missing,
 }
 
-/// Why a run gets no keys, and the command that changes it, if one does.
+/// Why a run gets no keys, and what changes it, if a command does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeysLack {
     pub reason: String,
-    pub command: Option<String>,
+    pub remedy: Option<Remedy>,
+}
+
+/// What a person runs to get the keys.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Remedy {
+    /// `kurama login`, for the login of this SSO profile.
+    SignIn {
+        profile: String,
+        option: Option<&'static str>,
+    },
+    /// `aws configure`, for the access key of this profile.
+    Configure(String),
+}
+
+impl Remedy {
+    pub fn command(&self) -> String {
+        match self {
+            Self::SignIn { profile, option } => {
+                let option = option.map(|option| format!(" {option}"));
+                let option = option.unwrap_or_default();
+                format!("kurama login {}{option}", shell_quote(profile))
+            }
+            Self::Configure(profile) if profile == "default" => "aws configure".into(),
+            Self::Configure(profile) => {
+                format!("aws configure --profile {}", shell_quote(profile))
+            }
+        }
+    }
 }
 
 impl SigningKeys {
@@ -47,10 +92,7 @@ impl SigningKeys {
         match self {
             Self::Missing(profile) => Some(KeysLack {
                 reason: format!("neither the AWS files nor 1Password has keys for {profile}"),
-                command: Some(match profile.as_str() {
-                    "default" => "aws configure".into(),
-                    _ => format!("aws configure --profile {}", shell_quote(profile)),
-                }),
+                remedy: Some(Remedy::Configure(profile.clone())),
             }),
             _ => self.certain_lack(),
         }
@@ -69,21 +111,15 @@ impl SigningKeys {
     /// `lack`, without what `Missing` says.
     fn certain_lack(&self) -> Option<KeysLack> {
         match self {
-            Self::Sso { profile, login } => {
-                let reason = match login {
-                    SsoLogin::Valid { .. } | SsoLogin::Expired { renewable: true } => return None,
-                    SsoLogin::Expired { renewable: false } => {
-                        format!("the IAM Identity Center login of profile {profile} has ended")
-                    }
-                    SsoLogin::Missing => {
-                        format!("profile {profile} is not logged in to IAM Identity Center")
-                    }
-                };
-                Some(KeysLack::of_login(profile, reason))
-            }
+            Self::Sso { profile, login, .. } => match login {
+                SsoLogin::Valid { .. } | SsoLogin::Expired { renewable: true } => None,
+                SsoLogin::Expired { renewable: false } | SsoLogin::Missing => {
+                    Some(KeysLack::of_unusable_login(profile, *login))
+                }
+            },
             Self::Unusable(reason) => Some(KeysLack {
                 reason: reason.clone(),
-                command: None,
+                remedy: None,
             }),
             Self::Sdk | Self::OnePassword | Self::Missing(_) => None,
         }
@@ -92,11 +128,27 @@ impl SigningKeys {
 
 impl KeysLack {
     /// `reason` says what is wrong with the login of the SSO profile `profile`.
-    pub fn of_login(profile: &str, reason: String) -> Self {
+    pub fn of_login(profile: &str, option: Option<&'static str>, reason: String) -> Self {
         Self {
             reason,
-            command: Some(format!("aws sso login --profile {}", shell_quote(profile))),
+            remedy: Some(Remedy::SignIn {
+                profile: profile.to_owned(),
+                option,
+            }),
         }
+    }
+
+    /// For a login that is not there or has ended.
+    pub fn of_unusable_login(profile: &str, login: SsoLogin) -> Self {
+        let reason = match login {
+            SsoLogin::Missing => {
+                format!("profile {profile} is not logged in to IAM Identity Center")
+            }
+            SsoLogin::Valid { .. } | SsoLogin::Expired { .. } => {
+                format!("the IAM Identity Center login of profile {profile} has ended")
+            }
+        };
+        Self::of_login(profile, None, reason)
     }
 }
 
@@ -106,10 +158,12 @@ mod tests {
 
     #[test]
     fn a_lack_names_the_command_that_ends_it() {
+        let command_of = |lack: &KeysLack| lack.remedy.as_ref().map(Remedy::command);
         let without_mfa = Profile::new("p");
         let with_mfa = Profile::new("p").with_mfa_serial_raw("arn:mfa");
         let sso = |login| SigningKeys::Sso {
             profile: "corp a".into(),
+            portal: SsoPortal::default(),
             login,
         };
         let expires_at = Timestamp::from_timestamp(1_800_000_000, 0).unwrap();
@@ -125,18 +179,18 @@ mod tests {
             (
                 sso(SsoLogin::Missing),
                 "profile corp a is not logged in to IAM Identity Center",
-                Some("aws sso login --profile 'corp a'"),
+                Some("kurama login 'corp a'"),
             ),
             (
                 sso(SsoLogin::Expired { renewable: false }),
                 "the IAM Identity Center login of profile corp a has ended",
-                Some("aws sso login --profile 'corp a'"),
+                Some("kurama login 'corp a'"),
             ),
             (SigningKeys::Unusable("why".into()), "why", None),
         ] {
             let lack = keys.lack().unwrap();
             assert_eq!(
-                (lack.reason.as_str(), lack.command.as_deref()),
+                (lack.reason.as_str(), command_of(&lack).as_deref()),
                 (reason, command)
             );
             for profile in [&without_mfa, &with_mfa] {
@@ -148,7 +202,7 @@ mod tests {
             ("dev team", "aws configure --profile 'dev team'"),
         ] {
             let keys = SigningKeys::Missing(name.into());
-            assert_eq!(keys.lack().unwrap().command.as_deref(), Some(command));
+            assert_eq!(command_of(&keys.lack().unwrap()).as_deref(), Some(command));
             // The role of an instance signs, but it is no IAM user.
             assert_eq!(keys.lack_for(&without_mfa), None);
             assert_eq!(keys.lack_for(&with_mfa), keys.lack());

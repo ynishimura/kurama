@@ -17,7 +17,7 @@ use super::messages::{CodeAsked, TuiMessage};
 use super::palette::{Palette, PaletteFiles, update_palette_key};
 use super::palette_items::{PaletteTarget, model_items};
 use super::requests::{
-    Assuming, Opening, request_role, stop_request, update_assume_role_completed,
+    Assuming, Opening, RoleRequest, request_role, stop_request, update_assume_role_completed,
     update_browser_opened, update_console_url_generated,
 };
 use crate::domain::types::Timestamp;
@@ -36,6 +36,8 @@ pub struct TuiModel {
     pub screen: Screen,
     /// Everything that can be used or connected.
     pub list: HomeList,
+    /// Why the profiles could not be read the last time, which is said once.
+    pub profiles_failed: Option<String>,
     /// MFA input state
     pub mfa_input: MfaInputModel,
     /// Application mode settings
@@ -67,6 +69,8 @@ pub enum Handoff {
     /// `kurama <args>` for each (`login`, the API or database explorer), until
     /// one fails.
     Run(Vec<Vec<String>>),
+    /// `kurama login <source>`, and then the role that was asked for.
+    SignIn { source: String, then: RoleRequest },
     /// `kurama api <API>` with the form of `entry` open.
     Explore { api: String, entry: HistoryEntry },
 }
@@ -160,6 +164,7 @@ impl TuiModel {
         Self {
             screen: Screen::Home,
             list: HomeList::default(),
+            profiles_failed: None,
             mfa_input: MfaInputModel::default(),
             mode: AppMode {
                 readonly,
@@ -413,10 +418,10 @@ fn update_box_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
     if !closes_box(key.code) {
         return UpdateResult::no_effect(model);
     }
-    let is_explained = matches!(model.screen, Screen::Explanation(_));
+    let is_help = matches!(model.screen, Screen::Help);
     model.screen = Screen::Home;
-    // What it said to do in another terminal may be done by now.
-    let effect = is_explained.then_some(TuiEffect::LoadRows);
+    // What it asked for may be done in another terminal by now.
+    let effect = (!is_help).then_some(TuiEffect::LoadRows);
     UpdateResult::with_effects(model, effect.into_iter().collect())
 }
 
@@ -440,11 +445,14 @@ fn update_success_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> U
 /// Every row was read, for the first time or again.
 fn update_rows_loaded(mut model: TuiModel, loaded: LoadedRows) -> UpdateResult {
     model.list.load(loaded.rows, loaded.more);
-    if let Some(message) = loaded.profiles_failed {
-        model.next_screen = Some(Screen::Error(ErrorModel {
-            message,
-            console_fallback: None,
-        }));
+    if loaded.profiles_failed != model.profiles_failed {
+        model.profiles_failed = loaded.profiles_failed;
+        if let Some(message) = model.profiles_failed.clone() {
+            model.next_screen = Some(Screen::Error(ErrorModel {
+                message,
+                console_fallback: None,
+            }));
+        }
     }
     UpdateResult::no_effect(model)
 }

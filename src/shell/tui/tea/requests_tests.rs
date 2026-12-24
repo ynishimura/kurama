@@ -101,6 +101,32 @@ fn a_role_that_needs_mfa_asks_for_the_code_of_its_profile() {
     assert!(!result.model.mfa_input.console_only);
 }
 
+/// What was asked for goes along, so that the sign-in leads to it.
+#[test]
+fn a_role_that_needs_a_sign_in_leaves_for_it_with_what_was_asked_for() {
+    for (key, console_only) in [(KeyCode::Enter, false), (KeyCode::Char('o'), true)] {
+        let asked = press(press(on_dev(), KeyCode::Char('r')).model, key).model;
+        let answer = TuiMessage::AssumeRoleCompleted(AssumeRoleResult {
+            profile_name: "dev".into(),
+            result: Err(AssumeRoleError::SignInNeeded {
+                source: "corp".into(),
+            }),
+        });
+        let left = tea_update(asked, answer);
+
+        assert!(matches!(left.effects[..], [TuiEffect::Exit]), "{key:?}");
+        assert_eq!(left.model.screen, Screen::Home);
+        assert!(left.model.opening.is_none());
+        let then = RoleRequest {
+            profile: "dev".into(),
+            console_only,
+            readonly: true,
+        };
+        let source = "corp".into();
+        assert_eq!(left.model.handoff, Some(Handoff::SignIn { source, then }));
+    }
+}
+
 #[test]
 fn a_role_for_the_shell_is_exported_once_it_is_assumed() {
     let started = press(on_dev(), KeyCode::Enter);
@@ -180,6 +206,15 @@ fn auto_open_exports_only_after_the_browser_step() {
             }),
         })
     );
+}
+
+#[test]
+fn auto_open_opens_nothing_for_a_profile_without_a_role() {
+    let model = press(fixtures::iam_user(), KeyCode::Char('c')).model;
+    let given = tea_update(press(model, KeyCode::Enter).model, assumed("default"));
+    assert!(console_url_effects(&given.effects).is_empty());
+    assert_eq!(exported(&given.effects), ["default"]);
+    assert!(matches!(given.model.screen, Screen::Success(_)));
 }
 
 #[test]

@@ -8,19 +8,19 @@
 ┃     aws  sandbox-mfa    needs an MFA code                     ┃┃ MFA         -                                       ┃
 ┃   * api  github         ready (59m)                           ┃┃ Session     -                                       ┃
 ┃     api  internal                                             ┃┃ Shell       not active                              ┃
-┃     api  notes          needs login                           ┃┃                                                     ┃
-┃     auth deploy             ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓es the role                  ┃
-┃     db   app                ┃                                                          ┃                             ┃
-┃     s3   assets         read┃  ↑↓ or j/k    move through the list                      ┃                             ┃
-┃     s3   public         read┃  Enter        use or connect the selected row            ┃                             ┃
-┃     api  ./openapi.yaml foun┃  /            search the list                            ┃                             ┃
-┃     data ./orders.csv   foun┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                             ┃
-┃   + api  google-sheets  Goog┃  Ctrl-K or :  find and run anything: console dev         ┃                             ┃
-┃   + api  google-docs    Goog┃  a            connect a provider, or a second account    ┃                             ┃
-┃   + api  google-drive   Goog┃  o            AWS: open the console and keep browsing    ┃                             ┃
-┃   + api  linear         Line┃  s            AWS: browse S3 as the selected profile     ┃                             ┃
-┃   + api  linear-oauth   Line┃  r            AWS: toggle readonly mode                  ┃                             ┃
-┃   + api  elevenlabs     Elev┃  c            AWS: toggle opening the console on Enter   ┃                             ┃
+┃     api  notes          need┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃     auth deploy             ┃                                                          ┃es the role                  ┃
+┃     db   app                ┃  ↑↓ or j/k    move through the list                      ┃                             ┃
+┃     s3   assets         read┃  Enter        use or connect the selected row            ┃                             ┃
+┃     s3   public         read┃  /            search the list                            ┃                             ┃
+┃     api  ./openapi.yaml foun┃  0-6 or Tab   switch tabs: All AWS Auth API DB Data S3   ┃                             ┃
+┃     data ./orders.csv   foun┃  Ctrl-K or :  find and run anything: console dev         ┃                             ┃
+┃   + api  google-sheets  Goog┃  a            connect a provider, or a second account    ┃                             ┃
+┃   + api  google-docs    Goog┃  o            AWS: open the console and keep browsing    ┃                             ┃
+┃   + api  google-drive   Goog┃  s            AWS: browse S3 as the selected profile     ┃                             ┃
+┃   + api  linear         Line┃  r            AWS: toggle readonly mode                  ┃                             ┃
+┃   + api  linear-oauth   Line┃  c            AWS: toggle opening the console on Enter   ┃                             ┃
+┃   + api  elevenlabs     Elev┃  * and +      used by this shell; not connected yet      ┃                             ┃
 ┃   + api  openai         Open┃  ? or F1      show this help                             ┃                             ┃
 ┃   + api  slack          Slac┃  q or Ctrl-C  quit; q closes a box, Ctrl-C always quits  ┃                             ┃
 ┃   + api  contentful     Cont┃  wheel, click move, select ([tui] mouse = false: off)    ┃                             ┃

@@ -17,7 +17,7 @@ use rustix::termios::{
     tcsetattr,
 };
 
-use crate::console::{ask, may_ask};
+use crate::console::ask;
 use crate::domain::functions::pasted_key::{Pasted, parse_pasted};
 use crate::ports::PastedKeyError;
 use crate::shell::tui::terminal::can_ask_a_person;
@@ -35,15 +35,10 @@ pub struct KeyQuestion<'a> {
     pub command: &'a str,
 }
 
-/// Whether a key can be asked for in this run.
-pub fn can_ask_for_a_key() -> bool {
-    can_ask_a_person() && may_ask()
-}
-
 impl KeyQuestion<'_> {
     /// Show nothing of what is typed from here on, for a person who is asked.
     pub fn hide_input(&self) -> Result<HiddenInput, PastedKeyError> {
-        let hidden = can_ask_for_a_key().then(HiddenInput::start);
+        let hidden = can_ask_a_person().then(HiddenInput::start);
         // Without a terminal the person is gone.
         hidden
             .and_then(Result::ok)

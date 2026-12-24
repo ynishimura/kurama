@@ -315,6 +315,7 @@ mod tests {
         let unusable = SigningKeys::Unusable("no sso_region".into());
         let ended = SigningKeys::Sso {
             profile: "corp".into(),
+            portal: Default::default(),
             login: SsoLogin::Missing,
         };
         let none = BTreeMap::new();

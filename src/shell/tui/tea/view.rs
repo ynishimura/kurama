@@ -241,6 +241,7 @@ fn modal(model: &TuiModel) -> Option<Modal<'static>> {
                 ("s", "AWS: browse S3 as the selected profile"),
                 ("r", "AWS: toggle readonly mode"),
                 ("c", "AWS: toggle opening the console on Enter"),
+                ("* and +", "used by this shell; not connected yet"),
                 ("? or F1", "show this help"),
             ])
         }

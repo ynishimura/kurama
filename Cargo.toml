@@ -70,7 +70,7 @@ tracing = "0.1.44"
 libc.workspace = true
 
 # Security - Memory zeroization
-zeroize = { version = "1.9.0", features = ["derive"] }
+zeroize = { version = "1.9.0", features = ["derive", "serde"] }
 unicode-width = "0.2.2"
 sha2 = "0.11"
 base64 = "0.23"
@@ -107,6 +107,7 @@ rustls-native-certs = "0.8.4"
 rustix = { version = "1.1.6", features = ["event", "process", "termios"] }
 sha1 = "0.11"
 aws-sdk-sso = { version = "1.109.0", default-features = false }
+aws-sdk-ssooidc = { version = "1.111.0", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3.7.0"

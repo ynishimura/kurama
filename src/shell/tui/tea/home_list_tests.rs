@@ -57,7 +57,8 @@ fn the_search_finds_what_a_row_shows_in_any_case_and_order() {
         ("ASS", vec!["assets"]),
         ("dev", vec!["dev"]),
         ("dev aws", vec!["dev"]),
-        ("needs login", vec!["notes"]),
+        // A state changes under a search that is kept: the row would be gone.
+        ("needs login", vec![]),
         // The text of a row to connect.
         ("sheets api", vec!["google-sheets"]),
         ("credentials grant", vec!["zendesk"]),

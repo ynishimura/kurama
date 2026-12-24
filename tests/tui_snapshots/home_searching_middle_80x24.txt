@@ -1,13 +1,13 @@
  鞍馬 kurama  AWS roles, APIs and data                    readonly   auto-open
   0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
-┏ Found 6 of 26  /d_e ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┏ Found 5 of 26  /d_e ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃     KIND NAME         STATE                                                  ┃
 ┃ ▸   aws  default      ready                                                  ┃
 ┃     aws  dev          ready                                                  ┃
-┃     aws  sandbox-mfa  needs an MFA code                                      ┃
 ┃     auth deploy                                                              ┃
 ┃     data ./orders.csv found here                                             ┃
 ┃   + api  zendesk      Zendesk Support API with an OAuth client credentials … ┃
+┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃

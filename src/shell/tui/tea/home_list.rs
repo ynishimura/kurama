@@ -8,7 +8,7 @@
 use crossterm::event::KeyCode;
 use strum::VariantArray;
 
-use super::rows::{HomeRow, Kind, RowId};
+use super::rows::{AwsProfile, HomeRow, Kind, RowId};
 use crate::shell::tui::components::LineInput;
 use crate::shell::tui::components::list_navigation::moved_selection;
 
@@ -107,10 +107,13 @@ impl HomeList {
         self.rows.iter().filter(|row| self.shows(row)).collect()
     }
 
-    /// Whether the tab has the row, and its line every word of the search.
+    /// Whether the tab has the row, and its line every word of the search. A
+    /// state is not searched for: it changes, and the row would be gone from a
+    /// search that is kept.
     fn shows(&self, row: &HomeRow) -> bool {
         let (kind, name) = (row.id.kind.column(), &row.id.name);
-        let line = format!("{kind} {name} {}", row.state).to_lowercase();
+        let connects = if row.connects() { &row.state } else { "" };
+        let line = format!("{kind} {name} {connects}").to_lowercase();
         let query = self.search.as_str().to_lowercase();
         self.tab.shows(row) && query.split_whitespace().all(|word| line.contains(word))
     }
@@ -153,6 +156,12 @@ impl HomeList {
     pub fn nearest_profile(&self) -> Option<&HomeRow> {
         let profiles = self.selected_row().into_iter().chain(&self.rows);
         profiles.into_iter().find(|row| row.aws_profile().is_some())
+    }
+
+    pub fn opens_the_console(&self, profile: &RowId) -> bool {
+        let row = self.rows.iter().find(|row| row.id == *profile);
+        row.and_then(HomeRow::aws_profile)
+            .is_some_and(AwsProfile::opens_the_console)
     }
 
     /// Take the rows that were read, for the first time or again. Once the

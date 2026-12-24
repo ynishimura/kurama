@@ -87,15 +87,22 @@ fn the_next_step_is_the_command_that_helps_or_what_to_correct() {
         };
         let row = HomeRow::from_profile(&status, now());
         assert_eq!(row.needs_person, needs_code || status.lack().is_some());
+        let logs_in = row.next.starts_with("Enter logs in");
+        assert_eq!(row.verb == "log in and assume", logs_in, "{}", row.verb);
         row.next
     };
     let login = |login| SigningKeys::Sso {
         profile: "corp".into(),
+        portal: Default::default(),
         login,
     };
     assert_eq!(
         next(login(SsoLogin::Missing), false),
-        "Run `aws sso login --profile corp`"
+        "Enter logs in, then assumes the role"
+    );
+    assert_eq!(
+        next(SigningKeys::Missing("corp".into()), false),
+        "Run `aws configure --profile corp`"
     );
     let setting = "the SSO settings of corp have no sso_region";
     assert_eq!(

@@ -57,7 +57,7 @@ pub use secret::Secret;
 pub use secret_ref::{AwsSecretRef, AwsSecretStore, SecretFailure, SecretRef};
 pub use secrets_source::SecretsSourceConfig;
 pub use session_duration::SessionDuration;
-pub use signing_keys::{KeysLack, SigningKeys, SsoLogin};
+pub use signing_keys::{KeysLack, Remedy, SigningKeys, SsoLogin, SsoPortal};
 pub use timestamp::{TimeDelta, Timestamp};
 pub use token_source::{
     DEFAULT_TOKEN_FORMAT, DEFAULT_TOKEN_HEADER, TokenPlacement, TokenSourceConfig,
