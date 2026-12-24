@@ -471,7 +471,7 @@ its CSV, JSONL and Parquet files, and the API tab its `openapi.*` and
 `swagger.*` files (JSON or YAML), marked `found here`. Only their names and
 sizes are read, subdirectories are not searched, and each tab lists the first
 1,000 files. Without an AWS profile the
-screen opens on the first tab that has a row. Enter acts on the selected row:
+screen opens on the first tab that has a row of yours. Enter acts on the selected row:
 
 - on an Auth source, it runs `kurama login`;
 - on an API, a database, a Data workspace or an S3 connection, it opens that
@@ -479,6 +479,24 @@ screen opens on the first tab that has a row. Enter acts on the selected row:
 - on a file found here, it opens the database explorer for SQLite, the OpenAPI
   explorer for an API description, and the data explorer on the first rows of the
   others.
+
+An Auth or API tab with nothing configured lists the providers `kurama preset`
+ships sections for. With something configured, `a` on these tabs offers the same
+list in the palette, where each is `add github`. Enter on one writes the sections
+`kurama preset setup` writes, without the options. It stops there: it does not send
+a first request, and it does not install the Agent Skill for Claude Code.
+
+1. It asks for what the preset needs, one question at a time, with the
+   provider's page to create a token or an OAuth client. A secret is given as a
+   reference, with an example for each store this machine can read; a literal one
+   is refused and not shown again. When the API's name is taken, it asks for another
+   one first, which also names a credential of its own for the second account.
+2. It shows the TOML it would add, and the scopes an `[auth.*]` it signs in with
+   would get. Nothing is written until you press <kbd>Ctrl-S</kbd>; Enter does nothing
+   there, and no secret is read. <kbd>Esc</kbd> goes one step back, and out of the
+   first one without a change.
+3. It writes the sections and selects the new row: the Auth source when it needs
+   a login, else the API. For an API without a description it says how to call it.
 
 A command that fails leaves its error and hint on the screen, and dismissing
 them returns to the row, search and modes you left.
@@ -516,7 +534,8 @@ terminal that does not answer gets the colors for a dark one.
 | <kbd>↑</kbd> <kbd>↓</kbd> / <kbd>j</kbd> <kbd>k</kbd> | Move; <kbd>Home</kbd> <kbd>End</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> jump |
 | <kbd>/</kbd> | Search profiles; type to filter, Backspace to edit, Esc to clear. <kbd>Enter</kbd> keeps the filter: <kbd>/</kbd> edits it again and <kbd>Esc</kbd> clears it |
 | <kbd>1</kbd>-<kbd>6</kbd> / <kbd>Tab</kbd> | Switch to the AWS, Auth, API, DB, Data or S3 tab |
-| <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | Go to any profile, source, API, operation, database or bucket, or run an action by name: `console dev`, `login github` |
+| <kbd>Ctrl-K</kbd> / <kbd>:</kbd> | Go to any profile, source, API, operation, database or bucket, or run an action by name: `console dev`, `login github`, `add linear` |
+| <kbd>a</kbd> | Add a provider, on the Auth and API tabs |
 | <kbd>Enter</kbd> | Assume the selected role |
 | <kbd>r</kbd> | Toggle read-only mode |
 | <kbd>Esc</kbd> | Stop a role that is being assumed or a console that is opening. Nothing of it reaches the shell |
@@ -602,8 +621,8 @@ nothing to a first answer and reports each step as `done`, `planned`,
    The TOML is expanded in full, with a comment naming the preset, so the
    file itself shows every URL a credential is sent to. The file's bytes and
    comments are kept, an `[auth.*]` the file already has is reused only when
-   its contract matches the preset's (scopes it lacks are a warning and a
-   step), `--as` renames the API and `--auth-as` the auth, and the result is
+   its contract matches the preset's (scopes it lacks are added to it in the
+   same save), `--as` renames the API and `--auth-as` the auth, and the result is
    checked whole before the one write. An `[api.*]` that is already there is
    kept as it is, so a second run resumes where the first stopped.
 2. It reads config.toml back and says whether the credential can be used

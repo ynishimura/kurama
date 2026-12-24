@@ -27,7 +27,6 @@ use crate::domain::types::s3_browse::{S3Error, S3Invalid};
 use crate::domain::types::{NotKept, SecretFailure};
 use crate::ports::{HttpError, SecretError, SessionCacheError, StoreError, TokenStoreError};
 use crate::shell::api_error::ApiError;
-use crate::shell::cli::commands::preset::PresetInputRejected;
 use crate::shell::cli::executor::CliExecutorError;
 use crate::shell::executor::ExecutorError;
 use crate::shell::oauth_executor::OAuthError;
@@ -669,7 +668,7 @@ impl ErrorCode {
                                 path.display()
                             ),
                             WriteError::Changed { path } => format!(
-                                "{} was changed by something else after kurama read it; run the command again to start from the current file",
+                                "{} was changed by something else after kurama read it; try again to start from the current file",
                                 path.display()
                             ),
                         }),
@@ -977,9 +976,7 @@ impl ErrorCode {
             }
             // On its own only from `refuse_an_unknown_name`; what keeps
             // nothing is a `StoreError`.
-            if cause.downcast_ref::<PresetInputRejected>().is_some()
-                || cause.downcast_ref::<NotKept>().is_some()
-            {
+            if cause.downcast_ref::<NotKept>().is_some() {
                 return Self::ArgumentInvalid;
             }
             if cause.downcast_ref::<InputError>().is_some() {
@@ -991,6 +988,7 @@ impl ErrorCode {
                     PresetError::UnknownInput { .. }
                     | PresetError::MissingInputs { .. }
                     | PresetError::LiteralSecret { .. }
+                    | PresetError::InputRefused { .. }
                     | PresetError::ApiTaken { .. }
                     | PresetError::AuthIncompatible { .. } => Self::ArgumentInvalid,
                 };

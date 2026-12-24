@@ -32,8 +32,12 @@ fn full_request(preset: &Preset) -> PresetRequest {
         .inputs
         .iter()
         .map(|input| {
-            let value = match input.secret_field {
-                Some(field) => format!("op://Agent/{}/{field}", preset.auth.item()),
+            let value = match &input.secret {
+                Some(secret) => format!(
+                    "op://Agent/{}/{}",
+                    item_name(preset.auth.name),
+                    secret.field
+                ),
                 None => format!("{}-value", input.key),
             };
             (input.key, value)
@@ -90,9 +94,12 @@ fn preset_ids_are_unique_and_found() {
 fn every_url_is_https() {
     for preset in PRESETS {
         let mut urls = vec![preset.docs_url, preset.api.base_url];
-        urls.extend(preset.api.spec.and_then(PresetSpec::url));
+        // The path of a GraphQL endpoint is under `base_url`.
+        let spec = preset.api.spec.map(PresetSpec::value);
+        urls.extend(spec.filter(|value| !value.starts_with('/')));
         urls.extend(auth_templates(&preset.auth.kind).filter(|value| value.contains("://")));
-        for step in preset.setup.iter().chain(preset.auth.setup) {
+        let auth_steps = [Some(preset.auth.create), preset.auth.store];
+        for step in preset.setup.iter().chain(auth_steps.iter().flatten()) {
             urls.extend(step.split_whitespace().filter(|word| word.contains("://")));
         }
         for url in urls {
@@ -137,7 +144,7 @@ fn a_new_api_references_the_auth_the_same_preset_writes() {
 #[test]
 fn every_setup_variable_is_resolved_and_items_are_referenceable() {
     for preset in PRESETS {
-        let item = preset.auth.item();
+        let item = item_name(preset.auth.name);
         assert!(
             !item.contains(['(', ')', ' ']),
             "{}: an op:// reference cannot name {item:?}",
@@ -178,12 +185,6 @@ fn missing_inputs_are_listed_and_the_setup_is_still_planned() {
     assert!(plan.setup.iter().any(|step| step.contains(
         "kurama preset setup google-sheets --set client_id=x --set client_secret=op://Agent/kurama-google/client_secret"
     )));
-    // What is left after the append: the login and a first call.
-    let next = &plan.setup[plan.after_append..];
-    assert!(plan.setup[plan.after_append - 1].contains("kurama preset setup google-sheets"));
-    assert_eq!(next.len(), 2, "{next:?}");
-    assert!(next[0].ends_with("kurama login google"), "{next:?}");
-    assert!(next[1].contains("kurama api google-sheets "), "{next:?}");
 }
 
 /// A secret input that is not a reference is refused by its key before the
@@ -212,7 +213,7 @@ fn a_literal_secret_is_refused_by_key_before_the_auth_is_compared() {
         assert_eq!(
             error,
             PresetError::LiteralSecret {
-                keys: vec!["secret".into()]
+                key: "secret".into()
             }
         );
         let text = format!("{error} {}", error.hint());
@@ -271,20 +272,10 @@ fn as_renames_only_the_api() {
             .iter()
             .any(|step| step.contains("--as sheets-work"))
     );
-    assert!(
-        plan.setup
-            .iter()
-            .any(|step| step.ends_with("kurama login google"))
-    );
-    assert!(
-        plan.setup
-            .iter()
-            .any(|step| step.contains("kurama api sheets-work sheets.spreadsheets.get"))
-    );
 }
 
 /// `--auth-as` names the auth the preset writes, the API's reference to it
-/// and every step that names it; the env_var stays the preset's.
+/// and the command to run; the env_var stays the preset's.
 #[test]
 fn auth_as_renames_the_auth_and_every_reference_to_it() {
     let apis = [];
@@ -308,13 +299,6 @@ fn auth_as_renames_the_auth_and_every_reference_to_it() {
         "{:#?}",
         plan.setup
     );
-    assert!(
-        plan.setup
-            .iter()
-            .any(|step| step.ends_with("kurama login google-work")),
-        "{:#?}",
-        plan.setup
-    );
     // The token keeps the preset's env_var.
     let mut asked = full_request(find_preset("github").unwrap());
     asked.auth_name = Some("gh-pat".into());
@@ -327,8 +311,7 @@ fn auth_as_renames_the_auth_and_every_reference_to_it() {
     assert!(text.contains("auth = \"gh-pat\"\n"), "{text}");
 }
 
-/// A compatible auth under the `--auth-as` name is reused, and the scope
-/// step and warning name it.
+/// A compatible auth under the `--auth-as` name is reused.
 #[test]
 fn auth_as_reuses_a_compatible_auth_of_that_name() {
     let apis = [];
@@ -345,13 +328,6 @@ fn auth_as_reuses_a_compatible_auth_of_that_name() {
     let text = plan.fragment.unwrap();
     assert!(!text.contains("[auth."), "{text}");
     assert!(text.contains("auth = \"google-work\"\n"), "{text}");
-    assert!(
-        plan.warnings[0].contains("[auth.google-work] lacks")
-            && plan.warnings[0].contains("kurama config set auth.google-work.scopes")
-            && plan.warnings[0].contains("kurama login --force google-work"),
-        "{:?}",
-        plan.warnings
-    );
     // An incompatible one of that name is refused under that name.
     let token = AuthSource::Token(TokenSourceConfig {
         name: "google-work".into(),
@@ -390,7 +366,7 @@ fn a_taken_api_name_is_refused_with_as_in_the_hint() {
 }
 
 #[test]
-fn a_compatible_auth_is_reused_and_only_its_missing_scopes_warn() {
+fn a_compatible_auth_is_reused_and_gets_only_the_scopes_it_lacks() {
     let apis = [];
     let held = google(
         &["https://www.googleapis.com/auth/spreadsheets.readonly"],
@@ -406,28 +382,21 @@ fn a_compatible_auth_is_reused_and_only_its_missing_scopes_warn() {
     let text = plan.fragment.unwrap();
     assert!(!text.contains("[auth.google]"));
     assert!(text.contains("[api.google-docs]\n"));
-    assert_eq!(plan.warnings.len(), 1);
-    assert!(plan.warnings[0].contains("documents.readonly"));
-    assert!(plan.warnings[0].contains("kurama login --force google"));
-    assert!(
-        plan.setup
-            .iter()
-            .any(|step| step.ends_with("kurama login --force google"))
+    assert_eq!(
+        plan.scopes,
+        Some(AddedScopes {
+            new: vec!["https://www.googleapis.com/auth/documents.readonly"],
+            login_again: Some("What uses [auth.google] needs `kurama login google` again.".into()),
+        })
     );
-    assert!(
-        !plan
-            .setup
-            .iter()
-            .any(|step| step.contains("op item create"))
-    );
-    // The same scopes: nothing to warn about, nothing to log in again.
+    assert_eq!(plan.store, None);
+    // The same scopes: nothing to add.
     let plan = planned(
         "google-sheets",
         &request(None, &[("client_id", "id-1")]),
         &existing(&apis, Some(&held)),
     );
-    assert!(plan.warnings.is_empty());
-    assert!(!plan.setup.iter().any(|step| step.contains("kurama login")));
+    assert_eq!(plan.scopes, None);
 }
 
 #[test]
@@ -457,7 +426,7 @@ fn an_incompatible_auth_is_refused_with_its_reason() {
             &request(None, &[("client_id", "id-2")]),
             &held
         )
-        .contains("the client_id given with --set is not the one it holds")
+        .contains("the client_id given is not the one it holds")
     );
     assert!(
         refuse(
@@ -479,7 +448,7 @@ fn an_incompatible_auth_is_refused_with_its_reason() {
     });
     assert!(
         refuse("github-oauth", &PresetRequest::default(), &token)
-            .contains("it is kind = \"token\", the preset oauth device_code")
+            .contains("it holds a token, and this provider signs in through the browser")
     );
     // Linear sends its key without Bearer: the default format is not it.
     let linear = AuthSource::Token(TokenSourceConfig {
@@ -557,7 +526,7 @@ fn a_token_auth_is_reused_only_with_the_same_placement() {
     assert_eq!(plan.auth_action, AuthAction::Reuse);
     assert!(
         refuse("jira", &request(None, site), &jira("other@example.com"))
-            .contains("the username given with --set is not the one it holds")
+            .contains("the username given is not the one it holds")
     );
     // A Basic auth is not the query parameter Backlog needs.
     let backlog = AuthSource::Token(TokenSourceConfig {
@@ -601,52 +570,10 @@ fn the_provenance_comment_opens_the_fragment() {
     )));
 }
 
-/// Scopes a reused auth lacks are a numbered step before the login that
-/// needs them, so following the steps in order asks for the new scope.
+/// Endpoints built from an input are the auth's own once it is filled in.
 #[test]
-fn a_scope_shortfall_is_a_step_before_the_login() {
+fn an_auth_of_the_same_account_is_reused() {
     let apis = [];
-    let held = google(
-        &["https://www.googleapis.com/auth/spreadsheets.readonly"],
-        "id-1",
-    );
-    let plan = planned(
-        "google-docs",
-        &PresetRequest::default(),
-        &existing(&apis, Some(&held)),
-    );
-    // The command writes the whole list: what the auth holds, then what it
-    // lacks.
-    let command = "kurama config set auth.google.scopes '[\"https://www.googleapis.com/auth/spreadsheets.readonly\",\"https://www.googleapis.com/auth/documents.readonly\"]'";
-    let add = plan
-        .setup
-        .iter()
-        .position(|step| step.contains("[auth.google]") && step.ends_with(&format!("\n{command}")))
-        .expect("a step adds the scope");
-    assert!(plan.warnings[0].contains(command), "{:?}", plan.warnings);
-    let login = plan
-        .setup
-        .iter()
-        .position(|step| step.ends_with("kurama login --force google"))
-        .unwrap();
-    assert!(add < login, "{:#?}", plan.setup);
-}
-
-/// A client credentials grant needs no person: a new auth goes from the
-/// append straight to the first call, which gets the token; a reused one
-/// whose scopes grew still logs in again to replace the stored token.
-#[test]
-fn a_client_credentials_auth_logs_in_only_to_replace_a_token() {
-    let apis = [];
-    let plan = planned(
-        "zendesk",
-        &full_request(find_preset("zendesk").unwrap()),
-        &existing(&apis, None),
-    );
-    let next = &plan.setup[plan.after_append..];
-    assert_eq!(next.len(), 1, "{next:?}");
-    assert!(next[0].contains("kurama api zendesk "), "{next:?}");
-
     let held = AuthSource::OAuth(OAuthClientConfig {
         name: "zendesk".into(),
         grant_type: GrantType::ClientCredentials,
@@ -661,19 +588,21 @@ fn a_client_credentials_auth_logs_in_only_to_replace_a_token() {
         env_var: "ZENDESK_ACCESS_TOKEN".into(),
         redirect_port: None,
     });
-    let plan = planned(
-        "zendesk",
-        &request(None, &[("subdomain", "example")]),
-        &existing(&apis, Some(&held)),
-    );
+    let zendesk = |subdomain| {
+        plan_preset(
+            find_preset("zendesk").unwrap(),
+            &request(None, &[("subdomain", subdomain)]),
+            &existing(&apis, Some(&held)),
+            "d",
+        )
+    };
+    let plan = zendesk("example").unwrap();
     assert_eq!(plan.auth_action, AuthAction::Reuse);
-    assert!(
-        plan.setup
-            .iter()
-            .any(|step| step.ends_with("kurama login --force zendesk")),
-        "{:#?}",
-        plan.setup
-    );
+    // Nobody signs in with it: the next call gets a token for the new scope.
+    let scopes = plan.scopes.unwrap();
+    assert_eq!((scopes.new, scopes.login_again), (vec!["read"], None));
+    let other = zendesk("other").unwrap_err().to_string();
+    assert!(other.contains("its issuer or endpoints are not"), "{other}");
 }
 
 /// Another grant, or other explicit endpoints, is another auth contract.
@@ -775,40 +704,27 @@ fn the_missing_input_hint_names_both_outputs() {
     assert!(hint.contains("kurama preset setup <ID>"), "{hint}");
 }
 
-/// Each value a setup command carries from `--set`, `--as` or the file's
+/// Each value the setup command carries from `--set`, `--as` or the file's
 /// vault reaches the shell as one word, whatever spaces, quotes or `;` it
 /// holds: a pasted step runs nothing it was not meant to.
 #[test]
-fn setup_commands_shell_quote_dynamic_values() {
+fn the_setup_command_shell_quotes_dynamic_values() {
     let apis = [];
     let vault = "My 'Vault'";
-    let site = "my site;rm x";
+    let email = "a b@c.d;rm x";
     let plan = planned(
         "jira",
-        &request(Some("work"), &[("site", site), ("email", "a b@c.d")]),
+        &request(Some("work"), &[("site", "acme"), ("email", email)]),
         &Existing {
             vault: Some(vault),
             ..existing(&apis, None)
         },
     );
-    let lines: Vec<&str> = plan.setup.iter().flat_map(|step| step.lines()).collect();
-    let words = |start: &str| -> Vec<String> {
-        let line = lines
-            .iter()
-            .find(|line| line.starts_with(start))
-            .unwrap_or_else(|| panic!("no {start} line: {lines:?}"));
-        shell_words::split(line).unwrap_or_else(|error| panic!("{line}: {error}"))
-    };
-    let store = words("op item create");
-    assert!(
-        store.windows(2).any(|pair| pair == ["--vault", vault]),
-        "{store:?}"
-    );
-    let add = words("kurama preset setup");
+    let command = plan.setup.last().and_then(|step| step.lines().last());
+    let add = shell_words::split(command.unwrap()).unwrap();
     for (flag, value) in [
         ("--as", "work".to_owned()),
-        ("--set", format!("site={site}")),
-        ("--set", "email=a b@c.d".to_owned()),
+        ("--set", format!("email={email}")),
         (
             "--set",
             format!("secret=op://{vault}/kurama-jira/credential"),
@@ -819,22 +735,74 @@ fn setup_commands_shell_quote_dynamic_values() {
             "{flag} {value}: {add:?}"
         );
     }
-    let call = words("kurama api ");
-    assert_eq!(call[2], "work", "{call:?}");
 }
 
-/// Only the inputs a URL is built from are the ones a refused section is
-/// blamed on: the site of Jira, the subdomain of Zendesk, none of GitHub.
+/// What is done by hand is said apart from the command line's steps: what is
+/// for the provider's console, and how to keep the secret. A reused auth
+/// leaves only what the API needs.
 #[test]
-fn url_inputs_name_the_inputs_a_url_is_built_from() {
+fn the_steps_done_by_hand_are_the_first_of_the_setup() {
     let apis = [];
-    for (id, expected) in [
-        ("jira", vec!["site"]),
-        ("zendesk", vec!["subdomain"]),
-        ("github", vec![]),
-    ] {
-        let preset = find_preset(id).unwrap();
-        let plan = planned(id, &full_request(preset), &existing(&apis, None));
-        assert_eq!(plan.url_inputs, expected, "{id}");
+    let sheets = planned(
+        "google-sheets",
+        &PresetRequest::default(),
+        &existing(&apis, None),
+    );
+    let [create, enable] = sheets.at_provider.as_slice() else {
+        panic!("{:?}", sheets.at_provider);
+    };
+    assert!(create.contains("console.cloud.google.com"), "{create}");
+    assert!(
+        enable.starts_with("Enable the Google Sheets API"),
+        "{enable}"
+    );
+    let store = sheets.store.as_ref().unwrap();
+    assert!(
+        store.contains("named kurama-google") && store.contains("named client_secret"),
+        "{store}"
+    );
+    assert_eq!(
+        sheets.setup[..3],
+        [create, store, enable].map(String::clone)
+    );
+
+    let oauth = planned(
+        "github-oauth",
+        &PresetRequest::default(),
+        &existing(&apis, None),
+    );
+    assert_eq!((oauth.at_provider.len(), oauth.store), (1, None));
+
+    let held = google(
+        &["https://www.googleapis.com/auth/documents.readonly"],
+        "id-1",
+    );
+    let docs = planned(
+        "google-docs",
+        &PresetRequest::default(),
+        &existing(&apis, Some(&held)),
+    );
+    assert_eq!((docs.at_provider.len(), docs.store), (1, None));
+    assert_eq!(docs.at_provider[0], docs.setup[0]);
+}
+
+/// The place a store step names is the one the suggested reference reads.
+#[test]
+fn a_store_step_names_the_field_its_reference_reads() {
+    for preset in PRESETS {
+        let secret = preset.inputs.iter().find_map(|input| input.secret.as_ref());
+        assert_eq!(
+            preset.auth.store.is_some(),
+            secret.is_some(),
+            "{}",
+            preset.id
+        );
+        if let (Some(store), Some(secret)) = (preset.auth.store, secret) {
+            assert!(store.contains(&format!("{} ", secret.field)), "{store}");
+            assert!(
+                store.contains(secret.noun) && !store.contains("op item"),
+                "{store}"
+            );
+        }
     }
 }

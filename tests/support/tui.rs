@@ -707,6 +707,16 @@ impl Tui {
         std::fs::read_to_string(self.sandbox.home.join(relative)).unwrap_or_default()
     }
 
+    /// The file `KURAMA_CONFIG_PATH` names.
+    pub fn config_path(&self) -> &Path {
+        self.sandbox.kurama_config()
+    }
+
+    /// It as it is now, while the binary still runs.
+    pub fn config_file(&self) -> String {
+        std::fs::read_to_string(self.config_path()).unwrap_or_default()
+    }
+
     /// Take away a file the screen was opened on: from here on, whatever
     /// reads it again fails where the scenario can see it.
     pub fn remove_home_file(&mut self, relative: &str) -> &mut Self {

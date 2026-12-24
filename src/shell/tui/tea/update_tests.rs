@@ -522,13 +522,18 @@ mod tabs {
         let result = press(model, KeyCode::Enter);
         assert_eq!(result.model.handoff, None);
         assert!(!result.model.should_exit);
-        assert_eq!(
-            result.model.notice.as_deref(),
-            Some("[api.internal] has no openapi description to explore")
+        let explained = Screen::Explanation(
+            "Call it: kurama api internal /<path> (it has no description to explore)".into(),
         );
-        // The next key clears it.
-        let result = press(result.model, KeyCode::Up);
-        assert_eq!(result.model.notice, None);
+        assert_eq!(result.model.screen, explained);
+        // It stays until it is closed.
+        let model = press(result.model, KeyCode::Up).model;
+        assert_eq!(model.screen, explained);
+        for key in [KeyCode::Enter, KeyCode::Esc, KeyCode::Char('q')] {
+            let closed = press(model.clone(), key).model;
+            assert_eq!(closed.screen, Screen::ProfileList);
+            assert!(!closed.should_exit, "{key}");
+        }
     }
 }
 
@@ -759,7 +764,10 @@ mod palette {
         for query in ["login", "logi"] {
             let result = choose(model.clone(), query);
             assert_eq!(result.model.handoff, None);
-            assert!(result.model.notice.unwrap().starts_with("openai"));
+            let Screen::Explanation(why) = result.model.screen else {
+                panic!("{:?}", result.model.screen);
+            };
+            assert!(why.starts_with("openai"), "{why}");
         }
     }
 

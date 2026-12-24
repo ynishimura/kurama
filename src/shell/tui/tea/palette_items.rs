@@ -6,12 +6,15 @@
 use crossterm::event::{KeyCode, KeyEvent};
 use strum::VariantArray;
 
+use super::add_provider::start_adding;
 use super::messages::ProfileRow;
 use super::palette::PaletteItem;
+use super::provider_offers::offer_items;
 use super::requests::leave_to;
 use super::sources::Tab;
 use super::update::{Handoff, TuiModel, UpdateResult, update_key};
 use crate::domain::types::ProfileAuth;
+use crate::domain::types::preset::Preset;
 use crate::domain::types::request_history::HistoryEntry;
 
 /// What choosing a candidate does.
@@ -24,6 +27,8 @@ pub enum PaletteTarget {
     },
     /// Enter on the profile, as it is while the readonly mode is on.
     AssumeReadonly(Place),
+    /// Set the provider up in the dialog that adds one.
+    Add(&'static Preset),
     /// Open the API explorer on this entry's form.
     Explore {
         api: String,
@@ -46,7 +51,7 @@ impl PaletteTarget {
             Self::Show(place) | Self::Press { at: place, .. } | Self::AssumeReadonly(place) => {
                 Some(place)
             }
-            Self::Explore { .. } => None,
+            Self::Explore { .. } | Self::Add(_) => None,
         }
     }
 }
@@ -68,8 +73,10 @@ pub fn model_items(model: &TuiModel) -> Vec<PaletteItem> {
         items.extend(profile_items(profile, model.mode.readonly));
     }
     for &tab in Tab::VARIANTS {
-        let rows = model.sources.list(tab).map(|list| list.rows.as_slice());
-        for row in rows.unwrap_or_default() {
+        // What could be connected is offered once, below.
+        let list = model.sources.list(tab);
+        let list = list.filter(|list| !list.offers_providers());
+        for row in list.map(|list| list.rows.as_slice()).unwrap_or_default() {
             let summary = row.summary();
             let place = Place::Row {
                 tab,
@@ -88,6 +95,7 @@ pub fn model_items(model: &TuiModel) -> Vec<PaletteItem> {
         }
     }
     items.extend(screen_items(model));
+    items.extend(offer_items());
     let selected = Tab::VARIANTS.iter().map(|tab| selected_place(model, *tab));
     let selected: Vec<Place> = selected.flatten().collect();
     for item in &mut items {
@@ -227,6 +235,7 @@ pub fn run_target(mut model: TuiModel, target: PaletteTarget) -> UpdateResult {
             result.model.mode.readonly = mode;
             result
         }
+        PaletteTarget::Add(preset) => start_adding(model, preset),
         PaletteTarget::Explore { api, entry } => {
             model.tab = Tab::Api;
             let form = Handoff::Explore {
@@ -239,7 +248,7 @@ pub fn run_target(mut model: TuiModel, target: PaletteTarget) -> UpdateResult {
 }
 
 /// Select `place`, or name the row that is not there and change nothing.
-fn show(model: &mut TuiModel, place: &Place) -> Option<String> {
+pub(super) fn show(model: &mut TuiModel, place: &Place) -> Option<String> {
     match place {
         Place::Tab(tab) => model.tab = *tab,
         Place::Profile(name) => {
