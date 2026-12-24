@@ -9,6 +9,7 @@ use std::path::PathBuf;
 
 use super::saved::{FIXED, Saved};
 use crate::adapters::error::CoreError;
+use crate::domain::functions::operation_command::shell_quote;
 
 /// A refusal of what the person gave. Every variant is `CONFIG_INVALID`.
 #[derive(Debug, thiserror::Error)]
@@ -91,7 +92,8 @@ impl InputError {
                     FIXED.contains(&table)
                 };
                 if let Some(unit) = units.iter().find(fixed) {
-                    return format!("`kurama config set {unit}.KEY VALUE` changes a key of the one there; leave it out of the input. The file was not changed").into();
+                    let key = shell_quote(&format!("{unit}.KEY"));
+                    return format!("`kurama config set {key} VALUE` changes a key of the one there; leave it out of the input. The file was not changed").into();
                 }
                 "choose another name for the new section, or leave it out of the input; the file was not changed"
             }
