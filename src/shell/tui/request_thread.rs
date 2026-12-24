@@ -2,6 +2,7 @@
 //! the keys from 1Password blocks its thread until a person approves, and
 //! the screen has to keep drawing, stopping and quitting meanwhile.
 
+use std::backtrace::{Backtrace, BacktraceStatus};
 use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, PanicHookInfo, catch_unwind};
 use std::sync::mpsc;
@@ -27,7 +28,11 @@ thread_local! {
 pub fn keep_panic(panic: &PanicHookInfo) -> bool {
     let kept = RUNS_A_REQUEST.get();
     if kept {
-        PANIC.set(Some(panic.to_string()));
+        let trace = Backtrace::capture();
+        PANIC.set(Some(match trace.status() {
+            BacktraceStatus::Captured => format!("{panic}\n{trace}"),
+            _ => panic.to_string(),
+        }));
     }
     kept
 }
