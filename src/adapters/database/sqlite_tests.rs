@@ -726,10 +726,10 @@ async fn db_sqlite_a_change_that_was_stopped_runs_nothing_further() {
         params: vec![],
     };
     // Before the statement, and before a COMMIT with nothing left to run.
-    for change in [vec![delete], vec![]] {
+    for (change, commit) in [(vec![delete], false), (vec![], true)] {
         let mut writer = SqliteSession::open(&path, &limits, true).await.unwrap();
         writer.cancellation().store(true, Ordering::Relaxed);
-        let error = failure(writer.execute(&change, &limits, true, None).await);
+        let error = failure(writer.execute(&change, &limits, commit, None).await);
         assert!(
             matches!(
                 error,

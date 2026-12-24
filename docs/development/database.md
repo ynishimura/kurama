@@ -96,11 +96,11 @@ DSQL has neither, so the canceller first sets a flag the session reads around
 each prepare, of a read as well, and once more before a `COMMIT`: a cancel that
 arrives while a statement is prepared finds nothing to stop, and the statement
 is not sent. The cancel itself may take as long as a connection
-(`connect_timeout_secs`), because the wait stands still meanwhile. A change that
-was asked to stop is rolled back, whatever the server could be told, and the
-failure says that the change was rolled back. It does not say that nothing was
-kept: MySQL commits a statement such as `CREATE TABLE` by itself, with what
-came before it. The rollback is what happened to the change; the statement
+(`connect_timeout_secs`), because the wait stands still meanwhile. A change
+asked to stop before its `COMMIT` was sent is rolled back, whatever the server
+could be told, and the failure says that the change was rolled back. It does not
+say that nothing was kept: MySQL commits a statement such as `CREATE TABLE` by
+itself, with what came before it. The rollback is what happened to the change; the statement
 itself ran to its end, and saying a stop was confirmed would name one nobody
 made. A real DSQL cluster reported exactly that on 2026-09-21, before the three
 ends were one value. A read nobody could
