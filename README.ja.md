@@ -332,7 +332,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 | `3` | 人の操作が必要です。hint に従ってください（端末での `kurama login <source>`、`op signin`、キーチェーンのロック解除） |
 | `4` | リモート側がリクエストを拒否しました: AWS、認可サーバー、または 2xx 以外の HTTP ステータス |
 
-`exec` は起動したコマンド自身の終了コードを返します。`Ctrl-C`、SIGTERM、SIGHUP を受け取ると、起動した `op` や `session-manager-plugin` も含めて 1 秒ほどで終了し、シェルには 128 + シグナル番号（`Ctrl-C` なら 130）が渡ります。例外は `db` と `data` のステートメントを実行している間の `Ctrl-C` だけで、ステートメントを止めて `error[DB_FAILED]` または `error[DATA_FAILED]` として報告します。SIGTERM と SIGHUP は、このときも実行を終了します。`KURAMA_LOG_FORMAT=json` を設定すると、stderr のログが 1 行 1 つの JSON オブジェクトになります。`RUST_LOG` には `target=level` の指定をカンマ区切りで書きます（`kurama=debug,hyper=trace`）。レベルだけを書くと全ターゲットに適用され、ターゲットだけを書くとそのターゲットのすべてのログが出ます。レベルとして読めない指定は stderr に示したうえで無視します。stdout に出るのはデータだけです。エクスポート用のスクリプト、JSON、ステータスの表、または `exec` で実行したコマンドの出力です。
+`exec` は起動したコマンド自身の終了コードを返します。`Ctrl-C`、SIGTERM、SIGHUP を受け取ると、起動した `op` や `session-manager-plugin` も含めて 1 秒ほどで終了し、シェルには 128 + シグナル番号（`Ctrl-C` なら 130）が渡ります。例外は `db` と `data` のステートメントを実行している間の `Ctrl-C` だけで、ステートメントを止めて `error[DB_FAILED]` または `error[DATA_FAILED]` として報告します。SIGTERM と SIGHUP は、このときも実行を終了します。`KURAMA_LOG_FORMAT=json` を設定すると、stderr のログが 1 行 1 つの JSON オブジェクトになります。`RUST_LOG` には `target=level` の指定をカンマ区切りで書きます（`kurama=debug,hyper=trace`）。レベルだけを書くと全ターゲットに適用され、ターゲットだけを書くとそのターゲットのすべてのログが出ます。レベルとして読めない指定は stderr に示したうえで無視します。AWS SDK の `trace` のログには秘密の値が入ることがあるため、出力しません。stdout に出るのはデータだけです。エクスポート用のスクリプト、JSON、ステータスの表、または `exec` で実行したコマンドの出力です。
 
 ### TUI モード
 <!-- en: 9f25074a963e -->
@@ -564,7 +564,7 @@ STS へのリクエストは、選んだプロファイルが得るリージョ�
 
 認証情報の取得元を自分で指定しているプロファイル（`web_identity_token_file`、`credential_source`）のロールと、`~/.aws/credentials` だけに書かれたロールは、AWS SDK が引き受けます。1Password のアイテムやほかのプロファイルのキーでは署名しません。`source_profile` をたどった先がこのようなプロファイルになるロールも同じです。`credential_source = Environment` のロールはキーを得られません。kurama が先に自身の環境から AWS の変数を消すためです。SDK は `role_session_name` と、トークンファイルを使う場合を除いて `external_id` を送ります。`duration_seconds`（セッションは 1 時間）、MFA コード、ポリシーは送らないため、`--readonly` は拒否されます（`PROFILE_INVALID`）。
 
-`sso_account_id` と `sso_role_name` のあるプロファイルは、IAM Identity Center からロールを得ます。`sso_session` を使う形と、`sso_start_url` を自分で持つ形のどちらにも対応します。ログインがないか期限が切れているとき、端末で実行したコマンドはブラウザーを開き、そこで承認されるのを最大 5 分待ってから続きを実行します。`kurama login NAME` で先にサインインしておくこともできます。`--force` を付けると、ログインがまだ有効でも取り直します。`--no-browser` を付けると、別のマシンで入力するためのページとコードを表示します。端末のない実行とエージェントの実行は何も開かず、終了コード 3 で終わって `kurama login NAME` を示します。`kurama status` はアカウント、ロール、ログインの残り時間を表示します。
+`sso_account_id` と `sso_role_name` のあるプロファイルは、IAM Identity Center からロールを得ます。`sso_session` を使う形と、`sso_start_url` を自分で持つ形のどちらにも対応します。ログインがないか期限が切れているとき、端末で実行したコマンドはブラウザーを開き、そこで承認されると続きを実行します。数分たっても承認がなければ終了します。`kurama login NAME` で先にサインインしておくこともできます。`--force` を付けると、ログインがまだ有効でも取り直します。`--no-browser` を付けると、別のマシンで入力するためのページとコードを表示します。端末のない実行とエージェントの実行は何も開かず、終了コード 3 で終わって `kurama login NAME` を示します。`kurama status` はアカウント、ロール、ログインの残り時間を表示します。
 
 ログインは `~/.aws/sso/cache` のファイルで、AWS CLI と AWS SDK も読み書きします。`aws sso login` と kurama は互いのログインを使い、`kurama logout` はこのファイルに触れません。`sso_session` のログインは、IAM Identity Center がセッションを終わらせるまで、人の操作なしで更新します。`sso_session` と `sso_region` を同じプロファイルに書くなど、AWS SDK が受け付けない設定は、`kurama status --ready` と実行時のエラーが理由を示します。このようなプロファイルにほかのキーで署名することはなく、ロールの権限を絞り込む手段もないため、`--readonly` はここでも拒否されます。
 

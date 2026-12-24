@@ -22,6 +22,9 @@ pub struct LogFilter {
     directives: Vec<(String, LevelFilter)>,
 }
 
+/// The modules that send the requests of the AWS SDK and read the answers.
+const AWS_SDK: &str = "aws_smithy_runtime";
+
 impl LogFilter {
     /// The filter, and the directives left out of it because their level is
     /// not one: a misspelled level must not read as "nothing was logged".
@@ -60,6 +63,11 @@ impl LogFilter {
     }
 
     fn allows(&self, metadata: &Metadata<'_>) -> bool {
+        // What the AWS SDK got and parsed, which holds secrets it has no mark
+        // for: the device code of a sign-in.
+        if *metadata.level() == Level::TRACE && metadata.target().starts_with(AWS_SDK) {
+            return false;
+        }
         self.directives
             .iter()
             .find(|(target, _)| metadata.target().starts_with(target.as_str()))
@@ -369,6 +377,20 @@ mod tests {
              <time>  WARN at warn\n\
              <time>  INFO other at info\n"
         );
+    }
+
+    #[test]
+    fn the_messages_of_the_aws_sdk_are_not_logged() {
+        // At `trace` it writes the answers it got, codes and tokens among them.
+        let log = |target_named: &str| {
+            logged(target_named, LogFormat::Plain { ansi: false }, || {
+                tracing::trace!(target: "aws_smithy_runtime::client::orchestrator", "an answer");
+                tracing::debug!(target: "aws_smithy_runtime::client::orchestrator", "a step");
+                tracing::trace!("ours");
+            })
+        };
+        assert_eq!(log("trace"), "<time> DEBUG a step\n<time> TRACE ours\n");
+        assert_eq!(log("aws_smithy_runtime"), "<time> DEBUG a step\n");
     }
 
     #[test]

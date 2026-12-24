@@ -1,4 +1,4 @@
-//! Whether the keys that sign for a profile can be had, by the rules of the AWS SDK: from the 1Password settings, the two AWS files as the SDK reads them and the login `aws sso login` keeps. No process, 1Password, SSO or STS is asked for any.
+//! Whether the keys that sign for a profile can be had, by the rules of the AWS SDK: from the 1Password settings, the two AWS files as the SDK reads them and the login of IAM Identity Center that `kurama login` and the AWS CLI keep. No process, 1Password, SSO or STS is asked for any.
 
 use aws_config::profile::{Profile as SdkProfile, ProfileSet, load};
 use aws_credential_types::Credentials;

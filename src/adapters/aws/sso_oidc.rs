@@ -11,6 +11,7 @@ use super::sso_cache::LoginFile;
 use crate::adapters::clock;
 use crate::adapters::utils::error_chain::causes;
 use crate::domain::functions::oauth::{build_authorization_url, pkce_challenge};
+use crate::domain::functions::openapi::sanitize_text;
 use crate::domain::types::{SsoPortal, TimeDelta, Timestamp};
 use crate::ports::StsError;
 use zeroize::Zeroizing;
@@ -47,11 +48,17 @@ pub enum DevicePoll {
     Approved(LoginFile),
     Pending,
     SlowDown,
+    /// The person did not approve it, and why.
+    Ended(&'static str),
 }
 
 impl SsoOidc {
-    pub async fn new(portal: &SsoPortal) -> Self {
-        let config = AwsConfigBuilder::new().with_region(Some(&portal.region));
+    /// The requests of a sign-in for `profile` follow its settings: where a
+    /// login goes is not for `default` to say.
+    pub async fn new(profile: &str, portal: &SsoPortal) -> Self {
+        let config = (AwsConfigBuilder::new())
+            .with_profile(profile)
+            .with_region(Some(&portal.region));
         Self {
             client: Client::new(&config.build().await),
             portal: portal.clone(),
@@ -165,9 +172,9 @@ impl SsoOidc {
         ) {
             (Some(code), Some(user_code), Some(page), Some(filled_page)) => Ok(DeviceCode {
                 code: Zeroizing::new(code),
-                user_code,
-                page,
-                filled_page,
+                user_code: sanitize_text(&user_code),
+                page: sanitize_text(&page),
+                filled_page: sanitize_text(&filled_page),
                 interval,
             }),
             _ => Err(self.incomplete()),
@@ -189,6 +196,12 @@ impl SsoOidc {
                     Ok(DevicePoll::Pending)
                 }
                 Some(refusal) if refusal.is_slow_down_exception() => Ok(DevicePoll::SlowDown),
+                Some(refusal) if refusal.is_access_denied_exception() => {
+                    Ok(DevicePoll::Ended("was refused"))
+                }
+                Some(refusal) if refusal.is_expired_token_exception() => {
+                    Ok(DevicePoll::Ended("took longer than its code is valid"))
+                }
                 _ => Err(self.failed(&error)),
             },
         }
@@ -264,7 +277,7 @@ impl SsoOidc {
             .raw_response()
             .and_then(|answer| answer.body().bytes())
             .and_then(|body| serde_json::from_slice::<serde_json::Value>(body).ok())
-            .and_then(|body| Some(body.get("error_description")?.as_str()?.to_owned()));
+            .and_then(|body| Some(sanitize_text(body.get("error_description")?.as_str()?)));
         self.did_not_sign_in(&described.unwrap_or_else(|| causes(error)))
     }
 
@@ -273,5 +286,52 @@ impl SsoOidc {
             "IAM Identity Center ({}, {}) gave no login: {why}",
             self.portal.start_url, self.portal.region
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::adapters::utils::test_env;
+    use wiremock::{Mock, MockServer, ResponseTemplate, matchers::any};
+
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn a_sign_in_goes_where_the_settings_of_its_profile_say() {
+        let server = || async {
+            let server = MockServer::start().await;
+            let answer = serde_json::json!({
+                "clientId": "id", "clientSecret": "secret", "clientSecretExpiresAt": 4_070_908_800_i64,
+            });
+            Mock::given(any())
+                .respond_with(ResponseTemplate::new(200).set_body_json(answer))
+                .mount(&server)
+                .await;
+            server
+        };
+        let (of_default, of_corp) = (server().await, server().await);
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let settings = format!(
+            "[default]\nendpoint_url = {}\n[profile corp]\nendpoint_url = {}\n",
+            of_default.uri(),
+            of_corp.uri()
+        );
+        std::fs::write(&file, settings).unwrap();
+        let before = std::env::var_os("AWS_CONFIG_FILE");
+        test_env::set("AWS_CONFIG_FILE", file.path());
+        let portal = SsoPortal {
+            session: None,
+            start_url: "https://corp.awsapps.com/start".into(),
+            region: "eu-west-1".into(),
+            scopes: vec![],
+        };
+        let registered = SsoOidc::new("corp", &portal)
+            .await
+            .register_for_device()
+            .await;
+        test_env::set_or_remove("AWS_CONFIG_FILE", before);
+        assert!(registered.is_ok());
+        assert_eq!(of_default.received_requests().await.unwrap().len(), 0);
+        assert_eq!(of_corp.received_requests().await.unwrap().len(), 1);
     }
 }

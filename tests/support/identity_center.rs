@@ -16,9 +16,17 @@ pub const SSO_TOKEN: &str = "fake-sso-token";
 pub const SSO_REFRESH_TOKEN: &str = "fake-sso-refresh-token";
 pub const SSO_CLIENT_SECRET: &str = "fake-sso-client-secret";
 /// The refresh token of a login that is not renewed any more.
-pub const SSO_ENDED_REFRESH_TOKEN: &str = "ended-session";
+const SSO_ENDED_REFRESH_TOKEN: &str = "ended-session";
+/// What a poll asks with, and what the person who opened the page made of it:
+/// approved from the second poll on, waiting for ever, or refused.
+const DEVICE_CODE: &str = "fake-sso-device-code";
+const WAITING_DEVICE_CODE: &str = "fake-sso-device-code-nobody-enters";
+const REFUSED_DEVICE_CODE: &str = "fake-sso-device-code-of-a-refusal";
+/// The start URLs whose sign-in with a code goes like that.
+pub const WAITING_START_URL: &str = "https://waiting.awsapps.com/start";
+pub const REFUSED_START_URL: &str = "https://refused.awsapps.com/start";
 /// What a sign-in gives.
-pub const SECRETS: [&str; 3] = [SSO_TOKEN, SSO_REFRESH_TOKEN, SSO_CLIENT_SECRET];
+pub const SECRETS: [&str; 4] = [SSO_TOKEN, SSO_REFRESH_TOKEN, SSO_CLIENT_SECRET, DEVICE_CODE];
 /// Where the AWS tools keep their logins, below the sandbox.
 pub const LOGINS: &str = "home/.aws/sso/cache/";
 pub const SSO_USER_CODE: &str = "WXYZ-1234";
@@ -42,19 +50,26 @@ pub async fn mount(server: &MockServer) {
     )
     .mount(server)
     .await;
-    answers(
-        PATHS[1],
-        json!({
-            "deviceCode": "fake-sso-device-code",
-            "userCode": SSO_USER_CODE,
-            "verificationUri": "https://device.sso.example/",
-            "verificationUriComplete": format!("https://device.sso.example/?user_code={SSO_USER_CODE}"),
-            "expiresIn": 600,
-            "interval": 1,
-        }),
-    )
-    .mount(server)
-    .await;
+    Mock::given(method("POST"))
+        .and(path(PATHS[1]))
+        .respond_with(|request: &Request| {
+            let code = match params_of(request).get("start_url").map(String::as_str) {
+                Some(WAITING_START_URL) => WAITING_DEVICE_CODE,
+                Some(REFUSED_START_URL) => REFUSED_DEVICE_CODE,
+                _ => DEVICE_CODE,
+            };
+            let page = "https://device.sso.example/";
+            ResponseTemplate::new(200).set_body_json(json!({
+                "deviceCode": code,
+                "userCode": SSO_USER_CODE,
+                "verificationUri": page,
+                "verificationUriComplete": format!("{page}?user_code={SSO_USER_CODE}"),
+                "expiresIn": 600,
+                "interval": 1,
+            }))
+        })
+        .mount(server)
+        .await;
     Mock::given(method("POST"))
         .and(path(PATHS[2]))
         .respond_with(Tokens::default())
@@ -112,12 +127,16 @@ impl Respond for Tokens {
                 param("code") == Some("fake-auth-code") && param("code_verifier").is_some()
             }
             Some("refresh_token") => param("refresh_token") != Some(SSO_ENDED_REFRESH_TOKEN),
-            Some("urn:ietf:params:oauth:grant-type:device_code") => {
-                if self.polls.fetch_add(1, Ordering::SeqCst) == 0 {
+            Some("urn:ietf:params:oauth:grant-type:device_code") => match param("device_code") {
+                Some(REFUSED_DEVICE_CODE) => {
+                    return refuse("access_denied", "AccessDeniedException");
+                }
+                Some(DEVICE_CODE) if self.polls.fetch_add(1, Ordering::SeqCst) > 0 => true,
+                Some(DEVICE_CODE | WAITING_DEVICE_CODE) => {
                     return refuse("authorization_pending", "AuthorizationPendingException");
                 }
-                param("device_code") == Some("fake-sso-device-code")
-            }
+                _ => false,
+            },
             _ => false,
         };
         if !known {

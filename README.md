@@ -445,7 +445,8 @@ the statement instead, which is reported as `error[DB_FAILED]` or
 `RUST_LOG` takes comma-separated `target=level` directives
 (`kurama=debug,hyper=trace`), a bare level for every target, or a bare target
 for everything it logs; a directive whose level is not one is named on stderr
-and left out.
+and left out. The `trace` messages of the AWS SDK are never written, as they can
+hold secrets.
 stdout carries only data: the export script, JSON, the status table, or the
 output of the command run by `exec`.
 
@@ -771,9 +772,9 @@ lasts an hour), no MFA code and no policy, so `--readonly` is refused
 
 A profile with `sso_account_id` and `sso_role_name` gets its role from IAM
 Identity Center, with an `sso_session` or with an `sso_start_url` of its own.
-Where its login is missing or has ended, a run at a terminal opens the browser,
-waits up to five minutes for you to approve it there and goes on. `kurama login
-NAME` signs in up front, `--force` even where the login is still valid. Add
+Where its login is missing or has ended, a run at a terminal opens the browser
+and goes on once you approve it there; after some minutes without an answer it
+gives up. `kurama login NAME` signs in up front, `--force` even where the login is still valid. Add
 `--no-browser` for a page and a code to enter on another machine. A run without
 a terminal, or an agent's, opens nothing: it exits 3 and names `kurama login
 NAME`. `kurama status` shows the account, the role and how long the login lasts.

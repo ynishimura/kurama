@@ -48,33 +48,33 @@ pub async fn ensure_sso_login(
     if let Some(until) = options.keeps(login) {
         return Ok(until);
     }
-    let nobody_to_ask = || {
-        Err(StsError::KeysLacking(if options.force {
+    let oidc = SsoOidc::new(profile, portal).await;
+    if !options.force && login == (SsoLogin::Expired { renewable: true }) {
+        // Runs that start together renew once.
+        let _lock = lock_login(portal, "", || {}).await;
+        if let Some(until) = options.keeps(read()) {
+            return Ok(until);
+        }
+        if let Some(ended) = read_login_file(portal)
+            && let Some(renewed) = oidc.renew(ended).await?
+        {
+            return keep(portal, renewed);
+        }
+    }
+    if !can_ask_a_person() {
+        return Err(StsError::KeysLacking(if options.force {
             let reason = format!("a new login for profile {profile} takes a person at a terminal");
             KeysLack::of_login(profile, Some("--force"), reason)
         } else {
             KeysLack::of_unusable_login(profile, login)
-        }))
-    };
-    let renewable = !options.force && login == SsoLogin::Expired { renewable: true };
-    if !renewable && !can_ask_a_person() {
-        return nobody_to_ask();
+        }));
     }
-
-    // Runs that start together renew once and open one page.
-    let _lock = lock_login(profile, portal).await?;
+    // They open one page too. This lock is one of its own, as a person can take
+    // minutes: a run that has nobody to ask never waits for it.
+    let waiting = format!("# Waiting for the run of kurama that is signing in profile {profile}");
+    let _lock = lock_login(portal, " sign-in", move || progress!("{waiting}")).await;
     if let Some(until) = options.keeps(read()) {
         return Ok(until);
-    }
-    let oidc = SsoOidc::new(portal).await;
-    if renewable
-        && let Some(ended) = read_login_file(portal)
-        && let Some(renewed) = oidc.renew(ended).await?
-    {
-        return keep(portal, renewed);
-    }
-    if !can_ask_a_person() {
-        return nobody_to_ask();
     }
     let file = if portal.session.is_some() && !options.no_browser {
         approve_in_the_browser(&oidc, profile).await?
@@ -98,22 +98,17 @@ fn keep(portal: &SsoPortal, file: LoginFile) -> Result<Timestamp, StsError> {
     }
 }
 
-async fn lock_login(profile: &str, portal: &SsoPortal) -> Result<ProfileLock, StsError> {
-    let failed = |error: String| StsError::SignInFailed(format!("cannot lock the login: {error}"));
-    let directory = get_locks_dir().map_err(|error| failed(error.to_string()))?;
-    let name = format!(
-        "sso {}",
-        portal.session.as_ref().unwrap_or(&portal.start_url)
-    );
-    let profile = profile.to_owned();
-    tokio::task::spawn_blocking(move || {
-        ProfileLock::acquire(&directory, &name, || {
-            progress!("# Waiting for the run of kurama that is signing in profile {profile}")
-        })
-    })
-    .await
-    .map_err(|error| failed(error.to_string()))?
-    .map_err(|error| failed(error.to_string()))
+/// `None` where no lock can be made: it only saves work, so the run goes on.
+async fn lock_login(
+    portal: &SsoPortal,
+    step: &str,
+    on_wait: impl FnOnce() + Send + 'static,
+) -> Option<ProfileLock> {
+    let directory = get_locks_dir().ok()?;
+    let login = portal.session.as_ref().unwrap_or(&portal.start_url);
+    let name = format!("sso {login}{step}");
+    let locked = move || ProfileLock::acquire(&directory, &name, on_wait);
+    tokio::task::spawn_blocking(locked).await.ok()?.ok()
 }
 
 /// The page leads back to this machine with a code.
@@ -154,6 +149,7 @@ async fn approve_with_a_code(
     profile: &str,
     options: LoginOptions,
 ) -> Result<LoginFile, StsError> {
+    let elsewhere = options.no_browser.then_some("--no-browser");
     let registration = oidc.register_for_device().await?;
     let device = oidc.start_device(&registration).await?;
     let code = &device.user_code;
@@ -171,6 +167,11 @@ async fn approve_with_a_code(
             DevicePoll::Approved(file) => return Ok(file),
             DevicePoll::Pending => {}
             DevicePoll::SlowDown => interval += Duration::from_secs(5),
+            DevicePoll::Ended(reason) => {
+                let reason = format!("the sign-in to IAM Identity Center {reason}");
+                let lack = KeysLack::of_login(profile, elsewhere, reason);
+                return Err(StsError::KeysLacking(lack));
+            }
         }
     }
 }

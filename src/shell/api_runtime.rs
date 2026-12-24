@@ -44,7 +44,7 @@ use crate::ports::{
     TokenStore,
 };
 use crate::shell::api_error::ApiError;
-use crate::shell::aws_profile_credentials::AssumedRoles;
+use crate::shell::aws_profile_credentials::{AssumeRoleCredentials, AssumedRoles};
 use crate::shell::oauth_executor::{OAuthError, execute_token_workflow};
 use crate::workflows::oauth_token::{TokenInput, TokenMode, TokenOutput};
 
@@ -110,8 +110,11 @@ impl ApiRuntime {
         // One AssumeRole cache for both: an API signed with `aws_profile` and
         // an `aws-*://` client secret that names the same profile assume it
         // once between them.
-        let aws: Arc<dyn AwsProfileCredentials> =
-            Arc::new(AssumedRoles::of_config(Arc::clone(&config)));
+        let roles = AssumeRoleCredentials {
+            no_browser: !options.open_browser,
+            config: Arc::clone(&config),
+        };
+        let aws: Arc<dyn AwsProfileCredentials> = Arc::new(AssumedRoles::new(Arc::new(roles)));
         let secrets = ConfiguredSecrets::new(&config.onepassword, Arc::clone(&aws))
             .reporting_reads(options.report_secret_reads);
         Ok(Self {

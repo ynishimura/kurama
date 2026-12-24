@@ -42,6 +42,8 @@ pub struct Runtime {
     pub keys: SigningKeys,
     /// Why they get it nothing.
     pub lack: Option<KeysLack>,
+    /// The person has no browser here, so a sign-in shows a page and a code.
+    pub no_browser: bool,
 }
 
 impl Runtime {
@@ -57,6 +59,7 @@ impl Runtime {
         Self {
             keys,
             lack,
+            no_browser: false,
             session_cache: crate::adapters::session_cache::create_session_cache(
                 config.aws.session_cache.enabled,
             ),
@@ -75,9 +78,11 @@ impl Runtime {
             profile, portal, ..
         } = &self.keys
         {
-            return ensure_sso_login(profile, portal, LoginOptions::default())
-                .await
-                .map(drop);
+            let options = LoginOptions {
+                force: false,
+                no_browser: self.no_browser,
+            };
+            return ensure_sso_login(profile, portal, options).await.map(drop);
         }
         match &self.lack {
             Some(lack) => Err(StsError::KeysLacking(lack.clone())),
@@ -91,6 +96,7 @@ impl Runtime {
         Self {
             keys: SigningKeys::Sdk,
             lack: None,
+            no_browser: false,
             session_cache: Arc::new(crate::adapters::session_cache::NoopSessionCache),
             sts: Arc::new(sts),
             mfa_sources: vec![(MfaCodeSource::Provider, Arc::new(mfa))],
