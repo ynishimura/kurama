@@ -18,6 +18,7 @@ scenarios = [
   "agent_policy_diagnosis_sample_stays_offline",
   "agent_policy_refuses_a_write_before_any_call",
   "agent_policy_allows_what_the_api_section_widens",
+  "agent_policy_a_dry_run_says_what_an_agent_may_do",
   "agent_policy_exec_attaches_read_only_access",
   "agent_policy_db_commit_needs_a_persons_confirmation",
   "mcp_lists_the_tools_and_calls_an_api",

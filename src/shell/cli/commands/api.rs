@@ -23,12 +23,12 @@ use super::api_command::{
 };
 use super::api_pages::{dry_run_note, fetch_pages};
 use super::api_plan::{AwsProfile, DryRunPlan};
-use super::api_source::{check_sender, resolve_api};
+use super::api_source::{check_sender, decide_for_agent, resolve_api};
 use super::api_spec::{
     describe_operation, list_operations, print_schema, print_skill, refresh_spec,
 };
 use super::api_target::{
-    SpecLoad, TargetInput, TargetRequest, build_target_request, check_before_fetch, check_request,
+    SpecLoad, TargetInput, build_target_request, check_before_fetch, check_request,
     load_target_description, parse_params,
 };
 use crate::adapters::config::{ApiProfile, Config};
@@ -47,7 +47,7 @@ use crate::domain::types::api_spec::ApiSpec;
 use crate::domain::types::request_history::HistoryEntry;
 use crate::ports::sts::StsError;
 use crate::ports::{HttpRequest, HttpResponse};
-use crate::shell::agent_policy::{api_policy, is_agent_run};
+use crate::shell::agent_policy::{AgentDecision, api_policy, is_agent_run};
 use crate::shell::api_error::ApiError;
 use crate::shell::api_runtime::{ApiCredential, ApiRuntime, ApiRuntimeOptions, answered_status};
 use crate::shell::executor::ExecutorError;
@@ -67,7 +67,11 @@ pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<(
         );
     }
     let params = parse_params(&command.request.params)?;
-    let policy = api_policy(&config, &api.name, is_agent_run(), command.request.confirm);
+    // A dry run says what an agent's run is told, whoever asks for it.
+    let policy = match command.output.dry_run {
+        true => api_policy(&config, &api.name, true, false),
+        false => api_policy(&config, &api.name, is_agent_run(), command.request.confirm),
+    };
     let runtime = create_runtime(config, &command.connection, command.output.verbose)?;
     let listing = command.output.listing_format();
     if let Some(query) = &command.spec.ops {
@@ -215,41 +219,30 @@ async fn execute_target(
         ))
         .into());
     }
-    // Before the request's credential is read: a refused call reaches nothing.
-    // A dry run sends nothing, so it shows what would be refused.
-    if !output_options.dry_run {
-        check_request(&call.request, call.route.as_deref(), policy)?;
-    }
-    let TargetRequest {
-        request, graphql, ..
-    } = call;
-    if output_options.plan_requested() {
+    if output_options.dry_run {
         let body_file = request_options
             .data
             .as_deref()
             .and_then(|data| data.strip_prefix('@'))
             .filter(|path| *path != "-");
-        return print_plan(
-            runtime,
-            api,
-            output_options,
-            PlanInput {
-                description: loaded.as_ref().map(|loaded| &loaded.origin),
-                refresh: spec_options.refresh,
-                body_file,
-                pages,
-            },
-            request,
-        )
-        .await;
+        let plan = PlanInput {
+            description: loaded.as_ref().map(|loaded| &loaded.origin),
+            refresh: spec_options.refresh,
+            body_file,
+            pages,
+            agent: decide_for_agent(api, policy, &call.request),
+        };
+        return match output_options.plan_requested() {
+            true => print_plan(runtime, api, output_options, plan, call.request).await,
+            false => describe_run(runtime, api, output_options, plan, call.request).await,
+        };
     }
-
-    if let Some(pages) = pages
-        && !output_options.dry_run
-    {
-        return fetch_pages(runtime, api, output_options, pages, policy, request).await;
+    // Before the request's credential is read: a refused call reaches nothing.
+    check_request(&call.request, call.route.as_deref(), policy)?;
+    match pages {
+        Some(pages) => fetch_pages(runtime, api, output_options, pages, policy, call.request).await,
+        None => execute_request(runtime, api, output_options, call.request, call.graphql).await,
     }
-    execute_request(runtime, api, output_options, request, pages, graphql).await
 }
 
 /// What the target path knows about a plan besides the request.
@@ -258,6 +251,41 @@ struct PlanInput<'a> {
     refresh: bool,
     body_file: Option<&'a str>,
     pages: Option<&'a ApiPages>,
+    agent: AgentDecision,
+}
+
+/// `--dry-run` for a person: the request on stderr, and what its run would do.
+async fn describe_run(
+    runtime: &ApiRuntime,
+    api: &ApiProfile,
+    options: &ApiOutputOptions,
+    input: PlanInput<'_>,
+    request: HttpRequest,
+) -> Result<()> {
+    let credential = runtime.credential(api, &request).await?;
+    find_aws_profile(runtime, &credential).await?;
+    let shown = ApiRuntime::preview(&credential, request)?;
+    // The header a `kind = "token"` source names is masked too: the
+    // fixed list of credential headers cannot know what it is called.
+    progress!("# dry run: nothing is sent");
+    progress!(
+        "{}",
+        render_dry_run(&shown, &credential.extra_secret_headers())
+    );
+    if let Some(path) = &options.output {
+        progress!("# a 2xx body would be written to {}", path.display());
+    }
+    if let Some(pages) = input.pages {
+        progress!("{}", dry_run_note(pages));
+    }
+    match input.agent {
+        AgentDecision::Allowed => progress!("# the [agent] rules let an agent's run send this"),
+        AgentDecision::NeedsConfirm(reason) => {
+            progress!("# an agent's run needs --confirm: {reason}")
+        }
+        AgentDecision::Refused(reason) => progress!("# refused in an agent's run: {reason}"),
+    }
+    Ok(())
 }
 
 /// `--dry-run --json`: the plan document on stdout (or the `--jq` results
@@ -290,6 +318,7 @@ async fn print_plan(
         body_file: input.body_file,
         output: options.output.as_deref(),
         pages: input.pages,
+        agent: &input.agent,
     }
     .to_json();
     let lines = match options.jq.as_deref() {
@@ -347,28 +376,8 @@ async fn execute_request(
     api: &ApiProfile,
     options: &ApiOutputOptions,
     mut request: HttpRequest,
-    pages: Option<&ApiPages>,
     graphql: bool,
 ) -> Result<()> {
-    if options.dry_run {
-        let credential = runtime.credential(api, &request).await?;
-        find_aws_profile(runtime, &credential).await?;
-        let shown = ApiRuntime::preview(&credential, request)?;
-        // The header a `kind = "token"` source names is masked too: the
-        // fixed list of credential headers cannot know what it is called.
-        progress!("# dry run: nothing is sent");
-        progress!(
-            "{}",
-            render_dry_run(&shown, &credential.extra_secret_headers())
-        );
-        if let Some(path) = &options.output {
-            progress!("# a 2xx body would be written to {}", path.display());
-        }
-        if let Some(pages) = pages {
-            progress!("{}", dry_run_note(pages));
-        }
-        return Ok(());
-    }
     // Whether a GraphQL operation failed is in the body, so that one is read
     // before it is saved.
     request.save_to = options.output.clone().filter(|_| !graphql);
