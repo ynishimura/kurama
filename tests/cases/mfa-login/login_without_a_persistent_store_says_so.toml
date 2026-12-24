@@ -30,7 +30,7 @@ stderr_contains = [
   "# Next: install libsecret-tools, unlock the Linux desktop keyring (Secret Service), export KURAMA_SESSION_STORE=secret-service and retry",
   "# Or `kurama env ops-mfa`, which asks once: other programs in this shell then have the credentials until they expire",
 ]
-stderr_excludes = ["Logged in", "keychain", "WARN"]
+stderr_excludes = ["Logged in", "keychain", "for this run only"]
 no_files_written = true
 
 [[expect.runs]]

@@ -3,9 +3,9 @@
 
 use crate::adapters::config::Config;
 use crate::adapters::profile::loader::AwsConfigLoader;
+use crate::console::progress;
 use crate::domain::Profile;
 use anyhow::Result;
-use tracing::warn;
 
 /// The profile the AWS tools use when none is named.
 const DEFAULT_PROFILE: &str = "default";
@@ -61,7 +61,7 @@ pub fn load_profiles() -> Result<Vec<Profile>> {
     // and finds nothing when there is no file: ~/.aws is not asked about.
     let (profiles, unreadable) = AwsConfigLoader::new()?.load_profiles()?;
     if let Some(error) = unreadable {
-        warn!("{error}; the AWS profiles only it names are left out");
+        progress!("# {error}; the AWS profiles only it names are left out");
     }
     Ok(profiles.into_values().collect())
 }

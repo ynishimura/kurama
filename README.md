@@ -470,8 +470,11 @@ SIGHUP end a run within about a second, with the `op` and
 `session-manager-plugin` it started, and a shell reports 128 + the signal (130
 for `Ctrl-C`). While a `db` or `data` statement is running, `Ctrl-C` alone stops
 the statement instead, which is reported as `error[DB_FAILED]` or
-`error[DATA_FAILED]`. Set
-`KURAMA_LOG_FORMAT=json` to get one JSON log object per line on stderr.
+`error[DATA_FAILED]`.
+
+On stderr are kurama's own lines (`# ...`), the error and its hint. There are log
+lines only when you ask for them, with `RUST_LOG` or `[core] log_level`. Set
+`KURAMA_LOG_FORMAT=json` to get one JSON log object per line.
 `RUST_LOG` takes comma-separated `target=level` directives
 (`kurama=debug,hyper=trace`), a bare level for every target, or a bare target
 for everything it logs; a directive whose level is not one is named on stderr
@@ -723,7 +726,7 @@ permissions that the provider refuses the read with HTTP 401.
 
 ```toml
 [core]
-log_level = "info"             # kurama's own log level; RUST_LOG wins
+log_level = "info"             # logs of kurama on stderr, none without it; RUST_LOG wins
 
 [aws]
 # Optional: the proxy kurama's own STS requests go through (see "STS through a proxy").

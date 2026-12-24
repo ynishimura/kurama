@@ -15,9 +15,9 @@ use std::process::{Output, Stdio};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+use crate::console::progress;
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
-use tracing::warn;
 use zeroize::Zeroizing;
 
 use crate::adapters::config::OnePasswordConfig;
@@ -143,37 +143,34 @@ impl OpCli {
 /// token had been configured.
 fn read_service_account_token(service: &str) -> Option<Zeroizing<String>> {
     let Ok(user) = std::env::var("USER") else {
-        warn!(
-            keychain_service = %service,
-            "no 1Password service account token: USER is unset, so the keychain \
-             entry has no account to look up"
+        progress!(
+            "# no 1Password service account token: USER is unset, so the keychain entry \
+             {service} has no account to look up"
         );
         return None;
     };
     match keychain::load_secret(service, &user) {
         Ok(Some(token)) => Some(token),
         Ok(None) => {
-            warn!(
-                keychain_service = %service,
-                account = %user,
-                "no 1Password service account token: there is no such keychain entry"
+            progress!(
+                "# no 1Password service account token: there is no keychain entry {service} for \
+                 {user}"
             );
             None
         }
         #[cfg(target_os = "macos")]
         Err(crate::ports::StoreError::Denied(denied)) => {
-            keychain::log_denied(
+            keychain::say_denied(
                 &format!("1Password service account token ({service}, account {user})"),
                 denied,
             );
             None
         }
         Err(error) => {
-            warn!(
-                keychain_service = %service,
-                account = %user,
-                ?error,
-                "no 1Password service account token: the keychain entry could not be read"
+            let why = error.describe("keychain", "it is no text");
+            progress!(
+                "# no 1Password service account token: the keychain entry {service} of {user} \
+                 cannot be read: {why}"
             );
             None
         }

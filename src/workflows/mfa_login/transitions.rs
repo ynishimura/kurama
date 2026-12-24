@@ -91,7 +91,7 @@ fn mfa_rejected(
         Some(NextCode::InTheNextWindow) => vec![
             log(
                 LogLevel::Warn,
-                "MFA code rejected; retrying with the next code",
+                "# AWS rejected the MFA code, waiting for the next one",
             ),
             LoginEffect::WaitForNextTotpWindow,
         ],

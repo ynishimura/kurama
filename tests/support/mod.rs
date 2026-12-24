@@ -2296,6 +2296,21 @@ impl Sandbox {
                 format!("{} has mode {:o}", script.path, script.mode),
             );
         }
+        let asks_for_logs = self.extra_env.iter().any(|(name, _)| *name == "RUST_LOG")
+            || std::fs::read_to_string(self.kurama_config())
+                .is_ok_and(|config| config.contains("log_level"));
+        let unasked: Vec<&str> = verification
+            .observed
+            .runs
+            .iter()
+            .flat_map(|run| run.stderr.lines())
+            .filter(|line| !asks_for_logs && is_log_line(line))
+            .collect();
+        verification.check(
+            "nothing is logged unasked",
+            unasked.is_empty(),
+            format!("log lines: {unasked:?}"),
+        );
         let error_logs: Vec<String> = verification
             .observed
             .runs
@@ -2514,6 +2529,14 @@ fn error_tail(stderr: &str) -> Option<Vec<&str>> {
             .filter(|line| !line.is_empty() && !line.starts_with("hint:") && !is_trace(line))
             .collect(),
     )
+}
+
+/// `2026-01-01T00:00:00.000000Z  WARN ...`
+fn is_log_line(line: &str) -> bool {
+    let mut words = line.split_whitespace();
+    let time = words.next().is_some_and(|word| word.ends_with('Z'));
+    let levels = ["ERROR", "WARN", "INFO", "DEBUG", "TRACE"];
+    time && words.next().is_some_and(|word| levels.contains(&word))
 }
 
 /// `error[CODE]` lines and `ERROR` level log lines.

@@ -31,11 +31,11 @@ linux_store = "fails-to-read"
 [expect]
 exit_code = 0
 stderr_contains = ["# Logged in: MFA session for arn:aws:iam::123456789012:mfa/agent is valid for"]
-stderr_excludes = ["WARN", "for this run only"]
+stderr_excludes = ["for this run only"]
 sts_actions = ["GetSessionToken"]
 
 [[expect.runs]]
 run = 0
 exit_code = 0
 stderr_contains = ["# Logged in: token for 'svc' is valid"]
-stderr_excludes = ["WARN", "for this run only"]
+stderr_excludes = ["for this run only"]

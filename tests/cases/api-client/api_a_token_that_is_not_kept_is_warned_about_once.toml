@@ -33,5 +33,5 @@ linux_store = "fails"
 [expect]
 exit_code = 0
 token_grants = ["client_credentials", "client_credentials"]
-stderr_lines_containing = { "sessions and tokens are used for this run only: no unlocked Linux desktop keyring (Secret Service) answers" = 1, "WARN" = 1 }
+stderr_lines_containing = { "sessions and tokens are used for this run only: no unlocked Linux desktop keyring (Secret Service) answers" = 1 }
 token_store = []

@@ -42,7 +42,7 @@ run = 0
 exit_code = 0
 sts_actions = ["GetSessionToken"]
 stderr_contains = ["# Logged in: MFA session for arn:aws:iam::123456789012:mfa/agent is valid for"]
-stderr_excludes = ["not kept", "WARN"]
+stderr_excludes = ["not kept", "for this run only"]
 
 [[expect.runs]]
 run = 1

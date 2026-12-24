@@ -1,0 +1,24 @@
+# A role that AWS refuses: after the line that names the profile come the error
+# and its hint, and no log line that says the same in other words.
+id = "sts_a_failure_is_its_error_and_hint_alone"
+feature = "assume-role"
+
+[combination]
+command = "env"
+source = "aws-profile"
+role = "assume-role"
+sts_response = "access-denied"
+
+[input]
+args = ["env", "dev"]
+then_run = [["exec", "dev", "--", "true"]]
+
+[fakes]
+sts = { error = { code = "AccessDenied", message = "User is not authorized to perform: sts:AssumeRole" } }
+
+[expect]
+error = { code = "STS_ACCESS_DENIED", exit = 4 }
+stderr_lines_start_with = ["# Loading profile: dev", "error[STS_ACCESS_DENIED]: ", "hint: "]
+stderr_lines = 3
+sts_actions = ["AssumeRole"]
+no_files_written = true

@@ -100,7 +100,7 @@ pub(crate) async fn load_usable_session(
             session.filter(|s| crate::domain::functions::session_cache::is_session_usable(s, now))
         }
         Err(SessionCacheError(StoreError::Denied(denied))) => {
-            crate::adapters::keychain::log_denied(&format!("MFA session {mfa_serial}"), denied);
+            crate::adapters::keychain::say_denied(&format!("MFA session {mfa_serial}"), denied);
             None
         }
         // Keeping the new one may still work, and says it when it does not.
@@ -109,7 +109,7 @@ pub(crate) async fn load_usable_session(
             None
         }
         Err(error) => {
-            warn!("Failed to load MFA session: {error}");
+            progress!("# the cached MFA session cannot be read: {error}");
             None
         }
     }
@@ -226,9 +226,9 @@ pub async fn execute_assume_role(
                 } => match runtime.session_cache.store(&mfa_serial, &session).await {
                     Ok(()) => {}
                     Err(SessionCacheError(StoreError::NotKept(reason))) => {
-                        super::not_kept::log_not_kept(reason);
+                        super::not_kept::say_not_kept(reason);
                     }
-                    Err(error) => warn!("Failed to store MFA session: {error}"),
+                    Err(error) => super::not_kept::say_used_once(&error.to_string()),
                 },
                 AssumeRoleEffect::InvalidateSession { mfa_serial } => {
                     if let Err(error) = runtime.session_cache.remove(&mfa_serial).await {

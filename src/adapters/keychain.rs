@@ -8,6 +8,7 @@
 //! Other platforms report that native keychain reads are unavailable; the
 //! file-backed secret fake remains available for their runtime scenarios.
 
+use crate::console::progress;
 use crate::ports::{KeychainDenied, StoreError};
 #[cfg(target_os = "macos")]
 use serde::Serialize;
@@ -213,13 +214,13 @@ impl DenialLog {
 static DENIALS: DenialLog = DenialLog::new();
 
 /// A keychain entry this build was refused, which the caller treats as
-/// absent. A refused build is refused every entry, so one warning per process
+/// absent. A refused build is refused every entry, so one line per process
 /// says it, with what to do; the entries themselves are named at debug.
-pub fn log_denied(entry: &str, denied: KeychainDenied) {
+pub fn say_denied(entry: &str, denied: KeychainDenied) {
     if DENIALS.first() {
-        tracing::warn!(
-            "{denied}; until then kurama goes on without the entries it cannot \
-             read, and names each one at debug"
+        progress!(
+            "# {denied}; until then kurama goes on without the entries it cannot \
+             read (RUST_LOG=kurama=debug names them)"
         );
     }
     tracing::debug!(

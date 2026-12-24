@@ -30,4 +30,4 @@ run = 0
 exit_code = 0
 sts_actions = ["GetSessionToken", "AssumeRole"]
 stdout = "export-script"
-stderr_lines_containing = { "sessions and tokens are used for this run only: the kernel refuses its keyring" = 1, "WARN" = 1 }
+stderr_lines_containing = { "sessions and tokens are used for this run only: the kernel refuses its keyring" = 1 }

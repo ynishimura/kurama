@@ -13,10 +13,10 @@ use tracing::{debug, warn};
 use super::api_error::RefusedKey;
 use super::api_runtime::ApiRuntime;
 use super::executor::emit_log;
-use super::not_kept::log_not_kept;
+use super::not_kept::{say_not_kept, say_used_once};
 use crate::adapters::browser::open_url;
 use crate::adapters::config::constants::oauth::AUTHORIZATION_TIMEOUT_SECS;
-use crate::adapters::keychain::log_denied;
+use crate::adapters::keychain::say_denied;
 use crate::adapters::oauth::CallbackListener;
 use crate::console::progress;
 use crate::domain::functions::oauth::{CALLBACK_PATH, encode_form};
@@ -79,8 +79,7 @@ pub async fn execute_token_workflow(
             || effects
                 .iter()
                 .any(|effect| matches!(effect, TokenEffect::StoreToken { .. }));
-        let executing =
-            execute_effects(runtime, effects, &profile, &mut listener, &mut cache_error);
+        let executing = execute_effects(runtime, effects, &mut listener, &mut cache_error);
         let effect_event = tokio::select! {
             biased;
             () = &mut abandoned, if !finishes => {
@@ -129,7 +128,6 @@ pub async fn execute_token_workflow(
 async fn execute_effects(
     runtime: &ApiRuntime,
     effects: Vec<TokenEffect>,
-    profile: &str,
     listener: &mut Option<CallbackListener>,
     cache_error: &mut Option<TokenStoreError>,
 ) -> Result<Option<TokenEvent>> {
@@ -141,7 +139,7 @@ async fn execute_effects(
                 let token = match runtime.token_store.load(&key).await {
                     Ok(token) => token,
                     Err(TokenStoreError(StoreError::Denied(denied))) => {
-                        log_denied(&format!("token of [auth.{key}]"), denied);
+                        say_denied(&format!("token of [auth.{key}]"), denied);
                         None
                     }
                     // Keeping the new one may still work, and says it
@@ -151,7 +149,7 @@ async fn execute_effects(
                         None
                     }
                     Err(error) => {
-                        warn!("Failed to load the stored token for '{key}': {error}");
+                        progress!("# the stored token of [auth.{key}] cannot be read: {error}");
                         None
                     }
                 };
@@ -251,17 +249,13 @@ async fn execute_effects(
                 *cache_error = match runtime.token_store.store(&key, &token).await {
                     Ok(()) => None,
                     Err(TokenStoreError(StoreError::NotKept(reason))) => {
-                        log_not_kept(reason);
+                        say_not_kept(reason);
                         reason
                             .is_failure()
                             .then_some(TokenStoreError(reason.into()))
                     }
                     Err(error) => {
-                        warn!(
-                            profile = %profile,
-                            %error,
-                            "the token could not be cached; it is used for this run only"
-                        );
+                        say_used_once(&error.to_string());
                         Some(error)
                     }
                 };

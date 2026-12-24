@@ -19,7 +19,7 @@ use super::connect_first::name_setup;
 use super::source::check_name_collisions;
 use crate::adapters::aws::sdk_files::read_signing_keys;
 use crate::adapters::config::{ApiProfile, Config};
-use crate::adapters::keychain::log_denied;
+use crate::adapters::keychain::say_denied;
 use crate::adapters::pasted_keys;
 use crate::adapters::profile::list_profiles;
 use crate::adapters::session_cache::create_session_cache;
@@ -274,7 +274,7 @@ pub async fn gather_profile_statuses(
                     SessionLookup::NotKept(reason)
                 }
                 Err(SessionCacheError(StoreError::Denied(denied))) => {
-                    log_denied(&format!("MFA session {serial}"), denied);
+                    say_denied(&format!("MFA session {serial}"), denied);
                     SessionLookup::Unreadable
                 }
                 Err(error) => {
@@ -328,7 +328,7 @@ pub async fn gather_auth_statuses(
                     Some(TokenLookup::NotKept(reason))
                 }
                 Err(TokenStoreError(StoreError::Denied(denied))) => {
-                    log_denied(&format!("token of [auth.{}]", client.name()), denied);
+                    say_denied(&format!("token of [auth.{}]", client.name()), denied);
                     Some(TokenLookup::Unreadable)
                 }
                 Err(error) => {

@@ -28,7 +28,9 @@ The full text, with the reasons, of what AGENTS.md lists in one line each.
    disk anywhere else and lists the files written.
 3. stdout carries only data: the export script, a JSON document, the `status`
    table, the API response, or the output of the command run by `exec`.
-   Progress, prompts, logs and errors go to stderr. No ANSI sequences when
+   Progress, prompts, logs and errors go to stderr. A log record is for those
+   who ask for it (`RUST_LOG`): what a person has to know is a `progress!` line
+   or the error. No ANSI sequences when
    piped. A response body `kurama api` prints without `--json` / `--jq` is
    the server's bytes in a pipe; on a terminal a JSON body is re-indented
    (`indent_json`), which changes its whitespace and nothing else.

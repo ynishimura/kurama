@@ -19,29 +19,20 @@ pub async fn bootstrap() -> Result<Config> {
     Ok(config)
 }
 
-/// Log filter, most specific source first: `RUST_LOG`, `[core] log_level`,
-/// then `warn` on a terminal and `info` when piped.
-fn log_filter(config: &Config, rust_log: Option<&str>, tty: bool) -> String {
-    if let Some(filter) = rust_log {
-        return filter.to_string();
-    }
-    if let Some(level) = &config.core.log_level {
-        return format!("kurama={level}");
-    }
-    if tty {
-        "kurama=warn".to_string()
-    } else {
-        "kurama=info".to_string()
+/// Log filter, most specific source first: `RUST_LOG`, then `[core]
+/// log_level`. Without either there is no log: what a person has to know is a
+/// `# ...` line or the error.
+fn log_filter(config: &Config, rust_log: Option<&str>) -> String {
+    match (rust_log, &config.core.log_level) {
+        (Some(filter), _) => filter.to_string(),
+        (None, Some(level)) => format!("kurama={level}"),
+        (None, None) => "off".to_string(),
     }
 }
 
 fn init_tracing(config: &Config) {
     let rust_log = std::env::var("RUST_LOG").ok();
-    let (filter, ignored) = LogFilter::parse(&log_filter(
-        config,
-        rust_log.as_deref(),
-        crate::shell::tui::terminal::stdout_is_interactive(),
-    ));
+    let (filter, ignored) = LogFilter::parse(&log_filter(config, rust_log.as_deref()));
     for directive in ignored {
         crate::console::progress!(
             "# ignoring the log directive `{directive}`: write it as target=level, the level one \
@@ -78,13 +69,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rust_log_wins_then_config_then_tty() {
+    fn rust_log_wins_then_config_and_nothing_is_logged_unasked() {
         let mut config = Config::default();
-        assert_eq!(log_filter(&config, Some("trace"), true), "trace");
-        config.core.log_level = Some("error".to_string());
-        assert_eq!(log_filter(&config, None, true), "kurama=error");
-        config.core.log_level = None;
-        assert_eq!(log_filter(&config, None, true), "kurama=warn");
-        assert_eq!(log_filter(&config, None, false), "kurama=info");
+        assert_eq!(log_filter(&config, None), "off");
+        assert_eq!(log_filter(&config, Some("trace")), "trace");
+        config.core.log_level = Some("info".to_string());
+        assert_eq!(log_filter(&config, None), "kurama=info");
+        assert_eq!(log_filter(&config, Some("trace")), "trace");
     }
 }
