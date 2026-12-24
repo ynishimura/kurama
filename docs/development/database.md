@@ -96,12 +96,14 @@ DSQL has neither, so the canceller first sets a flag the session reads around
 each prepare, of a read as well, and once more before a `COMMIT`: a cancel that
 arrives while a statement is prepared finds nothing to stop, and the statement
 is not sent. The cancel itself may take as long as a connection
-(`connect_timeout_secs`), because the wait stands still meanwhile. A change that
-was asked to stop is rolled back, whatever the server could be told, and the
-failure says the change was rolled back and nothing was kept. That is what
-happened to it; the statement itself ran to its end, and saying a stop was
-confirmed would name one nobody made. A real DSQL cluster reported exactly
-that on 2026-09-21, before the three ends were one value. A read nobody could
+(`connect_timeout_secs`), because the wait stands still meanwhile. A change
+asked to stop before its `COMMIT` was sent is rolled back, whatever the server
+could be told, and the failure says that the change was rolled back. It does not
+say that nothing was kept: MySQL commits a statement such as `CREATE TABLE` by
+itself, with what came before it. The rollback is what happened to the change; the statement
+itself ran to its end, and saying a stop was confirmed would name one nobody
+made. A real DSQL cluster reported exactly that on 2026-09-21, before the three
+ends were one value. A read nobody could
 stop is not waited for (`abandons_the_wait`): it leaves nothing
 behind, and on DSQL the only other end is DSQL's own transaction limit. A
 write is always waited for, because what it kept is the answer.
@@ -241,7 +243,7 @@ token under one AWS profile cost one AssumeRole.
   A read that outlives `--timeout` there is abandoned and fails as not
   confirmed to have stopped; DSQL's own limit on a transaction is what ends
   it. An `execute` is waited for, rolled back and reported as a change that
-  was rolled back with nothing kept, which is the one true thing to say when
+  was rolled back, which is the one true thing to say when
   the statement ran to its end and no stop reached it. The isolation reported
   is `repeatable read`, the one level DSQL has.
 
@@ -269,7 +271,10 @@ names before it was listed.
 | A stop that comes before the statement leaves it unsent | `db_a_statement_stopped_before_it_runs_is_not_sent` |
 | A cancel the server never answers is given up | `db_a_cancel_without_an_answer_ends_the_wait` |
 | Only a read nobody could stop is abandoned | `db_only_a_read_nobody_could_stop_is_abandoned` |
-| A change rolled back after a stop says nothing was kept, never that the database stopped it | `db_a_change_rolled_back_after_a_stop_nobody_confirmed_says_nothing_was_kept` |
+| A change rolled back after a stop says so, never that the database stopped it | `db_a_change_rolled_back_after_a_stop_nobody_confirmed_says_it_was_rolled_back` |
+| A `COMMIT` the server stopped is a rollback | `db_a_commit_the_server_stopped_is_rolled_back` |
+| Only a `COMMIT` that was never answered is unknown | `db_a_commit_that_was_never_answered_is_the_only_unknown_one` |
+| A read stopped while its guard opens leaves no transaction to the next read | `db_a_read_stopped_while_its_guard_opens_leaves_no_transaction` |
 | The server's own limit ends one second after the client deadline | `db_server_limit_ends_after_the_client_deadline` |
 | A read that answers after its stop was asked fails; a write that answers stands | `db_a_read_answered_after_its_stop_was_asked_is_not_a_result` |
 | Only `true` from `pg_cancel_backend` confirms a stop | `db_postgres_cancel_false_is_not_confirmed` |
@@ -421,9 +426,9 @@ have a test against a real database of its kind
   deadline path itself -- the command's deadline, the cancel, the failure it
   reports -- runs against PostgreSQL 17 (`pg_sleep`) and MySQL 8.4 (`SLEEP`)
   in the local layer of `db_server_query_deadline_exercises_cancellation`.
-- The lock path (`DB_FAILED` with `retry: "read_only_retry"`) is reachable
-  only when another process holds the write lock; the unit tests cover the
-  classification, not a contended file.
+- The lock path (`DB_FAILED` with `retry: "read_only_retry"`) is reached when
+  another process writes the file, or reads it when the change is to commit; the
+  unit tests hold a file both ways.
 - IAM authentication was verified against real servers on 2026-09-21: an
   Aurora DSQL cluster (both actions, every operation, a write, the guards),
   and the RDS PostgreSQL 17.9 and RDS MySQL 8.4.9 of `tests/db/rds-iam.yaml`,

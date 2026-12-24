@@ -191,8 +191,9 @@ stop a statement there: a read that outlives `--timeout` or is interrupted is
 abandoned and fails as not confirmed to have stopped, and DSQL's own limit on
 a transaction is what ends it. On every engine an `execute` that was asked to
 stop runs no further statement and sends no COMMIT: its failure says the
-change was rolled back and nothing was kept, which is what happened to it even
-where no stop reached the statement.
+change was rolled back, which is what happened to it even where no stop
+reached the statement. MySQL commits a statement such as `CREATE TABLE` by
+itself, with what came before it, and no rollback undoes those.
 
 ```toml
 [db.orders]

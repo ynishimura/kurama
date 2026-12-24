@@ -89,7 +89,7 @@ pub(super) fn document(
         ErrorCode::DataRejected => "Check S3 permissions and AWS credentials, then retry explicitly.",
         ErrorCode::DbInvalid => "Check the database arguments with `kurama db --help` and the structure with --tables.",
         ErrorCode::DbUnreachable => "Check that the database accepts connections from here; no statement was sent.",
-        ErrorCode::DbFailed => "Check the effective limits with --dry-run, then run the call again explicitly; a write that failed kept nothing unless the outcome says unknown.",
+        ErrorCode::DbFailed => "Check the effective limits with --dry-run, then run the call again explicitly; before a write, read the rows it touches.",
         ErrorCode::DbRejected => "Correct the statement or the permissions the database named, then run it again.",
         ErrorCode::ApiHttpError => "The API answered outside 2xx; read its status and body (the stdout envelope with --json), correct the request or the permissions, then retry explicitly.",
         ErrorCode::ArgumentInvalid => "Check the arguments with `kurama <subcommand> --help`, then run it again.",

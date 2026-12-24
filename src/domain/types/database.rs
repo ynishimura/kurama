@@ -385,13 +385,18 @@ pub fn split_table_target(target: &str) -> Result<(Option<String>, String), DbEr
 /// What a commit's answer means, in one place, because two engines send the
 /// same commit and must read the same answer.
 ///
-/// A commit that the database refused kept nothing, and saying so is safe. A
-/// commit that was sent and never answered is the one case where nothing here
-/// knows what the database did: only a read can tell, so the failure says
-/// exactly that instead of guessing either way.
+/// A commit that the database refused, stopped or never got the lock for kept
+/// nothing, and saying so is safe. A commit that was sent and never answered is
+/// the one case where nothing here knows what the database did: only a read can
+/// tell, so the failure says exactly that instead of guessing either way.
 pub fn after_commit(answer: Result<(), DbError>) -> Result<DbOutcome, DbError> {
     match answer {
         Ok(()) => Ok(DbOutcome::Committed),
+        Err(DbError::Failed(DbFailure::Interrupted { .. })) => Err(DbFailure::Interrupted {
+            end: StatementEnd::RolledBack,
+        }
+        .into()),
+        Err(locked @ DbError::Failed(DbFailure::Locked)) => Err(locked),
         Err(DbError::Failed(_)) => Err(DbFailure::CommitUnknown.into()),
         Err(refused) => Err(refused),
     }
@@ -572,6 +577,20 @@ mod tests {
         assert!(matches!(
             after_commit(Err(refused)),
             Err(DbError::Rejected(_))
+        ));
+        // The database stopped its commit, or never got the lock for it.
+        let stopped = DbError::Failed(DbFailure::Interrupted {
+            end: StatementEnd::Stopped,
+        });
+        assert!(matches!(
+            after_commit(Err(stopped)),
+            Err(DbError::Failed(DbFailure::Interrupted {
+                end: StatementEnd::RolledBack
+            }))
+        ));
+        assert!(matches!(
+            after_commit(Err(DbError::Failed(DbFailure::Locked))),
+            Err(DbError::Failed(DbFailure::Locked))
         ));
         // The commit went out and nothing came back.
         for ended in [
