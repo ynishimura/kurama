@@ -75,7 +75,8 @@ document (`query($first: Int) { issues(first: $first) { nodes { id } } }`)
 and POSTs `{"query", "variables"}` to the endpoint. `-d` is the variables
 object and each `-P name=value` one variable over it, typed by the
 argument's GraphQL type (`-P first=3` is the number 3, `-P input='{...}'`
-the object); a non-null argument without a value is
+the object), and a second one for a list more of its items, for any other argument
+`API_ARGUMENT_INVALID`; a non-null argument without a value is
 `error[API_PARAMETER_MISSING]` before anything is sent. `--select 'nodes {
 id title }'` is the selection set; without it the return type's scalar and
 enum fields are selected, and a type with none is `API_ARGUMENT_INVALID`
@@ -111,27 +112,38 @@ either JSON document. `--refresh-spec` fetches the description again
 
 A `-P` value is checked against the type and the enum of its parameter, but not
 where the parameter takes one of several types (`oneOf`, `anyOf`, a type array):
-`-P workflow_id=ci.yml` is sent though the first alternative is an integer.
-Each `-P` of one name goes to the next parameter of that name without a value, in
-the order `--describe` lists them, those of the path first: with an `id` in the path
-and one in the query, `-P id=1 -P id=2` fills both. Only a query parameter takes more
-values than one; a second one for the path or a header is `API_ARGUMENT_INVALID`.
+`-P workflow_id=ci.yml` is sent though the first alternative is an integer. A type
+or `null` is no such choice, and `null` is right there.
+Each `-P` of one name goes to the next parameter of that name without a value, the
+required ones first and then in the order `--describe` lists them, those of the path
+first: with an `id` in the path and one in the query, `-P id=1 -P id=2` fills both,
+and an error says which one has no value (`-P id=<value> (query)`). Only a query
+parameter takes more values than one; a second one for the path or a header is
+`API_ARGUMENT_INVALID`.
 An object for a query parameter is typed as JSON and sent in the `style` of the
 parameter: `-P 'created={"gte":1}'` is `created[gte]=1` for `deepObject`, `gte=1` for
-`form`, the default, and `created=gte,1` for `form` without `explode`. A value in it is
-a string, a number or a boolean; anything else is `API_ARGUMENT_INVALID`, and so is
-an empty object or list, which would leave the parameter out. A list is
-written the same way, `-P 'tags=["a","b"]'` as `tags=a&tags=b` or, without `explode`,
-`tags=a,b`, and any other value of such a parameter is one item. A parameter
-whose `content` is JSON is sent as it is typed.
+`form`, the default, and `created=gte,1` for `form` without `explode`. A list is
+written the same way: `-P 'tags=["a","b"]'` is `tags=a&tags=b`, without `explode`
+`tags=a,b`, and for `deepObject`, which has no form for a list in OpenAPI,
+`tags[]=a&tags[]=b`, as Stripe and other servers with that style read it.
+`-P tags=a -P tags=b` is the same list. The values are sent as they are spelled
+(`1.10`, a number of any length). Each is a string, a number or a boolean; anything else is
+`API_ARGUMENT_INVALID`, and so is a key given twice and an empty object or list, which
+would leave the parameter out. To send such a query anyway, write it yourself:
+`kurama api <name> 'GET /path?filter=...'`, as the hint says. `--describe` has the JSON
+to type for each object and list. Only a parameter whose `content` is JSON is sent as
+the JSON that is typed. A list for the path or a header is plain text, `-P ids=1,2`;
+JSON is refused there.
 A `multipart/...` body is sent as `-d` gives it, its parts and their boundary lines
 included, so name the boundary: `-H 'Content-Type: multipart/form-data; boundary=x'`,
 as the `example_command` does. Without one it is `API_ARGUMENT_INVALID` and nothing is
 sent.
 A path with a query of its own (`/search?kind=a`) keeps it before the parameters, and
-what a path has after `#` (`/#Action=ListUsers`) is not sent.
-A header parameter named `Authorization`, `Accept` or `Content-Type` is not one, as
-OpenAPI says: the credential, `-H` and the body set these.
+what a path has after `#` (`/#Action=ListUsers`) is not sent. A `{name}` in that query is
+the query parameter of that name, where there is one.
+A header parameter named `Authorization`, `Accept`, `Content-Type` or `Host` is not
+listed and takes no `-P`: the credential of the section, `-H`, the body and the URL set
+these.
 
 `--schema [OP]` prints the contract to build calls from: one JSON document
 on one line (whatever the terminal), for every operation or for OP. It

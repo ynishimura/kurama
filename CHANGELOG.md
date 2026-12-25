@@ -273,18 +273,29 @@ Before you upgrade:
   API description: `-P 'created={"gte":1}'` is `created[gte]=1` for `deepObject` and
   `gte=1` for `form`. It was JSON text whatever the style, with exit 0, and an API that
   ignores a filter it does not know answers the whole list. A JSON list is written the
-  same way, `-P 'tags=["a","b"]'` as `tags=a&tags=b`. A list or an object inside of
-  either is refused, as no style has a form for one, and so are an empty one and a value
-  that is no object where the parameter takes nothing else.
+  same way, `-P 'tags=["a","b"]'` as `tags=a&tags=b`, and several `-P` of one list are
+  that list: `ids=1,2` without `explode`, `expand[]=a&expand[]=b` for `deepObject`.
+  Numbers keep their spelling. A list or an object inside of either is refused, as no
+  style has a form for one, and so are an empty one, a key given twice and a value that
+  is no object where the parameter takes nothing else; the hint has the call to write
+  instead. `--describe` and `--skill` show the JSON to type.
+- **Breaking:** a JSON list or object for a path or header parameter of `kurama api` that
+  is one is refused: it went out as JSON text. Write `-P ids=1,2`.
 - **Breaking:** a second `-P` for a path or header parameter of `kurama api` is refused
   before anything is sent. `-P id=1 -P id=2` called 1 and said nothing of 2. Where the
   operation has an `id` in the query too, the second value goes there; it could not be
   given, and a required one was not reported as missing. `--describe` and `--schema`
-  list the parameters of the path first.
-- **Breaking:** a header parameter named `Authorization`, `Accept` or `Content-Type` in
-  an API description is no `-P` of the operation, as OpenAPI says. `kurama api` asked
-  for a required one, with exit 2, although the section has the credential. `-H` sets
-  the other two.
+  list the parameters of the path first. A second `-P` for a GraphQL argument that is no
+  list is refused too.
+- In the explorer a value belongs to the row it was typed in, also where the operation
+  has two parameters of one name. A command that lacks a required value is no longer
+  copied; the form says which one it is.
+- **Breaking:** a header parameter named `Authorization`, `Accept`, `Content-Type` or
+  `Host` in an API description is no `-P` of the operation. `kurama api` asked for a
+  required one, with exit 2, although the section has the credential and the URL the
+  host. `-H` sets `Accept` and `Content-Type`.
+- A Google Discovery parameter that is `repeated` is a list in `--describe` and
+  `--schema`, and takes `-P 'ranges=["A1","B2"]'` as well as two `-P`.
 - `kurama config set PATH VALUE` takes a string without quotes: `config set
   auth.pets.env_var PET_KEY`. What is TOML is read as before. An error names the key.
 - **Breaking:** `kurama api --json` prints the body as JSON (a text as a string), as
@@ -579,7 +590,8 @@ Before you upgrade:
   that `--describe` prints has the `const` and every required name.
 - An operation of an API description whose path has a `?` or a `#`, such as
   `/search?kind=a` or `/#Action=ListUsers`, is called with its query parameters. They
-  went into the value of `kind`, or were not sent at all, with exit 0.
+  went into the value of `kind`, or were not sent at all, with exit 0. The `{q}` of
+  `/search?q={q}` is the query parameter `q`, not a second one.
 - `kurama api <API> <OP> -P` takes a value of any type the parameter allows. It was
   held to the first alternative: `workflow_id` in GitHub's description, an integer or
   a string, refused `ci.yml` with "is not an integer".

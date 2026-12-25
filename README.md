@@ -1581,7 +1581,8 @@ the description's path template, is an operation call:
   several types.
 - A JSON object or list for a query parameter is written in the style the
   description names: `-P 'created={"gte":1}'` as `created[gte]=1` or `gte=1`,
-  `-P 'tags=["a","b"]'` as `tags=a&tags=b`.
+  `-P 'tags=["a","b"]'` as `tags=a&tags=b`, the same as two `-P`. `--describe`
+  shows the JSON to type.
 - A name that is both in the path and in the query takes two `-P`, the one of
   the path first.
 - A missing required parameter or body stops the call before anything is
