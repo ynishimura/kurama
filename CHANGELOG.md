@@ -31,6 +31,9 @@ Before you upgrade:
 - A script that reads `kurama api --json` for the status or the headers needs
   `--include`, and one that filters `--pages` gets one list.
 - `rows` of `db` and `data` have numbers and booleans where they had strings.
+- `kurama api -P` writes a JSON object or list for a query parameter in the style of the
+  description. An API that wants the JSON text itself, against its description, gets it
+  with a plain path: `kurama api NAME '/path?filter=...'`.
 - A `kind = "token"` source with a `header` of its own sends the key alone. Where the
   service wants `Bearer`, say so with `format`.
 - A `client_secret` written out in `config.toml` is refused.

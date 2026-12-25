@@ -1596,8 +1596,9 @@ request, as long as no `-P` is given.
 `--schema [OP]` prints one versioned JSON document for agents. It holds the
 API's identity and description source, every option of `kurama api`, and
 each operation with the full JSON Schemas of its parameters, request body
-and response, patterns, ranges and lengths included. It also lists `limitations`: a JSON pointer and a kind for
-every construct the normalizer simplified, instead of dropping it silently.
+and response, patterns, ranges and lengths included. It also lists
+`limitations`: a JSON pointer and a kind for every construct the normalizer
+simplified, instead of dropping it silently.
 Examples are a `oneOf` cut to its first branch, a cycle, an external
 `$ref`, a media type whose schema is not read, and a `formData` parameter.
 `--schema` loads the description like `--ops` and calls no operation.
