@@ -262,6 +262,11 @@ Before you upgrade:
 
 ### Changed
 
+- **Breaking:** a second `-P` for a path or header parameter of `kurama api` is refused
+  before anything is sent. `-P id=1 -P id=2` called 1 and said nothing of 2. Where the
+  operation has an `id` in the query too, the second value goes there; it could not be
+  given, and a required one was not reported as missing. `--describe` and `--schema`
+  list the parameters of the path first.
 - **Breaking:** a header parameter named `Authorization`, `Accept` or `Content-Type` in
   an API description is no `-P` of the operation, as OpenAPI says. `kurama api` asked
   for a required one, with exit 2, although the section has the credential. `-H` sets

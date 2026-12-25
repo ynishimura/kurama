@@ -233,6 +233,9 @@ impl<'d> Normalizer<'d> {
         };
         let mut inputs = self.collect_parameters(&id, operation, path_parameters);
         add_undeclared_path_parameters(&path, &mut inputs.parameters);
+        inputs
+            .parameters
+            .sort_by_key(|parameter| parameter.location != ParameterLocation::Path);
         let request_body = match self.format {
             DocumentFormat::OpenApi3 => operation
                 .get("requestBody")

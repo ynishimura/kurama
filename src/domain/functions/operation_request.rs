@@ -99,26 +99,18 @@ pub fn build_operation_request(
     let mut path = operation.path.clone();
     let mut query: Vec<(String, String)> = Vec::new();
     let mut headers: Vec<(String, String)> = Vec::new();
-    let mut given: Vec<&str> = Vec::new();
+    // Whether each parameter of the operation has a value.
+    let mut given = vec![false; operation.parameters.len()];
     for (name, value) in params {
-        let parameter =
-            operation
-                .parameter(name)
-                .ok_or_else(|| OperationRequestError::UnknownParameter {
-                    name: name.clone(),
-                    known: operation
-                        .parameters
-                        .iter()
-                        .map(|p| p.name.clone())
-                        .collect(),
-                })?;
+        let index = next_parameter(operation, name, &given)?;
+        let parameter = &operation.parameters[index];
         validate_value(&parameter.schema, value).map_err(|message| {
             OperationRequestError::InvalidValue {
                 name: parameter.name.clone(),
                 message,
             }
         })?;
-        given.push(parameter.name.as_str());
+        given[index] = true;
         match parameter.location {
             ParameterLocation::Path => {
                 path = fill_path_parameter(&path, &parameter.name, value);
@@ -127,17 +119,16 @@ pub fn build_operation_request(
             ParameterLocation::Header => headers.push((parameter.name.clone(), value.clone())),
         }
     }
-    let missing: Vec<String> = operation
-        .required_inputs()
-        .into_iter()
-        .filter(|name| {
-            if name == "body" {
-                body.is_none()
-            } else {
-                !given.contains(&name.as_str())
-            }
-        })
+    let mut missing: Vec<String> = operation
+        .parameters
+        .iter()
+        .zip(given)
+        .filter(|(parameter, given)| parameter.required && !given)
+        .map(|(parameter, _)| parameter.name.clone())
         .collect();
+    if body.is_none() && operation.request_body.as_ref().is_some_and(|b| b.required) {
+        missing.push("body".to_string());
+    }
     if !missing.is_empty() {
         return Err(OperationRequestError::Missing {
             operation: operation.id.clone(),
@@ -164,6 +155,43 @@ pub fn build_operation_request(
         request = request.with_body(body);
     }
     Ok(request)
+}
+
+/// The place of the parameter that takes a `-P` value of `name`: the first
+/// one of that name without a value, else a query parameter, which repeats.
+fn next_parameter(
+    operation: &Operation,
+    name: &str,
+    given: &[bool],
+) -> Result<usize, OperationRequestError> {
+    let named = operation.parameters_named(name);
+    let Some(first) = named.first() else {
+        return Err(OperationRequestError::UnknownParameter {
+            name: name.to_string(),
+            known: operation
+                .parameters
+                .iter()
+                .map(|p| p.name.clone())
+                .collect(),
+        });
+    };
+    let location = |index: &usize| operation.parameters[*index].location;
+    named
+        .iter()
+        .find(|index| !given[**index])
+        .or_else(|| {
+            named
+                .iter()
+                .find(|index| location(index) == ParameterLocation::Query)
+        })
+        .copied()
+        .ok_or_else(|| OperationRequestError::InvalidValue {
+            name: name.to_string(),
+            message: format!(
+                "a {} parameter takes one value, and -P gives it another",
+                location(first).as_str()
+            ),
+        })
 }
 
 /// The template `path` with `value` in place of `{name}` and `{+name}`.
@@ -541,5 +569,55 @@ mod tests {
             "https://x/api/repos/o/r/issues?labels=a&labels=b"
         );
         assert!(request.header("content-type").is_none());
+    }
+
+    /// OpenAPI tells parameters apart by name and place.
+    #[test]
+    fn each_value_goes_to_the_next_parameter_of_its_name() {
+        let operation = Operation {
+            path: "/same/{id}".into(),
+            parameters: vec![
+                parameter("id", ParameterLocation::Path, true, schema("string")),
+                parameter("id", ParameterLocation::Query, true, schema("string")),
+                parameter("ID", ParameterLocation::Header, false, schema("string")),
+            ],
+            request_body: None,
+            ..create_issue()
+        };
+        let build =
+            |values| build_operation_request("https://x", &operation, &params(values), None);
+        assert_eq!(
+            build(&[("id", "1")]).unwrap_err().to_string(),
+            "operation issues/create needs -P id=<value>",
+            "the query parameter has no value yet"
+        );
+        assert_eq!(
+            build(&[("id", "1"), ("id", "2")]).unwrap().url,
+            "https://x/same/1?id=2"
+        );
+        assert_eq!(
+            build(&[("id", "1"), ("id", "2"), ("id", "3")]).unwrap().url,
+            "https://x/same/1?id=2&id=3",
+            "a query parameter repeats"
+        );
+    }
+
+    #[test]
+    fn a_second_value_that_no_parameter_takes_is_refused() {
+        for (name, place) in [("owner", "path"), ("X-GitHub-Api-Version", "header")] {
+            let error = build_operation_request(
+                "https://x",
+                &create_issue(),
+                &params(&[("owner", "o"), ("repo", "r"), (name, "v1"), (name, "v2")]),
+                Some(vec![]),
+            )
+            .unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                format!(
+                    "parameter {name}: a {place} parameter takes one value, and -P gives it another"
+                )
+            );
+        }
     }
 }

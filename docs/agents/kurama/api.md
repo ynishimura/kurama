@@ -112,6 +112,10 @@ either JSON document. `--refresh-spec` fetches the description again
 A `-P` value is checked against the type and the enum of its parameter, but not
 where the parameter takes one of several types (`oneOf`, `anyOf`, a type array):
 `-P workflow_id=ci.yml` is sent though the first alternative is an integer.
+Each `-P` of one name goes to the next parameter of that name without a value, in
+the order `--describe` lists them, those of the path first: with an `id` in the path
+and one in the query, `-P id=1 -P id=2` fills both. Only a query parameter takes more
+values than one; a second one for the path or a header is `API_ARGUMENT_INVALID`.
 A header parameter named `Authorization`, `Accept` or `Content-Type` is not one, as
 OpenAPI says: the credential, `-H` and the body set these.
 

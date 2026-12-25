@@ -912,3 +912,29 @@ fn a_header_parameter_that_openapi_ignores_is_none() {
         assert!(spec.warnings.is_empty(), "{:?}", spec.warnings);
     }
 }
+
+/// `-P` goes to the first parameter of a name that has no value yet, and the
+/// path is what every call needs.
+#[test]
+fn path_parameters_are_listed_first() {
+    let spec = normalize_spec(&json!({"openapi": "3.0.3", "paths": {"/a/{id}/{sub}": {"get": {
+        "parameters": [
+            {"name": "id", "in": "query"}, {"name": "q", "in": "query"}, {"name": "id", "in": "path"}
+        ]
+    }}}}))
+    .unwrap();
+    let listed: Vec<_> = spec.operations[0]
+        .parameters
+        .iter()
+        .map(|p| (p.name.as_str(), p.location.as_str()))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("id", "path"),
+            ("sub", "path"),
+            ("id", "query"),
+            ("q", "query")
+        ]
+    );
+}

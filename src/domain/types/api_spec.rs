@@ -65,7 +65,8 @@ pub struct Operation {
     /// OAuth scopes the operation's security requirements name; the
     /// document's top-level requirements when the operation has none.
     pub scopes: Vec<String>,
-    /// Path, query and header parameters, path-level ones included.
+    /// Path, query and header parameters, path-level ones included; those of
+    /// the path come first.
     pub parameters: Vec<Parameter>,
     pub request_body: Option<RequestBody>,
     /// The selected success response, when its body has a schema.
@@ -102,27 +103,25 @@ impl Operation {
         format!("{} {}", self.method, self.path)
     }
 
+    /// The first parameter `-P <name>=` can mean.
     pub fn parameter(&self, name: &str) -> Option<&Parameter> {
-        self.parameters.iter().find(|p| p.name == name).or_else(|| {
-            self.parameters.iter().find(|p| {
-                p.location == ParameterLocation::Header && p.name.eq_ignore_ascii_case(name)
-            })
-        })
+        let first = *self.parameters_named(name).first()?;
+        Some(&self.parameters[first])
     }
 
-    /// The names of the required parameters and `body` when the request
-    /// body is required.
-    pub fn required_inputs(&self) -> Vec<String> {
-        let mut names: Vec<String> = self
-            .parameters
-            .iter()
-            .filter(|p| p.required)
-            .map(|p| p.name.clone())
-            .collect();
-        if self.request_body.as_ref().is_some_and(|b| b.required) {
-            names.push("body".to_string());
+    /// The places in `parameters` of the ones of that name, else of the
+    /// headers that differ from it in case only.
+    pub fn parameters_named(&self, name: &str) -> Vec<usize> {
+        let places = |is_named: &dyn Fn(&Parameter) -> bool| -> Vec<usize> {
+            (0..self.parameters.len())
+                .filter(|index| is_named(&self.parameters[*index]))
+                .collect()
+        };
+        let exact = places(&|p| p.name == name);
+        if !exact.is_empty() {
+            return exact;
         }
-        names
+        places(&|p| p.location == ParameterLocation::Header && p.name.eq_ignore_ascii_case(name))
     }
 }
 
@@ -603,48 +602,49 @@ mod tests {
     }
 
     #[test]
-    fn required_inputs_include_the_body_when_it_is_required() {
+    fn a_header_is_named_in_any_case_where_no_parameter_has_the_name() {
+        let parameter = |name: &str, location| Parameter {
+            name: name.into(),
+            location,
+            required: false,
+            schema: string(),
+            description: None,
+        };
         let operation = Operation {
-            id: "issues/create".into(),
+            id: "issues/list".into(),
             has_operation_id: true,
-            method: "POST".into(),
-            path: "/repos/{owner}/{repo}/issues".into(),
+            method: "GET".into(),
+            path: "/repos/{owner}/issues".into(),
             summary: None,
             description: None,
             tags: vec![],
             scopes: vec![],
             parameters: vec![
-                Parameter {
-                    name: "owner".into(),
-                    location: ParameterLocation::Path,
-                    required: true,
-                    schema: string(),
-                    description: None,
-                },
-                Parameter {
-                    name: "page".into(),
-                    location: ParameterLocation::Query,
-                    required: false,
-                    schema: string(),
-                    description: None,
-                },
+                parameter("owner", ParameterLocation::Path),
+                parameter("owner", ParameterLocation::Query),
+                parameter("Owner", ParameterLocation::Header),
+                parameter("X-Trace", ParameterLocation::Header),
             ],
             response: None,
-            request_body: Some(RequestBody {
-                content_type: "application/json".into(),
-                other_content_types: vec![],
-                required: true,
-                schema: string(),
-                description: None,
-            }),
+            request_body: None,
             deprecated: false,
             external_docs: None,
             unsupported: vec![],
             graphql: None,
         };
-        assert_eq!(operation.required_inputs(), ["owner", "body"]);
-        assert_eq!(operation.label(), "POST /repos/{owner}/{repo}/issues");
-        assert!(operation.parameter("page").is_some());
-        assert!(operation.parameter("repo").is_none());
+        assert_eq!(operation.label(), "GET /repos/{owner}/issues");
+        for (name, places) in [
+            ("owner", &[0, 1][..]),
+            ("Owner", &[2]),
+            ("OWNER", &[2]),
+            ("x-trace", &[3]),
+            ("repo", &[]),
+        ] {
+            assert_eq!(operation.parameters_named(name), places, "{name}");
+            assert_eq!(
+                operation.parameter(name),
+                places.first().map(|index| &operation.parameters[*index])
+            );
+        }
     }
 }

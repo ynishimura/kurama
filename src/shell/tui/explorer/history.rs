@@ -96,13 +96,10 @@ pub fn form_from(spec: &ApiSpec, entry: &HistoryEntry) -> Option<FormModel> {
         .position(|operation| operation.id == entry.operation)?;
     let operation = &spec.operations[index];
     let mut form = new_form(index, operation);
+    let mut saved = entry.params.clone();
     for (parameter, value) in operation.parameters.iter().zip(&mut form.values) {
-        if let Some((_, saved)) = entry
-            .params
-            .iter()
-            .find(|(name, _)| *name == parameter.name)
-        {
-            *value = LineInput::from(saved.as_str());
+        if let Some(index) = saved.iter().position(|(name, _)| *name == parameter.name) {
+            *value = LineInput::from(saved.remove(index).1.as_str());
         }
     }
     Some(form)
@@ -299,6 +296,19 @@ mod tests {
         assert_eq!(spec.operations[form.operation].id, "pets/get");
         let values: Vec<&str> = form.values.iter().map(LineInput::as_str).collect();
         assert_eq!(values, ["p 1", "t1"]);
+
+        let mut twice = (*spec).clone();
+        twice.operations[form.operation]
+            .parameters
+            .push(parameter("petId", ParameterLocation::Query));
+        let saved = [("petId", "in the path"), ("petId", "in the query")];
+        let form = form_from(&twice, &entry("pets/get", &saved, None)).unwrap();
+        let values: Vec<&str> = form.values.iter().map(LineInput::as_str).collect();
+        assert_eq!(
+            values,
+            ["in the path", "", "in the query"],
+            "a name in two places has two values"
+        );
 
         let form = form_from(&spec, &entry("pets/create", &[], None)).unwrap();
         assert_eq!(
