@@ -340,6 +340,56 @@ async fn db_sqlite_binds_parameters_instead_of_interpolating_them() {
     session.close().await;
 }
 
+/// SQLite takes a placeholder without a value for NULL, and so does the
+/// driver, which also numbers `?` in its own way.
+#[rstest::rstest]
+#[case("status = ? OR status = ?", "takes 2 and got 1")]
+#[case("status = ?2 OR status = ?1", "takes 2 and got 1")]
+#[case("status = $2::text", "takes 2 and got 1")]
+#[case("status = 'open'", "takes 0 and got 1")]
+#[case("status = ?1 OR status = ?", "a placeholder that cannot be bound")]
+#[case("status = :status", "a placeholder that cannot be bound")]
+#[case("status = @status", "a placeholder that cannot be bound")]
+#[case("status = $status", "a placeholder that cannot be bound")]
+#[case("status = $0", "a placeholder that cannot be bound")]
+#[tokio::test]
+async fn db_sqlite_refuses_parameters_that_do_not_fit_the_placeholders(
+    #[case] filter: &str,
+    #[case] expected: &str,
+) {
+    let (_directory, path) = fixture(ORDERS).await;
+    let limits = DbLimits::default();
+    let params = [Some("open".to_owned())];
+    let mut session = session(&path).await;
+    let read = format!("SELECT id FROM orders WHERE {filter}");
+    let error = failure(session.query(&read, &params, &limits).await);
+    assert!(error.to_string().contains(expected), "{error}");
+    session.close().await;
+
+    let mut writer = SqliteSession::open(&path, &limits, true).await.unwrap();
+    let change = [DbStatement {
+        sql: format!("DELETE FROM orders WHERE {filter}"),
+        params: params.to_vec(),
+    }];
+    let error = failure(writer.execute(&change, &limits, true, None).await);
+    assert!(matches!(error, DbError::Invalid(_)), "{error}");
+    writer.close().await;
+    assert_eq!(count_orders(&path).await, "3");
+}
+
+#[tokio::test]
+async fn db_sqlite_binds_a_numbered_parameter_wherever_it_stands() {
+    let (_directory, path) = fixture(ORDERS).await;
+    let mut session = session(&path).await;
+    let params = ["a", "b"].map(|param| Some(param.to_owned()));
+    for sql in ["SELECT ?2, ?1, ?2", "SELECT $2, $1::text, $2"] {
+        let result = session.query(sql, &params, &DbLimits::default()).await;
+        let rows = result.expect("one row").rows;
+        assert_eq!(rows, [["b".into(), "a".into(), "b".into()]], "{sql}");
+    }
+    session.close().await;
+}
+
 #[tokio::test]
 async fn db_sqlite_stops_at_the_row_and_byte_bounds_and_says_which() {
     let (_directory, path) = fixture(ORDERS).await;

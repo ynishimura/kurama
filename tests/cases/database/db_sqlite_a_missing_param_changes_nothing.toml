@@ -1,0 +1,46 @@
+# SQLite takes a placeholder without a value for NULL, and a change that went
+# out with one parameter too few was committed. The number of parameters is
+# compared before the statement runs, on every engine, and a placeholder with a
+# name is refused with the form that works.
+id = "db_sqlite_a_missing_param_changes_nothing"
+feature = "database"
+
+[combination]
+command = "db"
+client = "db"
+engine = "sqlite"
+db_op = "execute"
+
+[input]
+args = ["db", "writable", "--execute", "UPDATE orders SET note = ? WHERE id = ?", "--param", "late", "--commit", "--json"]
+then_run = [
+  ["db", "writable", "--query", "SELECT id FROM orders WHERE id = ?", "--param", "1", "--param", "2", "--json"],
+  ["db", "writable", "--query", "SELECT id FROM orders WHERE id = :id", "--param", "1", "--json"],
+]
+copy_files = [{ from = "{repo}/tests/fixtures/db/app.sqlite3", to = "{repo}/target/agent/fixtures/db_params.sqlite3" }]
+config = """
+[db.writable]
+engine = "sqlite"
+allow_write = true
+path = "{repo}/target/agent/fixtures/db_params.sqlite3"
+"""
+
+[expect]
+json_error = { code = "DB_INVALID", exit = 2 }
+sts_actions = []
+op_calls = 0
+api_calls = { count = 0 }
+no_files_written = true
+files_unchanged = ["{repo}/target/agent/fixtures/db_params.sqlite3"]
+stderr_json = { "/error/message" = { contains = ["a placeholder that cannot be bound", "$1, $2 in PostgreSQL and ? in MySQL and SQLite"] }, "/error/hint" = { contains = "one --param for each placeholder" } }
+
+[[expect.runs]]
+run = 0
+exit_code = 2
+stderr_json = { "/error/code" = "DB_INVALID", "/error/message" = "the number of parameters is wrong: statement 0 takes 2 and got 1" }
+stdout_json = { "/meta/transaction/outcome" = "rolled_back" }
+
+[[expect.runs]]
+run = 1
+exit_code = 2
+stderr_json = { "/error/code" = "DB_INVALID", "/error/message" = "the number of parameters is wrong: the statement takes 1 and got 2" }

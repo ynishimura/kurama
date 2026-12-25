@@ -98,7 +98,10 @@ either way, without `statements` when there is an error on stderr.
 
 `--param VALUE` binds the next placeholder, in order, and a parameter is a
 value and never SQL; a request writes `"params": ["a", null]` for a null. The
-placeholder is `$1`, `$2` in PostgreSQL and `?` in MySQL and SQLite. A
+placeholder is `$1`, `$2` in PostgreSQL and `?` in MySQL and SQLite, and has no
+name: `:id` is `DB_INVALID`. So is a number of parameters that is not the one
+the statement takes: the message has both, the statement does not run, and a
+change is rolled back. A
 parameter arrives as text in PostgreSQL, so comparing it with a column of
 another type needs a cast in the statement (`$1::int`, `$1::date`); without
 one PostgreSQL answers `42883 operator does not exist: integer = text`, and

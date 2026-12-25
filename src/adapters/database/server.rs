@@ -6,6 +6,7 @@
 use super::decode::DecodeError;
 use super::rows::{self, Cell, ColumnInfo};
 pub use super::server_access::{ServerAccess, ServerPassword};
+use super::server_parameters::{check_count, explain_refusal};
 use crate::adapters::config::DbEngine;
 use crate::domain::types::CellValue;
 use crate::domain::types::database::{
@@ -16,7 +17,8 @@ use futures_util::TryStreamExt;
 use sqlx::mysql::{MySqlConnection, MySqlRow};
 use sqlx::postgres::{PgConnection, PgRow};
 use sqlx::{
-    AssertSqlSafe, Column, Connection, Executor, Row, SqlSafeStr, Statement, TypeInfo, ValueRef,
+    AssertSqlSafe, Column, Connection, Either, Executor, Row, SqlSafeStr, Statement, TypeInfo,
+    ValueRef,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -267,7 +269,8 @@ impl ServerSession {
     /// `operator does not exist: integer = text`, which names the missing cast.
     ///
     /// Preparing is also the guard against a second statement: the server
-    /// refuses a string that is two, here, before any of it runs.
+    /// refuses a string that is two, here, before any of it runs. And it says
+    /// how many parameters the statement has, which have to be the ones given.
     ///
     /// A caller that asked to stop gets no statement to run: a cancel that
     /// finds nothing running stops nothing. The failure then says `stopped`.
@@ -279,8 +282,11 @@ impl ServerSession {
     ) -> Result<Vec<ColumnInfo>, DbError> {
         self.refuse_after_a_stop(stopped)?;
         let engine = self.access.database.engine;
+        let statement = sql;
         let sql = AssertSqlSafe(sql.to_owned()).into_sql_str();
-        let columns = match &mut self.wire {
+        let refused =
+            |error| explain_refusal(engine, statement, parameters, driver_error(engine, error));
+        let (columns, described) = match &mut self.wire {
             Wire::Postgres(connection) => {
                 let text = <String as sqlx::Type<sqlx::Postgres>>::type_info();
                 let prepared = <&mut PgConnection as Executor>::prepare_with(
@@ -289,19 +295,20 @@ impl ServerSession {
                     &vec![text; parameters],
                 )
                 .await
-                .map_err(|error| driver_error(engine, error))?;
-                statement_columns(prepared.columns())
+                .map_err(refused)?;
+                described(&prepared)
             }
             Wire::MySql(connection) => {
                 // MySQL infers nothing from where a parameter is used, so it
                 // needs no declaration of their types.
                 let prepared = <&mut MySqlConnection as Executor>::prepare(&mut **connection, sql)
                     .await
-                    .map_err(|error| driver_error(engine, error))?;
-                statement_columns(prepared.columns())
+                    .map_err(refused)?;
+                described(&prepared)
             }
         };
         self.refuse_after_a_stop(stopped)?;
+        check_count(engine, statement, described, parameters)?;
         Ok(columns)
     }
 
@@ -415,7 +422,8 @@ impl ServerSession {
                 statement.params.len(),
                 StatementEnd::RolledBack,
             )
-            .await?;
+            .await
+            .map_err(|error| error.in_statement(index))?;
         // A write that returns nothing is the ordinary case, so no column is
         // not a refusal here.
         let returns_rows = !columns.is_empty();
@@ -605,16 +613,19 @@ fn quoting_of(engine: DbEngine) -> Quoting {
     }
 }
 
-/// The columns of a prepared statement, for a write, where returning none is
-/// the ordinary case.
-fn statement_columns<C: Column>(columns: &[C]) -> Vec<ColumnInfo> {
-    columns
-        .iter()
-        .map(|column| ColumnInfo {
-            name: column.name().to_owned(),
-            data_type: Some(column.type_info().name().to_owned()),
-        })
-        .collect()
+/// What the server says of a prepared statement: its columns, none for most
+/// writes, and the number of its parameters.
+fn described<S: Statement>(prepared: &S) -> (Vec<ColumnInfo>, usize) {
+    let columns = prepared.columns().iter().map(|column| ColumnInfo {
+        name: column.name().to_owned(),
+        data_type: Some(column.type_info().name().to_owned()),
+    });
+    let parameters = match prepared.parameters() {
+        Some(Either::Left(types)) => types.len(),
+        Some(Either::Right(count)) => count,
+        None => 0,
+    };
+    (columns.collect(), parameters)
 }
 
 fn postgres_cell(row: &PgRow, index: usize, name: &str) -> Result<Cell, DbError> {

@@ -10,6 +10,7 @@ pub mod rows;
 pub mod server;
 mod server_access;
 mod server_catalog;
+mod server_parameters;
 pub mod sqlite;
 mod sqlite_names;
 pub mod sqlite_statements;

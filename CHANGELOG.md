@@ -262,6 +262,12 @@ Before you upgrade:
 
 ### Changed
 
+- **Breaking:** `kurama db` runs a statement only with the number of parameters it takes.
+  With too few SQLite took the rest for NULL and committed, and a MySQL change never
+  ended and kept its locks; PostgreSQL ignored one too many. All are `DB_INVALID` (exit 2)
+  now, with both numbers, and nothing is changed. A placeholder with a name, such as
+  `:id`, is refused with the form that works, where it was "the database connection
+  ended" or a syntax error.
 - `kurama config set PATH VALUE` takes a string without quotes: `config set
   auth.pets.env_var PET_KEY`. What is TOML is read as before. An error names the key.
 - **Breaking:** `kurama api --json` prints the body as JSON (a text as a string), as

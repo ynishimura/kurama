@@ -18,6 +18,7 @@ use kurama::domain::types::database::{
 };
 use kurama::domain::types::{DbUser, SecretRef};
 use std::path::PathBuf;
+
 /// The tunnel tests set `PATH` and `KURAMA_*` for the whole process, so they
 /// take turns. Without this they ran beside each other and each saw the
 /// other's endpoint and plugin mode. It is held across awaits, so it is the
@@ -548,6 +549,106 @@ async fn db_real_binds_parameters_and_postgres_needs_the_cast_the_contract_names
             );
         }
         session.close().await;
+    }
+}
+
+/// Long enough for a server, and far from the for-ever of a statement that
+/// waits for an answer nobody sends.
+const SOON: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// The condition of a statement, its parameters, and what the refusal says.
+type WrongParameters = (&'static str, &'static [&'static str], &'static str);
+
+const POSTGRES_PARAMETERS: &[WrongParameters] = &[
+    ("id = $1::int AND id = $2::int", &["1"], "takes 2 and got 1"),
+    // PostgreSQL cannot even name the type of what it was not given.
+    ("id = $1::int AND $2 IS NULL", &["1"], "takes 2 and got 1"),
+    ("id = $1::int", &["1", "2"], "takes 1 and got 2"),
+    ("id = 1", &["1"], "takes 0 and got 1"),
+    ("id = ?", &["1"], "takes 0 and got 1"),
+    ("id = :id", &["1"], "a placeholder that cannot be bound"),
+    ("id = @id", &["1"], "takes 0 and got 1"),
+];
+
+const MYSQL_PARAMETERS: &[WrongParameters] = &[
+    ("id = ? AND id = ?", &["1"], "takes 2 and got 1"),
+    ("id = ?", &["1", "2"], "takes 1 and got 2"),
+    ("id = 1", &["1"], "takes 0 and got 1"),
+    ("id = :id", &["1"], "a placeholder that cannot be bound"),
+    ("id = $1", &["1"], "a placeholder that cannot be bound"),
+    ("id = @id", &["1"], "takes 0 and got 1"),
+];
+
+fn given(params: &[&str]) -> Vec<Option<String>> {
+    params.iter().map(|param| Some((*param).into())).collect()
+}
+
+/// A change that never ends keeps the locks of its earlier statements, which
+/// is why the row it deleted is deleted once more here.
+#[tokio::test]
+async fn db_real_a_wrong_number_of_parameters_changes_and_locks_nothing() {
+    if !enabled("db_real_a_wrong_number_of_parameters_changes_and_locks_nothing") {
+        return;
+    }
+    let limits = DbLimits::default();
+    for server in Server::every() {
+        let name = server.name();
+        let statement = |sql: &str, params: &[&str]| DbStatement {
+            sql: sql.to_owned(),
+            params: given(params),
+        };
+        let mut session = connect(server).await;
+        let table = [
+            statement("DROP TABLE IF EXISTS counted", &[]),
+            statement("CREATE TABLE counted (id integer PRIMARY KEY)", &[]),
+            statement("INSERT INTO counted VALUES (1), (2)", &[]),
+        ];
+        let made = session.execute(&table, &limits, true, None).await;
+        made.unwrap_or_else(|error| panic!("{name}: {error}"));
+        session.close().await;
+
+        let wrong = if server.is_postgres() {
+            POSTGRES_PARAMETERS
+        } else {
+            MYSQL_PARAMETERS
+        };
+        for (filter, params, expected) in wrong {
+            let mut session = connect(server).await;
+            let read = format!("SELECT id FROM counted WHERE {filter}");
+            let params_given = given(params);
+            let read = session.query(&read, &params_given, &limits);
+            let read = tokio::time::timeout(SOON, read).await.expect("it ends");
+            let error = failure(read, &format!("{name}: {filter}"));
+            assert!(matches!(error, DbError::Invalid(_)), "{name}: {error}");
+            assert!(error.to_string().contains(expected), "{name}: {error}");
+            session.close().await;
+
+            let mut session = connect(server).await;
+            let change = [
+                statement("DELETE FROM counted WHERE id = 2", &[]),
+                statement(&format!("DELETE FROM counted WHERE {filter}"), params),
+            ];
+            let change = session.execute(&change, &limits, true, None);
+            let change = tokio::time::timeout(SOON, change).await.expect("it ends");
+            let error = failure(change, &format!("{name}: {filter}"));
+            assert!(matches!(error, DbError::Invalid(_)), "{name}: {error}");
+            let expected = expected
+                .strip_prefix("takes")
+                .map_or((*expected).into(), |rest| {
+                    format!("statement 1 takes{rest}")
+                });
+            assert!(error.to_string().contains(&expected), "{name}: {error}");
+            assert_eq!(session.transaction().outcome, DbOutcome::RolledBack);
+
+            let mut other = connect(server).await;
+            let free = [statement("DELETE FROM counted WHERE id = 2", &[])];
+            let free = other.execute(&free, &limits, false, None);
+            let free = tokio::time::timeout(SOON, free).await;
+            let free = free.expect("no lock is held").expect("the row is there");
+            assert_eq!(free[0].rows_affected, 1, "{name}: {filter}");
+            other.close().await;
+            session.close().await;
+        }
     }
 }
 

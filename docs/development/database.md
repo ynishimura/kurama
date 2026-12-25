@@ -52,11 +52,28 @@ an unknown name in double quotes for a string and returns the word as each cell.
 ## The only FFI
 
 `sqlite3_prepare_v2`, `sqlite3_finalize`, `sqlite3_column_count`,
-`sqlite3_column_name`, `sqlite3_column_decltype` and `sqlite3_errmsg` are
+`sqlite3_column_name`, `sqlite3_column_decltype`, `sqlite3_bind_parameter_count`,
+`sqlite3_bind_parameter_name` and `sqlite3_errmsg` are
 called in `sqlite_statements.rs` and nowhere else;
 `tests/architecture/database.rs::only_reviewed_sqlite_entry_points_are_called` keeps it
 that way. `libsqlite3-sys` is a direct dependency pinned to the version
 `sqlx-sqlite` uses, so the `links` key keeps one copy of SQLite in the binary.
+
+## Parameters
+
+The same preparation says how many parameters the statement takes, and it does not
+run with another number. The drivers do not refuse one: SQLite's takes a missing
+value for NULL, PostgreSQL ignores a parameter too many, and MySQL's waits for ever
+for the answer of a statement it never sent, with the locks of the earlier ones held.
+`sqlite_statements.rs` asks SQLite for the placeholders; `server_parameters.rs`
+compares what a server describes. PostgreSQL describes a parameter that was
+declared and that the statement does not use as well, so one too many is told by the
+highest `$N` of the text: one inside a string or a comment hides it.
+
+A placeholder has no name on any engine. SQLite would take `:id`, but the driver
+fails on it as if the connection had ended, and a server calls it a syntax error, so
+the three answer the same `DB_INVALID` with the form that works. SQLite's `?1` and
+`$1` work; a `?` beside one of them does not, because the driver counts it apart.
 
 ## Values
 
@@ -288,6 +305,8 @@ names before it was listed.
 | So is a change, which is `unknown` only when its COMMIT was sent | `db_a_change_the_server_does_not_end_is_given_up` |
 | The document of a change that failed says what it left behind | `db_a_silent_server_ends_with_an_unknown_outcome` |
 | A second interrupt ends the wait at once | `db_a_second_interrupt_ends_the_wait_at_once` |
+| A wrong number of parameters changes nothing and holds no lock, on the three engines | `db_real_a_wrong_number_of_parameters_changes_and_locks_nothing` |
+| Nor does it on SQLite, where the driver binds NULL | `db_sqlite_refuses_parameters_that_do_not_fit_the_placeholders` |
 | A read on a server reports the transaction it ran in | `db_a_read_of_a_server_names_the_transaction_it_ran_in` |
 | A change rolled back after a stop says so, never that the database stopped it | `db_a_change_rolled_back_after_a_stop_nobody_confirmed_says_it_was_rolled_back` |
 | A `COMMIT` the server stopped is a rollback | `db_a_commit_the_server_stopped_is_rolled_back` |

@@ -153,6 +153,25 @@ impl DbError {
         Self::Unreachable(detail.into())
     }
 
+    /// Say which statement of a change the parameters do not fit.
+    pub fn in_statement(self, index: usize) -> Self {
+        match self {
+            Self::Invalid(InvalidDb::ParameterCount {
+                expected, given, ..
+            }) => InvalidDb::ParameterCount {
+                statement: Some(index),
+                expected,
+                given,
+            }
+            .into(),
+            Self::Invalid(InvalidDb::UnknownPlaceholder { .. }) => InvalidDb::UnknownPlaceholder {
+                statement: Some(index),
+            }
+            .into(),
+            other => other,
+        }
+    }
+
     /// Nothing was sent, and the bastion is what could not be reached.
     pub fn tunnel_unavailable(detail: impl Into<Detail>) -> Self {
         Self::TunnelUnavailable(detail.into())
@@ -313,6 +332,21 @@ pub enum InvalidDb {
     MultipleStatements,
     #[error("the statement has no statement to run")]
     EmptyStatement,
+    #[error(
+        "the number of parameters is wrong: {} takes {expected} and got {given}",
+        name_statement(*statement)
+    )]
+    ParameterCount {
+        /// Which one of a change.
+        statement: Option<usize>,
+        expected: usize,
+        given: usize,
+    },
+    #[error(
+        "{} has a placeholder that cannot be bound: it is $1, $2 in PostgreSQL and ? in MySQL and SQLite, without a name",
+        name_statement(*statement)
+    )]
+    UnknownPlaceholder { statement: Option<usize> },
     #[error("execute needs at least one statement")]
     NoStatements,
     #[error(
@@ -402,6 +436,12 @@ pub enum InvalidDb {
     NotADatabase,
 }
 
+fn name_statement(index: Option<usize>) -> String {
+    index.map_or("the statement".to_owned(), |index| {
+        format!("statement {index}")
+    })
+}
+
 impl InvalidDb {
     pub fn hint(&self) -> Option<&'static str> {
         match self {
@@ -422,6 +462,9 @@ impl InvalidDb {
             }
             Self::NoColumns => Some(
                 "a read needs a statement that returns rows; `--query` cannot run one that does not",
+            ),
+            Self::ParameterCount { .. } | Self::UnknownPlaceholder { .. } => Some(
+                "give one --param for each placeholder, in order: $1, $2 in PostgreSQL, ? in MySQL and SQLite; a NULL is null in the params of a --request",
             ),
             Self::FileUnavailable | Self::SqlitePathRequired | Self::SqlitePathMustBeAbsolute => {
                 Some(

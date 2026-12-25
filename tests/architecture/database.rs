@@ -231,6 +231,8 @@ pub(crate) const SQLITE_ENTRY_POINTS: &[&str] = &[
     "sqlite3_column_name",
     "sqlite3_column_decltype",
     "sqlite3_errmsg",
+    "sqlite3_bind_parameter_count",
+    "sqlite3_bind_parameter_name",
 ];
 
 /// Whether a source reaches SQLite's C API.

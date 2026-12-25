@@ -117,7 +117,7 @@ impl SqliteSession {
         params: &[Option<String>],
         limits: &DbLimits,
     ) -> Result<DbResult, DbError> {
-        let columns = self.one_reading_statement(sql, None).await?;
+        let columns = self.one_reading_statement(sql, params.len(), None).await?;
         let mut query = sqlx::query::<Sqlite>(AssertSqlSafe(sql.to_owned()));
         for param in params {
             query = query.bind(param.clone());
@@ -138,7 +138,7 @@ impl SqliteSession {
         // In double quotes SQLite takes a name it does not know for a string.
         let sql = super::preview_sql(schema, table, columns, limits.max_rows, Quoting::MySql);
         let table = (schema.unwrap_or("main"), table);
-        let prepared = self.one_reading_statement(&sql, Some(table)).await?;
+        let prepared = self.one_reading_statement(&sql, 0, Some(table)).await?;
         let stream = sqlx::query::<Sqlite>(AssertSqlSafe(sql)).fetch(&mut self.connection);
         rows::collect(stream.map_err(driver_error), prepared, limits, decode_cell).await
     }
@@ -301,20 +301,23 @@ impl SqliteSession {
     async fn one_reading_statement(
         &mut self,
         sql: &str,
+        given: usize,
         table: Option<(&str, &str)>,
     ) -> Result<Vec<ColumnInfo>, DbError> {
-        let columns = self.one_statement(sql, table).await?;
+        let columns = self.one_statement(sql, given, table).await?;
         if columns.is_empty() {
             return Err(InvalidDb::NoColumns.into());
         }
         Ok(columns)
     }
 
-    /// Exactly one statement, whether or not it returns rows. A write may
-    /// legitimately return none. A preview says which `table` it reads.
+    /// Exactly one statement, with a placeholder for each of the `given`
+    /// parameters, whether or not it returns rows. A write may legitimately
+    /// return none. A preview says which `table` it reads.
     async fn one_statement(
         &mut self,
         sql: &str,
+        given: usize,
         table: Option<(&str, &str)>,
     ) -> Result<Vec<ColumnInfo>, DbError> {
         let mut handle = self.connection.lock_handle().await.map_err(driver_error)?;
@@ -326,6 +329,12 @@ impl SqliteSession {
         };
         match facts.count {
             0 => Err(InvalidDb::EmptyStatement.into()),
+            1 if facts.parameters != given => Err(InvalidDb::ParameterCount {
+                statement: None,
+                expected: facts.parameters,
+                given,
+            }
+            .into()),
             1 => Ok(facts.columns.into_iter().map(column_info).collect()),
             _ => Err(InvalidDb::MultipleStatements.into()),
         }
@@ -414,7 +423,10 @@ impl SqliteSession {
         max_affected_rows: Option<u64>,
     ) -> Result<DbStatementResult, DbError> {
         self.refuse_after_a_stop()?;
-        let columns = self.one_statement(&statement.sql, None).await?;
+        let columns = self
+            .one_statement(&statement.sql, statement.params.len(), None)
+            .await
+            .map_err(|error| error.in_statement(index))?;
         let returns_rows = !columns.is_empty();
         let mut query = sqlx::query::<Sqlite>(AssertSqlSafe(statement.sql.clone()));
         for param in &statement.params {

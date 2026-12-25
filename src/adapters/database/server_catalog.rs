@@ -12,88 +12,69 @@ use super::{Listing, Page};
 use crate::adapters::config::DbEngine;
 use crate::domain::types::CellValue;
 use crate::domain::types::database::{DbError, DbResult, ServerError, StatementEnd};
-use sqlx::AssertSqlSafe;
+use sqlx::mysql::MySqlRow;
+use sqlx::postgres::PgRow;
+use sqlx::{AssertSqlSafe, FromRow};
 
 impl ServerSession {
     /// The schemas a caller may read; the engine's own are left out.
     pub async fn schemas(&mut self, page: &Page) -> Result<Listing, DbError> {
-        let engine = self.access.database.engine;
-        let after = page
-            .after
-            .as_ref()
-            .map(|(_, name)| name.clone())
-            .unwrap_or_default();
-        let sql = match engine {
+        let after = page.after.as_ref().map_or("", |(_, name)| name);
+        let limit = page.limit.saturating_add(1);
+        let sql = match self.access.database.engine {
             DbEngine::Postgresql => format!(
                 "SELECT nspname FROM pg_namespace WHERE {} \
-                 AND nspname > $1 ORDER BY nspname LIMIT $2::bigint",
+                 AND nspname > $1 ORDER BY nspname LIMIT {limit}",
                 postgres_own_schemas("nspname", self.access.database.aurora_dsql)
             ),
-            DbEngine::Mysql | DbEngine::Sqlite => {
+            DbEngine::Mysql | DbEngine::Sqlite => format!(
                 "SELECT schema_name FROM information_schema.schemata \
                  WHERE schema_name NOT IN ('mysql', 'performance_schema', 'sys', 'information_schema') \
-                 AND schema_name > ? ORDER BY schema_name LIMIT ?"
-                    .to_owned()
-            }
+                 AND schema_name > ? ORDER BY schema_name LIMIT {limit}"
+            ),
         };
-        let names: Vec<String> = self
-            .fetch_scalars(&sql, &after, page.limit.saturating_add(1) as i64)
-            .await?;
+        let names: Vec<(String,)> = self.read_catalog(&sql, &[after]).await?;
         Ok(rows::paged(
             names,
             page.limit,
             &["schema"],
-            |name| vec![name.clone().into()],
-            |name| (name.clone(), name.clone()),
+            |(name,)| vec![name.clone().into()],
+            |(name,)| (name.clone(), name.clone()),
         ))
     }
 
     /// The tables and views of one schema, or of every readable schema.
     pub async fn tables(&mut self, schema: Option<&str>, page: &Page) -> Result<Listing, DbError> {
-        let engine = self.access.database.engine;
-        let (after_schema, after_name) = match &page.after {
-            Some((schema, name)) => (schema.clone(), name.clone()),
-            None => (String::new(), String::new()),
-        };
-        let sql = match engine {
-            DbEngine::Postgresql => format!(
-                "SELECT table_schema, table_name, table_type FROM information_schema.tables \
-                 WHERE {} \
-                 AND ($1 = '' OR table_schema = $1) \
-                 AND (table_schema, table_name) > ($2, $3) \
-                 ORDER BY table_schema, table_name LIMIT $4::bigint",
-                postgres_own_schemas("table_schema", self.access.database.aurora_dsql)
-            ),
-            DbEngine::Mysql | DbEngine::Sqlite => {
-                "SELECT table_schema, table_name, table_type FROM information_schema.tables \
-                 WHERE table_schema NOT IN ('mysql', 'performance_schema', 'sys', 'information_schema') \
-                 AND (? = '' OR table_schema = ?) \
-                 AND (table_schema, table_name) > (?, ?) \
-                 ORDER BY table_schema, table_name LIMIT ?"
-                    .to_owned()
+        let wanted = schema.unwrap_or_default();
+        let (after_schema, after_name) = page
+            .after
+            .as_ref()
+            .map_or(("", ""), |(schema, name)| (schema, name));
+        let limit = page.limit.saturating_add(1);
+        let found: Vec<(String, String, String)> = match self.access.database.engine {
+            DbEngine::Postgresql => {
+                let sql = format!(
+                    "SELECT table_schema, table_name, table_type FROM information_schema.tables \
+                     WHERE {} \
+                     AND ($1 = '' OR table_schema = $1) \
+                     AND (table_schema, table_name) > ($2, $3) \
+                     ORDER BY table_schema, table_name LIMIT {limit}",
+                    postgres_own_schemas("table_schema", self.access.database.aurora_dsql)
+                );
+                self.read_catalog(&sql, &[wanted, after_schema, after_name])
+                    .await?
             }
-        };
-        let wanted = schema.unwrap_or_default().to_owned();
-        let limit = page.limit.saturating_add(1) as i64;
-        self.prepare(&sql, 4, StatementEnd::NeverRan).await?;
-        let found: Vec<(String, String, String)> = match &mut self.wire {
-            Wire::Postgres(connection) => sqlx::query_as(AssertSqlSafe(sql.clone()))
-                .bind(wanted)
-                .bind(after_schema)
-                .bind(after_name)
-                .bind(limit.to_string())
-                .fetch_all(&mut **connection)
-                .await
-                .map_err(|error| driver_error(engine, error))?,
-            Wire::MySql(connection) => sqlx::query_as(AssertSqlSafe(sql.clone()))
-                .bind(&wanted)
-                .bind(&wanted)
-                .bind(after_schema)
-                .bind(after_name)
-                .bind(limit)
-                .fetch_all(&mut **connection)
-                .await
-                .map_err(|error| driver_error(engine, error))?,
+            DbEngine::Mysql | DbEngine::Sqlite => {
+                let sql = format!(
+                    "SELECT table_schema, table_name, table_type FROM information_schema.tables \
+                     WHERE table_schema NOT IN ('mysql', 'performance_schema', 'sys', 'information_schema') \
+                     AND (? = '' OR table_schema = ?) \
+                     AND (table_schema, table_name) > (?, ?) \
+                     ORDER BY table_schema, table_name LIMIT {limit}"
+                );
+                self.read_catalog(&sql, &[wanted, wanted, after_schema, after_name])
+                    .await?
+            }
         };
         Ok(rows::paged(
             found,
@@ -117,7 +98,7 @@ impl ServerSession {
         table: &str,
     ) -> Result<DbResult, DbError> {
         let engine = self.access.database.engine;
-        let schema = schema.unwrap_or_default().to_owned();
+        let schema = schema.unwrap_or_default();
         // A catalog answer kurama reads itself is read completely.
         let sql = match engine {
             DbEngine::Postgresql => {
@@ -161,22 +142,12 @@ impl ServerSession {
                  ORDER BY c.ordinal_position"
             }
         };
-        self.prepare(sql, 2, StatementEnd::NeverRan).await?;
-        let found: Vec<(String, String, String, String, String, String)> = match &mut self.wire {
-            Wire::Postgres(connection) => sqlx::query_as(AssertSqlSafe(sql.to_owned()))
-                .bind(&schema)
-                .bind(table)
-                .fetch_all(&mut **connection)
-                .await
-                .map_err(|error| driver_error(engine, error))?,
-            Wire::MySql(connection) => sqlx::query_as(AssertSqlSafe(sql.to_owned()))
-                .bind(&schema)
-                .bind(&schema)
-                .bind(table)
-                .fetch_all(&mut **connection)
-                .await
-                .map_err(|error| driver_error(engine, error))?,
+        let params: &[&str] = match engine {
+            DbEngine::Postgresql => &[schema, table],
+            DbEngine::Mysql | DbEngine::Sqlite => &[schema, schema, table],
         };
+        let found: Vec<(String, String, String, String, String, String)> =
+            self.read_catalog(sql, params).await?;
         if found.is_empty() {
             return Err(DbError::Rejected(ServerError::new(
                 match engine {
@@ -206,28 +177,29 @@ impl ServerSession {
         Ok(rows::text_result(&super::DESCRIBE_COLUMNS, rows))
     }
 
-    async fn fetch_scalars(
-        &mut self,
-        sql: &str,
-        after: &str,
-        limit: i64,
-    ) -> Result<Vec<String>, DbError> {
+    /// Every row of a statement kurama wrote, whose parameters are texts.
+    async fn read_catalog<T>(&mut self, sql: &str, params: &[&str]) -> Result<Vec<T>, DbError>
+    where
+        T: Send + Unpin + for<'r> FromRow<'r, PgRow> + for<'r> FromRow<'r, MySqlRow>,
+    {
         let engine = self.access.database.engine;
-        self.prepare(sql, 2, StatementEnd::NeverRan).await?;
-        match &mut self.wire {
-            Wire::Postgres(connection) => sqlx::query_scalar(AssertSqlSafe(sql.to_owned()))
-                .bind(after)
-                .bind(limit.to_string())
-                .fetch_all(&mut **connection)
-                .await
-                .map_err(|error| driver_error(engine, error)),
-            Wire::MySql(connection) => sqlx::query_scalar(AssertSqlSafe(sql.to_owned()))
-                .bind(after)
-                .bind(limit)
-                .fetch_all(&mut **connection)
-                .await
-                .map_err(|error| driver_error(engine, error)),
-        }
+        self.prepare(sql, params.len(), StatementEnd::NeverRan)
+            .await?;
+        let sql = AssertSqlSafe(sql.to_owned());
+        let params = params.iter().map(|param| (*param).to_owned());
+        let rows = match &mut self.wire {
+            Wire::Postgres(connection) => {
+                let query = sqlx::query_as::<sqlx::Postgres, T>(sql);
+                let query = params.fold(query, |query, param| query.bind(param));
+                query.fetch_all(&mut **connection).await
+            }
+            Wire::MySql(connection) => {
+                let query = sqlx::query_as::<sqlx::MySql, T>(sql);
+                let query = params.fold(query, |query, param| query.bind(param));
+                query.fetch_all(&mut **connection).await
+            }
+        };
+        rows.map_err(|error| driver_error(engine, error))
     }
 }
 
