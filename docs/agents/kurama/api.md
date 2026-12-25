@@ -117,8 +117,8 @@ keep only the first branch, except that branches which only name values
 either JSON document. `--refresh-spec` fetches the description again
 (alone, or with `--ops` / `--describe` / `--schema` / a TARGET).
 
-A `-P` value is checked against the type and the enum of its parameter, but not
-where the parameter takes one of several types (`oneOf`, `anyOf`, a type array):
+A `-P` value is checked against the type and the enum of its parameter (an integer may
+have any length), but not where the parameter takes one of several types (`oneOf`, `anyOf`, a type array):
 `-P workflow_id=ci.yml` is sent though the first alternative is an integer. A type
 or `null` is no such choice, and `null` is right there. Each item of a list is checked
 against the enum of the items. `-P status=new,old` is two items only where the

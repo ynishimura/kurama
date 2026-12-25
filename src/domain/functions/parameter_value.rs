@@ -287,13 +287,20 @@ pub fn validate_value(schema: &Schema, value: &str) -> Result<(), String> {
         return validate_enum(schema, value);
     }
     match schema.type_name.as_str() {
-        "integer" if value.parse::<i64>().is_err() => Err(format!("{value:?} is not an integer")),
+        "integer" if !is_integer(value) => Err(format!("{value:?} is not an integer")),
         "number" if value.parse::<f64>().is_err() => Err(format!("{value:?} is not a number")),
         "boolean" if value != "true" && value != "false" => {
             Err(format!("{value:?} is not true or false"))
         }
         _ => Ok(()),
     }
+}
+
+/// Whether the text has the form of an integer, however long: the server knows
+/// how many bits it takes.
+fn is_integer(value: &str) -> bool {
+    let digits = value.strip_prefix(['+', '-']).unwrap_or(value);
+    !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 fn is_null(schema: &Schema, value: &str) -> bool {
