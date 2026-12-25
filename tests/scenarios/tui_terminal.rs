@@ -124,7 +124,6 @@ fn tui_quits_while_a_host_name_is_looked_up() {
 /// The reports of a finger still gliding when kurama ends are not typed into
 /// the shell that follows.
 #[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "real zsh on macOS")]
 fn tui_leaving_while_the_wheel_turns_types_nothing_into_the_shell() {
     let mut t = tui::launch_zsh_wrapper(
         Scenario::tui("tui_leaving_while_the_wheel_turns_types_nothing_into_the_shell")
