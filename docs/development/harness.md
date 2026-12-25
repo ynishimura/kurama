@@ -37,10 +37,11 @@ disk, on stderr, on a terminal and on a stdout that is not made to print it
 (`fake_secrets` and `is_printed_by`; a new fake that hands one out adds it to
 the first, and one that a file holds by design to `FILED_SECRETS` with that
 file), for a request that is on no list of its run, for a role whose
-credentials a run asks for twice, and for error logs in successful runs. Each
-scenario writes `target/agent/scenarios/<name>.json`, with the `combination`
-the scenario verifies (a TOML case declares one; a Rust scenario has none) and
-the `evidence` it ran against (`fake`).
+credentials a run asks for twice (a run of several commands states its
+`sso_role_calls` instead), and for error logs in successful runs. Each scenario
+writes `target/agent/scenarios/<name>.json`, with the `combination` the
+scenario verifies (a TOML case declares one; a Rust scenario has none) and the
+`evidence` it ran against (`fake`).
 
 `tests/cases/<feature>/<id>.toml`: a scenario declared as data
 (`tests/support/cases.rs`): what the user gives (`[input]`), how the fakes

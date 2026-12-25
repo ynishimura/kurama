@@ -405,12 +405,27 @@ fn verification_harness_a_role_asked_for_twice_fails() {
         asked(&["1/Reader", "2/Reader"]),
         asked(&["1/Reader", "1/Reader"]),
     ];
-    let probe = sandbox.finish("probe", "verification-harness", runs, Vec::new());
+    let mut probe = sandbox.finish("probe", "verification-harness", runs, Vec::new());
     let failures = probe.failed_checks();
+    let expected = ["no run asks twice for the credentials of a role: runs that did: [1]"];
     v.check(
         "the run that asked twice is named, and not the one that asked for two roles",
-        failures == ["no run asks twice for the credentials of a role: runs that did: [1]"],
+        failures == expected,
         format!("{failures:?}"),
+    );
+    // Several commands may be one run, and only the scenario knows that.
+    probe.keyed_run(0, "run 0", |v| {
+        v.expect_sso_role_calls(&["1/Reader", "2/Reader"])
+    });
+    let of_another_run = probe.failed_checks();
+    probe.keyed_run(1, "run 1", |v| {
+        v.expect_sso_role_calls(&["1/Reader", "1/Reader"])
+    });
+    let stated = probe.failed_checks();
+    v.check(
+        "a run whose requests the scenario states is not named, and another still is",
+        of_another_run == expected && stated.is_empty(),
+        format!("{of_another_run:?} {stated:?}"),
     );
     v.finish();
 }

@@ -317,7 +317,8 @@ pub enum OAuthFake {
 pub enum ApiFake {
     /// Echo the request with the requested number of padding bytes.
     Padding(usize),
-    /// 200 with a JSON echo of the request (path, method, authorization, body, login).
+    /// 200 with a JSON echo of the request (path, method, authorization, body,
+    /// login); to `mcp` without the authorization.
     Ok,
     /// 401 on the first request, 200 afterwards.
     UnauthorizedOnce,
@@ -1269,6 +1270,8 @@ pub struct Verification {
     /// The run the `expect_*` methods read; the last one unless
     /// [`Verification::keyed_run`] points them at another.
     focus: Option<usize>,
+    /// The runs whose requests for role credentials the scenario states.
+    stated_roles: BTreeSet<usize>,
 }
 
 /// Files the harness itself owns: their writes are the record, not a leak.
@@ -2233,6 +2236,7 @@ impl Sandbox {
             combination: None,
             evidence: "fake",
             focus: None,
+            stated_roles: BTreeSet::new(),
             observed: Observed {
                 runs,
                 files_written,
@@ -2274,18 +2278,6 @@ impl Sandbox {
             "every request is on a list of its run",
             unlisted.is_empty(),
             detail,
-        );
-        let asked_twice: Vec<usize> = (verification.observed.runs.iter().enumerate())
-            .filter(|(_, run)| {
-                let roles: BTreeSet<&String> = run.sso_role_calls.iter().collect();
-                roles.len() < run.sso_role_calls.len()
-            })
-            .map(|(index, _)| index)
-            .collect();
-        verification.check(
-            "no run asks twice for the credentials of a role",
-            asked_twice.is_empty(),
-            format!("runs that did: {asked_twice:?}"),
         );
         let programs_left: Vec<&String> = verification
             .observed
@@ -3215,6 +3207,7 @@ impl Verification {
     /// The roles IAM Identity Center was asked for the credentials of in the
     /// run, exactly and in order.
     pub fn expect_sso_role_calls(&mut self, roles: &[&str]) -> &mut Self {
+        self.stated_roles.insert(self.focused_index());
         let calls = self.focused().sso_role_calls.clone();
         self.check(
             &format!("IAM Identity Center is asked for the credentials of exactly {roles:?}"),
@@ -3780,6 +3773,7 @@ impl Verification {
     /// quotes it says how long it was instead.
     fn reported_checks(&self) -> Vec<Check> {
         let mut checks = self.checks.clone();
+        checks.push(self.roles_asked_once());
         if self.evidence == "fake" {
             return checks;
         }
@@ -3800,6 +3794,23 @@ impl Verification {
             }
         }
         checks
+    }
+
+    /// One command asks once for the credentials of a role. A run of several
+    /// may ask again, and then the scenario states its requests.
+    fn roles_asked_once(&self) -> Check {
+        let asked_twice: Vec<usize> = (self.observed.runs.iter().enumerate())
+            .filter(|(index, run)| {
+                let roles: BTreeSet<&String> = run.sso_role_calls.iter().collect();
+                roles.len() < run.sso_role_calls.len() && !self.stated_roles.contains(index)
+            })
+            .map(|(index, _)| index)
+            .collect();
+        Check {
+            name: "no run asks twice for the credentials of a role".to_owned(),
+            ok: asked_twice.is_empty(),
+            detail: format!("runs that did: {asked_twice:?}"),
+        }
     }
 
     /// Writes `target/agent/scenarios/<id>.json` and panics with every failed
@@ -4064,6 +4075,9 @@ impl Respond for TokenEndpoint {
 /// The fake API: echoes the request as JSON.
 struct ApiEndpoint {
     fake: ApiFake,
+    /// Not in a scenario of `mcp`, whose answers hold no credential: one there
+    /// is a leak of kurama and not this echo.
+    echoes_authorization: bool,
     calls: AtomicUsize,
 }
 
@@ -4191,10 +4205,12 @@ impl Respond for ApiEndpoint {
             }
             _ => {}
         }
+        let authorization =
+            (request.headers.get("authorization")).filter(|_| self.echoes_authorization);
         let mut body = serde_json::json!({
             "path": request.url.path(),
             "method": request.method.to_string(),
-            "authorization": request.headers.get("authorization").and_then(|v| v.to_str().ok()),
+            "authorization": authorization.and_then(|value| value.to_str().ok()),
             "body": String::from_utf8_lossy(&request.body),
             "login": "octocat",
         });
@@ -4478,6 +4494,7 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
     Mock::given(path_regex("^/api/.*"))
         .respond_with(ApiEndpoint {
             fake: scenario.api,
+            echoes_authorization: (scenario.runs.iter()).all(|args| args.first() != Some(&"mcp")),
             calls: AtomicUsize::new(0),
         })
         .mount(&server)
