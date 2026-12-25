@@ -109,7 +109,7 @@ pub fn suggest_operations<'a>(spec: &'a ApiSpec, target: &str, limit: usize) -> 
         .filter(|operation| {
             method
                 .as_ref()
-                .is_none_or(|method| operation.method == *method)
+                .is_none_or(|method| operation.graphql.is_none() && operation.method == *method)
         })
         .filter_map(|operation| {
             let candidate = if method.is_some() {
@@ -266,6 +266,8 @@ mod tests {
         let found = find_operation(&spec, "mutation.issueCreate").unwrap();
         assert_eq!(found.id, "mutation.issueCreate");
         assert!(find_operation(&spec, "POST /graphql").is_none());
+        assert!(suggest_operations(&spec, "POST /graphql", 3).is_empty());
+        assert_eq!(suggest_operations(&spec, "query.viewr", 3).len(), 1);
     }
 
     #[test]

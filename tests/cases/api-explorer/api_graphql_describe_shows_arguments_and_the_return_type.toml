@@ -77,6 +77,6 @@ api_calls = { count = 0 }
 
 [[expect.runs]]
 run = 5
-error = { code = "API_OPERATION_NOT_FOUND", exit = 2 }
+error = { code = "API_OPERATION_NOT_FOUND", exit = 2, message = "operation \"POST /graphql\" is not in the API description" }
 stdout = "empty"
 api_calls = { count = 0 }
