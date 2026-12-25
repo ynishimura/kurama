@@ -969,6 +969,9 @@ Before you upgrade:
   `--select` it asked for the fields that need an argument too, such as
   `isSponsoredBy(accountLogin:)`, and the server refused the whole query. They are left
   out; `--select` names one with its argument.
+- A number in a GraphQL variable, by `-d` or by `-P`, is sent as it is written.
+  `1234567890.1234567890123` arrived as `1234567890.1234567`, and an integer of more
+  than 20 digits as `1.2345678901234568e+22`.
 
 ### Security
 

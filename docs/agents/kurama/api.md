@@ -78,7 +78,7 @@ and POSTs `{"query", "variables"}` to the endpoint. `-d` is the variables
 object and each `-P name=value` one variable over it, typed by the
 argument's GraphQL type (`-P first=3` is the number 3, `-P input='{...}'`
 the object), and a second one for a list more of its items, for any other argument
-`API_ARGUMENT_INVALID`; a non-null argument without a value is
+`API_ARGUMENT_INVALID`. A number is sent with the digits it is written with. A non-null argument without a value is
 `error[API_PARAMETER_MISSING]` before anything is sent. `--select 'nodes {
 id title }'` is the selection set; without it the scalar and enum fields of the
 return type are selected, except the ones with a required argument, and a type
