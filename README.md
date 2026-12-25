@@ -1380,7 +1380,7 @@ outside 2xx is `error[API_HTTP_ERROR]` with exit code 4. With
 `--json` or `--jq`, a failure of any command is
 reported as one JSON error document on stderr instead of the `error[CODE]`
 and `hint:` lines. It has the fields `code`, `category`, `exit_code`,
-`message`, `hint`, `retry` and `next_actions`. For an HTTP error, the envelope still goes to stdout.
+`message`, `hint`, `retry` and `next_actions`. For an HTTP error, the envelope of `--json` still goes to stdout.
 
 `--output PATH` (`-o`) writes a 2xx body to PATH, byte for byte, and leaves
 stdout empty. The body goes to a temporary file in the same directory, which
@@ -1421,7 +1421,8 @@ With `--json` / `--jq` that line is a JSON document. kurama does not read
 flags such as `has_more`, so an API that keeps its cursor on the last page
 costs one extra request. `--pages` takes a GET only and cannot be combined
 with `--output`. A page that fails reports the same error a single request
-would, prefixed with `page N:`; the pages before it are printed. One that is not
+would, prefixed with `page N:`; the pages before it are printed, and with `--json`
+and no `--jq` the envelope of the answer that failed. One that is not
 JSON is `API_PAGE_UNUSABLE` (exit 1). Together the
 pages have the limit of one response, `max_response_bytes`.
 

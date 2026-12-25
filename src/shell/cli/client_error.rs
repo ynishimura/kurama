@@ -92,7 +92,7 @@ pub(super) fn document(
         ErrorCode::DbUnreachable => "Check that the database accepts connections from here; no statement was sent.",
         ErrorCode::DbFailed => "Check the effective limits with --dry-run, then run the call again explicitly; before a write, read the rows it touches.",
         ErrorCode::DbRejected => "Correct the statement or the permissions the database named, then run it again.",
-        ErrorCode::ApiHttpError => "The API answered outside 2xx; read its status and body (the last envelope on stdout with --json), correct the request or the permissions, then retry explicitly.",
+        ErrorCode::ApiHttpError => "The API answered outside 2xx; read its status and body (with --json and without --jq, the last envelope on stdout), correct the request or the permissions, then retry explicitly.",
         ErrorCode::ArgumentInvalid => "Check the arguments with `kurama <subcommand> --help`, then run it again.",
         ErrorCode::ApiArgumentInvalid => "Check the arguments with `kurama api --help`, and an operation's parameters with --describe.",
         ErrorCode::JqError => "The command had run when its filter failed. Correct --jq; when the command changes something, read what it changed before running it again.",

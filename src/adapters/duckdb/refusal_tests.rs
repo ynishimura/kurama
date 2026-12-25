@@ -54,6 +54,12 @@ fn data_refusal_names_the_unknown_column_and_the_closest_one() {
             Some("amount"),
         ),
         ("SELECT ^grÖße FROM \"Übersicht\"", "grÖße", Some("Größe")),
+        // The place of the dot is not known.
+        (
+            "WITH t AS (SELECT id AS \"x.total\" FROM orders) SELECT ^totl FROM t",
+            "totl",
+            None,
+        ),
         // A header with a dot is no table and its column.
         (
             "SELECT ^user_name FROM \"Übersicht\"",

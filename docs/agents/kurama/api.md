@@ -259,10 +259,11 @@ and again after the description changes.
   ends it, and `limit` can name a page that turns out empty),
   `no_next` (exit 0: the first page carried no `Link` header or nothing at
   PATH: it is the whole listing, or the API pages in another way, which
-  `--cursor` names), `repeated` (exit 0: the next page is one already
+  `--cursor` names; where PARAM is a guess, compare the items of two pages, as
+  an API that does not read it answers its first page again up to the limit),
+  `repeated` (exit 0: the next page is one already
   requested: the API names its last cursor again at the end, or it does not
-  read PARAM and its first page is in the list twice, which looks the same;
-  compare the items when PARAM was a guess), or
+  read PARAM and its first page is in the list twice, which looks the same), or
   `refused` (exit 0: a next page was
   named and is not requested -- it is off the origin of `base_url`, not a
   URL, or the value at PATH is not a string or a number; `next` is null and
@@ -294,7 +295,7 @@ and again after the description changes.
   each other and `--output`, which writes the server's bytes: either beside
   it is a usage error with exit code 2.
 - A status outside 2xx is `error[API_HTTP_ERROR]: HTTP 404 Not Found` with exit code 4. With `--json` the envelope is still printed
-  on stdout, and stderr is the JSON error document with that code and
+  on stdout (behind the pages of `--pages` only without `--jq`), and stderr is the JSON error document with that code and
   `category: "remote"`. On an `oauth` source a 401 discards the token, gets a new one and
   retries once; on a `token` source nothing was cached and reading the
   reference again would send the same value, so the 401 is the answer.

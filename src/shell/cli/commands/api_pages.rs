@@ -48,9 +48,11 @@ pub(super) async fn fetch_pages(
     let printed = fetched.into_iter().last().map_or(Ok(()), |last| {
         write_output(&fitted(&HttpResponse { body, ..last }, options), options)
     });
-    // A filter is for the list: what it finds here would look like an item.
-    if let Some(answer) = refused.filter(|_| options.json && options.jq.is_none()) {
-        write_output(&fitted(&answer, options), options)?;
+    // Behind a list, what a filter finds here would look like an item of it.
+    let is_shown = options.json && (count == 0 || options.jq.is_none());
+    if let Some(answer) = refused.filter(|_| is_shown) {
+        // The error is about this answer, whatever a filter makes of it.
+        let _ = write_output(&fitted(&answer, options), options);
     }
     // Why the list is not whole, also where a filter fits none of it.
     let (stopped, detail) = stopped?;
@@ -126,11 +128,11 @@ async fn follow_pages(
             NextPage::Url(url) if requested.contains(&url) => (
                 StopReason::Repeated,
                 Some(match &pages.style {
-                    PageStyle::Link => "the next page is one already fetched".into(),
-                    PageStyle::Cursor(cursor) => format!(
+                    PageStyle::Cursor(cursor) if page > 1 => format!(
                         "the next page is one already fetched: this was the last one, or the API does not read the parameter {} and the first page is there twice",
                         cursor.param
                     ),
+                    _ => "the next page is one already fetched".into(),
                 }),
             ),
             NextPage::Url(url) if page < pages.limit as usize => {

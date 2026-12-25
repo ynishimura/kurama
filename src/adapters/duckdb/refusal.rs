@@ -132,7 +132,7 @@ fn closest_column(error: &Value, columns: &[(&String, String)]) -> Option<PlainN
     let (_, listed) = error["exception_message"].as_str()?.split_once('\n')?;
     let names = error["candidates"].as_str()?.split(',');
     let whole = names.filter(|name| listed.contains(&format!("\"{name}\"")));
-    let parts: Vec<Vec<&str>> = whole.map(|name| name_parts(name, columns)).collect();
+    let parts: Vec<Vec<&str>> = whole.filter_map(|name| name_parts(name, columns)).collect();
     let columns = parts.iter().filter_map(|name| name.last().copied());
     let closest = closest_name(error["name"].as_str()?, columns)?;
     PlainName::of(parts.iter().find(|name| name.last() == Some(&closest))?)
@@ -140,16 +140,19 @@ fn closest_column(error: &Value, columns: &[(&String, String)]) -> Option<PlainN
 
 /// A column that two tables have comes with its table, which is no part of the
 /// name the person meant. A header and a file name can have a dot too, so the
-/// columns that are read say where the name of one begins.
-fn name_parts<'a>(name: &'a str, columns: &[(&String, String)]) -> Vec<&'a str> {
+/// columns that are read say where the name of one begins; that of a CTE is
+/// not among them.
+fn name_parts<'a>(name: &'a str, columns: &[(&String, String)]) -> Option<Vec<&'a str>> {
     let before = columns
         .iter()
         .filter_map(|(_, column)| name.strip_suffix(column.as_str()));
     let table = before.filter(|table| table.is_empty() || table.ends_with('.'));
     match table.min_by_key(|table| table.len()) {
-        Some("") => vec![name],
-        Some(table) => vec![&table[..table.len() - 1], &name[table.len()..]],
-        None => name.split('.').collect(),
+        Some(table) if !table.is_empty() => {
+            Some(vec![&table[..table.len() - 1], &name[table.len()..]])
+        }
+        None if name.contains('.') => None,
+        _ => Some(vec![name]),
     }
 }
 
