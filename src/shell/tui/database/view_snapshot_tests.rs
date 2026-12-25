@@ -4,7 +4,8 @@
 
 use std::collections::BTreeSet;
 
-use crate::shell::tui::database::model::{DbModal, Focus, Tab};
+use crate::shell::tui::database::effects::DbAsk;
+use crate::shell::tui::database::model::{DbModal, DbModel, Focus, Running, Tab};
 use crate::shell::tui::database::testing::{check_contract, fixtures, render_buffer};
 use crate::shell::tui::testing::{
     SIZES, buffer_lines, buffer_text, column_of, snapshot_dir, snapshot_mismatch,
@@ -106,6 +107,23 @@ fn db_explorer_tells_null_empty_a_cut_cell_and_a_cut_result_apart() {
     let text = buffer_text(&render_buffer(&fixtures::result(), 120, 40));
     assert!(!text.contains("truncated"), "{text}");
     assert!(!text.contains("cut to fit"), "{text}");
+}
+
+/// A statement that runs lists no tables.
+#[test]
+fn db_explorer_says_that_it_lists_the_tables_only_while_it_does() {
+    let pane = |model: &DbModel| buffer_text(&render_buffer(model, 160, 50));
+    assert!(pane(&fixtures::loading()).contains("Listing the tables…"));
+    let mut model = fixtures::unlisted();
+    model.running = Some(Running {
+        ask: DbAsk::Query {
+            sql: "SELECT 1".into(),
+        },
+        elapsed_secs: 1,
+        stopping: false,
+    });
+    let text = pane(&model);
+    assert!(text.contains("The tables were not listed."), "{text}");
 }
 
 /// The box says so where a value goes on under it, and only there.

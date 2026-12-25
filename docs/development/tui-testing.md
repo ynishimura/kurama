@@ -130,12 +130,13 @@ than rows), `result_jq`,
 `notice`.
 
 The database explorer (`src/shell/tui/database/view_snapshot_tests.rs`,
-`tests/tui_snapshots/db_<state>_<size>.txt`) renders `loading`, `loaded`,
+`tests/tui_snapshots/db_<state>_<size>.txt`) renders `loading`, `unlisted`
+(the first listing was stopped), `loaded`,
 `columns`, `preview` (same-named columns, NULL and an empty string, a long
 cell, full-width text, a control character, a big integer and a DECIMAL, a
 base64 column, JSON, cut at `max_rows`), `sql`, `running`, `result`,
 `stopped` (an `Esc` kept the SQL and the last result), `no_rows`, `cell`,
-`binary_cell`, `error`, `help`, `searching`, `no_match`, `chart` (bars on both
+`long_cell` (longer than its box), `binary_cell`, `error`, `help`, `searching`, `no_match`, `chart` (bars on both
 sides of zero, NULL, an infinity, a full-width name, a control character),
 `chart_counts` (rows per value, cut at `max_rows`), `chart_line` (a point
 selected, a row without a number), `chart_nothing` and `summary` (the columns
