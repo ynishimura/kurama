@@ -938,3 +938,57 @@ fn path_parameters_are_listed_first() {
         ]
     );
 }
+
+#[test]
+fn an_object_in_the_query_has_the_style_its_parameter_says() {
+    use crate::domain::types::api_spec::ObjectStyle;
+    let object = json!({"type": "object"});
+    for (parameter, style) in [
+        (json!({"schema": object}), Some(ObjectStyle::Properties)),
+        (
+            json!({"schema": object, "explode": false}),
+            Some(ObjectStyle::Joined(",")),
+        ),
+        (
+            json!({"schema": object, "style": "spaceDelimited"}),
+            Some(ObjectStyle::Joined("%20")),
+        ),
+        (
+            json!({"schema": object, "style": "pipeDelimited"}),
+            Some(ObjectStyle::Joined("%7C")),
+        ),
+        (
+            json!({"schema": object, "style": "deepObject", "explode": true}),
+            Some(ObjectStyle::Brackets),
+        ),
+        (
+            json!({"schema": {"anyOf": [{"type": "integer"}, object]}, "style": "deepObject"}),
+            Some(ObjectStyle::Brackets),
+        ),
+        (
+            json!({"schema": {"type": ["string", "object"]}}),
+            Some(ObjectStyle::Properties),
+        ),
+        (json!({"schema": {"type": "string"}}), None),
+        (
+            json!({"schema": {"type": "array"}, "style": "deepObject"}),
+            None,
+        ),
+        (
+            json!({"content": {"application/json": {"schema": object}}}),
+            None,
+        ),
+        (json!({"schema": object, "in": "header"}), None),
+    ] {
+        let mut raw = json!({"name": "created", "in": "query"});
+        raw.as_object_mut()
+            .unwrap()
+            .extend(parameter.as_object().unwrap().clone());
+        let document = json!({"openapi": "3.0.3", "paths": {"/x": {"get": {"parameters": [raw]}}}});
+        let spec = normalize_spec(&document).unwrap();
+        assert_eq!(
+            spec.operations[0].parameters[0].object_style, style,
+            "{parameter}"
+        );
+    }
+}

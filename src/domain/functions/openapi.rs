@@ -17,7 +17,8 @@
 use serde_json::{Map, Value};
 
 use crate::domain::types::api_spec::{
-    ApiSpec, Operation, Parameter, ParameterLocation, RequestBody, Response, Schema, scalar_text,
+    ApiSpec, ObjectStyle, Operation, Parameter, ParameterLocation, RequestBody, Response, Schema,
+    scalar_text,
 };
 
 /// HTTP methods of a path item, in listing order.
@@ -344,6 +345,7 @@ impl<'d> Normalizer<'d> {
         if location == ParameterLocation::Header && is_ignored_header(&name) {
             return None;
         }
+        let schema = self.parameter_schema(raw);
         Some(Parameter {
             name,
             location,
@@ -352,7 +354,8 @@ impl<'d> Normalizer<'d> {
                 .and_then(Value::as_bool)
                 .unwrap_or(false)
                 || location == ParameterLocation::Path,
-            schema: self.parameter_schema(raw),
+            object_style: object_style(raw, location, &schema),
+            schema,
             description: description(raw),
         })
     }
@@ -522,6 +525,7 @@ fn add_undeclared_path_parameters(path: &str, parameters: &mut Vec<Parameter>) {
                     type_name: "string".to_string(),
                     ..Schema::default()
                 },
+                object_style: None,
                 description: None,
             });
         }
@@ -534,6 +538,32 @@ fn is_ignored_header(name: &str) -> bool {
     ["Authorization", "Accept", "Content-Type"]
         .iter()
         .any(|ignored| ignored.eq_ignore_ascii_case(name))
+}
+
+/// The style of a query parameter for the objects it takes; `None` where it
+/// takes none, or has a `content`, which is the text to send.
+fn object_style(
+    parameter: &Map<String, Value>,
+    location: ParameterLocation,
+    schema: &Schema,
+) -> Option<ObjectStyle> {
+    if location != ParameterLocation::Query || !parameter.contains_key("schema") {
+        return None;
+    }
+    let style = parameter.get("style").and_then(Value::as_str);
+    let explode = parameter.get("explode").and_then(Value::as_bool);
+    // `deepObject` says that one of the alternatives left out is an object.
+    let is_deep = style == Some("deepObject");
+    if !schema.takes_object() && !(is_deep && schema.is_one_of_several()) {
+        return None;
+    }
+    Some(match style {
+        Some("deepObject") => ObjectStyle::Brackets,
+        Some("spaceDelimited") => ObjectStyle::Joined("%20"),
+        Some("pipeDelimited") => ObjectStyle::Joined("%7C"),
+        _ if explode == Some(false) => ObjectStyle::Joined(","),
+        _ => ObjectStyle::Properties,
+    })
 }
 
 /// The scopes named by a `security` requirement list, sorted and unique.

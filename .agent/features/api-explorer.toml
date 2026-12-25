@@ -19,6 +19,7 @@ files = [
   "src/domain/functions/graphql_call.rs",
   "src/domain/functions/operation_command.rs",
   "src/domain/functions/operation_lookup.rs",
+  "src/domain/functions/operation_query.rs",
   "src/domain/functions/operation_request.rs",
   "src/domain/functions/spec_output.rs",
   "src/domain/functions/api_schema.rs",

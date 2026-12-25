@@ -86,6 +86,7 @@ fn operation_contract(api: ApiArgument, operation: &Operation) -> Value {
                 location,
                 required,
                 schema,
+                object_style: _,
                 description,
             } = parameter;
             collect_limitations(

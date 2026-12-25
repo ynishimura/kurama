@@ -149,7 +149,23 @@ pub struct Parameter {
     pub location: ParameterLocation,
     pub required: bool,
     pub schema: Schema,
+    /// For a query parameter that takes an object. Any other value is sent as
+    /// it is typed.
+    pub object_style: Option<ObjectStyle>,
     pub description: Option<String>,
+}
+
+/// How an object is written in the query: the `style` and `explode` of its
+/// parameter. The examples are `created` with `{"gte": 1, "lt": 5}`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ObjectStyle {
+    /// `form`: `gte=1&lt=5`.
+    Properties,
+    /// `deepObject`: `created[gte]=1&created[lt]=5`.
+    Brackets,
+    /// `form` without `explode`: `created=gte,1,lt,5`. The delimiter is the
+    /// one of the style, as a query has it.
+    Joined(&'static str),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -219,6 +235,27 @@ pub struct Property {
 }
 
 impl Schema {
+    /// Whether the type and the enum are those of one alternative among
+    /// several, so that a value which does not fit them may be right.
+    pub fn is_one_of_several(&self) -> bool {
+        self.limitations.iter().any(|limitation| match limitation {
+            SchemaLimitation::FirstAlternativeOnly { .. } => true,
+            SchemaLimitation::OtherTypes { types } => {
+                self.enum_values.is_empty() && types.iter().any(|name| name != "null")
+            }
+            SchemaLimitation::Cycle { .. } | SchemaLimitation::DepthBound => false,
+        })
+    }
+
+    /// Whether an object is among the types kept or named in a type array.
+    pub fn takes_object(&self) -> bool {
+        self.type_name == "object"
+            || self.limitations.iter().any(|limitation| {
+                matches!(limitation, SchemaLimitation::OtherTypes { types }
+                    if types.iter().any(|name| name == "object"))
+            })
+    }
+
     /// The complete response shape, including optional properties. Scalar
     /// leaves name their type; example/default values are not response types.
     pub fn shape(&self) -> Value {
@@ -608,6 +645,7 @@ mod tests {
             location,
             required: false,
             schema: string(),
+            object_style: None,
             description: None,
         };
         let operation = Operation {

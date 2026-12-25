@@ -1,0 +1,45 @@
+# An object is typed as JSON and goes into the query as the `style` of its
+# parameter says; one that has a `content` stays JSON. What the styles have no
+# form for is refused, as an API ignores a filter it does not know and answers
+# the whole list.
+id = "api_operation_writes_an_object_in_the_query_by_its_style"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+openapi = "file-yaml"
+target = "operation"
+
+[input]
+args = ["api", "pay", "charges/list", "-P", "created={\"gte\": 1, \"lt\": 5}", "-P", "labels={\"team\": \"a b\"}"]
+then_run = [
+  ["api", "pay", "charges/list", "-P", "created=1700000000", "-P", "range={\"from\": 1, \"to\": 5}", "-P", "filter={\"a\":1}"],
+  ["api", "pay", "charges/list", "-P", "created={\"in\": [1, 2]}"],
+  ["api", "pay", "charges/list", "-P", "labels=team"],
+]
+config = """
+[api.pay]
+base_url = "{server}/api"
+openapi = "{fixtures}/parameters.yaml"
+"""
+
+[expect]
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_contains = ["parameter labels: the value is not a JSON object, such as {\"key\": 1}"]
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "GET", path = "/api/charges?created%5Bgte%5D=1&created%5Blt%5D=5&team=a+b" }] }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "GET", path = "/api/charges?created=1700000000&range=from,1,to,5&filter=%7B%22a%22%3A1%7D" }] }
+
+[[expect.runs]]
+run = 2
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_contains = ["parameter created: \"in\" is a list, an object or null, which a query has no form for"]
+api_calls = { count = 0 }

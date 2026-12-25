@@ -27,3 +27,20 @@ paths:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {name: Authorization, in: header, required: true, schema: {type: string}}
         - {name: Accept, in: header, required: true, schema: {type: string}}
+  /charges:
+    get:
+      operationId: charges/list
+      parameters:
+        - name: created
+          in: query
+          style: deepObject
+          explode: true
+          schema:
+            anyOf:
+              - {type: object, properties: {gte: {type: integer}, lt: {type: integer}}}
+              - {type: integer}
+        - {name: labels, in: query, schema: {type: object, additionalProperties: {type: string}}}
+        - {name: range, in: query, explode: false, schema: {type: object}}
+        - name: filter
+          in: query
+          content: {application/json: {schema: {type: object}}}

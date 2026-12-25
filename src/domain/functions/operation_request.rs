@@ -3,9 +3,8 @@
 
 use crate::domain::functions::api_request::join_base_path;
 use crate::domain::functions::graphql_call::build_graphql_request;
-use crate::domain::types::api_spec::{
-    Operation, ParameterLocation, Schema, SchemaLimitation, scalar_text,
-};
+use crate::domain::functions::operation_query::write_query_pairs;
+use crate::domain::types::api_spec::{Operation, ParameterLocation, Schema, scalar_text};
 use crate::domain::types::http::HttpRequest;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,25 +99,26 @@ pub fn build_operation_request(
     // the operation has a parameter for it.
     let template = operation.path.split('#').next().unwrap_or_default();
     let mut path = template.to_string();
-    let mut query: Vec<(String, String)> = Vec::new();
+    let mut query: Vec<String> = Vec::new();
     let mut headers: Vec<(String, String)> = Vec::new();
     // Whether each parameter of the operation has a value.
     let mut given = vec![false; operation.parameters.len()];
     for (name, value) in params {
         let index = next_parameter(operation, name, &given)?;
         let parameter = &operation.parameters[index];
-        validate_value(&parameter.schema, value).map_err(|message| {
-            OperationRequestError::InvalidValue {
-                name: parameter.name.clone(),
-                message,
-            }
-        })?;
+        let refuse = |message| OperationRequestError::InvalidValue {
+            name: parameter.name.clone(),
+            message,
+        };
+        validate_value(&parameter.schema, value).map_err(refuse)?;
         given[index] = true;
         match parameter.location {
             ParameterLocation::Path => {
                 path = fill_path_parameter(&path, &parameter.name, value);
             }
-            ParameterLocation::Query => query.push((parameter.name.clone(), value.clone())),
+            ParameterLocation::Query => {
+                query.extend(write_query_pairs(parameter, value).map_err(refuse)?)
+            }
             ParameterLocation::Header => headers.push((parameter.name.clone(), value.clone())),
         }
     }
@@ -140,12 +140,8 @@ pub fn build_operation_request(
     }
     let mut url = join_base_path(base_url, &path);
     if !query.is_empty() {
-        let mut serializer = url::form_urlencoded::Serializer::new(String::new());
-        for (name, value) in &query {
-            serializer.append_pair(name, value);
-        }
         url.push(if url.contains('?') { '&' } else { '?' });
-        url.push_str(&serializer.finish());
+        url.push_str(&query.join("&"));
     }
     let mut request = HttpRequest::new(operation.method.clone(), url);
     for (name, value) in headers {
@@ -206,17 +202,7 @@ pub fn fill_path_parameter(path: &str, name: &str, value: &str) -> String {
 /// Whether `value` (as typed on the command line) fits the parameter's
 /// type and enum, as far as the reduced schema knows them.
 pub fn validate_value(schema: &Schema, value: &str) -> Result<(), String> {
-    let is_one_of_several = schema
-        .limitations
-        .iter()
-        .any(|limitation| match limitation {
-            SchemaLimitation::FirstAlternativeOnly { .. } => true,
-            SchemaLimitation::OtherTypes { types } => {
-                schema.enum_values.is_empty() && types.iter().any(|name| name != "null")
-            }
-            SchemaLimitation::Cycle { .. } | SchemaLimitation::DepthBound => false,
-        });
-    if is_one_of_several {
+    if schema.is_one_of_several() {
         return Ok(());
     }
     if !schema.enum_values.is_empty() {
@@ -283,6 +269,7 @@ mod tests {
             location,
             required,
             schema,
+            object_style: None,
             description: None,
         }
     }
