@@ -966,7 +966,7 @@ graphql_schema = \"{fixtures}/graphql-linear.json\"
         "linear",
         "query.viewer",
         "--jq",
-        ".em",
+        ".data.viewer.em",
     ]));
     let runs = v.observed.runs.clone();
     v.check(
@@ -975,8 +975,8 @@ graphql_schema = \"{fixtures}/graphql-linear.json\"
         runs[0].stdout.clone(),
     );
     v.check(
-        "a GraphQL field offers its own fields, not those of the first query",
-        runs[1].stdout == "\t.email:string",
+        "a GraphQL field offers its own fields, below the `data` of the answer",
+        runs[1].stdout == "\t.data.viewer.email:string",
         runs[1].stdout.clone(),
     );
     v.finish();

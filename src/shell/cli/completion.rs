@@ -159,15 +159,20 @@ pub fn jq(current: &OsStr) -> Vec<CompletionCandidate> {
     let Some(spec) = completion::read_api_spec(&context.api) else {
         return Vec::new();
     };
-    let Some(response) =
-        called_operation(&spec, &context).and_then(|operation| operation.response.as_ref())
-    else {
+    let Some(operation) = called_operation(&spec, &context) else {
+        return Vec::new();
+    };
+    let Some(response) = &operation.response else {
         return Vec::new();
     };
     let shape = JsonShape::from_schema(&response.schema);
     if shape == JsonShape::Unknown {
         return Vec::new();
     }
+    let shape = match &operation.graphql {
+        Some(field) => JsonShape::graphql_answer(&field.name, shape),
+        None => shape,
+    };
     let shape = if context.include {
         JsonShape::response_envelope(shape)
     } else {
