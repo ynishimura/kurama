@@ -283,6 +283,30 @@ mod tests {
         }
     }
 
+    /// The rule for the names a part does not list is copied to each of them,
+    /// and no further once the bound is reached.
+    #[test]
+    fn no_copy_is_made_over_the_node_bound() {
+        let named = |n| Property {
+            name: format!("p{n}"),
+            required: false,
+            schema: Schema::default(),
+        };
+        let listed = Schema {
+            properties: (0..10).map(named).collect(),
+            ..Schema::default()
+        };
+        let rest = Schema {
+            additional_properties: Some(Box::new(limited("maxLength", json!(3)))),
+            ..Schema::default()
+        };
+        let mut nodes = SHAPE.nodes - 4;
+        let both = merge_schemas(listed, rest, &mut nodes);
+        let is_copy = |property: &&Property| property.schema != Schema::default();
+        assert_eq!(both.properties.iter().filter(is_copy).count(), 4);
+        assert_eq!(nodes, SHAPE.nodes + 1, "over the bound, so it is dropped");
+    }
+
     #[test]
     fn an_integer_is_a_number() {
         let typed = |names: &[&str]| {
