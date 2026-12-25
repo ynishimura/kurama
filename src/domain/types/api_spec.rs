@@ -218,6 +218,9 @@ pub struct Schema {
     pub limitations: Vec<SchemaLimitation>,
 }
 
+/// The type of a schema that names none, where a list of types is written.
+pub const ANY_TYPE: &str = "any";
+
 /// Something the reduction of one schema object left out, so a contract
 /// can say so instead of presenting the reduced schema as the whole.
 #[derive(Debug, Clone, PartialEq)]
@@ -226,7 +229,7 @@ pub enum SchemaLimitation {
     FirstAlternativeOnly {
         keyword: &'static str,
         alternatives: usize,
-        /// What the ones left out name as their `type`.
+        /// The types the ones left out name, [`ANY_TYPE`] where one names none.
         types: Vec<String>,
     },
     /// A `$ref` back to one already being followed ends in a bare object.
@@ -235,9 +238,10 @@ pub enum SchemaLimitation {
     DepthBound,
     /// A 3.1 `type` array: the entries other than the type kept.
     OtherTypes { types: Vec<String> },
-    /// A part of `allOf` is a `$ref` that does not resolve.
+    /// A `$ref` that does not resolve is one of the parts of this schema.
     UnresolvedPart { reference: String },
-    /// A keyword that limits the value by a schema kurama does not read.
+    /// A keyword whose rule is not in the schema: it points into the document
+    /// by a `$ref`, or two parts have it with values no one value says.
     KeywordNotRead { keyword: String },
 }
 
@@ -249,6 +253,51 @@ pub struct Property {
 }
 
 impl Schema {
+    /// The schema `false`, which no value fits: `not` anything.
+    pub fn never() -> Self {
+        let mut schema = Self::default();
+        schema
+            .constraints
+            .insert("not".into(), Value::Object(Map::new()));
+        schema
+    }
+
+    pub fn is_never(&self) -> bool {
+        *self == Self::never()
+    }
+
+    /// The types this schema names: the one kept, then the others of its type
+    /// array. None is any.
+    pub fn own_types(&self) -> Vec<String> {
+        let kept = Some(&self.type_name).filter(|name| !name.is_empty());
+        let others = self
+            .limitations
+            .iter()
+            .find_map(|limitation| match limitation {
+                SchemaLimitation::OtherTypes { types } => Some(types.as_slice()),
+                _ => None,
+            })
+            .unwrap_or_default();
+        kept.into_iter().chain(others).cloned().collect()
+    }
+
+    /// Name these types: the first that is not `null` is kept as the type,
+    /// the others as a limitation.
+    pub fn set_types(&mut self, mut types: Vec<String>) {
+        self.limitations
+            .retain(|limitation| !matches!(limitation, SchemaLimitation::OtherTypes { .. }));
+        self.type_name.clear();
+        if types.is_empty() {
+            return;
+        }
+        let kept = types.iter().position(|name| name != "null").unwrap_or(0);
+        self.type_name = types.remove(kept);
+        if !types.is_empty() {
+            self.limitations
+                .insert(0, SchemaLimitation::OtherTypes { types });
+        }
+    }
+
     /// Whether the type and the enum are those of one alternative among
     /// several, so that a value which does not fit them may be right.
     pub fn is_one_of_several(&self) -> bool {
@@ -264,15 +313,17 @@ impl Schema {
         })
     }
 
-    /// Whether the document names `type_name` among the types of a value.
+    /// Whether a value of `type_name` fits this schema or one of the
+    /// alternatives left out, as far as they name their types.
     pub fn takes(&self, type_name: &str) -> bool {
-        self.type_name == type_name
+        let is_open = self.type_name.is_empty();
+        is_open
+            || self.own_types().iter().any(|name| name == type_name)
             || self.limitations.iter().any(|limitation| {
                 matches!(
                     limitation,
-                    SchemaLimitation::OtherTypes { types }
-                    | SchemaLimitation::FirstAlternativeOnly { types, .. }
-                        if types.iter().any(|name| name == type_name)
+                    SchemaLimitation::FirstAlternativeOnly { types, .. }
+                        if types.iter().any(|name| name == type_name || name == ANY_TYPE)
                 )
             })
     }

@@ -158,8 +158,11 @@ fn operation_contract(api: ApiArgument, operation: &Operation) -> Value {
 /// A reduced schema as JSON Schema keywords; a keyword the document did not
 /// give is left out.
 fn schema_json(schema: &Schema) -> Value {
+    if schema.is_never() {
+        return Value::Bool(false);
+    }
     let Schema {
-        type_name,
+        type_name: _,
         enum_values,
         default,
         example,
@@ -168,7 +171,7 @@ fn schema_json(schema: &Schema) -> Value {
         additional_properties,
         constraints,
         unresolved_ref,
-        limitations,
+        limitations: _,
     } = schema;
     let mut out = Map::new();
     if let Some(reference) = unresolved_ref {
@@ -176,19 +179,14 @@ fn schema_json(schema: &Schema) -> Value {
     }
     // The type array the reduction cut to one type is whole again here, so
     // it is no limitation; the others go to the operation's `limitations`.
-    let other_types: Vec<&String> = limitations
-        .iter()
-        .flat_map(|limitation| match limitation {
-            SchemaLimitation::OtherTypes { types } => types.iter().collect(),
-            _ => Vec::new(),
-        })
-        .collect();
-    if !other_types.is_empty() {
-        let mut types = vec![type_name];
-        types.extend(other_types);
-        out.insert("type".into(), json!(types));
-    } else if !type_name.is_empty() {
-        out.insert("type".into(), json!(type_name));
+    match schema.own_types().as_slice() {
+        [] => {}
+        [one] => {
+            out.insert("type".into(), json!(one));
+        }
+        types => {
+            out.insert("type".into(), json!(types));
+        }
     }
     if !enum_values.is_empty() {
         out.insert("enum".into(), json!(enum_values));
@@ -288,221 +286,5 @@ fn pointer_token(name: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::domain::functions::openapi::normalize_spec;
-
-    fn contract(spec: &ApiSpec) -> SchemaContract<'_> {
-        SchemaContract {
-            api: "pets".into(),
-            base_url: Some("https://x/api"),
-            spec,
-            source: json!({"kind": "file"}),
-            options: json!([{"name": "--json"}]),
-        }
-    }
-
-    fn document(spec: &ApiSpec) -> Value {
-        let operations: Vec<&Operation> = spec.operations.iter().collect();
-        schema_document(&contract(spec), &operations)
-    }
-
-    #[test]
-    fn the_document_names_its_version_the_api_and_the_description() {
-        let spec = normalize_spec(
-            &serde_json::from_str(include_str!(
-                "../../../tests/fixtures/openapi/petstore.json"
-            ))
-            .unwrap(),
-        )
-        .unwrap();
-        let value = document(&spec);
-        assert_eq!(value["schema_version"], 1);
-        assert_eq!(
-            value["api"],
-            json!({"name": "pets", "base_url": "https://x/api"})
-        );
-        assert_eq!(value["description"]["title"], "Petstore");
-        assert_eq!(value["description"]["version"], "1.2.0");
-        assert_eq!(value["description"]["source"], json!({"kind": "file"}));
-        assert_eq!(value["options"], json!([{"name": "--json"}]));
-        assert_eq!(value["operations"].as_array().unwrap().len(), 5);
-        assert_eq!(value["warnings"], json!([]));
-        let create = &value["operations"][1];
-        assert_eq!(create["id"], "pets/create");
-        assert_eq!(
-            create["request_body"]["schema"],
-            json!({
-                "type": "object",
-                "properties": {
-                    "name": {"type": "string"},
-                    "tags": {"type": "array", "items": {"type": "string"}},
-                    "owner": {"type": "object", "properties": {"login": {"type": "string", "example": "octocat"}}}
-                },
-                "required": ["name"]
-            }),
-            "the whole schema, optional properties included"
-        );
-        assert_eq!(
-            create["limitations"],
-            json!([{"kind": "other_content_types", "at": "/request_body", "content_types": ["application/xml"]}])
-        );
-        let list = &value["operations"][0];
-        assert_eq!(
-            list["parameters"][1],
-            json!({"name": "status", "in": "query", "required": false,
-                   "description": "Only pets in this state",
-                   "schema": {"type": "string", "enum": ["available", "sold"]}})
-        );
-        assert_eq!(
-            list["parameters"][0]["schema"],
-            json!({"type": "integer", "default": 20})
-        );
-        assert_eq!(list["example_command"], "kurama api pets pets/list");
-    }
-
-    #[test]
-    fn every_reduction_is_a_located_limitation() {
-        let spec = normalize_spec(&json!({
-            "openapi": "3.1.0",
-            "info": {"title": "T", "version": "1"},
-            "paths": {"/x": {"post": {
-                "operationId": "x",
-                "parameters": [{"name": "c", "in": "cookie"}],
-                "requestBody": {"content": {"application/json": {"schema": {
-                    "type": "object",
-                    "properties": {
-                        "a/b": {"type": "array", "items": {"oneOf": [{"type": "string"}, {"type": "integer"}]}},
-                        "next": {"$ref": "#/components/schemas/Node"},
-                        "far": {"$ref": "other.json#/Far"}
-                    }
-                }}}},
-                "responses": {"200": {"description": "ok", "content": {
-                    "application/json": {"schema": {"type": ["string", "null"]}},
-                    "text/csv": {}
-                }}}
-            }}},
-            "components": {"schemas": {"Node": {"type": "object", "properties": {
-                "next": {"$ref": "#/components/schemas/Node"}
-            }}}}
-        }))
-        .unwrap();
-        let value = document(&spec);
-        let operation = &value["operations"][0];
-        assert_eq!(
-            operation["limitations"],
-            json!([
-                {"kind": "unsupported_parameter", "at": "/parameters", "detail": "cookie parameter 'c'"},
-                {"kind": "first_alternative_only", "at": "/request_body/schema/properties/a~1b/items", "keyword": "oneOf", "alternatives": 2, "types": ["integer"]},
-                {"kind": "cycle", "at": "/request_body/schema/properties/next/properties/next", "ref": "#/components/schemas/Node"},
-                {"kind": "unresolved_ref", "at": "/request_body/schema/properties/far", "ref": "other.json#/Far"},
-                {"kind": "other_content_types", "at": "/response", "content_types": ["text/csv"]}
-            ])
-        );
-        assert_eq!(
-            operation["response"]["schema"],
-            json!({"type": ["string", "null"]}),
-            "a type array is kept whole, not reported"
-        );
-        assert_eq!(
-            operation["request_body"]["schema"]["properties"]["far"],
-            json!({"$ref": "other.json#/Far"})
-        );
-        assert_eq!(value["warnings"].as_array().unwrap().len(), 2);
-        for limitation in operation["limitations"].as_array().unwrap() {
-            let at = limitation["at"].as_str().unwrap();
-            assert!(
-                operation.pointer(at).is_some(),
-                "{at} points into the operation"
-            );
-        }
-    }
-
-    /// `document` as the body of one operation, and that operation as the
-    /// contract has it.
-    fn body_contract(schema: Value) -> Value {
-        let spec = normalize_spec(&json!({
-            "openapi": "3.1.0",
-            "paths": {"/pay": {"post": {"operationId": "pay", "requestBody": {
-                "content": {"application/json": {"schema": schema}}
-            }}}}
-        }))
-        .unwrap();
-        document(&spec)["operations"][0].clone()
-    }
-
-    #[test]
-    fn a_contract_without_limitations_has_every_rule_of_a_value() {
-        let schema = json!({
-            "type": "object",
-            "minProperties": 1,
-            "properties": {
-                "kind": {"title": "Kind", "const": "card"},
-                "code": {"type": "string", "pattern": "^[A-Z]{3}$", "maxLength": 3},
-                "count": {"type": "integer", "format": "int32", "minimum": 1, "exclusiveMaximum": 5},
-                "labels": {"additionalProperties": {"type": "string", "minLength": 1}},
-                "closed": {"type": "object", "additionalProperties": false},
-                "id": {"type": "string", "readOnly": true}
-            },
-            "required": ["kind", "note"]
-        });
-        let operation = body_contract(schema.clone());
-        let mut expected = schema;
-        expected["properties"]["kind"] = json!({"enum": ["card"]});
-        expected["properties"]["labels"]["type"] = json!("object");
-        expected["properties"]["note"] = json!({});
-        assert_eq!(operation["request_body"]["schema"], expected);
-        assert_eq!(operation["limitations"], json!([]));
-        assert_eq!(
-            operation["example_command"],
-            "kurama api pets pay -d '{\"kind\":\"card\",\"note\":null}'",
-            "a required name without a property is not left out"
-        );
-    }
-
-    #[test]
-    fn a_rule_that_is_not_read_is_a_limitation() {
-        let operation = body_contract(json!({
-            "type": "object",
-            "properties": {
-                "other": {"type": "string", "not": {"enum": ["x"]}},
-                "pair": {"type": "array", "prefixItems": [{"type": "string"}], "items": false},
-                "both": {
-                    "allOf": [{"type": "string"}, {"$ref": "other.json#/Name"}],
-                    "anyOf": [{"maxLength": 3}, {"pattern": "^x"}]
-                }
-            },
-            "unevaluatedProperties": false
-        }));
-        assert_eq!(
-            operation["limitations"],
-            json!([
-                {"kind": "keyword_not_read", "at": "/request_body/schema/properties/other", "keyword": "not"},
-                {"kind": "keyword_not_read", "at": "/request_body/schema/properties/pair", "keyword": "prefixItems"},
-                {"kind": "unresolved_ref", "at": "/request_body/schema/properties/both", "ref": "other.json#/Name"},
-                {"kind": "keyword_not_read", "at": "/request_body/schema/properties/both", "keyword": "anyOf"}
-            ])
-        );
-        assert_eq!(
-            operation["request_body"]["schema"]["unevaluatedProperties"],
-            json!(false),
-            "a keyword whose value is no schema is carried"
-        );
-    }
-
-    #[test]
-    fn a_depth_bound_is_reported_where_reading_stopped() {
-        let schema = Schema {
-            type_name: "object".into(),
-            limitations: vec![SchemaLimitation::DepthBound],
-            ..Schema::default()
-        };
-        let mut out = Vec::new();
-        collect_limitations(&schema, "/response/schema", &mut out);
-        assert_eq!(
-            out,
-            [json!({"kind": "depth_bound", "at": "/response/schema"})]
-        );
-        assert_eq!(schema_json(&Schema::default()), json!({}));
-    }
-}
+#[path = "api_schema_tests.rs"]
+mod tests;

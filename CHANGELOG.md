@@ -569,13 +569,14 @@ Before you upgrade:
 ### Fixed
 
 - `kurama api <API> --schema` carries what limits a value: `const` (as an `enum` of one),
-  `format`, `pattern`, lengths, ranges, `readOnly`, `additionalProperties` and a
-  `required` name that has no property. They were left out while `limitations` was
-  empty, which the guide says means the document's own schema. A keyword that is still
-  not read, such as `not`, is a limitation of the kind `keyword_not_read`, and so is one
-  of `allOf`, `oneOf` and `anyOf` where a schema has two; a `$ref` in an `allOf` that
-  does not resolve is an `unresolved_ref`. The body that `--describe` prints has the
-  `const` and every required name.
+  `format`, `pattern`, lengths, ranges, `readOnly`, `additionalProperties`, a
+  `required` name that has no property, and any keyword kurama does not know. They were
+  left out while `limitations` was empty, which the guide says means the document's own
+  schema. Of two parts of an `allOf` that limit one value the tighter rule is kept, and
+  what stands beside a `$ref` or a combinator is read too; the last part had won. What no
+  one schema says, such as two patterns, is a limitation of the kind `keyword_not_read`.
+  `anyOf: [X, null]` is `X` with `null` allowed and no longer a choice of two. The body
+  that `--describe` prints has the `const` and every required name.
 - An operation of an API description whose path has a `?` or a `#`, such as
   `/search?kind=a` or `/#Action=ListUsers`, is called with its query parameters. They
   went into the value of `kind`, or were not sent at all, with exit 0.

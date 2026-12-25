@@ -426,7 +426,7 @@ impl<'d> Normalizer<'d> {
             return self.document.root_schema(media);
         }
         // Swagger 2.0 keeps type, enum, items on the parameter itself.
-        let mut schema = self.document.schema_fields(parameter, 0, &mut Vec::new());
+        let mut schema = self.document.root_fields(parameter);
         if schema.example.is_none() {
             schema.example = parameter.get("x-example").map(sanitize_value);
         }

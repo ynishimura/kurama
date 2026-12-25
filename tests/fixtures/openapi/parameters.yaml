@@ -55,13 +55,17 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [kind, code, note]
-              properties:
-                kind: {const: card}
-                code: {type: string, pattern: "^[A-Z]{3}$", maxLength: 3}
-                amount: {type: integer, minimum: 1}
-                labels: {type: object, additionalProperties: {type: string}}
+              allOf:
+                - type: object
+                  required: [kind, code, note]
+                  properties:
+                    kind: {const: card}
+                    code: {type: string, pattern: "^[A-Z]{3}$", maxLength: 3}
+                    amount: {type: integer, minimum: 1, maximum: 50}
+                    labels: {type: object, additionalProperties: {type: string}}
+                - properties:
+                    amount: {maximum: 99}
+                    memo: {anyOf: [{type: string, maxLength: 9}, {type: "null"}]}
   /files:
     post:
       operationId: files/upload

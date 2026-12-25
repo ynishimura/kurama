@@ -26,6 +26,8 @@
 //! - `signing_target` - the SigV4 service and region of an `[api.*]` with `aws_profile`
 //! - `start_url` - the start URL of an IAM Identity Center, as a person pastes it
 //! - `openapi` - OpenAPI 3.x / Swagger 2.0 documents normalized into an `ApiSpec`
+//! - `schema_keywords` - what becomes of each keyword of a schema object
+//! - `schema_merge` - two schemas that both hold for one value, as one
 //! - `discovery` - Google Discovery Documents normalized into an `ApiSpec`
 //! - `graphql` - GraphQL introspection results normalized into an `ApiSpec`
 //! - `skill_install` - where `agent install` puts each Agent Skill and whether it rewrites one
@@ -89,6 +91,8 @@ pub mod profile_status;
 pub mod s3_handoff;
 pub mod s3_scan;
 pub mod s3_text;
+mod schema_keywords;
+mod schema_merge;
 pub mod session;
 pub mod signing_target;
 pub mod skill_install;
