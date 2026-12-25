@@ -762,6 +762,12 @@ pub fn sha256_fingerprint(value: &str) -> String {
     format!("sha256:{hex}")
 }
 
+/// The S256 challenge of a PKCE verifier (RFC 7636, 4.2).
+pub fn pkce_challenge_of(verifier: &str) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
+}
+
 /// The keys of the file token store, as `Observed::token_store` reads them.
 fn stored_sources(path: &Path) -> Option<Vec<String>> {
     match std::fs::read_to_string(path) {

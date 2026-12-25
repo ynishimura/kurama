@@ -8,7 +8,9 @@ use serde_json::{Value, json};
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
-use super::{RESULT_ACCESS_KEY, RESULT_SECRET, RESULT_TOKEN, Run, Scenario, Verification};
+use super::{
+    FAKE_AUTH_CODE, RESULT_ACCESS_KEY, RESULT_SECRET, RESULT_TOKEN, Run, Scenario, Verification,
+};
 
 /// The access token of every login the fake portal knows.
 pub const SSO_TOKEN: &str = "fake-sso-token";
@@ -16,6 +18,7 @@ pub const SSO_TOKEN: &str = "fake-sso-token";
 /// of the login, and nowhere else.
 pub const SSO_REFRESH_TOKEN: &str = "fake-sso-refresh-token";
 pub const SSO_CLIENT_SECRET: &str = "fake-sso-client-secret";
+const SSO_CLIENT_ID: &str = "fake-sso-client";
 /// The refresh token of a login that is not renewed any more.
 const SSO_ENDED_REFRESH_TOKEN: &str = "ended-session";
 /// What a poll asks with, and what the person who opened the page made of it:
@@ -91,7 +94,7 @@ pub async fn mount(server: &MockServer, company: Company) {
     answers(
         PATHS[0],
         json!({
-            "clientId": "fake-sso-client",
+            "clientId": SSO_CLIENT_ID,
             "clientSecret": SSO_CLIENT_SECRET,
             "clientSecretExpiresAt": 4_070_908_800_i64,
         }),
@@ -101,7 +104,11 @@ pub async fn mount(server: &MockServer, company: Company) {
     Mock::given(method("POST"))
         .and(path(PATHS[1]))
         .respond_with(|request: &Request| {
-            let code = match params_of(request).get("start_url").map(String::as_str) {
+            let params = params_of(request);
+            if !names_the_client(&params) {
+                return refuse("invalid_client", "InvalidClientException");
+            }
+            let code = match params.get("start_url").map(String::as_str) {
                 Some(WAITING_START_URL) => WAITING_DEVICE_CODE,
                 Some(REFUSED_START_URL) => REFUSED_DEVICE_CODE,
                 _ => DEVICE_CODE,
@@ -205,9 +212,22 @@ pub fn params_of(request: &Request) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// `SSO_TOKEN` for the code the fake browser brings with the verifier that
-/// belongs to it, for a refresh token and, from the second poll on, for the
-/// device code.
+/// Whether a request is from the client `/client/register` answered.
+fn names_the_client(params: &BTreeMap<String, String>) -> bool {
+    let is = |name: &str, value: &str| params.get(name).is_some_and(|sent| sent == value);
+    is("client_id", SSO_CLIENT_ID) && is("client_secret", SSO_CLIENT_SECRET)
+}
+
+fn refuse(error: &str, kind: &str) -> ResponseTemplate {
+    ResponseTemplate::new(400)
+        .insert_header("x-amzn-ErrorType", kind)
+        .set_body_json(json!({ "error": error, "error_description": "the fake refuses" }))
+}
+
+/// `SSO_TOKEN` for the code the fake browser brings and, from the second poll
+/// on, for the device code, each from the registered client; and for a refresh
+/// token. The page the code is from does not come here, so whether the verifier
+/// and the redirect belong to it is for `assume_role_sso_signs_in_and_goes_on`.
 struct Tokens {
     polls: AtomicUsize,
     /// How often a person signed in.
@@ -218,15 +238,13 @@ impl Respond for Tokens {
     fn respond(&self, request: &Request) -> ResponseTemplate {
         let params = params_of(request);
         let param = |name: &str| params.get(name).map(String::as_str);
-        let refuse = |error: &str, kind: &str| {
-            ResponseTemplate::new(400)
-                .insert_header("x-amzn-ErrorType", kind)
-                .set_body_json(json!({ "error": error, "error_description": "the fake refuses" }))
-        };
-        let known = match param("grant_type") {
-            Some("authorization_code") => {
-                param("code") == Some("fake-auth-code") && param("code_verifier").is_some()
-            }
+        let grant = param("grant_type");
+        // The logins the scenarios seed name clients of their own.
+        if grant != Some("refresh_token") && !names_the_client(&params) {
+            return refuse("invalid_client", "InvalidClientException");
+        }
+        let known = match grant {
+            Some("authorization_code") => param("code") == Some(FAKE_AUTH_CODE),
             Some("refresh_token") => param("refresh_token") != Some(SSO_ENDED_REFRESH_TOKEN),
             Some("urn:ietf:params:oauth:grant-type:device_code") => match param("device_code") {
                 Some(REFUSED_DEVICE_CODE) => {

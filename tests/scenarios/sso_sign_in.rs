@@ -2,12 +2,14 @@
 //! run lacks it and with `kurama login`, driven on a pseudo terminal. The
 //! cases of a run nobody can sign in for are under `tests/cases/assume-role/`.
 
+use std::collections::BTreeMap;
+
 use crate::support::identity_center::{
     AWS_CONFIG, CORP_LOGIN, DEVICE_CODE, ENDED_LOGIN, LEGACY_LOGIN, SSO_USER_CODE, WAITING_LOGIN,
     expect_logins_written, in_home, paths, sso_scenario,
 };
 use crate::support::tui::{self, Key};
-use crate::support::{AwsSecrets, RESULT_ACCESS_KEY, Scenario, run};
+use crate::support::{AwsSecrets, RESULT_ACCESS_KEY, Scenario, pkce_challenge_of, run};
 
 /// Wide enough for a hint.
 const UNWRAPPED: tui::Size = tui::Size {
@@ -70,6 +72,19 @@ fn assume_role_sso_signs_in_and_goes_on() {
         "the browser opens the page of the region once",
         first.open_calls.len() == 1 && parts.iter().all(|part| first.open_calls[0].contains(part)),
         format!("{:?}", first.open_calls),
+    );
+    // IAM Identity Center refuses a code that comes with anything else.
+    let page = url::Url::parse(&first.open_calls[0]).unwrap();
+    let page: BTreeMap<String, String> = page.query_pairs().into_owned().collect();
+    let redeemed = &first.oauth_calls[1].params;
+    let verifier = redeemed.get("code_verifier").map_or("", String::as_str);
+    v.check(
+        "the code is redeemed with the verifier, the client and the redirect of that page",
+        page.get("code_challenge") == Some(&pkce_challenge_of(verifier))
+            && ["client_id", "redirect_uri"]
+                .iter()
+                .all(|name| page.get(*name) == redeemed.get(*name)),
+        format!("page {page:?} redeemed {redeemed:?}"),
     );
     expect_logins_written(&mut v, &[CORP_LOGIN]);
     v.finish();
