@@ -14,6 +14,8 @@ skips it.
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-26
+
 In short:
 
 - **Upgrade if you use `kurama db --execute --rollback`**: it could keep the change
