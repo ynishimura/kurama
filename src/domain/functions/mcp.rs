@@ -306,14 +306,11 @@ fn with_query(target: String, query: Option<&Value>) -> Result<String, String> {
     if pairs.is_empty() {
         return Ok(target);
     }
-    if !target.contains('/') {
+    let is_path = |part: &str| part.starts_with('/') || part.contains("://");
+    if !target.split_whitespace().any(is_path) {
         return Err(format!(
             "call_api: `query` goes with a path; give the parameters of operation {target} in `params`"
         ));
-    }
-    // Behind a `#` they would not be sent.
-    if target.contains('#') {
-        return Err("call_api: `target` has a `#`; write %23 for one in a value".into());
     }
     let joiner = if target.contains('?') { '&' } else { '?' };
     Ok(format!("{target}{joiner}{pairs}"))

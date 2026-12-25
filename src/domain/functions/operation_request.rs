@@ -123,7 +123,7 @@ pub fn build_operation_request(
         match parameter.location {
             ParameterLocation::Path => {
                 let filled = fill_path_parameter(&path, &parameter.name, value);
-                check_filled_path(&path, &filled).map_err(|message| {
+                check_path_value(&path, value, &filled).map_err(|message| {
                     OperationRequestError::InvalidValue {
                         name: parameter.name.clone(),
                         message: message.to_string(),
@@ -180,12 +180,14 @@ pub fn fill_path_parameter(path: &str, name: &str, value: &str) -> String {
         .replace(&format!("{{+{name}}}"), &encode_path_segment(value, true))
 }
 
-/// Whether `filled` still is the path of the operation, `path` before a value
-/// went in: no part of it became empty, as with an unset shell variable, and
-/// none reads as `.` or `..`, which a server resolves.
-fn check_filled_path(path: &str, filled: &str) -> Result<(), &'static str> {
+/// Whether `filled` still is the path of the operation, which `path` was
+/// before `value` went in: nothing in it is left empty, as with an unset shell
+/// variable, and no part reads as `.` or `..`, which a server resolves.
+fn check_path_value(path: &str, value: &str, filled: &str) -> Result<(), &'static str> {
     let empty_parts = |path: &str| path.split('/').filter(|part| part.is_empty()).count();
-    if empty_parts(filled) > empty_parts(path) {
+    // The slash at the end of a `{+name}` before a `:verb` ends no part.
+    let ends_empty = filled.contains("/:") && !path.contains("/:");
+    if value.is_empty() || ends_empty || empty_parts(filled) > empty_parts(path) {
         return Err(
             "the value leaves a part of the path empty; if that is meant, write the path itself as TARGET",
         );
@@ -399,6 +401,10 @@ mod tests {
             ("/v1/{+id}:{sid}", "/", "x", "id"),
             ("/v1/{sid}/{+id}", "projects/p/secrets/", "x", "id"),
             ("/v1/{sid}/{+id}", "projects//secrets", "x", "id"),
+            // The value shares its part of the path with other text.
+            ("/v1/{+id}:{sid}", "ops/", "x", "id"),
+            ("/users/{id}:{sid}", "", "x", "id"),
+            ("/users({id})/{sid}", "", "x", "id"),
         ] {
             let refused = session(path, id, sid).unwrap_err();
             let start = format!("parameter {named}: the value leaves a part of the path empty");

@@ -32,12 +32,6 @@ pub fn parse_target(target: &str) -> Result<ApiTarget, String> {
         }
         _ => (None, target),
     };
-    if location.contains('#') {
-        return Err(
-            "TARGET has a `#`, and what follows it is never sent; write %23 for one in a value"
-                .into(),
-        );
-    }
     let location = if location.starts_with('/') {
         TargetLocation::Path(location.to_string())
     } else if location.starts_with("http://") || location.starts_with("https://") {
@@ -331,20 +325,6 @@ pub fn reason_phrase(status: u16) -> &'static str {
 mod tests {
     use super::*;
     use serde_json::json;
-
-    /// A URL keeps what follows a `#` to itself.
-    #[test]
-    fn a_target_with_a_fragment_is_refused() {
-        for target in [
-            "/search?q=C#",
-            "GET /items#one",
-            "https://api.example.com/a#b",
-        ] {
-            let error = parse_target(target).unwrap_err();
-            assert!(error.contains("write %23"), "{target}: {error}");
-        }
-        assert!(parse_target("/search?q=C%23").is_ok());
-    }
 
     #[test]
     fn targets_are_paths_urls_or_method_and_path() {
