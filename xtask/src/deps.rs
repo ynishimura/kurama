@@ -103,7 +103,7 @@ pub(crate) fn importers() -> BTreeMap<String, BTreeSet<String>> {
 }
 
 /// Source text before the test module; test-only files are skipped.
-fn production_code(path: &Path) -> Option<String> {
+pub(crate) fn production_code(path: &Path) -> Option<String> {
     let name = path.file_name()?.to_string_lossy();
     if name == "tests.rs" || name.ends_with("_tests.rs") {
         return None;
