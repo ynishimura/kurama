@@ -344,7 +344,7 @@ fn a_call_sends_the_values_that_were_checked() {
     let run = call(
         r#"{"api": "a", "target": "/t", "method": "GET", "method": "PUT",
             "params": {"b": [1], "a": 1.10, "b": 2.50, "gone": 1, "gone": null},
-            "query": {"z": 1, "z": 2}, "body": "x", "body": [1.10]}"#,
+            "query": {"z": 1, "z": 2}, "body": "x", "body": [1.10], "shape": false}"#,
     )
     .unwrap();
     assert_eq!(
@@ -373,6 +373,14 @@ fn a_call_sends_the_values_that_were_checked() {
         let refused = call(unreadable).unwrap_err();
         assert!(refused.starts_with("call_api: "), "{refused}");
     }
+    // Read as the name of a tool, but as no list of arguments.
+    let nested = r#"{"id": 1, "method": "tools/call", "params":
+        {"$serde_json::private::RawValue": "{\"name\": \"call_api\"}"}}"#;
+    let Incoming::Refused { answer, .. } = read_message(nested, &every(), &Access::open()) else {
+        panic!("{nested} is refused");
+    };
+    let text = answer["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.starts_with("tools/call: "), "{text}");
 }
 
 #[test]

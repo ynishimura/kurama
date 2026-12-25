@@ -52,6 +52,7 @@ fn yaml_fault(error: &serde_saphyr::Error) -> String {
     let fault = match error {
         serde_saphyr::Error::DuplicateMappingKey { .. } => "a key is given twice",
         serde_saphyr::Error::NonFiniteFloat { .. } => "a number has no finite value",
+        serde_saphyr::Error::MultipleDocuments { .. } => "more than one document",
         serde_saphyr::Error::InvalidUtf8Input => "the text is not UTF-8",
         _ => "cannot be read",
     };
@@ -150,6 +151,10 @@ mod tests {
             (
                 "a: 86753e999\n",
                 "YAML: a number has no finite value at line 1, column 4",
+            ),
+            (
+                "a: 1\n---\nb: PRIVATE_SECOND\n",
+                "YAML: more than one document at line 3, column 1",
             ),
             (
                 "{\"token\": \"PRIVATE_JSON\" oops}",
