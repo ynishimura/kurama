@@ -739,7 +739,7 @@ Before you upgrade:
   with a hint: to check `client_id` and `client_secret` where the server does not accept
   the client, else to run `kurama login <source> --force`. A `client_credentials` source
   gets a new token by itself, whatever the server answered to the refresh.
-- An authorization server that is busy or out of order (`temporarily_unavailable`,
+- An authorization server that is too busy to give a token (`temporarily_unavailable`,
   `server_error`, `slow_down`, HTTP 429 or 5xx) gives the hint to try again later, for
   a refresh and for a new token, and `retry` in the JSON error is `read_only_retry`.
 - Parallel `kurama api` calls whose token the API rejected at the same moment refresh it
@@ -755,7 +755,8 @@ Before you upgrade:
   removed, or has another `kind` now. It said that nothing was kept, and the token
   stayed. `kurama config remove` and `config set` name the command for it.
 - `kurama logout` waits for a run that is just refreshing the token it removes. It said
-  that the token was cleared, and that run stored the new one after it.
+  that the token was cleared, and that run stored the new one after it. It does not wait
+  for a login that a person has open: the stored token goes at once.
 - `kurama env`, `exec` and `console` end when AWS takes a request and does not answer
   it. An answer has 30 seconds to begin now, for each of the up to three tries of a
   request to STS; before, such a run never ended. The time a person takes to approve a read in

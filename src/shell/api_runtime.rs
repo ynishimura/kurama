@@ -188,39 +188,33 @@ impl ApiRuntime {
             pkce_verifier: random_value(),
             state: random_value(),
         };
-        let not_locked = || not_locked(&client.name);
-        let free = ProfileLock::try_acquire(&self.locks_dir, &client.name);
-        let lock = match free.with_context(not_locked)? {
+        let lock = match lock_or_open_login(&self.locks_dir, &client.name).await? {
             Some(lock) => lock,
-            None if ProfileLock::is_login_open(&self.locks_dir, &client.name)
-                && let Some(output) = self.reuse_stored_token(&input).await =>
-            {
-                return Ok(output);
-            }
             None => {
-                let lock = lock_token(&self.locks_dir, &client.name).await?;
                 input.now = crate::adapters::clock::now();
-                lock
+                if let Some(output) = self.reuse_stored_token(&input).await {
+                    return Ok(output);
+                }
+                lock_after_login(&self.locks_dir, &client.name).await?
             }
         };
-        // Every other grant replaces a token that is of no use to anybody.
-        let login = match input.mode {
-            TokenMode::ForceGrant if client.grant_type.needs_human() => Some(
-                ProfileLock::mark_login(&self.locks_dir, &client.name).with_context(not_locked)?,
-            ),
-            _ => None,
-        };
+        input.now = crate::adapters::clock::now();
         // In a task, which outlives a caller that is stopped or leaves: see
         // `execute_token_workflow` for what it still finishes then.
         let (mut answer, answered) = oneshot::channel();
         let runtime = self.clone();
         finish_before_exit(async move {
             let output = execute_token_workflow(&runtime, input, answer.closed()).await;
-            drop(login);
             drop(lock);
             let _ = answer.send(output);
         });
         answered.await.context("Failed to wait for the token")?
+    }
+
+    /// Tell the runs beside this one, which has the lock of the source, that it
+    /// waits for a person now. Where that fails, they wait for its end.
+    pub(super) fn mark_login(&self, name: &str) -> Option<ProfileLock> {
+        ProfileLock::mark_login(&self.locks_dir, name).ok()
     }
 
     /// The stored token where it is good for this run as it is. The workflow
@@ -602,12 +596,38 @@ pub fn with_bearer(mut request: HttpRequest, token: &OAuthToken) -> HttpRequest 
     request
 }
 
-/// The lock of the source `name`, once no other run is getting a token for it.
-pub(super) async fn lock_token(locks_dir: &Path, name: &str) -> Result<ProfileLock> {
+/// How soon a waiting run sees that the lock is free, or that a login opened.
+const LOCK_POLL: Duration = Duration::from_millis(50);
+
+/// The lock of the source `name` once no other run is getting a token for it,
+/// or `None` as soon as the run that has it waits for a person to log in.
+pub(super) async fn lock_or_open_login(
+    locks_dir: &Path,
+    name: &str,
+) -> Result<Option<ProfileLock>> {
+    let mut is_told = false;
+    loop {
+        let free = ProfileLock::try_acquire(locks_dir, name);
+        if let Some(lock) = free.with_context(|| not_locked(name))? {
+            return Ok(Some(lock));
+        }
+        if ProfileLock::is_login_open(locks_dir, name) {
+            return Ok(None);
+        }
+        if !is_told {
+            progress!("# Waiting for the run of kurama that is getting a token for '{name}'");
+            is_told = true;
+        }
+        tokio::time::sleep(LOCK_POLL).await;
+    }
+}
+
+/// The lock of the source `name` once the login that is open has ended.
+async fn lock_after_login(locks_dir: &Path, name: &str) -> Result<ProfileLock> {
     let (dir, source) = (locks_dir.to_owned(), name.to_owned());
     let locked = tokio::task::spawn_blocking(move || {
         ProfileLock::acquire(&dir, &source, || {
-            progress!("# Waiting for the run of kurama that is getting a token for '{source}'")
+            progress!("# Waiting for the login to '{source}' that is open in another terminal")
         })
     });
     let locked = locked.await.context("Failed to wait for the token lock")?;

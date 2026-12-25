@@ -117,6 +117,13 @@ pub enum TokenEffect {
     },
 }
 
+impl TokenEffect {
+    /// Whether the run waits for a person from here on, which can take minutes.
+    pub fn asks_a_person(&self) -> bool {
+        matches!(self, Self::Authorize { .. } | Self::ShowDeviceCode { .. })
+    }
+}
+
 impl std::fmt::Debug for TokenEffect {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {

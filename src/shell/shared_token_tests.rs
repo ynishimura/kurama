@@ -44,6 +44,18 @@ impl Runs {
         self.server.asked.notified().await;
         run
     }
+
+    /// Until the run beside this one waits for a person.
+    async fn wait_for_open_login(&self) {
+        let is_open = || ProfileLock::is_login_open(&self.runtime.locks_dir, &self.client.name);
+        let open = async {
+            while !is_open() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let open = tokio::time::timeout(Duration::from_secs(5), open).await;
+        open.expect("no run waits for a person");
+    }
 }
 
 fn replace(rejected: &str) -> TokenMode {
@@ -78,6 +90,8 @@ async fn a_run_waits_for_the_new_token_of_another(#[case] source: &str, #[case] 
 async fn a_good_token_is_used_beside_an_open_login(#[case] mode: TokenMode) {
     let runs = Runs::new(PUBLIC_CLIENT);
     let login = runs.start(TokenMode::ForceGrant).await;
+    runs.server.let_answer.notify_one();
+    runs.wait_for_open_login().await;
     let output = tokio::time::timeout(
         Duration::from_secs(5),
         runs.runtime.ensure_token(&runs.client, mode),
@@ -87,6 +101,44 @@ async fn a_good_token_is_used_beside_an_open_login(#[case] mode: TokenMode) {
     .unwrap();
     assert!(output.reused);
     assert_eq!(output.token.access_token, "old");
+    login.abort();
+}
+
+/// Not only `login --force`: the stored token is over, and so is its refresh.
+#[tokio::test]
+#[serial_test::serial]
+async fn a_run_that_starts_to_wait_for_a_person_says_so() {
+    let mut runs = Runs::new(PUBLIC_CLIENT);
+    runs.server.refuses = true;
+    runs.runtime.set_token_http(Arc::new(runs.server.clone()));
+    runs.runtime.token_store = Arc::new(Store::expired(&runs.client));
+    let login = runs.start(TokenMode::Reuse).await;
+    assert!(!ProfileLock::is_login_open(
+        &runs.runtime.locks_dir,
+        &runs.client.name
+    ));
     runs.server.let_answer.notify_one();
-    login.await.unwrap().unwrap_err();
+    runs.server.asked.notified().await;
+    runs.server.let_answer.notify_one();
+    runs.wait_for_open_login().await;
+    login.abort();
+}
+
+/// It waited for a refresh, and a login got the lock before it.
+#[tokio::test]
+#[serial_test::serial]
+async fn a_waiting_run_sees_a_login_that_opens() {
+    let runs = Runs::new(PUBLIC_CLIENT);
+    let (dir, name) = (&runs.runtime.locks_dir, &runs.client.name);
+    let _holder = ProfileLock::acquire(dir, name, || {}).unwrap();
+    let both = async {
+        tokio::join!(
+            runs.runtime.ensure_token(&runs.client, TokenMode::Reuse),
+            async { ProfileLock::mark_login(dir, name).unwrap() }
+        )
+    };
+    let (output, _login) = tokio::time::timeout(Duration::from_secs(5), both)
+        .await
+        .expect("the run waited for the login");
+    assert_eq!(output.unwrap().token.access_token, "old");
 }

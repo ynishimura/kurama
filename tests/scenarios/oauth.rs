@@ -344,14 +344,21 @@ fn oauth_logout_beside_a_refresh_leaves_no_token() {
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn oauth_logout_beside_an_open_login_removes_the_token_at_once() {
     let id = "oauth_logout_beside_an_open_login_removes_the_token_at_once";
-    for logout in [["logout", "github"], ["logout", "--all"]] {
+    let good = stored_token_json("good-token", 3600, true);
+    let expired = stored_token_json("stale-token", -60, false);
+    let logins: [(&[&str], _, _); 3] = [
+        (&["--force"], &good, ["logout", "github"]),
+        (&["--force"], &good, ["logout", "--all"]),
+        (&[], &expired, ["logout", "github"]),
+    ];
+    for (options, stored, logout) in logins {
         let mut t = tui::launch_command(
             Scenario::tui(id)
                 .with_session_cache()
                 .with_extra_config(AUTH_CODE_CONFIG)
-                .with_stored_token("github", &stored_token_json("good-token", 3600, true)),
+                .with_stored_token("github", stored),
             tui::STANDARD,
-            &["login", "github", "--force", "--no-browser"],
+            &[&["login", "github", "--no-browser"], options].concat(),
         );
         t.wait_for("# Waiting for the browser")
             .run_beside(&logout)

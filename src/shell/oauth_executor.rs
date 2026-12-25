@@ -80,10 +80,14 @@ pub async fn execute_token_workflow(
     let mut event = TokenEvent::Start { input };
     let mut listener: Option<CallbackListener> = None;
     let mut cache_error: Option<TokenStoreError> = None;
+    let mut _open_login = None;
 
     loop {
         let (next_state, effects) = step(state, event);
 
+        if effects.iter().any(TokenEffect::asks_a_person) {
+            _open_login = runtime.mark_login(&profile);
+        }
         let finishes = matches!(next_state, TokenState::Refreshing { .. })
             || effects
                 .iter()

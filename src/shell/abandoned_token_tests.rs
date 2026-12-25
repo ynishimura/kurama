@@ -29,16 +29,21 @@ pub(super) struct Server {
     requests: Arc<Mutex<Vec<String>>>,
     pub(super) asked: Arc<Notify>,
     pub(super) let_answer: Arc<Notify>,
-    refuses: bool,
+    pub(super) refuses: bool,
 }
 
 #[async_trait]
 impl HttpClient for Server {
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse, HttpError> {
+        let asks_for_a_code = request.url.ends_with("/device");
         self.requests.lock().unwrap().push(request.url);
         self.asked.notify_one();
         self.let_answer.notified().await;
         let (status, body) = match self.refuses {
+            _ if asks_for_a_code => (
+                200,
+                r#"{"device_code":"dc","user_code":"AB-CD","verification_uri":"https://as.example.com/enter","expires_in":300}"#,
+            ),
             true => (400, r#"{"error":"invalid_grant"}"#),
             false => (
                 200,
@@ -57,7 +62,7 @@ impl HttpClient for Server {
 pub(super) struct Store(Arc<Mutex<Option<OAuthToken>>>);
 
 impl Store {
-    fn expired(client: &OAuthClientConfig) -> Self {
+    pub(super) fn expired(client: &OAuthClientConfig) -> Self {
         Self::expiring_in(-60, client)
     }
 
