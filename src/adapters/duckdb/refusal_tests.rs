@@ -2,7 +2,7 @@
 //! says about it. `^` marks the place in each statement.
 
 use super::connection::Connection;
-use super::refusal;
+use super::{refusal, sql};
 use crate::domain::types::dataset::{DataError, sql_string};
 use std::sync::Arc;
 
@@ -15,7 +15,7 @@ fn shop() -> Connection {
     for (name, columns) in SOURCES.into_iter().zip([
         "1 AS id, 20 AS amount, 'SYNTHETIC' AS note, 0 AS \"lat,lng\"",
         "1 AS id, 'East' AS region",
-        "1 AS \"Größe\"",
+        "1 AS \"Größe\", 2 AS \"user.name\"",
     ]) {
         let view = format!("CREATE VIEW \"{name}\" AS SELECT {columns}");
         shop.execute(&view, "source schema").unwrap();
@@ -25,7 +25,9 @@ fn shop() -> Connection {
 
 fn select(shop: &Connection, sql: &str, sources: &[&str]) -> Result<(), DataError> {
     let tree = shop.parse_select(sql, sources)?;
-    shop.bind_select(sql, &tree)
+    let read = sources.iter().filter(|name| sql::reads_table(&tree, name));
+    let read: Vec<_> = read.map(|&name| name.into()).collect();
+    shop.bind_select(sql, &tree, &read)
 }
 
 /// The message without its place, which is where `^` is in `marked`, and
@@ -52,6 +54,12 @@ fn data_refusal_names_the_unknown_column_and_the_closest_one() {
             Some("amount"),
         ),
         ("SELECT ^grÖße FROM \"Übersicht\"", "grÖße", Some("Größe")),
+        // A header with a dot is no table and its column.
+        (
+            "SELECT ^user_name FROM \"Übersicht\"",
+            "user_name",
+            Some("user.name"),
+        ),
         // Only `customers` has one.
         ("SELECT ^region FROM orders", "region", None),
         // The engine offers `note`, and one header as `lat` and `lng`.
@@ -78,28 +86,20 @@ fn data_refusal_names_the_unknown_column_and_the_closest_one() {
 #[test]
 fn data_refusal_lists_the_columns_of_the_tables_that_are_read() {
     let shop = shop();
-    let listed = |sql: &str, read: &[&str]| {
-        let read: Vec<_> = read.iter().map(|&name| name.into()).collect();
-        let error = select(&shop, sql, &SOURCES).unwrap_err();
-        match refusal::list_columns(&shop, &read, error) {
-            DataError::Sql(fault) => fault.known.map(|names| names.to_string()),
-            error => panic!("{sql}: {error}"),
-        }
+    let listed = |sql: &str| match select(&shop, sql, &SOURCES).unwrap_err() {
+        DataError::Sql(fault) => fault.known.map(|names| names.to_string()),
+        error => panic!("{sql}: {error}"),
     };
     let orders = "\"id\", \"amount\", \"note\" and more";
     let both = "\"orders\".\"id\", \"orders\".\"amount\", \"orders\".\"note\", \"customers\".\"id\", \
                 \"customers\".\"region\" and more";
-    for (sql, read, expected) in [
-        ("SELECT x FROM orders", &["orders"][..], Some(orders)),
-        ("SELECT o.x FROM orders o", &["orders"], Some(orders)),
-        (
-            "SELECT x FROM orders, customers",
-            &["orders", "customers"],
-            Some(both),
-        ),
-        ("SELECT nope(1) FROM orders", &["orders"], None),
+    for (sql, expected) in [
+        ("SELECT x FROM orders", Some(orders)),
+        ("SELECT o.x FROM orders o", Some(orders)),
+        ("SELECT x FROM orders, customers", Some(both)),
+        ("SELECT nope(1) FROM orders", None),
     ] {
-        assert_eq!(listed(sql, read).as_deref(), expected, "{sql}");
+        assert_eq!(listed(sql).as_deref(), expected, "{sql}");
     }
 }
 
@@ -239,12 +239,7 @@ fn data_refusal_takes_no_place_from_a_source_that_changed() {
     let path = sql_string(&file.path().to_string_lossy());
     let view = format!("CREATE VIEW orders AS SELECT * FROM read_csv({path})");
     connection.execute(&view, "source schema").unwrap();
-    // The columns are listed from the catalog, whatever the file is now.
-    let read = ["orders".to_owned()];
-    let unknown = select(&connection, "SELECT x FROM orders", &["orders"]).unwrap_err();
     std::fs::write(&file, b"\xff\xfe\x00zz\n\x80,,,\"\n").unwrap();
-    let error = refusal::list_columns(&connection, &read, unknown).to_string();
-    assert!(error.ends_with("; the tables read have \"id\""), "{error}");
     let sql = "SELECT id FROM orders /* as long as the CREATE VIEW, or longer */";
     assert_eq!(refuse(&connection, sql), GENERAL);
     drop(file);

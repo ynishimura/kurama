@@ -13,14 +13,14 @@
 
 use crate::shell::cli::client::json_args;
 use crate::stdout::print_json;
-use anyhow::{Context, Result};
+use anyhow::Result;
 use clap::{Arg, ArgAction, Command, ValueHint};
 use clap_complete::engine::ArgValueCandidates;
 
 use super::config_add::{SaveReport, read_input};
 use super::logout::pasted_key_sources;
 use crate::adapters::config::Config;
-use crate::adapters::config::edit::Change;
+use crate::adapters::config::edit::{Change, Edit};
 use crate::adapters::config::writer::ConfigFile;
 use crate::console::progress;
 use crate::domain::functions::operation_command::shell_quote;
@@ -135,7 +135,12 @@ pub async fn run(request: &EditRequest, dry_run: bool, json: bool) -> Result<()>
     }
     let validated = file.validate_edit(&edit).await;
     let validated = match request {
-        EditRequest::Set { path, .. } => validated.with_context(|| format!("with {path} set"))?,
+        EditRequest::Set { path, value } => validated.map_err(|refused| {
+            let read_as = Edit::not_a_string(value)
+                .filter(|_| refused.to_string().contains("expected a string"))
+                .map(|kind| format!(" to {kind} ('\"...\"' is a string)"));
+            refused.context(format!("with {path} set{}", read_as.unwrap_or_default()))
+        })?,
         _ => validated?,
     };
     let mut warnings = validated.warnings.clone();
