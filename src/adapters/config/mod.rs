@@ -41,6 +41,7 @@ pub mod auth;
 pub mod aws;
 pub mod check;
 pub mod constants;
+pub mod core;
 pub mod data;
 pub mod db;
 mod diff;
@@ -81,7 +82,7 @@ use tracing::debug;
 #[serde(deny_unknown_fields)]
 pub struct Config {
     #[serde(default)]
-    pub core: CoreConfig,
+    pub core: core::CoreConfig,
     #[serde(default)]
     pub openapi: openapi::OpenApiConfig,
     #[serde(default)]
@@ -175,15 +176,6 @@ fn valid<T>(
     sections
         .iter()
         .filter_map(|(name, typed)| typed.as_ref().ok().map(|typed| (name, typed)))
-}
-
-/// Settings that do not depend on a provider.
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(deny_unknown_fields)]
-pub struct CoreConfig {
-    /// Log level for kurama's own events; `RUST_LOG` wins.
-    #[serde(default)]
-    pub log_level: Option<String>,
 }
 
 impl Config {
@@ -568,7 +560,7 @@ mod tests {
                  [onepassword.mappings]\ndefault = \"personal\"\n",
             )
             .unwrap();
-            assert_eq!(config.core.log_level.as_deref(), Some("debug"));
+            assert_eq!(config.core.log_level, Some(core::LogLevel::Debug));
             assert_eq!(config.aws.session_name.prefix, "team");
             assert!(!config.aws.session_cache.enabled);
             assert_eq!(config.onepassword.vault.as_deref(), Some("Agent"));

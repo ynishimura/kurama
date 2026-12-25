@@ -424,7 +424,7 @@ mouse = false
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了。ヘルプやエラーの上では <kbd>q</kbd> はそれを閉じる |
 
 ## 設定
-<!-- en: 0f2fff98d9ad -->
+<!-- en: de1bc20c1d27 -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -474,7 +474,7 @@ kurama は `~/.config/kurama/config.toml` を読みます。別のファイル�
 
 ```toml
 [core]
-log_level = "info"             # logs of kurama on stderr, none without it; RUST_LOG wins
+log_level = "info"             # logs of kurama on stderr: off (default), error, warn, info, debug or trace; RUST_LOG wins
 
 [aws]
 # Optional: the proxy kurama's own STS requests go through (see "STS through a proxy").

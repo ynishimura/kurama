@@ -229,7 +229,7 @@ mod tests {
 
     #[rstest::rstest]
     #[case("the top level", "api", "table", &[])]
-    #[case("[core]", "log_level", "string", &[])]
+    #[case("[core]", "log_level", "enum", &["off", "error", "warn", "info", "debug", "trace"])]
     #[case("[api.*]", "base_url", "string", &[])]
     #[case("[auth.*]", "kind", "enum", &["oauth", "token", "secrets"])]
     #[case("[auth.*]", "grant_type", "enum", &["authorization_code", "device_code", "client_credentials"])]

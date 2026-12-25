@@ -542,6 +542,9 @@ Before you upgrade:
   Request logs use fixed labels.
 - Updated `aws-smithy-http` to 0.64.3 and `aws-smithy-runtime` to 1.17.1.
   The AWS SDK dependency tree no longer includes `pin-utils`.
+- **Breaking:** `[core] log_level` is one of `off`, `error`, `warn`, `info`, `debug` and
+  `trace`; anything else is `CONFIG_INVALID` with its line. A misspelled level was saved,
+  called valid and ignored. `RUST_LOG` names the targets, as before.
 
 ### Fixed
 
