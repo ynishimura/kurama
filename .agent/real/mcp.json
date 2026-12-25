@@ -3,9 +3,9 @@
   "feature": "mcp",
   "status": "verified",
   "reason": null,
-  "commit": "f642d4477fa822c6c0a84c25378d40d4b0f29b94",
-  "feature_hash": "d9f651109fab0efe",
-  "diff_hash": "cbf29ce484222325",
+  "commit": "8eff74017571e5a2523144f2e826cd25521074ab",
+  "feature_hash": "8c8615d3b24ce924",
+  "diff_hash": "ce8d1b16f7c480c3",
   "environment": "real-services",
   "access": "read-only",
   "command": [
@@ -16,7 +16,7 @@
     "real",
     "mcp"
   ],
-  "generated_at": "2026-12-24T04:35:43.367725+00:00",
+  "generated_at": "2026-12-25T03:16:30.018164+00:00",
   "observed": [
     {
       "test": "mcp_http_serves_an_api_to_a_client_holding_the_token",

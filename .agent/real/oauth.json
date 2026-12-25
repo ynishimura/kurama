@@ -3,9 +3,9 @@
   "feature": "oauth",
   "status": "verified",
   "reason": null,
-  "commit": "948762658eaef4a6815bfad12f38df276809e9f2",
-  "feature_hash": "2d76799fc454c7dd",
-  "diff_hash": "3f55cbca6598acd6",
+  "commit": "8eff74017571e5a2523144f2e826cd25521074ab",
+  "feature_hash": "29e30ea9044ab548",
+  "diff_hash": "f260b4557ef539f1",
   "environment": "real-services",
   "access": "read-only",
   "command": [
@@ -16,7 +16,7 @@
     "real",
     "oauth"
   ],
-  "generated_at": "2026-12-23T05:53:52.504937+00:00",
+  "generated_at": "2026-12-25T03:13:36.896866+00:00",
   "observed": [
     {
       "test": "oauth_real_client_credentials_grant_issues_a_token",
