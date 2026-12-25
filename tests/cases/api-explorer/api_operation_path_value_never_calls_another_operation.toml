@@ -1,0 +1,42 @@
+# A path parameter is one part of the path. An empty value (an unset shell
+# variable) counts as missing, and `.` or `..` is refused: each would make
+# the request of another operation, a DELETE of the parent among them. An
+# agent's `--confirm` for one operation covers no other.
+id = "api_operation_path_value_never_calls_another_operation"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+openapi = "file"
+target = "operation"
+parameters = "invalid"
+
+[input]
+args = ["api", "pets", "DELETE /pets/{petId}", "-P", "petId=", "--confirm"]
+then_run = [
+  ["api", "pets", "DELETE /pets/{petId}", "-P", "petId=..", "--confirm"],
+  ["api", "pets", "DELETE /pets/{petId}", "-P", "petId=.", "--confirm", "--dry-run"],
+]
+env = { KURAMA_AGENT = "1" }
+config = """
+[api.pets]
+base_url = "{server}/api"
+openapi = "{fixtures}/petstore.json"
+"""
+
+[expect]
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_contains = ["parameter petId: \".\" makes a `.` or `..` segment of the path"]
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+error = { code = "API_PARAMETER_MISSING", exit = 2 }
+stderr_contains = ["operation DELETE /pets/{petId} needs -P petId=<value>"]
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 1
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_contains = ["parameter petId: \"..\" makes a `.` or `..` segment of the path"]
+api_calls = { count = 0 }

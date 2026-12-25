@@ -266,6 +266,9 @@ Before you upgrade:
   another type, and names it. It made the call without the argument, so a filter
   written as text (`"params": "{\"status\": \"sold\"}"`) answered the whole list. Every
   `inputSchema` says `additionalProperties: false`.
+- **Breaking:** An empty value of a path parameter (`-P id=`) counts as missing, and `.`
+  or `..` as one is refused. The request was that of another operation. A `?` or `#` in
+  the value stays part of the path.
 - `kurama config set PATH VALUE` takes a string without quotes: `config set
   auth.pets.env_var PET_KEY`. What is TOML is read as before. An error names the key.
 - **Breaking:** `kurama api --json` prints the body as JSON (a text as a string), as

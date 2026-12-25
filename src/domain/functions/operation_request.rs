@@ -78,6 +78,9 @@ impl std::fmt::Display for OperationRequestError {
 /// into the template (percent-encoded), query parameters appended, header
 /// parameters set, the body with the operation's media type. `params` are
 /// `-P name=value` pairs in order; a name may repeat for a query parameter.
+/// A path parameter has to stay what the template says it is, one part of
+/// the path: an empty value counts as none, and one that makes a `.` or `..`
+/// segment is refused, since either would call another operation.
 /// A GraphQL operation is its query document with the default selection.
 pub fn build_operation_request(
     base_url: &str,
@@ -116,10 +119,19 @@ pub fn build_operation_request(
                 message,
             }
         })?;
+        if parameter.location == ParameterLocation::Path && value.is_empty() {
+            continue;
+        }
         given.push(parameter.name.as_str());
         match parameter.location {
             ParameterLocation::Path => {
                 path = fill_path_parameter(&path, &parameter.name, value);
+                if path.split('/').any(|segment| matches!(segment, "." | "..")) {
+                    return Err(OperationRequestError::InvalidValue {
+                        name: parameter.name.clone(),
+                        message: format!("{value:?} makes a `.` or `..` segment of the path"),
+                    });
+                }
             }
             ParameterLocation::Query => query.push((parameter.name.clone(), value.clone())),
             ParameterLocation::Header => headers.push((parameter.name.clone(), value.clone())),
@@ -192,7 +204,7 @@ pub fn validate_value(schema: &Schema, value: &str) -> Result<(), String> {
 
 /// A path parameter value with everything but unreserved characters
 /// percent-encoded; with `reserved` (`{+name}`) the reserved characters too
-/// are kept as they are.
+/// are kept as they are, but for `?` and `#`, which would end the path.
 fn encode_path_segment(value: &str, reserved: bool) -> String {
     let mut encoded = String::with_capacity(value.len());
     for byte in value.bytes() {
@@ -201,8 +213,8 @@ fn encode_path_segment(value: &str, reserved: bool) -> String {
                 encoded.push(byte as char)
             }
             // RFC 6570 reserved expansion (`{+name}`) keeps the reserved set.
-            b':' | b'/' | b'?' | b'#' | b'[' | b']' | b'@' | b'!' | b'$' | b'&' | b'\'' | b'('
-            | b')' | b'*' | b'+' | b',' | b';' | b'='
+            b':' | b'/' | b'[' | b']' | b'@' | b'!' | b'$' | b'&' | b'\'' | b'(' | b')' | b'*'
+            | b'+' | b',' | b';' | b'='
                 if reserved =>
             {
                 encoded.push(byte as char)
@@ -342,6 +354,56 @@ mod tests {
         let fill = |value| fill_path_parameter("/{a}/{+a}/{b}", "a", value);
         assert_eq!(fill("x/y"), "/x%2Fy/x/y/{b}");
         assert_eq!(fill("{b}"), "/%7Bb%7D/%7Bb%7D/{b}");
+        assert_eq!(fill("x?y#z"), "/x%3Fy%23z/x%3Fy%23z/{b}");
+    }
+
+    /// `DELETE /users/{id}/sessions/{sid}` without its last part is
+    /// `DELETE /users/{id}/sessions/`, and with `..` in its place
+    /// `DELETE /users/{id}/`.
+    #[test]
+    fn a_path_parameter_never_makes_the_path_of_another_operation() {
+        let session = |path: &str, id: &str, sid: &str| {
+            let operation = Operation {
+                path: path.into(),
+                parameters: vec![
+                    parameter("id", ParameterLocation::Path, true, schema("string")),
+                    parameter("sid", ParameterLocation::Path, true, schema("string")),
+                ],
+                request_body: None,
+                ..create_issue()
+            };
+            let given = params(&[("id", id), ("sid", sid)]);
+            build_operation_request("https://api.example.com", &operation, &given, None)
+                .map(|request| request.url)
+                .map_err(|error| error.to_string())
+        };
+        let template = "/users/{id}/sessions/{sid}";
+        assert_eq!(
+            session(template, "1", "").unwrap_err(),
+            "operation issues/create needs -P sid=<value>"
+        );
+        for value in [".", ".."] {
+            assert_eq!(
+                session(template, "1", value).unwrap_err(),
+                format!("parameter sid: {value:?} makes a `.` or `..` segment of the path")
+            );
+        }
+        for (path, id, sid) in [
+            ("/v1/{+id}/{sid}", "a/../b", "x"),
+            ("/v1/{+id}/{sid}", "..", "x"),
+            ("/v1/{id}{sid}", ".", "."),
+        ] {
+            let refused = session(path, id, sid).unwrap_err();
+            assert!(refused.contains("segment of the path"), "{refused}");
+        }
+        assert_eq!(
+            session(template, "..1", "a.b..").unwrap(),
+            "https://api.example.com/users/..1/sessions/a.b.."
+        );
+        assert_eq!(
+            session(template, "../..", "%2e%2e").unwrap(),
+            "https://api.example.com/users/..%2F../sessions/%252e%252e"
+        );
     }
 
     #[test]
