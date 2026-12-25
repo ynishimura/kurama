@@ -303,6 +303,58 @@ fn the_types_of_the_alternatives_are_known_the_next_time_a_schema_is_read() {
     );
 }
 
+/// Annotated constants are one enum: they do not count as schemas, and none is
+/// left out where other schemas reach the bound, or they do by themselves.
+#[test]
+fn constants_that_are_one_enum_count_as_one_schema() {
+    for (others, enums, constants) in [
+        (SHAPE.nodes - 2, 1, 3),
+        (0, 40, SHAPE.nodes / 20),
+        (0, 1, SHAPE.nodes + 1),
+    ] {
+        let listed: Vec<Value> = (0..constants)
+            .map(|n| json!({"const": format!("c{n}"), "title": format!("Constant {n}")}))
+            .collect();
+        let document = json!({"unit": {"oneOf": listed}});
+        let other = (0..others).map(|n| (format!("o{n}"), json!({"type": "string"})));
+        let units = (0..enums).map(|n| (format!("u{n}"), json!({"$ref": "#/unit"})));
+        let properties: Map<String, Value> = other.chain(units).collect();
+        let start = json!({"properties": properties});
+        let mut document = Document::new(&document);
+        let schema = document.root_schema(&start);
+        assert_eq!(document.nodes, 1 + others + enums);
+        assert!(schema.limitations.is_empty(), "{enums} of {constants}");
+        for unit in &schema.properties[others..] {
+            assert_eq!(unit.schema.enum_values.len(), constants);
+            assert!(unit.schema.limitations.is_empty());
+        }
+    }
+}
+
+#[test]
+fn constants_are_read_once_for_every_place_that_refers_to_them() {
+    let constants: Map<String, Value> = (0..30)
+        .map(|n| (format!("c{n}"), json!({ "const": n })))
+        .collect();
+    let listed: Vec<Value> = constants
+        .keys()
+        .map(|name| json!({"$ref": format!("#/constants/{name}")}))
+        .collect();
+    let value = json!({"constants": constants, "unit": {"oneOf": listed}});
+    let properties: Map<String, Value> = (0..100)
+        .map(|n| (format!("u{n}"), json!({"$ref": "#/unit"})))
+        .collect();
+    let start = json!({"properties": properties});
+    let mut document = Document::new(&value);
+    let schema = document.root_schema(&start);
+    assert_eq!(schema.properties[99].schema.enum_values.len(), 30);
+    assert!(
+        document.lookups.get() <= 100 + 3 * 30,
+        "{} references followed",
+        document.lookups.get()
+    );
+}
+
 /// `{"required": [...]}` alone tightens the other parts of an `allOf`, in
 /// any order, and a part that names a property again says no less of it.
 #[test]

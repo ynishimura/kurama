@@ -7,10 +7,12 @@
 //! it reduced.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use serde_json::{Map, Value};
 
 use super::openapi::{MAX_SCHEMA_DEPTH, sanitize_text, sanitize_value};
+use super::schema_alternatives::Alternatives;
 use super::schema_keywords::{
     has_nested_rule, implied_type, read_rules, required_names, type_names,
 };
@@ -22,13 +24,13 @@ use crate::domain::types::limits::SHAPE;
 pub(super) struct Document<'d> {
     value: &'d Value,
     pub(super) warnings: Vec<String>,
-    /// The types of the alternatives at an address of the document, which is
-    /// read at every place that refers to it.
-    pub(super) alternative_types: HashMap<*const Value, Vec<Vec<String>>>,
+    /// The alternatives at an address of the document, which is read at every
+    /// place that refers to it.
+    pub(super) alternatives: HashMap<*const Value, Rc<Alternatives>>,
     /// The level at which nothing nested is read, for the schema being read.
     depth_bound: usize,
     /// The schemas it is made of so far.
-    nodes: usize,
+    pub(super) nodes: usize,
     /// How many references were followed: the work of a test.
     #[cfg(test)]
     pub(super) lookups: std::cell::Cell<usize>,
@@ -39,7 +41,7 @@ impl<'d> Document<'d> {
         Self {
             value,
             warnings: Vec::new(),
-            alternative_types: HashMap::new(),
+            alternatives: HashMap::new(),
             depth_bound: MAX_SCHEMA_DEPTH,
             nodes: 0,
             #[cfg(test)]

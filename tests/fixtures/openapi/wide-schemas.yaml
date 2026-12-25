@@ -46,6 +46,7 @@ components:
         c: {$ref: "#/components/schemas/Level4"}
         d: {$ref: "#/components/schemas/Level4"}
         e: {$ref: "#/components/schemas/Level4"}
+        unit: {$ref: "#/components/schemas/Unit"}
     Level4:
       type: object
       properties:
@@ -64,3 +65,26 @@ components:
         d: {$ref: "#/components/schemas/Level6"}
         e: {$ref: "#/components/schemas/Level6"}
     Level6: {type: object, properties: {end: {type: string}}}
+    Unit:
+      type: string
+      oneOf:
+        - {const: kilogram, title: Kilogram}
+        - {const: gram, title: Gram}
+        - {const: tonne, title: Tonne}
+        - {const: pound, title: Pound}
+        - {const: ounce, title: Ounce}
+        - {const: stone, title: Stone}
+        - {const: litre, title: Litre}
+        - {const: millilitre, title: Millilitre}
+        - {const: gallon, title: Gallon}
+        - {const: pint, title: Pint}
+        - {const: metre, title: Metre}
+        - {const: centimetre, title: Centimetre}
+        - {const: millimetre, title: Millimetre}
+        - {const: kilometre, title: Kilometre}
+        - {const: inch, title: Inch}
+        - {const: foot, title: Foot}
+        - {const: yard, title: Yard}
+        - {const: mile, title: Mile}
+        - {const: second, title: Second}
+        - {const: minute, title: Minute}

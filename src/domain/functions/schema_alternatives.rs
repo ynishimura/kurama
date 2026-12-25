@@ -3,6 +3,7 @@
 //! take. The types are read without the schemas.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use serde_json::Value;
 
@@ -15,6 +16,14 @@ pub(super) const COMBINATORS: [&str; 3] = ["allOf", "oneOf", "anyOf"];
 /// How deep combinators are followed for their types, for the call stack: the
 /// work is bounded by [`ReferenceTypes`].
 const MAX_COMBINATOR_DEPTH: usize = 64;
+
+/// What is the same at every place that refers to a list of alternatives.
+pub(super) struct Alternatives {
+    /// The types of each of them.
+    types: Vec<Vec<String>>,
+    /// Their enum, where all are nothing but values.
+    values: Option<Schema>,
+}
 
 /// The types behind each reference followed so far. One still being followed
 /// has none, so a way back to it ends there and adds nothing.
@@ -31,16 +40,15 @@ impl<'d> Document<'d> {
         depth: usize,
         stack: &mut Vec<String>,
     ) -> Schema {
+        let known = self.known_alternatives(parts, depth, stack);
         let (nulls, others): (Vec<_>, Vec<_>) = parts
             .iter()
-            .zip(self.alternative_types(parts))
-            .partition(|(_, types)| types == &["null"]);
+            .zip(&known.types)
+            .partition(|(_, types)| *types == &["null"]);
         let Some(((first, _), left_out)) = others.split_first() else {
             return self.schema(&parts[0], depth, stack);
         };
-        let listed = (!left_out.is_empty())
-            .then(|| self.listed_values(&others, depth, stack))
-            .flatten();
+        let listed = known.values.clone().filter(|_| !left_out.is_empty());
         let is_whole = left_out.is_empty() || listed.is_some();
         let mut schema = listed.unwrap_or_else(|| self.schema(first, depth, stack));
         if is_whole && (nulls.is_empty() || schema.unresolved_ref.is_none()) {
@@ -63,19 +71,44 @@ impl<'d> Document<'d> {
         schema
     }
 
-    /// The enum of all the values of `parts`, each with the types it takes;
+    fn known_alternatives(
+        &mut self,
+        parts: &'d [Value],
+        depth: usize,
+        stack: &mut Vec<String>,
+    ) -> Rc<Alternatives> {
+        if let Some(known) = self.alternatives.get(&parts.as_ptr()) {
+            return Rc::clone(known);
+        }
+        let mut references = ReferenceTypes::new();
+        let types: Vec<_> = parts
+            .iter()
+            .map(|part| self.taken_types(part, 0, &mut references))
+            .collect();
+        // Only the enum is part of a schema, not what is read for it.
+        let nodes = self.nodes;
+        let values = self.listed_values(parts, &types, depth, stack);
+        self.nodes = nodes;
+        let known = Rc::new(Alternatives { types, values });
+        self.alternatives.insert(parts.as_ptr(), Rc::clone(&known));
+        known
+    }
+
+    /// The enum of all the values of `parts` but `null`, with their `types`;
     /// `None` where one has another rule.
     fn listed_values(
         &mut self,
-        parts: &[(&'d Value, Vec<String>)],
+        parts: &'d [Value],
+        types: &[Vec<String>],
         depth: usize,
         stack: &mut Vec<String>,
     ) -> Option<Schema> {
         let mut listed = Schema::default();
         let mut all_types = Vec::new();
-        for (part, types) in parts {
+        for (part, types) in parts.iter().zip(types).filter(|(_, t)| *t != &["null"]) {
             let object = self.deref(part)?;
             object.get("enum").or(object.get("const"))?;
+            self.nodes = 0;
             let mut schema = self.schema(part, depth, stack);
             for value in std::mem::take(&mut schema.enum_values) {
                 if !listed.enum_values.contains(&value) {
@@ -91,20 +124,6 @@ impl<'d> Document<'d> {
         }
         listed.set_types(all_types);
         Some(listed)
-    }
-
-    /// The types of each of `parts`.
-    fn alternative_types(&mut self, parts: &'d [Value]) -> Vec<Vec<String>> {
-        if let Some(types) = self.alternative_types.get(&parts.as_ptr()) {
-            return types.clone();
-        }
-        let mut known = ReferenceTypes::new();
-        let types: Vec<_> = parts
-            .iter()
-            .map(|part| self.taken_types(part, 0, &mut known))
-            .collect();
-        self.alternative_types.insert(parts.as_ptr(), types.clone());
-        types
     }
 
     /// The types of the values a schema takes: its own, or those of its
