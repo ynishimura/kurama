@@ -52,7 +52,7 @@ stdout = "empty"
 run = 0
 error = { code = "API_GRAPHQL_ERROR", exit = 4 }
 stderr_contains = ["the GraphQL answer carries errors"]
-hint = "the same command with --include, and without --jq or --output, prints what the API answered"
+hint = "the same command with --include, and without --jq, --shape, --sample or --output, prints what the API answered"
 stdout = "empty"
 api_calls = { count = 1, authorization = "{fake_client_secret}" }
 

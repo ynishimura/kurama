@@ -46,7 +46,7 @@ api = "not-found"
 error = { code = "API_HTTP_ERROR", exit = 4 }
 stderr_contains = ["HTTP 404 Not Found"]
 files_written = ["home/.cache/kurama/locks/github.lock"]
-hint = "the same command with --include, and without --jq or --output, prints what the API answered"
+hint = "the same command with --include, and without --jq, --shape, --sample or --output, prints what the API answered"
 
 [[expect.runs]]
 run = 0
@@ -65,7 +65,7 @@ stderr_json = { "/error/code" = "API_HTTP_ERROR", "/error/hint" = "<null>" }
 run = 2
 json_error = { code = "API_HTTP_ERROR", exit = 4 }
 stdout = "empty"
-stderr_json = { "/error/hint" = "the same command with --include, and without --jq or --output, prints what the API answered" }
+stderr_json = { "/error/hint" = "the same command with --include, and without --jq, --shape, --sample or --output, prints what the API answered" }
 
 # Sending it again is no way to see what the API answered.
 [[expect.runs]]

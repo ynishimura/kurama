@@ -58,7 +58,7 @@ stderr_json = { "/error/message" = { contains = "page 1: HTTP 500" } }
 [[expect.runs]]
 run = 3
 stdout_json = { "/1/page" = 2 }
-stderr_json = { "/error/code" = "API_HTTP_ERROR", "/error/hint" = "the same command with --include, and without --jq or --output, prints what the API answered" }
+stderr_json = { "/error/code" = "API_HTTP_ERROR", "/error/hint" = "the same command with --include, and without --jq, --shape, --sample or --output, prints what the API answered" }
 
 [[expect.runs]]
 run = 4

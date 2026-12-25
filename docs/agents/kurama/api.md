@@ -295,7 +295,7 @@ and again after the description changes.
   JSON array of the alternatives. `--sample N` keeps the first N
   elements of every array at any depth and ends one it cut with
   `{"…": {"omitted": M}}`. A body that is not JSON has the shape `"string"`
-  and is not sampled. Both apply to the body before `--include` (whose status
+  and is not sampled; an empty one stays empty. Both apply to the body before `--include` (whose status
   and headers stay the server's) and `--jq`, and with `--pages` to the one array,
   while the next page is still read from the body the server sent. They exclude
   each other and `--output`, which writes the server's bytes: either beside
