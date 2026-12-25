@@ -41,6 +41,21 @@ skips it.
 - A number in a GraphQL variable, by `-d` or by `-P`, is sent as it is written.
   `1234567890.1234567890123` arrived as `1234567890.1234567`, and an integer of more
   than 20 digits as `1.2345678901234568e+22`.
+- `NO`, `yes`, `on` and `y` in an API description in YAML are texts and no booleans, as
+  in YAML 1.2, which OpenAPI asks for. `enum: [SE, NO, DK]` was `SE|false|DK`, so
+  `-P country=NO` was refused, and a parameter with the name `y` or `n` could not be
+  given. The words are no longer `true` for `required`, `deprecated` and `nullable`
+  either: write `true`. `1_000` and `0123` are texts too, while `0b10` stays a number. A
+  property with the name `null` no longer makes the whole description `API_SPEC_INVALID`.
+- A description in YAML with an integer outside 64 bits is read, as the same one in JSON
+  is. The one that OpenAI publishes was `API_SPEC_INVALID` (`JSON number out of range`)
+  for its `minimum: -9223372036854776000`.
+- An error about an API description names the line and nothing of the text.
+- `-P` takes an integer of any length and sends it as it is typed. One over
+  9223372036854775807 was "not an integer".
+- A number in the `body`, `params` or `query` of the MCP tool `call_api` is sent as the
+  client wrote it, over stdio and HTTP. An id of 25 digits arrived as
+  `1.2345678901234568e+24`.
 
 ## 0.5.1 - 2026-12-26
 

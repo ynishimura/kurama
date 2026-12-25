@@ -66,6 +66,7 @@ scenarios = [
   "api_graphql_introspection_is_cached_and_completion_calls_nothing",
   "api_graphql_introspection_refused_exits_with_hint",
   "api_graphql_schema_file_is_read_without_a_request",
+  "api_a_yaml_description_keeps_words_that_look_like_booleans",
   "api_minimal_openapi_lists_and_calls_operations",
   "api_minimal_openapi_describe_without_responses",
   "api_schema_prints_one_json_document_from_a_local_description",

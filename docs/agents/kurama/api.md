@@ -34,6 +34,7 @@ is used with a `# warning:` line when the server is unreachable or sends a
 document longer than the limit.
 `--refresh-spec` ignores the interval, and `-v` prints the source and cache
 timestamp. Local JSON / YAML files, absolute or under `~`, are always reread.
+YAML is read with the types of JSON: `NO`, `on`, `0123` and `1_000` are texts.
 A copy fetched with a credential (`openapi_auth`, `graphql`) belongs to the
 `[auth.*]` section as config.toml has it, or to the name of the AWS profile. What
 changes behind them (a `role_arn`, a login, the value of a secret reference) is
@@ -117,8 +118,8 @@ keep only the first branch, except that branches which only name values
 either JSON document. `--refresh-spec` fetches the description again
 (alone, or with `--ops` / `--describe` / `--schema` / a TARGET).
 
-A `-P` value is checked against the type and the enum of its parameter, but not
-where the parameter takes one of several types (`oneOf`, `anyOf`, a type array):
+A `-P` value is checked against the type and the enum of its parameter (an integer may
+have any length), but not where the parameter takes one of several types (`oneOf`, `anyOf`, a type array):
 `-P workflow_id=ci.yml` is sent though the first alternative is an integer. A type
 or `null` is no such choice, and `null` is right there. Each item of a list is checked
 against the enum of the items. `-P status=new,old` is two items only where the

@@ -14,9 +14,15 @@ args = ["api", "~/.aws/work", "--ops"]
 then_run = [
   ["api", "~/.aws/work", "--ops", "--json"],
   ["api", "./gone.yaml", "/pets", "--base-url", "{server}/api"],
+  ["api", "~/twice.yaml", "--ops"],
+  ["api", "~/version.yaml", "--ops"],
   ["api", "~/.aws/work", "/pets", "--base-url", "{server}/api"],
 ]
-home_files = { ".aws/work" = "# work\n[default]\naws_access_key_id = PRIVATE_ID\naws_secret_access_key = PRIVATE_KEY\n" }
+
+[input.home_files]
+".aws/work" = "# work\n[default]\naws_access_key_id = PRIVATE_ID\naws_secret_access_key = PRIVATE_KEY\n"
+"twice.yaml" = "PRIVATE_NAME: 1\nPRIVATE_NAME: 2\n"
+"version.yaml" = "openapi: PRIVATE_VERSION\n"
 
 [expect]
 error = { code = "API_SPEC_INVALID", exit = 2 }
@@ -27,13 +33,27 @@ api_calls = { count = 0 }
 [[expect.runs]]
 run = 0
 error = { code = "API_SPEC_INVALID", exit = 2 }
-stderr_contains = ["YAML: did not find expected <document start> at line 3, column 1"]
+stderr_contains = ["YAML: cannot be read at line 3, column 1"]
+stderr_excludes = ["PRIVATE"]
 
 [[expect.runs]]
 run = 1
 exit_code = 2
 stderr_json = { "/error/code" = "API_SPEC_INVALID" }
+stderr_excludes = ["PRIVATE"]
 
 [[expect.runs]]
 run = 2
 error = { code = "API_SPEC_UNAVAILABLE", exit = 1 }
+
+[[expect.runs]]
+run = 3
+error = { code = "API_SPEC_INVALID", exit = 2 }
+stderr_contains = ["YAML: a key is given twice at line 2, column 1"]
+stderr_excludes = ["PRIVATE"]
+
+[[expect.runs]]
+run = 4
+error = { code = "API_SPEC_INVALID", exit = 2 }
+stderr_contains = ["unsupported OpenAPI version; "]
+stderr_excludes = ["PRIVATE"]

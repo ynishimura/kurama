@@ -595,12 +595,12 @@ fn unsupported_documents_are_refused_with_the_reason() {
     let cases = [
         (json!({"info": {}}), "neither `openapi` nor `swagger`"),
         (
-            json!({"openapi": "4.0.0"}),
-            "unsupported OpenAPI version \"4.0.0\"; OpenAPI 3.x and Swagger 2.0 are supported",
+            json!({"openapi": 86753}),
+            "unsupported OpenAPI version; OpenAPI 3.x and Swagger 2.0 are supported",
         ),
         (
             json!({"swagger": "1.2"}),
-            "unsupported Swagger version \"1.2\"; OpenAPI 3.x and Swagger 2.0 are supported",
+            "unsupported Swagger version; OpenAPI 3.x and Swagger 2.0 are supported",
         ),
         (
             json!({"openapi": {"api_key": "SECRET"}}),
