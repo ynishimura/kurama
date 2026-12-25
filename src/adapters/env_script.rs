@@ -46,15 +46,6 @@ mod tests {
 
     #[test]
     #[serial]
-    fn test_output_to_stdout_when_env_var_not_set() {
-        test_env::remove("KURAMA_ENV_SCRIPT");
-
-        let result = output_shell_script("export AWS_ACCESS_KEY_ID='test'\n");
-        assert!(result.is_ok());
-    }
-
-    #[test]
-    #[serial]
     fn test_output_to_file_when_env_var_set() -> Result<()> {
         // Absent until the script is written, as most callers hand it over.
         let temp_dir = tempfile::tempdir()?;

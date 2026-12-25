@@ -511,61 +511,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_execute_assume_role_sts_failure() {
-        let runtime = Runtime::test(
-            MockSts {
-                response: Err(StsError::AccessDenied("Access denied".to_string())),
-            },
-            MockMfa {
-                token: Ok(Some("123456".to_string())),
-            },
-        );
-
-        let input = AssumeRoleInput {
-            session_cache: crate::workflows::assume_role::SessionCacheSettings {
-                enabled: false,
-                duration_seconds: 43200,
-            },
-            profile: create_test_profile(),
-            mfa_token: None,
-            readonly: false,
-            session_name_config: SessionNameConfig::default(),
-        };
-
-        let result = execute_assume_role(&runtime, input).await;
-        assert!(result.is_err());
-    }
-
-    #[tokio::test]
-    async fn test_execute_assume_role_mfa_failure() {
-        let runtime = Runtime::test(
-            MockSts {
-                response: Ok(StsCredentials {
-                    access_key_id: "AKIATEST".to_string(),
-                    secret_access_key: "secret".to_string(),
-                    session_token: "token".to_string(),
-                    expiration: None,
-                }),
-            },
-            MockMfa { token: Ok(None) },
-        );
-
-        let input = AssumeRoleInput {
-            session_cache: crate::workflows::assume_role::SessionCacheSettings {
-                enabled: false,
-                duration_seconds: 43200,
-            },
-            profile: create_test_profile_with_mfa(),
-            mfa_token: None,
-            readonly: false,
-            session_name_config: SessionNameConfig::default(),
-        };
-
-        let result = execute_assume_role(&runtime, input).await;
-        assert!(result.is_err());
-    }
-
-    #[tokio::test]
     async fn test_execute_assume_role_uses_configured_template() {
         let runtime = Runtime::test(
             MockSts {

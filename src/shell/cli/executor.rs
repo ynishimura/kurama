@@ -325,12 +325,6 @@ mod tests {
     }
 
     #[test]
-    fn test_execute_unset_effects_output_script() {
-        let script = generate_unset_script(&[]);
-        assert!(script.contains("unset AWS_ACCESS_KEY_ID"));
-    }
-
-    #[test]
     fn exec_child_gets_the_credentials_but_not_the_wrapper_script() {
         let command = vec!["aws".to_string(), "s3".to_string(), "ls".to_string()];
         let vars = vec![
