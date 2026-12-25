@@ -233,8 +233,15 @@ pub async fn execute_assume_role(
                     }
                     Err(error) => super::not_kept::say_used_once(&error.to_string()),
                 },
-                AssumeRoleEffect::InvalidateSession { mfa_serial } => {
-                    if let Err(error) = runtime.session_cache.remove(&mfa_serial).await {
+                AssumeRoleEffect::InvalidateSession {
+                    mfa_serial,
+                    access_key_id,
+                } => {
+                    let cache = &runtime.session_cache;
+                    let kept = cache.load(&mfa_serial).await.ok().flatten();
+                    if kept.is_some_and(|kept| kept.access_key_id == access_key_id)
+                        && let Err(error) = cache.remove(&mfa_serial).await
+                    {
                         warn!("Failed to remove MFA session: {error}");
                     }
                 }
@@ -288,10 +295,13 @@ pub async fn execute_assume_role(
                     Ok(None) => {
                         let serial = mfa_serial.to_string();
                         return Err(match cache.clone() {
-                            CacheAnswer::Denied { message, .. } => {
-                                ExecutorError::SessionDenied { serial, message }
-                            }
-                            CacheAnswer::Empty | CacheAnswer::Unusable => {
+                            CacheAnswer::Refused {
+                                denial: Some(message),
+                                ..
+                            } => ExecutorError::SessionDenied { serial, message },
+                            CacheAnswer::Empty
+                            | CacheAnswer::NotAsked
+                            | CacheAnswer::Refused { denial: None, .. } => {
                                 ExecutorError::MfaRequired { serial }
                             }
                         });

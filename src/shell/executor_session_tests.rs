@@ -240,20 +240,40 @@ async fn a_rejected_code_gives_way_to_the_session_another_run_stored(
     assert_eq!(out.credentials.access_key_id(), "role-key");
 }
 
+/// The other run stores its session before this one looks into the cache for
+/// the `stored`th time. A session AWS calls invalid is looked for once more, to
+/// remove it, and the new one is not removed in its place.
+#[rstest::rstest]
+#[case::denied(StsError::AccessDenied("age condition".into()), 3, 2, 0)]
+#[case::invalid(StsError::InvalidCredentials, 4, 2, 1)]
+#[case::invalid_and_replaced_at_once(StsError::InvalidCredentials, 2, 1, 0)]
 #[tokio::test(start_paused = true)]
-async fn a_session_aws_denied_gives_way_to_the_one_another_run_stored() {
-    let mut denied = session(3600);
-    denied.access_key_id = "denied-key".into();
-    let cache = cache_of([Some(denied.clone()), Some(denied), Some(session(3600))]);
+async fn a_refused_session_gives_way_to_the_one_another_run_stored(
+    #[case] refusal: StsError,
+    #[case] stored: usize,
+    #[case] rejected_codes: usize,
+    #[case] removals: usize,
+) {
+    let mut refused = session(3600);
+    refused.access_key_id = "refused-key".into();
+    let looks = stored.max(3);
+    let mut cache = cache_of((1..=looks).map(|look| {
+        Some(if look < stored {
+            refused.clone()
+        } else {
+            session(3600)
+        })
+    }));
+    cache.expect_remove().times(removals).returning(|_| Ok(()));
     let mut sts = MockStsOperations::new();
     sts.expect_assume_role()
         .times(1)
-        .returning(|_| Err(StsError::AccessDenied("age condition".into())));
+        .returning(move |_| Err(refusal.clone()));
     sts.expect_get_session_token()
-        .times(2)
+        .times(rejected_codes)
         .returning(|_| Err(StsError::InvalidMfaToken));
     role_succeeds(&mut sts);
-    let mfa = codes(&["111111", "222222"]);
+    let mfa = codes(&["111111", "222222"][..rejected_codes]);
     let out = execute_assume_role(&runtime(sts, mfa, cache), input(true))
         .await
         .unwrap();
@@ -264,7 +284,7 @@ async fn a_session_aws_denied_gives_way_to_the_one_another_run_stored() {
 /// would lead to the same answer and to the next code, without an end.
 #[rstest::rstest]
 #[case(StsError::AccessDenied("age condition".into()), 3)]
-#[case(StsError::InvalidCredentials, 1)]
+#[case(StsError::InvalidCredentials, 4)]
 #[tokio::test(start_paused = true)]
 async fn a_cached_session_aws_did_not_accept_is_not_used_again(
     #[case] error: StsError,

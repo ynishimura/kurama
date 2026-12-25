@@ -49,12 +49,12 @@ pub fn step(
                         source: MfaCodeSource::Person,
                         rejected_before: 0,
                     };
-                    mfa_received(input, token, typed, CacheAnswer::Unusable)
+                    mfa_received(input, token, typed, CacheAnswer::NotAsked)
                 } else if input.session_cache.enabled {
                     let otherwise = WithoutSession::AskForCode { rejected: 0 };
                     load_session(input, CacheAnswer::Empty, otherwise)
                 } else {
-                    wait_for_mfa(input, 0, CacheAnswer::Unusable)
+                    wait_for_mfa(input, 0, CacheAnswer::NotAsked)
                 }
             } else {
                 assume(input, token, CredentialSource::Default)
@@ -164,34 +164,7 @@ pub fn step(
                 kind: StsErrorKind::InvalidMfaToken,
                 error,
             },
-        ) => mfa_rejected(input, code, CacheAnswer::Unusable, error),
-        (
-            State::Assuming {
-                input,
-                source: CredentialSource::Session { fresh: false, .. },
-                ..
-            },
-            Event::AssumeRoleFailed {
-                kind: StsErrorKind::InvalidCredentials,
-                ..
-            },
-        ) => {
-            let invalidate = AssumeRoleEffect::InvalidateSession {
-                mfa_serial: serial(&input),
-            };
-            let (state, mut effects) = wait_for_mfa(input, 0, CacheAnswer::Unusable);
-            effects.insert(0, invalidate);
-            effects.insert(
-                0,
-                AssumeRoleEffect::Log {
-                    level: LogLevel::Warn,
-                    message: "# cached MFA session rejected, refreshing".into(),
-                },
-            );
-            (state, effects)
-        }
-        // The role may ask for a newer session than this one, which stays for
-        // the roles it opens; a fresh one replaces it.
+        ) => mfa_rejected(input, code, CacheAnswer::NotAsked, error),
         (
             State::Assuming {
                 input,
@@ -203,23 +176,34 @@ pub fn step(
                 ..
             },
             Event::AssumeRoleFailed {
-                kind: StsErrorKind::AccessDenied,
+                kind: kind @ (StsErrorKind::InvalidCredentials | StsErrorKind::AccessDenied),
                 error,
             },
         ) => {
-            let denied = CacheAnswer::Denied {
-                access_key_id: session.access_key_id.clone(),
-                message: error,
+            let access_key_id = session.access_key_id.clone();
+            // The role may ask for a newer session than a denied one, which
+            // stays for the roles it opens; a fresh one replaces it.
+            let (said, invalidate, denial) = if kind == StsErrorKind::AccessDenied {
+                let said = "# AWS denied the role to the cached MFA session, trying a new one";
+                (said, None, Some(error))
+            } else {
+                let invalidate = AssumeRoleEffect::InvalidateSession {
+                    mfa_serial: serial(&input),
+                    access_key_id: access_key_id.clone(),
+                };
+                let said = "# cached MFA session rejected, refreshing";
+                (said, Some(invalidate), None)
             };
-            let (state, mut effects) = wait_for_mfa(input, 0, denied);
-            effects.insert(
-                0,
-                AssumeRoleEffect::Log {
-                    level: LogLevel::Warn,
-                    message: "# AWS denied the role to the cached MFA session, trying a new one"
-                        .into(),
-                },
-            );
+            let refused = CacheAnswer::Refused {
+                access_key_id,
+                denial,
+            };
+            let (state, mut effects) = wait_for_mfa(input, 0, refused);
+            let log = AssumeRoleEffect::Log {
+                level: LogLevel::Warn,
+                message: said.into(),
+            };
+            effects.splice(0..0, [log].into_iter().chain(invalidate));
             (state, effects)
         }
         (State::Assuming { .. }, Event::AssumeRoleFailed { error, kind }) => {
@@ -245,8 +229,8 @@ fn load_session(
 ) -> (AssumeRoleState, Vec<AssumeRoleEffect>) {
     let mfa_serial = serial(&input);
     let except = match &cache {
-        CacheAnswer::Denied { access_key_id, .. } => Some(access_key_id.clone()),
-        CacheAnswer::Empty | CacheAnswer::Unusable => None,
+        CacheAnswer::Refused { access_key_id, .. } => Some(access_key_id.clone()),
+        CacheAnswer::Empty | CacheAnswer::NotAsked => None,
     };
     (
         AssumeRoleState::LoadingSession {
@@ -302,7 +286,7 @@ fn mfa_rejected(
             AssumeRoleEffect::WaitForNextTotpWindow,
             WithoutSession::AskForCode { rejected },
         ),
-        None if matches!(cache, CacheAnswer::Unusable) => {
+        None if matches!(cache, CacheAnswer::NotAsked) => {
             return failed(error, FailureKind::Sts(StsErrorKind::InvalidMfaToken));
         }
         None => (
@@ -311,8 +295,8 @@ fn mfa_rejected(
         ),
     };
     let (state, mut effects) = match cache {
-        CacheAnswer::Unusable => go_on_without_session(input, cache, otherwise),
-        CacheAnswer::Empty | CacheAnswer::Denied { .. } => load_session(input, cache, otherwise),
+        CacheAnswer::NotAsked => go_on_without_session(input, cache, otherwise),
+        CacheAnswer::Empty | CacheAnswer::Refused { .. } => load_session(input, cache, otherwise),
     };
     effects.insert(0, wait);
     (state, effects)

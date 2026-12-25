@@ -165,7 +165,7 @@ fn received_mfa_routes_to_sts_operation(#[case] cache: bool) {
         AssumeRoleState::WaitingForMfa {
             input: input(true, cache),
             rejected: 1,
-            cache: CacheAnswer::Unusable,
+            cache: CacheAnswer::NotAsked,
         },
         AssumeRoleEvent::MfaTokenReceived {
             token: "654321".into(),
@@ -278,7 +278,7 @@ fn session_token_failure_is_bounded(
         AssumeRoleState::GettingSessionToken {
             input: input(true, true),
             code,
-            cache: CacheAnswer::Unusable,
+            cache: CacheAnswer::NotAsked,
         },
         AssumeRoleEvent::SessionTokenFailed {
             error: "STS failure".into(),
@@ -380,14 +380,14 @@ fn the_last_rejected_code_is_an_error_only_where_no_session_came(#[case] code: S
 }
 
 #[test]
-fn a_session_aws_denied_is_not_loaded_again() {
+fn a_session_aws_refused_is_not_loaded_again() {
     let (_, effects) = step(
         AssumeRoleState::GettingSessionToken {
             input: input(true, true),
             code: FIRST,
-            cache: CacheAnswer::Denied {
-                access_key_id: "ASIADENIED".into(),
-                message: "too old".into(),
+            cache: CacheAnswer::Refused {
+                access_key_id: "ASIAREFUSED".into(),
+                denial: None,
             },
         },
         AssumeRoleEvent::SessionTokenFailed {
@@ -398,7 +398,7 @@ fn a_session_aws_denied_is_not_loaded_again() {
     assert!(matches!(
         effects.as_slice(),
         [AssumeRoleEffect::WaitForNextTotpWindow, AssumeRoleEffect::LoadSession { except: Some(key), .. }]
-            if key == "ASIADENIED"
+            if key == "ASIAREFUSED"
     ));
 }
 
@@ -450,8 +450,8 @@ fn assume_failure_is_bounded(
         "second look" => {
             assert!(matches!(
                 state,
-                AssumeRoleState::WaitingForMfa { rejected: 0, cache: CacheAnswer::Denied { message, access_key_id }, .. }
-                    if message == "last STS error" && access_key_id == "ASIASESSION123"
+                AssumeRoleState::WaitingForMfa { rejected: 0, cache: CacheAnswer::Refused { denial: Some(denial), access_key_id }, .. }
+                    if denial == "last STS error" && access_key_id == "ASIASESSION123"
             ));
             assert!(matches!(
                 effects.as_slice(),
@@ -464,10 +464,11 @@ fn assume_failure_is_bounded(
         "refresh" => {
             assert!(matches!(
                 state,
-                AssumeRoleState::WaitingForMfa { rejected: 0, .. }
+                AssumeRoleState::WaitingForMfa { rejected: 0, cache: CacheAnswer::Refused { denial: None, access_key_id }, .. }
+                    if access_key_id == "ASIASESSION123"
             ));
             assert!(
-                matches!(effects.as_slice(), [AssumeRoleEffect::Log { message, .. }, AssumeRoleEffect::InvalidateSession { .. }, AssumeRoleEffect::GetMfaToken { .. }] if message.contains("cached MFA session rejected"))
+                matches!(effects.as_slice(), [AssumeRoleEffect::Log { message, .. }, AssumeRoleEffect::InvalidateSession { access_key_id, .. }, AssumeRoleEffect::GetMfaToken { .. }] if message.contains("cached MFA session rejected") && access_key_id == "ASIASESSION123")
             );
         }
         _ => {
@@ -503,7 +504,7 @@ fn mfa_provider_failure_is_terminal() {
         AssumeRoleState::WaitingForMfa {
             input: input(true, true),
             rejected: 0,
-            cache: CacheAnswer::Unusable,
+            cache: CacheAnswer::NotAsked,
         },
         AssumeRoleEvent::MfaTokenFailed {
             error: "provider unavailable".into(),
@@ -673,7 +674,7 @@ fn an_iam_user_with_mfa_gets_a_session_token_and_stores_it_only_with_the_cache(
         AssumeRoleState::WaitingForMfa {
             input: iam_user(true, cache),
             rejected: 0,
-            cache: CacheAnswer::Unusable,
+            cache: CacheAnswer::NotAsked,
         },
         AssumeRoleEvent::MfaTokenReceived {
             token: "123456".into(),

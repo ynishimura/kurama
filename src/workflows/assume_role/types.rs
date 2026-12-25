@@ -58,13 +58,14 @@ pub enum CredentialSource {
 pub enum CacheAnswer {
     /// No session. A run beside this one may store one before the next code.
     Empty,
-    /// It was not asked, or AWS did not accept the session it holds.
-    Unusable,
-    /// AWS denied the role to its session.
-    Denied {
+    /// It is off, or the run came with a code.
+    NotAsked,
+    /// A session AWS did not take. A run beside this one may store another.
+    Refused {
         access_key_id: String,
-        /// Why: the answer of a run that gets no code to try again with.
-        message: String,
+        /// What AWS said where it denied the role: the error of a run that gets
+        /// no code to try again with. `None` where the session is no longer valid.
+        denial: Option<String>,
     },
 }
 
@@ -87,8 +88,10 @@ pub enum AssumeRoleEffect {
         mfa_serial: String,
         session: CachedSession,
     },
+    /// Remove the session with this key, and no newer one.
     InvalidateSession {
         mfa_serial: String,
+        access_key_id: String,
     },
     WaitForNextTotpWindow,
     /// The run whose code AWS took stores its session a moment after AWS
@@ -137,9 +140,13 @@ impl std::fmt::Debug for AssumeRoleEffect {
                 .field("mfa_serial", mfa_serial)
                 .field("session", session)
                 .finish(),
-            Self::InvalidateSession { mfa_serial } => f
+            Self::InvalidateSession {
+                mfa_serial,
+                access_key_id,
+            } => f
                 .debug_struct("InvalidateSession")
                 .field("mfa_serial", mfa_serial)
+                .field("access_key_id", access_key_id)
                 .finish(),
             Self::WaitForNextTotpWindow => f.write_str("WaitForNextTotpWindow"),
             Self::WaitForAnotherRun => f.write_str("WaitForAnotherRun"),
