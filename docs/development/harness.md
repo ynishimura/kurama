@@ -27,8 +27,8 @@ scenario, because every scenario runs on it. So a change to a leaf selects
 its neighbours, and a change to shared code still selects every scenario
 that goes through it. Code a feature reaches only through the dispatch
 table is not seen: `mcp` runs `db` and `data` by starting the binary again,
-and a change to the database code alone does not select `mcp`'s scenarios;
-`check` runs them all.
+so `database` and `local-analytics` name the two scenarios of `mcp` that query
+through them; `check` runs all of `mcp`'s.
 
 `tests/scenarios/<feature>.rs` + `tests/support/mod.rs`: runtime
 verification against the real binary, one file per feature with
