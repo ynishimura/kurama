@@ -56,6 +56,12 @@ jobs:
         toolchain: stable
         components: rustfmt, clippy
 
+    # The scenarios of the shell integration skip themselves without it, and the
+    # gate then misses their reports.
+    - name: Install zsh
+      if: runner.os == 'Linux'
+      run: sudo apt-get update --quiet && sudo apt-get install --yes --quiet zsh
+
     - name: Cache cargo dependencies
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
