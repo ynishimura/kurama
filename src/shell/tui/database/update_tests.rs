@@ -298,6 +298,8 @@ fn db_tui_a_result_moves_by_cell_opens_its_detail_and_copies_a_cell_and_a_row() 
         &model.modal,
         Some(DbModal::Cell(cell)) if cell.column == "note" && cell.value.as_deref() == Some("tab\there")
     ));
+    assert_eq!(copied(key(&mut model, KeyCode::Char('y'))), "tab\there");
+    assert!(model.modal.is_some(), "it is read on");
     key(&mut model, KeyCode::Esc);
     key(&mut model, KeyCode::Up);
     key(&mut model, KeyCode::Enter);

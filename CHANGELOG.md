@@ -738,6 +738,8 @@ Before you upgrade:
   rest is not drawn again four times a second.
 - The database and data explorers list the tables again with Enter when the first
   listing was stopped or failed. The pane said `Listing the tables…` until the end.
+- The box of a cell says `cut; y copies all of it` where the value goes on, and `y`
+  copies it there. A value of 65,535 lines was an empty box.
 
 ### Security
 

@@ -9,7 +9,7 @@
 use strum::VariantArray;
 
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Layout, Margin, Rect};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 use unicode_width::UnicodeWidthStr;
@@ -134,6 +134,9 @@ const RUNNING_SQL_HINTS: [(&str, &str); 4] = [
     ("F1", "help"),
 ];
 const MODAL_HINTS: [(&str, &str); 1] = [("Esc", "close")];
+const CELL_HINTS: [(&str, &str); 2] = [("Esc", "close"), ("y", "copy")];
+/// The last line of a cell's box that has no room for all of its value.
+const CELL_CUT: &str = "cut; y copies all of it";
 
 /// Draw the model; says what a click on the frame selects.
 pub fn render(frame: &mut Frame, model: &DbModel) -> ClickMap {
@@ -152,7 +155,17 @@ pub fn render(frame: &mut Frame, model: &DbModel) -> ClickMap {
     }
     frame.render_widget(KeyHints::new(hints(model)), layout.footer);
     if let Some(modal) = modal(model) {
-        modal.render(frame, frame.area());
+        match model.modal {
+            // The header, which says that it was copied, stays in sight, and so
+            // does the row of the keys.
+            Some(DbModal::Cell(_)) => {
+                let between = frame.area().inner(Margin::new(0, 2));
+                modal.render_text(frame, between, CELL_CUT);
+            }
+            _ => {
+                modal.render(frame, frame.area());
+            }
+        }
         return ClickMap::default();
     }
     clicks
@@ -161,7 +174,12 @@ pub fn render(frame: &mut Frame, model: &DbModel) -> ClickMap {
 /// Key hints for the current state, most important first.
 pub fn hints(model: &DbModel) -> &'static [(&'static str, &'static str)] {
     match model.key_reader() {
-        KeyReader::Modal => return &MODAL_HINTS,
+        KeyReader::Modal => {
+            return match model.modal {
+                Some(DbModal::Cell(_)) => &CELL_HINTS,
+                _ => &MODAL_HINTS,
+            };
+        }
         KeyReader::Filter => return &SEARCH_HINTS,
         KeyReader::Find => return &FIND_HINTS,
         KeyReader::Sql if model.running.is_some() => return &RUNNING_SQL_HINTS,

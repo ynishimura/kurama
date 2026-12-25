@@ -217,7 +217,14 @@ fn on_modal_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
     if closes_box(key.code) {
         model.modal = None;
     }
-    Vec::new()
+    match &model.modal {
+        Some(DbModal::Cell(cell)) if key.code == KeyCode::Char('y') => {
+            vec![DbEffect::CopyToClipboard {
+                text: cell.value.clone().unwrap_or_default(),
+            }]
+        }
+        _ => Vec::new(),
+    }
 }
 
 fn stop(model: &mut DbModel) -> Vec<DbEffect> {

@@ -397,6 +397,16 @@ pub mod fixtures {
         model
     }
 
+    /// A value longer than the box at every size.
+    pub fn long_cell() -> DbModel {
+        let mut model = cell_detail();
+        if let Some(DbModal::Cell(cell)) = &mut model.modal {
+            let words: Vec<String> = (1..=600).map(|n| format!("word{n}")).collect();
+            cell.value = Some(words.join(" "));
+        }
+        model
+    }
+
     pub fn binary_cell() -> DbModel {
         let mut model = preview();
         model.modal = Some(DbModal::Cell(CellDetail {
@@ -505,6 +515,7 @@ pub mod fixtures {
             ("stopped", stopped()),
             ("no_rows", no_rows()),
             ("cell", cell_detail()),
+            ("long_cell", long_cell()),
             ("binary_cell", binary_cell()),
             ("error", error()),
             ("help", help()),

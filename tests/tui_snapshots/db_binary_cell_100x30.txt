@@ -27,4 +27,4 @@
 ┃                              ┃┃                                                                  ┃
 ┃                              ┃┃ 3 rows  12 ms  truncated at max_rows, more rows exist  … cell c… ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Esc close
+ Esc close  y copy
