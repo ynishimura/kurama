@@ -70,11 +70,14 @@ pub(super) fn explain_refusal(
 
 /// `:name`, and the `$1` of the other engines.
 fn is_unknown_to_mysql(server: &ServerError) -> bool {
-    let follows = |start: &str| server.message.split_once(start).map(|(_, rest)| rest);
+    let follows = |start: &str, first: fn(char) -> bool| {
+        let rest = server.message.split_once(start).map(|(_, rest)| rest);
+        rest.is_some_and(|rest| rest.starts_with(first))
+    };
     match server.code.as_str() {
-        "42000" => follows("near ':").is_some_and(|rest| !rest.starts_with('=')),
-        "42S22" => follows("Unknown column '$")
-            .is_some_and(|rest| rest.starts_with(|first: char| first.is_ascii_digit())),
+        // `::text` and `:=` are errors of their own.
+        "42000" => follows("near ':", |c| c.is_alphanumeric() || c == '_'),
+        "42S22" => follows("Unknown column '$", |c| c.is_ascii_digit()),
         _ => false,
     }
 }
@@ -150,6 +153,13 @@ mod tests {
                 "SELECT @a ? := 1",
                 "42000",
                 "to use near ':= 1' at line 1",
+                "to use near",
+            ),
+            (
+                DbEngine::Mysql,
+                "SELECT id::text FROM t",
+                "42000",
+                "to use near '::text FROM t' at line 1",
                 "to use near",
             ),
             (

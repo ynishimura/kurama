@@ -765,6 +765,8 @@ Before you upgrade:
   only when it runs it, such as `CALL` or `ANALYZE TABLE nosuch`, whose error is one of
   those rows: it was dropped, and the run said nothing. `rows_affected` of a `CALL` is
   what it changed, and of a `SELECT` 0.
+- `kurama db` on MySQL shows the syntax error of a cast such as `id::text`, where it said
+  that the statement has a placeholder that cannot be bound.
 - `kurama db --describe` on PostgreSQL names a partitioned table that a column refers to
   once, and not each of its partitions too.
 - `kurama db` on SQLite ends when it has all the rows it may take. It waited for the row
