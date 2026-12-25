@@ -140,10 +140,14 @@ impl Saved {
     pub fn redact(&mut self) {
         let file: &mut dyn TableLike = self.doc.as_table_mut();
         redact_user_info(file);
+        let of_a_source: Vec<String> = entries(file, "auth")
+            .filter_map(|source| source.get("header")?.as_str().map(str::to_ascii_lowercase))
+            .collect();
         for api in entries(file, "api") {
-            let headers = api.get_mut("headers").and_then(Item::as_table_like_mut);
+            let headers = api.get_mut("headers").and_then(as_table);
             for (name, value) in headers.into_iter().flat_map(|headers| headers.iter_mut()) {
-                if is_secret_header(name.get()) {
+                let name = name.get();
+                if is_secret_header(name) || of_a_source.contains(&name.to_ascii_lowercase()) {
                     redact(value);
                 }
             }
@@ -253,7 +257,7 @@ fn redact(item: &mut Item) {
     *item = Item::Value(redacted);
 }
 
-/// Every `scheme://user:password@host` below `table`, whatever its key is.
+/// Every `user:password@host` below `table`, whatever its key is.
 fn redact_user_info(table: &mut dyn TableLike) {
     for (_, item) in table.iter_mut() {
         match item {
@@ -279,14 +283,15 @@ fn redact_urls(value: &mut Value) {
     }
 }
 
-/// `text` with what stands before the `@` of its host redacted; `None` for
-/// one that has none.
+/// `text` with what stands before its last `@` redacted; `None` for one that
+/// has none, or no `:` before it. It is no parser of URLs: where a mistyped
+/// one hides its password is not to be told, so an `@` in a path hides the host.
 fn without_user_info(text: &str) -> Option<String> {
-    let (scheme, rest) = text.split_once("://")?;
-    let authority = rest.split(['/', '?', '#']).next()?;
-    let (_, host) = authority.rsplit_once('@')?;
-    let path = &rest[authority.len()..];
-    Some(format!("{scheme}://{REDACTED}@{host}{path}"))
+    let (before, host) = text.rsplit_once('@')?;
+    let scheme = before.find("://").map_or("", |end| &before[..end + 3]);
+    before
+        .contains(':')
+        .then(|| format!("{scheme}{REDACTED}@{host}"))
 }
 
 /// `path`, or the tables below it where it has no header of its own.
@@ -447,10 +452,13 @@ token = "op://Agent/catalog/credential"
     fn a_password_in_a_url_and_a_credential_header_are_redacted() {
         let mut saved = Saved::parse(
             "[aws]\nsts_proxy = \"http://me:hunter2@proxy.corp:3128\" # the proxy\n\
-             [auth.svc]\ntoken_url = \"https://id:hunter2@as.example/token?a=b@c\"\n\
-             [api.gh]\nbase_url = \"https://api.github.com/a@b\"\n\
-             headers = { Accept = \"application/json\", Authorization = \"Bearer hunter2\" }\n\
-             [data.lake]\nsources = [{ location = \"https://u:hunter2@x.example/y\" }]\n",
+             [auth.svc]\ntoken_url = \"https://id:hunter2@as.example/token\"\n\
+             [api.gh]\nbase_url = \"https://api.github.com/a\"\n\
+             headers = { Accept = \"application/json\", Authorization = \"Bearer hunter2\", X-Key = \"hunter2\" }\n\
+             [api.bad]\nheaders = [\"Authorization: Bearer hunter2\"]\n\
+             [auth.key]\nheader = \"x-key\"\nusername = \"me@example.com/token\"\n\
+             [data.lake]\nsources = [{ location = \"https://u:hunter2@x.example/y\" }]\n\
+             typos = [\"http://http://me:hunter2@h\", \"me:hunter2@h\", \"https:/me:hunter2@h\", \"http://me:hun/ter#hunter2@h\"]\n",
         )
         .unwrap();
         saved.redact();
@@ -458,9 +466,11 @@ token = "op://Agent/catalog/credential"
         assert!(!text.contains("hunter2"), "{text}");
         for kept in [
             "sts_proxy = \"http://<redacted>@proxy.corp:3128\" # the proxy",
-            "token_url = \"https://<redacted>@as.example/token?a=b@c\"",
-            "base_url = \"https://api.github.com/a@b\"",
-            "Accept = \"application/json\", Authorization = \"<redacted>\"",
+            "token_url = \"https://<redacted>@as.example/token\"",
+            "base_url = \"https://api.github.com/a\"",
+            "Accept = \"application/json\", Authorization = \"<redacted>\", X-Key = \"<redacted>\"",
+            "[api.bad]\nheaders = \"<redacted>\"",
+            "username = \"me@example.com/token\"",
         ] {
             assert!(text.contains(kept), "{kept}: {text}");
         }

@@ -37,4 +37,4 @@ error = { code = "DB_INVALID", exit = 2, message = "max_affected_rows does not c
 [[expect.runs]]
 run = 0
 error = { code = "DB_INVALID", exit = 2, message = "max_affected_rows does not count what statement 0 changes" }
-hint = "write each DELETE, INSERT or UPDATE as a statement of its own"
+hint = "write the change without WITH"

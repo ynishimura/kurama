@@ -300,6 +300,28 @@ fn a_target_is_decided_by_what_it_says_itself_or_by_a_private_copy() {
     }
 }
 
+/// The method that a header names is held to the policy before the secret is
+/// read that fetches a private description.
+#[test]
+fn a_method_in_a_header_is_decided_before_the_fetch() {
+    let private = api_with(
+        "aws_profile = \"dev\"\nopenapi = \"https://api.example.com/spec.json\"\nopenapi_auth = true",
+    );
+    let policy = Config::parse("").unwrap().agent.policy_for(None);
+    for (method, allowed) in [("GET", true), ("DELETE", false)] {
+        let mut options = options();
+        options.headers = vec![format!("X-HTTP-Method-Override: {method}")];
+        let input = TargetInput {
+            target: "GET /pets",
+            options: &options,
+            params: &[],
+            body: None,
+        };
+        let checked = check_before_fetch(&private, &input, Some(&policy), None);
+        assert_eq!(checked.is_ok(), allowed, "{method}");
+    }
+}
+
 #[test]
 fn a_graphql_operation_is_a_post_of_the_endpoint_without_its_schema() {
     let graphql = api_with("aws_profile = \"dev\"\ngraphql = \"/graphql\"");

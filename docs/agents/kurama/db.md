@@ -81,8 +81,9 @@ one fails.
 that, so a forgotten `WHERE` is caught before the commit rather than after it.
 Under a bound, a statement whose changes the server does not count is
 `DB_INVALID` before a connection is opened: `TRUNCATE`, `DO`, `CALL`, `EXPLAIN`, and a
-`WITH` with a `DELETE`, `INSERT`, `MERGE` or `UPDATE` inside. Rows that a function,
-a trigger, a cascade or DDL changes are in no `rows_affected`, with a bound or not.
+`WITH` with a `DELETE`, `INSERT`, `MERGE` or `UPDATE` inside or behind it (write
+`DELETE ... WHERE id IN (SELECT ...)`). Rows that a function, a trigger, a cascade or
+DDL changes are in no `rows_affected`, with a bound or not.
 The `[db.*]` section sets it for every write it allows, and the call may only
 be stricter; left out in both, a write is unbounded.
 `statements[]` reports `index`, `rows_affected` and the rows a `RETURNING` or

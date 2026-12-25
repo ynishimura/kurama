@@ -28,7 +28,7 @@ files_written = ["home/.local/state/kurama/audit.jsonl"]
 
 [[expect.runs]]
 run = 0
-error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: DELETE is not in allow_methods" }
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: DELETE is not in allow_methods (the method its x-http-method-override header names)" }
 api_calls = { count = 0 }
 
 [[expect.runs]]

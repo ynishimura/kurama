@@ -346,7 +346,8 @@ what a function does outside the database. Give an agent a user that cannot do
 those.
 
 `max_affected_rows` is checked per statement, inside the transaction, so the
-rollback happens before the commit is even considered. It is a limit like the
+rollback happens before the commit is even considered. `check_counted` refuses what
+the server does not count, before a connection is opened. It is a limit like the
 display bounds: the section that granted `allow_write` sets it for every write it
 allows, and a call may only be stricter (`DbLimits` resolves both in one place
 and takes the smaller). A read reports no such bound, because none of them

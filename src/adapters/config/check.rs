@@ -317,7 +317,7 @@ mod tests {
         );
         assert_eq!(problems[2].1, Some(8), "the line of the section");
         assert!(
-            problems[2].2.contains("names no [auth.nope]"),
+            problems[2].2.contains("names no [auth.*] section"),
             "{problems:?}"
         );
         assert!(problems[3].2.contains("exclusive"), "{problems:?}");

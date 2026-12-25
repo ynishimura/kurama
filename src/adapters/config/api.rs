@@ -41,7 +41,9 @@ use crate::domain::functions::operation_command::ApiArgument;
 use crate::domain::functions::signing_target::SigningHint;
 use crate::domain::types::api_spec::{GraphQlEndpoint, SpecFormat};
 use crate::domain::types::base_url::{BaseUrl, check_base_url};
-use crate::domain::types::oauth_client::{check_credential_url, check_http_url};
+use crate::domain::types::oauth_client::{
+    check_credential_url, check_http_url, check_no_user_info,
+};
 use crate::domain::types::{ApiHeaders, AuthKind};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -198,6 +200,10 @@ impl SpecSource {
         let text = text.trim();
         if text.starts_with("http://") || text.starts_with("https://") {
             check_http_url(key, text)?;
+            check_no_user_info(
+                key,
+                &url::Url::parse(text).expect("check_http_url parsed it"),
+            )?;
             return Ok(Self::Url(text.to_string()));
         }
         // A relative path would depend on where kurama is run.
@@ -216,6 +222,18 @@ impl std::fmt::Display for SpecSource {
             Self::Url(url) => f.write_str(url),
             Self::File(path) => f.write_str(path),
         }
+    }
+}
+
+/// Without the value, which can be a key pasted in place of the name.
+fn names_no_source(sources: &BTreeMap<String, AuthToml>) -> String {
+    let known: Vec<&str> = sources.keys().map(String::as_str).collect();
+    match known.is_empty() {
+        true => "auth names no [auth.*] section, and the file has none".to_owned(),
+        false => format!(
+            "auth names no [auth.*] section; there is {}",
+            known.join(", ")
+        ),
     }
 }
 
@@ -296,10 +314,8 @@ impl ApiToml {
                 return Err("auth and aws_profile are exclusive: keep one of them".to_string());
             }
             (Some(reference), None) if sources.contains_key(reference) => Some(reference.clone()),
-            (Some(reference), None) => {
-                return Err(format!(
-                    "auth = \"{reference}\" names no [auth.{reference}] section"
-                ));
+            (Some(_), None) => {
+                return Err(names_no_source(sources));
             }
             (None, Some(_)) => None,
             (None, None) => sources.contains_key(name).then(|| name.to_string()),
@@ -431,7 +447,7 @@ mod tests {
             dangling
                 .typed("x", &sources)
                 .unwrap_err()
-                .contains("[auth.nope]")
+                .starts_with("auth names no [auth.*] section; there is ")
         );
         let bad_url: ApiToml = toml::from_str("base_url = \"api.github.com\"\n").unwrap();
         assert!(

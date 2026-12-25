@@ -468,7 +468,7 @@ impl InvalidDb {
                 "leave the statement out; only --commit runs it, and that keeps the whole change",
             ),
             Self::NotCounted { .. } => Some(
-                "write each DELETE, INSERT or UPDATE as a statement of its own, not inside WITH; a DELETE without WHERE is counted, TRUNCATE is not",
+                "write the change without WITH, as DELETE ... WHERE id IN (SELECT ...), and DELETE for TRUNCATE; EXPLAIN goes with --query",
             ),
             Self::StatementStart { .. } => Some(
                 "start the statement with a word such as DELETE; a /* */ comment can stand behind it",

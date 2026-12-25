@@ -188,9 +188,9 @@ pub fn check_request(
     check_api_request(policy, request)
 }
 
-/// The method and the URL the target comes to, with the path template when the
-/// `copy` has the operation: as the copy says, else as the target says itself.
-/// `None` for an operationId the copy does not have.
+/// The method, the URL and the headers the target comes to, with the path
+/// template when the `copy` has the operation: as the copy says, else as the
+/// target says itself. `None` for an operationId the copy does not have.
 fn foresee_request<'a>(
     api: &ApiProfile,
     input: &TargetInput<'_>,
@@ -225,7 +225,10 @@ fn foresee_request<'a>(
         }
     };
     let method = input.options.method.clone().unwrap_or(method);
-    Some((HttpRequest::new(method, url), route))
+    let request = HttpRequest::new(method, url);
+    // What is wrong with an option is for the request itself to say.
+    let request = apply_options(request.clone(), api, input.options).unwrap_or(request);
+    Some((request, route))
 }
 
 /// The request of the target, an operation looked up in `spec`: the `-P`
@@ -337,7 +340,7 @@ fn apply_options(
         .any(|name| name.eq_ignore_ascii_case("host"));
     if names_host && (api.auth.is_some() || api.aws_profile.is_some()) {
         return Err(ApiError::ArgumentInvalid(format!(
-            "a Host header beside a credential is set in headers of [api.{}]",
+            "a Host header beside a credential can only be set in headers of [api.{}]",
             api.name
         )));
     }

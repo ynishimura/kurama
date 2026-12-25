@@ -74,7 +74,7 @@ mod tests {
         }
         for (url, reason) in [
             ("/api/v3", "--base-url is not a URL"),
-            ("ftp://x.example", "got scheme 'ftp'"),
+            ("ftp://x.example", "must be an http(s) URL"),
             ("https://me@x.example", "no user name or password"),
             ("https://:pw@x.example", "no user name or password"),
             ("https://x.example/v1?t=1", "no query or fragment"),

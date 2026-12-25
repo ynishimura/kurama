@@ -128,7 +128,8 @@ pub fn api_policy(
     })
 }
 
-/// The headers in which a request names the method a server takes it for.
+/// The headers in which a request names the method a server takes it for. A
+/// server behind CGI reads `_` in a name as `-`.
 const METHOD_HEADERS: [&str; 3] = [
     "x-http-method-override",
     "x-http-method",
@@ -145,25 +146,21 @@ pub fn check_api_request(
         return Ok(());
     };
     let path = path_of(&request.url);
-    let named = request
-        .headers
-        .iter()
-        .filter(|(name, _)| {
-            METHOD_HEADERS
-                .iter()
-                .any(|known| name.eq_ignore_ascii_case(known))
+    let check = |method: &str, said: &str| {
+        let checked = policy.check(method, &path);
+        checked.map_err(|refusal| AgentPolicyDenied {
+            what: "this call".to_owned(),
+            why: format!("{}{said}", describe_refusal(&refusal, method)),
         })
-        .map(|(_, method)| method);
-    std::iter::once(&request.method)
-        .chain(named)
-        .try_for_each(|method| {
-            policy
-                .check(method, &path)
-                .map_err(|refusal| AgentPolicyDenied {
-                    what: "this call".to_owned(),
-                    why: describe_refusal(&refusal, method),
-                })
-        })
+    };
+    check(&request.method, "")?;
+    for (name, method) in &request.headers {
+        let name = name.to_ascii_lowercase().replace('_', "-");
+        if METHOD_HEADERS.contains(&name.as_str()) {
+            check(method, &format!(" (the method its {name} header names)"))?;
+        }
+    }
+    Ok(())
 }
 
 /// Whether `db --commit` may run: an agent's run needs `--confirm`, whatever
@@ -255,6 +252,7 @@ mod tests {
             ("X-HTTP-Method-Override", "DELETE", false),
             ("x-http-method", "delete", false),
             ("X-Method-Override", "MERGE", false),
+            ("X_HTTP_Method-Override", "DELETE", false),
             ("X-Trace", "DELETE", true),
         ] {
             let request = post("https://open.example/x").with_header(name, method);

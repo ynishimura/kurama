@@ -813,7 +813,10 @@ mod tests {
             let message = configuration_error(Config::parse(
                 "[api.svc]\nbase_url = \"https://x\"\nauth = \"nope\"\n",
             ));
-            assert!(message.contains("[api.svc] auth = \"nope\""), "{message}");
+            assert!(
+                message.contains("[api.svc] auth names no [auth.*] section"),
+                "{message}"
+            );
             let message = configuration_error(Config::parse(
                 "[auth.svc]\nkind = \"oauth\"\nclient_id = \"id\"\n",
             ));

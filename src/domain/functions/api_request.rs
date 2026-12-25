@@ -4,6 +4,7 @@
 
 use super::agent_policy::diagnostic_method;
 use crate::domain::types::http::{HttpRequest, HttpResponse};
+use crate::domain::types::oauth_client::check_no_user_info;
 
 /// Where a TARGET points.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +54,7 @@ pub fn resolve_url(base_url: &str, location: &TargetLocation) -> Result<String, 
     };
     let parsed =
         url::Url::parse(&url).map_err(|error| format!("request URL is invalid: {error}"))?;
+    check_no_user_info("TARGET", &parsed)?;
     if matches!(location, TargetLocation::Url(_)) {
         let base =
             url::Url::parse(base_url).map_err(|error| format!("base_url is invalid: {error}"))?;
@@ -388,6 +390,15 @@ mod tests {
             .contains("origin")
         );
         assert!(resolve_url("nope", &TargetLocation::Path("/x".into())).is_err());
+        // It would be sent beside the credential of the API, or in place of one.
+        let refused = resolve_url(
+            "https://api.example.com",
+            &TargetLocation::Url("https://me:hunter2@api.example.com/x".into()),
+        );
+        assert_eq!(
+            refused,
+            Err("TARGET must hold no user name or password".to_owned())
+        );
     }
 
     #[test]

@@ -435,7 +435,8 @@ with its keys, and `kurama config show [PATH] [--json]` prints the saved
 values, the whole file or one dotted key (`auth.example`,
 `aws.session_cache.duration`), with comments, without defaults or
 environment overrides, and with every literal `client_secret`, `token` or
-`password` shown as `<redacted>`. Both read the TOML syntax only, so they
+`password`, what stands before the `@` of a URL and a credential in `headers`
+shown as `<redacted>`. Both read the TOML syntax only, so they
 work on a file that `config check` rejects.
 
 ### Checking the file

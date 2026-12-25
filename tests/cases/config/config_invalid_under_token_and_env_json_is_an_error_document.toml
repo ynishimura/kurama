@@ -20,11 +20,11 @@ auth = "nope"
 [expect]
 json_error = { code = "CONFIG_INVALID", exit = 2 }
 stderr_lines = 1
-stderr_json = { "/error/category" = "usage", "/error/message" = { contains = "[api.svc] auth = \"nope\" names no [auth.nope] section" }, "/error/hint" = { contains = "kurama agent" } }
+stderr_json = { "/error/category" = "usage", "/error/message" = { contains = "[api.svc] auth names no [auth.*] section" }, "/error/hint" = { contains = "kurama agent" } }
 no_files_written = true
 
 [[expect.runs]]
 run = 0
 json_error = { code = "CONFIG_INVALID", exit = 2 }
 stderr_lines = 1
-stderr_json = { "/error/message" = { contains = "[api.svc] auth = \"nope\" names no [auth.nope] section" } }
+stderr_json = { "/error/message" = { contains = "[api.svc] auth names no [auth.*] section" } }

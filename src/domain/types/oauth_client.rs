@@ -177,10 +177,7 @@ pub fn check_no_user_info(key: &str, url: &url::Url) -> Result<(), String> {
 pub fn check_http_url(key: &str, value: &str) -> Result<(), String> {
     match url::Url::parse(value) {
         Ok(url) if url.scheme() == "https" || url.scheme() == "http" => Ok(()),
-        Ok(url) => Err(format!(
-            "{key} must be an http(s) URL, got scheme '{}'",
-            url.scheme()
-        )),
+        Ok(_) => Err(format!("{key} must be an http(s) URL")),
         Err(error) => Err(format!("{key} is not a URL ({error})")),
     }
 }

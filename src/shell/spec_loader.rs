@@ -351,11 +351,12 @@ async fn load_url(
                         fetched_at: cached.fetched_at,
                     },
                 )?;
-                if let Err(message) = cache
-                    .update_fetched_at_async(&cached, crate::adapters::clock::now(), || {
-                        progress!("# Waiting for another kurama process that is updating the API description cache")
-                    })
-                    .await
+                if !runtime.accept_invalid_certs
+                    && let Err(message) = cache
+                        .update_fetched_at_async(&cached, crate::adapters::clock::now(), || {
+                            progress!("# Waiting for another kurama process that is updating the API description cache")
+                        })
+                        .await
                 {
                     progress!("# warning: the API description could not be cached: {message}");
                 }
@@ -772,21 +773,38 @@ auth = "pets"
     /// The copy would be read by every section with the URL, one with a
     /// credential among them.
     #[tokio::test]
-    async fn a_description_from_an_unchecked_server_is_not_cached() {
-        for (insecure, cached) in [(true, false), (false, true)] {
+    async fn an_unchecked_server_changes_nothing_in_the_cache() {
+        for insecure in [true, false] {
             let mut http = MockHttpClient::new();
-            http.expect_send()
-                .times(1)
-                .returning(|_| Ok(ok(PETSTORE, None)));
+            http.expect_send().times(2).returning(|request| {
+                let unchanged = request.header("if-none-match").is_some();
+                Ok(HttpResponse {
+                    status: if unchanged { 304 } else { 200 },
+                    ..ok(PETSTORE, None)
+                })
+            });
             let (mut runtime, _dir) = runtime(http);
             runtime.accept_invalid_certs = insecure;
             let api = api(&format!(
                 "base_url = \"https://api.example.com\"\nopenapi = \"{URL}\"\n"
             ));
+            let cache = cache_of(&runtime, &api);
             let loaded = load_spec(&runtime, &api, false, "--ops").await.unwrap();
             assert!(!loaded.spec.operations.is_empty());
-            let copy = cache_of(&runtime, &api).load(URL);
-            assert_eq!(copy.is_some(), cached, "-k: {insecure}");
+            assert_eq!(cache.load(URL).is_none(), insecure);
+
+            let old = CachedSpec {
+                url: URL.into(),
+                etag: Some("v1".into()),
+                last_modified: None,
+                fetched_at: crate::adapters::clock::now()
+                    - crate::domain::types::TimeDelta::days(1),
+                body: PETSTORE.as_bytes().to_vec(),
+            };
+            cache.store(&old).unwrap();
+            load_spec(&runtime, &api, false, "--ops").await.unwrap();
+            let kept = cache.load(URL).unwrap().fetched_at == old.fetched_at;
+            assert_eq!(kept, insecure, "a 304 makes no copy newer either");
         }
     }
 
