@@ -71,8 +71,10 @@ pub fn step(state: TokenState, event: TokenEvent) -> (TokenState, Vec<TokenEffec
             },
         ) => match parse_token_response(status, &body, received_at, Some(&previous)) {
             Ok(token) => store(session, token),
-            // The server judged the refresh token: the grant starts over.
-            Err(TokenError::Rejected { error }) if error == "invalid_grant" => {
+            // The grant starts over.
+            Err(TokenError::Rejected { error })
+                if is_refresh_over(&error, session.input.client.grant_type) =>
+            {
                 let (state, mut effects) = replace_token(session, &previous);
                 let log = |message: String| TokenEffect::Log {
                     level: LogLevel::Warn,
@@ -86,9 +88,12 @@ pub fn step(state: TokenState, event: TokenEvent) -> (TokenState, Vec<TokenEffec
                 }
                 (state, effects)
             }
-            // No other answer judges it (a server that is busy, a gateway's
-            // 503, a wrong client secret): it stays, and nobody is asked.
-            Err(error) => token_failed("token refresh failed", error, TokenFailure::NotRenewed),
+            // A server that is busy, a gateway's 503, a wrong client secret.
+            Err(error) => token_failed(
+                "token refresh failed, the stored token stays",
+                error,
+                TokenFailure::NotRenewed,
+            ),
         },
         (State::Refreshing { .. }, Event::RequestFailed { error }) => failed(
             TokenFailure::Transport,
@@ -324,6 +329,17 @@ fn after_load(session: Session, token: Option<OAuthToken>) -> (TokenState, Vec<T
         Some(token) => replace_token(session, &token),
         None => start_grant(session),
     }
+}
+
+/// Whether the grant follows a refresh that ended with `error`. A person is
+/// asked only where the server judged the refresh token or refreshes none for
+/// this client, as Atlassian says of one that is over.
+fn is_refresh_over(error: &str, grant: GrantType) -> bool {
+    let is_judged = matches!(
+        error,
+        "invalid_grant" | "unauthorized_client" | "unsupported_grant_type"
+    );
+    is_judged || !grant.needs_human()
 }
 
 /// The grant after `stored` turned out to be of no use. Where it needs a

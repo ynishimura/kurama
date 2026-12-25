@@ -39,6 +39,9 @@ pub enum OAuthError {
     /// It did not renew the stored token, which stays.
     #[error("{message}")]
     NotRenewed { profile: String, message: String },
+    /// It refused the client: its id or its secret is wrong.
+    #[error("{message}")]
+    ClientRejected { profile: String, message: String },
     /// It refused the client, whose secret a person pasted.
     #[error("{message}")]
     PastedSecretRejected { key: RefusedKey, message: String },
@@ -113,9 +116,8 @@ pub async fn execute_token_workflow(
                         }
                     }
                     TokenFailure::NotRenewed => OAuthError::NotRenewed { profile, message },
-                    TokenFailure::Rejected | TokenFailure::ClientRejected => {
-                        OAuthError::Rejected(message)
-                    }
+                    TokenFailure::ClientRejected => OAuthError::ClientRejected { profile, message },
+                    TokenFailure::Rejected => OAuthError::Rejected(message),
                     TokenFailure::Transport => OAuthError::Failed(message),
                     TokenFailure::Config => OAuthError::Config(message),
                 }
@@ -506,7 +508,7 @@ mod tests {
         .unwrap_err();
         assert!(matches!(
             error.downcast_ref::<OAuthError>(),
-            Some(OAuthError::Rejected(message)) if message.contains("invalid_client")
+            Some(OAuthError::ClientRejected { message, .. }) if message.contains("invalid_client")
         ));
     }
 

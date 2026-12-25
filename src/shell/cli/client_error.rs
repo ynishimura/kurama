@@ -7,6 +7,7 @@ use crate::domain::types::{
     dataset::{DataError, SqlFault},
     limits::INPUT_LIST,
 };
+use crate::shell::oauth_executor::OAuthError;
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -58,8 +59,8 @@ enum Category {
 enum Retry {
     Never,
     AfterHuman,
-    /// The failure happened before anything was sent, so repeating the same
-    /// read changes nothing that the caller did.
+    /// The failure happened before anything was sent or done, so repeating the
+    /// same call changes nothing that the caller did.
     #[serde(rename = "read_only_retry")]
     ReadOnly,
 }
@@ -78,6 +79,7 @@ pub(super) fn document(
     hint: Option<String>,
     data: Option<&DataError>,
     database: Option<&crate::domain::types::database::DbError>,
+    oauth: Option<&OAuthError>,
 ) -> serde_json::Value {
     let exit = code.exit_code();
     let scan = data.and_then(DataError::scan_context);
@@ -127,6 +129,8 @@ pub(super) fn document(
                 {
                     Retry::ReadOnly
                 }
+                // The API got no request, or answered it with a 401.
+                _ if matches!(oauth, Some(OAuthError::NotRenewed { .. })) => Retry::ReadOnly,
                 _ if exit == 3 => Retry::AfterHuman,
                 _ => Retry::Never,
             },

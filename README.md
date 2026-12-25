@@ -339,7 +339,8 @@ brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 ```
 
 Log out before you remove the binary: nothing else removes what is in the
-keychain. `logout --all` reads the names in config.toml. What is left of a source
+keychain. `logout --all` takes the MFA devices from `~/.aws/config` and the sources
+from config.toml. What is left of a source
 whose section is gone goes with `kurama logout <source>` too; Keychain Access has
 the pasted keys under the service `kurama-secret` and the tokens under
 `kurama-token`.
@@ -1352,9 +1353,11 @@ A stored token is reused while it is valid, and refreshed when a refresh
 token came with it, so `login` usually has nothing to do. Without a
 terminal, a grant that needs a person stops with exit code 3 and
 `hint: run \`kurama login <source>\` in a terminal`. A refresh asks for a new
-login only when the server says that the refresh token is over. After any other
-answer, such as a server that is busy or a client secret it does not accept, the
-run stops with `OAUTH_REJECTED` (exit code 4) and the stored token stays.
+login only when the server says that it refreshes this token no more. After any
+other answer the run stops and the stored token stays: with `OAUTH_REJECTED`
+(exit code 4) when the server is busy or does not accept the client secret, and
+with `OAUTH_FAILED` (exit code 1) when it does not answer as an authorization
+server does.
 
 A stored token belongs to the configuration that got it: the `issuer` (or
 `token_url`), `client_id`, `grant_type` and `scopes` of its `[auth.*]`

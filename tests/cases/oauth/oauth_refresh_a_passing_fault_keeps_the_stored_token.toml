@@ -1,7 +1,8 @@
 # The API refuses a token that is valid by the clock, and the authorization
 # server is busy when kurama renews it. That says nothing against the refresh
 # token: the run fails as the remote side's, asks for no login, and the token
-# is still there for the next run.
+# is still there for the next run, which a client may start as it is: the API did
+# nothing.
 id = "oauth_refresh_a_passing_fault_keeps_the_stored_token"
 feature = "oauth"
 
@@ -15,7 +16,7 @@ token_response = "temporarily-unavailable"
 
 [input]
 args = ["api", "github", "/user"]
-then_run = [["status", "github", "--json"]]
+then_run = [["status", "github", "--json"], ["api", "github", "/user", "--json"]]
 stored_tokens = [{ source = "github", access_token = "{stored_access_token}", expires_in = 3600, refreshable = true }]
 config = """
 [auth.github]
@@ -40,8 +41,8 @@ token_store = ["github"]
 
 [[expect.runs]]
 run = 0
-error = { code = "OAUTH_REJECTED", exit = 4, message = "token refresh failed: temporarily_unavailable" }
-hint = "the stored token is kept, so try again later; `kurama login github --force` in a terminal gets a new one instead"
+error = { code = "OAUTH_REJECTED", exit = 4, message = "token refresh failed, the stored token stays: temporarily_unavailable" }
+hint = "try again later; `kurama login github --force` in a terminal gets a new one instead"
 token_grants = ["refresh_token"]
 api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
 open_calls = []
@@ -51,3 +52,8 @@ stderr_excludes = ["{stored_access_token}"]
 run = 1
 exit_code = 0
 stdout_json = { "/0/token" = "valid", "/0/logged_in" = true }
+
+[[expect.runs]]
+run = 2
+exit_code = 4
+stderr_json = { "/error/code" = "OAUTH_REJECTED", "/error/category" = "remote", "/error/retry" = "read_only_retry" }

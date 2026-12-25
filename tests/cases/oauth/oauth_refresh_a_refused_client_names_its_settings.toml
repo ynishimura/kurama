@@ -1,0 +1,49 @@
+# The authorization server does not accept the client: its id or its secret is
+# wrong. Trying again later does not help, a login does not either, and the
+# stored token is still good for the client that is put right.
+id = "oauth_refresh_a_refused_client_names_its_settings"
+feature = "oauth"
+
+[combination]
+command = "api"
+source = "oauth"
+grant = "authorization_code"
+token = "stored"
+api_response = "unauthorized"
+token_response = "rejected"
+
+[input]
+args = ["api", "github", "/user"]
+then_run = [["api", "github", "/user", "--json"]]
+stored_tokens = [{ source = "github", access_token = "{stored_access_token}", expires_in = 3600, refreshable = true }]
+config = """
+[auth.github]
+kind = "oauth"
+grant_type = "authorization_code"
+auth_url = "{server}/oauth/authorize"
+token_url = "{server}/oauth/token"
+client_id = "gh-client"
+scopes = ["repo"]
+env_var = "GITHUB_TOKEN"
+
+[api.github]
+base_url = "{server}/api"
+"""
+
+[fakes]
+api = "unauthorized"
+oauth = { rejected = "invalid_client" }
+
+[expect]
+token_store = ["github"]
+
+[[expect.runs]]
+run = 0
+error = { code = "OAUTH_REJECTED", exit = 4, message = "token refresh failed, the stored token stays: invalid_client" }
+hint = "check `client_id` and `client_secret` of [auth.github] in config.toml"
+token_grants = ["refresh_token"]
+
+[[expect.runs]]
+run = 1
+exit_code = 4
+stderr_json = { "/error/code" = "OAUTH_REJECTED", "/error/retry" = "never" }

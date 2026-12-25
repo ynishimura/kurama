@@ -286,8 +286,10 @@ fn oauth_category(error: &str) -> &str {
         | "authorization_pending"
         | "slow_down"
         | "expired_token" => error,
-        // GitHub's name for a refresh token that is over.
+        // GitHub's names for a refresh token that is over and for a client
+        // it does not accept.
         "bad_refresh_token" => "invalid_grant",
+        "incorrect_client_credentials" => "invalid_client",
         _ => "OAuth request rejected",
     }
 }

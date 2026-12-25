@@ -2449,11 +2449,16 @@ impl Sandbox {
                             !message.is_empty() && !message.contains(['\n', '\r'])
                         })
                         && error["retry"].as_str().is_some_and(|value| {
-                            // `db` knows a read that sent nothing, and a
-                            // diagnosis two that can be repeated.
+                            // `db` knows a read that sent nothing, a
+                            // diagnosis two that can be repeated, and a
+                            // refresh one that can work later.
                             let is_repeatable = subcommand == "db"
-                                || ["DIAGNOSIS_THROTTLED", "DIAGNOSIS_SESSION_EXPIRED"]
-                                    .contains(&error["code"].as_str().unwrap_or_default());
+                                || [
+                                    "DIAGNOSIS_THROTTLED",
+                                    "DIAGNOSIS_SESSION_EXPIRED",
+                                    "OAUTH_REJECTED",
+                                ]
+                                .contains(&error["code"].as_str().unwrap_or_default());
                             (is_repeatable && value == "read_only_retry")
                                 || (["never", "after_human"].contains(&value)
                                     && retry.is_none_or(|expected| expected == value))

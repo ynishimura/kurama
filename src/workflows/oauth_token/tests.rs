@@ -400,6 +400,7 @@ fn answer_refresh(status: u16, body: &str) -> (TokenState, Vec<TokenEffect>) {
 
 /// Only the server's word on the refresh token ends it: a new grant for any
 /// other answer would ask a person for a login nobody needs.
+/// `incorrect_client_credentials` is GitHub's.
 #[rstest::rstest]
 #[case(503, "<html>Service Unavailable</html>", TokenFailure::NotRenewed)]
 #[case(
@@ -411,6 +412,12 @@ fn answer_refresh(status: u16, body: &str) -> (TokenState, Vec<TokenEffect>) {
 #[case(429, r#"{"error":"slow_down"}"#, TokenFailure::NotRenewed)]
 #[case(400, r#"{"error":"a code of its own"}"#, TokenFailure::NotRenewed)]
 #[case(401, r#"{"error":"invalid_client"}"#, TokenFailure::ClientRejected)]
+#[case(
+    200,
+    r#"{"error":"incorrect_client_credentials"}"#,
+    TokenFailure::ClientRejected
+)]
+#[case(401, "", TokenFailure::ClientRejected)]
 fn an_answer_that_does_not_end_the_refresh_token_starts_no_grant(
     #[case] status: u16,
     #[case] body: &str,
@@ -419,7 +426,8 @@ fn an_answer_that_does_not_end_the_refresh_token_starts_no_grant(
     let (state, effects) = answer_refresh(status, body);
     let (kind, message) = failure(&state);
     assert_eq!(*kind, expected);
-    assert!(message.starts_with("token refresh failed: "), "{message}");
+    let start = "token refresh failed, the stored token stays: ";
+    assert!(message.starts_with(start), "{message}");
     assert!(
         effects
             .iter()
@@ -430,9 +438,24 @@ fn an_answer_that_does_not_end_the_refresh_token_starts_no_grant(
 #[rstest::rstest]
 #[case::of_the_standard("invalid_grant")]
 #[case::of_github("bad_refresh_token")]
+#[case::of_atlassian("unauthorized_client")]
+#[case::nothing_is_refreshed_here("unsupported_grant_type")]
 fn a_refresh_token_that_is_over_starts_the_grant_again(#[case] error: &str) {
     let (state, _) = answer_refresh(400, &format!(r#"{{"error":"{error}"}}"#));
     assert!(matches!(state, TokenState::ListeningForCallback(_)));
+}
+
+/// Nobody is asked for anything, so the grant is worth its one request.
+#[rstest::rstest]
+#[case("temporarily_unavailable")]
+#[case("invalid_client")]
+#[case("a code of its own")]
+fn any_refused_refresh_starts_a_grant_that_needs_nobody(#[case] error: &str) {
+    let service = client(GrantType::ClientCredentials);
+    let (state, _) = start(input(service, TokenMode::Reuse, false));
+    let (state, _) = load_issued(state, expired_refreshable_token());
+    let (state, _) = step(state, responded(400, &format!(r#"{{"error":"{error}"}}"#)));
+    assert!(matches!(state, TokenState::RequestingClientCredentials(_)));
 }
 
 /// `status` must not call a token valid that the API rejected. Another one is

@@ -735,7 +735,10 @@ Before you upgrade:
 - A stored OAuth token stays when the server does not refresh it for a reason that says
   nothing against its refresh token, such as `temporarily_unavailable` or a client
   secret that is wrong. The run asked for a login (`OAUTH_LOGIN_REQUIRED`, exit 3) and,
-  after an HTTP 401 of the API, deleted the token. It is `OAUTH_REJECTED` (exit 4) now.
+  after an HTTP 401 of the API, deleted the token. It is `OAUTH_REJECTED` (exit 4) now;
+  in the JSON error `retry` is `read_only_retry` where the same call can work later. A
+  server that does not accept the client gets a hint to check `client_id` and
+  `client_secret`.
 - Parallel `kurama api` calls whose token the API rejected at the same moment refresh it
   once, as the README says. Each could refresh it again, and where the provider ends the
   earlier token with each refresh, some of them ended with `API_HTTP_ERROR` (HTTP 401).

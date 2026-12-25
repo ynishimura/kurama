@@ -237,7 +237,7 @@ cd kurama && git pull && cargo xtask install-signed   # a build from source
 この最初の許可はターミナルから行ってください。macOS はキーチェーンへのアクセスをバイナリの署名ごとに許可しますが、ターミナルがないと承認するプロンプトが出ません。その場合は読み取りが `macOS denied this build access to the keychain entry` で失敗し、`kurama status` はセッションを `unreadable` と表示し、`env` / `exec` はキャッシュを使わずに新しい MFA セッションを取得します。貼り付けたキーは取得し直せないため、それを使う実行は終了コード 3 で止まります。ターミナルで一度承認すれば解決します。`kurama login <source>` を実行すると確認が出ます。
 
 ### アンインストール
-<!-- en: ebbfb9faed34 -->
+<!-- en: f2f2e32cff70 -->
 
 ```bash
 kurama logout --all      # remove the MFA sessions and OAuth tokens of what is configured; it names the keys you pasted
@@ -245,7 +245,7 @@ kurama logout <source>   # remove a key you pasted, once for each
 brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 ```
 
-ログアウトは、バイナリを削除する前に行ってください。キーチェーンに残ったものを消す手段が、ほかにないためです。`logout --all` は config.toml にある名前だけを見ます。セクションを消したソースのキーやトークンも `kurama logout <source>` で削除できます。キーチェーンアクセスでは、貼り付けたキーはサービス `kurama-secret` に、トークンは `kurama-token` にあります。
+ログアウトは、バイナリを削除する前に行ってください。キーチェーンに残ったものを消す手段が、ほかにないためです。`logout --all` は、MFA デバイスを `~/.aws/config` から、ソースを config.toml から読み取ります。セクションを消したソースのキーやトークンも `kurama logout <source>` で削除できます。キーチェーンアクセスでは、貼り付けたキーはサービス `kurama-secret` に、トークンは `kurama-token` にあります。
 
 そのあと `~/.zshrc` から `eval "$(kurama init zsh)"` の行を削除します。設定は `~/.config/kurama/` に残ります。
 
@@ -856,7 +856,7 @@ keychain://<source>
 
 `kurama status`、`--dry-run`、シェル補完では何も解決しません。解決した値をファイル、ログ、エラーメッセージに書き込むこともありません。
 ## OAuth ソースと `kurama api`
-<!-- en: c5e064ff9262 -->
+<!-- en: 55d3f2ad19b8 -->
 
 `kurama login <source>` はソースのグラントを実行し、取得したトークンをログインキーチェーンのサービス `kurama-token` に保存します。グラントごとに動作が違います。
 
@@ -866,7 +866,7 @@ keychain://<source>
 
 `client_secret` が `keychain://<source>` のソースは、グラントの前に一度だけクライアントシークレットを尋ね、グラントが成功したら保存します。`--force` を付けると、新しいクライアントシークレットを尋ねてからグラントをやり直します。何も入力せずに Enter を押せば、今のものを使い続けます。尋ねるときに、シークレットの送り先のホスト（`issuer` の場合は、送り先を決める `issuer`）を示します。
 
-保存済みのトークンは有効な間は再利用され、リフレッシュトークンがあれば更新されます。そのため、たいていは `login` でやることはありません。端末がない場合、人の操作が必要なグラントは終了コード 3 と `hint: run \`kurama login <source>\` in a terminal` で止まります。更新で新しいログインが必要になるのは、サーバーがリフレッシュトークンは無効だと答えたときだけです。サーバーが混雑している、クライアントシークレットが受け付けられないなど、それ以外の応答では `OAUTH_REJECTED`（終了コード 4）で止まり、保存済みのトークンは残ります。
+保存済みのトークンは有効な間は再利用され、リフレッシュトークンがあれば更新されます。そのため、たいていは `login` でやることはありません。端末がない場合、人の操作が必要なグラントは終了コード 3 と `hint: run \`kurama login <source>\` in a terminal` で止まります。更新で新しいログインが必要になるのは、このトークンはもう更新しないとサーバーが答えたときだけです。それ以外の応答では、コマンドは止まりますが、保存済みのトークンは残ります。サーバーが混雑しているときやクライアントシークレットが受け付けられないときは `OAUTH_REJECTED`（終了コード 4）、認可サーバーのものではない応答が返ったときは `OAUTH_FAILED`（終了コード 1）です。
 
 保存済みのトークンは、それを取得した設定のものです。設定とは、その `[auth.*]` セクションの `issuer`（または `token_url`）、`client_id`、`grant_type`、`scopes` を指します。どれかを書き換えると、保存済みのトークンは送信もリフレッシュもされません。`client_credentials` のソースは次の呼び出しで新しいトークンを取得し、それ以外のグラントは `kurama login <source>` を求めます。古いエントリは、新しいトークンで置き換わるか `kurama logout <source>` で削除するまでキーチェーンに残ります。
 

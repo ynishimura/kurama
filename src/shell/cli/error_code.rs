@@ -538,6 +538,7 @@ impl ErrorCode {
                         OAuthError::LoginRequired { profile, .. } => Some(profile.as_str()),
                         OAuthError::Rejected(_)
                         | OAuthError::NotRenewed { .. }
+                        | OAuthError::ClientRejected { .. }
                         | OAuthError::PastedSecretRejected { .. }
                         | OAuthError::Failed(_)
                         | OAuthError::Config(_)
@@ -828,12 +829,19 @@ impl ErrorCode {
                 "the trust policy of a role says who may assume it, and can ask for MFA and an external ID: compare it with the profile in ~/.aws/config"
             }
             Self::OAuthRejected
-                if let Some(OAuthError::NotRenewed { profile, .. }) =
-                    error.chain().find_map(|cause| cause.downcast_ref()) =>
+                if let Some(OAuthError::NotRenewed { profile, .. }) = find_oauth_error(error) =>
             {
                 return Hint::derived(format!(
-                    "the stored token is kept, so try again later; `kurama login {} --force` in a terminal gets a new one instead",
+                    "try again later; `kurama login {} --force` in a terminal gets a new one instead",
                     shell_quote(profile)
+                ));
+            }
+            Self::OAuthRejected
+                if let Some(OAuthError::ClientRejected { profile, .. }) =
+                    find_oauth_error(error) =>
+            {
+                return Hint::derived(format!(
+                    "check `client_id` and `client_secret` of [auth.{profile}] in config.toml"
                 ));
             }
             // The message already says what to do: the remote side's answer,
@@ -940,6 +948,7 @@ impl ErrorCode {
                     OAuthError::LoginRequired { .. } => Self::OAuthLoginRequired,
                     OAuthError::Rejected(_)
                     | OAuthError::NotRenewed { .. }
+                    | OAuthError::ClientRejected { .. }
                     | OAuthError::PastedSecretRejected { .. } => Self::OAuthRejected,
                     OAuthError::Failed(_) => Self::OAuthFailed,
                     OAuthError::Config(_) => Self::ConfigInvalid,
@@ -1148,7 +1157,7 @@ impl ErrorCode {
     /// A JSON client keeps stderr to one error document, including usage
     /// errors; `hint` is the subcommand's own, when it has one.
     pub fn json_error(self, message: &str, hint: Option<String>) -> serde_json::Value {
-        super::client_error::document(self, message, hint, None, None)
+        super::client_error::document(self, message, hint, None, None, None)
     }
 
     /// Include the same typed cause chain and actionable hint as text errors,
@@ -1167,6 +1176,7 @@ impl ErrorCode {
             self.hint(error),
             data,
             database,
+            find_oauth_error(error),
         )
     }
 
@@ -1217,6 +1227,10 @@ fn find_lacking_keys(error: &anyhow::Error) -> Option<Option<&Remedy>> {
         };
         Some(remedy.as_ref())
     })
+}
+
+fn find_oauth_error(error: &anyhow::Error) -> Option<&OAuthError> {
+    error.chain().find_map(|cause| cause.downcast_ref())
 }
 
 /// The pasted key that a provider refused.
@@ -1459,7 +1473,7 @@ mod tests {
         );
         for (error, code, exit) in [
             (
-                anyhow::Error::from(OAuthError::Rejected("invalid_client".into())),
+                anyhow::Error::from(OAuthError::Rejected("access_denied".into())),
                 ErrorCode::OAuthRejected,
                 4,
             ),
