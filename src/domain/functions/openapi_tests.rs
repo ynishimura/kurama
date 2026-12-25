@@ -774,7 +774,8 @@ fn every_reduction_leaves_a_limitation_where_it_happened() {
         property("pick").limitations,
         [SchemaLimitation::FirstAlternativeOnly {
             keyword: "oneOf",
-            alternatives: 3
+            alternatives: 3,
+            types: vec!["integer".into(), "boolean".into()]
         }]
     );
     let mut deepest = property("deep");
@@ -788,7 +789,8 @@ fn every_reduction_leaves_a_limitation_where_it_happened() {
         response.schema.limitations,
         [SchemaLimitation::FirstAlternativeOnly {
             keyword: "anyOf",
-            alternatives: 2
+            alternatives: 2,
+            types: vec!["integer".into()]
         }]
     );
     let nullable = normalize_spec(&json!({
@@ -940,39 +942,60 @@ fn path_parameters_are_listed_first() {
 }
 
 #[test]
-fn an_object_in_the_query_has_the_style_its_parameter_says() {
-    use crate::domain::types::api_spec::ObjectStyle;
+fn an_object_or_a_list_in_the_query_has_the_style_its_parameter_says() {
+    use crate::domain::types::api_spec::QueryStyle;
     let object = json!({"type": "object"});
     for (parameter, style) in [
-        (json!({"schema": object}), Some(ObjectStyle::Properties)),
+        (json!({"schema": object}), Some(QueryStyle::Exploded)),
         (
             json!({"schema": object, "explode": false}),
-            Some(ObjectStyle::Joined(",")),
+            Some(QueryStyle::Joined(",")),
         ),
         (
             json!({"schema": object, "style": "spaceDelimited"}),
-            Some(ObjectStyle::Joined("%20")),
+            Some(QueryStyle::Joined("%20")),
         ),
         (
             json!({"schema": object, "style": "pipeDelimited"}),
-            Some(ObjectStyle::Joined("%7C")),
+            Some(QueryStyle::Joined("%7C")),
         ),
         (
             json!({"schema": object, "style": "deepObject", "explode": true}),
-            Some(ObjectStyle::Brackets),
+            Some(QueryStyle::Brackets),
         ),
         (
             json!({"schema": {"anyOf": [{"type": "integer"}, object]}, "style": "deepObject"}),
-            Some(ObjectStyle::Brackets),
+            Some(QueryStyle::Brackets),
         ),
         (
             json!({"schema": {"type": ["string", "object"]}}),
-            Some(ObjectStyle::Properties),
+            Some(QueryStyle::Exploded),
         ),
         (json!({"schema": {"type": "string"}}), None),
         (
-            json!({"schema": {"type": "array"}, "style": "deepObject"}),
+            json!({"schema": {"type": "array"}}),
+            Some(QueryStyle::Exploded),
+        ),
+        (
+            json!({"schema": {"type": "array"}, "style": "pipeDelimited", "explode": true}),
+            Some(QueryStyle::Exploded),
+        ),
+        (
+            json!({"schema": {"anyOf": [{"type": "string"}, {"type": "array"}]}, "explode": false}),
+            Some(QueryStyle::Joined(",")),
+        ),
+        (
+            json!({"schema": {"anyOf": [{"type": "string"}, {"type": "null"}]}}),
             None,
+        ),
+        (json!({"type": "array"}), Some(QueryStyle::Joined(","))),
+        (
+            json!({"type": "array", "collectionFormat": "multi"}),
+            Some(QueryStyle::Exploded),
+        ),
+        (
+            json!({"type": "array", "collectionFormat": "pipes"}),
+            Some(QueryStyle::Joined("%7C")),
         ),
         (
             json!({"content": {"application/json": {"schema": object}}}),
@@ -987,7 +1010,7 @@ fn an_object_in_the_query_has_the_style_its_parameter_says() {
         let document = json!({"openapi": "3.0.3", "paths": {"/x": {"get": {"parameters": [raw]}}}});
         let spec = normalize_spec(&document).unwrap();
         assert_eq!(
-            spec.operations[0].parameters[0].object_style, style,
+            spec.operations[0].parameters[0].query_style, style,
             "{parameter}"
         );
     }

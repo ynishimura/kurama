@@ -119,7 +119,9 @@ values than one; a second one for the path or a header is `API_ARGUMENT_INVALID`
 An object for a query parameter is typed as JSON and sent in the `style` of the
 parameter: `-P 'created={"gte":1}'` is `created[gte]=1` for `deepObject`, `gte=1` for
 `form`, the default, and `created=gte,1` for `form` without `explode`. A value in it is
-a string, a number or a boolean; anything else is `API_ARGUMENT_INVALID`. A parameter
+a string, a number or a boolean; anything else is `API_ARGUMENT_INVALID`. A list is
+written the same way, `-P 'tags=["a","b"]'` as `tags=a&tags=b` or, without `explode`,
+`tags=a,b`, and any other value of such a parameter is one item. A parameter
 whose `content` is JSON is sent as it is typed.
 A path with a query of its own (`/search?kind=a`) keeps it before the parameters, and
 what a path has after `#` (`/#Action=ListUsers`) is not sent.
@@ -145,7 +147,8 @@ keywords that limit a value as the document writes them, such as `format`,
 `pattern`, `maxLength`, `minimum` and `readOnly`, and `$ref` for a reference
 outside the document), and `limitations`: every place the reduction left
 something out, with `at` a JSON pointer into the operation and `kind` one
-of `first_alternative_only` (`keyword`, `alternatives`), `cycle` (`ref`),
+of `first_alternative_only` (`keyword`, `alternatives`, and the `types` of the ones
+left out), `cycle` (`ref`),
 `depth_bound`, `unresolved_ref` (`ref`), `keyword_not_read` (`keyword`: one that
 limits the value by a schema of its own, such as `not` or `patternProperties`),
 `other_content_types` (media types whose schema

@@ -60,6 +60,22 @@ impl<'d> Document<'d> {
         Some(current)
     }
 
+    /// The types a schema names for its value.
+    fn type_names(&mut self, value: &'d Value) -> Vec<String> {
+        let Some(object) = self.deref(value).and_then(Value::as_object) else {
+            return Vec::new();
+        };
+        match object.get("type") {
+            Some(Value::Array(names)) => names.iter().filter_map(Value::as_str).collect(),
+            Some(Value::String(name)) => vec![name.as_str()],
+            _ if object.contains_key("properties") => vec!["object"],
+            _ => Vec::new(),
+        }
+        .into_iter()
+        .map(sanitize_text)
+        .collect()
+    }
+
     /// The reduced schema of a schema object at the top of an operation.
     pub(super) fn root_schema(&mut self, value: &'d Value) -> Schema {
         self.schema(value, 0, &mut Vec::new())
@@ -149,11 +165,18 @@ impl<'d> Document<'d> {
             } else {
                 schema = self.schema(&parts[0], depth + 1, stack);
                 if parts.len() > 1 {
+                    let mut types: Vec<String> = Vec::new();
+                    for name in parts[1..].iter().flat_map(|part| self.type_names(part)) {
+                        if !types.contains(&name) {
+                            types.push(name);
+                        }
+                    }
                     schema
                         .limitations
                         .push(SchemaLimitation::FirstAlternativeOnly {
                             keyword,
                             alternatives: parts.len(),
+                            types,
                         });
                 }
             }

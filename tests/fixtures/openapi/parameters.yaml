@@ -41,6 +41,11 @@ paths:
               - {type: integer}
         - {name: labels, in: query, schema: {type: object, additionalProperties: {type: string}}}
         - {name: range, in: query, explode: false, schema: {type: object}}
+        - {name: tags, in: query, schema: {type: array, items: {type: string}}}
+        - name: ids
+          in: query
+          explode: false
+          schema: {oneOf: [{type: integer}, {type: array, items: {type: integer}}]}
         - name: filter
           in: query
           content: {application/json: {schema: {type: object}}}

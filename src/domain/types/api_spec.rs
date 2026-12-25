@@ -149,22 +149,24 @@ pub struct Parameter {
     pub location: ParameterLocation,
     pub required: bool,
     pub schema: Schema,
-    /// For a query parameter that takes an object. Any other value is sent as
-    /// it is typed.
-    pub object_style: Option<ObjectStyle>,
+    /// For a query parameter that takes an object or a list. Any other value
+    /// is sent as it is typed.
+    pub query_style: Option<QueryStyle>,
     pub description: Option<String>,
 }
 
-/// How an object is written in the query: the `style` and `explode` of its
-/// parameter. The examples are `created` with `{"gte": 1, "lt": 5}`.
+/// How an object or a list is written in the query: the `style` and
+/// `explode` of its parameter. The examples are `created` with
+/// `{"gte": 1, "lt": 5}` and `tags` with `["a", "b"]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ObjectStyle {
-    /// `form`: `gte=1&lt=5`.
-    Properties,
-    /// `deepObject`: `created[gte]=1&created[lt]=5`.
+pub enum QueryStyle {
+    /// `form`: `gte=1&lt=5`, `tags=a&tags=b`.
+    Exploded,
+    /// `deepObject`: `created[gte]=1&created[lt]=5`. It has no form for a
+    /// list, which is written as by `form`.
     Brackets,
-    /// `form` without `explode`: `created=gte,1,lt,5`. The delimiter is the
-    /// one of the style, as a query has it.
+    /// `form` without `explode`: `created=gte,1,lt,5`, `tags=a,b`. The
+    /// delimiter is the one of the style, as a query has it.
     Joined(&'static str),
 }
 
@@ -224,6 +226,8 @@ pub enum SchemaLimitation {
     FirstAlternativeOnly {
         keyword: &'static str,
         alternatives: usize,
+        /// What the ones left out name as their `type`.
+        types: Vec<String>,
     },
     /// A `$ref` back to one already being followed ends in a bare object.
     Cycle { reference: String },
@@ -260,12 +264,16 @@ impl Schema {
         })
     }
 
-    /// Whether an object is among the types kept or named in a type array.
-    pub fn takes_object(&self) -> bool {
-        self.type_name == "object"
+    /// Whether the document names `type_name` among the types of a value.
+    pub fn takes(&self, type_name: &str) -> bool {
+        self.type_name == type_name
             || self.limitations.iter().any(|limitation| {
-                matches!(limitation, SchemaLimitation::OtherTypes { types }
-                    if types.iter().any(|name| name == "object"))
+                matches!(
+                    limitation,
+                    SchemaLimitation::OtherTypes { types }
+                    | SchemaLimitation::FirstAlternativeOnly { types, .. }
+                        if types.iter().any(|name| name == type_name)
+                )
             })
     }
 
@@ -666,7 +674,7 @@ mod tests {
             location,
             required: false,
             schema: string(),
-            object_style: None,
+            query_style: None,
             description: None,
         };
         let operation = Operation {

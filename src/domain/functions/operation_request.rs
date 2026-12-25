@@ -269,7 +269,7 @@ mod tests {
             location,
             required,
             schema,
-            object_style: None,
+            query_style: None,
             description: None,
         }
     }

@@ -86,7 +86,7 @@ fn operation_contract(api: ApiArgument, operation: &Operation) -> Value {
                 location,
                 required,
                 schema,
-                object_style: _,
+                query_style: _,
                 description,
             } = parameter;
             collect_limitations(
@@ -245,11 +245,13 @@ fn collect_limitations(schema: &Schema, at: &str, out: &mut Vec<Value>) {
             SchemaLimitation::FirstAlternativeOnly {
                 keyword,
                 alternatives,
+                types,
             } => json!({
                 "kind": "first_alternative_only",
                 "at": at,
                 "keyword": keyword,
                 "alternatives": alternatives,
+                "types": types,
             }),
             SchemaLimitation::Cycle { reference } => {
                 json!({"kind": "cycle", "at": at, "ref": reference})
@@ -391,7 +393,7 @@ mod tests {
             operation["limitations"],
             json!([
                 {"kind": "unsupported_parameter", "at": "/parameters", "detail": "cookie parameter 'c'"},
-                {"kind": "first_alternative_only", "at": "/request_body/schema/properties/a~1b/items", "keyword": "oneOf", "alternatives": 2},
+                {"kind": "first_alternative_only", "at": "/request_body/schema/properties/a~1b/items", "keyword": "oneOf", "alternatives": 2, "types": ["integer"]},
                 {"kind": "cycle", "at": "/request_body/schema/properties/next/properties/next", "ref": "#/components/schemas/Node"},
                 {"kind": "unresolved_ref", "at": "/request_body/schema/properties/far", "ref": "other.json#/Far"},
                 {"kind": "other_content_types", "at": "/response", "content_types": ["text/csv"]}

@@ -272,7 +272,7 @@ pub mod fixtures {
                     type_name: "boolean".into(),
                     ..Default::default()
                 },
-                object_style: None,
+                query_style: None,
                 description: None,
             });
         let model = update(loading(), ExplorerMessage::SpecLoaded(Ok(Arc::new(spec)))).0;

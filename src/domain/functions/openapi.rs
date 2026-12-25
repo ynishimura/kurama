@@ -17,7 +17,7 @@
 use serde_json::{Map, Value};
 
 use crate::domain::types::api_spec::{
-    ApiSpec, ObjectStyle, Operation, Parameter, ParameterLocation, RequestBody, Response, Schema,
+    ApiSpec, Operation, Parameter, ParameterLocation, QueryStyle, RequestBody, Response, Schema,
     scalar_text,
 };
 
@@ -354,7 +354,7 @@ impl<'d> Normalizer<'d> {
                 .and_then(Value::as_bool)
                 .unwrap_or(false)
                 || location == ParameterLocation::Path,
-            object_style: object_style(raw, location, &schema),
+            query_style: query_style(raw, location, &schema),
             schema,
             description: description(raw),
         })
@@ -525,7 +525,7 @@ fn add_undeclared_path_parameters(path: &str, parameters: &mut Vec<Parameter>) {
                     type_name: "string".to_string(),
                     ..Schema::default()
                 },
-                object_style: None,
+                query_style: None,
                 description: None,
             });
         }
@@ -540,29 +540,39 @@ fn is_ignored_header(name: &str) -> bool {
         .any(|ignored| ignored.eq_ignore_ascii_case(name))
 }
 
-/// The style of a query parameter for the objects it takes; `None` where it
-/// takes none, or has a `content`, which is the text to send.
-fn object_style(
+/// The style of a query parameter for the objects and the lists it takes;
+/// `None` where it takes neither, or has a `content`, which is the text to
+/// send. Swagger 2.0 names one for a list, `collectionFormat`.
+fn query_style(
     parameter: &Map<String, Value>,
     location: ParameterLocation,
     schema: &Schema,
-) -> Option<ObjectStyle> {
-    if location != ParameterLocation::Query || !parameter.contains_key("schema") {
+) -> Option<QueryStyle> {
+    if location != ParameterLocation::Query
+        || parameter.contains_key("content")
+        || !(schema.takes("object") || schema.takes("array"))
+    {
         return None;
     }
-    let style = parameter.get("style").and_then(Value::as_str);
-    let explode = parameter.get("explode").and_then(Value::as_bool);
-    // `deepObject` says that one of the alternatives left out is an object.
-    let is_deep = style == Some("deepObject");
-    if !schema.takes_object() && !(is_deep && schema.is_one_of_several()) {
-        return None;
-    }
+    let (key, default) = match parameter.contains_key("schema") {
+        true => ("style", "form"),
+        false => ("collectionFormat", "csv"),
+    };
+    let style = parameter
+        .get(key)
+        .and_then(Value::as_str)
+        .unwrap_or(default);
+    let explode = parameter
+        .get("explode")
+        .and_then(Value::as_bool)
+        .unwrap_or(matches!(style, "form" | "multi"));
     Some(match style {
-        Some("deepObject") => ObjectStyle::Brackets,
-        Some("spaceDelimited") => ObjectStyle::Joined("%20"),
-        Some("pipeDelimited") => ObjectStyle::Joined("%7C"),
-        _ if explode == Some(false) => ObjectStyle::Joined(","),
-        _ => ObjectStyle::Properties,
+        "deepObject" => QueryStyle::Brackets,
+        _ if explode => QueryStyle::Exploded,
+        "spaceDelimited" | "ssv" => QueryStyle::Joined("%20"),
+        "pipeDelimited" | "pipes" => QueryStyle::Joined("%7C"),
+        "tsv" => QueryStyle::Joined("%09"),
+        _ => QueryStyle::Joined(","),
     })
 }
 

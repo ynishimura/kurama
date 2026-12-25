@@ -1,5 +1,6 @@
-# An object is typed as JSON and goes into the query as the `style` of its
-# parameter says; one that has a `content` stays JSON. What the styles have no
+# An object or a list is typed as JSON and goes into the query as the `style`
+# of its parameter says; one that has a `content` stays JSON, and a value that
+# is no list is one value, which repeats. What the styles have no
 # form for is refused, as an API ignores a filter it does not know and answers
 # the whole list.
 id = "api_operation_writes_an_object_in_the_query_by_its_style"
@@ -14,6 +15,7 @@ target = "operation"
 args = ["api", "pay", "charges/list", "-P", "created={\"gte\": 1, \"lt\": 5}", "-P", "labels={\"team\": \"a b\"}"]
 then_run = [
   ["api", "pay", "charges/list", "-P", "created=1700000000", "-P", "range={\"from\": 1, \"to\": 5}", "-P", "filter={\"a\":1}"],
+  ["api", "pay", "charges/list", "-P", "tags=[\"a\", \"b c\"]", "-P", "tags=d", "-P", "ids=[1, 2]"],
   ["api", "pay", "charges/list", "-P", "created={\"in\": [1, 2]}"],
   ["api", "pay", "charges/list", "-P", "labels=team"],
 ]
@@ -40,6 +42,11 @@ api_calls = { count = 1, calls = [{ method = "GET", path = "/api/charges?created
 
 [[expect.runs]]
 run = 2
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "GET", path = "/api/charges?tags=a&tags=b+c&tags=d&ids=1,2" }] }
+
+[[expect.runs]]
+run = 3
 error = { code = "API_ARGUMENT_INVALID", exit = 2 }
 stderr_contains = ["parameter created: \"in\" is a list, an object or null, which a query has no form for"]
 api_calls = { count = 0 }

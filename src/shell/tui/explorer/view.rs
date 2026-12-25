@@ -320,7 +320,7 @@ fn detail_entries(
                 location,
                 required,
                 schema,
-                object_style: _,
+                query_style: _,
                 description: _,
             } = parameter;
             format!(
