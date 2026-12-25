@@ -284,9 +284,13 @@ fn redact_urls(value: &mut Value) {
 }
 
 /// `text` with what stands before its last `@` redacted; `None` for one that
-/// has none, or no `:` before it. It is no parser of URLs: where a mistyped
-/// one hides its password is not to be told, so an `@` in a path hides the host.
+/// has none, or no `:` before it, and for a secret reference. It is no parser of
+/// URLs: where a mistyped one hides its password is not to be told, so an `@` in
+/// a path hides the host.
 fn without_user_info(text: &str) -> Option<String> {
+    if SecretRef::parse(text).is_ok() {
+        return None;
+    }
     let (before, host) = text.rsplit_once('@')?;
     let scheme = before.find("://").map_or("", |end| &before[..end + 3]);
     before
@@ -456,7 +460,7 @@ token = "op://Agent/catalog/credential"
              [api.gh]\nbase_url = \"https://api.github.com/a\"\n\
              headers = { Accept = \"application/json\", Authorization = \"Bearer hunter2\", X-Key = \"hunter2\" }\n\
              [api.bad]\nheaders = [\"Authorization: Bearer hunter2\"]\n\
-             [auth.key]\nheader = \"x-key\"\nusername = \"me@example.com/token\"\n\
+             [auth.key]\nheader = \"x-key\"\ntoken = \"op://Agent/me@example.com/key\"\nusername = \"me@example.com/token\"\n\
              [data.lake]\nsources = [{ location = \"https://u:hunter2@x.example/y\" }]\n\
              typos = [\"http://http://me:hunter2@h\", \"me:hunter2@h\", \"https:/me:hunter2@h\", \"http://me:hun/ter#hunter2@h\"]\n",
         )
@@ -471,6 +475,7 @@ token = "op://Agent/catalog/credential"
             "Accept = \"application/json\", Authorization = \"<redacted>\", X-Key = \"<redacted>\"",
             "[api.bad]\nheaders = \"<redacted>\"",
             "username = \"me@example.com/token\"",
+            "token = \"op://Agent/me@example.com/key\"",
         ] {
             assert!(text.contains(kept), "{kept}: {text}");
         }

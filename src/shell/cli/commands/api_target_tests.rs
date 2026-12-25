@@ -309,16 +309,19 @@ fn a_method_in_a_header_is_decided_before_the_fetch() {
     );
     let policy = Config::parse("").unwrap().agent.policy_for(None);
     for (method, allowed) in [("GET", true), ("DELETE", false)] {
-        let mut options = options();
-        options.headers = vec![format!("X-HTTP-Method-Override: {method}")];
-        let input = TargetInput {
-            target: "GET /pets",
-            options: &options,
-            params: &[],
-            body: None,
-        };
-        let checked = check_before_fetch(&private, &input, Some(&policy), None);
-        assert_eq!(checked.is_ok(), allowed, "{method}");
+        let mut by_option = options();
+        by_option.headers = vec![format!("X-HTTP-Method-Override: {method}")];
+        let by_param = [("X-HTTP-Method-Override".to_owned(), method.to_owned())];
+        for (options, params) in [(&by_option, &[][..]), (&options(), &by_param)] {
+            let input = TargetInput {
+                target: "GET /pets",
+                options,
+                params,
+                body: None,
+            };
+            let checked = check_before_fetch(&private, &input, Some(&policy), None);
+            assert_eq!(checked.is_ok(), allowed, "{method}");
+        }
     }
 }
 

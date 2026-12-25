@@ -59,46 +59,6 @@ pub fn check_change(
     Ok(())
 }
 
-/// Refuse the first statement whose changes the server does not count, where
-/// `max_affected_rows` bounds them: the bound would let any number pass. What
-/// a function, a trigger or DDL changes is not told from the statement; the
-/// guide says so.
-pub fn check_counted(statements: &[DbStatement]) -> Result<(), InvalidDb> {
-    // `EXPLAIN ANALYZE` runs what it explains, and counts the plan.
-    let uncounted = ["CALL", "DO", "EXPLAIN", "TRUNCATE"];
-    for (index, DbStatement { sql, .. }) in statements.iter().enumerate() {
-        let is_one = |word: &str| {
-            uncounted
-                .iter()
-                .any(|known| word.eq_ignore_ascii_case(known))
-        };
-        if first_word(sql).is_some_and(is_one) || may_change_in_a_with(sql) {
-            return Err(InvalidDb::NotCounted { index });
-        }
-    }
-    Ok(())
-}
-
-/// Whether a word for a change follows a `WITH`. PostgreSQL counts the
-/// statement behind a `WITH` and none inside it. Which of the two the word
-/// begins takes a parser to tell, so both are refused; a change without `WITH`
-/// says the same.
-fn may_change_in_a_with(sql: &str) -> bool {
-    let mut words = sql
-        .split(|character: char| !(character.is_alphanumeric() || character == '_'))
-        .filter(|word| !word.is_empty())
-        .map(str::to_ascii_uppercase)
-        .peekable();
-    while let Some(word) = words.next() {
-        // `timestamp with time zone` is a type.
-        if word == "WITH" && words.peek().is_none_or(|next| next != "TIME") {
-            return words
-                .any(|word| ["DELETE", "INSERT", "MERGE", "UPDATE"].contains(&word.as_str()));
-        }
-    }
-    false
-}
-
 fn first_word(sql: &str) -> Option<&str> {
     let mut rest = sql.trim_ascii_start();
     while rest.starts_with("--") {
@@ -184,45 +144,6 @@ mod tests {
             check(&[sql], true, false),
             Err("statement 0 does not start with a word; only blank lines and -- lines may stand before it".into())
         );
-    }
-
-    #[test]
-    fn a_bound_takes_only_changes_the_server_counts() {
-        let counted = |sql: &str| {
-            let statement = DbStatement {
-                sql: sql.to_owned(),
-                params: vec![],
-            };
-            check_counted(&[statement]).map_err(|error| error.to_string())
-        };
-        for sql in [
-            "TRUNCATE big",
-            "-- all of it\ntruncate table big",
-            "DO $$ BEGIN DELETE FROM big; END $$",
-            "CALL purge()",
-            "EXPLAIN ANALYZE DELETE FROM big",
-            "WITH d AS (/* old */ DELETE FROM big RETURNING id) SELECT count(*) FROM d",
-            "WITH d AS (WITH old AS (SELECT 1 AS id) DELETE FROM big USING old RETURNING 1) SELECT 1",
-            "CREATE TABLE gone AS WITH d AS (-- (see 12)\nDELETE FROM big RETURNING id) SELECT 1",
-            "WITH old AS (SELECT id FROM big) DELETE FROM big USING old WHERE big.id = old.id",
-            "WITH d AS (DELETE FROM big RETURNING id) SELECT count(*) FROM d",
-            "with d as materialized (\n  -- old ones\n  delete from big returning *)\ninsert into old select * from d",
-        ] {
-            assert_eq!(
-                counted(sql),
-                Err("max_affected_rows does not count what statement 0 changes".into()),
-                "{sql}"
-            );
-        }
-        for sql in [
-            "DELETE FROM big WHERE id IN (SELECT id FROM old)",
-            "WITH old AS (SELECT id FROM big) SELECT count(*) FROM old",
-            "CREATE TABLE t (at timestamp with time zone, b int REFERENCES big ON DELETE CASCADE)",
-            "INSERT INTO log(id) VALUES (1)",
-            "CREATE INDEX by_name ON big (name)",
-        ] {
-            assert_eq!(counted(sql), Ok(()), "{sql}");
-        }
     }
 
     #[test]

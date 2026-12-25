@@ -82,7 +82,7 @@ mod tests {
         ] {
             let error = check_base_url("--base-url", url).unwrap_err();
             assert!(error.contains(reason), "{url}: {error}");
-            assert!(!error.contains("pw"), "{error}");
+            assert!(!error.contains("pw") && !error.contains("ftp"), "{error}");
         }
     }
 }

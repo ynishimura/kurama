@@ -54,7 +54,7 @@ pub fn resolve_url(base_url: &str, location: &TargetLocation) -> Result<String, 
     };
     let parsed =
         url::Url::parse(&url).map_err(|error| format!("request URL is invalid: {error}"))?;
-    check_no_user_info("TARGET", &parsed)?;
+    check_no_user_info("the URL of a request", &parsed)?;
     if matches!(location, TargetLocation::Url(_)) {
         let base =
             url::Url::parse(base_url).map_err(|error| format!("base_url is invalid: {error}"))?;
@@ -397,7 +397,7 @@ mod tests {
         );
         assert_eq!(
             refused,
-            Err("TARGET must hold no user name or password".to_owned())
+            Err("the URL of a request must hold no user name or password".to_owned())
         );
     }
 

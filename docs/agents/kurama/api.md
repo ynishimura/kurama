@@ -112,10 +112,10 @@ either JSON document. `--refresh-spec` fetches the description again
 `--schema [OP]` prints the contract to build calls from: one JSON document
 on one line (whatever the terminal), for every operation or for OP. It
 loads the description the way `--ops` does and calls no operation of the
-API. Keys: `schema_version` (1; raised when a key changes meaning or goes
+API. Keys: `schema_version` (2; raised when a key changes meaning or goes
 away), `api` (`name`, `base_url`), `description` (`title`, `version`,
 `description`, `server`, and `source`: `kind` = `file` with `path`, or
-`fetched` / `cached` / `validated` / `stale` with `url` and, for the cache,
+`fetched` / `cached` / `validated` / `stale` with the origin of its `url` and, for the cache,
 `fetched_at`), `options` (every option of `kurama api`: `name`, `short`,
 `value`, `repeatable`, `help`, read from the parser itself), `operations`
 and `warnings`. Each operation carries what `--describe` does plus whole

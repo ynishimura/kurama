@@ -12,7 +12,7 @@ use crate::domain::types::api_spec::{
 
 /// The version of the document's shape; raised when a key changes meaning
 /// or goes away.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// What the contract is made of besides the operations.
 pub struct SchemaContract<'a> {
@@ -299,7 +299,7 @@ mod tests {
         )
         .unwrap();
         let value = document(&spec);
-        assert_eq!(value["schema_version"], 1);
+        assert_eq!(value["schema_version"], 2);
         assert_eq!(
             value["api"],
             json!({"name": "pets", "base_url": "https://x/api"})

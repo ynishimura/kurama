@@ -267,15 +267,14 @@ Before you upgrade:
     `base_url` no query or fragment.
   - A `Host` header beside a credential is set in `headers` of the `[api.<name>]`, not
     with `-H`.
-  - A message about a value of `[auth.*]`, a URL or `auth` of an `[api.*]` does not repeat
-    it. `kurama config show` and `--dry-run` redact a password in a URL and the credential
-    headers of an API, and `source.url` of `api --schema` and `--dry-run --json` is the
-    origin.
+  - A message about a URL, about `auth` of an `[api.*]`, or about `format`, `header`,
+    `username` or `env_var` of an `[auth.*]` does not repeat the value.
+  - `kurama config show` and the `--dry-run` of the commands that edit `config.toml` redact
+    what stands before the `@` of a URL and the credential headers of an API.
+- **Breaking:** `source.url` of `api --schema` is the origin of the URL, as in every
+  message, and `schema_version` is 2.
 - **Breaking:** An agent's `X-HTTP-Method-Override`, `X-HTTP-Method` and
   `X-Method-Override` are held to `allow_methods` of `[agent]`.
-- **Breaking:** Under `max_affected_rows`, `kurama db` refuses a statement whose changes
-  the database does not count: `TRUNCATE`, `DO`, `CALL`, `EXPLAIN`, and a change inside or
-  behind a `WITH`. The bound let any number of rows pass.
 - A description fetched with `kurama api -k` is used by that run and not kept.
 - `kurama config set PATH VALUE` takes a string without quotes: `config set
   auth.pets.env_var PET_KEY`. What is TOML is read as before. An error names the key.

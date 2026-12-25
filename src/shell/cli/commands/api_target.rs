@@ -199,6 +199,7 @@ fn foresee_request<'a>(
     let base_url = request_base_url(api, None).ok()?;
     let format = api.spec.as_ref().map(|spec| &spec.format);
     let mut route = None;
+    let mut headers = Vec::new();
     let (method, url) = match (target_kind(api, input.target), format) {
         (TargetKind::Plain(target), _) => {
             let url = match target.location {
@@ -221,11 +222,14 @@ fn foresee_request<'a>(
             let path = input.params.iter().fold(template, |path, (name, value)| {
                 fill_path_parameter(&path, name, value)
             });
+            // Each may be a header, which only the description says.
+            headers.extend(input.params.iter().cloned());
             (method, join_base_path(&base_url, &path))
         }
     };
     let method = input.options.method.clone().unwrap_or(method);
-    let request = HttpRequest::new(method, url);
+    let mut request = HttpRequest::new(method, url);
+    request.headers = headers;
     // What is wrong with an option is for the request itself to say.
     let request = apply_options(request.clone(), api, input.options).unwrap_or(request);
     Some((request, route))
