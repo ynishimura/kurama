@@ -26,6 +26,7 @@ use crate::adapters::config::Config;
 use crate::adapters::credential_store::choose_store;
 use crate::adapters::pasted_keys;
 use crate::adapters::profile::{find_profile, list_profiles};
+use crate::adapters::profile_lock::ProfileLock;
 use crate::adapters::session_cache::create_session_cache;
 use crate::adapters::token_store::create_token_store;
 use crate::adapters::utils::path::get_locks_dir;
@@ -203,7 +204,9 @@ pub async fn clear_sessions(
 }
 
 /// Remove the token of each `[auth.*]` source; returns the removed names. A
-/// run that is getting one stores it before the removal, not after.
+/// run that is renewing one stores it before the removal, not after. A login
+/// that waits for a person is not waited for: the stored token goes at once,
+/// and what the person logs in to after that is a new one.
 pub async fn clear_tokens(
     names: &[String],
     store: &dyn TokenStore,
@@ -211,8 +214,12 @@ pub async fn clear_tokens(
 ) -> Result<Vec<String>, TokenStoreError> {
     let mut removed = Vec::new();
     for name in names {
-        // Where none can be made, no run can be getting a token.
-        let _lock = lock_token(locks_dir, name).await.ok();
+        let _lock = if ProfileLock::is_login_open(locks_dir, name) {
+            None
+        } else {
+            // Where none can be made, no run can be getting a token.
+            lock_token(locks_dir, name).await.ok()
+        };
         store.remove(name).await?;
         progress!("# Cleared token: {name}");
         removed.push(name.clone());
@@ -223,11 +230,11 @@ pub async fn clear_tokens(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::profile_lock::ProfileLock;
     use crate::ports::session_cache::MockSessionCache;
     use crate::ports::token_store::MockTokenStore;
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
 
     fn profiles() -> Vec<Profile> {
         vec![
@@ -321,6 +328,34 @@ mod tests {
         });
         assert_eq!(cleared.unwrap(), ["github"]);
         assert!(removed.load(Ordering::SeqCst));
+    }
+
+    /// A person may take minutes for a login, and the token is of use until it
+    /// is removed. The refresh of another source is waited for all the same.
+    #[tokio::test]
+    async fn a_token_goes_at_once_beside_an_open_login() {
+        let locks = tempfile::tempdir().unwrap();
+        let _run = ProfileLock::acquire(locks.path(), "github", || {}).unwrap();
+        let _login = ProfileLock::mark_login(locks.path(), "github").unwrap();
+        let refresh = ProfileLock::acquire(locks.path(), "slack", || {}).unwrap();
+        let removed = Arc::new(Mutex::new(Vec::new()));
+        let mut store = MockTokenStore::new();
+        let names = Arc::clone(&removed);
+        store.expect_remove().times(2).returning(move |name| {
+            names.lock().unwrap().push(name.to_string());
+            Ok(())
+        });
+        let names = ["github".to_string(), "slack".to_string()];
+        let both = async {
+            tokio::join!(clear_tokens(&names, &store, locks.path()), async {
+                assert_eq!(*removed.lock().unwrap(), ["github"]);
+                drop(refresh);
+            })
+        };
+        let (cleared, ()) = tokio::time::timeout(Duration::from_secs(5), both)
+            .await
+            .expect("waits for the login");
+        assert_eq!(cleared.unwrap(), names);
     }
 
     #[tokio::test]

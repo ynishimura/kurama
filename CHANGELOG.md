@@ -750,8 +750,8 @@ Before you upgrade:
 - `kurama logout <source>` removes the token of a source whose `[auth.*]` section was
   removed, or has another `kind` now. It said that nothing was kept, and the token
   stayed. `kurama config remove` and `config set` name the command for it.
-- `kurama logout <source>` waits for a run that is just getting a token for the source.
-  It said that the token was cleared, and that run stored the new one after it.
+- `kurama logout` waits for a run that is just refreshing the token it removes. It said
+  that the token was cleared, and that run stored the new one after it.
 - `kurama env`, `exec` and `console` end when AWS takes a request and does not answer
   it. An answer has 30 seconds to begin now, for each of the up to three tries of a
   request to STS; before, such a run never ended. The time a person takes to approve a read in

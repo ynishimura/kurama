@@ -338,6 +338,37 @@ fn oauth_logout_beside_a_refresh_leaves_no_token() {
     );
     v.finish();
 }
+/// A login may stay open for minutes. The token goes at once, by its name and
+/// with `--all`, and the next call has none.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn oauth_logout_beside_an_open_login_removes_the_token_at_once() {
+    let id = "oauth_logout_beside_an_open_login_removes_the_token_at_once";
+    for logout in [["logout", "github"], ["logout", "--all"]] {
+        let mut t = tui::launch_command(
+            Scenario::tui(id)
+                .with_session_cache()
+                .with_extra_config(AUTH_CODE_CONFIG)
+                .with_stored_token("github", &stored_token_json("good-token", 3600, true)),
+            tui::STANDARD,
+            &["login", "github", "--force", "--no-browser"],
+        );
+        t.wait_for("# Waiting for the browser")
+            .run_beside(&logout)
+            .key(Key::Ctrl('c'));
+        let mut v = t.exit();
+        v.expect_token_store(&[]);
+        let beside = v.observed.runs[0].clone();
+        v.check(
+            "run 0: logout waits for no login",
+            beside.exit_code == Some(0)
+                && beside.stderr.contains("# Cleared token: github")
+                && !beside.stderr.contains("Waiting for the run of kurama"),
+            format!("{logout:?}: stderr {:?}", beside.stderr),
+        );
+        v.finish();
+    }
+}
 /// The server has taken the old refresh token back when it answers: a run that
 /// is stopped before the answer stores the new one all the same, or the next
 /// one asks for a login.

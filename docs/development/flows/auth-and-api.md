@@ -40,7 +40,9 @@ new grant's store or `logout`.
 waits: a refresh is about to end the stored token, however good it looks. Only
 beside a `login --force` that waits for a person, which a second lock says
 (`ProfileLock::mark_login`), does it use a good stored token. `logout` takes the
-lock for the removal, or the refresh would store its token after it.
+lock for the removal, or the refresh would store its token after it. Beside such
+a login it takes none: the token goes at once, and a login the person finishes
+later stores a new one.
 The workflow runs in a task of its own, with the lock: when
 Ctrl-C or a key that leaves the screen drops the caller, the task stops where
 it waits, but a refresh that was sent is awaited and its answer stored. The
