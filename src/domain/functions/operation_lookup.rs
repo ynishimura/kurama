@@ -32,7 +32,8 @@ pub fn parse_operation_target(target: &str) -> OperationTarget {
 }
 
 /// The operation `target` names: an id (exact, then case-insensitive) or
-/// a method and path template (a trailing slash is ignored).
+/// a method and path template (a trailing slash is ignored). A GraphQL field
+/// has its id alone: all of them are at one path, which answers any document.
 pub fn find_operation<'a>(spec: &'a ApiSpec, target: &str) -> Option<&'a Operation> {
     match parse_operation_target(target) {
         OperationTarget::Id(id) => spec
@@ -47,7 +48,9 @@ pub fn find_operation<'a>(spec: &'a ApiSpec, target: &str) -> Option<&'a Operati
         OperationTarget::MethodPath { method, path } => {
             let wanted = path.trim_end_matches('/');
             spec.operations.iter().find(|operation| {
-                operation.method == method && operation.path.trim_end_matches('/') == wanted
+                operation.graphql.is_none()
+                    && operation.method == method
+                    && operation.path.trim_end_matches('/') == wanted
             })
         }
     }
@@ -130,6 +133,7 @@ pub fn suggest_operations<'a>(spec: &'a ApiSpec, target: &str, limit: usize) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::types::api_spec::{DefaultSelection, GraphQlField};
 
     fn operation(id: &str, method: &str, path: &str, summary: &str, tags: &[&str]) -> Operation {
         Operation {
@@ -243,6 +247,25 @@ mod tests {
         );
         assert!(find_operation(&spec, "issues/lst").is_none());
         assert!(find_operation(&spec, "PUT /repos/{owner}/{repo}/issues").is_none());
+    }
+
+    #[test]
+    fn the_endpoint_of_graphql_operations_names_none_of_them() {
+        let mut spec = spec();
+        spec.operations = ["query.viewer", "mutation.issueCreate"]
+            .map(|id| Operation {
+                graphql: Some(GraphQlField {
+                    root: "query".into(),
+                    name: "viewer".into(),
+                    arguments: vec![],
+                    default_selection: DefaultSelection::Scalar,
+                }),
+                ..operation(id, "POST", "/graphql", "", &[])
+            })
+            .into();
+        let found = find_operation(&spec, "mutation.issueCreate").unwrap();
+        assert_eq!(found.id, "mutation.issueCreate");
+        assert!(find_operation(&spec, "POST /graphql").is_none());
     }
 
     #[test]
