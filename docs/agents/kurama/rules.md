@@ -8,7 +8,9 @@
   keeps them: `@tsv` and `tojson` write it on one line. No pipe to `jq` is needed. A
   filter that does not parse is a usage error (exit 2) before anything is read, sent
   or written. One that parses and does not fit the JSON is `JQ_ERROR` (exit 1) after
-  the command ran: before running one that writes again, read what it wrote. A
+  the command ran: before running one that writes again, read what it wrote. So is a
+  result that is no JSON: an object with a number as its key, or a division by zero,
+  which `try` does not catch. A text made of one, as by `tojson`, is not checked. A
   command that failed reports its own error, whatever the filter made of the JSON.
   `OUTPUT_FAILED` (exit 1) is a stdout that took no more, such as a file on a full
   disk: here too the command had run.

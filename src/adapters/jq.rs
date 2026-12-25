@@ -68,7 +68,7 @@ fn compile_filter(filter: &str) -> Result<Filter<data::JustLut<Val>>, String> {
     let defs = jaq_core::defs()
         .chain(jaq_std::defs())
         .chain(jaq_json::defs())
-        .chain(row_formats());
+        .chain(own_definitions());
     let funs = jaq_core::funs()
         .chain(jaq_std::funs())
         .chain(jaq_json::funs());
@@ -91,9 +91,9 @@ fn compile_filter(filter: &str) -> Result<Filter<data::JustLut<Val>>, String> {
         })
 }
 
-/// `@csv` and `@tsv`.
-fn row_formats() -> impl Iterator<Item = load::parse::Def<&'static str>> {
-    load::parse(include_str!("jq_formats.jq"), |parser| parser.defs())
+/// Where jaq answers in another way than jq.
+fn own_definitions() -> impl Iterator<Item = load::parse::Def<&'static str>> {
+    load::parse(include_str!("jq_definitions.jq"), |parser| parser.defs())
         .expect("the definitions parse")
         .into_iter()
 }
@@ -113,7 +113,7 @@ fn run_filter(
         .take_while(|_| !stop.load(Ordering::Relaxed))
         .map(|result| match result {
             Ok(Val::TStr(text)) => Ok(String::from_utf8_lossy(text.as_ref()).into_owned()),
-            Ok(value) => Ok(value.to_string()),
+            Ok(value) => write_json(&value),
             Err(exception) => Err(match exception.get_err() {
                 Ok(error) => describe_failure(&error.to_string()),
                 // The end of the filter, never of kurama: the command has a
@@ -125,6 +125,18 @@ fn run_filter(
         })
         .collect()
 }
+
+/// jaq also writes what JSON has not: `{1:2}`, `NaN`.
+fn write_json(value: &Val) -> Result<String, String> {
+    let text = value.to_string();
+    match serde_json::from_str::<serde::de::IgnoredAny>(&text) {
+        Ok(_) => Ok(text),
+        Err(_) => Err(NO_JSON.to_owned()),
+    }
+}
+
+const NO_JSON: &str = "a result is no JSON: a key has to be a string, as in \
+    {(.id | tostring): .name}, and a number finite, which a division by zero is not";
 
 /// What a filter failed at, with the kinds of the values and never a value: one
 /// can be a token or a cell of a row, and stderr is what gets logged.
@@ -152,15 +164,21 @@ fn describe_failure(error: &str) -> String {
         "a text does not parse as what the filter reads it as".to_owned()
     } else if error.starts_with("\"invalid regex") {
         "a regular expression or its flags do not parse".to_owned()
-    } else if error.trim_matches('"') == NO_ROW {
-        NO_ROW.to_owned()
+    } else if let Some(own) = OWN_ERRORS
+        .into_iter()
+        .find(|own| error.trim_matches('"') == *own)
+    {
+        own.to_owned()
     } else {
         "the filter raised an error".to_owned()
     }
 }
 
-/// The one error of `jq_formats.jq`.
-const NO_ROW: &str = "@csv and @tsv take an array of strings, numbers, booleans and nulls";
+/// The errors of `jq_definitions.jq` that hold no value.
+const OWN_ERRORS: [&str; 2] = [
+    "@csv and @tsv take an array of strings, numbers, booleans and nulls",
+    "from_entries takes objects with a string as key or name",
+];
 
 fn first_kind(json: &str) -> &'static str {
     match json.as_bytes().first() {
@@ -266,8 +284,88 @@ mod tests {
         );
         for filter in ["@csv", "[[1]] | @tsv"] {
             let error = apply(filter, &serde_json::json!("x")).unwrap_err();
-            assert_eq!(error, NO_ROW);
+            assert_eq!(error, OWN_ERRORS[0]);
         }
+    }
+
+    /// The answers are those of jq 1.8.2, but for the notation of `1e1000`;
+    /// `None` is an error in both.
+    #[test]
+    fn a_filter_answers_as_jq_does() {
+        let tags = r#"[{"Key":"Name","Value":"web"},{"Key":"On","Value":false}]"#;
+        let items = r#"[{"id":1,"g":"x"},{"id":2,"g":null}]"#;
+        for (input, filter, answer) in [
+            (tags, "from_entries", Some(r#"{"Name":"web","On":false}"#)),
+            (
+                r#"[{"name":"a","value":1}]"#,
+                "from_entries",
+                Some(r#"{"a":1}"#),
+            ),
+            (
+                r#"[{"Name":"a","Value":1}]"#,
+                "from_entries",
+                Some(r#"{"a":1}"#),
+            ),
+            (r#"{"a":1}"#, "with_entries(.key = null) | keys", None),
+            (
+                r#"[{"TagKey":"a","TagValue":"b"}]"#,
+                "from_entries | .a",
+                None,
+            ),
+            (r#"[{"key":1,"value":1}]"#, "from_entries", None),
+            (
+                r#"{"a":1,"b":null}"#,
+                "with_entries(select(.value))",
+                Some(r#"{"a":1}"#),
+            ),
+            (r#"[2,null,true,"a"]"#, r#"join(",")"#, Some("2,,true,a")),
+            ("[]", r#"join(",")"#, Some("")),
+            (r#"[[1],"a"]"#, r#"join(",")"#, None),
+            (items, "map(.id) | IN([1,2])", Some("true")),
+            (items, r#"map(.g | IN("a","x"))"#, Some("[true,false]")),
+            (items, "IN(.[].id; 2, 3)", Some("true")),
+            (
+                items,
+                "INDEX(.id) | map_values(.g)",
+                Some(r#"{"1":"x","2":null}"#),
+            ),
+            (
+                items,
+                "INDEX(.[] | select(.g); .g) | keys",
+                Some(r#"["x"]"#),
+            ),
+            (r#"["1","","2"]"#, "map(tonumber)", None),
+            (r#"["true",""]"#, "map(toboolean)", None),
+            (r#""true""#, "toboolean", Some("true")),
+            (r#""1 2""#, "fromjson", None),
+            (r#""[1]""#, "fromjson", Some("[1]")),
+            ("[]", "flatten(1)", Some("[]")),
+            ("[1,[2,[3]]]", "flatten(1)", Some("[1,2,[3]]")),
+            (r#"{"a":[1,[2]]}"#, "flatten", Some("[1,2]")),
+            (items, "map({(.id): .g})", None),
+            (items, "{(.[0] | .id | tostring): 1}", Some(r#"{"1":1}"#)),
+            ("0", "1 / .", None),
+            ("0", "[. / .]", None),
+            ("1e1000", ".", Some("1e1000")),
+        ] {
+            let answered = filter_json(filter, input.as_bytes());
+            match (&answered, answer) {
+                (Ok(outputs), Some(answer)) => assert_eq!(outputs, &[answer], "{input} {filter}"),
+                (Err(_), None) => {}
+                _ => panic!("{input} {filter}: {answered:?}, and jq says {answer:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_result_that_is_no_json_says_what_to_write() {
+        for filter in ["{(1): 2}", "[{(null): 1}]", "0 / 0", "{a: (1 / 0)}"] {
+            assert_eq!(apply(filter, &serde_json::json!(0)).unwrap_err(), NO_JSON);
+        }
+        let unnamed = apply("from_entries", &serde_json::json!([{"k": "SECRET"}]));
+        assert_eq!(unnamed.unwrap_err(), OWN_ERRORS[1]);
+        let deep = "[".repeat(300) + &"]".repeat(300);
+        assert_eq!(filter_json(".", deep.as_bytes()).unwrap(), [deep]);
     }
 
     #[test]

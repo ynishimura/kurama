@@ -1389,7 +1389,8 @@ implies `--json`. `--jq` runs a jq filter on the body, or on all three with
 `--include`; the filter runs in process, through [jaq](https://github.com/01mf02/jaq). Every command with
 `--json` takes `--jq`, which implies it: each result is a line, a string raw,
 and `@tsv` and `@csv` work. A body that is not JSON does not fit a filter, and an empty one has no result. A string with line breaks keeps them; `tojson` writes it on one line. A filter that does not parse is refused before
-anything is sent.
+anything is sent, and a result that is no JSON, such as an object with a number as its
+key, is an error, as in jq.
 
 A 401 on a bearer token fetches a new token and retries once. A status
 outside 2xx is `error[API_HTTP_ERROR]` with exit code 4. With

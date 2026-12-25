@@ -74,6 +74,15 @@ skips it.
 - A number in the `body`, `params` or `query` of the MCP tool `call_api` is sent as the
   client wrote it, over stdio and HTTP. An id of 25 digits arrived as
   `1.2345678901234568e+24`.
+- `--jq` gives what jq gives where it gave something else with exit 0:
+  - `from_entries` reads the `Key` and `Value` of AWS tags, and `name`. The tags were
+    `{null:null}`. An entry without a name is an error.
+  - `join` leaves a null empty, where it wrote `null`, and refuses a list in the list.
+  - `flatten(1)` of an empty list is `[]` and no `null`, and `tonumber` of an empty text
+    is an error, where it dropped the element.
+  - A result that is no JSON is `JQ_ERROR`: an object with a number as its key was
+    printed as `{1:"x"}`, and a division by zero as `NaN`.
+- `INDEX` and `IN` work in a `--jq` filter.
 
 ## 0.5.1 - 2026-12-26
 

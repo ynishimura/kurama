@@ -1,0 +1,39 @@
+# jq refuses a number as a key and a division by zero. Without the check
+# `{1:"octocat"}` and `NaN` were printed as the answer.
+id = "api_jq_a_result_that_is_no_json_exits_1"
+feature = "api-client"
+
+[combination]
+command = "api"
+source = "none"
+jq = "invalid"
+
+[input]
+args = ["api", "public", "/user", "--jq", "{(1): .login}"]
+then_run = [
+  ["api", "public", "/user", "--jq", "[0 / 0]"],
+  ["api", "public", "/user", "--jq", "{(1 | tostring): .login}"],
+]
+config = """
+[api.public]
+base_url = "{server}/api"
+"""
+
+[expect]
+exit_code = 0
+
+[[expect.runs]]
+run = 0
+json_error = { code = "JQ_ERROR", exit = 1 }
+stdout = "empty"
+stderr_json = { "/error/message" = { contains = "a key has to be a string, as in {(.id | tostring): .name}" } }
+
+[[expect.runs]]
+run = 1
+json_error = { code = "JQ_ERROR", exit = 1 }
+stdout = "empty"
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { equals = "{\"1\":\"octocat\"}\n" }
