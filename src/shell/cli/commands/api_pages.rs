@@ -19,7 +19,9 @@ use super::api_target::TargetRequest;
 use crate::adapters::config::ApiProfile;
 use crate::console::progress;
 use crate::domain::functions::agent_policy::AgentPolicy;
-use crate::domain::functions::api_pages::{NextPage, PageStyle, StopReason, join_pages, next_page};
+use crate::domain::functions::api_pages::{
+    ListOf, NextPage, PageStyle, StopReason, can_be_listed, join_pages, next_page,
+};
 use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::limits;
 use crate::ports::HttpResponse;
@@ -38,14 +40,28 @@ pub(super) async fn fetch_pages(
     policy: Option<&AgentPolicy>,
     call: TargetRequest,
 ) -> Result<()> {
-    let mut fetched = Vec::new();
-    let stopped = follow_pages(runtime, api, options, pages, policy, call, &mut fetched).await;
-    let printed = join_pages(&fetched).map_or(Ok(()), |list| {
-        write_output(&fitted(&list, options), options)
+    let mut answers = Answers::default();
+    let stopped = follow_pages(runtime, api, options, pages, policy, call, &mut answers).await;
+    let Answers { fetched, refused } = answers;
+    let (body, list_of) = join_pages(&fetched);
+    let count = fetched.len();
+    let printed = fetched.into_iter().last().map_or(Ok(()), |last| {
+        write_output(&fitted(&HttpResponse { body, ..last }, options), options)
     });
+    if let Some(answer) = refused.filter(|_| options.json) {
+        // The error is about this answer, whatever a filter makes of it.
+        let _ = write_output(&fitted(&answer, options), options);
+    }
     // Why the list is not whole, also where a filter fits none of it.
-    let report = stopped?;
+    let (stopped, detail) = stopped?;
     printed?;
+    let report = StopReport {
+        fetched: count,
+        limit: pages.limit,
+        list_of,
+        stopped,
+        detail,
+    };
     if options.wants_json() {
         // Written past the console: a JSON run silences progress lines,
         // and this one is the run's answer about the pages.
@@ -56,8 +72,15 @@ pub(super) async fn fetch_pages(
     Ok(())
 }
 
-/// Put page after page behind `fetched`, until one names no next page, fails
-/// or is the last one asked for.
+#[derive(Default)]
+struct Answers {
+    fetched: Vec<HttpResponse>,
+    /// The one that ended the run: an HTTP error, or no page of a list.
+    refused: Option<HttpResponse>,
+}
+
+/// Fetch page after page into `answers`, until one names no next page, fails
+/// or is the last one asked for: why, with what there is to say about it.
 async fn follow_pages(
     runtime: &ApiRuntime,
     api: &ApiProfile,
@@ -65,8 +88,8 @@ async fn follow_pages(
     pages: &ApiPages,
     policy: Option<&AgentPolicy>,
     call: TargetRequest,
-    fetched: &mut Vec<HttpResponse>,
-) -> Result<StopReport> {
+    answers: &mut Answers,
+) -> Result<(StopReason, Option<String>)> {
     let mut request = call.request;
     let first_url = request.url.clone();
     let mut requested = vec![first_url.clone()];
@@ -75,34 +98,42 @@ async fn follow_pages(
         .unwrap_or(limits::HTTP.response_bytes);
     let mut held = 0;
     loop {
-        let page = fetched.len() + 1;
+        let page = answers.fetched.len() + 1;
         let answer = send_request(runtime, api, options.verbose, request.clone()).await;
         let response = answer.with_context(|| format!("page {page}"))?;
         if !response.is_success() {
-            if fetched.is_empty() && options.json {
-                // The failure is the answer, whatever a filter makes of it.
-                let _ = write_output(&fitted(&response, options), options);
-            }
             let mut error = runtime.http_error(api, &response);
             if page == 1 && call.route.is_none() {
                 error = error.of_typed_path(api);
             }
+            answers.refused = Some(response);
             return Err(anyhow::Error::from(error).context(format!("page {page}")));
+        }
+        let next = next_page(&pages.style, &first_url, &request.url, &response, page == 1);
+        let repeats = matches!(&next, NextPage::Url(url) if requested.contains(url));
+        let before = answers.fetched.last().map(|page| &page.body);
+        let unusable = if !can_be_listed(&response) {
+            Some("the response body is not JSON, so it has no place in the list of --pages")
+        } else if repeats && before == Some(&response.body) {
+            Some(
+                "the same answer as the page before, so the API did not read what it was asked with",
+            )
+        } else {
+            None
+        };
+        if let Some(reason) = unusable {
+            answers.refused = Some(response);
+            let error = anyhow::Error::from(ApiError::PageUnusable(reason.into()));
+            return Err(error.context(format!("page {page}")));
         }
         held += response.body.len() as u64;
         if held > limit {
             let error = anyhow::Error::from(ApiError::PagesTooLong { limit });
             return Err(error.context(format!("page {page}")));
         }
-        let next = next_page(&pages.style, &first_url, &request.url, &response, page == 1);
-        fetched.push(response);
-        let (stopped, detail) = match next {
-            // A server that ignores the cursor (a PARAM it does not know)
-            // or echoes it back would answer the same page up to the limit.
-            NextPage::Url(url) if requested.contains(&url) => (
-                StopReason::Unsupported,
-                Some("the next page is one already fetched".to_owned()),
-            ),
+        answers.fetched.push(response);
+        let stopped = match next {
+            NextPage::Url(_) if repeats => (StopReason::Repeated, None),
             NextPage::Url(url) if page < pages.limit as usize => {
                 requested.push(url.clone());
                 request.url = url;
@@ -115,15 +146,9 @@ async fn follow_pages(
             NextPage::Url(_) => (StopReason::Limit, None),
             NextPage::Last => (StopReason::Last, None),
             NextPage::Unnamed(reason) => (StopReason::NoNext, Some(reason)),
-            NextPage::Unsupported(reason) => (StopReason::Unsupported, Some(reason)),
             NextPage::Refused(reason) => (StopReason::Refused, Some(reason)),
         };
-        return Ok(StopReport {
-            fetched: page,
-            limit: pages.limit,
-            stopped,
-            detail,
-        });
+        return Ok(stopped);
     }
 }
 
@@ -132,8 +157,9 @@ async fn follow_pages(
 struct StopReport {
     fetched: usize,
     limit: u32,
+    list_of: ListOf,
     stopped: StopReason,
-    /// With `unsupported` and `refused`: what the response lacked, or why
+    /// With `no_next` and `refused`: what the response lacked, or why
     /// the page it named is not requested.
     detail: Option<String>,
 }
@@ -145,6 +171,7 @@ impl StopReport {
             "pages": {
                 "fetched": self.fetched,
                 "limit": self.limit,
+                "list_of": self.list_of.as_str(),
                 "stopped": self.stopped.as_str(),
                 // A continuation URL can hold a signed cursor.
                 "next": null,
@@ -154,7 +181,14 @@ impl StopReport {
     }
 
     fn to_text(&self) -> String {
-        let count = format!("# pages: {} fetched (--pages {})", self.fetched, self.limit);
+        let list_of = match self.list_of {
+            ListOf::Items => "",
+            ListOf::Pages => ", each one item of the list",
+        };
+        let count = format!(
+            "# pages: {} fetched (--pages {}){list_of}",
+            self.fetched, self.limit
+        );
         match (self.stopped, &self.detail) {
             (StopReason::Limit, _) => {
                 format!("{count}; stopped: limit, a next page was named")
@@ -162,8 +196,8 @@ impl StopReport {
             (StopReason::NoNext, Some(detail)) => {
                 format!("{count}; stopped: no_next, {detail}")
             }
-            (StopReason::Unsupported, Some(detail)) => {
-                format!("{count}; stopped: unsupported, more pages cannot be told: {detail}")
+            (StopReason::Repeated, _) => {
+                format!("{count}; stopped: repeated, the next page is one already fetched")
             }
             (StopReason::Refused, Some(detail)) => {
                 format!("{count}; stopped: refused, a next page is not followed: {detail}")
@@ -205,6 +239,7 @@ mod tests {
         StopReport {
             fetched: 2,
             limit: 2,
+            list_of: ListOf::Items,
             stopped,
             detail: detail.map(str::to_string),
         }
@@ -215,7 +250,7 @@ mod tests {
         assert_eq!(
             report(StopReason::Limit, None).to_json(),
             json!({"schema_version": 1, "pages": {
-                "fetched": 2, "limit": 2, "stopped": "limit",
+                "fetched": 2, "limit": 2, "list_of": "items", "stopped": "limit",
                 "next": null, "detail": null,
             }})
         );
@@ -228,8 +263,12 @@ mod tests {
             "# pages: 2 fetched (--pages 2); stopped: last"
         );
         assert_eq!(
-            report(StopReason::Unsupported, Some("not JSON")).to_text(),
-            "# pages: 2 fetched (--pages 2); stopped: unsupported, more pages cannot be told: not JSON"
+            StopReport {
+                list_of: ListOf::Pages,
+                ..report(StopReason::Repeated, None)
+            }
+            .to_text(),
+            "# pages: 2 fetched (--pages 2), each one item of the list; stopped: repeated, the next page is one already fetched"
         );
         assert_eq!(
             report(StopReason::Refused, Some("off origin")).to_text(),

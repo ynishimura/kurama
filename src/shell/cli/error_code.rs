@@ -72,6 +72,7 @@ pub enum ErrorCode {
     ApiHttpError,
     ApiRequestFailed,
     ApiResponseTooLong,
+    ApiPageUnusable,
     ApiSigningTargetRequired,
     ApiSpecRequired,
     ApiSpecUnavailable,
@@ -183,6 +184,7 @@ impl ErrorCode {
             Self::ApiHttpError => "API_HTTP_ERROR",
             Self::ApiRequestFailed => "API_REQUEST_FAILED",
             Self::ApiResponseTooLong => "API_RESPONSE_TOO_LONG",
+            Self::ApiPageUnusable => "API_PAGE_UNUSABLE",
             Self::ApiSigningTargetRequired => "API_SIGNING_TARGET_REQUIRED",
             Self::ApiSpecRequired => "API_SPEC_REQUIRED",
             Self::ApiSpecUnavailable => "API_SPEC_UNAVAILABLE",
@@ -274,6 +276,7 @@ impl ErrorCode {
             | Self::OAuthFailed
             | Self::ApiRequestFailed
             | Self::ApiResponseTooLong
+            | Self::ApiPageUnusable
             | Self::ApiSpecUnavailable
             | Self::ApiOutputFailed
             | Self::JqError
@@ -726,6 +729,9 @@ impl ErrorCode {
             Self::McpListenFailed => {
                 "choose another [mcp] listen port, or stop the process holding this one (lsof -nP -iTCP -sTCP:LISTEN)"
             }
+            Self::ApiPageUnusable => {
+                "leave --pages out to read one answer, with --json its headers too; in --cursor PATH=PARAM, PARAM is the query parameter that takes the value at PATH"
+            }
             Self::ApiResponseTooLong => {
                 "raise the limit with --max-bytes BYTES, or with max_response_bytes in the [api.*] section; if this answered a write, the write was carried out: do not repeat it"
             }
@@ -965,6 +971,7 @@ impl ErrorCode {
                         _ => Self::ApiHttpError,
                     },
                     ApiError::RequestFailed(_) => Self::ApiRequestFailed,
+                    ApiError::PageUnusable(_) => Self::ApiPageUnusable,
                     ApiError::PagesTooLong { .. } => Self::ApiResponseTooLong,
                     ApiError::OutputFailed { .. } => Self::ApiOutputFailed,
                     ApiError::SigningTargetRequired { .. } => Self::ApiSigningTargetRequired,

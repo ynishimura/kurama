@@ -35,5 +35,5 @@ api = "not-found"
 exit_code = 4
 stdout_json = { "/status" = 404, "/body/message" = "Not Found" }
 stderr_lines = 1
-stderr_json = { "/error/code" = "API_HTTP_ERROR", "/error/exit_code" = 4, "/error/category" = "remote", "/error/retry" = "never", "/error/message" = { contains = "HTTP 404 Not Found" }, "/error/next_actions/0/message" = { contains = "stdout envelope" } }
+stderr_json = { "/error/code" = "API_HTTP_ERROR", "/error/exit_code" = 4, "/error/category" = "remote", "/error/retry" = "never", "/error/message" = { contains = "HTTP 404 Not Found" }, "/error/next_actions/0/message" = { contains = "envelope on stdout" } }
 api_calls = { count = 1, authorization = "Bearer stored-access-token" }

@@ -31,6 +31,9 @@ pub enum ApiError {
     },
     #[error("request failed")]
     RequestFailed(#[source] HttpError),
+    /// A 2xx answer to `--pages` that has no place in the one list.
+    #[error("{0}")]
+    PageUnusable(String),
     /// They are held until the last one is there.
     #[error("the pages together are longer than the limit of {limit} bytes")]
     PagesTooLong { limit: u64 },
@@ -147,6 +150,7 @@ impl ApiError {
             | Self::TargetRequired
             | Self::ArgumentInvalid(_)
             | Self::RequestFailed(_)
+            | Self::PageUnusable(_)
             | Self::PagesTooLong { .. }
             | Self::OutputFailed { .. }
             | Self::SigningTargetRequired { .. }
@@ -185,6 +189,7 @@ impl ApiError {
             | Self::BaseUrlRequired
             | Self::SectionRequired
             | Self::RequestFailed(_)
+            | Self::PageUnusable(_)
             | Self::PagesTooLong { .. }
             | Self::OutputFailed { .. }
             | Self::GraphQl => None,

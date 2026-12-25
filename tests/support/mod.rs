@@ -4122,6 +4122,12 @@ fn paged_response(request: &Request) -> ResponseTemplate {
         return ResponseTemplate::new(number("fail_status", 500) as u16)
             .set_body_json(serde_json::json!({"message": format!("page {page} failed")}));
     }
+    if number("blank", 0) == page {
+        return ResponseTemplate::new(204);
+    }
+    if number("html", 0) == page {
+        return ResponseTemplate::new(200).set_body_raw("<p>Sign in</p>", "text/html");
+    }
     let items: Vec<String> = (1..=2).map(|item| format!("item-{page}-{item}")).collect();
     let mut body = serde_json::json!({"page": page, "items": items});
     let mut template = ResponseTemplate::new(200);
@@ -4155,7 +4161,8 @@ fn paged_response(request: &Request) -> ResponseTemplate {
             }
         }
         "cursor" => {
-            let next = (page < pages).then(|| format!("c{}", page + 1));
+            let last = query.contains_key("echo").then(|| format!("c{page}"));
+            let next = (page < pages).then(|| format!("c{}", page + 1)).or(last);
             body["meta"] = serde_json::json!({"next": next});
         }
         _ => {}

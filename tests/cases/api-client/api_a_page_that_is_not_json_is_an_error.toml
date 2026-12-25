@@ -1,0 +1,45 @@
+# A sign-in page, or a listing that is cut or no JSON, is no item: counted as
+# one it would be an answer. The pages before it are printed, and with --json
+# the answer that is the reason follows them. A page without a body, such as a
+# 204 behind the last one, adds nothing.
+id = "api_a_page_that_is_not_json_is_an_error"
+feature = "api-client"
+
+[combination]
+command = "api"
+source = "none"
+pages = "link"
+api_response = "not-json"
+
+[input]
+args = ["api", "public", "/items?pages=5&list=1&html=2", "--pages", "9", "--jq", "length"]
+then_run = [
+  ["api", "public", "/items?html=1", "--pages", "9", "--json"],
+  ["api", "public", "/items?pages=2&list=1&blank=2", "--pages", "9", "--jq", "length"],
+]
+config = """
+[api.public]
+base_url = "{server}/api"
+"""
+
+[fakes]
+api = "pages"
+
+[expect]
+exit_code = 0
+stdout = { equals = "2\n" }
+stderr_json = { "/pages/fetched" = 2, "/pages/list_of" = "items", "/pages/stopped" = "last" }
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 1
+stdout = { equals = "2\n" }
+stderr_json = { "/error/code" = "API_PAGE_UNUSABLE", "/error/message" = "page 2: the response body is not JSON, so it has no place in the list of --pages", "/error/hint" = { contains = "leave --pages out" } }
+api_calls = { count = 2 }
+
+[[expect.runs]]
+run = 1
+exit_code = 1
+stdout_json = { "/status" = 200, "/body" = "<p>Sign in</p>" }
+stderr_json = { "/error/code" = "API_PAGE_UNUSABLE" }

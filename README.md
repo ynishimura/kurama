@@ -1404,15 +1404,15 @@ Other rules:
 header's `rel="next"`, or, with `--cursor PATH=PARAM`, takes the value at
 PATH in the JSON body and sends it as the query parameter PARAM. The answer
 is one JSON array: the items where each page is an array, otherwise the pages
-themselves. So `--jq length` counts all of them, and `.[].items[]` reads the
-items of pages that are objects. The last line on stderr says why paging stopped:
+themselves. `--jq` runs once, on that array: `length` counts the items, or the
+pages where they are objects, whose items are `.[].items[]`. The last line on
+stderr says which the list has and why paging stopped:
 
 - `limit`: N pages were fetched. Continuation URLs are withheld and `pages.next` is null.
 - `last`: a page named no next page.
 - `no_next`: the first page named no next page. It is all there is, or the API pages
   in another way, which `--cursor` names.
-- `unsupported`: a page was not JSON under `--cursor`, or the next page repeated one
-  already fetched.
+- `repeated`: the next page is one already fetched.
 - `refused`: the next page is off the API's origin, or the `[agent]` rules
   refuse its path to an agent.
 
@@ -1420,7 +1420,8 @@ With `--json` / `--jq` that line is a JSON document. kurama does not read
 flags such as `has_more`, so an API that keeps its cursor on the last page
 costs one extra request. `--pages` takes a GET only and cannot be combined
 with `--output`. A page that fails reports the same error a single request
-would, prefixed with `page N:`; the pages before it are printed. Together the
+would, prefixed with `page N:`; the pages before it are printed. One that is not
+JSON, or the same answer again, is `API_PAGE_UNUSABLE` (exit 1). Together the
 pages have the limit of one response, `max_response_bytes`.
 
 `--dry-run` and `-v` show the method, origin, header count and body size.

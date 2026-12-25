@@ -1,8 +1,8 @@
 # A page that fails ends the run with the error a single request has
 # (API_HTTP_ERROR, exit 4), its message starting with the page number and
 # no stop report; the pages before it are printed. With --json they are one
-# envelope, and stderr is the one error document. A first page that fails is
-# printed as the answer of a single request is.
+# envelope, the answer that failed is the one after it, and stderr is the one
+# error document.
 id = "api_pages_keep_the_fetched_ones_when_a_later_page_fails"
 feature = "api-client"
 
@@ -41,7 +41,7 @@ stderr_excludes = ["# pages:"]
 [[expect.runs]]
 run = 1
 api_calls = { count = 3 }
-stdout_json = { "/status" = 200, "/body" = { length = 2 } }
+stdout = { line_count = 2, lines_start_with = ["{\"status\":200,", "{\"status\":500,"], contains = ["page 3 failed"] }
 stderr_lines = 1
 stderr_json = { "/error/code" = "API_HTTP_ERROR", "/error/exit_code" = 4, "/error/message" = { contains = "page 3: HTTP 500" } }
 

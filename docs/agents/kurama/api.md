@@ -238,14 +238,15 @@ and again after the description changes.
   `oauth` 401 still refreshes and retries once, per request), the header
   of a `token` source, or a SigV4 signature over that request. A next page
   off the origin of `base_url` is not requested. Requests are sequential.
-  stdout gets one JSON array once the last page is there: the items of a page
-  that is an array, and any other page as one element (a body that is not JSON
-  as a string), each in the text the server wrote. `--jq` runs once, on that
-  array: `length` counts all items, and pages like `{"items": [...]}` are read
-  with `.[].items[]`. `--json` prints one envelope with the array as its `body`
-  and the `status` and `headers` of the last page. The last stderr line says why
+  stdout gets one JSON array once the last page is there, each value in the
+  text the server wrote: the items where every page is an array, otherwise the
+  pages. A page without a body adds nothing. `--jq` runs once, on that array:
+  `length` counts the items, or the pages where they are objects, whose items
+  are `.[].items[]`. `--json` prints one envelope with the array as its `body`
+  and the `status` and `headers` of the last page. The last stderr line says
+  which of the two the array has (`list_of`: `items` or `pages`) and why
   paging stopped: with `--json` or `--jq` one JSON document
-  `{"schema_version": 1, "pages": {"fetched", "limit", "stopped", "next",
+  `{"schema_version": 1, "pages": {"fetched", "limit", "list_of", "stopped", "next",
   "detail"}}` (without `-v`, the only thing on stderr), otherwise `# pages: 3 fetched
   (--pages 3); stopped: ...`. `stopped` is `limit` (N pages were fetched
   and the last page named one more). `next` is always null because a
@@ -258,18 +259,19 @@ and again after the description changes.
   ends it, and `limit` can name a page that turns out empty),
   `no_next` (exit 0: the first page carried no `Link` header or nothing at
   PATH: it is the whole listing, or the API pages in another way, which
-  `--cursor` names), `unsupported` (exit 0: a page's body is not JSON under
-  `--cursor`, or the next page is one already requested -- a server that
-  ignores PARAM or echoes the cursor would otherwise answer the same page up
-  to the limit; `detail` says which), or `refused` (exit 0: a next page was
+  `--cursor` names), `repeated` (exit 0: the next page is one already
+  requested, as of an API that names its last cursor again at the end), or
+  `refused` (exit 0: a next page was
   named and is not requested -- it is off the origin of `base_url`, not a
   URL, or the value at PATH is not a string or a number; `next` is null and
   `detail` says why). A page that fails ends the run as a single request
-  would (`API_HTTP_ERROR` exit 4, a timeout `API_REQUEST_FAILED`, a
-  `--jq` error `JQ_ERROR`, ...) with its message starting `page N:` and no
-  stop report; stdout has the pages before it, and with `--json` a first page
-  that fails is the envelope. Together the pages are held to the limit of one
-  response (`max_response_bytes`, `--max-bytes`), else `API_RESPONSE_TOO_LONG`.
+  would (`API_HTTP_ERROR` exit 4, a timeout `API_REQUEST_FAILED`, ...) with
+  its message starting `page N:` and no stop report; stdout has the pages
+  before it, and with `--json` a second line, the envelope of the answer that
+  failed. A 2xx page that is not JSON, or the same answer as the page before,
+  which a PARAM the API does not read gives, is `API_PAGE_UNUSABLE` (exit 1)
+  in the same way. Together the pages are held to the limit of one response
+  (`max_response_bytes`, `--max-bytes`), else `API_RESPONSE_TOO_LONG`.
   `--pages` needs a TARGET and refuses `--output` (a file
   holds one body); `--cursor` needs `--pages`. `--dry-run` sends nothing
   and adds `# up to N pages: ...` on stderr; its plan adds

@@ -23,5 +23,5 @@ api = "pages"
 [expect]
 exit_code = 0
 stdout = { equals = "{\"array\":3,\"of\":{\"page\":\"number\",\"items\":{\"array\":6,\"of\":\"string\"},\"meta\":{\"next\":[\"string\",\"null\"]}}}" }
-stderr_contains = ["# pages: 3 fetched (--pages 10); stopped: last"]
+stderr_contains = ["# pages: 3 fetched (--pages 10), each one item of the list; stopped: last"]
 api_calls = { count = 3, calls = [{ path = "/api/items?style=cursor&pages=3" }, { path = "/api/items?style=cursor&pages=3&cursor=c2" }, { path = "/api/items?style=cursor&pages=3&cursor=c3" }] }

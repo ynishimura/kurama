@@ -29,7 +29,7 @@ no_files_written = true
 run = 0
 stdout = { equals = "[{\"page\":1,\"items\":[\"item-1-1\",\"item-1-2\"],\"meta\":{\"next\":\"c2\"}},{\"page\":2,\"items\":[\"item-2-1\",\"item-2-2\"],\"meta\":{\"next\":\"c3\"}},{\"page\":3,\"items\":[\"item-3-1\",\"item-3-2\"],\"meta\":{\"next\":null}}]\n" }
 stderr_lines = 1
-stderr_contains = ["# pages: 3 fetched (--pages 10); stopped: last"]
+stderr_contains = ["# pages: 3 fetched (--pages 10), each one item of the list; stopped: last"]
 api_calls = { count = 3, calls = [{ path = "/api/items?style=cursor&pages=3" }, { path = "/api/items?style=cursor&pages=3&cursor=c2" }, { path = "/api/items?style=cursor&pages=3&cursor=c3" }] }
 
 [[expect.runs]]

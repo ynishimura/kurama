@@ -1,7 +1,7 @@
 # A later page without the marker the earlier pages carried is the last
 # one: no Link header at all on page 3, or no meta.next in its body, ends
 # paging as `last` before the limit, where the same absence on a first page
-# would be `unsupported`.
+# would be `no_next`.
 id = "api_pages_end_when_a_later_page_drops_the_marker"
 feature = "api-client"
 

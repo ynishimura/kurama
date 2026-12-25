@@ -37,12 +37,12 @@ no_files_written = true
 run = 0
 exit_code = 0
 stdout = { equals = "6\n12\n10.00\n" }
-stderr_json = { "/pages/fetched" = 3, "/pages/stopped" = "last" }
+stderr_json = { "/pages/fetched" = 3, "/pages/list_of" = "items", "/pages/stopped" = "last" }
 
 [[expect.runs]]
 run = 1
 exit_code = 0
-stdout = { equals = "[{\"id\":11,\"price\":10.00},{\"id\":12,\"price\":9.5},{\"id\":21,\"price\":10.00},{\"id\":22,\"price\":9.5}]\n" }
+stdout = { equals = "[{\"id\":11,\"price\":10.00},\n {\"id\":12,\"price\":9.5},{\"id\":21,\"price\":10.00},\n {\"id\":22,\"price\":9.5}]\n" }
 
 [[expect.runs]]
 run = 2
@@ -58,3 +58,4 @@ stdout = { equals = "{\"…\":{\"omitted\":3}}\n" }
 run = 4
 exit_code = 0
 stdout = { equals = "3\nitem-1-2\nitem-2-2\nitem-3-2\n" }
+stderr_json = { "/pages/list_of" = "pages" }
