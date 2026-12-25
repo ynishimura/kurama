@@ -1,114 +1,94 @@
-//! Where the tables of config.toml's document print and which comments belong to them: the positions of headers, the first header of a unit, and a unit removed with the comments it owns.
+//! Where the tables of config.toml's document print and which comments belong to them: the positions of headers, the first header of a unit, and the text without the lines of a unit or a key.
 
-use toml_edit::{DocumentMut, Item, Key, Table};
+use std::ops::Range;
 
-/// Remove the unit `keys` names with the comments it owns: the lines right
-/// above its first header after the last blank line there, and the lines
-/// right after its last key before the next blank line (none when no blank
-/// line follows them: those sit right above the next header and are its).
-/// The comments above that, a file's opening comment included, stay where
-/// they were, and a blank line still separates the sections around it.
-pub(super) fn remove_unit(doc: &mut DocumentMut, keys: &[Key]) {
-    let table = keys[0].get();
-    let unit = match keys.get(1) {
-        None => doc.get(table),
-        Some(name) => doc
-            .get(table)
-            .and_then(Item::as_table_like)
-            .and_then(|entries| entries.get(name.get())),
+use toml_edit::{Decor, Document, Item, Key, Table, Value};
+
+/// `text`, which is TOML, without the headers and keys of what `keys` names.
+/// The comment lines right above each go with it, and so do the ones right
+/// after the last key of a header before the next blank line (none when no
+/// blank line follows them: those sit right above the next header and are
+/// its). Every other line stays, a file's opening comment included; of two
+/// blank lines that meet, one goes.
+pub(super) fn without(text: &str, keys: &[Key]) -> String {
+    let doc = Document::parse(text).expect("the text is TOML");
+    let (last, parents) = keys.split_last().expect("a key");
+    let (key, item) = parents
+        .iter()
+        .try_fold(doc.as_item(), |item, key| item.get(key.get()))
+        .and_then(|parent| parent.as_table_like()?.get_key_value(last.get()))
+        .expect("the text has the key");
+    let mut cuts: Vec<Range<usize>> = match item {
+        Item::Value(value) => vec![lines(text, key.leaf_decor(), place(value))],
+        // `session_cache.enabled = true` prints no header.
+        Item::Table(table) if table.is_dotted() => table
+            .get_values()
+            .into_iter()
+            .map(|(path, value)| {
+                let key = path.last().expect("a value has a key");
+                lines(text, key.leaf_decor(), place(value))
+            })
+            .collect(),
+        _ => Vec::new(),
     };
-    let owned: Vec<isize> = unit
-        .map(|unit| headers(unit).filter_map(Table::position).collect())
-        .unwrap_or_default();
-    let (Some(&first), Some(&last)) = (owned.iter().min(), owned.iter().max()) else {
-        remove_item(doc, keys);
-        return;
-    };
-    let above = unit
-        .and_then(|unit| headers(unit).find(|header| header.position() == Some(first)))
-        .and_then(|header| header.decor().prefix())
-        .and_then(|prefix| prefix.as_str())
-        .unwrap_or_default()
-        .to_owned();
-    let others: Vec<isize> = headers(doc.as_item())
-        .filter_map(Table::position)
-        .filter(|position| !owned.contains(position))
-        .collect();
-    let at_top = !others.iter().any(|position| *position < first);
-    let next = others.into_iter().filter(|position| *position > last).min();
-    remove_item(doc, keys);
-    let kept = before_last_blank(&above);
-    match next.map(|next| header_at_mut(doc.as_item_mut(), next)) {
-        // A header this reading cannot reach: its comments stay as they are.
-        Some(None) => {}
-        Some(Some(header)) => {
-            let below = header
-                .decor()
-                .prefix()
-                .and_then(|prefix| prefix.as_str())
-                .unwrap_or_default();
-            let rest = match first_blank(below) {
-                Some(blank) => &below[blank..],
-                None if at_top && kept.is_empty() => below,
-                None => &format!("\n{below}"),
-            };
-            let rest = if at_top && kept.is_empty() {
-                rest.trim_start_matches(['\n', '\r'])
-            } else {
-                rest
-            };
-            let prefix = format!("{kept}{rest}");
-            header.decor_mut().set_prefix(prefix);
+    cuts.extend(headers(item).map(|header| {
+        let own = header.span().expect("a header of the text");
+        let values = header.get_values().into_iter();
+        let end = values.map(|(_, value)| place(value).end).max();
+        let mut cut = lines(text, header.decor(), own.start..end.unwrap_or(own.end));
+        let after = &text[cut.end..];
+        let comments = leading(after, is_comment);
+        if after[comments..].lines().next().is_none_or(is_blank) {
+            cut.end += comments;
         }
-        None => {
-            let trailing = doc.trailing().as_str().unwrap_or_default();
-            let rest = first_blank(trailing).map_or("", |blank| &trailing[blank..]);
-            let trailing = format!("{kept}{rest}");
-            doc.set_trailing(trailing);
+        cut
+    }));
+    cuts.sort_by_key(|cut| cut.start);
+    let mut left = text.to_owned();
+    for mut cut in cuts.into_iter().rev() {
+        let (above, below) = (&left[..cut.start], &left[cut.end..]);
+        if above.is_empty() {
+            cut.end += leading(below, is_blank);
+        } else if below.lines().next().is_none_or(is_blank) {
+            let line = above.split_inclusive('\n').next_back();
+            cut.start -= line.filter(|line| is_blank(line)).map_or(0, str::len);
         }
+        left.replace_range(cut, "");
     }
+    left
 }
 
-/// Remove the unit `keys` names, and its table when it was the last entry.
-fn remove_item(doc: &mut DocumentMut, keys: &[Key]) {
-    let table = keys[0].get();
-    match keys.get(1) {
-        None => {
-            doc.remove(table);
-        }
-        Some(name) => {
-            let entries = doc[table].as_table_like_mut().expect("the unit was found");
-            entries.remove(name.get());
-            if entries.is_empty() {
-                doc.remove(table);
-            }
-        }
-    }
+fn place(value: &Value) -> Range<usize> {
+    value.span().expect("a value of the text")
 }
 
-/// Where the first blank line of `text` starts.
-fn first_blank(text: &str) -> Option<usize> {
-    let mut start = 0;
-    for line in text.split_inclusive('\n') {
-        if line.trim().is_empty() {
-            return Some(start);
-        }
-        start += line.len();
-    }
-    None
+/// The whole lines of what is at `own`, with the comment lines right above:
+/// those of `decor`, what is in front of it, after its last blank line.
+fn lines(text: &str, decor: &Decor, own: Range<usize>) -> Range<usize> {
+    let start = text[..own.start].rfind('\n').map_or(0, |end| end + 1);
+    let above = decor.prefix().and_then(|prefix| prefix.span());
+    let comment: usize = text[above.map_or(start, |above| above.start.min(start))..start]
+        .split_inclusive('\n')
+        .rev()
+        .take_while(|line| !is_blank(line))
+        .map(str::len)
+        .sum();
+    let end = text[own.end..].find('\n');
+    start - comment..end.map_or(text.len(), |end| own.end + end + 1)
 }
 
-/// The lines of `text` before its last blank line; none without one.
-fn before_last_blank(text: &str) -> &str {
-    let mut end = None;
-    let mut start = 0;
-    for line in text.split_inclusive('\n') {
-        if line.trim().is_empty() {
-            end = Some(start);
-        }
-        start += line.len();
-    }
-    &text[..end.unwrap_or(0)]
+/// The length of the first lines of `text` that are such as `line` says.
+fn leading(text: &str, line: fn(&str) -> bool) -> usize {
+    let lines = text.split_inclusive('\n');
+    lines.take_while(|text| line(text)).map(str::len).sum()
+}
+
+fn is_blank(line: &str) -> bool {
+    line.trim().is_empty()
+}
+
+fn is_comment(line: &str) -> bool {
+    line.trim_start().starts_with('#')
 }
 
 /// The tables under `item` that print a header of their own.
@@ -133,32 +113,6 @@ pub(super) fn first_header_mut(item: &mut Item) -> Option<&mut Table> {
     table
         .iter_mut()
         .find_map(|(_, child)| first_header_mut(child))
-}
-
-/// The table printing a header at `position`, `[[array]]` entries included.
-fn header_at_mut(item: &mut Item, position: isize) -> Option<&mut Table> {
-    let at = |table: &Table| {
-        table.position() == Some(position) && !table.is_implicit() && !table.is_dotted()
-    };
-    match item {
-        Item::Table(table) => {
-            if at(table) {
-                return Some(table);
-            }
-            table
-                .iter_mut()
-                .find_map(|(_, child)| header_at_mut(child, position))
-        }
-        Item::ArrayOfTables(array) => array.iter_mut().find_map(|table| {
-            if at(table) {
-                return Some(table);
-            }
-            table
-                .iter_mut()
-                .find_map(|(_, child)| header_at_mut(child, position))
-        }),
-        _ => None,
-    }
 }
 
 /// Every table under `item`, itself included.

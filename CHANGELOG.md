@@ -732,6 +732,9 @@ Before you upgrade:
   say the same with a full and an empty cache. Remove the `mfa_serial`, or name a
   profile with the user's access key as the `source_profile`. Temporary keys in an AWS
   file are not told from a user's, so a cached session still signs for those.
+- `kurama config unset` keeps a comment that is not the key's: only the lines right
+  above the key go with it. It deleted what is above a blank line too, the opening
+  comment of the file included, which `config remove` kept.
 
 ### Security
 

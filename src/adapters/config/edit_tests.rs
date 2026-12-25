@@ -232,6 +232,55 @@ fn an_unset_removes_each_key_with_its_comment() {
     );
 }
 
+/// The comment right above a key is the key's; one above a blank line is not,
+/// and neither is the text of the value before it.
+#[test]
+fn an_unset_keeps_every_comment_that_is_not_the_keys() {
+    for (key, file, left) in [
+        (
+            "aws.session_cache",
+            "# my settings\n# for the team\n\n# short\n[aws.session_cache]\nduration = 900\n\n[core]\n",
+            "# my settings\n# for the team\n\n[core]\n",
+        ),
+        (
+            "aws.session_cache.enabled",
+            "# my settings\n\naws.session_cache.enabled = true\n\n[core]\n",
+            "# my settings\n\n[core]\n",
+        ),
+        (
+            "aws.session_cache",
+            "[aws]\n# on\nsession_cache.enabled = true\n# off = 1\n\nsts_proxy = \"http://p\"\nsession_cache.duration = 900\n",
+            "[aws]\n# off = 1\n\nsts_proxy = \"http://p\"\n",
+        ),
+        (
+            "aws.sts_proxy",
+            "[aws]\n# region = 1\n\n# the office\nsts_proxy = \"http://p\" # now\n\n[core]\n",
+            "[aws]\n# region = 1\n\n[core]\n",
+        ),
+        (
+            "aws.sts_proxy",
+            "[aws]\nsession_cache = { enabled = true }\n\nsts_proxy = \"http://p\"\n# next\ncredential_duration = 900\n",
+            "[aws]\nsession_cache = { enabled = true }\n\n# next\ncredential_duration = 900\n",
+        ),
+        (
+            "onepassword.vault",
+            "[onepassword]\nitem_name = \"\"\"\n# not a comment\"\"\"\nvault = \"\"\"\nAgent\n\n\"\"\"\n",
+            "[onepassword]\nitem_name = \"\"\"\n# not a comment\"\"\"\n",
+        ),
+        (
+            "db.app.password",
+            "# mine\n\n[db]\napp = { engine = \"postgresql\", password = \"op://a/b/c\" } # old\n",
+            "# mine\n\n[db]\napp = { engine = \"postgresql\"} # old\n",
+        ),
+    ] {
+        assert_eq!(
+            edited(file, |edit| edit.unset(&[key.into()]).unwrap()),
+            left,
+            "{key} of:\n{file}"
+        );
+    }
+}
+
 #[test]
 fn an_unset_refuses_a_missing_key_a_repeat_an_overlap_and_a_whole_unit() {
     let mut edit = edit();

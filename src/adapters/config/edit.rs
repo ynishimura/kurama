@@ -4,13 +4,13 @@
 //! in [`super::saved`]. A single `set` writes one key inside a unit the file
 //! has (a fixed table it omits is created; a new named entry is `config add`'s
 //! job); `set --file` replaces whole units, without merging what the input
-//! leaves out; `unset` removes keys; `remove` removes units with the comments
-//! they own (see [`super::layout`]), and refuses an `[auth.*]` that an API the
-//! file keeps still uses. A unit or key the file
-//! does not have, a key given twice, or a key given with a table that holds
-//! it refuses the whole edit ([`InputError`]). Nothing here reads the result
-//! as a configuration: [`super::writer::ConfigFile::validate_edit`] checks it
-//! whole, once, after every edit of the command.
+//! leaves out; `unset` removes keys and `remove` units, both with the comments
+//! they own (see [`super::layout`]), and `remove` refuses an `[auth.*]` that an
+//! API the file keeps still uses. A unit or key the file does not have, a key
+//! given twice, or a key given with a table that holds it refuses the whole
+//! edit ([`InputError`]). Nothing here reads the result as a configuration:
+//! [`super::writer::ConfigFile::validate_edit`] checks it whole, once, after
+//! every edit of the command.
 
 use std::path::{Path, PathBuf};
 
@@ -20,7 +20,7 @@ use toml_edit::{Array, Decor, InlineTable, Item, Key, RawString, Table, Value};
 use super::diff::line_diff;
 use super::input::{InputError, check_input};
 use super::layout::{
-    clear_positions, first_header, first_header_mut, first_position, next_position, remove_unit,
+    clear_positions, first_header, first_header_mut, first_position, next_position, without,
 };
 use super::saved::{FIXED, NAMED, Saved, SyntaxError};
 
@@ -280,11 +280,7 @@ impl Edit {
             });
         }
         for target in targets {
-            let (last, parents) = target.keys.split_last().expect("a key");
-            item_mut(&mut self.after, parents)
-                .and_then(Item::as_table_like_mut)
-                .expect("the key was found")
-                .remove(last.get());
+            self.take_away(&target.keys);
             self.changes.push(Change {
                 section: target.unit(),
                 action: "unset",
@@ -314,7 +310,7 @@ impl Edit {
             return Err(self.absent(absent));
         }
         for target in &targets {
-            remove_unit(&mut self.after.doc, &target.keys);
+            self.take_away(&target.keys);
             self.changes.push(Change::of(target.unit(), "remove"));
         }
         let removed: Vec<&str> = targets
@@ -337,6 +333,19 @@ impl Edit {
             });
         }
         Ok(())
+    }
+
+    /// Remove what `keys` names, a key inside an inline table or whole lines
+    /// (see [`without`]).
+    fn take_away(&mut self, keys: &[Key]) {
+        let (last, parents) = keys.split_last().expect("a key");
+        let parent = item_mut(&mut self.after, parents).expect("the key was found");
+        if let Some(inline) = parent.as_inline_table_mut() {
+            inline.remove(last.get());
+        } else {
+            let left = without(&self.after.text(), keys);
+            self.after = Saved::parse(&left).expect("TOML without some of its lines is TOML");
+        }
     }
 
     fn absent(&self, units: Vec<String>) -> InputError {
