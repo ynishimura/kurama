@@ -73,6 +73,7 @@ scenarios = [
   "api_schema_reports_an_unsupported_construct_as_a_limitation",
   "api_schema_ref_chain_depth_is_bounded",
   "api_schema_over_the_node_bound_loses_a_level",
+  "api_reference_to_nothing_is_reported_where_a_schema_is_cut",
   "api_schema_without_openapi_exits_2_with_hint",
   "api_schema_real_public_description_is_a_usable_contract",
   "api_skill_generates_a_skill_from_a_local_description",

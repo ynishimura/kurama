@@ -964,6 +964,8 @@ Before you upgrade:
   `depth_bound` of `kurama api <API> --schema`.
 - `kurama api <API> --schema` names a `depth_bound` also where all it did not read are
   required names, and an `enum` with `nullable` has `null` on the last level too.
+- The warning for a `$ref` that does not resolve comes for every one an operation leads
+  to, also deeper than a schema is read and in an alternative that is not.
 - Every method of a Google Discovery Document is an operation, also where several have
   one path template, as `GET v2/{+name}` in Cloud Run. Only the first of them was, with
   a warning for each of the others. `--ops` lists the methods in the order of the document.

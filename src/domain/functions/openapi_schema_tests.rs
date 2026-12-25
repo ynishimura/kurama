@@ -58,6 +58,26 @@ fn a_schema_over_the_node_bound_is_read_with_one_level_less() {
     );
 }
 
+/// The bound cuts the level that has the reference, and with the others before
+/// it the reading stops before it comes there.
+#[test]
+fn a_reference_that_does_not_resolve_is_reported_wherever_it_stands() {
+    let mut value = referring();
+    let around = |inner, _| json!({"properties": {"in": inner}});
+    value["deep"] = (1..MAX_SCHEMA_DEPTH).fold(json!({"$ref": "#/none"}), around);
+    let deep = ("deep".to_string(), json!({"$ref": "#/deep"}));
+    let others = (0..5).map(|n| (format!("p{n}"), json!({"$ref": "#/components/schemas/s0"})));
+    let last: Vec<_> = others.chain([deep]).collect();
+    let first: Vec<_> = last.iter().rev().cloned().collect();
+    for properties in [last, first] {
+        let properties: Map<String, Value> = properties.into_iter().collect();
+        let start = json!({"properties": properties});
+        let mut document = Document::new(&value);
+        document.root_schema(&start);
+        assert_eq!(document.warnings, ["$ref #/none is not resolved"]);
+    }
+}
+
 /// The rule for the names a part does not list is copied to each of them.
 #[test]
 fn the_copies_a_merge_makes_count_toward_the_node_bound() {
@@ -243,6 +263,14 @@ fn schema_reading_stops_at_the_depth_bound_through_every_kind_of_nesting() {
     assert_eq!(deepest.type_name, "array");
 }
 
+/// The schema at `start`, with the references counted that are followed to read
+/// it, and not those that are only looked at for the warnings.
+fn read_unreported<'d>(document: &mut Document<'d>, start: &'d Value) -> Schema {
+    document.report_unresolved(start.as_object());
+    document.lookups.set(0);
+    document.root_schema(start)
+}
+
 /// Subtypes that name their base, which lists them, and alternatives that
 /// refer to each other: the usual polymorphic forms.
 #[test]
@@ -268,7 +296,7 @@ fn each_reference_is_followed_once_for_the_types_of_the_alternatives() {
     for schemas in [subtypes, mutual] {
         let value = json!({"components": {"schemas": schemas}});
         let mut document = Document::new(&value);
-        document.root_schema(&value["components"]["schemas"]["base"]);
+        read_unreported(&mut document, &value["components"]["schemas"]["base"]);
         let levels = MAX_SCHEMA_DEPTH + 1;
         assert!(
             document.lookups.get() <= levels * (count + 2),
@@ -293,8 +321,7 @@ fn the_types_of_the_alternatives_are_known_the_next_time_a_schema_is_read() {
     let mut document = Document::new(&value);
     let start = &value["components"]["schemas"]["s0"];
     document.root_schema(start);
-    document.lookups.set(0);
-    assert!(count_nodes(&document.root_schema(start)) > 500);
+    assert!(count_nodes(&read_unreported(&mut document, start)) > 500);
     let levels = MAX_SCHEMA_DEPTH + 1;
     assert!(
         document.lookups.get() <= levels * SHAPE.nodes,
@@ -346,7 +373,7 @@ fn constants_are_read_once_for_every_place_that_refers_to_them() {
         .collect();
     let start = json!({"properties": properties});
     let mut document = Document::new(&value);
-    let schema = document.root_schema(&start);
+    let schema = read_unreported(&mut document, &start);
     assert_eq!(schema.properties[99].schema.enum_values.len(), 30);
     assert!(
         document.lookups.get() <= 100 + 3 * 30,

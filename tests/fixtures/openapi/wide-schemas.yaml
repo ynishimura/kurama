@@ -12,6 +12,22 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Level0"}
+  # Over the bound too, with a reference to nothing on the level that is cut,
+  # behind all the others.
+  /tail:
+    get:
+      operationId: tail
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  a: {$ref: "#/components/schemas/Level0"}
+                  b: {$ref: "#/components/schemas/Level0"}
+                  tail: {$ref: "#/components/schemas/Tail1"}
 components:
   schemas:
     Level0:
@@ -65,6 +81,11 @@ components:
         d: {$ref: "#/components/schemas/Level6"}
         e: {$ref: "#/components/schemas/Level6"}
     Level6: {type: object, properties: {end: {type: string}}}
+    Tail1: {type: object, properties: {in: {$ref: "#/components/schemas/Tail2"}}}
+    Tail2: {type: object, properties: {in: {$ref: "#/components/schemas/Tail3"}}}
+    Tail3: {type: object, properties: {in: {$ref: "#/components/schemas/Tail4"}}}
+    Tail4: {type: object, properties: {in: {$ref: "#/components/schemas/Tail5"}}}
+    Tail5: {type: object, properties: {in: {$ref: "#/components/schemas/Missing"}}}
     Unit:
       type: string
       oneOf:

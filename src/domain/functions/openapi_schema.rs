@@ -6,7 +6,7 @@
 //! warning line, and every other reduction a `SchemaLimitation` on the schema
 //! it reduced.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use serde_json::{Map, Value};
@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 use super::openapi::{MAX_SCHEMA_DEPTH, sanitize_text, sanitize_value};
 use super::schema_alternatives::Alternatives;
 use super::schema_keywords::{
-    has_nested_rule, implied_type, read_rules, required_names, type_names,
+    has_nested_rule, implied_type, nested_schemas, read_rules, required_names, type_names,
 };
 use super::schema_merge::merge_schemas;
 use crate::domain::types::api_spec::{Property, Schema, SchemaLimitation};
@@ -27,6 +27,8 @@ pub(super) struct Document<'d> {
     /// The alternatives at an address of the document, which is read at every
     /// place that refers to it.
     pub(super) alternatives: HashMap<*const Value, Rc<Alternatives>>,
+    /// The schemas whose references were looked at for the warnings.
+    reported: HashSet<*const Map<String, Value>>,
     /// The level at which nothing nested is read, for the schema being read.
     depth_bound: usize,
     /// The schemas it is made of so far.
@@ -42,6 +44,7 @@ impl<'d> Document<'d> {
             value,
             warnings: Vec::new(),
             alternatives: HashMap::new(),
+            reported: HashSet::new(),
             depth_bound: MAX_SCHEMA_DEPTH,
             nodes: 0,
             #[cfg(test)]
@@ -89,18 +92,39 @@ impl<'d> Document<'d> {
 
     /// The reduced schema of a schema object at the top of an operation.
     pub(super) fn root_schema(&mut self, value: &'d Value) -> Schema {
+        self.report_unresolved(value.as_object());
         self.read_within_bounds(|document| document.schema(value, 0, &mut Vec::new()))
     }
 
     /// The same of an object that is a schema and more: a Swagger 2.0
     /// parameter keeps its type and rules beside its name and place.
     pub(super) fn root_fields(&mut self, object: &'d Map<String, Value>) -> Schema {
+        self.report_unresolved(Some(object));
         let mut schema =
             self.read_within_bounds(|document| document.schema_fields(object, 0, &mut Vec::new()));
         for field in PARAMETER_FIELDS {
             schema.constraints.remove(field);
         }
         schema
+    }
+
+    /// Warn of each reference below a schema that does not resolve. This walk
+    /// comes to every schema of the document once, so the warnings do not
+    /// depend on how much of a large one is read.
+    fn report_unresolved(&mut self, root: Option<&'d Map<String, Value>>) {
+        let mut found = VecDeque::from_iter(root);
+        while let Some(object) = found.pop_front() {
+            if !self.reported.insert(object) {
+                continue;
+            }
+            found.extend(nested_schemas(object).filter_map(Value::as_object));
+            if let Some(reference) = object.get("$ref").and_then(Value::as_str) {
+                match self.lookup(reference) {
+                    Some(target) => found.extend(target.as_object()),
+                    None => self.warn(format!("$ref {reference} is not resolved")),
+                }
+            }
+        }
     }
 
     /// What `read` makes of a schema at the depth bound, or at the first level
@@ -169,7 +193,6 @@ impl<'d> Document<'d> {
                     current = target;
                 }
                 None => {
-                    self.warn(format!("$ref {reference} is not resolved"));
                     break Schema {
                         unresolved_ref: Some(sanitize_text(reference)),
                         ..Schema::default()
