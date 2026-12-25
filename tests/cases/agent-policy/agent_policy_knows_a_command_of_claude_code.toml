@@ -45,6 +45,7 @@ run = 1
 exit_code = 0
 sts_calls = [{ action = "AssumeRole", policy_arns = ["arn:aws:iam::aws:policy/ReadOnlyAccess"] }]
 stderr_contains = ["# An agent runs this: the role gets ReadOnlyAccess. --confirm"]
+op_calls = 2
 
 [[expect.runs]]
 run = 2

@@ -47,6 +47,7 @@ sts_actions = []
 token_grants = ["client_credentials"]
 stdout = { equals = "{sha256:{granted_access_token}}\n" }
 stderr_excludes = ["{granted_access_token}"]
+op_calls = 1
 
 [[expect.runs]]
 run = 1

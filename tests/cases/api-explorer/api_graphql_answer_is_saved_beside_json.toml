@@ -32,3 +32,4 @@ exit_code = 0
 stdout = "empty"
 api_calls = { count = 1, authorization = "{fake_client_secret}" }
 files_written = ["home/issue.json"]
+op_calls = 1

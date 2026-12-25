@@ -36,6 +36,7 @@ sts_actions = []
 op_calls_containing = { "item get uploader-keys --format json" = 1, "--otp" = 0 }
 stdout = { equals = "{op_access_key} op-source-secret no-session-token ap-northeast-1\n" }
 no_files_written = true
+op_calls = 2
 
 # Against AWS: the person's `default` profile has no role_arn and its keys
 # are the 1Password item `[onepassword]` names, so the command STS answers

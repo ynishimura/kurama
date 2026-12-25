@@ -31,6 +31,7 @@ run = 0
 stdout = { line_count = 1, lines_start_with = ["{\"status\":200,"] }
 stderr_lines = 1
 stderr_json = { "/pages/fetched" = 1, "/pages/stopped" = "no_next", "/pages/next" = "<null>", "/pages/detail" = "the answer has no Link header: it is all there is, or the API pages in another way, which --cursor PATH=PARAM names" }
+api_calls = { count = 1 }
 
 [[expect.runs]]
 run = 1

@@ -33,10 +33,12 @@ api_calls = { count = 1 }
 run = 0
 stdout_lines = 1
 stdout_json = { "/status" = 200, "/headers/set-cookie/0" = "a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT", "/headers/set-cookie/1" = "b=2" }
+api_calls = { count = 1 }
 
 [[expect.runs]]
 run = 1
 stdout = { equals = "a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT\n" }
+api_calls = { count = 1 }
 
 [[expect.runs]]
 run = 2

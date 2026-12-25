@@ -23,10 +23,14 @@ then_run = [
 [expect]
 op_calls = 0
 no_files_written = true
+sts_actions = ["AssumeRole"]
+api_signed = { service = "s3", region = "ap-northeast-1" }
 
 [[expect.runs]]
 run = 0
 exit_code = 0
+sts_actions = ["AssumeRole"]
+api_signed = { service = "s3", region = "ap-northeast-1" }
 [expect.runs.stdout_json]
 "/parquet/files" = 1
 "/parquet/files_omitted" = 0

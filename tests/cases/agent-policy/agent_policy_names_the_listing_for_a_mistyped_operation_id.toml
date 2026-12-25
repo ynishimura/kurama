@@ -44,6 +44,7 @@ op = "enabled"
 
 [expect]
 token_grants = []
+op_calls = 1
 
 [[expect.runs]]
 run = 0
@@ -59,6 +60,7 @@ exit_code = 0
 stdout = { contains = ["show"] }
 spec_calls = { count = 1, status = 200, authorization = "Bearer {fake_client_secret}" }
 api_calls = { count = 0 }
+op_calls = 1
 
 [[expect.runs]]
 run = 2

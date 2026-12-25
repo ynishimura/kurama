@@ -133,3 +133,4 @@ stderr_excludes = ["kurama login"]
 run = 6
 error = { code = "AWS_CREDENTIALS_MISSING", exit = 3 }
 stderr_contains = ["Session token not found or invalid", "hint: run `kurama login valid --force`"]
+sso_role_calls = ["111122223333/Reader"]

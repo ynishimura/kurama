@@ -27,13 +27,18 @@ op_calls = 0
 no_files_written = true
 stdout_json = { "/prefix" = "reports/a b/../", "/prefixes" = [], "/objects/0/key" = "reports/a b/../c+d%20.csv", "/objects/1" = "<null>" }
 api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" }, calls = [{ path = "/browse-bucket/?list-type=2&delimiter=%2F&max-keys=200&prefix=reports%2Fa%20b%2F..%2F" }] }
+sts_actions = ["AssumeRole"]
 
 [[expect.runs]]
 run = 0
 exit_code = 0
 stdout_json = { "/prefixes" = ["reports/日本語 +%//"], "/objects" = [] }
+sts_actions = ["AssumeRole"]
+api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" } }
 
 [[expect.runs]]
 run = 1
 exit_code = 0
 stdout_json = { "/prefixes" = [], "/objects/0/key" = "reports/日本語 +%//x.csv", "/objects/1" = "<null>" }
+sts_actions = ["AssumeRole"]
+api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" } }

@@ -56,3 +56,4 @@ api_calls = { count = 0 }
 run = 1
 spec_calls = { count = 1, conditional = true, status = 304, authorization = "Bearer stored-access-token" }
 stdout = { equals = "Bearer stored-access-token\n" }
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }

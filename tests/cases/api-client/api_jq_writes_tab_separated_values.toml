@@ -20,10 +20,12 @@ api = "pages"
 
 [expect]
 exit_code = 0
+api_calls = { count = 1 }
 
 [[expect.runs]]
 run = 0
 stdout = { equals = "1\titem-1-1\titem-1-2\n" }
+api_calls = { count = 1 }
 
 [[expect.runs]]
 run = 1

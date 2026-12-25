@@ -69,11 +69,13 @@ json_error = { code = "DB_FAILED", exit = 1 }
 stderr_json = { "/error/message" = { contains = "timed out after 1 seconds and the database confirmed it stopped" } }
 stdout = { equals = "" }
 sts_actions = []
+op_calls = 1
 api_calls = { count = 0 }
 no_files_written = true
 
 [[local.expect.runs]]
 run = 0
+op_calls = 1
 json_error = { code = "DB_FAILED", exit = 1 }
 stderr_json = { "/error/message" = { contains = "timed out after 1 seconds and the database confirmed it stopped" } }
 stdout = { equals = "" }

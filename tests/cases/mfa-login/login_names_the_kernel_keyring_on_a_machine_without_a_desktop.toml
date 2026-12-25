@@ -44,3 +44,4 @@ stderr_contains = [
   "# Next: export KURAMA_SESSION_STORE=kernel and run `kurama login ops-mfa`: the kernel keeps logins until a reboot, and every program of this user can read them",
   "# Or `kurama env ops-mfa`, which asks once: other programs in this shell then have the credentials until they expire",
 ]
+op_calls = 4

@@ -33,9 +33,12 @@ exit_code = 0
 sts_actions = ["GetSessionToken", "AssumeRole"]
 stdout = "export-script"
 stderr_lines_containing = { "sessions and tokens are used for this run only: no unlocked Linux desktop keyring (Secret Service) answers" = 1 }
+op_calls = 4
 
 [[expect.runs]]
 run = 1
 error = { code = "SESSION_CACHE_ERROR", exit = 3 }
 hint = "start a keyring service such as gnome-keyring, unlock it and retry"
 stderr_excludes = ["Logged in", "Login works"]
+sts_actions = ["GetSessionToken"]
+op_calls = 4

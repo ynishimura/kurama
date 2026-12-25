@@ -32,3 +32,4 @@ base_url = "{server}/api"
 json_error = { code = "JQ_ERROR", exit = 1 }
 stderr_lines = 1
 stderr_json = { "/error/category" = "tool", "/error/retry" = "never", "/error/exit_code" = 1 }
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }

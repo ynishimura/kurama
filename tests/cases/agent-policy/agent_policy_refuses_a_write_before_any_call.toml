@@ -54,6 +54,7 @@ api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = 
 run = 2
 exit_code = 0
 api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = [{ method = "POST", path = "/api/items" }] }
+op_calls = 1
 
 [[expect.runs]]
 run = 3

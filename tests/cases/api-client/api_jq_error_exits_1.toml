@@ -32,3 +32,4 @@ json_error = { code = "JQ_ERROR", exit = 1 }
 stderr_lines = 1
 stderr_excludes = ["octocat"]
 stderr_json = { "/error/message" = { contains = "a string is not iterable" }, "/error/next_actions/0/message" = { contains = "--jq" } }
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }

@@ -28,6 +28,7 @@ op_calls = 0
 no_files_written = true
 stdout = { line_words = [["storage_class", "STANDARD"], ["size", "33"], ["content_type", "application/json"]] }
 api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" }, calls = [{ method = "HEAD", path = "/browse-objects/data/report.json" }] }
+sts_actions = ["AssumeRole"]
 
 [[expect.runs]]
 run = 0
@@ -40,9 +41,12 @@ api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" }, 
 run = 1
 exit_code = 0
 stdout_json = { "/object/storage_class" = "GLACIER", "/object/size" = 8 }
+sts_actions = ["AssumeRole"]
+api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" } }
 
 [[expect.runs]]
 run = 2
 exit_code = 0
 stdout_json = { "/operation" = "preview", "/object/storage_class" = "GLACIER", "/skipped/0/key" = "archive/old.csv", "/skipped/0/reason" = "archived", "/preview" = "<null>", "/complete" = false, "/bytes_read" = 0 }
 api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" }, calls = [{ method = "HEAD", path = "/browse-objects/archive/old.csv" }] }
+sts_actions = ["AssumeRole"]

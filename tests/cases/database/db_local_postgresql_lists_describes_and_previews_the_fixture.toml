@@ -84,12 +84,15 @@ stdout_json = { "/operation" = "tables", "/target" = "pg18", "/rows/0" = ["publi
 
 [[local.expect.runs]]
 run = 0
+op_calls = 1
 stdout_json = { "/operation" = "tables", "/target" = "pg17", "/rows/0" = ["public", "customers", "BASE TABLE"], "/rows/1" = ["public", "open_orders", "VIEW"], "/rows/2" = ["public", "orders", "BASE TABLE"], "/meta/engine/server_version" = { contains = "17." } }
 
 [[local.expect.runs]]
 run = 1
+op_calls = 1
 stdout_json = { "/operation" = "describe", "/rows/0/0" = "id", "/rows/1/0" = "customer_id" }
 
 [[local.expect.runs]]
 run = 2
+op_calls = 1
 stdout = { equals = "id\n1\n2\n" }

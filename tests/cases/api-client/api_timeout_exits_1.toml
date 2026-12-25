@@ -33,3 +33,4 @@ api = "slow"
 [expect]
 error = { code = "API_REQUEST_FAILED", exit = 1 }
 stderr_contains = ["error[API_REQUEST_FAILED]: request failed: request timed out after 1s\n"]
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }

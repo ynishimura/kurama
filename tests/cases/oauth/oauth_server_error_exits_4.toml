@@ -33,3 +33,5 @@ token_store = true
 [expect]
 error = { code = "OAUTH_REJECTED", exit = 4 }
 stderr_contains = ["HTTP 500"]
+op_calls = 1
+oauth_paths = ["/oauth/token"]
