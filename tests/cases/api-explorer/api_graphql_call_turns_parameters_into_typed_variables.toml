@@ -38,17 +38,20 @@ op = "enabled"
 exit_code = 0
 stdout = { equals = "from-P\n" }
 api_calls = { count = 1, authorization = "{fake_client_secret}", calls = [{ method = "POST", path = "/api/graphql", body = "{\"query\":\"mutation($input: IssueCreateInput!) { issueCreate(input: $input) { lastSyncId success } }\",\"variables\":{\"input\":{\"teamId\":\"from-P\"}}}" }] }
+op_calls = 1
 
 [[expect.runs]]
 run = 0
 exit_code = 0
 api_calls = { count = 1, authorization = "{fake_client_secret}", calls = [{ method = "POST", path = "/api/graphql", body = "{\"query\":\"query($first: Int, $includeArchived: Boolean) { issues(first: $first, includeArchived: $includeArchived) { nodes { id title } } }\",\"variables\":{\"first\":3,\"includeArchived\":true}}" }] }
 stdout_json = { "/variables" = { first = 3, includeArchived = true }, "/query" = "query($first: Int, $includeArchived: Boolean) { issues(first: $first, includeArchived: $includeArchived) { nodes { id title } } }" }
+op_calls = 1
 
 [[expect.runs]]
 run = 1
 exit_code = 0
 api_calls = { count = 1, authorization = "{fake_client_secret}", calls = [{ method = "POST", path = "/api/graphql", body = "{\"query\":\"mutation($input: IssueCreateInput!) { issueCreate(input: $input) { lastSyncId success } }\",\"variables\":{\"input\":{\"teamId\":\"t\",\"estimate\":1234567890.1234567890123,\"sortOrder\":123456789012345678901234567890}}}" }] }
+op_calls = 1
 
 # The real layer reads the schema from the trimmed fixture: Linear's own
 # introspection result, cached in the sandbox HOME, holds "Bearer " in its

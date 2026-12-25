@@ -27,15 +27,19 @@ op_calls = 0
 no_files_written = true
 stdout = { equals = "89504e470d0a1a0a0000000d4948445200000001\n" }
 stderr_contains = ["binary"]
+sts_actions = ["AssumeRole"]
+api_calls = { count = 2, sigv4 = { service = "s3", region = "ap-northeast-1" } }
 
 [[expect.runs]]
 run = 0
 exit_code = 0
 sts_actions = ["AssumeRole"]
 stdout_json = { "/object/content_type" = "image/png", "/preview/kind" = "binary", "/preview/hex" = "89504e470d0a1a0a0000000d4948445200000001", "/preview/text" = "<null>", "/complete" = true }
+api_calls = { count = 2, sigv4 = { service = "s3", region = "ap-northeast-1" } }
 
 [[expect.runs]]
 run = 1
 exit_code = 0
 stdout_json = { "/object/size" = 0, "/preview/kind" = "empty", "/preview/text" = "<null>", "/preview/hex" = "<null>", "/complete" = true, "/bytes_read" = 0 }
 api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" }, calls = [{ method = "HEAD", path = "/browse-objects/data/empty.txt" }] }
+sts_actions = ["AssumeRole"]

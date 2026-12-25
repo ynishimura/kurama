@@ -41,9 +41,11 @@ run = 0
 exit_code = 0
 sts_actions = ["AssumeRole"]
 stdout_json = { "/rows" = [[97.00]] }
+api_signed = { service = "s3", region = "ap-northeast-1" }
 
 [[expect.runs]]
 run = 1
 exit_code = 0
 sts_actions = ["AssumeRole"]
 stdout_json = { "/rows" = [[33.00]], "/meta/request_count" = 8, "/meta/bytes_transferred" = 78 }
+api_signed = { service = "s3", region = "ap-northeast-1" }

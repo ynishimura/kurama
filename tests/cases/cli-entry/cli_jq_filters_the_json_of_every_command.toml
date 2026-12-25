@@ -43,6 +43,7 @@ aws_secrets = "from-id"
 [expect]
 exit_code = 2
 no_files_written = true
+secret_reads = [{ operation = "ssm:GetParameter", id = "/pets/key", region = "ap-northeast-1" }]
 
 [[expect.runs]]
 run = 0
@@ -127,6 +128,7 @@ run = 13
 exit_code = 0
 stdout = { equals = "sha256:\n" }
 stderr_empty = true
+sts_actions = ["AssumeRole"]
 
 [[expect.runs]]
 run = 14

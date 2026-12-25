@@ -28,6 +28,8 @@ exit_code = 0
 op_calls = 0
 no_files_written = true
 stdout_json = { "/object/key" = "data/report.json", "/next_actions" = [] }
+sts_actions = ["AssumeRole"]
+api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" } }
 
 [[expect.runs]]
 run = 0
@@ -40,3 +42,5 @@ api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" }, 
 run = 1
 exit_code = 0
 stdout_json = { "/preview/format" = "csv", "/next_actions/0/args/from" = "s3://browse-objects/data/orders.csv", "/next_actions/0/provenance/size" = 20 }
+sts_actions = ["AssumeRole"]
+api_calls = { count = 2, sigv4 = { service = "s3", region = "ap-northeast-1" } }

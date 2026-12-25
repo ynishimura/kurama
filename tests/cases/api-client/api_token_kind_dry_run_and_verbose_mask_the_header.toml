@@ -32,6 +32,7 @@ aws_secrets = "from-id"
 exit_code = 0
 token_grants = []
 secret_reads = [{ operation = "ssm:GetParameter", id = "/kurama/api-key", region = "ap-northeast-1" }]
+sts_actions = ["AssumeRole"]
 
 [[expect.runs]]
 run = 0

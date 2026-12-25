@@ -26,6 +26,7 @@ sts_actions = ["GetSessionToken", "AssumeRole"]
 stdout = "export-script"
 stderr_excludes = ["for this run only", "keyring"]
 no_files_written = true
+op_calls = 4
 
 [[expect.runs]]
 run = 0
@@ -38,6 +39,7 @@ stderr_contains = [
   "# Or `kurama env ops-mfa`, which asks once: other programs in this shell then have the credentials until they expire",
 ]
 stderr_excludes = ["Logged in", "secret-service"]
+op_calls = 4
 
 [[expect.runs]]
 run = 1

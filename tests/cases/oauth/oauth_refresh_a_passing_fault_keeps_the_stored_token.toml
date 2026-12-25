@@ -38,6 +38,8 @@ oauth = { rejected = "temporarily_unavailable" }
 
 [expect]
 token_store = ["github"]
+oauth_paths = ["/oauth/token"]
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
 
 [[expect.runs]]
 run = 0

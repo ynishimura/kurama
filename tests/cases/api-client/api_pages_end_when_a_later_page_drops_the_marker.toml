@@ -27,3 +27,7 @@ stdout = { equals = "1\n2\n3\n" }
 stderr_json = { "/pages/fetched" = 3, "/pages/stopped" = "last", "/pages/detail" = "<null>" }
 api_calls = { count = 3 }
 no_files_written = true
+
+[[expect.runs]]
+run = 0
+api_calls = { count = 3 }

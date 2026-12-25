@@ -36,12 +36,15 @@ oauth = { rejected = "invalid_client" }
 
 [expect]
 token_store = ["github"]
+oauth_paths = ["/oauth/token"]
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
 
 [[expect.runs]]
 run = 0
 error = { code = "OAUTH_REJECTED", exit = 4, message = "token refresh failed, the stored token stays: invalid_client" }
 hint = "check `client_id` and `client_secret` of [auth.github] in config.toml"
 token_grants = ["refresh_token"]
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
 
 [[expect.runs]]
 run = 1

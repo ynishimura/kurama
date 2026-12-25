@@ -67,6 +67,7 @@ run = 2
 exit_code = 0
 spec_calls = { count = 1, conditional = true, status = 200 }
 api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = [{ method = "GET", path = "/api/admin/pets/1" }] }
+op_calls = 1
 
 [[expect.runs]]
 run = 3

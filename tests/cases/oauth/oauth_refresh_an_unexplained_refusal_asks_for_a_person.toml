@@ -36,6 +36,8 @@ oauth = { rejected = "invalid_scope" }
 
 [expect]
 token_store = ["github"]
+oauth_paths = ["/oauth/token"]
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
 
 [[expect.runs]]
 run = 0
@@ -43,6 +45,7 @@ error = { code = "OAUTH_REJECTED", exit = 4, message = "token refresh failed, th
 hint = "run `kurama login github --force` in a terminal"
 token_grants = ["refresh_token"]
 open_calls = []
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
 
 [[expect.runs]]
 run = 1

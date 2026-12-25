@@ -38,3 +38,4 @@ token_grants = ["client_credentials"]
 stderr_empty = true
 api_calls = { count = 2, calls = [{ authorization = "Bearer stale-token" }, { authorization = "Bearer fake-granted-access-token" }] }
 stdout = { equals = "octocat\n" }
+op_calls = 1

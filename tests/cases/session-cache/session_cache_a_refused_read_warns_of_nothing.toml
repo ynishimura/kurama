@@ -33,9 +33,11 @@ exit_code = 0
 stderr_contains = ["# Logged in: MFA session for arn:aws:iam::123456789012:mfa/agent is valid for"]
 stderr_excludes = ["for this run only"]
 sts_actions = ["GetSessionToken"]
+op_calls = 4
 
 [[expect.runs]]
 run = 0
 exit_code = 0
 stderr_contains = ["# Logged in: token for 'svc' is valid"]
 stderr_excludes = ["for this run only"]
+oauth_paths = ["/oauth/token"]

@@ -37,9 +37,11 @@ sso_region = eu-west-1
 error = { code = "STS_SERVICE_ERROR", exit = 1 }
 stderr_contains = ["the answer 429"]
 stderr_excludes = ["kurama login", "aws configure"]
+sso_role_calls = ["111122223333/Throttled"]
 
 [[expect.runs]]
 run = 0
 error = { code = "STS_ROLE_NOT_FOUND", exit = 4 }
 stderr_contains = ["the answer 404"]
 stderr_excludes = ["kurama login", "aws configure"]
+sso_role_calls = ["111122223333/Absent"]

@@ -37,8 +37,16 @@ files_written = ["home/.local/state/kurama/audit.jsonl"]
 files_unchanged = ["{repo}/tests/fixtures/db/app.sqlite3"]
 
 [[expect.runs]]
+run = 0
+api_calls = { count = 1 }
+
+[[expect.runs]]
 run = 1
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+
+[[expect.runs]]
+run = 3
+sts_actions = ["AssumeRole"]
 
 [[expect.runs]]
 run = 4

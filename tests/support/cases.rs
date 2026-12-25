@@ -1302,6 +1302,96 @@ fn apply(v: &mut Verification, expect: &Expect) {
             v
         });
     }
+    check_calls_are_named(v, expect);
+}
+
+/// A call the case does not write down is one nobody looks at: each kind of
+/// call a run made needs a key in a block about that run.
+fn check_calls_are_named(v: &mut Verification, expect: &Expect) {
+    fn listed<T>(calls: &[T], name: fn(&T) -> &str) -> Vec<String> {
+        calls.iter().map(|call| name(call).to_string()).collect()
+    }
+    let last = v.observed.runs.len() - 1;
+    let secrets_are_named = expect.secret_reads.is_some()
+        || expect.runs.iter().any(|block| block.secret_reads.is_some());
+    let mut unnamed = Vec::new();
+    for (index, run) in v.observed.runs.iter().enumerate() {
+        let named = |key: fn(&Expect) -> bool| {
+            index == last && key(expect)
+                || (expect.runs.iter()).any(|block| block.run == Some(index) && key(block))
+        };
+        let mut ssm_calls = run.ssm_calls.clone();
+        // On the list of the secret reads as well, with the name asked for.
+        ssm_calls.retain(|operation| operation != "GetParameter");
+        for (key, calls, is_named) in [
+            (
+                "sts_actions",
+                listed(&run.sts_calls, |call| &call.action),
+                named(|e| e.sts_actions.is_some() || e.sts_calls.is_some()),
+            ),
+            (
+                "op_calls",
+                run.op_calls.clone(),
+                named(|e| e.op_calls.is_some() || e.op_reads.is_some()),
+            ),
+            (
+                "oauth_paths",
+                listed(&run.oauth_calls, |call| &call.path),
+                named(|e| e.oauth_paths.is_some() || e.token_grants.is_some()),
+            ),
+            (
+                "api_calls",
+                listed(&run.api_calls, |call| &call.path),
+                named(|e| {
+                    e.api_calls.is_some()
+                        || e.api_signed.is_some()
+                        || !e.api_requests_matching.is_empty()
+                }),
+            ),
+            (
+                "spec_calls",
+                listed(&run.spec_calls, |call| &call.path),
+                named(|e| e.spec_calls.is_some()),
+            ),
+            (
+                "open_calls",
+                run.open_calls.clone(),
+                named(|e| e.open_calls.is_some() || e.open_calls_containing.is_some()),
+            ),
+            (
+                "federation_calls",
+                listed(&run.federation_calls, |call| {
+                    call.action.as_deref().unwrap_or("no action")
+                }),
+                named(|e| e.federation_calls.is_some()),
+            ),
+            (
+                "secret_reads",
+                listed(&run.secret_calls, |call| &call.id),
+                secrets_are_named,
+            ),
+            ("ssm_calls", ssm_calls, named(|e| e.ssm_calls.is_some())),
+            (
+                "sso_role_calls",
+                run.sso_role_calls.clone(),
+                named(|e| e.sso_role_calls.is_some()),
+            ),
+            (
+                "obsidian_calls",
+                run.obsidian_calls.clone(),
+                named(|e| e.obsidian_calls.is_some()),
+            ),
+        ] {
+            if !calls.is_empty() && !is_named {
+                unnamed.push(format!("run {index} needs `{key}`: {calls:?}"));
+            }
+        }
+    }
+    v.check(
+        "every call is named by the case",
+        unnamed.is_empty(),
+        unnamed.join("; "),
+    );
 }
 
 fn apply_block(v: &mut Verification, expect: &Expect, prefix: &str) {
@@ -2531,6 +2621,28 @@ stdout = { equals = "not the guide" }
                 .any(|line| line.starts_with("expect.stderr_lines_start_with: ")),
             "{failures:?}"
         );
+    }
+
+    #[test]
+    fn a_call_of_a_run_that_says_nothing_about_it_fails() {
+        let case = r#"
+id = "x_runs"
+feature = "api-client"
+[input]
+args = ["api", "svc", "/items"]
+then_run = [["api", "svc", "/items"]]
+config = "[api.svc]\nbase_url = \"{server}/api\"\n"
+[expect]
+api_calls = { count = 1 }
+"#;
+        let path = "tests/cases/api-client/x_runs.toml";
+        let failures = verification(case, path).failed_checks();
+        assert_eq!(
+            failures,
+            ["every call is named by the case: run 0 needs `api_calls`: [\"/api/items\"]"]
+        );
+        let named = format!("{case}[[expect.runs]]\nrun = 0\napi_calls = {{ count = 1 }}\n");
+        assert!(verification(&named, path).failed_checks().is_empty());
     }
 
     #[test]

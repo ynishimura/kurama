@@ -23,9 +23,12 @@ exit_code = 0
 op_calls = 0
 no_files_written = true
 stdout_json = { "/matches" = [], "/skipped" = [], "/searched/0/full" = true, "/searched/1/full" = true, "/scanned_objects" = 2, "/complete" = true, "/stop_reason" = "<null>", "/cursor" = "<null>", "/bytes_read" = 23, "/bytes_decoded" = 23 }
+sts_actions = ["AssumeRole"]
+api_calls = { count = 3, sigv4 = { service = "s3", region = "ap-northeast-1" } }
 
 [[expect.runs]]
 run = 0
 exit_code = 0
 sts_actions = ["AssumeRole"]
 stdout_json = { "/matches" = [], "/scanned_objects" = 2, "/complete" = false, "/stop_reason" = "max_objects" }
+api_calls = { count = 3, sigv4 = { service = "s3", region = "ap-northeast-1" } }

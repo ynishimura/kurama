@@ -35,3 +35,5 @@ error = { code = "TOKEN_STORE_ERROR", exit = 3 }
 stderr_contains = ["was issued but could not be stored"]
 stderr_excludes = ["Logged in"]
 stdout = "plain-text"
+op_calls = 1
+oauth_paths = ["/oauth/token"]

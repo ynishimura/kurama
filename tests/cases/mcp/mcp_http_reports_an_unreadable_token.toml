@@ -25,3 +25,4 @@ error = { code = "SECRET_UNAVAILABLE", exit = 3 }
 stderr_excludes = ["listening on"]
 stdout = "empty"
 no_files_written = true
+op_calls = 1

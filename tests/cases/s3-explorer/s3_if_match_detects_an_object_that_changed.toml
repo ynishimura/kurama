@@ -26,9 +26,11 @@ stdout_lines = 0
 op_calls = 0
 no_files_written = true
 api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" }, calls = [{ method = "HEAD", path = "/browse-objects/data/report.json" }] }
+sts_actions = ["AssumeRole"]
 
 [[expect.runs]]
 run = 0
 exit_code = 4
 sts_actions = ["AssumeRole"]
 stderr_json = { "/error/code" = "S3_REJECTED", "/error/message" = { contains = "changed" } }
+api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" } }

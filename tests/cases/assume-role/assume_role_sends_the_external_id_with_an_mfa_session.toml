@@ -36,6 +36,7 @@ sts_calls = [
   { action = "GetSessionToken", token_code = "{op_totp}", external_id = "<none>" },
   { action = "AssumeRole", token_code = "<none>", external_id = "kurama:partner-1", signing_access_key = "{session_access_key}" },
 ]
+op_calls = 4
 
 [[expect.runs]]
 run = 1

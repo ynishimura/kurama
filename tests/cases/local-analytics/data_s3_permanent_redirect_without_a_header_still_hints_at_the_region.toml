@@ -40,6 +40,7 @@ stderr_contains = ["signed for ap-northeast-1", "HTTP 301"]
 hint = "set --region"
 stderr_excludes = ["permission", "AWS credentials"]
 api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" }, calls = [{ method = "HEAD", path = "/moved-bucket/orders.parquet" }] }
+sts_actions = ["AssumeRole"]
 
 [[expect.runs]]
 run = 1
@@ -47,3 +48,4 @@ json_error = { code = "DATA_REJECTED", exit = 4 }
 stderr_json = { "/error/message" = { contains = ["signed for ap-northeast-1"] }, "/error/hint" = { contains = ["--region"] } }
 stderr_excludes = ["permission", "AWS credentials"]
 api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" } }
+sts_actions = ["AssumeRole"]

@@ -21,17 +21,20 @@ base_url = "{server}/api"
 
 [expect]
 exit_code = 0
+api_calls = { count = 1 }
 
 [[expect.runs]]
 run = 0
 json_error = { code = "JQ_ERROR", exit = 1 }
 stdout = "empty"
 stderr_json = { "/error/message" = { contains = "a key has to be a string, as in {(.id | tostring): .name}" } }
+api_calls = { count = 1 }
 
 [[expect.runs]]
 run = 1
 json_error = { code = "JQ_ERROR", exit = 1 }
 stdout = "empty"
+api_calls = { count = 1 }
 
 [[expect.runs]]
 run = 2

@@ -29,3 +29,4 @@ sts_calls = [{ action = "AssumeRole", role_arn = "arn:aws:iam::123456789012:role
 sts_signing_region = "eu-west-1"
 stdout = { kind = "export-script", contains = ["export KURAMA_AWS='dev'"] }
 no_files_written = true
+op_calls = 2

@@ -33,6 +33,7 @@ sts_calls = [
   { action = "AssumeRole", token_code = "<none>", signing_access_key = "{session_access_key}" },
 ]
 stdout = { kind = "export-script", contains = ["export AWS_ACCESS_KEY_ID="] }
+op_calls = 4
 
 [[expect.runs]]
 run = 1

@@ -38,6 +38,7 @@ files_written = ["home/.local/state/kurama/audit.jsonl"]
 run = 0
 stderr_excludes = ["key%2Fmarker", "key/marker", "query-secret", "header-secret"]
 api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = [{ method = "GET", path = "/api/items/key%2Fmarker?token=query-secret&q=1" }] }
+op_calls = 1
 
 [[expect.runs]]
 run = 1

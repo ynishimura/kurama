@@ -40,3 +40,4 @@ api_calls = { count = 1, headers = { "xi-api-key" = "parameter-of/kurama/api-key
 # The credential is not in the error line.
 stderr_excludes = ["parameter-of/kurama/api-key"]
 no_files_written = true
+sts_actions = ["AssumeRole"]

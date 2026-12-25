@@ -30,6 +30,8 @@ exit_code = 0
 op_calls = 0
 no_files_written = true
 stdout = { equals = "{\"name\":\"βeta\",\"items\":[1,2,3]}\n" }
+sts_actions = ["AssumeRole"]
+api_calls = { count = 2, sigv4 = { service = "s3", region = "ap-northeast-1" } }
 
 [[expect.runs]]
 run = 0
@@ -49,16 +51,21 @@ api_calls = { count = 2, sigv4 = { service = "s3", region = "ap-northeast-1" }, 
   { method = "HEAD" },
   { method = "GET", headers = { range = "bytes=9-18" } },
 ] }
+sts_actions = ["AssumeRole"]
 
 [[expect.runs]]
 run = 2
 exit_code = 0
 stdout_json = { "/preview/text" = "eta\",\"items\":[1,2,3]}\n", "/preview/utf8_head_skipped" = 1, "/preview/range_end" = 33, "/preview/next_offset" = "<null>", "/complete" = true, "/stop_reason" = "<null>" }
+sts_actions = ["AssumeRole"]
+api_calls = { count = 2, sigv4 = { service = "s3", region = "ap-northeast-1" } }
 
 [[expect.runs]]
 run = 3
 exit_code = 0
 stdout_json = { "/preview/kind" = "text", "/preview/format" = "json", "/preview/text" = "{\"name\": [1, 2", "/preview/well_formed" = false, "/complete" = true }
+sts_actions = ["AssumeRole"]
+api_calls = { count = 2, sigv4 = { service = "s3", region = "ap-northeast-1" } }
 
 [real]
 requires = ["profile:cm", "keychain:OP_SERVICE_ACCOUNT_TOKEN"]

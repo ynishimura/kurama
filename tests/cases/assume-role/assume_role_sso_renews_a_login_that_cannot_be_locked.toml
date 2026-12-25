@@ -32,3 +32,4 @@ stdout = { contains = ["started"] }
 oauth_paths = ["/token"]
 open_calls = []
 files_written = ["home/.aws/sso/cache/ee0bfd2552fbd840c02cc48b6e823320543c450f.json"]
+sso_role_calls = ["111122223333/Reader"]

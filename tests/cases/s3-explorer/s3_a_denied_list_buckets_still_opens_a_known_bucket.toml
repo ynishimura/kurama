@@ -30,6 +30,8 @@ hint = "check the bucket name and that the AWS profile's role may list it: s3:Li
 stdout_lines = 0
 op_calls = 0
 no_files_written = true
+sts_actions = ["AssumeRole"]
+api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" } }
 
 [[expect.runs]]
 run = 0
@@ -43,3 +45,5 @@ api_calls = { count = 1, calls = [{ method = "GET", path = "/?x-id=ListBuckets&m
 run = 1
 exit_code = 0
 stdout_json = { "/prefixes" = ["other/", "reports/"], "/objects" = [], "/complete" = true }
+sts_actions = ["AssumeRole"]
+api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" } }

@@ -30,6 +30,7 @@ op_calls = 0
 no_files_written = true
 stdout_json = { "/objects" = [], "/max_objects" = 1000, "/scanned_objects" = 10, "/complete" = true, "/stop_reason" = "<null>", "/cursor" = "<null>" }
 api_calls = { count = 4, sigv4 = { service = "s3", region = "ap-northeast-1" } }
+sts_actions = ["AssumeRole"]
 
 [[expect.runs]]
 run = 0
@@ -46,9 +47,11 @@ run = 1
 exit_code = 0
 stdout_json = { "/objects/0/key" = "reports/invoice-001.pdf", "/objects/1/key" = "reports/invoice-002.pdf", "/objects/2" = "<null>", "/scanned_objects" = 5, "/complete" = true, "/cursor" = "<null>" }
 api_calls = { count = 3, sigv4 = { service = "s3", region = "ap-northeast-1" } }
+sts_actions = ["AssumeRole"]
 
 [[expect.runs]]
 run = 2
 exit_code = 0
 stdout_json = { "/objects" = [], "/scanned_objects" = 2, "/complete" = false, "/stop_reason" = "max_objects" }
 api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" } }
+sts_actions = ["AssumeRole"]
