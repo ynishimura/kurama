@@ -741,6 +741,8 @@ Before you upgrade:
 - The box of a cell says `cut; y copies all of it` where the value goes on, and `y`
   copies it there. A value of 65,535 lines was an empty box.
 - Adding a provider waits for a console that is opening, as every other step does.
+- A `q` in a text pasted as the MFA code no longer ends kurama. Esc leaves the
+  question.
 
 ### Security
 

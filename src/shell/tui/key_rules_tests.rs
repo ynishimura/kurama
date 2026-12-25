@@ -288,14 +288,16 @@ fn broken_promises<S: Screen>() -> Vec<String> {
 
 /// Every state that takes a paste without an input to show it in, or has one
 /// that takes none. An input shows each key of its text, and the second press
-/// of a key that is none leads nowhere new.
+/// of a key that is none leads nowhere new. No letter of a paste quits.
 fn misplaced_pastes<S: Screen>() -> Vec<String> {
-    let twice = S::states().into_iter().zip(S::states());
-    let misplaced = twice.filter_map(|((state, once), (_, twice))| {
+    let twice = S::states().into_iter().zip(S::states()).zip(S::states());
+    let misplaced = twice.filter_map(|(((state, once), (_, twice)), (_, of_q))| {
         let key = KeyCode::Char('7').into();
         let takes_text = once.takes_text();
         let shows_text = once.after(key).draw() != twice.after(key).after(key).draw();
-        (takes_text != shows_text).then(|| format!("{state}: takes a paste: {takes_text}"))
+        let quits = takes_text && of_q.press(KeyCode::Char('q').into()).quits;
+        (takes_text != shows_text || quits)
+            .then(|| format!("{state}: takes a paste: {takes_text}, and a q in it quits: {quits}"))
     });
     misplaced.collect()
 }
