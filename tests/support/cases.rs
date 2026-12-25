@@ -28,7 +28,8 @@
 //! browser, a secret store and so on) fails where no block about it has the
 //! key of that list, on the fake and the local layer; `secret_reads` stands in
 //! one block for all runs. `op_calls_containing` and `api_requests_matching`
-//! count some of the calls and are no such key. A case whose `[expect]`, a `[[runs]]` block or
+//! count some of the calls and are no such key; `may_call` names a kind that a
+//! run killed at a deadline may or may not have made. A case whose `[expect]`, a `[[runs]]` block or
 //! a layer's `expect` checks nothing is refused when it is read, because the
 //! fake layer always runs the case and a layer's block replaces `[expect]`;
 //! `files_unchanged`, `paths_absent`, `token_store` and `pasted_keys` are about the whole
@@ -1333,8 +1334,8 @@ fn check_calls_are_named(v: &mut Verification, expect: &Expect) {
         if blocks().any(|block| block.secret_reads.is_some()) {
             named.push("secret_reads");
         }
-        let (tokens, sign_ins): (Vec<_>, Vec<_>) =
-            (run.oauth_calls.iter()).partition(|call| call.grant_type.is_some());
+        let (tokens, sign_ins): (Vec<_>, Vec<_>) = (run.oauth_calls.iter())
+            .partition(|call| call.path == "/oauth/token" && call.grant_type.is_some());
         let paths = |calls: Vec<&OAuthCall>| calls.iter().map(|call| call.path.clone()).collect();
         // A parameter is on the list of the secret reads as well, with its name.
         let mut ssm_calls = run.ssm_calls.clone();
