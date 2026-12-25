@@ -31,6 +31,12 @@ pub enum ApiError {
     },
     #[error("request failed")]
     RequestFailed(#[source] HttpError),
+    /// A 2xx answer to `--pages` that has no place in the one list.
+    #[error("the response body is not JSON that can go into one list: {0}")]
+    PageUnusable(String),
+    /// They are held until the last one is there.
+    #[error("the pages together are longer than the limit of {limit} bytes")]
+    PagesTooLong { limit: u64 },
     /// `--output PATH` could not be written; whatever was at the path is
     /// left as it was.
     #[error("cannot write the response body to {path}")]
@@ -144,6 +150,8 @@ impl ApiError {
             | Self::TargetRequired
             | Self::ArgumentInvalid(_)
             | Self::RequestFailed(_)
+            | Self::PageUnusable(_)
+            | Self::PagesTooLong { .. }
             | Self::OutputFailed { .. }
             | Self::SigningTargetRequired { .. }
             | Self::BaseUrlRequired
@@ -181,6 +189,8 @@ impl ApiError {
             | Self::BaseUrlRequired
             | Self::SectionRequired
             | Self::RequestFailed(_)
+            | Self::PageUnusable(_)
+            | Self::PagesTooLong { .. }
             | Self::OutputFailed { .. }
             | Self::GraphQl => None,
         }

@@ -1,6 +1,7 @@
 //! `kurama api --pages`: where the next page of a response is (an RFC 8288
 //! `Link: rel="next"`, or a cursor at a body path the caller names), the
-//! request URL that fetches it, and why paging stops.
+//! request URL that fetches it, why paging stops, and the one list the pages
+//! come to.
 
 use crate::domain::functions::api_request::{TargetLocation, body_as_json, resolve_url};
 use crate::domain::types::http::HttpResponse;
@@ -64,8 +65,6 @@ pub enum NextPage {
     /// The first page carries nothing this style reads: it is the whole
     /// listing, or the API pages in another way. The text says both.
     Unnamed(String),
-    /// Whether there is a next page cannot be read; the reason says why.
-    Unsupported(String),
     /// The response names a next page kurama will not request; the reason
     /// says why.
     Refused(String),
@@ -80,8 +79,9 @@ pub enum StopReason {
     Last,
     /// The first page names no next one.
     NoNext,
-    /// Whether more pages exist could not be told.
-    Unsupported,
+    /// The next page is one already fetched, as of an API that names its last
+    /// cursor again at the end.
+    Repeated,
     /// A next page was named and not requested.
     Refused,
 }
@@ -92,7 +92,7 @@ impl StopReason {
             Self::Limit => "limit",
             Self::Last => "last",
             Self::NoNext => "no_next",
-            Self::Unsupported => "unsupported",
+            Self::Repeated => "repeated",
             Self::Refused => "refused",
         }
     }
@@ -103,8 +103,7 @@ impl StopReason {
 /// A marker missing from the first page cannot be told apart from an API
 /// that pages another way, so it is `Unnamed`; missing from a later
 /// page, after earlier ones carried it, it is the last page (GitHub drops
-/// `Link` on a single page, AWS drops `NextToken` on the last). A body that
-/// is not JSON is `Unsupported` on any page: nothing in it says "last".
+/// `Link` on a single page, AWS drops `NextToken` on the last).
 pub fn next_page(
     style: &PageStyle,
     first_url: &str,
@@ -131,21 +130,18 @@ pub fn next_page(
             Some(Some(next)) => {
                 match url::Url::parse(request_url).and_then(|url| url.join(&next)) {
                     Ok(url) => url.to_string(),
+                    // Not repeated: it can hold a signed cursor.
                     Err(error) => {
                         return NextPage::Refused(format!(
-                            "the Link rel=\"next\" {next:?} is not a URL: {error}"
+                            "the Link rel=\"next\" is not a URL: {error}"
                         ));
                     }
                 }
             }
         },
         PageStyle::Cursor(cursor) => {
-            let Some(body) = body_as_json(&response.body) else {
-                return NextPage::Unsupported(format!(
-                    "the response body is not JSON, so it has no {}",
-                    cursor.path
-                ));
-            };
+            // Without a body, as of a 204, it has no cursor either.
+            let body = body_as_json(&response.body).unwrap_or_default();
             let value = match value_at(&body, &cursor.keys) {
                 None => {
                     return missing(format!(
@@ -157,9 +153,9 @@ pub fn next_page(
                 Some(serde_json::Value::String(text)) if text.is_empty() => return NextPage::Last,
                 Some(serde_json::Value::String(text)) => text.clone(),
                 Some(serde_json::Value::Number(number)) => number.to_string(),
-                Some(other) => {
+                Some(_) => {
                     return NextPage::Refused(format!(
-                        "{} is {other}, not a string or a number",
+                        "{} is not a string or a number",
                         cursor.path
                     ));
                 }
@@ -176,6 +172,56 @@ pub fn next_page(
         Ok(url) => NextPage::Url(url),
         Err(error) => NextPage::Refused(format!("the next page is not requested: {error}")),
     }
+}
+
+/// What the one list of the pages has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListOf {
+    /// The items of all pages, each of which is an array.
+    Items,
+    /// The pages, which are objects for most APIs.
+    Pages,
+}
+
+impl ListOf {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Items => "items",
+            Self::Pages => "pages",
+        }
+    }
+}
+
+/// A page has a place in the list when it is JSON or has no body. The reason
+/// names a place in the body, and nothing of it.
+pub fn check_page(page: &HttpResponse) -> Result<(), String> {
+    let body = page.body.trim_ascii();
+    match serde_json::from_slice::<serde_json::Value>(body) {
+        Err(error) if !body.is_empty() => Err(error.to_string()),
+        _ => Ok(()),
+    }
+}
+
+/// The pages as one JSON array, each value in the text the server wrote. A
+/// page without a body adds nothing, and neither does a `null`, which some
+/// servers answer for no items. Every page passed `check_page`.
+pub fn join_pages(pages: &[HttpResponse]) -> (Vec<u8>, ListOf) {
+    let has_text = |text: &&[u8]| !text.is_empty();
+    let pages = pages.iter().map(|page| page.body.trim_ascii());
+    let pages: Vec<&[u8]> = pages
+        .filter(|text| has_text(text) && *text != b"null")
+        .collect();
+    let arrays = pages
+        .iter()
+        .map(|text| text.strip_prefix(b"[")?.strip_suffix(b"]"));
+    let (values, list_of) = match arrays.collect::<Option<Vec<&[u8]>>>() {
+        Some(arrays) => (arrays, ListOf::Items),
+        None => (pages, ListOf::Pages),
+    };
+    let values = values.into_iter().map(<[u8]>::trim_ascii);
+    let values: Vec<_> = values.filter(has_text).collect();
+    let list = [b"[", values.join(&b","[..]).as_slice(), b"]\n"].concat();
+    (list, list_of)
 }
 
 /// The `rel="next"` target of the `Link` headers: `None` without any
@@ -375,16 +421,10 @@ mod tests {
             next(&style, "{}", true),
             NextPage::Unnamed(reason) if reason.contains("has no meta.next: it is all")
         ));
-        assert!(matches!(
-            next(&style, "not json", true),
-            NextPage::Unsupported(reason) if reason.contains("not JSON")
-        ));
+        assert!(matches!(next(&style, "", true), NextPage::Unnamed(_)));
         assert_eq!(next(&style, "{}", false), NextPage::Last);
         assert_eq!(next(&style, r#"{"meta":{}}"#, false), NextPage::Last);
-        assert!(matches!(
-            next(&style, "<html>", false),
-            NextPage::Unsupported(reason) if reason.contains("not JSON")
-        ));
+        assert_eq!(next(&style, "", false), NextPage::Last);
     }
 
     #[test]
@@ -453,7 +493,57 @@ mod tests {
         assert_eq!(StopReason::Limit.as_str(), "limit");
         assert_eq!(StopReason::Last.as_str(), "last");
         assert_eq!(StopReason::NoNext.as_str(), "no_next");
-        assert_eq!(StopReason::Unsupported.as_str(), "unsupported");
+        assert_eq!(StopReason::Repeated.as_str(), "repeated");
         assert_eq!(StopReason::Refused.as_str(), "refused");
+    }
+
+    #[test]
+    fn pages_are_joined_in_the_text_the_server_wrote() {
+        let joined = |bodies: &[&str]| {
+            let pages: Vec<_> = bodies.iter().map(|body| response(&[], body)).collect();
+            assert!(pages.iter().all(|page| check_page(page).is_ok()));
+            let (list, list_of) = join_pages(&pages);
+            (String::from_utf8(list).unwrap(), list_of.as_str())
+        };
+        for (bodies, list, list_of) in [
+            (
+                &["[1.10, {\"a\": \"]\"}]\r\n", " [ ] ", "[3]"][..],
+                "[1.10, {\"a\": \"]\"},3]\n",
+                "items",
+            ),
+            (&["{\"b\":[1]}\n", "[2]"], "[{\"b\":[1]},[2]]\n", "pages"),
+            // A 204 after the last item, and no items in Go.
+            (&["[1]", "", "null"], "[1]\n", "items"),
+            (&["null"], "[]\n", "items"),
+        ] {
+            assert_eq!(joined(bodies), (list.to_owned(), list_of), "{bodies:?}");
+        }
+    }
+
+    #[test]
+    fn a_page_that_is_not_json_has_no_place_in_the_list() {
+        let reason = |body: &[u8]| {
+            let page = HttpResponse {
+                body: body.to_vec(),
+                ..response(&[], "")
+            };
+            check_page(&page).unwrap_err()
+        };
+        for (body, expected) in [
+            (&b"<html>"[..], "expected value at line 1 column 1"),
+            (b"{}\n{}", "trailing characters at line 2 column 1"),
+            (b"\xef\xbb\xbf[1]", "expected value at line 1 column 1"),
+            (b"[1e400]", "number out of range at line 1 column 6"),
+            (
+                br#"["\ud83d"]"#,
+                "unexpected end of hex escape at line 1 column 9",
+            ),
+            (
+                b"[\"caf\xe9\"]",
+                "invalid unicode code point at line 1 column 6",
+            ),
+        ] {
+            assert_eq!(reason(body), expected);
+        }
     }
 }

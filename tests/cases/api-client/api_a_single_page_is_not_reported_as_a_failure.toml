@@ -34,5 +34,5 @@ stderr_json = { "/pages/fetched" = 1, "/pages/stopped" = "no_next", "/pages/next
 
 [[expect.runs]]
 run = 1
-stdout = { equals = "{\"page\":1,\"items\":[\"item-1-1\",\"item-1-2\"]}\n" }
-stderr_contains = ["# pages: 1 fetched (--pages 3); stopped: no_next, the answer has no next_token: it is all there is, or another key of it names the next page"]
+stdout = { equals = "[{\"page\":1,\"items\":[\"item-1-1\",\"item-1-2\"]}]\n" }
+stderr_contains = ["# pages: 1 fetched (--pages 3), each one item of the list; stopped: no_next, the answer has no next_token: it is all there is, or another key of it names the next page"]

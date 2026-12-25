@@ -1,8 +1,8 @@
-# --pages N follows the Link rel="next" of each response, one line per page
+# --pages N follows the Link rel="next" of each response, one list
 # on stdout: at the limit the stop report names the page left unrequested,
-# at the end of the listing it says last; --json prints each page's
-# envelope with the report as a JSON document on stderr, --jq filters each
-# page, and a dry run sends nothing and plans the requests that may follow.
+# at the end of the listing it says last; --json prints one
+# envelope with the list as its body and the report as a JSON document on
+# stderr, --jq filters the list, and a dry run sends nothing and plans the requests that may follow.
 id = "api_pages_follow_the_link_header_up_to_the_limit"
 feature = "api-client"
 
@@ -15,7 +15,7 @@ pages = "link"
 args = ["api", "public", "/items?pages=5", "--pages", "3"]
 then_run = [
   ["api", "public", "/items?pages=2", "--pages", "5", "--json"],
-  ["api", "public", "/items?pages=3", "--pages", "3", "--jq", ".page"],
+  ["api", "public", "/items?pages=3", "--pages", "3", "--jq", ".[].page"],
   ["api", "public", "/items?pages=3", "--pages", "3", "--dry-run", "--json"],
 ]
 config = """
@@ -32,14 +32,14 @@ no_files_written = true
 
 [[expect.runs]]
 run = 0
-stdout = { equals = "{\"page\":1,\"items\":[\"item-1-1\",\"item-1-2\"]}\n{\"page\":2,\"items\":[\"item-2-1\",\"item-2-2\"]}\n{\"page\":3,\"items\":[\"item-3-1\",\"item-3-2\"]}\n" }
+stdout = { equals = "[{\"page\":1,\"items\":[\"item-1-1\",\"item-1-2\"]},{\"page\":2,\"items\":[\"item-2-1\",\"item-2-2\"]},{\"page\":3,\"items\":[\"item-3-1\",\"item-3-2\"]}]\n" }
 stderr_lines = 1
-stderr_contains = ["# pages: 3 fetched (--pages 3); stopped: limit, a next page was named"]
+stderr_contains = ["# pages: 3 fetched (--pages 3), each one item of the list; stopped: limit, a next page was named"]
 api_calls = { count = 3, calls = [{ path = "/api/items?pages=5", no_authorization = true }, { path = "/api/items?pages=5&page=2" }, { path = "/api/items?pages=5&page=3" }] }
 
 [[expect.runs]]
 run = 1
-stdout = { line_count = 2, lines_start_with = ["{\"status\":200,\"headers\":{"] }
+stdout = { line_count = 1, contains = ["\"body\":[{"], lines_start_with = ["{\"status\":200,\"headers\":{"] }
 stdout_excludes = ["\"page\":3"]
 stderr_lines = 1
 stderr_json = { "/schema_version" = 1, "/pages/fetched" = 2, "/pages/limit" = 5, "/pages/stopped" = "last", "/pages/next" = "<null>", "/pages/detail" = "<null>" }

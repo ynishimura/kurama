@@ -281,7 +281,9 @@ pub enum ApiFake {
     /// the last); `none` has no marker. The page `fail` names answers 500,
     /// or `fail_status`;
     /// with `bare_last` the last page carries no marker at all.
-    /// Every body is `{"page", "items"}` of that page.
+    /// Every body is `{"page", "items"}` of that page, or with `list` an
+    /// array of two items whose `10.00` a re-serialized value would print as
+    /// `10.0`.
     Pages,
     /// A GraphQL endpoint: 200 with `{"data": {"query", "variables"}}`, the
     /// document and the variables it received; when the variables carry an
@@ -4120,6 +4122,12 @@ fn paged_response(request: &Request) -> ResponseTemplate {
         return ResponseTemplate::new(number("fail_status", 500) as u16)
             .set_body_json(serde_json::json!({"message": format!("page {page} failed")}));
     }
+    if number("blank", 0) == page {
+        return ResponseTemplate::new(204);
+    }
+    if number("html", 0) == page {
+        return ResponseTemplate::new(200).set_body_raw("<p>Sign in</p>", "text/html");
+    }
     let items: Vec<String> = (1..=2).map(|item| format!("item-{page}-{item}")).collect();
     let mut body = serde_json::json!({"page": page, "items": items});
     let mut template = ResponseTemplate::new(200);
@@ -4153,10 +4161,16 @@ fn paged_response(request: &Request) -> ResponseTemplate {
             }
         }
         "cursor" => {
-            let next = (page < pages).then(|| format!("c{}", page + 1));
+            let last = query.contains_key("echo").then(|| format!("c{page}"));
+            let next = (page < pages).then(|| format!("c{}", page + 1)).or(last);
             body["meta"] = serde_json::json!({"next": next});
         }
         _ => {}
+    }
+    if query.contains_key("list") {
+        let text =
+            format!("[{{\"id\":{page}1,\"price\":10.00}},\n {{\"id\":{page}2,\"price\":9.5}}]");
+        return template.set_body_raw(text, "application/json");
     }
     template.set_body_json(body)
 }

@@ -1380,7 +1380,7 @@ outside 2xx is `error[API_HTTP_ERROR]` with exit code 4. With
 `--json` or `--jq`, a failure of any command is
 reported as one JSON error document on stderr instead of the `error[CODE]`
 and `hint:` lines. It has the fields `code`, `category`, `exit_code`,
-`message`, `hint`, `retry` and `next_actions`. For an HTTP error, the envelope still goes to stdout.
+`message`, `hint`, `retry` and `next_actions`. For an HTTP error, the envelope of `--json` still goes to stdout.
 
 `--output PATH` (`-o`) writes a 2xx body to PATH, byte for byte, and leaves
 stdout empty. The body goes to a temporary file in the same directory, which
@@ -1402,17 +1402,18 @@ Other rules:
 
 `--pages N` fetches up to N pages instead of one. It follows the `Link`
 header's `rel="next"`, or, with `--cursor PATH=PARAM`, takes the value at
-PATH in the JSON body and sends it as the query parameter PARAM. Each page
-is printed as one line on stdout as soon as it arrives: its body as JSON,
-its `--json` envelope, or its `--jq` results. The last line on stderr says
-why paging stopped:
+PATH in the JSON body and sends it as the query parameter PARAM. The answer
+is one JSON array: the items where each page is an array, otherwise the pages
+themselves. `--jq` runs once, on that array: `length` counts the items, or the
+pages where they are objects, whose items are `.[].items[]`. The last line on
+stderr says which the list has and why paging stopped:
 
 - `limit`: N pages were fetched. Continuation URLs are withheld and `pages.next` is null.
 - `last`: a page named no next page.
 - `no_next`: the first page named no next page. It is all there is, or the API pages
   in another way, which `--cursor` names.
-- `unsupported`: a page was not JSON under `--cursor`, or the next page repeated one
-  already fetched.
+- `repeated`: the next page is one already fetched. It was the last one, or the API
+  does not read PARAM and its first page is there twice.
 - `refused`: the next page is off the API's origin, or the `[agent]` rules
   refuse its path to an agent.
 
@@ -1420,7 +1421,10 @@ With `--json` / `--jq` that line is a JSON document. kurama does not read
 flags such as `has_more`, so an API that keeps its cursor on the last page
 costs one extra request. `--pages` takes a GET only and cannot be combined
 with `--output`. A page that fails reports the same error a single request
-would, prefixed with `page N:`; the pages before it are already on stdout.
+would, prefixed with `page N:`; the pages before it are printed, and with `--json`
+and no `--jq` the envelope of the answer that failed. One that is not
+JSON is `API_PAGE_UNUSABLE` (exit 1). Together the
+pages have the limit of one response, `max_response_bytes`.
 
 `--dry-run` and `-v` show the method, origin, header count and body size.
 Paths, queries, header values and payloads stay out of these diagnostics.
@@ -1434,8 +1438,8 @@ is not set (no limit with `--output PATH`), ends the call with
 `API_RESPONSE_TOO_LONG` (exit 1): nothing of it goes to stdout, and the file of
 `--output` stays as it was. The API has carried the request out by then, so do
 not repeat a write. `--max-bytes BYTES` sets another limit for one call. A body
-that is printed is held in memory, and `--json` and `--jq` take several times
-its size. An error status keeps its own code, `API_HTTP_ERROR`, without an
+that is printed is held in memory, and `--json`, `--jq` and `--pages` take
+several times its size. An error status keeps its own code, `API_HTTP_ERROR`, without an
 envelope on stdout. The limit also covers a description fetched from a URL,
 where a cached copy is used in its place with a warning.
 
