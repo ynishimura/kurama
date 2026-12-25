@@ -278,7 +278,13 @@ Before you upgrade:
   Numbers keep their spelling. A list or an object inside of either is refused, as no
   style has a form for one, and so are an empty one, a key given twice and a value that
   is no object where the parameter takes nothing else; the hint has the call to write
-  instead. `--describe` and `--skill` show the JSON to type.
+  instead. JSON goes out as it is typed where the description does not say object or
+  array, and an object for a list of strings is one of its items. `--describe` and
+  `--skill` show the JSON to type, `--describe --json` and `--schema` as
+  `example_value`.
+- **Breaking:** each value of a list for `kurama api -P` is held to the enum of the items
+  before anything is sent: `-P status=new,old` is one item, so write
+  `-P status=new -P status=old`.
 - **Breaking:** a JSON list or object for a path or header parameter of `kurama api` that
   is one is refused: it went out as JSON text. Write `-P ids=1,2`.
 - **Breaking:** a second `-P` for a path or header parameter of `kurama api` is refused
@@ -588,6 +594,11 @@ Before you upgrade:
   one schema says, such as two patterns, is a limitation of the kind `keyword_not_read`.
   `anyOf: [X, null]` is `X` with `null` allowed and no longer a choice of two. The body
   that `--describe` prints has the `const` and every required name.
+- `--describe`, `--schema` and `--skill` name every value of a `oneOf` or `anyOf` whose
+  alternatives are a `const` or an `enum` each. They named those of the first as if they
+  were all; where another alternative takes more, `--describe` and `--skill` name none.
+- `kurama api <API> 'GET /path?filter={"a":1}'` is sent. A `{` in the query was read as a
+  path template, with `API_OPERATION_NOT_FOUND`.
 - An operation of an API description whose path has a `?` or a `#`, such as
   `/search?kind=a` or `/#Action=ListUsers`, is called with its query parameters. They
   went into the value of `kind`, or were not sent at all, with exit 0. The `{q}` of
