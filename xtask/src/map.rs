@@ -204,6 +204,7 @@ fn declaration(line: &str) -> Option<(&'static str, String)> {
         ("trait ", "trait"),
         ("type ", "type"),
         ("const ", "const"),
+        ("static ", "static"),
     ] {
         if let Some(after) = rest.strip_prefix(keyword) {
             let name: String = after
@@ -254,6 +255,10 @@ mod tests {
             declaration("pub const LIMIT: usize = 3;"),
             Some(("const", "LIMIT".to_string()))
         );
+        assert_eq!(
+            declaration("pub static TABS: [Tab; 6] = ["),
+            Some(("static", "TABS".to_string()))
+        );
         assert_eq!(declaration("fn private() {}"), None);
         assert_eq!(declaration("pub use foo::bar;"), None);
     }
@@ -265,6 +270,9 @@ mod tests {
         for (file, symbol) in [
             ("src/domain/types/database.rs", "DbOperation"),
             ("src/shell/api_runtime.rs", "ensure_token"),
+            // Below `#[cfg(test)] mod name;`, which another file holds.
+            ("src/shell/tui/activity/mod.rs", "watch_audit_log"),
+            ("src/shell/cli/commands/data_contract.rs", "DataStatusRow"),
         ] {
             let symbols = declared_symbols(&root().join(file));
             assert!(
