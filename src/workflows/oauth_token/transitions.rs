@@ -6,8 +6,8 @@ use super::types::*;
 use crate::domain::functions::oauth::{
     AUTHORIZATION_TIMEOUT_SECS, ClientAuth, DevicePoll, TokenError, TokenGrant,
     build_authorization_url, classify_device_poll, device_authorization_form, discovery_url,
-    is_token_usable, parse_callback_query, parse_device_authorization, parse_discovery,
-    parse_token_response, pkce_challenge, token_request_form,
+    is_passing_code, is_token_usable, parse_callback_query, parse_device_authorization,
+    parse_discovery, parse_token_response, pkce_challenge, token_request_form,
 };
 use crate::domain::types::{EndpointSource, GrantType, OAuthEndpoints, OAuthToken, Secret};
 use crate::workflows::common::LogLevel;
@@ -72,23 +72,20 @@ pub fn step(state: TokenState, event: TokenEvent) -> (TokenState, Vec<TokenEffec
         ) => match parse_token_response(status, &body, received_at, Some(&previous)) {
             Ok(token) => store(session, token),
             // The grant starts over.
-            Err(TokenError::Rejected { error })
-                if is_refresh_over(&error, session.input.client.grant_type) =>
-            {
+            Err(error) if is_refresh_over(&error, session.input.client.grant_type) => {
                 let (state, mut effects) = replace_token(session, &previous);
                 let log = |message: String| TokenEffect::Log {
                     level: LogLevel::Warn,
                     message,
                 };
                 // What the server wrote is for those who ask.
-                effects.insert(0, log(format!("Token refresh rejected: {error}")));
+                effects.insert(0, log(format!("Token refresh failed: {error}")));
                 if !matches!(state, TokenState::Failed { .. }) {
                     let said = "# The stored token was not renewed: getting a new one";
                     effects.insert(0, log(said.to_owned()));
                 }
                 (state, effects)
             }
-            // A server that is busy, a gateway's 503, a wrong client secret.
             Err(error) => token_failed(
                 "token refresh failed, the stored token stays",
                 error,
@@ -155,7 +152,11 @@ pub fn step(state: TokenState, event: TokenEvent) -> (TokenState, Vec<TokenEffec
                 )
             }
             Err(message) => failed(
-                TokenFailure::Rejected,
+                if is_passing_code(&message) {
+                    TokenFailure::Unavailable
+                } else {
+                    TokenFailure::Rejected
+                },
                 format!("authorization was not granted: {message}"),
             ),
         },
@@ -331,15 +332,18 @@ fn after_load(session: Session, token: Option<OAuthToken>) -> (TokenState, Vec<T
     }
 }
 
-/// Whether the grant follows a refresh that ended with `error`. A person is
-/// asked only where the server judged the refresh token or refreshes none for
-/// this client, as Atlassian says of one that is over.
-fn is_refresh_over(error: &str, grant: GrantType) -> bool {
-    let is_judged = matches!(
-        error,
-        "invalid_grant" | "unauthorized_client" | "unsupported_grant_type"
-    );
-    is_judged || !grant.needs_human()
+/// Whether the grant follows a refresh that ended with `error`: always where it
+/// needs nobody. A person is asked only where the server judged the refresh
+/// token or refreshes none for this client, as Atlassian says of one that is
+/// over.
+fn is_refresh_over(error: &TokenError, grant: GrantType) -> bool {
+    const JUDGED: [&str; 3] = [
+        "invalid_grant",
+        "unauthorized_client",
+        "unsupported_grant_type",
+    ];
+    !grant.needs_human()
+        || matches!(error, TokenError::Rejected { error, .. } if JUDGED.contains(&error.as_str()))
 }
 
 /// The grant after `stored` turned out to be of no use. Where it needs a
@@ -537,14 +541,17 @@ fn token_post(session: &Session, grant: &TokenGrant) -> (String, Vec<(String, St
 
 /// A token request the server refused, or answered with something that is
 /// not a token: `context` says which request it was, and `refused` what a
-/// refusal of it means where the client is not the reason.
+/// refusal of it means where the answer alone does not say.
 fn token_failed(
     context: &str,
     error: TokenError,
     refused: TokenFailure,
 ) -> (TokenState, Vec<TokenEffect>) {
     let failure = match &error {
-        TokenError::Rejected { error } if error == "invalid_client" => TokenFailure::ClientRejected,
+        error if error.is_passing() => TokenFailure::Unavailable,
+        TokenError::Rejected { error, .. } if error == "invalid_client" => {
+            TokenFailure::ClientRejected
+        }
         TokenError::Status { status: 401 } => TokenFailure::ClientRejected,
         TokenError::Rejected { .. } | TokenError::Status { .. } => refused,
         TokenError::Invalid(message) => return failed(TokenFailure::Transport, message.clone()),

@@ -36,7 +36,10 @@ pub enum OAuthError {
     /// The authorization server refused.
     #[error("{0}")]
     Rejected(String),
-    /// It did not renew the stored token, which stays.
+    /// It is busy or out of order, and the same request can work later.
+    #[error("{0}")]
+    Unavailable(String),
+    /// It did not renew the stored token, which stays, and will not later.
     #[error("{message}")]
     NotRenewed { profile: String, message: String },
     /// It refused the client: its id or its secret is wrong.
@@ -118,6 +121,7 @@ pub async fn execute_token_workflow(
                     TokenFailure::NotRenewed => OAuthError::NotRenewed { profile, message },
                     TokenFailure::ClientRejected => OAuthError::ClientRejected { profile, message },
                     TokenFailure::Rejected => OAuthError::Rejected(message),
+                    TokenFailure::Unavailable => OAuthError::Unavailable(message),
                     TokenFailure::Transport => OAuthError::Failed(message),
                     TokenFailure::Config => OAuthError::Config(message),
                 }

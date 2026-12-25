@@ -42,7 +42,7 @@ token_store = ["github"]
 [[expect.runs]]
 run = 0
 error = { code = "OAUTH_REJECTED", exit = 4, message = "token refresh failed, the stored token stays: temporarily_unavailable" }
-hint = "try again later; `kurama login github --force` in a terminal gets a new one instead"
+hint = "try again later"
 token_grants = ["refresh_token"]
 api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
 open_calls = []

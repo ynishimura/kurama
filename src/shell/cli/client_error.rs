@@ -130,7 +130,7 @@ pub(super) fn document(
                     Retry::ReadOnly
                 }
                 // The API got no request, or answered it with a 401.
-                _ if matches!(oauth, Some(OAuthError::NotRenewed { .. })) => Retry::ReadOnly,
+                _ if matches!(oauth, Some(OAuthError::Unavailable(_))) => Retry::ReadOnly,
                 _ if exit == 3 => Retry::AfterHuman,
                 _ => Retry::Never,
             },

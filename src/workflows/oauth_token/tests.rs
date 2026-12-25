@@ -402,15 +402,17 @@ fn answer_refresh(status: u16, body: &str) -> (TokenState, Vec<TokenEffect>) {
 /// other answer would ask a person for a login nobody needs.
 /// `incorrect_client_credentials` is GitHub's.
 #[rstest::rstest]
-#[case(503, "<html>Service Unavailable</html>", TokenFailure::NotRenewed)]
-#[case(
-    503,
-    r#"{"error":"temporarily_unavailable"}"#,
-    TokenFailure::NotRenewed
-)]
-#[case(500, r#"{"error":"server_error"}"#, TokenFailure::NotRenewed)]
-#[case(429, r#"{"error":"slow_down"}"#, TokenFailure::NotRenewed)]
+#[case(503, "<html>Service Unavailable</html>", TokenFailure::Unavailable)]
+#[case(429, "", TokenFailure::Unavailable)]
+#[case(503, r#"{"error":"a code of its own"}"#, TokenFailure::Unavailable)]
+#[case(400, r#"{"error":"server_error"}"#, TokenFailure::Unavailable)]
+#[case(400, r#"{"error":"slow_down"}"#, TokenFailure::Unavailable)]
 #[case(400, r#"{"error":"a code of its own"}"#, TokenFailure::NotRenewed)]
+#[case(400, r#"{"error":"invalid_scope"}"#, TokenFailure::NotRenewed)]
+#[case::of_hubspot(400, r#"{"status":"BAD_REFRESH_TOKEN"}"#, TokenFailure::NotRenewed)]
+#[case(403, "<html>Forbidden</html>", TokenFailure::NotRenewed)]
+#[case(302, "", TokenFailure::NotRenewed)]
+#[case(200, "<html>Sign in</html>", TokenFailure::Transport)]
 #[case(401, r#"{"error":"invalid_client"}"#, TokenFailure::ClientRejected)]
 #[case(
     200,
@@ -426,8 +428,10 @@ fn an_answer_that_does_not_end_the_refresh_token_starts_no_grant(
     let (state, effects) = answer_refresh(status, body);
     let (kind, message) = failure(&state);
     assert_eq!(*kind, expected);
-    let start = "token refresh failed, the stored token stays: ";
-    assert!(message.starts_with(start), "{message}");
+    if expected != TokenFailure::Transport {
+        let start = "token refresh failed, the stored token stays: ";
+        assert!(message.starts_with(start), "{message}");
+    }
     assert!(
         effects
             .iter()
@@ -447,15 +451,44 @@ fn a_refresh_token_that_is_over_starts_the_grant_again(#[case] error: &str) {
 
 /// Nobody is asked for anything, so the grant is worth its one request.
 #[rstest::rstest]
-#[case("temporarily_unavailable")]
-#[case("invalid_client")]
-#[case("a code of its own")]
-fn any_refused_refresh_starts_a_grant_that_needs_nobody(#[case] error: &str) {
+#[case(400, r#"{"error":"invalid_client"}"#)]
+#[case(400, r#"{"error":"a code of its own"}"#)]
+#[case(400, r#"{"status":"BAD_REFRESH_TOKEN"}"#)]
+#[case(401, "<html>Unauthorized</html>")]
+#[case(429, "")]
+#[case(503, r#"{"error":"temporarily_unavailable"}"#)]
+#[case(200, r#"{"message":"no token"}"#)]
+fn any_answer_without_a_token_starts_a_grant_that_needs_nobody(
+    #[case] status: u16,
+    #[case] body: &str,
+) {
     let service = client(GrantType::ClientCredentials);
     let (state, _) = start(input(service, TokenMode::Reuse, false));
     let (state, _) = load_issued(state, expired_refreshable_token());
-    let (state, _) = step(state, responded(400, &format!(r#"{{"error":"{error}"}}"#)));
+    let (state, _) = step(state, responded(status, body));
     assert!(matches!(state, TokenState::RequestingClientCredentials(_)));
+}
+
+/// The answer decides it, not the request it is for.
+#[rstest::rstest]
+#[case(429, "", TokenFailure::Unavailable)]
+#[case(500, "upstream down", TokenFailure::Unavailable)]
+#[case(
+    400,
+    r#"{"error":"temporarily_unavailable"}"#,
+    TokenFailure::Unavailable
+)]
+#[case(400, r#"{"error":"invalid_scope"}"#, TokenFailure::Rejected)]
+#[case(404, "", TokenFailure::Rejected)]
+fn a_refused_grant_says_whether_it_can_work_later(
+    #[case] status: u16,
+    #[case] body: &str,
+    #[case] expected: TokenFailure,
+) {
+    let service = client(GrantType::ClientCredentials);
+    let (state, _) = start(input(service, TokenMode::ForceGrant, false));
+    let (state, _) = step(state, responded(status, body));
+    assert_eq!(*failure(&state).0, expected);
 }
 
 /// `status` must not call a token valid that the API rejected. Another one is
@@ -669,10 +702,14 @@ fn authorization_code_flow_opens_the_browser_and_exchanges_the_code_with_pkce() 
 #[test]
 fn a_redirect_with_the_wrong_state_or_an_error_is_a_rejection() {
     let queries = [
-        "code=auth-code&state=other",
-        "error=access_denied&state=state-1",
+        ("code=auth-code&state=other", TokenFailure::Rejected),
+        ("error=access_denied&state=state-1", TokenFailure::Rejected),
+        (
+            "error=server_error&state=state-1",
+            TokenFailure::Unavailable,
+        ),
     ];
-    for query in queries {
+    for (query, expected) in queries {
         let (state, _) = start(input(
             client(GrantType::AuthorizationCode),
             TokenMode::ForceGrant,
@@ -690,7 +727,7 @@ fn a_redirect_with_the_wrong_state_or_an_error_is_a_rejection() {
                 query: query.into(),
             },
         );
-        assert_eq!(failure(&state).0, &TokenFailure::Rejected, "{query}");
+        assert_eq!(failure(&state).0, &expected, "{query}");
     }
 }
 
@@ -768,7 +805,7 @@ fn device_flow_shows_the_code_polls_and_honors_slow_down() {
     );
     assert_eq!(failure(&denied).0, &TokenFailure::Rejected);
     let (gateway, _) = step(state.clone(), responded(502, "<html>Bad gateway</html>"));
-    assert_eq!(failure(&gateway).0, &TokenFailure::Rejected);
+    assert_eq!(failure(&gateway).0, &TokenFailure::Unavailable);
     let (offline, _) = step(
         state.clone(),
         TokenEvent::RequestFailed {
@@ -1026,7 +1063,7 @@ fn rejected_invalid_and_bare_status_token_responses_are_classified() {
     assert_eq!(failure(&unauthorized).0, &TokenFailure::ClientRejected);
     let (gateway, _) = step(state, responded(503, "upstream down"));
     let (kind, message) = failure(&gateway);
-    assert_eq!(*kind, TokenFailure::Rejected);
+    assert_eq!(*kind, TokenFailure::Unavailable);
     assert!(
         message.contains("HTTP 503") && !message.contains("upstream down"),
         "{message}"

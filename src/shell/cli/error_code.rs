@@ -537,6 +537,7 @@ impl ErrorCode {
                     .find_map(|cause| match cause.downcast_ref::<OAuthError>()? {
                         OAuthError::LoginRequired { profile, .. } => Some(profile.as_str()),
                         OAuthError::Rejected(_)
+                        | OAuthError::Unavailable(_)
                         | OAuthError::NotRenewed { .. }
                         | OAuthError::ClientRejected { .. }
                         | OAuthError::PastedSecretRejected { .. }
@@ -829,10 +830,15 @@ impl ErrorCode {
                 "the trust policy of a role says who may assume it, and can ask for MFA and an external ID: compare it with the profile in ~/.aws/config"
             }
             Self::OAuthRejected
+                if let Some(OAuthError::Unavailable(_)) = find_oauth_error(error) =>
+            {
+                "try again later"
+            }
+            Self::OAuthRejected
                 if let Some(OAuthError::NotRenewed { profile, .. }) = find_oauth_error(error) =>
             {
                 return Hint::derived(format!(
-                    "try again later; `kurama login {} --force` in a terminal gets a new one instead",
+                    "run `kurama login {} --force` in a terminal",
                     shell_quote(profile)
                 ));
             }
@@ -947,6 +953,7 @@ impl ErrorCode {
                 return match error {
                     OAuthError::LoginRequired { .. } => Self::OAuthLoginRequired,
                     OAuthError::Rejected(_)
+                    | OAuthError::Unavailable(_)
                     | OAuthError::NotRenewed { .. }
                     | OAuthError::ClientRejected { .. }
                     | OAuthError::PastedSecretRejected { .. } => Self::OAuthRejected,

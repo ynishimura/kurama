@@ -23,12 +23,12 @@
 //! ```
 //!
 //! Without a terminal a grant that needs a person fails with
-//! `TokenFailure::LoginRequired` before anything is requested. A refresh the
-//! server refuses for any other reason (it is busy, a gateway answers 503, the
-//! client secret is wrong) fails without a grant, and the stored token stays:
-//! nothing was said against its refresh token. A client secret that cannot be
-//! read is no event: the run ends with the resolver's own error, which says
-//! more than this workflow could repeat.
+//! `TokenFailure::LoginRequired` before anything is requested. Where a refresh
+//! fails for another reason (the server is busy, the client secret is wrong), such
+//! a grant does not follow, and the stored token stays: nothing was said against
+//! its refresh token. A grant that needs nobody follows any answer without a
+//! token. A client secret that cannot be read is no event: the run ends with the
+//! resolver's own error, which says more than this workflow could repeat.
 
 mod transitions;
 mod types;

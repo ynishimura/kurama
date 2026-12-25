@@ -1354,11 +1354,12 @@ token came with it, so `login` usually has nothing to do. Without a
 terminal, a grant that needs a person stops with exit code 3 and
 `hint: run \`kurama login <source>\` in a terminal`. A refresh asks for a new
 login only when the server says that it refreshes this token no more;
-`client_credentials` gets a new token by itself after any refusal. After any
-other answer the run stops and the stored token stays: with `OAUTH_REJECTED`
-(exit code 4) when the server is busy or does not accept the client secret, and
-with `OAUTH_FAILED` (exit code 1) when it does not answer as an authorization
-server does.
+`client_credentials` gets a new token by itself after any answer without one.
+After any other answer the run stops and the stored token stays: with
+`OAUTH_REJECTED` (exit code 4) and a hint when the server is busy (try again
+later), does not accept the client secret, or refuses for another reason
+(`kurama login <source> --force` gets a new token), and with `OAUTH_FAILED` (exit
+code 1) when it does not answer as an authorization server does.
 
 A stored token belongs to the configuration that got it: the `issuer` (or
 `token_url`), `client_id`, `grant_type` and `scopes` of its `[auth.*]`

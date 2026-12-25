@@ -204,19 +204,45 @@ pub fn encode_form(pairs: &[(String, String)]) -> String {
 /// Why a token endpoint did not hand out a token.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TokenError {
-    /// The server answered with an OAuth error body (`invalid_grant`, ...):
-    /// it judged the grant.
-    Rejected { error: String },
+    /// The server answered with an OAuth error body (`invalid_grant`, ...).
+    Rejected { status: u16, error: String },
     /// A status outside 2xx without an OAuth error body.
     Status { status: u16 },
     /// A 2xx answer that is not a token response.
     Invalid(String),
 }
 
+impl TokenError {
+    /// Whether the same request can work later: the server is busy or out of
+    /// order, and has judged nothing.
+    pub fn is_passing(&self) -> bool {
+        match self {
+            Self::Rejected { status, error } => {
+                is_passing_code(error) || is_passing_status(*status)
+            }
+            Self::Status { status } => is_passing_status(*status),
+            Self::Invalid(_) => false,
+        }
+    }
+}
+
+/// `TokenError::is_passing` for the code alone, which is all that a redirect
+/// has.
+pub fn is_passing_code(error: &str) -> bool {
+    matches!(
+        error,
+        "temporarily_unavailable" | "server_error" | "slow_down"
+    )
+}
+
+fn is_passing_status(status: u16) -> bool {
+    matches!(status, 429 | 500..=599)
+}
+
 impl std::fmt::Display for TokenError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Rejected { error } => f.write_str(error),
+            Self::Rejected { error, .. } => f.write_str(error),
             Self::Status { status } => write!(f, "HTTP {status}"),
             Self::Invalid(message) => f.write_str(message),
         }
@@ -237,8 +263,14 @@ fn response_fields(body: &[u8]) -> Option<Fields> {
 /// then a status outside 2xx, then a body that is not a JSON object.
 fn answer_fields(status: u16, body: &[u8]) -> Result<Fields, TokenError> {
     let fields = response_fields(body);
-    if let Some(error) = fields.as_ref().and_then(rejection) {
-        return Err(error);
+    if let Some(error) = fields
+        .as_ref()
+        .and_then(|fields| string_field(fields, "error"))
+    {
+        return Err(TokenError::Rejected {
+            status,
+            error: oauth_category(&error).to_owned(),
+        });
     }
     if !(200..300).contains(&status) {
         return Err(TokenError::Status { status });
@@ -292,12 +324,6 @@ fn oauth_category(error: &str) -> &str {
         "incorrect_client_credentials" => "invalid_client",
         _ => "OAuth request rejected",
     }
-}
-
-fn rejection(fields: &Fields) -> Option<TokenError> {
-    string_field(fields, "error").map(|error| TokenError::Rejected {
-        error: oauth_category(&error).to_owned(),
-    })
 }
 
 /// The token in a token endpoint answer, with `expires_in` counted from
@@ -670,6 +696,7 @@ mod tests {
             )
             .unwrap_err(),
             TokenError::Rejected {
+                status: 200,
                 error: "authorization_pending".into(),
             }
         );
@@ -702,6 +729,36 @@ mod tests {
             parse_token_response(200, br#"{"token_type":"bearer"}"#, now(), None).unwrap_err(),
             TokenError::Invalid(message) if message.contains("access_token")
         ));
+    }
+
+    #[test]
+    fn a_busy_server_is_told_by_the_code_or_the_status() {
+        let is_passing = |status, body: &str| {
+            parse_token_response(status, body.as_bytes(), now(), None)
+                .unwrap_err()
+                .is_passing()
+        };
+        for (status, body) in [
+            (400, r#"{"error":"temporarily_unavailable"}"#),
+            (400, r#"{"error":"server_error"}"#),
+            (400, r#"{"error":"slow_down"}"#),
+            (429, ""),
+            (429, r#"{"error":"too many requests"}"#),
+            (500, "upstream down"),
+            (599, r#"{"status":599}"#),
+        ] {
+            assert!(is_passing(status, body), "{status} {body}");
+        }
+        for (status, body) in [
+            (400, r#"{"error":"invalid_grant"}"#),
+            (400, r#"{"error":"a code of its own"}"#),
+            (302, ""),
+            (404, ""),
+            (200, "<html>"),
+        ] {
+            assert!(!is_passing(status, body), "{status} {body}");
+        }
+        assert!(is_passing_code("temporarily_unavailable") && !is_passing_code("access_denied"));
     }
 
     #[test]
