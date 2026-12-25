@@ -103,10 +103,14 @@ fn a_set_outside_an_existing_entry_or_of_a_whole_unit_is_refused() {
         edit.set("api.docs", "{ base_url = \"https://x\" }"),
         Err(InputError::WholeUnit { key }) if key == "api.docs"
     ));
-    assert!(matches!(
-        edit.set("nope.key", "1"),
-        Err(InputError::NotAUnit { .. })
-    ));
+    let message = edit.set("nope.key", "1").unwrap_err().to_string();
+    let (_, sections) = message
+        .split_once("nope.key is not in a section: a section is ")
+        .unwrap();
+    let named = NAMED.map(|table| format!("{table}.<name>"));
+    for section in FIXED.map(str::to_owned).iter().chain(&named) {
+        assert!(sections.contains(section), "{section}: {message}");
+    }
     assert!(matches!(
         edit.set("api", "1"),
         Err(InputError::NotAUnit { .. })
@@ -230,6 +234,55 @@ fn an_unset_removes_each_key_with_its_comment() {
         ["core", "auth.google"],
         "each unit once, in order"
     );
+}
+
+/// The comment right above a key is the key's; one above a blank line is not,
+/// and neither is the text of the value before it.
+#[test]
+fn an_unset_keeps_every_comment_that_is_not_the_keys() {
+    for (key, file, left) in [
+        (
+            "aws.session_cache",
+            "# my settings\n# for the team\n\n# short\n[aws.session_cache]\nduration = 900\n\n[core]\n",
+            "# my settings\n# for the team\n\n[core]\n",
+        ),
+        (
+            "aws.session_cache.enabled",
+            "# my settings\n\naws.session_cache.enabled = true\n\n[core]\n",
+            "# my settings\n\n[core]\n",
+        ),
+        (
+            "aws.session_cache",
+            "[aws]\n# on\nsession_cache.enabled = true\n# off = 1\n\nsts_proxy = \"http://p\"\nsession_cache.duration = 900\n",
+            "[aws]\n# off = 1\n\nsts_proxy = \"http://p\"\n",
+        ),
+        (
+            "aws.sts_proxy",
+            "[aws]\n# region = 1\n\n# the office\nsts_proxy = \"http://p\" # now\n\n[core]\n",
+            "[aws]\n# region = 1\n\n[core]\n",
+        ),
+        (
+            "aws.sts_proxy",
+            "[aws]\nsession_cache = { enabled = true }\n\nsts_proxy = \"http://p\"\n# next\ncredential_duration = 900\n",
+            "[aws]\nsession_cache = { enabled = true }\n\n# next\ncredential_duration = 900\n",
+        ),
+        (
+            "onepassword.vault",
+            "[onepassword]\nitem_name = \"\"\"\n# not a comment\"\"\"\nvault = \"\"\"\nAgent\n\n\"\"\"\n",
+            "[onepassword]\nitem_name = \"\"\"\n# not a comment\"\"\"\n",
+        ),
+        (
+            "db.app.password",
+            "# mine\n\n[db]\napp = { engine = \"postgresql\", password = \"op://a/b/c\" } # old\n",
+            "# mine\n\n[db]\napp = { engine = \"postgresql\"} # old\n",
+        ),
+    ] {
+        assert_eq!(
+            edited(file, |edit| edit.unset(&[key.into()]).unwrap()),
+            left,
+            "{key} of:\n{file}"
+        );
+    }
 }
 
 #[test]
@@ -397,6 +450,55 @@ fn a_removed_section_takes_its_own_comments_and_leaves_the_rest() {
             |edit| edit.remove(&["api.b".into()]).unwrap()
         ),
         "[api.a]\nbase_url = \"https://a\"\n\n# about c\n[api.c]\nbase_url = \"https://c\"\n"
+    );
+}
+
+/// An inline table on several lines is no other: a key takes its line and the
+/// comment lines right above, and what follows the comma of another stays.
+#[test]
+fn a_key_on_a_line_of_an_inline_table_takes_that_line() {
+    let entries = [
+        "  A = \"op://a/b/c\", # for A\n",
+        "  # above B\n  B = \"op://a/b/d\", # for B\n",
+        "  C = \"op://a/b/e\" # for C\n",
+    ];
+    let file = |entries: &[&str]| {
+        let entries = entries.concat();
+        format!("[auth.s]\nkind = \"secrets\"\nenv = {{ # all\n{entries}}}\n")
+    };
+    let [a, b, c] = entries;
+    for (key, left) in [("A", [b, c]), ("B", [a, c]), ("C", [a, b])] {
+        let key = format!("auth.s.env.{key}");
+        assert_eq!(
+            edited(&file(&entries), |edit| edit.unset(&[key]).unwrap()),
+            file(&left)
+        );
+    }
+    assert_eq!(
+        edited(
+            "[auth.s]\nenv = {\n  A = \"op://a/b/c\"\n  , B = \"op://a/b/d\"\n}\n",
+            |edit| edit.unset(&["auth.s.env.A".into()]).unwrap()
+        ),
+        "[auth.s]\nenv = { B = \"op://a/b/d\"\n}\n"
+    );
+}
+
+/// The tables of a section can be apart, in any order, and a key can have
+/// spaces around its dots.
+#[test]
+fn a_section_in_several_places_goes_whole() {
+    let rest = "[core]\nlog_level = \"debug\"\n";
+    let file =
+        format!("[aws.session_cache]\nduration = 900\n\n{rest}\n[aws]\nsts_proxy = \"off\"\n");
+    assert_eq!(
+        edited(&file, |edit| edit.remove(&["aws".into()]).unwrap()),
+        rest
+    );
+    assert_eq!(
+        edited("[aws]\n# on\nsession_cache . enabled = true\n", |edit| {
+            edit.unset(&["aws.session_cache.enabled".into()]).unwrap();
+        }),
+        "[aws]\n"
     );
 }
 

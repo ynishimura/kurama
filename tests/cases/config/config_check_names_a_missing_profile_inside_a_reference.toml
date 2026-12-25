@@ -1,0 +1,65 @@
+# The reference to a secret in AWS begins with the AWS profile that reads it.
+# One that ~/.aws/config does not have is found where the file is checked and
+# where a section is saved, with the key that has the reference: the run said it
+# before, with PROFILE_NOT_FOUND, and `status --ready` too. Nothing is read.
+id = "config_check_names_a_missing_profile_inside_a_reference"
+feature = "config"
+
+[combination]
+command = "config-check"
+output = "json"
+config = "rejected"
+
+[input]
+args = ["config", "check", "--json"]
+then_run = [
+  ["config", "add", "--file", "{home}/add/db.toml"],
+  ["config", "set", "auth.known.token", "aws-ssm://nosuch/known/key"],
+]
+replace_config = """
+[auth.known]
+kind = "token"
+token = "aws-secrets://dev/known"
+
+[auth.site]
+kind = "secrets"
+
+[auth.site.env]
+SITE_USER = "aws-secrets://dev/site#user"
+SITE_PASS = "aws-secrets://nosuch/site#password"
+
+[mcp]
+tools = ["list_apis"]
+token = "aws-ssm://gone/mcp/token"
+"""
+
+[input.home_files]
+"add/db.toml" = """
+[db.app]
+engine = "postgresql"
+host = "db.example.com"
+database = "app"
+username = "reader"
+password = "aws-secrets://nosuch/app#password"
+"""
+
+[expect]
+error = { code = "CONFIG_INVALID", exit = 2 }
+stderr_contains = ["[auth.known] token names the AWS profile \"nosuch\", which is not in "]
+hint = "fix the input; the file was not changed"
+stdout = "empty"
+secret_reads = []
+sts_actions = []
+op_calls = 0
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+json_error = { code = "CONFIG_INVALID", exit = 2 }
+stdout_json = { "/valid" = false, "/diagnostics" = { length = 2 }, "/diagnostics/0/code" = "PROFILE_NOT_FOUND", "/diagnostics/0/section" = "auth.site", "/diagnostics/0/line" = 5, "/diagnostics/0/message" = { contains = "[auth.site] env.SITE_PASS: Profile not found: nosuch" }, "/diagnostics/1/code" = "PROFILE_NOT_FOUND", "/diagnostics/1/section" = "mcp", "/diagnostics/1/message" = { contains = "[mcp] token: Profile not found: gone" } }
+
+[[expect.runs]]
+run = 1
+error = { code = "CONFIG_INVALID", exit = 2 }
+stderr_contains = ["[db.app] password names the AWS profile \"nosuch\", which is not in "]
+hint = "fix the input; the file was not changed"

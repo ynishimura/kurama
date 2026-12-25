@@ -154,21 +154,6 @@ fn db_numeric_options_stay_inside_their_range() {
 }
 
 #[test]
-fn db_a_path_is_a_sqlite_file_and_a_name_is_a_configured_database() {
-    for path in [
-        "./fixtures/app.sqlite3",
-        "/tmp/app.db",
-        "app.SQLITE",
-        "dir/app",
-    ] {
-        assert!(is_sqlite_file(path), "{path}");
-    }
-    for name in ["app", "orders-dev", "app_pg"] {
-        assert!(!is_sqlite_file(name), "{name}");
-    }
-}
-
-#[test]
 fn db_a_request_document_carries_the_operation_instead_of_the_flags() {
     let directory = tempfile::tempdir().expect("a temporary directory");
     let path = directory.path().join("request.json");

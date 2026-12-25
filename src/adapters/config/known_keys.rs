@@ -53,6 +53,10 @@ aws_profile = ""
 [s3."*"]
 aws_profile = ""
 
+[mcp.clients."*"]
+token = "op://a/b/c"
+tools = []
+
 [obsidian]
 vault = ""
 allow_paths = ["x/"]
@@ -150,6 +154,8 @@ mod tests {
     #[case("exec_readonly", "[agent]")]
     #[case("deny_paths", "[api.*.agent]")]
     #[case("max_bytes", "[audit]")]
+    #[case("clients", "[mcp]")]
+    #[case("tools", "[mcp.clients.*]")]
     fn every_section_is_read_off_the_types(#[case] key: &str, #[case] section: &str) {
         assert!(
             sections_reading(key).iter().any(|found| found == section),

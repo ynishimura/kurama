@@ -3,6 +3,7 @@
 // `kurama data` is refused with a DATA_INVALID line.
 #![cfg_attr(not(feature = "analytics"), allow(dead_code))]
 use crate::domain::functions::completion_candidates::ProfileScope;
+use crate::domain::functions::found_file::is_data_path;
 use crate::domain::functions::operation_command::option_words;
 use crate::domain::types::dataset::{DataArgs, DataError, DataRequest, InvalidInput};
 use crate::shell::cli::client::{self, RequestReadFailure};
@@ -313,7 +314,7 @@ impl DataCommand {
             ..DataArgs::default()
         };
         let mut workspace = matches.get_one::<String>("workspace").cloned();
-        if workspace.as_deref().is_some_and(is_input) {
+        if workspace.as_deref().is_some_and(is_data_path) {
             args.from = workspace.take();
         }
         args.explain = matches.get_flag("explain");
@@ -454,7 +455,7 @@ pub fn input_words(workspace: Option<&str>, args: &DataArgs) -> Vec<String> {
     let mut words = vec!["kurama".to_owned(), "data".to_owned()];
     match (workspace, from) {
         (Some(input), _) => words.push(input.to_owned()),
-        (None, Some(input)) if is_input(input) && !input.starts_with('-') => {
+        (None, Some(input)) if is_data_path(input) && !input.starts_with('-') => {
             words.push(input.clone());
         }
         (None, input) => words.extend(option_words("--from", input.clone().unwrap_or_default())),
@@ -510,23 +511,6 @@ fn request_file_error(path: &str, source: std::io::Error) -> DataError {
             source,
         }
     }
-}
-
-/// Whether the positional argument is an input rather than a `[data.*]` name.
-pub fn is_input(value: &str) -> bool {
-    let value = value.to_ascii_lowercase();
-    value.contains('/')
-        || [
-            ".csv",
-            ".csv.gz",
-            ".parquet",
-            ".jsonl",
-            ".jsonl.gz",
-            ".ndjson",
-            ".ndjson.gz",
-        ]
-        .iter()
-        .any(|ext| value.ends_with(ext))
 }
 
 /// Interpret an S3 HTTPS URL as a key and, for a regional endpoint, as the

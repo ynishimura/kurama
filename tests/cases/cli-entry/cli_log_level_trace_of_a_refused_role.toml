@@ -1,0 +1,28 @@
+# `[core] log_level = "trace"` shows, of a role that AWS refuses, as much as `debug` does, which is all kurama logs, and nothing of the
+# libraries, which `RUST_LOG=trace` shows.
+id = "cli_log_level_trace_of_a_refused_role"
+feature = "cli-entry"
+
+[combination]
+command = "env"
+"core.log_level" = "trace"
+sts_response = "access-denied"
+
+[input]
+args = ["env", "dev"]
+config = """
+[core]
+log_level = "trace"
+"""
+
+[fakes]
+sts = { error = { code = "AccessDenied", message = "User is not authorized to perform: sts:AssumeRole" } }
+
+[expect]
+error = { code = "STS_ACCESS_DENIED", exit = 4 }
+stderr_contains = [" WARN ", " INFO ", "DEBUG Starting kurama v"]
+stderr_excludes = [" TRACE "]
+stdout = "empty"
+sts_actions = ["AssumeRole"]
+op_calls = 0
+no_files_written = true

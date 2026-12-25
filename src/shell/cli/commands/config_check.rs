@@ -52,8 +52,8 @@ pub fn command() -> Command {
 #[serde(rename_all = "lowercase")]
 enum Severity {
     /// A command that uses the section fails on it. Stricter than `status`,
-    /// which lists a section without following every reference: an
-    /// `aws_profile` that the AWS config lacks, or a cached description that
+    /// which lists a section without following every reference: an AWS
+    /// profile that the AWS config lacks, or a cached description that
     /// does not parse, is an error here because the command that uses it
     /// would fail on it.
     Error,
@@ -242,8 +242,9 @@ fn diagnosed(diagnostics: &[Diagnostic], section: &str) -> bool {
 
 /// `[auth.*]` names that `status` lists as AWS profiles too, an
 /// `[agent.step_functions]` that does not fit its profile or this user, and,
-/// when the AWS config exists, `aws_profile` values that name no profile. An
-/// `[auth.*]` or an `aws_profile` whose section has a diagnostic is left to it.
+/// when the AWS config exists, the names of AWS profiles there are none of, an
+/// `aws_profile` or the one in a secret's reference. An `[auth.*]` or a name
+/// whose section has a diagnostic is left to it.
 async fn check_aws_references(
     config: &Config,
     diagnostics: &mut Vec<Diagnostic>,
@@ -276,17 +277,17 @@ async fn check_aws_references(
             denied.into(),
         ));
     }
-    for (section, profile) in checked.unknown.unwrap_or_default() {
-        if diagnosed(diagnostics, &section) {
+    for reference in checked.unknown.unwrap_or_default() {
+        if diagnosed(diagnostics, &reference.section) {
             continue;
         }
-        let error = anyhow::Error::from(CliExecutorError::ProfileNotFound(profile))
-            .context(format!("[{section}] aws_profile"));
+        let place = reference.place();
+        let error = anyhow::Error::from(CliExecutorError::ProfileNotFound(reference.profile));
         diagnostics.push(Diagnostic::of(
             Severity::Error,
-            Some(section.clone()),
-            line(&section),
-            error,
+            Some(reference.section.clone()),
+            line(&reference.section),
+            error.context(place),
         ));
     }
 }
@@ -411,7 +412,7 @@ fn render(report: &Report) -> String {
         if report.aws_config.exists {
             ""
         } else {
-            ", absent: aws_profile references are not checked"
+            ", absent: the AWS profiles that config.toml names are not checked"
         },
     );
     for spec in &report.openapi {
@@ -508,7 +509,7 @@ mod tests {
             text.lines().collect::<Vec<_>>()[..4],
             [
                 "config: /c/config.toml (KURAMA_CONFIG_PATH)",
-                "aws config: /h/.aws/config (default, absent: aws_profile references are not checked)",
+                "aws config: /h/.aws/config (default, absent: the AWS profiles that config.toml names are not checked)",
                 "openapi pets: https://x (not cached; unverified, the URL is not fetched)",
                 "error[CONFIG_INVALID] line 4: Configuration error: [api.a] boom",
             ]

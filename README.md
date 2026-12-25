@@ -723,7 +723,7 @@ permissions that the provider refuses the read with HTTP 401.
 
 ```toml
 [core]
-log_level = "info"             # logs of kurama on stderr, none without it; RUST_LOG wins
+log_level = "info"             # logs of kurama on stderr: off (default), error, warn, info, debug or trace; RUST_LOG wins
 
 [aws]
 # Optional: the proxy kurama's own STS requests go through (see "STS through a proxy").
