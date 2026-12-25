@@ -118,12 +118,7 @@ impl SqliteSession {
         limits: &DbLimits,
     ) -> Result<DbResult, DbError> {
         let columns = self.one_reading_statement(sql, params.len(), None).await?;
-        let mut query = sqlx::query::<Sqlite>(AssertSqlSafe(sql.to_owned()));
-        for param in params {
-            query = query.bind(param.clone());
-        }
-        let stream = query.fetch(&mut self.connection);
-        rows::collect(stream.map_err(driver_error), columns, limits, decode_cell).await
+        self.read(sql.to_owned(), params, columns, limits).await
     }
 
     /// The first rows of one table. kurama wrote this statement, so the row
@@ -139,8 +134,30 @@ impl SqliteSession {
         let sql = super::preview_sql(schema, table, columns, limits.max_rows, Quoting::MySql);
         let table = (schema.unwrap_or("main"), table);
         let prepared = self.one_reading_statement(&sql, 0, Some(table)).await?;
-        let stream = sqlx::query::<Sqlite>(AssertSqlSafe(sql)).fetch(&mut self.connection);
-        rows::collect(stream.map_err(driver_error), prepared, limits, decode_cell).await
+        self.read(sql, &[], prepared, limits).await
+    }
+
+    /// The rows of a prepared statement, up to the bounds.
+    async fn read(
+        &mut self,
+        sql: String,
+        params: &[Option<String>],
+        columns: Vec<ColumnInfo>,
+        limits: &DbLimits,
+    ) -> Result<DbResult, DbError> {
+        let mut query = sqlx::query::<Sqlite>(AssertSqlSafe(sql));
+        for param in params {
+            query = query.bind(param.clone());
+        }
+        let stream = query.fetch(&mut self.connection);
+        let read = rows::collect(stream.map_err(driver_error), columns, limits, decode_cell).await;
+        // SQLite looks for the next row while this one is read, for as long as
+        // that takes, and closes the file or runs the next statement after it.
+        let stopped = self.cancel.swap(true, Ordering::Relaxed);
+        let ended = self.connection.lock_handle().await.map(drop);
+        self.cancel.store(stopped, Ordering::Relaxed);
+        ended.map_err(driver_error)?;
+        read
     }
 
     /// Every schema the connection can see: `main`, and anything attached.

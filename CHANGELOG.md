@@ -751,6 +751,8 @@ Before you upgrade:
 - `rows_affected` of an `--execute` is 0 on SQLite for a statement that changes no row,
   such as `CREATE INDEX`, `PRAGMA` or `SELECT`. It repeated the number of the change
   before it.
+- `kurama db` on SQLite ends when it has all the rows it may take. It waited for the row
+  after them, with no deadline, which on a large table is the rest of the scan.
 
 ### Security
 

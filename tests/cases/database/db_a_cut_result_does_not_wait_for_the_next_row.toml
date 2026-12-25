@@ -1,0 +1,28 @@
+# SQLite looks for the next row while the ones it has are read. kurama had all
+# the rows it may take and waited for that one, with no deadline: for ever
+# here, and for the rest of the table after a condition few rows meet.
+id = "db_a_cut_result_does_not_wait_for_the_next_row"
+feature = "database"
+
+[combination]
+command = "db"
+client = "db"
+engine = "sqlite"
+db_op = "query"
+
+[input]
+args = ["db", "app", "--query", "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT i FROM n WHERE i < 3", "--max-rows", "1", "--json"]
+config = """
+[db.app]
+engine = "sqlite"
+path = "{repo}/tests/fixtures/db/app.sqlite3"
+"""
+
+[expect]
+exit_code = 1
+sts_actions = []
+op_calls = 0
+api_calls = { count = 0 }
+no_files_written = true
+stdout_json = { "/rows/0/0" = 1, "/row_count" = 1, "/stop_reason" = "max_rows" }
+stderr_json = { "/error/code" = "DB_FAILED" }

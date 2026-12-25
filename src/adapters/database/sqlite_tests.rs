@@ -658,6 +658,28 @@ async fn db_sqlite_a_statement_that_changes_no_row_says_zero() {
     writer.close().await;
 }
 
+/// SQLite goes on to look for the next row while the ones it has are read. A
+/// result that has all it may take does not wait for it.
+#[tokio::test]
+async fn db_sqlite_a_result_that_is_cut_does_not_wait_for_the_next_row() {
+    let (_directory, path) = fixture(ORDERS).await;
+    let mut session = session(&path).await;
+    let limits = DbLimits {
+        max_rows: 1,
+        ..DbLimits::default()
+    };
+    let no_third_row = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) \
+                        SELECT i FROM n WHERE i < 3";
+    let soon = Duration::from_secs(10);
+    for sql in [no_third_row, "SELECT 'next'"] {
+        let result = tokio::time::timeout(soon, session.query(sql, &[], &limits)).await;
+        let result = result.expect("it ends").expect("one row");
+        assert_eq!(result.row_count, 1, "{sql}");
+    }
+    assert!(!session.cancellation().load(Ordering::Relaxed));
+    session.close().await;
+}
+
 #[tokio::test]
 async fn db_sqlite_execute_keeps_a_change_only_when_it_was_told_to() {
     let (_directory, path) = fixture(ORDERS).await;
