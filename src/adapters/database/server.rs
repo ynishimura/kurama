@@ -3,7 +3,7 @@
 //! The read guard is a read-only transaction, the statement is prepared so the
 //! server refuses a second one, and stopping it needs a second connection:
 //! dropping the future leaves the server running the statement.
-use super::change::{Ran, Transaction, run_change};
+use super::change::{Progress, Ran, Transaction, run_change};
 use super::rows::{self, ColumnInfo};
 pub use super::server_access::{ServerAccess, ServerPassword};
 use super::server_parameters::{check_count, explain_refusal};
@@ -78,10 +78,8 @@ pub struct ServerSession {
     /// session's statement, so another connection can stop it. Aurora DSQL
     /// has neither `pg_backend_pid` nor `pg_cancel_backend`, so it has none.
     backend: Option<i64>,
-    /// What the transaction leaves behind if nothing follows. It is set before
-    /// each step that changes it, because whoever gives a statement up reads
-    /// it here.
-    outcome: DbOutcome,
+    /// Of a read as well: its guard is a transaction.
+    progress: Progress,
     /// Set by the `Canceller` when the caller asked to stop. A server stops
     /// the statement it is running and knows nothing of the next one, and
     /// Aurora DSQL stops none, so the session reads this before each
@@ -108,7 +106,7 @@ impl ServerSession {
             access,
             version,
             backend,
-            outcome: DbOutcome::NotStarted,
+            progress: Progress::new(),
             stop_asked: Arc::default(),
         })
     }
@@ -143,8 +141,13 @@ impl ServerSession {
                 )
                 .to_owned(),
             ),
-            outcome: self.outcome,
+            outcome: self.progress.outcome,
         }
+    }
+
+    /// What failed a change whose ROLLBACK nobody waits for any longer.
+    pub fn take_failure(&mut self) -> Option<DbError> {
+        self.progress.failure.take()
     }
 
     pub async fn close(self) {
@@ -155,13 +158,13 @@ impl ServerSession {
     /// opens it again from the start, `SET SESSION TRANSACTION READ ONLY`
     /// included, so a statement that turned it off leaves nothing behind.
     pub async fn end_request(&mut self) -> Result<(), DbError> {
-        if self.outcome == DbOutcome::NotStarted {
+        if self.progress.outcome == DbOutcome::NotStarted {
             return Ok(());
         }
         let access = self.access.clone();
         let rolled_back = self.run("ROLLBACK".to_owned());
         access.within_connect_timeout(rolled_back).await??;
-        self.outcome = DbOutcome::NotStarted;
+        self.progress.outcome = DbOutcome::NotStarted;
         Ok(())
     }
 
@@ -172,7 +175,7 @@ impl ServerSession {
         // Before the first statement: one that fails leaves the transaction
         // open too, and PostgreSQL refuses everything until it ends. However
         // it ends, a read-only transaction keeps nothing.
-        self.outcome = DbOutcome::RolledBack;
+        self.progress.outcome = DbOutcome::RolledBack;
         let millis = server_limit_millis(limits.query_timeout_secs);
         let engine = self.access.database.engine;
         let timeout = postgres_statement_timeout(self.access.database.aurora_dsql, millis);
@@ -397,8 +400,8 @@ impl ServerSession {
 }
 
 impl Transaction for ServerSession {
-    fn outcome(&mut self) -> &mut DbOutcome {
-        &mut self.outcome
+    fn progress(&mut self) -> &mut Progress {
+        &mut self.progress
     }
 
     fn stop_was_asked(&self) -> bool {
@@ -407,7 +410,7 @@ impl Transaction for ServerSession {
 
     async fn begin(&mut self, limits: &DbLimits) -> Result<(), DbError> {
         // Before the first word, whose answer may never come.
-        self.outcome = DbOutcome::NotCommitted;
+        self.progress.outcome = DbOutcome::NotCommitted;
         let millis = server_limit_millis(limits.query_timeout_secs);
         let start: Vec<String> = match self.access.database.engine {
             DbEngine::Postgresql => std::iter::once("BEGIN".to_owned())
@@ -447,7 +450,7 @@ impl Transaction for ServerSession {
         let engine = self.access.database.engine;
         let (sql, params) = (&statement.sql, &statement.params);
         let columns = self
-            .prepare(sql, params.len(), StatementEnd::RolledBack)
+            .prepare(sql, params.len(), StatementEnd::NotCommitted)
             .await?;
         // A write that returns nothing is the ordinary case, so no column is
         // not a refusal here.

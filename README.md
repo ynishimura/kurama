@@ -1993,9 +1993,9 @@ refused, and with `--rollback` so is one that MySQL commits by itself, such as
 `--max-affected-rows` rolls back a statement that changes more rows than
 intended, before the commit rather than after it.
 The JSON on stdout says what the change left behind, also when it failed:
-`meta.transaction.outcome` is `committed`, `rolled_back`, `not_committed` (no
-COMMIT was sent, but the database did not confirm the rollback) or `unknown`
-(the COMMIT was sent and never answered).
+`meta.transaction.outcome` is `committed`, `rolled_back`, `not_committed` (the
+change was not committed, but the database did not confirm the rollback) or
+`unknown` (the COMMIT was sent, and the connection ended before its outcome came).
 See [the guards, the bounds and what is unverified](docs/development/database.md).
 
 ## MFA Session Cache

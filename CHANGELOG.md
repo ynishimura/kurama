@@ -752,8 +752,10 @@ Before you upgrade:
   statement, and a second Ctrl-C ends the wait at once.
 - `kurama db --execute` that failed says in `meta.transaction.outcome` what the change
   left behind: its document is on stdout now, without `statements`, beside the error on
-  stderr. `unknown` was documented and never printed. `not_committed` is new: no COMMIT
-  was sent, but the database did not confirm the rollback.
+  stderr. `unknown` was documented and never printed. `not_committed` is new: the
+  change was not committed, but the database did not confirm the rollback. A COMMIT whose
+  answer is that the connection ended (SQLSTATE 08, 57P, 40003) is `unknown` too; it read
+  as a refusal that kept nothing.
 - `kurama db`: a read on a PostgreSQL or MySQL server reports the read-only transaction
   it ran in as `rolled_back`, not as `not_started`.
 - `rows_affected` of an `--execute` is 0 on SQLite for a statement that changes no row,

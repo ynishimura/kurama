@@ -188,6 +188,15 @@ impl DbSession {
         }
     }
 
+    /// What failed a change whose ROLLBACK nobody waits for any longer. SQLite
+    /// answers its ROLLBACK at once.
+    pub fn take_failure(&mut self) -> Option<DbError> {
+        match self {
+            Self::Sqlite(_) => None,
+            Self::Server(session) => session.take_failure(),
+        }
+    }
+
     pub async fn close(self) {
         match self {
             Self::Sqlite(session) => session.close().await,

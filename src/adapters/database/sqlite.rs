@@ -1,7 +1,7 @@
 //! One read-only SQLite connection: open the file so nothing can be written
 //! through it, prove the caller's SQL is one statement, and stream a bounded
 //! result out of it.
-use super::change::{Ran, Transaction, run_change};
+use super::change::{Progress, Ran, Transaction, run_change};
 use super::rows::{self, Cell, ColumnInfo};
 use super::sqlite_names::list_names;
 use super::sqlite_statements::{self, PreparedColumn};
@@ -39,9 +39,8 @@ pub struct SqliteSession {
     /// it. Dropping the future does not stop SQLite, this does.
     cancel: Arc<AtomicBool>,
     version: String,
-    /// What the change leaves behind if nothing follows; see
-    /// `ServerSession`. A read opens no transaction.
-    outcome: DbOutcome,
+    /// Of a change only: a read opens no transaction.
+    progress: Progress,
 }
 
 impl SqliteSession {
@@ -80,7 +79,7 @@ impl SqliteSession {
             connection,
             cancel,
             version,
-            outcome: DbOutcome::NotStarted,
+            progress: Progress::new(),
         })
     }
 
@@ -102,7 +101,7 @@ impl SqliteSession {
         DbTransaction {
             read_only: true,
             isolation: None,
-            outcome: self.outcome,
+            outcome: self.progress.outcome,
         }
     }
 
@@ -399,8 +398,8 @@ impl SqliteSession {
 }
 
 impl Transaction for SqliteSession {
-    fn outcome(&mut self) -> &mut DbOutcome {
-        &mut self.outcome
+    fn progress(&mut self) -> &mut Progress {
+        &mut self.progress
     }
 
     /// The progress handler sees a stop only while a statement is busy: not in
@@ -411,7 +410,7 @@ impl Transaction for SqliteSession {
 
     async fn begin(&mut self, _limits: &DbLimits) -> Result<(), DbError> {
         self.run("BEGIN IMMEDIATE").await?;
-        self.outcome = DbOutcome::NotCommitted;
+        self.progress.outcome = DbOutcome::NotCommitted;
         Ok(())
     }
 

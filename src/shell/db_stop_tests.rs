@@ -314,12 +314,54 @@ async fn db_a_commit_the_server_stopped_is_rolled_back() {
     assert_eq!(change.left, DbOutcome::RolledBack);
 }
 
+/// Only a server that is still there says that its COMMIT failed. One that
+/// ends the connection, or a pooler in front of it, may have kept the change.
+#[rstest::rstest]
+#[case(Answer::Lost, None)]
+#[case(Answer::Refused("08006"), None)]
+#[case(Answer::Refused("57P01"), None)]
+#[case(Answer::Refused("40003"), None)]
+#[case(Answer::Refused("40001"), Some("40001"))]
+#[case(Answer::Refused("23503"), Some("23503"))]
+#[tokio::test]
+async fn db_a_commit_that_ended_the_connection_is_unknown(
+    #[case] answer: Answer,
+    #[case] refused: Option<&str>,
+) {
+    let server = StandIn::start("run COMMIT", answer).await;
+    let change = commit(&server, &[("DELETE FROM a -- 1", &[])], None).await;
+    let failure = change.outcome.err().expect("no answer that says committed");
+    let (says, left) = match refused {
+        Some(code) => (code, DbOutcome::RolledBack),
+        None => (UNKNOWN, DbOutcome::Unknown),
+    };
+    assert!(failure.contains(says), "{failure}");
+    assert_eq!(change.left, left);
+}
+
+/// The message and the outcome say the same of the change, and what went wrong
+/// first is the message, also where the ROLLBACK is never answered.
+#[rstest::rstest]
+#[tokio::test]
+async fn db_a_lost_rollback_keeps_the_failure_and_claims_nothing(
+    #[values(Answer::Lost, Answer::Unanswered)] answer: Answer,
+) {
+    let server = StandIn::start("run ROLLBACK", answer).await;
+    let change = commit(&server, &[("DELETE FROM a -- 2", &[])], Some(1)).await;
+    assert_eq!(
+        change.outcome.err().expect("over the bound"),
+        "statement 0 would change 2 rows, more than the 1 it was allowed; the change was \
+         not committed, but the database did not confirm that it rolled it back"
+    );
+    assert_eq!(change.left, DbOutcome::NotCommitted);
+}
+
 const NOT_CONFIRMED: &str =
     "the statement was interrupted and the database was not confirmed to have stopped it";
-const NOT_COMMITTED: &str = "the statement was interrupted and no COMMIT was sent, \
-     but the database did not confirm that it rolled the change back";
+const NOT_COMMITTED: &str = "the statement was interrupted and the change was not \
+     committed, but the database did not confirm that it rolled it back";
 const UNKNOWN: &str =
-    "the commit was sent and its answer never arrived, so what the database kept is unknown";
+    "the commit was sent and its outcome never arrived, so what the database kept is unknown";
 
 /// The server takes the second connection and the cancel, and says nothing;
 /// or it says that it sent the stop, and the statement goes on.

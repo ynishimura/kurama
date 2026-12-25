@@ -163,13 +163,14 @@ pub enum DbOutcome {
     NotStarted,
     /// The database rolled the change back. A read keeps nothing anyway.
     RolledBack,
-    /// No COMMIT was sent, and the database did not confirm the rollback: it
-    /// rolls back when it sees the connection closed, and holds the locks of
-    /// the change until then.
+    /// The change was not committed, and the database did not confirm the
+    /// rollback: it rolls back when it sees the connection closed, and holds
+    /// the locks of the change until then.
     NotCommitted,
     /// The database confirmed the COMMIT.
     Committed,
-    /// The commit was sent and its answer never arrived.
+    /// The commit was sent, and the connection ended or went silent before the
+    /// database said what became of it.
     Unknown,
 }
 

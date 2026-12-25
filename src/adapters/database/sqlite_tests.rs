@@ -689,6 +689,7 @@ async fn db_sqlite_the_bound_holds_what_a_trigger_and_a_reference_change() {
         index: 0,
         rows_affected: 5,
         max: 4,
+        end: StatementEnd::RolledBack,
     };
     assert_eq!(error.to_string(), DbError::from(expected).to_string());
     assert_eq!(count_orders(&path).await, "2");
@@ -878,7 +879,8 @@ async fn db_sqlite_execute_keeps_nothing_when_one_statement_fails_or_goes_too_fa
             DbError::Failed(DbFailure::AffectedRowsLimit {
                 index: 0,
                 rows_affected: 3,
-                max: 1
+                max: 1,
+                end: StatementEnd::RolledBack,
             })
         ),
         "{error}"

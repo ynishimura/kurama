@@ -359,7 +359,7 @@ fn db_a_silent_server_ends_with_an_unknown_outcome() {
         (
             0,
             "silent at the statement",
-            "no COMMIT was sent",
+            "the change was not committed",
             "not_committed",
         ),
         (1, "silent at the COMMIT", UNKNOWN, "unknown"),

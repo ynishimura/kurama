@@ -5,11 +5,28 @@ use crate::domain::types::database::{
     DbError, DbFailure, DbLimits, DbOutcome, DbResult, DbStatement, DbStatementResult, StatementEnd,
 };
 
+/// How far a change came. The session holds it: whoever gives the change up has
+/// dropped the future that ran it.
+pub(super) struct Progress {
+    /// What the change leaves behind if nothing follows. It is set before each
+    /// step that changes it.
+    pub outcome: DbOutcome,
+    /// What went wrong, as long as the ROLLBACK after it has no answer.
+    pub failure: Option<DbError>,
+}
+
+impl Progress {
+    pub fn new() -> Self {
+        Self {
+            outcome: DbOutcome::NotStarted,
+            failure: None,
+        }
+    }
+}
+
 /// What an engine gives a change. [`run_change`] decides what follows what.
 pub(super) trait Transaction {
-    /// What the change leaves behind if nothing follows. It is set before each
-    /// step that changes it, because whoever gives the change up reads it.
-    fn outcome(&mut self) -> &mut DbOutcome;
+    fn progress(&mut self) -> &mut Progress;
     /// The engine stops the statement it is running and knows nothing of the
     /// next one, so a change asks for itself.
     fn stop_was_asked(&self) -> bool;
@@ -55,10 +72,10 @@ pub(super) async fn run_change(
         Err(error) => return Err(undo_after(session, error).await),
     };
     // Its answer may never come.
-    *session.outcome() = DbOutcome::Unknown;
+    session.progress().outcome = DbOutcome::Unknown;
     match read_commit_answer(session.commit().await) {
         Ok(()) => {
-            *session.outcome() = DbOutcome::Committed;
+            session.progress().outcome = DbOutcome::Committed;
             Ok(done)
         }
         Err(unknown @ DbError::Failed(DbFailure::CommitUnknown)) => Err(unknown),
@@ -85,6 +102,7 @@ async fn run_statements(
                 index,
                 rows_affected: ran.reached,
                 max,
+                end: StatementEnd::NotCommitted,
             }
             .into());
         }
@@ -100,7 +118,7 @@ async fn run_statements(
 fn refuse_after_a_stop(session: &impl Transaction) -> Result<(), DbError> {
     if session.stop_was_asked() {
         return Err(DbFailure::Interrupted {
-            end: StatementEnd::RolledBack,
+            end: StatementEnd::NotCommitted,
         }
         .into());
     }
@@ -110,32 +128,43 @@ fn refuse_after_a_stop(session: &impl Transaction) -> Result<(), DbError> {
 /// Roll back after `error`, which is the better answer, whatever becomes of the
 /// ROLLBACK.
 async fn undo_after(session: &mut impl Transaction, error: DbError) -> DbError {
-    if *session.outcome() != DbOutcome::NotStarted {
-        *session.outcome() = DbOutcome::NotCommitted;
-        let _ = undo(session).await;
+    let progress = session.progress();
+    if progress.outcome == DbOutcome::NotStarted {
+        return error;
+    }
+    progress.outcome = DbOutcome::NotCommitted;
+    progress.failure = Some(error);
+    let undone = undo(session).await;
+    let mut error = session.progress().failure.take().expect("kept above");
+    if undone.is_ok() {
+        error.confirm_rollback();
     }
     error
 }
 
 async fn undo(session: &mut impl Transaction) -> Result<(), DbError> {
     session.roll_back().await?;
-    *session.outcome() = DbOutcome::RolledBack;
+    session.progress().outcome = DbOutcome::RolledBack;
     Ok(())
 }
 
 /// What the answer to a COMMIT means.
 ///
 /// A commit that the database refused, stopped or never got the lock for kept
-/// nothing, and saying so is safe. A commit that was sent and never answered is
-/// the one case where nothing here knows what the database did: only a read can
-/// tell, so the failure says exactly that instead of guessing either way.
+/// nothing, and saying so is safe. A commit that was sent and never answered, or
+/// whose answer is that the connection ended, is the one case where nothing here
+/// knows what the database did: only a read can tell, so the failure says exactly
+/// that instead of guessing either way.
 fn read_commit_answer(answer: Result<(), DbError>) -> Result<(), DbError> {
     match answer {
         Ok(()) => Ok(()),
         Err(DbError::Failed(DbFailure::Interrupted { .. })) => Err(DbFailure::Interrupted {
-            end: StatementEnd::RolledBack,
+            end: StatementEnd::NotCommitted,
         }
         .into()),
+        Err(DbError::Rejected(server)) if server.leaves_a_commit_open() => {
+            Err(DbFailure::CommitUnknown.into())
+        }
         Err(locked @ DbError::Failed(DbFailure::Locked)) => Err(locked),
         Err(DbError::Failed(_)) => Err(DbFailure::CommitUnknown.into()),
         Err(refused) => Err(refused),
@@ -163,7 +192,7 @@ mod tests {
         assert!(matches!(
             read_commit_answer(Err(stopped)),
             Err(DbError::Failed(DbFailure::Interrupted {
-                end: StatementEnd::RolledBack
+                end: StatementEnd::NotCommitted
             }))
         ));
         assert!(matches!(

@@ -135,7 +135,11 @@ transaction limit. Everything else on a server has `connect_timeout_secs` once m
 and one more interrupt ends that at once. Then the connection is dropped, and
 what is known of the change is how far the session had come with it: the session sets
 `DbOutcome` before each step that changes it, so `NotCommitted` until the
-COMMIT is sent, `Unknown` until it is answered. The document of an `execute` is
+COMMIT is sent, `Unknown` until it is answered. An answer that ends the connection
+(SQLSTATE 08, 57P, 40003) says nothing of the change: it comes from a server that goes
+away, or from a pooler that lost the server. A failure of a change says that it was
+rolled back only once the ROLLBACK is confirmed, and it stays the failure where that
+one is never answered. The document of an `execute` is
 printed with it whether the change failed or not. SQLite has no such limit: it is
 in this process, and all it waits for is a lock, under the limit of the call.
 What kurama asks around a statement (the version of the server, the ROLLBACK
@@ -276,7 +280,7 @@ token under one AWS profile cost one AssumeRole.
   A read that outlives `--timeout` there is abandoned and fails as not
   confirmed to have stopped; DSQL's own limit on a transaction is what ends
   it. An `execute` has `connect_timeout_secs` to end and be rolled back; after
-  that it is `not_committed`, because no COMMIT was sent. The isolation reported
+  that it is `not_committed`. The isolation reported
   is `repeatable read`, the one level DSQL has.
 
 ### What holds each claim
@@ -315,6 +319,8 @@ names before it was listed.
 | A statement whose rows nobody counts does not run under a bound | `db_a_bound_refuses_a_change_nobody_counts` |
 | A read on a server reports the transaction it ran in | `db_a_read_of_a_server_names_the_transaction_it_ran_in` |
 | A change rolled back after a stop says so, never that the database stopped it | `db_a_change_rolled_back_after_a_stop_nobody_confirmed_says_it_was_rolled_back` |
+| A `COMMIT` that ended the connection is unknown, and a refused one is not | `db_a_commit_that_ended_the_connection_is_unknown` |
+| A failure says that the change was rolled back only when the database confirmed it | `db_a_lost_rollback_keeps_the_failure_and_claims_nothing` |
 | A `COMMIT` the server stopped is a rollback | `db_a_commit_the_server_stopped_is_rolled_back` |
 | Only a `COMMIT` that was never answered is unknown | `db_a_commit_that_was_never_answered_is_the_only_unknown_one` |
 | A read stopped while its guard opens leaves no transaction to the next read | `db_a_read_stopped_while_its_guard_opens_leaves_no_transaction` |

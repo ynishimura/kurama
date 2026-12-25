@@ -93,6 +93,13 @@ impl ServerError {
         self.code == "42883" && self.message.contains("operator does not exist")
     }
 
+    /// Whether a COMMIT with this answer may have been kept: a server that goes
+    /// away, or a pooler that lost it, answers for the connection (08, 57P) or
+    /// says that it does not know (40003).
+    pub fn leaves_a_commit_open(&self) -> bool {
+        self.code == "40003" || self.code.starts_with("08") || self.code.starts_with("57P")
+    }
+
     /// The operation that answers this rejection: a name the caller got wrong
     /// is found by listing, a column by describing the table.
     pub fn next_operation(&self) -> Option<super::database::DbOperation> {
@@ -172,6 +179,18 @@ impl DbError {
         }
     }
 
+    /// The database confirmed the ROLLBACK that followed this failure of a
+    /// change. Until then no failure says so.
+    pub fn confirm_rollback(&mut self) {
+        if let Self::Failed(
+            DbFailure::Interrupted { end } | DbFailure::AffectedRowsLimit { end, .. },
+        ) = self
+            && *end == StatementEnd::NotCommitted
+        {
+            *end = StatementEnd::RolledBack;
+        }
+    }
+
     /// Nothing was sent, and the bastion is what could not be reached.
     pub fn tunnel_unavailable(detail: impl Into<Detail>) -> Self {
         Self::TunnelUnavailable(detail.into())
@@ -195,8 +214,8 @@ pub enum StatementEnd {
     /// COMMIT. MySQL keeps what a statement such as `CREATE TABLE` committed by
     /// itself, so no text may add that nothing was kept.
     RolledBack,
-    /// Nobody waits for the change any longer: no COMMIT was sent, and the
-    /// database confirmed neither a stop nor a rollback.
+    /// The change was not committed, and the database confirmed neither a stop
+    /// nor a rollback.
     NotCommitted,
     /// The stop came before the statement was sent, so it did nothing.
     NeverRan,
@@ -222,7 +241,7 @@ fn statement_end_text(end: StatementEnd) -> &'static str {
         StatementEnd::NotConfirmed => "the database was not confirmed to have stopped it",
         StatementEnd::RolledBack => "the change was rolled back",
         StatementEnd::NotCommitted => {
-            "no COMMIT was sent, but the database did not confirm that it rolled the change back"
+            "the change was not committed, but the database did not confirm that it rolled it back"
         }
         StatementEnd::NeverRan => "the database never ran it",
     }
@@ -247,15 +266,17 @@ pub enum DbFailure {
     #[error("the database connection ended before the statement did")]
     Disconnected,
     #[error(
-        "statement {index} would change {rows_affected} rows, more than the {max} it was allowed; the change was rolled back"
+        "statement {index} would change {rows_affected} rows, more than the {max} it was allowed; {}",
+        statement_end_text(*end)
     )]
     AffectedRowsLimit {
         index: usize,
         rows_affected: u64,
         max: u64,
+        end: StatementEnd,
     },
     #[error(
-        "the commit was sent and its answer never arrived, so what the database kept is unknown"
+        "the commit was sent and its outcome never arrived, so what the database kept is unknown"
     )]
     CommitUnknown,
 }
@@ -682,7 +703,7 @@ mod tests {
                 "the database confirmed it stopped",
                 "the database was not confirmed to have stopped it",
                 "the change was rolled back",
-                "no COMMIT was sent, but the database did not confirm that it rolled the change back",
+                "the change was not committed, but the database did not confirm that it rolled it back",
                 "the database never ran it",
             ]
         );

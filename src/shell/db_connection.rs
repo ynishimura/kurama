@@ -72,7 +72,14 @@ pub async fn wait_for_statement<T, I: Future<Output = ()>>(
             abandoned: false,
         },
         None => Waited {
-            outcome: Err(given_up(session.transaction().outcome, stop).into()),
+            outcome: match session.take_failure() {
+                // The change had failed, and only its ROLLBACK has no answer.
+                Some(failure) => {
+                    let reason = stop.failure(StatementEnd::NotCommitted);
+                    name_why_it_ended(Err(failure), reason, writes)
+                }
+                None => Err(given_up(session.transaction().outcome, stop).into()),
+            },
             abandoned: true,
         },
     }
@@ -152,8 +159,10 @@ fn how_it_really_ended(asked: StatementEnd, session: StatementEnd) -> StatementE
         StatementEnd::NeverRan => StatementEnd::NeverRan,
         // The engine itself reported the stop, whatever the cancel got back.
         StatementEnd::Stopped => StatementEnd::Stopped,
+        // Nor was the rollback confirmed that followed.
+        StatementEnd::NotCommitted => StatementEnd::NotCommitted,
         // The session has nothing to add, so what the cancel reported stands.
-        StatementEnd::NotConfirmed | StatementEnd::NotCommitted => asked,
+        StatementEnd::NotConfirmed => asked,
     }
 }
 

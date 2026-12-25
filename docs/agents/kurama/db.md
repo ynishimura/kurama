@@ -101,8 +101,8 @@ either way, without `statements` when there is an error on stderr.
 | --- | --- |
 | `committed` | The database confirmed the COMMIT. |
 | `rolled_back` | The database rolled the change back. It keeps nothing but what MySQL committed by itself. |
-| `not_committed` | No COMMIT was sent, but the database did not confirm the rollback, because the connection was lost or it went silent. It rolls back when it sees the connection closed; until then the change can hold its locks. |
-| `unknown` | The COMMIT was sent and its answer never arrived. Read the rows to see what the database kept, rather than sending it again. |
+| `not_committed` | The change was not committed, but the database did not confirm the rollback, because the connection was lost or it went silent. It rolls back when it sees the connection closed; until then the change can hold its locks. |
+| `unknown` | The COMMIT was sent, and the connection ended or went silent before the database said what became of it. Read the rows to see what the database kept, rather than sending it again. |
 | `not_started` | No transaction was opened: another process held the SQLite file. |
 
 `--param VALUE` binds the next placeholder, in order, and a parameter is a
