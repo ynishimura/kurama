@@ -12,6 +12,7 @@ files = [
   "src/adapters/jq.rs",
   "src/domain/functions/openapi.rs",
   "src/domain/functions/openapi_schema.rs",
+  "src/domain/functions/schema_alternatives.rs",
   "src/domain/functions/schema_keywords.rs",
   "src/domain/functions/schema_merge.rs",
   "src/domain/functions/openapi_servers.rs",
