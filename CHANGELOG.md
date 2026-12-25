@@ -14,6 +14,21 @@ skips it.
 
 ## Unreleased
 
+### Changed
+
+- **Breaking:** the operation stands before `--describe` and `--schema` of `kurama api`,
+  where a call has it: `kurama api <API> <OP> --describe`, `kurama api <API> <OP>
+  --schema`. Both are flags that say what to do with it, so a call with one of them
+  added is described and not sent. `--schema` without an operation is the contract of
+  the whole API, as before.
+  - `--schema=<OP>` and `--describe=<OP>` are refused, and `--describe` without an
+    operation and `--skill` with one too; each error has the command to type.
+  - A path is enough: `kurama api github /user --describe` is about its `GET`, or the
+    method of `-X`.
+  - `API_PARAMETER_MISSING`, the Skill of `--skill` and the MCP server use the new form.
+    For a Skill that is installed, run `kurama api <API> --skill` and `kurama agent
+    install` again.
+
 ### Fixed
 
 - A small API description whose schemas refer to each other is read within a bound. A
