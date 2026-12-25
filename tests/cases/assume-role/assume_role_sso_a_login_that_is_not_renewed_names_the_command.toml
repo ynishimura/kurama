@@ -25,7 +25,7 @@ sso_region = eu-west-1
 """
 
 [input.home_files]
-".aws/sso/cache/ee0bfd2552fbd840c02cc48b6e823320543c450f.json" = '{"accessToken":"old","expiresAt":"2020-01-01T00:00:00Z","refreshToken":"ended-session","clientId":"i","clientSecret":"s","registrationExpiresAt":"2099-01-01T00:00:00Z"}'
+".aws/sso/cache/ee0bfd2552fbd840c02cc48b6e823320543c450f.json" = '{"accessToken":"old","expiresAt":"2020-01-01T00:00:00Z","refreshToken":"ended-session","clientId":"fake-sso-client","clientSecret":"fake-sso-client-secret","registrationExpiresAt":"2099-01-01T00:00:00Z"}'
 
 [expect]
 error = { code = "AWS_CREDENTIALS_MISSING", exit = 3, message = "the IAM Identity Center login of profile corp has ended" }

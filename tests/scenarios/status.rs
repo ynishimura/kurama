@@ -545,7 +545,7 @@ impl Table {
         (
             "renewed",
             format!(
-                r#"{{"accessToken":"an-old-token","expiresAt":"{ended}","refreshToken":"r","clientId":"i","clientSecret":"s","registrationExpiresAt":"2099-01-01T00:00:00Z"}}"#
+                r#"{{"accessToken":"an-old-token","expiresAt":"{ended}","refreshToken":"r","clientId":"fake-sso-client","clientSecret":"fake-sso-client-secret","registrationExpiresAt":"2099-01-01T00:00:00Z"}}"#
             ),
         ),
     ]

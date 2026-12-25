@@ -234,9 +234,9 @@ fn refuse(error: &str, kind: &str) -> ResponseTemplate {
         .set_body_json(json!({ "error": error, "error_description": "the fake refuses" }))
 }
 
-/// `SSO_TOKEN` for the code the fake browser brings and, from the second poll
-/// on, for the device code, each from the registered client; and for a refresh
-/// token. The page the code is from does not come here, so whether the verifier
+/// `SSO_TOKEN`, from the registered client alone, for the code the fake browser
+/// brings, for a refresh token and, from the second poll on, for the device
+/// code. The page the code is from does not come here, so whether the verifier
 /// and the redirect belong to it is for `assume_role_sso_signs_in_and_goes_on`.
 struct Tokens {
     polls: AtomicUsize,
@@ -248,12 +248,10 @@ impl Respond for Tokens {
     fn respond(&self, request: &Request) -> ResponseTemplate {
         let params = params_of(request);
         let param = |name: &str| params.get(name).map(String::as_str);
-        let grant = param("grant_type");
-        // The logins the scenarios seed name clients of their own.
-        if grant != Some("refresh_token") && !names_the_client(&params) {
+        if !names_the_client(&params) {
             return refuse("invalid_client", "InvalidClientException");
         }
-        let known = match grant {
+        let known = match param("grant_type") {
             Some("authorization_code") => param("code") == Some(FAKE_AUTH_CODE),
             Some("refresh_token") => param("refresh_token") != Some(SSO_ENDED_REFRESH_TOKEN),
             Some("urn:ietf:params:oauth:grant-type:device_code") => match param("device_code") {
@@ -377,7 +375,7 @@ pub const CORP_LOGIN: &str = "home/.aws/sso/cache/ee0bfd2552fbd840c02cc48b6e8233
 pub const LEGACY_LOGIN: &str = "home/.aws/sso/cache/79e435d7a515078e81c9dffc35f38d5687ebd3a7.json";
 pub const WAITING_LOGIN: &str = "home/.aws/sso/cache/12625ba3c14eddfc43fddb76cbc069528cec8b7f.json";
 /// By its file a login the AWS tools renew, but the session behind it is over.
-pub const ENDED_LOGIN: &str = r#"{"accessToken":"old","expiresAt":"2020-01-01T00:00:00Z","refreshToken":"ended-session","clientId":"i","clientSecret":"s","registrationExpiresAt":"2099-01-01T00:00:00Z"}"#;
+pub const ENDED_LOGIN: &str = r#"{"accessToken":"old","expiresAt":"2020-01-01T00:00:00Z","refreshToken":"ended-session","clientId":"fake-sso-client","clientSecret":"fake-sso-client-secret","registrationExpiresAt":"2099-01-01T00:00:00Z"}"#;
 
 pub fn sso_scenario(id: &'static str) -> Scenario {
     Scenario::tui(id)

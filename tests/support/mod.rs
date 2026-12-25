@@ -788,6 +788,12 @@ pub fn sha256_fingerprint(value: &str) -> String {
     format!("sha256:{hex}")
 }
 
+/// The parameters in the address of a page that was opened.
+pub fn query_of(page: &str) -> BTreeMap<String, String> {
+    let page = url::Url::parse(page).unwrap();
+    page.query_pairs().into_owned().collect()
+}
+
 /// The S256 challenge of a PKCE verifier (RFC 7636, 4.2).
 pub fn pkce_challenge_of(verifier: &str) -> String {
     use base64::Engine;
