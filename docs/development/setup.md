@@ -151,9 +151,9 @@ decided on; fill a row in when the run is made.
 
 | Run | Date | Commit | Result | Duration |
 | --- | --- | --- | --- | --- |
-| `platform=ubuntu`, cold cache (also the build without `KURAMA_HTTPFS_ARCHIVE`) | not run yet | | | |
+| `platform=ubuntu`, cold cache (also the build without `KURAMA_HTTPFS_ARCHIVE`) | 2026-12-25 | dcd1cc2c | passed, after six fixes to tests written for macOS (#324) | 21 minutes |
 | `platform=ubuntu`, warm cache | not run yet | | | |
-| `platform=macos`, cold cache (also the build without `KURAMA_HTTPFS_ARCHIVE`) | not run yet | | | |
+| `platform=macos`, cold cache (also the build without `KURAMA_HTTPFS_ARCHIVE`) | 2026-12-25 | 8c65e5e2 | `check` passed; the real evidence of `oauth` was out of date | 42 minutes |
 | `platform=macos`, warm cache | not run yet | | | |
 
 ### Runtime scenarios
