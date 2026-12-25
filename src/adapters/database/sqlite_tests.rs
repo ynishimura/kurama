@@ -2,9 +2,9 @@
 //! be talked out of, the cells it keeps intact, and the bounds it stops at.
 use super::*;
 use crate::domain::types::database::{
-    DbFailure, DbOperation, DbOutcome, DbStatement, DbStopReason, InvalidDb, StatementEnd,
+    DbEncoding, DbFailure, DbOperation, DbOutcome, DbStatement, DbStopReason, InvalidDb,
+    StatementEnd,
 };
-use serde_json::json;
 
 /// The error of a call, without asking the success type to be printable: a
 /// result holds database cells, which never reach a log or a panic message.
@@ -13,6 +13,10 @@ fn failure<T>(result: Result<T, DbError>) -> DbError {
         Err(error) => error,
         Ok(_) => panic!("the call succeeded"),
     }
+}
+
+fn number(digits: &str) -> CellValue {
+    CellValue::Number(digits.to_owned())
 }
 
 /// A database file with one table, written through a separate connection so the
@@ -161,11 +165,11 @@ async fn db_sqlite_returns_every_storage_class_as_the_value_it_stored() {
     assert_eq!(
         result.rows,
         vec![
-            vec![json!("1"), json!("42"), json!("first")],
+            vec![number("1"), number("42"), "first".into()],
             // A REAL keeps its decimal point, so it is not read back as 1.
-            vec![json!("2"), json!("1.5"), Value::Null],
+            vec![number("2"), number("1.5"), CellValue::Null],
             // A column declared without a type holds whatever was stored.
-            vec![json!("3"), json!("not a number"), json!("")],
+            vec![number("3"), "not a number".into(), "".into()],
         ]
     );
     let max = session
@@ -176,10 +180,10 @@ async fn db_sqlite_returns_every_storage_class_as_the_value_it_stored() {
         )
         .await
         .expect("one row");
-    assert_eq!(max.rows[0][0], json!("9223372036854775807"));
-    assert_eq!(max.rows[0][1], json!("5pel5pys"));
-    assert_eq!(max.columns[0].encoding, DbEncoding::Text);
-    assert_eq!(max.columns[1].encoding, DbEncoding::Base64);
+    assert_eq!(max.rows[0][0], number("9223372036854775807"));
+    assert_eq!(max.rows[0][1], "5pel5pys".into());
+    assert_eq!(max.columns[0].encoding, None);
+    assert_eq!(max.columns[1].encoding, Some(DbEncoding::Base64));
     session.close().await;
 }
 
@@ -283,7 +287,7 @@ async fn db_sqlite_says_what_each_column_is_stored_as() {
         storages(&table),
         [numbers, numbers, texts, texts, mixed, texts, None]
     );
-    assert_eq!(table.columns[5].encoding, DbEncoding::Base64);
+    assert_eq!(table.columns[5].encoding, Some(DbEncoding::Base64));
     session.close().await;
 }
 
@@ -296,7 +300,7 @@ async fn db_sqlite_keeps_columns_that_share_a_name() {
         .await
         .expect("two columns");
     assert_eq!(result.columns.len(), 2);
-    assert_eq!(result.rows[0], vec![json!("1"), json!("2")]);
+    assert_eq!(result.rows[0], vec![number("1"), number("2")]);
     session.close().await;
 }
 
@@ -312,7 +316,7 @@ async fn db_sqlite_binds_parameters_instead_of_interpolating_them() {
         )
         .await
         .expect("one row");
-    assert_eq!(result.rows, vec![vec![json!("2")]]);
+    assert_eq!(result.rows, vec![vec![number("2")]]);
     // A parameter is a value, never SQL.
     let result = session
         .query(
@@ -332,7 +336,7 @@ async fn db_sqlite_binds_parameters_instead_of_interpolating_them() {
         )
         .await
         .expect("one row");
-    assert_eq!(result.rows, vec![vec![json!("2")]]);
+    assert_eq!(result.rows, vec![vec![number("2")]]);
     session.close().await;
 }
 
@@ -448,29 +452,29 @@ async fn db_sqlite_describes_a_table_with_its_keys_and_references() {
     assert_eq!(
         result.rows[0],
         vec![
-            json!("id"),
-            json!("INTEGER"),
-            json!("true"),
-            json!("false"),
-            json!("true"),
-            Value::Null
+            "id".into(),
+            "INTEGER".into(),
+            "true".into(),
+            "false".into(),
+            "true".into(),
+            CellValue::Null
         ]
     );
     assert_eq!(
         result.rows[1],
         vec![
-            json!("customer_id"),
-            json!("INTEGER"),
-            json!("true"),
-            json!("false"),
-            json!("false"),
-            json!("customers.id")
+            "customer_id".into(),
+            "INTEGER".into(),
+            "true".into(),
+            "false".into(),
+            "false".into(),
+            "customers.id".into()
         ]
     );
     // status is NOT NULL with a default; amount has no declared type.
-    assert_eq!(result.rows[2][2], json!("false"));
-    assert_eq!(result.rows[2][3], json!("true"));
-    assert_eq!(result.rows[3][1], Value::Null);
+    assert_eq!(result.rows[2][2], "false".into());
+    assert_eq!(result.rows[2][3], "true".into());
+    assert_eq!(result.rows[3][1], CellValue::Null);
     let missing = failure(session.describe(None, "nope").await);
     assert_eq!(
         missing.server().map(|error| error.next_operation()),
@@ -490,7 +494,7 @@ async fn db_sqlite_lists_schemas_and_tables_one_page_at_a_time() {
         })
         .await
         .expect("one schema");
-    assert_eq!(schemas.result.rows[0][0], json!("main"));
+    assert_eq!(schemas.result.rows[0][0], "main".into());
     assert!(schemas.next.is_none());
 
     let first = session
@@ -505,7 +509,7 @@ async fn db_sqlite_lists_schemas_and_tables_one_page_at_a_time() {
         .expect("one table");
     assert_eq!(
         first.result.rows,
-        vec![vec![json!("main"), json!("customers"), json!("table")]]
+        vec![vec!["main".into(), "customers".into(), "table".into()]]
     );
     let next = first.next.expect("a second page");
     assert_eq!(next, ("main".to_owned(), "customers".to_owned()));
@@ -519,7 +523,7 @@ async fn db_sqlite_lists_schemas_and_tables_one_page_at_a_time() {
         )
         .await
         .expect("the next table");
-    assert_eq!(second.result.rows[0][1], json!("orders"));
+    assert_eq!(second.result.rows[0][1], "orders".into());
     assert!(second.next.is_none(), "the listing ended");
     // A schema that does not exist is a rejection, not an empty page.
     assert!(
@@ -615,7 +619,7 @@ async fn db_sqlite_execute_keeps_a_change_only_when_it_was_told_to() {
         .expect("a committed change");
     writer.close().await;
     assert!(matches!(outcome, DbOutcome::Committed));
-    assert_eq!(done[1].result.as_ref().unwrap().rows[0][0], json!("2"));
+    assert_eq!(done[1].result.as_ref().unwrap().rows[0][0], number("2"));
     assert_eq!(count_orders(&path).await, "2");
 }
 
@@ -673,7 +677,7 @@ async fn db_sqlite_execute_keeps_nothing_when_one_statement_fails_or_goes_too_fa
         .query("SELECT count(*) FROM orders", &[], &limits)
         .await
         .expect("one row");
-    assert_eq!(left.rows[0][0], json!("3"), "neither change was kept");
+    assert_eq!(left.rows[0][0], number("3"), "neither change was kept");
     session.close().await;
 }
 

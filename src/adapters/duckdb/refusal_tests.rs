@@ -2,6 +2,7 @@
 //! says about it. `^` marks the place in each statement.
 
 use super::connection::Connection;
+use super::refusal;
 use crate::domain::types::dataset::{DataError, sql_string};
 use std::sync::Arc;
 
@@ -23,20 +24,21 @@ fn shop() -> Connection {
 }
 
 fn select(shop: &Connection, sql: &str, sources: &[&str]) -> Result<(), DataError> {
-    let sources: Vec<_> = sources.iter().map(|&name| name.into()).collect();
-    let tree = shop.parse_select(sql, &sources)?;
+    let tree = shop.parse_select(sql, sources)?;
     shop.bind_select(sql, &tree)
 }
 
-/// The message without its place, which is where `^` is in `marked`.
+/// The message without its place, which is where `^` is in `marked`, and
+/// without the names there are.
 fn refuse(shop: &Connection, marked: &str) -> String {
     let sql = marked.replace('^', "");
     let error = select(shop, &sql, &SOURCES).unwrap_err();
-    let DataError::Sql(fault) = error else {
+    let DataError::Sql(mut fault) = error else {
         panic!("{marked}: {error}");
     };
     assert_eq!(fault.at.map(|at| at.offset), marked.find('^'), "{marked}");
-    fault.kind.to_string()
+    (fault.at, fault.known) = (None, None);
+    fault.to_string()
 }
 
 #[test]
@@ -69,6 +71,51 @@ fn data_refusal_names_the_unknown_column_and_the_closest_one() {
     }
     let signed = "SELECT ^\"x?X-Amz-Signature=SYNTHETIC\" FROM orders";
     assert_eq!(refuse(&shop, signed), "no such column here");
+}
+
+/// With the table before each where the statement reads several; an error
+/// about anything else lists none.
+#[test]
+fn data_refusal_lists_the_columns_of_the_tables_that_are_read() {
+    let shop = shop();
+    let listed = |sql: &str, read: &[&str]| {
+        let read: Vec<_> = read.iter().map(|&name| name.into()).collect();
+        let error = select(&shop, sql, &SOURCES).unwrap_err();
+        match refusal::list_columns(&shop, &read, error) {
+            DataError::Sql(fault) => fault.known.map(|names| names.to_string()),
+            error => panic!("{sql}: {error}"),
+        }
+    };
+    let orders = "\"id\", \"amount\", \"note\" and more";
+    let both = "\"orders.id\", \"orders.amount\", \"orders.note\", \"customers.id\", \
+                \"customers.region\" and more";
+    for (sql, read, expected) in [
+        ("SELECT x FROM orders", &["orders"][..], Some(orders)),
+        ("SELECT o.x FROM orders o", &["orders"], Some(orders)),
+        (
+            "SELECT x FROM orders, customers",
+            &["orders", "customers"],
+            Some(both),
+        ),
+        ("SELECT nope(1) FROM orders", &["orders"], None),
+    ] {
+        assert_eq!(listed(sql, read).as_deref(), expected, "{sql}");
+    }
+}
+
+#[test]
+fn data_refusal_names_the_column_a_preview_does_not_find() {
+    let shop = shop();
+    let missing = |wanted: &[&str]| {
+        let wanted: Vec<_> = wanted.iter().map(|&name| name.into()).collect();
+        refusal::explain_preview(&shop, "orders", &wanted).map(|fault| fault.to_string())
+    };
+    assert_eq!(
+        missing(&["ID", "amout", "x"]).unwrap(),
+        "no column \"amout\" here; the columns are \"id\", \"amount\", \"note\" and more; \
+         did you mean \"amount\"?"
+    );
+    assert_eq!(missing(&["ID", "lat,lng"]), None);
 }
 
 /// Behind an alias the engine says only where the column is.
@@ -121,6 +168,9 @@ fn data_refusal_names_the_unknown_table_and_the_closest_one() {
         let sql = format!("SELECT * FROM orders o, ^{table} t");
         assert_eq!(refuse(&shop, &sql), format!("no {expected}"));
     }
+    let error = select(&shop, "FROM x", &SOURCES).unwrap_err().to_string();
+    let listed = "; the tables are \"orders\", \"customers\", \"Übersicht\"";
+    assert!(error.ends_with(listed), "{error}");
 }
 
 /// A syntax error is often a literal, which can be a secret: only its place
@@ -186,7 +236,12 @@ fn data_refusal_takes_no_place_from_a_source_that_changed() {
     let path = sql_string(&file.path().to_string_lossy());
     let view = format!("CREATE VIEW orders AS SELECT * FROM read_csv({path})");
     connection.execute(&view, "source schema").unwrap();
+    // The columns are listed from the catalog, whatever the file is now.
+    let read = ["orders".to_owned()];
+    let unknown = select(&connection, "SELECT x FROM orders", &["orders"]).unwrap_err();
     std::fs::write(&file, b"\xff\xfe\x00zz\n\x80,,,\"\n").unwrap();
+    let error = refusal::list_columns(&connection, &read, unknown).to_string();
+    assert!(error.ends_with("; the columns are \"id\""), "{error}");
     let sql = "SELECT id FROM orders /* as long as the CREATE VIEW, or longer */";
     assert_eq!(refuse(&connection, sql), GENERAL);
     drop(file);

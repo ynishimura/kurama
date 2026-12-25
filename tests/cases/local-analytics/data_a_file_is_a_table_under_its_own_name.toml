@@ -1,0 +1,88 @@
+# One file is the table `data` and, under its own name, the same table again:
+# `FROM orders` for orders.csv, in quotes where SQL takes the name for
+# something else. A table or a column that is not there is answered with the
+# ones that are.
+id = "data_a_file_is_a_table_under_its_own_name"
+feature = "local-analytics"
+
+[combination]
+command = "data"
+client = "data"
+data_op = "query"
+data_source = "local"
+format = "csv"
+
+[input]
+args = ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "SELECT count(*) AS n FROM orders o JOIN data d ON o.amount = d.amount", "--jq", ".rows"]
+home_files = { "order.2026-08.csv" = "id\n1\n2\n", "select.csv" = "id\n7\n", "DATA.csv" = "id\n8\n", "sqlite_master.csv" = "id\n9\n" }
+then_run = [
+  ["data", "{repo}/tests/fixtures/data/orders.csv", "--tables", "--jq", ".rows"],
+  ["data", "{repo}/tests/fixtures/data/orders.csv", "--preview", "ORDERS", "--columns", "customer_id", "--jq", ".rows"],
+  ["data", "{home}/order.2026-08.csv", "--query", "SELECT max(id) FROM \"order.2026-08\"", "--jq", ".rows"],
+  ["data", "{home}/select.csv", "--query", "SELECT id FROM \"select\"", "--jq", ".rows"],
+  ["data", "{home}/DATA.csv", "--tables", "--jq", ".rows"],
+  ["data", "{home}/sqlite_master.csv", "--query", "SELECT id FROM data", "--jq", ".rows"],
+  ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "SELECT count(*) FROM order_lines"],
+  ["data", "{repo}/tests/fixtures/data/orders.csv", "--describe", "order_lines"],
+  ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "SELECT total FROM orders"],
+  ["data", "{repo}/tests/fixtures/data/orders.csv", "--preview", "--columns", "note", "--columns", "total", "--json"],
+]
+
+[expect]
+json_error = { code = "DATA_INVALID", exit = 2 }
+sts_actions = []
+op_calls = 0
+no_files_written = true
+
+[expect.stderr_json]
+"/error/message" = "no column \"total\" here; the columns are \"customer_id\", \"amount\", \"note\""
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { equals = "[[3]]\n" }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { equals = '''[["data"],["orders"]]
+''' }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { equals = '''[["001"],["002"],["001"]]
+''' }
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout = { equals = "[[2]]\n" }
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+stdout = { equals = "[[7]]\n" }
+
+[[expect.runs]]
+run = 5
+exit_code = 0
+stdout = { equals = '''[["data"]]
+''' }
+
+[[expect.runs]]
+run = 6
+exit_code = 0
+stdout = { equals = "[[9]]\n" }
+
+[[expect.runs]]
+run = 7
+error = { code = "DATA_INVALID", exit = 2, message = "no table \"order_lines\" in the sources (line 1, column 22); the tables are \"data\", \"orders\"" }
+
+[[expect.runs]]
+run = 8
+error = { code = "DATA_INVALID", exit = 2, message = "no table \"order_lines\" in the sources; the tables are \"data\", \"orders\"" }
+
+[[expect.runs]]
+run = 9
+error = { code = "DATA_INVALID", exit = 2, message = "no column \"total\" here (line 1, column 8); the columns are \"customer_id\", \"amount\", \"note\"" }

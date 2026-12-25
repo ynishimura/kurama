@@ -16,7 +16,6 @@ use std::time::Duration;
 
 use anyhow::Result;
 use clap::{Arg, ArgAction, Command};
-use serde_json::Value;
 use tokio::sync::Semaphore;
 
 use crate::adapters::config::Config;
@@ -24,7 +23,7 @@ use crate::adapters::config::audit::AuditConfig;
 use crate::adapters::mcp_http::{Endpoint, HttpClient, bind, serve};
 use crate::adapters::own_command::run_own_command;
 use crate::adapters::secret_resolver::ConfiguredSecrets;
-use crate::domain::functions::mcp::{Incoming, ToolRun, read_message, result};
+use crate::domain::functions::mcp::{Incoming, ToolRun, call_result, read_message};
 use crate::domain::functions::mcp_access::Access;
 use crate::domain::functions::mcp_answer::{failure, tool_answer};
 use crate::domain::functions::mcp_http::McpToken;
@@ -174,17 +173,17 @@ impl Calls {
         client: Option<&str>,
         access: &Access,
         message: Incoming,
-    ) -> Option<Value> {
+    ) -> Option<String> {
         match message {
             Incoming::Nothing => None,
-            Incoming::Answer(answer) => Some(answer),
+            Incoming::Answer(answer) => Some(answer.to_string()),
             Incoming::Refused { tool, answer } => {
                 record_mcp_refusal(&self.audit, client, tool);
-                Some(answer)
+                Some(answer.to_string())
             }
             Incoming::Call { id, tool, run } => {
                 let call = McpCall::allow(&self.audit, client, &tool);
-                Some(result(id, self.run(call, &tool, &run, access).await))
+                Some(call_result(&id, &self.run(call, &tool, &run, access).await))
             }
         }
     }
@@ -193,7 +192,7 @@ impl Calls {
     /// output policy permits of it. Why the command could not be run is the
     /// system's text, which names this binary's path: the answer says only
     /// that it was not run, or that it did not end in time.
-    async fn run(&self, call: McpCall, tool: &str, run: &ToolRun, access: &Access) -> Value {
+    async fn run(&self, call: McpCall, tool: &str, run: &ToolRun, access: &Access) -> String {
         let command = async {
             // The wait for a slot counts toward the call's deadline: a client
             // gives up after its own, whatever the server is doing.
@@ -205,14 +204,15 @@ impl Calls {
             return failure(&format!(
                 "the call did not end within {} seconds",
                 self.deadline.as_secs()
-            ));
+            ))
+            .to_string();
         };
         match ended {
             Ok(output) => {
                 call.answered();
                 tool_answer(tool, access, output.success, &output.stdout, &output.stderr)
             }
-            Err(_) => failure(&format!("{tool}: kurama could not run the command")),
+            Err(_) => failure(&format!("{tool}: kurama could not run the command")).to_string(),
         }
     }
 }

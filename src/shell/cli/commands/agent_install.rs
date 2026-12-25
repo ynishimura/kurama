@@ -16,7 +16,6 @@ use std::time::Duration;
 
 use anyhow::Result;
 use serde::Serialize;
-use serde_json::Value;
 
 use super::agent::AGENT_SKILL;
 use super::api_spec::render_api_skill;
@@ -25,6 +24,7 @@ use crate::adapters::utils::path::get_home_dir;
 use crate::domain::functions::skill_install::{
     KURAMA_SKILL, SKILL_FILE, SkillRow, SkillStatus, api_skill_directory,
 };
+use crate::domain::types::CellValue;
 use crate::shell::api_runtime::{ApiRuntime, ApiRuntimeOptions};
 use crate::shell::cli::client::tab_separated;
 use crate::shell::spec_loader::SpecAccess;
@@ -179,7 +179,7 @@ pub(super) fn place(
 }
 
 fn render_table(rows: &[SkillRow]) -> String {
-    let cells: Vec<Vec<Value>> = rows
+    let cells: Vec<Vec<CellValue>> = rows
         .iter()
         .map(|row| {
             vec![

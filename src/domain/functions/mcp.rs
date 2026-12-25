@@ -135,8 +135,13 @@ fn initialize(params: &Value) -> Value {
     })
 }
 
-pub fn result(id: Value, result: Value) -> Value {
+fn result(id: Value, result: Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "result": result })
+}
+
+/// The answer to the tools/call `id`, from what `mcp_answer` wrote.
+pub fn call_result(id: &Value, result: &str) -> String {
+    format!(r#"{{"jsonrpc":"2.0","id":{id},"result":{result}}}"#)
 }
 
 fn error(id: Value, code: i32, message: &str) -> Value {

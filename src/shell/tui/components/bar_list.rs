@@ -167,19 +167,18 @@ fn draw_bar(amount: Option<f64>, low: f64, high: f64, width: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::types::database::{DbColumn, DbEncoding};
+    use crate::domain::types::database::DbColumn;
     use crate::shell::tui::testing::{buffer_lines, render_frame};
-    use serde_json::json;
 
     /// Bars on a 40 column screen, the last one selected.
     fn render(rows: &[[&str; 2]], names: &[usize], height: u16) -> Vec<String> {
         let column = |name: &str| DbColumn {
             name: name.into(),
             data_type: None,
-            encoding: DbEncoding::Text,
+            encoding: None,
             storage: None,
         };
-        let cells = rows.iter().map(|row| row.map(|cell| json!(cell)).to_vec());
+        let cells = rows.iter().map(|row| row.map(Into::into).to_vec());
         let result = DbResult::new(
             vec![column("地域"), column("total\u{7}")],
             cells.collect(),

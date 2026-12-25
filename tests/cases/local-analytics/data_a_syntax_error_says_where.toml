@@ -38,7 +38,7 @@ stderr_excludes = ["SYNTHETIC_SECRET"]
 
 [[expect.runs]]
 run = 2
-error = { code = "DATA_INVALID", exit = 2, message = "no such table in the sources (line 1, column 15)" }
+error = { code = "DATA_INVALID", exit = 2, message = "no such table in the sources (line 1, column 15); the tables are \"data\", \"orders\"" }
 stderr_excludes = ["SYNTHETIC_SECRET"]
 
 [[expect.runs]]

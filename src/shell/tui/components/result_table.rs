@@ -7,10 +7,11 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
-use serde_json::Value;
 use unicode_width::UnicodeWidthStr;
 
 use super::fit;
+use crate::domain::functions::terminal_text::safe_text;
+use crate::domain::types::CellValue;
 use crate::shell::tui::clicks::{ClickMap, ClickTarget};
 use crate::shell::tui::layout::first_shown;
 use crate::shell::tui::theme;
@@ -28,7 +29,7 @@ const GAP: usize = 2;
 
 pub struct ResultTable<'a> {
     pub columns: Vec<&'a str>,
-    pub rows: &'a [Vec<Value>],
+    pub rows: &'a [Vec<CellValue>],
     pub selected_row: usize,
     pub selected_column: usize,
     /// The row and column it was last clicked with in its top left corner:
@@ -39,14 +40,10 @@ pub struct ResultTable<'a> {
     pub focused: bool,
 }
 
-/// What a cell shows on one line: a string as it is, NULL as [`NULL_TEXT`],
-/// anything else as JSON, with control characters escaped.
-pub fn cell_text(value: &Value) -> String {
-    match value {
-        Value::Null => NULL_TEXT.to_owned(),
-        Value::String(text) => crate::domain::functions::terminal_text::safe_text(text),
-        other => crate::domain::functions::terminal_text::safe_text(&other.to_string()),
-    }
+/// What a cell shows on one line: its text with control characters escaped,
+/// NULL as [`NULL_TEXT`].
+pub fn cell_text(value: &CellValue) -> String {
+    value.as_str().map_or_else(|| NULL_TEXT.into(), safe_text)
 }
 
 impl ResultTable<'_> {
@@ -101,13 +98,13 @@ impl ResultTable<'_> {
                     },
                 );
                 cell.x += cell.width;
-                let value = row.get(index).unwrap_or(&Value::Null);
+                let value = row.get(index).unwrap_or(&CellValue::Null);
                 let text = cell_text(value);
                 cut |= text.width() > width.saturating_sub(GAP);
                 let shown = pad(&fit(&text, width.saturating_sub(GAP)), width);
                 let style = if self.focused && selected_row && index == self.selected_column {
                     theme::selection()
-                } else if value.is_null() {
+                } else if *value == CellValue::Null {
                     theme::absent()
                 } else {
                     theme::plain()
@@ -181,7 +178,6 @@ mod tests {
     use super::*;
     use crate::shell::tui::testing::{column_of, render_frame, render_lines};
     use ratatui::layout::Position;
-    use serde_json::json;
 
     fn render(table: ResultTable, width: u16, height: u16) -> (Vec<String>, bool) {
         let mut cut = false;
@@ -194,11 +190,11 @@ mod tests {
     #[test]
     fn null_and_an_empty_string_look_different_and_a_long_cell_is_cut() {
         let rows = vec![
-            vec![json!("1"), Value::Null, json!("")],
+            vec!["1".into(), CellValue::Null, "".into()],
             vec![
-                json!("2"),
-                json!("日本語のとても長い説明文です、もっと長くしてみます"),
-                json!("x"),
+                "2".into(),
+                "日本語のとても長い説明文です、もっと長くしてみます".into(),
+                "x".into(),
             ],
         ];
         let (lines, cut) = render(
@@ -224,7 +220,7 @@ mod tests {
 
     #[test]
     fn moving_right_scrolls_the_columns_until_the_selected_one_fits() {
-        let rows = vec![vec![json!("a"), json!("b"), json!("c"), json!("d")]];
+        let rows = vec![vec!["a".into(), "b".into(), "c".into(), "d".into()]];
         let columns = vec!["first", "second", "third", "fourth"];
         let at = |selected_column| {
             render(
@@ -247,7 +243,7 @@ mod tests {
 
     #[test]
     fn the_selected_row_stays_in_view() {
-        let rows: Vec<Vec<Value>> = (0..20).map(|i| vec![json!(i.to_string())]).collect();
+        let rows: Vec<Vec<CellValue>> = (0..20).map(|i| vec![i.to_string().into()]).collect();
         let (lines, _) = render(
             ResultTable {
                 columns: vec!["n"],
@@ -265,15 +261,15 @@ mod tests {
 
     #[test]
     fn controls_in_a_cell_are_escaped() {
-        assert_eq!(cell_text(&json!("a\u{1b}[31mb\nc")), "a\\u001b[31mb\\nc");
-        assert_eq!(cell_text(&Value::Null), NULL_TEXT);
-        assert_eq!(cell_text(&json!(12)), "12");
+        assert_eq!(cell_text(&"a\u{1b}[31mb\nc".into()), "a\\u001b[31mb\\nc");
+        assert_eq!(cell_text(&CellValue::Null), NULL_TEXT);
+        assert_eq!(cell_text(&CellValue::number("12".into())), "12");
     }
 
     /// Where it was clicked hides no column that has room.
     #[test]
     fn columns_that_all_fit_are_drawn_from_the_first() {
-        let rows = vec![vec![json!("a"), json!("b"), json!("c")]];
+        let rows = vec![vec!["a".into(), "b".into(), "c".into()]];
         let (lines, _) = render(
             ResultTable {
                 columns: vec!["id", "name", "note"],
@@ -292,10 +288,10 @@ mod tests {
     /// Scrolled both ways, a click selects the cell drawn under it.
     #[test]
     fn a_click_selects_the_cell_drawn_there() {
-        let rows: Vec<Vec<Value>> = (0..20)
+        let rows: Vec<Vec<CellValue>> = (0..20)
             .map(|row| {
                 (0..4)
-                    .map(|column| json!(format!("r{row}c{column}")))
+                    .map(|column| format!("r{row}c{column}").into())
                     .collect()
             })
             .collect();
@@ -335,8 +331,8 @@ mod tests {
     fn only_the_selected_cell_of_a_focused_table_is_highlighted() {
         use crate::shell::tui::testing::has_style;
         let rows = vec![
-            vec![json!("aa"), json!("bb")],
-            vec![json!("cc"), json!("dd")],
+            vec!["aa".into(), "bb".into()],
+            vec!["cc".into(), "dd".into()],
         ];
         for focused in [true, false] {
             let buffer = render_frame(20, 4, |frame| {

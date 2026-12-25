@@ -2,10 +2,9 @@
 //! tabs (columns, preview, SQL, result), the request that is running, and
 //! what the view reads off them. No I/O, no clock.
 
-use serde_json::Value;
-
 use super::effects::DbAsk;
 use super::grid_view::GridView;
+use crate::domain::types::CellValue;
 use crate::domain::types::database::DbResult;
 use crate::domain::types::dataset::SqlFault;
 use crate::shell::tui::components::LineInput;
@@ -269,7 +268,8 @@ impl DbModel {
         let has = |name: &str| name.to_lowercase().contains(&query);
         let position = |(index, found): (usize, bool)| found.then_some(index);
         if self.tab == Tab::Columns {
-            let name = |row: &Vec<Value>| row.first().and_then(Value::as_str).is_some_and(has);
+            let name =
+                |row: &Vec<CellValue>| row.first().and_then(CellValue::as_str).is_some_and(has);
             let rows = grid.result.rows.iter();
             rows.map(name).enumerate().filter_map(position).collect()
         } else {

@@ -8,15 +8,17 @@ acquires credentials. A workspace's `sources` register named SQL views.
 ```bash
 kurama data ./events.jsonl --jq '.rows'
 kurama data --from ./orders.csv --describe data --json
-kurama data --from ./events.jsonl --query 'SELECT count(*) FROM data' --json
+kurama data ./events.jsonl --query 'SELECT count(*) FROM events' --json
 kurama data --from ./orders.csv --type 'customer_id=VARCHAR' --preview data --json
 kurama data --from 's3://bucket/orders.parquet' --aws-profile ops --region ap-northeast-1 --query 'SELECT sum(amount) FROM data' --json
 kurama data lake --request ./query.json --json
 kurama data lake --file ./monthly.sql --export ./monthly.parquet --json
 ```
 
-Choose a configured `[data.<name>]` or `--from PATH_OR_S3_URI` (view name
-`data`). Operations: `--tables`, `--describe TABLE`, `--preview TABLE`,
+Choose a configured `[data.<name>]` or `--from PATH_OR_S3_URI`. One file is the
+table `data`, and the same table under its own name: `FROM orders` for
+`orders.csv`, and `FROM "order.2026-08"`, in quotes, for a name that SQL does not
+take as it is. Several files (a glob) are the table `data` only. Operations: `--tables`, `--describe TABLE`, `--preview TABLE`,
 `--summary TABLE`, `--query SQL` or `--file FILE`. Query may add `--explain`
 or `--export LOCAL.csv|LOCAL.parquet`. `--request FILE` accepts a strict JSON
 request such as `{"operation":"query","args":{"sql":"SELECT count(*) FROM orders"}}`;
@@ -62,7 +64,12 @@ that is no row fails the query. For a glob the guess is about the first file onl
 and the others may have comments too, also when it is absent.
 
 Results keep ordered `columns` and positional `rows`, including duplicate column
-names. Numbers are strings to retain integer/decimal precision. `meta` contains
+names. A number is a JSON number with every digit, so `--jq` compares it by value:
+`[.rows[] | select(.[1] > 500)]`. NULL is `null`, a boolean `true` or `false`, and
+any other value a string, `NaN` and the infinities too. A list, a struct or a map
+is its JSON in a string and the numbers in it are strings: select the element in
+SQL, or use `fromjson` and then `tonumber`. A JSON parser that reads 64-bit floats
+rounds a number of more than 15 digits. `meta` contains
 effective limits and bounded input provenance; consistency is `best_effort`.
 `meta.request_count` and `meta.bytes_transferred` are filled for an S3 read
 that could be counted end to end and are `null` otherwise, including every
@@ -99,10 +106,12 @@ next_actions.
 
 A SELECT that does not run is `DATA_INVALID` before a row is read, and its
 message says what to correct and where, as a line and a column in characters:
-`no column "amout" here; did you mean "amount"? (line 1, column 8)`, `no table
-"ordrs" in the sources`, `syntax error in the statement` or `only one read-only
-SELECT runs here`. `the column "o.amout" cannot be used here` is a column missing
-behind an alias, ambiguous or not grouped. `next_actions` names the column or
+`no column "amout" here (line 1, column 8); the columns are "id", "amount"; did
+you mean "amount"?`, `no table "ordrs" in the sources (line 1, column 15); the
+tables are "data", "orders"; did you mean "orders"?`, `syntax error in the
+statement` or `only one read-only SELECT runs here`. `the column "o.amout" cannot
+be used here` is a column missing behind an alias, ambiguous or not grouped, and
+lists the columns too. At most ten names are listed. `next_actions` names the column or
 table to use when one is close. The place is left out when the engine does not
 know it, and any other reason keeps the general `SQL must be one read-only
 SELECT`. A failure while rows are read is `DATA_FAILED` and names neither the

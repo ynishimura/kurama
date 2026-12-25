@@ -363,6 +363,18 @@ fn an_unrecognized_tool_name_never_becomes_an_audit_label() {
     ));
 }
 
+/// The `id` comes back as it was sent, a number or a string, and the result as
+/// it was written.
+#[test]
+fn call_result_is_one_answer_with_the_digits_of_its_result() {
+    for id in [json!(7), json!("a\"b")] {
+        let sent = call_result(&id, r#"{"rows":[[42.00]]}"#);
+        assert!(sent.ends_with(r#","result":{"rows":[[42.00]]}}"#), "{sent}");
+        let answer: Value = serde_json::from_str(&sent).unwrap();
+        assert_eq!((&answer["jsonrpc"], &answer["id"]), (&json!("2.0"), &id));
+    }
+}
+
 #[test]
 fn a_refused_call_is_answered_as_a_tool_error_not_a_protocol_error() {
     let line = r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"query_db","arguments":{}}}"#;

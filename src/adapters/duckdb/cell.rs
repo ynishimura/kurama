@@ -1,6 +1,7 @@
-//! One value of a result, read from the engine's vector and written as the
-//! JSON `kurama data` prints: numbers as text so none is rounded, binary as
-//! base64, and lists, structs, maps and unions in place.
+//! One value of a result, read from the engine's vector and written as JSON:
+//! binary as base64, lists, structs, maps and unions in place, and the
+//! numbers inside of one as strings. A number that is a cell of its own is
+//! written by [`super::result`] from [`Cell::number`].
 use super::engine_type::{DecimalStorage, EngineType, EnumIndex};
 use super::handles::{Chunk, Column};
 use super::value_text::{
@@ -81,6 +82,46 @@ impl<'a> Cell<'a> {
                 .is_some_and(|member| member.is_nested()),
             _ => false,
         }
+    }
+
+    /// The digits of a cell that is a number and not NULL.
+    pub(super) fn number(&self) -> Option<String> {
+        if self.is_null() {
+            return None;
+        }
+        // SAFETY: each arm reads the layout the engine documents for the type
+        // the column declared, at a row the chunk or a parent's entry names.
+        Some(unsafe {
+            match self.ty {
+                EngineType::Int8 => self.read::<i8>().to_string(),
+                EngineType::Int16 => self.read::<i16>().to_string(),
+                EngineType::Int32 => self.read::<i32>().to_string(),
+                EngineType::Int64 => self.read::<i64>().to_string(),
+                EngineType::UInt8 => self.read::<u8>().to_string(),
+                EngineType::UInt16 => self.read::<u16>().to_string(),
+                EngineType::UInt32 => self.read::<u32>().to_string(),
+                EngineType::UInt64 => self.read::<u64>().to_string(),
+                EngineType::HugeInt => (wide(self.halves()) as i128).to_string(),
+                EngineType::UnsignedHugeInt => wide(self.halves()).to_string(),
+                EngineType::Float32 => ryu::Buffer::new().format(self.read::<f32>()).to_owned(),
+                EngineType::Float64 => ryu::Buffer::new().format(self.read::<f64>()).to_owned(),
+                EngineType::Decimal {
+                    width: _,
+                    scale,
+                    storage,
+                } => {
+                    let unscaled = match storage {
+                        DecimalStorage::Int16 => i128::from(self.read::<i16>()),
+                        DecimalStorage::Int32 => i128::from(self.read::<i32>()),
+                        DecimalStorage::Int64 => i128::from(self.read::<i64>()),
+                        DecimalStorage::Int128 => wide(self.halves()) as i128,
+                    };
+                    Decimal(unscaled, *scale).to_string()
+                }
+                EngineType::Union(members) => return self.union_member(members)?.number(),
+                _ => return None,
+            }
+        })
     }
 
     /// # Safety
@@ -178,35 +219,19 @@ impl Serialize for Cell<'_> {
             match self.ty {
                 EngineType::Null => serializer.serialize_none(),
                 EngineType::Boolean => serializer.serialize_bool(self.read::<u8>() != 0),
-                EngineType::Int8 => serializer.collect_str(&self.read::<i8>()),
-                EngineType::Int16 => serializer.collect_str(&self.read::<i16>()),
-                EngineType::Int32 => serializer.collect_str(&self.read::<i32>()),
-                EngineType::Int64 => serializer.collect_str(&self.read::<i64>()),
-                EngineType::UInt8 => serializer.collect_str(&self.read::<u8>()),
-                EngineType::UInt16 => serializer.collect_str(&self.read::<u16>()),
-                EngineType::UInt32 => serializer.collect_str(&self.read::<u32>()),
-                EngineType::UInt64 => serializer.collect_str(&self.read::<u64>()),
-                EngineType::HugeInt => serializer.collect_str(&(wide(self.halves()) as i128)),
-                EngineType::UnsignedHugeInt => serializer.collect_str(&wide(self.halves())),
-                EngineType::Float32 => {
-                    serializer.serialize_str(ryu::Buffer::new().format(self.read::<f32>()))
-                }
-                EngineType::Float64 => {
-                    serializer.serialize_str(ryu::Buffer::new().format(self.read::<f64>()))
-                }
-                EngineType::Decimal {
-                    width: _,
-                    scale,
-                    storage,
-                } => {
-                    let unscaled = match storage {
-                        DecimalStorage::Int16 => i128::from(self.read::<i16>()),
-                        DecimalStorage::Int32 => i128::from(self.read::<i32>()),
-                        DecimalStorage::Int64 => i128::from(self.read::<i64>()),
-                        DecimalStorage::Int128 => wide(self.halves()) as i128,
-                    };
-                    serializer.collect_str(&Decimal(unscaled, *scale))
-                }
+                EngineType::Int8
+                | EngineType::Int16
+                | EngineType::Int32
+                | EngineType::Int64
+                | EngineType::UInt8
+                | EngineType::UInt16
+                | EngineType::UInt32
+                | EngineType::UInt64
+                | EngineType::HugeInt
+                | EngineType::UnsignedHugeInt
+                | EngineType::Float32
+                | EngineType::Float64
+                | EngineType::Decimal { .. } => self.number().serialize(serializer),
                 EngineType::Text => serializer
                     .serialize_str(std::str::from_utf8(self.bytes()).map_err(S::Error::custom)?),
                 EngineType::Uuid => {

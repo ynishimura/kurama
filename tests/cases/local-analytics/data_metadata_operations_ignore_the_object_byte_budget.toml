@@ -32,7 +32,7 @@ stdout_json = { "/columns/0/name" = "column_name", "/rows" = [["customer_id", "V
 [[expect.runs]]
 run = 1
 exit_code = 0
-stdout_json = { "/rows" = [["3"]] }
+stdout_json = { "/rows" = [[3]] }
 
 [[expect.runs]]
 run = 2

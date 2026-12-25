@@ -1,28 +1,19 @@
-//! PostgreSQL binary values, as the strings the server stored.
+//! PostgreSQL binary values, as the server stored them.
 //!
 //! A prepared statement always answers in the binary format, so every type
-//! needs its own reader. Nothing is converted to a JSON number and nothing is
-//! rounded: a `numeric` keeps its digits, and its `NaN`, which no decimal
-//! crate can represent, stays `NaN`.
-use super::decode::{DecodeError, Decoded};
-use crate::domain::types::database::DbEncoding;
-use crate::domain::types::{TimeDelta, Timestamp};
-use base64::Engine as _;
+//! needs its own reader. Nothing is rounded: a `numeric` keeps its digits,
+//! and its `NaN`, which no decimal crate can represent, stays `NaN`.
+use super::decode::DecodeError;
+use super::rows::Cell;
+use crate::domain::types::{CellValue, TimeDelta, Timestamp};
 
 /// PostgreSQL counts days and microseconds from 2000-01-01 at midnight.
 fn epoch() -> Timestamp {
     Timestamp::from_timestamp(946_684_800, 0).unwrap()
 }
 
-pub fn decode(type_name: &str, bytes: &[u8]) -> Result<Decoded, DecodeError> {
-    if let Some(element) = type_name.strip_suffix("[]") {
-        return array(element, bytes);
-    }
-    let text = match type_name {
-        "BOOL" => match one(bytes)? {
-            0 => "false".to_owned(),
-            _ => "true".to_owned(),
-        },
+pub fn decode(type_name: &str, bytes: &[u8]) -> Result<Cell, DecodeError> {
+    let number = match type_name {
         "INT2" => i16::from_be_bytes(fixed(bytes)?).to_string(),
         "INT4" => i32::from_be_bytes(fixed(bytes)?).to_string(),
         "INT8" => i64::from_be_bytes(fixed(bytes)?).to_string(),
@@ -30,6 +21,20 @@ pub fn decode(type_name: &str, bytes: &[u8]) -> Result<Decoded, DecodeError> {
         "FLOAT4" => format!("{:?}", f32::from_be_bytes(fixed(bytes)?)),
         "FLOAT8" => format!("{:?}", f64::from_be_bytes(fixed(bytes)?)),
         "NUMERIC" => numeric(bytes)?,
+        _ => return other(type_name, bytes),
+    };
+    Ok(Cell::new(CellValue::number(number)))
+}
+
+fn other(type_name: &str, bytes: &[u8]) -> Result<Cell, DecodeError> {
+    if let Some(element) = type_name.strip_suffix("[]") {
+        return array(element, bytes).map(|text| Cell::new(text.into()));
+    }
+    let text = match type_name {
+        "BOOL" => match one(bytes)? {
+            0 => "false".to_owned(),
+            _ => "true".to_owned(),
+        },
         "TEXT" | "VARCHAR" | "BPCHAR" | "NAME" | "CHAR" | "JSON" => utf8(bytes)?,
         // jsonb carries a format version byte before the document.
         "JSONB" => match bytes.split_first() {
@@ -41,15 +46,10 @@ pub fn decode(type_name: &str, bytes: &[u8]) -> Result<Decoded, DecodeError> {
         "TIME" => time(i64::from_be_bytes(fixed(bytes)?))?,
         "TIMESTAMP" => timestamp(i64::from_be_bytes(fixed(bytes)?), "")?,
         "TIMESTAMPTZ" => timestamp(i64::from_be_bytes(fixed(bytes)?), "+00")?,
-        "BYTEA" => {
-            return Ok((
-                base64::engine::general_purpose::STANDARD.encode(bytes),
-                DbEncoding::Base64,
-            ));
-        }
+        "BYTEA" => return Ok(Cell::bytes(bytes)),
         _ => return Err(DecodeError::Unsupported),
     };
-    Ok((text, DbEncoding::Text))
+    Ok(Cell::new(text.into()))
 }
 
 fn one(bytes: &[u8]) -> Result<u8, DecodeError> {
@@ -194,7 +194,7 @@ fn numeric(bytes: &[u8]) -> Result<String, DecodeError> {
 
 /// An array is its dimensions and its elements; it is printed the way the
 /// server prints it, so it can be read back as the same array.
-fn array(element_type: &str, bytes: &[u8]) -> Result<Decoded, DecodeError> {
+fn array(element_type: &str, bytes: &[u8]) -> Result<String, DecodeError> {
     let read_i32 = |offset: usize| -> Result<i32, DecodeError> {
         bytes
             .get(offset..offset + 4)
@@ -204,7 +204,7 @@ fn array(element_type: &str, bytes: &[u8]) -> Result<Decoded, DecodeError> {
     };
     let dimensions = read_i32(0)?;
     if dimensions == 0 {
-        return Ok(("{}".to_owned(), DbEncoding::Text));
+        return Ok("{}".to_owned());
     }
     let dimensions = usize::try_from(dimensions).map_err(|_| DecodeError::Unreadable)?;
     let mut lengths = Vec::with_capacity(dimensions);
@@ -229,12 +229,12 @@ fn array(element_type: &str, bytes: &[u8]) -> Result<Decoded, DecodeError> {
             .get(offset..offset + length)
             .ok_or(DecodeError::Unreadable)?;
         offset += length;
-        let (text, encoding) = decode(element_type, slice)?;
-        if encoding == DbEncoding::Base64 {
+        let cell = decode(element_type, slice)?;
+        if cell.encoding.is_some() {
             // A binary element inside a literal cannot be told from text.
             return Err(DecodeError::Unsupported);
         }
-        cells.push(quote_element(&text));
+        cells.push(quote_element(cell.value.as_str().unwrap_or_default()));
     }
     // PostgreSQL prints the subscripts when a lower bound is not 1, and reads
     // them back; without them `[0:1]={a,b}` returns as a different array.
@@ -248,10 +248,7 @@ fn array(element_type: &str, bytes: &[u8]) -> Result<Decoded, DecodeError> {
             .collect();
         format!("{}=", ranges.concat())
     };
-    Ok((
-        format!("{subscripts}{}", nest(&cells, &lengths)),
-        DbEncoding::Text,
-    ))
+    Ok(format!("{subscripts}{}", nest(&cells, &lengths)))
 }
 
 /// The literal form: `{a,b}`, with quotes where a value could be read as

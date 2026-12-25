@@ -146,18 +146,17 @@ impl LinePlot<'_> {
 mod tests {
     use super::*;
     use crate::domain::functions::result_chart::{Chart as ResultChart, ChartPlan, build_chart};
-    use crate::domain::types::database::{DbColumn, DbEncoding};
+    use crate::domain::types::database::DbColumn;
     use crate::shell::tui::testing::{buffer_lines, render_frame};
-    use serde_json::json;
 
     fn render(cells: &[[&str; 2]], width: u16) -> Vec<String> {
         let column = |name: &str| DbColumn {
             name: name.into(),
             data_type: None,
-            encoding: DbEncoding::Text,
+            encoding: None,
             storage: None,
         };
-        let rows = cells.iter().map(|row| row.map(|cell| json!(cell)).to_vec());
+        let rows = cells.iter().map(|row| row.map(Into::into).to_vec());
         let result = DbResult::new(
             vec![column("日付"), column("total\u{7}")],
             rows.collect(),

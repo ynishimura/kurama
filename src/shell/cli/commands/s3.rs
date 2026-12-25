@@ -16,6 +16,7 @@ use crate::{
             s3_scan::{Scan, Scanned, key_contains},
         },
         types::{
+            CellValue,
             limits::S3_READ,
             s3_browse::{
                 DEFAULT_PAGE_SIZE, DEFAULT_REQUEST_TIMEOUT_SECS, DEFAULT_SEARCH_OBJECTS, S3Cursor,
@@ -31,7 +32,6 @@ use crate::{
         cli::client::tab_separated,
     },
 };
-use serde_json::Value;
 use std::sync::Arc;
 
 /// What one run reads: where, how, and from which position.
@@ -421,7 +421,7 @@ fn print_output(output: &S3Output, json: bool) -> Result<(), JqFailed> {
         return Ok(());
     }
     if let Some(buckets) = &result.buckets {
-        let rows: Vec<Vec<Value>> = buckets
+        let rows: Vec<Vec<CellValue>> = buckets
             .iter()
             .map(|b| {
                 vec![
@@ -437,7 +437,7 @@ fn print_output(output: &S3Output, json: bool) -> Result<(), JqFailed> {
         );
         return Ok(());
     }
-    let rows: Vec<Vec<Value>> = result
+    let rows: Vec<Vec<CellValue>> = result
         .prefixes
         .iter()
         .map(|p| vec!["prefix".into(), p.clone().into(), "".into(), "".into()])
@@ -445,7 +445,7 @@ fn print_output(output: &S3Output, json: bool) -> Result<(), JqFailed> {
             vec![
                 "object".into(),
                 o.key.clone().into(),
-                o.size.into(),
+                o.size.to_string().into(),
                 o.last_modified.clone().unwrap_or_default().into(),
             ]
         }))

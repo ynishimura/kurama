@@ -52,4 +52,4 @@ stdout = { equals = "id\n1\n2\n" }
 
 [[expect.runs]]
 run = 3
-stdout_json = { "/rows" = [["1", "42"], ["4", "9223372036854775807"]], "/columns/1/encoding" = "text", "/row_count" = 2, "/truncated" = false }
+stdout_json = { "/rows" = [[1, 42], [4, 9223372036854775807]], "/columns/1/encoding" = "<null>", "/row_count" = 2, "/truncated" = false }

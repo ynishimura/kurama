@@ -2,7 +2,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::json;
 
 use super::*;
-use crate::domain::types::dataset::{SqlFault, SqlFaultKind, SqlPosition};
+use crate::domain::types::dataset::{SqlFault, SqlPosition};
 use crate::shell::tui::database::model::DbModel;
 use crate::shell::tui::database::testing::fixtures;
 
@@ -163,10 +163,7 @@ fn data_tui_a_wrong_statement_is_marked_under_a_search() {
     let failure = Failure {
         message: "DATA_FAILED: no column amout".into(),
         stopped: false,
-        sql_fault: Some(SqlFault {
-            kind: SqlFaultKind::Unexplained,
-            at: None,
-        }),
+        sql_fault: Some(SqlFault::unexplained()),
     };
     answer(&mut model, query, Err(failure));
     assert!(model.sql_fault.is_some());
@@ -190,8 +187,8 @@ fn data_tui_a_wrong_statement_gets_the_cursor_where_it_is_wrong() {
             key(&mut model, KeyCode::Char('x'));
         }
         let fault = SqlFault {
-            kind: SqlFaultKind::Unexplained,
             at: SqlPosition::of(sql, offset),
+            ..SqlFault::unexplained()
         };
         let failure = Failure {
             message: "DATA_INVALID: the message".into(),

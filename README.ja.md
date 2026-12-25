@@ -36,7 +36,7 @@ kurama agent
 *デモには架空のデータを使っています。[デモページ](https://ynishimura.github.io/kurama/?lang=ja#watch)では例を選んで、一時停止、再生、コマンドのコピーができます。*
 
 ## 機能
-<!-- en: 7b7fd441b4bb -->
+<!-- en: 86c5efe4a49f -->
 
 | やりたいこと | コマンド | 設定と使い方 |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ kurama agent
 | 選んだロールで AWS コンソールを開く | `kurama console dev` | [シェルとコンソール](#使い方) |
 | GitHub のユーザー名を確認する | `kurama api github /user --jq .login` | 不要。[初回だけトークンを尋ねます](#最初の切り替え) |
 | API を試して再実行用のコマンドをコピーする | `kurama api github` | [OpenAPI エクスプローラー](#openapi-エクスプローラー) |
-| 内蔵の DuckDB で行数を数える | `kurama data orders.csv --query 'SELECT count(*) FROM data'` | [CSV、JSONL、Parquet](#ファイルの分析) |
+| 内蔵の DuckDB で行数を数える | `kurama data orders.csv --query 'SELECT count(*) FROM orders'` | [CSV、JSONL、Parquet](#ファイルの分析) |
 | バケットの中身を見る | `kurama` のあと `s` | [S3 の閲覧](#s3-の閲覧) |
 | データベースのテーブルを一覧表示する | `kurama db app --tables` | [SQLite、PostgreSQL、MySQL、Aurora DSQL](#データベース) |
 
@@ -1017,7 +1017,7 @@ jq の入力欄では、Tab で実際のレスポンスからフィールド名�
 ```bash
 kurama data ./events.jsonl
 kurama data 'https://my-bucket.s3.amazonaws.com/orders.parquet' --aws-profile ops
-kurama data ./events.jsonl --query 'SELECT count(*) FROM data' --jq '.rows'
+kurama data ./events.jsonl --query 'SELECT count(*) FROM events' --jq '.rows'
 kurama data --from ./orders.csv --describe data --json
 kurama data --from ./events.jsonl --query 'SELECT count(*) FROM data' --json
 kurama data --from './orders/*.parquet' --query 'SELECT sum(amount) FROM data' --json
@@ -1025,6 +1025,10 @@ kurama data --from 's3://my-bucket/orders.parquet' --aws-profile ops --region ap
 kurama data --from ./orders.csv --query 'SELECT * FROM data' --export ./orders.parquet
 kurama agent --kind data --json
 ```
+
+1 つのファイルはテーブル `data` であり、ファイル自身の名前でも同じテーブルとして読めます。`events.jsonl` なら `FROM events`、`order.2026-08.csv` なら `FROM "order.2026-08"` です。`--tables` は両方の名前を一覧にします。`./orders/*.parquet` のような複数のファイルは、テーブル `data` だけになります。
+
+JSON の数値は、どれだけ長くてもすべての桁を保った数値です。そのため `--jq '[.rows[] | select(.[1] > 500)]'` は値の大小で比較します。JSON に対応する数値がない `NaN` と無限大は文字列です。リストや構造体はその JSON を文字列にしたもので、中の数値も文字列です。
 
 S3 のオブジェクトはバケット自身のリージョンで読みます。AWS プロファイルにそのリージョンを書いておく必要はなく、`--region` で固定することもできます。AssumeRole はプロファイルのリージョンで実行します。
 
@@ -1053,10 +1057,10 @@ DuckDB は `#` をコメントの始まりと見なすことがあります。�
 実行できない SELECT は、行を読む前に、何がどこで間違っているかを示して終わります。
 
 ```text
-error[DATA_INVALID]: no column "amout" here; did you mean "amount"? (line 1, column 8)
+error[DATA_INVALID]: no column "amout" here (line 1, column 8); the columns are "id", "amount"; did you mean "amount"?
 ```
 
-存在しないテーブル、構文エラー、1 つの SELECT ではない文にも、それぞれ別のメッセージがあります。メッセージに入るのは、文字、数字、`_`、`-`、空白だけでできた名前に限られるため、引用符で囲んだ URL は出ません。ヘッダーのない CSV の列名は、`--describe` が示すとおり先頭行の値です。
+示す名前は最大 10 個です。存在しないテーブル（テーブルの一覧を示します）、構文エラー、1 つの SELECT ではない文にも、それぞれ別のメッセージがあります。メッセージに入るのは、文字、数字、`_`、`-`、空白だけでできた名前に限られるため、引用符で囲んだ URL は出ません。ヘッダーのない CSV の列名は、`--describe` が示すとおり先頭行の値です。
 
 端末で `kurama data <WORKSPACE>` を実行すると、データエクスプローラーが開きます。パスや S3 の URL では `--explore` を付けます。
 
@@ -1107,7 +1111,7 @@ kurama status --kind s3 --json    # the [s3.*] connections, nothing reached
 
 ロールは画面を開く前に引き受け、認証情報の残り時間が 1 分を切ったときだけ引き受け直します。
 ## データベース
-<!-- en: e7a4be2c5d18 -->
+<!-- en: 0387311dc5c6 -->
 
 `kurama db` は、設定したデータベースか、パスで指定した SQLite ファイルを読みます。DSN を組み立てたり、パスワードを探したり、`mysql` のコマンドラインを手で書いたりする必要はありません。
 
@@ -1178,7 +1182,7 @@ username = "admin"
 aws_profile = "dev"
 ```
 
-読み取りで書き込みは起きず、1 つの文が 2 つに化けることもありません。SQLite ファイルは読み取り専用で開き、SQLite がどの文も実行する前に文の数を数えるので、`SELECT 1; DROP TABLE t` が実行されることはありません。サーバーでは、文を読み取り専用トランザクションの中で実行します。パラメーターはバインドするため、値が SQL として解釈されることはありません。セルの値はどれもデータベースが保存している文字列のまま返すので、整数や小数の桁が欠けることはありません。`--schemas` と `--tables` はページ単位で返します（`--limit` と、次のページ用のカーソル）。`--query` には行数とバイト数の上限があり、途中で止めた場合はそう伝えます。タイムアウトしたときは、接続をただ切るのではなく、2 本目の接続から文をキャンセルします。
+読み取りで書き込みは起きず、1 つの文が 2 つに化けることもありません。SQLite ファイルは読み取り専用で開き、SQLite がどの文も実行する前に文の数を数えるので、`SELECT 1; DROP TABLE t` が実行されることはありません。サーバーでは、文を読み取り専用トランザクションの中で実行します。パラメーターはバインドするため、値が SQL として解釈されることはありません。JSON の数値はデータベースのすべての桁を保った数値なので、`--jq` は値の大小で比較します。それ以外の値は文字列か `null` です。SQLite ファイルにないテーブルを指定すると、エラーがあるテーブルの一覧を示します。`--schemas` と `--tables` はページ単位で返します（`--limit` と、次のページ用のカーソル）。`--query` には行数とバイト数の上限があり、途中で止めた場合はそう伝えます。タイムアウトしたときは、接続をただ切るのではなく、2 本目の接続から文をキャンセルします。
 
 踏み台からしか届かないデータベースには、AWS Systems Manager（SSM）でトンネルを張ります。kurama は踏み台を `Name` タグで探し（`instance_id` を指定することもできます）、SSM エージェントがオンラインでない踏み台は使いません。Session Manager プラグインにはセッショントークンをコマンドラインではなく環境変数で渡し、呼び出しがどう終わってもセッションとプラグインを終了させます。接続先はローカルのポートですが、サーバーの証明書には、直接接続するときと同じく、設定した `host` が載っている必要があります。載っていない場合（CNAME、別名、IP アドレスなど）、kurama はユーザー名を送る前に止まり、期待したホスト名をエラーに示します。`host` を証明書に載っている名前にしてください。別の名前で知っているサーバーなら、`tls = "verify-ca"` で名前の確認を省けます。その場合は、信頼する認証局が署名していれば、どのホストの証明書でも通ります。公開の Web 認証局は常に信頼され、`ca_file` はそこに追加されます。これらを決めるのはセクションだけです。`PGHOSTADDR` や `PGSSLROOTCERT` など `psql` 用の環境変数は接続に影響しません。`kurama exec` で起動するコマンドには、これまでどおり渡ります。
 

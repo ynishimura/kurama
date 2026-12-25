@@ -10,7 +10,6 @@
 use std::sync::Arc;
 
 use anyhow::Result;
-use serde_json::{Value, json};
 
 use crate::adapters::config::Config;
 use crate::domain::types::database::{DbColumn, DbEncoding, DbResult, DbStopReason};
@@ -185,7 +184,7 @@ fn listing(sources: &[DataSource]) -> DbResult {
     let column = |name: &str| DbColumn {
         name: name.to_owned(),
         data_type: None,
-        encoding: DbEncoding::Text,
+        encoding: None,
         storage: None,
     };
     let rows = sources.iter().map(|source| {
@@ -195,7 +194,7 @@ fn listing(sources: &[DataSource]) -> DbResult {
             Some(DataFormat::Parquet) => "parquet",
             None => "table",
         };
-        vec![json!(""), json!(source.name), json!(format)]
+        vec!["".into(), source.name.as_str().into(), format.into()]
     });
     DbResult::new(
         vec![column("schema"), column("name"), column("type")],
@@ -205,26 +204,17 @@ fn listing(sources: &[DataSource]) -> DbResult {
     )
 }
 
-/// The engine's rows as the table explorer shows them: text or NULL.
+/// The engine's answer as the table explorer takes it.
 fn into_table(result: DataResult) -> DbResult {
     let columns = result.columns.into_iter().map(|column| DbColumn {
         name: column.name,
-        encoding: match column.data_type.as_str() {
-            "Binary" => DbEncoding::Base64,
-            _ => DbEncoding::Text,
-        },
+        encoding: (column.data_type == "Binary").then_some(DbEncoding::Base64),
         data_type: Some(column.data_type),
         storage: None,
     });
-    let as_text = |value: Value| match value {
-        Value::Null | Value::String(_) => value,
-        other => Value::String(other.to_string()),
-    };
-    let rows = result.rows.into_iter();
     DbResult::new(
         columns.collect(),
-        rows.map(|row| row.into_iter().map(as_text).collect())
-            .collect(),
+        result.rows,
         result.stop_reason.map(|reason| match reason.as_str() {
             "max_rows" => DbStopReason::MaxRows,
             _ => DbStopReason::MaxResultBytes,
@@ -236,6 +226,7 @@ fn into_table(result: DataResult) -> DbResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::types::CellValue;
 
     fn files(args: DataArgs) -> Files {
         let config = Config::parse(
@@ -315,35 +306,27 @@ mod tests {
             result_bytes: 0,
         });
         let encodings: Vec<_> = table.columns.iter().map(|c| c.encoding).collect();
-        assert_eq!(encodings, [DbEncoding::Base64, DbEncoding::Text]);
+        assert_eq!(encodings, [Some(DbEncoding::Base64), None]);
     }
 
-    /// The grid draws and copies text: a number keeps its digits, NULL stays
-    /// apart from the word, and a cut result still says what cut it.
+    /// The type of a column stays beside its cells, and a cut result still says
+    /// what cut it.
     #[test]
-    fn data_explorer_rows_are_text_or_null() {
+    fn data_explorer_keeps_the_types_and_what_cut_the_rows() {
         use crate::domain::types::dataset::DataColumn;
         let result = |stop_reason: &str| DataResult {
             columns: vec![DataColumn {
                 name: "amount".into(),
                 data_type: "DECIMAL(4,2)".into(),
             }],
-            rows: vec![
-                vec![json!(12)],
-                vec![json!("10.00")],
-                vec![Value::Null],
-                vec![json!([1, 2])],
-            ],
-            row_count: 4,
+            rows: vec![vec![CellValue::number("10.00".into())]],
+            row_count: 1,
             truncated: true,
             stop_reason: Some(stop_reason.into()),
             result_bytes: 9,
         };
         let table = into_table(result("max_rows"));
-        assert_eq!(
-            table.rows.concat(),
-            [json!("12"), json!("10.00"), Value::Null, json!("[1,2]")]
-        );
+        assert_eq!(table.rows[0][0].as_str(), Some("10.00"));
         assert_eq!(table.columns[0].data_type.as_deref(), Some("DECIMAL(4,2)"));
         assert!(matches!(table.stop_reason(), Some(DbStopReason::MaxRows)));
         let table = into_table(result("max_result_bytes"));

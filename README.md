@@ -44,7 +44,7 @@ kurama agent
 | Open the AWS console as a role | `kurama console dev` | [Shell and console](#usage) |
 | See your GitHub login | `kurama api github /user --jq .login` | None: [it asks for a token once](#make-your-first-switch) |
 | Explore endpoints and copy a repeatable command | `kurama api github` | [OpenAPI explorer](#openapi-explorer) |
-| Count rows with embedded DuckDB | `kurama data orders.csv --query 'SELECT count(*) FROM data'` | [CSV, JSONL and Parquet](#file-analysis) |
+| Count rows with embedded DuckDB | `kurama data orders.csv --query 'SELECT count(*) FROM orders'` | [CSV, JSONL and Parquet](#file-analysis) |
 | Browse a bucket | `kurama` then `s` | [S3 browsing](#s3-browsing) |
 | List tables in a database | `kurama db app --tables` | [SQLite, PostgreSQL, MySQL, Aurora DSQL](#databases) |
 
@@ -1689,7 +1689,7 @@ install the DuckDB CLI or any DuckDB extension.
 ```bash
 kurama data ./events.jsonl
 kurama data 'https://my-bucket.s3.amazonaws.com/orders.parquet' --aws-profile ops
-kurama data ./events.jsonl --query 'SELECT count(*) FROM data' --jq '.rows'
+kurama data ./events.jsonl --query 'SELECT count(*) FROM events' --jq '.rows'
 kurama data --from ./orders.csv --describe data --json
 kurama data --from ./events.jsonl --query 'SELECT count(*) FROM data' --json
 kurama data --from './orders/*.parquet' --query 'SELECT sum(amount) FROM data' --json
@@ -1697,6 +1697,16 @@ kurama data --from 's3://my-bucket/orders.parquet' --aws-profile ops --region ap
 kurama data --from ./orders.csv --query 'SELECT * FROM data' --export ./orders.parquet
 kurama agent --kind data --json
 ```
+
+One file is the table `data`, and the same table under its own name:
+`FROM events` for `events.jsonl`, `FROM "order.2026-08"` for
+`order.2026-08.csv`. `--tables` lists both names. Several files, as with
+`./orders/*.parquet`, are the table `data` only.
+
+In the JSON a number is a number with every digit, however long, so `--jq`
+compares it by value: `--jq '[.rows[] | select(.[1] > 500)]'`. `NaN` and the
+infinities, which JSON has no number for, are strings. A list or a struct is
+its JSON in a string, with the numbers in it as strings.
 
 S3 objects are read in the bucket's own region, which the AWS profile does
 not have to name; `--region` pins it. AssumeRole still runs in the
@@ -1746,10 +1756,10 @@ none. A line that is no row then fails the query.
 A SELECT that does not run says why, and where, before a row is read:
 
 ```text
-error[DATA_INVALID]: no column "amout" here; did you mean "amount"? (line 1, column 8)
+error[DATA_INVALID]: no column "amout" here (line 1, column 8); the columns are "id", "amount"; did you mean "amount"?
 ```
 
-An unknown table, a syntax error and a statement that is not one SELECT each have
+At most ten names are listed. An unknown table, which lists the tables, a syntax error and a statement that is not one SELECT each have
 their own message. It repeats only names made of letters, digits, `_`, `-` and
 spaces, so a URL in quotes never shows. The names of a CSV without a header are the
 values of its first row, as `--describe` lists them.
@@ -1928,8 +1938,9 @@ A read cannot write, and it cannot turn into two statements. A SQLite file
 is opened read-only, and SQLite counts the statements before any of them
 runs, so `SELECT 1; DROP TABLE t` never executes. A server runs the statement
 in a read-only transaction. Parameters are bound, so a value is never read as
-SQL. Every cell comes back as the string the database stored, so integers and
-decimals keep all their digits. `--schemas` and `--tables` return pages
+SQL. In the JSON a number is a number with all the digits of the database, so
+`--jq` compares it by value, and any other value is a string or `null`. A table
+that a SQLite file does not have is answered with the tables it has. `--schemas` and `--tables` return pages
 (`--limit`, plus a cursor for the next page). `--query` is bounded by rows and
 bytes, and says when it stopped. On a timeout, kurama cancels the statement
 from a second connection instead of just hanging up.

@@ -1,7 +1,9 @@
 //! Resolve workspace and request precedence into one validated analysis plan.
 use crate::{
     adapters::{aws::s3_data, config::Config},
-    domain::types::dataset::{DataError, DataLimits, DataRequest, DataSource, InvalidInput},
+    domain::types::dataset::{
+        AD_HOC_TABLE, DataError, DataLimits, DataRequest, DataSource, InvalidInput, own_table_name,
+    },
 };
 use std::path::Path;
 
@@ -60,9 +62,11 @@ pub(crate) fn plan(
                 a.region.clone().or(w.region.clone()),
             )
         } else {
+            let path = a.from.clone().unwrap();
             let source = DataSource {
-                name: "data".into(),
-                path: a.from.clone().unwrap(),
+                name: AD_HOC_TABLE.into(),
+                alias: own_table_name(&path).map(Into::into),
+                path,
                 format: None,
                 types: a.types.clone(),
                 header: a.header,
@@ -138,11 +142,6 @@ pub(crate) fn plan(
             }
             source.path = root.join(&source.path).to_string_lossy().into_owned();
         }
-    }
-    if let Some(table) = &a.table
-        && !sources.iter().any(|s| s.name.eq_ignore_ascii_case(table))
-    {
-        return Err(DataError::Invalid(InvalidInput::UnknownTable));
     }
     if let Some(path) = &a.export
         && (path.contains("://")
@@ -279,12 +278,11 @@ path = "s3://bucket/orders.csv"
     }
 
     #[test]
-    fn data_plan_workspace_options_and_unknown_tables_are_rejected() {
+    fn data_plan_options_a_workspace_does_not_take_are_rejected() {
         let config = config();
         for args in [
             vec!["data", "lake", "--tables", "--delimiter", "|"],
             vec!["data", "lake", "--tables", "--comment", ""],
-            vec!["data", "lake", "--preview", "missing"],
             vec!["data", "lake", "--tables", "--s3-source", "missing"],
         ] {
             assert!(make_plan(&args, &config).is_err(), "{args:?}");

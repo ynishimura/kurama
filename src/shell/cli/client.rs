@@ -6,8 +6,8 @@ use super::error_code::ErrorCode;
 use crate::adapters::jq::check_filter;
 use crate::domain::functions::terminal_text::safe_text;
 use clap::builder::ArgPredicate;
+use crate::domain::types::CellValue;
 use clap::{Arg, ArgAction, Command, ValueHint};
-use serde_json::Value;
 use std::ffi::OsString;
 use std::io::Read;
 use strum::VariantArray;
@@ -261,16 +261,13 @@ pub fn is_unopenable(error: &std::io::Error) -> bool {
 
 /// A header line and one line per row, tab-separated, every name and cell
 /// through `safe_text`.
-pub fn tab_separated<'a>(names: impl Iterator<Item = &'a str>, rows: &[Vec<Value>]) -> String {
+pub fn tab_separated<'a>(names: impl Iterator<Item = &'a str>, rows: &[Vec<CellValue>]) -> String {
     let mut text = names.map(safe_text).collect::<Vec<_>>().join("\t");
     text.push('\n');
     for row in rows {
         text.push_str(
             &row.iter()
-                .map(|cell| match cell.as_str() {
-                    Some(cell) => safe_text(cell),
-                    None => safe_text(&cell.to_string()),
-                })
+                .map(|cell| safe_text(cell.as_str().unwrap_or("null")))
                 .collect::<Vec<_>>()
                 .join("\t"),
         );

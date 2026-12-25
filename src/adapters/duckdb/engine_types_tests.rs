@@ -2,7 +2,8 @@
 //! them. `tests/fixtures/data/engine_types.json` was written while results
 //! were read through Arrow, and pins that spelling for the reader that
 //! replaced it: the type names in `columns[].data_type` and the text of every
-//! value. Where the Arrow reader had no answer, the document holds what this
+//! value. A row is pinned as the text it is printed as, for a parsed number of
+//! many digits is rounded. Where the Arrow reader had no answer, the document holds what this
 //! one gives: a zoned timestamp in UTC, a zoned time with its offset, the
 //! engine's `infinity`, a year before -262143 or after 262142, the time
 //! `24:00:00`, and `UHUGEINT` inside a nested type.
@@ -113,7 +114,7 @@ fn read(connection: &Connection, sql: &str) -> Value {
     match result::collect(connection, sql, &limits()) {
         Ok(result) => json!({
             "columns": result.columns.iter().map(|column| json!([column.name, column.data_type])).collect::<Vec<_>>(),
-            "rows": result.rows,
+            "rows": result.rows.iter().map(|row| serde_json::to_string(row).unwrap()).collect::<Vec<_>>(),
         }),
         Err(error) => json!({ "error": format!("{error:?}") }),
     }
@@ -145,7 +146,7 @@ fn spell_engine_types() -> Value {
         .as_array()
         .expect("the columns of test_all_types")
     {
-        let name = name[0].as_str().unwrap();
+        let [name]: [String; 1] = serde_json::from_str(name.as_str().unwrap()).unwrap();
         let sql = format!("SELECT \"{name}\" FROM test_all_types()");
         document.insert(sql.clone(), read(&connection, &sql));
     }

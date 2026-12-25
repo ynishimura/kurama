@@ -3,9 +3,13 @@
 //! The engine's text can quote a cell, a path or a literal, so none of it
 //! leaves here: the fault is rebuilt from the kind, the place and the name in
 //! the structured error (`errors_as_json`), and from the parsed tree.
-use super::sql;
+use super::connection::Connection;
+use super::{result, sql};
 use crate::domain::functions::close_names::closest_name;
-use crate::domain::types::dataset::{PlainName, SqlFault, SqlFaultKind, SqlPosition};
+use crate::domain::types::dataset::{
+    DataError, DataLimits, SqlFault, SqlFaultKind, SqlPosition, sql_string,
+};
+use crate::domain::types::{CellValue, NameList, PlainName};
 use serde_json::Value;
 
 /// A statement `json_serialize_sql` could not write as a tree.
@@ -21,25 +25,22 @@ pub(super) fn explain_parse(sql: &str, error: &Value) -> SqlFault {
     SqlFault {
         kind,
         at: error_position(sql, error),
+        known: None,
     }
 }
 
-/// A table reference of the tree that names none of `sources`.
-pub(super) fn explain_reference(sql: &str, reference: &Value, sources: &[String]) -> SqlFault {
-    let kind = if reference["type"] == "BASE_TABLE" {
-        let table = reference["table_name"].as_str().unwrap_or_default();
-        let closest = closest_name(table, sources.iter().map(String::as_str));
-        SqlFaultKind::UnknownTable {
-            name: written_name(&reference["qualified_name"]["path"]),
-            closest: closest.and_then(|name| PlainName::of(&[name])),
-        }
-    } else {
-        SqlFaultKind::Unexplained
-    };
-    SqlFault {
-        kind,
-        at: place(sql, &reference["query_location"]),
+/// A table reference of the tree that names none of `tables`.
+pub(super) fn explain_reference(sql: &str, reference: &Value, tables: &[&str]) -> SqlFault {
+    let at = place(sql, &reference["query_location"]);
+    if reference["type"] != "BASE_TABLE" {
+        return SqlFault {
+            at,
+            ..SqlFault::unexplained()
+        };
     }
+    let table = reference["table_name"].as_str().unwrap_or_default();
+    let written = written_name(&reference["qualified_name"]["path"]);
+    SqlFault::unknown_table(table, written, at, tables)
 }
 
 /// A statement that parsed and names known tables, but did not bind.
@@ -65,7 +66,62 @@ pub(super) fn explain_binding(sql: &str, tree: &Value, error: &Value) -> SqlFaul
     SqlFault {
         kind,
         at: error_position(sql, error),
+        known: None,
     }
+}
+
+/// `error` with the columns of the `tables` the statement reads, when it is
+/// about a column.
+pub(super) fn list_columns(
+    connection: &Connection,
+    tables: &[String],
+    mut error: DataError,
+) -> DataError {
+    if let DataError::Sql(fault) = &mut error
+        && let SqlFaultKind::UnknownColumn { .. } | SqlFaultKind::RefusedColumn(_) = fault.kind
+    {
+        let columns = tables.iter().flat_map(|table| {
+            let of_table = columns_of(connection, table).unwrap_or_default();
+            of_table.into_iter().map(move |column| match tables {
+                [_] => PlainName::of(&[&column]),
+                _ => PlainName::of(&[table, &column]),
+            })
+        });
+        fault.known = NameList::of(columns);
+    }
+    error
+}
+
+/// The first of the columns `wanted` in a preview that `table` does not have.
+pub(super) fn explain_preview(
+    connection: &Connection,
+    table: &str,
+    wanted: &[String],
+) -> Option<SqlFault> {
+    let columns = columns_of(connection, table)?;
+    let has = |name: &&String| columns.iter().any(|known| known.eq_ignore_ascii_case(name));
+    let missing = wanted.iter().find(|name| !has(name))?;
+    let closest = closest_name(missing, columns.iter().map(String::as_str));
+    Some(SqlFault {
+        kind: SqlFaultKind::UnknownColumn {
+            name: PlainName::of(&[missing]),
+            closest: closest.and_then(|name| PlainName::of(&[name])),
+        },
+        at: None,
+        known: NameList::of(columns.iter().map(|name| PlainName::of(&[name]))),
+    })
+}
+
+/// From the catalog, which has them since the view was created: DESCRIBE opens
+/// the files again.
+fn columns_of(connection: &Connection, table: &str) -> Option<Vec<String>> {
+    let question = format!(
+        "SELECT column_name FROM duckdb_columns() WHERE table_name = {} ORDER BY column_index",
+        sql_string(table)
+    );
+    let rows = result::collect_complete(connection, &question, &DataLimits::default()).ok()?;
+    let name = |row: &Vec<CellValue>| row.first()?.as_str().map(str::to_owned);
+    rows.iter().map(name).collect()
 }
 
 /// The engine joins its candidates with commas, which a header can hold as

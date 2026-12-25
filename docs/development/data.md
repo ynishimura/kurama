@@ -155,7 +155,11 @@ use the request field names, including `query_timeout_secs`.
 {"operation":"query","args":{"sql":"SELECT count(*) AS count FROM orders","max_rows":100}}
 ```
 
-SQL uses registered source views and CTEs. Single read-only SELECT statements,
+SQL uses registered source views and CTEs. One file given by its path is the view
+`data` and has a second name, its own without the extension (`own_table_name`): a
+view of that name is made only for a statement that reads it, as a view opens the
+file. `--describe`, `--preview` and `--summary` settle either name on `data`. A
+glob has no second name, and neither has a file called `data`. Single read-only SELECT statements,
 aggregates, JOINs, windows, and pure `range` / `generate_series` / `unnest`
 table functions are supported. DuckDB parses the statement and its table
 references with CTE scopes and declaration order preserved; catalog inspection
@@ -175,13 +179,18 @@ structured error (`errors_as_json`) and from the parsed tree; its text is never
 passed on, as it can quote a cell, a path or a literal. A name is repeated only when
 it is letters, digits, `_`, `-` and spaces (`PlainName`): any other one can be a
 signed URL. The names are the ones `--describe` lists, so for a CSV without a header
-they are the values of its first row. A reason kurama does not read keeps the
+they are the values of its first row. The tables there are, or the columns of the
+tables the statement reads, are listed after the place, at most ten (`NameList`);
+the columns come from the catalog, so no file is opened again. A reason kurama does not read keeps the
 general message, and S3 refusing the reads of the check stays an S3 error.
 
-Result columns remain ordered, including duplicate names. Numeric values are
-strings to preserve integer and DECIMAL precision; null is JSON null, booleans
-are booleans, binary is base64, and nested values are JSON strings with numeric
-leaves also represented as strings. Dates and times are ISO 8601 text
+Result columns remain ordered, including duplicate names. A number is a JSON
+number with the digits the engine gives, of any length: `CellValue`
+(`src/domain/types/cell_value.rs`) holds the literal and writes it as it is, so no
+digit passes through a float. `NaN`, `inf` and `-inf` are strings, as JSON has no
+number for them. Null is JSON null, booleans are booleans, binary is base64, and a
+nested value is its JSON in a string, with the numbers in it as strings: the text
+output prints that same string. Dates and times are ISO 8601 text
 (`2024-02-29`, `12:34:56.500`, `2024-02-29T12:34:56.123456`): a year outside
 0000-9999 carries a sign, a TIMESTAMP WITH TIME ZONE is the instant in UTC
 with `Z`, a TIME WITH TIME ZONE keeps its offset (`12:34:56+09:00`), and the

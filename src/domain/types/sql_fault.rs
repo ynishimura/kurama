@@ -1,6 +1,7 @@
 //! What is wrong with a SELECT over files and where: names and words, never
 //! the text of the engine.
-use std::fmt;
+use super::plain_name::{NameList, PlainName};
+use crate::domain::functions::close_names::closest_name;
 
 /// A place in a statement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,16 +29,18 @@ impl SqlPosition {
 
 /// Why a statement did not run, found before a row was read.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("{kind}{}", place(.at))]
+#[error("{kind}{}{}{}", place(.at), listed(.kind, .known), guess(.kind))]
 pub struct SqlFault {
     pub kind: SqlFaultKind,
     pub at: Option<SqlPosition>,
+    /// The tables there are, or the columns of the tables the statement reads.
+    pub known: Option<NameList>,
 }
 
 /// `name` is absent when it is no plain one.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum SqlFaultKind {
-    #[error("no {} here{}", named("column", .name), guess(.closest))]
+    #[error("no {} here", named("column", .name))]
     UnknownColumn {
         name: Option<PlainName>,
         closest: Option<PlainName>,
@@ -46,7 +49,7 @@ pub enum SqlFaultKind {
     /// that it refuses the column there.
     #[error("the column {0} cannot be used here; check it with --describe")]
     RefusedColumn(PlainName),
-    #[error("no {} in the sources{}", named("table", .name), guess(.closest))]
+    #[error("no {} in the sources", named("table", .name))]
     UnknownTable {
         name: Option<PlainName>,
         closest: Option<PlainName>,
@@ -67,9 +70,18 @@ fn named(what: &str, name: &Option<PlainName>) -> String {
     }
 }
 
-fn guess(closest: &Option<PlainName>) -> String {
-    let guess = |name| format!("; did you mean {name}?");
-    closest.as_ref().map(guess).unwrap_or_default()
+fn guess(kind: &SqlFaultKind) -> String {
+    match kind {
+        SqlFaultKind::UnknownColumn {
+            closest: Some(name),
+            ..
+        }
+        | SqlFaultKind::UnknownTable {
+            closest: Some(name),
+            ..
+        } => format!("; did you mean {name}?"),
+        _ => String::new(),
+    }
 }
 
 fn place(at: &Option<SqlPosition>) -> String {
@@ -77,25 +89,13 @@ fn place(at: &Option<SqlPosition>) -> String {
     at.as_ref().map(place).unwrap_or_default()
 }
 
-/// A name a message can repeat: letters of any script, digits, `_`, `-` and
-/// spaces. Any other one can be a signed URL, or change how the message reads.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlainName(String);
-
-impl PlainName {
-    /// `parts` are a table and its column, for example.
-    pub fn of(parts: &[&str]) -> Option<Self> {
-        let plain = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | ' ');
-        let name = parts.join(".");
-        (parts.iter().all(|part| part.chars().all(plain)) && name.chars().count() <= 64)
-            .then_some(Self(name))
-    }
-}
-
-impl fmt::Display for PlainName {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "\"{}\"", self.0)
-    }
+fn listed(kind: &SqlFaultKind, known: &Option<NameList>) -> String {
+    let what = match kind {
+        SqlFaultKind::UnknownTable { .. } => "tables",
+        _ => "columns",
+    };
+    let listed = |names: &NameList| format!("; the {what} are {names}");
+    known.as_ref().map(listed).unwrap_or_default()
 }
 
 impl SqlFault {
@@ -103,6 +103,25 @@ impl SqlFault {
         Self {
             kind: SqlFaultKind::Unexplained,
             at: None,
+            known: None,
+        }
+    }
+
+    /// `table` is none of `tables`; `written` is how the statement names it.
+    pub fn unknown_table(
+        table: &str,
+        written: Option<PlainName>,
+        at: Option<SqlPosition>,
+        tables: &[&str],
+    ) -> Self {
+        let closest = closest_name(table, tables.iter().copied());
+        Self {
+            kind: SqlFaultKind::UnknownTable {
+                name: written,
+                closest: closest.and_then(|name| PlainName::of(&[name])),
+            },
+            at,
+            known: NameList::of(tables.iter().map(|name| PlainName::of(&[name]))),
         }
     }
 
@@ -138,26 +157,24 @@ mod tests {
     }
 
     #[test]
-    fn data_sql_fault_repeats_plain_names_only() {
-        let shown = |parts: &[&str]| PlainName::of(parts).map(|name| name.to_string());
-        for name in ["amount", "net-amount 2026", "売上_合計", "Größe", "العدد"] {
-            assert_eq!(shown(&[name]), Some(format!("\"{name}\"")));
-        }
-        assert_eq!(shown(&["o", "id"]).as_deref(), Some("\"o.id\""));
-        assert!(shown(&["x".repeat(64).as_str()]).is_some());
-        for name in [
-            "https://user:PW@host/x",
-            "s3://b/k?X-Amz-Signature=0a",
-            "a\nb",
-            "a\u{1b}[31mb",
-            "a\u{202e}b",
-            "a\"b",
-            "a'b",
-            "o.id",
-            "x".repeat(65).as_str(),
-        ] {
-            assert_eq!(shown(&["o", name]), None, "{name:?}");
-        }
+    fn data_sql_fault_says_what_there_is_after_the_place() {
+        let table = SqlFault::unknown_table(
+            "ordrs",
+            PlainName::of(&["main", "ordrs"]),
+            SqlPosition::of("FROM main.ordrs", 5),
+            &["data", "orders"],
+        );
+        assert_eq!(
+            table.to_string(),
+            "no table \"main.ordrs\" in the sources (line 1, column 6); \
+             the tables are \"data\", \"orders\"; did you mean \"orders\"?"
+        );
+        let column = SqlFault {
+            kind: SqlFaultKind::RefusedColumn(PlainName::of(&["o", "x"]).unwrap()),
+            at: None,
+            known: NameList::of([PlainName::of(&["id"])]),
+        };
+        assert!(column.to_string().ends_with("; the columns are \"id\""));
     }
 
     #[test]
@@ -167,7 +184,12 @@ mod tests {
                 name: None,
                 closest,
             };
-            SqlFault { kind, at: None }.next_action()
+            SqlFault {
+                kind,
+                at: None,
+                known: None,
+            }
+            .next_action()
         };
         assert_eq!(
             correct(PlainName::of(&["orders"])).unwrap(),

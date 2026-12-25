@@ -1,9 +1,9 @@
 //! The serializable database result envelope, shared by every operation and
 //! by the static plan `--dry-run` prints.
+use super::cell_value::CellValue;
 use super::database::{DbLimits, DbOperation};
 use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::Value;
 
 #[derive(Clone, Copy, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -183,9 +183,9 @@ pub enum DbStopReason {
 #[derive(Serialize, JsonSchema)]
 pub struct DbResult {
     pub columns: Vec<DbColumn>,
-    /// Every cell is a string or JSON null: an integer, a DECIMAL and a
-    /// timestamp reach the caller exactly as the database stored them.
-    pub rows: Vec<Vec<Value>>,
+    /// A number is a JSON number with every digit the database gave; NULL is
+    /// null; everything else, `NaN` and the infinities too, is a string.
+    pub rows: Vec<Vec<CellValue>>,
     pub row_count: usize,
     /// Whether the stream was cut. It is `stop_reason` said as a bool, and
     /// both are set by [`DbResult::new`], so a reader of the JSON cannot find
@@ -200,7 +200,7 @@ impl DbResult {
     /// passed in, so no later caller can set the two apart.
     pub fn new(
         columns: Vec<DbColumn>,
-        rows: Vec<Vec<Value>>,
+        rows: Vec<Vec<CellValue>>,
         stop_reason: Option<DbStopReason>,
         result_bytes: usize,
     ) -> Self {
@@ -229,7 +229,9 @@ pub struct DbColumn {
     pub name: String,
     /// The declared type. SQLite columns without a declaration have none.
     pub data_type: Option<String>,
-    pub encoding: DbEncoding,
+    /// Present when cells of the column are bytes, printed as base64.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub encoding: Option<DbEncoding>,
     /// What SQLite stored the cells as: it types values and not columns, so
     /// the declared type does not say how it orders them. `None` for the other
     /// engines, and for a column of NULLs or of bytes.
@@ -247,6 +249,5 @@ pub enum DbStorage {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DbEncoding {
-    Text,
     Base64,
 }

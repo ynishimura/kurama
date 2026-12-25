@@ -24,7 +24,7 @@ then_run = [
 [expect]
 exit_code = 0
 stderr_empty = true
-stdout_json = { "/rows" = [["3"]], "/meta/sources/0/name" = "data", "/meta/sources/0/comment" = "", "/meta/sources/0/guessed_comment" = "<null>" }
+stdout_json = { "/rows" = [[3]], "/meta/sources/0/name" = "data", "/meta/sources/0/comment" = "", "/meta/sources/0/guessed_comment" = "<null>" }
 sts_actions = []
 op_calls = 0
 no_files_written = true
@@ -46,7 +46,7 @@ stderr_excludes = ["SYNTHETIC"]
 [[expect.runs]]
 run = 2
 exit_code = 0
-stdout_json = { "/rows" = [["2"]], "/meta/sources/0/comment" = "<null>", "/meta/sources/0/guessed_comment" = "#" }
+stdout_json = { "/rows" = [[2]], "/meta/sources/0/comment" = "<null>", "/meta/sources/0/guessed_comment" = "#" }
 stdout_excludes = ["SYNTHETIC"]
 stderr_empty = true
 

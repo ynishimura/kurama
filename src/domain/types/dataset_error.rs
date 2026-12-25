@@ -111,8 +111,6 @@ pub enum InvalidInput {
     WorkspaceCsvOptions,
     #[error("unknown s3_source")]
     UnknownS3Source,
-    #[error("unknown source table; use --tables")]
-    UnknownTable,
     #[error("export needs a local .csv or .parquet path")]
     InvalidExportPath,
     #[error("S3 input requires aws_profile or s3_source")]
@@ -252,7 +250,7 @@ impl InvalidInput {
             Self::UnknownWorkspace => {
                 Some("run `kurama status --kind data` to list configured workspaces")
             }
-            Self::UnknownTable | Self::TableRequired => {
+            Self::TableRequired => {
                 Some("run the same data input with --tables, then choose a listed table")
             }
             Self::ExplorerNeedsTerminal => {

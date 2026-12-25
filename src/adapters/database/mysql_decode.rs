@@ -1,16 +1,15 @@
-//! MySQL binary values, as the strings the server stored.
+//! MySQL binary values, as the server stored them.
 //!
 //! A prepared statement answers in the binary protocol: integers are
 //! little-endian, temporal values are packed and length-prefixed, and DECIMAL
-//! and JSON arrive as the text MySQL itself would print. Nothing is turned
-//! into a JSON number, so a `BIGINT UNSIGNED` and a `DECIMAL(40,9)` keep every
-//! digit.
-use super::decode::{DecodeError, Decoded};
-use crate::domain::types::database::DbEncoding;
-use base64::Engine as _;
+//! and JSON arrive as the text MySQL itself would print. A number is kept as
+//! its digits, so a `BIGINT UNSIGNED` and a `DECIMAL(40,9)` keep every one.
+use super::decode::DecodeError;
+use super::rows::Cell;
+use crate::domain::types::CellValue;
 
-pub fn decode(type_name: &str, bytes: &[u8]) -> Result<Decoded, DecodeError> {
-    let text = match type_name {
+pub fn decode(type_name: &str, bytes: &[u8]) -> Result<Cell, DecodeError> {
+    let number = match type_name {
         // `BOOLEAN` is what sqlx calls a TINYINT(1); MySQL stores and prints 0
         // and 1, so that is what comes back.
         "BOOLEAN" | "TINYINT" => signed(bytes, 1)?,
@@ -25,20 +24,33 @@ pub fn decode(type_name: &str, bytes: &[u8]) -> Result<Decoded, DecodeError> {
         "FLOAT" => format!("{:?}", f32::from_le_bytes(fixed(bytes)?)),
         "DOUBLE" => format!("{:?}", f64::from_le_bytes(fixed(bytes)?)),
         // MySQL sends DECIMAL as the digits it stored, not as a float.
-        "DECIMAL" | "VARCHAR" | "CHAR" | "TEXT" | "JSON" | "ENUM" | "SET" => utf8(bytes)?,
-        "DATE" | "DATETIME" | "TIMESTAMP" => date_time(bytes)?,
-        "TIME" => time(bytes)?,
+        "DECIMAL" => decimal(&utf8(bytes)?),
         // BIT is a big-endian bit string; its value is the number it holds.
         "BIT" => bit(bytes),
-        "BLOB" | "BINARY" | "VARBINARY" => {
-            return Ok((
-                base64::engine::general_purpose::STANDARD.encode(bytes),
-                DbEncoding::Base64,
-            ));
-        }
+        _ => return other(type_name, bytes),
+    };
+    Ok(Cell::new(CellValue::number(number)))
+}
+
+fn other(type_name: &str, bytes: &[u8]) -> Result<Cell, DecodeError> {
+    let text = match type_name {
+        "VARCHAR" | "CHAR" | "TEXT" | "JSON" | "ENUM" | "SET" => utf8(bytes)?,
+        "DATE" | "DATETIME" | "TIMESTAMP" => date_time(bytes)?,
+        "TIME" => time(bytes)?,
+        "BLOB" | "BINARY" | "VARBINARY" => return Ok(Cell::bytes(bytes)),
         _ => return Err(DecodeError::Unsupported),
     };
-    Ok((text, DbEncoding::Text))
+    Ok(Cell::new(text.into()))
+}
+
+/// A `ZEROFILL` column is padded with zeros, which JSON has no number for.
+fn decimal(text: &str) -> String {
+    let digits = text.trim_start_matches('0');
+    if digits.is_empty() || digits.starts_with('.') {
+        format!("0{digits}")
+    } else {
+        digits.to_owned()
+    }
 }
 
 fn fixed<const N: usize>(bytes: &[u8]) -> Result<[u8; N], DecodeError> {

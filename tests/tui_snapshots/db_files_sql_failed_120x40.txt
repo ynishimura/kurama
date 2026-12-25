@@ -4,11 +4,11 @@
 ┃   events (jsonl)             ┃┃   '日本語' AS label, ▏amout                                                          ┃
 ┃                              ┃┃ FROM orders                                                                          ┃
 ┃                              ┃┃                                                                                      ┃
-┃                              ┃┃ no column "amout" here; did you mean "amount"? (line 2, column 19)                   ┃
+┃                              ┃┃ no column "amout" here (line 2, column 19); the columns are "customer_id", "amount"; ┃
+┃                              ┃┃ did you mean "amount"?                                                               ┃
 ┃                              ┃┃                                                                                      ┃
 ┃                              ┃┃ Enter or F5 runs one read-only SELECT over the tables.                               ┃
 ┃                              ┃┃ ^E (or e from the list) opens it in $EDITOR for several lines.                       ┃
-┃                              ┃┃                                                                                      ┃
 ┃                              ┃┃                                                                                      ┃
 ┃                              ┃┃                                                                                      ┃
 ┃                              ┃┃                                                                                      ┃

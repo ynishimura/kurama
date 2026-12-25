@@ -67,4 +67,4 @@ no_files_written = true
 [[throwaway.expect.runs]]
 run = 0
 exit_code = 0
-stdout_json = { "/operation" = "query", "/rows/0/0" = "1", "/row_count" = 1, "/meta/engine/name" = "postgresql" }
+stdout_json = { "/operation" = "query", "/rows/0/0" = 1, "/row_count" = 1, "/meta/engine/name" = "postgresql" }

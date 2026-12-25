@@ -1239,9 +1239,9 @@ mod tests {
 
         for (error, code, message, hint) in [
             (
-                anyhow::Error::from(DataError::Invalid(InvalidInput::UnknownTable)),
+                anyhow::Error::from(DataError::Invalid(InvalidInput::TableRequired)),
                 ErrorCode::DataInvalid,
-                "unknown source table; use --tables",
+                "multiple sources; specify a table name from --tables",
                 Some("run the same data input with --tables, then choose a listed table"),
             ),
             (

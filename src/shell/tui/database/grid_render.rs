@@ -164,7 +164,12 @@ mod tests {
             fixtures::text("day", "date"),
             fixtures::text("orders", "bigint"),
         ];
-        grid.result = DbResult::new(columns, rows, Some(DbStopReason::MaxRows), 0);
+        grid.result = DbResult::new(
+            columns,
+            fixtures::cells(rows),
+            Some(DbStopReason::MaxRows),
+            0,
+        );
         grid.show_next_view();
         let screen = screen(&model);
         let notes: Vec<_> = ["Partial: only the first 2 rows", "1 row left out: "]
@@ -191,7 +196,7 @@ mod tests {
             row("2024-03-03", Value::Null),
         ];
         let columns = std::mem::take(&mut grid.result.columns);
-        grid.result = DbResult::new(columns, rows, None, 0);
+        grid.result = DbResult::new(columns, fixtures::cells(rows), None, 0);
         grid.show_next_view();
         let screen = screen(&model);
         let note = "2 rows left out: the date or number has no place on the axes.";

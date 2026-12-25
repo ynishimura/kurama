@@ -57,4 +57,4 @@ no_files_written = true
 [[throwaway.expect.runs]]
 run = 0
 exit_code = 0
-stdout_json = { "/rows" = [["3"]], "/meta/region" = "{s3_other_region}" }
+stdout_json = { "/rows" = [[3]], "/meta/region" = "{s3_other_region}" }

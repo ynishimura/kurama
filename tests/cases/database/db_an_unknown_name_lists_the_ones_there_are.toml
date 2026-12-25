@@ -1,0 +1,38 @@
+# A table or a column that a SQLite file does not have is answered with the
+# ones it has. The column of a preview is refused too: in double quotes SQLite
+# takes an unknown one for a string and returns the word itself as each cell.
+id = "db_an_unknown_name_lists_the_ones_there_are"
+feature = "database"
+
+[combination]
+command = "db"
+client = "db"
+engine = "sqlite"
+db_op = "preview"
+
+[input]
+args = ["db", "{repo}/tests/fixtures/db/app.sqlite3", "--query", "SELECT count(*) FROM order_lines"]
+then_run = [
+  ["db", "{repo}/tests/fixtures/db/app.sqlite3", "--describe", "order_lines"],
+  ["db", "{repo}/tests/fixtures/db/app.sqlite3", "--preview", "orders", "--columns", "id", "--columns", "total", "--json"],
+]
+
+[expect]
+exit_code = 4
+stdout = "empty"
+sts_actions = []
+op_calls = 0
+no_files_written = true
+
+[expect.stderr_json]
+"/error/code" = "DB_REJECTED"
+"/error/server/message" = "no such column: total; the columns are \"id\", \"customer_id\", \"status\", \"amount\", \"note\""
+"/error/next_actions/0/operation" = "describe"
+
+[[expect.runs]]
+run = 0
+error = { code = "DB_REJECTED", exit = 4, message = "the database rejected the statement (1): no such table: order_lines; the tables are \"customers\", \"open_orders\", \"orders\"" }
+
+[[expect.runs]]
+run = 1
+error = { code = "DB_REJECTED", exit = 4, message = "the database rejected the statement (1): no such table: order_lines; the tables are \"customers\", \"open_orders\", \"orders\"" }

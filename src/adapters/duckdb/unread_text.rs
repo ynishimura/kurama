@@ -2,6 +2,7 @@
 //! lines that do not fit the columns it settles on, and what it takes for a
 //! comment.
 use super::{connection::Connection, result, sql};
+use crate::domain::types::CellValue;
 use crate::domain::types::dataset::{
     DataError, DataFormat, DataLimits, DataOperation, DataRequest, DataSource, InputFile,
 };
@@ -22,7 +23,7 @@ pub(super) fn note_unread(
     let Some(first) = files.first().filter(|file| file.size > 0) else {
         return Ok(());
     };
-    if source.format != Some(DataFormat::Csv) || !is_read(request, statement, &source.name) {
+    if source.format != Some(DataFormat::Csv) || !is_read(request, statement, source) {
         return Ok(());
     }
     let question = sql::sniff_sql(source, first);
@@ -36,21 +37,21 @@ pub(super) fn note_unread(
     }
     source.skipped_lines = (skipped > 0).then_some(skipped);
     if source.comment.is_none() {
-        let guess = answer.get(1).and_then(Value::as_str);
+        let guess = answer.get(1).and_then(CellValue::as_str);
         source.guessed_comment = guess.filter(|text| *text != "(empty)").map(Into::into);
     }
     source.file_count = files.len();
     Ok(())
 }
 
-/// Whether the request reads rows or columns of the source `name`.
-fn is_read(request: &DataRequest, statement: Option<&Value>, name: &str) -> bool {
+/// Whether the request reads rows or columns of `source`.
+fn is_read(request: &DataRequest, statement: Option<&Value>, source: &DataSource) -> bool {
     match (request.operation(), statement) {
         (DataOperation::Tables | DataOperation::Explain, _) => false,
-        (_, Some(statement)) => sql::reads_table(statement, name),
+        (_, Some(statement)) => source.names().any(|name| sql::reads_table(statement, name)),
         (_, None) => {
             let table = request.args().table.as_deref();
-            table.is_some_and(|table| table.eq_ignore_ascii_case(name))
+            table.is_some_and(|table| table.eq_ignore_ascii_case(&source.name))
         }
     }
 }

@@ -94,7 +94,7 @@ pub fn read_column(result: &DbResult, index: usize) -> ColumnCells<'_> {
     };
     let kind = if texts.is_empty() {
         ColumnKind::Empty
-    } else if column.encoding == DbEncoding::Base64 {
+    } else if column.encoding == Some(DbEncoding::Base64) {
         ColumnKind::Binary
     } else if are_dates_of_one_form(&texts)
         || declared == DeclaredType::Time && most(|text| read_time_key(text).is_some())
@@ -124,7 +124,7 @@ pub fn read_column(result: &DbResult, index: usize) -> ColumnCells<'_> {
 /// by what it is stored as, every other engine by the type of the column.
 pub fn read_order(result: &DbResult, index: usize) -> Option<Vec<Option<CellKey<'_>>>> {
     let column = &result.columns[index];
-    if column.encoding == DbEncoding::Base64 {
+    if column.encoding == Some(DbEncoding::Base64) {
         return None;
     }
     let declared = read_declared_type(column.data_type.as_deref());
@@ -254,9 +254,12 @@ fn are_dates_of_one_form(texts: &[&str]) -> bool {
 mod tests {
     use super::*;
     use crate::domain::types::database::DbColumn;
-    use serde_json::{Value, json};
 
-    fn column(data_type: Option<&str>, encoding: DbEncoding, cells: &[Option<&str>]) -> DbResult {
+    fn column(
+        data_type: Option<&str>,
+        encoding: Option<DbEncoding>,
+        cells: &[Option<&str>],
+    ) -> DbResult {
         DbResult::new(
             vec![DbColumn {
                 name: "x".into(),
@@ -266,7 +269,7 @@ mod tests {
             }],
             cells
                 .iter()
-                .map(|cell| vec![cell.map_or(Value::Null, |text| json!(text))])
+                .map(|cell| vec![cell.map(str::to_owned).into()])
                 .collect(),
             None,
             0,
@@ -275,7 +278,7 @@ mod tests {
 
     fn kind(data_type: Option<&str>, cells: &[&str]) -> ColumnKind {
         let cells: Vec<_> = cells.iter().map(|cell| Some(*cell)).collect();
-        read_column(&column(data_type, DbEncoding::Text, &cells), 0).kind
+        read_column(&column(data_type, None, &cells), 0).kind
     }
 
     /// The cells of a column of numbers, smallest first.
@@ -381,14 +384,18 @@ mod tests {
         assert_eq!(kind(Some("BOOLEAN"), &["0", "1"]), ColumnKind::Text);
         assert_eq!(kind(Some("BIT"), &["0", "1"]), ColumnKind::Text);
         assert_eq!(kind(None, &[]), ColumnKind::Empty);
-        let nulls = column(None, DbEncoding::Text, &[None, None]);
+        let nulls = column(None, None, &[None, None]);
         assert_eq!(read_column(&nulls, 0).keys, [None, None]);
-        let binary = column(Some("bytea"), DbEncoding::Base64, &[Some("1"), None]);
+        let binary = column(Some("bytea"), Some(DbEncoding::Base64), &[Some("1"), None]);
         let cells = read_column(&binary, 0);
         assert_eq!(cells.kind, ColumnKind::Binary);
         assert_eq!(cells.keys, [Some(CellKey::Text("1")), None]);
         // A SQLite column of texts with bytes among them.
-        let mut mixed = column(Some("TEXT"), DbEncoding::Base64, &[Some("AAEC"), Some("b")]);
+        let mut mixed = column(
+            Some("TEXT"),
+            Some(DbEncoding::Base64),
+            &[Some("AAEC"), Some("b")],
+        );
         mixed.columns[0].storage = Some(DbStorage::Texts);
         assert_eq!(read_order(&mixed, 0), None);
     }
@@ -418,7 +425,7 @@ mod tests {
     fn a_sqlite_column_is_drawn_as_what_it_stored() {
         let kind = |data_type, storage, cells: &[&str]| {
             let cells: Vec<_> = cells.iter().map(|cell| Some(*cell)).collect();
-            let mut result = column(data_type, DbEncoding::Text, &cells);
+            let mut result = column(data_type, None, &cells);
             result.columns[0].storage = Some(storage);
             read_column(&result, 0).kind
         };
@@ -451,7 +458,7 @@ mod tests {
     #[test]
     fn a_stray_text_keeps_its_column_a_number() {
         let cells = [Some("42"), Some("not a number"), None, Some("1.5")];
-        let result = column(Some("NUMERIC"), DbEncoding::Text, &cells);
+        let result = column(Some("NUMERIC"), None, &cells);
         let ColumnCells { kind, keys } = read_column(&result, 0);
         assert_eq!(kind, ColumnKind::Number);
         assert_eq!(keys[1], Some(CellKey::Text("not a number")));
@@ -462,7 +469,7 @@ mod tests {
     #[test]
     fn a_date_that_is_none_sorts_where_the_engine_puts_it() {
         let cells = ["infinity", "2024-03-01", "0000-00-00", "2025-01-01"];
-        let result = column(Some("DATE"), DbEncoding::Text, &cells.map(Some));
+        let result = column(Some("DATE"), None, &cells.map(Some));
         assert_eq!(read_column(&result, 0).kind, ColumnKind::Time);
         let mut keys = read_order(&result, 0).unwrap();
         keys.sort();

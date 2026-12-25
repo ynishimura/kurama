@@ -169,7 +169,7 @@ impl Connection {
 
     /// The parsed statement, which reads no other than `tables`. `sql` is what
     /// the person typed: a fault names its place there. No source is opened.
-    pub fn parse_select(&self, sql: &str, tables: &[String]) -> Result<Value, DataError> {
+    pub fn parse_select(&self, sql: &str, tables: &[&str]) -> Result<Value, DataError> {
         // Inspect DuckDB's parsed tree before binding user SQL. Only registered
         // views/CTEs and pure table generators are accepted; secret introspection,
         // query('...') and direct file readers are not analysis inputs.

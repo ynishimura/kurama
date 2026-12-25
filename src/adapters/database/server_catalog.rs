@@ -10,8 +10,8 @@ use super::rows;
 use super::server::{ServerSession, Wire, driver_error};
 use super::{Listing, Page};
 use crate::adapters::config::DbEngine;
+use crate::domain::types::CellValue;
 use crate::domain::types::database::{DbError, DbResult, ServerError, StatementEnd};
-use serde_json::Value;
 use sqlx::AssertSqlSafe;
 
 impl ServerSession {
@@ -43,7 +43,7 @@ impl ServerSession {
             names,
             page.limit,
             &["schema"],
-            |name| vec![Value::String(name.clone())],
+            |name| vec![name.clone().into()],
             |name| (name.clone(), name.clone()),
         ))
     }
@@ -101,9 +101,9 @@ impl ServerSession {
             &["schema", "name", "type"],
             |row| {
                 vec![
-                    Value::String(row.0.clone()),
-                    Value::String(row.1.clone()),
-                    Value::String(row.2.clone()),
+                    row.0.clone().into(),
+                    row.1.clone().into(),
+                    row.2.clone().into(),
                 ]
             },
             |row| (row.0.clone(), row.1.clone()),
@@ -190,15 +190,15 @@ impl ServerSession {
             .into_iter()
             .map(|(name, data_type, nullable, default, key, reference)| {
                 vec![
-                    Value::String(name),
-                    Value::String(data_type),
-                    Value::String((nullable == "YES").to_string()),
-                    Value::String(default),
-                    Value::String(key),
+                    name.into(),
+                    data_type.into(),
+                    (nullable == "YES").to_string().into(),
+                    default.into(),
+                    key.into(),
                     if reference.is_empty() {
-                        Value::Null
+                        CellValue::Null
                     } else {
-                        Value::String(reference)
+                        reference.into()
                     },
                 ]
             })

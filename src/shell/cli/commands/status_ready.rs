@@ -7,7 +7,6 @@
 
 use anyhow::Result;
 use serde::Serialize;
-use serde_json::Value;
 
 use super::source::check_name_collisions;
 use super::status::{first_step, gather_auth_statuses, gather_profile_statuses};
@@ -19,7 +18,7 @@ use crate::domain::functions::source_readiness::{
     OnePassword, Readiness, SourceReadiness, auth_readiness, aws_readiness, dependent_readiness,
     named, secret_condition,
 };
-use crate::domain::types::DbUser;
+use crate::domain::types::{CellValue, DbUser};
 use crate::shell::cli::client::tab_separated;
 use crate::stdout::print_json;
 
@@ -131,13 +130,15 @@ pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadines
 }
 
 fn render_table(rows: &[SourceReadiness]) -> String {
-    let cells: Vec<Vec<Value>> = rows
+    let cells: Vec<Vec<CellValue>> = rows
         .iter()
         .map(|row| {
             vec![
                 row.kind.into(),
                 row.name.clone().into(),
-                serde_json::to_value(row.state).expect("a state serializes"),
+                serde_json::to_value(row.state)
+                    .expect("a state serializes")
+                    .into(),
                 row.reason.clone().into(),
                 row.next_actions.join("; ").into(),
             ]

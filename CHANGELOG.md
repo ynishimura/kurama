@@ -157,9 +157,8 @@ skips it.
   URL, open an explorer: columns, first rows and one read-only SELECT at a time,
   with the limits of the command line. Enter on a Data row of the home screen opens it.
 - A SELECT of `kurama data` that does not run says what is wrong and where: `no
-  column "amout" here; did you mean "amount"? (line 1, column 8)`. An unknown
-  table, a syntax error and a statement that is not one SELECT have messages of
-  their own, `next_actions` names the column or table when one is close, and the
+  column "amout" here (line 1, column 8)`. An unknown table, a syntax error and a
+  statement that is not one SELECT have messages of their own, `next_actions` names the column or table when one is close, and the
   data explorer shows the reason under the statement with the cursor at the place.
   The code stays `DATA_INVALID` (exit 2). S3 refusing a read while the SELECT is
   checked is `DATA_REJECTED` (exit 4) now.
@@ -259,6 +258,26 @@ skips it.
   that of the other commands.
 - `kurama agent --kind data` needs no `--json`, and a bad argument of `agent` and `audit`
   under `--json` is the JSON error document.
+- **Breaking:** the numbers in the `rows` of `kurama db` and `kurama data` are JSON
+  numbers, in `--json`, through `--jq` and in the answers of `kurama mcp`. They were
+  strings, and in a filter a string is greater than any number: `select(.[1] > 500)`
+  kept every row and exited 0. A number has every digit the database or the file
+  gave, however long, as `rows` of `--jq '.rows'` has.
+  - `NaN` and the infinities are strings, as JSON has no number for them, and a list, a
+    struct or a map of `kurama data` is still its JSON in a string with strings in it.
+    SQLite is read by value: digits stored as text are a string.
+  - `columns[].encoding` of `kurama db` is there only as `base64`, for a column with
+    binary cells; `text` is gone.
+  - A `tonumber` in a filter still works. The output without `--json` and an export
+    are as they were.
+- `kurama data` with one file has it as a table of its own name besides `data`:
+  `kurama data orders.csv --query 'SELECT count(*) FROM orders'`. `--tables` lists
+  both. A glob is the table `data` only.
+- A table or a column that is not there is answered with the ones that are, at most
+  ten: `no table "ordrs" in the sources (line 1, column 15); the tables are "data",
+  "orders"; did you mean "orders"?`. That holds for `--query`, `--describe`,
+  `--preview` and `--summary` of `kurama data`, for a table of a SQLite file in
+  `kurama db`, and for the columns of its `--preview`.
 - **Breaking:** a command that Claude Code or Codex runs is an agent's run without
   `KURAMA_AGENT`. kurama knows it by what each sets on its commands,
   `CLAUDE_CODE_CHILD_SESSION` and `CODEX_THREAD_ID`. So the `[agent]` policy holds
@@ -466,6 +485,9 @@ skips it.
   fetches no further page then.
 - A call the `[agent]` policy refuses says `the [agent] policy refuses this call: POST
   is not in allow_methods`, where the message was no sentence.
+- `kurama db FILE --preview TABLE --columns NAME` with a column the SQLite table does
+  not have returned the name itself as every cell and exited 0. It is `DB_REJECTED`
+  (exit 4).
 - A `~/` in `AWS_CONFIG_FILE` that the shell left alone, as in quotes, is your home
   directory, as the AWS CLI takes it. kurama found no profiles.
 - An OAuth source whose client secret is read through an AWS profile that gives
