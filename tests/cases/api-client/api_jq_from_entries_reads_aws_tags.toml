@@ -1,0 +1,23 @@
+# A filter gives what jq gives: the tags of AWS have `Key` and `Value`. The API
+# echoes the body it was sent as a text.
+id = "api_jq_from_entries_reads_aws_tags"
+feature = "api-client"
+
+[combination]
+command = "api"
+source = "none"
+output = "json-jq"
+
+[input]
+args = [
+  "api", "public", "/tags", "-d", '{"Tags": [{"Key": "Name", "Value": "web"}, {"Key": "Env", "Value": "dev"}]}',
+  "--jq", ".body | fromjson | .Tags | from_entries",
+]
+config = """
+[api.public]
+base_url = "{server}/api"
+"""
+
+[expect]
+exit_code = 0
+stdout = { equals = "{\"Name\":\"web\",\"Env\":\"dev\"}\n" }

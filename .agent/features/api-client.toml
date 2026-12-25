@@ -32,6 +32,8 @@ scenarios = [
   "config_api_refuses_remote_http_with_credentials",
   "api_verbose_reports_each_secret_read",
   "api_terminal_lays_out_the_json_body",
+  "api_jq_from_entries_reads_aws_tags",
+  "api_jq_a_result_that_is_no_json_exits_1",
   "api_an_answer_on_a_terminal_steers_nothing",
   "api_a_jq_string_on_a_terminal_steers_nothing",
   "api_non_interactive_on_a_pty_prints_the_same_bytes_as_a_pipe",
