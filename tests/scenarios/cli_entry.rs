@@ -215,3 +215,35 @@ fn cli_output_closed_early_ends_quietly() {
     v.keyed_run(1, "recorded", |v| v.expect_stdout_contains("\"api\",0\n"));
     v.finish();
 }
+
+/// A write to stdout that fails, on a full disk for one, is the error of a run
+/// that did what it was asked: the call is recorded, and nothing panics.
+#[test]
+fn cli_output_that_fails_is_an_error_after_the_call_is_recorded() {
+    let mut t = tui::launch_shell(
+        Scenario::tui("cli_output_that_fails_is_an_error_after_the_call_is_recorded")
+            .for_feature("cli-entry")
+            .api(ApiFake::Pages)
+            .with_extra_config(
+                "[audit]\nenabled = true\n\n[api.public]\nbase_url = \"{server}/api\"\n",
+            ),
+        tui::STANDARD,
+        // The limit is on the size of a file: the pipes keep working.
+        r#"
+        trap '' XFSZ
+        head -c 512 /dev/zero > "$HOME/full"
+        (ulimit -f 1; "$KURAMA" api public '/items?pages=5' --pages 5 --jq '.,.,.,.,.' >> "$HOME/full" 2> /dev/tty; echo "ended=$?")
+        echo finished
+        "#,
+    );
+    t.wait_for("finished");
+    let screen = t.screen_text();
+    t.check(
+        "the run says what failed and exits 1",
+        screen.contains("stdout did not take the output") && screen.contains("ended=1"),
+        screen,
+    );
+    let mut v = t.exit_then_run(&[&["audit", "--jq", ".entries[] | .exit_code"]]);
+    v.keyed_run(1, "recorded", |v| v.expect_stdout_contains("1\n"));
+    v.finish();
+}

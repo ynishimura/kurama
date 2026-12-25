@@ -245,7 +245,8 @@ and again after the description changes.
   paging stopped: with `--json` or `--jq` one JSON document
   `{"schema_version": 1, "pages": {"fetched", "limit", "stopped", "next",
   "detail"}}` (without `-v`, the only thing on stderr), otherwise `# pages: 3 fetched
-  (--pages 3); stopped: ...`. `stopped` is `limit` (N pages were fetched
+  (--pages 3); stopped: ...`. Once the reader of stdout has gone (`| head`), no
+  further page is fetched and nothing is said. `stopped` is `limit` (N pages were fetched
   and the last page named one more). `next` is always null because a
   continuation URL may carry a credential. The other reasons are
   `last` (a response said there is no next page: a `Link` without `next`

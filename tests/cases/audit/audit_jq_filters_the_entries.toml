@@ -36,7 +36,7 @@ stderr_empty = true
 run = 1
 exit_code = 2
 stdout = "empty"
-stderr_json = { "/error/code" = "ARGUMENT_INVALID", "/error/message" = { contains = "unknown argument -r; --jq prints each result on one line, a string raw" } }
+stderr_json = { "/error/code" = "ARGUMENT_INVALID", "/error/message" = { contains = "unknown argument -r; --jq prints a string raw and any other result on one line" } }
 
 [[expect.runs]]
 run = 2

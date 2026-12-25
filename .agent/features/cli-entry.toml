@@ -35,6 +35,7 @@ scenarios = [
   "cli_non_interactive_on_a_pty_exits_2_instead_of_opening_the_tui",
   "cli_non_interactive_never_rewrites_a_progress_line",
   "cli_output_closed_early_ends_quietly",
+  "cli_output_that_fails_is_an_error_after_the_call_is_recorded",
 ]
 
 [cli-entry.real]

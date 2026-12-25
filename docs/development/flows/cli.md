@@ -122,10 +122,14 @@ stdout, and which call the audit log records.
 
 JSON on stdout: `json_args` defines `--json` and `--jq` together, and
 `print_json` (`src/stdout.rs`) prints the document or what the filter makes of
-it, so a new command has both by using them; a test holds every command to it.
+it, so a new command has both by using them. A test finds a command that has one
+option without the other; add the command to
+`cli_jq_filters_the_json_of_every_command`, which runs them.
 The filter compiles while the arguments are parsed. `api` alone filters
 something else, the body, in `result_lines`. Once a reader closes the pipe
-(`| head`), `src/stdout.rs` drops the rest and the command goes on to its end.
+(`| head`), `src/stdout.rs` drops the rest and the command goes on to its end. So it
+does after a write that failed, which `run` then returns as the error. A command that
+prints a document and fails returns its failure, never the filter's.
 
 Errors: `src/shell/cli/error_code.rs` maps the typed error chain to
 `error[CODE]` and an exit code. `rg -n <CODE> src tests` lands on the

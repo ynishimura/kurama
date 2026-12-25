@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use jaq_core::load::{self, Arena, File, Loader};
-use jaq_core::{Compiler, Ctx, Filter, Vars, compile, data, unwrap_valr};
+use jaq_core::{Compiler, Ctx, Filter, Vars, compile, data};
 use jaq_json::{Val, read};
 
 /// A filter that compiled and did not work on the JSON it was given.
@@ -121,14 +121,17 @@ fn run_filter(
         .run((ctx, input.value.clone()))
         .take(max_outputs.unwrap_or(usize::MAX))
         .take_while(|_| !stop.load(Ordering::Relaxed))
-        .map(unwrap_valr)
-        .map(|result| {
-            result
-                .map(|value| match value {
-                    Val::TStr(text) => String::from_utf8_lossy(text.as_ref()).into_owned(),
-                    other => other.to_string(),
-                })
-                .map_err(|error| describe_failure(&error.to_string()))
+        .map(|result| match result {
+            Ok(Val::TStr(text)) => Ok(String::from_utf8_lossy(text.as_ref()).into_owned()),
+            Ok(value) => Ok(value.to_string()),
+            Err(exception) => Err(match exception.get_err() {
+                Ok(error) => describe_failure(&error.to_string()),
+                // The end of the filter, never of kurama: the command has a
+                // last step to take, and a call to record.
+                Err(_) => {
+                    "halt and halt_error do not work here; end with empty or error".to_owned()
+                }
+            }),
         })
         .collect()
 }
@@ -155,6 +158,10 @@ fn describe_failure(error: &str) -> String {
         )
     } else if error.starts_with("invalid path expression") {
         "this is no path to assign to or to delete".to_owned()
+    } else if error.starts_with("\"cannot parse ") {
+        "a text does not parse as what the filter reads it as".to_owned()
+    } else if error.starts_with("\"invalid regex") {
+        "a regular expression or its flags do not parse".to_owned()
     } else if error.trim_matches('"') == NO_ROW {
         NO_ROW.to_owned()
     } else {
@@ -305,7 +312,9 @@ mod tests {
             ),
             ("(.token | ascii_downcase) = 1", "this is no path"),
             ("error(.token)", "the filter raised an error"),
-            (".token | fromjson", "the filter raised an error"),
+            (".token | fromjson", "a text does not parse"),
+            (".token | tonumber", "a text does not parse"),
+            (".token | test(\"[\" + .)", "a regular expression"),
         ] {
             let error = apply_filter(filter, &input, None).unwrap_err();
             assert!(error.contains(says), "{filter}: {error}");
@@ -313,6 +322,18 @@ mod tests {
                 !error.to_lowercase().contains("secret"),
                 "{filter}: {error}"
             );
+        }
+    }
+
+    #[test]
+    fn a_filter_that_halts_fails_and_ends_nothing() {
+        for filter in ["halt", "1, halt", "halt(3)", "\"SECRET\" | halt_error"] {
+            let error = apply_filter(filter, &serde_json::json!(1), None).unwrap_err();
+            assert!(
+                error.contains("halt_error do not work"),
+                "{filter}: {error}"
+            );
+            assert!(!error.contains("SECRET"), "{filter}: {error}");
         }
     }
 

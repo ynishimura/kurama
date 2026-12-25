@@ -4,10 +4,12 @@
   and `hint:` go to stderr, without ANSI colors when piped.
 - Every command with `--json` takes `--jq FILTER` too, which implies it: each
   result of the filter on that JSON is a line on stdout, a string raw (what `jq -r`
-  prints; `-r` is unknown), any other value compact. No pipe to `jq` is needed. A
+  prints; `-r` is unknown), any other value compact. A string that has line breaks
+  keeps them: `@tsv` and `tojson` write it on one line. No pipe to `jq` is needed. A
   filter that does not parse is a usage error (exit 2) before anything is read, sent
   or written. One that parses and does not fit the JSON is `JQ_ERROR` (exit 1) after
-  the command ran: before running one that writes again, read what it wrote.
+  the command ran: before running one that writes again, read what it wrote. A
+  command that failed reports its own error, whatever the filter made of the JSON.
 - With `--json` or `--jq` a failure is one
   JSON error document on stderr instead of the `error[CODE]` and `hint:`
   lines, usage failures included:

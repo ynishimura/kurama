@@ -189,7 +189,9 @@ pub(super) fn usage_message(error: &clap::Error, subcommand: &str) -> String {
             format!("invalid value for {arg}; check its type or range")
         }
         ErrorKind::UnknownArgument if JQ_OPTIONS.contains(&arg.as_str()) => {
-            format!("unknown argument {arg}; --jq prints each result on one line, a string raw")
+            format!(
+                "unknown argument {arg}; --jq prints a string raw and any other result on one line"
+            )
         }
         ErrorKind::UnknownArgument => format!("unknown argument {arg}"),
         ErrorKind::TooFewValues | ErrorKind::InvalidUtf8 => {

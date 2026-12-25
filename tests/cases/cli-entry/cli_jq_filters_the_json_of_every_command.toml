@@ -1,0 +1,133 @@
+# `--jq` is the same option on every command that prints JSON: it implies
+# --json and prints a line for each result, a string raw. These commands reach
+# nothing; `api`, `db`, `data`, `s3` and `audit` have cases of their own.
+id = "cli_jq_filters_the_json_of_every_command"
+feature = "cli-entry"
+
+[combination]
+command = "status"
+output = "json"
+
+[input]
+args = ["status", "--jq", ".[] | select(.name == \"pets\" and .kind == \"api\") | .auth"]
+then_run = [
+  ["status", "--ready", "--jq", ".sources[] | select(.name == \"pets\" and .kind == \"api\") | .name"],
+  ["config", "check", "--jq", ".valid"],
+  ["config", "path", "--jq", ".exists"],
+  ["config", "show", "api.pets", "--jq", ".key"],
+  ["config", "list", "api.pets", "--jq", ".sections[].keys[]"],
+  ["config", "set", "api.pets.description", "\"Pets\"", "--dry-run", "--jq", ".changes[].key"],
+  ["config", "unset", "api.pets.description", "--dry-run", "--jq", ".changes[].action"],
+  ["config", "remove", "api.pets", "--dry-run", "--jq", ".changes[].section"],
+  ["preset", "--jq", ".[] | select(.id == \"github\") | .id"],
+  ["agent", "--jq", ".binary.name"],
+  ["agent", "install", "--dry-run", "--jq", ".skills[0].skill"],
+  ["diagnose", "--sample", "--jq", ".sample"],
+  ["token", "pets", "--fingerprint", "--jq", ".fingerprint | .[:7]"],
+  ["preset", "--jq", ".[0].id", "setup", "github", "--dry-run"],
+]
+config = """
+[auth.pets]
+kind = "token"
+token = "aws-ssm://dev/pets/key"
+
+[api.pets]
+base_url = "https://pets.example.com"
+description = "The pets"
+auth = "pets"
+"""
+
+[fakes]
+aws_secrets = "from-id"
+
+[expect]
+exit_code = 2
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { equals = "pets\n" }
+stderr_empty = true
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { equals = "pets\n" }
+stderr_empty = true
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { equals = "true\n" }
+stderr_empty = true
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout = { equals = "true\n" }
+stderr_empty = true
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+stdout = { equals = "api.pets\n" }
+stderr_empty = true
+
+[[expect.runs]]
+run = 5
+exit_code = 0
+stdout = { equals = "base_url\ndescription\nauth\n" }
+stderr_empty = true
+
+[[expect.runs]]
+run = 6
+exit_code = 0
+stdout = { equals = "api.pets.description\n" }
+stderr_empty = true
+
+[[expect.runs]]
+run = 7
+exit_code = 0
+stdout = { equals = "unset\n" }
+stderr_empty = true
+
+[[expect.runs]]
+run = 8
+exit_code = 0
+stdout = { equals = "api.pets\n" }
+stderr_empty = true
+
+[[expect.runs]]
+run = 9
+exit_code = 0
+stdout = { equals = "github\n" }
+stderr_empty = true
+
+[[expect.runs]]
+run = 10
+exit_code = 0
+stdout = { equals = "kurama\n" }
+stderr_empty = true
+
+[[expect.runs]]
+run = 11
+exit_code = 0
+stdout = { equals = "kurama\n" }
+stderr_empty = true
+
+[[expect.runs]]
+run = 12
+exit_code = 0
+stdout = { equals = "true\n" }
+stderr_empty = true
+
+[[expect.runs]]
+run = 13
+exit_code = 0
+stdout = { equals = "sha256:\n" }
+stderr_empty = true
+
+[[expect.runs]]
+run = 14
+json_error = { code = "ARGUMENT_INVALID", exit = 2 }

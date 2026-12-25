@@ -49,6 +49,7 @@ pub fn command() -> Command {
              configuration.",
         )
         .args(json_args("Print the catalog as JSON"))
+        .args_conflicts_with_subcommands(true)
         .subcommand(
             Command::new("setup")
                 .about("Take a preset from nothing to a first answer: add, check, credential, Claude Code Skill, first read")

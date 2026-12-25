@@ -248,6 +248,11 @@ skips it.
   - `@tsv` and `@csv` write a row, as in `jq`. `--jq` on the body of an API prints a
     number with the digits the server wrote (`10.00`).
   - `-r` with `--jq` says that a string is raw already.
+  - `halt` and `halt_error` in a filter are `JQ_ERROR`. They ended kurama itself, and
+    the audit log had no entry of the call.
+- A command that failed reports its own error, also where `--jq` does not fit the JSON
+  it printed: `kurama api <API> /missing --json --jq '.body.items[]'` is
+  `API_HTTP_ERROR`, not `JQ_ERROR`.
 - **Breaking:** the JSON of `config`, `config check` and `preset --json` is one line, as
   that of the other commands.
 - `kurama agent --kind data` needs no `--json`, and a bad argument of `agent` and `audit`

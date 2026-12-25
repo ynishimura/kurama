@@ -1370,7 +1370,7 @@ In a pipe or a file you get the exact bytes, with nothing added.
 filter on the body, or on that envelope with `--json`; the filter runs in
 process, through [jaq](https://github.com/01mf02/jaq). Every command with
 `--json` takes `--jq`, which implies it: each result is a line, a string raw,
-and `@tsv` and `@csv` work. A filter that does not parse is refused before
+and `@tsv` and `@csv` work. A string with line breaks keeps them; `tojson` writes it on one line. A filter that does not parse is refused before
 anything is sent.
 
 A 401 on a bearer token fetches a new token and retries once. A status

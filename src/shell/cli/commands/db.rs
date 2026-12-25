@@ -222,11 +222,11 @@ fn record_run(
 
 /// Print exactly one document, and say whether the result it holds is partial.
 fn publish(output: &DbOutput, command: &DbCommand, incomplete: bool) -> anyhow::Result<()> {
-    print_result(output, command.json)?;
+    let printed = print_result(output, command.json);
     if incomplete {
         return Err(DbError::Failed(DbFailure::Incomplete).into());
     }
-    Ok(())
+    Ok(printed?)
 }
 
 /// What one call produced. A read and a write report different shapes, so

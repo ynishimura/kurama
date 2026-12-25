@@ -77,7 +77,10 @@ pub async fn run(command: DataCommand, config: Config) -> anyhow::Result<()> {
         export,
     } = finished?;
     // An export is kept only once the answer can be printed.
-    let lines = command.json.then(|| json_lines(&output)).transpose()?;
+    let lines = match command.json.then(|| json_lines(&output)).transpose() {
+        Err(_) if incomplete => return Err(DataError::Incomplete.into()),
+        lines => lines?,
+    };
     if let Some((file, path)) = export {
         file.as_file().sync_all().map_err(DataError::Io)?;
         file.persist_noclobber(path)

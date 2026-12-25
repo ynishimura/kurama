@@ -17,7 +17,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
-use serde::de::IgnoredAny;
 
 use super::api_command::{
     ApiCommand, ApiConnectionOptions, ApiOutputOptions, ApiPages, ApiSpecOptions,
@@ -40,7 +39,7 @@ use crate::console::progress;
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_body_fit::fit_body;
 use crate::domain::functions::api_request::{
-    indent_json, parse_target, render_dry_run, response_envelope,
+    body_as_json, indent_json, parse_target, render_dry_run, response_envelope,
 };
 use crate::domain::functions::graphql_call::graphql_error_line;
 use crate::domain::functions::signing_target::SigningHint;
@@ -427,15 +426,16 @@ async fn execute_request(
         Some(failure) if !options.json => return Err(failure.into()),
         failure => failure,
     };
-    match &options.output {
+    let written = match &options.output {
         Some(path) if graphql => save_body(path, &response.body)
-            .map_err(|source| ApiError::output_failed(path, Some(response.status), source))?,
-        Some(_) => {}
-        None => write_output(&fitted(&response, options), options)?,
-    }
+            .map_err(|source| ApiError::output_failed(path, Some(response.status), source).into()),
+        Some(_) => Ok(()),
+        None => write_output(&fitted(&response, options), options),
+    };
+    // Why the call failed, also where a filter fits no error.
     match failure {
         Some(failure) => Err(failure.into()),
-        None => Ok(()),
+        None => written,
     }
 }
 
@@ -555,7 +555,8 @@ fn write_output(response: &HttpResponse, options: &ApiOutputOptions) -> Result<(
         return Ok(());
     }
     if !stdout_is_interactive() {
-        return Ok(write_bytes(&response.body)?);
+        write_bytes(&response.body);
+        return Ok(());
     }
     let body = indent_json(&response.body)
         .unwrap_or_else(|| String::from_utf8_lossy(&response.body).into_owned());
@@ -583,16 +584,22 @@ pub(super) fn result_lines(
 ) -> Result<Option<Vec<String>>, JqFailed> {
     let envelope = options
         .json
-        .then(|| response_envelope(response).to_string().into_bytes());
+        .then(|| response_envelope(response).to_string());
     let Some(filter) = options.jq.as_deref() else {
-        return Ok(envelope.map(|text| vec![String::from_utf8_lossy(&text).into_owned()]));
+        return Ok(envelope.map(|text| vec![text]));
     };
-    if envelope.is_none() && serde_json::from_slice::<IgnoredAny>(&response.body).is_err() {
-        return Err(JqFailed(
-            "the response body is not JSON; drop --jq or add --json".into(),
-        ));
-    }
-    filter_json(filter, envelope.as_deref().unwrap_or(&response.body)).map(Some)
+    let text = match &envelope {
+        Some(text) => text.as_bytes(),
+        // Parsed as well as filtered: this one refuses a body nested so deep
+        // that the reader of the filter would take the whole stack.
+        None if body_as_json(&response.body).is_some() => &response.body,
+        None => {
+            return Err(JqFailed(
+                "the response body is not JSON; drop --jq or add --json".into(),
+            ));
+        }
+    };
+    filter_json(filter, text).map(Some)
 }
 
 #[cfg(test)]
@@ -700,6 +707,31 @@ mod tests {
             ApiError::OutputFailed { source, .. } if source.kind() == std::io::ErrorKind::IsADirectory
         ));
         assert_eq!(std::fs::read(&file).unwrap(), b"kept");
+    }
+
+    /// The reader of the filter follows the nesting with the stack.
+    #[test]
+    fn a_body_nested_without_end_is_refused_before_the_filter_reads_it() {
+        let options = ApiOutputOptions {
+            jq: Some("length".into()),
+            json: false,
+            dry_run: false,
+            verbose: false,
+            output: None,
+            fit: None,
+        };
+        let answer = |body: String| {
+            let response = HttpResponse {
+                status: 200,
+                headers: vec![],
+                body: body.into_bytes(),
+            };
+            result_lines(&response, &options).map(Option::unwrap)
+        };
+        let nested = |depth: usize| "[".repeat(depth) + &"]".repeat(depth);
+        assert_eq!(answer(nested(100)).unwrap(), ["1"]);
+        let error = answer(nested(100_000)).unwrap_err();
+        assert!(error.to_string().contains("is not JSON"), "{error}");
     }
 
     #[test]

@@ -45,11 +45,12 @@ pub(super) async fn fetch_pages(
         let response = send_request(runtime, api, options.verbose, request.clone())
             .await
             .with_context(|| format!("page {page}"))?;
-        print_page(&fitted(&response, options), options).with_context(|| format!("page {page}"))?;
+        let printed = print_page(&fitted(&response, options), options);
         if !response.is_success() {
             let error = runtime.http_error(api, &response);
             return Err(anyhow::Error::from(error).context(format!("page {page}")));
         }
+        printed.with_context(|| format!("page {page}"))?;
         if is_closed() {
             // `| head`: nobody reads the next page.
             return Ok(());

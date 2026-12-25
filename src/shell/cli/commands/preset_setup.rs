@@ -178,12 +178,16 @@ pub async fn run(id: &str, request: &PresetRequest, mode: SetupMode, json: bool)
         changes: configured.changes,
         warnings: configured.warnings,
     };
-    if json {
-        print_json(&report)?;
+    let printed = if json {
+        print_json(&report)
     } else {
         print!("{}", render_text(&report));
+        Ok(())
+    };
+    match failure {
+        Some(failure) => Err(failure),
+        None => Ok(printed?),
     }
-    failure.map_or(Ok(()), Err)
 }
 
 /// Run the steps into `steps`; the error of the first that failed.

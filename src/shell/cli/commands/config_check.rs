@@ -161,11 +161,12 @@ struct Report {
 /// Check, print the report, and fail when it holds an error.
 pub async fn run(json: bool) -> Result<()> {
     let report = inspect().await?;
-    if json {
-        print_json(&report)?;
+    let printed = if json {
+        print_json(&report)
     } else {
         print!("{}", render(&report));
-    }
+        Ok(())
+    };
     let errors = count(&report, Severity::Error);
     if errors > 0 {
         return Err(CoreError::config(format!(
@@ -175,7 +176,7 @@ pub async fn run(json: bool) -> Result<()> {
         ))
         .into());
     }
-    Ok(())
+    Ok(printed?)
 }
 
 async fn inspect() -> Result<Report> {

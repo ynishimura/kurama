@@ -3,12 +3,13 @@
 //! `print!` and `println!` are this module's in the whole crate, so nothing
 //! that prints has to remember it. A reader that closes the pipe, as `head`
 //! does, has what it wanted: the rest is dropped and the command goes to its
-//! end, so what it did is recorded.
+//! end, so what it did is recorded. So it does where a write fails, on a full
+//! disk for one, and `finish` says so then.
 
 use std::fmt;
 use std::io::{self, ErrorKind, Write as _};
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
 
@@ -24,40 +25,44 @@ macro_rules! println {
 }
 
 static CLOSED: AtomicBool = AtomicBool::new(false);
+static FAILED: Mutex<Option<io::Error>> = Mutex::new(None);
 /// `--jq` of this run.
 static FILTER: OnceLock<String> = OnceLock::new();
 
 pub fn print_text(text: fmt::Arguments<'_>) {
-    let written = if stdout_is_interactive() {
-        write_bytes(safe_lines(&text.to_string()).as_bytes())
+    if stdout_is_interactive() {
+        write_bytes(safe_lines(&text.to_string()).as_bytes());
     } else {
-        write_with(|stdout| stdout.write_fmt(text))
-    };
-    written.expect("stdout takes the output");
+        write_with(|stdout| stdout.write_fmt(text));
+    }
 }
 
 /// Bytes as they are, on a terminal too.
-pub fn write_bytes(bytes: &[u8]) -> io::Result<()> {
-    write_with(|stdout| stdout.write_all(bytes))
+pub fn write_bytes(bytes: &[u8]) {
+    write_with(|stdout| stdout.write_all(bytes));
 }
 
-fn write_with(write: impl FnOnce(&mut io::StdoutLock<'_>) -> io::Result<()>) -> io::Result<()> {
+fn write_with(write: impl FnOnce(&mut io::StdoutLock<'_>) -> io::Result<()>) {
     if is_closed() {
-        return Ok(());
+        return;
     }
     let mut stdout = io::stdout().lock();
-    match write(&mut stdout).and_then(|()| stdout.flush()) {
-        Err(error) if error.kind() == ErrorKind::BrokenPipe => {
-            CLOSED.store(true, Ordering::Relaxed);
-            Ok(())
+    if let Err(error) = write(&mut stdout).and_then(|()| stdout.flush()) {
+        CLOSED.store(true, Ordering::Relaxed);
+        if error.kind() != ErrorKind::BrokenPipe {
+            *FAILED.lock().unwrap() = Some(error);
         }
-        written => written,
     }
 }
 
-/// Whether the reader closed the pipe: nothing more is wanted.
+/// Whether stdout takes no more: its reader closed the pipe, or a write failed.
 pub fn is_closed() -> bool {
     CLOSED.load(Ordering::Relaxed)
+}
+
+/// The end of a run: the write that failed, if one did.
+pub fn finish() -> io::Result<()> {
+    FAILED.lock().unwrap().take().map_or(Ok(()), Err)
 }
 
 /// Have `print_json` print what `filter` makes of a document.
