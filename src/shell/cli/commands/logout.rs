@@ -32,7 +32,7 @@ use crate::adapters::utils::path::get_locks_dir;
 use crate::console::progress;
 use crate::domain::Profile;
 use crate::domain::functions::operation_command::shell_quote;
-use crate::domain::types::AuthSource;
+use crate::domain::types::{AuthSource, NotKept};
 use crate::ports::{
     PastedKeyError, SessionCache, SessionCacheError, StoreError, TokenStore, TokenStoreError,
 };
@@ -58,8 +58,12 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
         LogoutTarget::Profile(name) => {
             let removed = remove_pasted_key(name)?;
             let profile = find_profile(&profiles, name);
-            let has_token = stored_token_sources(config).contains(name)
-                || is_token_kept(name, create_token_store().as_ref()).await;
+            let token = if stored_token_sources(config).contains(name) {
+                Ok(true)
+            } else {
+                find_token(name, create_token_store().as_ref()).await
+            };
+            let has_token = token == Ok(true);
             if profile.is_none() && !has_token {
                 if removed {
                     return Ok(());
@@ -68,10 +72,14 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
                     progress!("{}", say_nothing_kept(name, config));
                     return Ok(());
                 }
+                let kept = match token {
+                    Ok(_) => format!("nothing was kept for '{name}'"),
+                    Err(why) => {
+                        format!("no store can be asked what was kept for '{name}' ({why})")
+                    }
+                };
                 let error = CliExecutorError::ProfileNotFound(name.clone());
-                return Err(
-                    anyhow::Error::from(error).context(format!("nothing was kept for '{name}'"))
-                );
+                return Err(anyhow::Error::from(error).context(kept));
             }
             let token = has_token.then(|| name.clone());
             (profile.into_iter().collect(), token.into_iter().collect())
@@ -120,12 +128,14 @@ fn remove_pasted_key(name: &str) -> Result<bool> {
     Ok(true)
 }
 
-/// Whether there is a token for `name`, one that cannot be read included.
-async fn is_token_kept(name: &str, store: &dyn TokenStore) -> bool {
-    !matches!(
-        store.load(name).await,
-        Ok(None) | Err(TokenStoreError(StoreError::NotKept(_)))
-    )
+/// Whether there is a token for `name`, one that cannot be read included, or
+/// why this run has no store to look in.
+async fn find_token(name: &str, store: &dyn TokenStore) -> Result<bool, NotKept> {
+    match store.load(name).await {
+        Ok(token) => Ok(token.is_some()),
+        Err(TokenStoreError(StoreError::NotKept(why))) => Err(why),
+        Err(_) => Ok(true),
+    }
 }
 
 fn say_nothing_kept(name: &str, config: &Config) -> String {
@@ -214,7 +224,6 @@ pub async fn clear_tokens(
 mod tests {
     use super::*;
     use crate::adapters::profile_lock::ProfileLock;
-    use crate::domain::types::NotKept;
     use crate::ports::session_cache::MockSessionCache;
     use crate::ports::token_store::MockTokenStore;
     use std::sync::Arc;
@@ -279,16 +288,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_token_that_cannot_be_read_is_there_and_a_run_without_a_store_has_none() {
-        for (error, kept) in [
-            (StoreError::Backend("locked".into()), true),
-            (StoreError::NotKept(NotKept::NoUnlockedKeyring), false),
+    async fn a_token_that_cannot_be_read_is_there_and_a_run_without_a_store_cannot_say() {
+        let no_store = NotKept::NoUnlockedKeyring;
+        for (error, found) in [
+            (StoreError::Backend("locked".into()), Ok(true)),
+            (StoreError::NotKept(no_store), Err(no_store)),
         ] {
             let mut store = MockTokenStore::new();
             store
                 .expect_load()
                 .return_once(move |_| Err(TokenStoreError(error)));
-            assert_eq!(is_token_kept("gone", &store).await, kept);
+            assert_eq!(find_token("gone", &store).await, found);
         }
     }
 
