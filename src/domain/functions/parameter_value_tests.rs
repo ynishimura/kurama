@@ -315,6 +315,7 @@ fn a_value_fits_the_type_of_its_schema() {
         ("number", "1.5", true),
         ("number", "x", false),
         ("integer", "-7", true),
+        ("integer", "+7", true),
         ("integer", "18446744073709551616", true),
         ("integer", "-9223372036854776000", true),
         ("integer", "1.5", false),
