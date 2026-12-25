@@ -302,6 +302,12 @@ fn rules_that_no_one_value_says_are_limitations() {
             json!({"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "string"}}}),
             "keyword_not_read additionalProperties",
         ),
+        (
+            json!({"type": "object", "additionalProperties": false, "required": ["a"]}),
+            json!({}),
+            json!({"type": "object", "properties": {"a": {}}, "required": ["a"]}),
+            "keyword_not_read additionalProperties",
+        ),
     ] {
         for parts in [json!([one, other]), json!([other, one])] {
             assert_eq!(

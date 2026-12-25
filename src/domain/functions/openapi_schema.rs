@@ -207,22 +207,19 @@ impl<'d> Document<'d> {
                 schema: self.schema(value, depth + 1, stack),
             });
         }
+        let mut unlisted = Schema::default();
         for name in required_names(object) {
             match schema.properties.iter_mut().find(|p| p.name == name) {
                 Some(property) => property.required = true,
-                // Without a property of its own its value is an additional one.
-                None => schema.properties.push(Property {
+                None => unlisted.properties.push(Property {
                     name,
                     required: true,
-                    schema: schema
-                        .additional_properties
-                        .as_deref()
-                        .filter(|rest| !rest.is_never())
-                        .cloned()
-                        .unwrap_or_default(),
+                    schema: Schema::default(),
                 }),
             }
         }
+        // Without a property of its own its value is an additional one.
+        schema = merge_schemas(schema, unlisted);
         for part in parts("allOf") {
             schema = merge_schemas(schema, self.schema(part, depth + 1, stack));
         }
