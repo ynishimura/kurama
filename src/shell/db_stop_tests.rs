@@ -245,6 +245,30 @@ async fn db_a_server_counts_deferred_triggers_behind_the_last_statement() {
     assert!(!unbounded.seen.contains(&own[2]));
 }
 
+/// A stop that comes while kurama counts, or too late for the statement, is
+/// followed by the ROLLBACK and nothing else.
+#[rstest::rstest]
+#[case::while_it_counts("run SELECT coalesce(sum(n_tup", &["BEGIN", "ROLLBACK"])]
+#[case::in_the_statement("run DELETE", &["BEGIN", "DELETE FROM a", "ROLLBACK"])]
+#[tokio::test]
+async fn db_a_stop_under_a_bound_runs_nothing_further(
+    #[case] stop_at: &'static str,
+    #[case] ran: &[&str],
+) {
+    let server = StandIn::start(stop_at, Answer::Late).await;
+    let stopped = commit(&server, &[("DELETE FROM a", &[])], Some(9)).await;
+    assert!(stopped.outcome.is_err());
+    assert_eq!(stopped.left, DbOutcome::RolledBack);
+    let seen = stopped
+        .seen
+        .iter()
+        .filter_map(|event| event.strip_prefix("run "));
+    let seen: Vec<_> = seen
+        .filter(|sql| !sql.starts_with("SELECT") && !sql.starts_with("SET LOCAL"))
+        .collect();
+    assert_eq!(seen, ran);
+}
+
 /// What kurama itself asks before a statement and after a read has an end of
 /// its own: no deadline of a statement runs then.
 #[tokio::test]

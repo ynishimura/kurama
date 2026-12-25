@@ -318,6 +318,7 @@ names before it was listed.
 | `max_affected_rows` holds what a statement changes through others, on PostgreSQL | `db_real_postgres_holds_the_bound_against_every_row_a_statement_changes` |
 | Also through a deferred trigger, and without refusing rows that refer to each other | `db_real_postgres_holds_the_bound_against_a_deferred_trigger` |
 | And on SQLite | `db_sqlite_the_bound_holds_what_a_trigger_and_a_reference_change` |
+| A stop while the rows are counted runs nothing further | `db_a_stop_under_a_bound_runs_nothing_further` |
 | A statement whose rows nobody counts does not run under a bound | `db_a_bound_refuses_a_change_nobody_counts` |
 | A read on a server reports the transaction it ran in | `db_a_read_of_a_server_names_the_transaction_it_ran_in` |
 | A change rolled back after a stop says so, never that the database stopped it | `db_a_change_rolled_back_after_a_stop_nobody_confirmed_says_it_was_rolled_back` |

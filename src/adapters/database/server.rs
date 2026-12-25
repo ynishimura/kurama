@@ -357,8 +357,9 @@ impl ServerSession {
         run_change(self, statements, limits, commit, max_affected_rows).await
     }
 
-    /// A caller that asked to stop gets no further statement and no COMMIT,
-    /// whether or not the server could be told.
+    /// A caller that asked to stop gets no further statement, whether or not
+    /// the server could be told. `prepare` asks last of all, so nothing comes
+    /// between it and the statement.
     ///
     /// A statement of a change that ran before this is over, and nothing here
     /// says the database stopped it -- on Aurora DSQL nothing could -- so what
@@ -445,21 +446,22 @@ impl Transaction for ServerSession {
         let database = &self.access.database;
         let counts =
             count != Count::Nothing && counts_changes(database.engine, database.aurora_dsql);
-        let (sql, params) = (&statement.sql, &statement.params);
-        let columns = self
-            .prepare(sql, params.len(), StatementEnd::NotCommitted)
-            .await?;
         let before = if counts {
             self.changes_so_far().await?
         } else {
             0
         };
+        let (sql, params) = (&statement.sql, &statement.params);
+        let columns = self
+            .prepare(sql, params.len(), StatementEnd::NotCommitted)
+            .await?;
         let (result, rows_affected) = self.fetch(sql, params, columns, limits, true).await?;
         let counted = if counts {
             if count == Count::Rest {
                 // The deferred triggers, which would run at the COMMIT, where
                 // nothing counts any more. Not after each statement: the first
                 // of two rows that refer to each other needs the second one.
+                self.refuse_after_a_stop(StatementEnd::NotCommitted)?;
                 self.run("SET CONSTRAINTS ALL IMMEDIATE".to_owned()).await?;
             }
             // A table that is dropped takes its count with it.
