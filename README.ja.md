@@ -1272,7 +1272,7 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
 目指しているのは、開発者が対象のアカウントと操作を確認し、調査に必要な情報だけをエージェントに渡せる環境です。現在の機能は[使い方](#使い方)に、今後試したいことは[ビジョン](VISION.md)、[設計原則](PRINCIPLES.md)、[ロードマップ](ROADMAP.md)にまとめています。
 
 ## 開発
-<!-- en: 5927fd38cdf4 -->
+<!-- en: eb3a85cfd523 -->
 
 <p align="center">
   <a href="https://github.com/ynishimura/kurama/actions/workflows/pr.yml"><img src="https://img.shields.io/github/actions/workflow/status/ynishimura/kurama/pr.yml?branch=main&amp;label=PR%20checks&amp;style=flat-square&amp;logo=githubactions&amp;logoColor=38a1db&amp;labelColor=222d3d&amp;color=384557" alt="main の PR チェック"></a>
@@ -1286,7 +1286,7 @@ sts_proxy = "socks5h://proxy.example.com:1080"   # or "http://127.0.0.1:8118"
 
 開発の流れ（ビルド、テスト、開発版ビルドを自分のシェルで試す方法、キーチェーンのプロンプト）は [docs/development/setup.md](docs/development/setup.md) で説明しています。アーキテクチャのメモは [docs/development/fp-architecture.md](docs/development/fp-architecture.md) にあります。
 
-クローンしたら、一度だけ `mise trust` と `mise run setup` を実行して、開発ツールと Git フックをインストールします。push のたびに Lefthook が `cargo xtask branch-check`（`main` では `cargo xtask check`）を実行し、チェックが失敗すると push を止めます。GitHub では、すべてのプルリクエストで Ubuntu 上のフォーマット、clippy、ユニットテスト、アーキテクチャ規則の検査が動き、いずれもマージの必須条件です。ゲート全体は手動実行で動き、実行時に Ubuntu、macOS、またはその両方を選び、必要ならカバレッジも選べます。詳しくは [セットアップガイド](docs/development/setup.md#local-checks-before-push) を参照してください。
+クローンしたら、一度だけ `mise trust` と `mise run setup` を実行して、開発ツールと Git フックをインストールします。push のたびに Lefthook が `cargo xtask branch-check --quick`（`main` では `cargo xtask check`）を実行し、チェックが失敗すると push を止めます。`--quick` を付けなければ、変更に関係するシナリオも実行します。プルリクエストを出す前に実行してください。GitHub では、すべてのプルリクエストで Ubuntu 上でフォーマット、clippy、ユニットテスト、アーキテクチャ規則の検査と、一部のシナリオが動き、いずれもマージの必須条件です。ゲート全体は手動実行で動き、実行時に Ubuntu、macOS、またはその両方を選び、必要ならカバレッジも選べます。詳しくは [セットアップガイド](docs/development/setup.md#local-checks-before-push) を参照してください。
 
 ```bash
 cargo xtask doctor          # toolchain and fake environment are ready

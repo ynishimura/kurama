@@ -8,6 +8,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use crate::support::cases;
+use crate::support::identity_center::SSO_REFRESH_TOKEN;
 use crate::support::*;
 
 /// A case the binary answers without any credential: an API that names both
@@ -214,13 +215,29 @@ fn verification_harness_stdin_delivery_is_timeout_bounded() {
 
 /// Each credential the fake 1Password CLI hands out, in a file that is not
 /// UTF-8: the scan reads bytes, and knows every synthetic credential.
-const SEEDED_OP_SECRETS: [(&str, &[u8]); 3] = [
+const SEEDED_SECRETS: [(&str, &[u8]); 9] = [
     (
         ".cache/client-secret.bin",
         b"\xff\xfe fake-client-secret \xff",
     ),
     (".cache/access-key.bin", b"\xff\xfe AKIAOPSOURCEKEY \xff"),
     (".cache/secret-key.bin", b"\xff\xfe op-source-secret \xff"),
+    (
+        ".cache/seed.bin",
+        b"otpauth://totp/a?secret=FAKEOTPSECRET234",
+    ),
+    (".cache/service-account.txt", b"ops_from_the_keychain"),
+    (
+        ".cache/parameter.url",
+        b"apiKey=parameter-of%2Fkurama%2Fkey",
+    ),
+    // Each belongs in one file, and this is another.
+    (".cache/source-key.txt", b"source-secret-key"),
+    (".cache/session.json", b"fake-mfa-session-token"),
+    (
+        ".cache/session-cache.json",
+        b"SigninToken=fake-signin-token",
+    ),
 ];
 
 /// The on-disk secret scan fails closed: a file that holds a synthetic
@@ -237,7 +254,7 @@ fn verification_harness_secret_scan_fails_closed() {
 
     // A scenario with the secrets seeded, run to the same verification but
     // never finished: what it reports is the test.
-    let seeded = SEEDED_OP_SECRETS.iter().fold(
+    let seeded = SEEDED_SECRETS.iter().fold(
         Scenario::new(
             "verification_probe_with_secrets_on_disk",
             "verification-harness",
@@ -249,8 +266,8 @@ fn verification_harness_secret_scan_fails_closed() {
     let found = probe.observed.secrets_on_disk.clone();
     let failures = probe.failed_checks();
     v.check(
-        "every credential the fake op hands out is found on disk, in bytes that are not UTF-8",
-        SEEDED_OP_SECRETS
+        "every credential is found in a file it does not belong in, also in bytes that are not UTF-8",
+        SEEDED_SECRETS
             .iter()
             .all(|(path, _)| found.contains(&format!("home/{path}")))
             && failures
@@ -270,12 +287,170 @@ fn verification_harness_secret_scan_fails_closed() {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o000)).unwrap();
     }
     let (files, unlisted) = snapshot(dir.path());
-    let (_, unread) = scan_for_secrets(files.keys(), &[FAKE_CLIENT_SECRET.to_string()], false);
+    let (_, unread) = scan_for_secrets(files.keys(), |_| vec![FAKE_CLIENT_SECRET], false);
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
     v.check(
         "a directory the scan cannot list and a file it cannot read are reported, not passed",
         unlisted == [locked.clone()] && unread == [sealed.clone()],
         format!("unlisted {unlisted:?}, unread {unread:?}"),
+    );
+    v.finish();
+}
+
+/// Every command is held to it, not only those with a JSON error document, and
+/// for each secret a fake hands out, also one a file holds by design.
+#[test]
+fn verification_harness_a_secret_in_the_output_fails() {
+    let mut v = run(Scenario::new(
+        "verification_harness_a_secret_in_the_output_fails",
+        "verification-harness",
+        &["agent", "--skill"],
+    ));
+    let on_stderr = [
+        ("login", GRANTED_ACCESS_TOKEN),
+        ("exec", SOURCE_SECRET),
+        ("mcp", SESSION_SECRET),
+        ("console", SIGNIN_TOKEN),
+        ("logout", SESSION_TOKEN),
+        ("db", TUNNEL_TOKEN),
+        ("status", SSO_REFRESH_TOKEN),
+        ("token", PASTED_KEY),
+        ("exec", OTP_SEED),
+        ("env", SERVICE_ACCOUNT_TOKENS),
+    ];
+    // A terminal has both streams, and one that ended well is kept as stdout.
+    let on_stdout = [
+        ("login", FAKE_REFRESH_TOKEN),
+        ("data", RESULT_SECRET),
+        ("console", RESULT_TOKEN),
+        ("api", PASTED_KEY),
+        ("api", RESULT_TOKEN),
+        ("token", ROTATED_REFRESH_TOKEN),
+        ("token", OP_SECRET),
+        ("env", SSO_REFRESH_TOKEN),
+        ("exec", TUNNEL_TOKEN),
+    ];
+    let by_design = [
+        ("token", GRANTED_ACCESS_TOKEN),
+        ("token", PASTED_KEY),
+        ("env", RESULT_SECRET),
+        ("exec", SESSION_TOKEN),
+        ("console", SIGNIN_TOKEN),
+        ("api", GRANTED_ACCESS_TOKEN),
+        ("api", RESULT_ACCESS_KEY),
+    ];
+    let mut sandbox = Sandbox::create(&Scenario::new(
+        "verification_probe_with_secrets_in_the_output",
+        "verification-harness",
+        &[],
+    ));
+    let text = |secret: &str| format!("# the token is {secret}\n");
+    let mut runs = Vec::new();
+    let mut record = |command: &str, stdout: String, stderr: String| {
+        let command = vec!["kurama".to_owned(), command.to_owned()];
+        runs.push(sandbox.record_run(command, Some(0), false, stdout, stderr));
+    };
+    for (command, secret) in on_stderr {
+        record(command, String::new(), text(secret));
+    }
+    for (command, secret) in on_stdout.into_iter().chain(by_design) {
+        record(command, text(secret), String::new());
+    }
+    // What a server answers is its output too, with the headers.
+    let command = vec!["kurama".to_owned(), "mcp".to_owned()];
+    let mut server = sandbox.record_run(command, Some(0), false, String::new(), String::new());
+    server.http_responses = vec![mcp_http::HttpResponse {
+        status: 200,
+        headers: vec![("x-token".to_owned(), GRANTED_ACCESS_TOKEN.to_owned())],
+        body: text(SOURCE_SECRET),
+    }];
+    let answered = [("mcp", SOURCE_SECRET), ("mcp", GRANTED_ACCESS_TOKEN)];
+    let server_index = runs.len();
+    runs.push(server);
+    let probe = sandbox.finish("probe", "verification-harness", runs, Vec::new());
+    let failures = probe.failed_checks();
+    let leaks: Vec<String> = (on_stderr.iter().chain(&on_stdout).enumerate())
+        .chain(answered.iter().map(|leak| (server_index, leak)))
+        .map(|(index, (command, secret))| format!("run {index} ({command}): {secret:?}"))
+        .collect();
+    v.check(
+        "each secret is named with its run, and none of those printed by design",
+        failures == [format!("no run prints a credential or token: {leaks:?}")],
+        format!("{failures:#?}"),
+    );
+    v.finish();
+}
+
+/// A run that asks twice for the credentials of a role fails, also in the
+/// scenarios that do not count the requests.
+#[test]
+fn verification_harness_a_role_asked_for_twice_fails() {
+    let mut v = run(Scenario::new(
+        "verification_harness_a_role_asked_for_twice_fails",
+        "verification-harness",
+        &["agent", "--skill"],
+    ));
+    let mut sandbox = Sandbox::create(&Scenario::new(
+        "verification_probe_with_a_role_asked_for_twice",
+        "verification-harness",
+        &[],
+    ));
+    let mut asked = |roles: &[&str]| {
+        let command = vec!["kurama".to_owned(), "exec".to_owned()];
+        let mut run = sandbox.record_run(command, Some(0), false, String::new(), String::new());
+        run.sso_role_calls = roles.iter().map(|role| role.to_string()).collect();
+        run
+    };
+    let runs = vec![
+        asked(&["1/Reader", "2/Reader"]),
+        asked(&["1/Reader", "1/Reader"]),
+    ];
+    let mut probe = sandbox.finish("probe", "verification-harness", runs, Vec::new());
+    let failures = probe.failed_checks();
+    let expected = ["no run asks twice for the credentials of a role: runs that did: [1]"];
+    v.check(
+        "the run that asked twice is named, and not the one that asked for two roles",
+        failures == expected,
+        format!("{failures:?}"),
+    );
+    // Several commands may be one run, and only the scenario knows that.
+    probe.keyed_run(0, "run 0", |v| {
+        v.expect_sso_role_calls(&["1/Reader", "2/Reader"])
+    });
+    let of_another_run = probe.failed_checks();
+    probe.keyed_run(1, "run 1", |v| {
+        v.expect_sso_role_calls(&["1/Reader", "1/Reader"])
+    });
+    let stated = probe.failed_checks();
+    v.check(
+        "a run whose requests the scenario states is not named, and another still is",
+        of_another_run == expected && stated.is_empty(),
+        format!("{of_another_run:?} {stated:?}"),
+    );
+    v.finish();
+}
+
+/// A request the harness keeps no list of fails every scenario that makes one:
+/// no expectation could say how often it is made.
+#[test]
+fn verification_harness_a_request_on_no_list_fails() {
+    let mut v = run(Scenario::new(
+        "verification_harness_a_request_on_no_list_fails",
+        "verification-harness",
+        &["agent", "--skill"],
+    ));
+    let probe = run(Scenario::new(
+        "verification_probe_with_a_request_on_no_list",
+        "verification-harness",
+        &["api", "stray", "/items"],
+    )
+    .with_config("[api.stray]\nbase_url = \"{server}/elsewhere\"\n"));
+    let failures = probe.failed_checks();
+    v.check(
+        "a request on no list of its run is named as a failure",
+        failures
+            == ["every request is on a list of its run: on no list: [\"GET /elsewhere/items\"]"],
+        format!("{failures:?}"),
     );
     v.finish();
 }

@@ -30,7 +30,7 @@ session_cache = true
 
 [expect]
 exit_code = 0
-stdout = { equals = "{session_access_key} session-token 2030-01-01 12:00:00 UTC\n" }
+stdout = { equals = "{session_access_key} fake-mfa-session-token 2030-01-01 12:00:00 UTC\n" }
 files_written = ["session-cache.json"]
 
 [[expect.runs]]

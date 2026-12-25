@@ -6,7 +6,7 @@
 use crate::support::tui::{self, Key};
 use crate::support::{
     AUTH_CODE_CONFIG, ApiFake, FAKE_AUTH_CODE, FAKE_USER_CODE, GRANTED_ACCESS_TOKEN, OAuthFake,
-    REFRESHED_ACCESS_TOKEN, Sandbox, Scenario, run, stored_token_json,
+    REFRESHED_ACCESS_TOKEN, Sandbox, Scenario, pkce_challenge_of, query_of, run, stored_token_json,
 };
 
 /// Endpoints from OpenID Connect discovery, device code grant.
@@ -72,25 +72,13 @@ fn oauth_login_authorization_code_opens_the_browser_and_stores_the_token() {
             }),
         format!("{exchange:?}"),
     );
-    let authorization: std::collections::BTreeMap<String, String> = opened
-        .first()
-        .and_then(|url| url::Url::parse(url).ok())
-        .map(|url| url.query_pairs().into_owned().collect())
-        .unwrap_or_default();
-    let expected_challenge = {
-        use base64::Engine;
-        use sha2::Digest;
-        let verifier = exchange
-            .params
-            .get("code_verifier")
-            .cloned()
-            .unwrap_or_default();
-        base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .encode(sha2::Sha256::digest(verifier.as_bytes()))
-    };
+    let authorization = query_of(&opened[0]);
+    let verifier = exchange.params.get("code_verifier");
+    let expected_challenge = pkce_challenge_of(verifier.map_or("", String::as_str));
     v.check(
         "run 0: the authorization URL carries a state and the S256 challenge of the exchanged verifier",
         authorization.get("state").is_some_and(|state| state.len() == 43)
+            && authorization.get("state") != verifier
             && authorization.get("code_challenge") == Some(&expected_challenge)
             && !exchange.params.contains_key("state"),
         format!("url params {authorization:?} exchange {exchange:?}"),

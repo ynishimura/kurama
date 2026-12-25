@@ -9,6 +9,7 @@
 //! agent reads to see what a user would see. `exit` collects the process
 //! result and the fake services' records into the same report as a CLI run.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
@@ -20,8 +21,8 @@ use unicode_width::UnicodeWidthStr;
 
 use super::terminal_replies::{TerminalKind, TerminalReplies};
 use super::{
-    PASTED_KEYS, RESULT_SECRET, RESULT_TOKEN, Run, SESSION_SECRET, SESSION_TOKEN, SOURCE_SECRET,
-    Sandbox, Scenario, ScreenRecord, Verification, agent_dir, is_error_line, png,
+    ACCESS_KEY_IDS, Run, Sandbox, Scenario, ScreenRecord, Verification, agent_dir, fake_secrets,
+    is_error_line, is_printed_by, png,
 };
 
 mod mouse;
@@ -112,20 +113,6 @@ const SETTLE_TIMEOUT: Duration = Duration::from_secs(2);
 /// A frame is complete once the screen stayed the same for this long.
 const QUIET_PERIOD: Duration = Duration::from_millis(60);
 
-/// Secrets the fakes hand out; a screen must never show one (the access key
-/// id is not a secret and the success modal shows it).
-const SCREEN_SECRETS: [&str; 9] = [
-    PASTED_KEYS[0],
-    PASTED_KEYS[1],
-    PASTED_KEYS[2],
-    PASTED_KEYS[3],
-    RESULT_SECRET,
-    RESULT_TOKEN,
-    SESSION_SECRET,
-    SESSION_TOKEN,
-    SOURCE_SECRET,
-];
-
 /// Keys a scenario can press, sent as the byte sequences a terminal emits.
 #[derive(Debug, Clone, Copy)]
 pub enum Key {
@@ -199,6 +186,8 @@ pub struct Tui {
     size: Size,
     screens: Vec<ScreenRecord>,
     checks: Vec<(String, bool, String)>,
+    /// The secrets a screen has shown so far.
+    shown: BTreeSet<&'static str>,
     artifact_dir: PathBuf,
 }
 
@@ -381,6 +370,7 @@ fn launch_program(
         size,
         screens: Vec::new(),
         checks: Vec::new(),
+        shown: BTreeSet::new(),
         artifact_dir,
     }
 }
@@ -497,7 +487,14 @@ impl Tui {
             ));
         }
         self.quiet();
+        self.look_for_secrets();
         self
+    }
+
+    /// Keep what a screen shows now: another one may wipe it off, and the
+    /// stream has the rows of two panes mixed.
+    fn look_for_secrets(&mut self) {
+        self.shown.extend(leaked_secrets(&self.screen_text()));
     }
 
     /// Wait until kurama looks `name` up; only a scenario
@@ -963,6 +960,7 @@ impl Tui {
             ));
         }
         self.quiet();
+        self.look_for_secrets();
         let captured = self.reports_the_mouse();
         self.check(
             "the mouse is the terminal's again after the exit",
@@ -1018,14 +1016,15 @@ impl Tui {
             verification.check(&name, ok, detail);
         }
         // What a later redraw wiped off the screen counts too.
-        let shown = PASTED_KEYS
-            .into_iter()
-            .filter(|key| completion_output.contains(key))
-            .count();
+        let mut shown = self.shown;
+        shown.extend(leaked_secrets(&completion_output));
+        if self.command.get(1).is_some_and(|command| command == "env") {
+            shown.retain(|secret| !is_printed_by("env", secret));
+        }
         verification.check(
-            "the terminal never received a pasted key",
-            shown == 0,
-            format!("{shown} of them were written to it"),
+            "the terminal never received a secret",
+            shown.is_empty(),
+            format!("{shown:?}"),
         );
         let errors: Vec<&str> = terminal
             .lines()
@@ -1065,12 +1064,42 @@ pub fn screen_text(screen: &vt100::Screen) -> String {
         .join("\n")
 }
 
-/// The fake secrets that appear in `text`.
+/// The fake secrets that appear in `text`, also where a box wraps one. An access
+/// key id is none here: the success modal shows it.
 fn leaked_secrets(text: &str) -> Vec<&'static str> {
-    SCREEN_SECRETS
-        .into_iter()
-        .filter(|secret| text.contains(secret))
+    let unwrapped = unwrap_boxes(text);
+    fake_secrets()
+        .filter(|secret| !ACCESS_KEY_IDS.contains(secret))
+        .filter(|secret| text.contains(secret) || unwrapped.contains(secret))
         .collect()
+}
+
+/// The words of `text` put together again where a line or a box cut them: once
+/// as they follow each other in the stream of a terminal, and once for each
+/// column a box begins in, because a box may stand beside others.
+fn unwrap_boxes(text: &str) -> String {
+    let mut plain = String::new();
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c != '\x1b' {
+            plain.push(c);
+        } else if chars.next() == Some('[') {
+            // The numbers of a control sequence, and the letter that ends it.
+            chars.find(char::is_ascii_alphabetic);
+        }
+    }
+    let mut boxes: BTreeMap<usize, String> = BTreeMap::new();
+    for line in plain.lines() {
+        let mut column = 0;
+        for cell in line.split(['│', '┃']) {
+            boxes.entry(column).or_default().push_str(cell);
+            column += cell.width() + 1;
+        }
+    }
+    let is_drawn = |c: &char| c.is_whitespace() || ('\u{2500}'..='\u{259f}').contains(c);
+    let joined = |text: String| text.chars().filter(|c| !is_drawn(c)).collect::<String>();
+    let texts: Vec<String> = boxes.into_values().chain([plain]).map(joined).collect();
+    texts.join("\n")
 }
 
 /// The scenario's own artifact directory, for assertions on written files.
@@ -1086,6 +1115,7 @@ pub fn read_screen(dir: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::support::{GRANTED_ACCESS_TOKEN, RESULT_SECRET};
 
     #[test]
     fn completion_session_real_zsh_always_gets_effect_and_file_checks() {
@@ -1140,9 +1170,45 @@ mod tests {
     #[test]
     fn a_secret_on_the_screen_is_reported_and_the_key_id_is_not() {
         assert!(leaked_secrets("Access key  ASIARESULTKEY000001").is_empty());
-        assert_eq!(
-            leaked_secrets(&format!("Secret {RESULT_SECRET}")),
-            [RESULT_SECRET]
+        for secret in [RESULT_SECRET, GRANTED_ACCESS_TOKEN] {
+            assert_eq!(leaked_secrets(&format!("Secret {secret}")), [secret]);
+        }
+    }
+
+    #[test]
+    fn a_secret_that_a_pane_beside_another_wrapped_is_reported() {
+        // Drawn by moves of the cursor, row by row through both panes, and
+        // wiped off before the end: only the screen between shows it.
+        let mut terminal = launch_shell(
+            Scenario::tui("a_secret_that_a_pane_beside_another_wrapped_is_reported"),
+            STANDARD,
+            "printf '\\033[2;1H┃ left ┃ fake-granted- ┃\\033[3;1H┃ pane ┃ access-token  ┃ SHOWN'; \
+             read -r go; printf '\\033[2J\\033[HGONE'",
         );
+        terminal
+            .wait_for("SHOWN")
+            .key(Key::Enter)
+            .wait_for("GONE")
+            .expect_no_text("SHOWN");
+        let failures = terminal.exit().failed_checks();
+        assert_eq!(
+            failures,
+            ["the terminal never received a secret: {\"fake-granted-access-token\"}"]
+        );
+    }
+
+    #[test]
+    fn a_secret_that_a_box_wraps_is_reported() {
+        let screen = "\
+┃ aws   ops ┏ Error ━━━━━━┓ ops ┃
+┃ aws   dev ┃ token fake- ┃ dev ┃
+┃ api  jira ┃ granted-acc ┃ 日本┃
+┃ api   日本┃ ess-token   ┃     ┃";
+        // As the terminal gets it: with moves of the cursor and a color.
+        let stream =
+            "\x1b[2;3Htoken fake-\x1b[3;3H\x1b[38;5;1mgranted-acc\x1b[0m\x1b[4;3Hess-token";
+        for text in [screen, stream] {
+            assert_eq!(leaked_secrets(text), [GRANTED_ACCESS_TOKEN], "{text}");
+        }
     }
 }

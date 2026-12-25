@@ -97,13 +97,15 @@ pub const SESSION_ACCESS_KEY: &str = "ASIASESSIONKEY00001";
 /// scenario: each call gets a new one, so a run can show which it signed with.
 pub const SECOND_SESSION_ACCESS_KEY: &str = "ASIASESSIONKEY00002";
 pub const SESSION_SECRET: &str = "session-secret-key";
-pub const SESSION_TOKEN: &str = "session-token";
+pub const SESSION_TOKEN: &str = "fake-mfa-session-token";
 /// Role credentials returned by the fake AssumeRole. These must only ever
 /// appear on stdout, never in a file.
 pub const RESULT_ACCESS_KEY: &str = "ASIARESULTKEY000001";
 pub const RESULT_SECRET: &str = "result-secret-key";
 pub const RESULT_TOKEN: &str = "result-session-token";
 pub const SIGNIN_TOKEN: &str = "fake-signin-token";
+/// What Systems Manager opens a tunnel with.
+pub const TUNNEL_TOKEN: &str = "fake-tunnel-token";
 /// Access token the fake authorization server issues for a grant.
 pub const GRANTED_ACCESS_TOKEN: &str = "fake-granted-access-token";
 /// Access token the fake authorization server issues for a refresh.
@@ -127,15 +129,21 @@ const OAUTH_SECRETS: [&str; 4] = [
 const AWS_SECRET_PREFIXES: [&str; 4] = [
     "password-of-",
     "user-of-",
-    "parameter-of/",
+    // Without the slash, which a URL writes as `%2F`.
+    "parameter-of",
     "plain-secret-of-",
 ];
 /// Client secret `tests/fakes/op` prints for `op read`; with a service
 /// account token it prints this followed by `-for-<token>`.
 pub const FAKE_CLIENT_SECRET: &str = "fake-client-secret";
-/// What `tests/fakes/op` hands out that no file may hold. Its TOTP is six
-/// digits any file could contain by chance, so the scan cannot look for it.
-const OP_SECRETS: [&str; 3] = [FAKE_CLIENT_SECRET, OP_ACCESS_KEY, OP_SECRET];
+/// What `tests/fakes/op` hands out that no file may hold, beside a key id. Its
+/// TOTP is six digits any file could contain by chance, so the scan cannot look
+/// for it.
+const OP_SECRETS: [&str; 3] = [FAKE_CLIENT_SECRET, OP_SECRET, OTP_SEED];
+/// The seed of the one-time password in the item `tests/fakes/op` prints.
+pub const OTP_SEED: &str = "FAKEOTPSECRET234";
+/// How the 1Password service account tokens the cases seed begin.
+pub const SERVICE_ACCOUNT_TOKENS: &str = "ops_from_the_";
 /// The key a person pastes, which `ApiFake::OnlyPastedKey` takes. The store of
 /// pasted keys is the only place that may hold it.
 pub const PASTED_KEY: &str = "pasted-key-4f1c9e27";
@@ -147,6 +155,64 @@ pub const LIMITED_KEY: &str = "limited-key-5be20c11";
 pub const THROTTLED_KEY: &str = "throttled-key-90c4e6aa";
 /// Every key a scenario pastes.
 pub const PASTED_KEYS: [&str; 4] = [PASTED_KEY, REFUSED_KEY, LIMITED_KEY, THROTTLED_KEY];
+/// What a file of the sandbox holds by design, each with the files it belongs in.
+const FILED_SECRETS: [(&str, &[&str]); 5] = [
+    (
+        SOURCE_SECRET,
+        &["home/.aws/credentials", "home/.aws/config"],
+    ),
+    (SESSION_SECRET, &["session-cache.json"]),
+    (SESSION_TOKEN, &["session-cache.json"]),
+    (SIGNIN_TOKEN, &["open.log"]),
+    (
+        SERVICE_ACCOUNT_TOKENS,
+        &["keychain-secrets/kurama-op-service-account/scenario-user"],
+    ),
+];
+/// The key ids among them, which a screen shows and a file does not hold.
+const ACCESS_KEY_IDS: [&str; 2] = [RESULT_ACCESS_KEY, OP_ACCESS_KEY];
+/// Every secret the fakes hand out: no stderr and no screen shows one.
+fn fake_secrets() -> impl Iterator<Item = &'static str> {
+    [RESULT_SECRET, RESULT_TOKEN, TUNNEL_TOKEN]
+        .into_iter()
+        .chain(FILED_SECRETS.map(|(secret, _)| secret))
+        .chain(ACCESS_KEY_IDS)
+        .chain(OAUTH_SECRETS)
+        .chain(AWS_SECRET_PREFIXES)
+        .chain(OP_SECRETS)
+        .chain(PASTED_KEYS)
+        .chain(identity_center::SECRETS)
+}
+/// Whether a run of `kurama <command>` prints `secret` on stdout by design.
+fn is_printed_by(command: &str, secret: &str) -> bool {
+    let is_kept = [
+        FAKE_REFRESH_TOKEN,
+        ROTATED_REFRESH_TOKEN,
+        TUNNEL_TOKEN,
+        SIGNIN_TOKEN,
+        OTP_SEED,
+        SERVICE_ACCOUNT_TOKENS,
+    ]
+    .contains(&secret)
+        || identity_center::SECRETS.contains(&secret);
+    let is_of_aws = [
+        SOURCE_SECRET,
+        OP_SECRET,
+        SESSION_SECRET,
+        SESSION_TOKEN,
+        RESULT_SECRET,
+        RESULT_TOKEN,
+    ]
+    .contains(&secret);
+    match command {
+        "console" => secret == SIGNIN_TOKEN,
+        "env" | "exec" => !is_kept,
+        "token" => !is_kept && !is_of_aws && !ACCESS_KEY_IDS.contains(&secret),
+        // The fake API answers with the `Authorization` it was sent.
+        "api" => !is_kept && !is_of_aws && !PASTED_KEYS.contains(&secret),
+        _ => false,
+    }
+}
 /// Code the fake browser sends to the loopback redirect.
 pub const FAKE_AUTH_CODE: &str = "fake-auth-code";
 /// User code of the fake device flow.
@@ -253,7 +319,8 @@ pub enum OAuthFake {
 pub enum ApiFake {
     /// Echo the request with the requested number of padding bytes.
     Padding(usize),
-    /// 200 with a JSON echo of the request (path, method, authorization, body, login).
+    /// 200 with a JSON echo of the request (path, method, authorization, body,
+    /// login); to `mcp` without the authorization.
     Ok,
     /// 401 on the first request, 200 afterwards.
     UnauthorizedOnce,
@@ -767,6 +834,18 @@ pub fn sha256_fingerprint(value: &str) -> String {
     format!("sha256:{hex}")
 }
 
+/// The parameters in the address of a page that was opened.
+pub fn query_of(page: &str) -> BTreeMap<String, String> {
+    let page = url::Url::parse(page).unwrap();
+    page.query_pairs().into_owned().collect()
+}
+
+/// The S256 challenge of a PKCE verifier (RFC 7636, 4.2).
+pub fn pkce_challenge_of(verifier: &str) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
+}
+
 /// The keys of the file token store, as `Observed::token_store` reads them.
 fn stored_sources(path: &Path) -> Option<Vec<String>> {
     match std::fs::read_to_string(path) {
@@ -1063,6 +1142,11 @@ pub struct Run {
     /// The secrets read from Secrets Manager and Parameter Store, in order.
     pub secret_calls: Vec<SecretCall>,
     pub federation_calls: Vec<FederationCall>,
+    /// The roles IAM Identity Center was asked for the credentials of, in
+    /// order, each as `<account id>/<role>`.
+    pub sso_role_calls: Vec<String>,
+    /// The requests that are on no other list, each as `<method> <path>`.
+    pub unlisted_calls: Vec<String>,
     pub oauth_calls: Vec<OAuthCall>,
     pub api_calls: Vec<ApiCall>,
     pub spec_calls: Vec<SpecCall>,
@@ -1191,6 +1275,8 @@ pub struct Verification {
     /// The run the `expect_*` methods read; the last one unless
     /// [`Verification::keyed_run`] points them at another.
     focus: Option<usize>,
+    /// The runs whose requests for role credentials the scenario states.
+    stated_roles: BTreeSet<usize>,
 }
 
 /// Files the harness itself owns: their writes are the record, not a leak.
@@ -1352,15 +1438,7 @@ impl Sandbox {
         if scenario.corrupt_session_cache {
             std::fs::write(&session_cache_file, "not json").unwrap();
         }
-        let mut secrets: Vec<String> = [RESULT_ACCESS_KEY, RESULT_SECRET, RESULT_TOKEN]
-            .into_iter()
-            .chain(OAUTH_SECRETS)
-            .chain(AWS_SECRET_PREFIXES)
-            .chain(OP_SECRETS)
-            .chain(PASTED_KEYS)
-            .chain(identity_center::SECRETS)
-            .map(str::to_string)
-            .collect();
+        let mut secrets: Vec<String> = fake_secrets().map(str::to_string).collect();
         if scenario.corrupt_token_store {
             std::fs::write(&token_store_file, "not json").unwrap();
         } else if !scenario.stored_tokens.is_empty() {
@@ -1933,11 +2011,12 @@ impl Sandbox {
                 })
             })
             .collect();
+        let is_sts = |request: &&wiremock::Request| {
+            request.method == "POST" && request.url.path() == "/" && target(request).is_none()
+        };
         let sts_calls = new_requests
             .iter()
-            .filter(|request| {
-                request.method == "POST" && request.url.path() == "/" && target(request).is_none()
-            })
+            .filter(is_sts)
             .map(|request| {
                 let authorization = request
                     .headers
@@ -1946,18 +2025,26 @@ impl Sandbox {
                 decode_sts_call(&request.body, authorization)
             })
             .collect();
+        let is_federation = |request: &&wiremock::Request| {
+            request.method == "GET" && request.url.path() == "/federation"
+        };
         let federation_calls = new_requests
             .iter()
-            .filter(|request| request.method == "GET" && request.url.path() == "/federation")
+            .filter(is_federation)
             .map(|request| decode_federation_call(request.url.query().unwrap_or("")))
             .collect();
+        let sso_role_calls = new_requests
+            .iter()
+            .filter_map(identity_center::role_asked_for)
+            .collect();
+        let is_oauth = |request: &&wiremock::Request| {
+            request.url.path().starts_with("/oauth/")
+                || request.url.path().starts_with("/.well-known/")
+                || identity_center::PATHS.contains(&request.url.path())
+        };
         let oauth_calls = new_requests
             .iter()
-            .filter(|request| {
-                request.url.path().starts_with("/oauth/")
-                    || request.url.path().starts_with("/.well-known/")
-                    || identity_center::PATHS.contains(&request.url.path())
-            })
+            .filter(is_oauth)
             .map(|request| {
                 let params: BTreeMap<String, String> =
                     if identity_center::PATHS.contains(&request.url.path()) {
@@ -1975,17 +2062,18 @@ impl Sandbox {
                 }
             })
             .collect();
+        let is_api = |request: &&wiremock::Request| {
+            request.url.path().starts_with("/api/")
+                || request.url.path().starts_with("/data-bucket")
+                || request.url.path().starts_with("/west-bucket")
+                || request.url.path().starts_with("/moved-bucket")
+                || request.url.path().starts_with("/browse-")
+                // ListBuckets; STS is a POST to the same path.
+                || (request.method == "GET" && request.url.path() == "/")
+        };
         let api_calls = new_requests
             .iter()
-            .filter(|request| {
-                request.url.path().starts_with("/api/")
-                    || request.url.path().starts_with("/data-bucket")
-                    || request.url.path().starts_with("/west-bucket")
-                    || request.url.path().starts_with("/moved-bucket")
-                    || request.url.path().starts_with("/browse-")
-                    // ListBuckets; STS is a POST to the same path.
-                    || (request.method == "GET" && request.url.path() == "/")
-            })
+            .filter(is_api)
             .map(|request| ApiCall {
                 method: request.method.to_string(),
                 path: match request.url.query() {
@@ -2013,9 +2101,26 @@ impl Sandbox {
             .collect();
         // The fake answers the description requests in order; pair them up.
         let statuses: Vec<u16> = self.spec_statuses.lock().unwrap()[self.seen_spec..].to_vec();
+        let is_spec = |request: &&wiremock::Request| request.url.path().starts_with("/spec/");
+        let unlisted_calls = new_requests
+            .iter()
+            .filter(|request| {
+                let is_aws = target(request).is_some_and(|target| {
+                    target.starts_with("AmazonSSM.") || target == "secretsmanager.GetSecretValue"
+                });
+                !(is_aws
+                    || is_sts(request)
+                    || is_federation(request)
+                    || is_oauth(request)
+                    || is_api(request)
+                    || is_spec(request)
+                    || identity_center::role_asked_for(request).is_some())
+            })
+            .map(|request| format!("{} {}", request.method, request.url.path()))
+            .collect();
         let spec_calls: Vec<SpecCall> = new_requests
             .iter()
-            .filter(|request| request.url.path().starts_with("/spec/"))
+            .filter(is_spec)
             .zip(statuses)
             .map(|(request, status)| SpecCall {
                 method: request.method.to_string(),
@@ -2058,6 +2163,8 @@ impl Sandbox {
             ssm_calls,
             secret_calls,
             federation_calls,
+            sso_role_calls,
+            unlisted_calls,
             oauth_calls,
             api_calls,
             spec_calls,
@@ -2102,7 +2209,16 @@ impl Sandbox {
                 && !relative(root, path).starts_with(identity_center::LOGINS)
                 && !(self.real_aws && **path == self.session_cache_file)
         });
-        let (secrets_on_disk, unread) = scan_for_secrets(scanned, &self.secrets, self.real_aws);
+        let looked_for = |path: &Path| {
+            let file = relative(root, path);
+            let belongs = |secret: &str| {
+                (FILED_SECRETS.iter())
+                    .any(|(filed, files)| *filed == secret && files.contains(&file.as_str()))
+            };
+            let secrets = self.secrets.iter().map(String::as_str);
+            secrets.filter(|secret| !belongs(secret)).collect()
+        };
+        let (secrets_on_disk, unread) = scan_for_secrets(scanned, looked_for, self.real_aws);
         let unscanned = unlisted
             .iter()
             .chain(&unread)
@@ -2128,6 +2244,7 @@ impl Sandbox {
             combination: None,
             evidence: "fake",
             focus: None,
+            stated_roles: BTreeSet::new(),
             observed: Observed {
                 runs,
                 files_written,
@@ -2159,6 +2276,17 @@ impl Sandbox {
             .filter(|(_, run)| run.stopped_while_serving == Some(false))
             .map(|(index, _)| index)
             .collect();
+        // A list is what an expectation can count: one that is on none could be
+        // made twice, or by a run that must not make it.
+        let unlisted: Vec<&String> = (verification.observed.runs.iter())
+            .flat_map(|run| &run.unlisted_calls)
+            .collect();
+        let detail = format!("on no list: {unlisted:?}");
+        verification.check(
+            "every request is on a list of its run",
+            unlisted.is_empty(),
+            detail,
+        );
         let programs_left: Vec<&String> = verification
             .observed
             .runs
@@ -2216,12 +2344,7 @@ impl Sandbox {
                 .iter()
                 .enumerate()
                 .filter(|(_, run)| {
-                    !run.sts_calls.is_empty()
-                        || !run.federation_calls.is_empty()
-                        || !run.oauth_calls.is_empty()
-                        || !run.api_calls.is_empty()
-                        || !run.spec_calls.is_empty()
-                        || !run.op_calls.is_empty()
+                    !run.op_calls.is_empty()
                         || !run.open_calls.is_empty()
                         || !run.obsidian_calls.is_empty()
                         || !run.clipboard_calls.is_empty()
@@ -2231,8 +2354,8 @@ impl Sandbox {
                 .collect();
             verification.check(
                 "completion makes no service, secret, browser, clipboard or editor calls",
-                effects.is_empty(),
-                format!("runs {effects:?}"),
+                self.seen_requests == 0 && effects.is_empty(),
+                format!("{} request(s), runs {effects:?}", self.seen_requests),
             );
             verification.expect_no_files_written();
         }
@@ -2265,26 +2388,27 @@ impl Sandbox {
             secrets.is_empty(),
             format!("files containing secrets: {secrets:?}"),
         );
-        // `token`, `env` and the command of `exec` print a credential on stdout.
-        let prints_a_key = |run: &Run| {
-            let shows = |text: &str| PASTED_KEYS.iter().any(|key| text.contains(key));
-            let by_design = run
-                .command
-                .get(1)
-                .is_some_and(|name| ["token", "env", "exec"].contains(&name.as_str()));
-            shows(&run.stderr) || (!by_design && shows(&run.stdout))
-        };
-        let printed: Vec<_> = verification
-            .observed
-            .runs
-            .iter()
-            .filter(|run| prints_a_key(run))
-            .map(|run| run.command.clone())
+        let printed: Vec<String> = (verification.observed.runs.iter().enumerate())
+            .flat_map(|(index, run)| {
+                let command = run.command.get(1).map_or("", String::as_str);
+                let answers = run.http_responses.iter().flat_map(|response| {
+                    let headers = response.headers.iter().map(|(_, value)| value);
+                    headers.chain([&response.body])
+                });
+                let printed: Vec<&String> = answers.chain([&run.stdout]).collect();
+                (self.secrets.iter())
+                    .filter(move |secret| {
+                        let is_shown = printed.iter().any(|text| text.contains(*secret));
+                        run.stderr.contains(*secret)
+                            || (is_shown && !is_printed_by(command, secret))
+                    })
+                    .map(move |secret| format!("run {index} ({command}): {secret:?}"))
+            })
             .collect();
         verification.check(
-            "no run prints a pasted key",
+            "no run prints a credential or token",
             printed.is_empty(),
-            format!("runs that did: {printed:?}"),
+            format!("{printed:?}"),
         );
         let audit_problems = audit_log_problems(&self.home.join(".local/state/kurama"));
         verification.check(
@@ -2385,23 +2509,6 @@ impl Sandbox {
             else {
                 continue;
             };
-            let is_data = subcommand == "data";
-            // `env` and `token` print a credential on stdout by design, and
-            // `db` prints what the database holds; stderr never carries one.
-            let checked = if is_data {
-                format!("{}{}", run.stdout, run.stderr)
-            } else {
-                run.stderr.clone()
-            };
-            verification.check(
-                &format!("run {index}: {subcommand} output contains no credentials or tokens"),
-                !self.secrets.iter().any(|secret| checked.contains(secret)),
-                if is_data {
-                    "checked both stdout and stderr against every synthetic credential and token"
-                } else {
-                    "checked stderr against every synthetic credential and token"
-                },
-            );
             // `api --dry-run` and `-v` print on stderr what they were asked for.
             let json = run
                 .command
@@ -2504,7 +2611,7 @@ impl Sandbox {
                 .command
                 .iter()
                 .any(|arg| arg == "--jq" || arg.starts_with("--jq="));
-            if is_data && json && !projected && !run.stdout.is_empty() {
+            if subcommand == "data" && json && !projected && !run.stdout.is_empty() {
                 let document = serde_json::from_str::<serde_json::Value>(&run.stdout);
                 verification.check(
                     &format!("run {index}: data result is one versioned envelope"),
@@ -3110,6 +3217,18 @@ impl Verification {
         )
     }
 
+    /// The roles IAM Identity Center was asked for the credentials of in the
+    /// run, exactly and in order.
+    pub fn expect_sso_role_calls(&mut self, roles: &[&str]) -> &mut Self {
+        self.stated_roles.insert(self.focused_index());
+        let calls = self.focused().sso_role_calls.clone();
+        self.check(
+            &format!("IAM Identity Center is asked for the credentials of exactly {roles:?}"),
+            calls == roles,
+            format!("observed {calls:?}"),
+        )
+    }
+
     /// The paths requested of the authorization server in the run, exactly
     /// and in order.
     pub fn expect_oauth_paths(&mut self, paths: &[&str]) -> &mut Self {
@@ -3667,6 +3786,7 @@ impl Verification {
     /// quotes it says how long it was instead.
     fn reported_checks(&self) -> Vec<Check> {
         let mut checks = self.checks.clone();
+        checks.push(self.roles_asked_once());
         if self.evidence == "fake" {
             return checks;
         }
@@ -3687,6 +3807,23 @@ impl Verification {
             }
         }
         checks
+    }
+
+    /// One command asks once for the credentials of a role. A run of several
+    /// may ask again, and then the scenario states its requests.
+    fn roles_asked_once(&self) -> Check {
+        let asked_twice: Vec<usize> = (self.observed.runs.iter().enumerate())
+            .filter(|(index, run)| {
+                let roles: BTreeSet<&String> = run.sso_role_calls.iter().collect();
+                roles.len() < run.sso_role_calls.len() && !self.stated_roles.contains(index)
+            })
+            .map(|(index, _)| index)
+            .collect();
+        Check {
+            name: "no run asks twice for the credentials of a role".to_owned(),
+            ok: asked_twice.is_empty(),
+            detail: format!("runs that did: {asked_twice:?}"),
+        }
     }
 
     /// Writes `target/agent/scenarios/<id>.json` and panics with every failed
@@ -3951,6 +4088,9 @@ impl Respond for TokenEndpoint {
 /// The fake API: echoes the request as JSON.
 struct ApiEndpoint {
     fake: ApiFake,
+    /// Not in a scenario of `mcp`, whose answers hold no credential: one there
+    /// is a leak of kurama and not this echo.
+    echoes_authorization: bool,
     calls: AtomicUsize,
     /// When `OnlyRefreshedToken` answers the tokens it refuses.
     refusals_due: OnceLock<Instant>,
@@ -4089,10 +4229,12 @@ impl Respond for ApiEndpoint {
             }
             _ => {}
         }
+        let authorization =
+            (request.headers.get("authorization")).filter(|_| self.echoes_authorization);
         let mut body = serde_json::json!({
             "path": request.url.path(),
             "method": request.method.to_string(),
-            "authorization": request.headers.get("authorization").and_then(|v| v.to_str().ok()),
+            "authorization": authorization.and_then(|value| value.to_str().ok()),
             "body": String::from_utf8_lossy(&request.body),
             "login": "octocat",
         });
@@ -4300,7 +4442,7 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
             "StartSession",
             serde_json::json!({
                 "SessionId": "s-kurama",
-                "TokenValue": "fake-ssm-session-token",
+                "TokenValue": TUNNEL_TOKEN,
                 "StreamUrl": "wss://example.invalid/"
             }),
         ),
@@ -4376,6 +4518,7 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
     Mock::given(path_regex("^/api/.*"))
         .respond_with(ApiEndpoint {
             fake: scenario.api,
+            echoes_authorization: (scenario.runs.iter()).all(|args| args.first() != Some(&"mcp")),
             calls: AtomicUsize::new(0),
             refusals_due: OnceLock::new(),
         })
@@ -4678,13 +4821,13 @@ pub(crate) fn snapshot(root: &Path) -> (BTreeMap<PathBuf, Stamp>, Vec<PathBuf>) 
     (files, unlisted)
 }
 
-/// The regular files among `paths` whose bytes hold one of `secrets` (or, with
-/// `any_credential`, look like a credential), and the files that could not be
-/// read. A symbolic link or a socket is not read: the link's target is a file
+/// The regular files among `paths` whose bytes hold a secret `looked_for` names
+/// for that file (or, with `any_credential`, look like a credential), and the
+/// files that could not be read. A symbolic link or a socket is not read: the link's target is a file
 /// of its own, and a socket holds nothing.
-pub(crate) fn scan_for_secrets<'a>(
+pub(crate) fn scan_for_secrets<'a, 'b>(
     paths: impl Iterator<Item = &'a PathBuf>,
-    secrets: &[String],
+    looked_for: impl Fn(&Path) -> Vec<&'b str>,
     any_credential: bool,
 ) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let mut found = Vec::new();
@@ -4700,7 +4843,7 @@ pub(crate) fn scan_for_secrets<'a>(
             continue;
         };
         let holds = |needle: &[u8]| bytes.windows(needle.len()).any(|window| window == needle);
-        if secrets.iter().any(|secret| holds(secret.as_bytes()))
+        if (looked_for(path).iter()).any(|secret| holds(secret.as_bytes()))
             || (any_credential && looks_like_a_credential(&String::from_utf8_lossy(&bytes)))
         {
             found.push(path.clone());
@@ -4795,7 +4938,33 @@ fn sandbox_root(real_aws: bool) -> tempfile::TempDir {
 
 #[cfg(test)]
 mod tests {
-    use super::sandbox_root;
+    use super::*;
+
+    /// The check of a completion counts what the server got, so a kind of
+    /// request that is new is in it by itself.
+    #[test]
+    fn a_completion_that_asks_for_role_credentials_is_found() {
+        let id = "verification_probe_with_a_completion_that_asks";
+        let scenario = identity_center::sso_scenario(id).with_home_file(
+            identity_center::in_home(identity_center::CORP_LOGIN),
+            r#"{"accessToken":"fake-sso-token","expiresAt":"2099-01-01T00:00:00Z"}"#,
+        );
+        let mut sandbox = Sandbox::create(&scenario);
+        let asked = sandbox.run_cli(&["exec", "corp", "--", "true"]);
+        assert_eq!(asked.sso_role_calls, ["111122223333/Reader"]);
+        sandbox.completion_session = Some(CompletionSession::Direct);
+
+        let failures = sandbox.finish(id, "assume-role", vec![asked], Vec::new());
+
+        let failures = failures.failed_checks();
+        assert!(
+            failures
+                .iter()
+                .any(|line| line.starts_with("completion makes no service")
+                    && line.contains("1 request")),
+            "{failures:?}"
+        );
+    }
 
     #[test]
     fn a_real_aws_sandbox_leaves_room_for_the_plugin_socket_in_its_tmpdir() {

@@ -230,8 +230,9 @@ the list and the detail pane fill the width, and every fixture of every screen
 is drawn at any size, without a row or a column too.
 `testing.rs` corrupts one cell (the marker's style, a modal corner's color, a
 badge) and expects the contract to report it, so the checks are known to
-bite. `tests/architecture/` keeps `view.rs`, `update.rs`, `layout.rs`,
-`theme.rs` and `components/` free of I/O, clocks and logging.
+bite. `tests/architecture/tui_layers.rs` keeps every file under `src/shell/tui`
+free of I/O, threads, clocks and logging, but for the ones it names with a
+reason.
 
 What the machine does not judge: whether the screen is pleasant and whether
 the emphasis lands on the right elements. That is what `screen.png` and the

@@ -4,8 +4,8 @@
 
 use crate::support::tui::{self, Key};
 use crate::support::{
-    ApiFake, COMPLETION_CONFIG, FAKE_EDITOR, GRANTED_ACCESS_TOKEN, REFRESHED_ACCESS_TOKEN,
-    STORED_ACCESS_TOKEN, Scenario, SpecFake, completion_values, run, stored_token_json,
+    ApiFake, COMPLETION_CONFIG, FAKE_EDITOR, OP_ACCESS_KEY, RESULT_ACCESS_KEY, STORED_ACCESS_TOKEN,
+    Scenario, SpecFake, completion_values, run, stored_token_json,
 };
 
 /// A public API described by a local file.
@@ -1470,6 +1470,7 @@ fn tui_explorer_a_value_stays_with_its_row() {
 #[test]
 fn tui_explorer_history_keeps_no_secret() {
     let id = "tui_explorer_history_keeps_no_secret";
+    // The person types two key ids: a screen may show one, and no file may hold it.
     let mut t = tui::launch_command(
         Scenario::tui(id).for_feature("api-explorer").with_extra_config(
             "[api.keys]\nbase_url = \"{server}/api\"\nopenapi = \"{fixtures}/secret-params.json\"\n",
@@ -1482,9 +1483,9 @@ fn tui_explorer_history_keeps_no_secret() {
         .wait_for("┏ keys/get  GET /keys/{keyId} ")
         .type_text("k1")
         .key(Key::Tab)
-        .type_text(GRANTED_ACCESS_TOKEN)
+        .type_text(RESULT_ACCESS_KEY)
         .key(Key::Tab)
-        .type_text(REFRESHED_ACCESS_TOKEN)
+        .type_text(OP_ACCESS_KEY)
         .key(Key::Tab)
         .type_text("find")
         .key(Key::Enter)
@@ -1503,8 +1504,8 @@ fn tui_explorer_history_keeps_no_secret() {
         "the history line keeps the plain values and neither credential",
         history.contains("\"keyId\"")
             && history.contains("\"find\"")
-            && !history.contains(GRANTED_ACCESS_TOKEN)
-            && !history.contains(REFRESHED_ACCESS_TOKEN)
+            && !history.contains(RESULT_ACCESS_KEY)
+            && !history.contains(OP_ACCESS_KEY)
             && !history.contains("X-Api-Key")
             && !history.contains("access_token"),
         history.clone(),
@@ -1518,8 +1519,8 @@ fn tui_explorer_history_keeps_no_secret() {
     v.check(
         "the request itself carried both credentials",
         calls.len() == 1
-            && calls[0].path.contains(REFRESHED_ACCESS_TOKEN)
-            && calls[0].headers.get("x-api-key").map(String::as_str) == Some(GRANTED_ACCESS_TOKEN),
+            && calls[0].path.contains(OP_ACCESS_KEY)
+            && calls[0].headers.get("x-api-key").map(String::as_str) == Some(RESULT_ACCESS_KEY),
         format!("{calls:?}"),
     );
     v.finish();

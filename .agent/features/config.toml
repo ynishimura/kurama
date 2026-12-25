@@ -15,7 +15,7 @@ files = [
   "src/shell/cli/commands/config_edit.rs",
   "tests/scenarios/config.rs",
 ]
-tests = ["config"]
+tests = ["config", "unknown_keys_are_rejected_with_their_line"]
 scenarios = [
   "config_show_on_a_terminal_steers_nothing",
   "oauth_secrets_kind_literal_value_exits_2",

@@ -595,7 +595,8 @@ fn tui_returning_from_success_shows_the_mfa_session_it_cached() {
     // goes back to the list, which reads its rows again to show it.
     let mut t = tui::launch(
         Scenario::tui("tui_returning_from_success_shows_the_mfa_session_it_cached")
-            .with_session_cache(),
+            .with_session_cache()
+            .with_env_script(),
         tui::SMALL,
     );
     t.wait_for("What you can use (3)")

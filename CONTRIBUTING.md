@@ -120,11 +120,11 @@ fail is in [docs/development/prevention-layers.md](docs/development/prevention-l
 
 CI runs in two parts. Every pull request, forks included, and every push to
 `main` runs `.github/workflows/pr.yml`: `cargo fmt --check`, clippy with
-`-D warnings`, the unit tests (the library and xtask) and the architecture
-rules, on Ubuntu. The `main` ruleset requires both of its jobs, so they have
-to pass before a merge. They are a subset of the local gate, not a
-replacement: most scenarios and the TUI checks run only there and in the full
-gate.
+`-D warnings`, the unit tests (the library and xtask), the architecture rules
+and a few scenarios, on Ubuntu, in the two jobs the `main` ruleset requires
+before a merge. A third job tries the development builds and is not required.
+They are a subset of the local gate, not a replacement: the other scenarios and
+the TUI checks run only there and in the full gate.
 
 The full gate (`.github/workflows/ci.yml`) runs **only on manual dispatch**
 (`workflow_dispatch`): on macOS and Ubuntu before every release

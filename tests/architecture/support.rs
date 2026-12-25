@@ -28,7 +28,7 @@ pub(crate) fn rust_files(dir: &Path) -> Vec<PathBuf> {
     files
 }
 
-/// Source text before the first `#[cfg(test)]`; test-only files are skipped.
+/// Source text before the test module; test-only files are skipped.
 pub(crate) fn production_code(path: &Path) -> Option<String> {
     let name = path.file_name().unwrap().to_string_lossy();
     if name == "tests.rs" || name.ends_with("_tests.rs") {
@@ -42,22 +42,16 @@ pub(crate) fn production_code(path: &Path) -> Option<String> {
     Some(content[..cut].to_string())
 }
 
-/// Where `#[cfg(test)] mod ...` begins, allowing attributes between the two.
+/// Where `#[cfg(test)] mod name {` begins, allowing attributes between the two.
+/// Neither a test-only item in the middle of a file nor `mod name;`, whose tests
+/// are in another file, is the end of the production code.
 pub(crate) fn test_module_start(content: &str) -> Option<usize> {
-    let mut offset = 0;
-    while let Some(found) = content[offset..].find("#[cfg(test)]") {
-        let start = offset + found;
-        let declares_a_module = content[start..]
-            .lines()
-            .skip(1)
-            .take(3)
-            .any(|line| line.trim_start().starts_with("mod "));
-        if declares_a_module {
-            return Some(start);
-        }
-        offset = start + "#[cfg(test)]".len();
-    }
-    None
+    let attributes = content.match_indices("#[cfg(test)]");
+    attributes.map(|(start, _)| start).find(|start| {
+        let mut lines = content[*start..].lines().skip(1).map(str::trim);
+        let item = lines.find(|line| !line.starts_with("#[") && !line.starts_with("//"));
+        item.is_some_and(|line| line.starts_with("mod ") && line.ends_with('{'))
+    })
 }
 
 /// The paths the production code under `dir` names that one of `forbidden`

@@ -103,12 +103,14 @@ pub(crate) fn doctor() -> Result<(), String> {
     }
 }
 
-/// The `.agent/features/` checks: every test filter selects a test, and no
-/// declared filter is one a path implies.
+/// The `.agent/features/` checks: every test filter selects a test, no
+/// declared filter is one a path implies, and every test is selected by one.
 fn feature_map_checks(report: &mut impl FnMut(bool, &str, String)) {
     match load_features() {
-        Ok(features) => match list_all_tests() {
-            Ok(tests) => {
+        Ok(features) => match list_tests(&["--workspace"])
+            .and_then(|tests| Ok((tests, list_tests(&RUN_WITHOUT_A_FILTER)?)))
+        {
+            Ok((tests, run_without_a_filter)) => {
                 let empty: Vec<String> = features
                     .iter()
                     .flat_map(|(name, f)| {
@@ -136,11 +138,47 @@ fn feature_map_checks(report: &mut impl FnMut(bool, &str, String)) {
                         format!("already derived from `files`, so delete them: {redundant:?}")
                     },
                 );
+                let unselected = unselected_tests(&features, &tests, &run_without_a_filter);
+                report(
+                    unselected.is_empty(),
+                    ".agent/features/ selected tests",
+                    if unselected.is_empty() {
+                        "`branch-check` can run every test".to_string()
+                    } else {
+                        format!("no filter of a feature selects: {unselected:?}")
+                    },
+                );
             }
             Err(e) => report(false, "test listing", e),
         },
         Err(e) => report(false, ".agent/features/", e),
     }
+}
+
+/// The test binaries `branch-check` does not run by a filter: every rule each
+/// time, and the scenarios by their names.
+const RUN_WITHOUT_A_FILTER: [&str; 6] = [
+    "--test",
+    "architecture",
+    "--test",
+    "scenarios",
+    "--test",
+    "cases",
+];
+
+/// The tests `branch-check` runs for no change at all. The harness's own tests
+/// (`support::`) are compiled into the scenarios and are none of them.
+fn unselected_tests<'a>(
+    features: &FeatureMap,
+    tests: &'a [String],
+    run_without_a_filter: &[String],
+) -> Vec<&'a String> {
+    let filters: Vec<String> = features.values().flat_map(test_filters).collect();
+    tests
+        .iter()
+        .filter(|test| !filters.iter().any(|filter| test.contains(filter)))
+        .filter(|test| test.starts_with("support::") || !run_without_a_filter.contains(test))
+        .collect()
 }
 
 /// The declared filters a claimed path already implies, as `[feature]
@@ -271,13 +309,14 @@ fn stale_readme_sections(output: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Every test name in the workspace (`cargo test --workspace -- --list`).
-fn list_all_tests() -> Result<Vec<String>, String> {
+/// Every test name in `targets` (`cargo test <targets> -- --list`).
+fn list_tests(targets: &[&str]) -> Result<Vec<String>, String> {
     let output = read_in_root(
         DuckDb::Prebuilt.cargo()?,
         &[
-            &["test", "--locked", "--quiet", "--workspace"][..],
+            &["test", "--locked", "--quiet"][..],
             DuckDb::Prebuilt.test_features(),
+            targets,
             &["--", "--list"],
         ]
         .concat(),

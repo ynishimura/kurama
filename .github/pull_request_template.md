@@ -14,7 +14,7 @@
 <!-- What you ran and what it showed: `cargo xtask branch-check` runs the
      scenarios your changes select and writes
      target/agent/verification-report.md. Say how it ended; do not paste the
-     report. On Linux it leaves out the zsh scenarios: say so. -->
+     report. -->
 
 ## Definition of done
 

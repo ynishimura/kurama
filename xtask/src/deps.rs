@@ -103,7 +103,7 @@ pub(crate) fn importers() -> BTreeMap<String, BTreeSet<String>> {
 }
 
 /// Source text before the test module; test-only files are skipped.
-fn production_code(path: &Path) -> Option<String> {
+pub(crate) fn production_code(path: &Path) -> Option<String> {
     let name = path.file_name()?.to_string_lossy();
     if name == "tests.rs" || name.ends_with("_tests.rs") {
         return None;
@@ -113,23 +113,16 @@ fn production_code(path: &Path) -> Option<String> {
     Some(content[..cut].to_string())
 }
 
-/// Where `#[cfg(test)] mod ...` begins; a `#[cfg(test)]` on a method in the
-/// middle of a file is not the end of the production code.
+/// Where `#[cfg(test)] mod name {` begins, allowing attributes between the two.
+/// Neither a test-only item in the middle of a file nor `mod name;`, whose tests
+/// are in another file, is the end of the production code.
 fn test_module_start(content: &str) -> Option<usize> {
-    let mut offset = 0;
-    while let Some(found) = content[offset..].find("#[cfg(test)]") {
-        let start = offset + found;
-        if content[start..]
-            .lines()
-            .skip(1)
-            .take(3)
-            .any(|line| line.trim_start().starts_with("mod "))
-        {
-            return Some(start);
-        }
-        offset = start + "#[cfg(test)]".len();
-    }
-    None
+    let attributes = content.match_indices("#[cfg(test)]");
+    attributes.map(|(start, _)| start).find(|start| {
+        let mut lines = content[*start..].lines().skip(1).map(str::trim);
+        let item = lines.find(|line| !line.starts_with("#[") && !line.starts_with("//"));
+        item.is_some_and(|line| line.starts_with("mod ") && line.ends_with('{'))
+    })
 }
 
 /// The module path of a file: `src/a/b.rs` is `a::b`, `src/a/mod.rs` is `a`,
