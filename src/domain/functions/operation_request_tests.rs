@@ -138,6 +138,75 @@ fn a_template_takes_the_value_where_the_name_is() {
     let fill = |value| fill_path_parameter("/{a}/{+a}/{b}", "a", value);
     assert_eq!(fill("x/y"), "/x%2Fy/x/y/{b}");
     assert_eq!(fill("{b}"), "/%7Bb%7D/%7Bb%7D/{b}");
+    assert_eq!(fill("x?y#z"), "/x%3Fy%23z/x%3Fy%23z/{b}");
+}
+
+/// `DELETE /users/{id}/sessions/{sid}` without its last part is
+/// `DELETE /users/{id}/sessions/`, and with `..` in its place
+/// `DELETE /users/{id}/`.
+#[test]
+fn a_path_parameter_never_makes_the_path_of_another_operation() {
+    let session = |path: &str, id: &str, sid: &str| {
+        let operation = Operation {
+            path: path.into(),
+            parameters: vec![
+                parameter("id", ParameterLocation::Path, true, schema("string")),
+                parameter("sid", ParameterLocation::Path, true, schema("string")),
+            ],
+            request_body: None,
+            ..create_issue()
+        };
+        let given = [("id", id), ("sid", sid)];
+        build("https://api.example.com", &operation, &given, None)
+            .map(|request| request.url)
+            .map_err(|error| error.to_string())
+    };
+    let template = "/users/{id}/sessions/{sid}";
+    for (path, id, sid, named) in [
+        (template, "", "x", "id"),
+        (template, "1", "", "sid"),
+        // An unset variable at the end of a resource name.
+        ("/v1/{+id}:{sid}", "/", "x", "id"),
+        ("/v1/{sid}/{+id}", "projects/p/secrets/", "x", "id"),
+        ("/v1/{sid}/{+id}", "projects//secrets", "x", "id"),
+        // The value shares its part of the path with other text.
+        ("/v1/{+id}:{sid}", "ops/", "x", "id"),
+        ("/users/{id}:{sid}", "", "x", "id"),
+        ("/users({id})/{sid}", "", "x", "id"),
+    ] {
+        let refused = session(path, id, sid).unwrap_err();
+        let start = format!("parameter {named}: the value leaves a part of the path empty");
+        assert!(refused.starts_with(&start), "{path}: {refused}");
+    }
+    for (path, id, sid) in [
+        (template, "1", "."),
+        (template, "1", ".."),
+        (template, "1", "../.."),
+        (template, "1", "a/.."),
+        ("/v1/{+id}/{sid}", "a/../b", "x"),
+        ("/v1/{+id}/{sid}", "a/..;/b", "x"),
+        ("/v1/{id}{sid}", ".", "."),
+    ] {
+        let refused = session(path, id, sid).unwrap_err();
+        assert!(
+            refused.ends_with("the value makes a `.` or `..` segment of the path"),
+            "{path}: {refused}"
+        );
+    }
+    assert_eq!(
+        session("/v1/{+id}/{sid}", "a/:b", "x").unwrap(),
+        "https://api.example.com/v1/a/:b/x"
+    );
+    for (id, sid, sent) in [
+        ("..1", "a.b..", "..1/sessions/a.b.."),
+        ("a/b", "dir/", "a%2Fb/sessions/dir%2F"),
+        ("1", "%2e%2e", "1/sessions/%252e%252e"),
+    ] {
+        assert_eq!(
+            session(template, id, sid).unwrap(),
+            format!("https://api.example.com/users/{sent}")
+        );
+    }
 }
 
 #[test]

@@ -4,7 +4,7 @@ use crate::domain::types::Timestamp;
 
 use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::types::CachedSession;
-use crate::workflows::common::{FailureKind, LogLevel, MfaCodeSource, SentCode};
+use crate::workflows::common::{FailureKind, LogLevel, MfaCodeSource, SentCode, WithoutSession};
 
 #[derive(Debug, Clone)]
 pub struct LoginInput {
@@ -44,6 +44,9 @@ pub enum LoginEffect {
         session: CachedSession,
     },
     WaitForNextTotpWindow,
+    /// The run whose code AWS took stores its session a moment after AWS
+    /// rejected the same code of this one.
+    WaitForAnotherRun,
     Log {
         level: LogLevel,
         message: String,
@@ -84,6 +87,7 @@ impl std::fmt::Debug for LoginEffect {
                 .field("session", session)
                 .finish(),
             Self::WaitForNextTotpWindow => f.write_str("WaitForNextTotpWindow"),
+            Self::WaitForAnotherRun => f.write_str("WaitForAnotherRun"),
             Self::Log { level, message } => f
                 .debug_struct("Log")
                 .field("level", level)
@@ -153,6 +157,7 @@ pub enum LoginState {
     Initial,
     LoadingSession {
         input: LoginInput,
+        otherwise: WithoutSession,
     },
     WaitingForMfa {
         input: LoginInput,

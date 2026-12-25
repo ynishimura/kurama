@@ -237,22 +237,22 @@ cd kurama && git pull && cargo xtask install-signed   # a build from source
 この最初の許可はターミナルから行ってください。macOS はキーチェーンへのアクセスをバイナリの署名ごとに許可しますが、ターミナルがないと承認するプロンプトが出ません。その場合は読み取りが `macOS denied this build access to the keychain entry` で失敗し、`kurama status` はセッションを `unreadable` と表示し、`env` / `exec` はキャッシュを使わずに新しい MFA セッションを取得します。貼り付けたキーは取得し直せないため、それを使う実行は終了コード 3 で止まります。ターミナルで一度承認すれば解決します。`kurama login <source>` を実行すると確認が出ます。
 
 ### アンインストール
-<!-- en: 83f131445a7b -->
+<!-- en: f2f2e32cff70 -->
 
 ```bash
-kurama logout --all      # remove cached MFA sessions and OAuth tokens; it names the keys you pasted
+kurama logout --all      # remove the MFA sessions and OAuth tokens of what is configured; it names the keys you pasted
 kurama logout <source>   # remove a key you pasted, once for each
 brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 ```
 
-ログアウトは、バイナリを削除する前に行ってください。キーチェーンに残ったものを消す手段が、ほかにないためです。`logout --all` が名前を挙げるのは、config.toml が使っている貼り付けたキーです。セクションを消したあとに残ったキーは、キーチェーンアクセスのサービス `kurama-secret` にあります。
+ログアウトは、バイナリを削除する前に行ってください。キーチェーンに残ったものを消す手段が、ほかにないためです。`logout --all` は、MFA デバイスを `~/.aws/config` から、ソースを config.toml から読み取ります。セクションを消したソースのキーやトークンも `kurama logout <source>` で削除できます。キーチェーンアクセスでは、貼り付けたキーはサービス `kurama-secret` に、トークンは `kurama-token` にあります。
 
 そのあと `~/.zshrc` から `eval "$(kurama init zsh)"` の行を削除します。設定は `~/.config/kurama/` に残ります。
 
 </details>
 
 ## 使い方
-<!-- en: 8629d5f27079 -->
+<!-- en: cc4cdf5e410e -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
@@ -279,7 +279,7 @@ kurama preset setup github --dry-run  # its TOML, checked with the file; nothing
 kurama preset setup github   # asks for the token, tries and keeps it; add (or keep), check, Claude Code Skill, first read; resumable
 kurama preset setup github --set secret=op://Agent/kurama-github/credential  # with a token 1Password has: nothing is asked
 kurama logout ops            # remove the cached MFA session of the profile's MFA device
-kurama logout --all          # remove every cached MFA session and stored token
+kurama logout --all          # remove the MFA session of every profile and the token of every source
 
 kurama login github          # OAuth source: run the grant and store the token (no-op while valid)
 kurama login github --no-browser   # print the authorization URL instead of opening the browser
@@ -335,7 +335,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 
 </details>
 
-`kurama console` はサインイン URL をブラウザにだけ渡し、どこにも出力しません。この URL は、15 分のあいだ、開いた人をそのロールでサインインさせるためです。ブラウザが開かないときや、ブラウザが別のマシンにあるときは、`--no-browser` を付けると URL を stdout に出力します。エージェントの実行ではこれを拒否します。
+`kurama console` はサインイン URL をブラウザにだけ渡し、どこにも出力しません。この URL は、15 分のあいだ、開いた人をそのロールでサインインさせるためです。ブラウザが開かないときや、ブラウザが別のマシンにあるときは、`--no-browser` を付けると URL を stdout に出力します。エージェントの実行ではこれを拒否します。コンソールのサインインは、ロールの認証情報の有効期間（既定では 1 時間）だけ続きます。延ばすには、`~/.aws/config` のプロファイルに `duration_seconds` を書きます（ロールが許す長さまで）。
 
 ### 終了コードとエラー出力
 <!-- en: f35bef3b4006 -->
@@ -856,7 +856,7 @@ keychain://<source>
 
 `kurama status`、`--dry-run`、シェル補完では何も解決しません。解決した値をファイル、ログ、エラーメッセージに書き込むこともありません。
 ## OAuth ソースと `kurama api`
-<!-- en: 8b91ce24c34a -->
+<!-- en: 9e187a256dd7 -->
 
 `kurama login <source>` はソースのグラントを実行し、取得したトークンをログインキーチェーンのサービス `kurama-token` に保存します。グラントごとに動作が違います。
 
@@ -866,7 +866,7 @@ keychain://<source>
 
 `client_secret` が `keychain://<source>` のソースは、グラントの前に一度だけクライアントシークレットを尋ね、グラントが成功したら保存します。`--force` を付けると、新しいクライアントシークレットを尋ねてからグラントをやり直します。何も入力せずに Enter を押せば、今のものを使い続けます。尋ねるときに、シークレットの送り先のホスト（`issuer` の場合は、送り先を決める `issuer`）を示します。
 
-保存済みのトークンは有効な間は再利用され、リフレッシュトークンがあれば更新されます。そのため、たいていは `login` でやることはありません。端末がない場合、人の操作が必要なグラントは終了コード 3 と `hint: run \`kurama login <source>\` in a terminal` で止まります。
+保存済みのトークンは有効な間は再利用され、リフレッシュトークンがあれば更新されます。そのため、たいていは `login` でやることはありません。端末がない場合、人の操作が必要なグラントは終了コード 3 と `hint: run \`kurama login <source>\` in a terminal` で止まります。更新で新しいログインが必要になるのは、このトークンはもう更新しないとサーバーが答えたときだけです。`client_credentials` は、トークンのない応答が返ると自分で新しいトークンを取得します。それ以外の応答では、コマンドは止まりますが、保存済みのトークンは残ります。サーバーが混雑しているとき（後で再実行します）、クライアントシークレットが受け付けられないとき、ほかの理由で拒否されたとき（`kurama login <source> --force` で新しいトークンを取得します）は `OAUTH_REJECTED`（終了コード 4）で、ヒントが次の操作を示します。認可サーバーのものではない応答が返ったときは `OAUTH_FAILED`（終了コード 1）です。
 
 保存済みのトークンは、それを取得した設定のものです。設定とは、その `[auth.*]` セクションの `issuer`（または `token_url`）、`client_id`、`grant_type`、`scopes` を指します。どれかを書き換えると、保存済みのトークンは送信もリフレッシュもされません。`client_credentials` のソースは次の呼び出しで新しいトークンを取得し、それ以外のグラントは `kurama login <source>` を求めます。古いエントリは、新しいトークンで置き換わるか `kurama logout <source>` で削除するまでキーチェーンに残ります。
 
@@ -1195,7 +1195,7 @@ IAM で認証するユーザーには、保存しておくパスワードが要�
 書き込みには `--execute` を使います。接続を開く前に 2 つのチェックがあり、どちらかを満たさなければ拒否します。セクションに `allow_write = true` があること、そして呼び出しに `--rollback` か `--commit` が付いていることです。確認のプロンプトは出ません。`--rollback` はすべての文を実行したうえで何も残さないので、変更を加える前にその影響を測れます。`COMMIT` のように自分でトランザクションを終える文は拒否します。`CREATE TABLE` のように MySQL が自動でコミットする文も、`--rollback` では拒否します。`--max-affected-rows` は、想定より多くの行を変更した文を、コミットの後ではなく前の段階でロールバックします。詳しくは [ガード、上限、未検証の事項](docs/development/database.md) を参照してください。
 
 ## MFA セッションキャッシュ
-<!-- en: c61f2d6755d8 -->
+<!-- en: 20c3f2b08bbc -->
 
 macOS では、kurama は `GetSessionToken` で得た認証情報をログインキーチェーンのサービス `kurama-session` に、MFA デバイスの ARN をキーにして保存します。同じデバイスを使うプロファイルはどれも、`AssumeRole` を呼ぶときにこのセッションを使い回すので、TOTP を改めて取得することはありません。セッションの有効期間は既定で 12 時間で、残りが 1 分以下になると更新します。JSON 出力やシェルの export スクリプトに出てくるのは、最終的なロールの認証情報だけです。
 
@@ -1227,7 +1227,7 @@ kurama logout --all
 
 毎回 MFA 付きで直接 AssumeRole を呼ぶには、`[aws.session_cache] enabled = false` を設定します。この場合、保存先がないので `kurama login` はエラーになります。エントリがない場合やキーチェーンのエラーが起きた場合は新しい MFA セッションを取得し、キャッシュへの書き込みに失敗してもロールの引き受けは止まりません。Linux でセッションがキャッシュされるのは、[動作環境](#動作環境)の `KURAMA_SESSION_STORE` を設定した場合だけです。
 
-キャッシュしたセッションを STS が無効とした場合は、一度だけ更新します。そのセッションでのロールの引き受けを AWS が拒否した場合も、新しいセッションで一度だけ試します（最近の MFA を求めるロールがあるためです）。それまでのセッションは、新しいものに置き換わるまでほかのロールのために残り、コードがなければ拒否の内容をそのままエラーとして返します。どちらの経路でも STS が 1Password のコードを拒否した場合、kurama は次の 30 秒の区切り（に 1 秒の余裕を足した時点）まで待ち、新しいコードを取得して一度だけリトライします。入力したコードが拒否された場合は、AWS が受け付けなかったことを質問に添えて、待たずに尋ね直します（全部で 3 回まで）。AWS は同じコードを一度しか受け付けないので、まだ使っていないコードを入力してください。キャッシュヒットや待機のメッセージは stderr に出るので、stdout の JSON は汚れません。
+キャッシュしたセッションを STS が無効とした場合は、一度だけ更新します。そのセッションでのロールの引き受けを AWS が拒否した場合も、新しいセッションで一度だけ試します（最近の MFA を求めるロールがあるためです）。それまでのセッションは、新しいものに置き換わるまでほかのロールのために残り、コードがなければ拒否の内容をそのままエラーとして返します。どちらの経路でも STS が 1Password のコードを拒否した場合、kurama は次の 30 秒の区切り（に 1 秒の余裕を足した時点）まで待ち、新しいコードを取得して一度だけリトライします。同時に始めたコマンドは同じコードを読み、AWS はそれを一度しか受け付けません。残りのコマンドは待った後にキャッシュを読み直し、最初のコマンドが保存したセッションを使います（`kurama login --force` は使いません）。入力したコードが拒否された場合は、AWS が受け付けなかったことを質問に添えて、待たずに尋ね直します（全部で 3 回まで）。AWS は同じコードを一度しか受け付けないので、まだ使っていないコードを入力してください。キャッシュヒットや待機のメッセージは stderr に出るので、stdout の JSON は汚れません。
 
 キャッシュされる認証情報は、MFA 認証済みの IAM ユーザーの認証情報です。そのため、そのユーザーが引き受けられるロールならどれでも引き受けられます。有効期間はロールのセッション期間とは別です。キーチェーンのエントリを消しても消えるのはローカルのコピーだけで、AWS が発行済みのセッションは失効しません。
 

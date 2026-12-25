@@ -1,0 +1,20 @@
+# The section of the source is gone and this run has no store to look in. That
+# nothing was kept would be a guess: another run may have kept a token.
+id = "logout_of_a_token_no_store_can_be_asked_for_says_why"
+feature = "oauth"
+
+[combination]
+command = "logout"
+source = "oauth"
+token = "section-gone"
+session_cache = "out-of-reach"
+
+[input]
+args = ["logout", "gone"]
+env = { SSH_CONNECTION = "192.0.2.1 50000 192.0.2.2 22", DISPLAY = ":0", DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus" }
+
+[fakes]
+linux_store = "works"
+
+[expect]
+error = { code = "PROFILE_NOT_FOUND", exit = 2, message = "no store can be asked what was kept for 'gone' (SSH_CONNECTION is set; the Linux desktop keyring is only for a terminal on the desktop): Profile not found: gone" }

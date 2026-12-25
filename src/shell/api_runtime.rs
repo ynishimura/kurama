@@ -12,7 +12,7 @@
 //! it in the header the source configures, once: nothing was cached and a
 //! retry would read the same value again.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -46,8 +46,8 @@ use crate::ports::{
 };
 use crate::shell::api_error::{ApiError, RefusedKey};
 use crate::shell::aws_profile_credentials::{AssumeRoleCredentials, AssumedRoles};
-use crate::shell::oauth_executor::{OAuthError, execute_token_workflow};
-use crate::workflows::oauth_token::{TokenInput, TokenMode, TokenOutput};
+use crate::shell::oauth_executor::execute_token_workflow;
+use crate::workflows::oauth_token::{TokenInput, TokenMode, TokenOutput, is_reusable};
 
 /// What `kurama api` passes on the command line.
 #[derive(Debug, Clone)]
@@ -173,29 +173,31 @@ impl ApiRuntime {
 
     /// A usable token for `client`: the stored one, a refreshed one, or a
     /// new one from the grant. Load, refresh and store are serialized per
-    /// source across kurama processes.
+    /// source across kurama processes; only while another run waits for a
+    /// person to log in is a good stored token used beside it.
     pub async fn ensure_token(
         &self,
         client: &OAuthClientConfig,
         mode: TokenMode,
     ) -> Result<TokenOutput> {
-        let locks_dir = self.locks_dir.clone();
-        let name = client.name.clone();
-        let lock = tokio::task::spawn_blocking(move || {
-            ProfileLock::acquire(&locks_dir, &name, || {
-                progress!("# Waiting for the run of kurama that is getting a token for '{name}'")
-            })
-        })
-        .await
-        .context("Failed to wait for the token lock")?
-        .with_context(|| format!("Failed to lock the token store for '{}'", client.name))?;
-        let input = TokenInput {
+        let mut input = TokenInput {
             client: client.clone(),
             mode,
             interactive: self.interactive,
             now: crate::adapters::clock::now(),
             pkce_verifier: random_value(),
             state: random_value(),
+        };
+        let lock = loop {
+            let free = lock_or_open_login(&self.locks_dir, &client.name).await?;
+            input.now = crate::adapters::clock::now();
+            if let Some(lock) = free {
+                break lock;
+            }
+            if let Some(output) = self.reuse_stored_token(&input).await {
+                return Ok(output);
+            }
+            wait_for_login(&self.locks_dir, &client.name).await;
         };
         // In a task, which outlives a caller that is stopped or leaves: see
         // `execute_token_workflow` for what it still finishes then.
@@ -207,6 +209,23 @@ impl ApiRuntime {
             let _ = answer.send(output);
         });
         answered.await.context("Failed to wait for the token")?
+    }
+
+    /// Tell the runs beside this one, which has the lock of the source, that it
+    /// waits for a person now. Where that fails, they wait for its end.
+    pub(super) fn mark_login(&self, name: &str) -> Option<ProfileLock> {
+        ProfileLock::mark_login(&self.locks_dir, name).ok()
+    }
+
+    /// The stored token where it is good for this run as it is. The workflow
+    /// says what is wrong with a store that cannot be read.
+    async fn reuse_stored_token(&self, input: &TokenInput) -> Option<TokenOutput> {
+        let stored = self.token_store.load(&input.client.name).await.ok()??;
+        is_reusable(&stored, input).then_some(TokenOutput {
+            token: stored,
+            reused: true,
+            cache_error: None,
+        })
     }
 
     /// Resolve a client secret through the runtime's secret boundary.
@@ -436,17 +455,10 @@ impl ApiRuntime {
             return answer;
         }
         progress!("# The API rejected the token (HTTP 401); getting a new one and retrying once");
-        let retry = match self.ensure_token(&client, TokenMode::Reuse).await {
-            Ok(current) if current.token == token.token => {
-                self.ensure_token(&client, TokenMode::ForceRefresh).await
-            }
-            other => other,
-        };
-        if retry.as_ref().is_err_and(is_login_required) {
-            // The rejected token is dead; `status` must not call it valid.
-            let _ = self.token_store.remove(&client.name).await;
-        }
-        let token = retry?;
+        let rejected = token.token.access_token.as_str().into();
+        let token = self
+            .ensure_token(&client, TokenMode::Replace { rejected })
+            .await?;
         self.send(with_bearer(request, &token.token)).await
     }
 
@@ -572,15 +584,6 @@ pub(crate) fn answered_status(answer: &Result<HttpResponse>) -> Option<u16> {
     }
 }
 
-fn is_login_required(error: &anyhow::Error) -> bool {
-    error.chain().any(|cause| {
-        matches!(
-            cause.downcast_ref::<OAuthError>(),
-            Some(OAuthError::LoginRequired { .. })
-        )
-    })
-}
-
 /// The request with the bearer token as its only `Authorization` header.
 pub fn with_bearer(mut request: HttpRequest, token: &OAuthToken) -> HttpRequest {
     request
@@ -590,6 +593,44 @@ pub fn with_bearer(mut request: HttpRequest, token: &OAuthToken) -> HttpRequest 
         .headers
         .push(("Authorization".to_string(), token.authorization_header()));
     request
+}
+
+/// How soon a waiting run sees that the lock is free, or that a login opened.
+const LOCK_POLL: Duration = Duration::from_millis(50);
+
+/// The lock of the source `name` once no other run is getting a token for it,
+/// or `None` as soon as the run that has it waits for a person to log in.
+pub(super) async fn lock_or_open_login(
+    locks_dir: &Path,
+    name: &str,
+) -> Result<Option<ProfileLock>> {
+    let mut is_told = false;
+    loop {
+        let free = ProfileLock::try_acquire(locks_dir, name);
+        if let Some(lock) = free.with_context(|| not_locked(name))? {
+            return Ok(Some(lock));
+        }
+        if ProfileLock::is_login_open(locks_dir, name) {
+            return Ok(None);
+        }
+        if !is_told {
+            progress!("# Waiting for the run of kurama that is getting a token for '{name}'");
+            is_told = true;
+        }
+        tokio::time::sleep(LOCK_POLL).await;
+    }
+}
+
+/// Until the login to the source `name` that is open has ended.
+async fn wait_for_login(locks_dir: &Path, name: &str) {
+    progress!("# Waiting for the login to '{name}' that is open in another terminal");
+    while ProfileLock::is_login_open(locks_dir, name) {
+        tokio::time::sleep(LOCK_POLL).await;
+    }
+}
+
+fn not_locked(name: &str) -> String {
+    format!("Failed to lock the token store for '{name}'")
 }
 
 /// 32 random bytes, URL-safe base64: a PKCE verifier or a `state`.
@@ -607,6 +648,9 @@ pub(super) fn random_value() -> String {
 #[cfg(test)]
 #[path = "abandoned_token_tests.rs"]
 mod abandoned_token_tests;
+#[cfg(test)]
+#[path = "shared_token_tests.rs"]
+mod shared_token_tests;
 #[cfg(test)]
 #[path = "api_runtime_tests.rs"]
 mod tests;

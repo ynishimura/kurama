@@ -279,6 +279,16 @@ Before you upgrade:
 - **Breaking:** An agent's `X-HTTP-Method-Override`, `X-HTTP-Method` and
   `X-Method-Override` are held to `allow_methods` of `[agent]`.
 - A description fetched with `kurama api -k` is used by that run and not kept.
+- **Breaking:** `kurama mcp` refuses an argument that the tool does not have, or of
+  another type, and names it. It made the call without the argument, so a filter
+  written as text (`"params": "{\"status\": \"sold\"}"`) answered the whole list. Every
+  `inputSchema` says `additionalProperties: false`.
+- **Breaking:** A value of a path parameter that leaves a part of the path empty
+  (`-P id=`) or makes a `.` or `..` segment is refused. The request was that of another
+  operation. A `?` or `#` in the value stays part of the path. Where the shorter path is
+  meant, write it as TARGET.
+- **Breaking:** A TARGET with a `#` is refused. What follows it was dropped in silence, as
+  in `/search?q=C#`; write `%23`.
 - **Breaking:** `kurama api` refuses a `multipart/...` body whose `Content-Type` has no
   `boundary`, with exit 2. It was sent, and no API can read it. The hint, the example of
   `--describe` and the command the explorer copies have the `-H` that names one; the
@@ -813,6 +823,41 @@ Before you upgrade:
   say the same with a full and an empty cache. Remove the `mfa_serial`, or name a
   profile with the user's access key as the `source_profile`. Temporary keys in an AWS
   file are not told from a user's, so a cached session still signs for those.
+- A stored OAuth token stays when the server does not refresh it for a reason that says
+  nothing against its refresh token, such as `temporarily_unavailable` or a client
+  secret that is wrong. The run asked for a login (`OAUTH_LOGIN_REQUIRED`, exit 3) and,
+  after an HTTP 401 of the API, deleted the token. It is `OAUTH_REJECTED` (exit 4) now,
+  with a hint: to check `client_id` and `client_secret` where the server does not accept
+  the client, else to run `kurama login <source> --force`. A `client_credentials` source
+  gets a new token by itself, whatever the server answered to the refresh.
+- An authorization server that is too busy to give a token (`temporarily_unavailable`,
+  `server_error`, `slow_down`, HTTP 429 or 5xx) gives the hint to try again later, for
+  a refresh and for a new token, and `retry` in the JSON error is `read_only_retry`.
+- Parallel `kurama api` calls whose token the API rejected at the same moment refresh it
+  once, as the README says. Each could refresh it again, and where the provider ends the
+  earlier token with each refresh, some of them ended with `API_HTTP_ERROR` (HTTP 401).
+- A command with a good stored token does not wait for a `kurama login --force` that
+  a person has open in another terminal. It waited for up to five minutes.
+- Of several commands of one MFA profile started together with no session cached, or one
+  that AWS refuses, all but one or two ended with `STS_INVALID_MFA_TOKEN`: they read the
+  same code from 1Password, and AWS takes a code once. They now use the session the
+  first one stored.
+- `kurama logout <source>` removes the token of a source whose `[auth.*]` section was
+  removed, or has another `kind` now. It said that nothing was kept, and the token
+  stayed. `kurama config remove` and `config set` name the command for it.
+- `kurama logout` waits for a run that is just refreshing the token it removes. It said
+  that the token was cleared, and that run stored the new one after it. It does not wait
+  for a login that a person has open: the stored token goes at once.
+- `kurama env`, `exec` and `console` end when AWS takes a request and does not answer
+  it. An answer has 30 seconds to begin now, for each of the up to three tries of a
+  request to STS; before, such a run never ended. The time a person takes to approve a read in
+  1Password does not count.
+- `MFA_PROVIDER_FAILED` names the 1Password item that has no one-time password, and
+  repeats what `op` says of an account or a vault it did not find. Both errors said
+  `MFA token not found for serial` and the ARN of the device.
+- `kurama console` no longer sends AWS a `DurationSeconds` of twelve hours, which its
+  sign-in request does not have. As before, the console lasts as long as the role
+  credentials: an hour, or the `duration_seconds` of the profile.
 - `kurama config unset` keeps a comment that is not the key's: only the lines right
   above the key go with it, and those right below the last key of a table that is
   removed whole. It deleted what is above a blank line too, the opening

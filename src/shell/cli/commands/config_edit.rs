@@ -18,7 +18,7 @@ use clap::{Arg, ArgAction, Command, ValueHint};
 use clap_complete::engine::ArgValueCandidates;
 
 use super::config_add::{SaveReport, read_input};
-use super::logout::pasted_key_sources;
+use super::logout::{pasted_key_sources, stored_token_sources};
 use crate::adapters::config::Config;
 use crate::adapters::config::edit::{Change, Edit};
 use crate::adapters::config::writer::ConfigFile;
@@ -144,7 +144,7 @@ pub async fn run(request: &EditRequest, dry_run: bool, json: bool) -> Result<()>
         _ => validated?,
     };
     let mut warnings = validated.warnings.clone();
-    warnings.extend(name_keys_left(file.content(), &validated.config()?));
+    warnings.extend(name_what_stays(file.content(), &validated.config()?));
     let changed = edit.changed();
     if changed && !dry_run {
         file.save(validated)?;
@@ -185,20 +185,42 @@ pub async fn run(request: &EditRequest, dry_run: bool, json: bool) -> Result<()>
     Ok(())
 }
 
-/// The keys a person pasted that the file named and `after` does not.
-fn name_keys_left(before: &str, after: &Config) -> Vec<String> {
+/// The pasted keys and the tokens of the sources that the file had and `after`
+/// has not. No store is asked whether there is one.
+fn name_what_stays(before: &str, after: &Config) -> Vec<String> {
     // A file that does not load is edited to load; what it names is not known.
-    let before =
-        Config::parse(before).map_or_else(|_| Vec::new(), |before| pasted_key_sources(&before));
-    let named = pasted_key_sources(after);
-    let left = before.into_iter().filter(|name| !named.contains(name));
-    left.map(|name| {
+    let Ok(before) = Config::parse(before) else {
+        return Vec::new();
+    };
+    let gone = |sources: fn(&Config) -> Vec<String>| {
+        let still = sources(after);
+        let mut gone = sources(&before);
+        gone.retain(|name| !still.contains(name));
+        gone
+    };
+    let (keys, tokens) = (gone(pasted_key_sources), gone(stored_token_sources));
+    let only_tokens = tokens.iter().filter(|name| !keys.contains(name));
+    let names = keys.iter().chain(only_tokens);
+    let name_one = |name: &String| {
+        let key =
+            format!("nothing in config.toml names keychain://{name} after this; a key kept there");
+        let (what, them) = match (keys.contains(name), tokens.contains(name)) {
+            (true, true) => (
+                format!("{key} and a token stored for [auth.{name}] stay"),
+                "them",
+            ),
+            (true, false) => (format!("{key} stays"), "it"),
+            (false, _) => (
+                format!("[auth.{name}] gets no token after this; one that was stored for it stays"),
+                "it",
+            ),
+        };
         format!(
-            "nothing in config.toml names keychain://{name} after this; a key kept there stays until `kurama logout {}` removes it",
-            shell_quote(&name)
+            "{what} until `kurama logout {}` removes {them}",
+            shell_quote(name)
         )
-    })
-    .collect()
+    };
+    names.map(name_one).collect()
 }
 
 /// One change as the summary line names it.

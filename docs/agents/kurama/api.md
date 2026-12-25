@@ -360,8 +360,10 @@ and again after the description changes.
   on stdout, and `--include` the envelope;
   with `--jq` alone, or none of them, stdout has nothing of it. Use `--json` or `--include` for a call that
   writes: sending it again to see why it failed can do it twice. With `--json`, stderr is the JSON error document with that code and
-  `category: "remote"`. On an `oauth` source a 401 discards the token, gets a new one and
-  retries once; on a `token` source nothing was cached and reading the
+  `category: "remote"`. On an `oauth` source a 401 gets a new token and
+  retries once. `OAUTH_REJECTED` means that the authorization server gave none, and the
+  stored one is kept: call again later where `retry` is `read_only_retry`, as the server
+  is busy, else a person does what the `hint` says. On a `token` source nothing was cached and reading the
   reference again would send the same value, so the 401 is the answer.
 - `--dry-run` prints the request on stderr with `Authorization: Bearer ****`
   -- or `****` in the header a `kind = "token"` source names -- and sends no
@@ -421,7 +423,9 @@ and again after the description changes.
   parameter or the body is missing (`error[API_PARAMETER_MISSING]`, exit 2,
   the missing names listed), when a value does not fit its type or enum, or
   when an unknown parameter is given (`error[API_ARGUMENT_INVALID]`, exit
-  2). An operation the description lacks is `error[API_OPERATION_NOT_FOUND]`
+  2). A value that leaves a part of the path empty, or makes one that a server
+  reads as `.` or `..`, is refused too: where that path is meant, write it as
+  TARGET (`/repos/o/r/contents/`). An operation the description lacks is `error[API_OPERATION_NOT_FOUND]`
   (exit 2) with up to three candidates; `--ops` lists them. Without
   `openapi` under `[api.<name>]`, `--ops`, `--describe`, `--schema`,
   `--skill`, `--refresh-spec` and the explorer are `error[API_SPEC_REQUIRED]` (exit 2). A description

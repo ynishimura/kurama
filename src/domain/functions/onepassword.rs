@@ -226,7 +226,7 @@ pub fn classify_error(error_msg: &str) -> OnePasswordErrorKind {
         OnePasswordErrorKind::SessionExpired
     } else if error_msg.contains("vault query must be provided") {
         OnePasswordErrorKind::VaultRequired
-    } else if error_msg.contains("could not find item") || error_msg.contains("not found") {
+    } else if error_msg.contains("could not find item") || error_msg.contains("Item not found") {
         OnePasswordErrorKind::ItemNotFound
     } else {
         OnePasswordErrorKind::Other
@@ -539,10 +539,13 @@ mod tests {
 
         #[test]
         fn classifies_other() {
-            assert_eq!(
-                classify_error("Unknown error occurred"),
-                OnePasswordErrorKind::Other
-            );
+            for said in [
+                "Unknown error occurred",
+                "could not find account: account not found",
+                "vault not found",
+            ] {
+                assert_eq!(classify_error(said), OnePasswordErrorKind::Other, "{said}");
+            }
         }
 
         #[test]

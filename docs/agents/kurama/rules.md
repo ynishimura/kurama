@@ -18,7 +18,8 @@
   `{"schema_version": 1, "error": {"code", "category", "exit_code",
   "message", "hint", "retry", "next_actions": [{"message"}]}}`. `category`
   is `tool`, `usage`, `human` or `remote` (exit code 1 to 4); `retry` is
-  `never` or `after_human` (and `read_only_retry` for `db` and `diagnose`).
+  `never`, `after_human`, or `read_only_retry` where nothing was done and the same
+  call can work later (`db`, `diagnose`, and an `OAUTH_REJECTED` whose server is busy).
   Branch on `code` and `retry`, never on the message. With stderr not a terminal
   those runs print no progress line or log either, so stderr is empty or
   that one document (`api --pages` after its last page: the stop report
