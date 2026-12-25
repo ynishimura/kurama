@@ -272,6 +272,8 @@ enum Sts {
 #[serde(rename_all = "kebab-case")]
 enum StsPlain {
     Success,
+    /// AssumeRole gets no answer for as long as a run may take.
+    Silent,
 }
 
 #[derive(Deserialize)]
@@ -1192,6 +1194,7 @@ fn scenario(case: &Case, layer: Option<&Layer>) -> Scenario {
     }
     scenario = scenario.sts(match &fakes.sts {
         Sts::Success | Sts::Plain(StsPlain::Success) => StsFake::Success,
+        Sts::Plain(StsPlain::Silent) => StsFake::Slow(600),
         Sts::Error { error } => StsFake::Error {
             code: leak(error.code.clone()),
             message: leak(error.message.clone()),

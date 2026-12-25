@@ -1,0 +1,22 @@
+# STS takes the request and says nothing, as behind a proxy that lost its way.
+# The run ends by itself, after the 30 seconds it gives an answer.
+id = "env_a_silent_sts_ends_the_run"
+feature = "assume-role"
+
+[combination]
+command = "env"
+source = "aws-profile"
+role = "assume-role"
+sts = "silent"
+
+[input]
+args = ["env", "dev"]
+
+[fakes]
+sts = "silent"
+
+[expect]
+error = { code = "STS_SERVICE_ERROR", exit = 1 }
+stderr_contains = ["Network error while assume role", "read timeout occurred after 30s"]
+sts_actions = ["AssumeRole"]
+stdout_lines = 0

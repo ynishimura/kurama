@@ -4,10 +4,15 @@ use crate::console::progress;
 use crate::domain::functions::export::AWS_ENV_VARS;
 use crate::domain::types::SsoPortal;
 use aws_config::identity::IdentityCache;
+use aws_config::timeout::TimeoutConfig;
 use aws_config::{BehaviorVersion, Region, SdkConfig};
 use aws_credential_types::provider::{ProvideCredentials, SharedCredentialsProvider};
 use std::time::Duration;
 use tracing::{debug, info};
+
+/// How long a server of AWS may say nothing to a request. An attempt timeout
+/// would count the time a person takes to approve the read of the keys too.
+pub const SILENCE: Duration = Duration::from_secs(30);
 
 /// Longer than anyone leaves a 1Password prompt open.
 const A_PERSON: Duration = Duration::from_secs(60 * 60);
@@ -102,7 +107,9 @@ impl AwsConfigBuilder {
             "Building AWS SDK configuration"
         );
 
-        let mut loader = aws_config::defaults(self.behavior_version);
+        // The SDK keeps its own limit for the connection.
+        let timeouts = TimeoutConfig::builder().read_timeout(SILENCE).build();
+        let mut loader = aws_config::defaults(self.behavior_version).timeout_config(timeouts);
 
         if let Some(profile) = &self.profile {
             debug!(profile = %profile, "Setting AWS profile");
@@ -150,6 +157,22 @@ mod tests {
         assert!(std::env::var("AWS_DEFAULT_PROFILE").is_err());
         assert!(std::env::var("AWS_CREDENTIAL_EXPIRATION").is_err());
         assert!(!AWS_ENV_VARS.contains(&"AWS_CA_BUNDLE"));
+    }
+
+    /// An attempt or an operation timeout would also end the approval of a read
+    /// in 1Password, which the SDK waits for inside both.
+    #[tokio::test]
+    #[serial]
+    async fn a_silent_server_has_a_time_limit_and_a_person_has_none() {
+        let config = AwsConfigBuilder::new()
+            .with_region(Some("us-east-1"))
+            .build()
+            .await;
+        let timeouts = config.timeout_config().unwrap();
+        assert_eq!(timeouts.read_timeout(), Some(Duration::from_secs(30)));
+        assert!(timeouts.connect_timeout().is_some());
+        assert_eq!(timeouts.operation_timeout(), None);
+        assert_eq!(timeouts.operation_attempt_timeout(), None);
     }
 
     #[test]

@@ -747,6 +747,10 @@ Before you upgrade:
 - `kurama logout <source>` removes the token of a source whose `[auth.*]` section was
   removed, or has another `kind` now. It said that nothing was kept, and the token
   stayed. `kurama config remove` and `config set` name the command for it.
+- `kurama env`, `exec` and `console` end when AWS takes a request and does not answer
+  it. An answer has 30 seconds now, for each of the up to three tries of a request to
+  STS; before, such a run never ended. The time a person takes to approve a read in
+  1Password does not count.
 
 ### Security
 

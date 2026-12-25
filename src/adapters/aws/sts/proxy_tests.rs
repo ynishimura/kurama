@@ -4,6 +4,7 @@ use crate::domain::types::SigningKeys;
 use crate::ports::sts::{
     AssumeRoleRequest, GetSessionTokenRequest, SourceCredentials, StsError, StsOperations,
 };
+use aws_config::timeout::TimeoutConfig;
 use aws_config::{BehaviorVersion, Region, SdkConfig};
 use aws_credential_types::Credentials;
 use aws_credential_types::provider::SharedCredentialsProvider;
@@ -38,8 +39,12 @@ fn config(endpoint: &str) -> SdkConfig {
 }
 
 fn service(endpoint: &str, proxy: &str) -> StsService {
+    service_of(&config(endpoint), proxy)
+}
+
+fn service_of(config: &SdkConfig, proxy: &str) -> StsService {
     StsService::from_sdk_config(
-        &config(endpoint),
+        config,
         Signing {
             profile: "dev".into(),
             keys: SigningKeys::Sdk,
@@ -325,6 +330,37 @@ async fn an_https_proxy_is_spoken_to_in_tls() {
         .await;
     assert!(result.is_err(), "the fake speaks no TLS: {result:?}");
     assert_eq!(asked_when(&log, 1).await, ["first byte 0x16"]);
+}
+
+/// The tunnel is there and nothing comes back through it, or the proxy itself
+/// says nothing.
+#[rstest::rstest]
+#[case::endpoint(true)]
+#[case::proxy(false)]
+#[tokio::test]
+async fn a_silent_socks_proxy_ends_the_request_after_the_read_timeout(#[case] tunnel: bool) {
+    let (listener, address, _) = listen().await;
+    tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        if tunnel {
+            accept_socks5(&mut stream).await;
+        }
+        std::future::pending::<()>().await;
+    });
+    let timeouts = TimeoutConfig::builder().read_timeout(Duration::from_millis(100));
+    let config = (config(ENDPOINT).to_builder())
+        .timeout_config(timeouts.build())
+        .build();
+    let service = service_of(&config, &format!("socks5h://{address}"));
+    let request = service.get_session_token(session_token_request());
+    let error = tokio::time::timeout(Duration::from_secs(20), request)
+        .await
+        .expect("the read timeout ends the request")
+        .unwrap_err();
+    assert!(
+        (error.to_string()).contains("no answer within 100ms; check that the proxy is running"),
+        "{error}"
+    );
 }
 
 /// `socks5h` hands the proxy the endpoint's name, so kurama resolves

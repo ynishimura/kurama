@@ -2,6 +2,7 @@
 //! a console URL out. Building the URL and the session document is pure and
 //! lives in `domain::functions::federation`; this file makes the HTTP call.
 
+use super::config_builder::SILENCE;
 use crate::adapters::config::constants::{
     app::FEDERATION_SESSION_DURATION, aws::FEDERATION_ENDPOINT,
 };
@@ -56,7 +57,10 @@ fn endpoint() -> String {
 impl FederationService {
     pub fn new() -> Self {
         Self {
-            client: reqwest::Client::new(),
+            client: reqwest::Client::builder()
+                .timeout(SILENCE)
+                .build()
+                .expect("TLS and the resolver of the system start"),
             endpoint: endpoint(),
         }
     }
@@ -77,15 +81,13 @@ impl FederationService {
             ("Session", &session.to_string()),
         ];
 
-        // The request URL carries the role credentials in `Session`, so a
-        // Reqwest error loses its URL before it becomes a message.
         let response = self
             .client
             .get(&self.endpoint)
             .query(&params)
             .send()
             .await
-            .map_err(|e| FederationError::NetworkError(e.without_url().to_string()))?;
+            .map_err(|e| FederationError::NetworkError(describe(e)))?;
 
         if !response.status().is_success() {
             return Err(FederationError::RequestFailed(format!(
@@ -97,13 +99,45 @@ impl FederationService {
         let token: FederationToken = response
             .json()
             .await
-            .map_err(|e| FederationError::InvalidResponse(e.without_url().to_string()))?;
+            .map_err(|e| FederationError::InvalidResponse(describe(e)))?;
         Ok(build_console_url(&token.signin_token, None))
     }
+}
+
+/// The request URL carries the role credentials in `Session`, so an error
+/// loses its URL before it becomes a message.
+fn describe(error: reqwest::Error) -> String {
+    if error.is_timeout() {
+        return format!("no answer within {} seconds", SILENCE.as_secs());
+    }
+    error.without_url().to_string()
 }
 
 impl Default for FederationService {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    /// The clock is paused, so it jumps to the next limit when nothing moves.
+    #[tokio::test(start_paused = true)]
+    async fn an_endpoint_that_does_not_answer_ends_the_request() {
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let service = FederationService {
+            endpoint: format!("http://{}/federation", silent.local_addr().unwrap()),
+            ..FederationService::new()
+        };
+        let request = service.console_url("ASIAKEY", "a-secret", "a-token");
+        let error = tokio::time::timeout(Duration::from_secs(3600), request)
+            .await
+            .expect("the time limit ends the request")
+            .unwrap_err()
+            .to_string();
+        assert_eq!(error, "Network error: no answer within 30 seconds");
     }
 }
