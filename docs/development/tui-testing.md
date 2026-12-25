@@ -143,8 +143,11 @@ of `preview`). Its contract adds the `READ ONLY` badge in its on style.
 
 The S3 explorer (`src/shell/tui/s3/view_snapshot_tests.rs`,
 `tests/tui_snapshots/s3_<state>_<size>.txt`) renders `loading`, `loaded`,
-`selected`, `buckets`, `filtering`, `empty`, `form` (a content search form
-with a refused bound), `key_search_running` (rows arrived, more on the way),
+`selected`, `buckets`, `buckets_stopped` (before they arrived), `filtering`,
+`empty`, `form` (a content search form with a refused bound), `location_form`
+(a refused name), `buckets_denied` (its error box, over that form),
+`key_search_running` (rows arrived, more on the way), `key_search_cut` (stopped
+at its bound without a row),
 `stopped` (`Esc` kept the partial result), `content_search` (stopped at a
 bound, an escape sequence in an excerpt), `preview`, `preview_binary`,
 `handoff` (the `kurama data` request), `error`, `help` and `long_text`. Its

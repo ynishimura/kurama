@@ -46,6 +46,12 @@ const LIST_HINTS: [(&str, &str); 10] = [
     ("d", "as data"),
     ("?", "help"),
 ];
+const UNLISTED_HINTS: [(&str, &str); 4] = [
+    ("Enter", "list again"),
+    ("b", "go to"),
+    ("q", "quit"),
+    ("?", "help"),
+];
 const PREVIEW_HINTS: [(&str, &str); 6] = [
     ("↑↓", "scroll"),
     ("n", "next range"),
@@ -98,6 +104,7 @@ pub fn hints(model: &S3Model) -> &'static [(&'static str, &'static str)] {
         KeyReader::Form(Form::Location(_)) => &LOCATION_HINTS,
         KeyReader::Filter => &FILTER_HINTS,
         KeyReader::Pane(_) if model.running.is_some() => &RUNNING_HINTS,
+        KeyReader::Pane(Focus::List) if model.listing.is_unlisted() => &UNLISTED_HINTS,
         KeyReader::Pane(Focus::List) => &LIST_HINTS,
         KeyReader::Pane(Focus::Preview) => &PREVIEW_HINTS,
     }
@@ -120,6 +127,48 @@ fn header(model: &S3Model) -> Header<'_> {
         label: READ_ONLY_BADGE,
         on: true,
     }])
+}
+
+/// Why no row is shown, and the key that goes on from there. Only a list that
+/// was read to its end says that there is nothing.
+fn why_empty(model: &S3Model) -> String {
+    let listing = &model.listing;
+    let Some(end) = &listing.end else {
+        return String::new();
+    };
+    if *end != End::Failed && !model.filter.is_empty() {
+        return format!(
+            "Nothing here matches \"{}\". Esc clears the filter.",
+            safe_text(model.filter.as_str())
+        );
+    }
+    let is_whole = matches!(end, End::Complete | End::More);
+    match &listing.view {
+        View::Buckets if *end == End::Failed => {
+            "S3 answered with an error. Enter asks again, b goes to a bucket by its name."
+        }
+        View::Level if *end == End::Failed => {
+            "S3 answered with an error. Enter asks again, ← goes up a level, b to a named one."
+        }
+        _ if *end == End::Failed => {
+            "S3 answered with an error. ← goes up a level, b to a named one."
+        }
+        View::Buckets if is_whole => "No bucket was listed. b goes to one by name.",
+        View::Buckets => {
+            "The buckets were not listed. Enter lists them, b goes to one by its name."
+        }
+        View::Level if is_whole => "Nothing under this prefix.",
+        View::Level => "The prefix was not listed. Enter lists it, ← goes up a level.",
+        View::KeySearch(_) if is_whole => "No key under the prefix contains the text.",
+        View::KeySearch(_) => {
+            "No key read so far contains the text; more may exist. s searches again."
+        }
+        View::ContentSearch(_) if is_whole => "No line read contains the text.",
+        View::ContentSearch(_) => {
+            "No line read so far contains the text; more may exist. g searches again."
+        }
+    }
+    .to_owned()
 }
 
 /// The list's title: what it is -- a level, a key search, a content search
@@ -158,38 +207,8 @@ fn render_list(frame: &mut Frame, area: Rect, model: &S3Model) -> ListRows {
         status_area,
     );
     if model.filtered.is_empty() {
-        let message = if model.listing.end.is_none() {
-            String::new()
-        } else if model.listing.end == Some(End::Failed) {
-            match model.listing.location {
-                Some(_) => "S3 answered with an error. ← goes up a level, b to a named one.",
-                None => "S3 answered with an error. b goes to a bucket by its name.",
-            }
-            .to_owned()
-        } else if !model.filter.is_empty() {
-            format!(
-                "Nothing here matches \"{}\". Esc clears the filter.",
-                safe_text(model.filter.as_str())
-            )
-        } else {
-            let whole = matches!(model.listing.end, Some(End::Complete | End::More));
-            match &model.listing.view {
-                View::Buckets => "No bucket was listed. b goes to one by name.",
-                View::Level if whole => "Nothing under this prefix.",
-                View::Level => "The prefix was not listed. ← goes up a level.",
-                View::KeySearch(_) if whole => "No key under the prefix contains the text.",
-                View::KeySearch(_) => {
-                    "No key read so far contains the text; more may exist. s searches again."
-                }
-                View::ContentSearch(_) if whole => "No line read contains the text.",
-                View::ContentSearch(_) => {
-                    "No line read so far contains the text; more may exist. g searches again."
-                }
-            }
-            .to_owned()
-        };
         frame.render_widget(
-            Paragraph::new(Span::styled(message, theme::hint())).wrap(Wrap { trim: true }),
+            Paragraph::new(Span::styled(why_empty(model), theme::hint())).wrap(Wrap { trim: true }),
             body,
         );
         return ListRows::default();

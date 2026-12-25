@@ -2,7 +2,8 @@
 
 use std::collections::BTreeSet;
 
-use crate::shell::tui::s3::model::End;
+use crate::domain::types::s3_browse::S3StopReason;
+use crate::shell::tui::s3::model::{End, View};
 use crate::shell::tui::s3::testing::{check_contract, fixtures, render_buffer};
 use crate::shell::tui::testing::{
     SIZES, buffer_lines, buffer_text, column_of, snapshot_dir, snapshot_mismatch,
@@ -68,15 +69,65 @@ fn s3_explorer_tells_the_filter_the_key_search_and_the_content_search_apart() {
     assert!(title(fixtures::content_search()).contains("Content search \"request-id-123\" (2)"));
 }
 
-/// Only a search that read all of the prefix knows that it holds nothing.
+/// An empty list says that there is nothing only once all of it was read.
 #[test]
-fn s3_explorer_says_that_an_empty_search_which_was_cut_is_not_complete() {
-    let mut model = fixtures::key_search_cut();
-    let cut = buffer_text(&render_buffer(&model, 120, 40));
-    assert!(cut.contains("No key read so far"), "{cut}");
-    model.listing.end = Some(End::Complete);
-    let whole = buffer_text(&render_buffer(&model, 120, 40));
-    assert!(whole.contains("No key under the prefix"), "{whole}");
+fn s3_explorer_says_why_its_list_is_empty() {
+    use View::{Buckets, ContentSearch, KeySearch, Level};
+    let bound = || End::Bound(S3StopReason::MaxObjects);
+    let (key, line) = (|| KeySearch("id".into()), || ContentSearch("id".into()));
+    for (view, end, says) in [
+        (Buckets, End::Complete, "No bucket was listed."),
+        (
+            Buckets,
+            End::Stopped,
+            "The buckets were not listed. Enter lists them",
+        ),
+        (
+            Buckets,
+            End::Failed,
+            "S3 answered with an error. Enter asks again",
+        ),
+        (Level, End::Complete, "Nothing under this prefix."),
+        (
+            Level,
+            End::Stopped,
+            "The prefix was not listed. Enter lists it",
+        ),
+        (
+            Level,
+            End::Failed,
+            "S3 answered with an error. Enter asks again",
+        ),
+        (
+            key(),
+            End::Complete,
+            "No key under the prefix contains the text.",
+        ),
+        (
+            key(),
+            bound(),
+            "No key read so far contains the text; more may exist.",
+        ),
+        (
+            key(),
+            End::Stopped,
+            "No key read so far contains the text; more may exist.",
+        ),
+        (key(), End::Failed, "S3 answered with an error. ←"),
+        (line(), End::Complete, "No line read contains the text."),
+        (
+            line(),
+            bound(),
+            "No line read so far contains the text; more may exist.",
+        ),
+        (line(), End::Failed, "S3 answered with an error. ←"),
+    ] {
+        let mut model = fixtures::empty();
+        model.listing.view = view;
+        model.listing.end = Some(end);
+        let screen = buffer_text(&render_buffer(&model, 160, 50));
+        assert!(screen.contains(says), "{says}\n{screen}");
+    }
 }
 
 /// Object text is untrusted: a control character is drawn escaped.

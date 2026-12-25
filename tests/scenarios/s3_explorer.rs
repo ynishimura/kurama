@@ -66,7 +66,14 @@ fn tui_s3_browses_buckets_prefixes_and_objects() {
         .expect_text("Buckets (0)")
         .resize(tui::SMALL)
         .expect_text("S3 answered with an error")
+        .expect_footer_contains("Enter list again")
         .snapshot("error-small")
+        .key(Key::Enter)
+        .wait_for("┏ Error ")
+        .key(Key::Esc)
+        .wait_for("┏ Go to ")
+        .key(Key::Esc)
+        .wait_until("the form is closed", |screen| !screen.contains("┏ Go to"))
         .key(Key::Char('q'))
         .wait_for("S3 connections (3)");
     let mut v = t.quit();
